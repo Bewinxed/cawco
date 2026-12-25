@@ -8,6 +8,8 @@ import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { RUNNER_NAME } from "@cawco/core/boundary-nesting";
+import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import {
   publishedHash,
   runtimeExecutable,
@@ -55,6 +57,18 @@ import { generationDir, READY, refusal } from "./state";
  *
  * Each command starts through {@link LAUNCH}.
  */
+/**
+ * Perl: this process made the child subreaper of everything below it (Linux
+ * `prctl(PR_SET_CHILD_SUBREAPER)`, 36, by the machine's syscall number); on
+ * one whose number it does not know, or that refuses, it dies with `refused`.
+ */
+const subreaper = (refused: string): string =>
+  [
+    "my %nr = (x86_64 => 157, aarch64 => 167, i686 => 172, armv7l => 172, armv6l => 172, riscv64 => 167);",
+    "my $n = $nr{(POSIX::uname())[4]};",
+    `(defined $n && syscall($n, 36, 1, 0, 0, 0) == 0) or die "${refused}";`,
+  ].join(" ");
+
 /**
  * How the runner starts one command, a perl program (no single quote,
  * backslash or `${`: it goes into bash single quotes inside this template).
@@ -106,9 +120,7 @@ const LAUNCH = [
   "setpgrp(0, 0);",
   `exec @ARGV unless $ENV{${HOST_ENV.place}};`,
   'if ($^O eq "linux") {',
-  "  my %nr = (x86_64 => 157, aarch64 => 167, i686 => 172, armv7l => 172, armv6l => 172, riscv64 => 167);",
-  "  my $n = $nr{(POSIX::uname())[4]};",
-  '  (defined $n && syscall($n, 36, 1, 0, 0, 0) == 0) or die "cawco: this place keeps no command to its own processes on this machine, so the command did not run.";',
+  `  ${subreaper("cawco: this place keeps no command to its own processes on this machine, so the command did not run.")}`,
   "}",
   "my $child = fork;",
   'defined $child or die "cawco: the command could not be started: $!";',
@@ -190,6 +202,48 @@ while :; do
     ) &
   done < "$fifo"
 done`;
+
+/**
+ * How a boundary's runner starts inside another boundary (outer.ts), a perl
+ * program that then runs its arguments in its own place, so the runner is the
+ * keeper's child:
+ *
+ * - Linux: it is made the child subreaper of all it starts ("The setting is
+ *   preserved across execve(2)", PR_SET_CHILD_SUBREAPER(2const)). No pid
+ *   namespace of its own holds its processes, so without this a `setsid` or
+ *   double-forked one would go to the outer sandbox's init, where neither a
+ *   look at the boundary nor its end finds it. macOS has no subreaper: there
+ *   the keeper's tree mark finds it (core child-tree.ts).
+ * - Nothing of the outer workspace's session, where the daemon was started
+ *   from its shell: neither who it is to the hub, nor its `GIT_CONFIG_*`,
+ *   which name its git door and which the runner would set again over every
+ *   command's ({@link runnerText}).
+ */
+const BARE_START = [
+  `delete @ENV{"${CAWCO_ENV.instanceId}", "${CAWCO_ENV.sessionCredential}", "${CAWCO_ENV.hubUrl}", grep { /^GIT_CONFIG_/ } keys %ENV};`,
+  `if ($^O eq "linux") { ${subreaper("cawco: this machine keeps no process under its runner, so the boundary did not start")} }`,
+  'exec { $ARGV[0] } @ARGV or die "cawco: the boundary\'s runner could not run: $!";',
+].join(" ");
+
+/** The runner's command over `fifo`, which a sandbox is put around: the same in every boundary but Linux's, whose srt host writes its own. */
+export const runnerArgv = (fifo: string): [string, ...string[]] => [
+  systemProgram("bash"),
+  "--norc",
+  "--noprofile",
+  "-c",
+  runnerText(),
+  RUNNER_NAME,
+  fifo,
+];
+
+/** A boundary's command over `fifo` inside another boundary (outer.ts): the runner itself, started by {@link BARE_START}. */
+export const bareRunnerArgv = (fifo: string): [string, ...string[]] => [
+  perl(),
+  "-MPOSIX",
+  "-e",
+  BARE_START,
+  ...runnerArgv(fifo),
+];
 
 /**
  * Where launchd keeps the ssh-agent socket it starts for a login

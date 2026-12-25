@@ -5,6 +5,10 @@
 
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import {
+  MEMBERSHIP_PREFIX,
+  membershipName,
+} from "@cawco/core/boundary-membership";
 import { BEAT_MS } from "@cawco/core/bounded";
 import { workspacesDir } from "@cawco/core/paths/workspace";
 import {
@@ -14,8 +18,8 @@ import {
 } from "@cawco/core/process-identity";
 import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { until } from "@cawco/core/until";
-import { MEMBERSHIP_PREFIX, membershipName } from "../boundary-policy";
 import { commandsOf } from "./exec";
+import { walls } from "./outer";
 import { type Seen, snapshot } from "./place-guard";
 import { agentServersIn } from "./servers";
 import {
@@ -38,12 +42,15 @@ import {
  * namespace's link does (`ptrace_may_access`), and a process in a namespace
  * nested below the sandbox's has another one, so neither tells.
  */
-export const inTree = (seen: Seen[], inner: number | undefined): Seen[] => {
+export const inTree = <Row extends Pick<Seen, "pid" | "ppid">>(
+  seen: readonly Row[],
+  inner: number | undefined
+): Row[] => {
   const root = seen.find((one) => one.pid === inner);
   if (!root) {
     return [];
   }
-  const children = new Map<number, Seen[]>();
+  const children = new Map<number, Row[]>();
   for (const one of seen) {
     const siblings = children.get(one.ppid);
     if (siblings) {
@@ -93,6 +100,20 @@ export const inBoundaries = (seen: readonly Pick<Seen, "pid">[]): number[] =>
 export const answering = (bounded: readonly number[], name: string): number[] =>
   bounded.filter((pid) => seatbeltLetsLookUp(pid, name) === true);
 
+/**
+ * What runs below runner `runner` inside another boundary (outer.ts), by pid: on
+ * Linux everything it started, which never leaves its tree, since it is the
+ * subreaper of it (runner.ts `bareRunnerArgv`); on macOS what still has its
+ * parent.
+ */
+const belowRunner = (
+  seen: readonly Pick<Seen, "pid" | "ppid">[],
+  runner: number
+): number[] =>
+  inTree(seen, runner)
+    .map((one) => one.pid)
+    .filter((pid) => pid !== runner);
+
 /** How many times {@link killReading} reads and kills before it stops: enough for a process forked between a reading and its kill. */
 const KILL_PASSES = 5;
 
@@ -117,6 +138,11 @@ const killReading = async (
     }
   }
   return [...killed];
+};
+
+/** SIGKILLs everything below runner `runner` ({@link belowRunner}, {@link killReading}), which its caller ends next. */
+export const killBelowRunner = async (runner: number): Promise<void> => {
+  await killReading(async () => belowRunner(await processLineage(), runner));
 };
 
 /**
@@ -186,23 +212,29 @@ export const busyOld = async (
  * `setsid -f` or a double fork among them, in the sandbox's pid namespace or
  * one nested in it. On macOS each is anything but its runner that answers to
  * that generation's name ({@link answering}), a `setsid` or double-forked
- * process among them, whatever it runs.
+ * process among them, whatever it runs. Inside another boundary (outer.ts) each is
+ * anything below its runner ({@link belowRunner}).
  */
 export const workProcesses = async (
-  seen: Seen[],
+  seen: readonly Pick<Seen, "pid" | "ppid">[],
   id: string,
-  old: Retiring
+  old: Pick<Retiring, "gen" | "pid">
 ): Promise<number[]> => {
-  if (process.platform === "linux") {
-    const place = await readPlace(id, old.gen);
-    const idle = new Set(place?.idle);
-    return inTree(seen, place?.inner)
-      .filter((one) => !idle.has(one.pid))
-      .map((one) => one.pid);
+  switch (walls()) {
+    case "bwrap": {
+      const place = await readPlace(id, old.gen);
+      const idle = new Set(place?.idle);
+      return inTree(seen, place?.inner)
+        .filter((one) => !idle.has(one.pid))
+        .map((one) => one.pid);
+    }
+    case "seatbelt":
+      return answering(inBoundaries(seen), membershipName(id, old.gen)).filter(
+        (pid) => pid !== old.pid
+      );
+    case "outer":
+      return belowRunner(seen, old.pid);
   }
-  return answering(inBoundaries(seen), membershipName(id, old.gen)).filter(
-    (pid) => pid !== old.pid
-  );
 };
 
 /**

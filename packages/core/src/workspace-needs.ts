@@ -241,7 +241,7 @@ const PROGRAMS = {
     for: "ending a stopped Antigravity CLI image run's whole process tree",
     os: "win32",
   },
-  true: { for: "the check for a macOS sandbox around CawCo" },
+  true: { for: "the check for a sandbox around CawCo" },
   uname: { for: "the probe kit's SSH target" },
   uv: { for: "asking where the host's uv cache is" },
   "xcode-select": {

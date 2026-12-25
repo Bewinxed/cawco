@@ -4,9 +4,10 @@
  */
 
 import { readFile } from "node:fs/promises";
+import { membershipName } from "@cawco/core/boundary-membership";
 import { processStart } from "@cawco/core/process-identity";
 import { until } from "@cawco/core/until";
-import { membershipName } from "../boundary-policy";
+import { walls } from "./outer";
 import { answering, inBoundaries, killAnswering } from "./processes";
 import {
   type Held,
@@ -169,13 +170,14 @@ export const listeners = async (
  * is served from the newest generation that listens on it, so a server one
  * generation started is reached over one an older generation still runs on
  * the same port. On macOS, which gives a boundary no network of its own, the
- * host's (`host`) while its boundary runs. Empty when no boundary of the
+ * host's (`host`) while its boundary runs; so inside another boundary (outer.ts),
+ * on either OS, whose servers listen where this agent does. Empty when no boundary of the
  * workspace runs on this machine.
  */
 export const workspaceNetworks = async (
   id: string
 ): Promise<({ inner: number } | "host")[]> => {
-  if (process.platform === "linux") {
+  if (walls() === "bwrap") {
     return (await sandboxes(id)).map(({ place }) => ({ inner: place.inner }));
   }
   const held = await readHeld(id).catch(() => undefined);

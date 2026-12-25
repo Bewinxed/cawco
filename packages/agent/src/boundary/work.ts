@@ -5,6 +5,7 @@
 
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { membershipName } from "@cawco/core/boundary-membership";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { workspacesDir } from "@cawco/core/paths/workspace";
@@ -17,22 +18,22 @@ import {
 import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { Effect } from "effect";
-import { membershipName } from "../boundary-policy";
 import { runPromise } from "../daemon-runtime";
 import { leftBehind } from "../leak-watch";
 import { fromPromise, type Rejected } from "../rejected";
 import { commandsOf } from "./exec";
+import { walls } from "./outer";
 import type { Seen } from "./place-guard";
 import {
   answering,
   executors,
   inBoundaries,
-  inTree,
   KILL_WAIT_MS,
   WORK_GRACE_MS,
+  workProcesses,
 } from "./processes";
 import { agentServersIn, counted } from "./servers";
-import { type Held, readHeld, readPlace, readRetiring } from "./state";
+import { type Held, readHeld, readRetiring } from "./state";
 
 /** One process of a workspace's work ({@link workers}). */
 interface Worker {
@@ -160,20 +161,11 @@ const workOf = async (
 ): Promise<number[]> => {
   const held = await readHeld(id).catch(() => undefined);
   const generations = [...(held ? [held] : []), ...(await readRetiring(id))];
-  if (process.platform === "linux") {
-    const work = executors(lines, id);
-    const places = await Promise.all(
-      generations.map((generation) => readPlace(id, generation.gen))
+  if (walls() !== "seatbelt") {
+    const work = await Promise.all(
+      generations.map((generation) => workProcesses(seen, id, generation))
     );
-    for (const place of places) {
-      const idle = new Set(place?.idle);
-      work.push(
-        ...inTree(seen, place?.inner)
-          .map((one) => one.pid)
-          .filter((pid) => !idle.has(pid))
-      );
-    }
-    return work;
+    return [...executors(lines, id), ...work.flat()];
   }
   const agent = [...(agentExecutors.get(id) ?? []), ...agentServersIn(id)];
   const spared = await agentWork(id, generations, rows, lines, agent);

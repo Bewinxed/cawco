@@ -6,7 +6,6 @@
 import { readFile, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { readUpdateState } from "@cawco/core/binary-installation";
-import { nestedSeatbeltRefusal } from "@cawco/core/boundary-nesting";
 import { makeFolder } from "@cawco/core/folders";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { currentKeeper } from "@cawco/core/keepers";
@@ -29,6 +28,7 @@ import { runPromise, runSync } from "../daemon-runtime";
 import { ensureView, type Layer, layerOf, viewArgv } from "../layer";
 import { fromPromise } from "../rejected";
 import { gateOf } from "./exec";
+import { walls } from "./outer";
 import { type Held, reported, stateDir, writeWhole } from "./state";
 
 /**
@@ -167,20 +167,6 @@ export const ownKeeperOwed = async (): Promise<boolean> => {
   return (await readUpdateState())?.keeperFailedVersion !== runtimeVersion;
 };
 
-/**
- * macOS: why this process can start no boundary at all, asked once: a
- * process under a Seatbelt profile stays under it for its whole life, and
- * one under none never gains one. Asked before anything of a boundary is
- * made, so the person reads why, not the EPERM the profile it runs under
- * answers a write into the socket root with (`linkWorkspaceTmp`).
- */
-let seatbeltNested: { reason: string | undefined } | undefined;
-
-export const nestedSeatbelt = (): string | undefined => {
-  seatbeltNested ??= { reason: nestedSeatbeltRefusal() };
-  return seatbeltNested.reason;
-};
-
 /** Says, as the agent starts, what this machine needs before it can hold a delegate's workspace (workspace-needs.ts). */
 export const checkBoundaryHost = (): void => {
   const needs = workspaceNeeds();
@@ -194,13 +180,14 @@ export const checkBoundaryHost = (): void => {
  * into the workspace's view namespace, so srt's binds of each host store are
  * the view's overlay over it, and, in a folder's view, its binds of the
  * folder the view's overlay over that. Every Linux workspace has one, a
- * place's and a design folder's included; nothing on macOS.
+ * place's and a design folder's included; nothing on macOS, nor inside another
+ * boundary (outer.ts), where no namespace can be made.
  */
 export const viewOfBoundary = async (
   ref: WorkspaceRef,
   spec: ProcSpec
 ): Promise<ProcSpec> => {
-  if (process.platform !== "linux") {
+  if (walls() !== "bwrap") {
     return spec;
   }
   const pid = await ensureView(ref.id, await folderViewOf(ref));

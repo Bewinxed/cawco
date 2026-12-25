@@ -48,6 +48,10 @@
  *   srt there until srt can allow it its `mach-register` names (srt #210,
  *   PR #598). `swift`, `xcodebuild` and `log` run through shims that keep them
  *   working inside (shims.ts `writeShims`).
+ * - Inside another, on either: a daemon that itself runs in a workspace's
+ *   boundary (a scratch fleet's) can put no other inside it. The outer one is
+ *   the wall, and the runner is started bare within it, by a keeper that
+ *   proves itself in there too (outer.ts; never for a daemon on a host).
  *
  * Both run the same runner (runner.ts `runnerText`), which takes every command of the
  * workspace over a FIFO and runs it inside: one network namespace on Linux,
@@ -114,12 +118,14 @@ import {
   KEEPERS_ASK_AGAIN_MS,
   type ListedWorkspace,
 } from "@cawco/core/handover";
+import { outerWorkspace } from "@cawco/core/outer-workspace";
 import {
   workspaceClaudeTmpDir,
   workspacePolicyFile,
   workspacesDir,
 } from "@cawco/core/paths/workspace";
 import { hostEnvironment } from "@cawco/core/session-env";
+import type { ProcSpec } from "@cawco/core/sessiond";
 import { listedPid } from "@cawco/core/signal";
 import { readRecord } from "@cawco/core/state-file";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
@@ -155,7 +161,6 @@ import {
   decided,
   keepSpills,
   type NarrowCause,
-  nestedSeatbelt,
   ownKeeperOwed,
   readDecisions,
   reasonsOf,
@@ -183,6 +188,7 @@ import {
   workIn,
   workLeft,
 } from "./narrowing";
+import { nestedSeatbelt, walls } from "./outer";
 import { makeDirs, ownInodes } from "./package-managers";
 import { type Seen, snapshot } from "./place-guard";
 import { formMoveWords, formOf, planOf } from "./plan";
@@ -376,11 +382,11 @@ const ensure = async (ref: WorkspaceRef): Promise<Boundary> => {
     );
   }
   // Its walls' tools; a workspace's checkout is refused before it is cut (workspace.ts).
-  const walls = workspaceNeeds(undefined, "walls");
-  if (!walls.available) {
-    throw refusal(ref.id, walls.reason ?? "");
+  const needs = workspaceNeeds(undefined, "walls");
+  if (!needs.available) {
+    throw refusal(ref.id, needs.reason ?? "");
   }
-  const nested = process.platform === "darwin" ? nestedSeatbelt() : undefined;
+  const nested = walls() === "seatbelt" ? nestedSeatbelt() : undefined;
   if (nested) {
     throw refusal(ref.id, nested);
   }
@@ -891,13 +897,26 @@ export const start = async (
   }
 };
 
+/** A boundary's own process started on `client`'s keeper: with walls of its own, or, inside another boundary (outer.ts), by a keeper that is itself inside that one. */
+const startRunner = (
+  client: SessiondClient,
+  procId: string,
+  spec: ProcSpec
+): Promise<void> => {
+  const outer = walls() === "outer" ? outerWorkspace() : undefined;
+  return outer
+    ? client.spawnWithin(outer, procId, spec)
+    : client.spawnProc(procId, spec);
+};
+
 /** {@link start}'s generation `gen`, from its files to its record. */
 const launch = async (
   client: SessiondClient,
   ref: WorkspaceRef,
   gen: string
 ): Promise<Held> => {
-  const linux = process.platform === "linux";
+  // Linux's own sandbox, whose srt host this start makes ready for.
+  const bwrap = walls() === "bwrap";
   // A place is a person's own folder, and so is the folder a Linux view
   // overlays (layer.ts): nothing of the boundary's is written into it from
   // here (no copied inodes, no stand-ins, no exclude lines). The srt host
@@ -915,7 +934,7 @@ const launch = async (
       { mode: 0o600 }
     );
   }
-  if (linux) {
+  if (bwrap) {
     const split = alone ? await ownInodes(ref.path) : 0;
     if (split > 0) {
       console.info(
@@ -929,7 +948,7 @@ const launch = async (
   // Linux: the host makes each missing deny path in a clone before the
   // sandbox starts.
   if (own) {
-    await listStandIns(ref, linux);
+    await listStandIns(ref, bwrap);
   }
   // Every spill folder its policy binds is there as srt and bwrap look.
   await keepSpills(ref.id);
@@ -945,7 +964,7 @@ const launch = async (
   if (made.exitCode !== 0) {
     throw refusal(ref.id, `mkfifo failed: ${made.stderr.toString().trim()}`);
   }
-  await client.spawnProc(procId, {
+  await startRunner(client, procId, {
     ...(await viewOfBoundary(ref, plan.spec)),
     workspace: true,
   });
@@ -961,7 +980,7 @@ const launch = async (
     throw refusal(ref.id, "the boundary exited right after it started");
   }
   // The host names its sandbox before it passes the ready line on.
-  if (linux && !(await readPlace(ref.id, gen))) {
+  if (bwrap && !(await readPlace(ref.id, gen))) {
     throw refusal(
       ref.id,
       "its sandbox's processes could not be found as it started"
@@ -976,7 +995,7 @@ const launch = async (
     form: plan.form,
     parts: plan.parts,
   };
-  if (linux && own && (await hasLeftDirs(ref.path))) {
+  if (bwrap && own && (await hasLeftDirs(ref.path))) {
     // Its host left a mount point where a dir stands in: an older boundary
     // beside it held one there (staleness.ts `stubbed`).
     restartWhenIdle(ref);

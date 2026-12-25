@@ -40,6 +40,7 @@ import type { SessiondClient } from "../sessiond-client";
 import { toolDoorOf } from "../tool-door";
 import { type PathRule, versionManagerPathRules } from "../version-managers";
 import { perl } from "./hook-judge";
+import { walls } from "./outer";
 import { guardedGhConfigOf } from "./shims";
 import {
   fifoOf,
@@ -455,7 +456,8 @@ export const execScript = (
     readonly pid: Pid | undefined;
   }
 ): string => {
-  const linux = process.platform === "linux";
+  // Linux's own sandbox, with a mount table and a pid namespace to look at.
+  const bwrap = walls() === "bwrap";
   const pid = held.pid === undefined ? "PID" : String(held.pid);
   // The workspace's read-only bin first: the hub's git helpers (`hub-git.ts`)
   // and, on macOS, the toolchain shims, one folder.
@@ -502,7 +504,7 @@ if ! [ -p "$fifo" ] || ! kill -0 ${pid} 2>/dev/null; then
 ${restartWait}  echo ${shellQuote(stoppedLine(id))} >&2
   exit 126
 fi
-${linux ? mountCheck(id, held.gen, pid) : ""}
+${bwrap ? mountCheck(id, held.gen, pid) : ""}
 session=
 claude=
 if [ "$1" = --session ]; then session=1; shift; elif [ "$1" = --claude ]; then claude=1; shift; fi
@@ -569,10 +571,10 @@ fi
 cat "$req/out" 4>&- & out=$!
 cat "$req/err" >&2 4>&- & err=$!
 wait "$out" "$err"
-${linux ? followTaker(id, held.gen) : `taker=${pid}`}
+${bwrap ? followTaker(id, held.gen) : `taker=${pid}`}
 # A sandbox stopped mid-command leaves no status: the command is cut off.
 until [ -s "$req/status" ]; do
-${linux ? '  [ -z "$taker" ] && [ -s "$req/sandbox" ] && take' : ""}
+${bwrap ? '  [ -z "$taker" ] && [ -s "$req/sandbox" ] && take' : ""}
   if ! kill -0 "\${taker:-${pid}}" 2>/dev/null; then
     echo ${shellQuote(`cawco: workspace ${id}'s boundary stopped while this command ran, so it was cut off.`)} >&2
     rm -rf "$req"

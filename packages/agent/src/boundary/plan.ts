@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { membershipName } from "@cawco/core/boundary-membership";
 import { makeFolder } from "@cawco/core/folders";
 import { copiedFolderSync } from "@cawco/core/object-pool";
 import { USER_LAYER_FILES, userLayerPath } from "@cawco/core/paths/claude";
@@ -34,7 +35,6 @@ import {
 import { readWorkspaceStores } from "@cawco/core/workspace-stores";
 import { namedAndMore } from "@cawco/providers/names";
 import {
-  membershipName,
   readOnlyDeniesBwrap,
   seatbeltProfile,
   srtSettings,
@@ -47,9 +47,11 @@ import { folderSync } from "../layer";
 import { toolDoorOf } from "../tool-door";
 import { execScript } from "./exec";
 import { bunRuntime } from "./hook-judge";
+import { walls } from "./outer";
 import { guardFiles, placeGuard } from "./place-guard";
 import { HOST_ENV, hostArgv } from "./protocol";
 import {
+  bareRunnerArgv,
   bwrapLauncherOf,
   containerSockets,
   hostBwrap,
@@ -59,6 +61,7 @@ import {
   readHostText,
   ripgrep,
   ripgrepForm,
+  runnerArgv,
   runnerText,
   runtimePlaces,
   SIMULATOR_SOCKETS,
@@ -87,7 +90,8 @@ interface Plan {
   /**
    * A hash of what the boundary runs under: its srt settings or Seatbelt
    * profile (so the policy as this machine stands now), the runner, the
-   * executor and, on Linux, the host script, each as a boundary of
+   * executor and, on Linux, the host script (inside another boundary, outer.ts,
+   * the runner and the executor alone), each as a boundary of
    * {@link FORM_GENERATION} has them, so every generation of one form has
    * the same. A boundary started in another form is handed over
    * (ensure.ts `handOver`, REPORT.md §7.7).
@@ -251,6 +255,18 @@ export const planOf = async (ref: WorkspaceRef, gen: string): Promise<Plan> => {
   return { ...plan, ...now };
 };
 
+/** A spec's command and arguments, from one argv. */
+const commandOf = ([command, ...args]: readonly [string, ...string[]]): Pick<
+  ProcSpec,
+  "args" | "command"
+> => ({ command, args });
+
+/** What a runner its keeper starts itself runs with (macOS's, and one inside another boundary): the workspace's temp dir and, in a place, that nothing a command starts outlives it (runner.ts `LAUNCH`). */
+const runnerEnv = (id: string): Record<string, string> => ({
+  TMPDIR: workspaceTmpDir(id),
+  ...(workspaceIdKind(id) === "place" ? { [HOST_ENV.place]: "1" } : {}),
+});
+
 /** {@link planOf}, its form hashed from `gen`'s own files. */
 const planFor = async (ref: WorkspaceRef, gen: string): Promise<Plan> => {
   const { id } = ref;
@@ -258,7 +274,6 @@ const planFor = async (ref: WorkspaceRef, gen: string): Promise<Plan> => {
   // Kept beside the generation's other files, never hashed into its form:
   // what it grants, to judge a later policy by (narrowing.ts `narrowing`).
   const granted = `${JSON.stringify(policy, null, 2)}\n`;
-  const runtime = await bunRuntime(id);
   const exec = execScript(id, {
     exec: join(stateDir(id), "exec"),
     gen,
@@ -266,6 +281,23 @@ const planFor = async (ref: WorkspaceRef, gen: string): Promise<Plan> => {
     pid: undefined,
     scratch: scratchOf(id),
   });
+  if (walls() === "outer") {
+    return {
+      files: [[grantedOf(id, gen), granted], ...guardFiles(id, gen)],
+      ...formFrom([
+        // Its name among the parts keeps it apart from every boundary with walls of its own.
+        ["outer", bareRunnerArgv("").join("\0")],
+        ["exec", exec],
+        ["place", workspaceIdKind(id) === "place" ? placeGuard() : ""],
+      ]),
+      spec: {
+        ...commandOf(bareRunnerArgv(fifoOf(id, gen))),
+        cwd: policy.clone,
+        env: runnerEnv(id),
+      },
+    };
+  }
+  const runtime = await bunRuntime(id);
   const runtimes = await containerSockets();
   // Made on the host at every look, on both OSes, where Bun looks for it
   // (bun-node-shim.ts); macOS reads `/private/tmp` as it stands, Linux binds it
@@ -320,27 +352,14 @@ const planFor = async (ref: WorkspaceRef, gen: string): Promise<Plan> => {
       ]),
       spec: {
         command: systemProgram("sandbox-exec"),
-        args: [
-          "-f",
-          file,
-          systemProgram("bash"),
-          "--norc",
-          "--noprofile",
-          "-c",
-          runnerText(),
-          "cawco-boundary",
-          fifoOf(id, gen),
-        ],
+        args: ["-f", file, ...runnerArgv(fifoOf(id, gen))],
         // In the clone, as the srt host starts its sandbox on Linux: every
         // command's shell starts in the runner's directory before it moves to
         // its caller's, and one the profile denies (sessiond's own, under the
         // home dir) fails bash's getcwd ("shell-init: error retrieving current
         // directory") on every command.
         cwd: policy.clone,
-        env: {
-          TMPDIR: workspaceTmpDir(id),
-          ...(workspaceIdKind(id) === "place" ? { [HOST_ENV.place]: "1" } : {}),
-        },
+        env: runnerEnv(id),
       },
     };
   }

@@ -9,19 +9,12 @@ import { cutShort } from "@cawco/core/words/helpers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { Policy } from "@cawco/core/workspace-judge";
 import { namedAndMore } from "@cawco/providers/names";
-import { membershipName } from "../boundary-policy";
 import type { SessiondClient } from "../sessiond-client";
 import type { NarrowCause } from "./decisions";
+import { walls } from "./outer";
 import { type Seen, snapshot } from "./place-guard";
 import { pathsOf } from "./plan";
-import {
-  answering,
-  commandsIn,
-  inBoundaries,
-  inTree,
-  type Work,
-  workProcesses,
-} from "./processes";
+import { commandsIn, inTree, type Work, workProcesses } from "./processes";
 import { listeners, type RunningSandbox } from "./sandboxes";
 import { serversIn } from "./servers";
 import {
@@ -130,8 +123,7 @@ export const workLeft = async (
   const commands = marked.filter((pid) => !servers.has(pid));
   const processes = running.filter((pid) => !servers.has(pid));
   const serving = marked.filter((pid) => servers.has(pid));
-  const place =
-    process.platform === "linux" ? await readPlace(id, held.gen) : undefined;
+  const place = walls() === "bwrap" ? await readPlace(id, held.gen) : undefined;
   const ports = place ? await workPorts(looked, place, processes) : [];
   const words = [
     ...(commands.length > 0
@@ -321,23 +313,11 @@ export const workIn = async (
   boundary: Pick<Held, "gen" | "pid">
 ): Promise<WorkProcess[]> => {
   const seen = await snapshot();
-  let work: Seen[] = [];
-  let level = 0;
-  if (process.platform === "linux") {
-    const place = await readPlace(id, boundary.gen);
-    if (place) {
-      const idle = new Set(place.idle);
-      work = inTree(seen, place.inner).filter((one) => !idle.has(one.pid));
-      level = (await nsPids(place.inner)).length - 1;
-    }
-  } else {
-    const members = new Set(
-      answering(inBoundaries(seen), membershipName(id, boundary.gen))
-    );
-    work = seen.filter(
-      (one) => one.pid !== boundary.pid && members.has(one.pid)
-    );
-  }
+  const members = new Set(await workProcesses(seen, id, boundary));
+  const work = seen.filter((one) => members.has(one.pid));
+  const place =
+    walls() === "bwrap" ? await readPlace(id, boundary.gen) : undefined;
+  const level = place ? (await nsPids(place.inner)).length - 1 : 0;
   const pids = new Set(work.map((one) => one.pid));
   return await Promise.all(
     work

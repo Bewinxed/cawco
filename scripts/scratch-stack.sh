@@ -7,6 +7,10 @@
 #   fixture session is pointed at, so it opens; the fixture's own sessions sit
 #   on machines that are not there. `bun scripts/scratch-machine.ts append
 #   <scratch dir>/machine <n>` adds turns to it while a page watches or not.
+#   From inside a workspace, SCRATCH_MACHINE_TURNS is also how a stage runs:
+#   the machine starts design graphs, component previews and served apps there,
+#   its stages held by the workspace's own boundary (core outer-workspace.ts);
+#   a session of an agent can't start there, with no harness signed in.
 #   <checkout>: a clone at the commit to serve, with `bun install` run and
 #   `bun run build` run in apps/dashboard. The hub listens on <port>+1 on
 #   127.0.0.1; the dashboard (vite preview of the build) on <port> at <host>

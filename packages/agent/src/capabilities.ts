@@ -1,10 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { cpus, homedir, networkInterfaces, platform, totalmem } from "node:os";
 import { join } from "node:path";
-import {
-  nestedBwrapLabel,
-  nestedSeatbeltRefusal,
-} from "@cawco/core/boundary-nesting";
+import { nestedBwrapLabel } from "@cawco/core/boundary-nesting";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
 import type {
   MachineCapabilities,
@@ -17,6 +14,7 @@ import { spawnRead, untether } from "@cawco/core/tether";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { packageInstall, workspaceNeeds } from "@cawco/core/workspace-needs";
+import { nestedSeatbelt, walls } from "./boundary/outer";
 import { mediaForwarding } from "./browser/media-forwarding";
 import { detectPasskeyRelay } from "./browser/passkey-detect";
 import { routerAddress } from "./browser/relay-reach";
@@ -42,13 +40,15 @@ let sandboxable: boolean | undefined;
  * launch there dies at once ("Chromium sandboxing failed!"): beneath bwrap
  * under the host's `bwrap-userns-restrict` its namespaces get no
  * capabilities, and macOS's Seatbelt does not nest (core
- * boundary-nesting.ts). Read once per process.
+ * boundary-nesting.ts). So does a boundary on a host without that profile,
+ * which leaves no user namespace to make (boundary/outer.ts). Read once per
+ * process.
  */
 export const chromiumSandboxed = (): boolean => {
   sandboxable ??=
     platform() === "darwin"
-      ? nestedSeatbeltRefusal() === undefined
-      : nestedBwrapLabel() === undefined;
+      ? nestedSeatbelt() === undefined
+      : nestedBwrapLabel() === undefined && walls() !== "outer";
   return sandboxable;
 };
 
