@@ -52,6 +52,7 @@ import {
   CLIENT_ADDRESS_HEADER,
   clientAddressHeaders,
   DASHBOARD_RELAY_HEADER,
+  DASHBOARD_STARTED_HEADER,
 } from "@cawco/core/dashboard-relay";
 import { hubCookiesOf } from "@cawco/core/hub-auth";
 import { handedSockets, noSocketHanded } from "@cawco/core/socket-activation";
@@ -65,6 +66,9 @@ declare const __CAWCO_RELEASE__: boolean | undefined;
 interface AppHandler {
   handler: (req: IncomingMessage, res: ServerResponse) => void;
 }
+
+/** When this process started, which every page of the app says ({@link DASHBOARD_STARTED_HEADER}). */
+const STARTED_AT = Date.now();
 
 /** Whether this is the cawco binary, whose dashboard tree is published under its runtime directory. */
 const standalone = Bun.isStandaloneExecutable;
@@ -451,6 +455,7 @@ function serveApp(req: IncomingMessage, res: ServerResponse): void {
   if (pathname.endsWith(".riv")) {
     res.setHeader("Content-Type", "application/octet-stream");
   }
+  res.setHeader(DASHBOARD_STARTED_HEADER, STARTED_AT);
   handler(req, res);
 }
 

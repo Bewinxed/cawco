@@ -18,6 +18,9 @@ export const CLIENT_ADDRESS_HEADER = "x-cawco-client-address";
 /** The dashboard's server's proof, beside {@link CLIENT_ADDRESS_HEADER}. */
 export const DASHBOARD_RELAY_HEADER = "x-cawco-dashboard-relay";
 
+/** When the dashboard's server started, in ms since the epoch, on every page of the app it answers: an update's trial reads it (cli binary-health.ts). */
+export const DASHBOARD_STARTED_HEADER = "x-cawco-dashboard-started";
+
 const HUB_KEY_BYTES = 32;
 const RELAY_LABEL = "cawco dashboard relay v1";
 
