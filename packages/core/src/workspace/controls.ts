@@ -17,7 +17,7 @@ import { WIRE_MESSAGE_LIMIT_BYTES } from "../wire";
  * gets the hub's remote of `projectId` in the copy, with its default branch
  * pushed there (Projects spec §5.1: "A project with no outside remote gets
  * the hub as its remote"). Any other folder (`folder`) starts as it is, and
- * lands by its change set ({@link CONTROL_WORKSPACE_APPLY}). The boundary starts reading the user layer
+ * lands by its change set ({@link CONTROL_WORKSPACE_LAND}). The boundary starts reading the user layer
  * of `account`, the Claude account the workspace's first session launches
  * on, and that session's spill folder, `first` ({@link WorkspaceFirstSession}),
  * so that session's spawn hands it over to no new generation: the boundary
@@ -325,7 +325,7 @@ export interface CarryLeft {
 /**
  * What a workspace was made from: a repository's root, which lands by git
  * (rebase onto its base, push), or any other folder, which
- * lands by its change set ({@link CONTROL_WORKSPACE_APPLY}).
+ * lands by its change set ({@link CONTROL_WORKSPACE_LAND}).
  */
 export type WorkspaceKind = "repo" | "folder";
 
@@ -364,19 +364,22 @@ export interface WorkspaceChanges {
 
 /**
  * A folder workspace's change set and its conflicts with the folder as it
- * is now, read on its machine (agent layer.ts `readChanges`). Args
+ * is now, read on its machine (agent folder-landing.ts `readChanges`). Args
  * `[WorkspaceRef]`; answers {@link WorkspaceChanges}.
  */
 export const CONTROL_WORKSPACE_CHANGES = "workspaceChanges";
 
 /**
  * Lands a folder workspace's change set in its folder, by its machine's
- * agent outside every wall: the conflict
- * scan again first (any conflict refuses the whole set, nothing written),
- * then each written path by temp-and-rename, then the deletions. Args
- * `[WorkspaceRef]`; answers {@link WorkspaceApplied}.
+ * agent outside every wall (agent folder-landing.ts): any path its folder
+ * changed too refuses the whole set until its delegate settles it, by what it
+ * writes there or by `replace`, the paths where its own version takes the
+ * folder's place; what is replaced is saved in a carry first. A control of
+ * its own, so an agent from before it, which kept nothing of what it
+ * replaced, lands nothing. Args `[WorkspaceRef, replace]`; answers
+ * {@link WorkspaceLanded}.
  */
-export const CONTROL_WORKSPACE_APPLY = "workspaceApply";
+export const CONTROL_WORKSPACE_LAND = "workspaceLand";
 
 /** Machine → hub: a workspace's cut ({@link CONTROL_WORKSPACE_CREATE}) waits for one step alone: `stores`, its clones of the machine's package stores. */
 export interface WorkspaceCutFrame {
@@ -385,10 +388,24 @@ export interface WorkspaceCutFrame {
   workspaceId: string;
 }
 
-/** What {@link CONTROL_WORKSPACE_APPLY} answers: how many paths it wrote, or the conflicts that refused the whole set; and what it left ({@link WorkspaceChanges} `refused`). */
-export interface WorkspaceApplied {
-  applied: number;
+/** The folder's own files a landing replaced, by their paths there, in the carry `carry` on its machine. */
+export interface ReplacedKept {
+  carry: string;
+  paths: string[];
+}
+
+/** What {@link CONTROL_WORKSPACE_LAND} answers. */
+export interface WorkspaceLanded {
+  /** What landed: nothing when a conflict stood as it began. */
+  changed: ChangedPath[];
+  /** What holds the rest off: every open conflict, or the one met on the way. */
   conflicts: WorkspaceConflict[];
+  folder: string;
+  /** What the landings since the last finished one replaced, this one among them; not said while a conflict stood as it began. */
+  kept?: ReplacedKept[];
+  /** What stays of the folders the delegate deleted: someone put or changed it there since the delegate began. */
+  left?: string[];
+  /** What it left ({@link WorkspaceChanges} `refused`). */
   refused?: string[];
 }
 

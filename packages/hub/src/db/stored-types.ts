@@ -565,6 +565,8 @@ export interface WorkItemSubmission {
   findings?: { title: string; detail: string }[];
   /** The outcome in one or two sentences, shown whole wherever a report is glanced at. */
   headline: string;
+  /** Of a folder's landing: the paths where its version takes the folder's place, though the folder changed there too. */
+  replace?: string[];
   /** The full report: what was done, and the real output of every command that proves it. */
   summary: string;
 }

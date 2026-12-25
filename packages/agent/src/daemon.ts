@@ -208,7 +208,6 @@ import {
   CONTROL_REMOVE_FOLDER_REFUSAL,
   CONTROL_REPO_ROOT,
   CONTROL_SESSION_SERVERS,
-  CONTROL_WORKSPACE_APPLY,
   CONTROL_WORKSPACE_ARCHIVE,
   CONTROL_WORKSPACE_AT,
   CONTROL_WORKSPACE_BOUNDARY,
@@ -218,6 +217,7 @@ import {
   CONTROL_WORKSPACE_CREATE,
   CONTROL_WORKSPACE_DISCARD,
   CONTROL_WORKSPACE_FOLDERS,
+  CONTROL_WORKSPACE_LAND,
   CONTROL_WORKSPACE_ORIGIN,
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_SAVE,
@@ -473,12 +473,12 @@ import {
   createWorkspace,
   discardWorkspace,
   poolHeldClones,
-  workspaceApply,
   workspaceAt,
   workspaceBoundary,
   workspaceBundle,
   workspaceChanges,
   workspaceFolders,
+  workspaceLand,
   workspaceOrigin,
   workspaceOutputs,
   worktreeFolders,
@@ -3974,8 +3974,8 @@ const startDaemon = (rediscover = false) =>
     supervisor.declareControl(CONTROL_WORKSPACE_ORIGIN, (ref) =>
       workspaceOrigin(ref)
     );
-    supervisor.declareFencedControl(CONTROL_WORKSPACE_APPLY, (ref) =>
-      workspaceApply(ref)
+    supervisor.declareFencedControl(CONTROL_WORKSPACE_LAND, (ref, replace) =>
+      workspaceLand(ref, replace)
     );
     supervisor.declareFencedControl(
       CONTROL_WORKSPACE_AT,

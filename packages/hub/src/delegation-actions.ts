@@ -1105,10 +1105,11 @@ export interface HandoffActions {
 
 /**
  * How a work item's session ends its work, as its finish_item says: the
- * clone's landing (`LandsMode`), or `host`, a host-scope item with no clone,
- * whose report is all it hands in.
+ * clone's landing (`LandsMode`); `folder`, a folder workspace's, whose
+ * changes are written into the folder it was made from; or `host`, a
+ * host-scope item with no clone, whose report is all it hands in.
  */
-export type ItemEnd = LandsMode | "host";
+export type ItemEnd = LandsMode | "folder" | "host";
 
 /** The structured result of startSession / delegate — the id, title, and the model-facing prose. */
 export interface HandoffResult {

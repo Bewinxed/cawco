@@ -164,9 +164,12 @@ export const copyStrays = async (
       }
     } else if (found.isFile()) {
       await makeFolder(dirname(target), { mode: 0o700 });
-      await copyFile(onDisk(source), target, constants.COPYFILE_EXCL).catch(
-        unlessGone(undefined)
-      );
+      await copyFile(
+        onDisk(source),
+        target,
+        // biome-ignore lint/suspicious/noBitwiseOperators: copyfile's flags
+        constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE
+      ).catch(unlessGone(undefined));
     } else if (found.isSymbolicLink()) {
       await linked(entry);
     } else {
@@ -289,6 +292,12 @@ export const flushed = async (dir: string): Promise<void> => {
     }
   }
   await synced(dir);
+};
+
+/** The new carry folder `dir` flushed to the disk with its name in the folder it is in. */
+export const flushedWhole = async (dir: string): Promise<void> => {
+  await flushed(dir);
+  await synced(dirname(dir));
 };
 
 /** The file or folder at `path` flushed to the disk. */

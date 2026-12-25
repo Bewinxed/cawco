@@ -6,7 +6,11 @@
  */
 import { fenced } from "../fence";
 import { unhandled } from "../unhandled";
-import type { ChangeVersion, WorkspaceConflict } from "../workspace/controls";
+import type {
+  ChangeVersion,
+  ReplacedKept,
+  WorkspaceConflict,
+} from "../workspace/controls";
 
 /** One version of the file, as it is shown. */
 const versionWords = (version: ChangeVersion): string => {
@@ -28,7 +32,61 @@ const versionWords = (version: ChangeVersion): string => {
   }
 };
 
+const alsoChanged = (count: number, where: string): string =>
+  count === 1
+    ? `a file you changed was also changed ${where}`
+    : `${count} files you changed were also changed ${where}`;
+
+/** The most paths a report lists of one thing: the rest are counted. */
+const LISTED = 50;
+
+const listed = (paths: readonly string[]): string =>
+  fenced(
+    [
+      ...paths.slice(0, LISTED),
+      ...(paths.length > LISTED ? [`and ${paths.length - LISTED} more`] : []),
+    ].join("\n")
+  );
+
 export const folderConflictWords = {
+  /**
+   * What a delegate reads of a landing that conflicts held off (agent
+   * folder-landing.ts): both versions of each, and the two ways to settle
+   * one, in finish_item's own terms. `landed`: how many paths went before the
+   * landing met one on its way.
+   */
+  heldOff: (
+    conflicts: readonly WorkspaceConflict[],
+    folder: string,
+    landed: number
+  ): string =>
+    [
+      landed > 0
+        ? `Landed in part: ${landed} ${landed === 1 ? "path is" : "paths are"} in ${folder}. Then ${alsoChanged(conflicts.length, "there")} as it was being landed, so it and the rest were left.`
+        : `Not landed: ${alsoChanged(conflicts.length, `in ${folder}`)} since you started, so nothing was written there.`,
+      "Each is below as the folder has it now and as you left it; there is no common version to merge from. Settle each, then call finish_item again. Where the folder's version should stand, or both merged, write that at its path. Where yours should take the folder's place, a deletion too, name the path in finish_item's `replace`. Handing in the same version again settles nothing. What you replace is saved in a carry first.",
+      folderConflictWords.versions(conflicts, folder),
+    ].join("\n\n"),
+  /** What stays of the folders a landing deleted: nothing when nothing does. */
+  left: (paths: readonly string[] | undefined, folder: string): string =>
+    paths?.length
+      ? `\nLeft in ${folder}, in folders this work deleted, since someone put or changed them there after it began:${listed(paths)}`
+      : "",
+  /** What a landing replaced of the folder's own, and where each is kept. */
+  kept: (
+    kept: readonly ReplacedKept[] | undefined,
+    folder: string,
+    machine: string
+  ): string =>
+    (kept ?? [])
+      .map(
+        ({ carry, paths }) =>
+          `\nReplaced or deleted in ${folder}, the folder's own version of each kept on ${machine} in ${carry}/replaced:${listed(paths)}`
+      )
+      .join(""),
+  /** A landing on a machine whose agent is from before what a landing replaces was kept. */
+  olderAgent: (machine: string): string =>
+    `Not landed: ${machine} runs an older CawCo, which keeps nothing of what a landing replaces. Your changes stay in your workspace. Call finish_item again once CawCo is updated there, or hand in \`blocked\` with this.`,
   /** Each file, the version in the folder now and the delegate's. */
   versions: (conflicts: readonly WorkspaceConflict[], folder: string): string =>
     conflicts

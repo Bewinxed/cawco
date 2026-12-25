@@ -7988,20 +7988,6 @@ const WorkInFlightShape = /* @__PURE__ */ builtOnUse(() =>
 export const WorkInFlightSchema = WorkInFlightShape;
 export type WorkInFlightOutput = z.output<typeof WorkInFlightShape>;
 
-const WorkspaceAppliedShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      applied: z.number(),
-      conflicts: z.array(WorkspaceConflictShape.unwrap()),
-      refused: z.array(z.string()).optional(),
-    }),
-    "WorkspaceApplied",
-    "packages/core/src/workspace/controls.ts"
-  )
-);
-export const WorkspaceAppliedSchema = WorkspaceAppliedShape;
-export type WorkspaceAppliedOutput = z.output<typeof WorkspaceAppliedShape>;
-
 const WorkspaceCutShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -8095,6 +8081,32 @@ const WorkspaceCommitShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const WorkspaceCommitSchema = WorkspaceCommitShape;
 export type WorkspaceCommitOutput = z.output<typeof WorkspaceCommitShape>;
+
+const ReplacedKeptShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ carry: z.string(), paths: z.array(z.string()) }),
+    "ReplacedKept",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export type ReplacedKeptOutput = z.output<typeof ReplacedKeptShape>;
+
+const WorkspaceLandedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      changed: z.array(ChangedPathShape.unwrap()),
+      conflicts: z.array(WorkspaceConflictShape.unwrap()),
+      folder: z.string(),
+      kept: z.array(ReplacedKeptShape.unwrap()).optional(),
+      left: z.array(z.string()).optional(),
+      refused: z.array(z.string()).optional(),
+    }),
+    "WorkspaceLanded",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export const WorkspaceLandedSchema = WorkspaceLandedShape;
+export type WorkspaceLandedOutput = z.output<typeof WorkspaceLandedShape>;
 
 const WorkspaceSavedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

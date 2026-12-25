@@ -83,6 +83,17 @@ export const carryWords = {
   /** The end of the hub's log line for a folder workspace retired (hub workspaces.ts `closeSettled`). */
   folderGone: (copy: FolderCopy) =>
     `${goneWords("its", copy)}; the folder is untouched`,
+  /** The README of a carry of what a landing replaced in a folder (agent folder-landing.ts `saveFirst`). */
+  replacedReadme: (id: string, folder: string, time: string) =>
+    [
+      `# What a landing of workspace ${id} replaced in ${folder}`,
+      "",
+      `Saved on ${time}, before anything there changed. \`replaced/\` holds each file as the folder had it, at its path there; \`replaced.links\`, when there is one, each link's target and path.`,
+      "",
+    ].join("\n"),
+  /** A landing refused because what it would replace could not be saved. */
+  replacedUnsaved: (folder: string, why: string) =>
+    `Not landed: what it would replace in ${folder} couldn't be saved first, so nothing there changed. ${why}`,
   /**
    * The body of a folder workspace's carry README (agent carry.ts
    * `carryReadme`): `id` the workspace's, `words` what it held ("3 changed

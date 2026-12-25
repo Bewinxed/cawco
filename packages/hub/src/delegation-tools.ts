@@ -238,6 +238,8 @@ const finishItemDescription = (lands: ItemEnd = "main"): string => {
   switch (lands) {
     case "host":
       return `${report}; nothing is landed, as you ran on the machine itself.${done}`;
+    case "folder":
+      return `${report}; what you changed is then written into the folder you work on.${done}`;
     case "branch":
       return `${report}; the hub then pushes your branch to origin, not to the base branch.${committed}`;
     case "pr":
@@ -263,6 +265,7 @@ const summaryDescription = (lands: ItemEnd = "main"): string => {
   const ends =
     "the work's loose ends: each caveat, what is left undone, each defect found, what your boundary could not run. With none, one line saying so";
   switch (lands) {
+    case "folder":
     case "host":
       return `${alone} It carries the findings and changes whole, then ${ends}.`;
     case "none":
@@ -273,6 +276,23 @@ const summaryDescription = (lands: ItemEnd = "main"): string => {
       return `${alone} Your commits are the evidence, so it holds ${ends}.`;
   }
 };
+
+const REPLACE = z
+  .array(z.string())
+  .optional()
+  .describe(
+    "After a landing was held off by files that changed in the folder too: the paths, as it named them, where your version takes the folder's place. The folder's is saved in a carry first."
+  );
+
+interface ReplaceField {
+  replace: typeof REPLACE;
+}
+
+/** `finish_item`'s `replace`, a folder item's alone, and the shared discovery's, which lists every session's: where it isn't listed, a call has none, as one that leaves it out. */
+const replaceField = (lands: ItemEnd | undefined): ReplaceField =>
+  lands === "folder" || lands === undefined
+    ? { replace: REPLACE }
+    : ({} as ReplaceField);
 
 /** Who messages without the message right's rule (reach.ts `message`, way `person`): a session that answers to the person, not to a parent. */
 const SESSION_MESSAGES_ALL =
@@ -995,6 +1015,7 @@ export function handoffTools(view: ToolView) {
           .describe(
             "Only when something outside your control stops the work: the exact command and error."
           ),
+        ...replaceField(view.lands),
       },
       (request, _format, bound) => bound.actions.finishItem(request),
       sentence

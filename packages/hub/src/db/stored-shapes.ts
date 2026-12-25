@@ -1406,6 +1406,7 @@ const WorkItemSubmissionShape = /* @__PURE__ */ builtOnUse(() =>
         .array(z.object({ title: z.string(), detail: z.string() }))
         .optional(),
       headline: z.string(),
+      replace: z.array(z.string()).optional(),
       summary: z.string(),
     }),
     "WorkItemSubmission",
