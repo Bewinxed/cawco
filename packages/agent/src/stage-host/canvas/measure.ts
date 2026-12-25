@@ -71,8 +71,8 @@ export function describe(el: Element | null): string {
   );
 }
 
-/** Where an element is written, `file:line:column`, when the dev build marks it. */
-export function sourceOf(el: Element, root: string): string | null {
+/** Where an element's own markup stands, `file:line:column`, when the dev build marks it: a package's in the package. */
+function sourceOf(el: Element, root: string): string | null {
   const meta = el.__svelte_meta?.loc;
   if (meta) {
     return `${fromRoot(meta.file, root)}:${meta.line}:${meta.column + 1}`;
@@ -98,67 +98,112 @@ export const elementsUnread = (
   return of > ELEMENTS_READ ? { of, read: ELEMENTS_READ } : null;
 };
 
-/** Whether a component's file is the project's own: no package's, nor the stage's ({@link STAGE_BOUNDARY}). */
+/** A file that is no source of the project's: a package's, or one a build plugin makes up (`~icons/solar/bell.svelte`, `virtual:…`). */
+const NOT_WRITTEN = /(?:^|\/)node_modules\/|^(?:~|virtual:)/u;
+
+/** Whether a component's file is the project's own: no package's or plugin's ({@link NOT_WRITTEN}), nor the stage's ({@link STAGE_BOUNDARY}). */
 const projects = (file: string): boolean =>
-  file !== STAGE_BOUNDARY && !file.includes("/node_modules/");
+  file !== STAGE_BOUNDARY && !NOT_WRITTEN.test(file);
+
+/** One of the project's components that drew an element: as the report says it, and what tells this use of it from another (its call, as Svelte's dev stack holds it; null where nothing does). */
+export interface DrawnBy extends PartUse {
+  use: object | null;
+}
 
 /**
- * The project's components whose elements a frame drew, each once: Svelte's
- * dev stack gives each element's own file and, up its parents, where each
- * component is called; elsewhere each element's stamp gives its file. A
- * package's component (a kit's headless part) is no part of its own: the
- * project's component that wraps it is.
+ * The project's components `el` is drawn by, its own first and then each
+ * that holds it: Svelte's dev stack gives the element's own file and, up
+ * its parents, where each component is called; elsewhere the element's
+ * stamp gives its file. A package's component (a kit's headless part) is no
+ * part of its own: the project's component that wraps it is.
  */
-export function partsOf(body: Element, root: string): PartUse[] {
-  const parts = new Map<string, PartUse>();
-  const add = (file: string, name: string, at: string | null) => {
-    if (!projects(file)) {
-      return;
-    }
-    const key = fromRoot(file, root);
-    const had = parts.get(key);
-    if (!had || (had.at === null && at)) {
-      parts.set(key, { file: key, name, at });
-    }
-  };
-  /** The files up an element's stack: its own (`from`), then each call's. */
-  const addCalls = (from: string, inside: SvelteCall | null | undefined) => {
-    let file = from;
-    for (let call = inside; call; call = call.parent) {
-      // One called in the element's own file holds it as its children: that file is not what it draws.
-      if (call.type !== "component" || call.file === file) {
-        continue;
-      }
-      if (projects(call.file)) {
-        add(
-          file,
-          call.componentTag ?? nameOfFile(file),
-          `${fromRoot(call.file, root)}:${call.line}:${call.column + 1}`
-        );
-      } else {
-        add(file, nameOfFile(file), null);
-      }
-      ({ file } = call);
-    }
-    add(file, nameOfFile(file), null);
-  };
-  for (const el of elementsOf(body)) {
-    const meta = el.__svelte_meta;
-    if (meta?.loc) {
-      addCalls(meta.loc.file, meta.parent);
-      continue;
-    }
+export function drawnBy(el: Element, root: string): DrawnBy[] {
+  const meta = el.__svelte_meta;
+  if (!meta?.loc) {
     const stamp = el.getAttribute("data-insp-path")?.match(STAMPED);
     const [, file, line, column, tag] = stamp ?? [];
-    if (file !== undefined && tag !== undefined) {
-      if (CAPITALISED.test(tag)) {
-        add(file, tag, `${fromRoot(file, root)}:${line}:${column}`);
+    if (file === undefined || tag === undefined || !projects(file)) {
+      return [];
+    }
+    const key = fromRoot(file, root);
+    return CAPITALISED.test(tag)
+      ? [{ at: `${key}:${line}:${column}`, file: key, name: tag, use: null }]
+      : [{ at: null, file: key, name: nameOfFile(file), use: null }];
+  }
+  const drawn: DrawnBy[] = [];
+  /** The files up the element's stack: its own, then each call's. */
+  let { file } = meta.loc;
+  const add = (name: string, at: string | null, use: object | null) => {
+    if (projects(file)) {
+      drawn.push({ at, file: fromRoot(file, root), name, use });
+    }
+  };
+  const calls: SvelteCall[] = [];
+  for (let call = meta.parent; call; call = call.parent) {
+    if (call.type === "component") {
+      calls.push(call);
+    }
+  }
+  for (const [at, call] of calls.entries()) {
+    // Handed to it as children or a snippet, by a file called further out: that file is not what it draws.
+    const handed = calls.slice(at).some((one) => one.file === file);
+    if (!handed) {
+      if (projects(call.file)) {
+        add(
+          call.componentTag ?? nameOfFile(file),
+          `${fromRoot(call.file, root)}:${call.line}:${call.column + 1}`,
+          call
+        );
       } else {
-        add(file, nameOfFile(file), null);
+        add(nameOfFile(file), null, call);
+      }
+    }
+    ({ file } = call);
+  }
+  add(nameOfFile(file), null, null);
+  return drawn;
+}
+
+/** Whether component `one` goes by `name`: as its call writes it, or as its file does. */
+export const goesBy = (one: PartUse, name: string): boolean =>
+  one.name === name || nameOfFile(one.file) === name;
+
+/** The project's components whose elements a frame drew ({@link drawnBy}), each once. */
+export function partsOf(body: Element, root: string): PartUse[] {
+  const parts = new Map<string, PartUse>();
+  for (const el of elementsOf(body)) {
+    for (const { at, file, name } of drawnBy(el, root)) {
+      const had = parts.get(file);
+      if (!had || (had.at === null && at)) {
+        parts.set(file, { file, name, at });
       }
     }
   }
   return [...parts.values()];
+}
+
+/**
+ * Where the project writes `el`, `file:line:column`: its own place
+ * ({@link sourceOf}); a package's element, where the project calls the
+ * package; one no build marks (markup set as text), its nearest marked
+ * ancestor's. Null where none is.
+ */
+export function writtenAt(el: Element, root: string): string | null {
+  for (let at: Element | null = el; at; at = at.parentElement) {
+    const meta = at.__svelte_meta;
+    if (meta?.loc && !projects(meta.loc.file)) {
+      for (let call = meta.parent; call; call = call.parent) {
+        if (projects(call.file)) {
+          return `${fromRoot(call.file, root)}:${call.line}:${call.column + 1}`;
+        }
+      }
+    }
+    const own = sourceOf(at, root);
+    if (own) {
+      return own;
+    }
+  }
+  return null;
 }
 
 /** Whether a body drew something a person sees: a box with area and words, media, a control, or a painted box. */
@@ -385,7 +430,7 @@ export function deltaOf(
       }
       deltas.push({
         selector: describe(el),
-        source: sourceOf(el, root),
+        source: writtenAt(el, root),
         changed,
       });
     }

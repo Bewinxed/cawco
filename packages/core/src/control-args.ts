@@ -260,8 +260,11 @@ const RenderAsk = object({
     object({
       direction: optional(text),
       interaction: optional(picklist(INTERACTIONS)),
+      part: optional(union([text, object({ x: number(), y: number() })])),
+      reducedMotion: optional(boolean()),
       scheme: optional(picklist(["light", "dark"])),
       story: text,
+      strip: optional(array(number())),
       width: optional(count),
     })
   ),

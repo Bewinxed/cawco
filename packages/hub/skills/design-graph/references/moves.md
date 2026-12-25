@@ -23,6 +23,8 @@ From a live story (SKILL.md, step 3) the `play` makes the person's press in plac
 
 The design graph's Map face draws each flow move as a solid arrow from its `from` state to its destination, and each of your `edges` as a dashed one. The report's `moves` lists, per move, every animation it fired, read from `getAnimations()` as each started: `target`, `property`, `duration`, `delay`, `easing`. A move with no animations moved nothing the engine saw; a move with `error` threw.
 
+See a move at points of its run with `state: { story: "Approved", strip: [0, 25, 50, 75, 100] }` (`proof.md`, Ask one thing of a frame).
+
 ## Measure a move
 
 `artifact_read` with `measure` plays one move on the stage in a headless browser and answers `measured`: frames drawn and dropped, style and layout work, each animation Chrome kept off the compositor with its reason, the memory counters over repeats, and `faults`, each naming what, where and the fix.
@@ -55,4 +57,4 @@ To choreograph a mockup's motion yourself, write it as Web Animations in the des
 - A custom property animated on the story's root element (`{ "--lift": 0 }` to `{ "--lift": 1 }`) interpolates as it runs: bind any element of the drawing with `var(--lift)`.
 - `data-cawco-group="Header"` on an element, or round it, stands its rows under that heading.
 
-Under reduced motion (the panel's motion toggle), a move's animations are what remains; a move that still slides is a finding.
+Under reduced motion (the panel's motion toggle, a read's `state.reducedMotion`), a move's animations are what remains; a move that still slides is a finding.

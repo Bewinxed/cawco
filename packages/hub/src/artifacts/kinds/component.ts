@@ -16,6 +16,7 @@ import {
   designOf,
   filesNamed,
   GRAPH_WIDTHS_SAID,
+  type PartStood,
   type RenderReport,
   readerOwed,
   type SectionUndrawn,
@@ -26,6 +27,7 @@ import {
   type StageState,
   type StageUnreached,
   type StoryOp,
+  type StripRead,
   screenHeight,
   statesEntryOf,
   storyRefOf,
@@ -65,6 +67,7 @@ import {
   designPlaces,
   directionOf,
   directionsStaged,
+  drawnFor,
   drawsHeld,
   errorsSaid,
   movesSaid,
@@ -1519,7 +1522,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
    * state, read again where the files changed since: `readerReport`), its
    * moves, its stories with the interactions they reach, the person's dials
    * and tuned motion; on asking, one story's args and code, one frame's
-   * computed-style delta, a picture. Read
+   * computed-style delta, a part of it, a strip of its motion, a picture. Read
    * afresh on the workspace it was made in, as its author works on it now: a
    * use that keeps the stage awake. Its stage, each section's problem and
    * its stories are that read's; a stage the read can't reach is said as
@@ -1572,6 +1575,8 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     let layout: LayoutRead | undefined;
     let layoutBefore: FindingSaid[] | null | undefined;
     let measured: MeasureRead | undefined;
+    let part: PartStood | undefined;
+    let strip: StripRead | undefined;
     if (sheet) {
       const at: StageAt = sheet.workspace;
       // A story name two states files answer to reads no one frame: refused, before any draw, with the `file:Story` names to send.
@@ -1594,7 +1599,14 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
           ),
         });
       }
-      if (opened && (ask.render || ask.png || ask.layout || ask.measure)) {
+      if (
+        opened &&
+        (ask.render ||
+          ask.png ||
+          ask.layout ||
+          ask.measure ||
+          drawnFor(ask.state))
+      ) {
         const rendered = await deps.stageRender(
           at,
           {
@@ -1613,7 +1625,8 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         if (rendered instanceof ElysiaStatus) {
           return rendered;
         }
-        ({ png, undrawn, plansUnread, layout, measured } = rendered);
+        ({ png, undrawn, plansUnread, layout, measured, part, strip } =
+          rendered);
         report = drawnHeld(row, rendered.report, viewAskedKey(ask));
         if (layout) {
           const frameKey = `${row.id}|${JSON.stringify(ask.state ?? null)}`;
@@ -1701,7 +1714,9 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
             },
           }
         : {}),
-      ...(ask.png || ask.layout ? { png: png ?? null } : {}),
+      ...(ask.png || ask.layout || strip ? { png: png ?? null } : {}),
+      ...(part ? { part } : {}),
+      ...(strip ? { strip } : {}),
       ...(layout ? { layout } : {}),
       ...(layoutBefore === undefined ? {} : { layoutBefore }),
       ...(measured ? { measured } : {}),

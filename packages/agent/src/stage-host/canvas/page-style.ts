@@ -177,9 +177,14 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 .cawco-guides line[data-kind="starts"] { stroke: var(--color-danger); stroke-width: 2px; }
 /* A finding's label: its number and its numbers in the mono face, on the page's ground ringed in the miss red, its leader a
    hairline to what it measures. Its size is set on it (guides.ts \`labelGuides\`), so it reads at its own size at any zoom. */
-.cawco-guides line[data-kind="leader"] { stroke: var(--color-danger); stroke-width: 1px; shape-rendering: auto; }
+.cawco-guides line[data-kind="finding-leader"] { stroke: var(--color-danger); stroke-width: 1px; shape-rendering: auto; }
 .cawco-guides rect[data-kind="finding-back"] { fill: var(--color-bg); stroke: var(--color-danger); stroke-width: 1px; }
 .cawco-guides [data-kind="finding"] text { font-family: var(--font-mono); font-variant-numeric: tabular-nums; fill: var(--color-danger);
+  dominant-baseline: central; }
+/* The token a value has (guides.ts \`tokenLabels\`): the finding's label in the text's own ink, since nothing is wrong. */
+.cawco-guides line[data-kind="token-leader"] { stroke: var(--color-tx-3); stroke-width: 1px; shape-rendering: auto; }
+.cawco-guides rect[data-kind="token-back"] { fill: var(--color-bg); stroke: var(--color-tx-3); stroke-width: 1px; }
+.cawco-guides [data-kind="token"] text { font-family: var(--font-mono); font-variant-numeric: tabular-nums; fill: var(--color-tx-2);
   dominant-baseline: central; }
 .cawco-stage-waiting { display: grid; gap: var(--spacing-items); }
 .cawco-stage-waiting > .cawco-stand-in-body { inline-size: min(var(--frame-w), 100%); }

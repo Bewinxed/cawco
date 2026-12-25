@@ -6,7 +6,15 @@
  * but its arguments and the page's own globals, declared below.
  */
 import type { LayoutRead } from "@cawco/core/layout-guides";
-import type { FramePictureRead, Interaction, SweepAt } from "@cawco/core/stage";
+import type {
+  FramePictureRead,
+  Interaction,
+  PartAsk,
+  PartStood,
+  StripRead,
+  StripStand,
+  SweepAt,
+} from "@cawco/core/stage";
 import type { PartRead } from "@cawco/core/stage-graph";
 import type {
   MeasureRepeatAsk,
@@ -56,6 +64,7 @@ interface PageCanvas extends Partial<StageMeasuring> {
   drawn: string[];
   lacks?: (key: string) => { h: number; w: number } | null;
   layout?: (key: string) => LayoutRead | null;
+  part?: (key: string, ask: PartAsk) => PartStood | { refused: string } | null;
   parts?: (key: string) => PartRead[] | null;
   picture?: (key: string) => FramePictureRead | null;
   pose?: (
@@ -65,11 +74,15 @@ interface PageCanvas extends Partial<StageMeasuring> {
   readAgain?: (files: string[]) => void;
   reports: number;
   settled?: (key: string) => boolean;
+  standAt?: (key: string, t: number) => StripStand | null;
   stateNamed?: (
     name: string,
     interaction?: Interaction,
     direction?: string
   ) => Promise<{ key: string } | { refused: string }>;
+  strip?: (
+    key: string
+  ) => Promise<Omit<StripRead, "points"> | { refused: string } | null>;
   sweepAt: SweepAt | null;
   sweeps: string[];
   swept: boolean;
@@ -264,6 +277,23 @@ export const layoutNow = (key: string) =>
 /** The parts of the drawing posed at `key` as Compare matches them; null where the page holds no stage or it isn't posed there. */
 export const partsNow = (key: string) =>
   window.__cawcoCanvas?.parts?.(key) ?? null;
+
+/** The piece of the drawing posed at `key` a read names; null where the page holds no stage or it isn't posed there. */
+export const partNow = ([key, ask]: readonly [string, PartAsk]) =>
+  window.__cawcoCanvas?.part?.(key, ask) ?? null;
+
+/** What moved the drawing posed at `key` into its state, run again and held for {@link standNow}; null where the page holds no stage or it isn't posed there. */
+export const stripNow = async (key: string) =>
+  (await window.__cawcoCanvas?.strip?.(key)) ?? null;
+
+/** The strip's motion held `t` ms into its run, once a frame has drawn it; null where it isn't posed there. */
+export const standNow = async ([key, t]: readonly [string, number]) => {
+  const stood = window.__cawcoCanvas?.standAt?.(key, t) ?? null;
+  await new Promise((drawn) =>
+    requestAnimationFrame(() => requestAnimationFrame(drawn))
+  );
+  return stood;
+};
 
 /** One repeat of a measured move (core `MeasureRepeatAsk`); null where the page holds no stage. */
 export const measureNow = (ask: MeasureRepeatAsk) =>

@@ -6,7 +6,14 @@
  * it, and the refusal when the one state asked never drew. Each names the
  * read to make next, never the same read again.
  */
-import type { FramesAlike, SectionUndrawn, SweepAt } from "../stage";
+import type {
+  FramesAlike,
+  PartStood,
+  PartUse,
+  SectionUndrawn,
+  StripRead,
+  SweepAt,
+} from "../stage";
 
 /** A read that draws one section alone: a state read of its first story. */
 const readAlone = (first: string | null): string =>
@@ -14,7 +21,66 @@ const readAlone = (first: string | null): string =>
     ? `{ render: true, state: { story: "${first}" } } draws it alone`
     : "it has no stories to draw";
 
+/** A box as an answer says it: its size, and its corner in the frame's picture. */
+const boxSaid = ({ h, w, x, y }: PartStood["box"]): string =>
+  `${Math.round(w)}×${Math.round(h)} at ${Math.round(x)},${Math.round(y)}`;
+
+/** A curve as an answer says it: one written as its points (a spring's `linear(…)`), by how many. */
+const easingSaid = (easing: string): string =>
+  easing.startsWith("linear(")
+    ? `linear() of ${easing.split(",").length} points`
+    : easing;
+
+/** A component as an answer says it: its name and file, and where the project calls it. */
+const componentSaid = ({ at, file, name }: PartUse): string =>
+  `${name} (${file})${at ? `, called at ${at}` : ""}`;
+
+/** One use of a name several share: how it is named alone, then what tells it apart. */
+const useSaid = (name: string, at: number, one: PartStood): string =>
+  `${name}#${at + 1}: ${boxSaid(one.box)}${one.component?.at ? `, called at ${one.component.at}` : ""}${one.text ? `, "${one.text}"` : ""}`;
+
 export const stageRenderWords = {
+  /** A read's asks its state's page answers nothing to: a stage served by a daemon from before them. */
+  pageOlder: (story: string, asked: "part" | "strip") =>
+    `State ${story} was drawn, but its page answers no ${asked}: the stage's page predates it. Update the daemon on the workspace's machine, then read again.`,
+  /** `state.part` names nothing drawn: what it may name. */
+  noPart: (story: string, name: string, parts: readonly string[]) =>
+    `${name} is no component and matches no selector drawn in ${story}. Its components: ${[...new Set(parts)].join(", ") || "none"}. state.part also takes a CSS selector, or { x, y } in the frame's picture.`,
+  /** `state.part` names several: each as it is named alone. */
+  partInSeveral: (story: string, name: string, uses: readonly PartStood[]) =>
+    `${name} stands ${uses.length} times in ${story}. Name one in state.part:\n${uses
+      .map((one, at) => `- ${useSaid(name, at, one)}`)
+      .join("\n")}`,
+  /** `state.part`'s point falls on nothing the frame draws. */
+  nothingAt: (story: string, x: number, y: number) =>
+    `Nothing of ${story} stands at ${x},${y}: a point counts CSS px from the corner of the frame's picture.`,
+  /** A part found that doesn't show. */
+  partUnseen: (story: string, el: string) =>
+    `${el} stands in ${story} and none of it shows: it is hidden, or has no box.`,
+  /** A part that stands past what its frame's picture holds. */
+  partOutside:
+    "The part stands outside its frame's picture (scrolled or placed past it): nothing of it shows there.",
+  /** The part a read asked for: what it is, where it stands and where it is written. */
+  part: ({ box, component, el, source, text }: PartStood): string =>
+    `The part asked: ${el}, ${boxSaid(box)}${text ? `, "${text}"` : ""}. Written at ${source ?? "no place the stage's build marks"}${component ? `, in ${componentSaid(component)}` : ""}.`,
+  /** A strip in words: how long the motion runs and where each picture stands in it, then each animation with its values there. */
+  strip: ({ clips, gone, length, points }: StripRead): string[] =>
+    clips.length === 0
+      ? [
+          `Nothing moves as this state is reached${gone ? `, but ${gone} ${gone === 1 ? "animation" : "animations"} on what had left by its end` : ""}: the picture is the state at rest.`,
+        ]
+      : [
+          `Its motion runs ${length} ms, pictured at ${points.map((one) => `${one} ms`).join(", ")}; each animation, with its values at those points:`,
+          ...clips.map(
+            (one) =>
+              `- ${one.el}${one.source ? ` (${one.source})` : ""}, ${one.name}, ${one.loops ? `every ${one.duration} ms` : `${one.start} to ${one.start + one.duration} ms`}, ${easingSaid(one.easing)}: ${one.values.map((value) => `${value.property} ${value.at.join(" → ")}`).join("; ")}`
+          ),
+          ...(gone
+            ? [
+                `${gone} more ran on what had left the drawing by its end, which nothing can hold.`,
+              ]
+            : []),
+        ],
   /** A layout read whose state stood posed and whose page answered no guides: a stage served by a daemon older than the guides. */
   layoutUnread: (story: string) =>
     `State ${story} was drawn, but its page laid no alignment guides over it: the stage's page predates them. Update the daemon on the workspace's machine, then read again.`,

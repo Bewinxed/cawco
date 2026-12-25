@@ -838,6 +838,7 @@ export function readerOf(page: Page): Reader {
       ...report,
       directions: directionsDrawnKey(page.spec.directions),
       view: viewDrawnKey({
+        reducedMotion: view.motion === "reduce",
         width: view.widths?.[0],
         scheme: page.schemeOf({
           interaction: "rest",

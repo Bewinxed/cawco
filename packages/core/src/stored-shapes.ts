@@ -6973,6 +6973,30 @@ const NearMissShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type NearMissOutput = z.output<typeof NearMissShape>;
 
+const PaintKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["text", "fill", "edge"]),
+    "PaintKind",
+    "packages/core/src/layout-guides.ts"
+  )
+);
+export type PaintKindOutput = z.output<typeof PaintKindShape>;
+
+const PaintReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    LayoutPlaceShape.unwrap().extend({
+      box: LayoutBoxShape.unwrap(),
+      colour: z.string(),
+      count: z.number(),
+      kind: PaintKindShape.unwrap(),
+      token: z.string().nullable(),
+    }),
+    "PaintRead",
+    "packages/core/src/layout-guides.ts"
+  )
+);
+export type PaintReadOutput = z.output<typeof PaintReadShape>;
+
 const SpacingReadShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     LayoutPlaceShape.unwrap().extend({
@@ -7030,6 +7054,7 @@ const LayoutReadShape = /* @__PURE__ */ builtOnUse(() =>
         })
         .optional(),
       nearMisses: z.array(NearMissShape.unwrap()),
+      paints: z.array(PaintReadShape.unwrap()).optional(),
       spacing: z.array(SpacingReadShape.unwrap()),
       stacked: z.array(StackedPaddingShape.unwrap()),
       tokens: z.record(z.string(), z.number()),
@@ -7289,6 +7314,55 @@ const PartReadShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type PartReadOutput = z.output<typeof PartReadShape>;
 
+const PartStoodShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      box: LayoutBoxShape.unwrap(),
+      component: PartUseShape.unwrap().nullable(),
+      el: z.string(),
+      source: z.string().nullable(),
+      text: z.string(),
+    }),
+    "PartStood",
+    "packages/core/src/stage.ts"
+  )
+);
+export type PartStoodOutput = z.output<typeof PartStoodShape>;
+
+const StripClipShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      duration: z.number(),
+      easing: z.string(),
+      el: z.string(),
+      loops: z.literal(true).optional(),
+      name: z.string(),
+      source: z.string().nullable(),
+      start: z.number(),
+      values: z.array(
+        z.object({ at: z.array(z.string()), property: z.string() })
+      ),
+    }),
+    "StripClip",
+    "packages/core/src/stage.ts"
+  )
+);
+export type StripClipOutput = z.output<typeof StripClipShape>;
+
+const StripReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      clips: z.array(StripClipShape.unwrap()),
+      gone: z.number().optional(),
+      length: z.number(),
+      points: z.array(z.number()),
+    }),
+    "StripRead",
+    "packages/core/src/stage.ts"
+  )
+);
+export type StripReadOutput = z.output<typeof StripReadShape>;
+
 const SweepStepShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.enum(["load", "draw", "probe", "move", "post"]),
@@ -7331,6 +7405,7 @@ const StageRenderedShape = /* @__PURE__ */ builtOnUse(() =>
       layout: LayoutReadShape.unwrap().optional(),
       measured: MeasureReadShape.unwrap().optional(),
       parts: z.array(PartReadShape.unwrap()).optional(),
+      part: PartStoodShape.unwrap().optional(),
       pictured: z
         .object({
           h: z.number(),
@@ -7341,6 +7416,7 @@ const StageRenderedShape = /* @__PURE__ */ builtOnUse(() =>
       plansUnread: z.literal(true).optional(),
       png: z.string().optional(),
       report: RenderReportShape.unwrap(),
+      strip: StripReadShape.unwrap().optional(),
       undrawn: z.array(SectionUndrawnShape.unwrap()),
     }),
     "StageRendered",

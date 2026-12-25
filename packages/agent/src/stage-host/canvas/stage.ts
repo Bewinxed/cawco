@@ -80,8 +80,12 @@ import {
   type Interaction,
   interactionOf,
   type PageError,
+  type PartAsk,
+  type PartStood,
   type PropMeta,
   type Story,
+  type StripRead,
+  type StripStand,
   screenHeight,
   storyRefOf,
 } from "@cawco/core/stage";
@@ -151,7 +155,12 @@ import { drawingBody, markBody, type StoryBody, wearScheme } from "./body";
 import { differences, partsRead } from "./diff";
 import { forcedPlace } from "./forced";
 import { paintedBy } from "./ground";
-import { type Covers, drawGuides, readLayout } from "./guides";
+import {
+  type Covers,
+  drawGuides,
+  type GuidesDrawn,
+  readLayout,
+} from "./guides";
 import { harnessMarked, harnessWork } from "./harness";
 import { focusOfPage } from "./held-focus";
 import { stageScroll, stillPage } from "./held-scroll";
@@ -173,7 +182,7 @@ import {
   keyframeEffectOf,
   pageError,
   readAnimation,
-  sourceOf,
+  writtenAt,
 } from "./measure";
 import { nameOf, thingOf } from "./names";
 import {
@@ -199,6 +208,13 @@ import {
   untilArrived,
   untilSettled,
 } from "./page";
+import {
+  boxRound,
+  type PartFound,
+  type PartRoom,
+  partNamed,
+  stoodOf,
+} from "./part-named";
 import { personScroll } from "./person-scroll";
 import { forceable } from "./pseudo";
 import { type RealUser, realUserEvent } from "./real-input";
@@ -317,6 +333,8 @@ interface Taken {
   keyframes: Keyframe[];
   /** What it animates, read as it was first seen (`propertyOf`). */
   property: string;
+  /** The generated box of its element it runs on; null for the element itself. */
+  pseudo: string | null;
   read: AnimationRead;
   target: Element | null;
 }
@@ -346,6 +364,7 @@ function takenOf(
     direction: timing?.direction ?? "normal",
     first,
     target: effect?.target ?? null,
+    pseudo: effect?.pseudoElement ?? null,
     keyframes: effect?.getKeyframes() ?? [],
     iterations: Number.isFinite(iterations) ? iterations : 0,
     property: propertyOf(animation),
@@ -1246,11 +1265,17 @@ export function bootStage(
     }
   }
 
-  /** `run` done on the live instance within `most` ms, every animation it starts read as a clip; with `still`, each landed as it is read. */
+  /** Every animation in the drawing now, as the browser lists them; with `layers`, those of each layer it opened outside it too. */
+  const animationsNow = (layers: boolean): Animation[] =>
+    (layers ? [drawing, ...layersOf(drawing)] : [drawing]).flatMap((one) =>
+      one.getAnimations({ subtree: true })
+    );
+
+  /** `run` done on the live instance within `most` ms, every animation it starts read as a clip (with `layers`, the layers' it opens too); with `still`, each landed as it is read. */
   async function act(
     run: () => Promise<void>,
     still: boolean,
-    most = PLAY_MS
+    { layers = false, most = PLAY_MS } = {}
   ): Promise<{ clips: ClipRead[]; cut: number; held: Held[] }> {
     const had = focusOfPage(drawing.ownerDocument);
     /** The animations still running when the wait for them ended, landed. */
@@ -1289,7 +1314,7 @@ export function bootStage(
     };
     let watching = true;
     const scan = () => {
-      for (const animation of drawing.getAnimations({ subtree: true })) {
+      for (const animation of animationsNow(layers)) {
         // Landed as it is read, one held paused is read once it runs.
         if (!(seen.has(animation) || (still && heldPaused(animation)))) {
           const first = clock.now() - t0;
@@ -1305,7 +1330,7 @@ export function bootStage(
       }
     };
     // What already runs is the state's own, not this press's.
-    for (const animation of drawing.getAnimations({ subtree: true })) {
+    for (const animation of animationsNow(layers)) {
       seen.set(animation, -1);
     }
     requestAnimationFrame(watch);
@@ -1341,16 +1366,21 @@ export function bootStage(
       watching = false;
       giveBack(had);
     }
-    const clips = clipsOf(taken, starts);
-    return {
-      clips,
-      cut,
-      held: clips.map((read, at) => ({
+    const held = heldOf(taken, starts);
+    return { clips: held.map((one) => one.read), cut, held };
+  }
+
+  /** The animations taken, each as its clip on its element ({@link clipsOf}). */
+  function heldOf(taken: Taken[], starts: Map<Animation, number>): Held[] {
+    return clipsOf(taken, starts).map((read, at) => {
+      const one = taken[at];
+      return {
         read,
-        keyframes: taken[at]?.keyframes ?? [],
-        target: taken[at]?.target ?? null,
-      })),
-    };
+        keyframes: one?.keyframes ?? [],
+        ...(one?.pseudo ? { pseudo: one.pseudo } : {}),
+        target: one?.target ?? null,
+      };
+    });
   }
 
   /** The clips a reach read, each placed from where the move's first animation was set off, its thing named as it stands now. */
@@ -2647,6 +2677,10 @@ export function bootStage(
   let guidesOn = false;
   /** They draw every edge, baseline and spacing besides what is wrong (the head's Every guide). */
   let guidesAll = false;
+  /** The element under the pointer while the guides draw every guide: the one whose tokens they label. */
+  let guidesAt: Element | null = null;
+  /** What the guides last read and drew, drawn again as the pointer moves. */
+  let guidesDrawn: Omit<GuidesDrawn, "pointed"> | null = null;
   /** A read of the guides waiting its turn, after the drawing last changed. */
   let guidesDue: ReturnType<typeof setTimeout> | null = null;
   /** The drawing's every change read again while the guides are on: its args, a reach, a dial, its own motion. */
@@ -2660,28 +2694,33 @@ export function bootStage(
     }
     if (!(guidesOn && live && !frame.hidden)) {
       guides.toggleAttribute("hidden", true);
+      guidesDrawn = null;
       return null;
     }
     // Drawn in the drawing's own scheme: the colours' light-dark() reads it.
     guides.style.colorScheme = styleOf(drawing).colorScheme;
     const floats = floatsOf(drawing);
     // Its tokens are the project's, read in the drawing's own document beside it.
-    const { read, owners, texts } = readLayout(
+    const { read, owners, texts, values } = readLayout(
       frame,
       drawing,
       floats.filter((one) => !drawing.contains(one)),
       drawing,
       null,
-      page.root
+      page.root,
+      guidesAll || posed !== null
     );
-    drawGuides(guides, {
+    guidesDrawn = {
       read,
       owners,
       covers: coversOf(floats),
+      drawing,
       texts,
+      values,
       all: guidesAll,
       zoom: Number(frame.style.zoom) || 1,
-    });
+    };
+    drawGuides(guides, { ...guidesDrawn, pointed: guidesAt });
     // The read's own probes came and went in the drawing: no change of the drawing's to read again.
     guidesWatch.takeRecords();
     guides.toggleAttribute("hidden", false);
@@ -2736,6 +2775,18 @@ export function bootStage(
     }, GUIDES_QUIET_MS);
   }
 
+  /** The guides label the tokens of what the pointer moved onto; of every token once as it leaves the drawing's window. */
+  const guidesPoint = (event: PointerEvent): void => {
+    const at =
+      event.type === "pointerleave" || !isA(event.target, "Element")
+        ? null
+        : event.target;
+    if (at !== guidesAt && guidesDrawn) {
+      guidesAt = at;
+      drawGuides(guides, { ...guidesDrawn, pointed: at });
+    }
+  };
+
   /** The guides turned on or off, every one or what is wrong (core `STAGE_GUIDES`). */
   function showGuides(on: boolean, all: boolean): void {
     guidesOn = on;
@@ -2744,6 +2795,15 @@ export function bootStage(
     const doc = drawing.ownerDocument;
     for (const ended of ["animationend", "transitionend"] as const) {
       doc.removeEventListener(ended, guidesSoon, true);
+    }
+    const root = doc.documentElement;
+    root.removeEventListener("pointerover", guidesPoint);
+    root.removeEventListener("pointerleave", guidesPoint);
+    guidesAt = null;
+    if (on && all) {
+      // A press or a hover is the drawing's: these only hear where it is.
+      root.addEventListener("pointerover", guidesPoint, { passive: true });
+      root.addEventListener("pointerleave", guidesPoint, { passive: true });
     }
     if (on) {
       // Its document's body: the drawing, and the layers it portals beside it.
@@ -3073,6 +3133,201 @@ export function bootStage(
     return guidesNow();
   }
 
+  /** What a read's part is looked for in: the drawing posed at `key` and the layers it opened outside it; null when it isn't posed there. */
+  function partRoom(key: string): PartRoom | null {
+    return posed?.key === key && live
+      ? {
+          drawing,
+          frame,
+          layers: layersOf(drawing).filter((one) => !drawing.contains(one)),
+          root: page.root,
+          story: live.ref.story,
+        }
+      : null;
+  }
+
+  /** The part a read asked for, as found on the drawing posed: what a strip keeps in its pictures. */
+  let partAsked: { found: PartFound; room: PartRoom } | null = null;
+
+  /** The piece of the drawing posed at `key` that `ask` names (part-named.ts), brought into view in its own scroller; why it names none, or several; null when it isn't posed there. */
+  function part(
+    key: string,
+    ask: PartAsk
+  ): PartStood | { refused: string } | null {
+    const within = partRoom(key);
+    if (!within) {
+      return null;
+    }
+    const named = partNamed(within, ask);
+    if ("refused" in named) {
+      return named;
+    }
+    named.els[0]?.scrollIntoView({
+      behavior: "instant",
+      block: "nearest",
+      inline: "nearest",
+    });
+    partAsked = { found: named, room: within };
+    return (
+      stoodOf(within, named) ?? {
+        refused: stageRenderWords.partUnseen(
+          within.story,
+          describe(named.els[0] ?? null)
+        ),
+      }
+    );
+  }
+
+  /**
+   * What the drawing posed at `key` moved in to reach its state, run again
+   * from where it starts and read as it runs: its story's play from its
+   * `from`; its interaction forced from rest; else the loops it runs, one
+   * round of each. Held for {@link standAt}; null when it isn't posed there.
+   */
+  async function strip(
+    key: string
+  ): Promise<Omit<StripRead, "points"> | { refused: string } | null> {
+    if (!(posed?.key === key && live)) {
+      return null;
+    }
+    const { interaction } = posed;
+    const { ref, section } = live;
+    const target = resolved(ref);
+    if ("refused" in target) {
+      return target;
+    }
+    const play = page.csfOf(moduleOf(section, ref.story), ref.story)?.play;
+    const loops = interaction === "rest" && !play;
+    let held: Held[];
+    try {
+      if (interaction !== "rest") {
+        held = await queue(() => interactionRun(interaction));
+      } else if (play) {
+        held = await queue(() => playedRun(play, target));
+        posed = { at: performance.now(), key, interaction };
+        relay();
+      } else {
+        held = loopsNow();
+      }
+    } catch (error) {
+      return {
+        refused: stageRenderWords.playFailed(
+          ref.story,
+          pageError(error, page.root, page.base).message
+        ),
+      };
+    }
+    const standing = held.filter((one) => one.target?.isConnected);
+    replays.load(standing);
+    return {
+      clips: standing.map(({ pseudo, read, target: el }) => ({
+        duration: read.duration,
+        easing: read.easing,
+        el: `${describe(el)}${pseudo ?? ""}`,
+        ...(loops ? { loops: true as const } : {}),
+        name: read.property,
+        source: el ? writtenAt(el, page.root) : null,
+        start: loops ? 0 : read.start + read.delay,
+        values: read.values.map(({ property }) => ({ at: [], property })),
+      })),
+      ...(standing.length < held.length
+        ? { gone: held.length - standing.length }
+        : {}),
+      length: Math.round(replays.length),
+    };
+  }
+
+  /** `target`'s play run from its start in its own time, its animations read. */
+  async function playedRun(play: PlayFn, target: Target): Promise<Held[]> {
+    const from = fromOf(target);
+    const start = from
+      ? resolved({ file: target.section.file, story: from })
+      : target;
+    if ("refused" in start) {
+      throw new Error(start.refused);
+    }
+    await open(start);
+    const { held } = await act(() => runPlay(play, target), false, {
+      layers: true,
+    });
+    if (live) {
+      live = { ...live, ...target };
+    }
+    mark(target);
+    laid();
+    return held;
+  }
+
+  /** `interaction` forced on the drawing from rest, its animations read. */
+  async function interactionRun(interaction: Interaction): Promise<Held[]> {
+    const dressIn = (one: Interaction) => {
+      if (posed) {
+        posed.interaction = one;
+      }
+      relay();
+    };
+    dressIn("rest");
+    await restOf(drawing);
+    const { held } = await act(
+      async () => {
+        dressIn(interaction);
+        await frameTick();
+      },
+      false,
+      { layers: true }
+    );
+    return held;
+  }
+
+  /** The loops the drawing runs as it stands, each for as long as the longest of them takes a round (there and back, for one that turns): a run that ends can be held at any point of it. */
+  function loopsNow(): Held[] {
+    const taken = animationsNow(true).flatMap((one) =>
+      statesOwn(one) && one.timeline?.constructor.name === "DocumentTimeline"
+        ? (takenOf(one, 0, 0) ?? [])
+        : []
+    );
+    const roundOf = ({ direction, read }: Taken) =>
+      read.duration * (direction.startsWith("alternate") ? 2 : 1);
+    const longest = Math.max(0, ...taken.map(roundOf));
+    const starts = new Map(taken.map((one) => [one.animation, 0]));
+    return taken.flatMap((one) => {
+      const round = roundOf(one);
+      // Where in its round it stands as the strip opens: a delay sets loops apart, or in step with a clock.
+      const into = (one.read.delay % round) - (one.read.delay > 0 ? round : 0);
+      const read = { ...one.read, delay: into };
+      return heldOf([{ ...one, read }], starts).map((held) => ({
+        ...held,
+        read: {
+          ...held.read,
+          iterations: Math.max(1, (longest - into) / one.read.duration),
+        },
+      }));
+    });
+  }
+
+  /**
+   * The strip's motion held `t` ms into its run ({@link strip}): each
+   * clip's values there, the room the window lacks for the drawing as it
+   * stands then, and its part's box; null when the drawing isn't posed at
+   * `key`.
+   */
+  function standAt(key: string, t: number): StripStand | null {
+    const lacked = lacks(key);
+    if (!lacked) {
+      return null;
+    }
+    replays.seek(t);
+    return {
+      lacks: lacks(key) ?? lacked,
+      part: partAsked ? boxRound(partAsked.room, partAsked.found.els) : null,
+      values: replays.clips.map(({ pseudo, read, target }) =>
+        read.values.map(({ property }) =>
+          target ? styleOf(target, pseudo).getPropertyValue(property) : ""
+        )
+      ),
+    };
+  }
+
   /* --- Measuring: one move repeated for the daemon's trace (core stage-measure.ts) --- */
 
   /** How many times a save loaded the measured section again, swapped or broke a file it draws from. */
@@ -3172,7 +3427,7 @@ export function bootStage(
     }
     const t0 = performance.now();
     try {
-      const read = await act(run, false, most);
+      const read = await act(run, false, { most });
       const end = performance.now() + MOTION_MS;
       while (
         performance.now() - last < MOVE_QUIET_MS &&
@@ -3384,7 +3639,7 @@ export function bootStage(
   /** An element a trace named: as the report names an animation's element, and where it is written. */
   const named = (el: Element) => ({
     element: describe(el),
-    source: sourceOf(el, page.root),
+    source: writtenAt(el, page.root),
   });
 
   /** Where script forced layout, by its stack (forced.ts). */
@@ -3399,6 +3654,9 @@ export function bootStage(
     settled,
     layout,
     parts,
+    part,
+    strip,
+    standAt,
     measure,
     named,
     forcedAt,

@@ -18,7 +18,7 @@
 import { canonicalJson } from "./canonical-json";
 import { type CanvasDial, canvasDialsOf } from "./canvas-dial";
 import { everyOf } from "./every-of";
-import type { LayoutRead } from "./layout-guides";
+import type { LayoutBox, LayoutRead } from "./layout-guides";
 import type {
   PreviewDown,
   PreviewSource,
@@ -400,15 +400,82 @@ export const REPORT_PATH = "/__cawco/report";
  */
 export const STAGE_RENDER = "stageRender";
 
-/** One state a render is asked for: its story and interaction, for its picture. */
-interface RenderState {
+/** One state a render is asked for: its story and interaction, how it is drawn, and what of it is read. */
+export interface RenderState {
   /** The direction it is drawn in, by its key ({@link directionKey}), where the design's directions are arg values over its states file. */
   direction?: string;
   interaction?: Interaction;
+  /** One piece of it: named and placed in the answer's `part`, its picture cut to it. */
+  part?: PartAsk;
+  /** Drawn as for a person who asks for less motion (the page's `motion=reduce`, the panel's Reduce motion). */
+  reducedMotion?: boolean;
   scheme?: "light" | "dark";
   /** Its story's name, or `file:Story` where two of the canvas's states files name one story alike. */
   story: string;
+  /** Its motion ({@link StripRead}) pictured at these points of its run, percent, side by side. */
+  strip?: number[];
   width?: number;
+}
+
+/**
+ * One piece of a frame as a read names it: a component by its name in the
+ * frame's `parts`, else a CSS selector, either with `#2` after it for the
+ * second of several; or what stands at a point of the frame's picture, CSS
+ * px from its corner.
+ */
+export type PartAsk = string | { x: number; y: number };
+
+/** The piece {@link PartAsk} named, as it stands in the frame. */
+export interface PartStood {
+  /** Its box in the frame's picture, CSS px. */
+  box: LayoutBox;
+  /** The project's component that draws it; null for the story's own markup. */
+  component: PartUse | null;
+  /** Its element, as a selector a person reads: a component's first. */
+  el: string;
+  /** Where that element is written in the project, `file:line:column`; a package's element, where the project calls the package. */
+  source: string | null;
+  /** Its first words. */
+  text: string;
+}
+
+/** One animation of a strip: what it runs on, when, and each value it moves at each point pictured. */
+export interface StripClip {
+  duration: number;
+  easing: string;
+  el: string;
+  /** It never ends: pictured from where in its round it stood, `duration` one run of it. */
+  loops?: true;
+  /** Its keyframes' name, or the property a transition runs on. */
+  name: string;
+  source: string | null;
+  /** When it sets off, ms after the motion does, its delay counted. */
+  start: number;
+  values: { at: string[]; property: string }[];
+}
+
+/**
+ * A state's motion posed at points of its run: its story's play's, run from
+ * its `from`; an interaction's from rest; else the loops the state runs.
+ */
+export interface StripRead {
+  clips: StripClip[];
+  /** How many of its animations ran on what had left the drawing by its end, which nothing can pose; absent when none. */
+  gone?: number;
+  /** How long it runs, ms: a loop's one round. 0 where nothing moves. */
+  length: number;
+  /** Where each picture stands in it, ms. */
+  points: number[];
+}
+
+/** A strip's motion held at one point, as the stage's page answers the daemon picturing it. */
+export interface StripStand {
+  /** The room the window lacks to hold the drawing as it stands then, CSS px. */
+  lacks: { h: number; w: number };
+  /** The asked part's box then, in the frame's picture; null for none asked, or one with no box then. */
+  part: LayoutBox | null;
+  /** Each clip's values then, by the clip and its property. */
+  values: string[][];
 }
 
 /** What {@link STAGE_RENDER} is asked: the canvas's states files, and a picture of one state, or of the stage in view. The stage's page reads each file whole, whatever stories a person's graph names (the hub keeps those, {@link namedKept}). */
@@ -557,6 +624,8 @@ export interface StageRendered {
   layout?: LayoutRead;
   /** The move `measure` asked for, measured. */
   measured?: MeasureRead;
+  /** The piece `state.part` names. */
+  part?: PartStood;
   /** `state`'s parts, when `parts` was asked. */
   parts?: PartRead[];
   /** The size of `state`'s picture in CSS px, and where its drawing's own corner stands in it (unsaid by a daemon of before: at the picture's), when `parts` was asked: what it stands at beside the drawing it is compared with. */
@@ -565,6 +634,8 @@ export interface StageRendered {
   plansUnread?: true;
   png?: string;
   report: RenderReport;
+  /** `state`'s motion at each point `state.strip` asked, as `png` lays them out. */
+  strip?: StripRead;
   undrawn: SectionUndrawn[];
 }
 
@@ -1132,19 +1203,24 @@ export const directionsDrawnKey = (
 export const REPORT_DIRECTIONS_PARAM = "directions";
 
 /**
- * What names the width and scheme a stage's page draws every story at:
- * "" for a read that names neither, each story at its own width, else the
- * desk's ({@link FORMS}), in light. The stage keeps a report for each, so a
- * read that names a width never stands over one that names none.
+ * What names the width, scheme and motion a stage's page draws every story
+ * at: "" for a read that names none, each story at its own width, else the
+ * desk's ({@link FORMS}), in light, its motion whole. The stage keeps a
+ * report for each, so a read that names a width never stands over one that
+ * names none.
  */
 export const viewDrawnKey = ({
+  reducedMotion = false,
   scheme = "light",
   width,
 }: {
+  reducedMotion?: boolean;
   scheme?: Scheme;
   width?: number;
 }): string =>
-  width === undefined && scheme === "light" ? "" : `${width ?? ""}/${scheme}`;
+  width === undefined && scheme === "light" && !reducedMotion
+    ? ""
+    : `${width ?? ""}/${scheme}${reducedMotion ? "/reduce" : ""}`;
 
 /** {@link viewDrawnKey} of the report `ask` is answered with: its state's; "" where it measures, which reads nothing for a report. */
 export const viewAskedKey = (

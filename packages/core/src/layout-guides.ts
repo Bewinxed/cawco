@@ -117,10 +117,11 @@ export interface NearMiss {
  * A padding or a gap as laid out: a padding side of an element, or the
  * room between two of its children that stand one after another (`x`
  * across, `y` down), measured between their boxes. `token` names the
- * spacing token it equals, or the mark recipe that worked it out (a
- * control's `mark-h-*`: its height less its line, round its words, on the
- * grid by construction), or `text-trim` for padding that gives back what a
- * text trim took (`mark-line`); null when it is off every one. `count` how many
+ * spacing token it equals (the one its declaration names, on a read that
+ * says `paints`), or the mark recipe that worked it out (a control's
+ * `mark-h-*`: its height less its line, round its words, on the grid by
+ * construction), or `text-trim` for padding that gives back what a text
+ * trim took (`mark-line`); null when it is off every one. `count` how many
  * times the same written spacing stands in the drawing (a list's rows);
  * `box` is its first. A gap its container hands out of its free room (an
  * auto margin, `space-between` and its kin) is no written spacing, and is
@@ -132,6 +133,27 @@ export interface SpacingRead extends LayoutPlace {
   kind: "padding" | "gap";
   px: number;
   side: "top" | "right" | "bottom" | "left" | "x" | "y";
+  token: string | null;
+}
+
+/** What of an element a colour paints: its words (or its glyph), its fill, or its edge (a border). */
+export type PaintKind = "text" | "fill" | "edge";
+
+/**
+ * A colour as painted: what of the element it paints, the colour computed,
+ * and the token the declaration that wins there names, a custom property the
+ * page's root holds (`--color-tx-2`, with its share where it is mixed in at
+ * one: `--color-accent / 50%`), a component's own property followed to it,
+ * or the one that holds the colour itself; null for a colour written by
+ * hand. `count` how many times the same
+ * written colour stands in the drawing; `box` is its first. A shadow's
+ * colours aren't read.
+ */
+export interface PaintRead extends LayoutPlace {
+  box: LayoutBox;
+  colour: string;
+  count: number;
+  kind: PaintKind;
   token: string | null;
 }
 
@@ -248,6 +270,8 @@ export interface LayoutRead {
     sheets?: number;
   };
   nearMisses: NearMiss[];
+  /** Every colour its words, fills and edges are painted in; absent where no guide says one (the panel's guides at rest). */
+  paints?: PaintRead[];
   spacing: SpacingRead[];
   stacked: StackedPadding[];
   tokens: Record<string, number>;
