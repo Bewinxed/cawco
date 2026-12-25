@@ -20,7 +20,7 @@ import {
   type TuneScales,
   tuneScalesOf,
 } from "@cawco/core/stage-tune";
-import { type Tailwind, writtenBy } from "./tailwind";
+import { classOf, type Tailwind, themeValueOf, writtenBy } from "./tailwind";
 import { sourceText } from "./text";
 
 /** One step: its token, the name it is called by, and its value where the token is no custom property the page declares (core stage-tune `STEP_NAME`). */
@@ -163,17 +163,20 @@ const MULTIPLIED: Partial<Record<string, string>> = { "--spacing": "p" };
  */
 function multiplierSteps(tw: Tailwind, namespace: string): Step[] {
   const utility = MULTIPLIED[namespace];
-  if (!(utility && tw.system.theme.namespace(namespace).has(null))) {
+  const { theme } = tw.system;
+  if (!(utility && theme.namespace(namespace).has(null))) {
     return [];
   }
   const numbered = new RegExp(`^${utility}-(\\d+(?:\\.\\d+)?)$`, "u");
   return tw.system.getClassList().flatMap((name): Step[] => {
     const key = name.match(numbered)?.[1];
     const value =
-      key === undefined ? undefined : writtenBy(tw, name)?.[0]?.value;
+      key === undefined
+        ? undefined
+        : writtenBy(tw, classOf(tw, "", name))?.[0]?.value;
     return key === undefined || value === undefined
       ? []
-      : [{ token: `${namespace}-${key}`, name: key, value }];
+      : [{ token: theme.tokenOf(`${namespace}-${key}`), name: key, value }];
   });
 }
 
@@ -185,15 +188,15 @@ function themeSteps(tw: Tailwind, namespace: string): Step[] {
   }
   let steps = byNs.get(namespace);
   if (!steps) {
-    const { declared } = tw.system.theme;
+    const { declared, tokenOf } = tw.system.theme;
     steps = [...tw.system.theme.namespace(namespace)].flatMap(
       ([key, value]): Step[] =>
         key === null || key.includes("--")
           ? []
           : [
               declared
-                ? { token: `${namespace}-${key}`, name: key }
-                : { token: `${namespace}-${key}`, name: key, value },
+                ? { token: tokenOf(`${namespace}-${key}`), name: key }
+                : { token: tokenOf(`${namespace}-${key}`), name: key, value },
             ]
     );
     if (steps.length === 0) {
@@ -223,13 +226,20 @@ export function stepsOf(
       NAMESPACES[scale].find((one) =>
         listed.every((step) => step.startsWith(`${one}-`))
       ) ?? null;
-    return listed.map((one) => ({ token: one, name: nameOf(one, namespace) }));
+    return listed.map((one) => {
+      // Listed as the theme names it, which the page has under the project's prefix.
+      const own = tw?.system.theme.tokenOf(one) ?? one;
+      return {
+        token: tw && themeValueOf(tw, own) !== null ? own : one,
+        name: nameOf(one, namespace),
+      };
+    });
   }
   if (tw) {
     const own = token
       ? NAMESPACES[scale].find(
           (one) =>
-            token.startsWith(`${one}-`) &&
+            token.startsWith(tw.system.theme.tokenOf(`${one}-`)) &&
             themeSteps(tw, one).some((step) => step.token === token)
         )
       : undefined;

@@ -829,6 +829,15 @@ export type TuneTracedWinner = InferOutput<typeof TRACED_WINNER>;
 
 /** What the host answers the page for one element (`TuneAsk`): each scale's steps, and each winner traced. */
 const TRACED = object({
+  /** Asked winners, each by its place, whose sides several declarations set in source, by those: the page asks again of each by itself, and nothing else is traced. */
+  apart: optional(
+    array(
+      object({
+        sides: array(array(picklist(TUNE_SIDE_NAMES))),
+        winner: number(),
+      })
+    )
+  ),
   /** For an ask of `orders`: for each of its lists, the first two of its classes the change turns; null for none. */
   orders: optional(array(nullable(TURNED))),
   /** The toolchain root's path, as an element's stamp may name its file from it: the page's stamps and the host's are compared from it. */

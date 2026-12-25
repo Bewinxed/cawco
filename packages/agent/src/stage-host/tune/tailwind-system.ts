@@ -38,10 +38,16 @@ export interface DesignSystem {
   getClassList: () => string[];
   getClassOrder: (classes: string[]) => [string, bigint | null][];
   parseCandidate: (candidate: string) => readonly Candidate[];
+  /** What the project's prefix puts in a class's name: `whole` before all of it, its variants too (`tw:`, v4), or `utility` before its utility's own name (`tw-`, v3); each empty where it does neither. */
+  prefix: { utility: string; whole: string };
   theme: {
     /** Its tokens are custom properties the page declares (v4); else each is a theme value only the design system holds (v3), and a step carries it. */
     declared: boolean;
+    /** A theme key (`--color-red-500`) by a token's name: null for a token that is none of the theme's. */
+    keyOf: (token: string) => string | null;
     namespace: (namespace: string) => Map<string | null, string>;
+    /** The token a theme key is as the page has it: under v4's `prefix(tw)`, `--tw-color-red-500`. */
+    tokenOf: (key: string) => string;
   };
   /** The theme tokens declaration `written` of class `candidate` reads. */
   tokensOf: (candidate: string, written: Written) => Tokens;
