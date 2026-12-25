@@ -36,6 +36,7 @@ import { writeWrapper } from "@cawco/core/binary-wrapper";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { hubKept, isLoopbackHost, keepListens } from "@cawco/core/hub-listens";
 import { INSTALL_JOINED, INSTALL_STEP_PREFIX } from "@cawco/core/join";
+import { keeperService } from "@cawco/core/keepers";
 import { machineId } from "@cawco/core/machine-id";
 import { unknownMigrations } from "@cawco/core/migration-state";
 import { hubDbPath, hubUpdatePolicyPath } from "@cawco/core/paths/hub";
@@ -156,19 +157,27 @@ async function bringUp(options: BinaryInstallOptions): Promise<void> {
   await keepJoinedHub(options.hubUrl);
   // The agent's unit names its hub from this.
   process.env[CAWCO_ENV.hubUrl] = options.hubUrl;
-  // An agent already running here (an earlier install whose files a failed
-  // run removed, its unit left up) is left running by systemd's `enable
-  // --now`: on the build it started with, and on a connection the hub may
-  // be holding for the person. It is restarted once its unit names this
-  // build. launchd's install boots a loaded agent out and bootstraps it again
+  // A service already running here (an earlier install whose files are gone,
+  // its units left up) is left running by systemd's `enable --now`: on the
+  // build and the data it started with, the agent on a connection the hub
+  // may be holding for the person. It is restarted once its unit names this
+  // build. launchd's install boots a loaded job out and bootstraps it again
   // (service.ts `loadLaunchAgent`); sessiond is never restarted here, its
   // restart ends every session.
-  const agentRan = platform() === "linux" && (await systemdActive("agent"));
+  const ids =
+    options.role === "hub"
+      ? SERVICE_IDS
+      : (["sessiond", "agent"] satisfies readonly ServiceId[]);
+  const ran: ServiceId[] = [];
+  if (platform() === "linux") {
+    for (const id of ids) {
+      if (id !== "sessiond" && (await systemdActive(id))) {
+        ran.push(id);
+      }
+    }
+  }
   await service("install", {
-    ids:
-      options.role === "hub"
-        ? SERVICE_IDS
-        : (["sessiond", "agent"] satisfies readonly ServiceId[]),
+    ids,
     mode: "prod",
     follow: false,
     force: false,
@@ -177,9 +186,9 @@ async function bringUp(options: BinaryInstallOptions): Promise<void> {
     // The installer's `keeper` link names this build: its keeper is the machine's from the start.
     binaryLayout: binaryLayout(runtimeVersion),
   });
-  if (agentRan) {
+  if (ran.length > 0) {
     await service("restart", {
-      ids: ["agent"],
+      ids: ran,
       mode: "prod",
       follow: false,
       force: true,
@@ -210,7 +219,11 @@ export async function setupBinary(
   if (unknown) {
     throw new Error(unknown);
   }
-  await refuseOthers(SERVICE_IDS);
+  // This build's keeper is a service of its own name, and what replaces it ends its sessions.
+  await refuseOthers([
+    ...SERVICE_IDS,
+    keeperService({ kind: "build", version: runtimeVersion }),
+  ]);
   try {
     await bringUp(options);
   } catch (error) {

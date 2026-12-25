@@ -5,8 +5,9 @@
  */
 
 import { existsSync } from "node:fs";
-import { realpath } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { platform } from "node:os";
+import { join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import type { ServiceId } from "@cawco/core/binary-installation";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
@@ -17,7 +18,9 @@ import {
   launchdLogsDir,
   launchdStartPath,
   removeLaunchdLog,
+  unxml,
 } from "@cawco/core/launchd";
+import { accountHome } from "@cawco/core/paths/account-home";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { writeStateFile } from "@cawco/core/state-file";
 import { until } from "@cawco/core/until";
@@ -74,29 +77,66 @@ export const writeUnit = (path: string, contents: string): Promise<void> =>
 
 /** The file launchd loaded a job from, as `launchctl print` says it. */
 const PLIST_LOADED = /^\s*path = (\/.+)$/mu;
+/** A plist's strings, its program's arguments among them, each on its own line (units.ts `plist`). */
+const PLIST_STRING = /^\s*<string>(.*)<\/string>$/gmu;
+const FRAGMENT = /^FragmentPath=(.+)$/mu;
+/** What a unit runs, as `systemctl show -p ExecStart` says it. */
+const UNIT_ARGV = /^ExecStart=\{.* argv\[\]=(.*) ; ignore_errors=/mu;
+/** A release's program: its wrapper, or a build's executable in `versions`. */
+const RELEASE = /^(\/.*\/cawco\/binary)\/(?:run$|versions\/)/u;
+/** A checkout's program: the script its bun or node runs. */
+const SCRIPT = /^\/.*\.[jt]s$/u;
+/** A checkout's root, before a script of it. */
+const CHECKOUT = /^(.*)\/(?:apps\/dashboard|packages)\//u;
 
 /** `path` with every link in it followed; as it is where nothing is there. */
 const followed = (path: string): Promise<string> =>
   realpath(path).catch(unlessGone(path));
 
+/** A service's definition as another install wrote it: its file, or its name where none is said, and each argument of its command. */
+interface Definition {
+  readonly argv: readonly string[];
+  readonly file: string;
+}
+
 /**
- * The definition the service manager holds of service `name` when it is not
- * the one this install writes: the file it was loaded from, or its name where
- * launchd no longer says. Undefined when it holds none, or this install's.
- * A job's plist and its start record both stand in its install's user folder,
- * and `launchctl print` says both. It is asked and not `list`, since it takes
- * the domain the job is in, and is read for these two paths alone.
+ * The definition the service manager has of service `name` when it is not in
+ * the file this install writes; undefined when it has none, or this
+ * install's. A job's plist and its start record both stand in its install's
+ * user folder, and `launchctl print` says both. It is asked and not `list`,
+ * since it takes the domain the job is in, and is read for its paths alone.
+ * A job launchd has not loaded (stopped, or an update is putting it back) is
+ * still the account's while its plist is in the account's own LaunchAgents.
  */
-const othersDefinition = async (name: string): Promise<string | undefined> => {
+const othersDefinition = async (
+  name: string
+): Promise<Definition | undefined> => {
   if (platform() === "darwin") {
     const job = label(name);
     const printed = await run(["launchctl", "print", `${guiDomain()}/${job}`]);
-    const said = printed.stdout.toString();
-    return printed.exitCode !== 0 ||
-      said.includes(launchAgentPath(name)) ||
-      said.includes(launchdStartPath(job))
+    if (printed.exitCode === 0) {
+      const said = printed.stdout.toString();
+      return said.includes(launchAgentPath(name)) ||
+        said.includes(launchdStartPath(job))
+        ? undefined
+        : {
+            file: PLIST_LOADED.exec(said)?.[1] ?? job,
+            argv: said.split("\n").map((line) => line.trim()),
+          };
+    }
+    const file = launchAgentPath(name, accountHome());
+    if ((await followed(file)) === (await followed(launchAgentPath(name)))) {
+      return;
+    }
+    const text = await readFile(file, "utf8").catch(unlessGone(undefined));
+    return text === undefined
       ? undefined
-      : (PLIST_LOADED.exec(said)?.[1] ?? job);
+      : {
+          file,
+          argv: [...text.matchAll(PLIST_STRING)].map(([, value]) =>
+            unxml(value ?? "")
+          ),
+        };
   }
   const shown = await run([
     "systemctl",
@@ -104,27 +144,53 @@ const othersDefinition = async (name: string): Promise<string | undefined> => {
     "show",
     "-p",
     "FragmentPath",
-    "--value",
+    "-p",
+    "ExecStart",
     unitName(name),
   ]);
-  const held = shown.stdout.toString().trim();
-  return held === "" ||
-    (await followed(held)) === (await followed(systemdPath(name)))
+  const said = shown.stdout.toString();
+  const file = FRAGMENT.exec(said)?.[1];
+  return file === undefined ||
+    (await followed(file)) === (await followed(systemdPath(name)))
     ? undefined
-    : held;
+    : { file, argv: UNIT_ARGV.exec(said)?.[1]?.split(" ") ?? [] };
+};
+
+/**
+ * Where the CawCo of definition `held` is, as its command says it: a
+ * release's folder, or a checkout's; its definition's file when neither.
+ * Undefined when what it runs from is gone: services left behind are no
+ * one's, and an install replaces them.
+ */
+const folderOf = ({ argv, file }: Definition): string | undefined => {
+  const release = argv
+    .map((argument) => RELEASE.exec(argument)?.[1])
+    .find((root) => root !== undefined);
+  if (release !== undefined) {
+    return existsSync(join(release, "run")) ? release : undefined;
+  }
+  const script = argv.find((argument) => SCRIPT.test(argument));
+  if (script === undefined) {
+    return file;
+  }
+  return existsSync(script)
+    ? (CHECKOUT.exec(script)?.[1] ?? script)
+    : undefined;
 };
 
 /**
  * Refuses, before anything is written or stopped, when one of the services
  * `names` is another install's: their names are the user's (names.ts), so a
  * CawCo from another user folder has the very ones this one would write,
- * restart or remove.
+ * restart or remove. One whose own folder is gone refuses nothing
+ * ({@link folderOf}).
  */
 export const refuseOthers = async (names: readonly string[]): Promise<void> => {
   for (const name of names) {
     const held = await othersDefinition(name);
-    if (held !== undefined) {
-      throw new ServiceError(connectWords.otherInstall(held));
+    const where = held && folderOf(held);
+    if (where !== undefined) {
+      throw new ServiceError(connectWords.otherInstall(where));
     }
   }
 };
