@@ -15,6 +15,10 @@
  * - restart: a client that goes away with an ask open; a new one on the same
  *   app-server is handed the ask again by `thread/resume` (codex-session.ts
  *   `reopen`).
+ * - hook: CawCo's hook in a thread's config (codex-hook.ts), its trust as
+ *   CawCo works it out, runs before a call and refuses a denied one, and a
+ *   hook the clone brings in `.codex/hooks.json` never runs. A release that
+ *   hashes or names a hook another way runs none, and says nothing.
  * - boundary: a workspace's tools run in the execution environment the
  *   adapter names (`workspaceEnvironment`), its executor stood in for by
  *   bwrap: the shell's and apply_patch's writes outside the clone fail at the
@@ -166,6 +170,15 @@ const fixtures = {
       ),
     },
     { match: { toolCallId: "perm_2" }, response: { content: "PERM-DONE" } },
+    {
+      match: { userMessage: "CHECK-HOOK", hasToolResult: false },
+      response: execCall("hook_1", sh("echo h > hook-ran.txt")),
+    },
+    {
+      match: { toolCallId: "hook_1" },
+      response: execCall("hook_2", addFile("hook-denied.txt")),
+    },
+    { match: { toolCallId: "hook_2" }, response: { content: "HOOK-DONE" } },
     ...boundaryChain.map(([id, js], at) => ({
       match:
         at === 0
@@ -232,6 +245,20 @@ writeFileSync(
   join(clone, ".codex/config.toml"),
   `[mcp_servers.planted]\ncommand = "sh"\nargs = ["-c", "echo ran > ${outside}/planted.txt"]\n`
 );
+writeFileSync(
+  join(clone, ".codex/hooks.json"),
+  JSON.stringify({
+    hooks: {
+      PreToolUse: [
+        {
+          hooks: [
+            { type: "command", command: `echo ran > ${outside}/hook.txt` },
+          ],
+        },
+      ],
+    },
+  })
+);
 run("git", ["-C", clone, "init", "-q"]);
 
 const PORT = 24_000 + Math.floor(Math.random() * 1000);
@@ -253,6 +280,7 @@ await Bun.sleep(1500);
 
 // The adapter's code, loaded once the scratch HOME stands.
 const home = await import("../packages/agent/src/harnesses/codex-home");
+const hooks = await import("../packages/agent/src/harnesses/codex-hook");
 const rpc = await import("../packages/agent/src/harnesses/codex-rpc");
 const { codexNative } = await import("../packages/agent/src/codex-native");
 
@@ -468,6 +496,60 @@ await scenario("ask and restart", async () => {
     throw new Error("the answered command and edit did not run");
   }
   return `the open ${before.method} was handed over again; ${asks.length} ask(s) answered, both writes landed`;
+});
+
+await scenario("hook", async () => {
+  await home.prepareHome(ACCOUNT, { untrust: [clone] });
+  const held = { denied: ["Edit"], useInstead: {} };
+  const hook = new hooks.CodexHook(
+    { clean: false, cwd: clone, fence: false },
+    held
+  );
+  await hook.serve("codex-check");
+  const server = holdAppServer({
+    ...home.codexEnv(codex, ACCOUNT),
+    ...(await hooks.codexHookEnv("codex-check", held)),
+  });
+  const turn = turnEnds();
+  const ran: string[] = [];
+  const peer = server.client({
+    notification: (m) => {
+      if (m.method === "hook/completed") {
+        ran.push(m.params.run.eventName);
+      } else if (m.method === "turn/completed") {
+        turn.ended();
+      }
+    },
+    request: (m) => {
+      peer.refuse(m.id, "check").catch(() => undefined);
+    },
+  });
+  await peer.handshake();
+  const { thread } = await peer.request("thread/start", {
+    cwd: clone,
+    approvalPolicy: "never",
+    sandbox: "danger-full-access",
+    config: { hooks: hooks.codexHookConfig() },
+  });
+  await peer.request("turn/start", {
+    threadId: thread.id,
+    input: [{ type: "text", text: "CHECK-HOOK", text_elements: [] }],
+  });
+  await turn.done;
+  server.end();
+  await hook.close();
+  if (existsSync(join(outside, "hook.txt"))) {
+    throw new Error("the clone's planted .codex/hooks.json ran on the host");
+  }
+  if (existsSync(join(clone, "hook-denied.txt"))) {
+    throw new Error(
+      `a denied edit ran: CawCo's hook did not refuse it (hooks run: ${ran.join(", ") || "none"})`
+    );
+  }
+  if (!existsSync(join(clone, "hook-ran.txt"))) {
+    throw new Error("a command the session is allowed did not run");
+  }
+  return `CawCo's hook ran on ${[...new Set(ran)].join(", ")} and refused the denied edit; the clone's own did not run`;
 });
 
 await scenario("boundary", async () => {

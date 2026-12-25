@@ -328,11 +328,11 @@ const brokenOutcome = (dir: string, seen: Seen): Outcome => {
 const failedWhy = (
   error:
     | { readonly _tag: "Unanswered"; readonly reason: "timeout" | "dead" }
-    | { readonly _tag: "AgyJudgeError"; readonly why: string }
+    | { readonly _tag: "HookSocketError"; readonly why: string }
     | { readonly _tag: "AgyHookWriteError"; readonly path: string }
     | Rejected
 ): string => {
-  if (error._tag === "AgyJudgeError") {
+  if (error._tag === "HookSocketError") {
     return error.why;
   }
   if (error._tag === "AgyHookWriteError") {

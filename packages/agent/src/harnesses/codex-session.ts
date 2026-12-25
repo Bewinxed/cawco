@@ -124,6 +124,14 @@ import {
   prepareHome,
   workspaceEnvironment,
 } from "./codex-home";
+import {
+  type CodexHeld,
+  CodexHook,
+  type CodexHookPlace,
+  codexHookConfig,
+  codexHookEnv,
+  startedHeld,
+} from "./codex-hook";
 import { toolResultOf, toolUseOf } from "./codex-items";
 import type { JsonValue } from "./codex-protocol/json.gen";
 import type { ReasoningEffort } from "./codex-protocol/root.gen";
@@ -619,8 +627,13 @@ class CodexSession implements HarnessSession {
   >();
   /** The commands it left running past its last turn, by item id ({@link #readTerminals}). */
   readonly #terminals = new Map<string, string>();
-  /** Sends handed to Codex it has not taken up yet, by uuid. */
-  readonly #unread = new Set<string>();
+  /** Sends handed to Codex it has not taken up yet, by uuid, each with its words as Codex has them; none for one an agent before this one handed. */
+  readonly #unread = new Map<string, string>();
+  /** What the running turn came to so far: whether it did anything, and whether a hook refused the prompt it began with ({@link #promptRefused}). */
+  #turnDid: { refused: boolean; worked: boolean } = {
+    refused: false,
+    worked: false,
+  };
   /** The last send handed to Codex, its skills read first: the next send waits for it ({@link send}). */
   readonly #handed = makeLock();
   /** The skills Codex lists for the session's folder, by name, with their files: read once, again after a reload. */
@@ -640,6 +653,8 @@ class CodexSession implements HarnessSession {
   readonly #mcp: StartedMcp;
   /** Taken back while the hub waits for a turn's end ({@link #caughtUp}). */
   readonly #owesEnd: boolean;
+  /** Its hook, answered here (codex-hook.ts); none for a session taken back that a build before the hook started, which is relaunched at rest onto one ({@link askRelaunch}). */
+  readonly #hook: CodexHook | undefined;
   /** The line Codex's ask came in on, for the seq its frame is said under. */
   #lineSeq = 0;
 
@@ -649,6 +664,7 @@ class CodexSession implements HarnessSession {
     proc: { epoch: string; pid: number },
     launch: Pick<CodexLaunch, "mode" | "model">,
     mcp: StartedMcp,
+    hook: CodexHook | undefined,
     taken: {
       head: number;
       heardTo: number;
@@ -672,6 +688,10 @@ class CodexSession implements HarnessSession {
     this.#owesEnd = taken.turnOpen;
     this.#movedFrom = taken.movedFrom;
     this.#mcp = mcp;
+    this.#hook = hook;
+    hook?.onPromptRefused((prompt, reason) =>
+      this.#promptRefused(prompt, reason)
+    );
     this.#launchCredential = ctx.sessionCredential;
     this.#askPrefix = `codex-${shortId(proc.epoch)}-${proc.pid}-`;
     this.#peer = new CodexPeer((line) => this.#write(line), {
@@ -719,6 +739,7 @@ class CodexSession implements HarnessSession {
             runningCalls.delete(thread);
           }
           this.#setBusy(false);
+          this.#letHookGo();
           ctx.closed?.();
           this.#client.release(this.#procId, this.#pid);
         },
@@ -783,15 +804,15 @@ class CodexSession implements HarnessSession {
 
   /**
    * Asks the hub to relaunch the session onto this agent's MCP gateway
-   * (core `GATEWAY_RELAUNCH`) when its thread's config names another port, or
-   * other fleet servers than the fleet has now: Codex fixes a thread's MCP
-   * servers as it starts. At the attach when no turn runs and as each turn
+   * (core `GATEWAY_RELAUNCH`) when its thread's config names another port,
+   * other fleet servers than the fleet has now, or no hook of CawCo's: Codex
+   * fixes a thread's MCP servers and hooks as it starts. At the attach when no turn runs and as each turn
    * ends, as a Claude Code session asks; the hub relaunches it only while it
    * is idle.
    */
   #askRelaunch(): void {
     if (
-      (this.#movedFrom !== undefined || this.#mcp.stale) &&
+      (this.#movedFrom !== undefined || this.#mcp.stale || !this.#hook) &&
       this.#resting &&
       this.#state.ready &&
       !this.#state.exited
@@ -876,7 +897,7 @@ class CodexSession implements HarnessSession {
    * credential, over the connection and never argv (C-d), its tools
    * answered without Codex's own ask (the hub gates them); each fleet server
    * it starts with, through its MCP gate, asked about as the session's mode
-   * says, without the tools the session is denied; a clean session's
+   * says, without the tools the session is denied; its hook; a clean session's
    * reads of project instructions and skills off (C-o); Codex's subagents
    * and its goals off where the session's denials name them.
    */
@@ -890,6 +911,7 @@ class CodexSession implements HarnessSession {
     );
     const denied = codexDenials(spec);
     return {
+      hooks: codexHookConfig(),
       mcp_servers: {
         ...fleetServers(fleet, this.#ctx.mcpGate, spec.denyTools ?? []),
         [MCP_SERVER_NAME]: {
@@ -1086,7 +1108,7 @@ class CodexSession implements HarnessSession {
     if (as === "kept") {
       this.#sayRead(uuid);
     } else if (!recall.handed.has(uuid)) {
-      this.#unread.add(uuid);
+      this.#unread.set(uuid, "");
     }
     recall.handed.add(uuid);
   }
@@ -1149,6 +1171,7 @@ class CodexSession implements HarnessSession {
     this.#turnStartTokens = this.#tokens?.total;
     this.#turnError = undefined;
     this.#lastText = "";
+    this.#turnDid = { refused: false, worked: false };
     this.#setBusy(true);
   }
 
@@ -1223,6 +1246,9 @@ class CodexSession implements HarnessSession {
         this.#sayRead(uuid, item.id);
       }
       return;
+    }
+    if (parent === null) {
+      this.#turnDid.worked = true;
     }
     if (item.type === "fileChange") {
       this.#known(item);
@@ -1384,13 +1410,8 @@ class CodexSession implements HarnessSession {
     return [pricedRequest(this.#model, spent, Date.now())];
   }
 
-  #turnEnded(turn: V2.Turn): void {
-    this.#turn = undefined;
-    this.#resting = true;
-    if (this.#ended) {
-      Deferred.doneUnsafe(this.#ended, Exit.void);
-    }
-    this.#ended = undefined;
+  /** What a turn that ended came to. */
+  #sayResult(turn: V2.Turn): void {
     const error = turn.error ?? this.#turnError;
     const failed = turn.status === "failed";
     const turnUsage = this.#turnUsage();
@@ -1415,6 +1436,19 @@ class CodexSession implements HarnessSession {
       wakes: { background: 0 },
       ...(this.sessionId ? { session_id: this.sessionId } : {}),
     });
+  }
+
+  #turnEnded(turn: V2.Turn): void {
+    this.#turn = undefined;
+    this.#resting = true;
+    if (this.#ended) {
+      Deferred.doneUnsafe(this.#ended, Exit.void);
+    }
+    this.#ended = undefined;
+    const { refused, worked } = this.#turnDid;
+    if (worked || !refused || turn.status !== "completed") {
+      this.#sayResult(turn);
+    }
     this.#turnError = undefined;
     this.#restedTerminals();
     this.#setBusy(false);
@@ -1652,7 +1686,7 @@ class CodexSession implements HarnessSession {
         .catch((error: unknown) => this.#ctx.rejected(message.uuid, error));
       return;
     }
-    this.#unread.add(message.uuid);
+    this.#unread.set(message.uuid, text);
     this.#setBusy(true);
     // Every send waits for the one before it to be handed to Codex: one
     // whose skills are still being read is never overtaken by a later one.
@@ -1670,7 +1704,7 @@ class CodexSession implements HarnessSession {
    * injected item in no turn, so a transcript read back has no row for it.
    */
   #keepNote(thread: string, uuid: string, text: string): void {
-    this.#unread.add(uuid);
+    this.#unread.set(uuid, text);
     this.#inject(thread, text, uuid)
       .then(() => this.#sayRead(uuid))
       .catch((error: unknown) => this.#refusedSend(uuid, error));
@@ -1726,23 +1760,23 @@ class CodexSession implements HarnessSession {
       // The promise edge of the wait for the running turn's end.
       await runPromise(Deferred.await(this.#ended));
     }
+    const words = withPastedText(
+      withSkillMarkers(
+        text,
+        await withFleetNamed(text, listedSkillFiles(skills), this.#ctx.cwd),
+        false
+      ),
+      extras.attachments ?? []
+    );
+    if (this.#unread.has(uuid)) {
+      this.#unread.set(uuid, words);
+    }
     const input: V2.UserInput[] = [
       ...(extras.images ?? []).map((image): V2.UserInput => ({
         type: "image",
         url: `data:${image.mediaType};base64,${image.data}`,
       })),
-      {
-        type: "text",
-        text: withPastedText(
-          withSkillMarkers(
-            text,
-            await withFleetNamed(text, listedSkillFiles(skills), this.#ctx.cwd),
-            false
-          ),
-          extras.attachments ?? []
-        ),
-        text_elements: [],
-      },
+      { type: "text", text: words, text_elements: [] },
       ...preloads,
     ];
     const turn = this.#turn;
@@ -1785,6 +1819,22 @@ class CodexSession implements HarnessSession {
     return new Map(skills.map((skill) => [skill.name, skill.path]));
   }
 
+  /**
+   * A fleet hook refused `prompt` ({@link CodexHook}): its send goes back to
+   * the hub with the hook's reason. Codex says nothing of it but that the
+   * turn it was to begin has ended, which is no turn of the session's
+   * ({@link #turnEnded}).
+   */
+  #promptRefused(prompt: string, reason: string): void {
+    const waiting = [...this.#unread];
+    const [uuid] =
+      waiting.find(([, words]) => words === prompt) ?? waiting[0] ?? [];
+    this.#turnDid.refused = true;
+    if (uuid !== undefined) {
+      this.#refusedSend(uuid, new Error(reason));
+    }
+  }
+
   #refusedSend(uuid: string, error: unknown): void {
     this.#unread.delete(uuid);
     if (!(error instanceof KeeperRefused)) {
@@ -1820,7 +1870,19 @@ class CodexSession implements HarnessSession {
     await this.interrupt().catch(() => undefined);
     this.#state.exited = true;
     this.#peer.close(new Error("the session was stopped"));
+    this.#letHookGo();
     await this.#client.stdinEnd(this.#procId);
+  }
+
+  /** Its hook is answered here no more; a close that fails is said. */
+  #letHookGo(): void {
+    this.#hook
+      ?.close()
+      .catch((error: unknown) =>
+        console.warn(
+          `[codex] ${this.#ctx.instanceId}: its hook's socket did not close: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
   }
 
   async dispose(): Promise<void> {
@@ -1832,7 +1894,7 @@ class CodexSession implements HarnessSession {
   }
 
   holding(forMove?: boolean): string | undefined {
-    const unread = unreadSendsHeld(this.#unread);
+    const unread = unreadSendsHeld(new Set(this.#unread.keys()));
     if (unread || forMove) {
       return unread;
     }
@@ -2236,6 +2298,17 @@ const fleetOf = (
 ): Promise<CodexLaunch["fleet"]> =>
   spec.clean ? Promise.resolve({}) : startedMcpAt(spec, ctx.cwd);
 
+/** Where a session's hook runs, and which of the fleet's hooks it takes. */
+const hookPlaceOf = (
+  spec: SpawnPayload,
+  ctx: HarnessContext
+): CodexHookPlace => ({
+  cwd: ctx.cwd,
+  clean: spec.clean === true,
+  fence: spec.fence === true,
+  ...(ctx.boundary ? { boundary: ctx.boundary } : {}),
+});
+
 /** A new Codex session: its home readied, its app-server started under the keeper, its thread opened. */
 export const spawnCodex = async (
   spec: SpawnPayload,
@@ -2275,6 +2348,11 @@ export const spawnCodex = async (
         }
       : {}),
   });
+  const held: CodexHeld = {
+    denied: spec.denyTools ?? [],
+    useInstead: spec.useInstead ?? {},
+  };
+  const hookEnv = await codexHookEnv(ctx.instanceId, held);
   const client = await codexKeepers.current();
   const procId = procIdFor("codex", ctx.instanceId);
   await codexKeepers.replaceElsewhere(procId, client);
@@ -2292,22 +2370,26 @@ export const spawnCodex = async (
         // back ({@link movedGateway}).
         [CAWCO_ENV.mcpPort]: String(mcpGatewayPort()),
         ...startedMcpEnv(fleet),
+        ...hookEnv,
       }),
     }
   );
-  const held = await codexKeepers.holding(procId);
-  if (!held) {
+  const proc = await codexKeepers.holding(procId);
+  if (!proc) {
     throw new Error("Codex's app-server did not start");
   }
+  const hook = new CodexHook(hookPlaceOf(spec, ctx), held);
   const session = new CodexSession(
     client,
     ctx,
-    held,
+    proc,
     launch,
-    StartedMcp.started(() => fleetOf(spec, ctx), fleet)
+    StartedMcp.started(() => fleetOf(spec, ctx), fleet),
+    hook
   );
   session.follow(0);
   try {
+    await hook.serve(ctx.instanceId);
     await session.open(spec, launch);
   } catch (error) {
     await session.stop().catch(() => undefined);
@@ -2379,6 +2461,10 @@ export const adoptCodex = async (
   if (!held) {
     throw new Error(`Codex's app-server for ${spec.instanceId} is gone`);
   }
+  const heldTo = await startedHeld(held.pid);
+  const hook = heldTo && new CodexHook(hookPlaceOf(spec, ctx), heldTo);
+  // First, so a call that waits on it goes on.
+  await hook?.serve(ctx.instanceId);
   const [thread, movedFrom, mcp] = await Promise.all([
     heldThread(held),
     movedGateway(held.pid),
@@ -2390,6 +2476,7 @@ export const adoptCodex = async (
     held,
     { mode: codexModeOf(spec), model: spec.model },
     mcp,
+    hook,
     {
       head: options.head,
       heardTo: options.afterSeq ?? options.head,

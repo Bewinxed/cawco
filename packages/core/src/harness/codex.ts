@@ -154,10 +154,29 @@ export const CODEX = {
     mcpSeparator: "__",
     mcpUnsafe: "[^A-Za-z0-9_-]",
   },
-  // Codex runs them itself from the `hooks.json` in the account's Codex
-  // home, its payloads Claude Code's (`hookSpecificOutput`,
-  // `permissionDecision`), each trusted by its hash (C-a, C-b2).
-  hooks: { runs: "harness" },
+  // CawCo runs them, from its one hook on Codex's own hook events, in the
+  // thread's config (agent harnesses/codex-hook.ts): a workspace's run inside
+  // its boundary, which a hook Codex ran itself, on the host, would not.
+  // 0.180.0 raises no event for a call that failed; a command that exits
+  // other than 0 is a call that ran. Its tools by its hook's names
+  // (codex-rs core `HookToolName`), `apply_patch` with its patch as
+  // `command`.
+  hooks: {
+    runs: "cawco",
+    events: [
+      "PreToolUse",
+      "PostToolUse",
+      "SessionStart",
+      "UserPromptSubmit",
+      "Stop",
+    ],
+    toolNames: {
+      Bash: { name: "Bash" },
+      apply_patch: { name: "Edit" },
+      spawn_agent: { name: "Agent" },
+      view_image: { name: "Read", input: { path: "file_path" } },
+    },
+  },
 
   // `.codex/` (config.toml, whose MCP servers ran on the host: C-k; hooks,
   // rules, agents), and its repo plugin marketplace and skills in
