@@ -66,6 +66,7 @@ import {
 import { UNSENT_PATH, UNSENT_SCRIPT_PATH } from "@cawco/core/unsent-words";
 import { previewWords } from "@cawco/core/words/preview";
 import { DOWN_WORDS } from "@cawco/core/words/preview-down";
+import { readPage } from "@cawco/preview/encoding";
 import {
   asksUpgrade,
   cachePreview,
@@ -1303,7 +1304,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     // doc (preview overlay/page.ts) and loads again when its files move; a
     // load a browser navigated to carries a ticket for the page's write
     // key, never kept.
-    const html = await file.text();
+    // A folder says no encoding of its files but what the page itself does; it goes on in UTF-8, which every file of a folder is served as.
+    const { text: html } = readPage(await file.bytes(), null);
     const ticket = writeTicketOf(row.id, ticketed);
     const page = injectOverlay(html, folderData(row), pageHash(html), {
       script,
