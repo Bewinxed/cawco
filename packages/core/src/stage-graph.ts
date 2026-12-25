@@ -559,11 +559,15 @@ export interface StageReached {
  * drawing follows that width in the same layout.
  */
 export const STAGE_LAID = "cawco:stage-laid";
+/** A pane narrower than this is a phone's, px: DESIGN.md's phone breakpoint. */
+export const PHONE_PANE = 640;
 export interface StageLaid {
+  /** The width the drawing keeps in a phone's pane, CSS px, where it is laid out wider than a phone whatever its window; null where it follows the pane. */
+  keeps: number | null;
   /** How much the drawing stands scaled down: `whole` while the view's `fit` is on, else 1 (drawn 1:1, the page scrolling across it). */
   scale: number;
   tall: number;
-  /** How much the drawing would be scaled down to stand whole in the stage's room (a width picked wider than it); 1 where it fits at 1:1. */
+  /** How much Fit scales the drawing down: to stand whole in the stage's room (a width picked wider than it), or in a phone's pane to stand on its subject; 1 where it fits at 1:1. */
   whole: number;
   /** The width the drawing is laid out at, CSS px at 1:1: what the state compared with is drawn at. */
   width: number;
@@ -801,10 +805,17 @@ export function stageLaidOf(value: unknown): StageLaid | null {
   const scale = finite(said?.scale);
   const width = finite(said?.width);
   const whole = finite(said?.whole);
+  const keeps = finite(said?.keeps);
   const ratio = (read: number | null) =>
     read !== null && read > 0 && read <= 1 ? read : 1;
   return said && tall !== null && width !== null && width > 0
-    ? { tall, width, scale: ratio(scale), whole: ratio(whole) }
+    ? {
+        keeps: keeps !== null && keeps > 0 ? keeps : null,
+        tall,
+        width,
+        scale: ratio(scale),
+        whole: ratio(whole),
+      }
     : null;
 }
 

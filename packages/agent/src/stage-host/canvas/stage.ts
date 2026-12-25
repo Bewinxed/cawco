@@ -65,6 +65,7 @@ import type { LayoutRead } from "@cawco/core/layout-guides";
 import { nameWords } from "@cawco/core/name-words";
 import type { PageBody } from "@cawco/core/page-wire";
 import {
+  childElements,
   isA,
   MutationWatch,
   SizeWatch,
@@ -100,6 +101,7 @@ import {
   dialsWritten,
   listsWritten,
   type PartRead,
+  PHONE_PANE,
   STAGE_COMPARE,
   STAGE_DIALS,
   STAGE_DIALS_WRITTEN,
@@ -254,6 +256,8 @@ const REST_MS = 600;
 const IDLE_MOST_MS = 2000;
 /** The page's gutter round the drawing (the panel's stage head's inset). */
 const GUTTER = "--spacing-groups";
+/** The least a drawing is scaled in a phone's pane to stand its subject whole: at half its size a 15 px word still reads on a phone's screen; past it, the rest is a pan away. Ours. */
+const SUBJECT_LEAST = 0.5;
 /** The gutter the page keeps beside the drawing now (page-style.ts): {@link GUTTER}'s, or less where the window lacks the room. */
 const STAGE_GUTTER_VAR = "--stage-gutter";
 /** The drawing's ground, which the page paints round it (page-style.ts). */
@@ -1922,6 +1926,25 @@ export function bootStage(
     }
   }
 
+  /** The layout as it stands told the panel, unless it is what was told last: the drawing `drawn` px wide. */
+  function sayLaid(drawn: number): void {
+    const scale = scaleOf(drawn);
+    const grown = grownBy(frame);
+    const laidOut: StageLaid = {
+      keeps: adapting() ? keptWidth() : null,
+      // Its layers with it: the frame stands grown round them (layers.ts).
+      tall: Math.ceil((grown.top + ownTall() + grown.bottom) * scale),
+      scale,
+      whole: wholeOf(drawn),
+      width: drawn,
+    };
+    const said = JSON.stringify(laidOut);
+    if (said !== laidSaid) {
+      laidSaid = said;
+      tell(STAGE_LAID, laidOut);
+    }
+  }
+
   /**
    * What {@link laid} wrote, read on the layout the delivery reports: the
    * drawing's own width (laid out again in the next frame where it is
@@ -1944,7 +1967,10 @@ export function bootStage(
     const width = atWindow ? windowAcross : slot;
     const fit = fitAt(fitKey(live), width);
     const drawn = fit === null ? width : Math.min(width, fit);
-    if (atWindow ? fit !== laidFit : drawn !== drawnWidth) {
+    const again = atWindow
+      ? fit !== laidFit
+      : drawn !== drawnWidth || readSubject(live, slot);
+    if (again) {
       // Written in the next frame's callbacks, which that frame lays out and
       // delivers again: written here, inside the delivery, the drawing's
       // resize would be held back to the frame after.
@@ -1960,20 +1986,7 @@ export function bootStage(
       readTall(slot);
       standsAsScreen(screen);
     });
-    const scale = scaleOf(drawn);
-    const grown = grownBy(frame);
-    const laidOut: StageLaid = {
-      // Its layers with it: the frame stands grown round them (layers.ts).
-      tall: Math.ceil((grown.top + ownTall() + grown.bottom) * scale),
-      scale,
-      whole: wholeOf(drawn),
-      width: drawn,
-    };
-    const said = JSON.stringify(laidOut);
-    if (said !== laidSaid) {
-      laidSaid = said;
-      tell(STAGE_LAID, laidOut);
-    }
+    sayLaid(drawn);
     if (inkDue) {
       inkDue = false;
       scrollInkIntoView();
@@ -2031,14 +2044,76 @@ export function bootStage(
   /**
    * How much the drawing would be scaled down to stand whole on the stage:
    * a width he picked wider than the page's room, its room over that
-   * width; 1 at its own width or one that fits.
+   * width; 1 at its own width or one that fits. In a phone's pane, to stand
+   * its subject whole inside the gutters ({@link readSubject}), no smaller
+   * than {@link SUBJECT_LEAST}: a 1440 screen whole in 374 px drew a 14 px
+   * word under 4.
    */
   function wholeOf(drawn: number): number {
     if (view.widths?.[0] === undefined) {
       return 1;
     }
     const across = roomNow();
-    return across > 0 && drawn > across ? across / drawn : 1;
+    if (!(across > 0 && drawn > across)) {
+      return 1;
+    }
+    const all = across / drawn;
+    if (across >= PHONE_PANE || subject === null) {
+      return all;
+    }
+    const onSubject = (across - 2 * tokenPx(GUTTER)) / subject.wide;
+    return Math.max(all, Math.min(1, Math.max(SUBJECT_LEAST, onSubject)));
+  }
+
+  /** How wide the drawing's words and controls stand together at 1:1, px, as read for the state and the width it is laid out at; null until read. */
+  let subject: { on: Live; slot: number; wide: number } | null = null;
+
+  /**
+   * The drawing's subject read in a phone's pane it is laid out wider than,
+   * once a state and a width, on the layout {@link readLaid} reads. Whether
+   * it moved, so the drawing is laid out again.
+   */
+  function readSubject(on: Live, slot: number): boolean {
+    const across = roomNow();
+    if (across >= PHONE_PANE || drawnWidth <= across) {
+      return false;
+    }
+    if (subject?.on === on && subject.slot === slot) {
+      return false;
+    }
+    const ink = inkOf(drawing);
+    const zoomed = Number(frame.style.zoom) || 1;
+    subject = {
+      on,
+      slot,
+      wide: ink ? Math.max(1, (ink.right - ink.left) / zoomed) : drawnWidth,
+    };
+    return view.fit;
+  }
+
+  /**
+   * The width the drawing keeps in a phone's pane at the page's own window
+   * (core `StageLaid.keeps`): its outermost box's, one that stands alone
+   * inside another read through, where that is no phone's. A part of it
+   * wider than its screen (a table, a panel off to the side) is its own.
+   */
+  function keptWidth(): number | null {
+    if (windowAcross >= PHONE_PANE) {
+      return null;
+    }
+    let wide = 0;
+    let within: Element = drawing;
+    for (;;) {
+      const inside = [...childElements(within)];
+      for (const one of inside) {
+        wide = Math.max(wide, isA(one, "HTMLElement") ? one.offsetWidth : 0);
+      }
+      const [only] = inside;
+      if (wide >= PHONE_PANE || inside.length !== 1 || !only) {
+        return wide >= PHONE_PANE ? wide : null;
+      }
+      within = only;
+    }
   }
 
   /**

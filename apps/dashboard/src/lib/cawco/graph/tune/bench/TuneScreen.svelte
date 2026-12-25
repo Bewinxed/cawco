@@ -185,7 +185,13 @@
     const height = tall;
     const across = wide;
     untrack(() =>
-      link.heardLaid({ scale: 1, whole: 1, tall: height, width: across })
+      link.heardLaid({
+        keeps: null,
+        scale: 1,
+        whole: 1,
+        tall: height,
+        width: across,
+      })
     );
   });
 

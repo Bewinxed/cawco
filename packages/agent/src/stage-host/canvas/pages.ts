@@ -170,6 +170,7 @@ const adapted = new ResizeObserver(([entry]) => {
   const [box] = entry?.contentBoxSize ?? [];
   if (box && adapting()) {
     tellLaid({
+      keeps: null,
       tall: Math.ceil(box.blockSize),
       scale: 1,
       whole: 1,
@@ -214,7 +215,7 @@ function laid(): void {
   frame.style.transform = scale < 1 ? `scale(${scale})` : "";
   holder.style.width = `${width * scale}px`;
   holder.style.height = `${tall}px`;
-  tellLaid({ tall: Math.ceil(tall), scale, whole, width });
+  tellLaid({ keeps: null, tall: Math.ceil(tall), scale, whole, width });
 }
 
 /* --- The scheme ------------------------------------------------------------ */
