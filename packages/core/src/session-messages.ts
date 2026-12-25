@@ -650,9 +650,11 @@ export interface NeutralUserMessage {
   /**
    * What the person wrote of a message the hub composed (their comment in a
    * notice, their answer to an ask), each passage exactly as it stands in
-   * `message` and in its order there, set by whatever composed it. Absent on
-   * the person's own message, which is theirs whole, and on one that holds
-   * none of their words (core skill-words.ts `personWords` reads it).
+   * `message` and in its order there, set by whatever composed it. A
+   * routine's own prompt counts as theirs, whoever wrote it last: it is an
+   * order to the run. Absent on the person's own message, which is theirs
+   * whole, and on one that holds none of their words (core skill-words.ts
+   * `personWords` reads it).
    */
   personSaid?: string[];
   raw?: unknown;

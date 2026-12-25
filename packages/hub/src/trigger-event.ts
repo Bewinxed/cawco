@@ -71,7 +71,8 @@ export interface TriggerEvent {
   own?: OwnSaid;
   /**
    * What the person wrote of `delta`, each passage as it stands there (core
-   * `NeutralUserMessage.personSaid`); left out, none of it is theirs.
+   * `NeutralUserMessage.personSaid`), a routine's own prompt with it; left
+   * out, none of it is theirs.
    */
   personSaid?: string[];
   /** The event route that delivered it: its mode wins. */

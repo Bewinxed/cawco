@@ -60192,7 +60192,7 @@
             ]
           },
           "personSaid": {
-            "description": "What the person wrote of a message the hub composed (their comment in a\nnotice, their answer to an ask), each passage exactly as it stands in\n`message` and in its order there, set by whatever composed it. Absent on\nthe person's own message, which is theirs whole, and on one that holds\nnone of their words (core skill-words.ts `personWords` reads it).",
+            "description": "What the person wrote of a message the hub composed (their comment in a\nnotice, their answer to an ask), each passage exactly as it stands in\n`message` and in its order there, set by whatever composed it. A\nroutine's own prompt counts as theirs, whoever wrote it last: it is an\norder to the run. Absent on the person's own message, which is theirs\nwhole, and on one that holds none of their words (core skill-words.ts\n`personWords` reads it).",
             "type": "array",
             "items": {
               "type": "string"
