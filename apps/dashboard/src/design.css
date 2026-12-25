@@ -2276,6 +2276,14 @@
   display: grid;
   display: grid-lanes;
   grid-template-columns: var(--grid-template-columns);
+  /* Never wider than the box. The polyfill reads no min(), so lanes.ts holds
+     its one lane to the box instead. */
+  @supports (display: grid-lanes) {
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, var(--spacing-ask-card)), 1fr)
+    );
+  }
   align-items: start;
   gap: var(--spacing-items);
   &[data-pairs] > [data-wide] {

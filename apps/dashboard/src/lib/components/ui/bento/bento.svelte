@@ -5,7 +5,8 @@
    * `bento`), in their order, a gap token apart every way; the polyfill
    * lays them out where the browser has no grid lanes (lanes.ts). The
    * lanes are as many as the box's width takes at an ask card's width
-   * (`--spacing-ask-card`), sharing what is left. An item marked
+   * (`--spacing-ask-card`), sharing what is left; a box narrower than one
+   * card is one lane its own width. An item marked
    * `data-wide` (a card that shows pictures side by side) spans two lanes
    * once there are two. A bento stands inside another's item as its own
    * lanes (Home: a project's cards inside its group).
