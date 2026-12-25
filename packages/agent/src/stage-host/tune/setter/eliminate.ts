@@ -59,7 +59,7 @@ const conflict = (a: Route, b: Route): boolean =>
   );
 
 /** Whether two literals exclude each other: every route of one conflicts with every route of the other. */
-const excludes = (a: Literal, b: Literal): boolean =>
+export const excludes = (a: Literal, b: Literal): boolean =>
   a.routes.every((one) => b.routes.every((other) => conflict(one, other)));
 
 /** The literals proven active, each with the class on the element that only it holds. */
@@ -215,7 +215,9 @@ export interface Hidden {
  * list). `setter` is the one that goes, and its literal. A literal an
  * active one rules out never applied on this element, though it may on
  * another the same source draws; nor did one with a class missing that no
- * class on the element could have dropped (`droppable`).
+ * class on the element could have dropped (`droppable`). One that `setter`'s
+ * literal rules out applies on no element that one gives the class to, and
+ * hides nothing.
  */
 export function hiddenIn(
   reach: Reach,
@@ -237,7 +239,10 @@ export function hiddenIn(
     }
   }
   return reach.literals.flatMap((literal) => {
-    if (literal.routes.every((one) => one.merges.length === 0)) {
+    if (
+      literal.routes.every((one) => one.merges.length === 0) ||
+      excludes(literal, setter.literal)
+    ) {
       return [];
     }
     const judged = judge(literal, active, listed, false);

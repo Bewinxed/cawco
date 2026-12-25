@@ -2311,6 +2311,7 @@ function hitOf(part: Part, span: LiteralSpan): Hit {
   const code = ctx.reader.read(span.file);
   return {
     classes: span.classes,
+    lasting: span.lasting,
     conditional: span.conditional,
     when: [
       ...whenOf(ctx, span),
@@ -2337,12 +2338,14 @@ function appliedHit(ctx: Ctx, setter: AppliedSetter): Hit {
   const start = text.lastIndexOf(APPLY, setter.applied.start);
   const ends = text.slice(setter.applied.end).search(APPLY_END);
   const end = ends === -1 ? text.length : setter.applied.end + ends;
+  const classes = text
+    .slice(start + APPLY.length, end)
+    .split(SPACES)
+    .filter((one) => one && one !== "!important");
   return {
     applied: setter.block,
-    classes: text
-      .slice(start + APPLY.length, end)
-      .split(SPACES)
-      .filter((one) => one && one !== "!important"),
+    classes,
+    lasting: classes,
     conditional: false,
     when: [],
     directive: false,
@@ -2915,7 +2918,10 @@ async function classRemovals(
     return {
       ...deletes,
       ...(answer.kind === "literal"
-        ? { gone: answer.token, varies: answer.hides.length > 0 }
+        ? {
+            gone: answer.token,
+            hides: answer.hides.map(({ beside }) => beside),
+          }
         : {}),
       ...(back ? { back: { class: back.name, gives: back.gives } } : {}),
       ...takenBy(part.ctx, classDeleted(answer)),
@@ -3429,16 +3435,20 @@ async function hitReach(
 ): Promise<{ files: string[]; reach: TuneReachRule }> {
   const { owner } = setter;
   const { shared } = hit;
+  /** What tells the literal on an element: the class written over, and those no merge drops, which another element may lack of the rest. */
+  const literal = hit.classes.filter(
+    (one) => one === setter.token || hit.lasting.includes(one)
+  );
   // A literal that applies under a condition (a branch, a variant, one item of a list) moves the elements of its line that carry its classes.
   const signature = hit.conditional
-    ? hit.classes.filter((one) => owner.classes.includes(one))
+    ? literal.filter((one) => owner.classes.includes(one))
     : [];
   const added = adds
     ? {
         added: {
           always: !hit.conditional,
           beside: setter.token,
-          literal: hit.classes,
+          literal,
         },
       }
     : {};
@@ -3458,7 +3468,7 @@ async function hitReach(
         call,
         stamp: owner.stamp,
         signature,
-        literal: hit.classes,
+        literal,
         ...added,
       },
       files: [use.file],
@@ -3484,7 +3494,7 @@ async function hitReach(
         column: (before.at(-1)?.length ?? 0) + 1,
       },
       signature,
-      literal: hit.classes,
+      literal,
       ...added,
     },
     files: [file],
