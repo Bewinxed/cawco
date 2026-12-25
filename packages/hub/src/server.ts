@@ -8281,6 +8281,11 @@ export const createServer = (
           harness: target.harness,
           machineId: target.machineId,
           cwd: target.cwd,
+          // Its own model, on its own harness: named by nobody, it would
+          // start on the default.
+          ...(row?.model && row.harness === target.harness
+            ? { model: row.model }
+            : {}),
           ...(row?.projectId ? { projectId: row.projectId } : {}),
         },
       };
@@ -10527,10 +10532,15 @@ export const createServer = (
     "failed",
     "cancelled",
   ]);
-  /** A continuation of `owner` as the same session, on its harness and in its place, `ride` on its opening. */
+  /** A continuation of `owner` as the same session, on its harness, its model (or the one `ride` names) and in its place, `ride` on its opening. */
   const rideRequest = (
     owner: InstanceRow,
-    { attachments, images, model, note }: Parameters<typeof continueOwner>[1]
+    {
+      attachments,
+      images,
+      model = owner.model ?? undefined,
+      note,
+    }: Parameters<typeof continueOwner>[1]
   ): ContinueRequest => ({
     ...(note ? { note } : {}),
     ...(attachments?.length ? { attachments } : {}),
@@ -11340,20 +11350,6 @@ export const createServer = (
     stepsNow: (instanceId) => plans.stepsNow(instanceId),
     planChanged: (instanceId) => plans.changed(instanceId),
     deliver: (envelope) => deliverSend(envelope),
-    overCap: sessionOverCap,
-    // Over its cap, a session goes on from a summary, its wake riding its
-    // continuation's opening, as a trigger does.
-    continueWith: (owner, said) =>
-      continueOwner(
-        owner,
-        {
-          note: said.note,
-          attachments: [
-            { kind: "text" as const, name: said.name, content: said.text },
-          ],
-        },
-        { kind: "event", id: said.name }
-      ),
   });
   stepWaitsPort.fill(stepWaits);
   tasks.listen(stepWaits.taskChanged);
