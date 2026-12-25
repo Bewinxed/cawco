@@ -43,6 +43,7 @@ import {
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { HTML_FILE } from "@cawco/preview/html-places";
 import { StoryRefusal } from "./story-file";
+import { isOtherwiseEncoded } from "./tune/generated";
 
 /** A file whose places this confirms by a script's or a stamp's name: a JSX lane's (the scripts it is written in), Vue's and Astro's. */
 const SCRIPT_OR_SFC = /\.(?:[cm]?[jt]sx?|vue|astro)$/u;
@@ -54,7 +55,7 @@ const OPENING = /^<([\w$.:-]+)/u;
 /** A host element's tag: lower case first, as JSX tells it from a component's. */
 const HOST_TAG = /^[a-z]/u;
 
-/** The text at a place's line from its column, and the file from the root; null where the file is outside it or unread. */
+/** The text at a place's line from its column, and the file from the root; null where the file is outside it or unread; refused where it isn't UTF-8. */
 function textAt(
   root: string,
   place: TuneStamp
@@ -69,13 +70,15 @@ function textAt(
   } catch {
     return null;
   }
+  const file = relative(root, abs).split(sep).join("/");
+  if (isOtherwiseEncoded(abs, code)) {
+    // Its columns aren't the page's, which was read in the encoding it is in.
+    throw new StoryRefusal({ message: words.encoding(file) });
+  }
   const line = code.split("\n")[place.line - 1];
   return line === undefined
     ? null
-    : {
-        file: relative(root, abs).split(sep).join("/"),
-        text: line.slice(place.column - 1),
-      };
+    : { file, text: line.slice(place.column - 1) };
 }
 
 /** Whether a place is a library's: in a package's file, or outside the project. */

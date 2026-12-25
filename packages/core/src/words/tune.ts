@@ -178,6 +178,8 @@ export const tuneWords = {
   /** Sass, Less or Stylus: not written yet (tsk-618, Out of scope). */
   preprocessor: (file: string) =>
     `${file} is Sass or Less. Can't write it yet.`,
+  /** A file in an encoding that isn't UTF-8 (a page in windows-1256). */
+  encoding: (file: string) => `${file} isn't in UTF-8. Can't write it yet.`,
   /** A file the project generates (Tailwind's CLI output; a head saying "Generated … Do not edit" or `@generated`): its generator, where its head names one, prints it again from its source, so a write there is lost. */
   built: (by: string | null, file: string, from: string | null) =>
     `${by ?? "A generator"} builds ${file}${from === null ? "" : ` from ${from}`}, so a write there would be lost.`,
