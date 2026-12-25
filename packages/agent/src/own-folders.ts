@@ -35,7 +35,7 @@
  * session is throwaway (spin-offs.ts).
  */
 
-import { chmod, realpath, rename } from "node:fs/promises";
+import { realpath, rename } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { cgroupOf } from "@cawco/core/child-tree";
@@ -63,17 +63,14 @@ import {
   bytesOf,
   dropFolders,
   filesUnder,
-  onDisk,
   openToOwner,
   pathIn,
-  permissionsOf,
   shown,
   statAt,
 } from "./byte-names";
 import { REFLOG_BUNDLE } from "./carry";
 import { runPromise } from "./daemon-runtime";
 import { bytesOnDisk, roomSaid, saysNoRoom } from "./disk-full";
-import { isAccess, setAttribute } from "./file-attributes";
 import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
 import {
@@ -91,6 +88,7 @@ import {
   type WorktreeAt,
   worktreeAt,
 } from "./folder-inventory";
+import { putMarks } from "./folder-marks";
 import { programNamed, programsAt } from "./folder-use";
 import type { FrameSink } from "./frame-sink";
 import { expandHome } from "./fs";
@@ -1486,38 +1484,13 @@ export class OwnFolders {
    */
   async #marked(path: string): Promise<string[]> {
     const kept = await leavingOf(path);
-    const top = bytesOf(path);
     const unmarked = new Set<string>();
-    const lacks = (entry: Bytes, error: unknown): void => {
+    for (const { entry, error } of kept
+      ? await putMarks(bytesOf(path), kept)
+      : []) {
       warn(`[own-folders] ${path}: ${errorText(error)}`);
       unmarked.add(shown(entry) || path);
-    };
-    const attributes = (which: (name: string) => boolean): void => {
-      for (const [entry, had] of kept?.attributes ?? []) {
-        for (const [name, value] of had.filter(([one]) => which(one))) {
-          try {
-            setAttribute(pathIn(top, entry), name, value);
-          } catch (error) {
-            lacks(entry, error);
-          }
-        }
-      }
-    };
-    // Before the permissions, which may let nobody write one; what says who
-    // may do what after them, as a chmod changes an access list.
-    attributes((name) => !isAccess(name));
-    for (const [entry, mode] of kept?.modes ?? []) {
-      const at = pathIn(top, entry);
-      try {
-        const found = await statAt(at);
-        if (found && permissionsOf(found) !== mode) {
-          await chmod(onDisk(at), mode);
-        }
-      } catch (error) {
-        lacks(entry, error);
-      }
     }
-    attributes(isAccess);
     return [...unmarked];
   }
 

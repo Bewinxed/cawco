@@ -45,6 +45,7 @@ import {
   statAt,
 } from "./byte-names";
 import { type FolderInventory, markOf } from "./folder-inventory";
+import { MarksSchema } from "./folder-marks";
 import { keepLeft, type LeftNoted } from "./kept-files";
 import { gitKeptOf } from "./own-folder-git";
 import { removeTree } from "./remove-tree";
@@ -127,15 +128,11 @@ export const emptyTrash = async (
 };
 
 /** What goes with a folder, as it was read just before ({@link FolderInventory}), each path as bytes. */
-const LeavingSchema = z.object({
+const LeavingSchema = MarksSchema.extend({
   files: z.array(z.tuple([z.string(), z.string()])),
   folders: z.array(z.string()),
-  attributes: z.array(
-    z.tuple([z.string(), z.array(z.tuple([z.string(), z.string()]))])
-  ),
   /** What stays, as the inventory named it. */
   kept: z.array(z.string()).default([]),
-  modes: z.array(z.tuple([z.string(), z.number()])),
   remade: z.array(z.string()),
 });
 export type Leaving = z.infer<typeof LeavingSchema>;
