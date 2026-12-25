@@ -177,6 +177,7 @@ const ClaudeFleetSidecarShape = /* @__PURE__ */ builtOnUse(() =>
       ),
       plugins: z.array(z.string()).optional(),
       skills: z.record(z.string(), z.string()),
+      unopenedServers: z.array(z.string()).optional(),
       userLayer: UserLayerWrittenShape.unwrap().optional(),
       userLayerFolders: z.literal(true).optional(),
       userLayerMoved: z.literal(true).optional(),

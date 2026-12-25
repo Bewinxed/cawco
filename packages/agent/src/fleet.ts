@@ -385,6 +385,8 @@ export interface ClaudeFleetSidecar {
   plugins?: string[];
   /** Skill name → the hash of the files written, which is what makes a sync a no-op. */
   skills: Record<string, string>;
+  /** The MCP servers the hub can't open, by name (denied-tools.ts `serversUnopened`), synced with {@link deniedTools}. */
+  unopenedServers?: string[];
   /**
    * What earlier versions wrote into the person's own Claude Code config,
    * still to come out ({@link dropUserLayerWrites}); each field gone once it
@@ -508,8 +510,15 @@ const policyFieldsOf = (
   stored: Partial<ClaudeFleetSidecar> | undefined
 ): Pick<
   ClaudeFleetSidecar,
-  "deniedTools" | "deniedInstead" | "deniedWritten" | "ownTools"
+  | "deniedTools"
+  | "deniedInstead"
+  | "deniedWritten"
+  | "ownTools"
+  | "unopenedServers"
 > => ({
+  ...(stored?.unopenedServers
+    ? { unopenedServers: stored.unopenedServers }
+    : {}),
   ...(stored?.deniedTools ? { deniedTools: stored.deniedTools } : {}),
   ...(stored?.deniedInstead ? { deniedInstead: stored.deniedInstead } : {}),
   ...(stored?.ownTools ? { ownTools: stored.ownTools } : {}),

@@ -16,7 +16,7 @@ import {
   mcpRunsOn,
 } from "@cawco/core/fleet";
 import type { FleetItems } from "@cawco/core/fleet-items";
-import { fleetItemsOf } from "@cawco/core/fleet-items";
+import { fleetItemsOf, rowItemId } from "@cawco/core/fleet-items";
 import type { HarnessCapabilities } from "@cawco/core/harness";
 import { answersControl } from "@cawco/core/harness/traits";
 import type { FleetHook } from "@cawco/core/hooks";
@@ -45,7 +45,7 @@ import type { CallAnswer, FsAnswer } from "./machine-answers";
 import { nextTurn } from "./next-turn";
 import type { ResolvedPlugin } from "./plugins";
 import { readMarketplace, resolveMarketplacePlugins } from "./plugins";
-import { projectRowsFor, unbound } from "./project-placements";
+import { boundTo, projectRowsFor, unbound } from "./project-placements";
 import {
   type CheckedFolder,
   FOLDER_CHANGED,
@@ -156,7 +156,7 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
   const machineFleetItems = (machineId: string): FleetItems => {
     const config = ctx.db.fleetConfig();
     // A project's documents go with its rows alone.
-    const { placedMemory: _projectDocs, ...fleetRows } = config;
+    const { placedMemory: _projectDocs, unopened, ...fleetRows } = config;
     // A plugin the hub could not carry reaches no machine any other way
     // (agent fleet.ts `syncPlugins`), so the hub's reason goes with its row.
     const hubErrors = new Map(
@@ -177,6 +177,34 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
       .find((agentRow) => agentRow.machineId === machineId);
     const platform = targetRow ? machinePlatform(targetRow) : undefined;
     const mcpRows = config.mcp.filter((row) => mcpRunsOn(row, platform));
+    const held = new Set([
+      ...places
+        .filter(
+          (place) => place.machineId === machineId && place.kind === "checkout"
+        )
+        .map((place) => place.projectId),
+      ...ctx.db.projectsWorkedOn(machineId),
+    ]);
+    const areaOf = (projectId: string) => areaOfProject.get(projectId) ?? null;
+    // The rows the hub can't open that would reach the machine: each named,
+    // so the machine goes on with the copy it holds.
+    const shut = unopened.filter(
+      (row) => row.kind !== "mcp" || mcpRunsOn(row, platform)
+    );
+    const shutIn = [...held].flatMap((projectId) =>
+      boundTo(shut, projectId, areaOf(projectId)).map((row) => ({
+        projectId,
+        row,
+      }))
+    );
+    const shutItems = [
+      ...unbound(shut).map((row) => ({ row, projectId: undefined })),
+      ...shutIn,
+    ].map(({ projectId, row }) => ({
+      id: rowItemId(row.kind, row.key, projectId),
+      ...(row.lost ? { lost: true as const } : {}),
+    }));
+    const keyFile = ctx.db.keyFault()?.file;
     return fleetItemsOf(
       ctx.fleetMcp.syncConfig(
         {
@@ -199,19 +227,20 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
           // its places there.
           projects: projectRowsFor(
             { ...config, mcp: mcpRows },
-            new Set([
-              ...places
-                .filter(
-                  (place) =>
-                    place.machineId === machineId && place.kind === "checkout"
-                )
-                .map((place) => place.projectId),
-              ...ctx.db.projectsWorkedOn(machineId),
-            ]),
+            held,
             places,
             machineId,
-            (projectId) => areaOfProject.get(projectId) ?? null
+            areaOf,
+            new Set(shutIn.map(({ projectId }) => projectId))
           ),
+          ...(shutItems.length > 0
+            ? {
+                unopened: {
+                  items: shutItems,
+                  ...(keyFile ? { keyFile } : {}),
+                },
+              }
+            : {}),
         },
         hubHttpUrl()
       )

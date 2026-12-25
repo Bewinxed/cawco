@@ -654,6 +654,8 @@ export interface HookHttpHandler extends HookHandlerBase {
  * hook, 0.3.325, typed from the CLI's own schema).
  */
 export interface HookMcpToolHandler extends HookHandlerBase {
+  /** Whether what it ran for goes ahead when it fails (Claude Code's `onFailure`, 2.1.328 on). */
+  onFailure?: "block" | "continue";
   server: string;
   tool: string;
   type: "mcp_tool";

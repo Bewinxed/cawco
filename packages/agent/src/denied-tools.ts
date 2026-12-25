@@ -87,6 +87,8 @@ interface FleetDenials {
   deniedTools: readonly string[];
   /** Whether sessions use CawCo's delegates and plan list or their agent's own. */
   ownTools: OwnTools;
+  /** The MCP servers the hub can't open, by name, but those no machine has held since before it said so (core fleet.ts `FleetUnopened`). */
+  unopenedServers: readonly string[];
 }
 
 /**
@@ -163,12 +165,24 @@ const readSidecarDenials = async (): Promise<FleetDenialsRead> => {
       reason: `${SIDECAR}: deniedInstead is not each denied tool's replacement`,
     };
   }
+  // One written before the hub said them holds none.
+  const servers = z
+    .array(z.string())
+    .default([])
+    .safeParse(sidecar.unopenedServers);
+  if (!servers.success) {
+    return {
+      kind: "unreadable",
+      reason: `${SIDECAR}: unopenedServers is not a list of server names`,
+    };
+  }
   return {
     kind: "known",
     denials: {
       deniedTools: list,
       deniedInstead: instead.data,
       ownTools: own.data,
+      unopenedServers: servers.data,
     },
   };
 };
@@ -235,6 +249,7 @@ export const applyFleetDenials = ({
   deniedTools,
   deniedInstead,
   ownTools,
+  unopenedServers,
 }: FleetDenials): Promise<DeniedCleanup> => {
   const write = (async () => {
     try {
@@ -255,6 +270,7 @@ export const applyFleetDenials = ({
               deniedTools: [...deniedTools],
               deniedInstead: { ...deniedInstead },
               ownTools,
+              unopenedServers: [...unopenedServers],
               ...(written.kind === "known"
                 ? { deniedWritten: [...written.names] }
                 : {}),
@@ -264,7 +280,7 @@ export const applyFleetDenials = ({
           )
         );
       });
-      held = { deniedInstead, deniedTools, ownTools };
+      held = { deniedInstead, deniedTools, ownTools, unopenedServers };
     } catch (error) {
       const reason = `could not write ${SIDECAR}: ${said(error)}`;
       lastFailure = { at: Date.now(), reason };
@@ -339,6 +355,10 @@ export const sessionFleetDenials = async (): Promise<string[]> => [
 /** The fleet's own list of {@link sessionFleetDenials}, which a running session follows as it changes. */
 export const fleetDeniedTools = async (): Promise<readonly string[]> =>
   (await resolvedFleetDenials()).deniedTools;
+
+/** The servers the hub can't open ({@link FleetDenials.unopenedServers}), as a session's hooks read them. */
+export const serversUnopened = async (): Promise<readonly string[]> =>
+  (await resolvedFleetDenials()).unopenedServers;
 
 /** The rest of {@link sessionFleetDenials}, which a session keeps for its process's life. */
 export const ownToolDenials = async (): Promise<string[]> => {

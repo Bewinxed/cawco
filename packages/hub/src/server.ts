@@ -12850,6 +12850,9 @@ export const createServer = (
       name,
       enabled: body.enabled ?? stored?.enabled ?? true,
       settings: givenOver(body.settings, stored?.settings),
+      // Settings given take the place of the ones that didn't open; without
+      // them the row is placed, or turned off, as it is.
+      unopened: body.settings === undefined ? stored?.unopened : undefined,
       module: givenOver(body.module, stored?.module),
       package: givenOver(body.package, stored?.package),
       projectId: givenOver(body.projectId, stored?.projectId),

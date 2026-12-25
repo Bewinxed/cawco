@@ -20,6 +20,7 @@ import type {
   FleetItemStatus,
   FleetMcpServer,
   FleetSyncReport,
+  FleetUnopened,
   PlacedFleetConfig,
 } from "@cawco/core/fleet";
 import {
@@ -97,6 +98,11 @@ import {
   restoreRules,
   rulesWhole,
 } from "./fleet-rules-file";
+import {
+  unopenedServersIn,
+  unopenedStatuses,
+  unopenedWait,
+} from "./fleet-unopened";
 import { type HarnessSession, runControl } from "./harness";
 import { harnesses, harness as harnessOf } from "./harnesses";
 import { isMachineAgent } from "./machine-agent";
@@ -213,6 +219,28 @@ export class FleetConverger {
     };
   }
 
+  /** Why a start of `harness` in `cwd` waits for a row the hub can't open; none when it doesn't (fleet-unopened.ts). */
+  async rowsOwed(
+    harness: HarnessKind,
+    cwd: string
+  ): Promise<string | undefined> {
+    if (!harnessOf(harness)?.takesSettingsRows) {
+      return;
+    }
+    await this.#ledger.loaded;
+    return await unopenedWait(
+      cwd,
+      this.#ledger.policy?.unopened,
+      this.#ledger,
+      this.#ledger.config().projects
+    );
+  }
+
+  /** Whether something the hub sent is held and not yet written where sessions read it: a start that waited for a row waits for that too. */
+  converging(): boolean {
+    return this.#convergeOwed || this.#passing || this.#convergeIds.size > 0;
+  }
+
   /** Each rules file read, so one damaged since is written again though no session of this agent's asked for it: a harness's own process reads them too, and never writes. */
   async lookAtRules(): Promise<void> {
     await rulesWhole();
@@ -274,7 +302,10 @@ export class FleetConverger {
     );
     const { policy } = this.#ledger;
     if (this.#ledger.generation !== undefined && policy) {
-      await applyFleetDenials(policy);
+      await applyFleetDenials({
+        ...policy,
+        unopenedServers: unopenedServersIn(policy.unopened),
+      });
       const { thrown } = await this.#convergeParts({
         // The hooks and settings alone write the fleet's set, and start
         // nothing; a place's file holds every part's.
@@ -460,6 +491,7 @@ export class FleetConverger {
       this.#ledger.behind &&
       !this.#passing &&
       !this.#convergeOwed;
+    const before = this.#ledger.policy?.unopened;
     const applied = this.#ledger.apply(delta);
     for (const id of cutShort ? this.#ledger.unconverged() : []) {
       this.#convergeIds.add(id);
@@ -491,8 +523,22 @@ export class FleetConverger {
     }
     if (policy && (applied.policy || delta.welcome)) {
       this.#writePolicy(policy, applied.policy);
+      this.#sayUnopened(before);
     }
     await this.#ledger.keep();
+  }
+  /** Each row the hub can't open, as this machine's fault; and one of `before` it opens again, whose copy here never stopped being in force. */
+  #sayUnopened(before: FleetUnopened | undefined): void {
+    const now = unopenedStatuses(this.#ledger.policy?.unopened, this.#ledger);
+    const still = new Set(now.map(({ id }) => id));
+    this.#converging(this.#ledger.generation ?? 0, [
+      ...now,
+      ...(before?.items ?? []).flatMap(({ id }) =>
+        still.has(id) || !this.#ledger.has(id) || this.#convergeIds.has(id)
+          ? []
+          : [{ id, hash: this.#ledger.hashOf(id), state: "ok" as const }]
+      ),
+    ]);
   }
   /**
    * The fleet's denied tools written (denied-tools.ts `applyFleetDenials`,
@@ -508,13 +554,17 @@ export class FleetConverger {
       deniedTools: readonly string[];
       deniedInstead: Readonly<Record<string, string>>;
       ownTools: OwnTools;
+      unopened?: FleetUnopened;
     },
     moved: boolean
   ): void {
     const generation = this.#ledger.generation ?? 0;
     const hash = this.#ledger.hashOf("policy");
     const started = Date.now();
-    applyFleetDenials(policy).then(
+    applyFleetDenials({
+      ...policy,
+      unopenedServers: unopenedServersIn(policy.unopened),
+    }).then(
       (cleanup) => {
         this.#ledger.policyWritten();
         if (moved) {
@@ -675,11 +725,17 @@ export class FleetConverger {
       } satisfies FleetReportFrame,
     });
   }
-  /** The machine's word on items as they move (core `FleetConvergeFrame`). */
-  #converging(generation: number, items: FleetItemStatus[]): void {
-    if (items.length === 0) {
+  /** The machine's word on items as they move (core `FleetConvergeFrame`): of one the hub can't open, that, whatever its copy came to. */
+  #converging(generation: number, moved: FleetItemStatus[]): void {
+    if (moved.length === 0) {
       return;
     }
+    const unopened = new Map(
+      unopenedStatuses(this.#ledger.policy?.unopened, this.#ledger).map(
+        (item) => [item.id, item]
+      )
+    );
+    const items = moved.map((item) => unopened.get(item.id) ?? item);
     this.#host.emit({
       verb: "frames",
       machineId: "",

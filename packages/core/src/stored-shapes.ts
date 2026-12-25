@@ -2531,6 +2531,7 @@ const FleetHarnessConfigShape = /* @__PURE__ */ builtOnUse(() =>
       name: z.string(),
       package: z.string().optional(),
       settings: z.record(z.string(), z.unknown()).optional(),
+      unopened: z.literal(true).optional(),
     }),
     "FleetHarnessConfig",
     "packages/core/src/harness-config.ts"
@@ -2582,6 +2583,7 @@ export type HookHttpHandlerOutput = z.output<typeof HookHttpHandlerShape>;
 const HookMcpToolHandlerShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     HookHandlerBaseShape.unwrap().extend({
+      onFailure: z.enum(["block", "continue"]).optional(),
       server: z.string(),
       tool: z.string(),
       type: z.literal("mcp_tool"),

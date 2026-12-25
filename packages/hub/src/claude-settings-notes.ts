@@ -3,7 +3,8 @@
  * rows themselves: read by Claude Code's engine and joined by the functions
  * a session's machine reads and joins them with (core
  * claude-settings-read.ts, claude-settings-join.ts), so what is said is what
- * a session gets.
+ * a session gets. A row the hub can't open is said by {@link unopenedNote},
+ * and the key's own fault ({@link keyNote}) ahead of every row.
  */
 import { dirname, join } from "node:path";
 import {
@@ -14,9 +15,16 @@ import {
   readClaudeSettings,
   type SettingsReading,
 } from "@cawco/core/claude-settings-read";
+import type { UnopenedFleetRow } from "@cawco/core/fleet";
+import { harnessConfigKey } from "@cawco/core/fleet-items";
 import type { FleetHarnessConfig } from "@cawco/core/harness-config";
 import { claudeSettingsRowsWords } from "@cawco/core/words/claude-settings-rows";
+import {
+  sealedWords,
+  unopenedRowsWords,
+} from "@cawco/core/words/unopened-rows";
 import { DB_PATH } from "./config";
+import type { KeyFault } from "./db/unopened-rows";
 
 /** What Claude Code reads of a row's settings, looked at beside the hub's database, where only its user reads. */
 export const readOnHub = (
@@ -24,8 +32,20 @@ export const readOnHub = (
 ): Promise<SettingsReading> =>
   readClaudeSettings(settings, join(dirname(DB_PATH), "claude-settings-read"));
 
-/** What is said of the rows: of each by its name, and of those that meet. */
+/** What is said ahead of the rows when it is the hub's key that is wrong; nothing while it isn't. */
+export const keyNote = (fault: KeyFault | undefined): string[] =>
+  fault
+    ? [
+        unopenedRowsWords.listedKey(
+          fault.file,
+          fault.sealed.map(({ count, what }) => sealedWords[what](count))
+        ),
+      ]
+    : [];
+
+/** What is said of the rows: ahead of them, of each by its name, and of those that meet. */
 export interface SettingsNotes {
+  key: string[];
   rows: Record<string, string[]>;
   together: string[];
 }
@@ -42,13 +62,16 @@ const meet = (a: FleetHarnessConfig, b: FleetHarnessConfig): boolean =>
   placeOf(a) !== placeOf(b) ||
   (a.projectId ?? a.areaId) === (b.projectId ?? b.areaId);
 
-/** What is said of `rows`, every one of the fleet's: a row that is off is in no session. */
+/** What is said of `rows`, every one of the fleet's: a row that is off is in no session. `unopened`: those the hub can't open, and `fault`, whether its key is why. */
 export const settingsNotes = async (
-  rows: readonly FleetHarnessConfig[]
+  rows: readonly FleetHarnessConfig[],
+  unopened: readonly UnopenedFleetRow[],
+  fault: KeyFault | undefined
 ): Promise<SettingsNotes> => {
+  const lost = new Set(unopened.flatMap((row) => (row.lost ? [row.key] : [])));
   const on = await Promise.all(
     rows
-      .filter(({ enabled }) => enabled)
+      .filter((row) => row.enabled && !row.unopened)
       .map(async (row) => ({ read: await readOnHub(row.settings ?? {}), row }))
   );
   const keys = [
@@ -84,9 +107,19 @@ export const settingsNotes = async (
         }))
       ).conflicts
   );
+  const shut = rows.filter((row) => row.enabled && row.unopened);
   return {
-    rows: Object.fromEntries(
-      on.map(({ read, row }) => [
+    key: keyNote(fault),
+    rows: Object.fromEntries([
+      ...shut.map((row) => [
+        row.name,
+        [
+          lost.has(harnessConfigKey(row))
+            ? unopenedRowsWords.listedLost
+            : unopenedRowsWords.listed,
+        ],
+      ]),
+      ...on.map(({ read, row }) => [
         row.name,
         [
           ...(read.unread.length > 0
@@ -96,8 +129,8 @@ export const settingsNotes = async (
             ? [claudeSettingsRowsWords.unknown(read.unknown)]
             : []),
         ],
-      ])
-    ),
+      ]),
+    ]),
     together:
       shared.length > 0
         ? [

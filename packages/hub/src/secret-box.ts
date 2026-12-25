@@ -36,12 +36,18 @@ export interface SecretBox {
    * sealed before it opens (db/seal-at-rest.ts says so once, at start).
    */
   readonly made: boolean;
+  /** The key's name: the same for the same key, and nothing of the key can be told from it. */
+  readonly name: string;
   /** The plain text `sealed` was made from; throws when it was not sealed under this key. */
   readonly open: (sealed: string) => string;
+  /** Whether `sealed` opens. */
+  readonly opens: (sealed: string) => boolean;
   /** The key file. */
   readonly path: string;
   /** `plain`, sealed under the hub's key: what a row stores. */
   readonly seal: (plain: string) => string;
+  /** When the key file was written, in ms: what was sealed before it was sealed under another, unless the file was copied back. */
+  readonly since: number;
 }
 
 /**
@@ -49,7 +55,9 @@ export interface SecretBox {
  * none. A file of another size, or one others may read, is refused: a key
  * someone else could have written or read seals nothing.
  */
-const loadKey = (path: string): { key: Buffer; made: boolean } => {
+const loadKey = (
+  path: string
+): { key: Buffer; made: boolean; since: number } => {
   let made = false;
   try {
     // Whole or not at all: a key cut short by a crash would refuse every
@@ -65,8 +73,9 @@ const loadKey = (path: string): { key: Buffer; made: boolean } => {
       throw error;
     }
   }
+  const stats = statSync(path);
   // biome-ignore lint/suspicious/noBitwiseOperators: a file mode's permission bits are a mask, and the mask is the question
-  const mode = statSync(path).mode & 0o777;
+  const mode = stats.mode & 0o777;
   // biome-ignore lint/suspicious/noBitwiseOperators: the group and other bits, tested as a mask
   if ((mode & 0o077) !== 0) {
     throw new Error(
@@ -79,7 +88,7 @@ const loadKey = (path: string): { key: Buffer; made: boolean } => {
       `The hub's secret key ${path} holds ${key.length} bytes, not ${KEY_BYTES}.`
     );
   }
-  return { key, made };
+  return { key, made, since: stats.mtimeMs };
 };
 
 /** Whether a stored value is one the hub sealed (it may still not open, under another key). */
@@ -92,10 +101,40 @@ const makeSecretBox = (path = hubSecretKeyPath(DB_PATH)): SecretBox => {
     renameSync(first, path);
     console.info(`[secret-box] the hub's secret key is now ${path}`);
   }
-  const { key, made } = loadKey(path);
+  const { key, made, since } = loadKey(path);
+  const open = (sealed: string): string => {
+    if (!sealed.startsWith(PREFIX)) {
+      throw new Error("This secret was not sealed by the hub.");
+    }
+    const raw = Buffer.from(sealed.slice(PREFIX.length), "base64url");
+    if (raw.length < IV_BYTES + TAG_BYTES) {
+      throw new Error("This secret is cut short.");
+    }
+    const decipher = createDecipheriv(
+      "aes-256-gcm",
+      key,
+      raw.subarray(0, IV_BYTES)
+    );
+    decipher.setAuthTag(raw.subarray(raw.length - TAG_BYTES));
+    return Buffer.concat([
+      decipher.update(raw.subarray(IV_BYTES, raw.length - TAG_BYTES)),
+      decipher.final(),
+    ]).toString("utf8");
+  };
   return {
     made,
+    name: deriveHubKey(key, "key-name").toString("hex"),
     path,
+    since,
+    open,
+    opens: (sealed) => {
+      try {
+        open(sealed);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     derive: (label) => deriveHubKey(key, label),
     seal: (plain) => {
       const iv = randomBytes(IV_BYTES);
@@ -105,25 +144,6 @@ const makeSecretBox = (path = hubSecretKeyPath(DB_PATH)): SecretBox => {
         cipher.final(),
       ]);
       return `${PREFIX}${Buffer.concat([iv, body, cipher.getAuthTag()]).toString("base64url")}`;
-    },
-    open: (sealed) => {
-      if (!sealed.startsWith(PREFIX)) {
-        throw new Error("This secret was not sealed by the hub.");
-      }
-      const raw = Buffer.from(sealed.slice(PREFIX.length), "base64url");
-      if (raw.length < IV_BYTES + TAG_BYTES) {
-        throw new Error("This secret is cut short.");
-      }
-      const decipher = createDecipheriv(
-        "aes-256-gcm",
-        key,
-        raw.subarray(0, IV_BYTES)
-      );
-      decipher.setAuthTag(raw.subarray(raw.length - TAG_BYTES));
-      return Buffer.concat([
-        decipher.update(raw.subarray(IV_BYTES, raw.length - TAG_BYTES)),
-        decipher.final(),
-      ]).toString("utf8");
     },
   };
 };

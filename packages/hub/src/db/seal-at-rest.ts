@@ -15,26 +15,36 @@
  * left in freed pages.
  */
 import type { Database } from "bun:sqlite";
+import type { sealedWords } from "@cawco/core/words/unopened-rows";
 import { hubSecrets, isSealed } from "../secret-box";
 
-/** Every secret column, by table and the key its rows are found by. */
-const SECRET_COLUMNS = [
-  { table: "openrouter_connection", key: "id", columns: ["api_key"] },
-  { table: "jev_settings", key: "id", columns: ["typesafe_key"] },
-  { table: "push_devices", key: "pairing_id", columns: ["secret", "key"] },
+/**
+ * Every secret column, by table, the key its rows are found by, and `what` a
+ * person calls a row of it. `kept`: columns that hold a value kept because it
+ * didn't open (sealed-facts-unread.ts), sealed with the rest and counted by
+ * none.
+ */
+export const SECRET_COLUMNS: readonly {
+  columns: readonly string[];
+  kept?: readonly string[];
+  key: string;
+  table: string;
+  what: keyof typeof sealedWords;
+}[] = [
+  {
+    table: "fleet_harness_config",
+    key: "id",
+    columns: ["settings"],
+    what: "settings",
+  },
+  { table: "mcp_servers", key: "name", columns: ["config"], what: "servers" },
   {
     table: "fleet_mcp_oauth",
     key: "name",
-    columns: [
-      "client",
-      "tokens",
-      "token_client",
-      "pending_verifier",
-      "pending_unread",
-    ],
+    columns: ["client", "tokens", "token_client", "pending_verifier"],
+    kept: ["pending_unread"],
+    what: "signIns",
   },
-  { table: "mcp_servers", key: "name", columns: ["config"] },
-  { table: "connections", key: "id", columns: ["sealed_unread"] },
   {
     table: "connection_secrets",
     key: "connection_id",
@@ -48,8 +58,54 @@ const SECRET_COLUMNS = [
       "app_webhook_secret",
       "device_code",
     ],
+    what: "connections",
   },
-] as const;
+  {
+    table: "connections",
+    key: "id",
+    columns: [],
+    kept: ["sealed_unread"],
+    what: "connections",
+  },
+  {
+    table: "openrouter_connection",
+    key: "id",
+    columns: ["api_key"],
+    what: "openrouter",
+  },
+  {
+    table: "jev_settings",
+    key: "id",
+    columns: ["typesafe_key"],
+    what: "jev",
+  },
+  {
+    table: "push_devices",
+    key: "pairing_id",
+    columns: ["secret", "key"],
+    what: "phones",
+  },
+  {
+    table: "machine_keys",
+    key: "machine_id",
+    columns: ["key"],
+    what: "machines",
+  },
+  {
+    table: "ssh_machines",
+    key: "id",
+    columns: ["pending_key"],
+    what: "sshMachines",
+  },
+  { table: "stream_relay", key: "id", columns: ["secret"], what: "relay" },
+  {
+    table: "stream_relay_journey",
+    key: "id",
+    columns: ["cloudflare_token"],
+    what: "cloudflare",
+  },
+  { table: "relays", key: "id", columns: ["secret"], what: "webhooks" },
+];
 
 /**
  * Says once, at the start whose key is new (secret-box.ts `made`: no key
@@ -67,14 +123,7 @@ const sayFreshKey = (marked: readonly string[]): void => {
   if (!box.made) {
     return;
   }
-  const unopened = marked.filter((value) => {
-    try {
-      box.open(value);
-      return false;
-    } catch {
-      return true;
-    }
-  }).length;
+  const unopened = marked.filter((value) => !box.opens(value)).length;
   if (unopened > 0) {
     console.warn(
       `[secret-box] no key file was at ${box.path}, so this start made a new key, and ${unopened} value(s) sealed before it do not open with it: each reads as no secret, and every connection and fleet sign-in they held needs signing in again. Putting the old key file back at ${box.path} and starting the hub again opens them, not what was sealed since.`
@@ -92,8 +141,8 @@ export const sealAtRest = (sqlite: Database): Record<string, number> => {
   // another connection writes.
   sqlite
     .transaction(() => {
-      for (const { table, key, columns } of SECRET_COLUMNS) {
-        for (const column of columns) {
+      for (const { table, key, columns, kept = [] } of SECRET_COLUMNS) {
+        for (const column of [...columns, ...kept]) {
           const rows = sqlite
             .query<{ id: string; value: string }, []>(
               `SELECT ${key} AS id, ${column} AS value FROM ${table} WHERE ${column} IS NOT NULL`

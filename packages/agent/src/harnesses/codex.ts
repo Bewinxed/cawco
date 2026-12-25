@@ -173,6 +173,7 @@ class CodexHarness implements Harness<"codex"> {
   readonly detectStartsNothing = false;
   /** Codex re-initialises an HTTP MCP session the hub answers 404, by itself (C-hub). */
   readonly healsFleetMcp = false;
+  readonly takesSettingsRows = false;
   /** Its `/compact` runs in its session's own app-server (`thread/compact/start`, C-c). */
   readonly relaunchesOnManualCompact = false;
   readonly signInFaults: SignInFault[] = [];

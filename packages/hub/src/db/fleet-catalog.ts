@@ -15,7 +15,9 @@ import {
   placedOnly,
   type SkillFile,
   scoped,
+  type UnopenedFleetRow,
 } from "@cawco/core/fleet";
+import { harnessConfigKey } from "@cawco/core/fleet-items";
 import type { FleetScope } from "@cawco/core/fleet-placement";
 import type {
   FleetHarnessConfig,
@@ -64,6 +66,7 @@ import {
   skillVersionFiles,
 } from "./schema";
 import type { Tx } from "./tx";
+import { type KeyFault, keyFaultOf } from "./unopened-rows";
 
 /** A line its machine said about a session, kept on its row ({@link DbShape.noteMachineLine}). */
 /**
@@ -390,13 +393,15 @@ const harnessConfigFrom = (
   ...bindingOf(row, "project"),
 });
 
-/** A stored harness config row in the shape both ends of the fleet share; none for settings the hub's key does not open. */
+/** A stored harness config row in the shape both ends of the fleet share; one whose settings the hub's key does not open says so in their place. */
 const harnessConfigOf = (
   row: typeof fleetHarnessConfig.$inferSelect
-): FleetHarnessConfig[] =>
-  row.kind === "claudeSettings" && !row.settings
-    ? []
-    : [harnessConfigFrom(row)];
+): FleetHarnessConfig => ({
+  ...harnessConfigFrom(row),
+  ...(row.kind === "claudeSettings" && !row.settings
+    ? { unopened: true as const }
+    : {}),
+});
 
 /**
  * How far back a memory document, a hook or a skill can be taken, each within
@@ -620,6 +625,8 @@ export interface FleetCatalogDb {
   readonly heldSkillNames: (name: string) => string[];
   /** A skill about to be deleted: its files kept in its history first, as a hook's are. */
   readonly keepSkillVersion: (name: string) => void;
+  /** Whether it is the hub's key that is wrong, not the rows that don't open (unopened-rows.ts). */
+  readonly keyFault: () => KeyFault | undefined;
   /**
    * Every subagent the fleet keeps, file and all: a definition is a page of
    * markdown, so the listing is what the editor is seeded from.
@@ -645,7 +652,7 @@ export interface FleetCatalogDb {
   /**
    * The fleet's Claude Code settings, OpenCode plugins and pi extensions
    * (core harness-config.ts), of one kind or every kind, by name. A
-   * settings row the hub's key does not open is none, as an MCP server's is.
+   * settings row the hub's key does not open is one, with no settings.
    */
   readonly listHarnessConfig: (
     kind?: HarnessConfigKind
@@ -837,7 +844,38 @@ export const fleetCatalogDb = (core: DbCore): FleetCatalogDb => {
       .where(kind ? eq(fleetHarnessConfig.kind, kind) : undefined)
       .orderBy(fleetHarnessConfig.kind, fleetHarnessConfig.name)
       .all()
-      .flatMap(harnessConfigOf);
+      .map(harnessConfigOf);
+
+  /** Every row that is on and whose sealed value the hub's key doesn't open; `listed`: each server's platforms. */
+  const unopenedRows = (
+    listed: ReturnType<typeof listedPlatforms>
+  ): UnopenedFleetRow[] => [
+    ...db
+      .select()
+      .from(fleetHarnessConfig)
+      .where(eq(fleetHarnessConfig.enabled, true))
+      .all()
+      .filter((row) => harnessConfigOf(row).unopened)
+      .map((row) => ({
+        kind: "harnessConfig" as const,
+        key: harnessConfigKey(row),
+        ...bindingOf(row, "project"),
+        ...(row.unopenedBefore ? { lost: true as const } : {}),
+      })),
+    ...db
+      .select()
+      .from(mcpServers)
+      .where(eq(mcpServers.enabled, true))
+      .all()
+      .filter((row) => !row.config)
+      .map((row) => ({
+        kind: "mcp" as const,
+        key: row.name,
+        ...bindingOf(row, "local"),
+        ...runsOnOf(row, listed.get(row.name) ?? []),
+        ...(row.unopenedBefore ? { lost: true as const } : {}),
+      })),
+  ];
 
   /**
    * One history's retention, the same for memory, hooks and skills: the
@@ -1093,6 +1131,7 @@ export const fleetCatalogDb = (core: DbCore): FleetCatalogDb => {
   };
 
   return {
+    keyFault: () => keyFaultOf(db),
     fleetConfig: () => {
       /**
        * A server's sign-in as the fleet reads it: signed in, waiting on one,
@@ -1146,7 +1185,7 @@ export const fleetCatalogDb = (core: DbCore): FleetCatalogDb => {
           .select()
           .from(mcpServers)
           .all()
-          // A config the hub's key does not open is no server until it is saved again.
+          // One whose config the hub's key does not open is among `unopened`.
           .flatMap((row) =>
             row.config ? [{ ...row, config: row.config }] : []
           )
@@ -1347,7 +1386,10 @@ export const fleetCatalogDb = (core: DbCore): FleetCatalogDb => {
           .all()
           .flatMap((row) => storedHookOf(row) ?? []),
         // A disabled row is placed nowhere, as a disabled hook is not.
-        harnessConfig: listHarnessConfig().filter((row) => row.enabled),
+        harnessConfig: listHarnessConfig().filter(
+          (row) => row.enabled && !row.unopened
+        ),
+        unopened: unopenedRows(listed),
         // Always sent: a machine spawns nothing until it has heard it.
         deniedTools: deniedToolNames(),
         deniedInstead: deniedInstead(),
@@ -1776,7 +1818,7 @@ export const fleetCatalogDb = (core: DbCore): FleetCatalogDb => {
         .from(fleetHarnessConfig)
         .where(eq(fleetHarnessConfig.id, `${kind}:${name}`))
         .get();
-      return row ? harnessConfigOf(row)[0] : undefined;
+      return row && harnessConfigOf(row);
     },
     putHarnessConfig: (row) => {
       const values = {
@@ -1784,7 +1826,11 @@ export const fleetCatalogDb = (core: DbCore): FleetCatalogDb => {
         kind: row.kind,
         name: row.name,
         enabled: row.enabled,
-        settings: row.settings ?? null,
+        // Given again, its settings open; a row placed or turned off without
+        // them keeps the ones it has, sealed as they are.
+        ...(row.unopened
+          ? {}
+          : { settings: row.settings ?? null, unopenedBefore: false }),
         module: row.module ?? null,
         package: row.package ?? null,
         ...placementOf(
@@ -1800,7 +1846,9 @@ export const fleetCatalogDb = (core: DbCore): FleetCatalogDb => {
           target: fleetHarnessConfig.id,
           set: {
             enabled: values.enabled,
-            settings: values.settings,
+            ...(row.unopened
+              ? {}
+              : { settings: values.settings, unopenedBefore: false }),
             module: values.module,
             package: values.package,
             scope: values.scope,
@@ -1810,7 +1858,12 @@ export const fleetCatalogDb = (core: DbCore): FleetCatalogDb => {
           },
         })
         .run();
-      return harnessConfigFrom({ ...values, createdAt: values.updatedAt });
+      const stored = db
+        .select()
+        .from(fleetHarnessConfig)
+        .where(eq(fleetHarnessConfig.id, values.id))
+        .get();
+      return stored ? harnessConfigOf(stored) : row;
     },
     getFleetHook: (id) => {
       const row = db

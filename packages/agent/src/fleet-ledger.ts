@@ -49,12 +49,14 @@ import {
   type FleetItemState,
   type FleetItemStatus,
   type FleetSyncReport,
+  type FleetUnopened,
   type MachineFleetConfig,
   type PlacedSection,
   worstFleetState,
 } from "@cawco/core/fleet";
 import {
   type FleetItems,
+  FleetUnopenedShape,
   fleetConfigOf,
   itemKind,
   itemKindOf,
@@ -109,6 +111,7 @@ const PolicyItem = z.object({
   deniedInstead: z.record(z.string(), z.string()).default({}),
   ownTools: OwnToolsSchema.default(OWN_TOOLS_DEFAULT),
   usabilityFeedback: z.boolean().default(false),
+  unopened: FleetUnopenedShape.optional(),
 });
 
 /**
@@ -544,6 +547,7 @@ export class FleetLedger {
         deniedTools: string[];
         deniedInstead: Record<string, string>;
         ownTools: OwnTools;
+        unopened?: FleetUnopened;
         usabilityFeedback: boolean;
       }
     | undefined {

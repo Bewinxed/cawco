@@ -47,6 +47,8 @@ export interface FleetHarnessConfig extends FleetPlacement {
   package?: string;
   /** Claude Code settings, as its settings files hold them. */
   settings?: Record<string, unknown>;
+  /** The hub's key doesn't open its settings: it carries none, and is still a row. No machine is sent it so. */
+  unopened?: true;
 }
 
 /**
@@ -148,7 +150,7 @@ export const harnessConfigProblem = (
     if (row.module !== undefined || row.package !== undefined) {
       return `${label} takes settings, not module or package.`;
     }
-    return settingsProblem(row.settings);
+    return row.unopened ? undefined : settingsProblem(row.settings);
   }
   return codeProblem(row, label);
 };

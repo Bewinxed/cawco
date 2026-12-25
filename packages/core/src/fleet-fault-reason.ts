@@ -11,10 +11,15 @@
 
 import { quote } from "@cawco/providers/quote";
 import { HARNESSES, type HarnessKind } from "./harness/kinds";
+import { saysLeftOut } from "./words/claude-settings-rows";
+import { saysUnopened } from "./words/unopened-rows";
 
-/** What went wrong, as short as it can be said. */
+/** What went wrong, as short as it can be said; or `said`, CawCo's own sentences on it, which are whole and stand for themselves. */
 export type FaultReason =
-  { status: number } | { word: "timeout" | "refused" } | { text: string };
+  | { said: string }
+  | { status: number }
+  | { text: string }
+  | { word: "timeout" | "refused" };
 
 /** The harness names a converge's failure lines begin with (session.ts). */
 const HARNESS_LINE = new RegExp(
@@ -60,6 +65,10 @@ export const isServerDown = (status: number): boolean =>
 
 /** The reason a run of raw words gives; none when they are markup or a URL with no code in it. */
 function faultReason(raw: string): FaultReason | undefined {
+  const own = raw.trim();
+  if (saysUnopened(own) || saysLeftOut(own)) {
+    return { said: own };
+  }
   if (isOwnAnswer(raw)) {
     return { text: quote(ownWords(raw)) };
   }
@@ -87,6 +96,9 @@ export function serverDownStatus(raw: string): number | undefined {
 
 /** A reason as the agent keeps it and the dashboard reads it back. */
 const reasonText = (reason: FaultReason): string => {
+  if ("said" in reason) {
+    return reason.said;
+  }
   if ("status" in reason) {
     return `status ${reason.status}`;
   }

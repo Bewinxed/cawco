@@ -43,6 +43,7 @@ class PiHarness extends PiProfile implements Harness<"pi"> {
   readonly detectStartsNothing = false;
   /** No heal control reaches its sessions: each reconnects its fleet servers through its own `/mcp reconnect`. */
   readonly healsFleetMcp = false;
+  readonly takesSettingsRows = false;
   /** Its `/compact` runs in its session's own pi host, which holds no epoch to replay. */
   readonly relaunchesOnManualCompact = false;
   /** Its sign-in faults are its credential checks' ({@link authReason}); no home sign-in of its own is refused apart. */

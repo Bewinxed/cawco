@@ -46,7 +46,11 @@ import { placeLinkItems } from "./link-items";
 import { logMachineColumnsUnread } from "./machine-columns-unread";
 import { logMayStartNarrowed } from "./may-start-narrowed";
 import { mergeProjectPages } from "./merge-project-pages";
-import { ARTIFACT_HISTORIES_SHED, FILE_HASHES } from "./migration-names";
+import {
+  ARTIFACT_HISTORIES_SHED,
+  FILE_HASHES,
+  UNOPENED_BEFORE,
+} from "./migration-names";
 import { logMovesUnread } from "./move-states-unread";
 import { logOutputsUnread } from "./outputs-unread";
 import { logOwedSendsUnread } from "./owed-sends-unread";
@@ -63,6 +67,7 @@ import { logPlansUnread } from "./session-plans-unread";
 import { shedArtifactHistoriesOnce } from "./shed-artifact-histories";
 import { logTrackerBaselinesUnread } from "./tracker-baselines-unread";
 import { logTrackerCursorsUnread } from "./tracker-cursors-unread";
+import { settleUnopened } from "./unopened-rows";
 import { logWaitHistoryUnread } from "./wait-history-unread";
 import { logWaitsUnread } from "./waits-unread";
 import {
@@ -497,6 +502,14 @@ export const MIGRATION_STEPS: readonly Step[] = [
     at: "opened",
     run: (db) => {
       shedArtifactHistoriesOnce(db, ARTIFACT_HISTORIES_SHED);
+    },
+  },
+  {
+    name: UNOPENED_BEFORE,
+    after: "latest",
+    at: "opened",
+    run: (db) => {
+      settleUnopened(db, UNOPENED_BEFORE);
     },
   },
 ];

@@ -916,6 +916,8 @@ export interface Harness<K extends HarnessKind = HarnessKind> {
     tag: string | null,
     dir?: string
   ) => Promise<void>;
+  /** Its sessions run under the fleet's rows of Claude Code settings (core harness-config.ts): none starts where one of them isn't known (fleet-unopened.ts). */
+  readonly takesSettingsRows: boolean;
 }
 
 /** A harness whose sessions are children of a keeper. */

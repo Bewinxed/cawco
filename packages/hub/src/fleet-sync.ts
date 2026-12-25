@@ -43,7 +43,7 @@ import {
   type FleetItemStatus,
   type FleetSyncOutcome,
 } from "@cawco/core/fleet";
-import { type FleetItems, itemHash } from "@cawco/core/fleet-items";
+import { type FleetItems, itemHash, unopenedIn } from "@cawco/core/fleet-items";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
 import type { ControlAnswer } from "./machine-answers";
 
@@ -169,7 +169,8 @@ export const warmHashes = (items: FleetItems): void => {
 /**
  * The items of `desired` whose hash differs from what was acknowledged
  * (`acked`), or that are forced, and, unless every item goes (`full`), each
- * acknowledged one `desired` no longer names, as a removal.
+ * acknowledged one `desired` no longer names, as a removal: but one the hub
+ * holds and can't open (core `unopenedIn`), which the machine keeps.
  */
 const diffItems = (
   desired: FleetItems,
@@ -190,8 +191,9 @@ const diffItems = (
     }
   }
   if (!full) {
+    const unopened = unopenedIn(desired);
     for (const id of acked.keys()) {
-      if (!desired.has(id)) {
+      if (!(desired.has(id) || unopened.has(id))) {
         items.push({ id, hash: "", value: null });
       }
     }
@@ -426,7 +428,10 @@ export class FleetSync {
    */
   #forget(machineId: string, desired: FleetItems): void {
     const statuses = this.#deps.keptItems(machineId);
-    const stale = Object.keys(statuses).filter((id) => !desired.has(id));
+    const unopened = unopenedIn(desired);
+    const stale = Object.keys(statuses).filter(
+      (id) => !(desired.has(id) || unopened.has(id))
+    );
     if (stale.length === 0) {
       return;
     }
