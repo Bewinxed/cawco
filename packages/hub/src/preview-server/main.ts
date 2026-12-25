@@ -14,12 +14,12 @@
  */
 
 import { SQLiteError } from "bun:sqlite";
-import { rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { failureOf } from "@cawco/core/detach";
 import { makeFolder } from "@cawco/core/folders";
 import { previewServerSocket } from "@cawco/core/paths/hub";
+import { serveSoleSocket } from "@cawco/core/sole-socket";
 import { unhandled } from "@cawco/core/unhandled";
 import {
   Cause,
@@ -328,18 +328,16 @@ const previewServer = Effect.gen(function* () {
   yield* stand;
   // Its own socket, which says it stands (cli service.ts `probePreview`).
   const own = previewServerSocket();
-  yield* Effect.promise(async () => {
-    await makeFolder(dirname(own), { mode: 0o700 });
-    await rm(own, { force: true });
-  });
   yield* Effect.acquireRelease(
-    Effect.sync(() =>
-      Bun.serve({
-        unix: own,
-        fetch: () => new Response("the preview server stands\n"),
-      })
-    ),
-    (standing) => Effect.sync(() => standing.stop(true))
+    Effect.promise(async () => {
+      await makeFolder(dirname(own), { mode: 0o700 });
+      return await serveSoleSocket(
+        own,
+        "preview server",
+        () => new Response(null, { status: 405 })
+      );
+    }),
+    (release) => Effect.promise(release)
   );
   console.log("[preview] the preview server stands");
   return yield* Effect.never;

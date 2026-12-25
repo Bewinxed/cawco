@@ -53,7 +53,7 @@
 
 import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { chmod, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
@@ -81,6 +81,7 @@ import {
 } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { SocketHeld, serveSoleSocket } from "@cawco/core/sole-socket";
 import { writeStateFile } from "@cawco/core/state-file";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
@@ -1865,52 +1866,71 @@ export const gitDoorEnv = (
 
 // ── A checkout's own pulls and pushes ──────────────────────────────────────
 
-let credentialServer: ReturnType<typeof Bun.serve> | undefined;
+/** What {@link serveHubCredential} answers a `POST` with: this machine's id and credential, for a request for the hub's protocol and host. */
+const answerCredential = async (request: Request): Promise<Response> => {
+  const login = hubGitLogin();
+  if (!(login && request.method === "POST")) {
+    return new Response("no hub credential on this machine\n", {
+      status: 404,
+    });
+  }
+  const asked = new Map(
+    (await request.text())
+      .split("\n")
+      .map((line) => line.split("="))
+      .filter((pair) => pair.length >= 2)
+      .map(([name, ...value]) => [name, value.join("=")] as const)
+  );
+  // Any address the hub answers at (git-credential.ts `hubOrigins`).
+  const hub = hubOrigins().some((origin) => {
+    const at = new URL(origin);
+    return (
+      asked.get("protocol") === at.protocol.slice(0, -1) &&
+      asked.get("host") === at.host
+    );
+  });
+  if (!hub) {
+    return new Response("not the hub\n", { status: 404 });
+  }
+  return new Response(
+    `username=${login.machineId}\npassword=${login.credential}\n`
+  );
+};
 
 /**
- * The agent's credential socket ({@link hubCredentialSocket}, 0600): a
- * `POST /` with git's credential request answers this machine's id and
- * credential when the request is for the hub's protocol and host, and 404
- * otherwise. `cawco git-credential` outside a session asks it.
+ * The agent's credential socket ({@link hubCredentialSocket}, 0600), held
+ * for the agent's life in the scope it runs in: a `POST /` with git's
+ * credential request answers this machine's id and credential when the
+ * request is for the hub's protocol and host, and 404 otherwise, before the
+ * hub has given one too. `cawco git-credential` outside a session asks it.
+ *
+ * It is the agent's claim as well: held before anything else of the agent
+ * starts (daemon.ts `runDaemon`), so an agent that finds another live one's
+ * at its path fails here ({@link SocketHeld}), before it touches a session's
+ * or a workspace's socket in the same folder. Any other reason it cannot be
+ * served (a path too long) costs git its credential alone, and is said.
  */
-export const serveHubCredential = async (): Promise<void> => {
-  if (credentialServer) {
-    return;
-  }
-  const path = hubCredentialSocket();
-  await socketPlace(path, "the agent's credential socket");
-  await rm(path, { force: true });
-  credentialServer = Bun.serve({
-    unix: path,
-    fetch: async (request) => {
-      const login = hubGitLogin();
-      if (!(login && request.method === "POST")) {
-        return new Response("no hub credential on this machine\n", {
-          status: 404,
-        });
-      }
-      const asked = new Map(
-        (await request.text())
-          .split("\n")
-          .map((line) => line.split("="))
-          .filter((pair) => pair.length >= 2)
-          .map(([name, ...value]) => [name, value.join("=")] as const)
-      );
-      // Any address the hub answers at (git-credential.ts `hubOrigins`).
-      const hub = hubOrigins().some((origin) => {
-        const at = new URL(origin);
-        return (
-          asked.get("protocol") === at.protocol.slice(0, -1) &&
-          asked.get("host") === at.host
-        );
-      });
-      if (!hub) {
-        return new Response("not the hub\n", { status: 404 });
-      }
-      return new Response(
-        `username=${login.machineId}\npassword=${login.credential}\n`
-      );
-    },
-  });
-  await chmod(path, 0o600);
-};
+export const serveHubCredential = Effect.acquireRelease(
+  fromPromise(async () => {
+    const path = hubCredentialSocket();
+    await socketPlace(path, "the agent's credential socket");
+    return await serveSoleSocket(path, "agent", answerCredential);
+  }),
+  (letGo) =>
+    fromPromise(letGo).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(
+          `[hub-git] the credential socket was not taken down: ${error.message}`
+        )
+      )
+    )
+).pipe(
+  Effect.asVoid,
+  Effect.catchIf(
+    (error) => !(error.cause instanceof SocketHeld),
+    (error) =>
+      Effect.logWarning(
+        `[hub-git] the credential socket did not start: ${error.message}`
+      )
+  )
+);

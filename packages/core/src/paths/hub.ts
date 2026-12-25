@@ -21,6 +21,14 @@ const runtimeSocket = (name: string): string => {
   return join(homedir(), ".cawco", name);
 };
 
+/** What a second CawCo is given to keep its sockets apart from this one's: what {@link runtimeSocket} places them by, as a person sets it. */
+export const ownSocketsBy = (): string => {
+  if (process.platform === "darwin") {
+    return "a HOME or an XDG_DATA_HOME";
+  }
+  return process.env.XDG_RUNTIME_DIR ? "an XDG_RUNTIME_DIR" : "a HOME";
+};
+
 /**
  * The agent's socket that answers `cawco git-credential` outside a session:
  * this machine's credential for the hub's git remote, so a checkout whose
