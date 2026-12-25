@@ -12,7 +12,9 @@
    * no control changes width as its value changes. Controls the agent puts
    * under a heading stand under it (the section head); the props stand
    * under the component's name, one more heading of the same grid, each as
-   * the dial of its kind (prop-dials.ts).
+   * the dial of its kind (prop-dials.ts), and first among them the dials of
+   * its lists, which draw fewer of the state's own records and keep their
+   * values as the agent's dials do: on the drawing, never in its file.
    *
    * A changed value keeps its own ink: the undo glyph after it, in the
    * edit's ink, stands only while it differs from what it was (the agent's
@@ -45,9 +47,11 @@
   import DialRow from "./DialRow.svelte";
   import {
     changedOf,
+    clampTo,
     type DialValue,
     type DialValues,
     type GraphDial,
+    rangeOf,
   } from "./dials";
   import {
     type ContentCase,
@@ -98,6 +102,7 @@
 
   let {
     dials,
+    lists = null,
     written,
     values,
     state: stateProps = null,
@@ -110,7 +115,9 @@
     onundo,
   }: {
     dials: readonly GraphDial[];
-    /** Each control's value as the agent wrote it (read off the drawing), by name. */
+    /** The dials of the state's lists (prop-dials.ts `listDials`), and the component whose props they are; none where it draws no list. */
+    lists?: { component: string; dials: readonly GraphDial[] } | null;
+    /** Each control's value as the agent wrote it, or as the state holds it (read off the drawing), by name. */
     written: DialValues;
     /** His values, by name: each control he turned. */
     values: DialValues;
@@ -132,7 +139,15 @@
     onundo?: () => void;
   } = $props();
 
-  const changed = $derived(changedOf(dials, written, values));
+  const listed = $derived(lists?.dials ?? []);
+  const changed = $derived(changedOf([...dials, ...listed], written, values));
+  /** The component whose props the face lists: its lists' dials, its props, or both; null where it lists none. */
+  const propsOf = $derived.by(() => {
+    if (stateProps && stateProps.props.length > 0) {
+      return stateProps.component;
+    }
+    return listed.length > 0 ? (lists?.component ?? null) : null;
+  });
   const propsChanged = $derived(
     stateProps
       ? changedOf(stateProps.props, stateProps.saved, stateProps.edits)
@@ -205,6 +220,11 @@
   /** Narrow: the name takes what it needs up to two fifths, its control the rest. */
   const NARROW_COLUMNS =
     "fit-content(40%) minmax(0, 1fr) calc(var(--spacing) * 6)";
+  /** A list's figure held to the records it has: a figure typed past them draws no more. */
+  const inList = (dial: GraphDial, next: DialValue): DialValue =>
+    typeof next === "number"
+      ? Math.round(clampTo(next, rangeOf(dial, next)))
+      : next;
   /** A layer's open and close, for the control named `key`. */
   const layerOf = (key: string) => (next: boolean) => {
     if (next) {
@@ -245,6 +265,23 @@
   </h4>
 {/snippet}
 
+<!-- A dial whose value the drawing keeps: the agent's, or a list's. -->
+{#snippet drawnRow(dial: GraphDial, turn: (next: DialValue) => void)}
+  <DialRow
+    {dial}
+    edited={changed.includes(dial.name)}
+    held={held?.name === dial.name ? held : null}
+    {lang}
+    onchange={turn}
+    onopenchange={layerOf(dial.name)}
+    onreset={() => onreset([dial.name], false)}
+    open={open === dial.name}
+    phone={phone.current}
+    value={values[dial.name] ?? written[dial.name]}
+    was={written[dial.name]}
+  />
+{/snippet}
+
 <!-- Its rows' scroll is its own (`head-fade-scope`): a
      scrolled list of dials never drives the head fade of the card it rises
      in, which is the page's (SideSurface HeadFade). -->
@@ -277,11 +314,11 @@
     >
       {#if dials.length > 0}
         <section
-          aria-label={stateProps ? words.dials.agentHead : undefined}
+          aria-label={propsOf === null ? undefined : words.dials.agentHead}
           class="col-span-full grid min-w-0 grid-cols-subgrid gap-y-items"
           data-slot="dials-agent"
         >
-          {#if stateProps}
+          {#if propsOf !== null}
             {@render partHead(words.dials.agentHead)}
           {/if}
           <div
@@ -296,31 +333,16 @@
                   {@render groupHead(section.head)}
                 {/if}
                 {#each section.dials as dial (dial.name)}
-                  {const hand = $derived(
-                    held?.name === dial.name ? held : null
-                  )}
-                  <DialRow
-                    {dial}
-                    edited={changed.includes(dial.name)}
-                    held={hand}
-                    {lang}
-                    onchange={(next) => onchange(dial.name, next)}
-                    onopenchange={layerOf(dial.name)}
-                    onreset={() => onreset([dial.name], false)}
-                    open={open === dial.name}
-                    phone={phone.current}
-                    value={values[dial.name] ?? written[dial.name]}
-                    was={written[dial.name]}
-                  />
+                  {@render drawnRow(dial, (next) => onchange(dial.name, next))}
                 {/each}
               </section>
             {/each}
           </div>
         </section>
       {/if}
-      {#if stateProps && stateProps.props.length > 0}
+      {#if propsOf !== null}
         {const own = $derived(stateProps)}
-        {const title = $derived(words.dials.propsHead(wordsOf(own.component)))}
+        {const title = $derived(words.dials.propsHead(wordsOf(propsOf)))}
         <!-- After the agent's part, a hairline across the card and the
              space of a part's gap on each side of it: where one ends. -->
         <section
@@ -343,7 +365,7 @@
             <h3 class="m-0 min-w-0 text-tx type-title text-pretty">
               {title}
             </h3>
-            {#if own.content && own.content.cases.length > 0}
+            {#if own?.content && own.content.cases.length > 0}
               {const pick = $derived(own.content)}
               <!-- The kit's segmented control in its glass (BarSegments):
                    one glyph a case, the chosen one washed; never a menu
@@ -375,21 +397,26 @@
             {/if}
           </div>
           <div class="col-span-full grid min-w-0 grid-cols-subgrid gap-y-items">
-            {#each own.props as prop (prop.name)}
+            {#each listed as dial (dial.name)}
+              {@render drawnRow(dial, (next) =>
+                onchange(dial.name, inList(dial, next))
+              )}
+            {/each}
+            {#each own?.props ?? [] as prop (prop.name)}
               <DialRow
                 dial={prop}
                 edited={propsChanged.includes(prop.name)}
                 idPrefix="prop"
                 {lang}
-                onchange={(next) => own.onchange(prop.name, next)}
+                onchange={(next) => own?.onchange(prop.name, next)}
                 onopenchange={layerOf(`prop:${prop.name}`)}
-                onreset={() => own.onreset([prop.name], false)}
+                onreset={() => own?.onreset([prop.name], false)}
                 open={open === `prop:${prop.name}`}
                 phone={phone.current}
                 value={previewed && prop.name in previewed
                   ? previewed[prop.name]
-                  : (own.edits[prop.name] ?? own.saved[prop.name])}
-                was={own.saved[prop.name]}
+                  : (own?.edits[prop.name] ?? own?.saved[prop.name])}
+                was={own?.saved[prop.name]}
               />
             {/each}
           </div>

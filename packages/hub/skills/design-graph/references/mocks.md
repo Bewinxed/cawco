@@ -15,7 +15,7 @@ A mock stands at the component's data, so the component in the frame is the prod
 
 The story's `args` are the props; a dial sets a tuning value on the live instance in place. An event leaves through the prop that takes it (`onpick`, `onchange`). A fixture's handler answers it as the server would: it holds the wait in its own `$state`, then writes the answer the story's mock holds, and the component draws both from its props.
 
-The Dials face lists every prop the mounted component declares, so a fixture's `$props()` declare only what a dial tunes and the replay count. Each state's situation (which answer the server gives, which machine is away) is set inside its story: its `beforeEach` writing the store or standing the server, or a decorator providing it.
+The Dials face lists every prop the mounted component declares, so a fixture's `$props()` declare only what a dial tunes, a list's records and the replay count. Each state's situation (which answer the server gives, which machine is away) is set inside its story: its `beforeEach` writing the store or standing the server, or a decorator providing it.
 
 ## A store module
 
@@ -33,6 +33,23 @@ That story runs in a module runner of its own: its runner evaluates the states f
 - Seed through `import()`, of the store or of a fixture that writes it. A fixture imported statically writes the page's store, which every frame shares.
 - A static import of a store in a states file is the one store every frame shares, and the lint refuses it; `import type` is free.
 - A press that changes what the store holds is answered by the fixture's handler, through the same writers. The fixture stands between the states file and the store, so it writes the story's own copy.
+
+### A list read from a store
+
+The Controls face counts the records a story's component takes as a prop (`rows`, `sessions`), from one to as many as the story holds, and its Long names draws the ones with the longest `name`, `title`, `label` or `heading`. It reads no store. So the fixture takes the records as a prop and writes the store from it, again each time the prop changes:
+
+```svelte
+<script lang="ts">
+  let { sessions }: { sessions: Session[] } = $props();
+  $effect(() => {
+    const now = sessions;
+    import("./stores/board.svelte").then((board) => board.holdSessions(now));
+  });
+</script>
+<SessionList />
+```
+
+The story's `args` hold the real records (`args: { sessions: SESSIONS }`), and the person's count and Long names come back as `dials`, under the story: `{ "sessions.count": 6, "sessions.longNames": true }`.
 
 ## A store behind a provider
 

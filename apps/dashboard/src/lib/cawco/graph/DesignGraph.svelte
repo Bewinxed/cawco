@@ -140,7 +140,7 @@
     withTuned,
     withTuning,
   } from "./motion";
-  import { contentCases, propDials, savedOf } from "./prop-dials";
+  import { contentCases, listDials, propDials, savedOf } from "./prop-dials";
   import StagePane from "./StagePane.svelte";
   import type { StageLink } from "./stage-link.svelte";
   import WholeSet from "./WholeSet.svelte";
@@ -388,6 +388,16 @@
         )
       : [];
   });
+  /** The dials the story on the stage has for its lists, as the page says it holds them; the component whose props they are, by its docs or its section's name. */
+  const lists = $derived.by(() => {
+    const own = listDials(link.dialsWritten ?? {});
+    return own.length > 0
+      ? {
+          component: inspector?.component?.name ?? review?.name ?? "",
+          dials: own,
+        }
+      : null;
+  });
   /** Their values of the controls, each under the story it was turned on. */
   let storyDials = $state<StoryDials>({});
   /** The story on the stage, as its values are kept under it. */
@@ -515,8 +525,10 @@
       saving: held.writing,
     };
   });
-  /** The Dials card has rows: the agent's dials, or the props of the state on the stage. */
-  const tunable = $derived(dials.length > 0 || stateProps !== null);
+  /** The Dials card has rows: the agent's dials, the lists' of the state on the stage, or its props. */
+  const tunable = $derived(
+    dials.length > 0 || lists !== null || stateProps !== null
+  );
   /** Tune holds the Controls face: its tool is on. */
   const tuneUp = $derived(tune !== undefined && tuning);
   /** Dials back to as written: Reset all (`all`) leaves Undo reset; a row's restore glyph doesn't. */
@@ -1783,6 +1795,7 @@
     bind:open={dialOpen}
     {dials}
     {lang}
+    {lists}
     onchange={turnDial}
     onreset={resetDials}
     onundo={() => {

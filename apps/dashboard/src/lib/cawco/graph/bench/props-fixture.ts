@@ -130,6 +130,21 @@ export const SPEND_ARGS = {
   showTrend: true,
 };
 
+/** A project's delegates as a list draws them: the list itself, which the face counts and never edits, and how the rows stand. */
+export const DELEGATE_LIST: PropMeta[] = [
+  prop("rows", "array", "DelegateRow[]", { required: true }),
+  oneOf("sort", '"newest" | "name"', "newest"),
+  prop("showMachine", "boolean", "boolean", { defaultValue: "true" }),
+];
+
+export const DELEGATE_LIST_ARGS = { sort: "newest", showMachine: true };
+
+/** What the stage's page says of the list as its story writes it: the twenty-three delegates it holds. */
+export const DELEGATE_LIST_WRITTEN: DialValues = {
+  "rows.count": 23,
+  "rows.longNames": false,
+};
+
 /** The longest value each of the task card's props holds on a real board. */
 export const TASK_LONGEST: DialValues = {
   title:

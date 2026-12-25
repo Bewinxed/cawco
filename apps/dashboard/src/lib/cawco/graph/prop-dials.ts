@@ -4,9 +4,12 @@
  * docgen read, as the dial of its kind, so the props and the agent's dials
  * read down one grid with one set of controls. A slot and a code-typed prop
  * have no row (they stay pins); a prop the agent already made a dial for
- * (its `arg` target) shows once, as the dial.
+ * (its `arg` target) shows once, as the dial. A list prop has the dials the
+ * stage's page says it has ({@link listDials}): how many of its records are
+ * drawn, and the longest-named first.
  */
 import type { PropMeta } from "@cawco/core/stage";
+import { listDialOf } from "@cawco/core/stage-graph";
 import { graphWords } from "@cawco/core/words/graph";
 import { controlOf } from "../preview/sheet-inspector.svelte";
 import {
@@ -35,7 +38,7 @@ const WRITTEN_COLOUR = /^#|\(/u;
 /** A default's quotes, as docgen writes it (`"neutral"`). */
 const QUOTES = /^["'`]|["'`]$/gu;
 
-const { cases } = graphWords.dials;
+const { cases, longNames, longNamesIn } = graphWords.dials;
 
 /**
  * A name that says the words are an identifier (a branch, a path, a link, a
@@ -234,6 +237,38 @@ export function propDials(
     .filter((prop) => !dialed.has(prop.name))
     .map((prop) => dialOf(prop, saved[prop.name]))
     .filter((dial) => dial !== null);
+}
+
+/**
+ * The dials the story's lists have, off what the page says it is written
+ * with (core `listsWritten`): a count from one record to those the story
+ * holds, and a switch for the ones with the longest names.
+ */
+export function listDials(written: DialValues): GraphDial[] {
+  const lists = Object.entries(written).flatMap(([name, value]) => {
+    const dial = listDialOf(name);
+    return dial ? [{ ...dial, name, value }] : [];
+  });
+  const several = new Set(lists.map((one) => one.arg)).size > 1;
+  return lists.map(({ arg, name, sets, value }): GraphDial => {
+    const list = wordsOf(arg);
+    return sets === "count"
+      ? {
+          name,
+          kind: "number",
+          label: list,
+          max: Number(value),
+          min: 1,
+          step: 1,
+          target: { arg },
+        }
+      : {
+          name,
+          kind: "toggle",
+          label: several ? longNamesIn(list) : longNames,
+          target: { arg },
+        };
+  });
 }
 
 /** A default as docgen writes it, read as the value it is: a boolean, a number, or words without their quotes; none for `null` or `undefined`, which the prop's row shows as empty. */

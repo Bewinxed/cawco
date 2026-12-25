@@ -9,6 +9,9 @@
 import {
   DELEGATE_ARGS,
   DELEGATE_DIALS,
+  DELEGATE_LIST,
+  DELEGATE_LIST_ARGS,
+  DELEGATE_LIST_WRITTEN,
   DELEGATE_LONGEST,
   DELEGATE_ROW,
   DELEGATE_WRITTEN,
@@ -71,5 +74,25 @@ export const TwentyProps = {
     args: TASK_ARGS,
     longest: TASK_LONGEST,
     edits: { priority: "urgent" },
+  },
+};
+
+/** A list of twenty-three delegates: how many it draws, and the longest names, lead its props. */
+export const AList = {
+  args: {
+    dials: [],
+    written: DELEGATE_LIST_WRITTEN,
+    component: "DelegateList",
+    props: DELEGATE_LIST,
+    args: DELEGATE_LIST_ARGS,
+    longest: {},
+  },
+};
+
+/** The list cut to the six with the longest names, each value with its way back. */
+export const AListCut = {
+  args: {
+    ...AList.args,
+    values: { "rows.count": 6, "rows.longNames": true },
   },
 };
