@@ -2984,12 +2984,6 @@ const attach = (
         // Registered: launches ask on this connection from here, the held
         // spawns below among them, and what went unanswered before goes now.
         launchAsks.connected(askHub);
-        // A checkout whose origin is the hub pulls and pushes with it from a terminal.
-        serveHubCredential().catch((error: unknown) =>
-          console.warn(
-            `[hub-git] the credential socket did not start: ${error instanceof Error ? error.message : String(error)}`
-          )
-        );
         const spawns = heldSpawns.splice(0);
         takeCustody(ack, spawns);
         sweepAccounts(ack);
@@ -3400,13 +3394,12 @@ const startDaemon = (rediscover = false) =>
     // Begun, not awaited; it never throws.
     settleGonePlaces();
     checkBoundaryHost();
-    // macOS: short names in the socket root CawCo made whose target is gone
-    // (a scratch fleet's or a release run's HOME, an archived workspace's
-    // scratch dir), each a `c-` or `t-` link; nothing else.
+    // macOS: this agent's short names in the socket root for a workspace's
+    // scratch dir that is gone; nothing else.
     const deadLinks = sweepDeadShortLinks();
     if (deadLinks.length > 0) {
       yield* Effect.logInfo(
-        `[agent] removed ${deadLinks.length} short name(s) in the socket root whose target is gone: ${deadLinks.join(", ")}`
+        `[agent] removed ${deadLinks.length} short name(s) of scratch dirs that are gone: ${deadLinks.join(", ")}`
       );
     }
     // macOS: launchd appends each job's output to its own file, which nothing
@@ -4211,10 +4204,14 @@ export const runDaemon = (rediscover = false): void => {
   // workspace-needs.ts `hostJavaHome`).
   hostJavaHome();
   const daemon = runFork(
-    // A daemon before this one that was killed or crashed left its logins
-    // waiting; nothing else could ever end them. Ended before the daemon
-    // starts, so no login of this one is mistaken for one of those.
-    endOrphanedSignIns().pipe(
+    // First, the agent's claim to its sockets: one that finds another live
+    // agent's there fails the start below, having touched nothing of its
+    // (hub-git.ts). Held until everything after it has ended.
+    serveHubCredential.pipe(
+      // A daemon before this one that was killed or crashed left its logins
+      // waiting; nothing else could ever end them. Ended before the daemon
+      // starts, so no login of this one is mistaken for one of those.
+      Effect.andThen(endOrphanedSignIns()),
       // Never rejects: what it cannot judge it leaves and says.
       Effect.andThen(fromPromise(() => removeCawcoSessionConfigs())),
       // Before anything can start a harness server: each account's OpenCode
@@ -4239,6 +4236,7 @@ export const runDaemon = (rediscover = false): void => {
       // that cannot be written fails the start below.
       Effect.andThen(moveLegacyFleetSidecar()),
       Effect.andThen(startDaemon(rediscover)),
+      Effect.scoped,
       // Any failure of the start, a step's rejection or a defect alike.
       Effect.catchCause((cause) => {
         if (Cause.hasInterruptsOnly(cause)) {

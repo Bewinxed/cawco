@@ -96,7 +96,8 @@ const KEPT_DEPTH = 2;
  *    the release env file;
  *  - the hub's data dir on macOS (`~/Library/Application Support/cawco`);
  *  - the socket dirs: `$XDG_RUNTIME_DIR/cawco`, `cawco-ws` and `cawco-ssh`
- *    on Linux, `/private/tmp/cawco-<uid>` on macOS.
+ *    on Linux, this agent's own under `/private/tmp` on macOS
+ *    (paths/roots.ts `darwinSocketRoot`).
  */
 const ownRoots = (): string[] => {
   const runtime = process.env.XDG_RUNTIME_DIR;

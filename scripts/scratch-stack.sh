@@ -110,14 +110,7 @@ if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
     where id = (select id from instances where parent_instance_id is null order by updated_at desc limit 1);"
 fi
 hub & hub_pid=$!
-# macOS keeps every CawCo socket in one folder per user whatever HOME says
-# (core paths/roots.ts `darwinSocketRoot`), so beside a running preview server
-# this one would take its socket: then the stack runs without its own.
-if [ "$(uname)" = Darwin ] && python3 -c "import socket,sys;s=socket.socket(socket.AF_UNIX);s.settimeout(1);s.connect(sys.argv[1])" "/private/tmp/cawco-$(id -u)/preview.sock" 2>/dev/null; then
-  echo "scratch-stack.sh: a preview server already answers on this Mac; the stack runs without its own, so its previews won't open" >&2
-else
-  preview_server & preview_server_pid=$!
-fi
+preview_server & preview_server_pid=$!
 if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
   # The machine alone keeps what a session's boundary reaches the network by (scratch-machine.ts `WAY_OUT`):
   # it installs a workspace's packages. Outside a boundary none of these is set.

@@ -13,17 +13,11 @@
  */
 
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  readlinkSync,
-  unlinkSync,
-} from "node:fs";
+import { existsSync, readdirSync, readlinkSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { ChildLimit } from "./harness";
-import { darwinSocketRoot } from "./paths/roots";
+import { darwinSocketRoot, workspaceScratchRoot } from "./paths/roots";
 import type { BuildInfo, SessionLimits } from "./protocol";
 import { shortLink } from "./socket-root";
 import type { CommandAckStage } from "./stream";
@@ -441,7 +435,7 @@ export type SessiondServerMessage =
  *   lingering, which keeps the runtime dir alive across logout; `~/.cawco`
  *   covers ad-hoc runs.
  * - darwin: `~/.cawco/sessiond.sock` always, reached by its short name
- *   `/private/tmp/cawco-<uid>/c-<home hash>/sessiond.sock`
+ *   `<socket root>/c-<home hash>/sessiond.sock`
  *   ({@link sessiondLinkDir}):
  *   `sun_path` is 104 bytes on darwin, and `~/.cawco/sessiond-<version>.sock`
  *   under a long username passes it. The socket file stays in `~/.cawco`, so
@@ -480,13 +474,29 @@ export const sessiondEndpoint = (): string => {
 
 /**
  * macOS: sessiond's dir `~/.cawco` by its short name
- * (`/private/tmp/cawco-<uid>/c-<home hash>`, socket-root.ts `shortLink`), made or made again
- * first. Every derivation of the endpoint passes here, and sessiond itself
- * calls it for an endpoint its unit names there, so after a restart clears
- * `/private/tmp` whichever side starts first makes the name again.
+ * (`c-<home hash>` in the socket root, paths/roots.ts `darwinSocketRoot`;
+ * socket-root.ts `shortLink`), made or made again first. Every derivation of
+ * the endpoint passes here, so after a restart clears `/private/tmp`
+ * whichever side starts first makes the name again.
  */
-export const sessiondLinkDir = (): string =>
+const sessiondLinkDir = (): string =>
   shortLink(sessiondLinkName(), sessiondHomeDir());
+
+/**
+ * macOS: the short name `endpoint` lies through made again, when it is this
+ * HOME's ({@link sessiondHomePath}): run by sessiond before it binds an
+ * endpoint its unit names, in the socket root the unit names, which is the
+ * one its writer had. Nothing for any other endpoint.
+ */
+export const makeSessiondLink = (endpoint: string): void => {
+  if (sessiondHomePath(endpoint) !== endpoint) {
+    shortLink(
+      sessiondLinkName(),
+      sessiondHomeDir(),
+      dirname(dirname(endpoint))
+    );
+  }
+};
 
 /**
  * sessiond's dir under `home`, `<home>/.cawco`, as an absolute path whatever
@@ -501,10 +511,8 @@ const sessiondHomeDir = (home: string = homedir()): string =>
 const SESSIOND_LINK = "c";
 
 /**
- * The short name's own name: `c-` and its HOME's first 8 hex of sha256, as
- * every agent of this user shares the socket root and a probe's scratch
- * fleet runs one under a HOME of its own; one name for all would be pointed
- * at whichever HOME asked last.
+ * The short name's own name: `c-` and its HOME's first 8 hex of sha256, so
+ * the name alone says whose dir it is, in whichever root a unit names it.
  */
 const sessiondLinkName = (home: string = homedir()): string =>
   // @limit measured: 8 hex characters are 32 bits of SHA-256; one link per HOME of one user on one machine, so two collide after about 2^16 names
@@ -527,76 +535,59 @@ export const sessiondEndpointPath = (): string =>
     ? join(sessiondLinkPath(), "sessiond.sock")
     : sessiondEndpoint();
 
-/**
- * Whether `target`, a short name's, is where CawCo points one of that kind:
- * a `c-` name at a HOME's `.cawco` ({@link sessiondLinkDir}), a `t-<id8>`
- * name at a workspace's scratch dir `<HOME>/.cawco/tmp/<id8>` (paths.ts
- * `linkWorkspaceTmp`), the HOME being any (a scratch fleet's agents run
- * under HOMEs of their own).
- */
-const cawcoTarget = (name: string, target: string): boolean =>
-  name.startsWith("t-")
-    ? target.endsWith(`/.cawco/tmp/${name.slice(2)}`)
-    : basename(target) === ".cawco";
+/** A workspace's scratch dir's short name (paths/workspace.ts `linkWorkspaceTmp`): `t-<id8>`. */
+const SCRATCH_LINK = /^t-[0-9a-f]{8}$/u;
 
 /**
- * macOS: removes each short name in the socket root CawCo made whose target
- * is gone: a `c-` (sessiond's dir under a HOME) or `t-` (a workspace's
- * scratch dir) link named with 8 hex, pointing where CawCo points one of its
- * kind ({@link cawcoTarget}), at nothing that is there. This HOME's own `c-`
- * name is kept whatever it names, and every other entry of the root (each
- * workspace's door dir, the git credential socket, a link of another name
- * or target) is left as it is. Which links went; none elsewhere.
+ * macOS: removes each short name in the socket root this agent made for a
+ * workspace's scratch dir that is gone: a `t-<id8>` link to
+ * `~/.cawco/tmp/<id8>`, with nothing there. Every other entry is left as it
+ * is, a link to another HOME's scratch dir among them: an agent of an earlier
+ * build under a HOME of its own keeps its names in the account's root. Which
+ * links went; none elsewhere.
  */
-export const sweepDeadShortLinks = (
-  root: string = darwinSocketRoot()
-): string[] => {
+export const sweepDeadShortLinks = (): string[] => {
   if (process.platform !== "darwin") {
     return [];
   }
+  const root = darwinSocketRoot();
   let names: string[];
   try {
     names = readdirSync(root);
   } catch {
     return [];
   }
-  const own = sessiondLinkName();
-  // `c-` (sessiondLinkName) or `t-` (paths.ts scratchLinkName) and 8 hex.
-  // Built here, as paths.ts and this module import each other.
-  const given = new RegExp(`^(${SESSIOND_LINK}|t)-[0-9a-f]{8}$`, "u");
   return names.filter((name) => {
-    if (name === own || !given.test(name)) {
+    if (!SCRATCH_LINK.test(name)) {
       return false;
     }
     const link = join(root, name);
+    const scratch = join(workspaceScratchRoot(), name.slice("t-".length));
     try {
-      if (!lstatSync(link).isSymbolicLink()) {
-        return false;
-      }
-      const target = readlinkSync(link);
-      if (!cawcoTarget(name, target) || existsSync(resolve(root, target))) {
+      if (readlinkSync(link) !== scratch || existsSync(scratch)) {
         return false;
       }
       unlinkSync(link);
       return true;
     } catch {
-      // Gone already, or not this user's to read: left as it is.
+      // Gone already, or no link: left as it is.
       return false;
     }
   });
 };
 
 /**
- * `path` as it lies on disk under `~/.cawco` when it is named through
- * {@link sessiondLinkDir}, else as it is: what a record keyed by the
- * endpoint is keyed by, the same whichever name reached it.
+ * `path` as it lies on disk under `~/.cawco` when it is named through this
+ * HOME's short name ({@link sessiondLinkDir}), in whichever socket root: a
+ * unit's recorded endpoint names the root its writer had. Else as it is.
+ * What a record keyed by the endpoint is keyed by, the same whichever name
+ * reached it.
  */
 export const sessiondHomePath = (path: string): string => {
-  if (process.platform !== "darwin") {
-    return path;
-  }
-  const short = `${sessiondLinkPath()}/`;
-  return path.startsWith(short)
-    ? join(homedir(), ".cawco", path.slice(short.length))
+  const link = dirname(path);
+  return process.platform === "darwin" &&
+    basename(link) === sessiondLinkName() &&
+    dirname(link).startsWith("/private/tmp/cawco")
+    ? join(homedir(), ".cawco", basename(path))
     : path;
 };

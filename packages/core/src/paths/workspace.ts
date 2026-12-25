@@ -108,7 +108,7 @@ export const sessionScratchDir = (instanceId: string): string =>
 
 /**
  * The name a workspace's commands are given for its scratch dir, their
- * `TMPDIR`: on macOS its short name, `/private/tmp/cawco-<uid>/t-<id8>`
+ * `TMPDIR`: on macOS its short name, `t-<id8>` in the socket root
  * ({@link shortLink}, made by {@link linkWorkspaceTmp} before the boundary
  * starts), so a socket a tool binds there (Chromium's process singleton,
  * {@link SCRATCH_SOCKET_SUFFIX}) fits whatever the username, while its files
@@ -188,8 +188,10 @@ const scratchLinkName = (id: string): string => `t-${shortId(id)}`;
  *    own sockets there, named by the id's first 8 characters, as its clone
  *    (`<repo>-<id8>`) and branch (`ws/<id8>`) are;
  *  - on macOS, the id's own dir under {@link darwinSocketRoot}: the whole
- *    id, so no two workspaces share one, and the judge's path is 86 bytes for
- *    uid 501, 95 for the longest uid;
+ *    id, so no two workspaces share one. The longest socket there is a design's
+ *    judge (`<uuid>-design/judge-<16 hex>.sock`), 72 bytes after the root:
+ *    94 in the account's own root for uid 501, 101 for the longest uid, and
+ *    99 in any other agent's;
  *  - on Linux without a runtime dir, the read-only dir.
  * Each is read-only inside the boundary, as the read-only dir is (a
  * workspace never binds a socket in its own door's place), and goes when the
