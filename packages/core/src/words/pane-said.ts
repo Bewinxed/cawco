@@ -13,6 +13,10 @@ export const paneSaidWords = {
   updated: "Updated",
   /** The hub answered again after an outage. */
   connected: "Connected",
+  /** The page is on an older wire than the hub's: it hears and sends nothing until it updates. */
+  outOfDate: "This page is out of date",
+  /** The same, while the dashboard does not serve the new build yet. */
+  newVersion: "Waiting for CawCo's new version",
   /** The hub is there, and what came after the rows on screen could not be read. */
   notCaughtUp: "Not caught up",
   /** The conversation's machine is on its way back. */

@@ -120,7 +120,9 @@
   } from "#lib/cawco/stores/sessions.svelte.js";
   import { tickersStore } from "#lib/cawco/stores/tickers.svelte.js";
   import BulkBar from "#lib/cawco/tasks/BulkBar.svelte";
-  import NewTaskForm from "#lib/cawco/tasks/NewTaskForm.svelte";
+  import NewTaskForm, {
+    openNewTask,
+  } from "#lib/cawco/tasks/NewTaskForm.svelte";
   import { setTaskProject, waitsOnYou } from "#lib/cawco/tasks/needs.svelte.js";
   import TaskBoard from "#lib/cawco/tasks/TaskBoard.svelte";
   import TaskFilterPopover from "#lib/cawco/tasks/TaskFilterPopover.svelte";
@@ -1690,12 +1692,13 @@
           aria-label="New task"
           data-wide
           layout="wide"
-          onclick={() => {
-            if (current !== "table") {
-              choose("board");
-            }
-            adding = true;
-          }}
+          onclick={() =>
+            openNewTask(() => {
+              if (current !== "table") {
+                choose("board");
+              }
+              adding = true;
+            })}
           size="sm"
           title="New task"
           variant="ghost"
@@ -2214,10 +2217,11 @@
               }}
               onnewtask={newIn === undefined
                 ? null
-                : () => {
-                    choose("board");
-                    adding = true;
-                  }}
+                : () =>
+                    openNewTask(() => {
+                      choose("board");
+                      adding = true;
+                    })}
               setup={setupAct}
               {project}
               seated={!standing}

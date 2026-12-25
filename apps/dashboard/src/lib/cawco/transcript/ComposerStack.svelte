@@ -72,9 +72,12 @@
   aria-hidden="true"
   class="pointer-events-none invisible absolute inset-0 stack-up:visible"
 >
+  <!-- Under a card its top runs a hair up behind the card's foot: met edge
+       to edge, iOS paints the two a point apart, and the conversation
+       showed in the line between (27.3 Simulator, 2026-12-26). -->
   <Elevated
     look="panel"
-    class="absolute inset-0"
+    class={["absolute inset-x-0 bottom-0", held ? "top-0" : "-top-0.5"]}
     joins={held ? undefined : "above"}
   >
     {#snippet children()}{/snippet}
@@ -83,8 +86,11 @@
 <!-- Wider than the pill by a step each side and as tall as the column, so
      a card's ring and lift stand inside it; it clips at the pill's top
      edge, where the cards hang from, and at the column's top. Its sides
-     clip nothing: a pile a swipe carries goes out with its pane and comes
-     in with the next, never cut at the pill's edges. Its listeners are on
+     clip nothing while a swipe carries a pile, which goes out with its pane
+     and comes in with the next, never cut at the pill's edges, and only
+     then: clipped on one axis alone, iOS paints what it holds a point up
+     and a point to the left, and every card stood a step off the pill (27.3
+     Simulator, 2026-12-26). Its listeners are on
      from the composer's mount, never added as a card comes. -->
 <!-- Its height is the column, the dock's height less the shell's
      (`stack-window`), until the stack has read it: so the page's HTML draws
@@ -92,7 +98,10 @@
      stand. -->
 <div
   data-slot="stack-window"
-  class="pointer-events-none absolute -inset-x-6 bottom-full z-3 stack-window overflow-x-visible overflow-y-clip fold-flat"
+  class={[
+    "pointer-events-none absolute -inset-x-6 bottom-full z-3 stack-window fold-flat",
+    held ? "overflow-x-visible overflow-y-clip" : "overflow-clip",
+  ]}
   style:--stack-column={stack.laid ? `${stack.column}px` : undefined}
   {@attach swipe}
   {@attach (node: HTMLElement) => {
@@ -158,7 +167,7 @@
   <div
     data-slot="stack-opened"
     data-up={stack.card.up || undefined}
-    class="pointer-events-auto absolute inset-x-6 top-full z-9 h-full overflow-x-visible overflow-y-clip fold-flat not-data-up:clipped-away"
+    class="absolute inset-x-0 top-full z-9 h-full overflow-clip fold-flat not-data-up:clipped-away"
     {@attach (node: HTMLElement) => {
       stack.card.el = node;
       return () => {
@@ -170,7 +179,7 @@
   >
     <div
       aria-hidden="true"
-      class="absolute inset-0"
+      class="pointer-events-auto absolute inset-x-6 inset-y-0"
       {@attach (node: HTMLElement) => {
         stack.card.ground = node;
         return () => {
@@ -191,7 +200,7 @@
     <div
       class={stepVariants({
         step: "up",
-        class: "absolute inset-x-0 top-0 flex flex-col",
+        class: "pointer-events-auto absolute inset-x-6 top-0 flex flex-col",
       })}
       {@attach (node: HTMLElement) => {
         stack.card.host = node;

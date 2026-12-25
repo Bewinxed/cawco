@@ -54,7 +54,6 @@
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
   import {
     OptionGroup,
     OptionGroupItem,
@@ -63,6 +62,7 @@
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import { openField } from "#lib/platform/open-field.js";
   import { track } from "#lib/platform/track.js";
+  import AnswerField from "../AnswerField.svelte";
   import { keepAskDraft, pickDrafts } from "../ask-drafts.svelte";
   import { parkedCardReads } from "../decisions/host/card-props";
   import {
@@ -629,15 +629,14 @@
               </OptionGroupItem>
             </OptionGroup>
             {#if otherOpen}
-              <Input
-                aria-label={askWords.yourAnswerTo(asked)}
+              <AnswerField
                 class="flex-1"
                 data-other
                 oninput={(event) => {
                   draft.value.own = event.currentTarget.value;
                 }}
                 onkeydown={otherKey}
-                placeholder={askWords.yourAnswer}
+                question={asked}
                 value={own}
                 bind:ref={otherField}
               />

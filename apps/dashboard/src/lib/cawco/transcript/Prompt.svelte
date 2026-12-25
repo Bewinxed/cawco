@@ -47,7 +47,6 @@
   import { detach } from "@cawco/core/detach";
   import { askedOn } from "@cawco/core/element-asks";
   import { questionsOf } from "@cawco/core/question";
-  import { plainReferences } from "@cawco/core/reference-faces";
   import type {
     PermissionResult,
     UserQuestion,
@@ -83,7 +82,6 @@
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import {
     OptionGroup,
@@ -102,6 +100,7 @@
   import { plays } from "#lib/platform/motion/style-ran.js";
   import { openField } from "#lib/platform/open-field.js";
   import { track } from "#lib/platform/track.js";
+  import AnswerField from "../AnswerField.svelte";
   import AskedWords from "../AskedWords.svelte";
   import { keepAskDraft, questionDrafts } from "../ask-drafts.svelte";
   import { sessionProjectName } from "../home/home-state.svelte";
@@ -653,8 +652,8 @@
   const row = $derived(boardStore.instanceIndex.byId.get(request.instanceId));
   /** The session's machine is offline: the ask stands, its answer waits. */
   const offline = $derived(row ? isStale(row) : false);
-  /** An answer can reach the daemon that asked: the hub is live, and its machine. */
-  const reachable = $derived(connectionStore.hub === "connected" && !offline);
+  /** An answer can reach the daemon that asked: this page reaches the hub, and the hub its machine. */
+  const reachable = $derived(connectionStore.answers && !offline);
 
   /**
    * The command this card's answer went out as. The card reads its OWN id
@@ -978,14 +977,14 @@
       </p>
       <!-- The person's own words for the agent, open under the origin:
            Deny sends them with the refusal. -->
-      <Input
+      <AnswerField
         data-other
-        aria-label={askWords.yourAnswerTo(browserAsk.reason)}
         class="mt-items"
         disabled={!answerable}
         oninput={(event) => writeOther(asked?.[0], event.currentTarget.value)}
+        hint={askWords.noteFor(asker)}
         onkeydown={ownEnter}
-        placeholder={askWords.noteFor(asker)}
+        question={browserAsk.reason}
         value={others[browserAsk.reason] ?? ""}
       />
       <!-- What the answer reaches, before the person commits to it: the
@@ -1174,14 +1173,13 @@
             <!-- A question with no options: its answer is the reader's own
                words, so the field "Other" opens stands open in the
                options' place, the question's one tab stop. -->
-            <Input
+            <AnswerField
               data-open-answer
-              aria-label={askWords.yourAnswerTo(plainReferences(q.question))}
               class="mt-items"
               disabled={!answerable}
               oninput={(event) => writeOther(q, event.currentTarget.value)}
               onkeydown={ownEnter}
-              placeholder={askWords.yourAnswer}
+              question={q.question}
               value={others[q.question] ?? ""}
             />
           {:else}
@@ -1197,6 +1195,7 @@
             <OptionGroup
               aria-labelledby="{claimId}-q{qi}"
               class="mt-items"
+              disabled={connectionStore.olderWire}
               layout={list ? "list" : "chips"}
               multiple={q.multiSelect}
               onenter={goOn}
@@ -1237,14 +1236,13 @@
               <!-- The reader's own answer, a field under the choices it stands
                in for, before the card's actions: the kit's field, on the
                step under the choices. -->
-              <Input
+              <AnswerField
                 data-other
-                aria-label={askWords.yourAnswerTo(plainReferences(q.question))}
                 class="mt-items"
                 disabled={!answerable}
                 oninput={(event) => writeOther(q, event.currentTarget.value)}
                 onkeydown={otherKey}
-                placeholder={askWords.yourAnswer}
+                question={q.question}
                 value={others[q.question] ?? ""}
                 bind:ref={otherField}
               />

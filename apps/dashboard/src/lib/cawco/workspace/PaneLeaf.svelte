@@ -479,7 +479,7 @@
     data-slot="under-strip"
     class={[
       "relative flex min-h-0 min-w-0 flex-auto flex-col",
-      railFloats && "max-phone:clears-bar-float",
+      railFloats && "max-desk:clears-band max-phone:clears-bar-float",
     ]}
   >
     {#if railFloats}

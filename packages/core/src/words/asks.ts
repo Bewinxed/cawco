@@ -180,8 +180,8 @@ export const askWords = {
   /** A question card's grips on a desk, read out: its height, and the split between what is read and the answer. */
   resizeCard: "Resize the question",
   resizeColumns: "Resize the context beside the question",
-  /** A question's own answer field. */
-  yourAnswer: "Your answer…",
+  /** The field a question is answered in, in the person's own words: its name, and its hint. */
+  yourAnswer: { name: "Your answer", hint: "Your answer…" },
   yourAnswerTo: (question: string) => `Your answer to: ${question}`,
   /** A long command's toggle, either way. */
   wholeCommand: "Show the whole command",

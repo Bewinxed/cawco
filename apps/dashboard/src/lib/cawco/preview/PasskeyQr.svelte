@@ -18,7 +18,7 @@
   import { QrCode } from "#lib/components/ui/qr-code/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { appear } from "#lib/platform/arrives.js";
-  import { sendIfOpen } from "../hub/socket.svelte";
+  import { sendToHub } from "../hub/socket.svelte";
   import { dismissPasskeyQr } from "../stores/passkey-qr.svelte";
   import { passkeyStatus } from "../stores/passkey-relay.svelte";
 
@@ -62,7 +62,7 @@
       ) {
         return;
       }
-      sendIfOpen({
+      sendToHub({
         verb: "frames",
         machineId: "",
         payload: { kind: "passkey_advert", serviceData, rssi, capturedAt },

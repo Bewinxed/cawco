@@ -20,27 +20,30 @@
  * update whose read fails is one row changing its words, and moves nothing.
  *
  * Every screen says a dropped hub once. Where a conversation's tab is in
- * front, the hub's drop, its retries, its update and its return are the
- * wave's and the composer's row's, and the connection band under the bar
+ * front, the hub's drop, its retries, its update, its return and a page too
+ * old for it are the wave's and the composer's row's, and the connection band under the bar
  * (HubBand.svelte) stays silent for them; on every other screen (Home, a
  * task, a decision page, settings) the band says them. The band alone says
- * a hub this page has never reached and a page on an older wire, on every
- * screen.
+ * a hub this page has never reached, on every screen.
  */
 import { detach } from "@cawco/core/detach";
+import { commonWords } from "@cawco/core/words/common";
 import { paneSaidWords } from "@cawco/core/words/pane-said";
+import { shellWords } from "@cawco/core/words/shell";
 import { createSubscriber } from "svelte/reactivity";
 import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { connectionCount, connectionStore } from "./hub/socket.svelte";
+import { updateNow } from "./reload.svelte";
+import { newerBuild } from "./served-build.svelte";
 import { machineGone, machineName } from "./stores/board.svelte";
 import type { ReadFault, SessionState } from "./stores/sessions.svelte";
 import { readTranscript, waitsForHub } from "./stores/transcript-reads.svelte";
 
 /** What a conversation says of its connection, and its glyph. */
 export interface PaneSaid {
-  /** Asks again for what the words say is missing (the row's Try again); null where there is nothing to ask. */
-  again: (() => void) | null;
+  /** What the person can do about it, in the row; null where it ends by itself. */
+  act: { label: string; press: () => void } | null;
   /** The conversation cannot reach its agent now: what is sent waits. */
   lost: boolean;
   /** The glyph beside them (LiveDot), the words carrying its meaning. */
@@ -74,12 +77,12 @@ const hubDown = (): boolean =>
   connectionCount() > 0 &&
   (connectionStore.connectFailed || connectionStore.hub === "unreachable");
 
-/** The hub as a conversation says it while it is away: down, or updating. */
+/** The hub as a conversation says it while it is away: down, updating, or gone on to a version this page is too old for. */
 function hubSaid(): PaneSaid | null {
   const { restart } = connectionStore;
   if (restart) {
     return {
-      again: null,
+      act: null,
       words: paneSaidWords.updating,
       status: "loading",
       lost: true,
@@ -88,9 +91,20 @@ function hubSaid(): PaneSaid | null {
   }
   if (hubDown()) {
     return {
-      again: null,
+      act: null,
       words: paneSaidWords.reconnecting,
       status: "connecting",
+      lost: true,
+      waits: true,
+    };
+  }
+  // Nothing of the conversation moves on such a page, and nothing it sends goes (hub/socket.svelte.ts `sendToHub`).
+  if (connectionStore.olderWire) {
+    const due = newerBuild() !== null;
+    return {
+      act: due ? { label: shellWords.updateNow, press: updateNow } : null,
+      words: due ? paneSaidWords.outOfDate : paneSaidWords.newVersion,
+      status: due ? "away" : "loading",
       lost: true,
       waits: true,
     };
@@ -122,7 +136,7 @@ function hubBack(): PaneSaid | null {
   const connected = connectionStore.status === "connected";
   if (connected && backShown) {
     return {
-      again: null,
+      act: null,
       words: backUpdated ? paneSaidWords.updated : paneSaidWords.connected,
       status: "done",
       lost: false,
@@ -186,7 +200,7 @@ export function paneSaid(session: SessionState | undefined): PaneSaid | null {
   switch (machineGone(machineId)) {
     case "reconnecting":
       return {
-        again: null,
+        act: null,
         words: paneSaidWords.machineBack(machineName(machineId)),
         status: "connecting",
         lost: true,
@@ -194,7 +208,7 @@ export function paneSaid(session: SessionState | undefined): PaneSaid | null {
       };
     case "offline":
       return {
-        again: null,
+        act: null,
         words: paneSaidWords.machineOffline(machineName(machineId)),
         status: "away",
         lost: true,
@@ -203,11 +217,14 @@ export function paneSaid(session: SessionState | undefined): PaneSaid | null {
     case null:
       return session && notCaughtUp(session)
         ? {
-            again: () =>
-              detach(
-                readTranscript(session.instanceId, "retry"),
-                "readTranscript"
-              ),
+            act: {
+              label: commonWords.tryAgain,
+              press: () =>
+                detach(
+                  readTranscript(session.instanceId, "retry"),
+                  "readTranscript"
+                ),
+            },
             words: paneSaidWords.notCaughtUp,
             status: "failed",
             lost: false,

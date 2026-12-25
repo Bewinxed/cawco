@@ -144,8 +144,8 @@
   const row = $derived(boardStore.instanceIndex.byId.get(instanceId));
   /** The session's machine is offline (a stand-in's word, else its row's). */
   const offline = $derived(row ? isStale(row) : false);
-  /** An answer can reach the daemon that asked: the hub is live, and its machine. */
-  const reachable = $derived(connectionStore.hub === "connected" && !offline);
+  /** An answer can reach the daemon that asked: this page reaches the hub, and the hub its machine. */
+  const reachable = $derived(connectionStore.answers && !offline);
 
   /** Not now, as the command it went out as. */
   let declined = $state<string | null>(null);

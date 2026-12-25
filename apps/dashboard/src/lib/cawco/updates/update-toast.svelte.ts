@@ -39,9 +39,10 @@
  * same desk, never reloaded, the toast standing over an idle screen for as
  * long as he was gone (his report, nightly 6314).
  *
- * A page whose wire is older than the hub's is offered it the same way: it
- * has stopped reading the hub (hub/socket.svelte.ts `olderThanHub`), and the
- * connection band says so over it. A page reloaded once for this build that
+ * A page whose wire is older than the hub's (hub/socket.svelte.ts
+ * `olderThanHub`) is offered it by what says it is out of date, its
+ * conversation's connection row or the connection band, and gets no toast
+ * beside it; its idle reload is this one. A page reloaded once for this build that
  * came back on its own build is not offered it again ({@link reloadedFor}):
  * the reload would only load this build again.
  */
@@ -199,11 +200,15 @@ export function watchUpdateToast(): void {
   $effect(() => {
     const build = due;
     const said = release;
+    const older = connectionStore.olderWire;
     const minutes = Math.round(
       (person.view?.awayAfterMs ?? AWAY_AFTER_DEFAULT_MS) / 60_000
     );
     untrack(() => {
       if (build === null) {
+        toast.dismiss(UPDATE_TOAST);
+      } else if (older) {
+        // What says the page is out of date offers it, in one place.
         toast.dismiss(UPDATE_TOAST);
       } else if (!waived) {
         offer(minutes, said === null ? null : JSON.parse(said));

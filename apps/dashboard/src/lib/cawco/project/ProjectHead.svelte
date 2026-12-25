@@ -51,7 +51,7 @@
   import { projectWords } from "@cawco/core/words/project";
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import { viewsWords } from "@cawco/core/words/views";
-  import { untrack } from "svelte";
+  import { flushSync, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import OsMark from "#lib/cawco/OsMark.svelte";
   import ProjectEndTray from "#lib/cawco/ProjectEndTray.svelte";
@@ -143,6 +143,14 @@
     })
   );
   let more = $state<HTMLElement | null>(null);
+  let moreOpen = $state(false);
+  /** New task, pressed in the menu: shut first, since an open menu takes the focus back off the field the press puts it in. */
+  const newTask = (opens: () => void) => {
+    flushSync(() => {
+      moreOpen = false;
+    });
+    opens();
+  };
   /** The place an end asked from this head's More stands (project-end.svelte.ts). */
   const endAt = $derived(`head:${project.id}`);
 
@@ -374,6 +382,7 @@
           bind:ref={fullItem}
         />
         <DropdownMenu.Root
+          bind:open={moreOpen}
           onOpenChange={(open) => {
             if (open) {
               folded = fullItem?.checkVisibility() === false;
@@ -429,7 +438,7 @@
             {/if}
             {#if phone.current}
               {#if onnewtask}
-                <DropdownMenu.Item onSelect={onnewtask}>
+                <DropdownMenu.Item onSelect={() => newTask(onnewtask)}>
                   <IconPlus />
                   <span>New task</span>
                 </DropdownMenu.Item>

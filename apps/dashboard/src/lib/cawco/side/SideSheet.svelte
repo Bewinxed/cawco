@@ -31,7 +31,10 @@
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { previewsStore, takePress } from "../stores/previews.svelte";
   import { besideAsked } from "../tasks/beside.svelte";
-  import { composerStackOf } from "../transcript/composer-stack.svelte";
+  import {
+    composerStackOf,
+    focusIsLoose,
+  } from "../transcript/composer-stack.svelte";
 
   let {
     instanceId,
@@ -640,16 +643,53 @@
    * it is once the sheet closes, its draft as it was. Opened over the card,
    * at any width, the sheet covers it as it does the composer.
    */
-  const coversComposer = $derived(asking ? !atTab : covers.current);
+  const covering = $derived(
+    open && !!composerNode && (asking ? !atTab : covers.current)
+  );
+  /** What had the focus in the conversation as the sheet came over it. */
+  let under: HTMLElement | null = null;
+  /** `node` in the conversation the sheet stands over: its pane, the composer in it. */
+  const inPane = (node: Element | null): boolean =>
+    !!composerNode?.closest('[data-slot="leaf"]')?.contains(node);
+  /*
+   * The focus goes with what stands in front, so it is never in the composer
+   * out of reach under the sheet, nor on nothing: onto the sheet as it comes
+   * over the composer, whoever opened it, and, as it goes (closed, or down
+   * to its tab under a question), back to what had it, else to the card or
+   * the composer that stands there (ComposerStack `takeFocus`). A person who
+   * has it anywhere else keeps it there.
+   */
   $effect(() => {
     const node = composerNode;
-    if (!(node && open && coversComposer)) {
+    if (!(node && covering)) {
       return;
     }
+    const now = document.activeElement;
+    under = now instanceof HTMLElement && inPane(now) ? now : null;
     node.inert = true;
     return () => {
       node.inert = false;
+      const held = document.activeElement;
+      if (focusIsLoose(held) || host?.contains(held)) {
+        composerStackOf(node)?.takeFocus(
+          under,
+          !!held?.matches(":focus-visible")
+        );
+      }
+      under = null;
     };
+  });
+  $effect(() => {
+    const sheet = drawer;
+    if (!(covering && sheet)) {
+      return;
+    }
+    untrack(() => {
+      const now = document.activeElement;
+      if (focusIsLoose(now) || inPane(now)) {
+        sheet.focus({ preventScroll: true });
+      }
+    });
   });
   // The sheet mounts at its open stop, which is known once the composer and
   // the screen's foot have been measured: over the composer on a phone, on

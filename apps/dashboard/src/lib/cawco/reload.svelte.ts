@@ -4,23 +4,25 @@
  * Every reload for a new build ends in {@link leaveForBuild}: the composers'
  * words written down, the change marked as reloaded for, then the page goes.
  * It acknowledges nothing: the landing's notes stand in Caw's panel on the
- * reloaded page until its ✕ (updates/update-notice.svelte.ts). Its one
- * caller is the update toast (updates/update-toast.svelte.ts): Update now,
- * or the idle reload. A page built for
+ * reloaded page until its ✕ (updates/update-notice.svelte.ts). Its callers
+ * are the update toast (updates/update-toast.svelte.ts: Update now, or the
+ * idle reload) and {@link updateNow}, for a page built for
  * an older wire than the hub's (`WIRE_PROTOCOL`, hub/socket.svelte.ts
- * `olderThanHub`) goes the same way: it reads nothing more off the socket
- * while the toast stands, and the connection band says so. It used to reload
+ * `olderThanHub`): it hears and sends nothing more, and says so with Update
+ * now beside it, in a conversation's connection row or the connection band. It used to reload
  * by itself 30 s after the last key, under whoever was reading it, and the
  * toast it stood aside for never reached him (tsk-66).
  *
  * A reload at any moment is safe, since everything a person has in progress
  * comes back after it, save words no draft keeps ({@link unsavedWords}).
  */
+import { detach } from "@cawco/core/detach";
 import { PERSONS_INPUT, personsInput } from "@cawco/core/preview/routes";
 import { on } from "svelte/events";
 import { leaveThePage } from "#lib/platform/leaving.js";
 import { store, stored } from "#lib/platform/storage.js";
 import { version } from "$app/env";
+import { newerBuild } from "./served-build.svelte";
 
 /** Writes each composer's unsent words down; each resolves once they are stored. */
 const flushes = new Set<() => Promise<void>>();
@@ -213,6 +215,14 @@ const changeTo = (running: string): string => `${version}→${running}`;
 /** This tab was reloaded once already for `running`, and came back on this build: another reload would only loop. */
 export const reloadedFor = (running: string): boolean =>
   stored("session", RELOADED_FOR) === changeTo(running);
+
+/** Update now, pressed: this tab leaves for the newer build. */
+export const updateNow = (): void => {
+  const build = newerBuild();
+  if (build !== null) {
+    detach(leaveForBuild(build, true), "update now");
+  }
+};
 
 /**
  * The one way a tab leaves for `running`, the build the dashboard's server

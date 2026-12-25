@@ -107,6 +107,8 @@ import {
 } from "@cawco/core/preview/routes";
 import { DAY_MS } from "@cawco/core/time";
 import { GATED_PAGE_WORDS } from "@cawco/core/words/browser";
+import { previewWords } from "@cawco/core/words/preview";
+import { ownPage } from "@cawco/preview/own-page";
 import { z } from "zod";
 import type { WriteGrant } from "./artifacts/write-key";
 import type { LivePass, PreviewPassesDb } from "./db/preview-passes";
@@ -610,19 +612,23 @@ const placeOf = (url: URL, next: string): string => {
   return `${loadOf(at.pathname)?.place ?? at.pathname}${at.search}${at.hash}`;
 };
 
-const LOCKED_WORDS =
-  "This preview opens from the CawCo dashboard or app. Open it there.";
-
 /**
- * What a preview name answers without a pass: 401, a sentence for a person
- * who opened it in a tab of its own (an agent's browser reads the call that
- * enters it, `GATED_PAGE_WORDS.locked`), and a word to the frame's parent
- * (core `PREVIEW_LOCKED_MESSAGE`), so the dashboard enters again. Nothing in
- * it is the app's, so any parent may hear it.
+ * What a preview name answers without a pass: 401, the preview's own page
+ * (preview own-page.ts) for a person who opened it in a tab of its own (an
+ * agent's browser reads the call that enters it, `GATED_PAGE_WORDS.locked`),
+ * and a word to the frame's parent (core `PREVIEW_LOCKED_MESSAGE`), so the
+ * dashboard enters again. Nothing in it is the app's, so any parent may hear
+ * it.
  */
 export const lockedResponse = (): Response =>
   new Response(
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="cawco-preview-locked" content="1"><title>Preview locked</title></head><body><p>${LOCKED_WORDS}</p>${gatedLineScript("p", GATED_PAGE_WORDS.locked)}<script>if(window.parent!==window)window.parent.postMessage({type:${JSON.stringify(PREVIEW_LOCKED_MESSAGE)}},"*")</script></body></html>`,
+    ownPage({
+      mark: "lock",
+      meta: '<meta name="cawco-preview-locked" content="1">',
+      scripts: `${gatedLineScript("p", GATED_PAGE_WORDS.locked)}<script>if(window.parent!==window)window.parent.postMessage({type:${JSON.stringify(PREVIEW_LOCKED_MESSAGE)}},"*")</script>`,
+      title: previewWords.lockedTitle,
+      words: previewWords.lockedLine,
+    }),
     {
       status: 401,
       headers: {
