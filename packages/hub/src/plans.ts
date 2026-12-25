@@ -1105,7 +1105,7 @@ export const createPlans = (deps: PlansDeps) => {
     /** Gives each step of `wanting` the first to-do of `task` that has its words, passes `fits` and stands under no other step; the steps left without one. */
     const give = (
       wanting: readonly { index: number; words: string }[],
-      task: TaskWords,
+      task: Pick<TaskWords, "id" | "todos">,
       fits: (todo: TaskWords["todos"][number], handle: string) => boolean
     ) =>
       wanting.filter(({ index, words }) => {

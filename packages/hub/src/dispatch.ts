@@ -1236,29 +1236,23 @@ export const createDispatcher = ({
    * with them off, once it has a check.
    */
   const readyInOrder = async (project: ProjectRow, frontier: string[]) => {
-    const list = await tasks.list(project.id);
-    if (list instanceof ElysiaStatus) {
-      return list;
-    }
-    const byId = new Map(list.tasks.map((each) => [each.id, each]));
-    const triaged = frontier.filter((id) => {
-      const state = byId.get(id)?.fields[TRIAGE_FIELD];
-      return !state || state === "ready-for-agent";
-    });
-    const read = await tasks.words(project.id, triaged);
+    const read = await tasks.words(project.id, frontier);
     if (read instanceof ElysiaStatus) {
       return read;
     }
-    const views: TaskWords[] = [];
+    const all: TaskWords[] = [];
     for (const task of read.values()) {
       if (task instanceof ElysiaStatus) {
         return task;
       }
-      views.push(task);
+      all.push(task);
     }
+    const views = all.filter(({ fields }) =>
+      [undefined, "", "ready-for-agent"].includes(fields[TRIAGE_FIELD])
+    );
     const isReady = (task: TaskWords): boolean =>
       project.eventsOn
-        ? byId.get(task.id)?.fields[READY_FIELD]?.trim().toLowerCase() === "yes"
+        ? task.fields[READY_FIELD]?.trim().toLowerCase() === "yes"
         : task.checks.length > 0;
     const ready = views.filter(isReady).map((task) => task.id);
     const waiting = views
