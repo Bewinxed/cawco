@@ -49868,7 +49868,7 @@
         ]
       },
       "FleetHarnessConfig": {
-        "description": "One row. A `claudeSettings` row carries `settings`, merged into its\nsessions' flag settings under CawCo's own. An `opencodePlugins` or\n`piExtensions` row carries one of `module` (the module's source, written\ninto a file of CawCo's on each machine) or `package` (an npm package,\n`<name>@<version>`, installed by each machine's sync).",
+        "description": "One row. A `claudeSettings` row carries `settings`, joined with every\nother row's that reaches a session (core claude-settings-join.ts) and\nunder CawCo's own. An `opencodePlugins` or\n`piExtensions` row carries one of `module` (the module's source, written\ninto a file of CawCo's on each machine) or `package` (an npm package,\n`<name>@<version>`, installed by each machine's sync).",
         "type": "object",
         "properties": {
           "areaId": {
@@ -49881,6 +49881,11 @@
           },
           "enabled": {
             "description": "A disabled row stays at the hub and is placed nowhere.",
+            "type": "boolean"
+          },
+          "fromArea": {
+            "description": "Its project takes it from its area: set by the hub as it sends the row as that project's (hub project-placements.ts).",
+            "const": true,
             "type": "boolean"
           },
           "kind": {

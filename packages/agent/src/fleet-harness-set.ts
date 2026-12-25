@@ -143,8 +143,8 @@ export const hooksAt = (
 
 /**
  * The rows of `kind` a session loads: the fleet's own, then those of its
- * `place` (fleet-place-set.ts `placeSetAt`), so a project's settings are
- * merged over the fleet's.
+ * `place` (fleet-place-set.ts `placeSetAt`). Claude Code settings are joined
+ * from there (claude-rows.ts `joinedRows`).
  */
 export const configAt = (
   set: FleetHarnessSet,

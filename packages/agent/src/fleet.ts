@@ -112,7 +112,11 @@ import {
 } from "./claude-settings-file";
 import { ClaudeRefused, claudeToStart } from "./claude-version";
 import { readFleetDenials, sidecarTurn } from "./denied-tools";
-import { readyHarnessRows, syncHarnessConfig } from "./fleet-harness-config";
+import {
+  readyHarnessRows,
+  rowState,
+  syncHarnessConfig,
+} from "./fleet-harness-config";
 import {
   type FleetHarnessSet,
   syncedHarnessSet,
@@ -2189,7 +2193,8 @@ const DRIFTED = "edited on this machine — adopt it or overwrite";
 
 /** A file CawCo wrote that a status read finds gone (`null` hash), or changed. */
 /**
- * A ready harness config row as a status read finds it: applied while the
+ * A ready harness config row as a status read finds it: as the sync found it
+ * (fleet-harness-config.ts `rowState`) while the
  * file it loads from is there (an OpenCode plugin's module, a pi
  * extension's file or package dir, fleet-harness-config.ts), failed as
  * absent once it is gone. Claude Code settings live in the set itself.
@@ -2198,7 +2203,7 @@ const harnessConfigHeld = async (
   row: SetHarnessConfig
 ): Promise<FleetItemState> =>
   row.entry === undefined || (await stat(row.entry).catch(() => undefined))
-    ? { state: "applied" }
+    ? rowState(row)
     : {
         state: "failed",
         cause: "absent",

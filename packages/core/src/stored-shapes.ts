@@ -2525,6 +2525,7 @@ const FleetHarnessConfigShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     FleetPlacementShape.unwrap().extend({
       enabled: z.boolean(),
+      fromArea: z.literal(true).optional(),
       kind: HarnessConfigKindShape.unwrap(),
       module: z.string().optional(),
       name: z.string(),

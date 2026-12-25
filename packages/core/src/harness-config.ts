@@ -26,8 +26,9 @@ export const isHarnessConfigKind = (
   HARNESS_CONFIG_KINDS.some((kind) => kind === value);
 
 /**
- * One row. A `claudeSettings` row carries `settings`, merged into its
- * sessions' flag settings under CawCo's own. An `opencodePlugins` or
+ * One row. A `claudeSettings` row carries `settings`, joined with every
+ * other row's that reaches a session (core claude-settings-join.ts) and
+ * under CawCo's own. An `opencodePlugins` or
  * `piExtensions` row carries one of `module` (the module's source, written
  * into a file of CawCo's on each machine) or `package` (an npm package,
  * `<name>@<version>`, installed by each machine's sync).
@@ -35,6 +36,8 @@ export const isHarnessConfigKind = (
 export interface FleetHarnessConfig extends FleetPlacement {
   /** A disabled row stays at the hub and is placed nowhere. */
   enabled: boolean;
+  /** Its project takes it from its area: set by the hub as it sends the row as that project's (hub project-placements.ts). */
+  fromArea?: true;
   kind: HarnessConfigKind;
   /** An OpenCode plugin's or pi extension's source, as one ES module. */
   module?: string;

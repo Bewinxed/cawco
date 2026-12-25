@@ -457,7 +457,10 @@ const harnessConfigHandler =
     on: AdminCalls
   ) => {
     if (action === "list") {
-      return await Promise.resolve(on.harnessConfigs.list(kind));
+      const listed = on.harnessConfigs.list(kind);
+      return kind === "claudeSettings"
+        ? { ...listed, notes: await on.harnessConfigs.notes() }
+        : listed;
     }
     if (!name) {
       throw new Error("name is required for put and remove");
@@ -465,14 +468,15 @@ const harnessConfigHandler =
     if (action === "remove") {
       return await Promise.resolve(on.harnessConfigs.remove(kind, name));
     }
-    return await Promise.resolve(
-      on.harnessConfigs.put(kind, name, {
-        ...fieldsGiven({ settings, enabled }),
-        ...(module === undefined ? {} : { module, package: null }),
-        ...(pkg === undefined ? {} : { package: pkg, module: null }),
-        ...bindingAsked(on, { projectId, areaId }),
-      })
-    );
+    const saved = await on.harnessConfigs.put(kind, name, {
+      ...fieldsGiven({ settings, enabled }),
+      ...(module === undefined ? {} : { module, package: null }),
+      ...(pkg === undefined ? {} : { package: pkg, module: null }),
+      ...bindingAsked(on, { projectId, areaId }),
+    });
+    return kind === "claudeSettings" && "kind" in saved
+      ? { ...saved, notes: await on.harnessConfigs.notes() }
+      : saved;
   };
 
 /** The delegate type tool's `account` parameter, as the agent calling it reads it. */
@@ -1324,7 +1328,7 @@ export function adminTools() {
     ...admin(
       "claude_settings",
       {
-        read: "The fleet's Claude Code settings: rows of settings.json keys merged into CawCo's Claude Code sessions. Use it before changing them.",
+        read: "The fleet's Claude Code settings: rows of settings.json keys that CawCo's Claude Code sessions run under, with what several rows set and which is in force where they differ. Use it before changing them.",
         write:
           "Changes the fleet's Claude Code settings. Use it for a settings.json key such as env or permissions; hooks go through admin_hooks_write and plugins through admin_plugins_write.",
       },
@@ -1338,7 +1342,8 @@ export function adminTools() {
           .describe(
             "Required for a new row. Claude Code settings.json keys, e.g. " +
               '{ "env": { "FOO": "1" }, "permissions": { "deny": ["WebFetch"] } }. ' +
-              "Refused: hooks, disableAllHooks. A key CawCo sets for its sessions wins."
+              "Rows that reach one session add up: lists join, and a deny in any row wins over an allow. A single value is the project's, else its area's, else the fleet's, then the last row's by name. " +
+              "Refused: hooks, disableAllHooks, and a value Claude Code can't read. A key CawCo sets for its sessions wins."
           ),
         ...harnessConfigPlacement,
       },

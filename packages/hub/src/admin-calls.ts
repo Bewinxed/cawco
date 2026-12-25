@@ -14,6 +14,7 @@ import { ElysiaStatus, problem } from "elysia";
 import type { Static, TSchema } from "typebox";
 import Value from "typebox/value";
 import type { Areas } from "./areas";
+import { settingsNotes } from "./claude-settings-notes";
 import {
   connectionCalls,
   createConnectionBody,
@@ -247,6 +248,8 @@ export const adminCalls = (deps: AdminCallsDeps, extra: AdminCallsExtra) => {
     /** Claude Code settings, OpenCode plugins and pi extensions: each kind's list, partial put by name and delete. */
     harnessConfigs: {
       list: deps.harnessConfigList,
+      /** What is said of the Claude Code settings rows beside them. */
+      notes: () => settingsNotes(deps.harnessConfigList("claudeSettings").rows),
       put: (
         kind: Parameters<AdminCallsDeps["harnessConfigPut"]>[0],
         name: string,

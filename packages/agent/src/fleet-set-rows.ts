@@ -32,12 +32,18 @@ export interface SetHook {
  * session loads it (core harness-config.ts, agent fleet-harness-config.ts).
  */
 export interface SetHarnessConfig {
+  /** A project's copy its area gave it. */
+  area?: true;
   /** The folder of a project's copy (in its place's file, fleet-place-set.ts); none for the fleet's own. */
   cwd?: string;
   /** An OpenCode plugin's module file; a pi extension's file or package dir. */
   entry?: string;
   kind: HarnessConfigKind;
   name: string;
-  /** Claude Code settings. */
+  /** Claude Code settings, as Claude Code reads them ({@link unread}). */
   settings?: Record<string, unknown>;
+  /** The settings' keys Claude Code doesn't document, by path (core claude-settings-read.ts). */
+  unknown?: string[];
+  /** The settings' values Claude Code can't read, by path, left out of {@link settings}; absent for settings not read yet, as an earlier build wrote them. */
+  unread?: string[];
 }
