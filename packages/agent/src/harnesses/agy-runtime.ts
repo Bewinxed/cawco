@@ -448,12 +448,14 @@ class AgySession {
       // Where agy saves this conversation's outputs and background
       // commands' logs (`<app-data>/brain/<id>/`, the project's
       // `assets/3c6f6f4e/ppersist.summary.txt`), named from the
-      // conversation agy opened, and the schemas of its MCP servers' tools
-      // (`<app-data>/mcp/<server>/`), named from the servers it was handed:
-      // never from a call.
+      // conversation agy opened, the schemas of its MCP servers' tools
+      // (`<app-data>/mcp/<server>/`), named from the servers it was handed,
+      // and agy's own skills, whose files its prompt tells the model to read
+      // (`<app-data>/builtin/skills/<skill>/SKILL.md`): never from a call.
       get ownReads() {
         return [
           ...servers,
+          join(home, AGY_APP_DATA, "builtin", "skills"),
           ...(session.sessionId
             ? [join(home, AGY_APP_DATA, "brain", session.sessionId)]
             : []),

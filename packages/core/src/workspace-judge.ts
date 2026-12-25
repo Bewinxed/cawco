@@ -145,9 +145,10 @@ export interface Call {
    * agy: the dirs of its home it tells the model to read, which are this
    * session's: its conversation's (`<app-data>/brain/<id>`), where it saves a
    * command's output too large for the model and each background command's
-   * log; and each of its MCP servers' (`<app-data>/mcp/<server>`), where it
+   * log; each of its MCP servers' (`<app-data>/mcp/<server>`), where it
    * writes the schema of every tool it doesn't declare ("Read the tool's
-   * schema file", its `call_mcp_tool`). Named by the session's host from the
+   * schema file", its `call_mcp_tool`); and agy's own skills
+   * (`<app-data>/builtin/skills`), each named in its prompt by its file. Named by the session's host from the
    * conversation agy opened and the servers it handed agy, never by the
    * model.
    */
@@ -570,7 +571,7 @@ const opencodeSession = (policy: Policy, call: Call): Policy => ({
 
 /**
  * The policy an agy session judges by: the workspace's, with its own
- * conversation's dir and its MCP servers' in its home readable
+ * conversation's dir, its MCP servers' and agy's own skills in its home readable
  * ({@link Call.ownReads}), and nothing else of the home: no other
  * conversation's, and not its settings, sign-in or hook.
  */

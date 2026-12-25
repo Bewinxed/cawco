@@ -122,9 +122,9 @@ export interface AgySession {
   readonly mode: SharedMode;
   /**
    * The dirs of its home that are the session's to read (core
-   * workspace-judge.ts `Call.ownReads`): its MCP servers' schemas, and, once
-   * agy has opened its conversation, what agy saves there of its outputs and
-   * background commands.
+   * workspace-judge.ts `Call.ownReads`): its MCP servers' schemas, agy's own
+   * skills, and, once agy has opened its conversation, what agy saves there
+   * of its outputs and background commands.
    */
   readonly ownReads: readonly string[];
   /**
