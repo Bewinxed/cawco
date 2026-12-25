@@ -1907,7 +1907,8 @@ export function bootStage(
       return false;
     }
     dress(drawing, filling);
-    layoutSoon();
+    // Said inside the delivery of the page's own boxes, which comes before the drawing's in the same frame: the drawing alone is read anew, the page's body being held back to the next frame ("ResizeObserver loop completed with undelivered notifications", at each design's opening).
+    readAnew(drawing);
     return true;
   }
 
@@ -1944,10 +1945,14 @@ export function bootStage(
 
   /** The drawing's layout read in the next delivery of {@link layoutRead}, whatever resized: the page's body with it, whose width the window's is. */
   function layoutSoon(): void {
-    for (const el of [document.body, drawing]) {
-      layoutRead.unobserve(el);
-      layoutRead.observe(el);
-    }
+    readAnew(document.body);
+    readAnew(drawing);
+  }
+
+  /** `el`'s size read in the next delivery of {@link layoutRead}, whether it changes or not. */
+  function readAnew(el: HTMLElement): void {
+    layoutRead.unobserve(el);
+    layoutRead.observe(el);
   }
 
   /** The layout as it stands told the panel, unless it is what was told last: the drawing `drawn` px wide. */
