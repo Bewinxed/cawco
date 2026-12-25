@@ -15,7 +15,6 @@ import {
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { LastErrorKind } from "@cawco/core/relaunch";
-import { relaunchOf } from "@cawco/core/relaunch";
 import type { EndedTask } from "@cawco/core/session/controls";
 import { workWords } from "@cawco/core/words/work";
 import { Effect } from "effect";
@@ -34,6 +33,7 @@ import { holdsTurn } from "./pending";
 import type { createSends } from "./sends";
 import { turnAskersOf } from "./turn-askers";
 import { unreachable } from "./unreachable";
+import { isLive } from "./work-item-state";
 
 /** A clock time as a hand-back says it: `12:09 UTC`. */
 const utcClock = (at: Date): string => `${at.toISOString().slice(11, 16)} UTC`;
@@ -140,8 +140,8 @@ export type CutTurnsContext = Pick<
   | "db"
   | "escalateRoutedAsks"
   | "lifetime"
+  | "failWithSession"
   | "losePending"
-  | "settlePending"
   | "machineCalls"
   | "machineName"
   | "noteAtLimit"
@@ -544,13 +544,13 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    * should see: the row records it — and its live work item fails with it,
    * its parent told why, as every row in `error` takes its item
    * (work-items `followSessions`, on this publish) — and what it was sent
-   * and never read waits, owed, for the session's next start, or fails with
-   * it when its conversation is gone, or when it never had one and the
-   * message is the person's, unless its machine had no place to write what
-   * the start needs. The owner's own session pushes that
-   * it failed (push.ts `sessionFailed`); one another session directs tells
-   * that one, and the person too when its turn was theirs. One whose
-   * conversation is gone directs nothing from here.
+   * and never read fails with it, saying why (sends.ts `failWithSession`).
+   * Only when its machine had no place to write what the start needs is all
+   * of it kept for its next start, which the reader makes once there is room.
+   * The owner's own session pushes that it failed (push.ts `sessionFailed`);
+   * one another session directs tells that one, and the person too when its
+   * turn was theirs; one with a live work item tells it by that item's
+   * failure. One whose conversation is gone directs nothing from here.
    */
   const processFailed = (
     instanceId: string,
@@ -560,24 +560,11 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     ctx.turnWaiters.get(instanceId)?.reject(new Error(reason));
     ctx.db.failInstance(instanceId, reason, kind);
     sayNestedBoundaryFix(reason);
-    // Before its harness ever began a conversation (its folder not cloned, its
-    // process refused), nothing comes to start it again by itself: the
-    // person's own message is theirs to send again, said as not sent and why.
-    const [failed] = ctx.db.getInstancesByIds([instanceId]);
-    if (
-      kind !== "not-written" &&
-      failed &&
-      !failed.sessionId &&
-      relaunchOf(failed).kind === "fresh"
-    ) {
-      ctx.settlePending(
-        instanceId,
-        reason,
-        "fail",
-        ({ body }) => (body.origin?.kind ?? "human") === "human"
-      );
+    if (kind === "conversation-gone" || kind === "not-written") {
+      ctx.losePending(instanceId, kind === "not-written", reason);
+    } else {
+      ctx.failWithSession(instanceId, reason);
     }
-    ctx.losePending(instanceId, kind !== "conversation-gone", reason);
     // What it was told of the person's plan changes goes on to a new session.
     if (kind === "conversation-gone") {
       ctx.planChanges?.cannotGoOn(instanceId, reason);
@@ -585,7 +572,9 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     }
     ctx.escalateRoutedAsks(instanceId);
     const [row] = ctx.db.getInstancesByIds([instanceId]);
-    const directed = row && !row.workItemId && controllerOf(row) !== null;
+    const item = row?.workItemId ? ctx.db.workItem(row.workItemId) : undefined;
+    const directed =
+      row && !(item && isLive(item.state)) && controllerOf(row) !== null;
     if (directed) {
       ctx.reportToParent(row, reason, true);
     }
