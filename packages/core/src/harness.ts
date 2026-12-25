@@ -389,11 +389,14 @@ export const CONTAINERS_ENDED = "containers_ended";
 export const CONTAINERS_UNTRACKED = "containers_untracked";
 
 /**
- * A session's start waits for its machine's memory: the machine's room on
+ * A session's start waits for its machine: for the fleet's rules, while the
+ * machine holds none it can read (agent fleet-converger.ts `rules`), or for
+ * its memory: the machine's room on
  * memory (agent machine-room.ts `measureMemoryRoom`: Linux's memory available
  * and the room under its keeper's cgroup limit; the Mac's pressure level)
  * fails, so its process is not started yet. The
- * agent's frame to the hub (`content`, {@link roomHeldSentence}), and the
+ * agent's frame to the hub (`content`, {@link roomHeldSentence} or core
+ * words/fleet-rules.ts `startWaits`), and the
  * hub's line in the session's transcript, kept on its row. Drawn as a note
  * titled by its first sentence, the readings under it. The start goes on by
  * itself once the room is back.

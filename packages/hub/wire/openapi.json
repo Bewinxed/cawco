@@ -56360,6 +56360,10 @@
             "description": "Until when (epoch ms, the hub's clock, as `lostAt`) the hub reads this\nmachine as on its way back after its agent's link went: a read off it\nanswers so then (`Retry-After`), and offline after. Null while it is\nconnected or once it is offline.",
             "type": "number"
           },
+          "rulesDamaged": {
+            "$ref": "#/components/schemas/MachineStatusRulesDamaged",
+            "description": "Its file of the fleet's rules was damaged, and what is in force there since ({@link DamagedRecordReport.rules}); absent while none was."
+          },
           "status": {
             "description": "`online` while the hub holds the machine's socket and it answered its welcome.",
             "type": "string"
@@ -56368,6 +56372,13 @@
         "required": [
           "machineId",
           "status"
+        ]
+      },
+      "MachineStatusRulesDamaged": {
+        "type": "string",
+        "enum": [
+          "hub",
+          "kept"
         ]
       },
       "MarketplaceLink": {

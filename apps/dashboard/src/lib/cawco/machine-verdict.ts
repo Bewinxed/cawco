@@ -1,7 +1,7 @@
 /**
  * What a machine's row says is wrong with it, read off the parts of its row
  * the first paint does not carry (its fleet report, each fleet item's
- * converge, its harnesses): its sync, its harness CLIs refused there, its
+ * converge, its harnesses): its sync, its rules file, its harness CLIs refused there, its
  * sign-ins, and the fleet rows it could not apply. The home's machine
  * exceptions (home-state.svelte.ts `exceptionOf`, the bar's Machines) are
  * made of it. The same function makes it on the server for the board the
@@ -10,6 +10,7 @@
  */
 import { CREDENTIAL_STORE_HARNESSES } from "@cawco/core/harness/traits";
 import type { AgentRow } from "@cawco/core/protocol";
+import { fleetRulesWords } from "@cawco/core/words/fleet-rules";
 import { machineSyncOver, syncNotice } from "./convergence";
 import { machineFaults } from "./fleet-faults";
 import { harnessWords, machineBlocksOf } from "./harness-block.svelte";
@@ -68,6 +69,9 @@ export function machineVerdict(
   return {
     sync,
     blocked: blocks.length > 0 ? blocks.map(harnessWords.row).join(". ") : null,
+    rules: machine.rulesDamaged
+      ? fleetRulesWords.onMachine[machine.rulesDamaged]
+      : null,
     signIn: signIn || null,
     faults,
   };

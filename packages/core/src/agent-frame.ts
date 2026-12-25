@@ -261,7 +261,7 @@ const damagedRecordsOf = (
     if (!isRecord(entry)) {
       return [];
     }
-    const { file, reason, workspaceId, instanceId } = entry;
+    const { file, reason, rules, workspaceId, instanceId } = entry;
     if (typeof file !== "string" || typeof reason !== "string") {
       return [];
     }
@@ -269,6 +269,7 @@ const damagedRecordsOf = (
       {
         file,
         reason,
+        ...(rules === "hub" || rules === "kept" ? { rules } : {}),
         ...(typeof workspaceId === "string" ? { workspaceId } : {}),
         ...(typeof instanceId === "string" ? { instanceId } : {}),
       },

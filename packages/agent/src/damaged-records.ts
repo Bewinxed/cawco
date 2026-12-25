@@ -45,6 +45,33 @@ interface Known extends DamagedRecordReport {
 
 const known = new Map<string, Known>();
 
+const CONTROL = /\p{Cc}+/gu;
+
+/** The fleet's rules files found damaged, each until a fleet sync writes it ({@link rulesDamaged}). */
+const rules = new Map<string, DamagedRecordReport>();
+
+/**
+ * A file of the fleet's rules was found damaged or gone: said in the log and
+ * on every heartbeat, with what is in force: the rules it held, written
+ * again (`kept`), or none yet, and starts wait for the hub to send them
+ * (`hub`).
+ */
+export const rulesDamaged = (
+  file: string,
+  why: string,
+  inForce: NonNullable<DamagedRecordReport["rules"]>
+): void => {
+  // A parser quotes what it met, which in a damaged file is often NULs.
+  const reason = why.replace(CONTROL, " ").trim();
+  rules.set(file, { file, reason, rules: inForce });
+  console.warn(
+    `[records] ${file}, the fleet's rules, was damaged (${reason}): ${inForce === "kept" ? "it is written again, and the rules it held are in force" : "sessions start once the hub has sent them again"}`
+  );
+};
+
+/** A fleet sync wrote the rules: none is damaged any more. */
+export const rulesSynced = (): void => rules.clear();
+
 const inside = (root: string, file: string): string[] | undefined => {
   const rel = relative(root, file);
   return rel.startsWith("..") || rel.startsWith(sep)
@@ -123,6 +150,7 @@ export const damagedRecords = async (): Promise<DamagedRecordReport[]> => {
     const { writtenAt: _at, ...report } = entry;
     reports.push(report);
   }
+  reports.push(...rules.values());
   return reports;
 };
 

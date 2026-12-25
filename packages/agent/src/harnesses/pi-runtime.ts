@@ -105,7 +105,7 @@ import {
   openItemsText,
 } from "../delegation";
 import { pluginDirsAt } from "../fleet";
-import { configAt, hooksAt, readFleetHarnessSet } from "../fleet-harness-set";
+import { configAt, hooksNow, readFleetHarnessSet } from "../fleet-harness-set";
 import { type HookPlace, runFleetHooks } from "../fleet-hook-run";
 import { loadedMcpAt } from "../fleet-mcp-set";
 import { placeSetAt } from "../fleet-place-set";
@@ -764,14 +764,14 @@ class FleetHooks {
     input: Record<string, unknown>,
     context: { sessionManager: { getSessionId: () => string } }
   ) {
-    return runFleetHooks(
-      "pi",
-      hooksAt(await readFleetHarnessSet(), await placeSetAt(this.#place.cwd)),
-      event,
-      match,
-      input,
-      { ...this.#place, sessionId: context.sessionManager.getSessionId() }
-    );
+    const now = await hooksNow(event, this.#place.cwd);
+    if ("verdict" in now) {
+      return now.verdict;
+    }
+    return await runFleetHooks("pi", now.hooks, event, match, input, {
+      ...this.#place,
+      sessionId: context.sessionManager.getSessionId(),
+    });
   }
 
   extension(): ExtensionFactory {

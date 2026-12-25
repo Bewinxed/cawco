@@ -86,7 +86,7 @@ import {
   syncMemory,
   syncSkillFiles,
 } from "../fleet";
-import { hookStatesInSet, readFleetHarnessSet } from "../fleet-harness-set";
+import { hookStatesInSet, syncedHarnessSet } from "../fleet-harness-set";
 import { apartSignedOut, readFleetMcpSet } from "../fleet-mcp-set";
 import { pluginSkills } from "../fleet-named";
 import type { FleetPart } from "../fleet-parts";
@@ -1578,11 +1578,7 @@ export class PiProfile {
 
   /** Each fleet hook as CawCo's inline extension runs it: from the harness set and the places' files, as last written; what it cannot run, unsupported. */
   async fleetHooks(): Promise<Record<string, FleetItemState>> {
-    return hookStatesInSet(
-      "pi",
-      await readFleetHarnessSet(),
-      await placeSets()
-    );
+    return hookStatesInSet("pi", await syncedHarnessSet(), await placeSets());
   }
 
   async fleetStatus(): Promise<FleetSyncReport> {

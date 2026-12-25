@@ -790,9 +790,43 @@ const runShell = async (
   };
 };
 
+// The rules files as this server last read each whole (the agent's
+// fleet-rules-file.ts): one found damaged is read from here, and the agent
+// writes it again.
+const heldRules = new Map<string, unknown>();
+
+/** What `file` holds: undefined for one that never was. A missing one it read before is `gone`: lost, and read as it was, or taken away with its place. Throws for one it can't read and never did. */
+const rulesIn = <T>(
+  file: string,
+  gone: "lost" | "taken-away"
+): T | undefined => {
+  let text: string | undefined;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    if (gone === "taken-away") {
+      heldRules.delete(file);
+    }
+  }
+  if (text !== undefined) {
+    try {
+      heldRules.set(file, JSON.parse(text));
+    } catch (error) {
+      if (!heldRules.has(file)) {
+        throw new Error(
+          `cawco: the fleet's rules can't be read here, so nothing they decide goes ahead until they are: ${file}`,
+          { cause: error }
+        );
+      }
+    }
+  }
+  // Written by the agent as `T`, which this server's plugin was built with.
+  return heldRules.get(file) as T | undefined;
+};
+
 // The file of the deepest place at or above `directory` (the agent's
 // fleet-place-set.ts placeSetAt), by the folder as named and as its real
-// path: none when no place holds it, or its file cannot be read.
+// path: none when no place holds it.
 const placeAt = (directory: string): FleetPlaceSet | undefined => {
   const ups = (path: string): string[] => {
     const all: string[] = [];
@@ -807,43 +841,32 @@ const placeAt = (directory: string): FleetPlaceSet | undefined => {
     ...ups(directory),
     ...ups(realOf(directory)),
   ])) {
-    let text: string;
-    try {
-      text = readFileSync(
-        join(settings.fleetPlaces, `${encodeURIComponent(folder)}.json`),
-        "utf8"
-      );
-    } catch {
-      continue;
-    }
-    try {
-      return JSON.parse(text);
-    } catch {
-      return undefined;
+    const place = rulesIn<FleetPlaceSet>(
+      join(settings.fleetPlaces, `${encodeURIComponent(folder)}.json`),
+      "taken-away"
+    );
+    if (place) {
+      return place;
     }
   }
   return undefined;
 };
 // The names of the fleet's servers for `directory`, its own and its
 // place's copies: each one with a command goes through the location's MCP
-// gate. None when the set cannot be read.
-const fleetNames = (directory: string): Set<string> => {
-  let set: Partial<FleetMcpSet>;
-  try {
-    set = JSON.parse(readFileSync(settings.fleetMcp, "utf8"));
-  } catch {
-    return new Set();
-  }
-  return new Set([
-    ...Object.keys(set.servers ?? {}),
+// gate.
+const fleetNames = (directory: string): Set<string> =>
+  new Set([
+    ...Object.keys(
+      rulesIn<Partial<FleetMcpSet>>(settings.fleetMcp, "lost")?.servers ?? {}
+    ),
+    ...Object.keys(fleetServers()),
     ...Object.keys(placeAt(directory)?.mcp ?? {}),
   ]);
-};
-// The fleet's servers, by name, as each location runs them. None when the
-// file cannot be read, or before the first sync.
+// The fleet's servers, by name, as each location runs them. None before the
+// first sync, or of a file that can't be read: they decide nothing.
 const fleetServers = (): Record<string, Parameters<McpEditor["set"]>[1]> => {
   try {
-    return JSON.parse(readFileSync(settings.fleetServers, "utf8"));
+    return rulesIn(settings.fleetServers, "lost") ?? {};
   } catch {
     return {};
   }
@@ -858,18 +881,13 @@ const hostKey = (): string | undefined => {
   }
 };
 
-/** The fleet's own hooks and OpenCode plugins, or none when the set cannot be read. */
-const harnessSet = (): Partial<FleetHarnessSet> => {
-  try {
-    return JSON.parse(readFileSync(settings.fleetHarnessSet, "utf8"));
-  } catch {
-    return {};
-  }
-};
+/** The fleet's own hooks and OpenCode plugins: none before the first sync. */
+const harnessSet = (): Partial<FleetHarnessSet> =>
+  rulesIn(settings.fleetHarnessSet, "lost") ?? {};
 
 // The fleet's hooks (the agent's fleet-harness-set.ts hooksAt): the fleet's
 // own and those of the place holding `directory`, read at each call so a
-// change reaches a running session. None when the set cannot be read.
+// change reaches a running session.
 const fleetHooks = (directory: string): SetHook[] => {
   const set = harnessSet();
   if (!set.hooks) {
@@ -1572,7 +1590,13 @@ const fleetHooksOn = async (
   extra: Record<string, unknown>
 ): Promise<HookVerdict> => {
   const call = hookToolCall("opencode", tool, withoutSecret(input));
-  const hooks = fleetHooks(here.directory);
+  let hooks: SetHook[];
+  try {
+    hooks = fleetHooks(here.directory);
+  } catch (error) {
+    // A call is refused, as any of them might; what already ran stands.
+    return event === "PreToolUse" ? { block: said(error) } : {};
+  }
   if (dueHooks("opencode", hooks, event, call.name).length === 0) {
     return {};
   }

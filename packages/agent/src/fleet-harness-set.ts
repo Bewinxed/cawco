@@ -15,13 +15,20 @@
 import type { FleetItemState } from "@cawco/core/fleet";
 import type { HarnessConfigKind } from "@cawco/core/harness-config";
 import {
+  type HookEvent,
   type HookHarness,
+  type HookVerdict,
   hookUnsupported,
   hookWorkspaceNote,
 } from "@cawco/core/hooks";
 import { fleetHarnessSetFile } from "@cawco/core/paths/fleet";
-import { readRecord, writeStateFile } from "@cawco/core/state-file";
-import type { FleetPlaceSet } from "./fleet-place-set";
+import { type FleetPlaceSet, placeSetAt } from "./fleet-place-set";
+import {
+  FleetRulesUnread,
+  readRules,
+  rulesWhole,
+  writeRules,
+} from "./fleet-rules-file";
 import type { SetHarnessConfig, SetHook } from "./fleet-set-rows";
 import { FleetHarnessSetShape } from "./stored-shapes";
 
@@ -34,25 +41,56 @@ export interface FleetHarnessSet {
 
 const EMPTY: FleetHarnessSet = { config: {}, hooks: {} };
 
-/** The set the last sync wrote; none before the first, or when it cannot be read (said on the log). */
+/** The set's file read: none before the first sync, and a throw for one that can't be ({@link FleetRulesUnread}). */
+export const harnessSetStored = () =>
+  readRules(
+    fleetHarnessSetFile(),
+    FleetHarnessSetShape.unwrap().partial(),
+    "lost"
+  );
+
+const readSet = async (): Promise<FleetHarnessSet> => ({
+  ...EMPTY,
+  ...(await harnessSetStored()),
+});
+
+/** The set the last sync wrote, for what a session starts with or answers by: throws {@link FleetRulesUnread} for one that can't be read (fleet-rules-file.ts). */
 export const readFleetHarnessSet = async (): Promise<FleetHarnessSet> => {
-  try {
-    const stored = await readRecord(
-      fleetHarnessSetFile(),
-      FleetHarnessSetShape.unwrap().partial()
-    );
-    return { ...EMPTY, ...stored };
-  } catch (error) {
-    console.warn(
-      `[fleet] ${fleetHarnessSetFile()} was not read, so sessions take no fleet hook: ${error instanceof Error ? error.message : String(error)}`
-    );
-    return EMPTY;
-  }
+  await rulesWhole();
+  return await readSet();
 };
+
+/** The set as a fleet sync reads it, which writes it: empty for one it can't read, as that sync writes every part of it. */
+export const syncedHarnessSet = (): Promise<FleetHarnessSet> =>
+  readSet().catch(() => EMPTY);
 
 /** The set, written whole. */
 export const writeFleetHarnessSet = (set: FleetHarnessSet): Promise<void> =>
-  writeStateFile(fleetHarnessSetFile(), JSON.stringify(set, null, 2));
+  writeRules(fleetHarnessSetFile(), set);
+
+/**
+ * The hooks a session in `cwd` runs at `event` ({@link hooksAt}), read as the
+ * event comes; or, with rules that can't be read, the verdict in their place:
+ * a call is refused, as any of them might, and the rest goes on.
+ */
+export const hooksNow = async (
+  event: HookEvent,
+  cwd: string
+): Promise<{ hooks: SetHook[] } | { verdict: HookVerdict }> => {
+  try {
+    return {
+      hooks: hooksAt(await readFleetHarnessSet(), await placeSetAt(cwd)),
+    };
+  } catch (error) {
+    if (!(error instanceof FleetRulesUnread)) {
+      throw error;
+    }
+    return {
+      verdict:
+        event === "PreToolUse" ? { block: `cawco: ${error.message}` } : {},
+    };
+  }
+};
 
 /**
  * What `harness` makes of each hook, by the id the machine reports it under:

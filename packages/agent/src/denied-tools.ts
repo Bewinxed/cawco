@@ -40,6 +40,7 @@ import {
   SCHEDULES_DENIED,
   SUBAGENTS_DENIED,
 } from "@cawco/core/delegate-types";
+import { detach } from "@cawco/core/detach";
 import { makeLock } from "@cawco/core/keyed-lock";
 import {
   OWN_TOOLS_DEFAULT,
@@ -106,7 +107,7 @@ const UNSYNCED = `this machine has not written the fleet's denied tools (${SIDEC
  * read it, says so ({@link resolvedFleetDenials} refuses on it). An empty list
  * is only ever the operator's own, cleared in the hub.
  */
-export const readFleetDenials = async (): Promise<FleetDenialsRead> => {
+const readSidecarDenials = async (): Promise<FleetDenialsRead> => {
   // Read as a settings file is (claude-settings-file.ts): it is in Claude
   // Code's folder, and a pipe or a folder in its place is never opened.
   const read = await readSettingsFile(SIDECAR);
@@ -172,6 +173,39 @@ export const readFleetDenials = async (): Promise<FleetDenialsRead> => {
   };
 };
 
+/** The denials as this agent last read them whole, or wrote them. */
+let held: FleetDenials | undefined;
+
+/** Told of a sidecar found damaged or gone whose denials are written again. */
+let restored: ((file: string, reason: string) => void) | undefined;
+
+/** Who hears of a sidecar written again ({@link readFleetDenials}): the machine's agent. */
+export const onDenialsRestored = (
+  tell: (file: string, reason: string) => void
+): void => {
+  restored = tell;
+};
+
+/**
+ * {@link readSidecarDenials}, or, of a sidecar this agent read before and
+ * now can't, what it read then, written again at once: a damaged file denies
+ * no less than it did.
+ */
+export const readFleetDenials = async (): Promise<FleetDenialsRead> => {
+  const read = await readSidecarDenials();
+  if (read.kind === "known") {
+    held = read.denials;
+    return read;
+  }
+  if (!held) {
+    return read;
+  }
+  const denials = held;
+  restored?.(SIDECAR, read.reason);
+  detach(applyFleetDenials(denials), "applyFleetDenials");
+  return { kind: "known", denials };
+};
+
 /** The policy write a welcome or delta began last: what a spawn waits on, and all it waits on. */
 let writing: Promise<void> = Promise.resolve();
 
@@ -230,6 +264,7 @@ export const applyFleetDenials = ({
           )
         );
       });
+      held = { deniedInstead, deniedTools, ownTools };
     } catch (error) {
       const reason = `could not write ${SIDECAR}: ${said(error)}`;
       lastFailure = { at: Date.now(), reason };

@@ -154,6 +154,7 @@ typeOverrides:
     MachineCapabilityId: OpenEnums.MachineCapabilityId
     MachineCapabilityMedia: OpenEnums.MachineCapabilityMedia
     MachineFactsAuth: OpenEnums.MachineFactsAuth
+    MachineStatusRulesDamaged: OpenEnums.MachineStatusRulesDamaged
     MediaScheme: OpenEnums.MediaScheme
     MemoryScopeRole: OpenEnums.MemoryScopeRole
     MomentAuthor: OpenEnums.MomentAuthor

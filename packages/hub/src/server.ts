@@ -423,7 +423,7 @@ import { createContextReads } from "./context-reads";
 import { createContinuations } from "./continuations";
 import { type Control, createControl } from "./control";
 import { createCutTurns } from "./cut-turns";
-import { DamagedRecords } from "./damaged-rows";
+import { DamagedRecords, rulesInForce } from "./damaged-rows";
 import { dashboardErrorsRoutes } from "./dashboard-errors";
 import { createDashboardGreeting } from "./dashboard-greeting";
 import {
@@ -2387,6 +2387,7 @@ export const createServer = (
   const {
     agentProtocols,
     binaryUpdateStates,
+    damagedRules,
     heardBinaryUpdate,
     machineCustody,
     forget: forgetMachineRuntime,
@@ -14917,6 +14918,14 @@ export const createServer = (
     const { damagedRecords: damaged } = agentFrame;
     if (damaged !== undefined) {
       board.sessionsMoved(damagedRecords.heard(machineId, damaged));
+      const inForce = rulesInForce(damaged);
+      if (inForce !== damagedRules.get(machineId)) {
+        if (inForce) {
+          damagedRules.set(machineId, inForce);
+        } else {
+          damagedRules.delete(machineId);
+        }
+      }
     }
     if (updated) {
       flushOwedStarts(machineId);

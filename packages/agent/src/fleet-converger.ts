@@ -36,6 +36,10 @@ import { descriptorOf } from "@cawco/core/harness/kinds";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
 import type { OwnTools } from "@cawco/core/own-tools";
+import {
+  claudeFleetSidecarFile,
+  fleetHarnessSetFile,
+} from "@cawco/core/paths/fleet";
 import type { FleetMcpTakeAnswer } from "@cawco/core/session/controls";
 import {
   CONTROL_FLEET_SETTINGS,
@@ -43,19 +47,31 @@ import {
   CONTROL_MCP_FLEET_HEAL,
 } from "@cawco/core/session/controls";
 import { FleetMcpTakeAnswerSchema } from "@cawco/core/stored-shapes";
-import { Effect, Fiber, Schedule } from "effect";
+import { fleetRulesWords } from "@cawco/core/words/fleet-rules";
+import { Deferred, Effect, Exit, Fiber, Schedule } from "effect";
 import { recordAgentState } from "./agent-state";
 import { rearmMoved, recheckNarrowed } from "./boundary/looks";
 import { userLayerHeld } from "./boundary/plan";
 import { buildKey } from "./build";
 import { runFork, runPromise } from "./daemon-runtime";
+import { rulesDamaged, rulesSynced } from "./damaged-records";
 import { harnessMcpUrl } from "./delegation";
-import { applyFleetDenials } from "./denied-tools";
+import {
+  applyFleetDenials,
+  onDenialsRestored,
+  readFleetDenials,
+} from "./denied-tools";
 import { feedbackHeard } from "./feedback-line";
 import { placeFolder, probeToolchain } from "./fleet";
 import { basisMoved, type ConvergeBasis } from "./fleet-converged";
+import { harnessSetStored } from "./fleet-harness-set";
 import { FleetLedger, itemStatuses } from "./fleet-ledger";
-import { signedOutOf, within, writeFleetMcpSet } from "./fleet-mcp-set";
+import {
+  mcpSetStored,
+  signedOutOf,
+  within,
+  writeFleetMcpSet,
+} from "./fleet-mcp-set";
 import {
   FLEET_PARTS,
   type FleetMoves,
@@ -68,8 +84,19 @@ import {
   place as placeRowsAt,
   placesNow,
 } from "./fleet-place";
-import { keepOnlyPlaceSets, keepPlaceSet } from "./fleet-place-set";
+import {
+  keepOnlyPlaceSets,
+  keepPlaceSet,
+  placesUnread,
+} from "./fleet-place-set";
 import { laidOver } from "./fleet-report";
+import {
+  FleetRulesUnread,
+  holdRules,
+  onRulesWritten,
+  restoreRules,
+  rulesWhole,
+} from "./fleet-rules-file";
 import { type HarnessSession, runControl } from "./harness";
 import { harnesses, harness as harnessOf } from "./harnesses";
 import { isMachineAgent } from "./machine-agent";
@@ -115,6 +142,14 @@ const failedPlaced = (report: FleetSyncReport): string[] =>
  */
 const HEALTH_MS = 10 * 60_000;
 
+/** The parts that write the rules files sessions read (fleet-rules-file.ts). */
+const RULES_PARTS: readonly FleetPart[] = [
+  "mcp",
+  "placedSkills",
+  "hooks",
+  "harnessConfig",
+];
+
 /**
  * What EVERY claimant agrees this machine holds, by hash.
  *
@@ -143,12 +178,148 @@ const agreedHashes = (
 export class FleetConverger {
   readonly #host: FleetHost;
 
+  /** Once every rules file reads whole ({@link #rulesAtStart}). */
+  readonly #rules = Deferred.makeUnsafe<void>();
+  /** Why starts wait for the hub's rules, as a session says it; none while they don't. */
+  #rulesOwed: string | undefined;
+
   constructor(host: FleetHost) {
     this.#host = host;
     this.#fleetReportOwed = false;
     this.#reconverge = false;
     this.#convergeOwed = false;
     this.#passing = false;
+    const kept = (file: string, reason: string): void =>
+      rulesDamaged(file, reason, "kept");
+    restoreRules(kept);
+    onDenialsRestored(kept);
+    onRulesWritten((parts) => this.#rulesSynced(parts));
+    // Ahead of every sync: one of a few parts would write the rest as none.
+    holdRules(runPromise(Deferred.await(this.#rules)));
+    detach(
+      this.#fleetTurn(() => this.#rulesAtStart()),
+      "rulesAtStart"
+    );
+  }
+
+  /** What a start waits for: every rules file whole here; `owed` says why while that is the hub's to bring. */
+  rules(): { owed?: string; whole: Promise<void> } {
+    if (this.#rulesOwed && !this.#passing) {
+      this.reconverge();
+    }
+    return {
+      ...(this.#rulesOwed ? { owed: this.#rulesOwed } : {}),
+      whole: rulesWhole(),
+    };
+  }
+
+  /** Each rules file read, so one damaged since is written again though no session of this agent's asked for it: a harness's own process reads them too, and never writes. */
+  async lookAtRules(): Promise<void> {
+    await rulesWhole();
+    await this.#rulesUnread();
+  }
+
+  /** The rules files that can't be read here, or were never written, each with why. */
+  async #rulesUnread(): Promise<{ file: string; reason: string }[]> {
+    const unread = (error: unknown): { file: string; reason: string }[] => {
+      if (error instanceof FleetRulesUnread) {
+        return [{ file: error.file, reason: error.reason }];
+      }
+      throw error;
+    };
+    const neverSent = {
+      file: fleetHarnessSetFile(),
+      reason: fleetRulesWords.neverSent,
+    };
+    const set = await harnessSetStored().then(
+      (stored) => (stored ? [] : [neverSent]),
+      unread
+    );
+    const mcp = await mcpSetStored().then(() => [], unread);
+    const denials = await readFleetDenials();
+    return [
+      ...set,
+      ...mcp,
+      ...(await placesUnread()),
+      ...(denials.kind === "known"
+        ? []
+        : [
+            {
+              file: claudeFleetSidecarFile(),
+              reason:
+                denials.kind === "unsynced"
+                  ? fleetRulesWords.neverSent
+                  : denials.reason,
+            },
+          ]),
+    ];
+  }
+
+  /**
+   * THE RULES ARE WHOLE BEFORE ANYTHING ASKS THEM. As the agent starts, each
+   * file is read; one that can't be is written again from the fleet's rows
+   * this machine keeps (fleet-ledger.ts), its last word from the hub. With
+   * no rows either, the hub's welcome carries every one, and its converge
+   * writes them; until then a start waits and says why ({@link rules}).
+   */
+  async #rulesAtStart(): Promise<void> {
+    const unread = await this.#rulesUnread();
+    if (unread.length === 0) {
+      this.#rulesAreWhole();
+      return;
+    }
+    await this.#ledger.loaded;
+    const damaged = unread.filter(
+      ({ reason }) => reason !== fleetRulesWords.neverSent
+    );
+    const { policy } = this.#ledger;
+    if (this.#ledger.generation !== undefined && policy) {
+      await applyFleetDenials(policy);
+      const { thrown } = await this.#convergeParts({
+        // The hooks and settings alone write the fleet's set, and start
+        // nothing; a place's file holds every part's.
+        parts: new Set<FleetPart>(
+          unread.every(({ file }) =>
+            [claudeFleetSidecarFile(), fleetHarnessSetFile()].includes(file)
+          )
+            ? ["hooks", "harnessConfig"]
+            : RULES_PARTS
+        ),
+        projects: new Map(),
+        wide: new Set(),
+      });
+      if (thrown) {
+        warn(`the fleet's rules were not all written again: ${thrown}`);
+      }
+      if ((await this.#rulesUnread()).length === 0) {
+        for (const { file, reason } of damaged) {
+          rulesDamaged(file, reason, "kept");
+        }
+        this.#rulesAreWhole();
+        return;
+      }
+    }
+    for (const { file, reason } of damaged) {
+      rulesDamaged(file, reason, "hub");
+    }
+    this.#rulesOwed =
+      damaged.length > 0 ? fleetRulesWords.damaged : fleetRulesWords.neverSent;
+    this.#reconverge = true;
+  }
+
+  #rulesAreWhole(): void {
+    this.#rulesOwed = undefined;
+    Deferred.doneUnsafe(this.#rules, Exit.void);
+  }
+
+  /** A sync has written the rules files: what waited for them goes on, and what it wrote stands for what was damaged. */
+  async #rulesSynced(parts: ReadonlySet<FleetPart>): Promise<void> {
+    if (this.#rulesOwed && (await this.#rulesUnread()).length === 0) {
+      this.#rulesAreWhole();
+    }
+    if (!this.#rulesOwed && RULES_PARTS.every((part) => parts.has(part))) {
+      rulesSynced();
+    }
   }
 
   /** The fleet MCP heal passes, one session after another ({@link healFleetMcp}). */
@@ -536,7 +707,9 @@ export class FleetConverger {
    */
   convergeSoon(): void {
     const owed = this.#convergeIds.size > 0 || this.#reconverge;
-    if (this.#convergeOwed || !owed) {
+    // Never from no rows: a converge of nothing would write no rules. What is
+    // owed goes with the hub's welcome.
+    if (this.#convergeOwed || !owed || this.#ledger.generation === undefined) {
       return;
     }
     this.#convergeOwed = true;

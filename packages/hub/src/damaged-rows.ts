@@ -2,13 +2,23 @@
  * What a machine says of its damaged records ({@link DamagedRecordReport},
  * on every 15s beat), and how the board says it on the rows they belong to:
  * every session of a damaged workspace's work items (archive the workspace),
- * and a session whose own record is damaged (end it). In memory: the machine
+ * and a session whose own record is damaged (end it); and what is in force on
+ * a machine whose rules files were ({@link rulesInForce}), on the machine's
+ * row. In memory: the machine
  * says them again on every beat, so the hub holds only its last word.
  */
 import type { DamagedRecordReport, DamagedRow } from "@cawco/core/protocol";
 import { damagedWords } from "@cawco/core/words/damaged";
 import { Context, Effect, Layer } from "effect";
 import { Db } from "./db";
+
+/** What is in force on a machine whose rules files were damaged: none, while any of them waits for the hub. */
+export const rulesInForce = (
+  reports: readonly DamagedRecordReport[]
+): "hub" | "kept" | undefined => {
+  const said = reports.flatMap(({ rules }) => (rules ? [rules] : []));
+  return said.includes("hub") ? "hub" : said[0];
+};
 
 export interface DamagedRecordsShape {
   /**

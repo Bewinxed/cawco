@@ -30,9 +30,8 @@ import { AGY_DENIED_TOOLS } from "@cawco/core/harness/agy";
 import type { HookEvent } from "@cawco/core/hooks";
 import { hookToolCall, hookToolInputBack } from "@cawco/core/hooks";
 import { Option, Schema } from "effect";
-import { hooksAt, readFleetHarnessSet } from "../fleet-harness-set";
+import { hooksNow } from "../fleet-harness-set";
 import { runFleetHooks } from "../fleet-hook-run";
-import { placeSetAt } from "../fleet-place-set";
 import {
   type AgyAnswer,
   type AgyHookInput,
@@ -154,19 +153,16 @@ export class AgyFleetHooks {
     match: string | undefined,
     input: Record<string, unknown>
   ) {
-    return await runFleetHooks(
-      "agy",
-      hooksAt(await readFleetHarnessSet(), await placeSetAt(this.#cwd)),
-      event,
-      match,
-      input,
-      {
-        cwd: this.#cwd,
-        signal: this.#abort.signal,
-        sessionId: this.#sessionId() ?? "",
-        ...(this.#boundary ? { boundary: this.#boundary } : {}),
-      }
-    );
+    const now = await hooksNow(event, this.#cwd);
+    if ("verdict" in now) {
+      return now.verdict;
+    }
+    return await runFleetHooks("agy", now.hooks, event, match, input, {
+      cwd: this.#cwd,
+      signal: this.#abort.signal,
+      sessionId: this.#sessionId() ?? "",
+      ...(this.#boundary ? { boundary: this.#boundary } : {}),
+    });
   }
 
   /** The judge's answer to a call, then the fleet's `PreToolUse` hooks' on one the judge lets run, a host's command line then opened in the session's command environment (agy-judge.ts `inCommandEnv`). */

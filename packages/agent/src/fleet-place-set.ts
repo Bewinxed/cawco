@@ -15,12 +15,18 @@
  * ({@link placeSetAt}), found by the folder's own ancestors, as Claude Code
  * reads a folder's own map over its user scope.
  */
-import { readdir, realpath, rm } from "node:fs/promises";
+import { readdir, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type FleetMcpConfig, placeKeyOf } from "@cawco/core/fleet";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { fleetPlacesDir } from "@cawco/core/paths/fleet";
-import { readRecord, writeStateFile } from "@cawco/core/state-file";
+import {
+  dropRules,
+  FleetRulesUnread,
+  readRules,
+  rulesWhole,
+  writeRules,
+} from "./fleet-rules-file";
 import type { SetHarnessConfig, SetHook } from "./fleet-set-rows";
 import { FleetPlaceSetShape } from "./stored-shapes";
 
@@ -46,18 +52,23 @@ const fileOf = (cwd: string): string =>
 
 const EXT = ".json";
 
-/** The place's file as it stands; none when there is none, or it does not read (said). */
-export const readPlaceSet = async (
-  cwd: string
-): Promise<FleetPlaceSet | undefined> => {
+/** The place a file's name names ({@link fileOf}). */
+const cwdOf = (name: string): string => {
+  const key = name.slice(0, -EXT.length);
   try {
-    return await readRecord(fileOf(cwd), FleetPlaceSetShape);
-  } catch (error) {
-    console.warn(
-      `[fleet] ${fileOf(cwd)} was not read, so sessions in ${cwd} take none of its project's rows: ${error instanceof Error ? error.message : String(error)}`
-    );
+    return decodeURIComponent(key);
+  } catch {
+    return key;
   }
 };
+
+/** The place's file, for what a session starts with or answers by: none when there is none; throws {@link FleetRulesUnread} for one that can't be read (fleet-rules-file.ts). */
+const placeRules = (cwd: string): Promise<FleetPlaceSet | undefined> =>
+  readRules(fileOf(cwd), FleetPlaceSetShape, "taken-away");
+
+/** The place's file as a fleet sync reads it, which writes it: none for one it can't read. */
+export const readPlaceSet = (cwd: string): Promise<FleetPlaceSet | undefined> =>
+  placeRules(cwd).catch(() => undefined);
 
 /** Each place's file's writes, one after another per file, so one's fields never land over another's; other places' files are written beside them. */
 const writing = makeKeyedLock<string>();
@@ -82,13 +93,30 @@ export const keepPlaceSet = (
       ...held,
       ...fields,
     };
-    await writeStateFile(fileOf(cwd), JSON.stringify(set, null, 2));
+    await writeRules(fileOf(cwd), set);
   });
 
 /** Place `cwd`'s file taken away: the place is gone (its clone archived). */
 export const dropPlaceSet = (cwd: string): Promise<void> => {
   const file = fileOf(cwd);
-  return writing.run(file, () => rm(file, { force: true }));
+  return writing.run(file, () => dropRules(file));
+};
+
+/** Each place whose file on this machine can't be read, with why. */
+export const placesUnread = async (): Promise<FleetRulesUnread[]> => {
+  const names = await readdir(fleetPlacesDir()).catch((): string[] => []);
+  const read = await Promise.all(
+    names
+      .filter((name) => name.endsWith(EXT))
+      .map((name) =>
+        placeRules(cwdOf(name)).then(
+          () => undefined,
+          (error: unknown) =>
+            error instanceof FleetRulesUnread ? error : undefined
+        )
+      )
+  );
+  return read.filter((one) => one !== undefined);
 };
 
 /** Every place's file on this machine. */
@@ -97,23 +125,23 @@ export const placeSets = async (): Promise<FleetPlaceSet[]> => {
   const sets = await Promise.all(
     names
       .filter((name) => name.endsWith(EXT))
-      .map((name) => {
-        try {
-          return readPlaceSet(decodeURIComponent(name.slice(0, -EXT.length)));
-        } catch {
-          return Promise.resolve(undefined);
-        }
-      })
+      .map((name) => readPlaceSet(cwdOf(name)))
   );
   return sets.filter((set): set is FleetPlaceSet => set !== undefined);
 };
 
-/** Each place's file whose folder is none of `places` taken away: a converge's places are every one there is. */
+/** Each place's file whose folder is none of `places` taken away, one that can't be read too: a converge's places are every one there is. */
 export const keepOnlyPlaceSets = async (
   places: readonly string[]
 ): Promise<void> => {
-  const gone = (await placeSets()).filter((set) => !places.includes(set.cwd));
-  await Promise.all(gone.map((set) => dropPlaceSet(set.cwd)));
+  const names = await readdir(fleetPlacesDir()).catch((): string[] => []);
+  await Promise.all(
+    names
+      .filter((name) => name.endsWith(EXT))
+      .map(cwdOf)
+      .filter((cwd) => !places.includes(cwd))
+      .map(dropPlaceSet)
+  );
 };
 
 /** `path` and each folder above it, deepest first. */
@@ -134,9 +162,10 @@ const upFrom = (path: string): string[] => {
 export const placeSetAt = async (
   cwd: string
 ): Promise<FleetPlaceSet | undefined> => {
+  await rulesWhole();
   const real = await realpath(cwd).catch(() => cwd);
   for (const folder of new Set([...upFrom(cwd), ...upFrom(real)])) {
-    const set = await readPlaceSet(folder);
+    const set = await placeRules(folder);
     if (set) {
       return set;
     }

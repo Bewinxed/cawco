@@ -28,6 +28,8 @@ export interface MachineVerdict {
   blocked: string | null;
   /** Fleet rows it could not apply: slow while all only timed out; null for none. */
   faults: "sync slow" | "sync failed" | null;
+  /** Its file of the fleet's rules was damaged, and what is in force there since; null while none was. */
+  rules: string | null;
   /** Every harness's sign-in words; null for none. */
   signIn: string | null;
   /** Its sync never landed, failed or went unanswered, in a word or two; null when it converged. */

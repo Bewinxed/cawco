@@ -106,7 +106,7 @@ import { readFleetDenials, sidecarTurn } from "./denied-tools";
 import { readyHarnessRows, syncHarnessConfig } from "./fleet-harness-config";
 import {
   type FleetHarnessSet,
-  readFleetHarnessSet,
+  syncedHarnessSet,
   writeFleetHarnessSet,
 } from "./fleet-harness-set";
 import { HOOK_GUARD_SOURCE, hookGuardFile } from "./fleet-hook-guard";
@@ -119,6 +119,7 @@ import {
   placeSets,
   readPlaceSet,
 } from "./fleet-place-set";
+import { rulesWritten } from "./fleet-rules-file";
 import type { SetHarnessConfig, SetHook } from "./fleet-set-rows";
 import { expandHome } from "./fs";
 import { readJson, readOwnJson, UnreadJson, writeJson } from "./json-file";
@@ -3211,7 +3212,7 @@ const keptEntries = async (
 ): Promise<Pick<SyncedHooks, "placed" | "set">> => {
   const set: SyncedHooks["set"] = { hooks: {} };
   const placed: SyncedHooks["placed"] = {};
-  const previousSet = await readFleetHarnessSet();
+  const previousSet = await syncedHarnessSet();
   for (const [id, record] of Object.entries(kept)) {
     const entry = record.cwd
       ? (await readPlaceSet(record.cwd))?.hooks[id]
@@ -3711,13 +3712,14 @@ const converge = async (
   // after the files it names (fleet-harness-set.ts): each part's entries,
   // the rest as the set holds them.
   if (Object.keys(set).length > 0) {
-    await writeFleetHarnessSet({ ...(await readFleetHarnessSet()), ...set });
+    await writeFleetHarnessSet({ ...(await syncedHarnessSet()), ...set });
   }
   // Each place's own entries into its own file, every other field of it as
   // it stands (fleet-place-set.ts).
   await Promise.all(
     [...placeFields].map(([cwd, fields]) => keepPlaceSet(cwd, fields))
   );
+  await rulesWritten(parts);
   // The denials are the sync's own write, made as it arrived (denied-tools.ts
   // `applyFleetDenials`): kept as the sidecar holds them now, in the same
   // turn of its writes, so a newer sync's list is never written back over;
@@ -3966,7 +3968,7 @@ export const fleetStatus = async (): Promise<FleetSyncReport> => {
   for (const [key, state] of docStates) {
     memoryDocs[key] = state;
   }
-  const harnessSet = await readFleetHarnessSet();
+  const harnessSet = await syncedHarnessSet();
   // The fleet's settings, plugins and extensions: each row the last sync
   // made ready, which sessions load, applied while its file is on disk; each
   // it could not, failed in the sync's words.
