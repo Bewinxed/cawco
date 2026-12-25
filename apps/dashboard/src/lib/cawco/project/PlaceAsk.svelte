@@ -143,8 +143,8 @@
             {disabled}
             labelledby="{uid}-machine"
             {machines}
-            onpick={(next) => draft.pickMachine(next)}
-            value={draft.machineId}
+            onpick={([next]) => draft.pickMachine(next ?? null)}
+            value={draft.machineId ? [draft.machineId] : []}
           />
         {:else}
           <p class="m-0 type-meta text-tx-2">{words.noMachines}</p>

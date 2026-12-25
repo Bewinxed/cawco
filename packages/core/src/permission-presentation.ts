@@ -1866,7 +1866,12 @@ function commandCheck(
       toolName === COMMAND_CHECK_CREATE_TOOL
         ? checkWords.askMake(name)
         : checkWords.askChange(name),
-    detail: checkWords.askCovers(machines || null),
+    detail: [
+      checkWords.askCovers(machines || null),
+      ...(toolName === COMMAND_CHECK_CREATE_TOOL && input.target === "tasks"
+        ? [checkWords.askFiles]
+        : []),
+    ].join(" "),
     changes: [],
     ...(command?.trim() ? { command } : {}),
     fields: fieldsOf(input, ["title", "check", "check_on", "target", "id"]),

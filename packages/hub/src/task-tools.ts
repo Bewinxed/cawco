@@ -366,7 +366,7 @@ const ROUTINE_SHAPE = {
     .enum(MADE_ROUTINE_TARGETS)
     .optional()
     .describe(
-      "A routine's runs: delegate (default) or orchestrator, briefed from this task; conversation, a message to Caw. A check gates any of them."
+      "A routine's runs: delegate (default) or orchestrator, briefed from this task; conversation, a message to Caw. A check gates any of them. tasks: no session and no model; each line check prints is filed as a task, from its first run on, though that run is a test. A line is a title, or JSON {title, description, labels, key}; while the task filed under its key (else its title) is open, it files nothing. Needs check, takes no stop."
     ),
   stop: z
     .string()

@@ -62,10 +62,11 @@ export const routinesWords = {
   scheduleUnread: "Its schedule can't be read.",
   /** What each run of a routine made by hand starts (hub routines.ts `RoutineTarget`). */
   runsLabel: "Each run starts",
-  /** The two things a run can start, as the form offers them. */
+  /** What a run can start, as the form offers it. */
   runs: {
     delegate: "A delegate",
     orchestrator: "An orchestrator",
+    tasks: "File tasks",
   },
   /** What each one is, under the choice. */
   runsHint: {
@@ -73,7 +74,17 @@ export const routinesWords = {
       "A fresh delegate in its own workspace does the work and reports the outcome.",
     orchestrator:
       "A fresh session in a workspace of its own delegates the work, reads its delegates' reports and reports the outcome. It keeps running if the session that made it stops.",
+    tasks:
+      "No session starts. Each line a command prints is filed as a task, unless its task is still open.",
   },
+  /** The command a run of a routine that files tasks runs, and what it should print. */
+  commandLabel: "Command",
+  commandPlaceholder: "~/bin/cve-scan --new",
+  commandHint:
+    "Print one task a line: its title, or JSON with a title and, if you like, a description, labels and a key.",
+  needsCommand: "Write the command to run.",
+  machinesLabel: "Runs on",
+  needsMachine: "Choose at least one machine.",
   typeLabel: "Delegate type",
   /** No type named: each run's is the hub's pick. */
   typeHubPick: "The hub's pick for each run",
@@ -87,6 +98,9 @@ export const routinesWords = {
   /** Over Create: what making it does at once. */
   testRun:
     "Creating it runs it once straight away, as a test. Its result shows in its row on this page, and the run spends like any delegate run.",
+  /** Over Create, for a routine that files tasks: its test files for real. */
+  testRunFiles:
+    "Creating it runs the command once straight away, and what it prints is filed on the board.",
   /** A refused create, and what to do: try again, or the field to change. */
   createFailed: (problem: string, fix: string) =>
     `The routine wasn't created. ${problem} ${fix}`,
@@ -95,6 +109,7 @@ export const routinesWords = {
   fixType: "Choose another delegate type, then create it again.",
   fixName: "Change its name, then create it again.",
   fixPrompt: "Change what each run does, then create it again.",
+  fixCommand: "Change the command or its machines, then create it again.",
   /** The Event sources block's badge: events arrive as they happen, or only when polled. */
   relayLive: "Relay live",
   relayOff: "Relay off",
@@ -145,6 +160,11 @@ export const routinesWords = {
   stopped: "Stopped",
   silent: "Nothing to report",
   delivered: "Delivered",
+  /** A run that filed tasks. */
+  filed: (count: number) => `Filed ${count} ${count === 1 ? "task" : "tasks"}`,
+  /** Under a run's tasks: reads the next page of them. */
+  moreFiled: (count: number) =>
+    `Show ${count} more ${count === 1 ? "task" : "tasks"}`,
   paused: "Paused",
   /** A run's word and its exact time, for a hover. */
   wordAt: (word: string, at: string) => `${word} at ${at}`,

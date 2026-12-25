@@ -35371,6 +35371,21 @@
                       }
                     }
                   },
+                  "check": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "checkOn": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "condition": {
                     "type": "string"
                   },
@@ -35441,7 +35456,8 @@
                     "enum": [
                       "conversation",
                       "delegate",
-                      "orchestrator"
+                      "orchestrator",
+                      "tasks"
                     ]
                   },
                   "timeZone": {
@@ -35711,6 +35727,21 @@
                       }
                     }
                   },
+                  "check": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "checkOn": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "condition": {
                     "type": "string"
                   },
@@ -35778,7 +35809,8 @@
                     "enum": [
                       "conversation",
                       "delegate",
-                      "orchestrator"
+                      "orchestrator",
+                      "tasks"
                     ]
                   },
                   "timeZone": {
@@ -36417,6 +36449,70 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getApiRoutinesByIdRuns422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routines/{id}/runs/{run}/tasks": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "operationId": "getApiRoutinesByIdRunsByRunTasks",
+        "responses": {
+          "200": {
+            "description": "getApiRoutinesByIdRunsByRunTasks 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiRoutinesByIdRunsByRunTasks200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiRoutinesByIdRunsByRunTasks 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiRoutinesByIdRunsByRunTasks404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiRoutinesByIdRunsByRunTasks 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiRoutinesByIdRunsByRunTasks422"
                 }
               }
             }
@@ -44083,7 +44179,7 @@
             "description": "How it last went there; null before it has run."
           },
           "said": {
-            "description": "Why it failed, or what paused it; null otherwise.",
+            "description": "Why it failed, what paused it, or which lines it printed could not be read as tasks; null otherwise.",
             "type": "string"
           },
           "wokeAt": {
@@ -48328,6 +48424,41 @@
               "url"
             ]
           }
+        ]
+      },
+      "FiledTask": {
+        "description": "A task a run filed: its id, and its title as it is now.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "FiledTasks": {
+        "description": "What a run of a `tasks` routine filed: how many, and the first of them in the order it filed them (`GET /api/routines/:id/runs/:run/tasks` reads on).",
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FiledTask"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "tasks",
+          "total"
         ]
       },
       "FindAnswer": {
@@ -66964,6 +67095,10 @@
           "endedAt": {
             "type": "number"
           },
+          "filed": {
+            "description": "The tasks it filed; null for a run that filed none.",
+            "$ref": "#/components/schemas/FiledTasks"
+          },
           "id": {
             "type": "string"
           },
@@ -67057,13 +67192,14 @@
         ]
       },
       "RoutineTarget": {
-        "description": "What a run starts: a fresh delegate, a fresh orchestrator (a session that\nmay delegate, in a folder of its own cut from the project's repository:\nroutines.ts `fireOrchestrator`),\na message to the project's conversation, Caw, the unused skills and\nservers routine (hub unused-trim.ts), a delegate in the `trimmer` role,\nor the project's session review (hub routines.ts `fireReview`), a\ndelegate briefed by the project-review skill; the last two only the hub\nmakes. A routine's check (hub\nroutine-check.ts) gates any of the first three: it decides whether a run\nstarts, never what starts.",
+        "description": "What a run starts: a fresh delegate, a fresh orchestrator (a session that\nmay delegate, in a folder of its own cut from the project's repository:\nroutines.ts `fireOrchestrator`),\na message to the project's conversation, Caw, no session at all but a task\nfor each line its check prints (`tasks`: hub routine-findings.ts), the\nunused skills and servers routine (hub unused-trim.ts), a delegate in the\n`trimmer` role, or the project's session review (hub routines.ts\n`fireReview`), a delegate briefed by the project-review skill; the last\ntwo only the hub makes. A routine's check (hub routine-check.ts) gates any\nof the first three: it decides whether a run starts, never what starts. A\n`tasks` routine is its check: it has nothing to file without one.",
         "type": "string",
         "enum": [
           "conversation",
           "delegate",
           "orchestrator",
           "review",
+          "tasks",
           "trim"
         ]
       },
@@ -128100,6 +128236,156 @@
         ]
       },
       "getApiRoutinesByIdRuns422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "getApiRoutinesByIdRunsByRunTasks200": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FiledTask"
+            }
+          }
+        },
+        "required": [
+          "tasks"
+        ]
+      },
+      "getApiRoutinesByIdRunsByRunTasks404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "routine-run-unknown"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiRoutinesByIdRunsByRunTasks422": {
         "anyOf": [
           {
             "type": "object",

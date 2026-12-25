@@ -27,6 +27,7 @@ import {
 } from "@openuidev/lang-core";
 import { z } from "zod";
 import { INLINE_BLOCK_LANG } from "./inline-blocks";
+import { ROUTINE_TARGETS } from "./routine-kinds";
 import {
   STAGE_KINDS,
   type StageKind,
@@ -128,7 +129,7 @@ const run = z.object({
 const routine = z.object({
   id: z.string(),
   name: z.string(),
-  target: z.enum(["delegate", "conversation"]),
+  target: z.enum(ROUTINE_TARGETS),
   delegateType: z.string().nullable(),
   enabled: z.boolean(),
   cron: z.string(),

@@ -9331,6 +9331,7 @@ public enum OpenEnums {
         case delegate
         case orchestrator
         case review
+        case tasks
         case trim
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
@@ -9341,6 +9342,7 @@ public enum OpenEnums {
             case "delegate": self = .delegate
             case "orchestrator": self = .orchestrator
             case "review": self = .review
+            case "tasks": self = .tasks
             case "trim": self = .trim
             default: self = .unrecognized(rawValue)
             }
@@ -9352,6 +9354,7 @@ public enum OpenEnums {
             case .delegate: "delegate"
             case .orchestrator: "orchestrator"
             case .review: "review"
+            case .tasks: "tasks"
             case .trim: "trim"
             case let .unrecognized(rawValue): rawValue
             }
@@ -9361,7 +9364,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.conversation, .delegate, .orchestrator, .review, .trim]
+        public static let allCases: [Self] = [.conversation, .delegate, .orchestrator, .review, .tasks, .trim]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

@@ -510,6 +510,9 @@
       if (run.outcome === "cancelled") {
         return [words.stopped, "neutral"];
       }
+      if (run.filed) {
+        return [words.filed(run.filed.total), "done"];
+      }
       return run.outcome === "silent"
         ? [words.silent, "done"]
         : [words.delivered, "done"];

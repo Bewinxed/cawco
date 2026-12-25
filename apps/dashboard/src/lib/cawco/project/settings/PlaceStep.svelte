@@ -91,9 +91,13 @@
               {disabled}
               labelledby="{uid}-machine"
               {machines}
-              onpick={(next) =>
-                onflow({ kind: "draft", machineId: next, path: flow.path })}
-              value={flow.machineId}
+              onpick={([next]) =>
+                onflow({
+                  kind: "draft",
+                  machineId: next ?? null,
+                  path: flow.path,
+                })}
+              value={flow.machineId ? [flow.machineId] : []}
             />
           </div>
         {/if}

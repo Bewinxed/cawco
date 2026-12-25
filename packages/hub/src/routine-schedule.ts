@@ -5,7 +5,9 @@
  * these; the views and the words that show a routine read them too.
  */
 
+import type { RoutineTarget } from "@cawco/core/routine-kinds";
 import { DAY_MS } from "@cawco/core/time";
+import { checkWords } from "@cawco/core/words/routine-check";
 import { Cron, DateTime, Option, Result } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { TriggerIndex } from "./db/task-index";
@@ -126,7 +128,7 @@ export const triggerIndexOf = (
       nextSlot = Cron.next(cron, new Date(now));
     }
   }
-  const checkProblem = checkLinesProblem(check, checkOn);
+  const checkProblem = checkLinesProblem({ check, checkOn, stop, target });
   if (checkProblem) {
     problems.push(checkProblem);
   }
@@ -146,16 +148,33 @@ export const triggerIndexOf = (
   };
 };
 
-/** Why a routine's `check:` and `check_on:` lines cannot stand together, or nothing: each needs the other. */
-export const checkLinesProblem = (
-  check: string | null,
-  checkOn: readonly string[]
-): string | undefined => {
+/**
+ * Why a routine's `check:` and `check_on:` lines cannot stand together, or
+ * with its target, or nothing: each needs the other, and `target: tasks`
+ * files what a check prints and starts no session to judge a `stop:`.
+ */
+export const checkLinesProblem = ({
+  check,
+  checkOn,
+  stop,
+  target,
+}: {
+  check: string | null;
+  checkOn: readonly string[];
+  stop: string | null | undefined;
+  target: RoutineTarget;
+}): string | undefined => {
   if (check && checkOn.length === 0) {
     return "check: runs on the machines check_on: lists, and no check_on: is given.";
   }
   if (!check && checkOn.length > 0) {
     return "check_on: lists the machines a check runs on, and no check: is given.";
   }
-  return undefined;
+  if (target !== "tasks") {
+    return undefined;
+  }
+  if (!check) {
+    return checkWords.filingUnchecked;
+  }
+  return stop ? checkWords.filingStop : undefined;
 };

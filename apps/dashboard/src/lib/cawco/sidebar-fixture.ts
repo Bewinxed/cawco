@@ -44,7 +44,7 @@ const NIMBUS = "m-nimbus-build-02";
 export const MACHINES = [STUDIO, BUILD, NIMBUS] as const;
 
 /** A machine as the hub lists it, its fleet in sync. */
-const machine = (
+export const machine = (
   machineId: string,
   hostname: string,
   os: string,

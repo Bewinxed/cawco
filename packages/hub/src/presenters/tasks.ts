@@ -183,9 +183,18 @@ const attemptWords = (
   return [];
 };
 
+/** The tasks a run filed, by id, and how many past the ones its view carries. */
+const filedIds = (filed: RoutineRunView["filed"]): string => {
+  if (!filed) {
+    return "";
+  }
+  const more = filed.total - filed.tasks.length;
+  return `; filed ${filed.tasks.map((task) => task.id).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+};
+
 /** A routine's run, a line: its slot as the dashboard says it (`09:00`, test, by-hand), how it ended and its words. */
 const runLine = (run: RoutineRunView, zone: string, now: number): string =>
-  `  - ${slotLabel(run.slot, zone)} run ${shortId(run.id)}: ${run.outcome ?? run.state}, started ${ago(run.startedAt, now)}${run.endedAt ? `, after ${lasted(run.endedAt - run.startedAt)}` : ""}${run.verdict ? `, ${run.verdict}` : ""}${run.usd === null ? "" : `, $${run.usd.toFixed(2)}`}${run.reason ? `; ${run.reason}` : ""}${run.output ? `: ${quote(run.output)}` : ""}`;
+  `  - ${slotLabel(run.slot, zone)} run ${shortId(run.id)}: ${run.outcome ?? run.state}, started ${ago(run.startedAt, now)}${run.endedAt ? `, after ${lasted(run.endedAt - run.startedAt)}` : ""}${run.verdict ? `, ${run.verdict}` : ""}${run.usd === null ? "" : `, $${run.usd.toFixed(2)}`}${run.reason ? `; ${run.reason}` : ""}${run.output ? `: ${quote(run.output)}` : ""}${filedIds(run.filed)}`;
 
 /** Why a routine stands in Needs you, in words. */
 const NEEDS: Record<NonNullable<TaskRoutine["needs"]>["why"], string> = {

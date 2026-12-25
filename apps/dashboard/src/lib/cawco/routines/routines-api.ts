@@ -171,6 +171,20 @@ export const readRoutineRuns = (routineId: string, skip: number) =>
     refusedOrUnreached
   );
 
+/** A page of the tasks a run filed after `skip` of them, in the order it filed them. */
+export const readFiledTasks = (
+  routineId: string,
+  runId: string,
+  skip: number
+) =>
+  hubData(
+    hub.api
+      .routines({ id: routineId })
+      .runs({ run: runId })
+      .tasks.get({ query: { skip } }),
+    refusedOrUnreached
+  );
+
 /** A page of the project's actions after `skip` of them, newest first. */
 export const readActions = (projectId: string, skip: number) =>
   hubData(
@@ -180,6 +194,10 @@ export const readActions = (projectId: string, skip: number) =>
 
 /** What a routine made by hand is: `POST /api/routines`'s fields the form sets. */
 export interface RoutineDraft {
+  /** The command a routine that files tasks runs. */
+  check: string;
+  /** The machines it runs on, each by its hostname. */
+  checkOn: string[];
   /** A statement true once met, which makes it a check tasks wait on; blank: none. */
   condition: string;
   cron: string;
@@ -189,8 +207,8 @@ export interface RoutineDraft {
   delegateType: string | null;
   name: string;
   prompt: string;
-  /** What each run starts: a delegate, or an orchestrator that delegates (hub routines.ts `fireOrchestrator`). */
-  target: "delegate" | "orchestrator";
+  /** What each run does: starts a delegate, or an orchestrator that delegates, or files what its command prints as tasks (hub routines.ts `fileFindings`). */
+  target: "delegate" | "orchestrator" | "tasks";
   timeZone: string;
 }
 
@@ -210,9 +228,21 @@ export interface TypeChoice {
   name: string;
 }
 
+/** What a draft's runs take: a session's prompt, type and stop condition, or the command whose output is filed. */
+const runFields = (draft: RoutineDraft) =>
+  draft.target === "tasks"
+    ? { prompt: "", check: draft.check.trim(), checkOn: draft.checkOn }
+    : {
+        prompt: draft.prompt.trim(),
+        delegateType: draft.delegateType,
+        ...(draft.condition.trim()
+          ? { condition: draft.condition.trim(), deadline: draft.deadline }
+          : {}),
+      };
+
 /**
  * A routine made by hand, as Caw's are (the same route, files and
- * budgets), a delegate run each time, run once at once as a test.
+ * budgets), run once at once as a test.
  */
 export const createRoutine = (projectId: string, draft: RoutineDraft) =>
   hubData(
@@ -220,13 +250,9 @@ export const createRoutine = (projectId: string, draft: RoutineDraft) =>
       projectId,
       target: draft.target,
       name: draft.name.trim(),
-      prompt: draft.prompt.trim(),
       cron: draft.cron.trim(),
       timeZone: draft.timeZone,
-      delegateType: draft.delegateType,
-      ...(draft.condition.trim()
-        ? { condition: draft.condition.trim(), deadline: draft.deadline }
-        : {}),
+      ...runFields(draft),
     }),
     refusedOrUnreached
   );

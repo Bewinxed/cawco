@@ -5,6 +5,7 @@ export const ROUTINE_TARGETS = [
   "delegate",
   "orchestrator",
   "conversation",
+  "tasks",
   "trim",
   "review",
 ] as const;
@@ -12,13 +13,14 @@ export const ROUTINE_TARGETS = [
  * What a run starts: a fresh delegate, a fresh orchestrator (a session that
  * may delegate, in a folder of its own cut from the project's repository:
  * routines.ts `fireOrchestrator`),
- * a message to the project's conversation, Caw, the unused skills and
- * servers routine (hub unused-trim.ts), a delegate in the `trimmer` role,
- * or the project's session review (hub routines.ts `fireReview`), a
- * delegate briefed by the project-review skill; the last two only the hub
- * makes. A routine's check (hub
- * routine-check.ts) gates any of the first three: it decides whether a run
- * starts, never what starts.
+ * a message to the project's conversation, Caw, no session at all but a task
+ * for each line its check prints (`tasks`: hub routine-findings.ts), the
+ * unused skills and servers routine (hub unused-trim.ts), a delegate in the
+ * `trimmer` role, or the project's session review (hub routines.ts
+ * `fireReview`), a delegate briefed by the project-review skill; the last
+ * two only the hub makes. A routine's check (hub routine-check.ts) gates any
+ * of the first three: it decides whether a run starts, never what starts. A
+ * `tasks` routine is its check: it has nothing to file without one.
  */
 export type RoutineTarget = (typeof ROUTINE_TARGETS)[number];
 
@@ -27,6 +29,7 @@ export const MADE_ROUTINE_TARGETS = [
   "delegate",
   "orchestrator",
   "conversation",
+  "tasks",
 ] as const satisfies readonly RoutineTarget[];
 
 /** Every {@link CheckOutcome}. */
@@ -48,7 +51,7 @@ export interface CheckMachineView {
   machine: string;
   /** How it last went there; null before it has run. */
   outcome: CheckOutcome | null;
-  /** Why it failed, or what paused it; null otherwise. */
+  /** Why it failed, what paused it, or which lines it printed could not be read as tasks; null otherwise. */
   said: string | null;
   /** When its output there last woke the routine; null: never. */
   wokeAt: number | null;
@@ -171,6 +174,18 @@ export interface ConditionView {
   statement: string;
 }
 
+/** A task a run filed: its id, and its title as it is now. */
+export interface FiledTask {
+  id: string;
+  title: string;
+}
+
+/** What a run of a `tasks` routine filed: how many, and the first of them in the order it filed them (`GET /api/routines/:id/runs/:run/tasks` reads on). */
+export interface FiledTasks {
+  tasks: FiledTask[];
+  total: number;
+}
+
 /**
  * One run, as the hub's routes and tools answer it (times in ms), with what
  * actually ran it: the session that did it, and a delegate run's work item.
@@ -178,6 +193,8 @@ export interface ConditionView {
 export interface RoutineRunView {
   attempt: number;
   endedAt: number | null;
+  /** The tasks it filed; null for a run that filed none. */
+  filed: FiledTasks | null;
   id: string;
   /**
    * The session that did the run, where it is read whole (`/session/<id>`):

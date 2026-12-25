@@ -45,6 +45,7 @@ const run = (
   return {
     attempt: 1,
     endedAt: startedAt + minutes * MINUTE_MS,
+    filed: null,
     id,
     instanceId: null,
     outcome,
@@ -325,6 +326,73 @@ export const CHECK_GATED: Routine = {
     ),
   ],
   runsTotal: 1,
+};
+
+/**
+ * A CVE scan whose findings are filed as tasks, with no session: three new
+ * ones this morning on build-box, one line of what it printed with no
+ * title, and its first run, which filed what stood open then.
+ */
+export const FILES_TASKS: Routine = {
+  ...CHECK_GATED,
+  id: "3d5f8a20-6c1b-4e7a-9f02-b8c4e1d7a659",
+  name: "Vulnerable packages on the homelab",
+  target: "tasks",
+  prompt: "",
+  check: {
+    command: "~/bin/grype-findings --json-lines",
+    approved: true,
+    machines: [
+      {
+        machine: "build-box",
+        checkedAt: now - 2 * HOUR_MS,
+        outcome: "woke",
+        said: "Line 4 has no title, so it filed nothing.",
+        wokeAt: now - 2 * HOUR_MS,
+      },
+      {
+        machine: "cloud-runner",
+        checkedAt: now - 2 * HOUR_MS,
+        outcome: "quiet",
+        said: null,
+        wokeAt: now - 3 * DAY_MS,
+      },
+    ],
+  },
+  runs: [
+    {
+      ...run(
+        "f2",
+        2 * HOUR_MS,
+        0,
+        "delivered",
+        "Filed 3 tasks.\nbuild-box: Line 4 has no title, so it filed nothing."
+      ),
+      filed: {
+        total: 3,
+        tasks: [
+          {
+            id: "tsk-61",
+            title:
+              "openssl 3.0.13 on build-box: SSL_select_next_proto buffer overread (CVE-2024-5535)",
+          },
+          { id: "tsk-62", title: "libexpat 2.6.1: CVE-2024-45491" },
+          { id: "tsk-63", title: "zlib 1.3: CVE-2023-45853" },
+        ],
+      },
+    },
+    {
+      ...run("f1", 3 * DAY_MS, 0, "delivered", "Filed 27 tasks."),
+      filed: {
+        total: 27,
+        tasks: Array.from({ length: 20 }, (_, index) => ({
+          id: `tsk-${index + 31}`,
+          title: `linux-image 6.1.0-${index + 9}: CVE-2024-${36_900 + index * 7}`,
+        })),
+      },
+    },
+  ],
+  runsTotal: 2,
 };
 
 /** What Cawco-Dev's empty page offers to ask Caw for: the routines a review found it doing by hand. */

@@ -176,6 +176,7 @@ const descriptionOf = (row: TriggerRow, carried: Carried): string => {
     case "conversation":
     case "delegate":
     case "orchestrator":
+    case "tasks":
     case null:
       return fitDescription(carried.prompt);
   }

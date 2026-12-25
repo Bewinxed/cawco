@@ -118,6 +118,7 @@ import {
 import { taskTarget, waitHandle, waitTarget } from "@cawco/core/wait-targets";
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { judgedWords } from "@cawco/core/words/judged";
+import { checkWords } from "@cawco/core/words/routine-check";
 import { taskLinkWords } from "@cawco/core/words/task-links";
 import { workWords } from "@cawco/core/words/work";
 import { quote } from "@cawco/providers/quote";
@@ -126,6 +127,7 @@ import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { OFFERED_TODOS_SETTLED } from "./db/migration-names";
 import type { WorkItemAttempt, WorkItemRow } from "./db/project-work";
+import type { FindingRow, RoutineFindingsDb } from "./db/routine-findings";
 import type { Tracker } from "./db/schema";
 import type { WorkBudget } from "./db/stored-types";
 import type { TaskHead, TaskIndexRow } from "./db/task-index";
@@ -134,11 +136,13 @@ import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
 import { nextTurn } from "./next-turn";
 import {
+  blobOf,
   deleteFolderFile,
   type Exclusive,
   eachFile,
   type FolderAuthor,
   type FolderListing,
+  type FolderTimes,
   type FolderWriteOptions,
   folderFileNames,
   folderFileRaw,
@@ -434,6 +438,11 @@ export interface TaskStore {
    */
   readonly doneByYou: (projectId: string) => Promise<boolean>;
   readonly drop: (projectId: string, paths: string[]) => void;
+  /** What each routine that files tasks filed, by finding (db `routineFindings`). */
+  readonly findings: Pick<
+    RoutineFindingsDb,
+    "claim" | "landed" | "letGo" | "newest" | "pending"
+  >;
   /** Every task of the project's index as its row alone says it (db `taskHeads`). */
   readonly heads: (projectId: string) => TaskHead[];
   /** The person's comments on a task that its project holds for a session, each by when it was written, ms (triggers.ts). */
@@ -663,6 +672,22 @@ export interface TaskDraft {
   waitsOn?: string[];
 }
 
+/** One finding of a routine's command, as the task to file for it (routine-findings.ts). */
+export interface FoundTask extends Required<
+  Pick<TaskDraft, "description" | "labels" | "title">
+> {
+  /** What names the finding within its routine: while a task filed under it is open, it files nothing. */
+  key: string;
+}
+
+/** The routine that found tasks to file: its trigger's id and its name, the run that files them, and the machine that printed them. */
+export interface FoundBy {
+  machine: string;
+  name: string;
+  routineId: string;
+  runId: string;
+}
+
 /** A routine's lines of a task file (task-file.ts `TRIGGER_FIELDS`), as a draft or a patch writes them; null takes one out. */
 export type TriggerDraft = Partial<
   Pick<
@@ -794,6 +819,14 @@ const PROMOTED_TODO = /^(\s*- \[[ xX]\] .*?(?:→|->)\s*#)(\d{1,9})(?=\s*$)/gmu;
 /** How many numberings a create or merge tries while files keep landing on the numbers it took. */
 const CLAIM_TRIES = 10;
 
+/**
+ * How many of a routine's findings are filed in one turn of their project's
+ * tasks, as one commit: a change someone else makes waits for the turn under
+ * way alone, however many lines a command printed.
+ */
+// @limit measured: on a busy disk a commit of 1 new task file takes 1.2 to 3.3 s, of 16 1.7 to 3.3, of 32 1.9 to 6.4, of 64 2.8 to 9.2, of 256 12 to 23 (build-box, 2026-12-25)
+const FOUND_AT_ONCE = 64;
+
 /** A file in tasks/ holds a new task file's place when it claims the same number (`tsk-12.md`, `tsk-012-anything.md`). */
 const sameNumber: Exclusive = (name, rel) => {
   const number = fileTaskNumber(rel);
@@ -873,7 +906,6 @@ const taskListing = async (projectId: string) => {
   }
   const none: StampedListing = {
     entries: [],
-    truncated: false,
     path: "tasks",
     stamps: new Map(),
   };
@@ -2963,12 +2995,7 @@ export const createTasks = (store: TaskStore) => {
     if (listing instanceof ElysiaStatus) {
       return listing;
     }
-    const { entries, stamps, truncated } = listing;
-    if (truncated) {
-      problems.push(
-        "tasks/ holds more files than one listing reads; the ones past the cap are not listed."
-      );
-    }
+    const { entries, stamps } = listing;
     const files = taskFilesIn(entries, problems);
     const heads = store.heads(projectId);
     const indexed = new Map(heads.map((head) => [head.path, head]));
@@ -6026,6 +6053,299 @@ export const createTasks = (store: TaskStore) => {
     return { title, stage, fields, ...words };
   };
 
+  /** A {@link drafted} task's file as task `number`. */
+  const fileOf = (
+    number: number,
+    made: Exclude<Awaited<ReturnType<typeof drafted>>, AnyProblem>
+  ) => {
+    const { title, fields, description, acceptance, todos, extra } = made;
+    const path = taskPath(number, title);
+    const doc = TaskDoc.create(path, {
+      title,
+      fields,
+      description,
+      acceptance,
+      todos,
+    });
+    for (const [key, value] of extra) {
+      doc.setExtra(key, value);
+    }
+    return { content: doc.toString(), number, path };
+  };
+
+  /** The commit of the tasks a routine found, filed at once: their history names the routine and its machine. */
+  const foundCommit = (
+    by: FoundBy,
+    filed: readonly string[],
+    stage: string
+  ): FolderWriteOptions & { message: string } => {
+    const actor = hubActor(checkWords.filedReason(by.name, by.machine));
+    return {
+      author: actor.author,
+      message: commitMessage(
+        actor,
+        filed.length === 1
+          ? `task ${filed[0]}`
+          : `tasks ${filed[0]} to ${filed.at(-1)}`,
+        `create in ${stage}`,
+        { stage: { from: "", to: stage }, change: CHANGES.create }
+      ),
+    };
+  };
+
+  /** A finding's task whose file stands uncommitted: what it holds, and its row. */
+  interface FoundPlaced {
+    content: string;
+    id: number;
+    machine: string;
+    number: number;
+    path: string;
+  }
+
+  /**
+   * Where a claimed finding's task stands: `landed`, a commit holds its file
+   * as it was filed; placed and not committed, its file; `gone`, never
+   * written.
+   */
+  const claimStands = async (
+    projectId: string,
+    { blob, id, machine, taskId: ref }: FindingRow,
+    folder: FolderTimes,
+    names: readonly string[]
+  ): Promise<FoundPlaced | "gone" | "landed"> => {
+    const number = taskNumber(ref) ?? 0;
+    const committed = taskFileIn(folder, number)?.entry.changes;
+    if (committed?.some((made) => made.blob === blob)) {
+      return "landed";
+    }
+    const name = names.find((each) => fileTaskNumber(each) === number);
+    if (!name) {
+      return "gone";
+    }
+    const path = `tasks/${name}`;
+    const content = await taskText(projectId, path);
+    return typeof content === "string" && isBlob(content, blob)
+      ? { content, id, machine, number, path }
+      : "gone";
+  };
+
+  /** Tasks whose files a stopped hub placed and never committed, committed as they were to be. */
+  const commitPlaced = async (
+    projectId: string,
+    placed: FoundPlaced[],
+    by: FoundBy
+  ) => {
+    const [first] = placed;
+    if (!first) {
+      return;
+    }
+    const written = await writeFolderFiles(
+      projectId,
+      placed.map(({ content, path }) => ({ content, path })),
+      foundCommit(
+        { ...by, machine: first.machine },
+        placed.map(({ number }) => taskId(number)),
+        new TaskDoc(first.path, first.content).fields().stage ?? NO_STAGE
+      )
+    );
+    if (written instanceof ElysiaStatus) {
+      return written;
+    }
+    await indexWritten(projectId, placed);
+  };
+
+  /**
+   * What the routine's last filing left without knowing whether it stood (a
+   * hub that stopped as it filed), settled inside the project's turn, before
+   * anything new is numbered: a task a commit holds is landed; one placed
+   * and not committed is committed now; one never written is let go of, so
+   * its finding is filed again.
+   */
+  const settleFound = async (projectId: string, by: FoundBy) => {
+    const pending = store.findings.pending(by.routineId);
+    if (pending.length === 0) {
+      return;
+    }
+    const folder = await folderFileTimes(projectId, "tasks");
+    if (folder instanceof ElysiaStatus) {
+      return folder;
+    }
+    const names = await folderFileNames(projectId, "tasks");
+    if (names instanceof ElysiaStatus) {
+      return names;
+    }
+    const standings = await eachFile(pending, (row) =>
+      claimStands(projectId, row, folder, names)
+    );
+    const idsAt = (where: "gone" | "landed"): number[] =>
+      pending
+        .filter((_, index) => standings[index] === where)
+        .map(({ id }) => id);
+    const placed = standings.filter((one) => typeof one !== "string");
+    const refused = await commitPlaced(projectId, placed, by);
+    if (refused) {
+      return refused;
+    }
+    store.findings.landed([...idsAt("landed"), ...placed.map(({ id }) => id)]);
+    store.findings.letGo(idsAt("gone"));
+  };
+
+  /**
+   * Of `findings`, what no open task of the routine's stands for, each key
+   * once, in the order found: read whole before any is filed, inside the
+   * project's turn, over the index caught up with the files.
+   */
+  const unfiled = async (
+    projectId: string,
+    findings: readonly FoundTask[],
+    by: FoundBy
+  ) => {
+    const tracker = known(projectId);
+    if (tracker instanceof ElysiaStatus) {
+      return tracker;
+    }
+    const stages = await usableStages(projectId, "file what a routine found");
+    if (stages instanceof ElysiaStatus) {
+      return stages;
+    }
+    const unsettled = await settleFound(projectId, by);
+    if (unsettled) {
+      return unsettled;
+    }
+    const synced = await sync(projectId);
+    if (synced instanceof ElysiaStatus) {
+      return synced;
+    }
+    const byId = rowsById(synced.rows);
+    const filed = store.findings.newest(by.routineId);
+    /** Whether a task filed under `key` is open: one off the board (archived, deleted) is done with, as one closed is. */
+    const isOpen = (key: string): boolean => {
+      const row = byId.get(filed.get(key) ?? "");
+      const kind = row && kindIn(stages, row.stage);
+      return row !== undefined && !(kind && CLOSED_KINDS.has(kind));
+    };
+    const fresh = new Map<string, FoundTask>();
+    for (const one of findings) {
+      if (!(fresh.has(one.key) || isOpen(one.key))) {
+        fresh.set(one.key, one);
+      }
+    }
+    return [...fresh.values()];
+  };
+
+  /** A finding's key, and its task as {@link drafted}. */
+  interface FoundDraft {
+    key: string;
+    made: Parameters<typeof fileOf>[1];
+  }
+
+  /** Findings as drafts of tasks, in their order; the first refusal. */
+  const foundDrafts = async (
+    projectId: string,
+    findings: readonly FoundTask[],
+    by: FoundBy
+  ) => {
+    const actor = hubActor(checkWords.filedReason(by.name, by.machine));
+    const read = await eachFile(findings, ({ key: _key, ...draft }) =>
+      drafted(projectId, draft, actor)
+    );
+    const drafts: FoundDraft[] = [];
+    for (const [index, made] of read.entries()) {
+      if (made instanceof ElysiaStatus) {
+        return made;
+      }
+      drafts.push({ key: findings[index].key, made });
+    }
+    return drafts;
+  };
+
+  /**
+   * One try at filing drafts under the next free numbers, as one commit:
+   * each one's row claimed before its file is written and landed once it is
+   * committed (db `routineFindings`). The folder's refusal, with no row or
+   * file of them left.
+   */
+  const placeFoundOnce = async (
+    projectId: string,
+    drafts: readonly FoundDraft[],
+    by: FoundBy
+  ) => {
+    const first = await nextNumber(projectId);
+    if (first instanceof ElysiaStatus) {
+      return first;
+    }
+    issued.set(projectId, first + drafts.length - 1);
+    const folder = await folderFileTimes(projectId, "tasks");
+    if (folder instanceof ElysiaStatus) {
+      return folder;
+    }
+    const gone = stands(projectId);
+    if (gone) {
+      return gone;
+    }
+    const files = drafts.map(({ key, made }, index) => ({
+      ...fileOf(first + index, made),
+      key,
+    }));
+    const rows = store.findings.claim(
+      files.map(({ content, key, number }) => ({
+        triggerId: by.routineId,
+        runId: by.runId,
+        machine: by.machine,
+        key,
+        taskId: taskId(number),
+        blob: blobOf(content, folder.head),
+      }))
+    );
+    const written = await writeFolderFiles(
+      projectId,
+      files.map(({ content, path }) => ({ content, path })),
+      {
+        ...foundCommit(
+          by,
+          files.map(({ number }) => taskId(number)),
+          drafts[0]?.made.stage ?? NO_STAGE
+        ),
+        exclusive: sameNumber,
+      }
+    );
+    if (written instanceof ElysiaStatus) {
+      store.findings.letGo(rows);
+      return written;
+    }
+    store.findings.landed(rows);
+    const goneSince = stands(projectId);
+    if (goneSince) {
+      return goneSince;
+    }
+    await indexWritten(projectId, files);
+  };
+
+  /**
+   * Findings filed ({@link placeFoundOnce}), inside the project's turn. A
+   * file that claims one of the numbers meanwhile sends them all on to the
+   * next ones.
+   */
+  const placeFound = async (
+    projectId: string,
+    findings: readonly FoundTask[],
+    by: FoundBy
+  ) => {
+    const drafts = await foundDrafts(projectId, findings, by);
+    if (drafts instanceof ElysiaStatus) {
+      return drafts;
+    }
+    for (let tries = 1; ; tries += 1) {
+      const refused = await placeFoundOnce(projectId, drafts, by);
+      if (
+        refused?.response.code !== "folder-place-taken" ||
+        tries >= CLAIM_TRIES
+      ) {
+        return refused;
+      }
+    }
+  };
+
   /**
    * What a link write makes of task `id`'s file `doc`: its waits, its whole
    * and its `duplicate_of`, set on the file and noted in `outcome`; the
@@ -6358,34 +6678,19 @@ export const createTasks = (store: TaskStore) => {
         if (made instanceof ElysiaStatus) {
           return made;
         }
-        const { title, stage, fields, description, acceptance, todos, extra } =
-          made;
+        const { title, stage } = made;
         return await fileNew(
           projectId,
           actor,
-          (number) => {
-            const path = taskPath(number, title);
-            const doc = TaskDoc.create(path, {
-              title,
-              fields,
-              description,
-              acceptance,
-              todos,
-            });
-            for (const [key, value] of extra) {
-              doc.setExtra(key, value);
-            }
-            return {
-              path,
-              content: doc.toString(),
-              message: commitMessage(
-                actor,
-                `task ${taskId(number)}`,
-                `create “${title}” in ${stage}`,
-                { stage: { from: "", to: stage }, change: CHANGES.create }
-              ),
-            };
-          },
+          (number) => ({
+            ...fileOf(number, made),
+            message: commitMessage(
+              actor,
+              `task ${taskId(number)}`,
+              `create “${title}” in ${stage}`,
+              { stage: { from: "", to: stage }, change: CHANGES.create }
+            ),
+          }),
           wroteBy(actor, [{ kind: "task", text: title }]).wrote
         );
       });
@@ -6401,6 +6706,40 @@ export const createTasks = (store: TaskStore) => {
             },
             task
           );
+    },
+
+    /**
+     * Files what a routine's command found (routines.ts `fileFindings`), each
+     * finding a task in the project's first stage while no open task of the
+     * routine's stands for its key; filed by the hub, in the order found.
+     * Listeners hear the project's tasks changed, once a turn, and of no
+     * task created: a finding starts no stage's delegate, is triaged by no
+     * model and is pushed to no one. Called again with the same findings (a
+     * retry, a hub that stopped halfway) it files what is left; a routine
+     * has one run going at a time, so nothing else files under its keys
+     * meanwhile. The refusal that stopped it; what it filed before that
+     * stands.
+     */
+    async fileFound(
+      projectId: string,
+      findings: readonly FoundTask[],
+      by: FoundBy
+    ): Promise<AnyProblem | undefined> {
+      const fresh = await taskTurns.run(projectId, () =>
+        unfiled(projectId, findings, by)
+      );
+      if (fresh instanceof ElysiaStatus) {
+        return fresh;
+      }
+      for (let from = 0; from < fresh.length; from += FOUND_AT_ONCE) {
+        const refused = await taskTurns.run(projectId, () =>
+          placeFound(projectId, fresh.slice(from, from + FOUND_AT_ONCE), by)
+        );
+        if (refused) {
+          return refused;
+        }
+        emit({ kind: "changed", projectId });
+      }
     },
 
     /**

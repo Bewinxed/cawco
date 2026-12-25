@@ -19,6 +19,7 @@
   const run = (id: string, ago: number): RoutineRun => ({
     attempt: 1,
     endedAt: NOW - ago + 6 * MINUTE_MS,
+    filed: null,
     id,
     instanceId: null,
     outcome: "delivered",

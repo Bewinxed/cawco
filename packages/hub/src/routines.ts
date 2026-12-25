@@ -34,6 +34,11 @@
  *   and only output starts the run, with that output as its input. A quiet
  *   check keeps no run; a failed one fails the run, or joins the input of a
  *   run another machine woke.
+ * - **A tasks run** starts no session and asks no model: each line its check
+ *   printed is filed as a task ({@link fileFindings}, routine-findings.ts),
+ *   one task a finding while that task is open. It keeps how many it filed;
+ *   one that filed nothing new keeps no run, as a quiet check's. A hub that
+ *   stops while it files goes on from what the command printed.
  * - **The output contract**: exactly `NO_REPLY` is silent; `AUTOMATION_
  *   FAILED: <why>` fails it, retried once at once (attempt 2); a second
  *   failure stands in Needs you; anything else is delivered. A delivered
@@ -85,6 +90,7 @@ import { answerShare } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { sessionLink, taskLink } from "@cawco/core/references";
 import type {
+  FiledTasks,
   RoutineCheckView,
   RoutineOutcome,
   RoutineRunView,
@@ -104,7 +110,7 @@ import type { StageKind } from "@cawco/core/views";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { conditionWords } from "@cawco/core/words/conditions";
 import { checkWords } from "@cawco/core/words/routine-check";
-import { routineToolWords } from "@cawco/core/words/routines";
+import { routinesWords, routineToolWords } from "@cawco/core/words/routines";
 import { sessionReviewWords } from "@cawco/core/words/session-review";
 import type { HeldForPlace, PickedPlace } from "@cawco/core/work-place";
 import cronstrue from "cronstrue";
@@ -139,6 +145,14 @@ import {
   hostCommand,
   type MachineAnswer,
 } from "./routine-check";
+import {
+  type Findings,
+  findingsIn,
+  keptOutputs,
+  outputsKept,
+  type Printed,
+  tasksFor,
+} from "./routine-findings";
 import { placeWithin, type RunStart } from "./routine-run";
 import {
   checkLinesProblem,
@@ -194,6 +208,8 @@ const AGENT_LIFETIME_MS = 7 * DAY_MS;
 const NAP_MS = 15_000;
 /** The soonest the scheduler looks again. */
 const MIN_GAP_MS = 500;
+/** Tasks a run's read carries of those it filed, and a page of `/api/routines/:id/runs/:run/tasks` holds; its `filed.total` says how many it filed. */
+const FILED_SHOWN = 20;
 /** Runs a routine's read carries, and a page of `/api/routines/:id/runs` holds: the newest; its `runsTotal` says how many it has had. */
 const RUNS_SHOWN = 20;
 /** The longest delivered output its line on the routine's thread carries. */
@@ -286,6 +302,7 @@ export interface RoutineDeps {
     | "personWroteSince"
     | "conversationOf"
     | "project"
+    | "routineFindings"
     | "routines"
     | "setProjectReview"
     | "trim"
@@ -317,7 +334,7 @@ export interface RoutineDeps {
   /** The project's tasks: routines are filed, read and moved here. */
   readonly tasks: () => Pick<
     Tasks,
-    "comment" | "create" | "get" | "move" | "stages" | "update"
+    "comment" | "create" | "fileFound" | "get" | "move" | "stages" | "update"
   >;
   /** A trigger on a routine, its run or its result, to the router (triggers.ts `route`). */
   readonly toRouter: (
@@ -422,7 +439,8 @@ const zoneOf = (routine: Pick<RoutineRow, "timeZone">): string =>
 
 const runViewOf = (
   run: RoutineRunRow,
-  place: PickedPlace | null
+  place: PickedPlace | null,
+  filed: FiledTasks | null
 ): RoutineRunView => ({
   id: run.id,
   slot: run.slot,
@@ -438,6 +456,7 @@ const runViewOf = (
   endedAt: ms(run.endedAt),
   verdict: run.verdict,
   place,
+  filed,
 });
 
 /** The output contract's first two answers, as every run is told them. */
@@ -574,13 +593,21 @@ export const createRoutines = ({
 }: RoutineDeps) => {
   const store: TaskTriggersDb = db.routines;
 
-  /** Runs as their readers see them, each with the folder its session ran in and why that one, read together. */
+  /** Runs as their readers see them, each with the folder its session ran in and why that one, and the tasks it filed, read together. */
   const runViews = (runs: RoutineRunRow[]): RoutineRunView[] => {
     const places = db.workItemPlaces(
       runs.flatMap((run) => run.workItemId ?? [])
     );
+    const filed = db.routineFindings.filedBy(
+      runs.map((run) => run.id),
+      FILED_SHOWN
+    );
     return runs.map((run) =>
-      runViewOf(run, (run.workItemId && places.get(run.workItemId)) || null)
+      runViewOf(
+        run,
+        (run.workItemId && places.get(run.workItemId)) || null,
+        filed.get(run.id) ?? null
+      )
     );
   };
   const runView = (run: RoutineRunRow): RoutineRunView => runViews([run])[0];
@@ -640,6 +667,10 @@ export const createRoutines = ({
     const project = db.project(routine.projectId);
     if (!project) {
       return "its project is gone";
+    }
+    if (routine.target === "tasks") {
+      // It spends nothing, so no spend cap holds it.
+      return;
     }
     if (routine.target !== "conversation") {
       return pauses(project.id);
@@ -1077,26 +1108,44 @@ export const createRoutines = ({
     if (command !== routine.approvedCommand) {
       return { kind: "skip", why: checkWords.unapproved };
     }
-    // A check still running on a machine from an earlier slot is joined,
-    // never started again beside itself: it names no limit of its own (it
-    // runs while it writes or works on its machine, and the hub waits while
-    // that machine's beat names it).
-    const answers = await Promise.all(
+    const answers = await askMachines(routine, command);
+    keepAnswers(routine, run, answers);
+    const input = checkInput(command, answers);
+    if (input) {
+      store.setRun(run.id, { checkInput: input });
+      return { kind: "woke", failed: failedOf(answers), input };
+    }
+    return unwoken(answers);
+  };
+
+  /** The machines whose check failed. */
+  const failedOf = (answers: readonly MachineAnswer[]): Failed[] =>
+    answers.flatMap((one) => (one.kind === "failed" ? [one] : []));
+
+  /**
+   * The routine's command run on every machine at once. A check still
+   * running on a machine from an earlier slot is joined, never started again
+   * beside itself: it names no limit of its own (it runs while it writes or
+   * works on its machine, and the hub waits while that machine's beat names
+   * it).
+   */
+  const askMachines = (
+    routine: RoutineRow,
+    command: string
+  ): Promise<MachineAnswer[]> =>
+    Promise.all(
       (routine.checkOn ?? []).map((machine) =>
         checksRunning.runPromise(`${routine.id}\0${machine}\0${command}`, () =>
           checkOn(machine, command)
         )
       )
     );
-    keepAnswers(routine, run, answers);
-    const failed = answers.flatMap((one) =>
-      one.kind === "failed" ? [one] : []
-    );
-    const input = checkInput(command, answers);
-    if (input) {
-      store.setRun(run.id, { checkInput: input });
-      return { kind: "woke", failed, input };
-    }
+
+  /** What a check no machine woke the run with came to: failed where any did, skipped where every machine was paused, else quiet. */
+  const unwoken = (
+    answers: readonly MachineAnswer[]
+  ): Exclude<Gate, { kind: "woke" }> => {
+    const failed = failedOf(answers);
     if (failed.length > 0) {
       return { kind: "failed", failed };
     }
@@ -1240,40 +1289,221 @@ export const createRoutines = ({
       ? routine.command
       : null;
 
-  /**
-   * A run started by its routine's target, after its check when it has
-   * one; the refusal that stopped it. A check's failure on every machine
-   * that answered fails the run, told at once on its first attempt.
-   */
-  const runStarted = async (routine: RoutineRow, run: RoutineRunRow) => {
-    const command = gated(routine, run);
-    if (!command) {
-      return await targetStarted(routine, run, undefined);
-    }
-    const checked = await gate(routine, run, command);
-    switch (checked.kind) {
+  /** A run its check did not wake, ended: skipped, quiet, or failed, a failure told at once on its first attempt. */
+  const endUnwoken = (
+    routine: RoutineRow,
+    run: RoutineRunRow,
+    ended: Exclude<Gate, { kind: "woke" }>
+  ): void => {
+    switch (ended.kind) {
       case "skip":
-        skipRun(routine, run, checked.why);
+        skipRun(routine, run, ended.why);
         return;
       case "quiet":
         quiet(routine, run);
         return;
       case "failed":
         if (run.attempt === 1) {
-          checkFailed(routine, run, checked.failed, false);
+          checkFailed(routine, run, ended.failed, false);
         }
         settle(run.id, {
           outcome: "failed",
           output: null,
-          reason: failedWhy(checked.failed),
+          reason: failedWhy(ended.failed),
           usd: null,
         });
-        return;
-      case "woke":
-        if (checked.failed.length > 0) {
-          checkFailed(routine, run, checked.failed, true);
+    }
+  };
+
+  /**
+   * A run started by its routine's target, after its check when it has
+   * one; the refusal that stopped it. A check's failure on every machine
+   * that answered fails the run.
+   */
+  const runStarted = async (routine: RoutineRow, run: RoutineRunRow) => {
+    if (routine.target === "tasks") {
+      return await fileFindings(routine, run);
+    }
+    const command = gated(routine, run);
+    if (!command) {
+      return await targetStarted(routine, run, undefined);
+    }
+    const checked = await gate(routine, run, command);
+    if (checked.kind !== "woke") {
+      endUnwoken(routine, run, checked);
+      return;
+    }
+    if (checked.failed.length > 0) {
+      checkFailed(routine, run, checked.failed, true);
+    }
+    return await targetStarted(routine, run, checked.input);
+  };
+
+  // --- filing what a command printed ----------------------------------------------
+
+  /** What one machine printed, read (routine-findings.ts). */
+  type PrintedFindings = Printed & Findings;
+
+  /** The runs of `run`'s slot that keep what the command printed: its own, for a hub that stopped while it filed, and the attempt's before it. */
+  const keepingOutputs = (routine: RoutineRow, run: RoutineRunRow) =>
+    store
+      .runs(routine.id, RUNS_READ)
+      .filter((each) => each.slot === run.slot && each.checkInput !== null);
+
+  /** Lets go of what the slot's runs kept of the command's output: nothing files from it again. */
+  const letGoOutputs = (routine: RoutineRow, run: RoutineRunRow): void => {
+    for (const each of keepingOutputs(routine, run)) {
+      store.setRun(each.id, { checkInput: null });
+    }
+  };
+
+  /**
+   * What the command printed for this run, by machine: as the slot's runs
+   * kept it, else run now. A machine that printed something and no line that
+   * reads as a task failed its check. The run keeps what was printed before
+   * any of it is filed; or how a check that printed nothing to file ended.
+   */
+  const printedFor = async (
+    routine: RoutineRow,
+    run: RoutineRunRow
+  ): Promise<
+    | { kind: "printed"; failed: Failed[]; printed: PrintedFindings[] }
+    | Exclude<Gate, { kind: "woke" }>
+  > => {
+    const read = ({ machine, output }: Printed): PrintedFindings => ({
+      machine,
+      output,
+      ...findingsIn(output),
+    });
+    const kept = keepingOutputs(routine, run)
+      .map((each) => outputsKept(each.checkInput ?? ""))
+      .find((each) => each !== undefined);
+    if (kept) {
+      return { kind: "printed", failed: [], printed: kept.map(read) };
+    }
+    const { command } = routine;
+    if (!command || command !== routine.approvedCommand) {
+      return {
+        kind: "skip",
+        why: command ? checkWords.unapproved : checkWords.filingUnchecked,
+      };
+    }
+    const printed: PrintedFindings[] = [];
+    const answers = (await askMachines(routine, command)).map(
+      (one): MachineAnswer => {
+        if (one.kind !== "woke") {
+          return one;
         }
-        return await targetStarted(routine, run, checked.input);
+        const findings = read(one);
+        if (findings.found.length === 0) {
+          return {
+            machine: one.machine,
+            kind: "failed",
+            why: checkWords.nothingRead(findings.unread),
+          };
+        }
+        printed.push(findings);
+        return findings.unread.length > 0
+          ? { ...one, unread: checkWords.unread(findings.unread) }
+          : one;
+      }
+    );
+    keepAnswers(routine, run, answers);
+    if (printed.length === 0) {
+      return unwoken(answers);
+    }
+    store.setRun(run.id, {
+      checkInput: keptOutputs(
+        printed.map(({ machine, output }) => ({ machine, output }))
+      ),
+    });
+    return { kind: "printed", failed: failedOf(answers), printed };
+  };
+
+  /**
+   * A `tasks` run: each finding its command printed filed as a task (tasks.ts
+   * `fileFound`), with no session. It ends delivered with how many it filed,
+   * and names the lines that did not read and the machines whose check
+   * failed. One that filed nothing new is a quiet check, or, where a machine
+   * failed, a failed one. The refusal that stopped it: its retry files the
+   * rest of what was printed.
+   */
+  const fileFindings = async (routine: RoutineRow, run: RoutineRunRow) => {
+    const checked = await printedFor(routine, run);
+    if (checked.kind !== "printed") {
+      endUnwoken(routine, run, checked);
+      return;
+    }
+    const { failed, printed } = checked;
+    for (const { found, machine } of printed) {
+      const refused = await tasks().fileFound(
+        routine.projectId,
+        tasksFor(found, linkOf(routine), machine),
+        {
+          machine,
+          name: routine.name,
+          routineId: routine.id,
+          runId: run.id,
+        }
+      );
+      if (refused) {
+        return refused;
+      }
+    }
+    const filed = filedCount(run.id);
+    if (filed === 0) {
+      letGoOutputs(routine, run);
+      endUnwoken(
+        routine,
+        run,
+        failed.length > 0 ? { kind: "failed", failed } : { kind: "quiet" }
+      );
+      return;
+    }
+    if (failed.length > 0) {
+      checkFailed(routine, run, failed, true);
+    }
+    settle(run.id, {
+      outcome: "delivered",
+      output: [
+        `${routinesWords.filed(filed)}.`,
+        ...printed.flatMap(({ machine, unread }) =>
+          unread.length > 0 ? [checkWords.unreadOn(machine, unread)] : []
+        ),
+        ...failed.map((one) => checkWords.failedOn(one.machine, one.why)),
+      ].join("\n"),
+      reason: null,
+      usd: null,
+    });
+    // Once it has ended: a hub that stops before then goes on from them.
+    letGoOutputs(routine, run);
+  };
+
+  /** How many tasks run `runId` filed. */
+  const filedCount = (runId: string): number =>
+    db.routineFindings.filedBy([runId], 0).get(runId)?.total ?? 0;
+
+  /** The tasks run `runId` filed, as links by their ids: the words of their titles are a program's. As many as `room` characters hold, then how many more. */
+  const filedLinks = (
+    routine: RoutineRow,
+    runId: string,
+    room: number
+  ): string => {
+    const links: string[] = [];
+    let left = room;
+    for (;;) {
+      const page = db.routineFindings.tasksOf(runId, FILED_SHOWN, links.length);
+      for (const { id } of page) {
+        const link = taskLink(routine.projectId, id, id);
+        left -= link.length + 1;
+        if (left < 0) {
+          return `${links.join(" ")} ${checkWords.filedMore(filedCount(runId) - links.length)}`;
+        }
+        links.push(link);
+      }
+      if (page.length < FILED_SHOWN) {
+        return links.join(" ");
+      }
     }
   };
 
@@ -1286,6 +1516,8 @@ export const createRoutines = ({
     switch (routine.target) {
       case "conversation":
         return fireLead(routine, run, input ?? inputOf(run));
+      case "tasks":
+        return fileFindings(routine, run);
       case "trim":
         return fireTrim(routine, run);
       case "review":
@@ -1574,6 +1806,9 @@ export const createRoutines = ({
       fireExtra(routine, run.slot, 2);
       return false;
     }
+    if (routine.target === "tasks") {
+      letGoOutputs(routine, run);
+    }
     const failing = failingSlots(routine.id) >= FAILING_SLOTS;
     const why: TriggerHold = failing ? "failing" : "failed";
     store.update(routine.id, {
@@ -1606,6 +1841,15 @@ export const createRoutines = ({
   /** A delivered result told: a line on the routine's thread, its report's session linked when the output is cut. */
   const delivered = (routine: RoutineRow, run: RoutineRunRow): void => {
     const output = run.output ?? "";
+    if (routine.target === "tasks") {
+      note(
+        routine,
+        run,
+        routineToolWords.runNote,
+        `${output.slice(0, NOTE_MAX)}\n\n${filedLinks(routine, run.id, NOTE_MAX)}`
+      );
+      return;
+    }
     const words = output.slice(0, NOTE_MAX);
     const report = reportOf(run);
     note(
@@ -2400,7 +2644,8 @@ export const createRoutines = ({
       routine.command
         ? checkWords.madeCommand(
             routine.command,
-            (routine.checkOn ?? []).join(", ")
+            (routine.checkOn ?? []).join(", "),
+            routine.target === "tasks"
           )
         : null,
     ]
@@ -2702,14 +2947,23 @@ export const createRoutines = ({
 
   /**
    * A run a stopped hub left live: a conversation run Caw has stays for his
-   * session's next idle; a delegate run settles from its work item; one
-   * left starting (its check among it) ends failed.
+   * session's next idle; a delegate run settles from its work item; a
+   * `tasks` run that kept what its command printed files the rest of it; any
+   * other left starting (its check among it) ends failed.
    */
   const resume = (run: RoutineRunRow): void => {
     if (run.state === "running" && run.workItemId === null) {
       if (run.instanceId) {
         armed.add(run.instanceId);
       }
+      return;
+    }
+    const routine = store.get(run.triggerId);
+    if (
+      routine?.target === "tasks" &&
+      keepingOutputs(routine, run).length > 0
+    ) {
+      fire(routine, run);
       return;
     }
     const item = run.workItemId ? db.workItem(run.workItemId) : undefined;
@@ -2827,9 +3081,16 @@ export const createRoutines = ({
 
   /** Why a routine's words or daily cap cannot stand, or nothing. */
   const wordsProblem = (
-    fields: Pick<RoutineInput, "dailyCapUsd"> & { description?: string }
+    fields: Pick<RoutineInput, "dailyCapUsd" | "target"> & {
+      description?: string;
+    }
   ): string | undefined => {
-    if (fields.description !== undefined && !fields.description.trim()) {
+    // A tasks run is its command: no session reads what it should do.
+    if (
+      fields.target !== "tasks" &&
+      fields.description !== undefined &&
+      !fields.description.trim()
+    ) {
       return "description is blank: say what each run should do.";
     }
     const cap = fields.dailyCapUsd ?? null;
@@ -2844,18 +3105,23 @@ export const createRoutines = ({
    * routines take none.
    */
   const checkProblem = (
-    fields: Pick<RoutineInput, "check" | "checkOn" | "target"> & {
+    fields: Pick<RoutineInput, "check" | "checkOn" | "stop" | "target"> & {
       named?: readonly string[] | null;
     }
   ): string | undefined => {
     const check = fields.check?.trim() || null;
     const on = (fields.checkOn ?? []).map((machine) => machine.trim());
-    const lines = checkLinesProblem(check, on);
+    const lines = checkLinesProblem({
+      check,
+      checkOn: on,
+      stop: fields.stop?.trim(),
+      target: fields.target,
+    });
     if (lines) {
       return lines;
     }
     if (check && HUB_TARGETS.has(fields.target)) {
-      return "check gates a delegate, orchestrator or conversation routine; the hub's own routines take none.";
+      return "check gates a delegate, orchestrator or conversation routine, or is what a tasks routine files from; the hub's own routines take none.";
     }
     const known = machines();
     const unknown = (fields.named ?? on).filter(
@@ -3854,6 +4120,17 @@ export const createRoutines = ({
     return await viewOf(store.get(id) ?? updated);
   };
 
+  /** A page of the tasks a routine's run filed after `skip` of them, in the order it filed them. */
+  const filedPage = (id: string, runId: string, skip: number) => {
+    const run = store.run(runId);
+    return run?.triggerId === id
+      ? { tasks: db.routineFindings.tasksOf(run.id, FILED_SHOWN, skip) }
+      : problem(404, {
+          code: "routine-run-unknown",
+          detail: `Run ${runId} is not a run of routine ${id}.`,
+        });
+  };
+
   return {
     answer,
     answerTrim,
@@ -3866,6 +4143,7 @@ export const createRoutines = ({
     createApproved,
     createdFor,
     drop,
+    filedPage,
     fleetTrim,
     get,
     itemEnded,
@@ -3903,11 +4181,14 @@ const TARGET = t.Union([
   t.Literal("delegate"),
   t.Literal("orchestrator"),
   t.Literal("conversation"),
+  t.Literal("tasks"),
 ]);
 
 /** A routine as the dashboard's form makes it: its task's words and its trigger. */
 const routeInput = (body: {
   budget?: WorkBudget | null;
+  check?: string | null;
+  checkOn?: string[] | null;
   condition?: string;
   cron: string;
   dailyCapUsd?: number | null;
@@ -3929,6 +4210,8 @@ const routeInput = (body: {
   target: body.target,
   on: { cron: body.cron, zone: body.timeZone },
   stop: body.stop ?? body.condition ?? null,
+  check: body.check ?? null,
+  checkOn: body.checkOn ?? null,
   deadline: deadlineAt(body.deadline) ?? null,
   type: body.delegateType ?? null,
   budget: body.budget ?? null,
@@ -3943,6 +4226,8 @@ const routePatch = (
   row: RoutineView,
   body: {
     budget?: WorkBudget | null;
+    check?: string | null;
+    checkOn?: string[] | null;
     condition?: string;
     cron?: string;
     dailyCapUsd?: number | null;
@@ -3968,6 +4253,8 @@ const routePatch = (
     description: body.prompt,
     on: rescheduled ? { cron, zone } : undefined,
     stop: body.stop ?? body.condition,
+    check: body.check,
+    checkOn: body.checkOn,
     deadline:
       body.deadline === undefined
         ? undefined
@@ -4031,6 +4318,9 @@ export const routineRoutes = (routines: Routines) =>
           timeZone: t.String(),
           target: TARGET,
           prompt: t.String(),
+          /** The command its check runs, and its machines: what a `tasks` routine files from, a gate of any other's runs. */
+          check: t.Optional(t.Nullable(t.String())),
+          checkOn: t.Optional(t.Nullable(t.Array(t.String()))),
           stop: t.Optional(t.String()),
           condition: t.Optional(t.String()),
           deadline: t.Optional(t.Nullable(t.Number())),
@@ -4060,6 +4350,17 @@ export const routineRoutes = (routines: Routines) =>
       },
       ({ params, query }) => routines.runsPage(params.id, query.skip)
     )
+    .get(
+      "/api/routines/:id/runs/:run/tasks",
+      {
+        query: t.Object({
+          /** Tasks to pass over, in the order the run filed them. */
+          skip: t.Integer({ minimum: 0 }),
+        }),
+      },
+      ({ params, query }) =>
+        routines.filedPage(params.id, params.run, query.skip)
+    )
     .patch(
       "/api/routines/:id",
       {
@@ -4068,6 +4369,8 @@ export const routineRoutes = (routines: Routines) =>
           cron: t.Optional(t.String()),
           timeZone: t.Optional(t.String()),
           prompt: t.Optional(t.String()),
+          check: t.Optional(t.Nullable(t.String())),
+          checkOn: t.Optional(t.Nullable(t.Array(t.String()))),
           stop: t.Optional(t.String()),
           condition: t.Optional(t.String()),
           deadline: t.Optional(t.Nullable(t.Number())),

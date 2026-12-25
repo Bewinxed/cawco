@@ -1009,6 +1009,7 @@ const listingOf = async (
   projectId: string,
   rawPath: string,
   recursive: boolean,
+  limit: number,
   statted?: Statted
 ) => {
   const rel = folderPath(rawPath);
@@ -1027,7 +1028,7 @@ const listingOf = async (
     });
   }
   const entries: FolderEntry[] = [];
-  const complete = await walk(real, rel, recursive, entries, statted);
+  const complete = await walk(real, rel, recursive, entries, limit, statted);
   const listing: FolderListing = { path: rel, entries, truncated: !complete };
   return listing;
 };
@@ -1037,7 +1038,7 @@ export const listFolder = (
   projectId: string,
   rawPath = "",
   recursive = false
-) => listingOf(projectId, rawPath, recursive);
+) => listingOf(projectId, rawPath, recursive, LIST_LIMIT);
 
 /**
  * How old a file's last change must be before its stamp is trusted: a change
@@ -1056,12 +1057,13 @@ const stampOf = (info: Stats, settledBy: number): string | undefined =>
     : undefined;
 
 /** A listing with each file's stamp, by path ({@link listFolderStamped}). */
-export interface StampedListing extends FolderListing {
+export interface StampedListing extends Omit<FolderListing, "truncated"> {
   stamps: ReadonlyMap<string, string>;
 }
 
 /**
- * One folder's entries ({@link listFolder}), and each file's stamp by path:
+ * One folder's entries, every one however many it holds, since a reader
+ * takes one it does not find as gone; and each file's stamp by path:
  * its inode, size and times, which any change to the file moves (its ctime,
  * which no program sets), as git tells a file it need not read again. So a
  * reader that kept what a file held under a stamp reads it again only when
@@ -1072,16 +1074,26 @@ export const listFolderStamped = async (projectId: string, rawPath: string) => {
   const stamps = new Map<string, string>();
   // Taken before any stat: a change after one is stamped later than this.
   const settledBy = Date.now() - STAMP_SETTLED_MS;
-  const listing = await listingOf(projectId, rawPath, false, (path, info) => {
-    const stamp = stampOf(info, settledBy);
-    if (stamp !== undefined) {
-      stamps.set(path, stamp);
+  const listing = await listingOf(
+    projectId,
+    rawPath,
+    false,
+    Number.POSITIVE_INFINITY,
+    (path, info) => {
+      const stamp = stampOf(info, settledBy);
+      if (stamp !== undefined) {
+        stamps.set(path, stamp);
+      }
     }
-  });
+  );
   if (listing instanceof ElysiaStatus) {
     return listing;
   }
-  const stamped: StampedListing = { ...listing, stamps };
+  const stamped: StampedListing = {
+    entries: listing.entries,
+    path: listing.path,
+    stamps,
+  };
   return stamped;
 };
 
@@ -1127,7 +1139,7 @@ type Statted = (path: string, info: Stats) => void;
 
 /**
  * Adds `dir`'s entries (paths under `prefix`) to `entries`, depth first in
- * name order, so a capped listing is the first {@link LIST_LIMIT} paths.
+ * name order, so a listing capped at `limit` is the first of them.
  * The folder's own `.git` is never an entry. Answers false when it stopped at
  * the cap.
  */
@@ -1136,6 +1148,7 @@ const walk = async (
   prefix: string,
   recursive: boolean,
   entries: FolderEntry[],
+  limit: number,
   statted?: Statted
 ): Promise<boolean> => {
   const children = (await readdir(dir, { withFileTypes: true }))
@@ -1145,7 +1158,7 @@ const walk = async (
     child.isFile() ? await lstat(join(dir, child.name)) : undefined
   );
   for (const [index, child] of children.entries()) {
-    if (entries.length >= LIST_LIMIT) {
+    if (entries.length >= limit) {
       return false;
     }
     const path = prefix ? `${prefix}/${child.name}` : child.name;
@@ -1153,7 +1166,14 @@ const walk = async (
       entries.push({ path, kind: "folder" });
       if (
         recursive &&
-        !(await walk(join(dir, child.name), path, recursive, entries, statted))
+        !(await walk(
+          join(dir, child.name),
+          path,
+          recursive,
+          entries,
+          limit,
+          statted
+        ))
       ) {
         return false;
       }
@@ -1685,16 +1705,20 @@ export const readFolderBytes = async (
 // @limit external: git names an object by its SHA-1 or, in a sha256 repository, its SHA-256 (https://git-scm.com/docs/hash-function-transition)
 const SHA256_ID = 64;
 
+/** Git's name for a file of `content`, in the repository whose objects are named as `like` is: a commit or a blob of it. */
+export const blobOf = (content: string, like: string): string =>
+  new Bun.CryptoHasher(like.length === SHA256_ID ? "sha256" : "sha1")
+    .update(`blob ${Buffer.byteLength(content)}\0`)
+    .update(content)
+    .digest("hex");
+
 /**
  * Whether `content` is the file git keeps as `blob`: a commit's own word for
  * what it left at a path ({@link FolderFileChange.blob}), so a file still as
  * that commit left it is known without asking git for it.
  */
 export const isBlob = (content: string, blob: string): boolean =>
-  new Bun.CryptoHasher(blob.length === SHA256_ID ? "sha256" : "sha1")
-    .update(`blob ${Buffer.byteLength(content)}\0`)
-    .update(content)
-    .digest("hex") === blob;
+  blobOf(content, blob) === blob;
 
 const COMMIT_SHA = /^[0-9a-f]{40}$/u;
 /** Files as a commit held them, by commit and path: a commit never changes, so neither does its reading. */
@@ -2358,9 +2382,40 @@ const removeFile = async (
 };
 
 /**
+ * New files put in place several at once ({@link eachFile}): each is
+ * flushed to the disk, and a disk flushes many files in the time of a few
+ * (64 task files took 12 to 22 s one by one on a busy disk, 0.4 to 2.4 at
+ * once). None ever replaces a file ({@link placeOnly}), so
+ * their order says nothing. Answers the first refusal, or throws the first
+ * failure, once every one has settled, so what is put back after is whole.
+ */
+const placeNew = async (
+  root: string,
+  writes: { bytes: Uint8Array; rel: string }[],
+  before: Map<string, Buffer | undefined>,
+  exclusive: Exclusive
+) => {
+  const put = await eachFile(writes, ({ rel, bytes }) =>
+    putFile(root, rel, bytes, before, exclusive).then(
+      (refused) => ({ refused }),
+      (error: unknown) => ({ error })
+    )
+  );
+  for (const one of put) {
+    if ("error" in one) {
+      throw one.error;
+    }
+  }
+  return put
+    .flatMap((one) => ("refused" in one ? [one.refused] : []))
+    .find((refused) => refused !== undefined);
+};
+
+/**
  * Puts each of `change`'s writes in place and takes each delete out,
- * keeping in `before` what they held; with `exclusive`, each write's place
- * is claimed again once all are in. The first refusal is answered, or with
+ * keeping in `before` what they held; with `exclusive`, the writes go in at
+ * once ({@link placeNew}) and each one's place is claimed again once all are
+ * in. The first refusal is answered, or with
  * `passOver` told to it, the file left out.
  */
 const placeChange = async (
@@ -2370,13 +2425,20 @@ const placeChange = async (
   exclusive: Exclusive | undefined,
   passOver: PassOver | undefined
 ) => {
-  for (const { rel, bytes } of change.writes) {
-    const put = await putFile(root, rel, bytes, before, exclusive);
-    if (put instanceof ElysiaStatus) {
-      if (!passOver) {
-        return put;
+  if (exclusive) {
+    const refused = await placeNew(root, change.writes, before, exclusive);
+    if (refused) {
+      return refused;
+    }
+  } else {
+    for (const { rel, bytes } of change.writes) {
+      const put = await putFile(root, rel, bytes, before);
+      if (put instanceof ElysiaStatus) {
+        if (!passOver) {
+          return put;
+        }
+        passOver(rel, put.response.detail);
       }
-      passOver(rel, put.response.detail);
     }
   }
   for (const rel of change.deletes) {

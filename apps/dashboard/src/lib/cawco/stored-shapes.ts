@@ -1867,6 +1867,16 @@ const RoutineCheckViewShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type RoutineCheckViewOutput = z.output<typeof RoutineCheckViewShape>;
 
+const FiledTaskShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ id: z.string(), title: z.string() })
+);
+export type FiledTaskOutput = z.output<typeof FiledTaskShape>;
+
+const FiledTasksShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ tasks: z.array(FiledTaskShape.unwrap()), total: z.number() })
+);
+export type FiledTasksOutput = z.output<typeof FiledTasksShape>;
+
 const RoutineOutcomeShape = /* @__PURE__ */ builtOnUse(() =>
   z.enum(ROUTINE_OUTCOMES)
 );
@@ -1886,6 +1896,7 @@ const RoutineRunViewShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     attempt: z.number(),
     endedAt: z.number().nullable(),
+    filed: FiledTasksShape.unwrap().nullable(),
     id: z.string(),
     instanceId: z.string().nullable(),
     outcome: RoutineOutcomeShape.unwrap().nullable(),
