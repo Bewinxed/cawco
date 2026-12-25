@@ -7623,6 +7623,52 @@
             "ended": {
               "type": "object",
               "properties": {
+                "kept": {
+                  "type": "object",
+                  "properties": {
+                    "commands": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "command": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "output": {
+                            "type": "string"
+                          },
+                          "pid": {
+                            "type": "number"
+                          },
+                          "taskId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "description",
+                          "output",
+                          "pid",
+                          "taskId"
+                        ]
+                      }
+                    },
+                    "how": {
+                      "type": "string",
+                      "enum": [
+                        "continued",
+                        "moved",
+                        "restarted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "commands",
+                    "how"
+                  ]
+                },
                 "tasks": {
                   "type": "array",
                   "items": {
@@ -10457,6 +10503,52 @@
   "move_endings.ended": {
     "type": "object",
     "properties": {
+      "kept": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "output": {
+                  "type": "string"
+                },
+                "pid": {
+                  "type": "number"
+                },
+                "taskId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "description",
+                "output",
+                "pid",
+                "taskId"
+              ]
+            }
+          },
+          "how": {
+            "type": "string",
+            "enum": [
+              "continued",
+              "moved",
+              "restarted"
+            ]
+          }
+        },
+        "required": [
+          "commands",
+          "how"
+        ]
+      },
       "tasks": {
         "type": "array",
         "items": {

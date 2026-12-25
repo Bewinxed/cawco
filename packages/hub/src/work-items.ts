@@ -3678,6 +3678,11 @@ export const createWorkItems = ({
    */
   const readyAgain = async (workspace: WorkspaceRow) => {
     const machine = machineName(db, workspace.machineId);
+    const waits = (why: string) =>
+      problem(409, {
+        code: "work-item-retry-waits",
+        detail: workWords.retryWaits(shortId(workspace.id), machine, why),
+      });
     try {
       const unconfirmed = await endEarlierSessions(workspace);
       if (unconfirmed) {
@@ -3685,7 +3690,7 @@ export const createWorkItems = ({
       }
       const here = await withClone(workspace);
       if (here instanceof ElysiaStatus) {
-        return here;
+        return waits(here.response.detail);
       }
       return here
         ? await filedActive(workspace, here)
@@ -3704,10 +3709,7 @@ export const createWorkItems = ({
       ) {
         return { fresh: why };
       }
-      return problem(409, {
-        code: "work-item-retry-waits",
-        detail: workWords.retryWaits(shortId(workspace.id), machine, why),
-      });
+      return waits(why);
     }
   };
 

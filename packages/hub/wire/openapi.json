@@ -45007,7 +45007,7 @@
           },
           "stage": {
             "$ref": "#/components/schemas/ContinuationJobStage",
-            "description": "`waiting`: the source's process holds work in flight ending it would\nlose ({@link waiting}), and the job goes on by itself once that ends;\n`filing`: the source's turn filing its open items (a person's Continue);\n`starting`: the new session is starting."
+            "description": "`waiting`: the source's process holds work in flight that can't go on\nin the new session ({@link waiting}), and the job goes on by itself once that ends;\n`filing`: the source's turn filing its open items (a person's Continue);\n`starting`: the new session is starting."
           },
           "summariserInstanceId": {
             "description": "Absent when the source is short enough that nothing is summarised.",
@@ -45017,13 +45017,10 @@
             "type": "string"
           },
           "waiting": {
-            "description": "While `waiting`: what for, in the machine's words (`waiting for work in\nflight to end: 1 command running`), since when it has run (epoch ms;\nnull when not known), and the latest moment it goes on, ending that\nwork (core `RESTART_WAIT_CAP_MS` from when it began to wait).",
+            "description": "While `waiting`: what for, in the machine's words (`waiting for work in\nflight to end: 1 command running`), and since when it has run (epoch ms;\nnull when not known). It waits however long that runs.",
             "type": "object",
             "properties": {
               "since": {
-                "type": "number"
-              },
-              "until": {
                 "type": "number"
               },
               "why": {
@@ -45031,7 +45028,6 @@
               }
             },
             "required": [
-              "until",
               "why"
             ]
           }
@@ -55345,6 +55341,37 @@
           "5m"
         ]
       },
+      "KeptCommand": {
+        "description": "A command a session left running in the background that goes on without\nthe process that started it (agent kept-jobs.ts).",
+        "type": "object",
+        "properties": {
+          "command": {
+            "description": "The command as the session gave it, when its machine knows it.",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "output": {
+            "description": "The file its output goes to.",
+            "type": "string"
+          },
+          "pid": {
+            "description": "Its pid, as the session's own shell names it.",
+            "type": "number"
+          },
+          "taskId": {
+            "description": "Its id in the conversation.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "output",
+          "pid",
+          "taskId"
+        ]
+      },
       "KeptProcess": {
         "description": "A process in a session keeper's unit that neither the keeper nor one of\nits sessions runs: while one is there, the keeper is not stopped (agent\nservice-manager/keeper-job.ts), and the next look after it ends stops it.",
         "type": "object",
@@ -58643,6 +58670,10 @@
           "hook_name": {
             "type": "string"
           },
+          "kept": {
+            "$ref": "#/components/schemas/WorkKept",
+            "description": "What a `work_kept` frame says went on without a session's process, and why\nthat process ended: the session moved to another account, was started again,\nor goes on as the session named (it is this one)."
+          },
           "last_tool_name": {
             "type": "string"
           },
@@ -60059,7 +60090,7 @@
         ]
       },
       "OwedMoveWait": {
-        "description": "What a move a session owes waits on before it runs: the session's turn's\nend; the work its process holds for later (a background task) ending, or\nthe restart bound; or its machine connected again (hub `owed_moves.waits`).",
+        "description": "What a move a session owes waits on before it runs: the session's turn's\nend; work of its that can't go on without its process (a monitor) ending; or\nits machine connected again (hub `owed_moves.waits`).",
         "type": "string",
         "enum": [
           "machine",
@@ -70085,6 +70116,10 @@
             "description": "The instance a fleet-originated stop claims as its caller; the hub honours the call only when the target is that instance's own delegate.",
             "type": "string"
           },
+          "goesOnAs": {
+            "description": "The session this one goes on as on its machine, a continuation's: its\nprocess ends, and what it left running is that session's from here\n(agent kept-jobs.ts), never ended with it.",
+            "type": "string"
+          },
           "harness": {
             "description": "The row's harness, which ends its process and its server custody without\nadoption. The hub names it on every stop it sends a machine, and the\nagent ends nothing without it; a dashboard's or an app's ask is a\n{@link StopRequest}. Optional on the wire only until TestFlight 20261015,\n20261015.3, 20261017 and 20261018 are expired (the app they hold sends\nthis type); then it is required here.",
             "enum": [
@@ -75710,6 +75745,33 @@
           "parentInstanceId",
           "state",
           "title"
+        ]
+      },
+      "WorkKept": {
+        "description": "What a `work_kept` frame says went on without a session's process, and why\nthat process ended: the session moved to another account, was started again,\nor goes on as the session named (it is this one).",
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptCommand"
+            }
+          },
+          "how": {
+            "$ref": "#/components/schemas/WorkKeptHow"
+          }
+        },
+        "required": [
+          "commands",
+          "how"
+        ]
+      },
+      "WorkKeptHow": {
+        "type": "string",
+        "enum": [
+          "continued",
+          "moved",
+          "restarted"
         ]
       },
       "WorkOrigin": {
@@ -175677,15 +175739,11 @@
               "since": {
                 "type": "number"
               },
-              "until": {
-                "type": "number"
-              },
               "why": {
                 "type": "string"
               }
             },
             "required": [
-              "until",
               "why"
             ]
           }
@@ -206469,6 +206527,42 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "work-item-retry-waits"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "work-item-session-unreached"
                 ]
               },
@@ -217099,6 +217193,42 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "work-item-retry-waits"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "work-item-session-unreached"
                 ]
               },
@@ -225577,6 +225707,42 @@
               "code",
               "detail",
               "held",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "work-item-retry-waits"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
               "status",
               "title",
               "type"

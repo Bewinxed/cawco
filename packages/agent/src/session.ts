@@ -92,7 +92,7 @@ import {
   PREVIEW_STOP,
   PreviewStartDown,
 } from "@cawco/core/preview/protocol";
-import { processArgs } from "@cawco/core/process-identity";
+import { commandLine, processArgs } from "@cawco/core/process-identity";
 import type {
   FsPayload,
   HeartbeatAckPayload,
@@ -114,6 +114,7 @@ import { SAFE_GIT, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type {
   CarrySessionOutcome,
   CarrySessionRequest,
+  EndedTask,
   GitChanges,
   WorkInFlight,
 } from "@cawco/core/session/controls";
@@ -2395,9 +2396,9 @@ export class SessionSupervisor {
   /**
    * ENDS A SESSION'S PROCESS FOR A MOVE OF ITS FOLDER (core
    * `CONTROL_PAUSE_FOR_MOVE`), between turns: as a sleep ends it, with what
-   * it holds for later (a background command, a monitor) ended too and answered, for it is tied to the folder that
-   * moves (claude-carry.ts `#stopForCarry` ends the same for an account
-   * move). A reply under way (a turn, an ask waiting, a subagent) keeps it,
+   * it left running (a background command, a monitor, a process a command
+   * left behind, one that went on from an earlier process of it) ended too
+   * and answered, for it is tied to the folder that moves. A reply under way (a turn, an ask waiting, a subagent) keeps it,
    * and the move waits; the person can interrupt it. A session with no
    * process here is paused.
    *
@@ -2415,24 +2416,43 @@ export class SessionSupervisor {
     if (awake && !awake.later) {
       return { paused: false, replying: true, why: awake.why };
     }
-    const ended = awake?.later
-      ? await session.endedForMove(
-          session.heldForLater().flatMap((hold) => hold.ids)
-        )
-      : undefined;
+    const tasks = await this.#endedByFolderMove(instanceId, session);
     const left = await this.#endAtRest(instanceId, session);
     if (left) {
       return { paused: false, replying: false, why: left };
     }
-    // What went on from an earlier process of it is tied to that folder too.
-    await this.#kept.end(instanceId);
-    if (ended && ended.tasks.length > 0) {
+    tasks.push(...(await this.#kept.end(instanceId)));
+    if (awake?.later) {
       await this.#endWork(instanceId, "moved");
     }
     console.info(
-      `[folder-move] ${instanceId}: its ${session.harness} process ended between turns for a move of its folder${ended ? `, ending ${ended.tasks.length} background task(s)` : ""}`
+      `[folder-move] ${instanceId}: its ${session.harness} process ended between turns for a move of its folder${tasks.length > 0 ? `, ending ${tasks.length} background task(s)` : ""}`
     );
-    return ended ? { paused: true, ended } : { paused: true };
+    return tasks.length > 0
+      ? { paused: true, ended: { tasks } }
+      : { paused: true };
+  }
+
+  /** What a move of its folder ends with session `instanceId`'s process, read before it ends: its background tasks, and each process its commands left behind, by its pid. */
+  async #endedByFolderMove(
+    instanceId: string,
+    session: HarnessSession
+  ): Promise<EndedTask[]> {
+    const held = session.heldForLater().flatMap((hold) => hold.ids);
+    const tasks =
+      held.length > 0 ? (await session.endedForMove(held)).tasks : [];
+    const { goesOn } = await this.#kept.takes(instanceId, session);
+    const behind = await Promise.all(
+      goesOn
+        .filter((one) => !("taskId" in one))
+        .map(async ({ pid }) => ({
+          description:
+            (await commandLine(pid)) ?? "its command could not be read",
+          taskId: `pid ${pid}`,
+          type: "process",
+        }))
+    );
+    return [...tasks, ...behind];
   }
 
   /**
@@ -5212,8 +5232,7 @@ export class SessionSupervisor {
    * (claude-carry.ts `#stopForCarry`), or the settle of a workspace whose items have
    * all ended ({@link endFinishedWork}), leaves nothing of its running, on
    * every harness, what went on without its process among it (kept-jobs.ts;
-   * for an interrupt the commands it was waiting on alone, and none for an
-   * account's move, which left them running). Its workspace is `named` when the hub names it, else the one
+   * for an interrupt the commands it was waiting on alone). Its workspace is `named` when the hub names it, else the one
    * its last start or attach here ran it in, else the one whose clone holds
    * its directory (`cwd` as its stop names it, or as it was started here).
    * Said in the log; a reading that fails is said, and the interrupt or stop
@@ -5236,12 +5255,10 @@ export class SessionSupervisor {
       if (why === "stopped" && workspace) {
         await forgetFirstSession(workspace, instanceId);
       }
-      if (why !== "moved") {
-        await this.#kept.end(
-          instanceId,
-          why === "interrupted" ? "tasks" : undefined
-        );
-      }
+      await this.#kept.end(
+        instanceId,
+        why === "interrupted" ? "tasks" : undefined
+      );
       const { ended, left } = await endSessionWork(
         [instanceId, ...this.#kept.formerOf(instanceId)],
         workspace,
