@@ -5821,13 +5821,16 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         marked(id);
       }
     },
-    /** Artifact `id`'s graph is drawn from build `key`; `edited`, an edit moved what that was built from under an open panel (stage-builds.ts). */
+    /** Artifact `id`'s graph is drawn from build `key`; `edited`, an edit moved its files under an open panel just now (stage-builds.ts). */
     designGraphed: (id: string, key: string, edited: boolean): void => {
       if (db.get(id)) {
         docs.transact(id, "hub", (doc) => {
+          const editedAt = edited
+            ? Date.now()
+            : getMeta(doc, "graph")?.editedAt;
           setMeta(doc, "graph", {
             build: key,
-            ...(edited ? { edited } : {}),
+            ...(editedAt === undefined ? {} : { editedAt }),
           });
         });
       }

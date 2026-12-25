@@ -222,12 +222,15 @@ import { fromPromise } from "./rejected";
 import { serverRequest } from "./server-dial";
 import {
   buildFolderOf,
+  buildReads,
   buildRecord,
   builtFiles,
   dropBuild,
+  dropReads,
   keepBuild,
   keepRead,
-  recordStands,
+  keepReads,
+  readsMoved,
 } from "./stage-build";
 import {
   copyBack,
@@ -2642,8 +2645,9 @@ const CanvasBuildOutputSchema = z.object({
  * A design graph's build for the views that only show it (core
  * stage-build.ts): the build the hub holds (`have`) still standing when
  * every file it read and the host that made it are as they were
- * (stage-build.ts `recordStands`), with no stage woken; a `look` ends
- * there, saying whether an edit moved one of its files; else the one this machine kept, when it stands; else built
+ * (stage-build.ts `readsMoved`), read in the folder its session works in
+ * with no clone cut and no stage woken; a `look` ends there, saying whether
+ * an edit moved one of its files; else the one this machine kept, when it stands; else built
  * now by the stage of its states files, started or woken for it, and kept.
  * Answered as it is kept, whichever of its stories were read yet: the hub
  * asks those a view shows by name (`read`, {@link readNow}).
@@ -2659,7 +2663,10 @@ export async function buildStage(
         `${workspace.id} ${ask.artifact} ${ask.have} read ${ask.read.join(" ")}`,
         readNow,
       ]
-    : [`${workspace.id} ${ask.artifact}`, buildNow];
+    : [
+        `${workspace.id} ${ask.artifact}${ask.look ? " look" : ""}`,
+        buildNow,
+      ];
   return await buildsRunning.runPromise(key, () =>
     run(ports, workspace, ask).catch((error: unknown): StageBuildAnswer => ({
       failed: error instanceof Error ? error.message : String(error),
@@ -2677,10 +2684,25 @@ async function buildNow(
   workspace: WorkspaceRef,
   ask: StageBuild
 ): Promise<StageBuildAnswer> {
-  const tree = await builtTreeOf(workspace, ports);
-  if (!tree) {
+  const { path } = workspace;
+  if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
     return treeGone(workspace);
   }
+  const host = await stageHostKey();
+  const reads = await buildReads(workspace.id, ask.artifact);
+  const moved =
+    reads &&
+    (await readsMoved(workspace.id, ask.artifact, path, reads, ask.files));
+  if (ask.look) {
+    // With no word of what the hub's build read, nothing here says an edit moved it: its agent's next turn builds it.
+    return moved === null ? { fresh: true } : { moved };
+  }
+  const stands = reads !== null && moved === null;
+  if (stands && reads.host === host && reads.key === ask.have) {
+    return { fresh: true };
+  }
+  // Its files are to be read for a build: a place's stage clone is cut where none stands.
+  const tree = await treeOf(workspace, ports);
   const stories = ask.files.map((file) => storyPath(tree, file));
   const [first] = stories;
   if (!first) {
@@ -2695,17 +2717,8 @@ async function buildNow(
   }
   const files = stories.map((story) => relative(root, story));
   const kept = await buildRecord(root, ask.artifact);
-  const stands =
-    !!kept && (await recordStands(root, ask.artifact, kept, files));
-  if (ask.look) {
-    // With no record of what the hub's build read (its folder cut again), nothing here says an edit moved it: its agent's next turn does.
-    return !kept || stands ? { fresh: true } : { moved: true };
-  }
-  const host = await stageHostKey();
-  if (stands && kept.host === host) {
-    return kept.built.key === ask.have
-      ? { fresh: true }
-      : { built: kept.built };
+  if (stands && reads.host === host && kept?.built.key === reads.key) {
+    return { built: kept.built };
   }
   const { output, stage, startedAt } = await runPromise(
     buildRoom.withPermits(1)(
@@ -2741,12 +2754,16 @@ async function buildNow(
   const built = await keepBuild(
     stage.root,
     ask.artifact,
-    files,
     host,
     output,
-    startedAt,
     Date.now() - startedAt,
     kept?.built
+  );
+  await keepReads(
+    { workspace: workspace.id, artifact: ask.artifact },
+    { folder: path, tree: tree.folder },
+    { built, files: ask.files, host },
+    { inputs: output.inputs, since: startedAt }
   );
   console.info(
     `[stage] ${shortId(workspace.id)}: built ${ask.artifact} (${files.length} states files, ${Object.keys(built.files).length} files) in ${built.ms} ms`
@@ -2768,7 +2785,7 @@ async function readNow(
   workspace: WorkspaceRef,
   ask: StageBuild
 ): Promise<StageBuildAnswer> {
-  const tree = await builtTreeOf(workspace, ports);
+  const tree = await standingTreeOf(workspace, ports);
   const [first] = ask.files;
   if (!(tree && first)) {
     return treeGone(workspace);
@@ -2842,6 +2859,7 @@ export async function dropStageBuild(
   ask: StageBuildDrop
 ): Promise<StageBuildDropped> {
   const [first] = ask.files;
+  await dropReads(workspace.id, ask.artifact);
   const tree = await standingTreeOf(workspace, ports);
   if (!(first && tree)) {
     return { dropped: false };
@@ -2856,23 +2874,6 @@ export async function dropStageBuild(
     throw error;
   }
 }
-
-/**
- * The tree a design's build is looked at or made in: a place's stage clone
- * brought in step with its checkout where it stands whole (its session's
- * edits reach the build), never cut for it; a workspace's own clone where
- * it stands. None where the tree retired or went: a view's look never
- * brings a clone back, and the hub's last build stands (hub
- * stage-builds.ts), as for a machine away.
- */
-const builtTreeOf = async (
-  workspace: WorkspaceRef,
-  ports: StagePorts
-): Promise<Tree | undefined> =>
-  workspaceIdKind(workspace.id) === "place" &&
-  (await standingCloneOf(workspace))
-    ? await treeOf(workspace, ports)
-    : await standingTreeOf(workspace, ports);
 
 /** The tree `workspace` serves from as it stands ({@link treeOf}), a place's stage clone never cut; nothing for one gone or a design's, which is never built. */
 const standingTreeOf = async (

@@ -8,20 +8,20 @@
  * A view touches the hub alone: no machine is asked for a file, and the
  * last build stands while its machine is away.
  *
- * Neither a build nor a look brings back a workspace or stage clone that
- * retired (hub artifact-events.ts `onStandingStage`, agent stage.ts
- * `builtTreeOf`): the build held stands while its tree is gone, as while
- * its machine is away, and the artifact changed from a live workspace
- * builds there again.
+ * Neither brings back a workspace that retired (hub artifact-events.ts
+ * `onStandingStage`): the build held stands while its tree is gone, as while
+ * its machine is away, and the artifact changed from a live workspace builds
+ * there again. A build in a session's own folder cuts that folder's stage
+ * clone where none stands; a look reads the folder itself.
  *
- * A build is asked of the artifact's machine ({@link StageBuilds.ensure})
+ * A build is asked of the artifact's machine ({@link StageBuilds.changed})
  * as its agent works on it: when the artifact is made, changed or read, when
  * a decision page showing it goes out, and as a turn of its session's ends.
  * A person's view only looks ({@link StageBuilds.look}), as it opens and
- * every {@link LOOK_MS} while it stays open: the machine says whether an
- * edit has moved what the build held was built from, waking nothing, and
- * one that has is built then, behind the view. So nothing compiles because
- * a design was opened, and no view waits: a design is served the build held at once
+ * every {@link LOOK_MS} while it stays open: the machine says how the files
+ * the build held was built from stand, waking nothing, and an edit made
+ * under an open view is built then, behind it. So nothing compiles because a
+ * design was opened, and no view waits: a design is served the build held at once
  * (preview-server/serve.ts `builtById`), and a design with none yet is not
  * the person's until its first is held ({@link StageBuilds.standing}, which
  * the artifacts service waits on), nor a page, a quick pick or a reply's
@@ -92,6 +92,8 @@ const HASH = /^[0-9a-f]{64}$/u;
 
 /** How often a build shown on an open page is looked at: an edit reaches its Previews within this and its build. Our call: the brief's "within seconds". */
 const LOOK_MS = 2000;
+/** Looks this near one another are one open's: a view gone longer opened anew. Our call: five looks. */
+const OPEN_MS = 5 * LOOK_MS;
 /** How long after stories weren't read (no browser on their machine) a look at their build asks for them again: each ask tries to start one. Our call. */
 const READ_AGAIN_MS = 60_000;
 
@@ -201,10 +203,12 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   mkdirSync(DROPPING, { recursive: true });
   /** Each build asked and not answered yet, by its artifact: an ask meanwhile joins it. */
   const running = makeJoin<string, BuildRan>();
+  /** The designs whose files moved while a build of them ran, which may have read them before: built once more as it ends. */
+  const again = new Set<string>();
   /** Each look asked and not answered yet, by its artifact. */
   const looking = makeJoin<string, void>();
-  /** The builds a look has found drawing their files as they are, by their artifact: the next look that finds one moved saw it edited. */
-  const standingAt = new Map<string, string>();
+  /** How each design's files stood as it was last looked at, by its artifact, and when: another answer in the looks of one open is an edit made under it. */
+  const stoodAt = new Map<string, { at: number; how: string }>();
   /** Each design's stories being read ({@link read}), by its artifact. */
   const reading = makeJoin<string, void>();
   /** When each artifact's build was last looked at and found standing or made: a look within {@link LOOK_MS} of it asks nothing. */
@@ -298,8 +302,9 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       released.add(hash);
     }
     rmSync(heldPath(id), { force: true });
+    again.delete(id);
     lookedAt.delete(id);
-    standingAt.delete(id);
+    stoodAt.delete(id);
     failed.delete(id);
     notRead.delete(id);
     askedFor.delete(id);
@@ -599,15 +604,15 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
    * (`force`: asked whatever). What came of it; a build that fails leaves
    * the one held.
    */
-  const ensure = (
+  const ensure = async (
     id: string,
     why: string,
     force = false
   ): Promise<BuildRan> => {
     if (!force && Date.now() - (lookedAt.get(id) ?? 0) < LOOK_MS) {
-      return Promise.resolve({ fault: null });
+      return { fault: null };
     }
-    return running.runPromise(id, () =>
+    const ran = await running.runPromise(id, () =>
       buildNow(id, why).catch((error: unknown): BuildRan => {
         const words = error instanceof Error ? error.message : String(error);
         console.warn(`[stage-builds] ${shortId(id)} (${why}): ${words}`);
@@ -616,14 +621,32 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         return { fault: words };
       })
     );
+    if (again.delete(id)) {
+      deps.lifetime.fork(
+        "a design built again",
+        Effect.promise(() => changed(id, "its files moved as it was built"))
+      );
+    }
+    return ran;
+  };
+
+  /** Artifact `id`'s files have moved, or may have: its build made current as they stand now, one more made after any that was under way. */
+  const changed = async (id: string, why: string): Promise<void> => {
+    if (running.isRunning(id)) {
+      again.add(id);
+      return;
+    }
+    await ensure(id, why, true);
   };
 
   /**
    * A view of artifact `id` looks at its build: asked of its machine, which
-   * builds nothing for it, whether an edit has moved what the build held was
-   * built from. One that has is built now, behind the view; seen moving
-   * under an open one, its panel is told ({@link StageBuildsDeps.graphed}). One
-   * with no build yet is asked its first.
+   * builds nothing for it, how the files the build held was built from stand
+   * now. An edit made while the view stays open shows as one look's answer
+   * differing from the last's: it is built, and its panel is told
+   * ({@link StageBuildsDeps.graphed}). Files found moved as the view opens
+   * are left: the design is seen as its agent left it, and opening one
+   * compiles nothing. One with no build yet is asked its first.
    */
   const look = async (
     id: string,
@@ -632,7 +655,10 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   ): Promise<void> => {
     const held = heldBuild(id);
     if (!held) {
-      await ensure(id, why, force);
+      // One whose code doesn't build is its agent's to mend: no view of it tries again.
+      if (!failed.has(id)) {
+        await ensure(id, why, force);
+      }
       return;
     }
     if (!force && Date.now() - (lookedAt.get(id) ?? 0) < LOOK_MS) {
@@ -650,20 +676,22 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         have: key,
         look: true,
       });
-      lookedAt.set(id, Date.now());
+      const now = Date.now();
+      lookedAt.set(id, now);
       if ("fresh" in said) {
-        standingAt.set(id, key);
         readAsked(id);
+      } else if (!("moved" in said)) {
         return;
       }
-      if ("moved" in said) {
-        if (standingAt.get(id) === key) {
-          standingAt.delete(id);
-          deps.graphed(id, key, true);
-        }
+      const how = "moved" in said ? said.moved : key;
+      const was = stoodAt.get(id);
+      stoodAt.set(id, { at: now, how });
+      const open = was !== undefined && now - was.at < OPEN_MS;
+      if (open && "moved" in said && was.how !== how) {
+        deps.graphed(id, key, true);
         deps.lifetime.fork(
           "an edited design built",
-          Effect.promise(() => ensure(id, why, true))
+          Effect.promise(() => changed(id, "edited while it was open"))
         );
       }
     });
@@ -791,7 +819,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   });
 
   return {
-    ensure,
+    changed,
     standing,
     shows,
     /** What the stylesheets of artifact `id`'s build held do to one another's drawings (core `BuiltSheets`): read by the hub alone, as it says which stories a page draws itself. */

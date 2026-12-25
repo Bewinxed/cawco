@@ -614,6 +614,9 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     for (const file of new Set(written.tuned.map((one) => one.file))) {
       deps.writtenFor(target.workspace, file, by, ctx.holder(row));
     }
+    if (sheetOf(row) && written.tuned.length > 0) {
+      deps.ensureBuild(row.id, "a value was kept with Tune");
+    }
     if (by === "person" && written.tuned.length > 0) {
       docs.transact(row.id, "hub", (doc) => {
         const meta = docMeta(doc);
@@ -729,6 +732,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         detail: "The stage answered a story file's write with a keep's.",
       });
     }
+    deps.ensureBuild(row.id, "its states file was written");
     // A write for anyone but the session working there is told to it with its next message.
     deps.writtenFor(sheet.workspace, edit.file, by, ctx.holder(row));
     docs.transact(row.id, "hub", (doc) => {

@@ -5415,7 +5415,15 @@ export const createServer = (
         : staged.result;
     },
     failing: (id, why) => artifacts.designFailing(id, why),
-    graphed: (id, key, edited) => artifacts.designGraphed(id, key, edited),
+    graphed: (id, key, edited) => {
+      artifacts.designGraphed(id, key, edited);
+      // Each panel that shows it says the build it opens on, as its doc does.
+      for (const [instanceId, target] of previewTargets) {
+        if (!edited && target.artifact.id === id) {
+          publishPreview(instanceId, "open", target);
+        }
+      }
+    },
     lifetime,
     // Its build moved: the decision pages showing it take their media again.
     moved: (id) => {
@@ -5760,7 +5768,7 @@ export const createServer = (
     ensureBuild: (id, why) => {
       lifetime.fork(
         "stage build made current",
-        Effect.promise(() => stageBuilds.ensure(id, why, true))
+        Effect.promise(() => stageBuilds.changed(id, why))
       );
     },
     builtMedia: (id) => stageBuilds.media(id),

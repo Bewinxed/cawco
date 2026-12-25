@@ -9,11 +9,12 @@
  * build has its stage alone.
  */
 import { LIVE_PARAM } from "@cawco/core/stage";
+import { untrack } from "svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
 
 export interface PaneGraphDeps {
-  /** The build its graph is drawn from as the artifact's doc says it now, and whether an edit has moved it (core doc-meta.ts `graph`); null before the doc is read. */
-  readonly graph: () => { build: string; edited?: true } | null;
+  /** The build its graph is drawn from as the artifact's doc says it now, and when an edit last moved it (core doc-meta.ts `graph`); null before the doc is read. */
+  readonly graph: () => { build: string; editedAt?: number } | null;
   readonly paneSubject: PaneSubject;
 }
 
@@ -57,9 +58,20 @@ export class PaneGraph {
 
   constructor(deps: PaneGraphDeps) {
     this.#deps = deps;
+    /** The show whose doc was read, and the last edit it said then: one made since is this show's. */
+    let read: { editedAt: number; show: string } | null = null;
     $effect(() => {
-      if (this.#deps.graph()?.edited && this.#build !== null) {
-        this.goLive();
+      const graph = this.#deps.graph();
+      const show = this.#deps.paneSubject.preview?.show;
+      if (!graph || show === undefined || this.#build === null) {
+        return;
+      }
+      const editedAt = graph.editedAt ?? 0;
+      if (read?.show !== show) {
+        read = { editedAt, show };
+      } else if (editedAt > read.editedAt) {
+        read = { editedAt, show };
+        untrack(this.goLive);
       }
     });
   }
