@@ -164,9 +164,7 @@ const lies = (path: string, dir: string): boolean =>
  * `path` through: the deepest entry that holds it decides, a tie denying, as
  * srt and the judge decide (core workspace-policy.ts: "the deeper entry
  * deciding"). A path no entry holds is `unheld`: what the pair grants there
- * is its kind's default (read: yes; write: no), which no name says, so an old
- * policy reads it as let through and a new one as not, and a narrowing is
- * never missed.
+ * ({@link UNHELD}).
  */
 const letThrough = (
   path: string,
@@ -188,6 +186,21 @@ const letThrough = (
 
 /** A policy field's `allow` or `deny` head, before what it is for (`Read`, `Write`). */
 const ALLOW_OR_DENY = /^(allow|deny)/u;
+
+/**
+ * What a pair of lists grants a path none of its entries holds, by what the
+ * pair is for: a read goes through and a write doesn't, as the judge has it
+ * (core workspace-judge.ts, how reads and writes are decided). So a build
+ * that denies the writes of a path no policy ever let through takes nothing
+ * from a boundary, and what runs in it runs on: the update after 0.1.18
+ * named one more store of CawCo's own, and each running command of every
+ * workspace was cut off for it. A pair that is for anything else is read as
+ * let through before and not now, so a narrowing is never missed.
+ */
+const UNHELD: Readonly<Record<string, boolean | undefined>> = {
+  Read: true,
+  Write: false,
+};
 
 /**
  * How a boundary's recorded grant (state.ts `grantedOf`) stands against the
@@ -279,8 +292,8 @@ const narrowing = (was: Policy, now: Policy): string[] => {
     ]
       .filter(
         (path) =>
-          letThrough(path, allowBefore, denyBefore, true) &&
-          !letThrough(path, allowNow, denyNow, false)
+          letThrough(path, allowBefore, denyBefore, UNHELD[rest] ?? true) &&
+          !letThrough(path, allowNow, denyNow, UNHELD[rest] ?? false)
       )
       .map((path) => `${path} is no longer let through by allow${rest}`);
   });
