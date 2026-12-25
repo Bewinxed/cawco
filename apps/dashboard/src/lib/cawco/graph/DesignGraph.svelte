@@ -67,6 +67,7 @@
   } from "@cawco/core/stage";
   import {
     keptDialsOf,
+    PHONE_PANE,
     type StateRef,
     type StoryDials,
     storyKey,
@@ -145,6 +146,7 @@
   import { contentCases, listDials, propDials, savedOf } from "./prop-dials";
   import StagePane from "./StagePane.svelte";
   import type { StageLink } from "./stage-link.svelte";
+  import { stateDrawn } from "./state-drawn";
   import WholeSet from "./WholeSet.svelte";
 
   const primary = claimPrimary();
@@ -857,14 +859,12 @@
   let guides = $state(false);
   /** The guides draw every edge, baseline and spacing besides what is wrong (the head's More, under the guides while they are on). */
   let everyGuide = $state(false);
-  /** Fit: a width wider than the stage scaled to stand whole in it; off (his pick on 2026-12-06, "1:1 by default"), drawn 1:1, the page scrolling across it. */
+  /** Fit: a width wider than the stage scaled to stand whole in it; off (his pick on 2026-12-06, "1:1 by default"), drawn 1:1, the page scrolling across it. On from the first in a phone's pane, where 1:1 is a corner of it. */
   let fit = $state(false);
   const still = $derived(reduce || !motionOk.current);
   let surface = $state(0);
-  /** DESIGN.md's phone breakpoint (Breakpoints: "640px (phone: …)"), px: in a pane under it the map is a list (DESIGN.md, Map mode). */
-  const PHONE_LINE = 640;
-  /** The pane is a phone's width: the Map face is a list. */
-  const narrow = $derived(surface > 0 && surface < PHONE_LINE);
+  /** The pane is a phone's width: the Map face is a list (DESIGN.md, Map mode), and a state is drawn as a phone shows it. */
+  const narrow = $derived(surface > 0 && surface < PHONE_PANE);
   /**
    * The dials on the desk: a card over the item that opens them, as the
    * view's menus are, or over the folded view's button, whose menu opens
@@ -902,7 +902,18 @@
     }
   });
 
-  /** The state the stage stands at, as the page names it: a variant's own story; at a width he picked that one of its stories is written for (its phone story at 390), that story; in a direction set by its args, with them. */
+  /** How a state is drawn in this pane (state-drawn.ts), its story written for `width`; `keeps`, the width its drawing keeps there. */
+  const drawnHere = (
+    state: Review["states"][string],
+    width: number | null = state.width,
+    keeps: number | null = null
+  ) =>
+    stateDrawn(
+      { story: state.id, width, widths: state.widths },
+      narrow ? surface : Number.POSITIVE_INFINITY,
+      keeps
+    );
+  /** The state the stage stands at, as the page names it: a variant's own story; at a width he picked that one of its stories is written for (its phone story at 390), that story; at the pane's own, the one a pane so wide draws; in a direction set by its args, with them. */
   const refOf = (
     on: Review,
     pick: Pick,
@@ -920,13 +931,11 @@
         ...inDirection,
       };
     }
-    const sized =
-      atWidth === null
-        ? undefined
-        : state?.widths.find((one) => one.width === atWidth);
+    const sized = state?.widths.find((one) => one.width === atWidth)?.story;
+    const adapted = state && atWidth === null ? drawnHere(state).story : null;
     return {
       file: on.file,
-      story: sized?.story ?? pick.state,
+      story: sized ?? adapted ?? pick.state,
       ...inDirection,
     };
   };
@@ -1544,8 +1553,8 @@
   } as const;
   /**
    * The widths the stage is drawn at, each a device's glyph and its name
-   * ("Phone, 390"): the story's own first where no listed width is it (a
-   * desk story at 1280), under its nearest device's glyph, so it shows lit
+   * ("Phone, 390"): the story's own, or the one it stands at, first
+   * where no listed width is it (a desk story at 1280), under its nearest device's glyph, so it shows lit
    * as the panel switches to it.
    */
   const widths = $derived.by(() => {
@@ -1554,17 +1563,14 @@
       icon: DEVICE_ICONS[one.device],
       label: words.widthOf(words[one.device], figure(one.value)),
     }));
-    return ownWidth === null ||
-      GRAPH_WIDTHS.some((one) => one.value === ownWidth)
+    const own = ownWidth ?? device;
+    return own === null || GRAPH_WIDTHS.some((one) => one.value === own)
       ? listed
       : [
           {
-            value: ownWidth,
-            icon: DEVICE_ICONS[deviceNearest(ownWidth)],
-            label: words.widthOf(
-              words[deviceNearest(ownWidth)],
-              figure(ownWidth)
-            ),
+            value: own,
+            icon: DEVICE_ICONS[deviceNearest(own)],
+            label: words.widthOf(words[deviceNearest(own)], figure(own)),
           },
           ...listed,
         ];
@@ -1687,6 +1693,8 @@
   const pickWidth = (next: string) => {
     if (next) {
       widthPick = next === "adapt" ? "adapt" : Number(next);
+      // Wider than a phone's pane, at 1:1 it showed him a corner: on its subject there, and 1:1 a press away.
+      fit ||= narrow && widthPick !== "adapt" && widthPick > surface;
     }
   };
 
@@ -1716,28 +1724,58 @@
    * before it, put back as he steps away, and the width it moved to. Null
    * once he picks a width himself: his pick stands.
    */
-  let switched: { back: "adapt" | number; to: number } | null = null;
+  let switched: { back: "adapt" | number; fit: boolean; to: number } | null =
+    null;
   /** The story the stage stood at when the width was last judged, by its file, state and variant. */
   let judgedAt: string | null = null;
+  /** The state it stands at was widened to the width it keeps; his picks stand from there. */
+  let widened = false;
   // Stepping to a story written for one width draws it at that width, and
   // stepping away puts his width back; a width he picks in between stands.
-  // Judged on each step alone, never as he picks a width.
+  // Judged on each step alone, never as he picks a width. In a phone's pane
+  // it is drawn at the pane's own width, as the product stands on the phone
+  // he holds: a screen written for a desk showed him its empty corner.
   $effect(() => {
     const standing =
-      review && kept ? `${review.file}\n${kept.state}\n${kept.variant}` : null;
+      review && kept && surface > 0
+        ? `${review.file}\n${kept.state}\n${kept.variant}`
+        : null;
     untrack(() => {
       if (standing === judgedAt || standing === null) {
         return;
       }
       judgedAt = standing;
-      const had =
-        switched && widthPick === switched.to ? switched.back : widthPick;
+      widened = false;
+      const back = switched && widthPick === switched.to ? switched : null;
+      const had = back?.back ?? widthPick;
+      fit = back?.fit ?? fit;
       switched = null;
-      if (ownWidth !== null && had !== ownWidth) {
-        switched = { back: had, to: ownWidth };
-        widthPick = ownWidth;
+      const to = keptState && drawnHere(keptState, ownWidth).width;
+      if (to && had !== to) {
+        switched = { back: had, fit, to };
+        widthPick = to;
       } else {
         widthPick = had;
+      }
+    });
+  });
+  // One that keeps a wide layout in a phone's pane was cut there at the
+  // pane's edge: it is drawn at its width, opened on its subject by Fit.
+  $effect(() => {
+    const keeps = link.laid?.keeps ?? null;
+    if (!narrow || keeps === null) {
+      return;
+    }
+    untrack(() => {
+      if (widened || device !== null || !keptState) {
+        return;
+      }
+      widened = true;
+      const drawn = drawnHere(keptState, ownWidth, keeps);
+      if (drawn.width !== null) {
+        switched = { back: widthPick, fit, to: drawn.width };
+        widthPick = drawn.width;
+        ({ fit } = drawn);
       }
     });
   });

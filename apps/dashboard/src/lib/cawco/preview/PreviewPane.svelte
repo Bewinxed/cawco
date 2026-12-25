@@ -464,6 +464,7 @@
   const well = $derived(stageCover.well);
   /** A design graph's last build, in the live page's place until that has drawn, and where it can't. */
   const lastDrawing = new LastDrawing({
+    across: () => pinThread.roomW,
     at: () => previewReach.startAt,
     graph: () => paneSheet.graph,
     instanceId: () => instanceId,

@@ -35,7 +35,8 @@ import {
   type Story,
   sectionName,
 } from "@cawco/core/stage";
-import { type StateRef, shownName, twinOf } from "@cawco/core/stage-graph";
+import { type StateRef, shownName } from "@cawco/core/stage-graph";
+import { heldUnder, widthUnder } from "./state-drawn";
 
 /** A way a state is drawn other than as written: a story grouped under it at its width. */
 interface Variant {
@@ -186,7 +187,10 @@ function movesOf(
 }
 
 /** The spec's `group` read for one states file: each of its stories, by its export, under the story or heading it groups under. */
-function groupOf(file: string, spec: CanvasSpec): Record<string, string> {
+export function groupOf(
+  file: string,
+  spec: CanvasSpec
+): Record<string, string> {
   const group: Record<string, string> = {};
   for (const [child, parent] of Object.entries(spec.group ?? {})) {
     const own = ownName(file, child);
@@ -196,9 +200,6 @@ function groupOf(file: string, spec: CanvasSpec): Record<string, string> {
   }
   return group;
 }
-
-/** A phone's width, px: a phone twin's when its story names none (the view's Width, DesignGraph `widths`). */
-const PHONE_WIDTH = 390;
 
 /** Each story grouped under a state, a phone twin under its own: that state at another width, or a variant of it at its own. */
 function holdUnder(
@@ -211,8 +212,12 @@ function holdUnder(
     if (!held) {
       continue;
     }
-    const twin = twinOf(story, sheet.stories)?.name === held.id;
-    const width = story.form?.width ?? (twin ? PHONE_WIDTH : null);
+    const width = widthUnder(
+      story,
+      held.id,
+      story.form?.width ?? null,
+      sheet.stories
+    );
     if (width !== null && width !== held.width) {
       held.widths.push({ story: story.name, width });
       continue;
@@ -233,14 +238,8 @@ export function reviewOf(sheet: SheetOnPage, spec: CanvasSpec): Review {
   const names = new Set(sheet.stories.map((one) => one.name));
   const name = sectionName(sheet.meta.title, null, sheet.file);
   /** The story `story` is held under: the one the spec groups it under, else, for a phone twin, its state's. */
-  const parentOf = (story: string): string | null => {
-    const held = group[story];
-    if (held && names.has(held)) {
-      return held;
-    }
-    const named = sheet.stories.find((one) => one.name === story);
-    return (named && twinOf(named, sheet.stories)?.name) || null;
-  };
+  const parentOf = (story: string): string | null =>
+    heldUnder(story, sheet.stories, group);
 
   const states: Record<string, GraphState> = {};
   const machines = new Map<string, string[]>();

@@ -11,6 +11,8 @@ import { directionKey, distinctDirections, FORMS } from "@cawco/core/stage";
 import { type DesignDrawn, followDrawing } from "../graph/design-drawing";
 import { namedIn } from "../graph/front";
 import { keptUnder } from "../graph/kept";
+import { groupOf } from "../graph/model";
+import { stateDrawn, stateForms } from "../graph/state-drawn";
 import type { GraphSubject } from "./pane-sheet.svelte";
 
 /** The state the build draws, as DirectionDrawing takes it. */
@@ -38,6 +40,8 @@ const PASSING_MS = 300;
 const AHEAD_MS = 4000;
 
 export interface LastDrawingDeps {
+  /** The panel's own width, px; 0 until it is measured. */
+  readonly across: () => number;
   /** The address of the design's canvas on its origin. */
   readonly at: () => string;
   readonly graph: () => GraphSubject | null;
@@ -121,7 +125,8 @@ export class LastDrawing {
   readonly shown = $derived.by((): LastDrawn | null => {
     const graph = this.#deps.graph();
     const heard = this.#heard;
-    if (!(graph && heard?.artifact === graph.artifactId)) {
+    const across = this.#deps.across();
+    if (!(graph && heard?.artifact === graph.artifactId && across > 0)) {
       return null;
     }
     const build = "media" in heard.drawn ? heard.drawn.media.build : undefined;
@@ -160,16 +165,30 @@ export class LastDrawing {
     if (story === undefined) {
       return null;
     }
-    const own = build.widths?.[file]?.[story] ?? FORMS.desk;
+    const written = Object.fromEntries(
+      Object.entries(build.widths?.[file] ?? {}).map(([one, width]) => [
+        one,
+        // The desk's is a story's that names no window.
+        width === FORMS.desk ? null : width,
+      ])
+    );
+    const drawn = stateDrawn(
+      stateForms(
+        story,
+        Object.keys(stories),
+        written,
+        groupOf(file, graph.spec)
+      ),
+      across
+    );
     return {
       args: front?.args,
       artifact: graph.artifactId,
       file,
       name: graph.spec.name ?? "",
       path: this.#deps.at(),
-      story,
-      // The desk's is a story's that names no window: the graph opens it at the panel's.
-      width: own === FORMS.desk ? null : own,
+      story: drawn.story,
+      width: drawn.width,
     };
   });
 

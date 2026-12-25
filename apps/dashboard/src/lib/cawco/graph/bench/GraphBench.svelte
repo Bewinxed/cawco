@@ -540,7 +540,13 @@
     const height = tall;
     const across = width;
     untrack(() => {
-      link.heardLaid({ scale, whole: most, tall: height, width: across });
+      link.heardLaid({
+        keeps: null,
+        scale,
+        whole: most,
+        tall: height,
+        width: across,
+      });
     });
   });
 
