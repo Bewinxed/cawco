@@ -1,6 +1,8 @@
 /**
  * THE RULE FOR A DELEGATE'S ASK: whatever door an ask comes in by, while a
- * delegate waits on it its parent knows, and hears how it ended; an ask the
+ * delegate waits on it its parent knows, and hears how it ended; so does the
+ * parent of the work a check's reviewer checks, or another run the hub
+ * started stands on, of that run's (answerers.ts). An ask the
  * person holds is told so to every session above the delegate, up to the
  * one the person talks to, however deep it was asked. One rule
  * for every door: a harness's own prompt (server.ts, the machine's
@@ -12,8 +14,9 @@
  * (`releaseTurns`).
  *
  * As an ask starts waiting (`asked`), its asker's parent
- * (ask-routing.ts `delegateAskParent`: the session that started its work, live
- * or asleep with a conversation to wake from) is told one of three things:
+ * (ask-routing.ts `delegateAskParent`: the session that directs its work, live
+ * or asleep with a conversation to wake from, else the one above it) is told
+ * one of three things:
  *
  * - an ask it may answer (a harness's prompt routed to it, a question): the
  *   ask itself, with how to answer it (ask-routing.ts `deliverDelegateAsk`);
@@ -101,7 +104,7 @@ export interface DelegateWaitsDeps {
   readonly handed: (requestId: string) => boolean;
   /** The session `id`, as the hub holds it now. */
   readonly instance: (id: string) => InstanceRow | undefined;
-  /** A session as a link to it, labelled by its board title. */
+  /** A session as a link to it, labelled by its board title; a run the hub started on another's work names that one too. */
   readonly link: (row: InstanceRow) => string;
   /** What the hub's own ask kept under `requestId` asks (asks.ts), if it is one. */
   readonly owned: (requestId: string) => AskRecord["asked"] | undefined;
@@ -200,20 +203,24 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
    * `all` to every session above it too: an ask the person holds is told up
    * the whole tree, so the session the person talks to knows of an ask two
    * deep as it waits and as it ends; one handed to the parent to answer is
-   * that parent's alone.
+   * that parent's alone. `but` names the session that is told nothing: its
+   * own answer ended it.
    */
   const tellUp = (
     pair: NonNullable<ReturnType<typeof pairOf>>,
     notice: { mark: NoticeMark; requestId: string; what: string },
     all: boolean,
     line: string,
-    body: string
+    body: string,
+    but?: string
   ): void => {
     for (const [depth, parent] of (all
       ? pair.above
       : [pair.parent]
     ).entries()) {
-      deps.tell({ ...notice, asker: pair.asker, parent, depth }, line, body);
+      if (but === undefined || deps.answererName(parent) !== but) {
+        deps.tell({ ...notice, asker: pair.asker, parent, depth }, line, body);
+      }
     }
   };
 
@@ -336,12 +343,6 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
         outcome === "answered"
           ? { kind: "answered", ...(answer ? { answer } : {}) }
           : { kind: "withdrawn", closed };
-      if (
-        answer?.via === "session" &&
-        answer.name === deps.answererName(pair.parent)
-      ) {
-        return;
-      }
       const title = deps.title(pair.asker);
       // A take-over takes the ask off every screen; its hand-back is told apart.
       const taken =
@@ -366,7 +367,9 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
           deps.link(pair.asker),
           askWhat(ask),
           howOf(ask, end)
-        )
+        ),
+        // The session that answered it knows.
+        answer?.via === "session" ? answer.name : undefined
       );
     },
 

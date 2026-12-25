@@ -288,6 +288,7 @@ import { claudeSettingsRowsWords } from "@cawco/core/words/claude-settings-rows"
 import { connectWords } from "@cawco/core/words/connect";
 import { turnCutWords } from "@cawco/core/words/cuts";
 import { decidesWords } from "@cawco/core/words/decides";
+import { delegateWaitWords } from "@cawco/core/words/delegates";
 import { elementAskWords } from "@cawco/core/words/element-asks";
 import { harnessRefusedWords, harnessWords } from "@cawco/core/words/harness";
 import { hubFailureWords } from "@cawco/core/words/hub-failure";
@@ -346,6 +347,7 @@ import {
   RESTORE_MAX,
 } from "./agent-socket/wire-reads";
 import { createAnswerWaits } from "./answer-waits";
+import { answerersOf, workOf } from "./answerers";
 import { appleDiagnosticsRoutes } from "./apple-diagnostics";
 import { createAreas } from "./areas";
 import { createArtifactDocuments } from "./artifact-documents";
@@ -403,6 +405,7 @@ import { type Caw, cawRoutes, createCaw, stagePlaceRef } from "./caw";
 import { cawAskRoutes, createCawAsk } from "./caw-ask";
 import { createCawFreeWay, createCawRunsOn } from "./caw-runs-on";
 import { stallOffer } from "./chatgpt-offer";
+import { createCheckWaits } from "./check-waits";
 import { watchClaudeReleases } from "./claude-releases";
 import { readOnHub } from "./claude-settings-notes";
 import { addressOf, clientAddressOf } from "./client-address";
@@ -2759,7 +2762,16 @@ export const createServer = (
         }
       ),
     title: (row) => boardTitle(row),
-    link: (row) => sessionLink(row.id, boardTitle(row)),
+    link: (row) => {
+      const link = sessionLink(row.id, boardTitle(row));
+      const work = workOf(db, row);
+      return work.id === row.id
+        ? link
+        : delegateWaitWords.onWorkOf(
+            link,
+            sessionLink(work.id, boardTitle(work))
+          );
+    },
     answererName: (row) => sessionName(row),
   });
   /**
@@ -4842,8 +4854,10 @@ export const createServer = (
   db.onArtifactsWritten(() => artifactLane.moved());
   // Each turn's word of the project's open questions to the person.
   const openAsks = createOpenAsks({
+    answerWait: (instanceId) => waitsOnAnswer(instanceId),
     db,
     needs: () => artifactLane.now().needs,
+    parkedOn: () => pending.list().flatMap((ask) => ask.instanceId ?? []),
   });
   // The tasks waiting on the person by themselves (needs-rows.ts).
   const needsRows = createNeedsRows({
@@ -5235,6 +5249,7 @@ export const createServer = (
   // Who may reach what another session works on (reach.ts), and where a
   // handle's work is (places.ts).
   const reach = createReach({
+    above: (instance) => answerersOf(db, instance),
     cold: coldNow,
     grants: db.reachGrants,
     instance: (id) => db.getInstancesByIds([id])[0],
@@ -8679,6 +8694,7 @@ export const createServer = (
         event,
       } satisfies FramePayload,
     });
+    checkMoved(event.instanceId);
   };
 
   /**
@@ -9442,6 +9458,13 @@ export const createServer = (
     needs: () => artifactLane.now().needs,
     parked: () => pending.list(),
   });
+  /** What the check of a session's work waits on (check-waits.ts); the checks are made further down, and none runs before the hub is up. */
+  const checkWaits = createCheckWaits({
+    answerWait: waitsOnAnswer,
+    instance: (id) => db.getInstancesByIds([id])[0],
+    reviewerOf: (itemId) =>
+      designVerify.reviewerOf(itemId) ?? acceptanceCheck.reviewerOf(itemId),
+  });
   /** The waits sessions set on their plans' steps (step-waits.ts): set once plans exist. */
   const stepWaitsPort = portOf<StepWaits | undefined>("stepWaits", undefined);
   // The hub's copy of each project's mock files (ui-mocks.ts).
@@ -9449,6 +9472,26 @@ export const createServer = (
     call: (machineId, method, args) => callMachine(machineId, method, args),
     gitRoot: GIT_ROOT,
   });
+  /**
+   * The sessions whose asks moved since the last look: where one is a
+   * check's reviewer, its worker's chip says what the check waits on
+   * (work-items.ts `checkMoved`). Read once the step that moved them is
+   * done, as the record of who answers an ask is written after it parks.
+   */
+  const asksMoved = new Set<string>();
+  const checkMoved = (instanceId: string): void => {
+    if (asksMoved.size === 0) {
+      queueMicrotask(() => {
+        const moved = [...asksMoved];
+        asksMoved.clear();
+        for (const id of moved) {
+          workItems.checkMoved(id);
+        }
+      });
+    }
+    asksMoved.add(instanceId);
+  };
+  pending.onMoved(checkMoved);
   const workItems = createWorkItems({
     workPlaces,
     placeHeldMoved: () => offersWaiting.changed(),
@@ -9571,6 +9614,7 @@ export const createServer = (
     designHold: (item, submission) => designVerify.hold(item, submission),
     acceptanceHold: (item, submission) =>
       acceptanceCheck.hold(item, submission),
+    checkChip: (itemId, held) => checkWaits.chip(itemId, held),
     checkHeld: (itemId) =>
       designVerify.held(itemId) || acceptanceCheck.held(itemId),
     lifetime,
@@ -11316,6 +11360,7 @@ export const createServer = (
     plan: plans.read,
     questions: (instanceId) => artifacts.questions(instanceId),
     projectAsks: (row) => openAsks.of(row),
+    waits: (row) => openAsks.waits(row),
     tasks,
   });
   /**
@@ -12459,6 +12504,7 @@ export const createServer = (
   // Design work in a project with a design system is judged by a verifier
   // session before it reaches review (design-verify.ts).
   const designVerify = createDesignVerify({
+    checkWaits: checkWaits.said,
     uiMocks: uiMocksMoments,
     db,
     artifact: (id) => {
@@ -12493,6 +12539,7 @@ export const createServer = (
   // A finished task is checked by the decider Who decides names for
   // marking tasks done, before its work lands (acceptance-check.ts).
   const acceptanceCheck = createAcceptanceCheck({
+    checkWaits: checkWaits.said,
     uiMocks: uiMocksMoments,
     db,
     decider: (projectId) => acceptanceBy(projectId),
@@ -13000,6 +13047,7 @@ export const createServer = (
       ),
     },
     formerIds: db.formerIds,
+    answersFor: delegationSends.answersFor,
     ledBy: (id, leadId) => workItems.ledBy(id, leadId),
     forkOrigins: (id) =>
       forkLineage(id).map((row) => ({ id: row.id, title: sessionName(row) })),

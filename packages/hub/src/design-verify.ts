@@ -61,6 +61,7 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId, shortSha } from "@cawco/core/short-id";
+import { CHECKED_ARTIFACT } from "@cawco/core/triggers";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { stageCloneId } from "@cawco/core/workspace-policy";
 import { ElysiaStatus } from "elysia";
@@ -104,8 +105,6 @@ import type {
 const CHECKING = "being checked by the design system";
 /** What a verifier's brief opens with: what the probe kit keys its turns by. */
 const VERIFIER_BRIEF = "You are the design system verifier";
-/** A chat round's key in `design_checks.item_id`: the artifact it judges. */
-const ARTIFACT_KEY = "artifact:";
 /** Whether the clone holds a design system to judge against (its manifest, the one test, hub landed.ts): one line, `system`, when it does. */
 const HAS_SYSTEM = "if [ -f design/manifest.json ]; then echo system; fi";
 /** The patch's name in the verifier's `$TMPDIR/inputs/`. */
@@ -143,6 +142,8 @@ export interface DesignVerifyDeps {
   readonly artifact: (
     id: string
   ) => { html: string | null; kind: string; name: string } | undefined;
+  /** What the check of item `itemId` waits on now, as its worker reads it (check-waits.ts); undefined when it waits on nothing. */
+  readonly checkWaits: (itemId: string) => string | undefined;
   readonly db: Pick<
     DbShape,
     "designChecks" | "project" | "taskLandings" | "workItem" | "workspacesNamed"
@@ -387,7 +388,8 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
           ...(at.patch ? { inputs: [at.patch] } : {}),
         },
         verifierParent("design", {
-          instanceId: db.workItem(check.itemId)?.instanceId,
+          instanceId:
+            check.requesterId ?? db.workItem(check.itemId)?.instanceId,
           itemId: check.itemId,
           projectId: brief.projectId,
           machineId: workspace.machineId,
@@ -657,7 +659,13 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       const { projectId, taskId, workspace } = subject;
       const latest = db.designChecks.latest(item.id);
       if (latest?.state === "checking") {
-        return "Your result is still being checked against the design system; the verifier's word comes to you. End your turn.";
+        return [
+          "Your result is still being checked against the design system; the verifier's word comes to you.",
+          deps.checkWaits(item.id),
+          "End your turn.",
+        ]
+          .filter(Boolean)
+          .join(" ");
       }
       const at = await snapshot(workspace);
       const same = latest?.tree === at.tree;
@@ -681,7 +689,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
      * `requester`. Answers what the ask did, one sentence.
      */
     async ask(requester, artifact) {
-      const key = `${ARTIFACT_KEY}${artifact.id}`;
+      const key = `${CHECKED_ARTIFACT}${artifact.id}`;
       // A sheet made in a place (a session with no work item) names the
       // place; its stage runs in the place's stage clone, the workspace a
       // round is cut from (core workspace-policy.ts `stageCloneId`). A
@@ -708,7 +716,12 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       }
       const latest = db.designChecks.latest(key);
       if (latest?.state === "checking") {
-        return "It is being checked against the design system already: the verifier's word comes to you as a message.";
+        return [
+          "It is being checked against the design system already: the verifier's word comes to you as a message.",
+          deps.checkWaits(key),
+        ]
+          .filter(Boolean)
+          .join(" ");
       }
       const at = await snapshot(workspace);
       const before = askedBefore(latest, at.tree);
@@ -748,6 +761,14 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
     /** work-items.ts `designHeld`: a verifier is judging the item's result now. */
     held: (itemId: string): boolean =>
       db.designChecks.latest(itemId)?.state === "checking",
+
+    /** The session judging item `itemId`'s result now, once it started; undefined while none does. */
+    reviewerOf(itemId: string): string | undefined {
+      const latest = db.designChecks.latest(itemId);
+      return latest?.state === "checking" && latest.verifierItemId
+        ? db.workItem(latest.verifierItemId)?.instanceId
+        : undefined;
+    },
 
     /** `design_verdict`, from a design check's verifier alone. */
     async verdict(actor: InstanceRow, verdict: DesignVerdict) {

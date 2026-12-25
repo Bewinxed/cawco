@@ -13,6 +13,8 @@
  *   why (asks.ts `withdrawOwn`), as it does a sign-in or a take-over it
  *   asked for, which no other session closes: only the person's act or their
  *   decline answers one.
+ * - **Never by the worker a check judges** (answerers.ts): what its
+ *   reviewer asked is settled over its head.
  * - **Overtaken** (`question_close` from another session of the project):
  *   with evidence the hub checks: the task it held done or dropped or
  *   gone, a to-do of it ticked or gone, the step it was asked at ticked or
@@ -27,6 +29,7 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { referenceIn } from "@cawco/core/references";
 import type { StageKind } from "@cawco/core/views";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { workOf } from "./answerers";
 import { citedSaid } from "./artifacts/cite";
 import type { Asks } from "./asks";
 import type { DbShape } from "./db";
@@ -124,6 +127,11 @@ export const createAskCloses = (deps: AskClosesDeps) => {
     if (!asker || recordsProjectOf(deps.db, asker) !== projectId) {
       throw new Error(
         `${id} was asked in another project; a session of that project settles it.`
+      );
+    }
+    if (asker.id !== actor.id && workOf(deps.db, asker).id === actor.id) {
+      throw new Error(
+        `${id} was asked by the check of your own work, so it isn't yours to settle: the session that directs you answers it, or the person.`
       );
     }
     return { ask, asker, projectId };

@@ -1,8 +1,10 @@
 /**
  * `delegate_list` (Projects spec §5.2, "Visibility for agents"): a session's
- * own tree of the sessions it directs (core `controllerOf`: its delegates,
+ * own tree of the sessions it directs (core controller.ts: its delegates,
  * and the sessions it took charge of with `orchestrate`, whose answer is
- * these same rows), read once per call from what the hub already keeps —
+ * these same rows; and, under each of them, the runs the hub started on its
+ * work that run now, a check's reviewer among them, whose asks are the
+ * caller's to answer: answerers.ts), read once per call from what the hub already keeps —
  * the work items, their sessions' rows, the sends still unread, the plan, and
  * the same prompt-cache test `handoff`'s cold check makes. A project's conversation
  * sees every attempt in its project beside its own delegates, as co-parent
@@ -10,7 +12,6 @@
  */
 
 import type { FilingStage } from "@cawco/core/context-filing";
-import { controllerOf } from "@cawco/core/controller";
 import { mayStartType } from "@cawco/core/delegate-types";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -20,6 +21,7 @@ import type { TranscriptPage } from "@cawco/core/transcript-types";
 import { timeTarget } from "@cawco/core/wait-targets";
 import type { WorkItemState } from "@cawco/core/work-items";
 import type { AnswerWait } from "./answer-waits";
+import { answerersOf, startedOn } from "./answerers";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
 import { nextTurnPrice, type TurnFacts } from "./decide";
@@ -281,6 +283,7 @@ export interface DelegationTreeDeps {
     | "artifacts"
     | "control"
     | "getInstancesByIds"
+    | "itemsOnWorkOf"
     | "openPlanWaits"
     | "project"
     | "projectAttempts"
@@ -457,6 +460,10 @@ const sharedOf = (nodes: readonly DelegateNode[]): SharedWork => {
 const within = (at: Date, query: DelegateListQuery): boolean =>
   (!query.since || at >= query.since) && (!query.before || at < query.before);
 
+/** Whether the item runs now. */
+const runs = (item: WorkItemRow): boolean =>
+  item.state === "starting" || item.state === "running";
+
 /** In a `live` read: not ended, or ended within the hour. */
 const isLive = (item: WorkItemRow, now: number): boolean =>
   !item.endedAt ||
@@ -465,42 +472,40 @@ const isLive = (item: WorkItemRow, now: number): boolean =>
   now - item.endedAt.getTime() < ENDED_LIVE_MS;
 
 /**
- * `caller`'s line, `caller` included: the sessions above it (the one that
- * directs it, core `controllerOf`, walked up to one that no session does:
- * the person's, or one a routine or a design check started) and
+ * `caller`'s line, `caller` included: the sessions above it (answerers.ts
+ * `answerersOf`, up to one that no session does: the person's, or one a
+ * routine started) and
  * every session under it ({@link sessionsUnder}). Never a sibling's or a
  * cousin's: those reach each other only by a grant (reach.ts).
  */
 export const lineSessions = (
-  db: Pick<DbShape, "control" | "getInstancesByIds" | "itemSessionsOfParents">,
+  db: Pick<DbShape, "getInstancesByIds" | "workItem"> & UnderDb,
   caller: InstanceRow
-): Set<string> => {
-  const line = sessionsUnder(db, caller.id);
-  let at = caller;
-  for (;;) {
-    const controller = controllerOf(at);
-    const [above] = controller ? db.getInstancesByIds([controller]) : [];
-    if (!above || line.has(above.id)) {
-      return line;
-    }
-    line.add(above.id);
-    at = above;
-  }
-};
+): Set<string> =>
+  new Set([
+    ...sessionsUnder(db, caller.id),
+    ...answerersOf(db, caller).map((above) => above.id),
+  ]);
+
+/** What {@link sessionsUnder} reads. */
+type UnderDb = Pick<
+  DbShape,
+  "control" | "itemSessionsOfParents" | "sessionsOnWorkOf"
+>;
 
 /**
  * `top` and every session under it, one level at a time: by the work items
  * `delegate_list` reads (their sessions alone), and by the sessions each
  * directs with no work item (db/control.ts), so a session is under the one
- * that directs it as it is from its own side.
+ * that directs it as it is from its own side. The runs the hub started on
+ * the work of those are under `top` too, never the ones on its own work:
+ * the session above it answers for them (answerers.ts).
  */
-export const sessionsUnder = (
-  db: Pick<DbShape, "control" | "itemSessionsOfParents">,
-  top: string
-): Set<string> =>
+export const sessionsUnder = (db: UnderDb, top: string): Set<string> =>
   walkedFrom(top, (level) => [
     ...db.itemSessionsOfParents(level),
     ...db.control.directedBy(level),
+    ...db.sessionsOnWorkOf(level.filter((id) => id !== top)),
   ]);
 
 /**
@@ -825,6 +830,10 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
     return members;
   };
 
+  /** The session `item`'s row hangs under: the one it was started by, or, for a run the hub started on a session's work, that session. */
+  const aboveItem = (item: WorkItemRow): string =>
+    startedOn(db, item.parentInstanceId) ?? item.parentInstanceId;
+
   /**
    * The caller's delegation tree, in start order, with the held workspaces
    * of every delegate the walk reaches and the caller's queued delegates.
@@ -858,13 +867,14 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
       if (level.length === 0) {
         return [];
       }
-      const below = db.workItemsOfParents(level.map((member) => member.id));
+      const ids = level.map((member) => member.id);
+      const below = Map.groupBy(
+        [...db.workItemsOfParents(ids), ...db.itemsOnWorkOf(ids).filter(runs)],
+        aboveItem
+      );
       const nodes = await Promise.all(
         level.map(async (member) => {
-          const children = await build(
-            below.filter((child) => child.parentInstanceId === member.id),
-            [member.id]
-          );
+          const children = await build(below.get(member.id) ?? [], [member.id]);
           if (children.length === 0 && !kept(member)) {
             return;
           }
@@ -937,7 +947,11 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
     while (level.length > 0) {
       all.push(...level);
       const ids = level.map((member) => member.id);
-      level = membersOf(db.workItemsOfParents(ids), ids, seen);
+      level = membersOf(
+        [...db.workItemsOfParents(ids), ...db.itemsOnWorkOf(ids)],
+        ids,
+        seen
+      );
     }
     return all;
   };

@@ -96,6 +96,7 @@ import type { StageCloneFrame } from "@cawco/core/stage";
 import type { WaitWitness } from "@cawco/core/task-views";
 import { MINUTE_MS } from "@cawco/core/time";
 import {
+  hubParentOf,
   isHubParent,
   isRoutineParent,
   isThingParent,
@@ -187,6 +188,7 @@ import {
   findingsBlock,
   LANDING_ENDED,
   type LandingsHub,
+  type LandingWait,
   reportLine,
   statementOf,
 } from "./landing-run";
@@ -729,6 +731,8 @@ interface WorkItemDeps extends Pick<
    * ({@link createWorkItems}'s `warmOwner`).
    */
   readonly cacheOf: (row: PublicInstanceRow, now: number) => CacheState;
+  /** What an item's chip says while a check of its work holds it, `held` in place of what that check waits on (check-waits.ts `chip`). */
+  readonly checkChip: (itemId: string, held: LandingWait) => LandingWait;
   /**
    * Whether a check holds the item's turns now: a verifier judges its
    * result, or it is an acceptance check's reviewer waiting for its
@@ -1499,6 +1503,7 @@ export const createWorkItems = ({
   custodyPending,
   db,
   acceptanceHold,
+  checkChip,
   checkHeld,
   designHold,
   end,
@@ -1868,6 +1873,12 @@ export const createWorkItems = ({
     return workspace ? machinePaused(workspace.machineId) : undefined;
   };
 
+  /** What the item's landing waits for, as its status says it; while a check of its work holds it, what that check waits on ({@link WorkItemDeps.checkChip}). */
+  const waitOf = (itemId: string): LandingWait | null => {
+    const wait = landingRun.landingWaitOf(itemId);
+    return wait && checkChip(itemId, wait);
+  };
+
   /** An item as its parent's delegate tray reads it. */
   const summaryOf = (item: WorkItemRow): WorkItemSummary => ({
     id: item.id,
@@ -1882,7 +1893,7 @@ export const createWorkItems = ({
     queued: null,
     createdAt: item.createdAt.getTime(),
     endedAt: item.endedAt?.getTime() ?? null,
-    checkQueue: landingRun.landingWaitOf(item.id),
+    checkQueue: waitOf(item.id),
     firstLines: firstLinesOf(item),
   });
 
@@ -5741,7 +5752,7 @@ export const createWorkItems = ({
 
     /** While the item's landing waits (a shared machine slot, a pause, its turn to land): what its status says, and since when. */
     landingWaitOf: (itemId: string): { words: string; since: number } | null =>
-      landingRun.landingWaitOf(itemId),
+      waitOf(itemId),
     /** The items whose landing this hub process runs now. */
     landingItems: (): string[] => landingRun.landingItems(),
 
@@ -6939,6 +6950,17 @@ export const createWorkItems = ({
     stallChanged(instanceId: string): void {
       const [row] = db.getInstancesByIds([instanceId]);
       const item = row ? itemOf(row) : undefined;
+      if (item && LIVE.has(item.state)) {
+        publish(summaryOf(item));
+      }
+    },
+
+    /** An ask of session `instanceId` opened, moved or ended: the item whose work it checks goes out again, its chip saying what the check waits on. */
+    checkMoved(instanceId: string): void {
+      const [row] = db.getInstancesByIds([instanceId]);
+      const parent = hubParentOf(row?.parentInstanceId);
+      const item =
+        parent?.kind === "verifier" ? db.workItem(parent.itemId) : undefined;
       if (item && LIVE.has(item.state)) {
         publish(summaryOf(item));
       }

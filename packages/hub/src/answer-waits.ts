@@ -4,8 +4,9 @@
  * decides. A question stays open until it is answered or withdrawn, and its
  * answer is its asker's next turn, so a session at rest on one is waiting,
  * never stuck. A work item's rest (work-items.ts `onAnswer`), fleet watch's
- * stall sweep, a trigger session's idle sweep and `delegate_list`
- * (delegation-tree.ts) all read it here.
+ * stall sweep, a trigger session's idle sweep, `delegate_list`
+ * (delegation-tree.ts), `open_items` (open-asks.ts) and what a check says it
+ * waits on (check-waits.ts) all read it here.
  *
  * What waits on the person alone (Needs you, an account's admission) is
  * core activity.ts `heldOnPerson`'s, a narrower question: an ask with the
@@ -38,14 +39,19 @@ import { isLive } from "./work-item-state";
 /** Who an ask waits on: the person, the session that directs its asker, or its asker's machine. */
 type AskedOf = "controller" | "machine" | "person";
 
-/** The open questions a session waits on, each with when it was asked (ms epoch; null when nothing kept it). */
+/** One open ask a session waits on, with when it was asked (ms epoch; null when nothing kept it). */
+export interface AskWait {
+  on: AskedOf;
+  requestId: string;
+  since: number | null;
+  /** The session that is to answer it, while one is: its `delegate_events` record's. */
+  to?: string;
+  what: string;
+}
+
+/** The open questions a session waits on, each with when it was asked. */
 export interface AnswerWait {
-  asks: {
-    on: AskedOf;
-    requestId: string;
-    since: number | null;
-    what: string;
-  }[];
+  asks: AskWait[];
   /** Each artifact that puts a pick to someone, at its first open card when it is a decision page. */
   cards: {
     artifactId: string;
@@ -58,7 +64,10 @@ export interface AnswerWait {
 }
 
 export interface AnswerWaitsDeps {
-  readonly db: Pick<DbShape, "asks" | "decides" | "openReachAsks" | "workItem">;
+  readonly db: Pick<
+    DbShape,
+    "asks" | "decides" | "delegateAsk" | "openReachAsks" | "workItem"
+  >;
   /** The artifacts it made into another session's panel that wait on an answer (artifacts/service.ts `madeWaiting`). */
   readonly made: (instanceId: string) => {
     artifactId: string;
@@ -119,7 +128,13 @@ export const createAnswerWaits = (deps: AnswerWaitsDeps) => {
         })),
       ...deps.db.asks.underWay(instanceId).flatMap(underWayAsk),
       ...deps.db.openReachAsks(instanceId),
-    ];
+    ].map((ask) => {
+      const to =
+        ask.on === "controller"
+          ? deps.db.delegateAsk(ask.requestId)?.parentInstanceId
+          : undefined;
+      return to ? { ...ask, to } : ask;
+    });
     const cards = [
       ...deps
         .needs()

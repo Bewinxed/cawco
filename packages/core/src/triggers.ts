@@ -47,7 +47,8 @@ export const ROUTINE_PARENT = "routine:";
  * item>` for a design check, `acceptance:<the worker's item>` for an
  * acceptance check, then `:<the builder's session>` where it was known as
  * the check started (the rails nest the verifier there), which no session's
- * row has.
+ * row has. A design check a chat asked of an artifact names the artifact
+ * ({@link CHECKED_ARTIFACT}) for the item, and the session that asked.
  */
 export const VERIFIER_PARENTS = {
   design: "verifier:",
@@ -56,6 +57,9 @@ export const VERIFIER_PARENTS = {
 
 /** What a verifier checks: a design against its project's design system, or a task's whole change against its acceptance criteria. */
 export type VerifiedCheck = keyof typeof VERIFIER_PARENTS;
+
+/** What stands for the builder's item in a design check a chat asked of an artifact: `artifact:<id>`, no work item's id. */
+export const CHECKED_ARTIFACT = "artifact:";
 
 /** The parent id a fresh session for `thing` carries on its work item and its row. */
 export const thingParentId = (thing: Thing): string =>
@@ -112,11 +116,19 @@ export const hubParentOf = (
   }
   const verifier = verifierPrefix(id);
   if (verifier) {
-    const [itemId = "", builder] = verifier.rest.split(":");
-    const { check } = verifier;
-    return builder
-      ? { kind: "verifier", check, itemId, builder }
-      : { kind: "verifier", check, itemId };
+    const { check, rest } = verifier;
+    const ends = rest.indexOf(
+      ":",
+      rest.startsWith(CHECKED_ARTIFACT) ? CHECKED_ARTIFACT.length : 0
+    );
+    return ends < 0
+      ? { kind: "verifier", check, itemId: rest }
+      : {
+          kind: "verifier",
+          check,
+          itemId: rest.slice(0, ends),
+          builder: rest.slice(ends + 1),
+        };
   }
   if (!id.startsWith(THING_PARENT)) {
     return;

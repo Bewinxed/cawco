@@ -20,7 +20,8 @@
  *   and not yet taken (artifacts/questions.ts, its own first, an ended
  *   delegate's taken up by it), its asks (asks.ts: those open, each question with its options
  *   and what waits on it, then its questions answered most lately, with
- *   his answer), every question its project holds open for the person
+ *   his answer), what the check of its own work and the work it directs wait
+ *   on, every question its project holds open for the person
  *   (open-asks.ts), and last the open tasks it filed, as many of them whole
  *   as a tool's answer has room for. Every harness has it listed after each
  *   of its compactions,
@@ -48,7 +49,7 @@ import type { QuestionAnswer } from "./artifacts/questions";
 import type { Artifacts } from "./artifacts/service";
 import type { AskedOf } from "./artifacts/shapes";
 import type { DbShape } from "./db";
-import type { OpenAsk } from "./open-asks";
+import type { OpenAsk, WorkWait } from "./open-asks";
 import type { Plans } from "./plans";
 import { ago } from "./presenters/words";
 import { recordsProjectOf } from "./records-project";
@@ -115,6 +116,8 @@ export interface OpenItemRows {
     title: string;
     todos: TaskTodo[];
   }[];
+  /** What its work waits on beside those: the asks of the sessions under it, and of the checks of its own work (open-asks.ts `waits`). */
+  waits: WorkWait[];
 }
 
 /** A step's record by its link, its words the label; a gone one's handle and words. */
@@ -394,6 +397,20 @@ function openItemsSection(
       ...rows.asks.flatMap((ask) => askLines(ask, now))
     );
   }
+  const checks = rows.waits.filter((one) => one.ofCheck);
+  if (checks.length > 0) {
+    parts.push(
+      "### What the check of your work waits on (whom it names answers it, neither you nor question_close; its word comes to you)",
+      ...checks.map((one) => one.line)
+    );
+  }
+  const waits = rows.waits.filter((one) => !one.ofCheck);
+  if (waits.length > 0) {
+    parts.push(
+      "### What the work you direct waits on (answer one that waits on you with answer_delegate, by its request)",
+      ...waits.map((one) => one.line)
+    );
+  }
   if (rows.projectAsks.length > 0) {
     parts.push(
       "### Every open question to the person in this project, newest first, each with the session that asked it (record his words that answer one with record_pick; close one whose work moved on with question_close and the evidence)",
@@ -474,6 +491,8 @@ export interface OpenItemsDeps {
   /** Every question a session's delegation tree put to the person (artifacts/service.ts `questions`), or the refusal of a session the hub does not have. */
   questions: Artifacts["questions"];
   tasks: Pick<Tasks, "get" | "list">;
+  /** What the session's work waits on beside its project's questions (open-asks.ts `waits`). */
+  waits: (row: InstanceRow) => WorkWait[];
 }
 
 /** The open tasks `instanceId` filed in `projectId`, each read whole; the first refused read. */
@@ -547,6 +566,7 @@ export const createOpenItems = (deps: OpenItemsDeps) => {
       plan,
       questions,
       tasks,
+      waits: deps.waits(row),
     };
     return held;
   };

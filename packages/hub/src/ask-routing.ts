@@ -13,12 +13,15 @@ import {
 } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { type InstanceRow, OVER_STATUSES } from "@cawco/core/protocol";
+import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
 import { sessionLink } from "@cawco/core/references";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { configurePage } from "@cawco/core/words/configure";
 import { controlWords } from "@cawco/core/words/control";
+import { delegateWaitWords } from "@cawco/core/words/delegates";
 import { ElysiaStatus } from "elysia";
 import { claudeCredentialRefused, signOutRefused } from "./accounts";
+import { workOf } from "./answerers";
 import { AskCard } from "./ask-presentation";
 import { eventContext, isProjectConversation } from "./caw";
 import type { ClosureContext } from "./closure-context";
@@ -415,12 +418,14 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
 
   /**
    * A session just died — a parent, or a project's conversation — while an ask routed
-   * to it was still parked. The user is the fallback: re-broadcast the ask
-   * untagged so it returns to the attention queue, and let push hear it like
-   * any other. A routed ask must never sit unanswerable and
-   * invisible.
+   * to it was still parked. One that is over leaves its asks to the session
+   * that answers above it ({@link handUp}); else the user is the fallback:
+   * re-broadcast the ask untagged so it returns to the attention queue, and
+   * let push hear it like any other. A routed ask must never sit
+   * unanswerable and invisible.
    */
   const escalateRoutedAsks = (recipientId: string): void => {
+    handUp(recipientId);
     for (const parked of ctx.pending.list()) {
       if (routedRecipient(parked) !== recipientId) {
         continue;
@@ -431,6 +436,34 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       makePersons(parked);
     }
     releaseTurns();
+  };
+
+  /**
+   * Each ask waiting on `recipientId` handed to the session it goes to now
+   * ({@link delegateAskParent}), when that is another: the one above a
+   * session that is over. One the person holds already stays theirs.
+   */
+  const handUp = (recipientId: string): void => {
+    for (const asked of ctx.db.control.asksOf(recipientId)) {
+      const parked = ctx.pending.get(asked.requestId);
+      const waits = parked
+        ? parked.payload.routedTo === "parent"
+        : asked.toolName === REACH_ASK_TOOL;
+      const [asker] = waits ? ctx.db.getInstancesByIds([asked.instanceId]) : [];
+      const next = asker && delegateAskParent(asker, { unknown: true });
+      if (!next || next.id === recipientId) {
+        continue;
+      }
+      console.log(
+        `[hub] ask ${asked.requestId} of ${asked.instanceId} was routed to ${recipientId}, which is over: it is ${next.id}'s now`
+      );
+      ctx.db.control.handAsk(asked.requestId, next.id);
+      const event = ctx.db.delegateAsk(asked.requestId);
+      if (event) {
+        ctx.publishDelegateEvent(asker.machineId, event);
+      }
+      askAgain(next, asked, ctx.reachCalls.movedTo(next, asked));
+    }
   };
 
   /**
@@ -477,34 +510,57 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     return `Forwarded ${requestId} to the person: their answer reaches your delegate, and you hear how it ended.`;
   };
 
+  /** Whether `row` answers nothing `sender` asks any more: it is over, or its finished work takes no word of `sender`'s. */
+  const isOver = (row: InstanceRow, sender: InstanceRow): boolean =>
+    OVER_STATUSES.has(row.status) ||
+    ctx.workItems.refusal(row, {
+      kind: "peer",
+      from: sender.id,
+      fromSession: sender.id,
+    }) !== undefined;
+
+  /** Whether a message reaches `row` on its machine now: live, or asleep with a conversation to wake from. */
+  const wakes = (row: InstanceRow): boolean =>
+    row.status === "running" ||
+    row.status === "starting" ||
+    (row.status === "sleeping" && row.sessionId !== null);
+
   /**
-   * The session `sender`'s questions and permission prompts go to: the one
-   * that directs it, while a message reaches that. A session with no work
-   * item answers the person too: what it asks in a turn the person asked is
-   * the person's (turn-askers.ts).
+   * THE SESSION `sender`'S QUESTIONS AND PERMISSION PROMPTS GO TO: the one
+   * that answers for it (answerers.ts: the session that directs its work, or
+   * the work a check's reviewer checks), while a message reaches that; past
+   * one that is over, the one above it. The person's when there is none, when
+   * a project's Caw is off for that work (work-items.ts `reportees`), and
+   * while the one it would go to is only away: that one is told as its
+   * machine returns (delegate-waits.ts). A session with no work item answers
+   * the person too: what it asks in a turn the person asked is the person's
+   * (turn-askers.ts).
    */
   const delegateAskParent = (
     sender: InstanceRow,
     { unknown = false }: { unknown?: boolean } = {}
   ): InstanceRow | undefined => {
+    const seen = new Set([sender.id]);
+    let work = workOf(ctx.db, sender);
     if (
-      controllerOf(sender) === null ||
-      (!sender.workItemId && turnAskersOf(ctx.db, sender).person.length > 0)
+      controllerOf(work) === null ||
+      (!work.workItemId && turnAskersOf(ctx.db, work).person.length > 0)
     ) {
       return undefined;
     }
-    return ctx.workItems.reportees(sender).find(
-      (row) =>
-        (row.status === "running" ||
-          row.status === "starting" ||
-          (unknown && row.status === "unknown") ||
-          (row.status === "sleeping" && row.sessionId !== null)) &&
-        !ctx.workItems.refusal(row, {
-          kind: "peer",
-          from: sender.id,
-          fromSession: sender.id,
-        })
-    );
+    for (;;) {
+      const [row] = ctx.workItems.reportees(work);
+      if (!row || seen.has(row.id)) {
+        return undefined;
+      }
+      seen.add(row.id);
+      if (!isOver(row, sender)) {
+        return wakes(row) || (unknown && row.status === "unknown")
+          ? row
+          : undefined;
+      }
+      work = workOf(ctx.db, row);
+    }
   };
 
   /**
@@ -552,7 +608,9 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
    * verbatim; and the hub's record of the ask (delegate_events), which
    * every dashboard draws and the answer settles. A parked ask
    * ({@link deliverDelegateAsk}) and a delegate's `reach_ask`
-   * (reach-calls.ts) both go this way.
+   * (reach-calls.ts) both go this way. A parked one whose message the parent
+   * can't be sent (its account signed out, its machine gone) is the
+   * person's at once: nobody waits on a session that was never told.
    */
   const askParent = (
     delegate: InstanceRow,
@@ -566,7 +624,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       toolName: string;
     }
   ): void => {
-    sendAsk(delegate, parent, ask);
+    const told = sendAsk(delegate, parent, ask);
     ctx.publishDelegateEvent(
       delegate.machineId,
       ctx.db.recordDelegateEvent({
@@ -580,11 +638,23 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
         status: "pending",
       })
     );
+    if (!told) {
+      untold(ask.requestId);
+    }
+  };
+
+  /** The parked ask `requestId`, routed to a session that was not told of it, is the person's. */
+  const untold = (requestId: string): void => {
+    const parked = ctx.pending.get(requestId);
+    if (parked?.payload.routedTo === "parent") {
+      makePersons(parked);
+    }
   };
 
   /**
    * The ask `asked` that waited on another session, `controller`'s to answer
-   * since its session was handed over (control.ts): the same message its
+   * since its session was handed over (control.ts) or that other is over
+   * ({@link handUp}): the same message its
    * first controller had, or `reach`, a reach ask's judged for this one
    * (reach-calls.ts `movedTo`). Its record moved with it (db/control.ts).
    */
@@ -594,22 +664,27 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     reach: { body: string; instruction: string } | undefined
   ): void => {
     const [delegate] = ctx.db.getInstancesByIds([asked.instanceId]);
-    if (delegate) {
-      sendAsk(delegate, controller, {
+    if (
+      delegate &&
+      !sendAsk(delegate, controller, {
         body: reach?.body ?? renderDelegateAsk(asked),
         instruction:
           reach?.instruction ?? answerHow(asked.requestKind === "question"),
         requestId: asked.requestId,
-      });
+      })
+    ) {
+      untold(asked.requestId);
     }
   };
 
-  /** Each ask of `sessions` routed to the session that directed them is the person's now (control.ts): on every screen and push. */
+  /** Each ask of `sessions`, and of the runs on their work, routed to the session that directed them is the person's now (control.ts): on every screen and push. */
   const asksReturn = (sessions: readonly string[]): void => {
     for (const parked of ctx.pending.list()) {
+      const [asker] = ctx.db.getInstancesByIds([parked.instanceId ?? ""]);
       if (
         parked.payload.routedTo === "parent" &&
-        sessions.includes(parked.instanceId ?? "")
+        asker &&
+        sessions.includes(workOf(ctx.db, asker).id)
       ) {
         makePersons(parked);
       }
@@ -617,20 +692,28 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     releaseTurns();
   };
 
-  /** An ask's message to the session it is routed to ({@link askParent}). */
+  /** An ask's message to the session it is routed to ({@link askParent}); whether it goes to it. */
   const sendAsk = (
     delegate: InstanceRow,
     parent: { id: string; machineId: string },
     ask: { body: string; instruction: string; requestId: string }
-  ): void => {
+  ): boolean => {
     const { name, tag: label } = sessionLabel(delegate);
+    const work = workOf(ctx.db, delegate);
+    const on =
+      work.id === delegate.id
+        ? undefined
+        : delegateWaitWords.standsOn(
+            sessionLink(delegate.id, boardTitle(delegate)),
+            sessionLink(work.id, boardTitle(work))
+          );
     const sent = ctx.deliverSend(
       sessionWord(
         parent,
         withContext(
           delegateAskText({
             label,
-            body: ask.body,
+            body: on ? `${on}\n\n${ask.body}` : ask.body,
             instance: delegate.id,
             request: ask.requestId,
             instruction: ask.instruction,
@@ -649,11 +732,18 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
         { shouldQuery: false }
       )
     );
+    let refused: string | undefined;
     if (sent instanceof ElysiaStatus) {
+      refused = sent.response.detail;
+    } else if (sent?.state !== "pending" && sent?.state !== "read") {
+      refused = sent?.reason ?? "it takes no message";
+    }
+    if (refused) {
       console.warn(
-        `[asks] a delegate's question was not handed to its parent: ${sent.response.detail}`
+        `[asks] ask ${ask.requestId} of ${delegate.id} was not handed to ${parent.id}: ${refused}`
       );
     }
+    return !refused;
   };
 
   /**

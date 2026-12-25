@@ -14,6 +14,13 @@
  * - **The project's list** ({@link OpenAsks.of}, `open_items`) keeps every
  *   question its project holds open, each naming the session that asked.
  *
+ * - **What its work waits on** ({@link OpenAsks.waits}, `open_items`): each
+ *   ask no list above has (a harness's prompt, an approval, a sign-in, a
+ *   reach ask), of a session under it or of the check of its own work, with
+ *   whom it is (answer-waits.ts). A question the check of its own work asked
+ *   is here alone: its turn and the project's list leave it out, as the
+ *   worker neither answers nor closes it (answerers.ts).
+ *
  * A session that hears the person answer one, anywhere, records his words
  * with `record_pick`; one that sees the work a question held move on closes
  * it with `question_close` and the evidence (ask-closes.ts); its own that
@@ -29,10 +36,15 @@ import type { ArtifactNeed } from "@cawco/core/artifact-needs";
 import { unparked } from "@cawco/core/artifact-needs";
 import { type AskRecord, askLink } from "@cawco/core/asks";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { sessionLink } from "@cawco/core/references";
 import { reasonLine } from "@cawco/core/words/artifact-needs";
+import { delegateWaitWords } from "@cawco/core/words/delegates";
+import type { AnswerWait, AskWait } from "./answer-waits";
+import { workOf } from "./answerers";
 import type { DbShape } from "./db";
 import { sessionsUnder } from "./delegation-tree";
 import { boardTitle } from "./labels";
+import { answerWords } from "./presenters/answer-waits";
 import { ago } from "./presenters/words";
 import { recordsProjectOf } from "./records-project";
 
@@ -54,7 +66,17 @@ export interface OpenAsk {
   ours: boolean;
 }
 
+/** One session's open asks, as a reader whose work waits on them lists them. */
+export interface WorkWait {
+  /** The session that asked, by its link, and what it waits on, each with whom and since when. */
+  line: string;
+  /** Asked by the check of the reader's own work: its to know, not to answer. */
+  ofCheck: boolean;
+}
+
 export interface OpenAsksDeps {
+  /** The open questions a session waits on (answer-waits.ts). */
+  readonly answerWait: (instanceId: string) => AnswerWait | undefined;
   readonly db: Pick<
     DbShape,
     | "artifacts"
@@ -62,10 +84,14 @@ export interface OpenAsksDeps {
     | "control"
     | "getInstancesByIds"
     | "itemSessionsOfParents"
+    | "liveWorkItems"
+    | "sessionsOnWorkOf"
     | "workItem"
   >;
   /** Needs you's artifacts as they stand (artifacts/lane.ts). */
   readonly needs: () => readonly ArtifactNeed[];
+  /** The sessions with an ask parked now (pending.ts). */
+  readonly parkedOn: () => string[];
 }
 
 /** A question's line: its link, request id, what it is about, and whose it is (`whose`). */
@@ -92,9 +118,12 @@ export const createOpenAsks = (deps: OpenAsksDeps) => {
   const of = (reader: InstanceRow): OpenAsk[] => {
     const projectId = recordsProjectOf(deps.db, reader);
     const tree = sessionsUnder(deps.db, reader.id);
+    const checks = new Set(deps.db.sessionsOnWorkOf([reader.id]));
     const open = deps.db.asks
       .open()
-      .filter((ask) => ask.asked.kind === "question");
+      .filter(
+        (ask) => ask.asked.kind === "question" && !checks.has(ask.instanceId)
+      );
     const needs = unparked(deps.needs()).map((need) => ({
       need,
       maker: deps.db.artifacts.get(need.artifactId)?.madeBy ?? null,
@@ -151,8 +180,84 @@ export const createOpenAsks = (deps: OpenAsksDeps) => {
     return [...questions, ...pages].sort((a, b) => b.at - a.at);
   };
 
+  /**
+   * What `reader`'s work waits on that {@link of} leaves out: the asks of
+   * the sessions under it and of the checks of its own work, a line for each
+   * session, its own work's checks first.
+   */
+  const waits = (reader: InstanceRow, now = Date.now()): WorkWait[] => {
+    const checks = new Set(deps.db.sessionsOnWorkOf([reader.id]));
+    const tree = sessionsUnder(deps.db, reader.id);
+    const live = [
+      ...deps.db.liveWorkItems().map((item) => item.instanceId),
+      ...deps.parkedOn(),
+    ];
+    const waiting = [
+      ...new Set([
+        ...checks,
+        ...live.filter((id) => id !== reader.id && tree.has(id)),
+      ]),
+    ].flatMap((id) => {
+      const asks = (deps.answerWait(id)?.asks ?? []).filter(
+        (ask) =>
+          checks.has(id) ||
+          deps.db.asks.get(ask.requestId)?.asked.kind !== "question"
+      );
+      return asks.length > 0 ? [{ asks, id }] : [];
+    });
+    const rowsById = new Map(
+      deps.db
+        .getInstancesByIds([
+          ...new Set(
+            waiting.flatMap(({ asks, id }) => [
+              id,
+              ...asks.flatMap((ask) => ask.to ?? []),
+            ])
+          ),
+        ])
+        .map((row) => [row.id, row] as const)
+    );
+    const who = (ask: AskWait): string => {
+      if (ask.on === "machine") {
+        return delegateWaitWords.itsMachine;
+      }
+      if (ask.on === "person") {
+        return delegateWaitWords.thePerson;
+      }
+      const to = rowsById.get(ask.to ?? "");
+      if (to?.id === reader.id) {
+        return delegateWaitWords.theReader;
+      }
+      return to
+        ? sessionLink(to.id, boardTitle(to))
+        : delegateWaitWords.theController;
+    };
+    return waiting.flatMap(({ asks, id }) => {
+      const row = rowsById.get(id);
+      if (!row) {
+        return [];
+      }
+      const work = workOf(deps.db, row);
+      const link = sessionLink(id, boardTitle(row));
+      const named =
+        work.id === id
+          ? link
+          : delegateWaitWords.onWorkOf(
+              link,
+              sessionLink(work.id, boardTitle(work))
+            );
+      return [
+        {
+          ofCheck: checks.has(id),
+          line: `- ${named} ${answerWords({ asks, cards: [] }, now, who).join("; ")}`,
+        },
+      ];
+    });
+  };
+
   return {
     of,
+    waits,
     /**
      * The block a turn of `reader` carries: the open questions to the
      * person it and the sessions under it asked, newest first, and what to

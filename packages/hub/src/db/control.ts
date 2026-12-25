@@ -6,8 +6,9 @@
  */
 
 import type { InstanceStatus } from "@cawco/core/protocol";
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { runsOnWork } from "./runs-on-work";
 import {
   delegateEvents,
   instances,
@@ -42,14 +43,19 @@ export interface HandedOver {
 export interface ControlDb {
   /** The delegates that go along when `sessions` are handed over, `sessions` aside: those of a group of theirs not yet reported ({@link ControlDb.handOver}). */
   readonly alongWith: (sessions: readonly string[]) => string[];
+  /** The asks waiting on `controller`'s answer, oldest first. */
+  readonly asksOf: (controller: string) => MovedAsk[];
   /** The sessions with no work item `controllers` direct. */
   readonly directedBy: (controllers: readonly string[]) => string[];
   /** Session `from` goes on as session `to`: what directed the one directs the other. */
   readonly goesOnAs: (from: string, to: string) => void;
+  /** The ask `requestId`, still waiting, is `to`'s to answer. */
+  readonly handAsk: (requestId: string, to: string) => void;
   /**
    * `to` directs `sessions` from here, whoever did, or the person does
    * (null, for sessions with no work item alone). What of theirs waits on
-   * their controller goes along: their open asks, the queued delegates that
+   * their controller goes along: their open asks and those of the runs on
+   * their work (runs-on-work.ts), the queued delegates that
    * carry on in their workspaces or wait in their groups, the queued starts
    * of their tasks, and each group of theirs not yet reported, whole, since
    * a group reports once, to one session. Their own delegates stay theirs.
@@ -124,40 +130,56 @@ const withGroups = (
   };
 };
 
+/** Delegate events' asks as they move: each with what it asked. */
+const movedAsks = (
+  events: (typeof delegateEvents.$inferSelect)[]
+): MovedAsk[] =>
+  events.flatMap(({ instanceId, payload, requestId, requestKind, toolName }) =>
+    requestId
+      ? [
+          {
+            input: ("input" in payload && payload.input) || {},
+            instanceId,
+            requestId,
+            requestKind: requestKind ?? "tool",
+            toolName: toolName ?? "",
+          },
+        ]
+      : []
+  );
+
 export const controlDb = (db: BunSQLiteDatabase): ControlDb => {
-  /** The asks of `sessions` still waiting on `from`, `to`'s to answer from here. */
+  /** The asks waiting on `controller`. */
+  const waitingOn = (controller: string) =>
+    and(
+      eq(delegateEvents.parentInstanceId, controller),
+      eq(delegateEvents.kind, "ask"),
+      eq(delegateEvents.status, "pending")
+    );
+
+  /** The asks of `sessions`, and of the runs on their work, still waiting on `from`, `to`'s to answer from here. */
   const moveAsks = (
     tx: Tx,
     from: string,
     sessions: readonly string[],
     to: string
   ): MovedAsk[] =>
-    tx
-      .update(delegateEvents)
-      .set({ parentInstanceId: to })
-      .where(
-        and(
-          eq(delegateEvents.parentInstanceId, from),
-          eq(delegateEvents.kind, "ask"),
-          eq(delegateEvents.status, "pending"),
-          inArray(delegateEvents.instanceId, [...sessions])
+    movedAsks(
+      tx
+        .update(delegateEvents)
+        .set({ parentInstanceId: to })
+        .where(
+          and(
+            waitingOn(from),
+            or(
+              inArray(delegateEvents.instanceId, [...sessions]),
+              sql`${delegateEvents.instanceId} IN (SELECT instance_id FROM ${workItems} WHERE id IN ${runsOnWork(sessions)})`
+            )
+          )
         )
-      )
-      .returning()
-      .all()
-      .flatMap(({ instanceId, payload, requestId, requestKind, toolName }) =>
-        requestId
-          ? [
-              {
-                input: ("input" in payload && payload.input) || {},
-                instanceId,
-                requestId,
-                requestKind: requestKind ?? "tool",
-                toolName: toolName ?? "",
-              },
-            ]
-          : []
-      );
+        .returning()
+        .all()
+    );
 
   /** The delegates of `from` that have not ended, by their rows and their live items. */
   const unended = (
@@ -330,6 +352,27 @@ export const controlDb = (db: BunSQLiteDatabase): ControlDb => {
     );
 
   return {
+    asksOf: (controller) =>
+      movedAsks(
+        db
+          .select()
+          .from(delegateEvents)
+          .where(waitingOn(controller))
+          .orderBy(delegateEvents.id)
+          .all()
+      ),
+    handAsk: (requestId, to) => {
+      db.update(delegateEvents)
+        .set({ parentInstanceId: to })
+        .where(
+          and(
+            eq(delegateEvents.kind, "ask"),
+            eq(delegateEvents.status, "pending"),
+            eq(delegateEvents.requestId, requestId)
+          )
+        )
+        .run();
+    },
     alongWith: (sessions) =>
       [...byParent(rowsOf(db, sessions))].flatMap(([from, theirs]) => {
         if (!from) {

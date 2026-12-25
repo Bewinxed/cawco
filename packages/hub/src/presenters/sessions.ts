@@ -9,7 +9,6 @@ import type { GeneratedImage } from "@cawco/core/image-generation";
 import { fitItems, TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import {
   artifactLink,
-  decisionLink,
   machineLink,
   planLink,
   sessionLink,
@@ -20,14 +19,12 @@ import { controlWords } from "@cawco/core/words/control";
 import { delegateTypesWords as delegateTypesUiWords } from "@cawco/core/words/delegate-types";
 import {
   delegateCostWords,
-  delegateWaitWords,
   delegatePeekWords as peek,
 } from "@cawco/core/words/delegates";
 import { imageGenerationWords } from "@cawco/core/words/image-generation";
 import { pauseClock } from "@cawco/core/words/machine-pause";
 import { workWords } from "@cawco/core/words/work";
 import { namedAndMore } from "@cawco/providers/names";
-import type { AnswerWait } from "../answer-waits";
 import type { DelegateResult } from "../delegate-result";
 import type { HandoffResult } from "../delegation-actions";
 import {
@@ -42,6 +39,7 @@ import type { SessionList, SessionListRow } from "../session-list";
 import type { Step } from "../transcript-steps";
 import type { QueuedDelegate } from "../work-items";
 import { excludedNamed, type HeldWork } from "../workspaces";
+import { answerWords } from "./answer-waits";
 import { ago, ahead, count, lasted, lines, quote } from "./words";
 
 /** The share of an answer the files changed in two folders may take, before the rows. */
@@ -57,44 +55,6 @@ const tagOf = (node: Pick<DelegateNode, "instanceId" | "name">): string =>
   node.name.includes("#")
     ? node.name
     : `${node.name}#${shortId(node.instanceId)}`;
-
-/** Who an ask waits on, in words. */
-const ASKED_OF: Record<AnswerWait["asks"][number]["on"], string> = {
-  controller: delegateWaitWords.theController,
-  machine: delegateWaitWords.itsMachine,
-  person: delegateWaitWords.thePerson,
-};
-
-/** The open questions a delegate waits on, by who is to answer each: a card by its link, an ask by what it asks and the request its answer names, each with since when. */
-const answerWords = (wait: AnswerWait, now: number): string[] => {
-  const since = (asked: number | null) =>
-    asked === null ? null : ago(asked, now);
-  const byWho = Map.groupBy(
-    [
-      ...wait.cards.map((one) => ({
-        on: one.member ?? delegateWaitWords.thePerson,
-        said: delegateWaitWords.listedCard(
-          one.card
-            ? decisionLink(one.artifactId, one.card, one.title)
-            : artifactLink(one.artifactId, one.title),
-          since(one.since)
-        ),
-      })),
-      ...wait.asks.map((one) => ({
-        on: ASKED_OF[one.on],
-        said: delegateWaitWords.listedAsk(
-          quote(one.what),
-          one.requestId,
-          since(one.since)
-        ),
-      })),
-    ],
-    (one) => one.on
-  );
-  return [...byWho].map(([who, questions]) =>
-    delegateWaitWords.listed(who, questions.map((one) => one.said).join(", "))
-  );
-};
 
 /** A delegate's state and its age, in words. */
 const stateWords = (node: DelegateNode, now: number): string => {

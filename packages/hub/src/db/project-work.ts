@@ -31,6 +31,7 @@ import {
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type { DbCore } from "./core";
+import { runsOnWork } from "./runs-on-work";
 import {
   instances,
   queuedTaskStarts,
@@ -442,6 +443,8 @@ export interface WorkRowsDb {
    * tree's walk has no use for (3,134 items read whole took 200 ms a walk).
    */
   readonly itemSessionsOfParents: (parentInstanceIds: string[]) => string[];
+  /** The work items of the runs the hub started on the work of `sessions` (runs-on-work.ts): their checks' reviewers among them. */
+  readonly itemsOnWorkOf: (sessions: readonly string[]) => WorkItemRow[];
   /** Each landing of a work item, oldest first (schema.ts `workItemLandings`). */
   readonly landingsOf: (
     itemId: string
@@ -517,6 +520,8 @@ export interface WorkRowsDb {
    * A workspace's source folder, moved with it (folder-moves.ts): on its own
    * machine, or, for one with no clone left, on the machine the folder went to.
    */
+  /** The sessions of {@link WorkRowsDb.itemsOnWorkOf}, each once: their ids alone. */
+  readonly sessionsOnWorkOf: (sessions: readonly string[]) => string[];
   readonly setWorkspaceRoot: (
     id: string,
     machineId: string,
@@ -1139,6 +1144,24 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
             .selectDistinct({ id: workItems.instanceId })
             .from(workItems)
             .where(inArray(workItems.parentInstanceId, parentInstanceIds))
+            .all()
+            .map((row) => row.id),
+    itemsOnWorkOf: (sessions) =>
+      sessions.length === 0
+        ? []
+        : db
+            .select()
+            .from(workItems)
+            .where(sql`${workItems.id} IN ${runsOnWork(sessions)}`)
+            .orderBy(desc(workItems.createdAt))
+            .all(),
+    sessionsOnWorkOf: (sessions) =>
+      sessions.length === 0
+        ? []
+        : db
+            .selectDistinct({ id: workItems.instanceId })
+            .from(workItems)
+            .where(sql`${workItems.id} IN ${runsOnWork(sessions)}`)
             .all()
             .map((row) => row.id),
     childIdsOfParents: (parentInstanceIds) =>

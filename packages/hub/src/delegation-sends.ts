@@ -27,6 +27,7 @@ import {
   delegateWaitWords,
 } from "@cawco/core/words/delegates";
 import { ElysiaStatus, problem } from "elysia";
+import { answerersOf, workOf } from "./answerers";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
 import { answeredAskOf } from "./db/sends";
@@ -108,6 +109,28 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
       });
     }
     return row;
+  };
+
+  /**
+   * Whether `requester` may answer what `row` asks: a session that answers
+   * for it (answerers.ts), at any depth, as each is told of an ask that went
+   * to the person; or the conversation of the project of the work it stands
+   * on. Never the session whose work a check's reviewer checks.
+   */
+  const answersFor = (row: InstanceRow, requester: string): boolean =>
+    answerersOf(deps.db, row).some((above) => above.id === requester) ||
+    deps.workItems.ledBy(workOf(deps.db, row).id, requester);
+
+  /** The session `instanceId` names, whose asks `requester` may answer ({@link answersFor}); refused when they aren't its. */
+  const delegateAnswered = (instanceId: string, requester: InstanceRow) => {
+    const [row] = deps.db.getInstancesByIds([deps.db.instanceIdOf(instanceId)]);
+    return row && answersFor(row, requester.id)
+      ? row
+      : problem(403, {
+          code: "delegation-control-not-yours",
+          detail:
+            "you can only answer the sessions you direct and the checks of their work, or the work items of the project whose conversation you are",
+        });
   };
 
   /** Why `requester` can give its delegate `row` no turn again; undefined when it can. */
@@ -263,6 +286,11 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
   };
 
   return {
+    /** {@link answersFor}, by the session's id. */
+    answersFor: (instanceId: string, requester: string): boolean => {
+      const [row] = deps.db.getInstancesByIds([instanceId]);
+      return row !== undefined && answersFor(row, requester);
+    },
     caller,
 
     /**
@@ -393,7 +421,7 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
       if (requester instanceof ElysiaStatus) {
         return requester;
       }
-      const row = delegateDirected(instanceId, requester);
+      const row = delegateAnswered(instanceId, requester);
       return row instanceof ElysiaStatus
         ? row
         : await answerForDelegate(row, requester, requestId, result);
