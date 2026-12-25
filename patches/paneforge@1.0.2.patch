@@ -79,7 +79,7 @@ index fba01d4..3c04164 100644
  /**
   * Returns the cursor style for a given cursor state.
   */
-@@ -22,29 +18,13 @@ export function getCursorStyle(state) {
+@@ -22,29 +18,14 @@ export function getCursorStyle(state) {
      }
  }
  /**
@@ -87,7 +87,8 @@ index fba01d4..3c04164 100644
 + * The resize cursor is the handle's own, held through the drag by its
 + * caller: a page-wide `*{cursor: …!important}` rule, written as a drag
 + * starts and ends (and as it meets a pane's limit), restyles every element
-+ * on the page each time. Kept as no-ops for paneforge's callers.
++ * on the page each time. Kept as no-ops for paneforge's callers, until
++ * svecosystem/paneforge#94 is released.
   */
 -export function resetGlobalCursorStyle() {
 -    if (element === null)
@@ -115,7 +116,7 @@ index fba01d4..3c04164 100644
  /**
   * Computes the flexbox style for a pane given its layout and drag state.
   */
-@@ -69,8 +49,8 @@ export function computePaneFlexBoxStyle({ defaultSize, dragState, layout, panesA
+@@ -69,8 +50,8 @@ export function computePaneFlexBoxStyle({ defaultSize, dragState, layout, panesA
          flexShrink: 1,
          // Without this, pane sizes may be unintentionally overridden by their content
          overflow: "hidden",
@@ -124,7 +125,7 @@ index fba01d4..3c04164 100644
 -        pointerEvents: dragState !== null ? "none" : undefined,
 +        // No `pointer-events: none` on the panes during a drag: inherited, it
 +        // restyled every element in both panes as the drag started and ended.
-+        // The caller covers the page for the drag instead (frames included).
++        // The caller covers the page for the drag instead (frames included), until svecosystem/paneforge#94 is released.
      };
  }
 diff --git a/dist/paneforge.svelte.d.ts b/dist/paneforge.svelte.d.ts
@@ -194,7 +195,7 @@ index 26c5fbf..459ee9d 100644
      domContext;
      #isDragging = $derived.by(() => this.#group.dragState?.dragHandleId === this.opts.id.current);
      #isFocused = $state(false);
-+    // The pointer that is dragging this handle, if any. Every other pointer is ignored.
++    // The pointer that is dragging this handle, if any. Every other pointer is ignored. Pointer events are ours until svecosystem/paneforge#93 is released.
 +    #activePointerId = null;
      resizeHandler = null;
      constructor(opts, group) {
