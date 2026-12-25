@@ -856,6 +856,9 @@ const PRESSES = [
 //    that word at once is theirs ({@link editing}).
 // 3. WebKit says `execCommand`'s edits first too. One a script made has the
 //    call that made it on the stack, under the listener ({@link alone}).
+//    With its developer tools open, Firefox writes under every listener
+//    where it was added, so what stands under one no script called is read
+//    off an event 1 told ({@link bare}), never taken to be nothing.
 //
 // Nothing here asks which browser it is: each rule is read off the event. A
 // person whose page froze its stacks short is refused where 3 alone could
@@ -871,9 +874,14 @@ let rested: Event | null = null;
 /** The edit the browser just said the person is making (2 above), and what else it said of it (`textInput`), until its text is in or its task ends. */
 let editing: { at: unknown; said: Event; text: Event | null } | null = null;
 
-/** How many calls `fault`'s stack names. */
-const callsIn = (fault: Error): number => {
-  const stack = faultStack ? call<unknown>(faultStack, fault) : fault.stack;
+/** `fault`'s stack, as the browser wrote it. */
+const stackOf = (fault: Error): unknown =>
+  faultStack ? call<unknown>(faultStack, fault) : fault.stack;
+/** The stack of the listener below as an event heard with no script on it wrote it (1 above); null before the first. */
+let bare: string | null = null;
+
+/** How many calls `stack` names. */
+const callsIn = (stack: unknown): number => {
   let calls = 0;
   let named = false;
   if (typeof stack === "string") {
@@ -891,7 +899,7 @@ const callersNamed = (): boolean => {
     const made = new FaultCtor();
     return made;
   };
-  return callsIn(inner()) > 1;
+  return callsIn(stackOf(inner())) > 1;
 };
 /** Stacks made name their callers until the function it answers is called, which puts back the page's own limit; null where the page took that away for good. */
 const nameCallers = (): (() => void) | null => {
@@ -969,12 +977,17 @@ const hears = (type: string) => {
         return;
       }
       let alone = false;
-      if (!ran && type === "beforeinput") {
+      if (ran ? bare === null : type === "beforeinput") {
         const back = nameCallers();
         // Made here, in the listener the browser calls: any other call on it is a script's.
-        const made = new FaultCtor();
+        const stack = stackOf(new FaultCtor());
         back?.();
-        alone = back !== null && callsIn(made) === 1;
+        if (back !== null && typeof stack === "string") {
+          if (ran) {
+            bare = stack;
+          }
+          alone = callsIn(stack) === 1 || stack === bare;
+        }
       }
       heardEvent(event, ran || browsersOwn(event, type, alone));
     },
