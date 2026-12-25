@@ -19,8 +19,8 @@
  * - **The record** (`decisions/<name>/record.json`), written at the Send
  *   and following the picks from then on (a card a revision took off the
  *   page kept as it was decided): each card as the person saw it
- *   (question, why, options as labelled), what was chosen and who settled
- *   it, the note, the dials and the tasks filed from it. `log.md` beside it
+ *   (question, why, options as labelled), what was chosen (or answered in
+ *   his own words) and who settled it, the note, the dials and the tasks filed from it. `log.md` beside it
  *   is the record in words, for sessions to read why.
  * - **Tasks link back** by a field of the project's own on the task file:
  *   `decided: <page>#<card>` ({@link DECIDED_FIELD}).
@@ -42,6 +42,7 @@ import {
   type SharedPiece,
   sharedOf,
 } from "./option-pieces";
+import { decidesWords } from "./words/decides";
 import { decidedByLine, recordedFromLead } from "./words/decides-lines";
 
 /** One option of a card, as the page labelled it. */
@@ -156,7 +157,7 @@ export interface DecisionsList {
 export interface RecordCard {
   /** When its answer last moved (its pick, his note, or who settled it), ISO, off the page's own entry (core choices.ts `ChoiceEntry.at`); null for one nobody answered, and for one whose time nothing kept. */
   at: string | null;
-  /** Options picked, by id; empty when it was left open. */
+  /** Options picked, by id; empty when it was answered in his own words ({@link RecordCard.ownWords}) or left open. Whether it is decided is {@link cardDecided}'s to say. */
   chosen: string[];
   /** Its dials' values, in order: a panel named as the card. */
   dials: [string, string][];
@@ -164,9 +165,11 @@ export interface RecordCard {
   from?: PickFrom;
   id: string;
   mockup: string | null;
-  /** The person's note; empty when none. */
+  /** The person's note, or his answer itself with `ownWords`; empty when none. */
   note: string;
   options: DecisionOption[];
+  /** He answered it in his own words, with no pick (choices.ts `ownWordsEntry`): `note` is that answer. Absent on a pick, and on a card left open with a note. */
+  ownWords?: true;
   question: string;
   /** Who settled its pick when the person did not (core decides.ts): absent for his own. */
   settled?: SettledBy;
@@ -238,6 +241,7 @@ const RECORD = z.looseObject({
           recommended: z.boolean(),
         }) satisfies z.ZodType<DecisionOption>
       ),
+      ownWords: z.literal(true).optional(),
       question: z.string(),
       settled: SETTLED.optional(),
       from: FROM.optional(),
@@ -339,6 +343,20 @@ export const pickMade = (
   }
   return card ? pickOf(card, entry).picked : (entry?.options?.length ?? 0) > 0;
 };
+
+/**
+ * Whether a record's card is decided, by the same rule ({@link pickMade}):
+ * an option chosen, or his answer in his own words; a note alone leaves it
+ * open. What the record's count, its log, its search and its card read.
+ */
+export const cardDecided = (
+  card: Pick<RecordCard, "chosen" | "note" | "options" | "ownWords">
+): boolean =>
+  pickMade(card, {
+    options: card.chosen,
+    note: card.note,
+    ...(card.ownWords ? { ownWords: true } : {}),
+  });
 
 /**
  * Whether the person answered one choice by what he wrote on it: a pick
@@ -659,8 +677,14 @@ const dayOf = (at: string): string => at.slice(0, 10);
 
 /** Whether a card stands open, and the day its answer last moved. */
 const standsLine = (card: RecordCard): string[] => {
-  if (card.chosen.length === 0) {
+  if (!cardDecided(card)) {
     return [card.at ? `Left open, answered ${dayOf(card.at)}.` : "Left open."];
+  }
+  if (card.ownWords) {
+    // His words follow, quoted, as the note's lines are.
+    return [
+      `Decided${card.at ? ` ${dayOf(card.at)}` : ""}, ${decidesWords.inOwnWords}`,
+    ];
   }
   return card.at ? [`Decided ${dayOf(card.at)}.`, ""] : [];
 };
@@ -668,8 +692,8 @@ const standsLine = (card: RecordCard): string[] => {
 /**
  * The record in words (`log.md`), for sessions to read why: each card's
  * question, the day it was answered, what was chosen with its line, what it costs and what it
- * builds, the note, the tasks it made, and
- * the options turned down, the writer's recommendation marked.
+ * builds, or the answer in his own words, the note, the tasks it made, and
+ * the options turned down (not picked yet, on a card left open), the writer's recommendation marked.
  */
 export const logOf = (
   record: DecisionRecord,
@@ -723,7 +747,7 @@ export const logOf = (
       lines.push(
         "",
         sentence(
-          `Turned down: ${others
+          `${cardDecided(card) ? "Turned down" : "Not picked yet"}: ${others
             .map(
               (option) =>
                 `${option.label}${option.recommended ? " (recommended)" : ""}${option.current ? " (what stood then)" : ""}${option.line ? ` — ${option.line.replace(LAST_PERIOD, "")}` : ""}`

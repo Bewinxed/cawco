@@ -49,6 +49,7 @@ import type { ChoiceEntry } from "@cawco/core/choices";
 import { SEND_WRITES_MAX } from "@cawco/core/comments/model";
 import {
   type AfterLinks,
+  cardDecided,
   cardRef,
   DECIDED_FIELD,
   type DecisionCard,
@@ -83,7 +84,7 @@ import type { WriteKeyring } from "./artifacts/write-key";
 import type { PersonsSend } from "./caw";
 import type { ArtifactRow } from "./db/artifacts";
 import type { PublicInstanceRow } from "./db/instances";
-import { DECISION_TIMES } from "./db/migration-names";
+import { DECISION_OWN_WORDS, DECISION_TIMES } from "./db/migration-names";
 import type { DecisionLinks, DecisionProblem } from "./decision-problems";
 import { PROGRAM_FILE, readKept } from "./decision-program";
 import { boardTitle } from "./labels";
@@ -502,8 +503,8 @@ const stillOf = (_name: string, _mockup: string | null): string | null => null;
 
 /**
  * A page's cards as its record keeps them: each as he saw it, what is picked
- * on it now (an option the card still offers), who settled it when he did
- * not, his note, its dials, and the tasks filed from it.
+ * on it now (an option the card still offers) or that he answered it in his
+ * own words, who settled it when he did not, his note, its dials, and the tasks filed from it.
  */
 const recordCardsOf = (
   name: string,
@@ -525,6 +526,7 @@ const recordCardsOf = (
       chosen,
       dials: dialsOf(state, card.id),
       note,
+      ...(entry?.ownWords && note ? { ownWords: true as const } : {}),
       at: entry && answered({ chosen, note }) ? entry.at : null,
       ...(entry?.settled ? { settled: entry.settled } : {}),
       ...(entry?.from ? { from: entry.from } : {}),
@@ -536,7 +538,7 @@ const recordCardsOf = (
     };
   });
 
-/** Whether a card was answered: picked, or left open with his note. */
+/** Whether a card was answered: picked, answered in his own words, or left open with his note. */
 const answered = (card: Pick<RecordCard, "chosen" | "note">): boolean =>
   card.chosen.length > 0 || card.note !== "";
 
@@ -547,9 +549,12 @@ const decidedAt = (cards: readonly RecordCard[]): string | undefined =>
     .toSorted()
     .at(-1);
 
-/** Whether two readings of a card hold the same answer. */
+/** Whether two readings of a card hold the same answer: a note is not one, so the same words turned into his answer are another. */
 const sameAnswer = (a: RecordCard, b: RecordCard): boolean =>
-  Bun.deepEquals([a.chosen, a.note], [b.chosen, b.note]);
+  Bun.deepEquals(
+    [a.chosen, a.note, a.ownWords],
+    [b.chosen, b.note, b.ownWords]
+  );
 
 /** Its record and log as files, the log naming each task by its title. */
 const recordFiles = (
@@ -567,11 +572,12 @@ const titlesOf = (tasks: DecidedTask[]): Record<string, string> =>
 /**
  * What its record says was decided, for the Decisions tab's search: each
  * card's chosen options by label, and the why behind its pick (core
- * `pickRecord`: the settler's why, or his note on his own).
+ * `pickRecord`: the settler's why, or his note on his own, which is his
+ * answer itself on a card answered in his own words).
  */
 const answersOf = (record: DecisionRecord | null): string[] =>
   (record?.cards ?? []).flatMap((card) => {
-    if (card.chosen.length === 0) {
+    if (!cardDecided(card)) {
       return [];
     }
     const labels = card.chosen.map(
@@ -845,9 +851,11 @@ export const createDecisions = (deps: DecisionsDeps) => {
         page.cards.map((card) => ({ id: card.id, card })),
         state
       ).made,
-      notes: page.cards.filter((card) => state[card.id]?.note?.trim()).length,
-      decided:
-        record?.cards.filter((card) => card.chosen.length > 0).length ?? 0,
+      // His answer in his own words is counted with the picks, never as a note.
+      notes: page.cards.filter(
+        (card) => !state[card.id]?.ownWords && state[card.id]?.note?.trim()
+      ).length,
+      decided: record?.cards.filter(cardDecided).length ?? 0,
       tasks: own.length,
       state: stands,
       updatedAt: artifact?.updatedAt.getTime() ?? 0,
@@ -1013,11 +1021,18 @@ export const createDecisions = (deps: DecisionsDeps) => {
     const { meta, state } = deps.page(artifactId);
     const onPage = recordCardsOf(name, page.cards, state, own);
     // A card a revision took off the page stays in the record as it was
-    // decided; its entry, which the page's doc keeps, still says when.
+    // decided; its entry, which the page's doc keeps, still says when, and
+    // that its note was his answer, which a record written before cards said
+    // so lacks.
     const taken = (prior ? withTasks(prior, own).cards : [])
       .filter((card) => !onPage.some((each) => each.id === card.id))
       .map((card) => ({
         ...card,
+        ...(state[card.id]?.ownWords &&
+        card.chosen.length === 0 &&
+        state[card.id]?.note?.trim() === card.note
+          ? { ownWords: true as const }
+          : {}),
         at: card.at ?? (answered(card) ? (state[card.id]?.at ?? null) : null),
       }));
     const cards = [...taken, ...onPage];
@@ -1723,7 +1738,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
           "instance" in to
             ? `artifact_read({ id: "${artifactId}" }) has their picks and notes by card id.`
             : handedToCaw(read)
-        } The record is decisions/${name}/record.json (each card's id, question, what they chose and their note), and log.md beside it says it in words. File one or more tasks for each card they decided and none for a card left open, and give each the field ${DECIDED_FIELD}: "${name}#<card id>" (task_create's fields), so it links back to its card.`,
+        } The record is decisions/${name}/record.json (each card's id, question, what they chose and their note; ownWords: true marks a card they answered in their own words, and its note is that answer), and log.md beside it says it in words. File one or more tasks for each card they decided, by a pick or in their own words, and none for a card left open, with a note or without, and give each the field ${DECIDED_FIELD}: "${name}#<card id>" (task_create's fields), so it links back to its card.`,
       };
       // Who it asks: a session by the send the record names, or Caw.
       const asked: Pick<StoredRecord, "askedOf" | "askedSend"> =
@@ -1865,6 +1880,35 @@ export const createDecisions = (deps: DecisionsDeps) => {
       if (unread) {
         console.warn(
           `[decisions] ${projectId}: its records' picks were not dated: ${unread.response.detail}`
+        );
+        return;
+      }
+      deps.markDataMigrated(step);
+    },
+
+    /**
+     * Every record written again from its page, once a project, as the hub
+     * starts: one written before 2026-12-25 kept his answer in his own words
+     * as a note on a card left open. A record whose page still holds the
+     * entry comes right; one that could not be read or written is tried at
+     * the next start.
+     */
+    async ownWordsOnce(projectId: string): Promise<void> {
+      const step = `${DECISION_OWN_WORDS}:${projectId}`;
+      if (deps.dataMigrated(step)) {
+        return;
+      }
+      const unread = await serially(projectId, () =>
+        followRecords(
+          projectId,
+          undefined,
+          followedFiles,
+          "decisions: an answer in his own words is a decision"
+        )
+      );
+      if (unread) {
+        console.warn(
+          `[decisions] ${projectId}: its records' answers in his own words were not marked: ${unread.response.detail}`
         );
         return;
       }

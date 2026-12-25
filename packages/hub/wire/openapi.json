@@ -64886,7 +64886,7 @@
             "type": "string"
           },
           "chosen": {
-            "description": "Options picked, by id; empty when it was left open.",
+            "description": "Options picked, by id; empty when it was answered in his own words ({@link RecordCard.ownWords}) or left open. Whether it is decided is {@link cardDecided}'s to say.",
             "type": "array",
             "items": {
               "type": "string"
@@ -64981,7 +64981,7 @@
             "type": "string"
           },
           "note": {
-            "description": "The person's note; empty when none.",
+            "description": "The person's note, or his answer itself with `ownWords`; empty when none.",
             "type": "string"
           },
           "options": {
@@ -64989,6 +64989,11 @@
             "items": {
               "$ref": "#/components/schemas/DecisionOption"
             }
+          },
+          "ownWords": {
+            "description": "He answered it in his own words, with no pick (choices.ts `ownWordsEntry`): `note` is that answer. Absent on a pick, and on a card left open with a note.",
+            "const": true,
+            "type": "boolean"
           },
           "question": {
             "type": "string"

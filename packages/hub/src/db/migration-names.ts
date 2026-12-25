@@ -16,6 +16,8 @@ export const SPLIT_CONTINUATIONS = "split_continuations:2026-11-05";
 export const SETTLED_NAMES = "settled_member_names_reread";
 /** decisions.ts `datePicksOnce`, once a project: this, `:`, the project's id. */
 export const DECISION_TIMES = "decision_pick_times";
+/** decisions.ts `ownWordsOnce`, once a project: this, `:`, the project's id. */
+export const DECISION_OWN_WORDS = "decision_own_words";
 /** settling.ts `takeBackPickedOnce`. */
 export const PICKED_TAKEN_BACK = "picked_cards_taken_back";
 /** settling.ts `releaseWithdrawnOnce`. */
