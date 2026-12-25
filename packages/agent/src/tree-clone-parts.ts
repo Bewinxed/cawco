@@ -22,10 +22,20 @@
  * successfully or no new objects will be created"), so a package a tool is
  * writing meanwhile is in the clone as it was or as it is.
  *
+ * The call keeps a file's times and gives every folder the time of the call
+ * (macOS 27, 2026-12-25), where copyfile(3) and `cp -cRp` keep both. So the
+ * folders of each part, known from the count, are given theirs back after it.
+ *
  * It runs on a thread of its own (tree-clone-worker.ts): each call holds the
  * thread that makes it.
  */
-import { type Dirent, lstatSync, mkdirSync, readdirSync } from "node:fs";
+import {
+  type Dirent,
+  lstatSync,
+  lutimesSync,
+  mkdirSync,
+  readdirSync,
+} from "node:fs";
 import { loadavg } from "node:os";
 import { join } from "node:path";
 import { unhandled } from "@cawco/core/unhandled";
@@ -81,8 +91,14 @@ interface Opened {
   others: string[];
 }
 
+/** A folder one call clones. */
+interface Whole {
+  /** Every folder in it and itself, by path, each after those in it. */
+  inside: string[];
+}
+
 /** A folder as it was counted: small enough for one call, or gone into. */
-type Plan = "whole" | Opened;
+type Plan = Opened | Whole;
 
 /** A folder's entries; none for one gone, and undefined for one that can't be read. */
 const entriesOf = (dir: string): Dirent[] | undefined => {
@@ -143,19 +159,47 @@ const planOf = (
       others.push(entry.name);
     }
   }
-  return {
-    count,
-    plan:
-      opened || holding !== undefined || count > PART_ENTRIES
-        ? { folders, others }
-        : "whole",
-  };
+  if (opened || holding !== undefined || count > PART_ENTRIES) {
+    return { count, plan: { folders, others } };
+  }
+  // A folder in one that goes whole goes whole too.
+  const inside = [...folders.values()].flatMap((plan) =>
+    "inside" in plan ? plan.inside : []
+  );
+  return { count, plan: { inside: [...inside, dir] } };
+};
+
+/**
+ * The times of the folders `inside` `from` given to their clones in `to`,
+ * cloned by a call made at `since`. One written to since keeps the time of
+ * its clone: what the clone holds may be older than the time it would get.
+ * One that can't be given its time keeps it too.
+ */
+const timesBack = (
+  from: string,
+  to: string,
+  { inside, since }: { inside: readonly string[]; since: number }
+): void => {
+  for (const folder of inside) {
+    try {
+      const { atimeMs, mtimeMs } = lstatSync(folder);
+      if (mtimeMs < since) {
+        lutimesSync(
+          `${to}${folder.slice(from.length)}`,
+          atimeMs / 1000,
+          mtimeMs / 1000
+        );
+      }
+    } catch {
+      // Gone meanwhile, or not this user's to set.
+    }
+  }
 };
 
 /** How often the machine is asked whether it is busy. */
 const LOOK_MS = 250;
 
-/** `ask` cloned by `calls`, `rest` waited on between them where the machine is busy (more work waiting than it has `cores`): for as long as the last call took, so it has at least half of the disk's time. */
+/** `ask` cloned by `calls`, `rest` waited on between them where the machine is busy (more work waiting than it has `cores`): for as long as the last call and its folders' times took, so it has at least half of the disk's time. */
 export const cloneParts = async (
   ask: CloneAsk,
   calls: CloneCalls,
@@ -171,8 +215,13 @@ export const cloneParts = async (
   let asked = Number.NEGATIVE_INFINITY;
   let copying = false;
 
-  /** One entry by one call; whether it is there, or gone from `from`. */
-  const one = async (from: string, to: string): Promise<boolean> => {
+  /** One entry by one call, with the folders `inside` it; whether it is there, or gone from `from`. */
+  const one = async (
+    from: string,
+    to: string,
+    inside: readonly string[] = []
+  ): Promise<boolean> => {
+    const since = Date.now();
     const started = performance.now();
     let done = copying ? calls.copy(from, to) : calls.clone(from, to);
     if (done === "unclonable" && ask.copies) {
@@ -182,12 +231,15 @@ export const cloneParts = async (
     const now = performance.now();
     said.calls += 1;
     said.slowestMs = Math.max(said.slowestMs, now - started);
+    if (done === "done" && !copying) {
+      timesBack(from, to, { inside, since });
+    }
     if (now - asked > LOOK_MS) {
       asked = now;
       isBusy = (loadavg()[0] ?? 0) > cores;
     }
     if (isBusy) {
-      await rest(now - started);
+      await rest(performance.now() - started);
     }
     switch (done) {
       case "done":
@@ -223,9 +275,11 @@ export const cloneParts = async (
         if (!((await one(source, target)) || said.unclonable)) {
           said.refused.push(source);
         }
-      } else if (how !== "whole") {
+      } else if ("folders" in how) {
         await open(source, target, how);
-      } else if (!((await one(source, target)) || said.unclonable)) {
+      } else if (!(
+        (await one(source, target, how.inside)) || said.unclonable
+      )) {
         // Something in it refused the whole: the rest goes entry by entry.
         await apart(source, target);
       }
@@ -258,7 +312,15 @@ export const cloneParts = async (
           : []
       );
     await open(from, to, {
-      folders: new Map(inner(true).map((name) => [name, "whole"])),
+      folders: new Map(
+        inner(true).map((name) => {
+          const { plan } = planOf(join(from, name), {
+            holding: undefined,
+            kept: ask.kept,
+          });
+          return [name, plan];
+        })
+      ),
       others: inner(false),
     });
   };
@@ -270,8 +332,8 @@ export const cloneParts = async (
     opened: ask.isMade || ask.skip.length > 0,
     skip: new Set(ask.skip),
   });
-  if (plan === "whole") {
-    if (!((await one(ask.from, ask.into)) || said.unclonable)) {
+  if ("inside" in plan) {
+    if (!((await one(ask.from, ask.into, plan.inside)) || said.unclonable)) {
       await apart(ask.from, ask.into);
     }
   } else if (ask.isMade) {

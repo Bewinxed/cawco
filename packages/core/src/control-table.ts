@@ -203,6 +203,7 @@ import type {
   OutputsCarryAsk,
   OutputsListed,
   OwnFolderPointed,
+  OwnFolderRest,
   OwnFolderRetire,
   OwnFolderRetired,
   PlacePush,
@@ -472,6 +473,7 @@ interface ControlTable {
   moveSnapshot: Entry<[request: MoveSnapshotRequest], MoveSnapshotResult>;
   outputRead: Entry<[asked: OutputNamed], OutputRead>;
   outputsCarry: Entry<[asked: OutputsCarryAsk], OutputsCarried>;
+  ownFolderRest: Entry<[asked: OwnFolderRest], OwnFolderRetired>;
   ownFolderRetire: Entry<[asked: OwnFolderRetire], OwnFolderRetired>;
   ownFoldersPoint: Unread<[folders: OwnFolderPointed[]]>;
   "passkey.scanStart": Unread<[ask: PasskeyScanArgs]>;

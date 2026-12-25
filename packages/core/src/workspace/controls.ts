@@ -566,13 +566,23 @@ export interface HostScratchAsk {
  * A session's own folder retired (agent own-folders.ts `retire`): removed
  * when every entry in it is accounted for, its record keeping where it
  * stood, so the session's next launch cuts it again there. Never while a session runs
- * in it. The hub sends it once nothing holds the folder (hub
- * own-folder-settle.ts), and to let go of one its session left behind
+ * in it. The hub sends it to let go of one its session left behind
  * (`over`), with `discard` once its work is saved to a carry. Args
  * `[OwnFolderRetire]`; answers {@link OwnFolderRetired}. Only the hub sends
  * it.
  */
 export const CONTROL_OWN_FOLDER_RETIRE = "ownFolderRetire";
+
+/**
+ * {@link CONTROL_OWN_FOLDER_RETIRE} of an idle session's folder, which
+ * nobody asked for: the hub sends it once nothing holds the folder (hub
+ * own-folder-settle.ts). A control of its own, so that only an agent that
+ * finds every program using a folder, on Linux and macOS, and puts back all
+ * it takes there, is asked: one from before that knows no such control, and
+ * its folders stay. Args `[OwnFolderRest]`; answers {@link OwnFolderRetired}.
+ * Only the hub sends it.
+ */
+export const CONTROL_OWN_FOLDER_REST = "ownFolderRest";
 
 /** Where a session's own folder stood as it retired (agent own-folders.ts `retire`). */
 export interface FolderStood {
@@ -605,6 +615,12 @@ export interface OwnFolderPointed {
   root: string;
 }
 
+/** What {@link CONTROL_OWN_FOLDER_REST} is asked: an idle session's own folder (core `ScratchWorktree`). */
+export interface OwnFolderRest {
+  path: string;
+  root: string;
+}
+
 /** What {@link CONTROL_OWN_FOLDER_RETIRE} is asked: a session's own folder (core `ScratchWorktree`). */
 export interface OwnFolderRetire {
   /** A person let its work go: saved to a carry named by this id first. */
@@ -616,7 +632,7 @@ export interface OwnFolderRetire {
 }
 
 /**
- * What {@link CONTROL_OWN_FOLDER_RETIRE} answers: `inUse`, a session here
+ * What {@link CONTROL_OWN_FOLDER_RETIRE} and {@link CONTROL_OWN_FOLDER_REST} answer: `inUse`, a session here
  * runs in it, and `held`, it holds what is nowhere else, each with nothing
  * removed; else it is gone, `stood` where it is cut again (absent for one
  * already gone that no record here says of), with the `carry` a discard
