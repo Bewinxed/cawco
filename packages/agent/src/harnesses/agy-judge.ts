@@ -27,6 +27,7 @@
  * `force_ask` raised one `session/request_permission` whose `toolCallId`
  * is the hook's `toolCall.id` (`pb-default`).
  */
+import { homedir } from "node:os";
 import { isAbsolute, relative, resolve } from "node:path";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { askToolOn } from "@cawco/core/cawco-tools";
@@ -49,6 +50,7 @@ import {
   heldInstructions,
   judgeCall,
   type Policy,
+  placed,
   resolveReal,
 } from "@cawco/core/workspace-judge";
 import { Option, Schema } from "effect";
@@ -408,7 +410,7 @@ const refusedOutright = (
   const { workspace } = session;
   if (workspace && kind !== "shell") {
     const policy = workspace.policy();
-    const held = heldFile(policy, kind, input);
+    const held = heldFile(policy, kind, input, call.cwd);
     if (held !== undefined) {
       return agyWords.instructionsHeld(name, held);
     }
@@ -426,27 +428,32 @@ const refusedOutright = (
 /**
  * The instruction file a write of `kind` would change, when it is one the
  * workspace holds read-only for agy (core workspace-judge.ts
- * `heldInstructions`): its `Path`, at its real path, among them.
+ * `heldInstructions`): any file its `Path` may name (`placed` there), at its
+ * real path, among them.
  */
 const heldFile = (
   policy: Policy,
   kind: AgyToolClass,
-  input: Readonly<Record<string, unknown>>
+  input: Readonly<Record<string, unknown>>,
+  cwd: string
 ): string | undefined => {
   const path = input.Path;
-  if (kind !== "write" || typeof path !== "string") {
+  if (
+    kind !== "write" ||
+    typeof path !== "string" ||
+    policy.protectConfig !== undefined
+  ) {
     return;
   }
-  let real: string;
+  const { files } = heldInstructions(policy, AGY.kind);
+  let named: string[];
   try {
-    real = resolveReal(path);
+    named = placed(path, [cwd], policy.home).map(resolveReal);
   } catch {
+    // The workspace's judge refuses it, saying what could not be read.
     return;
   }
-  return policy.protectConfig === undefined &&
-    heldInstructions(policy, AGY.kind).files.includes(real)
-    ? path
-    : undefined;
+  return named.some((real) => files.includes(real)) ? path : undefined;
 };
 
 /** The judge's answer to one call agy is about to make (a {@link AgyHookEvent} of kind `before`), for `session`. */
@@ -507,14 +514,14 @@ const IMAGE_REFERENCES = "ImagePaths";
 /** The path `read_file` reads (core workspace-judge.ts `BUILT_INS.agy`). */
 const READ_PATH = "Path";
 
-/** Whether `path`, read from `cwd`, is `folder` or inside it. */
-const inside = (folder: string, cwd: string, path: unknown): boolean => {
-  if (typeof path !== "string" || !path) {
-    return false;
-  }
-  const from = relative(folder, resolve(cwd, path));
-  return !(from.startsWith("..") || isAbsolute(from));
-};
+/** Whether `path`, read from `cwd`, is `folder` or inside it, by every reading of it (core workspace-judge.ts `placed`). */
+const inside = (folder: string, cwd: string, path: unknown): boolean =>
+  typeof path === "string" &&
+  path !== "" &&
+  placed(path, [cwd], homedir()).every((one) => {
+    const from = relative(folder, resolve(one));
+    return !(from.startsWith("..") || isAbsolute(from));
+  });
 
 /**
  * The image run's answer to one call: its image handed to agy's
