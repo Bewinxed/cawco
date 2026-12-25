@@ -31,7 +31,7 @@
  */
 
 import { bytesToBase64 } from "@cawco/core/base64";
-import type { ChoiceEntry } from "@cawco/core/choices";
+import { type ChoiceEntry, changedEntry } from "@cawco/core/choices";
 import {
   honourDeletions,
   indexEntries,
@@ -66,9 +66,12 @@ import { cutShort } from "@cawco/core/words/helpers";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { readVarUint } from "lib0/decoding";
+import { createEncoder, toUint8Array, writeVarUint } from "lib0/encoding";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { readAuthMessage } from "y-protocols/auth";
-import { messageAuth, WebsocketProvider } from "y-websocket";
+import { messageYjsSyncStep2, writeSyncStep1 } from "y-protocols/sync";
+import { messageAuth, messageSync, WebsocketProvider } from "y-websocket";
 import {
   AbstractType,
   applyUpdate,
@@ -87,6 +90,7 @@ import {
   credit,
   credited,
   noCredits,
+  type Press,
   pressOf,
   sendPressed,
   stands,
@@ -101,6 +105,7 @@ import {
   type Trust,
   type WriteOp,
 } from "./doc-wire";
+import { createKeeping } from "./keeping";
 import { oldCopies, openOldCopy } from "./old-copy";
 
 /** Attempts in a row that never opened, after which the link is said lost. */
@@ -155,6 +160,8 @@ const sealOf = (bytes: Uint8Array): string | null =>
 const PAGE = Symbol("page");
 const SEED = Symbol("seed");
 const REPLICA = Symbol("replica");
+/** What an earlier load left of the person's, put back (keeping.ts). */
+const RETURNED = Symbol("returned");
 /** The person's writes on a replaced doc, written onto the fresh one (core `carryOver`): the page's own, as `local`. */
 const CARRIED = Symbol("carried");
 
@@ -182,6 +189,8 @@ let generation = 0;
 /** The page's last write batch applied to the doc. */
 let seq = 0;
 let provider: WebsocketProvider | null = null;
+/** The keepalive of {@link provider}'s socket. */
+let resync: ReturnType<typeof setInterval> | undefined;
 let quiet: StallWatch | null = null;
 let kept: IndexeddbPersistence | null = null;
 let joined: Extract<ToWorker, { type: "join" }> | null = null;
@@ -217,7 +226,7 @@ const originOf = (transaction: Transaction): ChangeOrigin => {
   if (origin === REPLICA) {
     return "replica";
   }
-  if (kept && origin === kept) {
+  if ((kept && origin === kept) || origin === RETURNED) {
     return "kept";
   }
   return transaction.local ? "local" : "remote";
@@ -256,6 +265,21 @@ const changesOf = (
   return { set, deleted };
 };
 
+/** What the person typed and picked, kept on the device until the hub holds it. */
+const keeping = createKeeping({
+  pageHash: () => getMeta(doc, "pageHash") ?? null,
+  sentAt: () =>
+    getMeta(doc, "sentBy") === "hub" ? null : (getMeta(doc, "sentAt") ?? null),
+  state: () => doc.getMap<ChoiceEntry>("state"),
+  synced: () => provider?.synced === true,
+  write: (field, entry) => {
+    doc.transact(() => {
+      doc.getMap("state").set(field, entry);
+    }, RETURNED);
+    askHub();
+  },
+});
+
 /** Every transaction on `own` that changed a mirrored map: its keys' values now, to the page. */
 const watch = (own: Doc, at: number) => {
   honourDeletions(own, indexEntries(own));
@@ -271,8 +295,14 @@ const watch = (own: Doc, at: number) => {
     }
     const { set, deleted } = changesOf(transaction, named);
     if ("state" in set) {
+      const from = originOf(transaction);
       for (const [key, entry] of Object.entries(set.state)) {
         stands(credits, key, entry as ChoiceEntry);
+        keeping.stands(
+          key,
+          entry as ChoiceEntry,
+          from === "remote" || from === "seed"
+        );
       }
     }
     if (Object.keys(set).length > 0 || Object.keys(deleted).length > 0) {
@@ -424,6 +454,7 @@ const keepOnDeviceNow = () => {
 const replaceDoc = (next: number, retired: Retired | null = null) => {
   quiet?.stop();
   quiet = null;
+  clearInterval(resync);
   provider?.destroy();
   provider = null;
   kept = null;
@@ -488,6 +519,39 @@ const takeOld = async () => {
   }
 };
 
+/**
+ * What was asked of the hub on the socket open now, and what it answered: it
+ * answers each sync step 1 in turn, after every update sent before it, so an
+ * answer says it holds those (or it refused one, and said so first).
+ */
+let asks: {
+  answered: number;
+  asked: number;
+  waiting: { nth: number; of: ReturnType<typeof keeping.unsettled> }[];
+} = { answered: 0, asked: 0, waiting: [] };
+
+/** Asks the hub for its state, once more: what is written here by now is its own once it answers. */
+const askHub = () => {
+  const socket = provider?.wsconnected ? provider.ws : null;
+  if (!socket) {
+    return;
+  }
+  const encoder = createEncoder();
+  writeVarUint(encoder, messageSync);
+  writeSyncStep1(encoder, doc);
+  socket.send(toUint8Array(encoder));
+  asks.asked += 1;
+  asks.waiting.push({ nth: asks.asked, of: keeping.unsettled() });
+};
+/** The hub answered one: what was written before it was asked is held. */
+const hubAnswered = () => {
+  asks.answered += 1;
+  while (asks.waiting[0] && asks.waiting[0].nth <= asks.answered) {
+    const [{ of }] = asks.waiting.splice(0, 1);
+    keeping.settled(of);
+  }
+};
+
 const connect = () => {
   if (!joined) {
     return;
@@ -497,10 +561,28 @@ const connect = () => {
   const key = keyFor(joined);
   const own = new WebsocketProvider(url, room, doc, {
     disableBc: true,
-    resyncInterval: RESYNC_MS,
     params: key === null ? params : { ...params, [WRITE_KEY_PARAM]: key },
   });
   provider = own;
+  // Its own keepalive (core `RESYNC_MS`), asked here so each answer is known for what it answers.
+  clearInterval(resync);
+  resync = setInterval(askHub, RESYNC_MS);
+  own.on("status", ({ status }: { status: string }) => {
+    if (own === provider && status === "connected") {
+      // The library asks once as its socket opens.
+      asks = { answered: 0, asked: 1, waiting: [] };
+    }
+  });
+  const synced = own.messageHandlers[messageSync];
+  own.messageHandlers[messageSync] = (encoder, decoder, ...rest) => {
+    const at = decoder.pos;
+    const step = readVarUint(decoder);
+    decoder.pos = at;
+    synced?.(encoder, decoder, ...rest);
+    if (own === provider && step === messageYjsSyncStep2) {
+      hubAnswered();
+    }
+  };
   tellShown(own);
   post({ type: "connecting" });
   // An open socket silent for core `SILENT_MS` is lost now; the watch opens it again.
@@ -537,6 +619,9 @@ const connect = () => {
         stale.destroy();
       }
       post({ type: "synced" });
+      keeping.synced();
+      // What was written while the link was down went up as it opened.
+      askHub();
       takeOld().catch((error: unknown) => {
         console.warn("[cawco] this page's old copy couldn't be read:", error);
       });
@@ -586,6 +671,7 @@ const connect = () => {
  */
 const refused = (reason: string) => {
   const refusedCopy = kept;
+  keeping.refused();
   replaceDoc(generation + 1);
   // The worker writes no pick but the person's press made: the hub's words for a script's are not said to them.
   post({
@@ -619,6 +705,7 @@ const replacedBy = (retired: Retired) => {
   const oldCopy = kept;
   replacing?.stale.destroy();
   replacing = { stale: doc, retired };
+  keeping.replaced();
   replaceDoc(generation + 1, retired);
   post({ type: "replaced", generation });
   (oldCopy?.clearData() ?? Promise.resolve())
@@ -698,6 +785,9 @@ const write = (ops: WriteOp[]) => {
       }
     }
   }, PAGE);
+  if (ops.some((op) => op.map === "state" && !unkept.has(op))) {
+    askHub();
+  }
   if (unkept.size > 0) {
     putBack([...unkept]);
     post({
@@ -815,6 +905,25 @@ const send = async (
   }
 };
 
+/** The page is hidden, and may never be shown again: what was typed is written now, not once typing rests. */
+const writeTyped = () => {
+  const at = performance.now();
+  const state = doc.getMap<ChoiceEntry>("state");
+  const now = keeping
+    .waiting()
+    .filter(([field, entry]) =>
+      credited(credits, field, state.get(field), entry, at)
+    );
+  if (now.length > 0) {
+    doc.transact(() => {
+      for (const [field, entry] of now) {
+        state.set(field, entry);
+      }
+    }, RETURNED);
+    askHub();
+  }
+};
+
 /** What the page says, on the witness's port. */
 const said = (message: ToWorker) => {
   switch (message.type) {
@@ -840,6 +949,22 @@ const said = (message: ToWorker) => {
       ({ seq } = message);
       write(message.ops);
       return;
+    case "typing": {
+      const { choice, ...change } = message.change;
+      const before = doc.getMap<ChoiceEntry>("state").get(choice);
+      const at = performance.now();
+      const after = changedEntry(before, message.change, "");
+      if (
+        "value" in change &&
+        credited(credits, choice, before, after, at, true)
+      ) {
+        keeping.typed(choice, { value: change.value });
+      }
+      return;
+    }
+    case "fields":
+      keeping.fields(message.fields);
+      return;
     case "reconnect":
       provider?.disconnect();
       provider?.connect();
@@ -853,6 +978,9 @@ const said = (message: ToWorker) => {
       );
       return;
     case "shown":
+      if (!message.visible) {
+        writeTyped();
+      }
       shown.visibilityState = message.visible ? "visible" : "hidden";
       for (const listener of shownListeners) {
         listener();
@@ -890,6 +1018,40 @@ const tookKey = (key: string | null) => {
   keyCame();
 };
 
+/** A press the witness saw: what it lets the page write, and what was typed in a card, kept on the device from now. */
+const heardPress = (json: string) => {
+  let press: Press;
+  try {
+    press = pressOf(JSON.parse(json));
+  } catch {
+    // Not a press the witness wrote.
+    return;
+  }
+  credit(credits, press, performance.now());
+  for (const { credit: one, key } of press) {
+    if (one.kind !== "typed") {
+      continue;
+    }
+    // None where a script had a hand in it (credit.ts `Typed`).
+    const text = credits.typed.get(key)?.[one.field];
+    if (typeof text === "string") {
+      keeping.typed(
+        key,
+        one.field === "note" ? { note: text } : { words: text }
+      );
+    }
+  }
+};
+
+/** The dashboard's port, and the witness's word for it: used only by a page the hub keeps words from. */
+const heardKeeper = (keeper: MessagePort, own: string) => {
+  keyReady.then(() => {
+    if (vouches()) {
+      keeping.keeper(keeper, own);
+    }
+  });
+};
+
 /** What the witness's port carries: the page's write key, a press it saw, one that rubs ink out, or what the page says. */
 const heardOnPort = (data: unknown) => {
   if (typeof data !== "object" || data === null) {
@@ -900,11 +1062,11 @@ const heardOnPort = (data: unknown) => {
     return;
   }
   if ("press" in data && typeof data.press === "string") {
-    try {
-      credit(credits, pressOf(JSON.parse(data.press)), performance.now());
-    } catch {
-      // Not a press the witness wrote.
-    }
+    heardPress(data.press);
+    return;
+  }
+  if ("keeper" in data && data.keeper instanceof MessagePort) {
+    heardKeeper(data.keeper, "own" in data ? String(data.own) : "");
     return;
   }
   if ("rubs" in data) {

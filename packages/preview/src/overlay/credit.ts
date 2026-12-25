@@ -295,6 +295,24 @@ const heldBy = (
 ): string[] =>
   one.kind === "held" ? one.options : boxed(before?.options, one);
 
+/** Whether what he typed makes `after`: Other's line his answer, or, emptied, none any more; a note beside what stands (`moved`: it doesn't). */
+const typedMakes = (
+  { field, text }: Extract<Credit, { kind: "typed" }>,
+  before: ChoiceEntry | undefined,
+  after: ChoiceEntry,
+  moved: boolean
+): boolean => {
+  if (field === "note") {
+    return !(moved || after.ownWords) && after.note === noteText(text);
+  }
+  const words = noteText(text.trim());
+  return (
+    after.options.length === 0 &&
+    after.note === words &&
+    (words === null ? before?.ownWords === true : after.ownWords === true)
+  );
+};
+
 /** Whether one press's `credit` lets `before` become `after`. */
 const lets = (
   one: Credit,
@@ -305,12 +323,7 @@ const lets = (
   const options = !sameJson(was, after.options);
   const value = !sameJson(before?.value ?? null, after.value);
   if (one.kind === "typed") {
-    return one.field === "words"
-      ? after.ownWords === true &&
-          after.options.length === 0 &&
-          after.note === noteText(one.text.trim())
-      : !(options || value || after.ownWords) &&
-          after.note === noteText(one.text);
+    return typedMakes(one, before, after, options || value);
   }
   // A pick lets his own words go (core `changedEntry`): only words given are a note's change.
   const note =
@@ -368,14 +381,16 @@ const typedLets = (
  * out of `state` (`after` undefined) none lets: a page clears a pick by
  * writing it with no option. A press on a field is credited by its name
  * alone, so it lets its own key among several of that name (field-key.ts).
- * A card's `press` and what he typed there are spent by the write they let.
+ * A card's `press` and what he typed there are spent by the write they let,
+ * unless only `asked`.
  */
 export const credited = (
   credits: Credits,
   key: string,
   before: ChoiceEntry | undefined,
   after: ChoiceEntry | undefined,
-  at: number
+  at: number,
+  asked = false
 ): boolean => {
   if (after === undefined) {
     return false;
@@ -388,13 +403,13 @@ export const credited = (
         )
       : undefined;
     if (one) {
-      if (one.credit.kind === "press") {
+      if (one.credit.kind === "press" && !asked) {
         held.splice(held.indexOf(one), 1);
       }
       return true;
     }
   }
-  return typedLets(credits, key, before, after);
+  return !asked && typedLets(credits, key, before, after);
 };
 
 /** Whether a Send's press stands now, at `at`; spent as it is read, so one press sends once. */

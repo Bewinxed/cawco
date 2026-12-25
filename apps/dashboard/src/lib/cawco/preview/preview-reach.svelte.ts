@@ -91,6 +91,11 @@ export class PreviewReach {
     | null
   >(null);
 
+  /** Stands for the load the pane's page has now: another each time the hub names an address for it ({@link hubSaid}). */
+  get load(): object | null {
+    return this.hubSaid;
+  }
+
   /** Try again's presses: each asks the hub again. */
   addressTries = $state(0);
 

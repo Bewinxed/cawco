@@ -756,6 +756,7 @@ addEventListener("cawco:hmr", (event) => {
   forgetFound();
   state.reflect();
   state.told();
+  state.fields();
   pins.draw();
   ink.replace();
   pins.keepClear();
@@ -851,6 +852,7 @@ async function ready() {
   });
   // A page that broke as it loaded is still broken, whatever it answers.
   tellBroken();
+  state.fields();
 }
 
 /**
@@ -1232,6 +1234,7 @@ function morphTo(html: string) {
   filled();
   putTyped();
   state.told();
+  state.fields();
   navigated();
   // The page moved under its ink: each group stands where its element is now.
   ink.replace();

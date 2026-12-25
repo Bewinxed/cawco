@@ -287,6 +287,8 @@ export interface Bridge {
   /** `control` names what the person pressed: the hub's journal says it. */
   send: (text?: string, control?: "page-send" | "page-key") => Promise<void>;
   set: (key: string, value: unknown) => Promise<void>;
+  /** What the person is typing under `key`, not `set` until they rest: kept on their device meanwhile (core typed-words.ts). */
+  typing?: (key: string, value: unknown) => void;
   /** His answer to card `choice` in his own words, with no pick (its Other line). */
   words: (choice: string, text: string) => Promise<void>;
 }
@@ -341,7 +343,8 @@ export interface DecisionHost {
   beside?: () => boolean;
   /** Where its note and its dials' values are kept, and on a page his own words too (the composer's host keeps those itself, `other`). */
   bridge: () =>
-    (Pick<Bridge, "note"> & Partial<Pick<Bridge, "set" | "words">>) | null;
+    | (Pick<Bridge, "note"> & Partial<Pick<Bridge, "set" | "typing" | "words">>)
+    | null;
   /**
    * An answer in his own words, where the host takes one (the composer's
    * parked card, Needs you): the card draws Other as its last option and

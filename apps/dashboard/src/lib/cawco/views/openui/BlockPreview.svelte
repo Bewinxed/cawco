@@ -50,6 +50,7 @@
   import LoneFrame from "../../preview/LoneFrame.svelte";
   import { untilOpen } from "../../preview/page-source";
   import { enterBeside, turnedAwayWords } from "../../preview/pass";
+  import { keepsTyped } from "../../preview/typed-words";
   import { blockActsHere } from "../../transcript/block-acts.svelte";
   import BlockDesign from "./BlockDesign.svelte";
   import BlockPreviewFrame from "./BlockPreviewFrame.svelte";
@@ -243,12 +244,15 @@
     let turned = entered;
     entered = false;
     const heard = (event: MessageEvent) => {
-      if (
-        event.source !== frame?.contentWindow ||
-        event.origin !== at.origin ||
-        !isRecord(event.data) ||
-        event.data.type !== PREVIEW_LOCKED_MESSAGE
-      ) {
+      if (event.source !== frame?.contentWindow || event.origin !== at.origin) {
+        return;
+      }
+      // What is typed on the page is kept on this device: asked before the page says anything.
+      const shown = untrack(() => page);
+      if (shown && keepsTyped(event, shown.id, at)) {
+        return;
+      }
+      if (!isRecord(event.data) || event.data.type !== PREVIEW_LOCKED_MESSAGE) {
         return;
       }
       if (turned) {
