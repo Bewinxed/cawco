@@ -1,6 +1,7 @@
 /**
- * What a `tasks` routine filed, by the key of each finding (schema
- * `routineFindings`; tasks.ts `fileFound` writes it with the tasks). A row
+ * What the hub filed from a program's output, by the key of each finding
+ * (schema `routineFindings`): a `tasks` routine's and fleet watch's causes,
+ * each written with its task (tasks.ts `fileFound`, `create`). A row
  * is claimed before its task's file is written and landed once the file is
  * committed: every read but {@link RoutineFindingsDb.pending} is of landed
  * rows alone.
@@ -20,6 +21,8 @@ import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { projectTasks, routineFindings, taskTriggers } from "./schema";
 
 export type FindingRow = typeof routineFindings.$inferSelect;
+/** A routine's finding, whose machine is always known. */
+export type RoutineFindingRow = FindingRow & { machine: string };
 
 export interface RoutineFindingsDb {
   /** Rows for tasks about to be filed, in their order; their ids. */
@@ -40,10 +43,13 @@ export interface RoutineFindingsDb {
   ) => Map<string, string>;
   /** Every row of a project's tasks, claimed or landed. */
   readonly ofProject: (projectId: string) => FindingRow[];
-  /** The rows of one task, claimed or landed; none for a task no routine filed. */
+  /** The rows of one task, claimed or landed; none for a task filed from no output. */
   readonly ofTask: (projectId: string, taskId: string) => FindingRow[];
   /** The routine's rows claimed in project `projectId` and never landed: a hub stopped between the two. */
-  readonly pending: (triggerId: string, projectId: string) => FindingRow[];
+  readonly pending: (
+    triggerId: string,
+    projectId: string
+  ) => RoutineFindingRow[];
   /** A page of the tasks run `runId` filed after `skip` of them, in the order it filed them. */
   readonly tasksOf: (runId: string, limit: number, skip: number) => FiledTask[];
 }
@@ -170,7 +176,10 @@ export const routineFindingsDb = (db: BunSQLiteDatabase): RoutineFindingsDb => {
           )
         )
         .orderBy(asc(routineFindings.id))
-        .all(),
+        .all()
+        .flatMap((row) =>
+          row.machine === null ? [] : [{ ...row, machine: row.machine }]
+        ),
     tasksOf,
   };
 };

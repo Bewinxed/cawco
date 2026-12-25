@@ -6945,26 +6945,29 @@ export const taskTriggerChecks = sqliteTable(
 );
 
 /**
- * Each task a `tasks` routine filed, under the key of the finding it is for
- * (routine-findings.ts, tasks.ts `fileFound`): what makes one finding one
- * task while that task is open, or the one it was closed as a duplicate of
- * is, whatever its title is changed to. A row is
- * written before its task's file and its `filed_at` once the file is
- * committed; one a stopped hub left without is settled at the routine's next
- * filing, by whether the folder holds the file as `blob`. The newest filed
- * row of a key is the one read. It is also what keeps the task off a bound
- * tracker (sync.ts). A project folded into another has its tasks taken in
- * under new numbers, each with a row of its own there, claimed and landed
- * as a filing's is (tasks.ts `adopt`); its own rows go with it.
+ * Each task the hub filed from what a program printed, under the key of the
+ * finding it is for (routine-findings.ts): a `tasks` routine's (tasks.ts
+ * `fileFound`) and fleet watch's causes, whose sessions' error lines their
+ * tasks quote (tasks.ts `create`). It is what keeps those tasks off a bound
+ * tracker (sync.ts), and for a routine what makes one finding one task while
+ * that task is open, or the one it was closed as a duplicate of is, whatever
+ * its title is changed to. A row is written before its task's file and its
+ * `filed_at` once the file is committed; one a stopped hub left without
+ * counts by whether the folder holds the file as `blob`, and a routine's is
+ * settled so at its next filing. The newest filed row of a routine's key is
+ * the one read. A project folded into another has its tasks taken in under
+ * new numbers, each with a row of its own there, claimed and landed as a
+ * filing's is (tasks.ts `adopt`); its own rows go with it.
  */
 export const routineFindings = sqliteTable(
   "routine_findings",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    triggerId: text("trigger_id")
-      .notNull()
-      .references(() => taskTriggers.id, { onDelete: "cascade" }),
-    /** What names the finding within its routine: the `key` its line gave, else its title. */
+    /** The routine that filed it; null: fleet watch. */
+    triggerId: text("trigger_id").references(() => taskTriggers.id, {
+      onDelete: "cascade",
+    }),
+    /** What names the finding: within its routine, the `key` its line gave, else its title; fleet watch's, its cause's fingerprint. */
     key: text("key").notNull(),
     /** The run that filed it. */
     runId: text("run_id").references(() => taskRuns.id, {
@@ -6974,8 +6977,8 @@ export const routineFindings = sqliteTable(
     projectId: projectKey(),
     /** The task, `tsk-12`. */
     taskId: text("task_id").notNull(),
-    /** The machine that printed it, as `check_on:` names it. */
-    machine: text("machine").notNull(),
+    /** The machine that printed a routine's, as `check_on:` names it; null for fleet watch's, whose sessions its hits name. */
+    machine: text("machine"),
     /** The task's file as filed: git's name for its content. */
     blob: text("blob").notNull(),
     /** When its task stood committed; null while it is being filed. */
