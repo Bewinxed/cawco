@@ -22,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { sitesOf, svelteFile } from "./classes.mjs";
 import { isFeature } from "./house-classes.mjs";
-import { DASHBOARD, eachNode, modelOf } from "./model.mjs";
+import { DASHBOARD, eachNode, listedAs, modelOf } from "./model.mjs";
 import { splitVariants } from "./tailwind.mjs";
 
 /** The kit's chip module, whatever it is imported as. */
@@ -30,7 +30,7 @@ const CHIP_MODULE = /^[#$]lib\/components\/ui\/chip(?:\/|$)/u;
 /** A component named a chip. */
 const CHIP_FILE = /Chips?\.svelte$/u;
 /** The kit's own parts: a chip there is the kit's by definition. */
-const KIT = path.join(DASHBOARD, "src/lib/components/ui") + path.sep;
+const KIT = "src/lib/components/ui/";
 /** The kit trigger whose looks may be the chip's recipe. */
 const TRIGGER = path.join(
   DASHBOARD,
@@ -112,7 +112,11 @@ function drawsKitChip(file, seen = new Set()) {
     givesChipLook(model) ||
     sources.some((source) => {
       const own = svelteFile(source, file);
-      return own !== null && !own.startsWith(KIT) && drawsKitChip(own, seen);
+      return (
+        own !== null &&
+        !listedAs(own).startsWith(KIT) &&
+        drawsKitChip(own, seen)
+      );
     });
   drawn.set(file, draws);
   return draws;

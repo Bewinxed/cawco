@@ -31,6 +31,8 @@
 
 import { Glob } from "bun";
 import { formatText, formattedAlike } from "../../../scripts/fmt";
+import { repoFiles } from "../../../scripts/lib/repo-files";
+import { besideOf } from "../../../scripts/lib/ui-mocks";
 import { FOLDS_ARRIVAL_QUERY } from "../src/lib/cawco/folds-arrival";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
@@ -537,12 +539,17 @@ const pairsIn = (text: string): Pair[] =>
       : { kind: kind as Pair["kind"], attr, value }
   );
 
+/** The dashboard's files one of `globs` names, a mock file by its place beside its component. */
+const filesOf = (...globs: Glob[]): string[] =>
+  repoFiles(["src"], process.cwd()).filter((path) =>
+    globs.some((glob) => glob.match(besideOf(path)))
+  );
+
 /** The pairs the tree's selectors read. */
 async function treePairs(): Promise<Pair[]> {
-  const paths = [
-    ...(await Array.fromAsync(SOURCES.scan("."))),
-    ...(await Array.fromAsync(ROUTES.scan("."))),
-  ].filter((path) => !path.startsWith("src/lib/tokens/"));
+  const paths = filesOf(SOURCES, ROUTES).filter(
+    (path) => !path.startsWith("src/lib/tokens/")
+  );
   const texts = await Promise.all(paths.map((path) => Bun.file(path).text()));
   return texts.flatMap(pairsIn);
 }
@@ -554,9 +561,7 @@ async function treePairs(): Promise<Pair[]> {
  * after each prefix too. In a stylesheet only `@variant` names one.
  */
 async function usedNames(): Promise<Set<string>> {
-  const paths = (await Array.fromAsync(USES.scan("."))).filter(
-    (path) => path !== OUT
-  );
+  const paths = filesOf(USES).filter((path) => path !== OUT);
   const used = new Set<string>();
   for (const path of paths) {
     const text = await Bun.file(path).text();

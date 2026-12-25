@@ -47,6 +47,7 @@ import {
   SyntaxKind,
 } from "golar/unstable-tsgo";
 import { NOT_HUB } from "../../packages/hub/scripts/not-hub.ts";
+import { besideOf } from "../lib/ui-mocks.ts";
 
 /** Where a hub path starts: a piece's start, after an origin (`http://host`) or not. */
 const HUB_PATH = /^(?:[a-z][a-z+.-]*:\/\/[^/\s]*)?\/(?:api|health)(?=[/?#]|$)/u;
@@ -177,7 +178,7 @@ export const hubPathByHand = defineRule({
   name: "house/hub-path-by-hand",
   setup(context) {
     const file: SourceFile = context.sourceFile;
-    const path = file.fileName.replace(TO_REPOSITORY, "");
+    const path = besideOf(file.fileName.replace(TO_REPOSITORY, ""));
     if (path in OWN) {
       return;
     }

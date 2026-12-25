@@ -399,6 +399,9 @@
       },
     },
   },
+  // An override for the dashboard's source holds its mock files too, each as
+  // if it stood beside its component (`{src,.cawco/ui-mocks/src}`): git
+  // ignores them, so scripts/lint/biome-mocks.ts hands Biome each by name.
   "overrides": [
     {
       // The agent browser's passkey bridge runs as a Chromium extension's
@@ -608,7 +611,10 @@
       // (lib/cawco); what it needs of them comes in as a prop, a snippet or a
       // class set. A module that itself reaches the kit is
       // scripts/import-rules-check.ts's.
-      "includes": ["apps/dashboard/src/lib/components/ui/**", "!**/*.jsonc"],
+      "includes": [
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/lib/components/ui/**",
+        "!**/*.jsonc",
+      ],
       "linter": {
         "rules": {
           "style": {
@@ -666,8 +672,8 @@
       // (`* as DropdownMenu`, read as `DropdownMenu.Root`, `.Item`) through
       // each group's index.
       "includes": [
-        "apps/dashboard/src/**/*.svelte",
-        "apps/dashboard/src/lib/components/ui/**",
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/**/*.svelte",
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/lib/components/ui/**",
       ],
       "linter": {
         "rules": {
@@ -690,7 +696,7 @@
       // - cawrier's entry, Workers' `main`, where a Durable Object class is
       //   found among the entry's exports.
       "includes": [
-        "apps/dashboard/src/lib/components/ui/**/index.ts",
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/lib/components/ui/**/index.ts",
         "apps/dashboard/src/lib/icons.ts",
         "packages/icons/src/index.ts",
         "packages/icons/src/marks.ts",
@@ -730,8 +736,8 @@
       // rules run in Golar (golar.config.ts, scripts/lint/design): Biome's
       // nearest rules hold neither their options nor their reach.
       "includes": [
-        "apps/dashboard/src/**/*.svelte",
-        "apps/dashboard/src/**/*.ts",
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/**/*.svelte",
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/**/*.ts",
       ],
       "linter": {
         "rules": {
@@ -745,7 +751,7 @@
       // storage.ts is the one way to it, and keeps nothing then. app.html's
       // pre-paint scripts import nothing; each reads inside its own try.
       "includes": [
-        "apps/dashboard/src/**",
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/**",
         "!apps/dashboard/src/lib/platform/storage.ts",
         "!apps/dashboard/src/app.html",
       ],
@@ -816,8 +822,8 @@
       // story's copy (design-graph references/mocks.md), and the states
       // file's own lint keeps a store out of its static imports.
       "includes": [
-        "apps/dashboard/src/**/preview/**",
-        "!apps/dashboard/src/lib/cawco/preview/**",
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/**/preview/**",
+        "!apps/dashboard/{src,.cawco/ui-mocks/src}/lib/cawco/preview/**",
         // An artifact's own tab, a route of the app's (routes/preview/[id]).
         "!apps/dashboard/src/routes/preview/**",
         "scripts/**/preview/**",
@@ -865,13 +871,15 @@
       // only declares, and the app starts each store once
       // (lib/cawco/start.ts `startApp`). The plugin reads the path itself,
       // its entries and states files left alone.
-      "includes": ["apps/dashboard/src/lib/cawco/**/*.ts"],
+      "includes": [
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/lib/cawco/**/*.ts",
+      ],
       "plugins": ["./scripts/lint/store-starts-nothing.grit"],
     },
     {
       // A states file takes a store inside a story's `beforeEach`
       // (`await import(…)`), so that story's frame holds its own copy of it.
-      "includes": ["apps/dashboard/src/**/*.stories.ts"],
+      "includes": ["apps/dashboard/{src,.cawco/ui-mocks/src}/**/*.stories.ts"],
       "linter": {
         "rules": {
           "style": {
@@ -952,11 +960,11 @@
       // `globalThis.crypto.randomUUID()` and `window.navigator.clipboard` are
       // caught the same as the bare forms.
       "includes": [
-        "apps/dashboard/src/**",
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/**",
         "!apps/dashboard/src/lib/platform/id.ts",
         "!apps/dashboard/src/lib/platform/copy.ts",
         "!apps/dashboard/src/lib/hooks/use-clipboard.svelte.ts",
-        "!apps/dashboard/src/**/*.test.ts",
+        "!apps/dashboard/{src,.cawco/ui-mocks/src}/**/*.test.ts",
       ],
       "linter": {
         "rules": {
@@ -987,8 +995,8 @@
       // the root's, the members' and the sheet override's options, as an
       // override's options replace them.
       "includes": [
-        "apps/dashboard/src/lib/hooks/**",
-        "apps/dashboard/src/lib/*.ts",
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/lib/hooks/**",
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/lib/*.ts",
       ],
       "linter": {
         "rules": {
@@ -1038,7 +1046,7 @@
     },
     {
       // lib/platform stands under the kit as well.
-      "includes": ["apps/dashboard/src/lib/platform/**"],
+      "includes": ["apps/dashboard/{src,.cawco/ui-mocks/src}/lib/platform/**"],
       "linter": {
         "rules": {
           "style": {
@@ -1096,7 +1104,9 @@
     },
     {
       // The kit's own states files: a sheet's rules and the kit's.
-      "includes": ["apps/dashboard/src/lib/components/ui/**/*.stories.ts"],
+      "includes": [
+        "apps/dashboard/{src,.cawco/ui-mocks/src}/lib/components/ui/**/*.stories.ts",
+      ],
       "linter": {
         "rules": {
           "style": {

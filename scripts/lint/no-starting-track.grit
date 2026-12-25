@@ -8,7 +8,7 @@ language css
 // takes its first style shut (`data-shut`, design.css `fold`). A class
 // string's half is Golar's (scripts/lint/design/starting-track.mjs).
 CssStartingStyleAtRule() as $hit where {
-  $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/" },
+  $filename <: or { r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*", includes "packages/hub/skills/decision-page/kit/" },
   $hit <: r"(?is).*\bgrid-template(?:-rows|-columns)?\s*:.*",
   register_diagnostic(span=$hit, message="A grid track set out from @starting-style: Firefox (162) draws it fully open for the first frame, then opens it. Use the kit's Unfold (ui/collapsible), whose first style is shut, or move opacity, height or translate from here.")
 }

@@ -7,7 +7,7 @@ language css
 // which reads the markup and the scripts). Draw it as an inline `<svg>`, or
 // as a PNG where it is too dear to draw in place.
 CssDeclaration() as $hit where {
-  $filename <: includes "apps/dashboard/src/",
+  $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*",
   $hit <: r"(?is).*url\(\s*[\"']?(?:data:image/svg|[^\"')\s]*\.svgz?\b).*",
   register_diagnostic(span=$hit, message="An SVG image: in WebKit one loaded empties the font cache, and the next listener added restyles the whole page (scripts/lint/design/svg-image.mjs). Draw it as an inline <svg>, or as a PNG where it is too dear to draw in place.")
 }

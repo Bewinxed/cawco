@@ -56,6 +56,7 @@ import {
   SyntaxKind,
   type Type,
 } from "golar/unstable-tsgo";
+import { besideOf } from "../lib/ui-mocks.ts";
 import { constrained } from "./switch-exhaustiveness.ts";
 
 /**
@@ -388,7 +389,7 @@ export const noPlatformPatch = defineRule({
   setup(context) {
     const { program } = context;
     const file: SourceFile = context.sourceFile;
-    const path = relative(process.cwd(), file.fileName);
+    const path = besideOf(relative(process.cwd(), file.fileName));
     const known: Known = knownIn.get(program) ?? new Map();
     knownIn.set(program, known);
     const visit = (node: Node): void => {

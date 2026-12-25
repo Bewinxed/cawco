@@ -22,7 +22,8 @@
  * source, the import rule (scripts/lint/import-handled.ts) over the code a
  * page runs, the platform-patch rule (scripts/lint/no-platform-patch.ts) over
  * the same code, the any-key rule (scripts/lint/any-key-said.ts) over the
- * files the switch check reads, each with the fixtures that prove it (scripts/lint/fixtures). The
+ * files the switch check reads, the mock-import rule (scripts/lint/no-mock-import.ts)
+ * over the same, each with the fixtures that prove it (scripts/lint/fixtures). The
  * files are those git tracks or would track, narrowed to the list
  * `CAWCO_CHECK_FILES` names (one repository path a line) when it is set,
  * and to one part of the repository when `CAWCO_GOLAR_PART` names it
@@ -35,12 +36,14 @@ import { execFileSync } from "node:child_process";
 import { getEnvironmentData, isMainThread } from "node:worker_threads";
 import "@golar/svelte";
 import { defineConfig } from "golar/unstable";
+import { mockFilesOf } from "./scripts/lib/ui-mocks.ts";
 import { anyKeySaid } from "./scripts/lint/any-key-said.ts";
 import { closedTextColumn } from "./scripts/lint/closed-text-column.ts";
 import { edenAnswersRead } from "./scripts/lint/eden-answers-read.ts";
 import { hubPathByHand } from "./scripts/lint/hub-path-by-hand.ts";
 import { importHandled } from "./scripts/lint/import-handled.ts";
 import { noFetchAlias } from "./scripts/lint/no-fetch-alias.ts";
+import { noMockImport } from "./scripts/lint/no-mock-import.ts";
 import { noPlatformPatch } from "./scripts/lint/no-platform-patch.ts";
 import { problemKept } from "./scripts/lint/problem-kept.ts";
 import { switchExhaustiveness } from "./scripts/lint/switch-exhaustiveness.ts";
@@ -72,11 +75,14 @@ const IMPORT_FIXTURES = `${LINT_FIXTURES}import-handled.ts`;
 const PLATFORM_PATCH_FIXTURES = `${LINT_FIXTURES}platform-patch.{ts,svelte}`;
 /** The bindings of `fetch` to another sender the alias rule must refuse. */
 const FETCH_ALIAS_FIXTURES = `${LINT_FIXTURES}fetch-alias*.ts`;
+/** The mock files product code loads that the rule must refuse. */
+const MOCK_IMPORT_FIXTURES = `${LINT_FIXTURES}mock-import.ts`;
 /** The keys of any value whose schema leaves unsaid whether they may be missing. */
 const ANY_KEY_FIXTURES = `${LINT_FIXTURES}any-key.ts`;
 
-const tracked = (...globs: string[]): string[] =>
-  execFileSync(
+/** The files `globs` name that git tracks or would track, and the mock files that stand for one (scripts/lib/ui-mocks.ts). */
+const tracked = (...globs: string[]): string[] => [
+  ...execFileSync(
     "git",
     [
       "ls-files",
@@ -89,7 +95,9 @@ const tracked = (...globs: string[]): string[] =>
     { encoding: "utf8" }
   )
     .split("\n")
-    .filter(Boolean);
+    .filter(Boolean),
+  ...mockFilesOf(globs),
+];
 
 const only = process.env.CAWCO_CHECK_FILES?.split("\n").filter(Boolean);
 /** The part of the repository this run lints (scripts/lint/golar-lint.ts `PARTS`): the dashboard's files, every other one, or every file when unset. */
@@ -206,6 +214,10 @@ export default defineConfig({
       {
         files: [...switched.map(literal), ANY_KEY_FIXTURES],
         rules: [anyKeySaid],
+      },
+      {
+        files: [...switched.map(literal), MOCK_IMPORT_FIXTURES],
+        rules: [noMockImport],
       },
       {
         files: [...designed.map(literal), DESIGN_FIXTURES],

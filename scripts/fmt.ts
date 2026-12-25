@@ -7,7 +7,8 @@
  *   run fails while one the formatter reads lacks it.
  *
  * - The files are the ones git sees (`git ls-files -co --exclude-standard`,
- *   under the paths given, or every one): what git ignores, including
+ *   under the paths given, or every one) and the mock files git leaves to
+ *   CawCo (lib/ui-mocks.ts): what else git ignores, including
  *   `.git/info/exclude` (a cawco workspace's read-only stand-ins such as
  *   opencode.json), is never read or written. `bun fmt`'s own discovery reads
  *   only `.gitignore` and `.prettierignore`.
@@ -51,8 +52,17 @@ const bun = (): string =>
  * Bun's own formatter. `--no-script`: a package.json `fmt` script is what
  * `bun fmt` runs (bun.com/docs/format, "If package.json has a fmt script,
  * bun fmt runs that script"), and each of ours runs this file.
+ * `--ignore-path`: `.prettierignore` alone, in place of it and `.gitignore`.
+ * Every file it is handed is one the repository has (lib/repo-files.ts), and
+ * its mock files are ones git ignores.
  */
-const formatter = (): string[] => [bun(), "fmt", "--no-script"];
+const formatter = (): string[] => [
+  bun(),
+  "fmt",
+  "--no-script",
+  "--ignore-path",
+  ".prettierignore",
+];
 
 /** This file, as a `fmt` script names it from the package in `dir` (relative to the root). */
 const fmtScript = (dir: string): string =>

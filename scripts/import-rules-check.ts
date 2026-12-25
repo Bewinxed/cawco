@@ -38,6 +38,7 @@ import { join } from "node:path";
 import { cycles, type Import, importGraph } from "./lib/import-graph";
 import { type Found, holdRatchet } from "./lib/ratchet";
 import { ROOT, repoFiles } from "./lib/repo-files";
+import { besideOf } from "./lib/ui-mocks";
 import { packageOf } from "./lib/workspace-imports";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
@@ -78,6 +79,8 @@ const CODE = /\.(?:[cm]?[jt]sx?|svelte)$/u;
 const SCOPE = /^(?:apps|packages|scripts|site)\//u;
 const SKIPPED = /\/fixtures\//u;
 const KIT = "apps/dashboard/src/lib/components/ui/";
+/** Whether `file` is the kit's, its states files and their helpers among them. */
+const inKit = (file: string): boolean => besideOf(file).startsWith(KIT);
 const HUB = "packages/hub/src/";
 const VIEWS = `${HUB}views/`;
 const PREVIEW_SERVER = `${HUB}preview-server/`;
@@ -146,7 +149,7 @@ for (const [file, edges] of graph) {
 }
 /** Every file that reaches the kit, walked back from it, so a cycle cannot change an answer. */
 const reachesKit = new Set<string>();
-const walking = [...graph.keys()].filter((file) => file.startsWith(KIT));
+const walking = [...graph.keys()].filter(inKit);
 for (let file = walking.pop(); file !== undefined; file = walking.pop()) {
   for (const importer of importers.get(file) ?? []) {
     if (!reachesKit.has(importer)) {
@@ -157,11 +160,11 @@ for (let file = walking.pop(); file !== undefined; file = walking.pop()) {
 }
 
 for (const [file, edges] of graph) {
-  if (!file.startsWith(KIT)) {
+  if (!inKit(file)) {
     continue;
   }
   for (const edge of edges) {
-    if (edge.file && !edge.file.startsWith(KIT) && reachesKit.has(edge.file)) {
+    if (edge.file && !inKit(edge.file) && reachesKit.has(edge.file)) {
       count("kit-reaches-up", file, edge);
     }
   }

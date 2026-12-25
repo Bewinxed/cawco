@@ -18,7 +18,7 @@ or {
   `$doc?.body.style.setProperty($name, $...)`
 } as $hit where {
   $name <: r"[\"'`]--.*",
-  $filename <: includes "apps/dashboard/src/",
+  $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*",
   $filename <: not includes "apps/dashboard/src/app.html",
   register_diagnostic(span=$hit, message="Write this custom property on the smallest box whose subtree reads it: on the document's root or body it restyles every element on the page in Chromium (every element under them that uses var() takes the new set, and the root's ::selection carries it to the rest).")
 }

@@ -1,8 +1,9 @@
 /**
- * `bun run typecheck:coverage`: every tracked TypeScript file belongs to
- * exactly one project that `bun run check` checks. A file no project
- * includes is never type-checked; a file two projects include is checked
- * under two sets of settings, and passing one says nothing of the other.
+ * `bun run typecheck:coverage`: every TypeScript file of the repository,
+ * its mock files among them, belongs to exactly one project that `bun run
+ * check` checks. A file no project includes is never type-checked; a file
+ * two projects include is checked under two sets of settings, and passing
+ * one says nothing of the other.
  *
  * The projects are the repository's tracked `tsconfig*.json` files, each
  * read as `tsc` reads it (its `include`, `exclude` and `files`, through
@@ -14,6 +15,7 @@
  */
 import { dirname, join, relative } from "node:path";
 import ts from "typescript";
+import { repoFiles } from "./lib/repo-files";
 
 const ROOT = join(import.meta.dir, "..");
 /** Configs projects extend, which check nothing themselves. */
@@ -51,7 +53,7 @@ for (const project of projects) {
   }
 }
 
-const sources = await tracked("*.ts", "*.tsx", "*.mts", "*.cts");
+const sources = repoFiles(["*.ts", "*.tsx", "*.mts", "*.cts"]);
 const unowned = sources.filter((path) => !owners.has(path));
 const shared = sources.filter((path) => (owners.get(path)?.length ?? 0) > 1);
 

@@ -16,13 +16,13 @@ language css
 // a declaration is no read, and the token build's output is left alone.
 or {
   CssFunction() as $hit where {
-    $filename <: includes "apps/dashboard/src/",
+    $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*",
     $filename <: not includes "apps/dashboard/src/lib/tokens/tokens.css",
     $hit <: r"(?is)^var\(\s*--color-bg(?:-2)?\s*[,)].*",
     register_diagnostic(span=$hit, message="The page's ground role read by hand: a ground is the surface ladder's where it stands (tokens.css): var(--ground) here, var(--ground-down) a well's, var(--ground-up) a lifted piece's, var(--ground-float) a float's, var(--ground-clear) a fade's clear end. A library's sheet takes them through its own theming variables.")
   },
   CssAtRule() as $hit where {
-    $filename <: includes "apps/dashboard/src/",
+    $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*",
     $filename <: not includes "apps/dashboard/src/lib/tokens/tokens.css",
     $hit <: r"(?is)^@apply\b[^;{}]*(?:^|\s|:)(?:bg|ring|inset-ring|ring-offset|outline|border(?:-[xytrblse]|-[bi][se])?|divide|from|via|to|fill|stroke|text|shadow|caret|accent|decoration)-(?:bg(?:-2)?|\((?:color:)?--(?:ground(?:-(?:up|down|float|clear))?|surface-ground|glass(?:-up)?)\))(?:/\S+)?(?:[\s;]|$).*",
     register_diagnostic(span=$hit, message="A ground applied by hand: a ground is the surface ladder's where it stands. Apply `ground-here` (`ground-below` a well's beside it, `ground-above` a lifted piece's), or read var(--ground) and its steps.")

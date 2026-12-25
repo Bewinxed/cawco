@@ -67,6 +67,9 @@ scripts/lint/fixtures/hub-path.ts:9:20 house/hub-path-by-hand
 scripts/lint/fixtures/hub-path.ts:10:16 house/hub-path-by-hand
 scripts/lint/fixtures/fetch-alias-const.ts:5:9 house/no-fetch-alias
 scripts/lint/fixtures/fetch-alias.ts:2:25 house/no-fetch-alias
+scripts/lint/fixtures/mock-import.ts:3:22 house/no-mock-import
+scripts/lint/fixtures/mock-import.ts:7:10 house/no-mock-import
+scripts/lint/fixtures/mock-import.ts:9:3 house/no-mock-import
 scripts/lint/fixtures/design/planted-tooltip.svelte:14:1 house/tooltip-provider-at-root
 scripts/lint/fixtures/design/planted-tooltip.svelte:17:1 house/tooltip-provider-at-root
 scripts/lint/fixtures/design/planted-tooltip-bare-root.svelte:1:1 house/tooltip-provider-at-root

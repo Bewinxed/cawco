@@ -19,7 +19,7 @@ or {
     $hit <: r"(?s).*CAWCO_(?:DEV_)?HUB_(?:URL|PORT).*"
   }
 } where {
-  $filename <: includes "apps/dashboard/src/",
+  $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*",
   $filename <: not includes "routes/api/[...path]/+server.ts",
   register_diagnostic(span=$hit, message="The dashboard's server reaches the hub through its /api relay alone (routes/api/[...path]/+server.ts), which carries the request's Authorization, so an agent's browser stays its agent: fetch through the relay (hubThrough with the load's fetch), never the hub's address.")
 }

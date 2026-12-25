@@ -41,7 +41,7 @@ pattern starts() {
 }
 
 predicate store_module() {
-  $filename <: r".*apps/dashboard/src/lib/cawco/.*\.ts$",
+  $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/lib/cawco/.*\.ts$",
   $filename <: not r".*\.(?:stories|proof)\.ts$",
   $filename <: not r".*/lib/cawco/(?:decisions/host/(?:host|dials)|address/preview/flow/main|tab-icon/wave|preview/typed-disk)\.ts$"
 }

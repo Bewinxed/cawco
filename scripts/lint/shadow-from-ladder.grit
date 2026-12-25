@@ -31,25 +31,25 @@ language css
 // is Golar's (scripts/lint/design/shadows.mjs).
 or {
   CssGenericProperty() as $hit where {
-    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/", includes "packages/agent/src/" },
+    $filename <: or { r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*", includes "packages/hub/skills/decision-page/kit/", includes "packages/agent/src/" },
     $filename <: not includes "apps/dashboard/src/lib/tokens/tokens.css",
     $hit <: r"(?is)^(?:box-shadow|text-shadow|--(?:[a-z\d]+-)*(?:shadow|drop|lift|sunk|halo|glow|cast)(?:-[\w-]*)?)\s*:(?:.*[,:])?\s*(?:inset\s+)?(?:(?:-?(?:[2-9]|[1-9]\d+)(?:\.\d+)?(?:px)?|-?1\.\d*[1-9]\d*(?:px)?|-?[\d.]*[1-9][\d.]*(?:r?em|ch|ex|lh)|(?:calc|min|max|clamp)\()[^\s,]*\s+[^\s,]+\s+[^\s,]+|(?:[^\s,(]+|(?:calc|min|max|clamp|var)\([^\s,]*)\s+(?:-?(?:[2-9]|[1-9]\d+)(?:\.\d+)?(?:px)?|-?1\.\d*[1-9]\d*(?:px)?|-?[\d.]*[1-9][\d.]*(?:r?em|ch|ex|lh)|(?:calc|min|max|clamp)\()[^\s,]*\s+[^\s,]+|(?:[^\s,(]+|(?:calc|min|max|clamp|var)\([^\s,]*)\s+[^\s,]+\s+(?:-?[\d.]*[1-9][\d.]*[a-z%]*|(?:calc|min|max|clamp)\())(?:[\s,].*)?$",
     $hit <: not r"(?is)^--sunk-(?:top|even)\s*:.*",
     register_diagnostic(span=$hit, message="A shadow that lifts a piece is the surface ladder's: var(--lift-shadow) a step up, var(--float-shadow) a float; a piece cut in takes var(--sunk), var(--sunk-top) or var(--sunk-even). A ring or a hairline (no blur) stands.")
   },
   CssFunction() as $hit where {
-    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/", includes "packages/agent/src/" },
+    $filename <: or { r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*", includes "packages/hub/skills/decision-page/kit/", includes "packages/agent/src/" },
     $hit <: r"(?is)^drop-shadow\(.*",
     register_diagnostic(span=$hit, message="No shadow is a filter: WebKit paints a filter again on every frame anything moves over or under it. Cast the ladder's shadow as a box-shadow from a box of its own (theme.css lift-layer; a float's arrow, layer-arrow).")
   },
   CssGenericProperty() as $hit where {
-    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/", includes "packages/agent/src/" },
+    $filename <: or { r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*", includes "packages/hub/skills/decision-page/kit/", includes "packages/agent/src/" },
     $hit <: not r"(?is).*drop-shadow\(.*",
     $hit <: r"(?is)^filter\s*:.*var\(\s*--(?:[a-z\d]+-)*(?:shadow|drop|lift|cast)(?:-[\w-]*)?\s*[,)].*",
     register_diagnostic(span=$hit, message="No shadow is a filter: WebKit paints a filter again on every frame anything moves over or under it. Cast the ladder's shadow as a box-shadow from a box of its own (theme.css lift-layer; a float's arrow, layer-arrow).")
   },
   CssDashedIdentifier() as $hit where {
-    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/", includes "packages/agent/src/" },
+    $filename <: or { r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*", includes "packages/hub/skills/decision-page/kit/", includes "packages/agent/src/" },
     $hit <: r"^--edge-(?:contact|step|tier|flow-shadow|float-shadow|float-drop)(?:-[\w-]*)?$",
     register_diagnostic(span=$hit, message="The edge rule's old shadows are retired: a piece lifted takes var(--lift-shadow), a float var(--float-shadow), a recess var(--sunk-top) or var(--sunk-even) (theme.css, tokens.css).")
   }

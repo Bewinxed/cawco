@@ -22,6 +22,7 @@
  * Run by `bun run check`.
  */
 import { Glob } from "bun";
+import { mockFilesOf } from "./lib/ui-mocks";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = ["apps/dashboard/src/", "packages/", "scripts/"];
@@ -66,7 +67,7 @@ const scriptFiles = async (patterns: string[]): Promise<string[]> => {
       }
     }
   }
-  return found.sort();
+  return [...found, ...mockFilesOf(patterns)].sort();
 };
 
 /** Whether a TypeScript line that runs the CLI's `tool` names its form ({@link TS_SHELL_CALL}, {@link ARGV_TOOL}). */

@@ -24,7 +24,7 @@
 // drawn on Solar Linear's grid) is no Solar cut and is left alone.
 import fs from "node:fs";
 import path from "node:path";
-import { DASHBOARD, eachNode, isFile, parentOf } from "./model.mjs";
+import { DASHBOARD, eachNode, isFile, listedAs, parentOf } from "./model.mjs";
 
 const ROOT = path.resolve(DASHBOARD, "../..");
 const PACKAGE_ICONS = path.join(ROOT, "packages/icons/src/index.ts");
@@ -209,9 +209,7 @@ function linearReferences(model) {
     return [];
   }
   const bar = barPartsOf(model, imports);
-  const drawsBar =
-    bar.size > 0 ||
-    BAR_MODULE.test(path.relative(DASHBOARD, model.file).replaceAll("\\", "/"));
+  const drawsBar = bar.size > 0 || BAR_MODULE.test(listedAs(model.file));
   const references = [];
   eachNode(model, (node, parent) => {
     let local = null;

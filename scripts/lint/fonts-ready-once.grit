@@ -7,7 +7,7 @@ language js
 // The dashboard's own pages alone: a script driving a browser, or a page
 // the agent injects, has no hydration to hold up.
 `document.fonts.ready` as $hit where {
-  $filename <: includes "apps/dashboard/src/",
+  $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*",
   $filename <: not includes "apps/dashboard/src/lib/platform/fonts-ready.ts",
   register_diagnostic(span=$hit, message="Ask fontsReady() from #lib/platform/fonts-ready.js: reading document.fonts.ready lays the page out at once in Chromium.")
 }

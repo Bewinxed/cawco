@@ -36,9 +36,12 @@ const FORMS: [file: string, specifier: string][] = [
 const isFile = (path: string) =>
   statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 
+/** What a file is asked for as (`?raw`, `?url`), after its own name. */
+const QUERY = /\?.*$/u;
+
 /** Whether `#lib/<rest>` names a file: as written, or a `.js` naming its `.ts`. */
 function names(rest: string): boolean {
-  const path = join(LIB, rest);
+  const path = join(LIB, rest.replace(QUERY, ""));
   return (
     isFile(path) || (rest.endsWith(".js") && isFile(`${path.slice(0, -3)}.ts`))
   );

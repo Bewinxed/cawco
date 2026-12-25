@@ -29,6 +29,7 @@
 // `+layout.ts`), and any call in a page of its own that no server renders
 // (`NO_SERVER`).
 import path from "node:path";
+import { besideOf } from "../../lib/ui-mocks.ts";
 import { moduleFile } from "./classes.mjs";
 import {
   bindingAt,
@@ -222,7 +223,7 @@ const NO_SERVER = [
 const REPOSITORY = path.join(DASHBOARD, "../..");
 /** Whether `file` is a page's of its own that no server renders. */
 const onNoServer = (file) => {
-  const at = path.relative(REPOSITORY, file);
+  const at = besideOf(path.relative(REPOSITORY, file));
   return NO_SERVER.some((entry) =>
     entry.at.endsWith("/") ? at.startsWith(entry.at) : at === entry.at
   );

@@ -18,7 +18,7 @@ language css
 // `biome-ignore lint/plugin/no-raw-motion: <reason>` comment.
 or {
   CssRegularDimension() as $hit where {
-    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/" },
+    $filename <: or { r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*", includes "packages/hub/skills/decision-page/kit/" },
     $filename <: not includes "apps/dashboard/src/lib/tokens/",
     $filename <: not includes "packages/hub/skills/decision-page/kit/tokens.css",
     $hit <: r"(?i)^(?:\d+\.?\d*|\.\d+)m?s$",
@@ -26,14 +26,14 @@ or {
     register_diagnostic(span=$hit, message="A duration is a motion token: write var(--duration-…), and add it to apps/dashboard/src/lib/tokens/theme.css first.")
   },
   CssFunction() as $hit where {
-    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/" },
+    $filename <: or { r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*", includes "packages/hub/skills/decision-page/kit/" },
     $filename <: not includes "apps/dashboard/src/lib/tokens/",
     $filename <: not includes "packages/hub/skills/decision-page/kit/tokens.css",
     $hit <: r"(?is)^cubic-bezier\(.*",
     register_diagnostic(span=$hit, message="A curve is a motion token: write var(--ease-…), and add it to apps/dashboard/src/lib/tokens/theme.css first.")
   },
   CssIdentifier() as $hit where {
-    $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/" },
+    $filename <: or { r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*", includes "packages/hub/skills/decision-page/kit/" },
     $filename <: not includes "apps/dashboard/src/lib/tokens/",
     $filename <: not includes "packages/hub/skills/decision-page/kit/tokens.css",
     $hit <: r"(?i)^ease(?:-in|-out|-in-out)?$",
