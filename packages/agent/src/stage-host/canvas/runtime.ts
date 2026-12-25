@@ -1276,14 +1276,14 @@ function framePage(
     asked?: Promise<OwnAsked>
   ): Promise<void> {
     const was = section.own;
-    const entry = frame?.entry;
     const stories = seededIn(section);
     section.own =
-      (entry && stories.length > 0
+      (frame && stories.length > 0
         ? await ownModulesOf(section.file, stories, {
             answer: asked ?? ownAnswerOf(section.file),
-            pageModule: entry.pageModule,
-            runnerModule: entry.moduleRunner,
+            pageModule: frame.entry.pageModule,
+            runnerModule: frame.entry.moduleRunner,
+            win: frame.win,
           })
         : null) ?? undefined;
     await was?.close();

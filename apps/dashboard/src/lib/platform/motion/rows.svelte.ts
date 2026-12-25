@@ -2528,6 +2528,8 @@ const reflows =
       watcher.disconnect();
       sizes.unobserve(node);
       due.delete(state);
+      // Changed and gone within a frame, it was observed again from that frame, for good.
+      changed.delete(state);
       watching.stop();
     };
   };
