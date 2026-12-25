@@ -32,9 +32,51 @@ import type { Server, WebSocketHandler } from "bun";
 import { z } from "zod";
 import { downPage, HTML_ESCAPES } from "./down-page";
 
-/** What may stand before the overlay's tag ({@link overlayAt}): nothing a page runs. */
+/**
+ * What stands before the overlay's tag ({@link injectOverlay}): white space,
+ * whole comments and the doctype, each ended where the HTML standard's
+ * tokenizer ends it: a doctype at its first `>`, quoted or not, and a comment
+ * at its first `-->`. One the tokenizer ends any other way (`<!-->`, `--!>`)
+ * is none of these, and the tag goes before it.
+ */
 const LEAD =
-  /^\uFEFF?(?:\s|<!--[\s\S]*?-->)*(?:<!doctype[^>]*>)?(?:\s|<!--[\s\S]*?-->)*(?:<html(?:\s[^>]*)?>(?:\s|<!--[\s\S]*?-->)*(?:<head(?:\s[^>]*)?>)?)?/iu;
+  /^\uFEFF?(?:[\t\n\f\r ]|<!--(?!-?>)(?:(?!--!?>)[\s\S])*-->)*(?:<!doctype[^>]*>)?/iu;
+
+/** An attribute's name that can be written in a tag as it is. */
+const ATTRIBUTE_NAME = /^[^\s"'<>/=\0]+$/u;
+/** An attribute that is code: an event handler. */
+const HANDLER = /^on/iu;
+
+/**
+ * The page's own `<html …>` written again to stand before the overlay's tag,
+ * without its handlers, which run once an event comes; empty when it has no
+ * such tag, or none with attributes. The page's own tag still follows, and
+ * the parser adds from it only what the root has not got ("in body", a start
+ * tag named "html"), so its handlers come after the overlay, and a style or
+ * a theme it names is there before the overlay sets one.
+ */
+const rootTag = (html: string): string => {
+  let tag = "";
+  let seen = false;
+  new HTMLRewriter()
+    .on("html", {
+      element(element) {
+        if (seen) {
+          return;
+        }
+        seen = true;
+        const own = [...element.attributes].filter(
+          ([name]) => ATTRIBUTE_NAME.test(name) && !HANDLER.test(name)
+        );
+        if (own.length > 0) {
+          // As the page spells each value, its entities left to the parser.
+          tag = `<html${own.map(([name, value]) => ` ${name}="${value.replaceAll('"', "&quot;")}"`).join("")}>`;
+        }
+      },
+    })
+    .transform(html);
+  return tag;
+};
 
 /**
  * The scripts a preview origin serves of CawCo's own, by the path each is
@@ -572,14 +614,14 @@ const ATTRIBUTE_ESCAPES: Record<string, string> = {
  * before any script of the page's (preview overlay/witness.ts, core
  * page-writes.ts), and its hold (preview overlay/hold.ts) wraps each frame
  * and timer the page asks for, before Vite's deferred `/@vite/client`
- * module too. Only what runs nothing stands before it ({@link LEAD}): a
- * byte-order mark, white space and comments, the doctype, `<html …>` and a
- * `<head …>` right after it, where the parser opens the head for it. A
- * script, a `<base>` that would move its address, or an element whose
- * handler could fire while the tag loads (an image's `onerror`) all come
- * after it. A head-less page once had the tag at its body's end, after its
- * own scripts: an interval it started there kept running while its tab was
- * off screen, held or not.
+ * module too. Only {@link LEAD} stands before it, and the root's attributes
+ * written again ({@link rootTag}): the parser opens the root and the head for
+ * the tag, adds what the page's own `<html …>` says to that root, and takes
+ * the page's `<head>` for the one already open. A script, a `<base>` that
+ * would move its address, or an element whose handler could fire while the
+ * tag loads (an image's `onerror`) all come after it. A head-less page once
+ * had the tag at its body's end, after its own scripts: an interval it
+ * started there kept running while its tab was off screen, held or not.
  */
 function overlayAt(html: string): number {
   return LEAD.exec(html)?.[0].length ?? 0;
@@ -652,7 +694,9 @@ export function injectOverlay(
   const from = ticket && unseen ? underLoad(ticket, script) : script;
   const tag = `<script src="${from}" data-page-hash="${hash}"${extra}></script>${key}`;
   const at = overlayAt(html);
-  return html.slice(0, at) + GUTTER_FLOOR + tag + html.slice(at);
+  return (
+    html.slice(0, at) + rootTag(html) + GUTTER_FLOOR + tag + html.slice(at)
+  );
 }
 
 /**
