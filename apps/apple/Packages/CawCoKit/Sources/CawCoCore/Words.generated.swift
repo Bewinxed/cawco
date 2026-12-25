@@ -3897,19 +3897,15 @@ public enum Words {
             "What joins the set, by the fleet's calls in the last \(days) days"
         }
 
-        public static let columnItem = "Skill or server"
-
         public static let columnLastCall = "Last call"
 
         public static let columnSessions = "Sessions"
 
-        public static let kindSkill = "Skill"
+        public static let groupSkills = "Skills"
 
-        public static let kindServer = "Server"
+        public static let groupServers = "MCP servers"
 
-        public static func noCallIn(days: Int) -> String {
-            "None in \(days) days"
-        }
+        public static let noCall = "None"
 
         public static let fleetTrimLabel = "Find unused skills and servers in every project"
 
