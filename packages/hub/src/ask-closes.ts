@@ -60,8 +60,8 @@ export interface AskClosesDeps {
   >;
   /** A session as its notes name it. */
   readonly name: (row: InstanceRow) => string;
-  /** A session's plan's steps, read now from their records (plans.ts `steps`). */
-  readonly steps: (instanceId: string) => Promise<readonly KeptStep[]>;
+  /** A session's plan's steps as they stand (plans.ts `steps`). */
+  readonly steps: (instanceId: string) => readonly KeptStep[];
   /** Task `id` of project `projectId`: its stage's kind and its to-dos; undefined when it is gone. */
   readonly task: (
     projectId: string,
@@ -177,15 +177,15 @@ export const createAskCloses = (deps: AskClosesDeps) => {
   };
 
   /** Why the step `ask` was asked at still stands in its asker's plan; undefined once it was ticked or removed. */
-  const stepRefused = async (
+  const stepRefused = (
     ask: AskRecord,
     asker: InstanceRow
-  ): Promise<string | undefined> => {
+  ): string | undefined => {
     const { step } = ask;
     if (step === undefined) {
       return "It was asked at no step of its asker's plan.";
     }
-    const steps = await deps.steps(asker.id);
+    const steps = deps.steps(asker.id);
     const open = steps.some(
       (one) => one.id === step && one.status !== "completed"
     );
@@ -235,7 +235,7 @@ export const createAskCloses = (deps: AskClosesDeps) => {
       return newerRefused(ask, projectId, said);
     }
     if (said === "step") {
-      return await stepRefused(ask, asker);
+      return stepRefused(ask, asker);
     }
     return await taskRefused(said, projectId);
   };

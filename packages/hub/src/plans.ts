@@ -43,6 +43,7 @@
  * and the deltas after it never cross.
  */
 import type { ArtifactNeed } from "@cawco/core/artifact-needs";
+import { detach } from "@cawco/core/detach";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import {
   isNoteStep,
@@ -70,6 +71,7 @@ import { unhandled } from "@cawco/core/unhandled";
 import { waitTarget } from "@cawco/core/wait-targets";
 import { planWords } from "@cawco/core/words/plan";
 import { stepWaitWords } from "@cawco/core/words/step-waits";
+import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { createPatch } from "rfc6902";
 import type { DbShape } from "./db";
@@ -89,7 +91,10 @@ export interface PlansDeps {
     DbShape,
     | "artifacts"
     | "getInstancesByIds"
+    | "markPlanSteps"
     | "planChangesOf"
+    | "planSessionsNaming"
+    | "planSteps"
     | "putPlanChange"
     | "putSessionSteps"
     | "sessionPlan"
@@ -108,7 +113,7 @@ export interface PlansDeps {
    */
   stepsWritten: (instanceId: string) => void;
   tasks: Pick<Tasks, "get" | "todos" | "update">;
-  /** A session's steps were written whole: step-waits.ts reads their waits again. */
+  /** A session's steps were written whole, or one was done or opened again elsewhere: step-waits.ts reads their waits again. */
   waitsWritten: (instanceId: string) => void;
 }
 
@@ -230,24 +235,28 @@ const stillDone = (
 };
 
 /**
- * A plan's kept steps as they stand: whether each is done is its record's
- * ({@link stillDone}), as `read`, the plan last read whole, has it. A kept
- * row holds what the session last wrote, so one whose to-do was ticked or
- * unticked elsewhere says otherwise. One `read` has not is as kept.
+ * Whether each of a plan's kept steps is done now, as `read`, the plan read
+ * whole from its records, has them ({@link stillDone}): what each step's row
+ * keeps (db `markPlanSteps`), the one place the hub reads it from. A step
+ * whose record is gone is done by the session's word alone.
  */
-const standingSteps = (
+const doneNow = (
   kept: readonly KeptStep[],
   read: readonly PlanStep[]
-): KeptStep[] => {
+): Map<string, boolean> => {
   const now = new Map(read.map((step) => [step.id, step]));
-  return kept.map((step) => {
-    const stands = now.get(step.id);
-    if (!stands || isNoteStep(step.id)) {
-      return step;
-    }
-    const status = stillDone(step, step, stands) ? "completed" : stands.status;
-    return { ...step, status };
-  });
+  return new Map(
+    kept.flatMap((step) => {
+      const stands = now.get(step.id);
+      if (!stands) {
+        return [];
+      }
+      const done = stands.gone
+        ? step.status === "completed"
+        : stillDone(step, step, stands);
+      return [[step.id, done] as const];
+    })
+  );
 };
 
 /**
@@ -1225,7 +1234,8 @@ export const createPlans = (deps: PlansDeps) => {
   /**
    * Reads the plan into {@link held}, in the session's turn: the one held
    * before, the one held now (the same when nothing changed), and the patch
-   * between them. Steps written since the last read have what stands on them
+   * between them. Each step's row keeps whether it is done as read here
+   * ({@link doneNow}). Steps written since the last read have what stands on them
    * placed here ({@link PlansDeps.stepsWritten}), before any follower hears
    * of them: one that reads its delegates again at the plan's frame reads
    * where they stand now, whichever read of the plan carried the write.
@@ -1238,6 +1248,11 @@ export const createPlans = (deps: PlansDeps) => {
         unplaced.add(row.id);
       }
       return plan;
+    }
+    // Whether each step is done now, before anyone is told of the plan.
+    const kept = db.sessionPlan(row.id)?.steps ?? [];
+    if (db.markPlanSteps(row.id, doneNow(kept, plan.steps))) {
+      deps.waitsWritten(row.id);
     }
     const before = held.get(row.id);
     const patch = before ? createPatch(before.plan, plan) : [];
@@ -1296,7 +1311,8 @@ export const createPlans = (deps: PlansDeps) => {
   const unread = (instanceId: string, words: string) =>
     console.warn(`[plans] ${instanceId}: ${words}`);
 
-  const settleQuietly = (instanceId: string): void => {
+  /** {@link settle}, a read that could not be said in the hub's log. */
+  const settledQuietly = (instanceId: string): Promise<void> =>
     settle(instanceId).then(
       (settled) => {
         if (settled instanceof ElysiaStatus) {
@@ -1309,6 +1325,9 @@ export const createPlans = (deps: PlansDeps) => {
           error instanceof Error ? error.message : String(error)
         )
     );
+
+  const settleQuietly = (instanceId: string): void => {
+    detach(settledQuietly(instanceId), "plan read");
   };
 
   return {
@@ -1389,6 +1408,7 @@ export const createPlans = (deps: PlansDeps) => {
       const projectId = recordsProjectOf(db, row);
       const plan = db.sessionPlan(row.id);
       const before = plan?.steps ?? [];
+      const stood = db.planSteps(row.id);
       const steps = await recordsOf(row, projectId, before, asked);
       if (steps instanceof ElysiaStatus) {
         return steps;
@@ -1417,7 +1437,7 @@ export const createPlans = (deps: PlansDeps) => {
       if (settled instanceof ElysiaStatus) {
         return settled;
       }
-      const droppedWaits = droppedOf(before, steps, read);
+      const droppedWaits = droppedOf(stood, steps, read);
       return droppedWaits.length > 0
         ? { ...settled.plan, droppedWaits }
         : settled.plan;
@@ -1504,29 +1524,29 @@ export const createPlans = (deps: PlansDeps) => {
     ): string | undefined {
       const steps =
         held.get(instanceId)?.plan.steps ??
-        (db.sessionPlan(instanceId)?.steps ?? []).map((step) => ({
+        db.planSteps(instanceId).map((step) => ({
           ...step,
           content: step.words ?? "",
         }));
       return stepAt(steps, thing, kept ?? undefined);
     },
 
+    /** The session's steps as they stand (db `planSteps`): an open one naming a card or pin of an artifact holds its ask (needs.ts `planHolds`). */
+    steps: (instanceId: string): readonly KeptStep[] =>
+      db.planSteps(instanceId),
+
     /**
-     * The session's steps as they stand ({@link standingSteps}): an open one
-     * naming a card or pin of an artifact holds its ask (needs.ts
-     * `planHolds`). While the hub has not read the plan since it started
-     * they are as kept, and the plan is read now: its followers and Needs
-     * you hear it as any read, and it is kept current from then on
-     * ({@link Plans.taskChanged}).
+     * The hub started: the plan of every session not over is read, one after
+     * another, so each step a tick or a move reached while the hub was down
+     * stands as its record does ({@link readHeld}).
      */
-    steps(instanceId: string): readonly KeptStep[] {
-      const kept = db.sessionPlan(instanceId)?.steps ?? [];
-      const read = held.get(instanceId);
-      if (!read && kept.length > 0 && !turns.isBusy(instanceId)) {
-        settleQuietly(instanceId);
-      }
-      return standingSteps(kept, read?.plan.steps ?? []);
-    },
+    readEvery: Effect.suspend(() =>
+      Effect.forEach(
+        db.planSessionsNaming(),
+        (instanceId) => Effect.promise(() => settledQuietly(instanceId)),
+        { discard: true }
+      )
+    ),
 
     /**
      * Needs you moved (artifacts/lane.ts, as it tells every screen): each
@@ -1552,12 +1572,6 @@ export const createPlans = (deps: PlansDeps) => {
       return held.get(instanceId)?.plan.steps;
     },
 
-    /** The session's steps now, each read whole from its record, or the refusal of a read. */
-    stepsNow: (instanceId: string) => {
-      const row = rowOf(instanceId);
-      return row instanceof ElysiaStatus ? Promise.resolve(row) : stepsNow(row);
-    },
-
     /** The plan's followers hear its changes' new state (told, or reaching no one). */
     changed(instanceId: string): void {
       settleQuietly(instanceId);
@@ -1566,31 +1580,38 @@ export const createPlans = (deps: PlansDeps) => {
     /**
      * A project's tasks changed: an attempt's to-dos may have ticked, and a
      * task or to-do a step names may have moved, been reworded or ticked.
-     * Each such followed plan is read again. What its steps wait on is
-     * step-waits.ts's: a wait it takes off a step reads the plan again
-     * ({@link Plans.changed}).
+     * Each plan it may have moved is read again, so its steps stand as their
+     * records do: every session's not over, followed or not, and any other
+     * held for its followers. What its steps wait on is step-waits.ts's: a
+     * wait it takes off a step reads the plan again ({@link Plans.changed}).
      */
     taskChanged(event: TaskEvent): void {
-      for (const [instanceId, { plan }] of held) {
-        const names = plan.steps.some(
-          (step) => event.id === undefined || step.task === event.id
-        );
-        if (!(plan.taskId || names)) {
-          continue;
-        }
-        const [row] = db.getInstancesByIds([instanceId]);
-        if (names && row && recordsProjectOf(db, row) === event.projectId) {
-          settleQuietly(instanceId);
-          continue;
-        }
-        const item = row?.workItemId ? db.workItem(row.workItemId) : undefined;
-        const task = event.id;
-        if (
-          plan.taskId &&
-          item?.projectId === event.projectId &&
-          (task === undefined || task === item.taskId)
-        ) {
-          settleQuietly(instanceId);
+      const plans = [...held];
+      const naming = new Set([
+        ...db.planSessionsNaming(event.id),
+        ...plans
+          .filter(([, { plan }]) =>
+            plan.steps.some(({ task }) => task === (event.id ?? task))
+          )
+          .map(([instanceId]) => instanceId),
+      ]);
+      const attempts = new Set(
+        plans
+          .filter(
+            ([, { plan }]) =>
+              plan.taskId && plan.taskId === (event.id ?? plan.taskId)
+          )
+          .map(([instanceId]) => instanceId)
+      );
+      /** Whether the change is of the project the session's plan, or its attempt's task, is read from. */
+      const reaches = (row: InstanceRow): boolean =>
+        (naming.has(row.id) && recordsProjectOf(db, row) === event.projectId) ||
+        (attempts.has(row.id) &&
+          !!row.workItemId &&
+          db.workItem(row.workItemId)?.projectId === event.projectId);
+      for (const row of db.getInstancesByIds([...naming.union(attempts)])) {
+        if (reaches(row)) {
+          settleQuietly(row.id);
         }
       }
     },

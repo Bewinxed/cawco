@@ -11383,7 +11383,7 @@ export const createServer = (
     db,
     lifetime,
     waitStates: (projectId, handles) => tasks.waitStates(projectId, handles),
-    stepsNow: (instanceId) => plans.stepsNow(instanceId),
+    readPlan: (instanceId) => plans.read(instanceId),
     planChanged: (instanceId) => plans.changed(instanceId),
     deliver: (envelope) => deliverSend(envelope),
   });
@@ -13760,6 +13760,8 @@ export const createServer = (
   // Every wake owed since before the hub stopped is sent, and every
   // session's plan waits read and armed (step-waits.ts).
   stepWaits.start();
+  // Every plan's steps, as their tasks moved while the hub was down (plans.ts).
+  lifetime.fork("plans read", plans.readEvery);
   // Every stored pause armed again; one whose time came while the hub was
   // down ends now, and what it kept goes as its machine registers.
   machinePause.start();

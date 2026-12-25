@@ -6070,7 +6070,15 @@ export const sessionPlanSteps = sqliteTable(
     /** The record it names (core plan.ts `stepHandle`): `tsk-12`, or `tsk-12:td-3` for a to-do. */
     id: text("id").notNull(),
     depth: integer("depth").notNull(),
+    /** As the session last wrote it. Whether the step is done is {@link done}: a tick elsewhere moves no word of the session's. */
     status: storedEnum(z.enum(PLAN_STEP_STATUSES))("status").notNull(),
+    /**
+     * Whether it is done as it stands: its to-do ticked, its task's stage or
+     * the session's word, a note's own word (plans.ts `doneNow`). The one
+     * fact every reader of a step's present state reads: written with the
+     * steps, and at each read of the plan, which each change of a task makes.
+     */
+    done: integer("done", { mode: "boolean" }).notNull().default(false),
     /** Null where the `todo_write` that wrote it named none. */
     priority: storedEnum(z.enum(PLAN_STEP_PRIORITIES))("priority"),
     /** What it waits on (core wait-targets.ts), as a task's `waits_on` keeps it; null: nothing. */

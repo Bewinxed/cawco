@@ -87,8 +87,8 @@ export interface StepWaitsDeps {
   readonly lifetime: Pick<HubLifetimeShape, "fork">;
   /** A session's plan was changed here: its followers are told (plans.ts `changed`). */
   readonly planChanged: (instanceId: string) => void;
-  /** A session's steps now, each in its record's words (plans.ts `stepsNow`). */
-  readonly stepsNow: Plans["stepsNow"];
+  /** A session's plan read now from its records, which keeps whether each step is done (plans.ts `read`). */
+  readonly readPlan: Plans["read"];
   /** THE resolver: each wait's state in a project (tasks.ts `waitStates`). */
   readonly waitStates: Tasks["waitStates"];
 }
@@ -328,13 +328,17 @@ export const createStepWaits = (deps: StepWaitsDeps) => {
       return end ? [{ wait, end, rides: rides(row, wait, end, sent) }] : [];
     });
     if (ended.length > 0) {
-      const steps: Awaited<ReturnType<Plans["stepsNow"]>> =
-        yield* Effect.promise(async () => await deps.stepsNow(instanceId));
-      const named = steps instanceof ElysiaStatus ? [] : steps;
+      const plan: Awaited<ReturnType<Plans["read"]>> = yield* Effect.promise(
+        async () => await deps.readPlan(instanceId)
+      );
+      const named = plan instanceof ElysiaStatus ? [] : plan.steps;
+      // A step done meanwhile waits on nothing: its wait wakes no one.
+      const open = new Set(db.openPlanWaits(instanceId).map((one) => one.step));
+      const due = ended.filter(({ wait }) => open.has(wait.step));
       const taken = db.endPlanWaits(
         instanceId,
-        ended.map(({ wait }) => wait),
-        (stepsTaken) => wakeOf(ended, named, stepsTaken)
+        due.map(({ wait }) => wait),
+        (stepsTaken) => wakeOf(due, named, stepsTaken)
       );
       if (taken.length > 0) {
         console.info(
