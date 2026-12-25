@@ -398,6 +398,8 @@ const READY_MS = 30_000;
 const GATE_MARKS = 24;
 /** How many elements of a gate's reach are read together (3.5a.1): what each round of their read puts on them is restyled in one frame of the page's, about 1 ms an element in WebKit. */
 const GATE_ELEMENTS = 16;
+/** How many times a gate reads the chosen element for what a Remove leaves, where the page moves it as it is read, before the Remove is the agent's. Ours: each waits out what runs on it. */
+const CHOSEN_READS = 3;
 /** How many elements inside the ones a change is drawn on are read at rest a step. */
 const INSIDE_ELEMENTS = 200;
 /** Values read on measure nodes between two places to cut a task: each batch one recalculation. Ours: an unstamped page of this dashboard names 400 steps, and a batch of 16 after the box's own step made a 12.7 ms task in WebKit with 400 rows more. */
@@ -1420,6 +1422,8 @@ interface Gate {
   unsure: boolean;
   /** For a deletion: how many elements it moves whose fallback can't be told, none of them drawn. */
   untold: number;
+  /** For a deletion: whether the chosen element is one of them, whose winner its pick proved. */
+  untoldChosen: boolean;
   /** For a change: on each element its class stands on where none of its sides win, the custom properties it declares that stand there all the same (nothing on the element sets them, or the slot wins them): drawn alone, as the keep gives them. */
   variables: Map<Element, Set<string>>;
 }
@@ -3560,6 +3564,15 @@ function removalOn(
 ): Tried[] | null {
   const { removal, won } = plan;
   const longhands = plan.longhands.filter(
+  // The chosen element's pick proved the declaration wins on it: a reading that couldn't say so says nothing of what it falls back to.
+  if (
+    el === one.el &&
+    plan.longhands.some(
+      (longhand) => reading.answers.get(longhand)?.kind === "unseen"
+    )
+  ) {
+    return null;
+  }
     (longhand) => el === one.el || ownIs(plan, el, reading, longhand)
   );
   if (longhands.length === 0) {
@@ -6263,27 +6276,15 @@ export function startTune(deps: TuneDeps) {
       return leftWords(one);
     }
     const plan: GatePlan = { ...asked, takes, variables };
-    const gate: Gate = {
-      around: new Map(),
-      beside: new Map(),
-      besides: new Map(),
-      carries: [],
-      drawn: [],
-      fallbacks: new Map(),
-      halves: new Map(),
-      rest: new Map(),
-      variables: new Map(),
-      unsure: plan.unsure || plan.may.unsure,
-      untold: 0,
-    };
-    const unread = await readReach(one, plan, gate, asks, { hold, live });
-    if (unread === null) {
+    const read = await readAsked(one, plan, asks, { hold, live });
+    if (read === null) {
       return leftWords(one);
     }
     if (passed()) {
       return gateOf(one, change, hold);
     }
     const why = undrawnWhy(unread, gate.untold);
+    const { gate, unread } = read;
     if (why !== null && undrawnDemotes(one, change, why)) {
       // Not offered as a write whose drawing shows all it moves: the agent's, drawn on the element alone.
       return gateOf(one, change, hold);
@@ -6299,6 +6300,41 @@ export function startTune(deps: TuneDeps) {
   };
 
   /**
+  /** A gate with its reach read ({@link readReach}), and how many of it stayed unread; read again once the chosen element rests where what a Remove leaves of it couldn't be told (a transition of the page's ran on it). Null once `live` says no. */
+  const readAsked = async (
+    one: Chosen,
+    plan: GatePlan,
+    asks: readonly Element[],
+    reading: { hold: MarkHold; live: () => boolean }
+  ): Promise<{ gate: Gate; unread: number } | null> => {
+    for (let times = 1; ; times += 1) {
+      const gate: Gate = {
+        around: new Map(),
+        beside: new Map(),
+        besides: new Map(),
+        carries: [],
+        drawn: [],
+        fallbacks: new Map(),
+        halves: new Map(),
+        rest: new Map(),
+        variables: new Map(),
+        unsure: plan.unsure || plan.may.unsure,
+        untold: 0,
+        untoldChosen: false,
+      };
+      const unread = await readReach(one, plan, gate, asks, reading);
+      if (unread === null) {
+        return null;
+      }
+      if (!gate.untoldChosen || times === CHOSEN_READS) {
+        return { gate, unread };
+      }
+      if (!(await rested(one.el, reading.live))) {
+        return null;
+      }
+    }
+  };
+
    * A gate's reach read (3.5a.1): the page's debts its marking would pay
    * paid, every element's chain marked and held in `hold`
    * ({@link MarkHold}), then the elements read, {@link GATE_ELEMENTS} at a
@@ -7013,6 +7049,7 @@ export function startTune(deps: TuneDeps) {
     gate.untold += goes === null ? 1 : 0;
     if (goes && goes.length > 0) {
       gate.fallbacks.set(el, [
+    gate.untoldChosen ||= goes === null && el === one.el;
         ...(goes[0]?.beside ?? []),
         ...asLonghands(goes),
       ]);
