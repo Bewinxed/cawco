@@ -4,9 +4,29 @@
  * The app keeps its own until its parity with the rail (words/artifacts.ts
  * holds the words both say). The dashboard renders them from here.
  */
+import type { Changed, ChangedHow, ChangedThing } from "../changed-things";
 import type { Unplaced } from "../comments/made-view";
 import { commonWords } from "./common";
 import { notSent } from "./held-sends";
+
+/** Each kind of thing an update changes, as a person calls it. */
+const THING_WORDS: Record<ChangedThing, string> = {
+  whole: "Artifact",
+  component: "Component",
+  heading: "Heading",
+  sentence: "Sentence",
+  paragraph: "Paragraph",
+  picture: "Picture",
+  card: "Decision",
+  shape: "Shape",
+};
+
+/** What an update did to it. */
+const HOW_WORDS: Record<ChangedHow, string> = {
+  new: "Added",
+  updated: "Updated",
+  gone: "Deleted",
+};
 
 export const commentWords = {
   /** A comment sent, refused by the hub: what came of it, said after the hub's sentence (`hubRefusal`). */
@@ -149,8 +169,13 @@ export const commentWords = {
   newAnswer: "New answer",
   // What changed for a comment: its thread's change lines, the rail's To check, the turn's chips.
   changed: "Changed",
-  /** A change chip, read out: what changed, and that it opens there. */
-  changeChip: (what: string) => `Changed: ${what}`,
+  /** A change chip, read out and its tip: the kind of thing, what happened to it, and its words. One from before the hub said which: that it changed. */
+  changeChip: (words: string, changed: Changed | null) =>
+    changed
+      ? `${THING_WORDS[changed.thing]} ${HOW_WORDS[changed.how].toLowerCase()}: ${words}`
+      : `Changed: ${words}`,
+  /** What happened to a changed thing: its chip's status, said. */
+  changedHow: (how: ChangedHow) => HOW_WORDS[how],
   toCheck: "To check",
   /** A comment whose element an update changed and the agent never answered. */
   changedNoAnswer: "changed, no answer",

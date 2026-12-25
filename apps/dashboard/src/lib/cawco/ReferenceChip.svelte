@@ -10,6 +10,7 @@
    * Its mark is `glyph` in the row mark's box, or `mark`
    * drawn whole.
    */
+  import type { ReferenceStanding } from "@cawco/core/reference-faces";
   import type { Component, Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import type { OpenAt } from "./artifact-names.svelte";
@@ -45,6 +46,8 @@
     words: string;
     glyph?: Component;
     mark?: Snippet;
+    /** How what it names stands, in the chip's status slot. */
+    standing?: ReferenceStanding | null;
     /** Runs as it is pressed, before the artifact opens. */
     onpress?: () => void;
     ref?: HTMLElement;

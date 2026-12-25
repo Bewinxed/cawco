@@ -2249,6 +2249,16 @@
     padding-block: 0;
     padding-inline: var(--spacing-inside);
   }
+  /* A word for a status (what an update did to a thing): twice the room, so
+     it stands off its edge, on a line of the name's own, so the small word
+     stands on the name's baseline. */
+  &:has(> [data-slot="word"]) {
+    padding-inline: var(--spacing-items);
+  }
+  & > [data-slot="word"] {
+    display: block;
+    line-height: var(--leading-base);
+  }
 }
 @utility chip-lead {
   @apply chip-section grid place-items-center rounded-s-xs;

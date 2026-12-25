@@ -40385,7 +40385,7 @@
             "$ref": "#/components/schemas/ArtifactKind"
           },
           "marked": {
-            "description": "What this update changed on the page, each by its link (`[label](cawco:change/<artifact>/<anchor>)`): what the agent names each to the person by.",
+            "description": "What this update changed on the page, each by its link (`[label](cawco:change/<artifact>/<thing>.<how>/<anchor>)`): what the agent names each to the person by.",
             "type": "array",
             "items": {
               "type": "string"
@@ -45544,7 +45544,7 @@
             "type": "string"
           },
           "marked": {
-            "description": "Made again under its name: what it changed, each by its link (`[label](cawco:change/<artifact>/<anchor>)`).",
+            "description": "Made again under its name: what it changed, each by its link (`[label](cawco:change/<artifact>/<thing>.<how>/<anchor>)`).",
             "type": "array",
             "items": {
               "type": "string"
@@ -66932,7 +66932,7 @@
             "type": "string"
           },
           "marked": {
-            "description": "What it changed on the page, each by its link (`[label](cawco:change/<artifact>/<anchor>)`).",
+            "description": "What it changed on the page, each by its link (`[label](cawco:change/<artifact>/<thing>.<how>/<anchor>)`).",
             "type": "array",
             "items": {
               "type": "string"

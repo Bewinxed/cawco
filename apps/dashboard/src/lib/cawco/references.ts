@@ -37,6 +37,7 @@ import {
 } from "./artifact-names.svelte";
 import ChangeReference from "./ChangeReference.svelte";
 import CommentChip from "./CommentChip.svelte";
+import { changeFace } from "./change-face";
 import DecisionReference from "./DecisionReference.svelte";
 import { conversationHref } from "./links";
 import {
@@ -184,10 +185,10 @@ const REFERENCE_ELEMENTS: Record<ReferenceKind, ReferenceElement> = {
       return CommentChip;
     },
   },
-  /** A spot an update changed, by its artifact and anchor (`<artifact>/<anchor>`). */
+  /** A spot an update changed, by its artifact and anchor, its mark the kind of thing and its status what happened to it (change-face.ts). */
   change: {
     find: (id) => ofArtifact(id, changeReference(id)?.artifact),
-    face: () => labelled({ of: "change" }),
+    face: (id) => ({ words: null, title: null, ...changeFace(id) }),
     follow: (id, here) => {
       const at = changeReference(id);
       return at

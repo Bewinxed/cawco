@@ -811,6 +811,10 @@ export function carryChanges(
       ...rest,
       // Its words when he last looked; none when it was put in since.
       ...(old.before === undefined ? {} : { before: old.before }),
+      // Put in since he looked, and changed again: still new to him.
+      ...(old.changed?.how === "new" && item.changed?.how === "updated"
+        ? { changed: { how: "new" as const, thing: item.changed.thing } }
+        : {}),
       times: (old.times ?? 1) + (item.times ?? 1),
       ...(pin
         ? {
