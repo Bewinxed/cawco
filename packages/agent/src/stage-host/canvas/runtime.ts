@@ -49,6 +49,7 @@
 import type { CanvasDial } from "@cawco/core/canvas-dial";
 import { MutationWatch } from "@cawco/core/realm";
 import {
+  answersOf,
   CANVAS_PLAN_ID,
   type CanvasSpec,
   canvasSpecOf,
@@ -87,6 +88,7 @@ import {
 import { graphWords } from "@cawco/core/words/graph";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { invalidateCascade } from "@cawco/preview/overlay/tune-cascade";
+import { answerArg } from "./answer";
 import { holdAway } from "./away";
 import {
   type BodyGround,
@@ -940,13 +942,20 @@ function framePage(
   const schemeOf = (column: Column): Scheme =>
     column.scheme === "page" ? pageScheme() : column.scheme;
 
-  /** The args a story mounts with: the meta's, its own, the pane's live ones, then the dials'. */
+  /** The states file whose story answers the design's pick, where it is picked by using it, and what it answers with: one function for the page's life. */
+  const answering = shared.spec.directions?.find(
+    (one) => one.answer !== undefined
+  );
+  const answerGiven = answerArg(answersOf(shared.spec.directions));
+
+  /** The args a story mounts with: the meta's, its own, the pane's live ones, what it answers with, then the dials'. */
   const ownArgsOf = (
     section: Section,
     name: string
   ): Record<string, unknown> => ({
     ...writtenArgs(moduleOf(section, name), name),
     ...(shared.overrides.get(`${section.file}|${name}`) ?? {}),
+    ...(answering?.file === section.file ? answerGiven : {}),
   });
   const argsOf = (section: Section, name: string): Record<string, unknown> => {
     const own = ownArgsOf(section, name);

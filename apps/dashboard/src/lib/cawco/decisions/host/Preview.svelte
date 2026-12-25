@@ -73,6 +73,7 @@
     storyRuns,
   } from "@cawco/core/reserved-shape";
   import {
+    answersOf,
     canvasOf,
     designPageUrl,
     EMBED_ARRIVING,
@@ -83,6 +84,7 @@
     PAGE_EMBED_MEASURE,
     saidKey,
     screenHeight,
+    storyRefOf,
   } from "@cawco/core/stage";
   import { builtFilesBase, builtKeys, builtUrl } from "@cawco/core/stage-build";
   import { commonWords } from "@cawco/core/words/common";
@@ -145,6 +147,16 @@
 
   /** A design graph's build; none for a design folder, whose stage serves its pages itself, or any other kind. */
   const build = $derived(held?.kind === "component" ? held.build : undefined);
+  /** The states file whose story answers the design's pick, and what it may answer: it is handed `answer` wherever it is drawn. None for a design picked any other way. */
+  const answering = $derived.by(() => {
+    const directions = held?.embed
+      ? canvasOf(held.embed).spec.directions
+      : undefined;
+    const answers = answersOf(directions);
+    return answers.length > 0
+      ? { answers, file: directions?.[0]?.file ?? "" }
+      : null;
+  });
   /** Each document its stories draw in, or each story the page draws in itself: its address in the build, and the stories it draws as this view names them. */
   const drawings = $derived.by(() => {
     const embed = held?.embed;
@@ -157,7 +169,15 @@
       // The names its shape is kept by: this view's own where it is one document.
       const drew = runs.length === 1 ? stories : run.stories;
       return {
-        address: builtUrl(embed, held.id, run.keys, { ...run, args }),
+        address: builtUrl(embed, held.id, run.keys, {
+          ...run,
+          answers: run.stories.some(
+            (one) => storyRefOf(one).file === answering?.file
+          )
+            ? answering?.answers
+            : undefined,
+          args,
+        }),
         built: builtKeys(build.stories, drew),
         inPage: run.inPage,
         key: run.keys.join("."),
@@ -603,6 +623,8 @@
       {#each drawings as one, at (at)}
         {#if one.inPage && build.state === "built" && build.page}
           <StoryInPage
+            answers={answering !== null &&
+              storyRefOf(one.stories[0] ?? "").file === answering.file}
             {args}
             artifact={id}
             known={one.known}
@@ -622,6 +644,7 @@
             known={one.known}
             least={namedWidth}
             name={named()}
+            onanswer={source.answered}
             onrest={(shape) => tellShape(one, shape)}
             onacross={(across) => widths.set(at, across)}
             scheme={source.scheme()}

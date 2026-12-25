@@ -13,6 +13,8 @@
    *   drawing is drawn from the design's build (`drawing`, DirectionDrawing). Each
    *   name is an option chip with its digit: a press, Space or the digit
    *   picks, writing the graph's `picked` as the graph head's Pick does.
+   *   Directions that are answers of one live story stand as that story
+   *   alone, and a press on the option in it is the pick.
    * - **A decision card** (its page's): the page's own card (decisions/host
    *   Decision and Option), its question, its options with Recommended,
    *   what each gets and costs and the agent's reason, each option's digit,
@@ -61,6 +63,7 @@
   import { track } from "#lib/platform/track.js";
   import { keepAskDraft, pickDrafts } from "../ask-drafts.svelte";
   import {
+    type AnswerHeard,
     DECISION_HOST,
     type DecisionHost,
     hearWidths,
@@ -106,8 +109,8 @@
     choices: Record<string, ChoiceEntry>;
     /** It was answered where it lives while it stood here: what was picked there, said before the composer folds. */
     elsewhere?: string | null;
-    /** A direction of the pick, drawn from its design's build (DirectionDrawing). */
-    drawing: Snippet<[ParkedPick, ParkedDirection]>;
+    /** A direction of the pick, drawn from its design's build (DirectionDrawing), and what hears it answer where it is the one story that does. */
+    drawing: Snippet<[ParkedPick, ParkedDirection, AnswerHeard | undefined]>;
     /** A canvas or a live preview an option of a card shows (parked/CardPiece). */
     piece: Snippet<[ParkedCard, CanvasPiece | PreviewPiece]>;
     /** A direction picked, by its key: the graph's `picked`; a sentence when it was not kept. */
@@ -339,6 +342,12 @@
   const decidesElsewhere = $derived(
     item.kind === "card" && item.pick === "enlarged"
   );
+  /** The pick is made inside its one drawing, here: its card opens it at full size, and nothing sends him elsewhere to decide. */
+  const decidesInside = $derived(
+    item.kind === "directions" &&
+      item.pick !== "enlarged" &&
+      item.directions[0]?.answer !== undefined
+  );
   const hasFoot = $derived(
     decidesElsewhere ||
       item.kind === "directions" ||
@@ -395,8 +404,11 @@
         (active === null || active === document.body) &&
         matchMedia("(pointer: fine)").matches
       ) {
+        // A pick made inside its drawing has no option here: the foot's Other is none of its answers.
         card
-          ?.querySelector<HTMLElement>('[data-slot="option"][tabindex="0"]')
+          ?.querySelector<HTMLElement>(
+            '[data-slot="body"] [data-slot="option"][tabindex="0"]'
+          )
           ?.focus({ preventScroll: true });
         // What it asks stays in view: the body opens at its top.
         body?.scrollTo({ top: 0 });
@@ -511,11 +523,15 @@
         ondecide={() => openOn(null)}
         onopen={(direction) => openOn(direction.key)}
         onpick={pick}
+        onunpicked={(why) => {
+          writing = "pick";
+          refused = why;
+        }}
         picked={pickedKey}
         question={item.ask}
       >
-        {#snippet drawing(direction)}
-          {@render drawingOf(item, direction)}
+        {#snippet drawing(direction, onanswer)}
+          {@render drawingOf(item, direction, onanswer)}
         {/snippet}
       </DirectionPick>
     {:else}
@@ -546,7 +562,8 @@
 
   <!-- What answers the pick, in view whatever scrolls over it: Open to
        decide where its pictures are drawn small or not at all (the option
-       card's own rule, DirectionPick), giving way to Other's line, Other with the line it opens, and
+       card's own rule, DirectionPick; a pick made inside its one drawing has
+       none), giving way to Other's line, Other with the line it opens, and
        Answer. -->
   {#if hasFoot}
     <div
@@ -571,7 +588,7 @@
         </p>
       {/if}
       <div class="flex min-w-0 flex-wrap items-center gap-items">
-        {#if (item.kind === "directions" || decidesElsewhere) && !otherOpen}
+        {#if (item.kind === "directions" || decidesElsewhere) && !(otherOpen || decidesInside)}
           <div
             class={[
               "flex-none",

@@ -28,12 +28,19 @@
    * kit Button in the primary role) under its options, which opens the
    * pick full size where it is decided. Options in words never go compact:
    * they stand in no card.
+   *
+   * `within`: the pick is made inside one live drawing, whose own controls
+   * are its options (a design whose story answers it), so that drawing
+   * stands alone under the question in place of the options, taking the
+   * presses itself, and what opens it large (`open`) stands at the end of
+   * the question's line.
    */
   import { commonWords } from "@cawco/core/words/common";
   import type { Snippet } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { cn } from "#lib/utils.js";
   import OptionGroup from "./option-group.svelte";
+  import OptionOpenButton, { type OptionOpen } from "./option-open.svelte";
   import { pictureShares } from "./tiles.js";
 
   const primary = claimPrimary();
@@ -42,7 +49,7 @@
     value = $bindable([]),
     question,
     labelledby,
-    count,
+    count = 1,
     widest = 0,
     compact = false,
     ondecide,
@@ -50,6 +57,8 @@
     readonly = false,
     class: className,
     children,
+    within,
+    open,
     foot,
     ...rest
   }: {
@@ -58,8 +67,8 @@
     question?: string;
     /** The id of what asks the pick, where the card carries no question of its own. */
     labelledby?: string;
-    /** How many options it holds. */
-    count: number;
+    /** How many options it holds; none where the pick is made `within` one drawing. */
+    count?: number;
     /** Its options' widest drawing, px; 0 where none says one (pictures that fill their tile). */
     widest?: number;
     /** It goes compact where its room holds no two pictures at their reading width. */
@@ -71,7 +80,11 @@
     readonly?: boolean;
     class?: string;
     /** The options: OptionShown each. */
-    children: Snippet;
+    children?: Snippet;
+    /** The one live drawing the pick is made in, in place of options. */
+    within?: Snippet;
+    /** What that drawing opens into, large. */
+    open?: OptionOpen | undefined;
     /** What stands under the options inside the card: a caption, why a pick wasn't kept. */
     foot?: Snippet;
     "data-slot"?: string;
@@ -88,28 +101,43 @@
   data-slot="option-card"
 >
   {#if question}
-    <p
-      class="m-0 max-w-measure type-label text-balance text-tx wrap-anywhere"
-      id="{uid}-question"
-    >
-      {question}
-    </p>
+    <div class="flex min-w-0 items-start justify-between gap-items">
+      <p
+        class="m-0 max-w-measure type-label text-balance text-tx wrap-anywhere"
+        id="{uid}-question"
+      >
+        {question}
+      </p>
+      {#if open}
+        <OptionOpenButton {...open} />
+      {/if}
+    </div>
   {/if}
-  <OptionGroup
-    {...rest}
-    aria-labelledby={question ? `${uid}-question` : labelledby}
-    class={["w-full picture-tiles", compact && "option-card-compact"]}
-    layout="tiles"
-    {multiple}
-    {readonly}
-    rows="shown"
-    style="--tiles-share: {pictureShares(count)};{widest > 0
-      ? ` --picture-most: ${widest}px`
-      : ''}"
-    bind:value
-  >
-    {@render children()}
-  </OptionGroup>
+  {#if within}
+    <fieldset
+      {...rest}
+      class="grid min-w-0 grid-cols-1"
+      aria-labelledby={question ? `${uid}-question` : labelledby}
+    >
+      {@render within()}
+    </fieldset>
+  {:else}
+    <OptionGroup
+      {...rest}
+      aria-labelledby={question ? `${uid}-question` : labelledby}
+      class={["w-full picture-tiles", compact && "option-card-compact"]}
+      layout="tiles"
+      {multiple}
+      {readonly}
+      rows="shown"
+      style="--tiles-share: {pictureShares(count)};{widest > 0
+        ? ` --picture-most: ${widest}px`
+        : ''}"
+      bind:value
+    >
+      {@render children?.()}
+    </OptionGroup>
+  {/if}
   <!-- One primary a surface: a several-answer pick's Answer is its act, so
        Open to decide stands neutral beside it. -->
   {#if compact && ondecide}

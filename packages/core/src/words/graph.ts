@@ -173,6 +173,9 @@ export const graphWords = {
   notDrawn: (why: string) => `This direction couldn't be drawn: ${why}`,
   notDrawnSilent:
     "This direction couldn't be drawn: its stage didn't answer. The pick still works; Open graph draws it on the graph.",
+  /** A design's story answered its pick with a value its directions don't name: what its agent hears. */
+  answerUnnamed: (value: unknown, answers: readonly string[]) =>
+    `answer(${typeof value === "string" ? JSON.stringify(value) : String(value)}) picks nothing: this design's directions name ${answers.map((one) => JSON.stringify(one)).join(", ")}. Call it with one of those, or name the value as a direction's answer.`,
   /** Compare across directions, when the state compared differs from the kept one ("Week beside, Failed save"). */
   directionAt: (direction: string, state: string) => `${direction}, ${state}`,
   /** A state the states file tags as a failure: its glyph's name and tooltip in the whole set. */

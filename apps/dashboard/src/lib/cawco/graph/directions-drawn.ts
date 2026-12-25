@@ -9,6 +9,14 @@
 import type { ParkedDirection } from "@cawco/core/parked";
 import type { HeardWidths } from "../decisions/host/page.svelte.js";
 
+/** What of `directions` a pick draws: each of them; the first alone where they are the answers of one live story, which is drawn once. */
+export const directionsDrawn = (
+  directions: readonly ParkedDirection[]
+): readonly ParkedDirection[] => {
+  const [first] = directions;
+  return first?.answer === undefined ? directions : [first];
+};
+
 /** The widest of `directions` as the hub knows them, px; 0 where it knows none. */
 export const widestKnown = (directions: readonly ParkedDirection[]): number =>
   Math.max(0, ...directions.map((one) => one.size?.w ?? 0));
@@ -18,6 +26,6 @@ export const widestDrawn = (
   directions: readonly ParkedDirection[],
   heard: Pick<HeardWidths, "count" | "widest">
 ): number =>
-  heard.count() >= directions.length
+  heard.count() >= directionsDrawn(directions).length
     ? heard.widest()
     : Math.max(heard.widest(), widestKnown(directions));

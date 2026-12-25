@@ -65,6 +65,7 @@
   import { frameSize } from "../platform/frame-observer";
   import { deadlineIn, failureWords } from "../platform/hub-read";
   import { cleanDetail } from "./command-detail";
+  import type { AnswerHeard } from "./decisions/host/page.svelte";
   import { askFirst, firstAskLabel } from "./empty-asks";
   import { findIn } from "./find/conversation-find.svelte";
   import { fleetCommands, refreshFleetCommands } from "./fleet-commands.svelte";
@@ -2379,13 +2380,18 @@
 <!-- The composer's two slots, drawn by whichever composer is writing to this
      conversation: the one below on a desk, the deck's on a phone. -->
 <!-- A direction of a pick parked in the composer, drawn from its design's build as every Preview is. -->
-{#snippet directionDrawing(pick: ParkedPick, direction: ParkedDirection)}
+{#snippet directionDrawing(
+  pick: ParkedPick,
+  direction: ParkedDirection,
+  onanswer: AnswerHeard | undefined
+)}
   <DirectionDrawing
     args={direction.args}
     artifact={pick.artifact.id}
     file={direction.file}
     follow={(heard) => followDrawing(viewId, pick.artifact.id, heard)}
     name={direction.name}
+    {onanswer}
     path={pick.path}
     size={direction.size}
     story={direction.story}

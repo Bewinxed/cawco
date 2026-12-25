@@ -153,6 +153,7 @@ import { measureWords } from "@cawco/core/words/stage-measure";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { firstNames } from "@cawco/providers/names";
+import { rehearsed } from "./answer";
 import { drawingBody, markBody, type StoryBody, wearScheme } from "./body";
 import { differences, partsRead } from "./diff";
 import { forcedPlace } from "./forced";
@@ -1694,21 +1695,23 @@ export function bootStage(
     forceable(drawing.ownerDocument);
     inPlay = true;
     try {
-      await play({
-        args: current,
-        canvasElement: drawing,
-        canvas: queriesIn(drawing, layersOut, harnessWork),
-        loaded: live?.mounted?.loaded ?? {},
-        userEvent: realUser ?? userEventIn(drawing),
-        step: async (_name: string, run: () => Promise<void>) => await run(),
-        update: async (next: Record<string, unknown>) => {
-          current = { ...current, ...next };
-          live?.mounted?.update(next);
-          if (live) {
-            live.args = current;
-          }
-          await frameTick();
-        },
+      await rehearsed(async () => {
+        await play({
+          args: current,
+          canvasElement: drawing,
+          canvas: queriesIn(drawing, layersOut, harnessWork),
+          loaded: live?.mounted?.loaded ?? {},
+          userEvent: realUser ?? userEventIn(drawing),
+          step: async (_name: string, run: () => Promise<void>) => await run(),
+          update: async (next: Record<string, unknown>) => {
+            current = { ...current, ...next };
+            live?.mounted?.update(next);
+            if (live) {
+              live.args = current;
+            }
+            await frameTick();
+          },
+        });
       });
     } finally {
       inPlay = false;

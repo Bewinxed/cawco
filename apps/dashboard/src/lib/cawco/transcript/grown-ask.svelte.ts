@@ -30,9 +30,13 @@ import type { PermissionResult } from "@cawco/core/session-messages";
 import { type Snippet, tick, untrack } from "svelte";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { track } from "#lib/platform/track.js";
-import type { HeardWidths } from "../decisions/host/page.svelte";
+import type { AnswerHeard, HeardWidths } from "../decisions/host/page.svelte";
 import type { RowDrawn } from "../decisions/host/row-drawn";
-import { widestDrawn, widestKnown } from "../graph/directions-drawn";
+import {
+  directionsDrawn,
+  widestDrawn,
+  widestKnown,
+} from "../graph/directions-drawn";
 import { minimizedAsks } from "../minimized-asks.svelte";
 import { cardDraws, cardRow, sharedRow, widerRow } from "../parked/card-row";
 import type { PendingPermission } from "../stores/sessions.svelte";
@@ -67,8 +71,8 @@ interface AskCommon {
 export interface ParkedAsk extends AskCommon {
   /** Its artifact's choices as its doc holds them now. */
   choices: Record<string, ChoiceEntry>;
-  /** A direction of a pick, drawn from its design's build (DirectionDrawing). */
-  drawing: Snippet<[ParkedPick, ParkedDirection]>;
+  /** A direction of a pick, drawn from its design's build (DirectionDrawing), and what hears it answer where its story does. */
+  drawing: Snippet<[ParkedPick, ParkedDirection, AnswerHeard | undefined]>;
   /** Picked where it lives while it stood here: what, said before it folds. */
   elsewhere: string | null;
   item: ParkedItem;
@@ -169,7 +173,11 @@ export const rowDrawnOf = (
     ? widestDrawn(item.directions, heard)
     : widestKnown(item.directions);
   return item.pick !== "enlarged" && widest > 0
-    ? { count: item.directions.length, of: "designs", widest }
+    ? {
+        count: directionsDrawn(item.directions).length,
+        of: "designs",
+        widest,
+      }
     : null;
 };
 

@@ -34,6 +34,7 @@
   import Turn from "#lib/cawco/turn/Turn.svelte";
   import Who from "#lib/cawco/turn/Who.svelte";
   import { track } from "#lib/platform/track.js";
+  import type { AnswerHeard } from "../decisions/host/page.svelte";
   import type { DirectionDrawing } from "../graph/DirectionWell.svelte";
   import type { PendingPermission } from "../stores/sessions.svelte";
   import Composer from "./Composer.svelte";
@@ -283,9 +284,19 @@
 <!-- A canvas or a preview has no hub to draw it here: its card's pictures and diagrams stand for what options show. -->
 {#snippet cardPiece()}{/snippet}
 
-<!-- A direction as the graph's stage draws it, in its grey at night. -->
-{#snippet direction(_pick: ParkedPick, one: ParkedDirection)}
-  <DirectionStandIn direction={one} drawing={wellOf(one)} onretry={nothing} />
+<!-- A direction as the graph's stage draws it, in its grey at night; or the one drawing every direction is an answer of. -->
+{#snippet direction(
+  pick: ParkedPick,
+  one: ParkedDirection,
+  onanswer: AnswerHeard | undefined
+)}
+  <DirectionStandIn
+    answers={onanswer ? pick.directions : []}
+    direction={one}
+    drawing={wellOf(one)}
+    {onanswer}
+    onretry={nothing}
+  />
 {/snippet}
 
 <div

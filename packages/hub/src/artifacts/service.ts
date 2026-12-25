@@ -5143,6 +5143,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           name: one.name,
           line: one.line,
           story,
+          ...(one.answer === undefined ? {} : { answer: one.answer }),
           ...(one.args ? { args: one.args } : {}),
           ...(one.recommended ? { recommended: true } : {}),
           ...directionSize(row, one, story),

@@ -109,6 +109,16 @@ export const sectionName = (
 export const CANVAS_EMBED_SIZE = "cawco:embed-size";
 
 /**
+ * A design's pick answered in its one live story ({@link answersOf}): the
+ * message the page drawing it (a build's, the design graph's stage) posts to
+ * the page holding it as the story calls `answer`, `{ type, value }`. The
+ * page runs its agent's own code, so the word alone picks nothing: the
+ * dashboard takes it for the person's only where the browser says they
+ * pressed in that frame (dashboard platform/frame-press.ts).
+ */
+export const STORY_ANSWER = "cawco:answer";
+
+/**
  * How a build's stories stand as their page says its shape. Until they rest
  * it is the shape their entrance ends at, whatever it passes through:
  * - `mounted`: mounted and laid out with their fonts. A Preview shows them
@@ -1150,9 +1160,13 @@ export const designPages = (design: {
  * instance takes them in place and a flip is a re-render. Directions that
  * differ in code are each a states file of their own, with no `args`. A
  * canvas with two or more opens them as one design, a switch between them
- * in the panel's head.
+ * in the panel's head. Directions that stand inside one live story are each
+ * an `answer` it gives ({@link answersOf}): the story is drawn once, and the
+ * person's press in it picks one.
  */
 export interface CanvasDirection {
+  /** The value the design's one story calls its `answer` with to pick it; none for a direction drawn of its own. */
+  answer?: string;
   /** The args it sets over every story of its states file; none for a direction that is a states file of its own. */
   args?: Record<string, unknown>;
   /** Its states file, from the toolchain root, as the canvas's files name it. */
@@ -1231,16 +1245,30 @@ export const viewAskedKey = (
 export const REPORT_VIEW_PARAM = "view";
 
 /**
- * The key a direction is told apart by ({@link CanvasDirection}): its
- * states file, with its args where it sets them. A design's pick
- * (`picked`) and a pin's direction name it so.
+ * The key a direction is told apart by ({@link CanvasDirection}): the
+ * answer that picks it; else its states file, with its args where it sets
+ * them. A design's pick (`picked`) and a pin's direction name it so.
  */
 export const directionKey = (
-  direction: Pick<CanvasDirection, "args" | "file">
-): string =>
-  direction.args
+  direction: Pick<CanvasDirection, "answer" | "args" | "file">
+): string => {
+  if (direction.answer !== undefined) {
+    return direction.answer;
+  }
+  return direction.args
     ? `${direction.file}?${canonicalJson(direction.args)}`
     : direction.file;
+};
+
+/**
+ * The values one live story answers a design's pick with: its `directions`'
+ * answers, in order; none where each direction is drawn of its own. A design
+ * with any is one story, drawn once, handed `answer(value)` wherever it is
+ * drawn (agent stage-host canvas/answer.ts).
+ */
+export const answersOf = (
+  directions: readonly Pick<CanvasDirection, "answer">[] | undefined
+): string[] => (directions ?? []).flatMap((one) => one.answer ?? []);
 
 /**
  * What a design folder holds besides a screen, as its agent marks it (the
@@ -1326,6 +1354,7 @@ const directionOf = (value: unknown): CanvasDirection | undefined => {
         file,
         name,
         line: textOf(value.line) ?? "",
+        ...(typeof value.answer === "string" ? { answer: value.answer } : {}),
         ...(isRecord(value.args) ? { args: value.args } : {}),
         ...(value.recommended === true ? { recommended: true } : {}),
       }

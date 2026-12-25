@@ -313,6 +313,8 @@ export const namesStory = (
 
 /** What one document of a build draws: stories one under another, laid out `width` px wide, with the args a direction sets over each. */
 export interface BuiltDrawing {
+  /** The values its story may answer the design's pick with (stage.ts `answersOf`): it is handed `answer(value)`. None for a design picked any other way. */
+  answers?: readonly string[] | undefined;
   args?: Readonly<Record<string, unknown>> | undefined;
   /** Each as `file:Story`, in order. */
   stories: readonly string[];
@@ -334,7 +336,7 @@ export const builtUrl = (
   embed: string,
   artifact: string,
   keys: readonly string[],
-  { args, stories, width }: BuiltDrawing
+  { answers, args, stories, width }: BuiltDrawing
 ): string => {
   const url = new URL(`${BUILT_PATH}${artifact}/${keys.join(".")}/`, embed);
   for (const one of stories) {
@@ -349,6 +351,9 @@ export const builtUrl = (
   }
   if (args && Object.keys(args).length > 0) {
     url.searchParams.set("args", JSON.stringify(args));
+  }
+  for (const one of answers ?? []) {
+    url.searchParams.append("answer", one);
   }
   return url.href;
 };
@@ -367,5 +372,11 @@ export function drawingAsked(search: string): BuiltDrawing | null {
   } catch {
     // Args that don't read set none.
   }
-  return { stories, width, ...(isRecord(args) ? { args } : {}) };
+  const answers = query.getAll("answer");
+  return {
+    stories,
+    width,
+    ...(isRecord(args) ? { args } : {}),
+    ...(answers.length > 0 ? { answers } : {}),
+  };
 }

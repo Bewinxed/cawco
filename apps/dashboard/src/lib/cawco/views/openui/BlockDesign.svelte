@@ -15,6 +15,8 @@
     to the artifact's doc as the graph's head writes it, so the head, the
     composer and the block show one pick; each direction's open act opens
     the design on its graph in the panel.
+  - Directions that are answers of one live story, and no `frame`: that
+    story once, in the same card, picked by pressing in it.
   - Else its one direction, or its first file's first named story.
 
   Replaced, its block holds no frame: each drawing stands as the still the
@@ -28,6 +30,7 @@
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import type { AnswerHeard } from "../../decisions/host/page.svelte.js";
   import DirectionDrawing from "../../graph/DirectionDrawing.svelte";
   import DirectionPick from "../../graph/DirectionPick.svelte";
   import { blockMediaHere, type JoinedDesign } from "./block-media";
@@ -52,8 +55,10 @@
   });
   /** What it draws (core block-stills.ts): one drawing alone, or its directions side by side. */
   const shown = $derived(designDrawings(stage, design.title, frame));
-  const alone = $derived(shown.alone ? (shown.drawings[0] ?? null) : null);
-  const directions = $derived(shown.drawings);
+  const alone = $derived(
+    shown.alone && !shown.answered ? (shown.drawings[0] ?? null) : null
+  );
+  const directions = $derived(shown.answered ?? shown.drawings);
 
   /** Its doc's picks, as they stand now: the graph's `picked` among them. */
   let choices = $state<Record<string, ChoiceEntry>>({});
@@ -103,7 +108,10 @@
   const Drawer = $derived(media.pages?.drawer);
 </script>
 
-{#snippet drawing(direction: ParkedDirection)}
+{#snippet drawing(
+  direction: ParkedDirection,
+  onanswer: AnswerHeard | undefined
+)}
   {#if media.still}
     <KeptStill
       artifact={design}
@@ -120,6 +128,7 @@
       file={direction.file}
       follow={(heard) => pages.follow(design, heard)}
       name={direction.name}
+      {onanswer}
       path={stage}
       story={direction.story}
       tell={(told) => pages.tell(design, told)}
@@ -128,7 +137,7 @@
 {/snippet}
 
 {#if alone}
-  {@render drawing(alone)}
+  {@render drawing(alone, undefined)}
 {:else}
   <DirectionPick
     {artifact}
@@ -136,6 +145,9 @@
     {drawing}
     onopen={media.pages && !media.still ? openInPanel : undefined}
     onpick={media.pages && !media.still ? pick : undefined}
+    onunpicked={(why) => {
+      refused = why;
+    }}
     {picked}
     question={design.ask || design.title}
     still={media.still}

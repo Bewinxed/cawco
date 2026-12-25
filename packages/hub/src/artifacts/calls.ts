@@ -317,6 +317,7 @@ export const updateComponent = async (
         file: one.file,
         name: one.name,
         line: one.line,
+        answer: one.answer,
         args: one.args,
         ...(one.recommended ? { recommended: true } : {}),
       })),

@@ -36,6 +36,7 @@ import {
   PAGE_EMBED_MEASURE,
   type Scheme,
   type SheetOnPage,
+  STORY_ANSWER,
 } from "./stage";
 import {
   STAGE_COMPARE,
@@ -224,6 +225,8 @@ export interface PageSaysBodies {
   [STAGE_REACHED]: StageReached;
   [STAGE_SCROLLED]: StageScrolled;
   [STAGE_TIME]: StageTime;
+  /** The design's story answered its pick: `value`, as its directions name it. */
+  [STORY_ANSWER]: { value: string };
 }
 
 /** Each message a frame says to the page it holds: its body, by the message's name. */
@@ -374,6 +377,7 @@ export type PageHeard = Extract<
       | typeof CANVAS_EMBED_SIZE
       | typeof PAGE_EMBED_LAID
       | typeof PREVIEW_LOCKED_MESSAGE
+      | typeof STORY_ANSWER
       | (typeof RAIL_SAYS)[number]
       | "cawco:down"
       | "cawco:drawn"
@@ -431,6 +435,10 @@ export function pageSaid(value: unknown): PageHeard | null {
       return laidSaid(value);
     case PREVIEW_LOCKED_MESSAGE:
       return { type: PREVIEW_LOCKED_MESSAGE };
+    case STORY_ANSWER:
+      return typeof value.value === "string"
+        ? { type: STORY_ANSWER, value: value.value }
+        : null;
     case "cawco:down": {
       const down = PREVIEW_DOWNS.find((hop) => hop === value.down);
       return down

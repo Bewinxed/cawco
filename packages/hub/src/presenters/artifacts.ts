@@ -335,6 +335,32 @@ const findingLines = (render: ReturnType<typeof renderSaid>): string[] => [
   ...(render.alike ?? []).map(stageRenderWords.alike),
 ];
 
+/** What tells a direction apart, as a read says it beside its name: the answer that picks it, the args it sets, else its states file. */
+const directionBy = ({
+  answer,
+  args,
+  file,
+}: NonNullable<ComponentRead["directions"]>[number]): string => {
+  if (answer !== undefined) {
+    return `answer ${JSON.stringify(answer)}`;
+  }
+  return args ? `${file} with ${JSON.stringify(args)}` : file;
+};
+
+/** A design's directions, and how one is read; or, where they are its one story's answers, what each press in it says. */
+const directionLines = (directions: ComponentRead["directions"]): string[] => {
+  if (!directions?.length) {
+    return [];
+  }
+  return directions.some((one) => one.answer !== undefined)
+    ? [
+        `Its directions, each an answer its one story gives as they press it: ${directions.map((one) => `${one.name} (${JSON.stringify(one.answer)})`).join("; ")}.`,
+      ]
+    : [
+        `Its directions: ${directions.map((one) => (one.args ? `${one.name} (${JSON.stringify(one.args)})` : `${one.name} (${one.file})`)).join("; ")}. A frame of one is read with state: { story, direction: "<its name>" }.`,
+      ];
+};
+
 /** The direction the person picked, his answer in his own words, or his dismissal of the pick, on a design with directions. */
 const pickedLines = (
   read: Pick<ComponentRead, "dismissed" | "picked" | "words">
@@ -355,7 +381,7 @@ const pickedLines = (
   }
   return [
     picked
-      ? `The person picked the direction ${picked.name} (${picked.args ? `${picked.file} with ${JSON.stringify(picked.args)}` : picked.file}).`
+      ? `The person picked the direction ${picked.name} (${directionBy(picked)}).`
       : "The person has picked no direction yet.",
   ];
 };
@@ -475,11 +501,7 @@ const componentLines = (
     ...(read.tuned === undefined
       ? []
       : [`What they tuned: ${valueExcerpt(read.tuned, 600)}`]),
-    ...(read.directions?.length
-      ? [
-          `Its directions: ${read.directions.map((one) => (one.args ? `${one.name} (${JSON.stringify(one.args)})` : `${one.name} (${one.file})`)).join("; ")}. A frame of one is read with state: { story, direction: "<its name>" }.`,
-        ]
-      : []),
+    ...directionLines(read.directions),
     ...pickedLines(read),
     ...(read.frame
       ? [`The frame asked: ${valueExcerpt(read.frame, 2000)}`]

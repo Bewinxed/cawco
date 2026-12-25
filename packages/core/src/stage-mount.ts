@@ -6,6 +6,8 @@
 import type { Scheme } from "./stage";
 
 interface PageStoryAsk {
+  /** The function a story that answers its design's pick is handed as its `answer`; none for any other. */
+  answer?: ((value: unknown) => void) | undefined;
   /** The args a direction sets, over the story's own. */
   args?: Readonly<Record<string, unknown>> | undefined;
   /** The page draws other things beside it: no layer it opens grows its frame, and it takes its text from the page's body, whatever holds it. */

@@ -96,10 +96,13 @@
   const design = $derived(found?.kind === "component" ? found : null);
   const frameAsked = $derived(props.frame ? String(props.frame) : null);
   /** A design's directions to pick between: they stand in the kit's option card (DirectionPick), which is their frame. */
-  const carded = $derived(
-    design !== null &&
-      !designDrawings(design.stage ?? "", design.title, frameAsked).alone
-  );
+  const carded = $derived.by(() => {
+    if (design === null) {
+      return false;
+    }
+    const drawn = designDrawings(design.stage ?? "", design.title, frameAsked);
+    return !drawn.alone || drawn.answered !== undefined;
+  });
   const title = $derived(found?.title || asked);
 
   // A name its list doesn't hold: read again once, an artifact made for this reply among it.

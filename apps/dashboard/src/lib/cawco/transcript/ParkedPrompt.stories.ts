@@ -21,6 +21,7 @@ import {
   DRAWN_CARD,
   ENLARGED_CARD,
   NOTE_ONLY,
+  ONE_DRAWING,
   PICKED,
   THREE_DIRECTIONS,
   TWO_DIRECTIONS,
@@ -49,6 +50,9 @@ export const Live = {};
 
 /** Three directions of the grey, the warm one beside the two. */
 export const ThreeDirections = { args: { items: [THREE_DIRECTIONS] } };
+
+/** The two greys tried on one drawing: the button pressed in it is the pick. */
+export const PickedByUsingIt = { args: { items: [ONE_DRAWING] } };
 
 /** Directions too large to draw here: each by its name, decided on the graph. */
 export const EnlargedPick = {

@@ -390,6 +390,7 @@ export interface ComponentRead extends ArtifactRead {
   dials?: StoryDials;
   /** The design's directions, in its order, each as `picked` says one: what `state.direction` names by `name`. */
   directions?: {
+    answer?: string;
     args?: Record<string, unknown>;
     file: string;
     name: string;
@@ -408,8 +409,9 @@ export interface ComponentRead extends ArtifactRead {
   moves?: ReturnType<typeof movesSaid>;
   /** The piece of the frame `state.part` named. */
   part?: PartStood;
-  /** The direction the person picked, on a design with directions: its name, its states file and the args it sets there; null while none is. */
+  /** The direction the person picked, on a design with directions: its name, its states file and the answer that picks it or the args it sets there; null while none is. */
   picked?: {
+    answer?: string;
     args?: Record<string, unknown>;
     file: string;
     name: string;

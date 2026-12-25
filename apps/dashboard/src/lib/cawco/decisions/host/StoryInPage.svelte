@@ -25,6 +25,7 @@
   import { holdFocus, keepPage } from "./project-code.js";
 
   let {
+    answers = false,
     args,
     artifact,
     known,
@@ -37,6 +38,8 @@
     storyKey,
     width,
   }: {
+    /** It answers its design's pick, which is made on its graph or in the composer: its `answer` does nothing here. */
+    answers?: boolean;
     /** The args a direction sets over the story's own. */
     args: Readonly<Record<string, unknown>> | undefined;
     /** The design's artifact id. */
@@ -105,6 +108,7 @@
     const mounting = async () => {
       const built: { mountStory: MountInPage } = await import(at);
       return await built.mountStory(el, {
+        answer: untrack(() => answers) ? () => undefined : undefined,
         args,
         beside: true,
         failed: (error) => {

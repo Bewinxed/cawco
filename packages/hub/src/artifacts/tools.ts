@@ -151,10 +151,17 @@ const canvasFields = {
     ),
 };
 
-/** A design's directions: the args each sets over the design's one states file, a states file of its own, or a design folder's page (`html`) or folder (`dir`). */
+/** A design's directions: the args each sets over the design's one states file, the answer its one live story gives, a states file of its own, or a design folder's page (`html`) or folder (`dir`). */
 const designDirections = z
   .array(
     z.object({
+      answer: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          'For a choice made inside one live UI: the value its story calls its `answer` arg with as they press this option, like "compact". On every direction or none; `name` is what the record says they picked.'
+        ),
       args: z
         .record(z.string(), z.unknown())
         .optional()
@@ -240,7 +247,7 @@ export const artifactCreate = {
       .describe("Each story they judge, `path:Story`; whole with reading."),
     ...canvasFields,
     directions: designDirections.describe(
-      "Two or more directions of one design: each the `args` it sets over the one states file in `file`, so the graph flips between them in place; a states file each only where they differ in code; a page each for a design folder. Their pick is artifact_read's `picked`."
+      "Two or more directions of one design: each the `args` it sets over the one states file in `file`, so the graph flips between them in place; an `answer` each where the difference lives inside one UI, which they pick by using it; a states file each only where they differ in code; a page each for a design folder. Their pick is artifact_read's `picked`."
     ),
     pick: pick.describe(
       `For directions or a decision page's cards; default enlarged. ${artifactToolWords.pickJudged}`
