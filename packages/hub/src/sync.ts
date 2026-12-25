@@ -20,7 +20,12 @@
  *   on a `both` binding tasks filed after it become issues; nothing older
  *   is copied either way.
  *   A routine (a task with a trigger, §5.5) never becomes an issue: it
- *   stays a CawCo file whatever the tracker.
+ *   stays a CawCo file whatever the tracker. Nor does a task a routine
+ *   filed from what its command printed (`fileOwn`, by the hub's record of
+ *   what it filed): its words are a program's, a scanner's list of holes
+ *   among them, and an issue can't be unpublished. It goes out only once
+ *   its file names an issue the person gave it (`issue:`), a linked task as
+ *   any other from then; a link under `links:` sends nothing.
  *   Linear's own GitHub sync does the same: "This will only sync issues
  *   *going forward*" (linear.app/docs/github).
  * - **Direction.** A binding syncs `both` ways, as the rest of this says,
@@ -514,7 +519,7 @@ export interface TrackersDeps {
     readonly taskLinks: Pick<TaskLinksDb, "byItem">;
     readonly writes: {
       readonly carried: (projectId: string, taskId: string) => number[];
-      /** The item CawCo made, newest first (db/writes.ts): one it filed itself is filed as no task. */
+      /** The item CawCo made, newest first (db/writes.ts): one it filed itself is filed as no task, and one the sync made for a routine's finding is no link of the person's. */
       readonly made: WritesDb["made"];
     };
     readonly trackers: TrackersDb;
@@ -528,6 +533,7 @@ export interface TrackersDeps {
     Tasks,
     | "comment"
     | "create"
+    | "filedByRoutine"
     | "get"
     | "list"
     | "listen"
@@ -621,7 +627,12 @@ type Stopped =
       Awaited<
         ReturnType<
           TrackersDeps["tasks"][
-            "get" | "list" | "setIssue" | "stages" | "update"]
+            | "filedByRoutine"
+            | "get"
+            | "list"
+            | "setIssue"
+            | "stages"
+            | "update"]
         >
       >,
       { readonly "~status": true }
@@ -735,6 +746,8 @@ interface Round {
   moveTo: string | undefined;
   /** What they agree on once the round is through. */
   next: TrackerSynced;
+  /** What of this task goes to the tracker: the sync's, or nothing for a routine's finding no one linked. */
+  out: Outbound | undefined;
   /** The issue's changes, for the task. */
   pull: TaskPatch;
   /** The task's changes, for the issue. */
@@ -1195,11 +1208,11 @@ const agreePushed = (round: Round, field: Field): void => {
 const applyPush = Effect.fnUntraced(function* (
   round: Round
 ): Effect.fn.Return<Stopped | undefined, TrackerStepFailed> {
-  const { push, sync, link } = round;
-  if (!sync.out || Object.keys(push).length === 0) {
+  const { out, push, sync, link } = round;
+  if (!out || Object.keys(push).length === 0) {
     return;
   }
-  const updated = yield* sync.out.update(link.issueKey, push, link.taskId);
+  const updated = yield* out.update(link.issueKey, push, link.taskId);
   if (updated instanceof ElysiaStatus) {
     if (heldByRate(updated)) {
       return updated;
@@ -1755,7 +1768,7 @@ export const createTrackers = (deps: TrackersDeps) => {
   ): Effect.fn.Return<Stopped | undefined, TrackerStepFailed> {
     const { sync, link, task, pushStatus } = round;
     const { onProject } = sync;
-    const put = sync.out?.status;
+    const put = round.out?.status;
     if (
       !(onProject && put) ||
       pushStatus === undefined ||
@@ -1822,8 +1835,7 @@ export const createTrackers = (deps: TrackersDeps) => {
   const carryOut = Effect.fnUntraced(function* (
     round: Round
   ): Effect.fn.Return<Stopped | undefined, TrackerStepFailed> {
-    const { sync, link, task } = round;
-    const { out } = sync;
+    const { out, sync, link, task } = round;
     if (!out) {
       return;
     }
@@ -1853,6 +1865,40 @@ export const createTrackers = (deps: TrackersDeps) => {
         return;
       }
     }
+  });
+
+  /** Whether the sync itself opened the issue `link` names, for its task: the write ledger's word. */
+  const madeBySync = (link: TrackerLinkRow): boolean => {
+    const item = db.intake.item(link.itemId);
+    const made =
+      item &&
+      db.writes.made({
+        provider: link.provider,
+        host: item.host,
+        container: item.container,
+        key: item.key,
+      });
+    return made?.by.startsWith("sync:") === true && made.taskId === link.taskId;
+  };
+
+  /**
+   * What of a linked task goes to its issue: what the sync writes, and
+   * nothing of a routine's finding whose issue the sync made for it itself
+   * (a hub before the rule did). One whose issue the person named is a
+   * linked task as any other. The folder's problem, when a finding can't be
+   * told, so nothing goes out on a guess.
+   */
+  const outFor = Effect.fnUntraced(function* (
+    sync: Sync,
+    link: TrackerLinkRow
+  ): Effect.fn.Return<Outbound | Stopped | undefined, TrackerStepFailed> {
+    const finding =
+      sync.out !== undefined &&
+      (yield* awaited(() => tasks.filedByRoutine(sync.projectId, link.taskId)));
+    if (finding instanceof ElysiaStatus) {
+      return finding;
+    }
+    return finding && madeBySync(link) ? undefined : sync.out;
   });
 
   /**
@@ -1893,8 +1939,13 @@ export const createTrackers = (deps: TrackersDeps) => {
         `[tracker] ${sync.projectId} ${link.taskId}: held sync resumes, its task and ${link.ref} agreeing`
       );
     }
+    const out = yield* outFor(sync, link);
+    if (out instanceof ElysiaStatus) {
+      return out;
+    }
     const round: Round = {
       sync,
+      out,
       link,
       task,
       issue,
@@ -2177,6 +2228,25 @@ export const createTrackers = (deps: TrackersDeps) => {
     );
   });
 
+  /**
+   * An issue made for a task ({@link fileIssue}), and none for one a routine
+   * filed from what its command printed: a program's words, which an issue
+   * would publish as the person's, and an issue can't be unpublished.
+   */
+  const fileOwn = Effect.fnUntraced(function* (
+    sync: Sync,
+    out: Outbound,
+    task: TaskView
+  ): Effect.fn.Return<Stopped | undefined, TrackerStepFailed> {
+    const finding = yield* awaited(() =>
+      tasks.filedByRoutine(sync.projectId, task.id)
+    );
+    if (finding instanceof ElysiaStatus) {
+      return finding;
+    }
+    return finding ? undefined : yield* fileIssue(sync, out, task);
+  });
+
   /** A task with no issue yet: the issue its file names, linked, or one made; a problem is the binding's to say and the next sync tries again, unless it stops the sync. */
   const fileOrRelink = Effect.fnUntraced(function* (
     sync: Sync,
@@ -2190,7 +2260,7 @@ export const createTrackers = (deps: TrackersDeps) => {
     const named = task.links.find((link) => link.mode === "record")?.url;
     const misfit = yield* named
       ? relink(sync, task, named)
-      : fileIssue(sync, out, task);
+      : fileOwn(sync, out, task);
     if (!misfit) {
       return;
     }
@@ -2509,6 +2579,20 @@ export const createTrackers = (deps: TrackersDeps) => {
     }
   });
 
+  /**
+   * Whether a routine's finding names an issue in its file, which the sync
+   * never gives one: the person linked it, and it is a linked task from
+   * then, however long before the binding it was filed.
+   */
+  const linkedByHand = Effect.fnUntraced(function* (
+    sync: Sync,
+    task: TaskSummary
+  ): Effect.fn.Return<Stopped | boolean, TrackerStepFailed> {
+    return task.links.some((link) => link.mode === "record")
+      ? yield* awaited(() => tasks.filedByRoutine(sync.projectId, task.id))
+      : false;
+  });
+
   /** Tasks filed since the binding (and since it turned `both`) with no issue yet (or one refused before), given theirs. */
   const fileNewIssues = Effect.fnUntraced(function* (
     sync: Sync,
@@ -2524,8 +2608,14 @@ export const createTrackers = (deps: TrackersDeps) => {
       if (task.routine) {
         continue;
       }
-      const link = db.trackers.link(sync.projectId, task.id);
-      if (task.createdAt >= bound && !link) {
+      if (db.trackers.link(sync.projectId, task.id)) {
+        continue;
+      }
+      const due = task.createdAt >= bound || (yield* linkedByHand(sync, task));
+      if (due instanceof ElysiaStatus) {
+        return due;
+      }
+      if (due) {
         const stoppedBy = yield* fileOrRelink(sync, out, task.id);
         if (stoppedBy) {
           return stoppedBy;

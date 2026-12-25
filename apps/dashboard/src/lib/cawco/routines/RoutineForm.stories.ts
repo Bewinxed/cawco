@@ -18,6 +18,7 @@ import {
   CREATE_DOWN,
   FORM_PROJECT,
   ROUTINE_FORM_HUB,
+  SYNCED,
   TWICE_WEEKDAYS,
   TYPES_DOWN,
   typesBack,
@@ -114,6 +115,13 @@ export const RunsAnOrchestrator = {
 /** Each run files what a command prints, on two machines, with no session. */
 export const FilesTasks = {
   args: { draft: scans },
+  parameters: { viewport: 1440 },
+};
+
+/** The same in a project whose tasks sync both ways with GitHub Issues: its findings stay here. */
+export const FilesTasksSynced = {
+  name: "File tasks, project synced",
+  args: { draft: scans, projectId: SYNCED },
   parameters: { viewport: 1440 },
 };
 

@@ -48,7 +48,6 @@ import {
   projects,
   queuedTaskStarts,
   queuedWorkItems,
-  routineFindings,
   SESSION_LIMITS_ID,
   SPEND_SETTINGS_ID,
   sessionLimits,
@@ -1304,33 +1303,36 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
               }
               items = moved.length;
             },
-            // A routine's trigger names its task by the duplicate's number;
-            // one the kept project already has a trigger for stays behind
-            // and goes with the duplicate. What it filed is named by the
-            // duplicate's numbers too.
+            // A routine's trigger names its task by the duplicate's number.
+            // The one the kept project's index made as the task's file came
+            // in gives way to it: this one holds its runs, its state and
+            // its approval. One whose task did not come stays behind and
+            // goes with the duplicate. What it filed came with the files
+            // (tasks.ts `adopt`).
             task_triggers: () => {
               for (const trigger of tx
                 .select({ id: taskTriggers.id, taskId: taskTriggers.taskId })
                 .from(taskTriggers)
                 .where(eq(taskTriggers.projectId, dupId))
                 .all()) {
-                tx.update(taskTriggers)
-                  .set({ projectId: keepId, taskId: renamed(trigger.taskId) })
-                  .where(eq(taskTriggers.id, trigger.id))
-                  .run();
-                for (const filed of tx
-                  .select({
-                    id: routineFindings.id,
-                    taskId: routineFindings.taskId,
-                  })
-                  .from(routineFindings)
-                  .where(eq(routineFindings.triggerId, trigger.id))
-                  .all()) {
-                  tx.update(routineFindings)
-                    .set({ taskId: taskIds.get(filed.taskId) ?? filed.taskId })
-                    .where(eq(routineFindings.id, filed.id))
+                const taskId = trigger.taskId && taskIds.get(trigger.taskId);
+                if (trigger.taskId && !taskId) {
+                  continue;
+                }
+                if (taskId) {
+                  tx.delete(taskTriggers)
+                    .where(
+                      and(
+                        eq(taskTriggers.projectId, keepId),
+                        eq(taskTriggers.taskId, taskId)
+                      )
+                    )
                     .run();
                 }
+                tx.update(taskTriggers)
+                  .set({ projectId: keepId, taskId })
+                  .where(eq(taskTriggers.id, trigger.id))
+                  .run();
               }
             },
             // An action names its task by the duplicate's number.

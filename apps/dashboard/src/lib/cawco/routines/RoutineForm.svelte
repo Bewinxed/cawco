@@ -1,9 +1,11 @@
 <script lang="ts">
   import { machineLabel } from "@cawco/core/machine-names";
+  import { TRACKER_NAMES } from "@cawco/core/trackers";
   import { conditionWords as conditions } from "@cawco/core/words/conditions";
   import { routinesWords as words } from "@cawco/core/words/routines";
   import Field from "#lib/cawco/config/Field.svelte";
   import MachinePick from "#lib/cawco/project/settings/MachinePick.svelte";
+  import { readTracker } from "#lib/cawco/project-tasks.js";
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   /**
@@ -174,6 +176,43 @@
     draft.checkOn ??
       (machines.length === 1 ? machines.map((one) => one.id) : [])
   );
+
+  // --- the tracker its tasks don't go to ------------------------------------------
+
+  /** The tracker the project sends its tasks to, by name; null: none, or not read. */
+  let sendsTo = $state<string | null>(null);
+  $effect(() => {
+    if (!files) {
+      return;
+    }
+    let live = true;
+    readTracker(projectId).then(
+      ({ binding, tracker }) => {
+        if (live) {
+          sendsTo =
+            binding?.direction === "both" ? TRACKER_NAMES[tracker] : null;
+        }
+      },
+      () => {
+        // The rule holds whether or not the line can say it.
+        if (live) {
+          sendsTo = null;
+        }
+      }
+    );
+    return () => {
+      live = false;
+    };
+  });
+  /** What creating it does at once, and where what it files stays. */
+  const atOnce = $derived.by(() => {
+    if (!files) {
+      return words.testRun;
+    }
+    return sendsTo === null
+      ? words.testRunFiles
+      : `${words.testRunFiles} ${words.filesStay(sendsTo)}`;
+  });
 
   // --- the project's delegate types -------------------------------------------
 
@@ -728,7 +767,7 @@
        a create was refused and what to do; then Cancel and Create. -->
   <div data-slot="commit" class="flex min-w-0 flex-col gap-items">
     <p class="m-0 max-w-measure type-body text-pretty text-tx">
-      {files ? words.testRunFiles : words.testRun}
+      {atOnce}
     </p>
     {#if failure}
       <Unfold

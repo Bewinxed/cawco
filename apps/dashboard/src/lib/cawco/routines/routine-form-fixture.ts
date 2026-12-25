@@ -19,6 +19,8 @@ import { choiceOf } from "./when";
 
 /** The project the form makes its routine in. */
 export const FORM_PROJECT = "northwind";
+/** A project whose tasks sync both ways with GitHub Issues. */
+export const SYNCED = "northwind-synced";
 /** A project whose delegate types the hub never reads. */
 export const TYPES_DOWN = "northwind-types-down";
 /** A project whose create the hub refuses. */
@@ -125,6 +127,11 @@ const [TYPES_BEFORE = "", TYPES_AFTER = ""] = hubPath(
   hub.api.projects({ id: "~" })["delegate-types"]
 ).split("~");
 
+/** A project's tracker route, either side of the project's id. */
+const [TRACKER_BEFORE = "", TRACKER_AFTER = ""] = hubPath(
+  hub.api.projects({ id: "~" }).tracker
+).split("~");
+
 /** Each project of {@link typesBack}'s whose types were asked once. */
 const askedOnce = new Set<string>();
 
@@ -140,6 +147,21 @@ const typesOf = (request: Request): string | null => {
 
 /** The routes the routine form asks, answered for each project above. */
 export const ROUTINE_FORM_HUB: RequestHandler[] = [
+  http.get(
+    ({ request }) => {
+      const { pathname } = new URL(request.url);
+      return (
+        pathname.startsWith(TRACKER_BEFORE) && pathname.endsWith(TRACKER_AFTER)
+      );
+    },
+    ({ request }) =>
+      HttpResponse.json(
+        new URL(request.url).pathname ===
+          `${TRACKER_BEFORE}${SYNCED}${TRACKER_AFTER}`
+          ? { tracker: "github", binding: { direction: "both" } }
+          : { tracker: "cawco", binding: null }
+      )
+  ),
   http.get(routeOn(hub.api.routines.schedule), ({ request }) => {
     const query = new URL(request.url).searchParams;
     const cron = (query.get("cron") ?? "").trim();
