@@ -91,6 +91,7 @@ import {
   officeEditUnfit,
   officeText,
 } from "./office-edit";
+import { dropDeadRefLocks, dropLocks, holdsHistory } from "./own-repository";
 import { type AnyProblem, isProblem } from "./refusal";
 import { viewedFile } from "./viewed-file";
 
@@ -901,10 +902,68 @@ const exists = async (path: string): Promise<boolean> =>
   (await lstatIfThere(path)) !== undefined;
 
 /**
- * Makes the folder on first use: `git init`, then one commit holding the
- * AGENTS.md stub. Idempotent, and finishes a start an earlier run left half
- * done (a repository with no commit yet), and takes out files it left half
- * placed ({@link undoPlacing}). Runs inside the project's turn.
+ * The folder's repository made, or its making finished where a hub that died
+ * left it cut (own-repository.ts), over whatever stands there: `git init`,
+ * then one commit holding the AGENTS.md stub; the refusal of the step that
+ * failed. The branch is put at that commit last, in one rename, so a folder
+ * whose HEAD leads to a commit was made whole. (`git commit` moves the branch
+ * before it lets go of `HEAD.lock`: cut between the two, it left a commit
+ * and a lock that refused every one after it.)
+ */
+const startFolder = async (projectId: string, root: string) => {
+  const gitDir = join(root, ".git");
+  if (await holdsHistory(gitDir)) {
+    return problem(500, {
+      code: "folder-git-failed",
+      detail: `The project folder's history is damaged: ${gitDir} holds commits, and its HEAD leads to none of them. Its files are as they were. Mend HEAD there with git, then try again.`,
+    });
+  }
+  await dropLocks(gitDir);
+  const made = await git(root, ["init", "-q"]);
+  if (made instanceof ElysiaStatus) {
+    return made;
+  }
+  // An area's folder holds no AGENTS.md: it is set up, never worked in.
+  const area = projectId.startsWith(AREA_KEY);
+  if (!area) {
+    const agents = join(root, "AGENTS.md");
+    if (!(await exists(agents))) {
+      await writeStateFile(agents, AGENTS_STUB, {
+        exclusive: true,
+        scratchDir: gitDir,
+      });
+    }
+    const added = await git(root, ["add", "--", "AGENTS.md"]);
+    if (added instanceof ElysiaStatus) {
+      return added;
+    }
+  }
+  const tree = await git(root, ["write-tree"]);
+  if (tree instanceof ElysiaStatus) {
+    return tree;
+  }
+  const commit = await git(root, [
+    "commit-tree",
+    tree.trim(),
+    "-m",
+    area ? "Start the area folder" : "Start the project folder",
+  ]);
+  if (commit instanceof ElysiaStatus) {
+    return commit;
+  }
+  const branch = await git(root, ["symbolic-ref", "HEAD"]);
+  if (branch instanceof ElysiaStatus) {
+    return branch;
+  }
+  await writeStateFile(join(gitDir, branch.trim()), commit, {
+    scratchDir: gitDir,
+  });
+};
+
+/**
+ * Makes the folder on first use ({@link startFolder}), and clears what a hub
+ * that died left in one made: its git's locks ({@link dropDeadRefLocks}) and
+ * files half placed ({@link undoPlacing}). Runs inside the project's turn.
  */
 const prepare = async (projectId: string, root: string) => {
   if (ready.has(projectId)) {
@@ -919,54 +978,21 @@ const prepare = async (projectId: string, root: string) => {
     });
   }
   await makeFolder(root);
-  if (!(await exists(join(root, ".git")))) {
-    const made = await git(root, ["init", "-q"]);
-    if (made instanceof ElysiaStatus) {
-      return made;
+  const head = await run(root, ["rev-parse", "--verify", "-q", "HEAD"]);
+  if (head instanceof ElysiaStatus) {
+    return head;
+  }
+  if (head.code === 0) {
+    await dropDeadRefLocks(join(root, ".git"));
+  } else {
+    const unmade = await startFolder(projectId, root);
+    if (unmade) {
+      return unmade;
     }
   }
-  const started = await run(root, ["rev-parse", "--verify", "-q", "HEAD"]);
-  if (started instanceof ElysiaStatus) {
-    return started;
-  }
-  if (started.code !== 0 && projectId.startsWith(AREA_KEY)) {
-    // An area's folder holds no AGENTS.md: it is set up, never worked in.
-    const first = await git(root, [
-      "commit",
-      "-q",
-      "--allow-empty",
-      `--author=${HUB_NAME} <${NO_REPLY}>`,
-      "-m",
-      "Start the area folder",
-    ]);
-    if (first instanceof ElysiaStatus) {
-      return first;
-    }
-  } else if (started.code !== 0) {
-    const agents = join(root, "AGENTS.md");
-    if (!(await exists(agents))) {
-      await writeStateFile(agents, AGENTS_STUB, {
-        scratchDir: join(root, ".git"),
-      });
-    }
-    const added = await git(root, ["add", "--", "AGENTS.md"]);
-    if (added instanceof ElysiaStatus) {
-      return added;
-    }
-    const first = await git(root, [
-      "commit",
-      "-q",
-      `--author=${HUB_NAME} <${NO_REPLY}>`,
-      "-m",
-      "Start the project folder",
-    ]);
-    if (first instanceof ElysiaStatus) {
-      return first;
-    }
-  }
-  const undone = await undoPlacing(root);
-  if (undone instanceof ElysiaStatus) {
-    return undone;
+  const refused = await undoPlacing(root);
+  if (refused) {
+    return refused;
   }
   ready.add(projectId);
 };

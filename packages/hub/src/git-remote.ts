@@ -20,8 +20,9 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
-import { rm, stat } from "node:fs/promises";
+import { readFile, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { unlessGone } from "@cawco/core/absent";
 import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
 import {
@@ -43,6 +44,7 @@ import { z } from "zod";
 import { HUB_DEBUG } from "./config";
 import { hidden } from "./hidden";
 import type { HubLifetimeShape } from "./lifetime";
+import { dropLocks, holdsHistory } from "./own-repository";
 
 export interface GitRemoteDeps {
   /** The machine or session an `Authorization` header proves, else undefined. */
@@ -68,6 +70,17 @@ const ACTION_EXPIRES_S = 3600;
 /** The bare repository of `key` under `root`. */
 export const bareRepoPath = (root: string, key: ServedRepoKey): string =>
   join(root, hubRepoSegment(key));
+
+/** What a bare repository's making sets last. */
+const RECEIVES = "http.receivepack";
+
+/** Whether the bare repository at `path` was made to its last step (own-repository.ts), or holds what was pushed to it. */
+const isMade = async (path: string): Promise<boolean> => {
+  const config = await readFile(join(path, "config"), "utf8").catch(
+    unlessGone("")
+  );
+  return config.includes("receivepack") || (await holdsHistory(path));
+};
 
 /** A large file's place in the store. */
 const lfsObjectPath = (lfsRoot: string, oid: string): string =>
@@ -277,7 +290,8 @@ export const gitRemoteRoutes = (deps: GitRemoteDeps) => {
   const making = makeJoin<string, string, GitFailed>();
 
   /**
-   * `key`'s bare repository, made on first use with `http.receivepack` on.
+   * `key`'s bare repository, made on first use with `http.receivepack` on,
+   * or finished where a hub that died left its making cut.
    * One of mock files is made by the first push alone, so that a repository
    * whose git keeps its own has none and every read is told so. Undefined
    * for a project the hub does not have, or one not there to read. The
@@ -298,16 +312,11 @@ export const gitRemoteRoutes = (deps: GitRemoteDeps) => {
       );
     }
     const make = Effect.gen(function* () {
-      const exists = yield* Effect.promise(() =>
-        stat(join(path, "HEAD")).then(
-          () => true,
-          () => false
-        )
-      );
-      if (!exists) {
+      if (!(yield* Effect.promise(() => isMade(path)))) {
         yield* Effect.promise(() => makeFolder(deps.root));
+        yield* Effect.promise(() => dropLocks(path));
         yield* run(["git", "init", "--quiet", "--bare", path]);
-        yield* run(["git", "-C", path, "config", "http.receivepack", "true"]);
+        yield* run(["git", "-C", path, "config", RECEIVES, "true"]);
       }
       return path;
     });
