@@ -4388,7 +4388,6 @@ const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       homeLoginMove: z.object({ accountId: z.string() }).optional(),
       hostScratch: z.string().optional(),
       ingested: IngestMarkShape.unwrap().optional(),
-      turnOpen: z.literal(true).optional(),
       instanceId: z.string(),
       instructions: z.array(SessionInstructionShape.unwrap()).optional(),
       keepAliveTurn: z.string().optional(),
@@ -4430,6 +4429,7 @@ const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       spawnedBy: z.object({ instanceId: z.string() }).optional(),
       startingSet: StartingSetShape.unwrap().optional(),
       title: z.string().optional(),
+      turnOpen: z.literal(true).optional(),
       useInstead: z.record(z.string(), z.string()).optional(),
       workspace: WorkspaceRefShape.unwrap().optional(),
     }),
@@ -8156,6 +8156,7 @@ export type ReplacedKeptOutput = z.output<typeof ReplacedKeptShape>;
 const WorkspaceLandedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      answer: z.string().optional(),
       changed: z.array(ChangedPathShape.unwrap()),
       conflicts: z.array(WorkspaceConflictShape.unwrap()),
       folder: z.string(),

@@ -149,16 +149,46 @@ const LayerMountSchema = z.object({
   work: z.string(),
 });
 
+const ChangedPathSchema = z.object({
+  change: z.enum(["write", "delete"]),
+  path: z.string(),
+});
+
+const ShownSchema = z.record(
+  z.string(),
+  z.object({ delegate: z.string(), folder: z.string() })
+);
+
 /** What a workspace's landings did and what they told it (folder-landing.ts): kept with its carry too, for the workspace made again. */
 const HISTORY = {
-  /** The person's versions its landings replaced, each saved in a carry first, that no finished landing's report has named yet. */
+  /** The paths a landing is putting in F, on record before the first is touched: the next one counts what of them went when that one was cut short. */
+  going: z.array(ChangedPathSchema).optional(),
+  /** The person's versions its landings replaced, each saved in a carry first, that no report the hub has named yet. */
   kept: z
     .array(z.object({ carry: z.string(), paths: z.array(z.string()) }))
     .optional(),
-  /** Each conflict the delegate was shown, by path: F's version then ({@link stampOf}, {@link treeStamp}) and its own. Shown is not settled: folder-landing.ts `settled`. */
-  shown: z
-    .record(z.string(), z.object({ delegate: z.string(), folder: z.string() }))
+  /**
+   * What its landings did that no report the hub has says yet
+   * (folder-landing.ts): the paths they put in F, in order, the first `told`
+   * of them in an answer that sent the rest back, and what they left.
+   */
+  landings: z
+    .object({
+      changed: z.array(ChangedPathSchema),
+      left: z.array(z.string()),
+      told: z.number(),
+    })
     .optional(),
+  /**
+   * The last landing's answer, until the next one hears whether the hub has
+   * it: its id, whether it finished the landing, and the conflicts it
+   * showed, which count as shown ({@link HISTORY.shown}) only then.
+   */
+  said: z
+    .object({ finished: z.boolean(), id: z.string(), shown: ShownSchema })
+    .optional(),
+  /** Each conflict the delegate was shown, by path: F's version then ({@link stampOf}, {@link treeStamp}) and its own. Shown is not settled: folder-landing.ts `settled`. */
+  shown: ShownSchema.optional(),
   /** When the delegate's view of F began (epoch ms): what F had then, as it was then, is the delegate's to change. */
   started: z.number(),
   /** What its landings wrote or made in F, by path, as they left it ({@link stampOf}): no one else's change while F has it so. */
@@ -2210,7 +2240,7 @@ export const keepSince = async (
   layer: Layer,
   changed: readonly ChangedPath[]
 ): Promise<void> => {
-  const { base, kept, shown, started, wrote } = layer;
+  const { base, going, kept, landings, said, shown, started, wrote } = layer;
   const was: Was = {};
   for (const { path } of base ? changed : []) {
     const tree = base ?? "";
@@ -2229,7 +2259,10 @@ export const keepSince = async (
   await writeStateFile(
     file,
     JSON.stringify({
+      going,
       kept,
+      landings,
+      said,
       shown,
       started,
       wrote,

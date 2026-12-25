@@ -12,7 +12,6 @@ import { folderConflictWords } from "@cawco/core/words/folder-conflict";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import { workWords } from "@cawco/core/words/work";
 import {
-  type ChangedPath,
   CONTROL_WORKSPACE_LAND,
   OUTPUTS_DIR,
   type OutputListed,
@@ -282,12 +281,15 @@ type Landed =
       line: string;
       /** What its mock files changed, as git's diffstat has it; none when it changed none, or none landed. */
       mocks?: string;
+      /** Its machine's answer that `line` says, for a folder's (core `WorkspaceLanded`). */
+      answer?: string;
       /** What it put where, when it pushed (the item's `landed`). */
       landed?: WorkLanding;
       prUrl?: string;
     }
   | { kind: "refused"; line: string; prUrl?: string }
-  | { kind: "retry"; text: string }
+  /** `answer`: its machine's answer that says why, for a folder's (core `WorkspaceLanded`). */
+  | { kind: "retry"; text: string; answer?: string }
   | { kind: "stopped"; text: string };
 /**
  * What a landing that went writes on its item: what it put where and the
@@ -311,25 +313,6 @@ const stoppedLanding = (item: WorkItemRow): Landed => ({
 /** The text that hands uncommitted work back to the session, for a landing that takes only commits. */
 const dirtyText = (files: string, where: string): string =>
   `Not landed: the workspace has changes that are not committed, new files included. The hub lands only commits, so landing now could leave ${where} without them. Commit them, delete them, or move scratch to $TMPDIR, then call finish_item again.${fenced(files)}`;
-/** The paths a folder landing changed, as its report lists them. */
-const changedList = (changed: readonly ChangedPath[]): string =>
-  fenced(
-    changed
-      .map(
-        (each) =>
-          `${each.change === "delete" ? "deleted" : "written"} ${each.path}`
-      )
-      .join("\n")
-  );
-/** What a folder landing left out, said to the delegate: nothing when nothing was. */
-const refusedList = (
-  refused: readonly string[] | undefined,
-  folder: string
-): string =>
-  refused?.length
-    ? `\nNot written to ${folder}: each of these is another name for a place your sandbox keeps you from, such as the person's logins, by a link or by another spelling.${fenced(refused.join("\n"))}`
-    : "";
-
 /**
  * A refused landing's line, its first sentence what failed: the step git was
  * on, from which machine, and a branch that moved before every push, or a
@@ -1148,7 +1131,9 @@ export const createLandingRun = ({
    * to the delegate with both versions, until it settles it by what it writes
    * there or by its finish_item's `replace`. What was replaced of the
    * folder's own is kept in a carry, and the line its parent reads names it,
-   * and what stayed. The services its work touched are the delegate's
+   * and what stayed. The machine keeps what a landing came to until it hears,
+   * at the next one, that the hub has it ({@link landingHeard}): one whose
+   * answer was lost with the hub is answered again, whole. The services its work touched are the delegate's
    * report's to name, and its parent's to restart.
    */
   const landFolder = async (
@@ -1159,6 +1144,7 @@ export const createLandingRun = ({
     const landing = await call(workspace.machineId, CONTROL_WORKSPACE_LAND, [
       refOf(workspace),
       [...replace],
+      workspace.landingHeard,
     ]).catch((error: unknown) => {
       if (knowsNotControl(error, CONTROL_WORKSPACE_LAND)) {
         return;
@@ -1168,19 +1154,21 @@ export const createLandingRun = ({
     if (!landing) {
       return { kind: "retry", text: folderConflictWords.olderAgent(machine) };
     }
-    const { changed, conflicts, folder, kept, left, refused } = landing;
+    const { answer, changed, conflicts, folder, kept, left, refused } = landing;
     if (conflicts.length > 0) {
       return {
         kind: "retry",
+        answer,
         text: `${folderConflictWords.heldOff(conflicts, folder, changed.length)}${folderConflictWords.kept(kept, folder, machine)}`,
       };
     }
-    const rest = `${folderConflictWords.left(left, folder)}${folderConflictWords.kept(kept, folder, machine)}${refusedList(refused, folder)}`;
+    const rest = `${folderConflictWords.left(left, folder)}${folderConflictWords.kept(kept, folder, machine)}${folderConflictWords.refused(refused, folder)}`;
     return {
       kind: "done",
+      answer,
       line:
         changed.length > 0
-          ? `Landed: ${changed.length} ${changed.length === 1 ? "path" : "paths"} of this workspace's changes are in ${folder} on ${machine}.${changedList(changed)}${rest}`
+          ? `${folderConflictWords.landed(changed, folder, machine)}${rest}`
           : `${rest ? "Nothing landed." : `Nothing to land: every change in this workspace is in ${folder}, or landed there before.`}${rest}`,
     };
   };
@@ -1492,6 +1480,15 @@ export const createLandingRun = ({
     endLanding(item.id);
     return { done: false, text: unready };
   };
+  /** The hub has what its machine answered a landing of `workspace`'s folder, `answer`: stored with its item's report, or sent back to its session. */
+  const landingHeard = (
+    workspace: WorkspaceRow,
+    answer: string | undefined
+  ): void => {
+    if (answer !== undefined) {
+      db.updateWorkspace(workspace.id, { landingHeard: answer });
+    }
+  };
   /**
    * A finished item, to its end: its outputs must be in its workspace (else
    * it is back to running, told which are not); then it lands as its row
@@ -1513,6 +1510,7 @@ export const createLandingRun = ({
     const landing = await landFinished(workspace, item, submission);
     if (landing.kind === "retry") {
       endLanding(item.id);
+      landingHeard(workspace, landing.answer);
       return { done: false, text: landing.text };
     }
     return await reportLanding(item, row, workspace, submission, landing);
@@ -1563,6 +1561,9 @@ export const createLandingRun = ({
       ...landedFields(landing),
       ...LANDING_ENDED,
     });
+    if (landing.kind === "done" && db.workItemTexts(item.id).result === body) {
+      landingHeard(workspace, landing.answer);
+    }
     const held = reportOrHold(
       row,
       ended,

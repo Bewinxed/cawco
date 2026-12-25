@@ -8478,10 +8478,6 @@
               "srcSeq"
             ]
           },
-          "turnOpen": {
-            "type": "boolean",
-            "const": true
-          },
           "instanceId": {
             "type": "string"
           },
@@ -8725,6 +8721,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "turnOpen": {
+            "type": "boolean",
+            "const": true
           },
           "useInstead": {
             "type": "object",

@@ -17,6 +17,13 @@
  *   on names the carry and each path, until a landing has finished.
  * - Each path is looked at once more right before it is touched, and one
  *   that changed since the scan stops the landing there, a new conflict.
+ *
+ * What a landing came to stays with the layer until the hub has it: the hub
+ * may stop before it hears the answer, and this agent before it gives it. So
+ * each landing is told which answer the hub had last, and gives again, with
+ * its own, all that no report the hub has says ({@link heardBy}): what went,
+ * what was replaced and where it is kept, and what was left. A conflict in an
+ * answer the hub never had was shown to no one, and is asked again.
  */
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -563,29 +570,100 @@ const toSave = async (
   return [...held].filter((path) => !isIn(path));
 };
 
-/** `layer` with each of `conflicts` shown, as F and the delegate have it now. */
-const withShown = (layer: Layer, conflicts: readonly Conflict[]): Layer => ({
-  ...layer,
-  shown: {
-    ...layer.shown,
-    ...Object.fromEntries(conflicts.map(({ now, path }) => [path, now])),
-  },
-});
+/** What landings did that no report the hub has says yet, when they did nothing. */
+const NOTHING_DONE = { changed: [], left: [], told: 0 };
+
+/**
+ * `layer` as the hub knows its landings, which had the answer `heard` last
+ * (null: none): a finished landing it has is over, what it replaced named and
+ * what it showed settled; a conflict it has is shown. An answer it does not
+ * have leaves all it said to be said again.
+ */
+const heardBy = (layer: Layer, heard: string | null): Layer => {
+  const { said, ...rest } = layer;
+  if (!said || said.id !== heard) {
+    return rest;
+  }
+  const { landings = NOTHING_DONE } = rest;
+  return said.finished
+    ? { ...rest, kept: undefined, landings: undefined, shown: undefined }
+    : {
+        ...rest,
+        landings: { ...landings, told: landings.changed.length },
+        shown: { ...rest.shown, ...said.shown },
+      };
+};
+
+/** `layer` with what of a landing cut short had gone by then counted: each path it was putting in F that is no change of the delegate's any more (`open`). */
+const cutShort = (layer: Layer, open: ReadonlySet<string>): Layer => {
+  const { going = [], landings = NOTHING_DONE, ...rest } = layer;
+  const went = going.filter(({ path }) => !open.has(path));
+  return {
+    ...rest,
+    landings: { ...landings, changed: [...landings.changed, ...went] },
+  };
+};
+
+/** The paths of `changed`, each once, as it went last. */
+const asLast = (changed: readonly ChangedPath[]): ChangedPath[] => [
+  ...new Map(changed.map((one) => [one.path, one])).values(),
+];
+
+/**
+ * A landing's answer, kept as said (`layer.said`) before it is given:
+ * finished, all that no report the hub has says; held off, what went since the
+ * last answer it has.
+ */
+const answered = async (
+  id: string,
+  layer: Layer,
+  refused: readonly string[],
+  conflicts: readonly Conflict[]
+): Promise<WorkspaceLanded> => {
+  const { folder, kept, landings = NOTHING_DONE } = layer;
+  const finished = conflicts.length === 0;
+  const answer = randomBytes(8).toString("hex");
+  await writeLayer(id, {
+    ...layer,
+    said: {
+      finished,
+      id: answer,
+      shown: Object.fromEntries(conflicts.map(({ now, path }) => [path, now])),
+    },
+  });
+  return {
+    answer,
+    changed: asLast(
+      finished ? landings.changed : landings.changed.slice(landings.told)
+    ),
+    conflicts: conflicts.map(shownAs),
+    folder,
+    ...(kept ? { kept } : {}),
+    ...(finished ? { left: [...new Set(landings.left)].sort() } : {}),
+    refused: [...refused],
+  };
+};
 
 /**
  * Lands workspace `id`'s change set in F (above), `replace` the paths its
  * delegate says its own version takes the folder's place at. Any conflict not
  * settled refuses the whole set, nothing written; one met on the way stops it
  * there, what landed before it landed. A run cut short is safe to run again:
- * each step is whole, and what F already has is no change.
+ * each step is whole, and what F already has is no change. `heard` is the
+ * last answer the hub has ({@link heardBy}).
  */
 export const landChanges = async (
   id: string,
-  layer: Layer,
-  replace: readonly string[]
+  before: Layer,
+  replace: readonly string[],
+  heard: string | null
 ): Promise<WorkspaceLanded> => {
-  const { folder } = layer;
-  const set = await changeSetOf(id, layer);
+  const { folder } = before;
+  const set = await changeSetOf(id, before);
+  const layer = cutShort(
+    heardBy(before, heard),
+    new Set([...set.changed.map(({ path }) => path), ...set.refused])
+  );
   const found = await Promise.all(
     set.changed.map(async (change) => {
       const step = await stepOf(layer, change);
@@ -596,13 +674,7 @@ export const landChanges = async (
   const replaces = namedIn(folder, replace);
   const open = conflicts.filter((one) => !settled(layer, one, replaces));
   if (open.length > 0) {
-    await writeLayer(id, withShown(layer, open));
-    return {
-      changed: [],
-      conflicts: open.map(shownAs),
-      folder,
-      refused: set.refused,
-    };
+    return await answered(id, layer, set.refused, open);
   }
   // A settled folder of F's goes whole for the delegate's file.
   const steps = await Promise.all(
@@ -615,7 +687,7 @@ export const landChanges = async (
   const refuses = await refuser(folder, await leftOutOf(id, layer), undefined);
   const saved = await withSaved(
     id,
-    layer,
+    { ...layer, going: steps.map(({ change }) => change) },
     await toSave(layer, steps, conflicts)
   );
   const landing: Landing = {
@@ -628,43 +700,44 @@ export const landChanges = async (
     wrote: { ...saved.wrote },
   };
   const { changed, landed, left, refused, wrote } = landing;
-  const now: Layer = { ...saved, landed, wrote };
+  const { landings = NOTHING_DONE } = saved;
+  /** The layer as the steps so far left it. */
+  const now = (): Layer => ({
+    ...saved,
+    going: undefined,
+    landed,
+    landings: {
+      ...landings,
+      changed: [...landings.changed, ...changed],
+      left: [...landings.left, ...set.left, ...left],
+    },
+    wrote,
+  });
   let met: string | undefined;
   try {
     met = await landSteps(landing, steps);
   } finally {
     // Whatever stopped it: what it wrote is no one else's change.
-    await writeLayer(id, now);
+    await writeLayer(id, now());
     await landedInBase(layer, changed);
   }
-  const { kept, ...rest } = now;
-  const said = {
-    changed,
-    folder,
-    ...(kept ? { kept } : {}),
-    refused: [...set.refused, ...refused],
-  };
-  if (met !== undefined) {
+  return await answered(
+    id,
+    now(),
+    [...set.refused, ...refused],
     // What was replaced is said again by the landing that finishes, which the parent reads.
-    const conflict = await conflictAt(now, met);
-    await writeLayer(id, withShown(now, [conflict]));
-    return { ...said, conflicts: [shownAs(conflict)] };
-  }
-  await writeLayer(id, { ...rest, shown: undefined });
-  return {
-    ...said,
-    conflicts: [],
-    left: [...new Set([...set.left, ...left])].sort(),
-  };
+    met === undefined ? [] : [await conflictAt(now(), met)]
+  );
 };
 
-/** `layer` with F's own `paths` saved in a carry, on record before F changes, so a landing cut short still names it. */
+/** `layer` with F's own `paths` saved in a carry, on record before F changes, so a landing cut short still says what it did and names it. */
 const withSaved = async (
   id: string,
   layer: Layer,
   paths: string[]
 ): Promise<Layer> => {
   if (paths.length === 0) {
+    await writeLayer(id, layer);
     return layer;
   }
   const carry = await saveFirst(id, layer.folder, paths);
