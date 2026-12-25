@@ -1,7 +1,8 @@
 /**
  * The Comments card (Component Story Format 3, live components): the real
- * CommentsCard open from a side card's head glass (comments-card-frame), its
- * rows and thread the product's own on stand-in comments, no store read.
+ * CommentsCard open from a side card's head glass (comments-card-frame), and
+ * on a phone the sheet that stands in its place, its list, bar and thread
+ * the product's own on stand-in comments, no store read.
  */
 import CommentsCardFrame from "./comments-card-frame.svelte";
 
@@ -26,14 +27,28 @@ export default {
         said: ["Say how much annual saves before I press it."],
       },
       { on: "Footer", said: ["The links are one step too grey."] },
+      {
+        on: "Start free trial",
+        said: [
+          "Same words as the button in the header, please.",
+          "Both say Start free trial now.",
+        ],
+        resolved: true,
+      },
     ],
   },
 };
 
-/** Open on a desk, under the head's Comments item. */
+/** Open on a desk, under the head's Comments item, its bar in the card's own glass; on a phone in the well's foot sheet, Close leading the bar. */
 export const Open = { parameters: { viewport: 1440 } };
 
-/** A comment's thread open beside the list, longer than the card: it scrolls between its title and its reply. */
+/** Search pressed: the bar is its field, Cancel in glass beside it. */
+export const Searching = {
+  args: { searching: true },
+  parameters: { viewport: 1440 },
+};
+
+/** A comment's thread open beside the list, longer than the card: it scrolls between its title and its reply; on a phone in the sheet, Close and Back leading its bar. */
 export const ThreadOpen = {
   args: { threaded: true },
   parameters: { viewport: 1440 },
