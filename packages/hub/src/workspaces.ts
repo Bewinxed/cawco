@@ -2460,6 +2460,8 @@ export const createWorkspaces = ({
   };
   /** Each archived workspace whose folder is being cleared ({@link closeLeftClones}), from its turn's start, done as the clearing ends however it ends: a cut again of it waits for that ({@link recut}). */
   const reclosing = new Map<string, Deferred.Deferred<void>>();
+  /** When each archived workspace whose folder could not be cleared is next looked at ({@link closeLeftClones}). */
+  const leftLooks = createSettleTries();
   /** The last reason each machine's folders could not be listed ({@link clonesOn}): one line per change, not per sweep. */
   const listFailures = new Map<string, string>();
   /**
@@ -2495,18 +2497,34 @@ export const createWorkspaces = ({
   /**
    * What stands at archived `workspace`'s path gone: its machine's archive
    * again, unread (`unmade`). Its own work went before the row said archived,
-   * and no session has run there since, so none of it is that: a program
-   * wrote there, or a cut again was cut short.
+   * and no session has run there since: a program wrote there, or a cut again
+   * was cut short, or its answer never came. Such a cut had begun to take the
+   * files git ignores out of the carry, which its machine puts back there
+   * first; one it can't is only here, so the folder stays, and this throws
+   * with what it holds. Nothing is cut over it.
    */
   const clearLeft = async (workspace: WorkspaceRow): Promise<void> => {
-    await call(workspace.machineId, CONTROL_WORKSPACE_ARCHIVE, [
+    const { machineId, path } = workspace;
+    const { held } = await call(machineId, CONTROL_WORKSPACE_ARCHIVE, [
       {
         ...refOf(workspace),
         base: workspace.base,
         unlanded: "unmade",
         skip: [],
       } satisfies WorkspaceArchive,
-    ]);
+    ]).catch((error: unknown) => {
+      throw error instanceof MachineProblem && machineRefused(error)
+        ? error.saying(workWords.stillStands(path, error.message))
+        : error;
+    });
+    if (held) {
+      throw new Error(
+        workWords.stillStands(
+          path,
+          held.notBack ?? `it holds ${holdingWords(held)}`
+        )
+      );
+    }
     console.log(
       `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: archived, and a folder stood at ${workspace.path} again; it is gone`
     );
@@ -2530,7 +2548,8 @@ export const createWorkspaces = ({
    * `.context` or `.preview-probe` into an archived workspace's path made
    * the folder again (9 such folders on the hub machine on 2026-10-26), and
    * nothing looked at an archived row again. One being cut again is left to
-   * that cut.
+   * that cut; one that could not be cleared, for a while, less and less often
+   * (settle-tries.ts).
    */
   const closeLeftClones = async (
     machineId: string,
@@ -2538,7 +2557,11 @@ export const createWorkspaces = ({
   ): Promise<{ outcome: Settled; workspace: WorkspaceRow }[]> => {
     const done: { outcome: Settled; workspace: WorkspaceRow }[] = [];
     for (const left of db.archivedWorkspacesAt(machineId, [...clones])) {
-      if (workspaceTurns.isBusy(left.id) || recutting.has(left.id)) {
+      if (
+        workspaceTurns.isBusy(left.id) ||
+        recutting.has(left.id) ||
+        leftLooks.waits(left.id)
+      ) {
         continue;
       }
       const reclose = Effect.gen(function* () {
@@ -2559,6 +2582,7 @@ export const createWorkspaces = ({
             })
           )
         );
+        leftLooks.went(now.id);
         return { kind: "retired", carry: null } satisfies Settled;
       });
       const outcome = await lifetime.run(
@@ -2567,6 +2591,7 @@ export const createWorkspaces = ({
             Effect.sync((): Settled => {
               const reason =
                 error instanceof Error ? error.message : String(error);
+              leftLooks.stayed(left.id);
               console.warn(
                 `[workspaces] ${left.id}: archived, a folder stands at ${left.path} again, and clearing it failed: ${reason}`
               );

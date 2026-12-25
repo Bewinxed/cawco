@@ -594,9 +594,12 @@ export const workWords = {
   /** Why nothing goes on in a held workspace whose folder is no copy of its own any more, and how what it holds is saved. */
   copyBroken: (ws: string, path: string, holds: string) =>
     `Work can't go on in workspace ${ws}: ${path} is no git clone any more. It holds ${holds}. Clear it (discard_workspace with workspace: "${ws}") to save that.`,
+  /** Why a retired workspace is not made again: a folder of it stands at its `path`, and could not be cleared (`why`). */
+  stillStands: (path: string, why: string) =>
+    `what an earlier try had made of it still stands at ${path} and could not be cleared: ${why.replace(SENTENCE_END, "")}`,
   /** Why a message to a cleared workspace's session did not go: `why` it could not be made again, and where what it held is (hub work-items.ts `recutFor`). */
   notCutAgain: (ws: string, why: string, carry: string | null) =>
-    `Its workspace ${ws} retired and could not be cut again: ${why}${carry ? `${SENTENCE_END.test(why) ? "" : "."} What it held is safe in ${carry}. Send this again once that is put right.` : ""}`,
+    `Its workspace ${ws} retired and could not be cut again: ${why}${carry ? `${SENTENCE_END.test(why) ? "" : "."} What was saved of it is in ${carry}. Send this again once that is put right.` : ""}`,
   /** A folder workspace not made again: its machine's agent can't put its files back. */
   olderAgentKeeps: (machine: string, carry: string | undefined) =>
     `${machine} runs an older CawCo, which can't put back the files it had changed${carry ? `. They are safe in ${carry}` : ""}. Update CawCo there`,
