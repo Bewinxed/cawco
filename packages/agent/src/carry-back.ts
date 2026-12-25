@@ -50,10 +50,13 @@ import {
   deletedFile,
   deletedLines,
   linksOf,
+  marksFile,
+  marksIn,
   NOT_COPIED,
 } from "./carry";
 import { type Carried, flagLists, leftInGitFolder } from "./clone-history";
 import { changesNow } from "./folder-landing";
+import { putMarks } from "./folder-marks";
 import { unrestedWords } from "./git-rest";
 import { runHubCommand } from "./hub-command";
 import { copyPathSync, readSince } from "./layer";
@@ -161,12 +164,18 @@ const partOf = async (
 /**
  * The diff `$from/patch` applied, all of it or none. A patch says of a file's
  * mode only whether it runs, so each file is written, and each folder made for
- * one, for its owner alone. Then each file git tracks is given the mode a
- * fresh clone gives it, by the session's umask: what else it wrote is new, and
- * nothing says it was open to others. A link is no file of its own mode.
+ * one, for its owner alone.
  */
-const APPLY_PATCH =
-  'umask 077; git apply --whitespace=nowarn "$from"/patch && { umask "$usual"; git diff-files -z --name-only --diff-filter=M --ignore-submodules | xargs -0 sh -c \'for at; do [ -L "$at" ] || [ ! -f "$at" ] || chmod +rwX -- "$at"; done\' sh; :; }';
+const APPLY_PATCH = 'umask 077; git apply --whitespace=nowarn "$from"/patch';
+
+/**
+ * {@link APPLY_PATCH} for a carry of a build that kept no permissions
+ * (carry.ts `marksIn`), which are the cut's last step otherwise. Each file git
+ * tracks is given the mode a fresh clone gives it, by the session's umask:
+ * what else the patch wrote is new, and nothing says it was open to others. A
+ * link is no file of its own mode.
+ */
+const APPLY_AND_OPEN = `${APPLY_PATCH} && { umask "$usual"; git diff-files -z --name-only --diff-filter=M --ignore-submodules | xargs -0 sh -c 'for at; do [ -L "$at" ] || [ ! -f "$at" ] || chmod +rwX -- "$at"; done' sh; :; }`;
 
 /**
  * A carry's uncommitted diff (`patch`, carry.ts: every changed, deleted and
@@ -178,9 +187,14 @@ const APPLY_PATCH =
  */
 const applyPatch = async (
   workspace: WorkspaceRef,
+  carry: string,
   patch: string
 ): Promise<CarryRestored> => {
-  const why = await inside(workspace, { patch }, APPLY_PATCH);
+  const why = await inside(
+    workspace,
+    { patch },
+    (await marksIn(carry)) ? APPLY_PATCH : APPLY_AND_OPEN
+  );
   return why === undefined ? { applied: patch } : { refused: patch, why };
 };
 
@@ -201,7 +215,7 @@ export const putWorkBack = async (
   const carry = carried.folder;
   const patch = join(carry, "uncommitted.patch");
   const restored = (await statAt(bytesOf(patch)))?.size
-    ? await applyPatch(workspace, patch)
+    ? await applyPatch(workspace, carry, patch)
     : undefined;
   const left: CarryLeft[] = [];
   for (const [name, what] of [
@@ -408,6 +422,26 @@ export const putChangesBack = async (
     );
     if (why !== undefined) {
       left.push({ at: changes, what: carryWords.changedFiles, why });
+    }
+    const marks = await marksIn(carry);
+    const closed = marks
+      ? await putMarks(
+          bytesOf(copyPathSync(workspace.id, workspace.path)),
+          marks
+        )
+      : [];
+    // What stayed away for its way there is named already.
+    const unmarked = closed.filter(
+      ({ entry }) => !strays.some((path) => path.startsWith(`${entry}/`))
+    );
+    if (unmarked.length > 0) {
+      left.push({
+        at: marksFile(carry),
+        what: carryWords.permissions(
+          everyName(unmarked.map(({ entry }) => textOf(entry)))
+        ),
+        why: carryWords.staysClosed,
+      });
     }
     await readSince(workspace.id, sinceFile(carry), own.map(textOf));
     const now = await changesNow(workspace.id);

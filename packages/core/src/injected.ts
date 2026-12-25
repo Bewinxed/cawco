@@ -714,7 +714,8 @@ export const withDashboardLine = (
  * it, untold until the next message handed to that session:
  * - `recut`: the workspace retired while its session slept and was cut again
  *   for it at `commit` on `branch` (hub workspaces.ts `recut`), a new clone
- *   without the files a `.gitignore` covers; with `carry`, its commits, and
+ *   without what a tool makes again of the files git ignores, or, from an agent
+ *   of before those were kept (no `ignoredBack`), without any of them; with `carry`, its commits, and
  *   its unlanded work when it held some, came from that carry; `left`, what
  *   of it could not be put back;
  * - `remade`: the same of a folder workspace, a new view or copy of `folder`
@@ -731,6 +732,8 @@ export type CheckoutMove =
       branch: string;
       carry?: string;
       commit: string;
+      /** What git ignored of the clone, and no tool makes again, is back too. */
+      ignoredBack?: true;
       kind: "recut";
       left?: CarryLeft[];
       restored?: CarryRestored;
@@ -769,7 +772,7 @@ const INSTALL_AGAIN = "Run the repo's install before you build or test.";
 const movedLine = (move: CheckoutMove): string => {
   switch (move.kind) {
     case "recut":
-      return `[CawCo] Your workspace retired while this session slept, so this folder is a new clone, cut again at ${shortSha(move.commit)} on ${move.branch}${move.carry ? `, with what the carry ${move.carry} kept of it, HEAD where you left it` : ""}${restoredWords(move.restored)}.${carryWords.notPutBack(move.left ?? [])} Files a .gitignore covers are gone (installed dependencies, build outputs, your changes to a .env), and so is what was in your $TMPDIR. ${INSTALL_AGAIN}`;
+      return `[CawCo] Your workspace retired while this session slept, so this folder is a new clone, cut again at ${shortSha(move.commit)} on ${move.branch}${move.carry ? `, with what the carry ${move.carry} kept of it, HEAD where you left it` : ""}${restoredWords(move.restored)}.${carryWords.notPutBack(move.left ?? [])} ${move.ignoredBack ? "Files git ignores are back as you left them, but what a tool makes again is gone (installed dependencies, build outputs, caches), and so is what was in your $TMPDIR." : "Files a .gitignore covers are gone (installed dependencies, build outputs, your changes to a .env), and so is what was in your $TMPDIR."} ${INSTALL_AGAIN}`;
     case "remade":
       return `[CawCo] Your workspace retired while this session slept, so you work on ${move.folder} as it is now${move.carry ? `, with the files you had changed put back from the carry ${move.carry}` : ""}.${carryWords.notPutBack(move.left ?? [])} What was in your $TMPDIR is gone.${folderConflictWords.putBack(move.conflicts, move.folder)}`;
     case "landing":

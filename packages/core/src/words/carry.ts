@@ -5,6 +5,10 @@
  * Only the view or copy goes; the folder itself is never touched by it.
  */
 
+import { pathWords } from "../path-words";
+import type { IgnoredSaved } from "../workspace/controls";
+import { sizeWords } from "./workspace-holding";
+
 /**
  * How a folder workspace held its folder (agent layer.ts `LayerForm`): a
  * Linux view of the folder at its own path (`overlay`), or a macOS copy of
@@ -67,6 +71,24 @@ export const carryWords = {
   itsContents: "what its carry held",
   carryGone: "that folder was deleted",
   notCopied: "what its README lists as not copied",
+  /** What git ignored of the clone, all of it or `named`. */
+  ignoredOnes: (named?: string) =>
+    named ? `files git ignores (${named})` : "the files git ignores",
+  somethingThere: "something else is there now",
+  /** A secret file of the checkout's (`.env`) that both the delegate and the checkout changed. */
+  checkoutSecret: (file: string) => `the checkout's newer ${file}`,
+  ownStands: "yours was changed too, and stands",
+  permissions: (named?: string) =>
+    named ? `the permissions of ${named}` : "the files' permissions",
+  staysClosed: "they couldn't be set, so each is open to you alone",
+  /** What of the files git ignores a carry has, for the session told of it. */
+  ignoredSaved: ({ bytes, count, largest }: IgnoredSaved) => {
+    const named = largest.map(
+      (one) => `${pathWords(one.path)}, ${sizeWords(one.bytes)}`
+    );
+    const more = count - largest.length;
+    return `It has ${count === 1 ? "one file or folder" : `${count} files and folders`} git ignores that no tool makes again too, ${sizeWords(bytes)}: ${named.join("; ")}${more > 0 ? `; and ${more} more` : ""}.`;
+  },
   notSaved: "it couldn't be saved",
   excludedFiles: "files your own excludes kept out of git",
   ignoredFiles: "files git ignores",

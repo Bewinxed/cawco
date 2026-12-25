@@ -17492,6 +17492,10 @@
           "commit": {
             "type": "string"
           },
+          "ignoredBack": {
+            "type": "boolean",
+            "const": true
+          },
           "kind": {
             "type": "string",
             "const": "recut"

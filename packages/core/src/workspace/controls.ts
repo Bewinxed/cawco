@@ -290,6 +290,8 @@ export interface WorkspaceCheckout {
    * from an agent from before it was read.
    */
   conflicts?: WorkspaceConflict[];
+  /** A cut again whose carry says what git ignored of the clone: all of that is back but for what `left` names. */
+  ignoredBack?: true;
   kind: WorkspaceKind;
   /** A cut again: what of its carry could not be put back. Absent when all of it is. */
   left?: CarryLeft[];
@@ -791,6 +793,15 @@ export interface WorkspaceArchived {
   carry: string | null;
   head?: WorkspaceCut;
   held?: WorkspaceHolding;
+  /** What of a clone git ignores, and no tool makes again, went into its carry; absent when nothing did, and from an agent of before it was kept. */
+  ignored?: IgnoredSaved;
+}
+
+/** The files git ignored of a clone that its carry has (agent ignored-files.ts): how many entries, a folder kept whole as one, and the largest by name. */
+export interface IgnoredSaved {
+  bytes: number;
+  count: number;
+  largest: { bytes: number; path: string }[];
 }
 
 /**
@@ -804,8 +815,9 @@ export interface WorkspaceArchived {
  * --porcelain` (untracked files included; the paths `skip` names, the outputs
  * its items handed over, left out), stash entries, and the files kept out of
  * git only by the clone's own excludes (`excluded`). Files a committed
- * `.gitignore` covers (dependencies, builds, caches) are none of it: they go
- * with the clone. What else git's status does not show is `also`. `bytes` is the clone's size on disk.
+ * `.gitignore` covers are none of it: those no tool makes again go into the
+ * carry with the clone ({@link WorkspaceArchived} `ignored`), and the rest
+ * (dependencies, builds, caches) go. What else git's status does not show is `also`. `bytes` is the clone's size on disk.
  */
 export interface WorkspaceHolding {
   ahead: number;

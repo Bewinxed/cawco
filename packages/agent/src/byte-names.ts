@@ -386,9 +386,15 @@ const namesOpened = async (path: Bytes): Promise<Bytes[]> => {
  * path: a folder `to` has too is gone into, and anything else is one rename.
  * `from` goes with its last entry. Run again after it was cut short, it
  * moves what is left. Answers the path of each entry the system would not
- * let go of ({@link refusal}), which is where it was; the rest is moved.
+ * let go of ({@link refusal}), or that would take the place of one `replaces`
+ * says no to, which is where it was; the rest is moved.
  */
-export const mergeInto = async (from: Bytes, to: Bytes): Promise<Bytes[]> => {
+export const mergeInto = async (
+  from: Bytes,
+  to: Bytes,
+  replaces: (path: Bytes, there: Stat) => Promise<boolean> = () =>
+    Promise.resolve(true)
+): Promise<Bytes[]> => {
   const refused: Bytes[] = [];
   const merge = async (dir: Bytes): Promise<void> => {
     for (const name of await namesOpened(pathIn(from, dir))) {
@@ -401,6 +407,8 @@ export const mergeInto = async (from: Bytes, to: Bytes): Promise<Bytes[]> => {
         ]);
         if (moved?.isDirectory() && there?.isDirectory()) {
           await merge(path);
+        } else if (moved && there && !(await replaces(path, there))) {
+          refused.push(path);
         } else if (moved) {
           await moveEntry(source, target);
         }

@@ -141,6 +141,7 @@ import { Clock, Duration, Effect, Schedule, Schema } from "effect";
 import { z } from "zod";
 import { namesAt, realPathOf, targetAt } from "./byte-names";
 import { runPromise } from "./daemon-runtime";
+import { FRAMEWORK_NAMES } from "./folder-inventory";
 import {
   forgetStores,
   hostStores,
@@ -392,13 +393,7 @@ const CAWCO_FOLDER_NAME = ".cawco";
 export const REMADE_IN_COPY: ReadonlySet<string> = new Set([
   CAWCO_FOLDER_NAME,
   "node_modules",
-  ".svelte-kit",
-  ".astro",
-  ".nuxt",
-  ".output",
-  ".next",
-  ".turbo",
-  ".vite",
+  ...FRAMEWORK_NAMES,
 ]);
 
 /** Whether path `rel` lies in what a copy of a folder leaves out ({@link REMADE_IN_COPY}): of CawCo's own folder, all but the mock files, which are the author's. */

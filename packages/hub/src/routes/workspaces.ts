@@ -124,8 +124,8 @@ export const workspaceRoutes = (
       // carry first, whose folder the answer names as `carry`, and it is made
       // again with them when its session goes on. One that could not be is
       // refused (409) once, saying why, and the same ask again clears it.
-      // Files a tracked `.gitignore` covers go with a clone either way. Refused
-      // (409) whatever `discard` says while a project's folder is inside its
+      // What git ignores goes to the carry too, but for what a tool makes
+      // again. Refused (409) whatever `discard` says while a project's folder is inside its
       // clone or scratch dir. A preview of it does not refuse: the archive
       // ends its served server.
       // While what it serves waits on the person it is refused, unless he

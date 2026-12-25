@@ -76733,7 +76733,7 @@
         ]
       },
       "WorkspaceHolding": {
-        "description": "What a workspace holds that is nowhere else, read with git on its machine's\nhost once its boundary is closed (agent workspace.ts `closeClone`): commits\non HEAD or any local branch that no remote-tracking branch has, every\nbranch of `origin` fetched first (core own-commits.ts;\n`git rev-list --count HEAD --branches --not --remotes`: landed work\nwas pushed, whether onto the base or to a branch of its own, and a cut\nagain fetches it from `origin`), entries of `git status\n--porcelain` (untracked files included; the paths `skip` names, the outputs\nits items handed over, left out), stash entries, and the files kept out of\ngit only by the clone's own excludes (`excluded`). Files a committed\n`.gitignore` covers (dependencies, builds, caches) are none of it: they go\nwith the clone. What else git's status does not show is `also`. `bytes` is the clone's size on disk.",
+        "description": "What a workspace holds that is nowhere else, read with git on its machine's\nhost once its boundary is closed (agent workspace.ts `closeClone`): commits\non HEAD or any local branch that no remote-tracking branch has, every\nbranch of `origin` fetched first (core own-commits.ts;\n`git rev-list --count HEAD --branches --not --remotes`: landed work\nwas pushed, whether onto the base or to a branch of its own, and a cut\nagain fetches it from `origin`), entries of `git status\n--porcelain` (untracked files included; the paths `skip` names, the outputs\nits items handed over, left out), stash entries, and the files kept out of\ngit only by the clone's own excludes (`excluded`). Files a committed\n`.gitignore` covers are none of it: those no tool makes again go into the\ncarry with the clone ({@link WorkspaceArchived} `ignored`), and the rest\n(dependencies, builds, caches) go. What else git's status does not show is `also`. `bytes` is the clone's size on disk.",
         "type": "object",
         "properties": {
           "ahead": {
@@ -247483,37 +247483,16 @@
                   "branch": {
                     "type": "string"
                   },
-                  "from": {
-                    "type": "string"
-                  },
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "landing"
-                    ]
-                  },
-                  "to": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "branch",
-                  "from",
-                  "kind",
-                  "to"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "branch": {
-                    "type": "string"
-                  },
                   "carry": {
                     "type": "string"
                   },
                   "commit": {
                     "type": "string"
+                  },
+                  "ignoredBack": {
+                    "description": "What git ignored of the clone, and no tool makes again, is back too.",
+                    "const": true,
+                    "type": "boolean"
                   },
                   "kind": {
                     "type": "string",
@@ -247563,6 +247542,32 @@
                   "branch",
                   "commit",
                   "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "branch": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "landing"
+                    ]
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "branch",
+                  "from",
+                  "kind",
+                  "to"
                 ]
               },
               {
