@@ -57,6 +57,9 @@ function database(): Promise<IDBDatabase> {
 }
 
 const kept = new KeptDrafts<DraftRecord>({
+  notes: "editors",
+  words: ({ fields }) => fields,
+  lay: (fields) => ({ fields, path: "", updatedAt: 0 }),
   open: database,
   store: STORE,
   read: (raw) => {
@@ -138,6 +141,12 @@ class EditorDrafts {
         }
       });
     const offHide = on(window, "pagehide", () => this.flush());
+    // A phone may close an app it put away with no pagehide.
+    const offAway = on(document, "visibilitychange", () => {
+      if (document.hidden) {
+        this.flush();
+      }
+    });
     // A reload this tab does itself waits for every edit to be written.
     const release = keepsDrafts(() => this.settled());
     // Taken as a gone tab's while this one still holds them.
@@ -150,6 +159,7 @@ class EditorDrafts {
     return () => {
       this.flush();
       offHide();
+      offAway();
       release();
       offTaken();
     };

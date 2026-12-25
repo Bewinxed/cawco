@@ -15,6 +15,14 @@
  * that was only reloading, frozen or slow to answer finds its record where
  * it left it, files and all, and has it back.
  *
+ * The last key typed survives the page going. A write asked for as it goes is
+ * dropped where the one before it is still landing (WebKit), so each write's
+ * words are noted in localStorage, which is written at once, until they are
+ * stored; the next read of the shelf lays what was left on what is stored
+ * (`#layNotes`). A note is the last word on its record, a
+ * draft that ended included, so none comes back. One over {@link NOTE_MOST}
+ * is not noted: it is kept by its write alone.
+ *
  * IndexedDB, because attachments are binary and large, held by the
  * browser's own quota: a write it refuses (`QuotaExceededError`) drops the
  * draft edited longest ago and is tried again, never dropping one being
@@ -24,6 +32,14 @@
  * tab still open on the build before.
  */
 import { detach } from "@cawco/core/detach";
+import { z } from "zod";
+import {
+  parseJson,
+  stored,
+  storedKeys,
+  store as storeNow,
+  unstore,
+} from "#lib/platform/storage.js";
 import { result } from "./idb";
 import { isGone, isOpen, sayTaken, tab } from "./tabs";
 
@@ -48,18 +64,40 @@ export interface Shelf<R extends KeptRecord> {
   /** `record` was dropped for room: the person is told which. */
   dropped: (record: R) => void;
   keyOf: (record: R) => string;
+  /** What {@link words} gave, laid on the record stored under its key, or on none: the record as it should stand; undefined for a note this build no longer reads. */
+  lay: (words: unknown, on: R | undefined) => R | undefined;
+  /** The name its notes go by, its own among the shelves. */
+  notes: string;
   open: () => Promise<IDBDatabase>;
   /** A stored value as a record; undefined for one this build no longer reads. */
   read: (raw: unknown) => R | undefined;
   store: string;
   /** `record` under another key. */
   under: (key: string, record: R) => R;
+  /** What of `record` is noted until it is stored, as JSON takes it: its words, and which attachments they stand with, never an attachment's bytes. */
+  words: (record: R) => unknown;
 }
+
+/**
+ * The longest note kept, in characters: past any draft typed by hand, a
+ * fiftieth of what localStorage holds, and a millisecond to write. Our call.
+ */
+const NOTE_MOST = 100_000;
+
+/** A record's words as this browser was last asked to store them. */
+const NoteSchema = z.object({
+  /** When, as the record says it (`updatedAt`): one stored since stands. */
+  at: z.number(),
+  box: z.string(),
+  tab: z.string(),
+  took: z.string().optional(),
+  /** Null for a draft that ended. */
+  words: z.unknown().nonoptional(),
+});
 
 /** After every tab's name, so a range up to it is a box's every record. */
 const LAST = "\uffff";
-/** The key of tab `of`'s record in `box`. */
-export const keyFor = (box: string, of: string): string => `${box}\n${of}`;
+const keyFor = (box: string, of: string): string => `${box}\n${of}`;
 
 /** A read-write transaction on the shelf, and the promise of its commit. */
 const writing = (
@@ -106,6 +144,94 @@ export class KeptDrafts<R extends KeptRecord> {
     this.#shelf = shelf;
   }
 
+  get #notes(): string {
+    return `cawco-note:${this.#shelf.notes}:`;
+  }
+
+  /** Notes this tab's words in `box`, or null for a draft that ended, until they are stored; returns what to call once they are. */
+  #note(box: string, record: R | null): () => void {
+    const key = this.#notes + keyFor(box, tab());
+    const said = JSON.stringify({
+      at: record?.updatedAt ?? Date.now(),
+      box,
+      tab: tab(),
+      took: this.#took.get(box),
+      words: record && this.#shelf.words(record),
+    } satisfies z.output<typeof NoteSchema>);
+    if (said.length > NOTE_MOST) {
+      unstore("local", key);
+      return () => undefined;
+    }
+    storeNow("local", key, said);
+    return () => {
+      // A later write's note waits for its own.
+      if (stored("local", key) === said) {
+        unstore("local", key);
+      }
+    };
+  }
+
+  /**
+   * What pages left noted, any tab's, stored before anything is read. Each
+   * is the write its page asked for, so one laid beside a tab still making
+   * it is that same write. A page's own writes need none of this: each is
+   * newer than the note it replaces.
+   */
+  async #layNotes(): Promise<void> {
+    const left = storedKeys("local").flatMap((key) => {
+      const said = key.startsWith(this.#notes) ? stored("local", key) : null;
+      const note = parseJson(said, NoteSchema.nullable(), null);
+      return note ? [{ key, note, said }] : [];
+    });
+    if (left.length === 0) {
+      return;
+    }
+    const { open, store } = this.#shelf;
+    const { all, committed } = writing(await open(), store);
+    for (const { key, note, said } of left) {
+      await this.#lay(all, note, () => stored("local", key) === said);
+    }
+    await committed;
+    for (const { key, said } of left) {
+      if (stored("local", key) === said) {
+        unstore("local", key);
+      }
+    }
+  }
+
+  /** `note` laid on what is stored, unless a record stored since stands, or by now it is not the last word (`last`). */
+  async #lay(
+    all: IDBObjectStore,
+    { at, box, tab: of, took: noted, words }: z.output<typeof NoteSchema>,
+    last: () => boolean
+  ): Promise<void> {
+    const { lay, read, under } = this.#shelf;
+    const key = keyFor(box, of);
+    const own = read(await result<unknown>(all.get(key)));
+    const took = noted ?? own?.took;
+    // Taken from a gone tab in a write that never landed: taken now, attachments and all.
+    const from =
+      own || !took ? undefined : read(await result<unknown>(all.get(took)));
+    if (!last() || (own && own.updatedAt > at)) {
+      return;
+    }
+    if (words === null) {
+      all.delete(key);
+      this.#endTaken(all, took);
+      return;
+    }
+    const laid = lay(words, own ?? from);
+    if (laid) {
+      const { taken } = own ?? {};
+      all.put(
+        under(key, { ...laid, box, tab: of, taken, took, updatedAt: at })
+      );
+      if (from) {
+        all.put({ ...from, taken: true, took: undefined });
+      }
+    }
+  }
+
   boxOf(record: R): string {
     return record.box ?? this.#shelf.keyOf(record);
   }
@@ -113,6 +239,8 @@ export class KeptDrafts<R extends KeptRecord> {
   /** Every draft in `box`, or in all of them. */
   async all(box?: string): Promise<R[]> {
     const { open, read, store } = this.#shelf;
+    // One that can't be laid stays noted, and holds nothing up.
+    await this.#layNotes().catch(() => undefined);
     const range =
       box === undefined ? undefined : IDBKeyRange.bound(box, keyFor(box, LAST));
     const db = await open();
@@ -227,6 +355,7 @@ export class KeptDrafts<R extends KeptRecord> {
     const { open, read, store } = this.#shelf;
     const from = this.#took.get(box);
     this.#took.delete(box);
+    unstore("local", this.#notes + keyFor(box, tab()));
     const { all, committed } = writing(await open(), store);
     all.delete(keyFor(box, tab()));
     if (from) {
@@ -246,6 +375,8 @@ export class KeptDrafts<R extends KeptRecord> {
    */
   async write(changes: readonly (readonly [box: string, R | null])[]) {
     const { dropped, open, store } = this.#shelf;
+    // At once, before anything is waited for: the page may be going.
+    const noted = changes.map(([box, record]) => this.#note(box, record));
     const db = await open();
     const inFlight = new Set(changes.map(([box]) => keyFor(box, tab())));
     const gone: R[] = [];
@@ -269,6 +400,9 @@ export class KeptDrafts<R extends KeptRecord> {
         gone.push(old);
       }
     }
+    for (const done of noted) {
+      done();
+    }
     for (const [box, record] of changes) {
       if (!record) {
         this.#took.delete(box);
@@ -279,16 +413,6 @@ export class KeptDrafts<R extends KeptRecord> {
         dropped(old);
       }
     }
-  }
-
-  /** `records` put back whole, each under its own key, whichever tab's: what a tab wrote as it went and the browser never stored. */
-  async putBack(records: readonly R[]): Promise<void> {
-    const { open, store } = this.#shelf;
-    const { all, committed } = writing(await open(), store);
-    for (const record of records) {
-      all.put(record);
-    }
-    await committed;
   }
 
   #put(all: IDBObjectStore, box: string, record: R | null): void {
@@ -321,6 +445,12 @@ export class KeptDrafts<R extends KeptRecord> {
   async end(box: string): Promise<void> {
     const { open, store } = this.#shelf;
     this.#took.delete(box);
+    const notes = this.#notes + keyFor(box, "");
+    for (const key of storedKeys("local")) {
+      if (key.startsWith(notes)) {
+        unstore("local", key);
+      }
+    }
     const { all, committed } = writing(await open(), store);
     all.delete(IDBKeyRange.bound(box, keyFor(box, LAST)));
     await committed;

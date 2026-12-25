@@ -24,21 +24,13 @@ import { z } from "zod";
 import { IconPen } from "#lib/icons.js";
 import { hub } from "#lib/platform/hub.js";
 import { hubAsk } from "#lib/platform/hub-read.js";
-import {
-  readJson,
-  store,
-  stored,
-  storedKeys,
-  unstore,
-} from "#lib/platform/storage.js";
 import { toast } from "#lib/platform/toasts.js";
 import { track } from "#lib/platform/track.js";
 import { browser } from "$app/env";
 import { DraftKeeping } from "./draft-keeping";
 import type { DraftStore } from "./draft-store";
 import { openOneStore } from "./idb";
-import { KeptDrafts, keyFor } from "./kept-drafts";
-import { isGone, tab } from "./tabs";
+import { KeptDrafts } from "./kept-drafts";
 
 const QuestionDraftSchema = z.object({
   /** The answers picked or written so far, by question. */
@@ -77,13 +69,10 @@ const STORE = "drafts";
 let opening: Promise<IDBDatabase> | null = null;
 /** The app keeps the drafts ({@link startAskDrafts}). */
 let keeps = false;
-/** What earlier pages left on its way is stored ({@link takeLeft}). */
-let taken: Promise<void> = Promise.resolve();
 
 /** Keeps every ask's draft from now on; returns the stop. */
 export function startAskDrafts(): () => void {
   keeps = true;
-  taken = takeLeft().catch(() => undefined);
   return () => {
     keeps = false;
   };
@@ -97,6 +86,14 @@ const firstWords = ({ fields }: AskRecord): string =>
   ).find((words) => words.trim() !== "") ?? "";
 
 const kept = new KeptDrafts<AskRecord>({
+  notes: "asks",
+  words: ({ askedBy, fields }) => ({ askedBy, fields }),
+  lay: (words) =>
+    RecordSchema.safeParse({
+      ...(words as object),
+      key: "",
+      updatedAt: 0,
+    }).data,
   open: () => {
     opening ??= openOneStore("cawco-asks", STORE, "key");
     return opening;
@@ -111,50 +108,6 @@ const kept = new KeptDrafts<AskRecord>({
     });
   },
 });
-
-/**
- * Before each record's key: the record as this browser was last asked to
- * store it, until it has. A write asked for as the page goes is dropped
- * where the one before it is still landing (WebKit: 2 of 20 reloads right
- * after a key), and this storage is written at once.
- */
-const LEFT = "cawco-ask-left:";
-
-/** `record` written as this tab's in `box`, and known until it is stored. */
-async function keep(box: string, record: AskRecord): Promise<void> {
-  const left = LEFT + record.key;
-  const said = JSON.stringify(record);
-  store("local", left, said);
-  await kept.write([[box, record]]);
-  if (stored("local", left) === said) {
-    unstore("local", left);
-  }
-}
-
-/** This tab's record in `box` is on its way no more. */
-const letGo = (box: string): void =>
-  unstore("local", LEFT + keyFor(box, tab()));
-
-/** What pages that went left on its way, this tab's before a reload or a gone tab's, stored now. */
-async function takeLeft(): Promise<void> {
-  const left = storedKeys("local")
-    .filter((key) => key.startsWith(LEFT))
-    .flatMap((key) => readJson(key, RecordSchema.nullable(), null) ?? []);
-  const theirs = await Promise.all(
-    left.map(async (one) =>
-      one.tab === undefined || one.tab === tab() || (await isGone(one.tab))
-        ? [one]
-        : []
-    )
-  );
-  const records = theirs.flat();
-  if (records.length > 0) {
-    await kept.putBack(records);
-    for (const { key } of records) {
-      unstore("local", LEFT + key);
-    }
-  }
-}
 
 /** One ask's draft in this tab, the same for every card that draws the ask. */
 class AskDraft<F extends QuestionDraft | PickDraft> {
@@ -179,12 +132,8 @@ class AskDraft<F extends QuestionDraft | PickDraft> {
     this.#blank = JSON.stringify(blank());
     this.#store = {
       empty: blank(),
-      giveBack: (box) => {
-        letGo(box);
-        return kept.giveBack(box);
-      },
+      giveBack: (box) => kept.giveBack(box),
       open: async (box, wanted) => {
-        await taken;
         const opened = await kept.openAtOnce(box, wanted);
         const fields = shape.safeParse(opened?.record.fields).data;
         return opened && fields && waits()
@@ -195,18 +144,13 @@ class AskDraft<F extends QuestionDraft | PickDraft> {
         if (!waits()) {
           return kept.end(box);
         }
-        if (JSON.stringify(fields) === this.#blank) {
-          letGo(box);
-          return kept.write([[box, null]]);
-        }
-        return keep(box, {
+        const record = JSON.stringify(fields) !== this.#blank && {
           askedBy,
-          box,
           fields,
-          key: keyFor(box, tab()),
-          tab: tab(),
+          key: box,
           updatedAt: Date.now(),
-        });
+        };
+        return kept.write([[box, record || null]]);
       },
     };
   }
@@ -310,8 +254,7 @@ export function keepAskDraft(
 }
 
 /** Every draft kept, any tab's; none where the browser refuses the database, which kept none. */
-const allKept = (): Promise<AskRecord[]> =>
-  taken.then(() => kept.all()).catch(() => []);
+const allKept = (): Promise<AskRecord[]> => kept.all().catch(() => []);
 
 /** Asks `ids` are over: their drafts go, every tab's. */
 export async function endAskDrafts(ids: readonly string[]): Promise<void> {
@@ -321,9 +264,6 @@ export async function endAskDrafts(ids: readonly string[]): Promise<void> {
   }
   if (!keeps || ids.length === 0) {
     return;
-  }
-  for (const id of ids) {
-    letGo(id);
   }
   const boxes = new Set((await allKept()).map((one) => kept.boxOf(one)));
   await Promise.all(
