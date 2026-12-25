@@ -9,14 +9,17 @@
  * the root) holds its components: every `.svelte` and `.vue` file, and every
  * `.tsx`/`.jsx` exporting a capitalised name, routes and package trees left
  * out. A component's states are the stories of the states files whose meta
- * mounts it, beside it or in the mock files' folder (core ui-mocks.ts); what it is made of and used in comes from its imports
+ * mounts it, and of those in the mock files' folder (core ui-mocks.ts) that
+ * stand for it by their path, whatever helper there they mount. A helper
+ * there is listed only where its stories stand for no component, so none is
+ * left out. What it is made of and used in comes from its imports
  * (imports.ts), routes counted among its users; its props, on its card, from
  * its own declaration (props.ts).
  */
 
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import {
   type DesignCard,
   type DesignLink,
@@ -54,6 +57,8 @@ const SVELTEKIT_CONFIG = /^svelte\.config\.[cm]?[jt]s$/u;
 const CAPITAL_EXPORT =
   /export\s+(?:default\s+)?(?:const|function|class|let)\s+([A-Z][\w$]*)|export\s+default\s+([A-Z][\w$]*)/u;
 const EXTENSION = /\.[^.]+$/u;
+/** A component file's endings, by which a states file of its name stands for it. */
+const COMPONENT_FORMS = [".svelte", ".vue", ".tsx", ".jsx"] as const;
 const SINGLE_FILE = /\.(?:svelte|vue)$/u;
 const DOLLAR = /\$/gu;
 
@@ -269,9 +274,28 @@ async function linkImports(
   }
 }
 
-/** States file `story` (its text `text`) as the component its meta mounts and its stories; none when it reads no component. */
+/** The component beside which states file `story` would stand, by its name, were it not in the mock files' folder `mocks`; none for one that isn't there, or stands for none. */
+const standsFor = (
+  reading: Reading,
+  mocks: string,
+  story: string
+): string | undefined => {
+  if (!story.startsWith(`${mocks}${sep}`)) {
+    return;
+  }
+  const beside = join(
+    dirname(dirname(mocks)),
+    relative(mocks, story).replace(STORY_FILE, "")
+  );
+  return COMPONENT_FORMS.map((form) => `${beside}${form}`).find((file) =>
+    reading.names.has(file)
+  );
+};
+
+/** States file `story` (its text `text`) as the component it is of ({@link standsFor}, else the one its meta mounts) and its stories; none when it reads no component. */
 async function sheetOf(
   reading: Reading,
+  mocks: string,
   story: string,
   text: string
 ): Promise<{ component: string; sheet: Sheet } | null> {
@@ -280,6 +304,11 @@ async function sheetOf(
     read = readStoryFile(story, text);
   } catch {
     return null;
+  }
+  const sheet: Sheet = { file: story, stories: read.stories };
+  const named = standsFor(reading, mocks, story);
+  if (named) {
+    return { component: named, sheet };
   }
   const local = read.meta.component;
   const source = local ? read.imports.get(local) : undefined;
@@ -290,9 +319,7 @@ async function sheetOf(
   const component =
     (await behind(reading, to, "default")) ??
     (await behind(reading, to, local));
-  return component
-    ? { component, sheet: { file: story, stories: read.stories } }
-    : null;
+  return component ? { component, sheet } : null;
 }
 
 /** One toolchain root's components, their links and their states files. */
@@ -302,8 +329,10 @@ async function readRoot(top: string, root: MapRoot): Promise<RootRead> {
     SVELTEKIT_CONFIG.test(one)
   );
   const files = sourceFiles(source);
-  // A project that keeps its mock files out of git has its states files there; a component in it is a helper of theirs.
-  files.stories.push(...sourceFiles(join(root.abs, UI_MOCKS_DIR)).stories);
+  // A project that keeps its mock files out of git has its states files there.
+  const mocks = join(root.abs, UI_MOCKS_DIR);
+  const mocked = sourceFiles(join(mocks, relative(root.abs, source)));
+  files.stories.push(...mocked.stories);
   const texts = new Map(
     await Promise.all(
       [...files.components, ...files.routes, ...files.stories].map(
@@ -338,7 +367,7 @@ async function readRoot(top: string, root: MapRoot): Promise<RootRead> {
   const sheets = new Map<string, Sheet[]>();
   for (const found of await Promise.all(
     files.stories.map((story) =>
-      sheetOf(reading, story, texts.get(story) ?? "")
+      sheetOf(reading, mocks, story, texts.get(story) ?? "")
     )
   )) {
     if (found) {
@@ -348,6 +377,18 @@ async function readRoot(top: string, root: MapRoot): Promise<RootRead> {
       ]);
     }
   }
+  await Promise.all(
+    mocked.components
+      .filter((file) => sheets.has(file))
+      .map(async (file) => {
+        const text = (await textOf(file)) ?? "";
+        const name = componentName(file, text);
+        if (name) {
+          reading.names.set(file, name);
+          await linkImports(reading, file, text);
+        }
+      })
+  );
   const listed = [...reading.names].map(([file, name]) => ({
     file,
     name,

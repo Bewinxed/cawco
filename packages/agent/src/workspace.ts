@@ -247,6 +247,7 @@ import {
   checkOutUiMocks,
   moveUiMocks,
   saveUiMocks,
+  uiMocksChanged,
   unsavedUiMocks,
 } from "./ui-mocks";
 import { cloneHolding, workspaceRefs } from "./workspace-records";
@@ -2247,7 +2248,8 @@ const ownCommits = async (
 
 /** The work of a closed clone at `clone` by file (folder-work.ts), against `origin`'s `base` where it has it; none where git could not say, which keeps no clone from being held. */
 const workIn = async (
-  { id }: WorkspaceRef,
+  { id, path }: WorkspaceRef,
+  access: CopyAccess,
   git: ClosedGit,
   clone: string,
   base: string | undefined
@@ -2261,6 +2263,9 @@ const workIn = async (
       })) !== "";
     return await folderWorkOf(git, {
       against: known ? against : null,
+      mocks: await uiMocksChanged(path, (script) =>
+        runInCopy(access, path, ["sh", "-c", `${SAFE_GIT_SHELL}${script}`])
+      ),
       root: clone,
     });
   } catch (error) {
@@ -2344,7 +2349,7 @@ const holding = async (
       excludedIn(workspace.path, git, entries),
       declaredIn(clone, entries, declared),
       unseenIn(clone, git, entries),
-      holdsAny ? workIn(workspace, git, clone, base) : undefined,
+      holdsAny ? workIn(workspace, access, git, clone, base) : undefined,
     ]
   );
   const excluded = outermost([...byItsOwn, ...outputs]);
