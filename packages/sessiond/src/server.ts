@@ -44,6 +44,7 @@ import { makeFolder } from "@cawco/core/folders";
 import type { ChildLimit } from "@cawco/core/harness";
 import { LineSplitter } from "@cawco/core/lines";
 import { listenOrEnd } from "@cawco/core/listeners";
+import { outerWorkspace } from "@cawco/core/outer-workspace";
 import { PacedWriter } from "@cawco/core/paced-write";
 import type { BuildInfo, SessionLimits } from "@cawco/core/protocol";
 import { SessionRing } from "@cawco/core/ring";
@@ -650,6 +651,14 @@ export class SessiondServer {
           procSpecOf(msg.spec)
         );
         break;
+      case "spawn_within":
+        settlement = this.#spawnWithin(
+          commandId,
+          String(msg.procId ?? ""),
+          procSpecOf(msg.spec),
+          msg.within
+        );
+        break;
       case "limits":
         settlement = this.#setLimits(commandId, msg.limits);
         break;
@@ -738,6 +747,28 @@ export class SessiondServer {
     }
     this.#limits = next;
     return ack(commandId, "applied");
+  }
+
+  /**
+   * A START WITH NO WALLS IS ONLY EVER INSIDE SOMEONE ELSE'S. The child
+   * inherits this keeper's own, so the kernel is asked what is around this
+   * keeper (core outer-workspace.ts), whatever the daemon found around itself:
+   * one outside, reached at a path both see, refuses.
+   */
+  #spawnWithin(
+    commandId: string,
+    procId: string,
+    spec: ProcSpec | undefined,
+    asked: unknown
+  ): SessiondAck | Promise<SessiondAck> {
+    const outer = outerWorkspace();
+    return outer !== undefined && asked === outer
+      ? this.#queueSpawn(commandId, procId, spec)
+      : ack(
+          commandId,
+          "failed",
+          `spawn_within: this keeper does not run inside workspace ${String(asked)}'s boundary, so what it starts would have no walls`
+        );
   }
 
   /**

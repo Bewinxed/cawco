@@ -282,7 +282,8 @@ const HOST_NAME = "host.mjs";
 const HOST_FILE = `${HOST_DIR}/${HOST_NAME}`;
 
 /**
- * The ports a stage takes on its boundary's loopback (the host's on macOS),
+ * The ports a stage takes on its boundary's loopback (the host's on macOS,
+ * the outer boundary's inside another one, boundary/outer.ts),
  * one per workspace and root, by its key's hash ({@link stagePorts}), or the
  * next one free where another program holds that ({@link freePort}). Ours:
  * clear of Vite's 5173 and the common dev ports, and below Linux's ephemeral
@@ -1716,7 +1717,7 @@ const portLetGo = (stage: Stage, waitMs: number): Effect.Effect<boolean> =>
     healthy(stage)
   ).pipe(Effect.map((poll) => poll.kind === "found"));
 
-/** Whether another stage of this daemon serves on `port`, or is starting on it: on macOS every boundary shares the host's network. */
+/** Whether another stage of this daemon serves on `port`, or is starting on it: on macOS, and inside another boundary, every boundary shares one network. */
 const stageOn = (port: number, but: Stage): boolean =>
   [...stages.values()].some(
     (stage) =>
@@ -2082,6 +2083,10 @@ const starting = Effect.fnUntraced(function* (
   yield* fromPromise(() => installFor(stage)).pipe(
     Effect.catch((error) => refusedStart(stage, error.message))
   );
+  // Before its port is looked for: which network that is in, the boundary's
+  // own or the loopback it shares (macOS, or inside another boundary), is told
+  // only while it runs, and a port another program holds there read as free.
+  const boundary = yield* fromPromise(() => ensureBoundary(stage.boundary));
   if (stage.runs.kind === "sheet") {
     yield* fromPromise(() => writeHost(stage));
     if (!(yield* freePort(stage))) {
@@ -2097,7 +2102,6 @@ const starting = Effect.fnUntraced(function* (
     );
   }
   roomFor(stage);
-  const boundary = yield* fromPromise(() => ensureBoundary(stage.boundary));
   const child = yield* Scope.provide(spawned(stage, boundary.exec), life);
   const said = yield* Scope.provide(hearing(stage, child), life);
   const ended = Deferred.await(said.ended);

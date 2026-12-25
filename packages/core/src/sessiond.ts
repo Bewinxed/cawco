@@ -101,6 +101,23 @@ interface SessiondSpawn {
 }
 
 /**
+ * agent → sessiond: start a child that has no walls of its own, being inside
+ * workspace `within`'s boundary already: a workspace's runner, for a daemon
+ * that itself runs in one (outer-workspace.ts). The keeper starts it, so the
+ * child is held only if the keeper is: it reads that of itself, and refuses
+ * unless `within` is the workspace the kernel shows around it. A request of its
+ * own, never a field of `spawn`: a keeper of a build before it answers
+ * `unsupported` and starts nothing, where it would pass over a field.
+ */
+interface SessiondSpawnWithin {
+  commandId: string;
+  procId: string;
+  spec: ProcSpec;
+  type: "spawn_within";
+  within: string;
+}
+
+/**
  * agent → sessiond: the fleet's session limits as the hub said them last.
  * The keeper holds them and writes them to the cgroup of every child it
  * starts from then on, whoever asks for the start (sessiond cgroup.ts), until
@@ -411,6 +428,7 @@ export const SESSIOND_PROCESS_LIMIT = "process-limit";
 
 export type SessiondClientMessage =
   | SessiondSpawn
+  | SessiondSpawnWithin
   | SessiondSetLimits
   | SessiondWrite
   | SessiondSignal

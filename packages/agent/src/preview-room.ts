@@ -8,6 +8,7 @@
  * large machine eight.
  */
 
+import { membershipName } from "@cawco/core/boundary-membership";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import {
   type ProcessLineage,
@@ -15,9 +16,15 @@ import {
   processLineage,
   proportionalBytes,
 } from "@cawco/core/process-identity";
-import { answering, inBoundaries, inTree } from "./boundary/processes";
+import { walls } from "./boundary/outer";
+import {
+  answering,
+  inBoundaries,
+  inTree,
+  workProcesses,
+} from "./boundary/processes";
 import { sandboxes } from "./boundary/sandboxes";
-import { membershipName } from "./boundary-policy";
+import { readHeld, readRetiring } from "./boundary/state";
 import { leastRoom } from "./machine-room";
 
 /** The most previews live at once on one machine, whatever its memory: the owner's pick. */
@@ -85,19 +92,30 @@ export interface LivePreview {
 /**
  * The processes of workspace `id`'s boundaries, read off `seen`: on Linux
  * each sandbox's init and everything below it (processes.ts `inTree`), on
- * macOS each that answers to the workspace's name (processes.ts `answering`).
+ * macOS each that answers to the workspace's name (processes.ts `answering`),
+ * and inside another boundary (outer.ts) everything below its runner.
  */
 const boundaryPids = async (
   id: string,
   seen: readonly ProcessLineage[]
 ): Promise<number[]> => {
-  if (process.platform === "linux") {
-    const rows = seen.map((row) => ({ ...row, command: "" }));
-    return (await sandboxes(id)).flatMap(({ place }) =>
-      inTree(rows, place.inner).map((one) => one.pid)
-    );
+  switch (walls()) {
+    case "bwrap":
+      return (await sandboxes(id)).flatMap(({ place }) =>
+        inTree(seen, place.inner).map((one) => one.pid)
+      );
+    case "seatbelt":
+      return answering(inBoundaries(seen), membershipName(id));
+    case "outer": {
+      const held = await readHeld(id).catch(() => undefined);
+      const work = await Promise.all(
+        [...(held ? [held] : []), ...(await readRetiring(id))].map((one) =>
+          workProcesses(seen, id, one)
+        )
+      );
+      return work.flat();
+    }
   }
-  return answering(inBoundaries(seen), membershipName(id));
 };
 
 /** Those of `pids` that carry stage `key`'s mark (`CAWCO_STAGE_SERVER=<key>`, stage.ts `start`). */

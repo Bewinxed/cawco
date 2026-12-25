@@ -12,6 +12,7 @@ import { folderSync, ownFolderSync } from "../layer";
 import { boundaryProcId, isBoundaryOf } from "../proc-id";
 import { keepStandInsListed } from "../stand-ins";
 import { attachedIn, commandsNow, hubLiveNow } from "./holding";
+import { walls } from "./outer";
 import { executors } from "./processes";
 import { type Held, procsHeld } from "./state";
 import { stopBoundary } from "./stop";
@@ -243,7 +244,7 @@ export const runsIn = async (
  * A FOLDER DELETED UNDER A RUNNING BOUNDARY CLOSES IT, ON MACOS TOO. On
  * Linux the srt host watches its clone and exits as it goes
  * (boundary-host.ts `watchClone`); a macOS boundary is a Seatbelt runner,
- * which watches nothing, so the agent watches its folder, the folder's
+ * and one inside another boundary (outer.ts) a bare one, which watches nothing, so the agent watches its folder, the folder's
  * parent and its `.git` for it and stops it ({@link stopBoundary}) the moment {@link folderGone} says
  * so: its exit is then the host's gone exit's, never started again, and
  * nothing is made at the folder's path. Looked at once as the watch starts,
@@ -258,7 +259,7 @@ export const watchCloneOf = (
   held: Pick<Held, "gen" | "path" | "pid">
 ): void => {
   const procId = boundaryProcId(id, held.gen);
-  if (process.platform !== "darwin" || cloneWatches.has(procId)) {
+  if (walls() === "bwrap" || cloneWatches.has(procId)) {
     return;
   }
   const ends: (() => void)[] = [];

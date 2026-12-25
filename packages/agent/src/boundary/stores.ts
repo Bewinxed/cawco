@@ -16,6 +16,7 @@ import {
 } from "../host-stores";
 import { endView, ensureView, viewIdle } from "../layer";
 import { folderViewOf } from "./decisions";
+import { walls } from "./outer";
 import { noticeOf } from "./state";
 
 /** Queues `line` for workspace `id`'s next session command (state.ts `noticeOf`), and says it in the log. */
@@ -41,12 +42,18 @@ const tell = async (id: string, line: string): Promise<void> => {
  *   lost is not said again.
  * - macOS: its own clones of the host's stores, made at its first start
  *   (host-stores.ts `cloneStores`).
+ * - Linux, inside another boundary (outer.ts): none. No view can be laid over them
+ *   there, so each tool keeps to the workspace's own caches, or to the store
+ *   the agent's own environment names.
  */
 export const readyStores = async (ref: WorkspaceRef): Promise<void> => {
   if (process.platform === "darwin") {
     if (!(await readWorkspaceStores(ref.id))) {
       await cloneStores(ref.id);
     }
+    return;
+  }
+  if (walls() === "outer") {
     return;
   }
   const layer = await folderViewOf(ref);

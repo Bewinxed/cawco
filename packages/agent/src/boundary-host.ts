@@ -77,6 +77,7 @@ import {
 import {
   nestedBoundaryReason,
   nestedBwrapLabel,
+  RUNNER_NAME,
 } from "@cawco/core/boundary-nesting";
 import {
   type CloneDeny,
@@ -723,7 +724,7 @@ const startSandbox = async (): Promise<Sandbox | Unstarted> => {
         "--noprofile",
         "-c",
         runner,
-        "cawco-boundary",
+        RUNNER_NAME,
         fifo,
       ]
         .map(shellQuote)

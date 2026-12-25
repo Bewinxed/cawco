@@ -1011,6 +1011,24 @@ export class SessiondClient {
     );
   }
 
+  /** {@link spawnProc} of a child with no walls of its own, which the keeper starts only from inside workspace `within`'s boundary (core `SessiondSpawnWithin`). */
+  async spawnWithin(
+    within: string,
+    procId: string,
+    spec: ProcSpec
+  ): Promise<void> {
+    assertApplied(
+      await this.#command({
+        type: "spawn_within",
+        commandId: crypto.randomUUID(),
+        procId,
+        spec,
+        within,
+      }),
+      "spawn_within"
+    );
+  }
+
   async write(
     procId: string,
     data: string,

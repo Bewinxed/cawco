@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import { rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { membershipName } from "@cawco/core/boundary-membership";
 import {
   forgetWorkspaceTmp,
   workspaceDoorDir,
@@ -14,7 +15,6 @@ import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { until } from "@cawco/core/until";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
-import { membershipName } from "../boundary-policy";
 import { closeWorkspaceBrowsers } from "../browser/gate";
 import { closeGithubDoor } from "../github-door";
 import { endStores } from "../host-stores";
@@ -34,7 +34,8 @@ import {
   commandsNow,
   forgetHeld,
 } from "./holding";
-import { executors, killAnswering } from "./processes";
+import { walls } from "./outer";
+import { executors, killAnswering, killBelowRunner } from "./processes";
 import { srtTmpOf } from "./runner";
 import { endMembers, goneWithin, isBwrap } from "./sandboxes";
 import { forgetRetiring, forgetStale, forgetStubbed } from "./staleness";
@@ -106,8 +107,10 @@ const HOST_STOP_MS = 3000;
  * what is left in its cgroup (sessiond server.ts `#sweep`). An anchor from
  * before srt goes with the `unshare` sessiond holds (`--kill-child`). macOS:
  * the runner, then everything that answers to its generation's name, which
- * outlives the runner there ({@link killAnswering}). On whichever keeper
- * holds it: the current one, or a retiring one.
+ * outlives the runner there ({@link killAnswering}). Inside another boundary
+ * (outer.ts): everything below its runner first, as no namespace of its own
+ * ends it, then the runner, its keeper ending what carries its tree mark. On
+ * whichever keeper holds it: the current one, or a retiring one.
  */
 export const stopBoundary = async (
   id: string,
@@ -131,6 +134,9 @@ export const stopBoundary = async (
   }
   const left = await heldProc(procId);
   if (left) {
+    if (walls() === "outer") {
+      await killBelowRunner(left.pid);
+    }
     await left.client.signal(procId, "SIGKILL");
   }
   await killAnswering(membershipName(id, held.gen));

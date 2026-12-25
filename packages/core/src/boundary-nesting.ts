@@ -24,6 +24,9 @@ import { readFileSync } from "node:fs";
 import { hostEnvironment } from "./session-env";
 import { systemProgram } from "./workspace-needs";
 
+/** The name a boundary's runner has in its arguments, before its FIFO: by the two, a process inside the boundary knows it for one (outer-workspace.ts). */
+export const RUNNER_NAME = "cawco-boundary";
+
 /** The AppArmor profile that strips capabilities beneath bwrap. */
 const NESTED_BOUNDARY_PROFILE = "/etc/apparmor.d/bwrap-userns-restrict";
 
