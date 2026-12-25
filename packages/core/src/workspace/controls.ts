@@ -7,8 +7,8 @@ import { WIRE_MESSAGE_LIMIT_BYTES } from "../wire";
 
 /**
  * Makes a delegation workspace of any folder `cwd` (agent layer.ts): its
- * private copy of the folder (a live view of it with private writes at its
- * real path on Linux, an APFS clone at `~/.worktrees/<name>-<id8>` on macOS),
+ * private copy of the folder (a view of it with private writes at its
+ * real path on Linux, read again at each message, an APFS clone at `~/.worktrees/<name>-<id8>` on macOS),
  * and the workspace's boundary, which every shell command of its work items
  * runs inside. A repository's root ({@link WorkspaceKind} `repo`) starts on a
  * new branch `ws/<id8>` at its default branch as `origin` has it now
@@ -412,6 +412,9 @@ export interface WorkspaceLanded {
   /** What it left ({@link WorkspaceChanges} `refused`). */
   refused?: string[];
 }
+
+/** The route of a workspace's tool door that reads its view of its folder again (agent tool-door.ts, `cawco refresh`). */
+export const REFRESH_ROUTE = "/refresh";
 
 /** A workspace as the machine that holds it is told about it. */
 export interface WorkspaceRef {

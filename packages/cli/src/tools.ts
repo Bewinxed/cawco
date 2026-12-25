@@ -10,6 +10,9 @@
  * two ways in. An admin write waits, as it does over MCP, until the person
  * approves it (it then runs) or denies it (the refusal is printed).
  *
+ * `cawco refresh` asks the workspace's own door, and no hub, to read its view
+ * of its folder again ({@link refreshFolder}).
+ *
  * The session is `--session <id>`, else `CAWCO_INSTANCE_ID`. A call acts as
  * that session only with its credential, `CAWCO_SESSION_CREDENTIAL`, sent as
  * the MCP server's own `Authorization: Bearer` header is: the hub takes no
@@ -24,6 +27,7 @@ import {
   type ToolForm,
   toolArguments,
 } from "@cawco/core/tool-answer";
+import { REFRESH_ROUTE } from "@cawco/core/workspace/controls";
 import {
   type HubConfig,
   hubClient,
@@ -66,6 +70,25 @@ const toolClient = (
       fetch(url, { ...init, ...sent, ...(door ? { unix: door } : {}) }),
     config
   );
+};
+
+/** The folder this workspace has a view of, read again (agent tool-door.ts): what came of it, in words. */
+export const refreshFolder = async (): Promise<string> => {
+  const door = toolDoor();
+  if (!door) {
+    throw new ToolError(
+      "refresh is for a delegate's workspace, and this shell is in none"
+    );
+  }
+  const answer = await fetch(`http://cawco${REFRESH_ROUTE}`, {
+    method: "POST",
+    unix: door,
+  });
+  const said = await answer.text();
+  if (!answer.ok) {
+    throw new ToolError(said);
+  }
+  return said;
 };
 
 const credentialHeader = (): Record<string, string> => {

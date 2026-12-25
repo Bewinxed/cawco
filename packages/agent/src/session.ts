@@ -179,6 +179,7 @@ import { INSTALL_TOOL, LIST_TOOLS, type ToolStatus } from "@cawco/core/tools";
 import { saidIn } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
 import { fleetRulesWords } from "@cawco/core/words/fleet-rules";
+import { folderViewWords } from "@cawco/core/words/folder-view";
 import { harnessWords } from "@cawco/core/words/harness";
 import {
   END_UNHEARD_WORDS,
@@ -287,6 +288,7 @@ import {
 } from "./keepers";
 import { endsOutright, KeptJobs, leftAsEnded } from "./kept-jobs";
 import { forgetLaunchSkills, skillsRead } from "./launch-skills";
+import { freshenView } from "./layer";
 import { endsWithSession, watchLeaks } from "./leak-watch";
 import { createLeftRunning } from "./left-running";
 import { LiveSessions } from "./live-sessions";
@@ -4762,6 +4764,19 @@ export class SessionSupervisor {
       .finally(() => this.#fail(instanceId, error, processGeneration));
   }
 
+  /** What session `instanceId`'s view of its folder shows, read again before its turn (layer.ts `freshenView`); one that can't be is said, and the turn goes on. */
+  async #freshenFolder(instanceId: string): Promise<void> {
+    const workspace = this.#placed.get(instanceId)?.workspace;
+    if (!workspace) {
+      return;
+    }
+    try {
+      await freshenView(workspace);
+    } catch (error) {
+      warn(`${instanceId}: ${folderViewWords.failed(errorText(error))}`);
+    }
+  }
+
   /** A send handed to its harness, whole as the hub sent it, until the harness reads it. */
   #noteHanded(payload: SendPayload): void {
     const handed =
@@ -5339,6 +5354,7 @@ export class SessionSupervisor {
         },
       };
     }
+    await this.#freshenFolder(instanceId);
     // Its process may have gone while the files were fetched.
     if (this.#noProcessFor(payload, keepAlive)) {
       return;
