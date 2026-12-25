@@ -4,6 +4,7 @@
  * with the route, and what a read that failed says and when it reads again.
  */
 
+import { atMost } from "@cawco/core/at-most";
 import { detach } from "@cawco/core/detach";
 import { LET_GO } from "@cawco/core/let-go";
 import { shortId } from "@cawco/core/short-id";
@@ -26,6 +27,7 @@ import {
 } from "#lib/platform/hub-read.js";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { connectionCount, connectionState, hubRun } from "../hub/socket.svelte";
+import { chatShown } from "../presence";
 import { adoptPage, beginRead, followUnread } from "../stream";
 import {
   boardState,
@@ -34,7 +36,12 @@ import {
   machineName,
 } from "./board.svelte";
 import { ahead } from "./clock.svelte";
-import { subscriptionIds, tabMachine, tabNamed } from "./follows.svelte";
+import {
+  subscriptionIds,
+  tabAlone,
+  tabMachine,
+  tabNamed,
+} from "./follows.svelte";
 import { streamHost, streamState } from "./ledger.svelte";
 import {
   type ReadFault,
@@ -491,6 +498,32 @@ const askPage = (viewId: string, page: PageAsk, signal: AbortSignal) =>
 type PageAsked = Awaited<ReturnType<typeof askPage>>;
 
 /**
+ * The transcript requests of tabs behind another, two at a time. One that
+ * only a machine connected but not answering could answer holds its
+ * connection until the hub gives up on it (30 s, its 504), and a browser on
+ * HTTP/1.1 (plain HTTP, an agent's browser, a scratch hub) has six to the
+ * hub for everything it asks: eight held a read of an artifact's name back
+ * 29.9 s, two 0.3 s (scratch hub, 2026-12-25). HTTP/2, which the tailnet's
+ * HTTPS offers, has no such six.
+ */
+// @limit measured: a browser opens six HTTP/1.1 connections to an origin; two leave four for what the person asks
+const unseenReads = atMost(2);
+
+/** {@link requestPage}, waiting its turn among {@link unseenReads} where its chat is a tab behind another. */
+const requestInTurn = (
+  viewId: string,
+  page: PageAsk,
+  cancel?: AbortSignal
+): Promise<PageAsked> =>
+  tabAlone(viewId) && !chatShown(viewId)
+    ? unseenReads(() => {
+        // Let go while it waited: its turn is the next one's.
+        cancel?.throwIfAborted();
+        return requestPage(viewId, page, cancel);
+      })
+    : requestPage(viewId, page, cancel);
+
+/**
  * One request for a transcript page, aborted when it takes longer than
  * {@link TRANSCRIPT_READ_LIMIT_MS} to be answered and read, or when `cancel`
  * fires.
@@ -532,12 +565,12 @@ async function readPage(
   cancel?: AbortSignal
 ): Promise<PageAsked> {
   try {
-    return await requestPage(viewId, page, cancel);
+    return await requestInTurn(viewId, page, cancel);
   } catch (error) {
     if (cancel?.aborted) {
       throw error;
     }
-    return await requestPage(viewId, page, cancel);
+    return await requestInTurn(viewId, page, cancel);
   }
 }
 

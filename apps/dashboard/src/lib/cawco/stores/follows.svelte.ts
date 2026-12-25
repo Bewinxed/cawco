@@ -46,6 +46,10 @@ export function followTabs(source: FollowedTabs): () => void {
 /** The sessions the workspace's tabs hold open. */
 const openTabs = (): string[] => tabs.openIds;
 
+/** Whether session `id` is followed for its open tab alone: no peek and no card on screen reads it. */
+export const tabAlone = (id: string): boolean =>
+  openTabs().includes(id) && peek.id !== id && !watchedDelegates.has(id);
+
 /** Whether the hub has named tab `id` (workspace `named`). */
 export const tabNamed = (id: string): boolean => tabs.named(id);
 

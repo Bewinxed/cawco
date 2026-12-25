@@ -141,6 +141,9 @@ const reading = (): boolean =>
 const showing = (): string[] =>
   seen() ? [...new Set(docked ? [...drawn, docked] : drawn)] : [];
 
+/** Whether the person can see chat `id` on this page now. */
+export const chatShown = (id: string): boolean => showing().includes(id);
+
 /** What Idle Detection says of this computer now; undefined while it doesn't run. */
 const machineNow = (): MachineState | undefined => {
   if (!detector) {
