@@ -1,7 +1,8 @@
 /**
  * What went on during an update's trial that was rolled back, kept: here, the
- * sessions started in it; and first what the sessions that were there before
- * did in it, their credentials among it (trial-work.ts).
+ * sessions started in it; first what the sessions that were there before did
+ * in it, their credentials among it (trial-work.ts), and the tool calls the
+ * hub took; last what the hub itself did (trial-done.ts).
  *
  * A rollback puts the hub's database back as it was before the update (cli
  * binary-apply.ts `rollBack`), so the hub that starts on it has no row of a
@@ -26,8 +27,9 @@
  * Once per rollback, in one transaction with the mark that says so: a
  * session deleted since is not brought back by the next start. One that
  * fails says so, changes nothing, and is tried at the next start. What the
- * sessions before it did is taken at the first start alone, whatever comes of
- * it: a later one would write the trial's rows over what they did since.
+ * sessions before it did, and the hub, is taken at the first start alone,
+ * whatever comes of it: a later one would write the trial's rows over what
+ * they did since.
  */
 import { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
@@ -46,7 +48,12 @@ import {
 } from "./forget";
 import { OWNED_ROWS, type OwnedRow } from "./owned-rows";
 import { artifacts, instances, workItems, workspaces } from "./schema";
-import { takeCredentials, takeWork, trialColumns } from "./trial-work";
+import { leaveUndone, takeCalls, takeDone } from "./trial-done";
+import { trialColumns } from "./trial-rows";
+import { takeCredentials, takeWork } from "./trial-work";
+
+/** What of the trial is taken at the first start after its rollback, each part by itself. */
+type Part = "calls" | "credentials" | "done" | "work";
 
 /** What the hub's store does for it, inside its transaction. */
 export interface UndoneTrialDeps {
@@ -237,8 +244,12 @@ export const takeUpUndoneTrial = async (
     const trial = openDrizzle(new Database(aside, { readwrite: true }));
     try {
       let attached = false;
-      /** `take` in one transaction with its mark, marked even when it fails, `db`'s file attached to the trial's as `now` first. */
-      const once = (part: "credentials" | "work", take: () => void): void => {
+      /** `take` in one transaction with its mark, marked even when it fails, and `otherwise` with it then; `db`'s file attached to the trial's as `now` first. */
+      const once = (
+        part: Part,
+        take: () => void,
+        otherwise?: () => void
+      ): void => {
         const name = `${mark}:${part}`;
         if (deps.dataMigrated(name)) {
           return;
@@ -254,22 +265,44 @@ export const takeUpUndoneTrial = async (
           });
         } catch (error) {
           deps.markDataMigrated(name);
+          otherwise?.();
           console.error(
             `[hub] ${trialWords.notTaken[part](version, error instanceof Error ? error.message : String(error))}`
           );
         }
       };
       once("credentials", () => takeCredentials(db, trial, deps.tables));
+      once(
+        "calls",
+        () => {
+          leaveUndone(db, "calls", takeCalls(db, trial, deps.tables).short);
+        },
+        () => leaveUndone(db, "calls")
+      );
       once("work", () => {
         console.info(
           `[hub] ${trialWords.workTaken(version, takeWork(db, trial, deps.tables))}`
         );
       });
-      const came = db.transaction(() => {
-        const brought = bringOver(db, trial, deps);
-        deps.markDataMigrated(mark);
-        return brought;
-      });
+      let came: ReturnType<typeof bringOver>;
+      try {
+        came = db.transaction(() => {
+          const brought = bringOver(db, trial, deps);
+          deps.markDataMigrated(mark);
+          return brought;
+        });
+      } finally {
+        // After the sessions it names are here, and whatever came of them.
+        once(
+          "done",
+          () => {
+            const did = takeDone(db, trial, deps.tables);
+            leaveUndone(db, "done", did.short);
+            console.info(`[hub] ${trialWords.doneTaken(version, did)}`);
+          },
+          () => leaveUndone(db, "done")
+        );
+      }
       console.info(`[hub] ${trialWords.broughtOver(version, came)}`);
       if (came.lost.length > 0) {
         console.error(`[hub] ${trialWords.lost(aside, came.lost)}`);

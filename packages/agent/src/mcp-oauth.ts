@@ -3,6 +3,8 @@ import {
   RESUMABLE_CAWCO_TOOLS,
   TOOL_CALL_AGAIN_HEADER,
   TOOL_CALL_KEY_HEADER,
+  TOOL_CALL_SENT_HEADER,
+  type ToolCallSent,
 } from "@cawco/core/binary-updates";
 import { portHolder } from "@cawco/core/live-processes";
 import { watchFromItsOwnThread } from "@cawco/core/loop-watch";
@@ -142,6 +144,34 @@ function throughDrops(
 }
 
 /**
+ * The headers a request goes to the hub with, given its key when it is a tool
+ * call and freed of one when it is not. `call` is one this gateway holds
+ * under a key of its own. The first try of a call says it is that, and each
+ * later one that it went before (`tryOnce`); a call under its caller's own
+ * key goes as its caller says, or says nothing.
+ */
+const keyHeaders = (
+  headers: Headers,
+  keyed: boolean,
+  call: { key: string; sent: ToolCallSent } | undefined
+): void => {
+  const callerKey = headers.get(TOOL_CALL_KEY_HEADER);
+  headers.delete(TOOL_CALL_KEY_HEADER);
+  if (!keyed) {
+    return;
+  }
+  headers.set(
+    TOOL_CALL_KEY_HEADER,
+    call?.key ?? callerKey ?? crypto.randomUUID()
+  );
+  const first: ToolCallSent = "first";
+  const sent = call?.sent ?? (callerKey === null ? first : undefined);
+  if (sent) {
+    headers.set(TOOL_CALL_SENT_HEADER, sent);
+  }
+};
+
+/**
  * Relay only MCP and the generated tools' exact API routes; never arbitrary
  * hub paths. A request to the hub's own tools waits through the hub being
  * away (hub-away.ts {@link throughHubAway}): the hub answers none of them
@@ -157,7 +187,7 @@ async function relayMcp(
   request: Request,
   body: ArrayBuffer | undefined,
   hubUrl: () => string,
-  key?: string
+  call?: { key: string; sent: ToolCallSent }
 ): Promise<Response> {
   const incoming = new URL(request.url);
   if (incoming.hostname !== "127.0.0.1") {
@@ -184,12 +214,8 @@ async function relayMcp(
   // delegation.ts `callDelegationTool`), else a new one. The hub keeps a key
   // with the caller's credential and route (hub tool-call-keys.ts), so a
   // caller's key meets only its own calls.
-  const callerKey = request.headers.get(TOOL_CALL_KEY_HEADER);
-  headers.delete(TOOL_CALL_KEY_HEADER);
   const keyed = toolCall(incoming.pathname, request.method, body);
-  if (keyed) {
-    headers.set(TOOL_CALL_KEY_HEADER, key ?? callerKey ?? crypto.randomUUID());
-  }
+  keyHeaders(headers, keyed, call);
   const tryOnce = async (): Promise<Response> => {
     const hub = new URL(hubUrl());
     hub.protocol = hub.protocol === "wss:" ? "https:" : "http:";
@@ -199,9 +225,14 @@ async function relayMcp(
     for (const [name, value] of Object.entries(proof)) {
       headers.set(name, value);
     }
+    const sending = new Headers(headers);
+    if (keyed) {
+      const again: ToolCallSent = "again";
+      headers.set(TOOL_CALL_SENT_HEADER, again);
+    }
     return fetch(hub, {
       method: request.method,
-      headers,
+      headers: sending,
       body,
       signal: request.signal,
       redirect: "error",
@@ -434,9 +465,10 @@ const carryCall = (
   request: Request,
   body: ArrayBuffer,
   call: HeldCall,
+  sent: ToolCallSent,
   hubUrl: () => string
 ): Promise<Response> => {
-  const relay = () => relayMcp(request, body, hubUrl, call.key);
+  const relay = () => relayMcp(request, body, hubUrl, { key: call.key, sent });
   const held = heldCall(new URL(request.url).pathname, body);
   return held === undefined
     ? relay()
@@ -463,7 +495,7 @@ const keptToolCall = async (
   return carriedAnswer(
     token,
     id,
-    () => carryCall(request, body, call, hubUrl),
+    () => carryCall(request, body, call, "first", hubUrl),
     request.signal
   );
 };
@@ -508,8 +540,8 @@ const askedAgain = async (
     id,
     () =>
       anew
-        ? carryCall(again, body, call, hubUrl)
-        : relayMcp(again, body, hubUrl, call.key),
+        ? carryCall(again, body, call, "again", hubUrl)
+        : relayMcp(again, body, hubUrl, { key: call.key, sent: "again" }),
     request.signal
   );
 };

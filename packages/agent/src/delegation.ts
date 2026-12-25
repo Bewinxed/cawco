@@ -1,6 +1,8 @@
 import {
   RESTART_HOLD_MS,
   TOOL_CALL_KEY_HEADER,
+  TOOL_CALL_SENT_HEADER,
+  type ToolCallSent,
 } from "@cawco/core/binary-updates";
 import { readWithin } from "@cawco/core/bounded";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
@@ -120,8 +122,13 @@ const throughAgentRestart = async (
 ): Promise<Response> => {
   const headers = new Headers(init.headers);
   headers.set(TOOL_CALL_KEY_HEADER, key);
+  let sent: ToolCallSent = "first";
   const answer = await throughHubAway(
-    () => fetch(url, { ...init, headers }),
+    () => {
+      headers.set(TOOL_CALL_SENT_HEADER, sent);
+      sent = "again";
+      return fetch(url, { ...init, headers: new Headers(headers) });
+    },
     init.signal ?? undefined,
     () => false
   );

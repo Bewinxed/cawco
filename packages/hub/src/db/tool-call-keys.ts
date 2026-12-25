@@ -11,6 +11,14 @@ interface KeptAnswer {
   status: number;
 }
 
+/**
+ * The row that says keys taken before it are not all here: an update was
+ * undone, and its hub's could not be read (trial-done.ts). No key's own id,
+ * which is a hash; it goes as they do, once no call from before it can be
+ * sent again as one never taken.
+ */
+const KEYS_LOST = "lost";
+
 export interface ToolCallKeysDb {
   /** Its answer, kept with the key. */
   readonly answer: (id: string, answer: KeptAnswer, at: number) => void;
@@ -21,11 +29,21 @@ export interface ToolCallKeysDb {
    * them is running now. Called once, as the hub starts.
    */
   readonly interrupt: () => number;
+  /** Whether a call sent before may have been taken with no key here to say so ({@link KEYS_LOST}). */
+  readonly lost: () => boolean;
   /** Drops every key not running, last changed at or before `before`; how many went. */
   readonly prune: (before: number) => number;
   /** A key never seen, taken as running; false when it has a row already. */
   readonly take: (id: string, at: number) => boolean;
 }
+
+/** Says keys taken before `at` are not all in `db` ({@link KEYS_LOST}). */
+export const keysLost = (db: BunSQLiteDatabase, at: Date): void => {
+  db.insert(toolCallKeys)
+    .values({ id: KEYS_LOST, state: "interrupted", at })
+    .onConflictDoUpdate({ target: toolCallKeys.id, set: { at } })
+    .run();
+};
 
 export const toolCallKeysDb = (db: BunSQLiteDatabase): ToolCallKeysDb => ({
   answer: (id, { status, headers, body }, at) => {
@@ -49,6 +67,12 @@ export const toolCallKeysDb = (db: BunSQLiteDatabase): ToolCallKeysDb => ({
       .where(eq(toolCallKeys.state, "running"))
       .returning({ id: toolCallKeys.id })
       .all().length,
+  lost: () =>
+    db
+      .select({ id: toolCallKeys.id })
+      .from(toolCallKeys)
+      .where(eq(toolCallKeys.id, KEYS_LOST))
+      .get() !== undefined,
   prune: (before) =>
     db
       .delete(toolCallKeys)

@@ -776,8 +776,8 @@ export const cascadesOf = (
 
 /**
  * `rows` written over the rows of `tx` that hold their keys, each value read
- * and written by its column as an insert's is: how many were written, and how
- * many left as they stand here, for a value that does not read or a
+ * and written by its column as an insert's is: how many were written, and the
+ * table of each left as it stands here, for a value that does not read or a
  * constraint that does not take one. A column `rows` lacks keeps its value,
  * and so does a link to a row that is not here.
  */
@@ -785,13 +785,13 @@ export const putRowsOver = (
   tx: Tx,
   rows: ProjectRows["tables"],
   tables: SchemaTables
-): { left: number; put: number } => {
+): { left: string[]; put: number } => {
   const edges = edgesOf(tx);
-  const went = { left: 0, put: 0 };
+  const went = { left: [] as string[], put: 0 };
   for (const kept of rows) {
     const table = tables.get(kept.table);
     if (!table) {
-      went.left += kept.rows.length;
+      went.left.push(...kept.rows.map(() => kept.table));
       continue;
     }
     const keys = new Set(primaryKeyOf(table).map((column) => column.name));
@@ -810,7 +810,11 @@ export const putRowsOver = (
             .flatMap((edge) => edge.from),
           values: read.values,
         });
-      went[isPut ? "put" : "left"] += 1;
+      if (isPut) {
+        went.put += 1;
+      } else {
+        went.left.push(kept.table);
+      }
     }
   }
   return went;

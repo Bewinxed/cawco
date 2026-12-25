@@ -19,19 +19,9 @@
  * item or a message that failed in the trial is as it was before it, and is
  * tried again.
  */
-import type { Database } from "bun:sqlite";
 import { getTableName, type SQL, sql } from "drizzle-orm";
-import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { LIVE } from "../work-item-state";
-import {
-  cascadesOf,
-  putRowsBack,
-  putRowsOver,
-  type Root,
-  rowsAt,
-  rowsUnder,
-  type SchemaTables,
-} from "./forget";
+import { cascadesOf, putRowsBack, rowsAt, type SchemaTables } from "./forget";
 import { OWNED_ROWS, type OwnedRow } from "./owned-rows";
 import {
   artifacts,
@@ -46,17 +36,14 @@ import {
   workItems,
   workspaces,
 } from "./schema";
-
-type Store = BunSQLiteDatabase & { $client: Database };
-
-const name = (identifier: string): SQL => sql`${sql.identifier(identifier)}`;
-
-/** The columns of `table` in the trial's schema; none for a table a later build dropped. */
-export const trialColumns = (trial: Store, table: string): string[] =>
-  trial.$client
-    .query<{ name: string }, [string]>("select name from pragma_table_info(?)")
-    .all(table)
-    .map((column) => column.name);
+import {
+  type Look,
+  name,
+  type RowsTaken,
+  type Store,
+  takeRows,
+  trialColumns,
+} from "./trial-rows";
 
 /**
  * Every session of `db` as the trial left its credentials: by hash, installed
@@ -111,11 +98,8 @@ const NEVER_GONE: ReadonlySet<string> = new Set([getTableName(workItems)]);
  */
 const SEND_WORDS = getTableName(sentMessageBodies);
 
-/** One table of the sessions' own, and whether its row `"table"` is of a session (or hangs off a row) that `schema`, one of the two databases, has. */
-interface Own {
-  readonly of: (row: SQL, schema: "main" | "now") => SQL;
-  readonly table: string;
-}
+/** One table of the sessions' own: its row `"table"` is of a session (or hangs off a row) that `schema` has. */
+type Own = Required<Pick<Look, "of" | "table">>;
 
 /** Every table of the sessions' own: those naming a session, and those that hang off one by a key that deletes. */
 const ownTables = (db: Store): Own[] => {
@@ -196,151 +180,48 @@ const failedThere = (row: SQL): ReadonlyMap<string, SQL> => {
   ]);
 };
 
-/** The keys of table `table` in this build's schema, and its other columns, those the trial's has too; undefined when the trial has no such table by those keys. */
-const columnsBoth = (
-  db: Store,
-  trial: Store,
-  table: string
-): { keys: string[]; others: string[] } | undefined => {
-  const there = new Set(trialColumns(trial, table));
-  const here = db.$client
-    .query<{ name: string; pk: number }, [string]>(
-      "select name, pk from pragma_table_info(?)"
-    )
-    .all(table);
-  const keys = here.flatMap((one) => (one.pk > 0 ? [one.name] : []));
-  return keys.length > 0 && keys.every((key) => there.has(key))
-    ? {
-        keys,
-        others: here.flatMap((one) =>
-          one.pk === 0 && there.has(one.name) ? [one.name] : []
-        ),
-      }
-    : undefined;
+/** Which of the trial's changed rows of `table` are taken: none it left failed ({@link failedThere}), and a send's words while it is pending. */
+const changesTaken = (table: string): Look["changed"] => {
+  if (table === SEND_WORDS) {
+    return (row) =>
+      sql`${row}.uuid in (select uuid from now.sent_messages where state = 'pending')`;
+  }
+  return (row) => {
+    const failed = failedThere(row).get(table);
+    return failed ? sql`not (${failed})` : undefined;
+  };
 };
-
-/** The trial's rows of `table` that differ in one of `others` from the row by their key here, `here` that row: none it left failed ({@link failedThere}). */
-const changedThere = (
-  table: string,
-  here: SQL,
-  others: readonly string[]
-): SQL => {
-  const row = name(table);
-  const differs = sql.join(
-    others.map((one) => sql`here.${name(one)} is not ${row}.${name(one)}`),
-    sql` or `
-  );
-  const failed = failedThere(row).get(table);
-  const open =
-    table === SEND_WORDS
-      ? sql`${row}.uuid in (select uuid from now.sent_messages where state = 'pending') and `
-      : sql``;
-  return sql`${open}exists (${here} and (${differs})${failed ? sql` and not (${failed})` : sql``})`;
-};
-
-/** What {@link takeWork} came to, in rows. */
-export interface WorkTaken {
-  added: number;
-  changed: number;
-  gone: number;
-  /** Rows this build's schema or keys did not take. */
-  left: number;
-}
-
-const total = (counts: Readonly<Record<string, number>>): number =>
-  Object.values(counts).reduce((sum, count) => sum + count, 0);
 
 /**
  * What the sessions of `db` did in the trial, taken into it. `trial` has
- * `db`'s file attached as `now` (undone-trial.ts), so the rows that differ
- * are found where they are, by key, and only those are read.
+ * `db`'s file attached as `now` (undone-trial.ts).
  */
 export const takeWork = (
   db: Store,
   trial: Store,
   tables: SchemaTables
-): WorkTaken => {
-  const added: Root[] = [];
-  const changed: Root[] = [];
-  const gone: { keys: string[]; rows: unknown[][]; table: string }[] = [];
-  /** Finds what differs in `table`, `of` its rows when given; `never` a kind of difference not looked for. */
-  const look = (
-    table: string,
-    of: Own["of"] | undefined,
-    never: ReadonlySet<"added" | "changed" | "gone">
-  ): void => {
-    const both = columnsBoth(db, trial, table);
-    if (!both) {
-      return;
-    }
-    const { keys, others } = both;
-    const row = name(table);
-    const isSame = sql.join(
-      keys.map((key) => sql`here.${name(key)} = ${row}.${name(key)}`),
-      sql` and `
-    );
-    const here = sql`select 1 from now.${row} as here where ${isSame}`;
-    if (!never.has("added")) {
-      const its = of ? of(row, "now") : sql`1`;
-      added.push({ table, where: sql`${its} and not exists (${here})` });
-    }
-    if (!never.has("changed") && others.length > 0) {
-      changed.push({ table, where: changedThere(table, here, others) });
-    }
-    if (!never.has("gone") && of) {
-      const rows = trial.values<unknown[]>(
-        sql`select ${sql.join(
-          keys.map((key) => sql`here.${name(key)}`),
-          sql`, `
-        )} from now.${row} as here where ${of(sql`here`, "main")}
-          and not exists (select 1 from main.${row} where ${isSame})`
-      );
-      if (rows.length > 0) {
-        gone.push({ keys, rows, table });
-      }
-    }
-  };
-  const own = ownTables(db);
-  for (const { of, table } of own) {
-    look(
-      table,
-      of,
-      new Set([
+): RowsTaken =>
+  takeRows(db, trial, tables, [
+    ...ownTables(db).map(({ of, table }): Look => ({
+      changed: changesTaken(table),
+      never: [
         ...(NEVER_GONE.has(table) ? (["gone"] as const) : []),
         ...(table === SEND_WORDS ? (["added", "gone"] as const) : []),
-      ])
-    );
-  }
-  // A new session's own row, and what else is new with it, is undone-trial.ts `bringOver`'s.
-  look(getTableName(instances), undefined, new Set(["added", "gone"]));
-  look(getTableName(workspaces), undefined, new Set(["gone"]));
-  look(
-    getTableName(artifacts),
-    (row, schema) =>
-      sql`${row}.${name(artifacts.instanceId.name)} in (select id from ${name(schema)}.instances)`,
-    new Set(["changed", "gone"])
-  );
-  const news = rowsUnder(trial, added);
-  const over = rowsAt(trial, changed);
-  return db.transaction((tx): WorkTaken => {
-    let went = 0;
-    for (const { keys, rows, table } of gone) {
-      for (const row of rows) {
-        went += tx.all(
-          sql`delete from ${name(table)} where ${sql.join(
-            keys.map((key, at) => sql`${name(key)} = ${row[at]}`),
-            sql` and `
-          )} returning 1`
-        ).length;
-      }
-    }
-    const put = putRowsBack(tx, news, tables);
-    const written = putRowsOver(tx, over, tables);
-    return {
-      added: total(put.back),
-      changed: written.put,
-      gone: went,
-      left: put.held.length + written.left,
-    };
-  });
-};
+      ],
+      of,
+      table,
+    })),
+    // A new session's own row, and what else is new with it, is undone-trial.ts `bringOver`'s.
+    {
+      changed: changesTaken(getTableName(instances)),
+      never: ["added", "gone"],
+      table: getTableName(instances),
+    },
+    { never: ["gone"], table: getTableName(workspaces) },
+    {
+      never: ["changed", "gone"],
+      of: (row, schema) =>
+        sql`${row}.${name(artifacts.instanceId.name)} in (select id from ${name(schema)}.instances)`,
+      table: getTableName(artifacts),
+    },
+  ]);

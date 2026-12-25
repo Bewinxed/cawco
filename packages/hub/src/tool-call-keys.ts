@@ -18,7 +18,8 @@
  * answer, once there is one: the resend is the same caller still waiting.
  *
  * Kept in the hub's database (`tool_call_keys`), so a restart of the hub
- * still knows what it ran, whole answers included, for
+ * still knows what it ran, whole answers included, and so does one an update
+ * was undone to (db/trial-done.ts), for
  * {@link TOOL_CALL_KEY_KEPT_MS} past each key's answer; a key running is
  * kept as long as it runs.
  */
@@ -28,11 +29,14 @@ import {
   RESTART_HOLD_MS,
   TOOL_CALL_AGAIN_HEADER,
   TOOL_CALL_KEY_HEADER,
+  TOOL_CALL_SENT_HEADER,
+  type ToolCallSent,
 } from "@cawco/core/binary-updates";
 import { joinedBytes } from "@cawco/core/bounded";
 import { isRecord } from "@cawco/core/is-record";
 import { nullBodyStatus } from "@cawco/core/null-body";
 import { restartHoldWords } from "@cawco/core/words/restart-hold";
+import { trialWords } from "@cawco/core/words/undone-trial";
 import {
   type CallToolResult,
   CallToolResultSchema,
@@ -212,11 +216,27 @@ const make = ({
   };
 
   /**
+   * Why a call whose key is not here is not taken as a new one; undefined
+   * when it is. It is asked for again past the time its key is kept, or an
+   * update was undone and the keys its hub took are not all known: then only
+   * a call that says it goes for the first time is new.
+   */
+  const notNew = (request: Request): string | undefined => {
+    if (request.headers.has(TOOL_CALL_AGAIN_HEADER)) {
+      return restartHoldWords.lost;
+    }
+    const first: ToolCallSent = "first";
+    return db.lost() && request.headers.get(TOOL_CALL_SENT_HEADER) !== first
+      ? trialWords.callUnknown
+      : undefined;
+  };
+
+  /**
    * `run`'s answer to `request`, with `run` run once per key however often
    * the key comes ({@link TOOL_CALL_KEY_HEADER}); a request with no key, or
    * no POST, is simply run. `refused` is the route's answer, in its own
-   * shape, when a key's call was cut by a hub restart, or asked for again
-   * ({@link TOOL_CALL_AGAIN_HEADER}) once its key is gone.
+   * shape, when a key's call was cut by a hub restart, or its key is not
+   * here and the call may not be new ({@link notNew}).
    */
   const once = async (
     request: Request,
@@ -244,8 +264,9 @@ const make = ({
       );
       return await follow(lifetime, already);
     }
-    if (request.headers.has(TOOL_CALL_AGAIN_HEADER) && !db.get(id)) {
-      return refused(restartHoldWords.lost);
+    const old = db.get(id) ? undefined : notNew(request);
+    if (old !== undefined) {
+      return refused(old);
     }
     if (!db.take(id, Date.now())) {
       return kept(id, url.pathname) ?? refused(INTERRUPTED_CALL);
