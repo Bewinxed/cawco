@@ -1823,8 +1823,15 @@ public enum Words {
 
         public static let resizeColumns = "Resize the context beside the question"
 
-        /// A question's own answer field.
-        public static let yourAnswer = "Your answer…"
+        /// The field a question is answered in, in the person's own words: its name, and its hint.
+        public enum YourAnswer {
+            public static let name = "Your answer"
+
+            public static let hint = "Your answer…"
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["name": name, "hint": hint]
+        }
 
         public static func yourAnswerTo(question: String) -> String {
             "Your answer to: \(question)"
@@ -2198,6 +2205,11 @@ public enum Words {
         // packages/core/src/words/preview.ts `previewWords`
         /// The pane's mode tabs (Preview, Comment, …), as a screen reader names them.
         public static let previewMode = "Preview mode"
+
+        /// A preview opened with no pass, in a tab of its own: what it is, and where it opens.
+        public static let lockedTitle = "Preview locked"
+
+        public static let lockedLine = "This preview opens from the CawCo dashboard or app. Open it there."
 
         /// A preview the hub couldn't reach, and its line's end.
         public static let cantBeReached = "This preview can't be reached"

@@ -10,6 +10,10 @@ import { commonWords } from "./common";
 export const previewWords = {
   /** The pane's mode tabs (Preview, Comment, …), as a screen reader names them. */
   previewMode: "Preview mode",
+  /** A preview opened with no pass, in a tab of its own: what it is, and where it opens. */
+  lockedTitle: "Preview locked",
+  lockedLine:
+    "This preview opens from the CawCo dashboard or app. Open it there.",
   /** A preview the hub couldn't reach, and its line's end. */
   cantBeReached: "This preview can't be reached",
   tryingAgain: "Trying again by itself.",

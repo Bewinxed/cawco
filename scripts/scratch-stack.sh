@@ -16,8 +16,8 @@
 #   away note waiting on their composers (scratch-asks.ts), to answer on a
 #   phone or a desk; started again, the stack holds them all unanswered.
 #   <checkout>: a clone at the commit to serve, with `bun install` run; its
-#   dashboard is built where apps/dashboard holds no build, and served as built
-#   where it does. The hub listens on <port>+1 on
+#   dashboard is built where its build is missing or older than a source it is
+#   built from, and served as built otherwise. The hub listens on <port>+1 on
 #   127.0.0.1; the dashboard (vite preview of the build) on <port> at <host>
 #   (default 0.0.0.0, so the tailnet and a Simulator reach it). Ctrl-C, or a
 #   TERM to this script, stops both, and every process any run of <scratch
@@ -99,16 +99,25 @@ preview_server() {
       CAWCO_HUB_PORT=$hub_port CAWCO_PREVIEW_PORTS=$((port + 200))-$((port + 250)) CAWCO_DASHBOARD_PORT=$port HOST=127.0.0.1 \
       bun src/cli.ts preview >> "$dir/preview-server.log" 2>&1
 }
-# The dashboard's build served, made first where the checkout has none. A
+# Whether a source the dashboard is built from is newer than its build, or
+# there is none. The hub runs from source: beside an older build it may speak
+# a newer wire (core stream.ts `WIRE_PROTOCOL`), and every page then says it
+# has stopped updating. A rebase or a pull writes each file it changes.
+outdated() {
+  [ ! -e build/index.js ] ||
+    [ -n "$(find src static scripts vite.config.ts package.json ../../packages/*/src ../../packages/*/package.json ../../bun.lock -type f -newer build/index.js -print -quit)" ]
+}
+# The dashboard's build served, made first where it is out of date. A
 # preview's `serve` has a minute to answer on its port, which a build
-# outlasts, so a page that loads itself again holds the port meanwhile.
+# outlasts, so a page that loads itself again holds the port meanwhile: a 200,
+# since a preview whose page answers an error is not taken for one.
 dashboard() {
   cd "$repo/apps/dashboard"
-  if [ ! -e build/index.js ]; then
+  if outdated; then
     "${clean[@]}" bun -e 'Bun.serve({
       hostname: process.argv[2], port: Number(process.argv[1]),
       fetch: () => new Response("<!doctype html><meta http-equiv=refresh content=5><title>Building</title><p>Building the dashboard. This page opens it once it stands.</p>",
-        { status: 503, headers: { "content-type": "text/html" } }) })' "$port" "$host" &
+        { headers: { "content-type": "text/html" } }) })' "$port" "$host" &
     local meanwhile=$!
     "${clean[@]}" bun run build >> "$dir/build.log" 2>&1
     kill "$meanwhile"

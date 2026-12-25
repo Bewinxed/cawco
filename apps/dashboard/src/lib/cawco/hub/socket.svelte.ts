@@ -25,6 +25,7 @@ import {
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { announcingParts, clientLine } from "@cawco/core/wire";
+import { shellWords } from "@cawco/core/words/shell";
 import { flushSync } from "svelte";
 import { on } from "svelte/events";
 import { WAKE_PROOF_MS, WS_RECONNECTS } from "#lib/config.js";
@@ -214,17 +215,32 @@ export function socketOpen(): boolean {
   return hubHeld.socket?.readyState === WebSocket.OPEN;
 }
 
-/** A message to the hub while the socket is open; false, and nothing sent, otherwise. */
-export function sendIfOpen(
+/**
+ * THE ONE DOOR OUT TO THE HUB. Sends `message`, or says why nothing was sent;
+ * null once it went. The socket shut is one reason. The other is a page older
+ * than the hub ({@link olderThanHub}): the hub would act on what it sends,
+ * and the page would never read the answer, so an Approve that had landed
+ * read "The hub never acknowledged that." and invited a second one
+ * (2026-12-26). Nothing leaves such a page: a message written on it waits,
+ * kept past the reload that updates the page, and goes from the page after
+ * (stream.ts `resumePendingSends`, commands `resumeKeptSends`); anything else
+ * is refused in these words.
+ */
+export function sendToHub(
   message: Parameters<ReturnType<typeof clientLine>["send"]>[0]
-): boolean {
+): string | null {
   const { socket } = hubHeld;
   if (!socket || socket.readyState !== WebSocket.OPEN) {
-    return false;
+    return NOT_CONNECTED;
+  }
+  if (connectionState.older) {
+    return shellWords.staleRefused;
   }
   clientLine(socket).send(message);
-  return true;
+  return null;
 }
+const NOT_CONNECTED =
+  "Not connected to the hub. Check that it is running, then try again.";
 
 /** Every store reads the hub again: after an act that moved what they hold. */
 export function rereadHub(): Promise<boolean> {
@@ -301,13 +317,10 @@ export function takeHubRestart(frame: FrameOf<"hub.restart">): void {
 }
 
 export function send(envelope: ClientEnvelope): void {
-  const { socket } = hubHeld;
-  if (!socket || socket.readyState !== WebSocket.OPEN) {
-    throw new Error(
-      "Not connected to the hub. Check that it is running, then try again."
-    );
+  const refused = sendToHub(envelope);
+  if (refused !== null) {
+    throw new Error(refused);
   }
-  clientLine(socket).send(envelope);
 }
 
 /**
@@ -516,9 +529,9 @@ function boardVersionOf(message: unknown): number | null {
  * two fields of it no wire version moves (`WIRE_PROTOCOL`).
  *
  * An older page reads nothing more off the socket, the snapshot included,
- * and takes the new build as any page does: through the update toast
- * (updates/update-toast.svelte.ts), Update now or the idle reload once the
- * person has seen it, never under them. It asks again which build the
+ * sends nothing on it ({@link sendToHub}), and takes the new build as any
+ * page does: by Update now, in what says it is out of date, or the idle
+ * reload (updates/update-toast.svelte.ts), never under the person. It asks again which build the
  * dashboard runs on each snapshot until it serves another, as the hub may
  * restart into the new wire before the dashboard serves its build. The check used to sit at the end of the board handler, after
  * the frame was applied: the first change-only delta left `boardState.machines`
@@ -1260,8 +1273,12 @@ export const connectionStore = {
   get retryAt() {
     return connectionState.retryAt;
   },
-  /** This page was built for an older wire than the hub's and has stopped reading it: the connection band says so, and the update toast takes it to the new build. */
+  /** This page was built for an older wire than the hub's: it reads nothing more off it and sends it nothing ({@link sendToHub}) until it updates. A conversation says so in its connection row (pane-said.svelte.ts), every other screen in the connection band. */
   get olderWire(): boolean {
     return connectionState.older;
+  },
+  /** What the person answers here reaches the hub, and this page hears what became of it. */
+  get answers(): boolean {
+    return this.hub === "connected" && !connectionState.older;
   },
 };

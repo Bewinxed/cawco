@@ -110,8 +110,8 @@ export const BEHIND_LENGTHS = [
 ] as const;
 
 /**
- * The room the stack has over the pill, px: the column less a step under
- * its top (`gap`, plan 4.6), and less the tray row where it rides on the
+ * The room the stack has over the pill, px: the column less what it leaves
+ * clear under its top (`gap`, plan 4.6), and less the tray row where it rides on the
  * pile's top (the Deck), so the row stands inside the column with the
  * cards.
  */
@@ -183,10 +183,10 @@ export function readRoom(parts: {
   };
 }
 
-/** The step kept clear between the stack and the column's top (`--spacing-sections`, a length), px. */
+/** What the stack leaves clear under the column's top (design.css `stack-clear`), px. */
 export const gapOf = (shell: HTMLElement): number =>
   Number.parseFloat(
-    getComputedStyle(shell).getPropertyValue("--spacing-sections")
+    getComputedStyle(shell).getPropertyValue("--stack-clear")
   ) || 0;
 
 /**

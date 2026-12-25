@@ -43,13 +43,13 @@ export const shellWords = {
   fromShowDetails: "from Show details",
   /*
    * The connection band on a page built for an older wire than the hub's,
-   * which reads nothing more until the update toast's reload: the lead, then
-   * how it catches up.
+   * which hears and sends nothing more until it updates: the lead, then
+   * Update now, or that it waits for the new version (pane-said.ts).
    */
   /** The lead: the page stopped reading the hub. */
   staleLead: "CawCo updated, so this page has stopped updating.",
-  /** The update toast offers the new build: its Update now catches the page up. */
-  staleOffered: "Update now to catch up.",
-  /** The dashboard's server doesn't run the new build yet: a reload would load this one. */
-  staleBuild: "It can update once the dashboard serves the new build.",
+  /** Loads the new build, from the band and a conversation's row alike. */
+  updateNow: "Update now",
+  /** What such a page was asked to send, and did not. */
+  staleRefused: "This page is out of date. Update it, then try again.",
 };

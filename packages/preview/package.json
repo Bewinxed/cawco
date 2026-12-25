@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./encoding": "./src/encoding.ts",
+    "./own-page": "./src/own-page.ts",
     "./proxy": "./src/proxy.ts",
     "./overlay/artifact": "./src/overlay/artifact.ts",
     "./overlay/frames": "./src/overlay/frames.ts",

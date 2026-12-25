@@ -84,6 +84,7 @@
   import { findIn } from "./find/conversation-find.svelte";
   import HubBand from "./HubBand.svelte";
   import { peekBeside } from "./home/peek.svelte";
+  import { hubBand } from "./hub-band.svelte";
   import { guardDrops } from "./internal-drag";
   import NeedsCaw from "./NeedsCaw.svelte";
   import Overlays from "./Overlays.svelte";
@@ -2164,13 +2165,14 @@
          (the peek's surface brief, Peek), never cut under it. -->
       <div
         data-slot="shell-main"
-        class="relative flex-auto min-w-0 flex flex-col overflow-hidden fold-flat data-peek-beside:pe-peek-sheet-w under:bar-over max-desk:data-floating:bar-over-float"
+        class="relative flex-auto min-w-0 flex flex-col overflow-hidden fold-flat data-peek-beside:pe-peek-sheet-w under:bar-over max-desk:data-floating:bar-over-tabs max-phone:data-floating:bar-over-float"
         data-floating={floating || undefined}
         data-peek-beside={peekBeside() || undefined}
         data-under={(!underSides && under) || undefined}
         data-under-wide={underSides?.wide || undefined}
         data-under-drawer={underSides?.drawer || undefined}
         data-under-upright={underSides?.upright || undefined}
+        style:--band-takes="{hubBand.takes}px"
         bind:this={mainBox}
       >
         <!-- The hub connection's band (HubBand), over the page's top, under

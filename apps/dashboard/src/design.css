@@ -363,6 +363,14 @@
   inherits: true;
   initial-value: 0px;
 }
+/* The step the composer's stack keeps clear under its column's top (design.css
+   `stack-clear`), typed so the stack reads it in px (stack-geometry.ts
+   `gapOf`). */
+@property --stack-clear {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 @property --spacing-sections {
   syntax: "<length>";
   inherits: true;
@@ -1230,6 +1238,15 @@
   border-radius: var(--radius-lg);
 }
 
+/* What the composer's stack, the tray row riding on it included, leaves
+   clear under its column's top: a step, or the row of glass floating there
+   (a phone's two toggles, `clears-bar-float`), which a card as tall as its
+   room took the hand and its count up under. On the dock, whose shell reads
+   it. */
+@utility stack-clear {
+  --stack-clear: max(var(--spacing-sections), var(--head-room, 0px));
+}
+
 /* The composer's stack's window (ComposerStack.svelte): from the shell's
    top, where the cards hang from, up to the dock's top, the column the
    stack stands in. Until the stack has read it (`--stack-column`), the
@@ -1399,7 +1416,7 @@
    RailFloat and SideSplit): its transcript clears the glass's row at rest (Transcript
    `--head-room`), as a scroll view's content inset clears a bar. */
 @utility clears-bar-float {
-  --head-room: var(--spacing-bar-float);
+  --head-room: calc(var(--spacing-bar-float) + var(--band-takes, 0px));
 }
 /* The strip before a transcript's first row: that room, or the hub's band's
    where it reaches further down (Transcript, `--band-room`). */
@@ -2359,8 +2376,24 @@
 @utility bar-over {
   --bar-over: var(--spacing-top-bar);
 }
+/* The tab row alone, and with it the two toggles a phone floats under it. */
+@utility bar-over-tabs {
+  --bar-over: var(--spacing-top-bar);
+  --band-slot: 0px;
+}
 @utility bar-over-float {
   --bar-over: calc(var(--spacing-top-bar) + var(--spacing-bar-float));
+  --band-slot: 0px;
+}
+/* The room the hub's band takes in the page's column (HubBand, Shell
+   `--band-takes`): its slot's, over the page. Where the bar floats, the
+   page's own tab row is the screen's top row and the band stands under it, so
+   what the panes hold clears the band there (`clears-band`). */
+@utility band-takes {
+  block-size: var(--band-slot, var(--band-takes, 0px));
+}
+@utility clears-band {
+  --head-room: var(--band-takes, 0px);
 }
 @utility top-bar-over {
   top: var(--bar-over, 0px);

@@ -6,7 +6,7 @@
  */
 
 import type { CommandKind } from "@cawco/core/stream";
-import { sendIfOpen } from "../hub/socket.svelte";
+import { sendToHub } from "../hub/socket.svelte";
 import {
   type CommandRecord,
   createStreamState,
@@ -67,7 +67,7 @@ export const streamHost: StreamHost = {
   follows: (sessionId) => watchedIds().includes(sessionId),
   rereadHistory: (sessionId, cause) =>
     ledgerPorts.rereadHistory(sessionId, cause),
-  sendToHub: sendIfOpen,
+  sendToHub,
   now: () => Date.now(),
   warn: (message, detail) => console.warn(`[cawco] ${message}`, detail),
   /**

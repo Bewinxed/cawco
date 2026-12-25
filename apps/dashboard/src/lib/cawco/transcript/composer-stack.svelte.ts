@@ -1170,8 +1170,8 @@ export class StackPile {
 
   /**
    * The room the front card has while the pile flows, as a length the
-   * layout resolves in the stack's window: its column (`100cqb`) less the
-   * step under its top, the tray row where it rides, and the rows behind
+   * layout resolves in the stack's window: its column (`100cqb`) less what
+   * it leaves clear under its top (`stack-clear`), the tray row where it rides, and the rows behind
    * the front, as `room` and `frontRoom` take them once read; `folds`, on a
    * phone's screen (`foldsPlaces`).
    */
@@ -1180,7 +1180,7 @@ export class StackPile {
     const behind = this.#opensFirst(order)
       ? 0
       : behindRows(order.length - 1, 0, Number.POSITIVE_INFINITY);
-    return `calc(100cqb - var(--spacing-sections) - ${tray ? "var(--tray-row)" : "0px"} - ${BEHIND_LENGTHS[behind]})`;
+    return `calc(100cqb - var(--stack-clear) - ${tray ? "var(--tray-row)" : "0px"} - ${BEHIND_LENGTHS[behind]})`;
   }
 
   /**
@@ -2768,19 +2768,8 @@ export class ComposerStack {
 
   /**
    * Card `card` goes, answered or put down: where the focus was in it, it
-   * goes on at the press to something that stands, so it is never left in a
-   * card out of reach, and never on nothing:
-   *
-   * - what held it as the card came up (`opener`: its chip, the question's
-   *   bar), as a dialog's goes back to what opened it, the field only as
-   *   below;
-   * - else the card that stands in front after it, which takes it once its
-   *   parts are up (StackCard, `StackEntry.takes`), the composer holding it
-   *   until then;
-   * - else the composer: its field where the keyboard had the focus, and
-   *   the composer itself after a finger or a mouse, so a press brings up no
-   *   phone's keyboard.
-   *
+   * goes on at the press to something that stands (`takeFocus`), so it is
+   * never left in a card out of reach, and never on nothing.
    * Done on the layout of the frame that draws the press (`inside`), where
    * finding the opener focusable costs nothing: asked in the press's flush,
    * the focus laid out the whole change ahead of the frame.
@@ -2817,6 +2806,27 @@ export class ComposerStack {
       return;
     }
     gone.within = false;
+    this.takeFocus(opener, gone.keys, gone);
+  }
+
+  /**
+   * The composer takes the focus something held that goes: a card of its own
+   * (`gone`), or what stood in front of it (a phone's sheet, SideSheet).
+   *
+   * - what held it before that (`opener`: a card's chip, the question's bar,
+   *   the page's link in a question), as a dialog's goes back to what opened
+   *   it, the field only as below;
+   * - else the card that stands in front, which takes it once its parts are
+   *   up (StackCard, `StackEntry.takes`), the composer holding it until then;
+   * - else the composer: its field where the keyboard had the focus
+   *   (`keys`), and the composer itself after a finger or a mouse, so a press
+   *   brings up no phone's keyboard.
+   */
+  takeFocus(
+    opener: HTMLElement | null,
+    keys: boolean,
+    gone?: StackEntry
+  ): void {
     // Never scrolled to: all of these stand on the composer, in view.
     // Scrolled to, the focus laid the page out again under the
     // `:focus-within` its own move had just changed.
@@ -2824,7 +2834,7 @@ export class ComposerStack {
     const field = this.#parts.field();
     if (
       opener?.isConnected &&
-      (opener !== field || gone.keys) &&
+      (opener !== field || keys) &&
       !opener.closest('[data-slot="stack-card"][aria-hidden], [inert]')
     ) {
       opener.focus(still);
@@ -2836,10 +2846,10 @@ export class ComposerStack {
     const next = pile?.cards.get(pile.order[0]) ?? pile?.ahead;
     const follows = next && next !== gone;
     if (follows) {
-      next.keys = gone.keys;
+      next.keys = keys;
       next.takes = true;
     }
-    (follows || !gone.keys ? this.#parts.composer() : field)?.focus(still);
+    (follows || !keys ? this.#parts.composer() : field)?.focus(still);
   }
 
   /** Card `gone` takes no more part: off the page. */

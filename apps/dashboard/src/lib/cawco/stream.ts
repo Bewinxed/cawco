@@ -211,8 +211,8 @@ export interface StreamHost {
     sessionId: string,
     cause: "streamReset" | "backlogBroken"
   ) => void;
-  /** Put a client message on the dashboard socket; false when it is not open. */
-  sendToHub: (message: StreamClientMessage) => boolean;
+  /** Puts a client message on the dashboard socket; answers why it did not go, null once it did. */
+  sendToHub: (message: StreamClientMessage) => string | null;
   /**
    * Run `run` after `delayMs` and hand back a handle {@link clearTimer} can
    * cancel — `setTimeout`, in the one place this file is allowed to know that.
@@ -261,7 +261,7 @@ function cursorFor(state: StreamState, sessionId: string): SessionCursor {
  * Puts one message on the wire and answers with the REASON it did not go,
  * or `null` when it did. The one door out of this file, and it never throws.
  *
- * `StreamHost.sendToHub` returns false for the socket it can see is shut, but
+ * `StreamHost.sendToHub` answers for the socket it can see is shut, but
  * a socket can also shut BETWEEN that check and the `send()` that follows it,
  * and `WebSocket.send` on a CLOSING/CLOSED socket throws `InvalidStateError`.
  * Unguarded, that throw walked straight out of {@link submitCommand} — the one
@@ -276,10 +276,7 @@ function dispatch(
   message: StreamClientMessage
 ): string | null {
   try {
-    if (host.sendToHub(message)) {
-      return null;
-    }
-    return "Not connected to the hub. Check that it is running, then try again.";
+    return host.sendToHub(message);
   } catch (error) {
     return messageOf(error);
   }

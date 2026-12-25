@@ -51,7 +51,6 @@
   import { noteText } from "@cawco/core/choices";
   import { DECISION_WELLS } from "@cawco/core/decisions-library";
   import { plainReferences } from "@cawco/core/reference-faces";
-  import { askWords } from "@cawco/core/words/asks";
   import { pickedFromYourLine } from "@cawco/core/words/decides-lines";
   import { decisionsWords as words } from "@cawco/core/words/decisions";
   import { parkedWords } from "@cawco/core/words/parked";
@@ -59,7 +58,6 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Fold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import {
     OptionGroup,
@@ -71,6 +69,7 @@
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { openField } from "#lib/platform/open-field.js";
   import { cn } from "#lib/utils.js";
+  import AnswerField from "../../AnswerField.svelte";
   import RowFault from "../../RowFault.svelte";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
   import { cardReads } from "./card-props";
@@ -665,13 +664,12 @@
       </div>
     </OptionGroup>
     {#if other?.open()}
-      <Input
-        aria-label={askWords.yourAnswerTo(plainReferences(question))}
+      <AnswerField
         data-other
         oninput={(event) => other.write(event.currentTarget.value)}
         onblur={keepWords}
         onkeydown={other.keys}
-        placeholder={askWords.yourAnswer}
+        {question}
         value={other.text()}
         bind:ref={otherField}
       />

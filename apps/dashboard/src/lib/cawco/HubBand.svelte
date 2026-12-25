@@ -10,10 +10,10 @@
    * - `retrying`: a try is out now.
    * - `refused`: this page has never reached the hub; its address shows.
    * - `back`: the hub answered again after the band showed, for --duration-loop.
-   * - `older`: the page is on an older wire than the hub's, and reads
-   *   nothing more until the update toast's reload: `offered` while the
-   *   toast offers the new build (its Update now catches the page up), else
-   *   the dashboard does not serve that build yet.
+   * - `older`: the page is on an older wire than the hub's, and hears and
+   *   sends nothing more until it updates: `offered` with its Update now,
+   *   else the dashboard does not serve the new build yet. It stands until
+   *   the page goes, so it takes its room in the page's column.
    */
   type BandState =
     | { kind: "updating"; until: number; version: string | null }
@@ -50,13 +50,13 @@
    * had the hub, once the grace has run out.
    *
    * Where a conversation's tab is in front, the hub's drop, its retries,
-   * its update and its return are said by the conversation itself (its
-   * connection wave and the connection row on its composer,
-   * pane-said.svelte.ts),
-   * so the band opens for none of them there: it says a page that has never
-   * reached the hub and a page on an older wire, on every screen.
+   * its update, its return and a page too old for it are said by the
+   * conversation itself (its connection wave and the connection row on its
+   * composer, pane-said.svelte.ts), so the band opens for none of them
+   * there: it says a page that has never reached the hub on every screen.
    */
   import { connectionWords } from "@cawco/core/words/connection";
+  import { paneSaidWords } from "@cawco/core/words/pane-said";
   import { shellWords } from "@cawco/core/words/shell";
   import { onMount, untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -74,7 +74,7 @@
     reconnectNow,
   } from "./hub/socket.svelte";
   import { hubBand } from "./hub-band.svelte";
-  import { reloadedFor } from "./reload.svelte";
+  import { updateNow } from "./reload.svelte";
   import { newerBuild } from "./served-build.svelte";
 
   let {
@@ -167,19 +167,15 @@
     if (!browser) {
       return null;
     }
-    if (connectionStore.olderWire) {
-      const build = newerBuild();
-      return {
-        kind: "older",
-        offered: build !== null && !reloadedFor(build),
-      };
-    }
     if (fault === "refused") {
       return { kind: fault };
     }
     // The conversation in front says the rest (pane-said.svelte.ts).
     if (conversation) {
       return null;
+    }
+    if (connectionStore.olderWire) {
+      return { kind: "older", offered: newerBuild() !== null };
     }
     const { restart } = connectionStore;
     if (restart) {
@@ -193,21 +189,27 @@
 
   /** The band's foot at rest, px from the window's top: as laid out, whatever its slide has it drawn at. */
   let foot = $state(0);
+  /** How tall the band stands in its slot at rest, the air over it with it, px. */
+  let tall = $state(0);
   let slot = $state<HTMLElement>();
   const measureFoot = frameSize(
-    (node: HTMLElement) =>
-      (slot?.getBoundingClientRect().top ?? 0) +
-      node.offsetTop +
-      node.offsetHeight,
-    (value) => {
-      foot = value;
+    (node: HTMLElement) => ({
+      tall: node.offsetTop + node.offsetHeight,
+      top: slot?.getBoundingClientRect().top ?? 0,
+    }),
+    (read) => {
+      foot = read.top + read.tall;
+      ({ tall } = read);
     }
   );
   // What scrolls under it keeps that much clear (hub-band.svelte.ts).
   $effect(() => {
-    hubBand.foot = band ? foot : null;
+    const stays = band?.kind === "older";
+    hubBand.foot = band && !stays ? foot : null;
+    hubBand.takes = stays ? tall : 0;
     return () => {
       hubBand.foot = null;
+      hubBand.takes = 0;
     };
   });
 
@@ -287,9 +289,9 @@
               shown.updated ? unbroken(shown.updated) : null
             );
       case "older":
-        return `${shellWords.staleLead} ${
-          shown.offered ? shellWords.staleOffered : shellWords.staleBuild
-        }`;
+        return shown.offered
+          ? shellWords.staleLead
+          : `${shellWords.staleLead} ${paneSaidWords.newVersion}.`;
       case undefined:
         break;
     }
@@ -333,7 +335,8 @@
   );
 </script>
 
-<!-- Its slot stands in the page's column under the bar at no height, so
+<!-- Its slot stands in the page's column under the bar at no height but
+     for a band that stands for good (`--band-takes`, Shell), so
      the band opening and shutting moves nothing on the page: the band is
      drawn over the page's top, in a row clipped at the bar's foot, so it is
      uncovered from under the bar and closes back into it. The band slides
@@ -343,7 +346,7 @@
 <div
   bind:this={slot}
   data-slot="hub-band-slot"
-  class="pointer-events-none relative top-bar-over z-(--layer-band) h-0 flex-none @container/hub-band"
+  class="pointer-events-none relative top-bar-over band-takes z-(--layer-band) flex-none @container/hub-band motion-safe:transition-[height] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer"
 >
   <!-- The live region stands from the first markup, so assistive tech has
        it registered before its words change; it says the band's words
@@ -408,6 +411,11 @@
               wrap={shown?.kind !== "refused"}
             />{/key}
         </p>
+        {#if shown?.kind === "older" && shown.offered}
+          <Button onclick={updateNow} size="sm" variant="neutral"
+            >{shellWords.updateNow}</Button
+          >
+        {/if}
         {#if pressable}
           <!-- Pending in place while an attempt is out, whoever started it: its
                rest glyph's slot takes the spinner and its words turn to

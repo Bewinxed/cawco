@@ -31,8 +31,9 @@ import { quote } from "@cawco/providers/quote";
 import type { Server, WebSocketHandler } from "bun";
 import { defaultTreeAdapter, html as markup, parse, type Token } from "parse5";
 import { z } from "zod";
-import { downPage, HTML_ESCAPES } from "./down-page";
+import { downPage } from "./down-page";
 import { keepsBytes, type SentPage, typeIn, typeSent } from "./encoding";
+import { HTML_ESCAPES } from "./own-page";
 
 /**
  * What stands before the overlay's tag ({@link injectOverlay}): white space,

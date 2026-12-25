@@ -1462,7 +1462,7 @@
   data-flush={flush || undefined}
   data-widened={dockWidened}
   data-row={rowDrawn?.of}
-  class="group/dock dock-widened pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot not-data-flush:@container-size data-flush:relative"
+  class="group/dock dock-widened stack-clear pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot not-data-flush:@container-size data-flush:relative"
   data-composer-dock
   data-keeps-draft
   data-keyboard-rides
@@ -1961,13 +1961,13 @@
                   ><MorphText text={saidHeld.words} /></span
                 >
               </p>
-              {#if saidHeld.again}
+              {#if saidHeld.act}
                 <Button
                   class="flex-none"
-                  onclick={saidHeld.again}
+                  onclick={saidHeld.act.press}
                   pad="none"
                   size="xs"
-                  variant="link">{commonWords.tryAgain}</Button
+                  variant="link">{saidHeld.act.label}</Button
                 >
               {/if}
             </div></Unfold

@@ -1,3 +1,14 @@
+<script lang="ts" module>
+  import { openField } from "#lib/platform/open-field.js";
+
+  /** The title field of the form that stands: one does at a time. */
+  let titleField: HTMLElement | null = null;
+
+  /** Opens the form by `open`, from the press that asks for it, its title in hand. */
+  export const openNewTask = (open: () => void): void =>
+    openField(open, () => titleField);
+</script>
+
 <script lang="ts">
   /**
    * A new task, inline where it will appear: a title, and the stage it
@@ -6,7 +17,6 @@
    * open after an add, so a run of tasks is typed one after another, and the
    * hub's refusal is said under the field, in its own words.
    */
-  import { tick } from "svelte";
   import { type Stage, stageLabel } from "#lib/cawco/project-tasks.js";
   import {
     Button,
@@ -44,11 +54,10 @@
   let field = $state<HTMLInputElement | null>(null);
   const into = $derived(picked ?? stage);
 
-  $effect(() => {
-    if (open) {
-      tick().then(() => field?.focus());
-    }
-  });
+  const start = () =>
+    openNewTask(() => {
+      open = true;
+    });
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -80,7 +89,6 @@
   <form class="flex w-full flex-col gap-groups" onsubmit={submit}>
     <Input
       aria-label="Task title"
-      autocomplete="off"
       onkeydown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
@@ -88,7 +96,16 @@
         }
       }}
       placeholder="What needs doing?"
-      bind:ref={field}
+      bind:ref={
+        () => field,
+        (node) => {
+          // One leaving as another comes takes only itself away.
+          if (node || titleField === field) {
+            titleField = node;
+          }
+          field = node;
+        }
+      }
       bind:value={title}
     />
     {#if problem}
@@ -126,25 +143,12 @@
     </div>
   </form>
 {:else if primary}
-  <Button
-    {primary}
-    onclick={() => {
-      open = true;
-    }}
-  >
+  <Button {primary} onclick={start}>
     <IconPlus />
     <span>Add task</span>
   </Button>
 {:else}
-  <Button
-    align="row"
-    onclick={() => {
-      open = true;
-    }}
-    tone="muted"
-    size="sm"
-    variant="ghost"
-  >
+  <Button align="row" onclick={start} tone="muted" size="sm" variant="ghost">
     <IconPlus />
     <span>Add task</span>
   </Button>
