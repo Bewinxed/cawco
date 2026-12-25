@@ -54,9 +54,9 @@
  * one run under its caller's slot (its environment says so) takes none of
  * its own. Either way it and every check it starts run at nice 10, in
  * the idle I/O class on Linux and never in macOS's darwin background (core
- * `runInBackground`). Its own parallelism is its share of the machine's
- * cores as it starts: the cores over the runs holding a slot then
- * ({@link SHARE}).
+ * `runInBackground`). Its own parallelism is its share, as it starts, of the
+ * cores the runs holding a slot have between them, the machine's or a CPU
+ * quota's ({@link SHARE}).
  *
  * Whatever started it (a shell, the pre-push hook, a `git rebase --exec`
  * step), it and every check it starts read the checkout this file is in:
@@ -66,7 +66,7 @@
  */
 import "../packages/core/src/git-repository-env";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { gitShort } from "../packages/core/src/git-short";
@@ -126,7 +126,7 @@ if (!DRY) {
   }
   runInBackground();
 }
-/** This run's share of the machine's cores: the cores over the heavy runs holding a slot as it starts. */
+/** This run's share of the cores: the machine's over the heavy runs holding a slot as it starts, or its CPU quota's over those under it (core heavy-slots.ts `coresPerRun`). */
 const SHARE = coresPerRun(PLACE);
 /**
  * `golar tsc -b`'s threads: 8, or the run's {@link SHARE} when the machine
@@ -406,13 +406,8 @@ if (TSC) {
 }
 
 /* Lint: Golar's rules, then Biome, over the affected files. */
-/**
- * The longest one environment string may be on Linux, its terminating NUL
- * and `CAWCO_CHECK_FILES=` among it: a longer one fails the spawn with
- * E2BIG, as a change to the dashboard's theme reaching 2,695 files did.
- */
-// @limit external: Linux's MAX_ARG_STRLEN, 32 pages of 4 KiB (include/uapi/linux/binfmts.h)
-const ENV_STRING_MAX = 32 * 4096 - "CAWCO_CHECK_FILES=".length - 1;
+/** The list of files this run's Golar lint reads, for as long as the run lasts: a file, as the dashboard's paths together are longer than the 128 KiB Linux lets one environment string hold. */
+const LINT_LIST = join(STAMPS, `golar-lint-${process.pid}.files`);
 /** Golar's lint run: the script and what it reads (its config, rules, patches and stylesheets declare theirs). */
 const GOLAR_LINT = "scripts/lint/golar-lint.ts";
 // The files golar.config.ts lints, as one pattern no narrower than its globs:
@@ -444,15 +439,15 @@ const linted = files.filter(
   } else if (await passed("golar-lint", key)) {
     skipped.push(`golar lint (${linted.length} files, as they passed)`);
   } else {
+    if (!(everything || DRY)) {
+      writeFileSync(LINT_LIST, linted.join("\n"));
+      process.once("exit", () => rmSync(LINT_LIST, { force: true }));
+    }
     checks.push({
       name: `golar lint (${linted.length} files)`,
       dir: ROOT,
       argv: [BUN, GOLAR_LINT],
-      // A list longer than one environment string holds lints every file.
-      env:
-        everything || linted.join("\n").length >= ENV_STRING_MAX
-          ? {}
-          : { CAWCO_CHECK_FILES: linted.join("\n") },
+      env: everything ? {} : { CAWCO_CHECK_FILES: LINT_LIST },
       after: SYNC,
       stamp: { file: stampFile("golar-lint"), key },
     });
@@ -787,7 +782,7 @@ if (DRY) {
   process.exit(0);
 }
 console.log(
-  `check: ${AT_ONCE} checks at once, golar tsc --builders ${TSC_FLAGS[1]}: ${SHARE} core(s) its share of the machine's`
+  `check: ${AT_ONCE} checks at once, golar tsc --builders ${TSC_FLAGS[1]}: ${SHARE} core(s) its share`
 );
 await runChecks(
   "check",

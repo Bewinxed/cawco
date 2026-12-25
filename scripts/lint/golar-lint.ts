@@ -1,8 +1,8 @@
 /**
  * `golar lint` as `bun run check` runs it (scripts/check.ts): Golar's rules
  * (golar.config.ts: the switch check and the design rules) over the files
- * `CAWCO_CHECK_FILES` names, or every file when it is unset, and over the
- * fixtures, held to their list (lint/fixtures/expected.txt).
+ * the list at `CAWCO_CHECK_FILES` names, or every file when it is unset, and
+ * over the fixtures, held to their list (lint/fixtures/expected.txt).
  *
  * The rules must report each planted finding at its place and nothing else
  * there: a rule that quietly reads nothing finds nothing, and fails here
@@ -14,7 +14,7 @@
  * fork, Bewinxed/golar 0.1.11-cawco.6), which a run always does, for the
  * fixtures.
  */
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 // What the golar CLI reads that no import reaches: its config, the rules and
@@ -84,8 +84,26 @@ const expected: Expected[] = (
  * instead of at double, which took the one run's peak from 8.1 GiB to 7.5.
  */
 const PARTS = ["dashboard", "rest"] as const;
+const LIST = process.env.CAWCO_CHECK_FILES;
+const listed = LIST
+  ? readFileSync(LIST, "utf8").split("\n").filter(Boolean)
+  : undefined;
+/**
+ * The parts that hold a file to lint: one that holds none would load its
+ * programs for the fixtures alone (22 CPU-seconds for the rest, 35 for the
+ * dashboard, 2026-12-25), which the other proves. A list with no file in
+ * either still proves the rules, in the cheaper one.
+ */
+const holding = PARTS.filter(
+  (part) =>
+    !listed ||
+    listed.some(
+      (file) => file.startsWith("apps/dashboard/") === (part === "dashboard")
+    )
+);
+const parts = holding.length > 0 ? holding : (["rest"] as const);
 
-const runs = PARTS.map((part) =>
+const runs = parts.map((part) =>
   Bun.spawnSync([node as string, GOLAR, "lint"], {
     cwd: ROOT,
     env: { ...process.env, CAWCO_GOLAR_PART: part, GOGC: "25" },
@@ -117,8 +135,8 @@ for (const [at, run] of runs.entries()) {
   if (run.exitCode !== 1) {
     fail(
       run.exitCode === 0
-        ? `Golar exited 0 on the ${PARTS[at]} part, which it does only with no finding at all, so its rules found nothing they must find`
-        : `Golar ended the ${PARTS[at]} part with exit ${run.exitCode ?? `signal ${run.signalCode}`}`,
+        ? `Golar exited 0 on the ${parts[at]} part, which it does only with no finding at all, so its rules found nothing they must find`
+        : `Golar ended the ${parts[at]} part with exit ${run.exitCode ?? `signal ${run.signalCode}`}`,
       output
     );
   }

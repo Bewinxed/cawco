@@ -34,9 +34,16 @@
  * file for the line a waiting run prints.
  *
  * A waiting run holds a ticket, `queue/ticket-<arrival ms>-<nonce>`, locked
- * the same way; a slot goes to it only while fewer runs ahead of it in line
- * wait than slots stand free. A ticket whose holder died is unlocked, and
- * the next look deletes it.
+ * the same way; a slot goes to it only while one stands free past those the
+ * runs ahead of it in line could take now. A ticket whose holder died is
+ * unlocked, and the next look deletes it.
+ *
+ * Runs under one CPU quota (cgroup v2 `cpu.max`: a unit's `CPUQuota=`) have
+ * its cores between them, not the machine's, so they hold no more slots
+ * together than those cores make ({@link SlotQuota}). On 2026-12-25 every
+ * session of a 48-core machine stood under a quota of 12: eight runs held a
+ * slot each, sized to six cores, on what is two slots' worth, and one's
+ * `golar lint` got half a core.
  *
  * One lease covers a run's whole process tree: a process whose ancestor
  * holds a slot ({@link heldAbove}: its environment's {@link HEAVY_SLOT_ENV},
@@ -57,8 +64,9 @@ import {
   writeSync,
 } from "node:fs";
 import { cpus, getPriority, setPriority, totalmem } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
+import { cgroupNamed } from "./child-tree";
 import { openLockFile, tryLock, unlock } from "./flock";
 import { makeFolderSync } from "./folders";
 import { heavySlotsDir } from "./paths/workspace";
@@ -189,16 +197,68 @@ const SAY_AGAIN_MS = 5 * 60_000;
 /** A half-made ticket (made, not yet in line) older than this, and unlocked, is a crash's leftover. */
 const STALE_NEW_MS = 60_000;
 
+/** A CPU quota a run stands under with every other process of `group`. */
+const SlotQuotaSchema = z.object({
+  /** The cores the quota grants, a fraction of one included. */
+  cores: z.number(),
+  /** The cgroup that carries it, by its path from the cgroup v2 mount. */
+  group: z.string(),
+});
+type SlotQuota = z.infer<typeof SlotQuotaSchema>;
+
+/** The slots a quota's cores make, at least one. */
+const quotaSlots = ({ cores }: SlotQuota): number =>
+  Math.max(1, Math.floor(cores / CORES_PER_SLOT));
+
+/** Where cgroup v2 is mounted. */
+const CGROUPS = "/sys/fs/cgroup";
+
+/**
+ * Every CPU quota this process stands under: its cgroup's and each one's
+ * above it whose `cpu.max` sets one ("$MAX $PERIOD … the group may consume
+ * up to $MAX in each $PERIOD duration",
+ * https://docs.kernel.org/admin-guide/cgroup-v2.html). None where there is
+ * no cgroup v2 (macOS).
+ */
+const cpuQuotas = (): SlotQuota[] => {
+  let group: string | undefined;
+  try {
+    group = cgroupNamed(readFileSync("/proc/self/cgroup", "utf8"));
+  } catch {
+    // No cgroups on this machine.
+  }
+  const quotas: SlotQuota[] = [];
+  while (group) {
+    try {
+      const [max, period] = readFileSync(
+        join(CGROUPS, group, "cpu.max"),
+        "utf8"
+      ).split(" ");
+      // "max" where none is set.
+      if (max !== "max") {
+        quotas.push({ cores: Number(max) / Number(period), group });
+      }
+    } catch {
+      // The root, or a group with no cpu controller: it sets none.
+    }
+    group = group === "/" ? undefined : dirname(group);
+  }
+  return quotas;
+};
+
 /** Where slots are kept and how many there are: the machine's ({@link machinePlace}), or a spec's own. */
 export interface SlotPlace {
   count: number;
   dir: string;
+  /** The CPU quotas this process's runs stand under. */
+  quotas: SlotQuota[];
 }
 
 /** The machine's own slots. */
 export const machinePlace = (): SlotPlace => ({
   dir: HEAVY_SLOTS_DIR,
   count: machineSlots(),
+  quotas: cpuQuotas(),
 });
 
 /** A held slot: its index, its words for {@link HEAVY_SLOT_ENV}, and its release (the process's end releases it too). */
@@ -235,10 +295,16 @@ const HolderSchema = z.object({
   /** The pid namespace its pid is in (Linux), so a pid is only matched in its own. */
   ns: z.string().optional(),
   pid: z.number(),
+  /** The CPU quotas it runs under; an older build's holder says none. */
+  quotas: z.array(SlotQuotaSchema).default([]),
   since: z.number(),
   who: z.string(),
 });
 type Holder = z.infer<typeof HolderSchema>;
+
+/** Who waits in line, as its ticket says. */
+const TicketSchema = HolderSchema.pick({ quotas: true, who: true });
+type Ticket = z.infer<typeof TicketSchema>;
 
 /** This process's pid namespace on Linux (`pid:[4026531836]`); none elsewhere, where pids are the machine's. */
 const pidNamespace = (): string | undefined => {
@@ -357,17 +423,33 @@ function lookAtSlots(place: SlotPlace): {
   return { free, held };
 }
 
+/** Those of `held` that run under `quota`. */
+const under = (
+  quota: SlotQuota,
+  held: { holder: Holder | null }[]
+): { holder: Holder | null }[] =>
+  held.filter(({ holder }) =>
+    holder?.quotas.some(({ group }) => group === quota.group)
+  );
+
 /**
  * The cores each heavy run has now: the machine's cores over the runs that
- * hold a slot of `place` (at least one, the caller's own). What a holder
- * sizes its own parallelism by, so the runs together use the machine's
- * cores and no more (scripts/check.ts: `golar tsc --builders`, the checks
- * run at once).
+ * hold a slot of `place` (at least one, the caller's own), and no more than
+ * each of its quotas' over the runs under that one. What a holder sizes its own
+ * parallelism by, so the runs together use the cores they have and no more
+ * (scripts/check.ts: `golar tsc --builders`, the checks run at once).
  */
 export function coresPerRun(place: SlotPlace): number {
   makeFolderSync(place.dir);
-  const runs = Math.max(1, lookAtSlots(place).held.length);
-  return Math.max(1, Math.floor(cpus().length / runs));
+  const { held } = lookAtSlots(place);
+  const share = (cores: number, runs: number): number =>
+    Math.max(1, Math.floor(cores / Math.max(1, runs)));
+  return Math.min(
+    share(cpus().length, held.length),
+    ...place.quotas.map((quota) =>
+      share(quota.cores, under(quota, held).length)
+    )
+  );
 }
 
 /** A half-made ticket a crash left (made, never put in line): deleted once it is old and unlocked. */
@@ -406,12 +488,22 @@ function ticketLives(path: string): boolean {
   return false;
 }
 
+/** What the ticket at `path` says; null when it went, or says it in an older build's words. */
+const readTicket = (path: string): Ticket | null => {
+  try {
+    return parseRecord(path, readFileSync(path, "utf8"), TicketSchema);
+  } catch {
+    return null;
+  }
+};
+
 /**
- * The tickets in line ahead of `mine` whose holders still wait. A ticket
- * this process can lock belongs to a run that died: it is deleted.
+ * The tickets in line ahead of `mine` whose holders still wait, the first
+ * come first. A ticket this process can lock belongs to a run that died: it
+ * is deleted.
  */
-function liveAhead(queue: string, mine: string): string[] {
-  const ahead: string[] = [];
+function liveAhead(queue: string, mine: string): (Ticket | null)[] {
+  const ahead: (Ticket | null)[] = [];
   for (const name of readdirSync(queue).sort()) {
     const path = join(queue, name);
     if (name === mine) {
@@ -420,11 +512,41 @@ function liveAhead(queue: string, mine: string): string[] {
     if (!name.startsWith("ticket-")) {
       sweepHalfMade(path);
     } else if (ticketLives(path) && name < mine) {
-      ahead.push(name);
+      ahead.push(readTicket(path));
     }
   }
   return ahead;
 }
+
+/**
+ * Whether a slot of `place` is there for its run now: one is free on the
+ * machine and under each of the run's quotas, once every run `ahead` in line
+ * that could start now has taken its own. One ahead whose quota is full
+ * takes none, so it holds up nobody who stands outside that quota.
+ */
+const roomIn = (
+  place: SlotPlace,
+  held: { holder: Holder | null }[],
+  ahead: (Ticket | null)[]
+): boolean => {
+  /** The quotas of each run that holds a slot, or takes one before this run. */
+  const running = held.map(({ holder }) => holder?.quotas ?? []);
+  const fits = (quotas: SlotQuota[]): boolean =>
+    running.length < place.count &&
+    quotas.every(
+      (quota) =>
+        running.filter((theirs) =>
+          theirs.some(({ group }) => group === quota.group)
+        ).length < quotaSlots(quota)
+    );
+  for (const ticket of ahead) {
+    const theirs = ticket?.quotas ?? [];
+    if (fits(theirs)) {
+      running.push(theirs);
+    }
+  }
+  return fits(place.quotas);
+};
 
 /** Writes `text` over `fd`'s file. */
 const writeOver = (fd: number, text: string): void => {
@@ -453,8 +575,9 @@ function takeFree(
         who,
         pid: process.pid,
         ns: pidNamespace(),
+        quotas: place.quotas,
         since: Date.now(),
-      })
+      } satisfies Holder)
     );
     let holding = true;
     const release = () => {
@@ -489,8 +612,21 @@ const holdersWords = (held: { holder: Holder | null }[]): string =>
     )
     .join(", ");
 
-/** Puts a ticket for `who` in `queue`'s line: its name and its locked descriptor. */
-function joinLine(queue: string, who: string): { fd: number; name: string } {
+/** What a waiting run waits on: the holders under a quota of its own that they fill, else every holder on the machine. */
+const waitedOn = (
+  place: SlotPlace,
+  held: { holder: Holder | null }[]
+): string => {
+  const full = place.quotas.find(
+    (quota) => under(quota, held).length >= quotaSlots(quota)
+  );
+  return full
+    ? `${under(full, held).length} of ${quotaSlots(full)} under a CPU quota of ${full.cores} cores held by ${holdersWords(under(full, held))}`
+    : `${held.length} of ${place.count} held by ${holdersWords(held)}`;
+};
+
+/** Puts `ticket` in `queue`'s line: its name and its locked descriptor. */
+function joinLine(queue: string, ticket: Ticket): { fd: number; name: string } {
   makeFolderSync(queue);
   // Made and locked under a name no look counts, then renamed into line: no
   // other waiter ever sees it unlocked and deletes it.
@@ -499,7 +635,7 @@ function joinLine(queue: string, who: string): { fd: number; name: string } {
   const making = join(queue, `new-${nonce}`);
   const fd = openLockFile(making, true);
   tryLock(fd);
-  writeOver(fd, who);
+  writeOver(fd, JSON.stringify(ticket));
   renameSync(making, join(queue, name));
   return { fd, name };
 }
@@ -559,7 +695,7 @@ export async function takeSlot(
   const { signal } = options;
   const who = options.who ?? `${what}@${where()}`;
   const queue = join(place.dir, "queue");
-  const ticket = joinLine(queue, who);
+  const ticket = joinLine(queue, { quotas: place.quotas, who });
   const began = Date.now();
   const tell = teller((holders) => {
     say(
@@ -574,10 +710,9 @@ export async function takeSlot(
       }
       const ahead = liveAhead(queue, ticket.name);
       const { free, held } = lookAtSlots(place);
-      const lease =
-        ahead.length < place.count - held.length
-          ? takeFree(place, free, who)
-          : null;
+      const lease = roomIn(place, held, ahead)
+        ? takeFree(place, free, who)
+        : null;
       if (lease) {
         const waited = Date.now() - began;
         say(
@@ -585,16 +720,16 @@ export async function takeSlot(
         );
         return lease;
       }
-      const holders = holdersWords(held);
+      const holders = waitedOn(place, held);
       if (Date.now() - began >= waitMs) {
         throw new Error(
-          `no heavy-work slot came free in ${minutes(waitMs)} for ${who}: ${held.length} of ${place.count} held by ${holders}`
+          `no heavy-work slot came free in ${minutes(waitMs)} for ${who}: ${holders}`
         );
       }
       const key = `${held.map(({ holder }) => holder?.who).join(",")}|${ahead.length}`;
       const inLine =
         ahead.length > 0 ? `; ${ahead.length} run(s) ahead in line` : "";
-      tell(key, `${held.length} of ${place.count} held by ${holders}${inLine}`);
+      tell(key, `${holders}${inLine}`);
       await pause(pollMs, signal);
     }
   } finally {

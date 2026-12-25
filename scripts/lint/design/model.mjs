@@ -388,26 +388,41 @@ export function modelOf(fileName) {
           }
         : { type: "Program", body: [], start: 0, end: 0 };
   }
-  const parents = new WeakMap();
+  const parents = new Map();
+  const nodes = { at: [], parent: [], key: [] };
   const roots =
     kind === "svelte" ? [ast.module, ast.instance, ast.fragment] : [ast];
   for (const root of roots) {
-    walk(root, (node, parent) => parents.set(node, parent));
+    walk(root, (node, parent, key) => {
+      parents.set(node, parent);
+      nodes.at.push(node);
+      nodes.parent.push(parent);
+      nodes.key.push(key);
+    });
   }
-  const model = { file: fileName, text, kind, ast, parents, bindings: [] };
+  const model = {
+    file: fileName,
+    text,
+    kind,
+    ast,
+    parents,
+    nodes,
+    bindings: [],
+  };
   model.bindings = bindingsOf(model);
   models.set(fileName, model);
   return model;
 }
 
-/** Every node of the file, with its parent. */
+/**
+ * Every node of the file, with its parent and the key it stands under, in
+ * {@link walk}'s order: read off the list the model was made with, as some
+ * forty rules ask it of each file.
+ */
 export function eachNode(model, visit) {
-  const roots =
-    model.kind === "svelte"
-      ? [model.ast.module, model.ast.instance, model.ast.fragment]
-      : [model.ast];
-  for (const root of roots) {
-    walk(root, visit);
+  const { at, parent, key } = model.nodes;
+  for (let i = 0; i < at.length; i += 1) {
+    visit(at[i], parent[i], key[i]);
   }
 }
 
