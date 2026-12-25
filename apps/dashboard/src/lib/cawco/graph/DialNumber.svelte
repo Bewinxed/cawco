@@ -7,8 +7,10 @@
    * unit at its trailing end (the owner's pick, graph-dials-questions
    * `number-form`: a field with a fill, as Dessn's fields and the house
    * Effort chip draw theirs). A drag across it sets the value where the
-   * pointer stands; a press without a drag takes the caret to type a figure
-   * (Enter or leaving it keeps it, Escape puts the figure back). bits-ui has
+   * pointer stands; a press without a drag takes the caret to type a figure,
+   * set at every key it reads as one (Enter or leaving it writes it as the
+   * page does; Escape, or a field left with no figure in it, puts back the
+   * one it was). bits-ui has
    * no number field: the drag is the field's own, on the platform's text
    * input, a spinbutton to a reader.
    *
@@ -63,12 +65,23 @@
     const next = Number(said);
     return said !== "" && Number.isFinite(next) ? next : null;
   };
-  const keep = () => {
-    const next = typing === null ? null : parsed(typing);
-    typing = null;
-    if (next !== null && next !== value) {
+  /** The value as typing began; null while he doesn't type. */
+  let before: number | null = null;
+  const set = (next: number) => {
+    if (next !== value) {
       onchange(next);
     }
+  };
+  /** The words in the field as typed: their figure is the value, and while they are none, the value is the one it was. */
+  const type = (text: string) => {
+    before ??= value;
+    typing = text;
+    set(parsed(text) ?? before);
+  };
+  /** Typing is over: the figure stands as the page writes it. */
+  const rest = () => {
+    typing = null;
+    before = null;
   };
   /** Steps by the keys: a step, ten with Shift or Page keys, the ends with Home and End. */
   const stepKey = (event: KeyboardEvent) => {
@@ -85,7 +98,7 @@
       End: range.max,
     };
     if (event.key === "Enter") {
-      keep();
+      rest();
       field?.select();
       return;
     }
@@ -93,13 +106,14 @@
       // The figure back as it was; Escape goes no further (the room stays).
       event.preventDefault();
       event.stopPropagation();
-      typing = null;
+      set(before ?? value);
+      rest();
       field?.blur();
       return;
     }
     if (event.key in to) {
       event.preventDefault();
-      typing = null;
+      rest();
       // A step stops at the range's ends; a figure typed past one is kept until stepped.
       onchange(clampTo(snapTo(to[event.key] ?? value, range), range));
     }
@@ -123,11 +137,6 @@
         return null;
       }
       const was = value;
-      const set = (next: number) => {
-        if (next !== value) {
-          onchange(next);
-        }
-      };
       return {
         move: ({ x }) => {
           dragging = true;
@@ -181,14 +190,12 @@
     inputmode="decimal"
     onblur={() => {
       focused = false;
-      keep();
+      rest();
     }}
     onfocus={() => {
       focused = true;
     }}
-    oninput={(event) => {
-      typing = event.currentTarget.value;
-    }}
+    oninput={(event) => type(event.currentTarget.value)}
     onkeydown={stepKey}
     role="spinbutton"
     spellcheck={false}

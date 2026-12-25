@@ -12,9 +12,9 @@
    * the swatch is split: the agent's colour leading, his trailing. The
    * value too long for its field ends in an ellipsis, its whole in its
    * title. The field takes any colour the browser
-   * reads, typed or pasted (hex, rgb(), hsl(), oklch(), color(display-p3 …));
-   * one it reads as none says so under the field and is not set; Escape
-   * puts the last colour back.
+   * reads, typed or pasted (hex, rgb(), hsl(), oklch(), color(display-p3 …)),
+   * set at every key it reads as one; what it reads as none says so under
+   * the field, and left there puts back the colour it was, as Escape does.
    */
   import { graphWords } from "@cawco/core/words/graph";
   import type { Snippet } from "svelte";
@@ -56,14 +56,29 @@
   const refused = $derived(
     typing !== null && typing.trim() !== "" && !isColour(typing)
   );
-  const keep = () => {
-    const next = typing?.trim() ?? null;
-    if (next !== null && isColour(next) && next !== value) {
+  /** The colour as typing began; null while he doesn't type. */
+  let before: string | null = null;
+  const set = (next: string) => {
+    if (next !== value) {
       onchange(next);
     }
-    if (next === null || isColour(next)) {
+  };
+  const type = (text: string) => {
+    before ??= value;
+    typing = text;
+    if (isColour(text)) {
+      set(text.trim());
+    }
+  };
+  /** Typing is over: a colour stands as set; none in the field, the one it was is back, and words that are none stay to be put right. */
+  const rest = () => {
+    if (typing !== null && !isColour(typing)) {
+      set(before ?? value);
+    }
+    if (!refused) {
       typing = null;
     }
+    before = null;
   };
 </script>
 
@@ -95,17 +110,17 @@
       aria-label={label}
       autocomplete="off"
       field="colour"
-      onblur={keep}
-      oninput={(event) => {
-        typing = event.currentTarget.value;
-      }}
+      onblur={rest}
+      oninput={(event) => type(event.currentTarget.value)}
       onkeydown={(event: KeyboardEvent) => {
         if (event.key === "Enter") {
-          keep();
+          rest();
         } else if (event.key === "Escape" && typing !== null) {
           event.preventDefault();
           event.stopPropagation();
+          set(before ?? value);
           typing = null;
+          before = null;
         }
       }}
       spellcheck={false}
