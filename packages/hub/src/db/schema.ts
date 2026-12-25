@@ -2452,6 +2452,8 @@ export const workItems = sqliteTable(
     index("work_items_workspace").on(table.workspaceId, table.state),
     index("work_items_parent").on(table.parentInstanceId, table.state),
     index("work_items_task").on(table.projectId, table.taskId),
+    // A session's items, moved as it goes on in a new conversation (db/fold.ts).
+    index("work_items_instance").on(table.instanceId),
     // The finish turns not heard to end: read as a machine registers
     // (work-items.ts `releaseLastTurns`).
     index("work_items_last_turn")

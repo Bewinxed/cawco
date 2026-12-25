@@ -71,12 +71,13 @@ import { sessionWord } from "./session-word";
 import type { TaskEvent, Tasks } from "./tasks";
 
 export interface StepWaitsDeps {
+  /** The session a wait's session goes on in now, by the id it was written with (sends.ts `continuationNow`). */
+  readonly continuationNow: (instanceId: string) => string;
   readonly db: Pick<
     DbShape,
     | "artifacts"
     | "endPlanWaits"
     | "getInstancesByIds"
-    | "instanceIdOf"
     | "openPlanWaits"
     | "owedPlanWakes"
     | "planWakeSent"
@@ -181,7 +182,7 @@ export const createStepWaits = (deps: StepWaitsDeps) => {
         return target.artifactId === sent;
       case "session": {
         const [waited] = db.getInstancesByIds([
-          db.instanceIdOf(target.instanceId),
+          deps.continuationNow(target.instanceId),
         ]);
         const item = waited?.workItemId
           ? db.workItem(waited.workItemId)
@@ -447,7 +448,7 @@ export const createStepWaits = (deps: StepWaitsDeps) => {
         const target = waitTarget(wait.waitsOn);
         return (
           target?.kind === "session" &&
-          db.instanceIdOf(target.instanceId) === item.instanceId
+          deps.continuationNow(target.instanceId) === item.instanceId
         );
       });
     },
