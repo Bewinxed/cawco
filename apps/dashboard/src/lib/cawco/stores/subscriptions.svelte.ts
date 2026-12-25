@@ -249,8 +249,6 @@ function askPlanSync(): void {
  * remains, across reconnects. A session the hub keeps no more (ended for good,
  * its machine removed) is answered with none. Returns the release, so an effect
  * is `$effect(() => followPlans(ids))`.
- * @public Ahead of its users: the overview's screens, which follow the plans of
- * conversations and delegates no tab holds open.
  */
 export function followPlans(instanceIds: readonly string[]): () => void {
   const ids = new Set(instanceIds);

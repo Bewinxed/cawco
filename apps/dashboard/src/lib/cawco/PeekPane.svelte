@@ -14,6 +14,7 @@
   import { detach } from "@cawco/core/detach";
   import { machineLabel } from "@cawco/core/machine-names";
   import { nameWords } from "@cawco/core/name-words";
+  import { planProgress } from "@cawco/core/plan";
   import { startedInOf } from "@cawco/core/protocol";
   import { questionsOf } from "@cawco/core/question";
   import { mcpParts } from "@cawco/core/tool-presentation";
@@ -65,7 +66,7 @@
   import { conversationHref } from "./links";
   import OsMark from "./OsMark.svelte";
   import { plainMarkdown, plainStreaming } from "./plain-markdown";
-  import { planProgress, stepsTree, todosTree } from "./plan";
+  import { stepsTree, todosTree } from "./plan";
   import PlanTree from "./plan/PlanTree.svelte";
   import RowFault from "./RowFault.svelte";
   import { refusals } from "./refusals.svelte";

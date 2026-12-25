@@ -1165,7 +1165,7 @@ class Home {
    */
   #rows = $state.raw<NeedsRow[] | null>(null);
   /** The rows as drawn: the hub's last read, else the first paint's (served-needs.ts). */
-  readonly #rowsDrawn = $derived(this.#rows ?? servedNeeds()?.rows ?? []);
+  readonly taskRows = $derived(this.#rows ?? servedNeeds()?.rows ?? []);
   /** What the rows were last read at: each project's tasks' change count. */
   #rowsRead: string | null = null;
   /** The reads of the rows so far: only the newest one's answer is kept. */
@@ -1521,7 +1521,7 @@ class Home {
     // Each conversation with what waits on you in it, and each task waiting
     // on you by itself (needs-rows.ts).
     const conversations = conversationsOf([...asks, ...artifacts]);
-    const tasks = this.#rowsDrawn.map(taskItem);
+    const tasks = this.taskRows.map(taskItem);
     // Newest first; an item with no time of its own (an onboarding step) leads.
     return [
       ...conversations,

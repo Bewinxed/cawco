@@ -222,8 +222,21 @@ export function takeWorkItem(frame: FrameOf<"work_item">): void {
   }
 }
 
+/** Each session's work items, the first filed first. */
+const byParent = $derived(
+  Map.groupBy(
+    Object.values(workItemsNow()).toSorted((a, b) => a.createdAt - b.createdAt),
+    (item) => item.parentInstanceId
+  )
+);
+
 /** The work items the delegate trays were told of. */
 export const workItemsStore = {
+  /** A session's work items as its overview draws them: the live ones, and the ended ones that stand on a step of its plan. */
+  onPlanOf: (instanceId: string): WorkItemSummary[] =>
+    (byParent.get(instanceId) ?? []).filter(
+      (item) => item.endedAt === null || !!item.step
+    ),
   /** The work item a delegate session runs, when its parent's tray was told of it. */
   workItemFor: (instanceId: string): WorkItemSummary | undefined =>
     Object.values(workItemsNow()).find(

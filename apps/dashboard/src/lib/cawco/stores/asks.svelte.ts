@@ -175,6 +175,7 @@ const pendingOf = (
   grants: frame.grants,
   suggestions: frame.suggestions,
   routedTo: routedOf(frame),
+  step: frame.step,
   toolUseId: frame.toolUseId,
   raisedAt: frame.raisedAt,
   originInstanceId: frame.originInstanceId,
@@ -211,6 +212,7 @@ export function takePermissionRequest(
     // stored entry follows the latest word from the hub.
     existing.routedTo = routedOf(frame);
     existing.raisedAt = frame.raisedAt;
+    existing.step = frame.step;
     existing.presentation = frame.presentation;
     // A proposal's session moved on (a fold): its card follows.
     existing.originInstanceId = frame.originInstanceId;
@@ -479,6 +481,8 @@ export const asksStore = {
   get read(): boolean {
     return boardState.asksRead || servedNeeds() !== null;
   },
+  /** The session whose conversation holds what `instanceId` asks the person; null for a conversation of its own. */
+  parentOf,
   /** The asks session `instanceId` itself holds, as {@link asking} has them: the server's read until this page's own lands. */
   askedBy: (instanceId: string): PendingPermission[] =>
     asking.find((one) => one.instanceId === instanceId)?.pending ?? [],

@@ -339,6 +339,8 @@ const config = {
         "src/lib/cawco/stored-shapes.proof.ts",
         // Never imported: `golar tsc -b` type-checks its `@ts-expect-error` lines, the one-primary type's planted mistakes.
         "src/lib/components/ui/button/primary-claim.planted.ts",
+        // Imported by nothing yet, ahead of its users, the overview's screens: this line goes with the first of them.
+        "src/lib/cawco/overview/overview.svelte.ts",
         // The skeleton pieces' fixtures, each drawn by /dev/bones through import.meta.glob, which Knip does not follow: src/routes/dev/bones/+page.svelte.
         "src/routes/dev/bones/fixtures/*.svelte",
         // Every states file, beside its component or in the mock files' folder (core ui-mocks.ts), found by its name by the component canvas's stage host: packages/agent/src/stage-host/host.ts (core stage.ts STORY_FILE).

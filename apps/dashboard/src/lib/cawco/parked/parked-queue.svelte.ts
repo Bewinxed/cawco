@@ -1,6 +1,6 @@
 /**
  * What a session put to the person outside a tool call (core parked.ts),
- * as its pane holds it: the hub's list, read while the pane is on screen
+ * as its pane holds it: the hub's list (stores/parked.svelte.ts), read while the pane is on screen
  * and again whenever what needs him may have moved (`questionsMoved`: a
  * pick, a note, a new ask, a withdrawal), the same moments its list of what
  * waits is read (waiting/session-waiting.svelte.ts).
@@ -23,15 +23,14 @@
 import type { ChoiceEntry } from "@cawco/core/choices";
 import { pickMade } from "@cawco/core/decisions";
 import { detach } from "@cawco/core/detach";
-import { type ParkedItem, parkedId, parkedOpen } from "@cawco/core/parked";
+import { type ParkedItem, parkedId } from "@cawco/core/parked";
 import { parkedWords } from "@cawco/core/words/parked";
 import { getContext, setContext, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
-import { hub } from "#lib/platform/hub.js";
-import { hubData } from "#lib/platform/hub-read.js";
-import { endAnsweredPicks, endAskDrafts } from "../ask-drafts.svelte";
+import { endAskDrafts } from "../ask-drafts.svelte";
 import { type ArtifactDoc, joinArtifact } from "../preview/artifact-doc";
 import { needsStore } from "../stores/needs.svelte";
+import { holdParked, parkedStore, readParked } from "../stores/parked.svelte";
 
 /** How long a pick made where it lives is said in the composer before it folds back, ms. Our call: long enough to read four words. */
 const ELSEWHERE_MS = 1600;
@@ -83,6 +82,8 @@ export interface ParkedQueueInput {
   instanceId: () => string;
   /** The pane is on screen and the hub holds the session's row: only then is the list read. */
   onScreen: () => boolean;
+  /** The picks its composer parks, its own and its delegates', those still waiting on the person (stores/open-asks.svelte.ts). */
+  open: () => readonly { holder: string; item: ParkedItem }[];
   /**
    * The delegates under the session whose open picks its composer parks
    * too (tsk-521): each with an artifact waiting on him. Their every pick
@@ -96,74 +97,42 @@ export interface ParkedQueueInput {
 }
 
 export class ParkedQueue {
-  /** The hub's last list, oldest first; empty before the first read lands. */
-  items = $state<ParkedItem[]>([]);
+  /** The session's own quick picks as the hub last listed them, oldest first; an enlarged one is made in the panel alone. */
+  readonly items = $derived.by((): ParkedItem[] =>
+    (this.#own() ?? []).filter((item) => item.pick === "quick")
+  );
   /** The session's own list has been read since the pane came on screen. */
-  ownRead = $state(false);
-  /** The hub's last list of each delegate it parks the picks of, by that delegate. */
-  othersItems = $state<Record<string, ParkedItem[]>>({});
+  readonly ownRead = $derived.by(
+    () =>
+      parkedStore.tried(this.#input.instanceId()) ||
+      this.#input.served !== undefined
+  );
   /** Every delegate it parks the picks of has been read since they were named. */
-  othersRead = $state(true);
+  readonly othersRead = $derived.by(() =>
+    (this.#input.others?.() ?? []).every((id) => parkedStore.settled(id))
+  );
   /** The artifact whose doc the pane holds, and its choices as the doc says them now. */
   held = $state<{
     artifactId: string;
     choices: Record<string, ChoiceEntry>;
   } | null>(null);
-  /** Items answered in the composer: gone from the queue before the hub's next list says so. */
-  readonly #answeredHere = new SvelteSet<string>();
   /** Items the person pressed on here: a several-pick card picked here waits for its Answer, not the doc. */
   readonly #touched = new SvelteSet<string>();
-  /** Items answered where they live, whose beat in the composer has run. */
-  readonly #answeredThere = new SvelteSet<string>();
   /** The item answered where it lives while it stands here, and what with: said until its beat runs. */
   elsewhere = $state<{ id: string; said: string } | null>(null);
   readonly #input: ParkedQueueInput;
-  /** The newest read asked: an older one landing after it is let go. */
-  #asked = 0;
   #doc: ArtifactDoc | null = null;
 
-  /** The items still waiting on the person, oldest first: what the composer parks. */
-  readonly open = $derived.by(() =>
-    this.items.filter((item) => {
-      const id = parkedId(item);
-      return (
-        parkedOpen(item) &&
-        !this.#answeredHere.has(id) &&
-        !this.#answeredThere.has(id)
-      );
-    })
-  );
-
-  /** The delegates' items still waiting on him, each with its delegate: what the composer parks with its own. */
-  readonly othersOpen = $derived.by(() =>
-    Object.entries(this.othersItems).flatMap(([instance, items]) =>
-      items
-        .filter((item) => {
-          const id = parkedId(item);
-          return (
-            parkedOpen(item) &&
-            !this.#answeredHere.has(id) &&
-            !this.#answeredThere.has(id)
-          );
-        })
-        .map((item) => ({ instance, item }))
-    )
-  );
-
-  /** The item the composer stands at, with the session that holds it; null while it stands at none of these. */
+  /** The item the composer stands at, with the session whose list holds it; null while it stands at none of these. */
   readonly #standing = $derived.by(() => {
     const id = this.#input.standing();
-    const own = this.open.find((item) => parkedId(item) === id);
-    if (own) {
-      return { instance: this.#input.instanceId(), item: own };
-    }
-    return this.othersOpen.find((one) => parkedId(one.item) === id) ?? null;
+    return this.#input.open().find((one) => parkedId(one.item) === id) ?? null;
   });
 
   /** The artifact of the item the composer stands at, and its session: its doc is held while it does. */
   readonly #heldArtifact = $derived(
     this.#standing
-      ? `${this.#standing.instance}\n${this.#standing.item.artifact.id}`
+      ? `${this.#standing.holder}\n${this.#standing.item.artifact.id}`
       : null
   );
 
@@ -177,7 +146,7 @@ export class ParkedQueue {
     if (said === null) {
       return null;
     }
-    return { id: parkedId(item), said };
+    return { id: parkedId(item), item, said };
   });
   /** Its words, one string, so the beat starts once per answer and not on every change of the doc. */
   readonly #standingAnsweredKey = $derived(
@@ -194,27 +163,33 @@ export class ParkedQueue {
   of = (artifactId: string): ParkedItem[] =>
     this.items.filter((item) => item.artifact.id === artifactId);
 
+  /** The session's own list, every pick in it: the page's server load's until the pane's own read lands. */
+  readonly #own = (): ParkedItem[] | undefined =>
+    parkedStore.itemsOf(this.#input.instanceId()) ?? this.#input.served;
+
   constructor(input: ParkedQueueInput) {
     this.#input = input;
-    if (input.served) {
-      this.items = input.served;
-      this.ownRead = true;
-    }
+    // Its list, and that of each delegate whose picks it parks: kept while
+    // the pane stands, read while it is on screen.
+    $effect(() =>
+      holdParked([input.instanceId(), ...(input.others?.() ?? [])])
+    );
     $effect(() => {
       if (!input.onScreen()) {
         return;
       }
       needsStore.questionsMoved();
-      this.#read(input.instanceId());
+      readParked(input.instanceId());
     });
-    // Each delegate whose picks it parks, read with its own.
     $effect(() => {
       const others = input.others?.() ?? [];
       if (!input.onScreen()) {
         return;
       }
       needsStore.questionsMoved();
-      this.#readOthers(others);
+      for (const id of others) {
+        readParked(id);
+      }
     });
     // The doc of the item the composer stands at, held while it does, from
     // the session that holds it.
@@ -255,7 +230,7 @@ export class ParkedQueue {
       }
       this.elsewhere = answered;
       const beat = setTimeout(() => {
-        this.#answeredThere.add(answered.id);
+        parkedStore.answered(answered.item);
         this.elsewhere = null;
       }, ELSEWHERE_MS);
       return () => clearTimeout(beat);
@@ -306,70 +281,9 @@ export class ParkedQueue {
 
   /** `item` answered here: it leaves the queue now. */
   answered = (item: ParkedItem): void => {
-    this.#answeredHere.add(parkedId(item));
+    parkedStore.answered(item);
     detach(endAskDrafts([parkedId(item)]), "end the pick's draft");
   };
-
-  /** Reads again now. */
-  again = (): void => {
-    this.#read(this.#input.instanceId());
-  };
-
-  /** The newest read of the others asked: an older one landing after it is let go. */
-  #askedOthers = 0;
-
-  /**
-   * Each delegate's list read again; a delegate no longer named drops
-   * out, and one whose read fails keeps its last list, said in the log.
-   */
-  #readOthers(others: string[]): void {
-    this.#askedOthers += 1;
-    const asked = this.#askedOthers;
-    this.othersItems = Object.fromEntries(
-      others.map((id) => [id, untrack(() => this.othersItems[id]) ?? []])
-    );
-    let waiting = others.length;
-    this.othersRead = waiting === 0;
-    for (const id of others) {
-      detach(
-        hubData(hub.api.instances({ id }).parked.get({ query: { every: "1" } }))
-          .then((read) => {
-            if (asked === this.#askedOthers) {
-              this.othersItems = { ...this.othersItems, [id]: read.items };
-            }
-            detach(endAnsweredPicks(read.items), "end answered picks' drafts");
-          })
-          .finally(() => {
-            waiting -= 1;
-            if (asked === this.#askedOthers && waiting === 0) {
-              this.othersRead = true;
-            }
-          }),
-        "read a delegate's parked picks"
-      );
-    }
-  }
-
-  /** The hub's list read again; one that fails leaves the last standing, said in the log, and the next move reads again. */
-  #read(id: string): void {
-    this.#asked += 1;
-    const asked = this.#asked;
-    detach(
-      hubData(hub.api.instances({ id }).parked.get())
-        .then((read) => {
-          if (asked === this.#asked) {
-            this.items = read.items;
-          }
-          detach(endAnsweredPicks(read.items), "end answered picks' drafts");
-        })
-        .finally(() => {
-          if (asked === this.#asked) {
-            this.ownRead = true;
-          }
-        }),
-      "read parked picks"
-    );
-  }
 }
 
 /** The context the transcript finds its session's queue under. */

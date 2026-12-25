@@ -3,6 +3,7 @@
 import type { PermissionPresentation } from "../permission-presentation";
 import type { GrantScope, StandingGrant } from "../standing-grants";
 import { unhandled } from "../unhandled";
+import { askWords } from "./asks";
 
 /** Who asks and where, as an ask's head names them ("Caw in cockpit"): the project left out where it is the conversation's own (`here`). */
 export const askerLine = (
@@ -82,6 +83,17 @@ export const standingGrantLine = (
     plain(", a wider grant than the request above."),
   ];
 };
+
+/** Claude Code's call that puts its plan to the person before the work starts. */
+export const isPlanAsk = (toolName: string): boolean =>
+  toolName === "ExitPlanMode";
+
+/** A permission's yes, on every surface that asks it: a plan put to the person goes ahead. */
+export const approveWord = (toolName: string): string =>
+  isPlanAsk(toolName) ? askWords.goAhead : "Approve";
+
+/** A permission's no, and a browser ask's. */
+export const DENY = "Deny";
 
 /** The button that gives a standing grant, under {@link standingGrantLine}. */
 export const ALWAYS_ALLOW = "Always allow";

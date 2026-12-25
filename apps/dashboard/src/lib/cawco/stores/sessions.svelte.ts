@@ -70,6 +70,8 @@ export interface PendingPermission {
   requestId: string;
   /** Set when the hub routed the ask to its parent rather than to the user. */
   routedTo?: "parent";
+  /** The step of the asking session's plan it was asked at, by id (core `PermissionRequestFrame.step`). */
+  step?: string;
   /** The harness's own updates that save them, held whole: "Always allow" hands them back as they came. */
   suggestions?: unknown[];
   toolName: string;

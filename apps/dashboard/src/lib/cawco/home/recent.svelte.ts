@@ -170,21 +170,25 @@ const needsThem = (row: BoardRow): boolean =>
 const placeOf = (row: BoardRow): number =>
   stamped(row.wroteAt) ? epochOf(row, "wroteAt") : epochOf(row, "createdAt");
 
+/** It works, or goes on by itself, whatever of it waits on the person. */
+export const atWork = (row: BoardRow): boolean => {
+  const live = row.status === "running" || row.status === "moving";
+  return (
+    row.status === "starting" ||
+    row.status === "moving" ||
+    asksStore.activityOf(row.id) === "working" ||
+    asksStore.busyOf(row.id) ||
+    (row.runningDelegates ?? 0) > 0 ||
+    (live && (row.wakesItself === true || (row.queuedSends ?? 0) > 0))
+  );
+};
+
 /** Its own status in the list's three words. */
 function statusOf(row: BoardRow): RecentStatus {
   if (needsThem(row)) {
     return "needs";
   }
-  const live = row.status === "running" || row.status === "moving";
-  if (
-    row.status === "starting" ||
-    row.status === "moving" ||
-    asksStore.activityOf(row.id) === "working" ||
-    (live && (row.wakesItself === true || (row.queuedSends ?? 0) > 0))
-  ) {
-    return "working";
-  }
-  return "yours";
+  return atWork(row) ? "working" : "yours";
 }
 
 /** Its mark: needs you's dot, a failure's (its own or a delegate's), the echo, or nothing. */
