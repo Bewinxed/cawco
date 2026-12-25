@@ -21,14 +21,13 @@
  * it refuses the hand-written one alone. Prints each file; exits 1 on any.
  */
 import { join } from "node:path";
+import { appleHeld, MARKER } from "../packages/core/scripts/apple-hold";
 
 // Read at run time beyond its imports; check.ts keys the check on them (and on the base).
 export const checkReads = ["apps/apple/"];
 
 const ROOT = join(import.meta.dir, "..");
 const APPLE = "apps/apple";
-/** While this file stands, the app's code is on hold. Deleting it lifts the hold. */
-const MARKER = `${APPLE}/PAUSED`;
 /** How far into a file its generator's "do not edit" stands. */
 // @limit measured: openapi.json says it on line 6, every Swift file on line 1 or 2
 const HEAD_LINES = 10;
@@ -60,7 +59,7 @@ if (plantedVerdict.join() !== `${APPLE}/CawCo/AppDelegate.swift`) {
   process.exit(2);
 }
 
-if (!(await Bun.file(join(ROOT, MARKER)).exists())) {
+if (!appleHeld()) {
   console.log(`apple hold: none (${MARKER} is gone)`);
   process.exit(0);
 }

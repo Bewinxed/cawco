@@ -132,8 +132,8 @@ nonisolated enum ToolPresentation {
         let variants: [Variant]
     }
 
-    static let lineCap = 200
-    static let resultCap = 20000
+    static let lineCap = 204
+    static let resultCap = 61250
     static let primaryMax = 80
     static let primaryFields: [String] = ["file_path", "path", "url", "query", "pattern", "command", "description"]
     static let refusalTags = #"</?tool_use_error>"#
@@ -532,7 +532,7 @@ nonisolated enum ToolPresentation {
         ),
         Kind(
             id: .message,
-            names: ["sendmessage"],
+            names: ["sendmessage", "handoff", "cawco_handoff"],
             namePattern: nil,
             glyph: "plain-2-bold-duotone",
             ink: "tool-agent",
@@ -551,7 +551,52 @@ nonisolated enum ToolPresentation {
                 favicon: nil,
                 secondLine: false
             ),
-            variants: []
+            variants: [Variant(
+                when: When(action: nil, names: ["handoff", "cawco_handoff"], patch: nil, status: .pending),
+                renderer: nil,
+                sentence: Sentence(
+                    label: .words("Messaging"),
+                    object: [Piece(from: ["message"], cut: .firstLine, text: nil, unless: nil, wrap: nil, orShortest: false)],
+                    objectMono: false,
+                    detail: [],
+                    detailMono: false,
+                    chip: nil,
+                    fact: nil,
+                    factDiff: false,
+                    favicon: nil,
+                    secondLine: false
+                )
+            ), Variant(
+                when: When(action: nil, names: ["handoff", "cawco_handoff"], patch: nil, status: .error),
+                renderer: nil,
+                sentence: Sentence(
+                    label: .words("Not sent to"),
+                    object: [Piece(from: ["message"], cut: .firstLine, text: nil, unless: nil, wrap: nil, orShortest: false)],
+                    objectMono: false,
+                    detail: [],
+                    detailMono: false,
+                    chip: nil,
+                    fact: nil,
+                    factDiff: false,
+                    favicon: nil,
+                    secondLine: false
+                )
+            ), Variant(
+                when: When(action: nil, names: ["handoff", "cawco_handoff"], patch: nil, status: nil),
+                renderer: nil,
+                sentence: Sentence(
+                    label: .words("Messaged"),
+                    object: [Piece(from: ["message"], cut: .firstLine, text: nil, unless: nil, wrap: nil, orShortest: false)],
+                    objectMono: false,
+                    detail: [],
+                    detailMono: false,
+                    chip: nil,
+                    fact: nil,
+                    factDiff: false,
+                    favicon: nil,
+                    secondLine: false
+                )
+            )]
         ),
         Kind(
             id: .preview,
@@ -564,8 +609,8 @@ nonisolated enum ToolPresentation {
             renderer: .preview,
             sentence: Sentence(
                 label: .words("Artifact"),
-                object: [],
-                objectMono: true,
+                object: [Piece(from: ["title", "name"], cut: nil, text: nil, unless: nil, wrap: nil, orShortest: false)],
+                objectMono: false,
                 detail: [],
                 detailMono: false,
                 chip: nil,
@@ -574,7 +619,22 @@ nonisolated enum ToolPresentation {
                 favicon: nil,
                 secondLine: false
             ),
-            variants: []
+            variants: [Variant(
+                when: When(action: nil, names: ["artifact_create", "cawco_artifact_create"], patch: nil, status: .error),
+                renderer: nil,
+                sentence: Sentence(
+                    label: .words("Artifact not made"),
+                    object: [Piece(from: ["title", "name"], cut: nil, text: nil, unless: nil, wrap: nil, orShortest: false)],
+                    objectMono: false,
+                    detail: [],
+                    detailMono: false,
+                    chip: nil,
+                    fact: nil,
+                    factDiff: false,
+                    favicon: nil,
+                    secondLine: false
+                )
+            )]
         ),
         Kind(
             id: .screen,
@@ -586,7 +646,7 @@ nonisolated enum ToolPresentation {
             many: "screen steps",
             renderer: .fields,
             sentence: Sentence(
-                label: .slot(template: "Screen · {}", slot: Piece(from: ["action"], cut: nil, text: nil, unless: nil, wrap: nil, orShortest: false), fallback: "Screen"),
+                label: .slot(template: "Screen: {}", slot: Piece(from: ["action"], cut: nil, text: nil, unless: nil, wrap: nil, orShortest: false), fallback: "Screen"),
                 object: [Piece(from: ["coordinate"], cut: .point, text: nil, unless: nil, wrap: nil, orShortest: false), Piece(from: ["text"], cut: .oneLine, text: nil, unless: nil, wrap: nil, orShortest: false)],
                 objectMono: true,
                 detail: [],
@@ -808,6 +868,21 @@ nonisolated enum ToolPresentation {
                     factDiff: false,
                     favicon: nil,
                     secondLine: false
+                )
+            ), Variant(
+                when: When(action: nil, names: ["delegate"], patch: nil, status: nil),
+                renderer: nil,
+                sentence: Sentence(
+                    label: .toolName,
+                    object: [Piece(from: ["title"], cut: .oneLine, text: nil, unless: nil, wrap: nil, orShortest: false)],
+                    objectMono: false,
+                    detail: [],
+                    detailMono: false,
+                    chip: nil,
+                    fact: nil,
+                    factDiff: false,
+                    favicon: nil,
+                    secondLine: true
                 )
             ), Variant(
                 when: When(action: nil, names: ["project_create"], patch: nil, status: nil),
