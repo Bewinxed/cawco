@@ -65,7 +65,7 @@ import { mountedAnywhere } from "./mount-table";
  * (boundary-host.ts `leftMountPoint`): an empty regular file with no write
  * bits and one link, as bwrap makes one for an absent path
  * (`ensure_file(dest, 0444)`), and srt too where it makes it itself
- * (`makeableMountPoint`, `openSync(entry, 'wx', 0o444)` at 0.0.81).
+ * (`makeableMountPoint`, `openSync(entry, 'wx', 0o444)` at 0.0.84).
  */
 const leftMountPoint = (found: Stats): boolean =>
   found.isFile() &&
