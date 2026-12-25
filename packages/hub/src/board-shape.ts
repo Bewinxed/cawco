@@ -44,6 +44,8 @@ export interface BoardKeepers {
     followSessions: (ids: ReadonlySet<string>) => void;
     /** Sessions whose rows came to claim a process are handed what they are owed (sends.ts `processUp`). */
     processesUp: (ids: readonly string[]) => void;
+    /** Sessions whose status moved, or whose row went: what waited for one to run (triggers.ts, artifacts/service.ts `statusMoved`). */
+    statusesMoved: (ids: readonly string[]) => void;
     /** An input every tool list may read moved (delegation-mcp.ts `toolInputsChanged`). */
     toolInputsChanged: () => void;
     /** An input of these sessions' own tool lists moved (delegation-mcp.ts `toolsMoved`). */

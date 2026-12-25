@@ -64,6 +64,7 @@ export const VIEW_OF: Record<BoardChangeKind, ViewKind | null> = {
   tools: null,
   tool_inputs: null,
   process_up: null,
+  status: null,
 };
 
 /** Changes gathered between two sends, each kind's keys once. */

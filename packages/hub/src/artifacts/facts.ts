@@ -76,7 +76,7 @@ export const metaOf = (doc: Doc) => {
 };
 
 /** What the person's last Send of the page `doc` keeps waits for on its project still (core held-sends.ts `pageWaits`); null when none does. */
-export const pageWaitsOf = (doc: Doc): HeldSends | null => {
+const pageWaitsOf = (doc: Doc): HeldSends | null => {
   const meta = docMeta(doc);
   return pageWaits({
     revisedAt: meta.get("revisedAt"),

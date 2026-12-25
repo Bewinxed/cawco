@@ -218,6 +218,7 @@ import {
   OAuthProtectedResourceMetadataSchema,
   OAuthTokensSchema,
   OriginSchema,
+  OwnSaidSchema,
   PreparedContinuationSchema,
   PresenceKindSchema,
   PreviewSettingsModeSchema,
@@ -7901,10 +7902,11 @@ export const projectTriggerSettings = sqliteTable(
 );
 
 /**
- * A trigger held on its project (hub triggers.ts): it arrived while the
- * project's trigger switch was off, or past its spend cap, so nothing
- * started for it. When the switch turns on, one fresh session reads them
- * all, grouped by thing, and the rows go. A report the project's Caw could
+ * A trigger held on its project (hub triggers.ts): it arrived while no
+ * session of its thing took input, and the project's trigger switch was off,
+ * or it was past its spend cap, so nothing started for it. The session its
+ * thing is its own hears it as it next runs; when the switch turns on first,
+ * one fresh session reads what is left, grouped by thing; the rows go. A report the project's Caw could
  * not be told (kind `delegate-report`, ask-routing.ts `holdReport`) waits
  * here too, and goes on to him instead.
  */
@@ -7929,6 +7931,8 @@ export const heldTriggers = sqliteTable(
     at: timestamp("at").notNull(),
     /** The person's comments on its task it carries, each by when it was written, ms; null for any other, and for one held before the hub kept them. */
     comments: storedJson(z.array(z.number().int()))("comments"),
+    /** How the session its thing is its own hears it (stored-types.ts `OwnSaid`); null when it hears the trigger's own words. */
+    own: storedJson(OwnSaidSchema)("own"),
     /** Why it waits, as last read (core held-sends.ts); null for one held before the hub kept it, until its project is looked at again. */
     cause: storedEnum(z.enum(HOLD_CAUSES))("cause"),
     /** What kept the session that would have read it from starting, in the hub's sentence (cause `session`). */

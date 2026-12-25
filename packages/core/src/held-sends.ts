@@ -19,7 +19,9 @@
  * Why a project's held sends wait: its Caw is asleep (its triggers off), it
  * is past its spend cap, no machine of its is online, the one it would run
  * on is still checking which harnesses it runs, no folder of its can take the
- * work, or the session that would have read them took no input.
+ * work, the session that would have read them took no input, or (`stopped`)
+ * the session they are for was stopped: it hears them as it next runs,
+ * whatever starts it, and no switch of the project's stands in the way.
  */
 export const HOLD_CAUSES = [
   "asleep",
@@ -28,6 +30,7 @@ export const HOLD_CAUSES = [
   "folder",
   "machine",
   "session",
+  "stopped",
 ] as const;
 export type HoldCause = (typeof HOLD_CAUSES)[number];
 

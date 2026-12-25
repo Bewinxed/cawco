@@ -19,7 +19,7 @@
  *   now (gone, its finished work's workspace archived or taken over), or is
  *   the project's Caw conversation, the session on the task hears it, else
  *   a fresh one; held on the project while its triggers are off, the task
- *   waiting in the stage you moved it to.
+ *   waiting in the stage you moved it to, until the filer runs again.
  * - **Kept until someone has it** (`task_input`, as your writing on a task
  *   is: task-input.ts), from before the write that moves the task: a hub that
  *   ends anywhere between tells it once it is back.
@@ -29,11 +29,9 @@
 
 import { detach } from "@cawco/core/detach";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
-import type { InstanceRow } from "@cawco/core/protocol";
 import { taskLink } from "@cawco/core/references";
 import { noticeWords } from "@cawco/core/words/notices";
 import { ElysiaStatus } from "elysia";
-import type { PersonsSend } from "./caw";
 import type { TaskInputDb } from "./db/task-input";
 import type { TaskEvent, Tasks, TaskView } from "./tasks";
 import type { TriggerEvent } from "./trigger-event";
@@ -43,11 +41,6 @@ export interface TaskApprovalDeps {
   readonly db: Pick<TaskInputDb, "letGo" | "owedOn">;
   /** A trigger on the task, to the router (triggers.ts `route`): who has it. */
   readonly route: (projectId: string, event: TriggerEvent) => Promise<Routed>;
-  /** Your act to a session, CawCo's notice of it (server.ts `sendYours`): why it did not take it, or nothing. */
-  readonly sendYours: (
-    row: InstanceRow,
-    said: PersonsSend
-  ) => string | undefined;
   readonly tasks: Pick<Tasks, "get">;
 }
 
@@ -79,12 +72,7 @@ const approvalText = (
   ].join("\n\n");
 };
 
-export const createTaskApproval = ({
-  db,
-  route,
-  sendYours,
-  tasks,
-}: TaskApprovalDeps) => {
+export const createTaskApproval = ({ db, route, tasks }: TaskApprovalDeps) => {
   /** One task's approvals going at a time. */
   const telling = makeKeyedLock<string>();
 
@@ -105,31 +93,36 @@ export const createTaskApproval = ({
       letGo();
       return;
     }
-    const whose = (heard: string) =>
-      heard === by.id
-        ? "the task you filed"
-        : `which ${by.name} filed and which comes to you because that session does not hear it`;
     const routed = await route(projectId, {
       kind: "task-move",
       thing: { kind: "task", id, name: taskLink(projectId, id, task.title) },
       what: `The owner approved ${taskLink(projectId, id, task.title)}, moving it from ${approval.from} to ${approval.to}.`,
-      delta: approvalText(approval, task.title, whose("")),
+      delta: approvalText(
+        approval,
+        task.title,
+        `which ${by.name} filed and which comes to you because that session does not hear it`
+      ),
       who: "you",
       taken: letGo,
-      deliver: (owner) => {
-        const unsent = sendYours(owner, {
-          by: "act",
-          line: noticeWords.approved(task.title),
-          text: approvalText(approval, task.title, whose(owner.id)),
-        });
-        if (unsent === undefined) {
-          console.log(
-            `[tasks] ${id} in ${projectId}: approved; ${owner.id} hears it`
-          );
-        }
-        return Promise.resolve(unsent === undefined);
-      },
+      ...(by.id
+        ? {
+            own: {
+              kind: "said",
+              to: by.id,
+              said: {
+                by: "act",
+                line: noticeWords.approved(task.title),
+                text: approvalText(approval, task.title, "the task you filed"),
+              },
+            },
+          }
+        : {}),
     });
+    if (routed.to === "owner") {
+      console.log(
+        `[tasks] ${id} in ${projectId}: approved; ${routed.instanceId} hears it`
+      );
+    }
     if (routed.to === "lost" || routed.to === "kept") {
       unheard(projectId, id, routed.why);
     }

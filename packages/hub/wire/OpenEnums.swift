@@ -4773,6 +4773,7 @@ public enum OpenEnums {
         case folder
         case machine
         case session
+        case stopped
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
 
@@ -4784,6 +4785,7 @@ public enum OpenEnums {
             case "folder": self = .folder
             case "machine": self = .machine
             case "session": self = .session
+            case "stopped": self = .stopped
             default: self = .unrecognized(rawValue)
             }
         }
@@ -4796,6 +4798,7 @@ public enum OpenEnums {
             case .folder: "folder"
             case .machine: "machine"
             case .session: "session"
+            case .stopped: "stopped"
             case let .unrecognized(rawValue): rawValue
             }
         }
@@ -4804,7 +4807,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.asleep, .cap, .checking, .folder, .machine, .session]
+        public static let allCases: [Self] = [.asleep, .cap, .checking, .folder, .machine, .session, .stopped]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

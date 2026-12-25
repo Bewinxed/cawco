@@ -56,12 +56,15 @@ import { unhandled } from "@cawco/core/unhandled";
 import { type UnsentWhy, unsentWords } from "@cawco/core/words/unsent";
 import { Effect, Semaphore } from "effect";
 import { ElysiaStatus, problem } from "elysia";
-import type { PersonsSend } from "./caw";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
 import type { PublicInstanceRow } from "./db/instances";
 import { keptSend, type SentMessageRow } from "./db/sends";
-import type { SendHold, StoredSendRefusal } from "./db/stored-types";
+import type {
+  PersonsSend,
+  SendHold,
+  StoredSendRefusal,
+} from "./db/stored-types";
 import { rewriteSendText } from "./db/tag-markers";
 import type { TurnChoice } from "./decide";
 import { folderMoveHold } from "./folder-move-holds";

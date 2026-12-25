@@ -228,6 +228,8 @@ const make = ({
   let toolInputsOwed = false;
   /** Sessions whose row came to claim a process (db board-log.ts `process_up`): handed what they are owed. */
   const processesUp = new Set<string>();
+  /** Sessions whose status moved, or whose row went (db board-log.ts `status`). */
+  const statusesMoved = new Set<string>();
   /** What the views thread is owed hearing (views/changes.ts): told once the log is taken. */
   const viewsOwed = createViewChanges();
   /** Which rows the board lists may have moved: worked out again. */
@@ -691,6 +693,7 @@ const make = ({
       toolInputsOwed = true;
     },
     process_up: (id) => processesUp.add(id),
+    status: (id) => statusesMoved.add(id),
   };
 
   /** The change log, sorted into what each collection owes, and what the views hear. */
@@ -726,6 +729,18 @@ const make = ({
     processesUp.clear();
     syncSection("publish: owed sends handed to processes up", () =>
       keepersNow().followers.processesUp(up)
+    );
+  };
+
+  /** Each session whose status moved is told to what waited for it. */
+  const tellStatusesMoved = (): void => {
+    if (statusesMoved.size === 0) {
+      return;
+    }
+    const moved = [...statusesMoved];
+    statusesMoved.clear();
+    syncSection("publish: statuses moved", () =>
+      keepersNow().followers.statusesMoved(moved)
     );
   };
 
@@ -844,6 +859,7 @@ const make = ({
     // live item.
     followWritten(written);
     handProcessesUp();
+    tellStatusesMoved();
     const movedNow = Object.keys(changes).length > 0;
     if (movedNow) {
       version = at;

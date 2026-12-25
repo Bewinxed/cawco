@@ -189,6 +189,9 @@ export const triggerWords = {
   /** Why a trigger was held: the project's triggers are off. */
   heldOff:
     "The project's triggers are off, so nothing started: it waits on the project until they are on.",
+  /** Why a trigger was held: the session it is for was stopped, and hears it as it next runs. */
+  heldStopped:
+    "Its session is stopped and the project starts none by itself: it waits until that session runs again, or until the project's triggers are on.",
   /** Why a trigger was held: the project is past its spend cap. */
   heldCapped: (why: string) =>
     `Nothing started, as the project is past its spend cap (${why}): it waits on the project until the project is under its cap again, as the budget is raised or its period ends.`,

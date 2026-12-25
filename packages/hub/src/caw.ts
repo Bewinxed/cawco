@@ -329,17 +329,6 @@ export type PersonsActOrigin =
 export type ProjectEvent = YourWords | YourAct;
 
 /**
- * The person's words or act sent straight to one session (not through its
- * project's conversation): their words, the whole of the message, with
- * CawCo's `note` to the agent beside them in its reminder; or their act,
- * CawCo's notice of it on the `act` origin (core `ACT_ORIGIN`) with the
- * `line` the person reads of it.
- */
-export type PersonsSend =
-  | { by: "you"; note?: string; words: string }
-  | { by: "act"; line: string; text: string };
-
-/**
  * The two lines every event's send carries: the conversation's project, what
  * triggered it, and the skill for its kind. Never a folder: the session is
  * started from the project's checkout and works in one of its own.

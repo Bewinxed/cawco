@@ -56,7 +56,7 @@ import { awayProblem, silentProblem } from "./machine-answers";
 import { externalizeImages } from "./media";
 import { placeRefOf } from "./place-ref";
 import { sendMode } from "./sends";
-import type { TriggerEvent } from "./trigger-event";
+import type { Carried, TriggerEvent } from "./trigger-event";
 import type { Routed } from "./triggers";
 import { turnAskersOf } from "./turn-askers";
 import { unreachable } from "./unreachable";
@@ -549,7 +549,8 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   /**
    * {@link deliverArtifactMarks} once the writer takes no input, or is gone: a trigger
    * on the artifact (triggers.ts), told as marks to the session on it, else
-   * briefing a fresh one; held while the project's triggers are off. When
+   * briefing a fresh one; held while the project's triggers are off, until
+   * the writer runs again. When
    * nobody took them, the writer's transcript says why not.
    */
   const marksRouted = async (
@@ -576,15 +577,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
           delta: `${text}\n\n${reply}`,
           who: "you",
           ...carrying(images, attachments),
-          deliver: async (owner) =>
-            (
-              await marksToSession(
-                owner,
-                artifact,
-                { ...delivery, text: `${text}\n\n${reply}` },
-                ARTIFACT_ORIGIN
-              )
-            ).ok,
+          own: { kind: "marks" },
         })
       : { to: "lost" as const, why: "the hub is still starting" };
     if (routed.to !== "lost" && routed.to !== "kept") {
@@ -696,6 +689,29 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       ok: false,
       reason: record?.reason ?? NOT_TAKEN,
     };
+  };
+
+  /** The person's marks on artifact `artifactId`, a trigger on it, told to `session` ({@link marksToSession}): whether it took them. */
+  const marksHeard = async (
+    session: InstanceRow,
+    artifactId: string,
+    { carried, text }: { carried?: Carried; text: string }
+  ): Promise<boolean> => {
+    const artifact = ctx.db.artifacts.get(artifactId);
+    if (!artifact) {
+      return false;
+    }
+    const told = await marksToSession(
+      session,
+      artifact,
+      {
+        text,
+        images: carried?.images ?? [],
+        attachments: carried?.attachments ?? [],
+      },
+      ARTIFACT_ORIGIN
+    );
+    return told.ok;
   };
 
   /** Why `record` says a send went to no one, or nothing when it went. */
@@ -1261,6 +1277,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     handArtifactUp,
     signalResponses,
     deliverArtifactMarks,
+    marksHeard,
     takerOf,
     artifactRefusal,
     decisionsChanged,

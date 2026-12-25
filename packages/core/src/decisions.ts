@@ -123,7 +123,7 @@ interface DecisionPageFacts {
   title: string;
   /** When it was built, picked or sent last, ms epoch. */
   updatedAt: number;
-  /** His last Send of it is held on the project, no session having it yet (core held-sends.ts), and why; null once one has. */
+  /** Something he sent of it (its picks, a note, a comment) is held on the project, no session having it yet (core held-sends.ts), and why; null once one has it all. */
   waits: HeldSends | null;
   writer: DecisionWriter | null;
 }

@@ -81,10 +81,10 @@ import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { Artifacts } from "./artifacts/service";
 import type { ArtifactTaker } from "./artifacts/taker";
 import type { WriteKeyring } from "./artifacts/write-key";
-import type { PersonsSend } from "./caw";
 import type { ArtifactRow } from "./db/artifacts";
 import type { PublicInstanceRow } from "./db/instances";
 import { DECISION_OWN_WORDS, DECISION_TIMES } from "./db/migration-names";
+import type { PersonsSend } from "./db/stored-types";
 import type { DecisionLinks, DecisionProblem } from "./decision-problems";
 import { PROGRAM_FILE, readKept } from "./decision-program";
 import { boardTitle } from "./labels";
@@ -351,7 +351,7 @@ interface PageArtifact {
     /** When its session last revised it or asked anew, ISO; null before. */
     revisedAt: string | null;
     sentAt: string | null;
-    /** Why his last Send waits on the project still (core held-sends.ts `pageWaits`); null when it doesn't. */
+    /** Why something he sent of it (its picks, a note, a comment) waits on the project still (core held-sends.ts); null when nothing does. */
     waits: HeldSends | null;
     sentText: string | null;
   };
@@ -949,12 +949,13 @@ export const createDecisions = (deps: DecisionsDeps) => {
   const handedToCaw = (read: DecisionPageRead): string =>
     `${read.writer ? `Its session “${read.writer.title}” has ended, so this page is yours` : "No session holds this page now, so it is yours"}: read the person's picks and notes with artifact_read({ id: "${read.artifactId}" }).`;
 
-  /** A trigger on decision page `read` (its artifact), as the person's words or act there. */
+  /** A trigger on decision page `read` (its artifact), as the person's words or act there; `said`: as the session that wrote it is told them. */
   const pageTrigger = (
     read: DecisionPageRead,
     name: string,
     what: string,
-    delta: string
+    delta: string,
+    said: PersonsSend
   ): TriggerEvent => ({
     kind: "person-request",
     thing: {
@@ -965,6 +966,9 @@ export const createDecisions = (deps: DecisionsDeps) => {
     what,
     delta,
     who: "you",
+    ...(read.writer
+      ? { own: { kind: "said", to: read.writer.instanceId, said } }
+      : {}),
   });
 
   /** Why its session did not take what the person sent there (`why`), as a refusal; undefined when it did. */
@@ -1308,7 +1312,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
         read,
         record.name,
         `The person pressed Make tasks on the decision page “${read.title}”.`,
-        ask.text
+        ask.text,
+        ask
       )
     );
     const refused = unrouted(routed);
@@ -1489,13 +1494,10 @@ export const createDecisions = (deps: DecisionsDeps) => {
     words: string
   ) => {
     const page = `They wrote it on the decision page “${read.title}” (decisions/${name}/).`;
+    const said: PersonsSend = { by: "you", words, note: page };
     if ("instance" in to) {
       const refused = untaken(
-        deps.tell(
-          to.instance,
-          { by: "you", words, note: page },
-          crypto.randomUUID()
-        )
+        deps.tell(to.instance, said, crypto.randomUUID())
       );
       if (refused) {
         return refused;
@@ -1510,7 +1512,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
         read,
         name,
         `The person wrote a note on the decision page “${read.title}”. ${handedToCaw(read)}`,
-        words
+        words,
+        said
       )
     );
     const refused = unrouted(routed);
