@@ -3,6 +3,7 @@
     FleetMcpConfigWrite,
     FleetMcpServerView,
   } from "@cawco/core/fleet-secrets";
+  import { argsHoldSecret } from "@cawco/core/secret-shapes";
   import { mcpWords as words } from "@cawco/core/words/mcp";
   import { untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -114,6 +115,16 @@
       return command.trim() !== "";
     }
     return url.trim() !== "";
+  });
+
+  /** Where a key typed among the arguments goes instead: they are shown on every read, as the command the person approves. */
+  const keyAdvice = $derived.by(() => {
+    if (mode === "bunx") {
+      return argsHoldSecret(splitArgs(pkgArgs)) ? words.packageArgsKey : "";
+    }
+    return mode === "command" && argsHoldSecret(splitArgs(argsLine))
+      ? words.argsKey
+      : "";
   });
 
   function build(): FleetMcpConfigWrite {
@@ -233,6 +244,12 @@
   }
 </script>
 
+{#snippet keyWarning()}
+  {keyAdvice}
+{/snippet}
+
+<!-- Standing before it has words, so a screen reader hears them arrive. -->
+<p class="sr-only" aria-live="polite">{keyAdvice}</p>
 <EditorFrame
   canSave={filled && nameProblem === undefined}
   deleteLabel={server ? words.remove : undefined}
@@ -337,7 +354,11 @@
               bind:value={pkg}
             />
           </Field>
-          <Field id="mcp-package-args" label={words.packageArgs}>
+          <Field
+            id="mcp-package-args"
+            label={words.packageArgs}
+            warn={keyAdvice ? keyWarning : undefined}
+          >
             <Input
               autocomplete="off"
               face="mono"
@@ -368,7 +389,12 @@
               bind:value={command}
             />
           </Field>
-          <Field hint={words.argsHint} id="mcp-args" label={words.args}>
+          <Field
+            hint={words.argsHint}
+            id="mcp-args"
+            label={words.args}
+            warn={keyAdvice ? keyWarning : undefined}
+          >
             <Input
               autocomplete="off"
               face="mono"

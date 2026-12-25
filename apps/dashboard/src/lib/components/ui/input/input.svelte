@@ -42,8 +42,11 @@
             ends in an ellipsis while the field hasn't the caret. */
         colour: { field: "text-ellipsis" },
       },
-      /** Its share of a row of code cells (`--code-flex`). */
-      flex: { code: { box: "flex-(--code-flex)" } },
+      /** Its share of a row: of code cells (`--code-flex`), or a value's, twice its key's. */
+      flex: {
+        code: { box: "flex-(--code-flex)" },
+        value: { box: "flex-2" },
+      },
       /** Its width. After `flex`: a later `flex-*` replaces its `basis-*`,
           so a key's width stands over a share's own basis. */
       measure: {

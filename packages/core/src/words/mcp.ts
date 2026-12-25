@@ -83,10 +83,16 @@ export const mcpWords = {
   packagePlaceholder: "@modelcontextprotocol/server-filesystem",
   packageArgs: "Arguments (optional)",
   packageArgsPlaceholder: "/home/you/projects",
+  /** Under a package's arguments while one looks like a key: a package takes no environment, a command does. */
+  packageArgsKey:
+    "This looks like a key, and arguments are shown. Choose Command and put it in Environment.",
   command: "Command",
   commandPlaceholder: "uvx",
   args: "Arguments",
   argsHint: "Split on spaces. Quotes are not honoured.",
+  /** Under a command's arguments while one looks like a key. */
+  argsKey:
+    "This looks like a key, and arguments are shown. Put it in Environment.",
   argsPlaceholder: "mcp-server-git --repository /home/you/repo",
   url: "URL",
   urlPlaceholder: "https://mcp.example.com/sse",
