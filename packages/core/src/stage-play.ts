@@ -11,6 +11,11 @@
  * as Testing Library reads them (dom-accessibility-api), so what an element
  * hides from readers (`aria-hidden`, a morph's letters) names nothing and a
  * reader's own words (a visually hidden span) do.
+ *
+ * A play's own `document` and `window` are the drawing's, as in Storybook's
+ * frame: a width's document imports the states file itself (agent canvas
+ * frame-doc.ts), so its plays, its `beforeEach` and every helper they import
+ * are evaluated in that window, a story's own copies of them too (own.ts).
  */
 
 import { quote } from "@cawco/providers/quote";
@@ -164,6 +169,7 @@ export function userEventIn(frame: HTMLElement): UserEvent {
       const at = middleOf(aimed);
       await this.hover(aimed);
       const el = standing(aimed, at);
+      refuseDisabled(el);
       pointer(el, "pointerdown");
       pointer(el, "mousedown");
       el.classList.add("cawco-active");
@@ -208,6 +214,23 @@ export function userEventIn(frame: HTMLElement): UserEvent {
     },
     wait: (ms) => new Promise((done) => setTimeout(done, ms)),
   };
+}
+
+/** A control the browser takes no press on while it is `disabled`. */
+const CONTROL = "button, input, select, textarea, option, optgroup";
+
+/**
+ * Refuses a play's press on `el` where it stands in a control that is
+ * disabled: the browser gives a person's press there to nothing, and a play
+ * that went on drew the state before the press under its story's name.
+ */
+export function refuseDisabled(el: Element): void {
+  const control = el.closest(CONTROL);
+  if (control?.matches(":disabled")) {
+    throw new Error(
+      `The play pressed ${elementSaid(control)}, which is disabled, so the press does nothing.`
+    );
+  }
 }
 
 /** An element's rendered text (`innerText`), when it is an HTML element; else undefined. */

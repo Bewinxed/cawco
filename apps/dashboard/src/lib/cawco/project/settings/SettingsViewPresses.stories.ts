@@ -60,9 +60,10 @@ export const AccountPickerOpen = {
     await userEvent.wait(SETTLED_MS);
     // Its trigger by its id: Caw's seat on the project's bar names an account too.
     const trigger = document.getElementById("work-path-account");
-    if (trigger) {
-      await userEvent.click(trigger);
+    if (!trigger) {
+      throw new Error("the account picker was never drawn");
     }
+    await userEvent.click(trigger);
     await userEvent.wait(SETTLED_MS);
   },
 };
