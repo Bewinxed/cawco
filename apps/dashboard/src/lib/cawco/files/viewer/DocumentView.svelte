@@ -272,6 +272,8 @@
     )(host);
     const zoomed = zoomsViewer({
       least: () => fitted,
+      // The page's box: over its canvas stand the words' own, to select.
+      part: ":has(> canvas)",
       scale: () => viewer.getScale(),
     })(host);
     return () => {
