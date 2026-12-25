@@ -28,6 +28,7 @@
   import EditorSection from "../EditorSection.svelte";
   import { EditorForm, takenName } from "../editor-form.svelte";
   import Field from "../Field.svelte";
+  import SwitchField from "../SwitchField.svelte";
   import { configStore, upsert } from "../store.svelte";
   import TitleInput from "../TitleInput.svelte";
   import { type DelegateTypeFields, EDITOR_FIELDS } from "./editor-fields";
@@ -355,6 +356,20 @@
         ...EFFORT_LEVELS.map((effort) => ({ value: effort, label: effort })),
       ]}
       value={draft.effort ?? "unset"}
+    />
+    <SwitchField
+      checked={draft.freshContext ?? false}
+      hint={words.alwaysFreshHint}
+      id="type-always-fresh"
+      label={words.alwaysFresh}
+      onchange={(next) => {
+        if (next) {
+          draft.freshContext = true;
+        } else {
+          // biome-ignore lint/performance/noDelete: a type that doesn't start fresh omits it, as the hub answers it
+          delete draft.freshContext;
+        }
+      }}
     />
   </EditorSection>
 

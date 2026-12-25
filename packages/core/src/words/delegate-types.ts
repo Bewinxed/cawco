@@ -65,6 +65,9 @@ export const delegateTypesWords = {
   model: "Model",
   effort: "Effort",
   unset: "Unset",
+  alwaysFresh: "Always start fresh",
+  alwaysFreshHint:
+    "For reviews and checks: callers aren't pointed to a session that already has the files.",
   reach: "What it can reach",
   reachNote:
     "Comma-separated. Skills and tools denied are optional narrowings; left empty, the delegate has the harness's ordinary defaults.",

@@ -4581,6 +4581,10 @@ public enum Words {
 
         public static let unset = "Unset"
 
+        public static let alwaysFresh = "Always start fresh"
+
+        public static let alwaysFreshHint = "For reviews and checks: callers aren't pointed to a session that already has the files."
+
         public static let reach = "What it can reach"
 
         public static let reachNote = "Comma-separated. Skills and tools denied are optional narrowings; left empty, the delegate has the harness's ordinary defaults."
