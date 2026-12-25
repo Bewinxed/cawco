@@ -203,6 +203,8 @@ const REM = /^(-?\d*\.?\d+)rem$/u;
 const ROOT_PX = 16;
 const DASHES = /^--/u;
 const BANG = /!$/u;
+/** What an important class prints after its value (`px-1!`'s `var(--spacing) !important`): it is no part of what the class gives. */
+const IMPORTANT = /\s*!important\s*$/iu;
 /** A width variant's bound before its breakpoint: `max-desk`, `min-[900px]`. */
 const WIDTH_BOUND = /^(?:max|min)-/u;
 
@@ -417,9 +419,10 @@ const conditionsOf = (stack: readonly Block[]): string[] =>
 export const tokenOf = (value: string): string | null =>
   value.trim().match(VAR_OF)?.[1] ?? null;
 
-/** A value as written, its spacing and case set aside. */
+/** A value as written, its importance, spacing and case set aside. */
 export const valueKey = (value: string): string =>
   value
+    .replace(IMPORTANT, "")
     .trim()
     .toLowerCase()
     .replace(VALUE_PUNCTUATION, "$1")
@@ -841,7 +844,8 @@ const fromV4 = (system: V4System): DesignSystem => ({
     namespace: (namespace) => namespaceOf(system, namespace),
   },
   tokensOf: (candidate, written) => {
-    const within = [...written.value.matchAll(VAR_IN)].flatMap(([, token]) =>
+    const value = written.value.replace(IMPORTANT, "");
+    const within = [...value.matchAll(VAR_IN)].flatMap(([, token]) =>
       token ? [token] : []
     );
     const shadow = reaches(written.property, "box-shadow")
@@ -849,16 +853,16 @@ const fromV4 = (system: V4System): DesignSystem => ({
       : null;
     // An `@theme inline` class reads its token by value; a multiplier's (`p-4`'s `calc(var(--spacing) * 4)`, `py-1`'s minified `var(--spacing)`) stands on its numbered step: the step it stands on.
     const inlined =
-      inlinedToken(system, candidate, written.value) ??
-      multipliedToken(system, candidate, written.value);
+      inlinedToken(system, candidate, value) ??
+      multipliedToken(system, candidate, value);
     return {
-      whole: inlined ?? tokenOf(written.value),
+      whole: inlined ?? tokenOf(value),
       within: [
         ...new Set([
           ...within,
           ...(shadow ? [shadow] : []),
           ...(inlined ? [inlined] : []),
-          ...multipliedWithin(system, written.value),
+          ...multipliedWithin(system, value),
         ]),
       ],
     };
