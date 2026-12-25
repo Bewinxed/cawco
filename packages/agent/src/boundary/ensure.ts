@@ -33,7 +33,8 @@
  *   view's overlays, the host stores it reaches (a write anywhere else,
  *   the read-denied home dir, `/tmp` and `/run` among them, fails at once
  *   with EROFS: `srtSettings` in boundary-policy.ts), sees and signals only
- *   the workspace's processes (its own pid namespace), and reaches the
+ *   the workspace's processes (its own pid namespace), shares no System V or
+ *   POSIX IPC with the host (its own IPC namespace), and reaches the
  *   network only through srt's proxy, by way of the srt host's relay, which
  *   presents srt's token for every client (proxy-relay.ts): any public
  *   host, none of the owner's machines. Every host socket is out of sight.

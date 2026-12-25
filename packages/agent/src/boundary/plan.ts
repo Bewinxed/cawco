@@ -35,9 +35,9 @@ import {
 import { readWorkspaceStores } from "@cawco/core/workspace-stores";
 import { namedAndMore } from "@cawco/providers/names";
 import {
-  readOnlyDeniesBwrap,
   seatbeltProfile,
   srtSettings,
+  workspaceBwrap,
 } from "../boundary-policy";
 import { bunNodeShim } from "../bun-node-shim";
 import { githubDoorOf } from "../github-door";
@@ -375,7 +375,7 @@ const planFor = async (ref: WorkspaceRef, gen: string): Promise<Plan> => {
   const bwrap = bwrapLauncherOf(id, gen);
   // The links on the way of each PATH dir in a dir the sandbox hides, made
   // again inside, so the PATH's spelling of the dir finds it.
-  const launcher = readOnlyDeniesBwrap(hostBwrap(), await pathLinksUnder());
+  const launcher = workspaceBwrap(hostBwrap(), await pathLinksUnder());
   // The host stores its view lays an overlay over (core workspace-stores.ts),
   // as the view's record names them once they are mounted (stores.ts
   // `readyStores` ran before this plan): its srt writes them, each write

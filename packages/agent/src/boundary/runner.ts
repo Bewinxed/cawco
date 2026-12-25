@@ -391,10 +391,10 @@ export const hostBwrap = (): string => systemProgram("bwrap");
 
 /**
  * The bwrap generation `gen` of workspace `id`'s srt runs (srt's `bwrapPath`,
- * boundary-policy.ts `readOnlyDeniesBwrap`): the host's, with each
- * read-denied dir remounted read-only. Named `bwrap`, and it execs the host's
- * in its own process, so the outer sandbox process reads as a bwrap
- * (sandboxes.ts `isBwrap`).
+ * boundary-policy.ts `workspaceBwrap`): the host's, with an IPC namespace of
+ * the sandbox's own and each read-denied dir remounted read-only. Named
+ * `bwrap`, and it execs the host's in its own process, so the outer sandbox
+ * process reads as a bwrap (sandboxes.ts `isBwrap`).
  */
 export const bwrapLauncherOf = (id: string, gen: string): string =>
   join(generationDir(id, gen), "bwrap");
