@@ -76,6 +76,7 @@ import { type PageStoresDb, pageStoresDb } from "./page-stores";
 import { type PresenceDb, presenceDb } from "./presence";
 import { type PreviewPassesDb, previewPassesDb } from "./preview-passes";
 import { type PreviewsDb, previewsDb } from "./previews";
+import { type ProjectMergesDb, projectMergesDb } from "./project-merges";
 import {
   type ProjectWorkDb,
   projectWorkDb,
@@ -206,6 +207,8 @@ interface HubStore {
   readonly previewPasses: PreviewPassesDb;
   /** Each session's preview port, and the fleet's preview mode (preview.ts). */
   readonly previews: PreviewsDb;
+  /** What each merge of two projects took in, and what a fold still owes (project-merge.ts). */
+  readonly projectMerges: ProjectMergesDb;
   /** A project's sessions and workspaces, read and dropped as it is deleted for good (project-work.ts). */
   readonly projectWork: ProjectWorkDb;
   /** What sessions may reach outside their delegation trees, and the writes owed to a workspace's session (reach-grants.ts). */
@@ -488,6 +491,7 @@ const make = async (path: string): Promise<DbShape> => {
     forgetProject: forgetting.forget,
     restoreProject: forgetting.restore,
     retryHeldRows: forgetting.retry,
+    projectMerges: projectMergesDb(db),
     projectWork: projectWorkDb(db),
   };
   // Before anything reads it: what it holds of a machine's sessions is what

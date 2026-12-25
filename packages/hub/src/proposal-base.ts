@@ -25,7 +25,7 @@ export type Applies =
  * `now` with what `proposed` changed from `base` merged in (git merge-file);
  * undefined when the two changes overlap.
  */
-const mergeThree = async (
+export const mergeThree = async (
   now: string,
   base: string,
   proposed: string

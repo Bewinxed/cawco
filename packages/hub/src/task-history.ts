@@ -45,6 +45,8 @@ export const TRAILERS = {
   reason: "CawCo-Reason",
   /** What kind of change it was, when the words alone do not say ({@link CHANGES}). */
   change: "CawCo-Change",
+  /** On a merge: the id of the project what it wrote came from (project-merge.ts). */
+  from: "CawCo-Merged-From",
 } as const;
 
 /**

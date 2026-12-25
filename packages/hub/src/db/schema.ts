@@ -1099,6 +1099,57 @@ export type HubFolder = `projects/${string}`;
  */
 export type PlacePath = MachinePath | HubFolder;
 
+/**
+ * What a merge of one project into another took in (project-merge.ts, tasks.ts
+ * `adopt`): each task of `from_id` by its number there, with the number it has
+ * in `into_id`. A row is written before its task's file is, and counts once a
+ * commit of `into_id`'s folder holds the file as `blob`, so a merge a stopped
+ * hub or a refusal cut short is finished by the next try: each task stays
+ * under the number it came in with, and only what is missing is taken in. The
+ * rows go with the project folded, as the merge ends.
+ */
+export const projectMergeTasks = sqliteTable(
+  "project_merge_tasks",
+  {
+    fromId: projectColumn("from_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    intoId: projectColumn("into_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** The task in the project folded, `tsk-12`; for another file there that claims the same number, that and the file's name. */
+    was: text("was").notNull(),
+    /** The task it is in the project that keeps it, `tsk-48`. */
+    now: text("now").notNull(),
+    /** Its file as it came in: git's name for its content. */
+    blob: text("blob").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.fromId, table.intoId, table.was] }),
+    index("project_merge_tasks_into").on(table.intoId),
+  ]
+);
+
+/**
+ * A project folded into another whose rows moved and whose own row went,
+ * with what is not a row still to follow (project-merge.ts `settleFolded`):
+ * its folder to the trash, its mock files, its connections' pollers. Written
+ * in the fold's own transaction and gone once all of it is done, so a hub
+ * that stops between the two finishes it as it starts.
+ */
+export const projectFoldsOwed = sqliteTable(
+  "project_folds_owed",
+  {
+    /** The project folded: its row is gone, its folder may still stand. */
+    fromId: projectColumn("from_id").primaryKey(),
+    fromName: text("from_name").notNull(),
+    intoId: projectColumn("into_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+  },
+  (table) => [index("project_folds_owed_into").on(table.intoId)]
+);
+
 /** The accounts a project limited to some (`projects.accounts_limited`) lets its sessions run on. */
 export const projectAccounts = sqliteTable(
   "project_accounts",

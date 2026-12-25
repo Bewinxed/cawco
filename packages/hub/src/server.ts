@@ -9950,6 +9950,7 @@ export const createServer = (
     put: db.putTaskIndex,
     drop: db.dropTaskIndex,
     findings: db.routineFindings,
+    merges: db.projectMerges,
     links: (projectId, taskId) => {
       const held = db.trackers.held(projectId, taskId);
       // The sync's own problem is its record link's, never the item's: a

@@ -126,6 +126,7 @@ import { linkOfUrl } from "@cawco/providers/registry";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { OFFERED_TODOS_SETTLED } from "./db/migration-names";
+import type { MergedTaskRow, ProjectMergesDb } from "./db/project-merges";
 import type { WorkItemAttempt, WorkItemRow } from "./db/project-work";
 import type {
   FindingRow,
@@ -141,10 +142,12 @@ import type { HubLifetimeShape } from "./lifetime";
 import { nextTurn } from "./next-turn";
 import {
   blobOf,
+  changeFolderFiles,
   deleteFolderFile,
   type Exclusive,
   eachFile,
   type FolderAuthor,
+  type FolderFileChange,
   type FolderListing,
   type FolderTimes,
   type FolderWriteOptions,
@@ -170,6 +173,7 @@ import {
   YOU,
 } from "./project-folder";
 import { readProjectSuggestions } from "./project-suggestions";
+import { mergeThree } from "./proposal-base";
 import type { AnyProblem } from "./refusal";
 import { triggerIndexOf } from "./routine-schedule";
 import type { RoutineTask } from "./routine-standing";
@@ -470,6 +474,8 @@ export interface TaskStore {
   /** Every machine the hub has seen: what a `runs_on` may name (runs-on.ts). */
   readonly machines: () => PlacedMachine[];
   readonly markDataMigrated: (name: string) => void;
+  /** What a merge of another project into one took in, by task (db `projectMergeTasks`). */
+  readonly merges: Pick<ProjectMergesDb, "claim" | "letGo" | "taken">;
   /** A comment written under the id its device chose, once it is committed. */
   readonly noteComment: (said: {
     id: string;
@@ -1968,6 +1974,8 @@ const wroteBy = (
 interface Did {
   /** What kind of change it was when its words do not say (`CawCo-Change`). */
   change?: TaskChange;
+  /** On a merge: the id of the project the tasks came from (`CawCo-Merged-From`). */
+  from?: string;
   /** Why, given with the change; the actor's own reason when left out. */
   reason?: string;
   /** The move it made; `from` empty for a task that had no stage. */
@@ -2015,25 +2023,62 @@ const commitMessage = (
       : []),
     ...(reason ? [`${TRAILERS.reason}: ${reason}`] : []),
     ...(did.change ? [`${TRAILERS.change}: ${did.change}`] : []),
+    ...(did.from ? [`${TRAILERS.from}: ${did.from}`] : []),
   ].join("\n");
 };
 
 /**
  * The commit that takes a folded duplicate's tasks in (`adopt`), under
  * their new ids: its `CawCo-Change: merge` trailer is what tells a fold
- * afterwards (project-trash.ts).
+ * afterwards (project-trash.ts), and `CawCo-Merged-From` whose they were.
  */
 const mergedInMessage = (
   actor: TaskActor,
   ids: readonly string[],
-  from: string
+  from: { id: string; name: string }
 ): string =>
   commitMessage(
     actor,
     `tasks ${ids.join(", ")}`,
-    `${from}'s ${ids.length === 1 ? "task" : "tasks"}, merged in`,
-    { change: CHANGES.merge }
+    `${from.name}'s ${ids.length === 1 ? "task" : "tasks"}, merged in`,
+    { change: CHANGES.merge, from: from.id }
   );
+
+/** Another project's task file taken in ({@link Tasks.adopt}), by its number there. */
+interface Incoming {
+  file: { content: string; path: string };
+  /** What the merge knows it by: `tsk-12`, and for another file that claims the same number, its name too. */
+  key: string;
+  was: number;
+}
+
+/** The project a merge's tasks come from. */
+interface MergedFrom {
+  id: string;
+  name: string;
+}
+
+const fileName = (path: string): string =>
+  path.slice(path.lastIndexOf("/") + 1);
+
+/** The task files among `files`, in their numbers' order, each with what a merge knows it by. */
+const incomingOf = (
+  files: readonly { content: string; path: string }[]
+): Incoming[] => {
+  const numbers = new Set<number>();
+  return files
+    .flatMap((file) => {
+      const was = fileTaskNumber(file.path);
+      return was === undefined ? [] : [{ file, was }];
+    })
+    .sort((a, b) => a.was - b.was || a.file.path.localeCompare(b.file.path))
+    .map(({ file, was }) => {
+      const second = numbers.has(was);
+      numbers.add(was);
+      const id = taskId(was);
+      return { file, key: second ? `${id}/${fileName(file.path)}` : id, was };
+    });
+};
 
 /** The longest reason a move takes. */
 
@@ -4054,69 +4099,148 @@ export const createTasks = (store: TaskStore) => {
   };
 
   /**
-   * One try at taking in another project's task files (`adopt`): each under
-   * the next free number, edges and promoted to-dos renamed to match, all
-   * written in one commit only where no file holds their places
-   * (`folder-place-taken` otherwise, with none of them left written). Inside
-   * the project's turn. Answers each old id → its new id, or the folder's
-   * refusal.
+   * The tasks an earlier try at a merge took in, which a stopped hub or a
+   * refusal cut short, each by its number in the project it came from: a
+   * row counts when a commit here holds its file as it came in. Every other
+   * row is let go of, and so is each finding claimed for a task never
+   * written; one whose task was is landed. Inside the project's turn.
    */
-  const adoptOnce = async (
-    projectId: string,
-    numbered: { file: { content: string; path: string }; was: number }[],
-    actor: TaskActor,
-    from: { id: string; name: string }
-  ) => {
-    const renames = new Map<string, string>();
-    const numbers: number[] = [];
-    for (const { was } of numbered) {
-      const number = await nextNumber(projectId);
-      if (number instanceof ElysiaStatus) {
-        return number;
-      }
-      renames.set(taskId(was), taskId(number));
-      numbers.push(number);
+  const mergedBefore = async (projectId: string, from: MergedFrom) => {
+    const taken = store.merges.taken(from.id, projectId);
+    const before = new Map<string, MergedTaskRow>();
+    if (taken.length === 0) {
+      return before;
     }
-    const renamed = (ref: string, was: string): string[] => {
+    const folder = await folderFileTimes(projectId, "tasks");
+    if (folder instanceof ElysiaStatus) {
+      return folder;
+    }
+    const names = await folderFileNames(projectId, "tasks");
+    if (names instanceof ElysiaStatus) {
+      return names;
+    }
+    const pending = store.findings
+      .ofProject(projectId)
+      .filter((row) => row.filedAt === null);
+    const standings = await eachFile(pending, (row) =>
+      claimStands(projectId, row, folder, names)
+    );
+    const idsAt = (where: "gone" | "landed"): number[] =>
+      pending
+        .filter((_, index) => standings[index] === where)
+        .map(({ id }) => id);
+    store.findings.landed(idsAt("landed"));
+    store.findings.letGo(idsAt("gone"));
+    for (const row of taken) {
+      const entry = taskFileIn(folder, taskNumber(row.now) ?? 0)?.entry;
+      if (entry?.changes.some(({ blob }) => blob === row.blob)) {
+        before.set(row.was, row);
+      }
+    }
+    store.merges.letGo(
+      from.id,
+      projectId,
+      taken.flatMap(({ was }) => (before.has(was) ? [] : [was]))
+    );
+    return before;
+  };
+
+  /**
+   * A task file of another project as it reads in this one: every task it
+   * names by its number there (its edges, a to-do promoted to a task, a link
+   * to a task of that project) named by its number here (`renames`), all
+   * else as it was. An edge to a task that did not come is dropped and said
+   * in the log.
+   */
+  const mergedContent = (
+    projectId: string,
+    { file, was }: Incoming,
+    renames: ReadonlyMap<string, string>,
+    from: MergedFrom
+  ): string => {
+    const old = taskId(was);
+    const renamed = (ref: string): string[] => {
       const now = renames.get(ref);
       if (!now) {
         console.warn(
-          `[tasks] ${was} from ${from.name} named ${ref}, which did not come with it; the edge is dropped.`
+          `[tasks] ${old} from ${from.name} named ${ref}, which did not come with it; the edge is dropped.`
         );
       }
       return now ? [now] : [];
     };
-    const written = numbered.map(({ file, was }, index) => {
-      const number = numbers[index];
-      const old = taskId(was);
-      const doc = new TaskDoc(file.path, file.content);
-      const { fields } = doc.read();
-      // A task target is renamed; a card, a pin, a pull request, a run or a
-      // session is the same wherever the task lives.
-      const target = (ref: string): string[] =>
-        taskTarget(ref) === ref ? renamed(ref, old) : [ref];
-      doc.setField("waits_on", fields.waitsOn.flatMap(target));
-      doc.setField(
-        "part_of",
-        fields.partOf ? (renamed(fields.partOf, old)[0] ?? null) : null
-      );
-      doc.setField(
-        "found_in",
-        fields.foundIn ? (target(fields.foundIn)[0] ?? null) : null
-      );
-      // A to-do promoted to a task names it `→ #<n>`.
-      const content = doc
+    const doc = new TaskDoc(file.path, file.content);
+    const { fields } = doc.read();
+    // A task target is renamed; a card, a pin, a pull request, a run or a
+    // session is the same wherever the task lives.
+    const target = (ref: string): string[] =>
+      taskTarget(ref) === ref ? renamed(ref) : [ref];
+    const one = (ref: string | null): string | null =>
+      ref ? (target(ref)[0] ?? null) : null;
+    doc.setField("waits_on", fields.waitsOn.flatMap(target));
+    doc.setField("part_of", one(fields.partOf));
+    doc.setField("found_in", one(fields.foundIn));
+    doc.setField("duplicate_of", one(fields.duplicateOf));
+    return (
+      doc
         .toString()
+        // A to-do promoted to a task names it `→ #<n>`.
         .replace(PROMOTED_TODO, (line, head: string, n: string) => {
           const now = renames.get(taskId(Number(n)));
           return now ? `${head}${taskNumber(now)}` : line;
-        });
+        })
+        // A link to a task or a to-do of that project names its project.
+        .replaceAll(
+          new RegExp(`(cawco:(?:task|todo)/)${from.id}/(tsk-\\d+)`, "gu"),
+          (link, head: string, ref: string) => {
+            const now = renames.get(ref);
+            return now ? `${head}${projectId}/${now}` : link;
+          }
+        )
+    );
+  };
+
+  /**
+   * One try at taking in another project's task files (`adopt`): each under
+   * the next free number, what it names renamed to match, all written in
+   * one commit only where no file holds their places (`folder-place-taken`
+   * otherwise, with none of them left written). `before`: the numbers of
+   * those an earlier try took in. Inside the project's turn. Answers each
+   * old id → its new id, or the folder's refusal.
+   */
+  const adoptOnce = async (
+    projectId: string,
+    fresh: Incoming[],
+    before: ReadonlyMap<string, MergedTaskRow>,
+    actor: TaskActor,
+    from: MergedFrom
+  ) => {
+    const renames = new Map<string, string>(
+      [...before.values()].map((row) => [row.was, row.now])
+    );
+    const numbers: number[] = [];
+    for (const { key } of fresh) {
+      const number = await nextNumber(projectId);
+      if (number instanceof ElysiaStatus) {
+        return number;
+      }
+      renames.set(key, taskId(number));
+      numbers.push(number);
+    }
+    if (fresh.length === 0) {
+      return renames;
+    }
+    const written = fresh.map((incoming, index) => {
+      const number = numbers[index];
+      const { file } = incoming;
       // An archived task stays archived, under its new number.
-      const path = taskPath(number, doc.title());
+      const path = taskPath(
+        number,
+        new TaskDoc(file.path, file.content).title()
+      );
       return {
         path: inArchive(file.path) ? archivePath(path) : path,
         number,
-        content,
+        content: mergedContent(projectId, incoming, renames, from),
       };
     });
     // All of them in one commit, or none: a merge never half-lands.
@@ -4137,20 +4261,22 @@ export const createTasks = (store: TaskStore) => {
     if (folder instanceof ElysiaStatus) {
       return folder;
     }
-    const byId = new Map(written.map((each) => [taskId(each.number), each]));
+    // Known by their numbers before the files are, so a hub that stops from
+    // here on takes none of them in twice ({@link mergedBefore}).
+    const claims = fresh.map(({ key }, index) => ({
+      fromId: from.id,
+      intoId: projectId,
+      was: key,
+      now: taskId(numbers[index]),
+      blob: blobOf(written[index].content, folder.head),
+    }));
+    store.merges.claim(claims);
+    const blobs = new Map(claims.map(({ blob, now }) => [now, blob]));
     const claimed = store.findings.claim(
       findings.flatMap(({ filedAt: _filedAt, id: _id, ...row }) => {
-        const now = byId.get(renames.get(row.taskId) ?? "");
-        return now
-          ? [
-              {
-                ...row,
-                projectId,
-                taskId: taskId(now.number),
-                blob: blobOf(now.content, folder.head),
-              },
-            ]
-          : [];
+        const now = renames.get(row.taskId);
+        const blob = now && blobs.get(now);
+        return blob ? [{ ...row, projectId, taskId: now, blob }] : [];
       })
     );
     const merged = await writeFolderFiles(
@@ -4161,13 +4287,19 @@ export const createTasks = (store: TaskStore) => {
         message: mergedInMessage(
           actor,
           written.map((each) => taskId(each.number)),
-          from.name
+          from
         ),
         exclusive: sameNumber,
+        together: true,
       }
     );
     if (merged instanceof ElysiaStatus) {
       store.findings.letGo(claimed);
+      store.merges.letGo(
+        from.id,
+        projectId,
+        claims.map(({ was }) => was)
+      );
       return merged;
     }
     store.findings.landed(claimed);
@@ -4177,6 +4309,200 @@ export const createTasks = (store: TaskStore) => {
     }
     await indexWritten(projectId, written);
     return renames;
+  };
+
+  /** A task file here and `next`, both changed since the commit `base` made it: the two merged, or undefined when they changed the same lines. The folder's refusal. */
+  const bothChanged = async (
+    projectId: string,
+    base: FolderFileChange,
+    here: string,
+    next: string
+  ) => {
+    const taken = await readFolderFileAt(projectId, base.commit.sha, base.path);
+    return typeof taken === "string"
+      ? await mergeThree(here, taken, next)
+      : taken;
+  };
+
+  /**
+   * What a task an earlier try took in (`row`) is to hold now, `next` being
+   * its file as it reads in the project it comes from today: `next` whole
+   * while nothing but the merge wrote it here, else what changed there since
+   * merged into what it is here, three ways. Nothing when it is that
+   * already, was deleted here, or both sides changed the same lines: this
+   * project's stands, said in the log, as for any file both have.
+   */
+  const caughtUp = async (
+    projectId: string,
+    row: MergedTaskRow,
+    next: { archived: boolean; content: string },
+    here: { content: string; number: number; path: string } | undefined,
+    folder: FolderTimes,
+    from: MergedFrom
+  ) => {
+    if (!here) {
+      return;
+    }
+    const changes = taskFileIn(folder, here.number)?.entry.changes ?? [];
+    const came = changes.findIndex(({ blob }) => blob === row.blob);
+    const base = changes[came];
+    const last = changes.at(-1);
+    if (
+      !(base && last) ||
+      (isBlob(next.content, row.blob) && next.archived === inArchive(base.path))
+    ) {
+      return;
+    }
+    if (
+      isBlob(here.content, last.blob) &&
+      changes
+        .slice(came + 1)
+        .every(({ commit }) => commit.trailers[TRAILERS.from] === from.id)
+    ) {
+      const onBoard = `tasks/${fileName(here.path)}`;
+      const path = next.archived ? archivePath(onBoard) : onBoard;
+      return { ...here, path, content: next.content, was: here.path };
+    }
+    const content = await bothChanged(
+      projectId,
+      base,
+      here.content,
+      next.content
+    );
+    if (content instanceof ElysiaStatus) {
+      return content;
+    }
+    if (content === undefined) {
+      console.warn(
+        `[tasks] ${row.now} (was ${row.was} of ${from.name}) changed in both projects since it was merged in: this project's stands; ${from.name}'s goes to the trash with its folder.`
+      );
+      return;
+    }
+    return { ...here, content, was: here.path };
+  };
+
+  /** Those of `again`, tasks an earlier try took in, that are to change here ({@link caughtUp}); the refusal that stopped it. */
+  const behind = async (
+    projectId: string,
+    again: readonly { incoming: Incoming; row: MergedTaskRow }[],
+    renames: ReadonlyMap<string, string>,
+    from: MergedFrom
+  ) => {
+    const files = await settledFiles(projectId);
+    if (files instanceof ElysiaStatus) {
+      return files;
+    }
+    const here = new Map(files.map((file) => [taskId(file.number), file]));
+    const folder = await folderFileTimes(projectId, "tasks");
+    if (folder instanceof ElysiaStatus) {
+      return folder;
+    }
+    const changed: {
+      content: string;
+      number: number;
+      path: string;
+      was: string;
+    }[] = [];
+    for (const { incoming, row } of again) {
+      const next = await caughtUp(
+        projectId,
+        row,
+        {
+          archived: inArchive(incoming.file.path),
+          content: mergedContent(projectId, incoming, renames, from),
+        },
+        here.get(row.now),
+        folder,
+        from
+      );
+      if (next instanceof ElysiaStatus) {
+        return next;
+      }
+      if (
+        next &&
+        (next.path !== next.was || next.content !== here.get(row.now)?.content)
+      ) {
+        changed.push(next);
+      }
+    }
+    return changed;
+  };
+
+  /**
+   * The tasks an earlier try at a merge took in, brought up to what they
+   * are in the project they come from now ({@link behind}), as one commit.
+   * Inside the project's turn. The refusal that stopped it.
+   */
+  const catchUpMerged = async (
+    projectId: string,
+    again: readonly { incoming: Incoming; row: MergedTaskRow }[],
+    renames: ReadonlyMap<string, string>,
+    actor: TaskActor,
+    from: MergedFrom
+  ) => {
+    const changed =
+      again.length > 0 ? await behind(projectId, again, renames, from) : [];
+    if (changed instanceof ElysiaStatus) {
+      return changed;
+    }
+    if (changed.length === 0) {
+      return;
+    }
+    const left = changed.flatMap(({ path, was }) =>
+      path === was ? [] : [was]
+    );
+    const written = await changeFolderFiles(
+      projectId,
+      {
+        writes: changed.map(({ content, path }) => ({ content, path })),
+        deletes: left,
+      },
+      {
+        author: actor.author,
+        message: mergedInMessage(
+          actor,
+          changed.map(({ number }) => taskId(number)),
+          from
+        ),
+      }
+    );
+    if (written instanceof ElysiaStatus) {
+      return written;
+    }
+    const gone = stands(projectId);
+    if (gone) {
+      return gone;
+    }
+    store.drop(projectId, left);
+    await indexWritten(projectId, changed);
+  };
+
+  /**
+   * {@link adoptOnce}, tried again while a file claims one of the numbers
+   * between the read and the write (an agent writing tasks/ straight),
+   * which takes none of them: the whole merge is numbered afresh and
+   * written again. Inside the project's turn.
+   */
+  const adoptFresh = async (
+    projectId: string,
+    fresh: Incoming[],
+    before: ReadonlyMap<string, MergedTaskRow>,
+    actor: TaskActor,
+    from: MergedFrom
+  ) => {
+    for (let tries = 1; ; tries += 1) {
+      const renames = await adoptOnce(projectId, fresh, before, actor, from);
+      if (
+        !(renames instanceof ElysiaStatus) ||
+        renames.response.code !== "folder-place-taken" ||
+        tries >= CLAIM_TRIES
+      ) {
+        return renames;
+      }
+      console.info(
+        `[tasks] ${projectId}: ${renames.response.detail} ${from.name}'s tasks are numbered again.`
+      );
+    }
   };
 
   /**
@@ -6924,11 +7250,15 @@ export const createTasks = (store: TaskStore) => {
     /**
      * Takes in another project's task files (a duplicate project folded into
      * this one, project-merge.ts): each under this project's next number, its
-     * lines as they were, its edges and promoted to-dos renamed to the new
-     * ids. An edge to a task that is not among the files is dropped and said
-     * in the log: no task of this project is named by accident. One filed
-     * there from a program's output stays so (db `routineFindings`). Answers
-     * each old id → its new id.
+     * lines as they were, its edges, promoted to-dos and links to that
+     * project's tasks renamed to the new ids. An edge to a task that is not
+     * among the files is dropped and said in the log: no task of this project
+     * is named by accident. One filed there from a program's output stays so
+     * (db `routineFindings`). Called again for the same project (a merge a
+     * stopped hub or a refusal cut short) it takes in what is missing, under
+     * new numbers, and leaves each task that came before under the number it
+     * has, brought up to what changed there since. Answers each old id → its
+     * new id, those of every try.
      */
     async adopt(
       projectId: string,
@@ -6942,34 +7272,33 @@ export const createTasks = (store: TaskStore) => {
         if (tracker instanceof ElysiaStatus) {
           return tracker;
         }
-        const numbered = files
-          .map((file) => ({ file, was: fileTaskNumber(file.path) }))
-          .filter(
-            (each): each is { file: typeof each.file; was: number } =>
-              each.was !== undefined
-          )
-          .sort((a, b) => a.was - b.was);
-        if (numbered.length === 0) {
-          return new Map<string, string>();
+        const before = await mergedBefore(projectId, from);
+        if (before instanceof ElysiaStatus) {
+          return before;
         }
-        // A file that claims one of the numbers between the read and the
-        // write (an agent writing tasks/ straight) takes none of them: the
-        // whole merge is numbered afresh and written again.
-        for (let tries = 1; ; tries += 1) {
-          const renames = await adoptOnce(projectId, numbered, actor, from);
-          if (!(renames instanceof ElysiaStatus)) {
-            return renames;
-          }
-          if (
-            renames.response.code !== "folder-place-taken" ||
-            tries >= CLAIM_TRIES
-          ) {
-            return renames;
-          }
-          console.info(
-            `[tasks] ${projectId}: ${renames.response.detail} ${from.name}'s tasks are numbered again.`
-          );
+        const incoming = incomingOf(files);
+        const renames = await adoptFresh(
+          projectId,
+          incoming.filter(({ key }) => !before.has(key)),
+          before,
+          actor,
+          from
+        );
+        if (renames instanceof ElysiaStatus) {
+          return renames;
         }
+        const again = incoming.flatMap((each) => {
+          const row = before.get(each.key);
+          return row ? [{ incoming: each, row }] : [];
+        });
+        const refused = await catchUpMerged(
+          projectId,
+          again,
+          renames,
+          actor,
+          from
+        );
+        return refused ?? renames;
       });
       return adopted instanceof ElysiaStatus
         ? adopted
