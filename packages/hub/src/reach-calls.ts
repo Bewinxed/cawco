@@ -26,7 +26,6 @@
  * nothing by it (places.ts `handed`).
  */
 
-import { controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { handoffMarker } from "@cawco/core/injected";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -38,6 +37,7 @@ import {
 import { shortId } from "@cawco/core/short-id";
 import { reachWords } from "@cawco/core/words/reach";
 import { ElysiaStatus, problem } from "elysia";
+import { answererOf, answerersOf } from "./answerers";
 import type { DbShape } from "./db";
 import type { MovedAsk } from "./db/control";
 import type { GrantRow } from "./db/reach-grants";
@@ -79,6 +79,7 @@ export interface ReachCallsDeps {
     | "rewriteDelegateAsk"
     | "settleDelegateAsk"
     | "withdrawDelegateAsk"
+    | "workItem"
   >;
   /** The one send path (sends.ts `deliverSend`): a problem when the send may not go. */
   deliverSend: (envelope: HubEnvelope<"send">) => unknown;
@@ -187,19 +188,12 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
     thing: Reachable,
     right: ReachRight
   ): string | null => {
-    const seen = new Set([session.id]);
-    let up = one(controllerOf(session));
-    while (up && !seen.has(up.id)) {
-      if (
+    const grantor = answerersOf(deps.db, session).find(
+      (up) =>
         up.projectId === session.projectId &&
         deps.reach.reaches(up, thing, right)
-      ) {
-        return sessionSaid(up);
-      }
-      seen.add(up.id);
-      up = one(controllerOf(up));
-    }
-    return null;
+    );
+    return grantor ? sessionSaid(grantor) : null;
   };
   /** A reach ask on `named` as `parent` reads it, and whether `parent` can grant it. */
   const askTo = (
@@ -435,7 +429,7 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
       if (deps.reach.reaches(caller, named.thing, right)) {
         return reachWords.reachedAlready(right, named.said);
       }
-      const parentRow = one(controllerOf(caller));
+      const parentRow = answererOf(deps.db, caller);
       if (!parentRow) {
         return problem(409, {
           code: "reach-no-parent",

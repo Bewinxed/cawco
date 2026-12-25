@@ -44,6 +44,8 @@ export interface PendingShape {
   readonly ofProcesses: (
     instanceIds: readonly string[]
   ) => Record<string, string[]>;
+  /** Called with an ask's session whenever one of its asks parks, goes to the person or leaves. Set once by the server. */
+  readonly onMoved: (listener: (instanceId: string) => void) => void;
   /**
    * The one place an ask's end is heard: called for every parked ask that
    * leaves, by `resolve` or `forget`, whichever path settled it. Set once by
@@ -299,6 +301,12 @@ const make = (db: DbShape): PendingShape => {
   // A daemon replay must not resurrect a request that already left this ledger.
   const settledIds = new Set<string>();
   let settled: SettledListener | undefined;
+  let movedTo: ((instanceId: string) => void) | undefined;
+  const moved = ({ instanceId }: ParkedAsk): void => {
+    if (instanceId) {
+      movedTo?.(instanceId);
+    }
+  };
   let present: Presenter | undefined;
   const resolve: PendingShape["resolve"] = (requestId, outcome, said) => {
     const envelope = requests.get(requestId);
@@ -309,10 +317,14 @@ const make = (db: DbShape): PendingShape => {
     parked.drop(requestId);
     settledIds.add(requestId);
     settled?.(envelope, outcome ?? "answered", said);
+    moved(envelope);
     return true;
   };
 
   return {
+    onMoved: (listener) => {
+      movedTo = listener;
+    },
     onSettled: (listener) => {
       settled = listener;
     },
@@ -360,6 +372,7 @@ const make = (db: DbShape): PendingShape => {
       } else {
         parked.drop(requestId);
       }
+      moved(ask);
       return true;
     },
     get: (requestId) => requests.get(requestId),
@@ -376,6 +389,7 @@ const make = (db: DbShape): PendingShape => {
       } else {
         db.asks.unroute(requestId);
       }
+      moved(envelope);
     },
     resolve,
     forget: (instanceId) => {

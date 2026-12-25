@@ -514,6 +514,8 @@ export function createDelegationMcp(options: {
   isCaw: (row: InstanceRow) => boolean;
   /** Every former id, by the id its session has now (db `formerIds`). */
   formerIds: () => Record<string, string>;
+  /** Whether session `requester` may answer what `instanceId` asks (delegation-sends.ts `answersFor`). */
+  answersFor?: DelegationSends["answersFor"];
   /** Whether `leadId` is the conversation of the project of the work item `instanceId` runs (work-items.ts `ledBy`). */
   ledBy?: (instanceId: string, leadId: string) => boolean;
   /** The sessions `instanceId` was forked from, nearest first (launches.ts `forkLineage`). */
@@ -1408,6 +1410,7 @@ export function createDelegationMcp(options: {
       fleet: options.fleet,
       callId,
       cwd: actor.cwd,
+      answersFor: (id) => options.answersFor?.(id, actor.id) ?? false,
       ledBy: (id) => options.ledBy?.(id, actor.id) ?? false,
       forkOrigins: () => options.forkOrigins?.(actor.id) ?? [],
       projectId: actor.projectId ?? undefined,

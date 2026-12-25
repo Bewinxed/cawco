@@ -733,6 +733,8 @@ export interface HandoffDeps {
     requestId: string,
     result: PermissionResult
   ) => ReturnType<DelegationSends["answerAsk"]>;
+  /** Whether this session may answer what a session asks, though it directs it not: a check's reviewer on work it directs, or a delegate further down (delegation-sends.ts `answersFor`). */
+  readonly answersFor?: (instanceId: string) => boolean;
   /** `set_away_note`: writes the note the person reads over this session's composer on their return (away-notes.ts `write`), its result's words; throws while they are not away. */
   readonly awayNote: (note: string) => string;
   /**
@@ -1506,6 +1508,7 @@ export const handoffActions = ({
   started: startedBy,
   projectId,
   projectAt,
+  answersFor,
   ledBy,
   forkOrigins = () => [],
   delegateList,
@@ -1536,9 +1539,13 @@ export const handoffActions = ({
   /**
    * A delegate of the caller's that `target` names, in whatever state: by
    * id, else by name among the running, else by name among the rest, so a
-   * name an older session shares still means the one at work.
+   * name an older session shares still means the one at work. `also`: the
+   * sessions it may act on past those it directs.
    */
-  const delegateAnyState = (target: string) => {
+  const delegateAnyState = (
+    target: string,
+    also: (instanceId: string) => boolean = () => false
+  ) => {
     const { peers, hosts, rows } = roster(fleet, instanceId);
     const followed = formerOf(formerIds(), target);
     const name = followed?.now ?? target;
@@ -1552,7 +1559,13 @@ export const handoffActions = ({
     if (byItsId) {
       among = [toPeer(byItsId, hosts)];
     }
-    const peer = resolveDelegate(among, name, instanceId, ledBy, forkOrigins());
+    const peer = resolveDelegate(
+      among,
+      name,
+      instanceId,
+      (id) => ledBy?.(id) === true || also(id),
+      forkOrigins()
+    );
     return { peer, followed };
   };
   /**
@@ -2106,7 +2119,7 @@ export const handoffActions = ({
       if (reached !== undefined) {
         return reached;
       }
-      const { peer, followed } = delegateAnyState(target);
+      const { peer, followed } = delegateAnyState(target, answersFor);
       // The answers alone are all this side has: the delegate's tool call never
       // came here, only the question text and its options did. A question's
       // `updatedInput` has to carry the whole call back or the harness refuses it

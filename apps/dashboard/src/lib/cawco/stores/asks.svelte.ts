@@ -13,7 +13,7 @@ import {
 import { asksThroughOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { PermissionResult } from "@cawco/core/session-messages";
-import { isHubParent } from "@cawco/core/triggers";
+import { isHubParent, standsUnderOf } from "@cawco/core/triggers";
 import { PERMISSION_DENIED } from "@cawco/core/words/permission-lines";
 import { sessionActivity } from "../activity";
 import { type FrameOf, takeFrame } from "../hub/frames";
@@ -270,7 +270,9 @@ const itemParents = $derived(
  * `asksThroughOf`), and for a run the hub started (core `isHubParent`: a
  * task's, a routine's or an event's run names its thing, `thing:task:<id>`,
  * which no session's row has). Such a run talks to the person itself: its
- * asks stand in its own conversation, never under an id nothing opens.
+ * asks stand in its own conversation, never under an id nothing opens. One
+ * on a session's work (a check's reviewer) asks through that session (core
+ * `standsUnderOf`).
  */
 function parentOf(instanceId: string): string | null {
   const row = rowById(instanceId);
@@ -278,7 +280,9 @@ function parentOf(instanceId: string): string | null {
     return asksThroughOf(row);
   }
   const parent = itemParents.get(instanceId);
-  return parent && !isHubParent(parent) ? parent : null;
+  return parent && !isHubParent(parent)
+    ? parent
+    : (standsUnderOf(parent) ?? null);
 }
 
 /**

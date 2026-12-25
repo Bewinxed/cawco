@@ -4438,7 +4438,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   /**
    * Artifact `row`'s questions as the session that asked reads them: put
    * to the person only while it is his (not a draft, not handed up or held,
-   * not an option's media, its folder not gone; needs.ts `asks`), open or
+   * not an option's media, not a check's verifier's, its folder not gone;
+   * needs.ts `asks`, `mayWait`), open or
    * answered, never one taken or withdrawn.
    */
   const questionsAsked = (row: ArtifactRow): Question[] => {
@@ -4446,7 +4447,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return [];
     }
     const facts = withMedia(row, factsOf(row));
-    const mine = !(facts.draft || facts.handed || facts.media);
+    const mine = !(
+      facts.draft ||
+      facts.handed ||
+      facts.media ||
+      facts.verifier
+    );
     const doc = docs.doc(row.id);
     return stillAsked(
       questionsFrom(

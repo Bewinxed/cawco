@@ -5,7 +5,8 @@
  * session itself. Every tool that reads, copies or messages such a thing
  * asks {@link Reach.reaches} with the right it needs, and keeps no rule of
  * its own. A session's line is itself, the sessions above it, each the one
- * that directs the one below (core `controllerOf`), and the sessions under
+ * that answers for the one below (answerers.ts: a check's reviewer stands
+ * under the session that directs the work it checks), and the sessions under
  * it the same way: never a sibling or a cousin (the owner on cards
  * passing-work#copy and #side: "parents can, but not agents, unless the
  * parent allows them to side-communicate").
@@ -31,7 +32,6 @@
  * work-items.ts `reopens`.
  */
 
-import { controllerOf } from "@cawco/core/controller";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { ReachRight } from "@cawco/core/reach-rights";
 import type { ArtifactRow } from "./db/artifacts";
@@ -99,6 +99,8 @@ export const artifactReachable = (
 };
 
 export interface ReachDeps {
+  /** The sessions above one, nearest first (answerers.ts `answerersOf`). */
+  above: (instance: InstanceRow) => InstanceRow[];
   /** Cold as handoff's check finds it: what it left, its project takes up. */
   cold: (instance: InstanceRow) => boolean;
   grants: Pick<ReachGrantsDb, "standing" | "standingTo">;
@@ -115,17 +117,9 @@ export interface ReachDeps {
 }
 
 export const createReach = (deps: ReachDeps) => {
-  /** The sessions above `session`: the one that directs it, the one that directs that, up to one the person does. */
-  const above = (session: InstanceRow): Set<string> => {
-    const up = new Set<string>();
-    let at = controllerOf(session);
-    while (at && !up.has(at)) {
-      up.add(at);
-      const row = deps.instance(at);
-      at = row ? controllerOf(row) : null;
-    }
-    return up;
-  };
+  /** The sessions above `session`: the one that answers for it, the one that answers for that, up to one the person does. */
+  const above = (session: InstanceRow): Set<string> =>
+    new Set(deps.above(session).map((one) => one.id));
   /**
    * Whether session `writer` can never act again, nor anyone for it: it is
    * stranded, or its work item ended and no session up its delegation tree

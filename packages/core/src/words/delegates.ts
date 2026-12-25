@@ -72,8 +72,19 @@ export const delegatePeekWords = {
 export const delegateWaitWords = {
   /** The note's kind, as the parent's transcript draws it. */
   noteKind: "Delegate",
-  /** The note's title, by what it tells. */
-  waitsLine: (delegate: string) => `${delegate} waits on the person`,
+  /** The note's title, by what it tells; the words of a chip too, `who` naming a session it waits on. */
+  waitsLine: (delegate: string, who = "the person") =>
+    `${delegate} waits on ${who}`,
+  /** A run the hub started on another session's work (a check's reviewer), said to the session that answers for it: whose work it is. */
+  standsOn: (run: string, work: string) =>
+    `CawCo started ${run} on the work of ${work}, which you direct, so what it asks comes to you. It reports to CawCo.`,
+  /** Such a run named in a notice: itself, and whose work it is on. */
+  onWorkOf: (run: string, work: string) => `${run} (on the work of ${work})`,
+  /** What a finished session is told while the check of its work waits: `waits`, each a {@link listed}. */
+  checkWaits: (waits: readonly string[]) =>
+    `The check ${waits.join("; and ")}. That is theirs to answer, not yours.`,
+  /** The builder's chip while its check waits, whole: what holds it (`held`, "being checked by Advisor"), then the wait ({@link listed}). */
+  heldWaits: (held: string, waits: string) => `${held}, which ${waits}`,
   /**
    * A delegate's open questions in `delegate_list` (hub answer-waits.ts):
    * `who` is to answer them, and `what`, each a {@link listedCard} or a
@@ -88,6 +99,8 @@ export const delegateWaitWords = {
     `the ask ${what} (${[`request ${request}`, ...(since === null ? [] : [`asked ${since}`])].join(", ")})`,
   /** Who answers an ask routed to its asker's parent, in {@link listed}. */
   theController: "the session that directs it, by answer_delegate",
+  /** The reader itself, of an ask routed to it, in {@link listed}. */
+  theReader: "you, by answer_delegate",
   /** What a sign-in the person made waits on, in {@link listed}: whether its session holds the tools. */
   itsMachine: "its own machine",
   personsNowLine: (delegate: string) => `${delegate}'s ask is the person's now`,
@@ -104,10 +117,10 @@ export const delegateWaitWords = {
     "Only the person can answer it, so answer_delegate is refused for it. Its work waits on them: tell them if they may not have seen it, and plan around the wait. You hear here when it ends.",
   /** An ask handed to the parent that went to the person: forwarded, or unread while the parent could read nothing. */
   personsNow: (delegate: string, request: string) =>
-    `Your delegate ${delegate}'s ask (request ${request}), which you had not answered, waits on the person now, on every screen and their phone. You may still answer it with answer_delegate. You hear here when it ends.`,
+    `The ask of your delegate ${delegate} (request ${request}), which you had not answered, waits on the person now, on every screen and their phone. You may still answer it with answer_delegate. You hear here when it ends.`,
   /** How the ask ended, after what it asked. */
   ended: (delegate: string, what: string, how: string) =>
-    `Your delegate ${delegate}'s ask “${what}” ended: ${how}`,
+    `The ask “${what}” of your delegate ${delegate} ended: ${how}`,
   approved: (by: string) => `${by} approved it.`,
   denied: (by: string) => `${by} denied it.`,
   answered: (by: string) =>

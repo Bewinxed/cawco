@@ -105,6 +105,8 @@ export type CheckOutcome =
   | { kind: "todo"; why: string };
 
 export interface AcceptanceCheckDeps {
+  /** What the check of work item `itemId` waits on now, as its worker reads it (check-waits.ts); undefined when it waits on nothing. */
+  readonly checkWaits: (itemId: string) => string | undefined;
   readonly db: Pick<
     DbShape,
     | "acceptanceChecks"
@@ -897,7 +899,13 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
       }
       const latest = db.acceptanceChecks.latest(item.id);
       if (latest?.state === "checking") {
-        return `Your change is still being checked by ${latest.deciderName}; its word comes to you. End your turn.`;
+        return [
+          `Your change is still being checked by ${latest.deciderName}; its word comes to you.`,
+          deps.checkWaits(item.id),
+          "End your turn.",
+        ]
+          .filter(Boolean)
+          .join(" ");
       }
       return await nextRound(
         { ...item, projectId: subject.projectId, taskId: subject.taskId },
@@ -922,6 +930,14 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
         taken.state === "unmet" ||
         (taken.state === "passed" && notShownOf(taken.verdict).length > 0)
       );
+    },
+
+    /** The session judging item `itemId`'s change now, once it started; undefined while none does. */
+    reviewerOf(itemId: string): string | undefined {
+      const latest = db.acceptanceChecks.latest(itemId);
+      return latest?.state === "checking" && latest.checkerItemId
+        ? db.workItem(latest.checkerItemId)?.instanceId
+        : undefined;
     },
 
     /**
