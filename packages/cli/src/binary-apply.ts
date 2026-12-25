@@ -126,6 +126,7 @@ import { z } from "zod";
 import { recordApply } from "./apply-record";
 import {
   type HealthProblem,
+  HubStarts,
   type Probed,
   probeHealth,
   type Starts,
@@ -151,8 +152,10 @@ const TRIAL_WINDOW_S = timerMs(UPDATE_TRIAL_MS) / 1000;
 /**
  * THE HOLD: how long the build must stay up to be confirmed, one minute with
  * no part of it (the hub, the dashboard, this machine's agent, its session
- * keeper) going down or starting again. The hub's silence, where the hub is another machine's,
- * pauses it. WHAT A BUILD THAT DOESN'T STAY UP COMES TO:
+ * keeper) going down or starting again. Where the hub is another machine's,
+ * its silence pauses the minute, and so does its starting again, for as long
+ * as this machine's agent has to be back on it. WHAT A BUILD THAT DOESN'T
+ * STAY UP COMES TO:
  *
  * - One restart costs no update, however late it comes. The minute begins
  *   again once the part is back, and the deadline moves out to a whole trial
@@ -987,7 +990,8 @@ async function settle(
   start: TrialMarker,
   awake: AwakeTime
 ): Promise<RollbackReason | undefined> {
-  const up = await verify(start, 0, awake);
+  const hubStarts = new HubStarts(() => awake.awakeNow());
+  const up = await verify(start, 0, awake, hubStarts);
   if (up) {
     return up;
   }
@@ -1019,7 +1023,7 @@ async function settle(
     });
     await say(`installed ${trial.version}; the trial goes on to its verdict`);
   }
-  return verify(trial, CONFIRM_MS, awake);
+  return verify(trial, CONFIRM_MS, awake, hubStarts);
 }
 
 /**
@@ -1074,7 +1078,8 @@ const causeWords = (cause: RollbackCause, trial: TrialMarker): string => {
 async function verify(
   start: TrialMarker,
   holdMs: number,
-  awake: AwakeTime
+  awake: AwakeTime,
+  hubStarts: HubStarts
 ): Promise<RollbackReason | undefined> {
   const installation = await readInstallation();
   if (!installation) {
@@ -1104,6 +1109,7 @@ async function verify(
         ...watch.probeBy(),
         version: watch.trial.version,
         requireCustody: true,
+        hubStarts,
       })
     );
     if (verdict.done) {
@@ -1159,7 +1165,8 @@ class TrialWatch {
    * The healthy streak: how long it has held, when the last healthy answer
    * came, and whether the hub has fallen silent since. A stretch the hub
    * says nothing in (cli binary-health.ts `hubSilent`: no answer, no
-   * connection, an answer not about the row) is the hub's, never the
+   * connection, an answer not about the row, a hub just started again that
+   * has not heard from this machine yet) is the hub's, never the
    * build's: it pauses the streak, and from the last healthy answer to the
    * next counts neither toward the hold nor against it. A problem that is
    * the build's own ends the streak, and so does a part that started again
@@ -1171,6 +1178,8 @@ class TrialWatch {
     | undefined;
   /** How many times the hold has been broken. */
   #broken = 0;
+  /** How many times a part of the build was seen to have started again in the hold, and the last of them as it was said. */
+  #startedAgain: { last?: HealthProblem; times: number } = { times: 0 };
   /**
    * What stood between the build and health since it last was healthy (or
    * since this verification began), oldest first, no further back than
@@ -1345,7 +1354,9 @@ class TrialWatch {
    * last said. A trial whose problem changed part way is so named by what it
    * was left with: the hub that took a minute to start, long up, is no reason
    * for the agent that then never registered, and neither is one bad answer
-   * at the very end for what held until then.
+   * at the very end for what held until then. The hub's silence stands for
+   * none of a build that started again more than once in the hold: a start is
+   * the part's own word, whatever its hub was doing.
    */
   #kept(): HealthProblem | undefined {
     const since = this.#awake.awakeNow() - CONFIRM_MS;
@@ -1361,7 +1372,8 @@ class TrialWatch {
         longest = { ms, problem };
       }
     }
-    return longest?.problem;
+    const { last, times } = this.#startedAgain;
+    return longest?.problem.hubSilent && times > 1 ? last : longest?.problem;
   }
 
   /**
@@ -1444,6 +1456,10 @@ class TrialWatch {
       said: `${PART[part]} didn't stay up: it started again ${held}s into the ${this.#holdMs / 1000}s it has to hold`,
     };
     this.#stands(problem);
+    this.#startedAgain = {
+      last: problem,
+      times: this.#startedAgain.times + 1,
+    };
     await this.#breaks();
     const decided = await this.#decided(problem.said);
     if (decided) {
