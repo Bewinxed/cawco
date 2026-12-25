@@ -44,7 +44,8 @@ const TREE_OF = [
   SAFE_GIT_SHELL,
   "set -e",
   "idx=$(mktemp); trap 'rm -f \"$idx\"' EXIT",
-  'cp "$(git rev-parse --git-path index)" "$idx"',
+  // With its time, by which git knows which files it must read again (agent carry.ts `carrySteps`).
+  'cp -p "$(git rev-parse --git-path index)" "$idx"',
   'export GIT_INDEX_FILE="$idx"',
   "git add -A",
   "code=$(git write-tree)",
