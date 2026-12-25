@@ -18,6 +18,7 @@ import {
   waitingWords,
 } from "@cawco/core/binary-updates";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { CANVAS_SCREEN_CLOSE, CANVAS_SCREEN_OPEN } from "@cawco/core/canvas";
 import type { CutCommand } from "@cawco/core/commands/controls";
 import { CONTROL_RUN_COMMAND } from "@cawco/core/commands/controls";
@@ -91,6 +92,7 @@ import {
   PREVIEW_STOP,
   PreviewStartDown,
 } from "@cawco/core/preview/protocol";
+import { processArgs } from "@cawco/core/process-identity";
 import type {
   FsPayload,
   HeartbeatAckPayload,
@@ -268,7 +270,12 @@ import { hostScratchReady } from "./host-scratch";
 import { folderTurn, runHubCommand } from "./hub-command";
 import { generateImage } from "./image-generation";
 import { isDirectory } from "./is-directory";
-import { KeeperPool, type KeeperReading, withKeepers } from "./keepers";
+import {
+  type HeldProc,
+  KeeperPool,
+  type KeeperReading,
+  withKeepers,
+} from "./keepers";
 import { forgetLaunchSkills, skillsRead } from "./launch-skills";
 import { endsWithSession, watchLeaks } from "./leak-watch";
 import { createLeftRunning } from "./left-running";
@@ -309,7 +316,11 @@ import { SpinOffs } from "./spin-offs";
 import { StreamsSoFar } from "./stream-so-far";
 import { forgetTaken, hasTaken, hasTakenAny, noteTaken } from "./taken-sends";
 import { installTool, probeTools } from "./tools";
-import { cloneHolding, workspaceHolding } from "./workspace-records";
+import {
+  cloneHolding,
+  cloneRemoved,
+  workspaceHolding,
+} from "./workspace-records";
 
 /** Every harness whose sessions live in a server that outlives the agent. */
 const serverAdapters = (registry: HarnessRegistry): ServerHarness[] =>
@@ -4428,6 +4439,90 @@ export class SessionSupervisor {
           `the containers of ended sessions could not be read as the hub welcomed this agent: ${errorText(error)}`
         )
       );
+  }
+
+  /**
+   * As the hub welcomes this agent: A PROCESS NOBODY ANSWERS FOR ENDS. The
+   * keepers may hold one of a session the hub has no row of on this machine
+   * (`instances`): no custody takes it back, nothing stops it, and the keeper
+   * holding it never retires (the Mac, 2026-11-07: one held a Claude process
+   * for 18 days).
+   *
+   * THE HUB'S WORD ALONE NEVER ENDS ONE. A hub restored from a backup has no
+   * row of a session made since, nor has another hub this machine joined, and
+   * either would name a live session gone. So all of this holds too, and what
+   * misses any of it is left and said in the log:
+   * - its workspace was removed here ({@link cloneRemoved}): the hub that ran
+   *   it closed it, whatever the hub answering now remembers;
+   * - it was started for the hub this agent serves, by its own environment;
+   * - it is between turns, and this agent neither carries it nor is deciding
+   *   its custody.
+   * Its conversation stays where its harness stores it.
+   */
+  sweepUnanswered(welcome: RegisterAckPayload): void {
+    const known = new Set(welcome.instances);
+    this.#keepers
+      .held()
+      .then((held) =>
+        Promise.all(
+          held.map(async (proc) => {
+            const named = parseProcId(proc.procId);
+            const id =
+              named.kind === "job" ? named.session : sessionOfProc(proc.procId)?.instanceId;
+            if (!(proc.alive && id) || known.has(id)) {
+              return;
+            }
+            const stays = await this.#answeredFor(id, proc);
+            if (stays) {
+              console.info(
+                `[agent] ${proc.procId} (${proc.pid}) is of a session this hub has no record of, and is left running: ${stays}`
+              );
+              return;
+            }
+            await (named.kind === "job"
+              ? this.#kept.end(id)
+              : endHeld(id, proc.pid));
+            proc.client.release(proc.procId, proc.pid);
+            console.info(
+              `[agent] ${proc.procId} (${proc.pid}) is ended: this hub has no record of its session, and its workspace ${proc.cwd} was closed and removed`
+            );
+          })
+        )
+      )
+      .catch((error: unknown) =>
+        warn(
+          `the processes of sessions this hub has no record of could not be read as it welcomed this agent, so none is ended: ${errorText(error)}`
+        )
+      );
+  }
+
+  /** Why held process `proc` of session `id`, which the hub has no row of, may still be somebody's ({@link sweepUnanswered}); undefined when it is nobody's. */
+  async #answeredFor(id: string, proc: HeldProc): Promise<string | undefined> {
+    if (
+      this.#live.sessions.has(id) ||
+      this.#adopting.has(id) ||
+      this.#queues.isBusy(id)
+    ) {
+      return "this agent has it";
+    }
+    if (!(proc.cwd && (await cloneRemoved(proc.cwd)))) {
+      return `its folder ${proc.cwd ?? "is not known"} was not a workspace closed here`;
+    }
+    const hub = `${CAWCO_ENV.hubUrl}=`;
+    const startedFor = (await processArgs(proc.pid))?.env
+      .find((variable) => variable.startsWith(hub))
+      ?.slice(hub.length);
+    if (!startedFor || startedFor !== readEnv(CAWCO_ENV.hubUrl)) {
+      return `it was started for ${startedFor ? `the hub at ${startedFor}` : "a hub it doesn't name"}`;
+    }
+    const kind = sessionOfProc(proc.procId)?.kind;
+    const running =
+      kind &&
+      (await adoptionOf(this.#harnesses, kind)?.custody.turnRunning(
+        id,
+        proc.head
+      ));
+    return running ? "its turn is running" : undefined;
   }
 
   /**

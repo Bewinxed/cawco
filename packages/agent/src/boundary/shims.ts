@@ -6,6 +6,7 @@
 
 import {
   readdir,
+  readFile,
   readlink,
   realpath,
   rename,
@@ -18,7 +19,8 @@ import { makeFolder } from "@cawco/core/folders";
 import { workspaceCacheHome } from "@cawco/core/paths/workspace";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { shellQuote } from "@cawco/core/shell-quote";
-import { systemProgram } from "@cawco/core/workspace-needs";
+import { workWords } from "@cawco/core/words/work";
+import { systemProgram, trustedPath } from "@cawco/core/workspace-needs";
 import { githubDoorOf } from "../github-door";
 import { gitHelperDirOf } from "../hub-git";
 import { logRelay } from "../log-relay";
@@ -162,6 +164,79 @@ export const writeGitShim = async (id: string, path: string): Promise<void> => {
     writeWhole(join(bin, "git"), shim.git, 0o755),
     writeWhole(join(bin, GIT_MOVE), shim.move, 0o755),
   ]);
+};
+
+/**
+ * Linux: the programs a workspace's sandbox keeps from working, each with how
+ * its stand-in runs the real one (`$real`) and what proves, once that has
+ * failed, that the sandbox is why:
+ * - sudo: bwrap starts every sandbox with the kernel's `no_new_privs`, under
+ *   which "execve() promises not to grant the privilege to do anything that
+ *   could not have been done without the execve() call" (kernel.org,
+ *   userspace-api/no_new_privs): no call of it ever works in one.
+ * - podman: rootless, it needs a user namespace, and the sandbox makes none.
+ *   Its own words then are `cannot clone: No space left on device`, on its
+ *   own stderr, which its stand-in passes on as it reads it: a call that
+ *   fails for anything else (a wrong flag) never says them.
+ */
+const HOST_ONLY = {
+  podman: {
+    proof: '[[ $said == *"cannot clone: "* ]]',
+    run: `exec 3>&1 4>&2
+said=$("$real" "$@" 2>&1 >&3 3>&- 4>&- | tee -a /dev/fd/4; exit "\${PIPESTATUS[0]}")`,
+  },
+  sudo: {
+    proof: "grep -q '^NoNewPrivs:[[:space:]]*1' /proc/self/status",
+    run: '"$real" "$@"',
+  },
+} as const;
+
+const NO_NEW_PRIVS = /^NoNewPrivs:\s*1/mu;
+
+/**
+ * Linux: each of {@link HOST_ONLY} this machine has, stood in for in
+ * workspace `id`'s read-only bin, which its commands search first. The
+ * stand-in runs the real one, and when the sandbox is why that failed, says
+ * so, and whose work it is instead: the program's own words name a full disk
+ * or a flag. One that fails for its own reasons says nothing more. A program
+ * the machine lacks has none, so a script that looks for it still finds it
+ * missing; nor has sudo where this agent may gain no privileges itself,
+ * as the sandbox is not why there.
+ */
+export const writeHostOnlyShims = async (id: string): Promise<void> => {
+  if (process.platform !== "linux") {
+    return;
+  }
+  const bin = gitHelperDirOf(id);
+  await makeFolder(bin);
+  const bound = NO_NEW_PRIVS.test(await readFile("/proc/self/status", "utf8"));
+  await Promise.all(
+    Object.entries(HOST_ONLY).map(async ([program, { proof, run }]) => {
+      const file = join(bin, program);
+      const there = Bun.which(program, { PATH: trustedPath() });
+      if (!there || (program === "sudo" && bound)) {
+        await rm(file, { force: true });
+        return;
+      }
+      await writeWhole(
+        file,
+        `#!${systemProgram("bash")}
+# CawCo workspace ${id}: ${program}, saying when the workspace's sandbox is why it failed.
+own=${shellQuote(`:${bin}:`)}
+path=:$PATH:
+path=\${path//"$own"/:}
+real=$(PATH=\${path#:} command -v ${program}) || { echo "${program}: command not found" >&2; exit 127; }
+${run}
+status=$?
+if [ "$status" != 0 ] && ${proof}; then
+  echo ${shellQuote(`cawco: ${workWords.hostOnly(program)}`)} >&2
+fi
+exit "$status"
+`,
+        0o755
+      );
+    })
+  );
 };
 
 export const writeShims = async (

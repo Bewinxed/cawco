@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { KeeperName } from "@cawco/core/keepers";
 import { machineEndpoint } from "@cawco/core/keepers";
 import {
+  workspaceClaudeTmpDir,
   workspaceReadOnlyDir,
   workspaceScratchDir,
   workspaceStateDir,
@@ -84,6 +85,21 @@ const HeldSchema = BoundaryShape.extend({
 export type Held = z.infer<typeof HeldSchema>;
 
 /**
+ * {@link HeldSchema} as workspace `id`'s records are read. A boundary started
+ * before its sessions' temp root and shell prefix were recorded (2026-10-19,
+ * 2026-10-23) has neither: both are the workspace's own places, whatever the
+ * record says, so its record reads whole, and it is handed over or closed as
+ * any older one is. Read as damaged, it was said so at every agent start, its
+ * workspace ran nothing, and the process it names stayed with its keeper for
+ * good.
+ */
+const heldOf = (id: string) =>
+  HeldSchema.unwrap().extend({
+    claudeTmp: z.string().default(workspaceClaudeTmpDir(id)),
+    prefix: z.string().default(claudePrefixOf(id)),
+  });
+
+/**
  * An older boundary still running beside the current one (ensure.ts `handOver`):
  * its record. The commands still running in it, or on their way into it,
  * are each its executor's own mark in its generation's dir (processes.ts `commandsIn`).
@@ -108,6 +124,10 @@ export interface Place {
 }
 
 export const stateDir = workspaceStateDir;
+
+/** A workspace's `claudePrefixScript` (hook-judge.ts), beside its hook and executor in the state dir, which nothing inside the boundary writes. */
+export const claudePrefixOf = (id: string): string =>
+  join(stateDir(id), "claude-prefix");
 
 export const scratchOf = workspaceScratchDir;
 
@@ -315,7 +335,7 @@ export const reported = async <T>(read: Promise<T>): Promise<T> => {
  */
 export const readHeld = (id: string): Promise<Held | undefined> =>
   reported(
-    readRecord(join(stateDir(id), "boundary.json"), HeldSchema).catch(
+    readRecord(join(stateDir(id), "boundary.json"), heldOf(id)).catch(
       (error: unknown): Promise<Held | undefined> =>
         isDamagedRecord(error)
           ? Promise.reject(error)
@@ -398,7 +418,7 @@ export const readRetiring = async (id: string): Promise<Retiring[]> => {
     names
       .filter((name) => RETIRING_FILE.test(name))
       .map((name) =>
-        reported(readRecord(join(stateDir(id), name), HeldSchema)).catch(
+        reported(readRecord(join(stateDir(id), name), heldOf(id))).catch(
           () => undefined
         )
       )

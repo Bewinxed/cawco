@@ -28,7 +28,7 @@ import {
   type JudgeArgs,
 } from "./protocol";
 import { scriptText } from "./shims";
-import { refusal, stateDir } from "./state";
+import { claudePrefixOf, refusal, stateDir } from "./state";
 
 /** Claude Code's own limit on the boundary hook, in seconds; its default is 600. */
 export const HOOK_TIMEOUT_S = 90;
@@ -155,10 +155,6 @@ print STDOUT $said or refuse("cawco: the judge's answer could not be written ($!
 close STDOUT or refuse("cawco: the judge's answer could not be written ($!), so this call did not run");
 exit 0;
 `;
-
-/** A workspace's {@link claudePrefixScript}, beside its hook and executor in the state dir, which nothing inside the boundary writes. */
-export const claudePrefixOf = (id: string): string =>
-  join(stateDir(id), "claude-prefix");
 
 /**
  * The shell prefix a claude session of the workspace runs under

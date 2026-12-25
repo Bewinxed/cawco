@@ -166,7 +166,6 @@ import { execScript, gateOf, ready } from "./exec";
 import { attachedIn, commandsNow, inUse, sawHeld } from "./holding";
 import {
   bunRuntime,
-  claudePrefixOf,
   claudePrefixScript,
   hookScript,
   socketAddress,
@@ -192,7 +191,12 @@ import { HOST_FILES, HOST_GONE_STATUS } from "./protocol";
 import { srtTmpOf } from "./runner";
 import { endMembers, sandboxes } from "./sandboxes";
 import { moveServers } from "./servers";
-import { writeGitShim, writeGuardedGhConfig, writeShims } from "./shims";
+import {
+  writeGitShim,
+  writeGuardedGhConfig,
+  writeHostOnlyShims,
+  writeShims,
+} from "./shims";
 import {
   forgetRetiring,
   forgetStale,
@@ -212,6 +216,7 @@ import {
 } from "./staleness";
 import {
   type Boundary,
+  claudePrefixOf,
   closeUnderWay,
   fifoOf,
   generationDir,
@@ -223,12 +228,12 @@ import {
   isStarting,
   noticeOf,
   procsHeld,
-  READY,
-  type Retiring,
   readHeld,
   readPlace,
   readRetiring,
+  READY,
   refusal,
+  type Retiring,
   retiringFileOf,
   roOf,
   running,
@@ -778,6 +783,7 @@ const armHookNow = async (
   await writeGuardedGhConfig(id);
   await writeWhole(gitSystemConfigOf(id), gitSystemConfig(id), 0o644);
   await writeGitShim(id, held.path);
+  await writeHostOnlyShims(id);
   // The copy of gh's token an earlier build's executor kept beside the
   // workspace: nothing reads it now, and a token is kept nowhere it is not used.
   await rm(join(stateDir(id), "gh-token"), { force: true });

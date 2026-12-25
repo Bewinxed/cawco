@@ -306,6 +306,12 @@ export const workWords = {
   interrupted:
     "Each was interrupted, its outcome unknown: it may or may not have finished what it started.",
   /**
+   * Said under `program`'s own failure when the workspace's sandbox is why
+   * it failed (agent boundary/shims.ts `writeHostOnlyShims`).
+   */
+  hostOnly: (program: string): string =>
+    `${program} can't work in this workspace: its sandbox refused it, nothing is wrong with the machine. Work on the machine itself is for a delegate started with \`host\`: start one, or ask your parent for one.`,
+  /**
    * What a session is told of a command of its own that ended after its
    * turn, where its harness doesn't tell it (agent codex-session.ts,
    * agy-runtime.ts `#asideUpdated`): `command` as the harness names it,
