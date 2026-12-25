@@ -9,7 +9,7 @@ import {
   startsAny,
 } from "@cawco/core/delegate-types";
 import { HARNESS_PLUGINS } from "@cawco/core/harness/kinds";
-import { LONG_CALLS } from "@cawco/core/long-calls";
+import { GETTING_STORES, LONG_CALLS } from "@cawco/core/long-calls";
 import { syncSection } from "@cawco/core/loop-watch";
 import type { ReplyOwed } from "@cawco/core/no-reply";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -575,6 +575,8 @@ export function createDelegationMcp(options: {
   stopStarted?: (actor: InstanceRow, started: Started, tool: string) => void;
   /** The routines (routines.ts): a task with a trigger is made, changed, run and answered there. */
   routines?: TaskToolContext["routines"];
+  /** Whether every workspace being cut for a session waits for its package stores alone (workspaces.ts). */
+  gettingStores?: (instanceId: string) => boolean;
   /** Starts an attempt at a task for `task_start` (dispatch.ts). */
   startAttempt?: (
     projectId: string,
@@ -1776,7 +1778,7 @@ export function createDelegationMcp(options: {
                       params: {
                         progressToken: token,
                         progress: elapsed,
-                        message: `${doing} (${elapsed}s elapsed).`,
+                        message: `${binding && options.gettingStores?.(binding) ? GETTING_STORES : doing} (${elapsed}s elapsed).`,
                       },
                     })
                   );

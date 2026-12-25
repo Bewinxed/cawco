@@ -68,6 +68,7 @@ import type { StandingGrant } from "./standing-grants";
 import type { RelayFrame, RelayJourneyFrame } from "./stream-relay";
 import type { TailnetHttps, TailnetOrigin } from "./tailnet-https";
 import type { AccountLimits, MachineGoLimits, UsageSpend } from "./usage/types";
+import type { WorkspaceCutFrame } from "./workspace/controls";
 
 interface FleetMcpFrame {
   kind: "fleet_mcp";
@@ -987,6 +988,8 @@ export type FramePayload =
   | MoveProgressFrame
   /** Daemon-originated: how far a move of a project's folder is on the machine. */
   | FolderMoveProgressFrame
+  /** Daemon-originated: how far a workspace's cut is on the machine. */
+  | WorkspaceCutFrame
   /** Daemon-originated: a running command's wait for a shared machine slot. */
   | CommandQueueFrame
   /** Daemon-originated: a workspace's stage changed (live components). */

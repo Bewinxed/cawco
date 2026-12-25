@@ -29,10 +29,10 @@
  *   them ({@link PASSTHROUGH}). The delegate sees the person's edits to a
  *   file until it writes that file; from then on the file is its own.
  * - macOS, `copy`: an APFS clone of F at the workspace's path
- *   (`~/.worktrees/<name>-<id8>`, `cp -c`, clonefile(2)), and a second one,
+ *   (`~/.worktrees/<name>-<id8>`, clonefile(2), tree-clone.ts), and a second one,
  *   the base, in its state dir: what F was at the start, which the change set
  *   is read against. Neither holds a credential store of F's, nor CawCo's own
- *   folders ({@link keptOut}). The root `node_modules` is not cloned before the
+ *   folders (kept-out.ts). The root `node_modules` is not cloned before the
  *   delegate starts: the clone's `node_modules` is a link to F's
  *   ({@link LINKED_MODULES}), and its own clone is made in the background
  *   and swapped in for the link in one step ({@link ownModules}). Until then
@@ -89,7 +89,6 @@ import {
 } from "node:fs/promises";
 import { constants, homedir, release } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
-import { unlessGone } from "@cawco/core/absent";
 import { cloneDenies } from "@cawco/core/clone-denies";
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
@@ -98,7 +97,7 @@ import { copiedFolderSync } from "@cawco/core/object-pool";
 import { claudeHome } from "@cawco/core/paths/claude";
 import { piAgentDir } from "@cawco/core/paths/harnesses";
 import { credentialStores } from "@cawco/core/paths/host-policy";
-import { cawcoHomeDir, xdgDataHome } from "@cawco/core/paths/roots";
+import { xdgDataHome } from "@cawco/core/paths/roots";
 import {
   workspacePolicyFile,
   workspacesDir,
@@ -124,9 +123,9 @@ import {
   readWorkspaceStores,
   type StoreMount,
 } from "@cawco/core/workspace-stores";
+import { namedAndMore } from "@cawco/providers/names";
 import { Clock, Effect, Schema } from "effect";
 import { z } from "zod";
-import { permissionsOf } from "./byte-names";
 import { runPromise } from "./daemon-runtime";
 import {
   forgetStores,
@@ -135,8 +134,11 @@ import {
   viewStores,
   writeStores,
 } from "./host-stores";
+import { entryId, keptOut, spelled } from "./kept-out";
 import { fromPromise, type Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
+import { withCloner } from "./tree-clone";
+import type { CloneSaid } from "./tree-clone-parts";
 
 /**
  * How a workspace holds its private copy on its machine: a folder's view of
@@ -1504,105 +1506,50 @@ const swapPaths = (a: string, b: string): void => {
 /** The one dependency tree that is linked, not cloned, as a copy starts. */
 const LINKED_MODULES = "node_modules";
 
-/** `cp -c -R -p` of `sources` into `into`: an APFS clone of each, modes and times kept. */
-const cloneInto = async (
-  sources: readonly string[],
-  into: string
+/** What a clone could not read or make, thrown: a copy that lacks a file of the folder's would read as the delegate's deletion of it. */
+const allCloned = ({ refused }: CloneSaid, into: string): void => {
+  if (refused.length > 0) {
+    throw new Error(
+      `${namedAndMore(refused)} could not be cloned into ${into}`
+    );
+  }
+};
+
+/** Each path of `paths` in the base `base` made what the tree `from` has there now: cloned from it, or gone. */
+const basedOn = async (
+  base: string,
+  from: string,
+  paths: readonly string[]
 ): Promise<void> => {
-  if (sources.length === 0) {
+  if (paths.length === 0) {
     return;
   }
-  const ran = await Bun.$`${systemProgram("cp")} -c -R -p -- ${sources} ${into}`
-    .env(hostEnvironment())
-    .quiet()
-    .nothrow();
-  if (ran.exitCode !== 0) {
-    throw new Error(
-      `cp -c into ${into} failed: ${ran.stderr.toString().trim() || `exit ${ran.exitCode}`}`
-    );
-  }
-};
-
-/** An entry of a disk, whatever it is called: a path's case and its accents may be spelled more than one way on APFS. */
-const entryId = ({ dev, ino }: { dev: bigint; ino: bigint }): string =>
-  `${dev}:${ino}`;
-
-/**
- * What no copy of a folder holds, by entry ({@link entryId}): every
- * credential store (core paths/host-policy.ts `credentialStores`), as named
- * and as resolved, CawCo's own home and `~/.worktrees`, where the copy
- * itself lies; and the folders above them, which are gone into. The
- * boundary denies each of them at the person's own path alone, and a
- * workspace reads its copy whole: a store copied is a store given away.
- */
-const keptOut = async (): Promise<{
-  above: ReadonlySet<string>;
-  out: ReadonlySet<string>;
-}> => {
-  const above = new Set<string>();
-  const out = new Set<string>();
-  const named = [
-    ...credentialStores(),
-    cawcoHomeDir(),
-    join(homedir(), ".worktrees"),
-  ];
-  const paths = new Set(named.flatMap((path) => [path, resolveDenied(path)]));
-  for (const path of paths) {
-    // The entry itself: of a link, the link, its target being a path of its
-    // own here. One this process may not look up it can't copy either.
-    const found = await lstat(path, { bigint: true }).catch(() => undefined);
-    if (!found) {
-      continue;
+  await withCloner(async (clone) => {
+    for (const path of paths) {
+      const into = join(base, path);
+      const above = path.split("/").slice(0, -1);
+      for (const [at] of above.entries()) {
+        const over = join(base, ...above.slice(0, at + 1));
+        // A link there leads out of the base: nothing goes through it.
+        if (
+          (await lstat(over).catch(() => undefined))?.isDirectory() === false
+        ) {
+          await rm(over);
+        }
+      }
+      await removeTree(into);
+      if (await heldAt(from, path)) {
+        await makeFolder(dirname(into));
+        allCloned(await clone({ from: join(from, path), into }), into);
+      }
     }
-    out.add(entryId(found));
-    for (let at = dirname(path); at !== dirname(at); at = dirname(at)) {
-      above.add(entryId(await stat(at, { bigint: true })));
-    }
-  }
-  return { above, out };
-};
-
-/**
- * Everything in the folder `from` cloned into the folder `into`, but what
- * {@link keptOut} names: a folder that holds one of those is made and gone
- * into, and all the rest of it goes in one `cp -c`.
- */
-const cloneAllBut = async (
-  from: string,
-  into: string,
-  kept: Awaited<ReturnType<typeof keptOut>>,
-  skip: ReadonlySet<string> = new Set()
-): Promise<void> => {
-  const whole: string[] = [];
-  for (const name of await readdir(from)) {
-    const source = join(from, name);
-    const found = await lstat(source, { bigint: true }).catch(
-      unlessGone(undefined)
-    );
-    if (!found || skip.has(name) || kept.out.has(entryId(found))) {
-      continue;
-    }
-    if (!(found.isDirectory() && kept.above.has(entryId(found)))) {
-      whole.push(source);
-      continue;
-    }
-    const target = join(into, name);
-    await makeFolder(target, { mode: 0o700, exclusive: true });
-    await cloneAllBut(source, target, kept);
-    await chmod(target, permissionsOf(found));
-    await utimes(
-      target,
-      Number(found.atimeMs) / 1000,
-      Number(found.mtimeMs) / 1000
-    );
-  }
-  await cloneInto(whole, into);
+  });
 };
 
 /**
  * The clone of `folder` at `path`, its root `node_modules` a link to
  * `folder`'s, and the same clone again at `base`, with no `node_modules`:
- * neither holds what {@link keptOut} names, so the change set reads the
+ * neither holds what kept-out.ts names, so the change set reads the
  * folder's own of each as untouched.
  */
 const cloneFolder = async (
@@ -1617,11 +1564,20 @@ const cloneFolder = async (
   await makeFolder(path, { mode: 0o755, exclusive: true });
   await makeFolder(base, { mode: 0o700 });
   const kept = await keptOut();
-  const linked = new Set([LINKED_MODULES]);
-  await Promise.all([
-    cloneAllBut(folder, path, kept, linked),
-    cloneAllBut(folder, base, kept, linked),
-  ]);
+  await withCloner(async (clone) => {
+    for (const into of [path, base]) {
+      allCloned(
+        await clone({
+          from: folder,
+          into,
+          isMade: true,
+          kept,
+          skip: [LINKED_MODULES],
+        }),
+        into
+      );
+    }
+  });
   const modules = await lstat(join(folder, LINKED_MODULES)).catch(
     () => undefined
   );
@@ -1653,8 +1609,10 @@ export const ownModules = (id: string): Promise<void> =>
     await removeTree(cloning);
     await makeFolder(cloning, { mode: 0o755, exclusive: true });
     const source = join(layer.folder, LINKED_MODULES);
-    await cloneInto(
-      (await readdir(source)).map((name) => join(source, name)),
+    allCloned(
+      await withCloner((clone) =>
+        clone({ from: source, into: cloning, isMade: true })
+      ),
       cloning
     );
     const link = await lstat(linked).catch(() => undefined);
@@ -1866,19 +1824,6 @@ const leftOutOf = async (id: string, layer: Layer): Promise<LeftOut> => {
   return { denied: [...left], places: paths };
 };
 
-/**
- * `rel` as every spelling of it that names one entry of the disk reads: on
- * macOS a name's case and how its accents are composed tell no two apart
- * (APFS, "case-insensitive" and "normalization-insensitive"), so a write at
- * `.AWS/credentials` in the copy is one at the person's `~/.aws/credentials`.
- * By way of the upper case, which has one letter for the two of `s` and
- * `\u{17f}`. What a path is on the disk is {@link refuser}'s to say.
- */
-const spelled = (rel: string): string =>
-  process.platform === "darwin"
-    ? rel.normalize("NFD").toUpperCase().toLowerCase().normalize("NFD")
-    : rel;
-
 /** A path by its own name alone. */
 const asWritten = (rel: string): string => rel;
 
@@ -1926,6 +1871,12 @@ const heldAt = async (folder: string, rel: string): Promise<boolean> => {
   }
   return true;
 };
+
+/** What F has at its own `rel` ({@link heldAt}); undefined when it has nothing there, whatever a link on the way leads to: that is no file of F's. */
+const entryIn = async (folder: string, rel: string) =>
+  (await heldAt(folder, rel))
+    ? await lstat(join(folder, rel)).catch(() => undefined)
+    : undefined;
 
 /**
  * `changes` with nothing that would take from F a path left out that it
@@ -2084,7 +2035,9 @@ const sameEntry = (now: Entry | undefined, then: Entry | undefined): boolean =>
 /**
  * The copy at `path` against its `base`, as changes to F's paths: each file
  * or link whose kind, size, time or mode differs, or that the base lacks, is
- * written; each the copy lacks is deleted.
+ * written; each the copy lacks is deleted. Where the copy has a folder in
+ * place of a link, the base has nothing under it: what the link leads to is
+ * no part of either.
  */
 const copyChanges = async (
   path: string,
@@ -2092,16 +2045,20 @@ const copyChanges = async (
   skip: (rel: string) => boolean
 ): Promise<ChangedPath[]> => {
   const changes: ChangedPath[] = [];
-  const one = async (rel: string): Promise<boolean> => {
+  /** The change at `rel`, `isBased` when the base has its folder; what stands there in the copy, and whether the base has a folder there too. */
+  const one = async (
+    rel: string,
+    isBased: boolean
+  ): Promise<{ isBased: boolean; isFolder: boolean }> => {
     const [now, then] = await Promise.all([
       entryAt(join(path, rel)),
-      entryAt(join(base, rel)),
+      isBased ? entryAt(join(base, rel)) : undefined,
     ]);
     if (now?.kind === "dir") {
       if (then && then.kind !== "dir") {
         changes.push({ path: rel, change: "delete" });
       }
-      return true;
+      return { isBased: then?.kind === "dir", isFolder: true };
     }
     if (
       (now?.kind === "file" || now?.kind === "link") &&
@@ -2109,12 +2066,12 @@ const copyChanges = async (
     ) {
       changes.push({ path: rel, change: "write" });
     }
-    return false;
+    return { isBased: false, isFolder: false };
   };
-  const down = async (dir: string): Promise<void> => {
+  const down = async (dir: string, isBased: boolean): Promise<void> => {
     const [mine, was] = await Promise.all([
       readdir(join(path, dir)).catch((): string[] => []),
-      readdir(join(base, dir)).catch((): string[] => []),
+      isBased ? readdir(join(base, dir)).catch((): string[] => []) : [],
     ]);
     for (const name of was) {
       const rel = join(dir, name);
@@ -2124,12 +2081,16 @@ const copyChanges = async (
     }
     for (const name of mine) {
       const rel = join(dir, name);
-      if (!skip(rel) && (await one(rel))) {
-        await down(rel);
+      if (skip(rel)) {
+        continue;
+      }
+      const entry = await one(rel, isBased);
+      if (entry.isFolder) {
+        await down(rel, entry.isBased);
       }
     }
   };
-  await down("");
+  await down("", true);
   return changes;
 };
 
@@ -2443,7 +2404,7 @@ const differsFromFolder = async (
   change: ChangedPath
 ): Promise<boolean> => {
   const target = join(layer.folder, change.path);
-  const there = await lstat(target).catch(() => undefined);
+  const there = await entryIn(layer.folder, change.path);
   const from = delegateFile(layer, change.path);
   const mine = from ? await lstat(from).catch(() => undefined) : undefined;
   if (change.change === "delete") {
@@ -2500,9 +2461,8 @@ const versionOf = async (path: string | undefined): Promise<ChangeVersion> => {
  * in kind, size, time or mode, or one of them lacks it.
  */
 const changedInFolder = async (layer: Layer, rel: string): Promise<boolean> => {
-  const target = join(layer.folder, rel);
   if (layer.form === "overlay") {
-    const info = await lstat(target).catch(() => undefined);
+    const info = await entryIn(layer.folder, rel);
     return (
       info !== undefined &&
       !info.isDirectory() &&
@@ -2513,10 +2473,11 @@ const changedInFolder = async (layer: Layer, rel: string): Promise<boolean> => {
   if (!layer.base) {
     return false;
   }
-  const [now, then] = await Promise.all([
-    entryAt(target),
-    entryAt(join(layer.base, rel)),
-  ]);
+  const [now, then] = await Promise.all(
+    [layer.folder, layer.base].map(async (tree) =>
+      (await heldAt(tree, rel)) ? await entryAt(join(tree, rel)) : undefined
+    )
+  );
   if (!(now || then)) {
     return false;
   }
@@ -2537,7 +2498,9 @@ const conflictsOf = async (
         return;
       }
       const [yours, theirs] = await Promise.all([
-        versionOf(join(layer.folder, change.path)),
+        heldAt(layer.folder, change.path).then((isThere) =>
+          versionOf(isThere ? join(layer.folder, change.path) : undefined)
+        ),
         change.change === "delete"
           ? Promise.resolve<ChangeVersion>({ kind: "gone" })
           : versionOf(delegateFile(layer, change.path)),
@@ -2565,9 +2528,7 @@ const noteSeen = async (
   if (layer.form === "overlay") {
     const seen = { ...layer.seen };
     for (const each of conflicts) {
-      const info = await lstat(join(layer.folder, each.path)).catch(
-        () => undefined
-      );
+      const info = await entryIn(layer.folder, each.path);
       seen[each.path] = info?.ctimeMs ?? -1;
     }
     await writeLayer(id, { ...layer, seen });
@@ -2577,14 +2538,11 @@ const noteSeen = async (
   if (!base) {
     return;
   }
-  for (const each of conflicts) {
-    const into = join(base, each.path);
-    await removeTree(into);
-    if (await lstat(join(layer.folder, each.path)).catch(() => undefined)) {
-      await makeFolder(dirname(into));
-      await cloneInto([join(layer.folder, each.path)], dirname(into));
-    }
-  }
+  await basedOn(
+    base,
+    layer.folder,
+    conflicts.map((each) => each.path)
+  );
 };
 
 /**
@@ -2730,14 +2688,11 @@ const landedInBase = async (
   if (!(layer.form === "copy" && base)) {
     return;
   }
-  for (const each of changed) {
-    const into = join(base, each.path);
-    await removeTree(into);
-    if (each.change === "write") {
-      await makeFolder(dirname(into));
-      await cloneInto([join(layer.path, each.path)], dirname(into));
-    }
-  }
+  await basedOn(
+    base,
+    layer.path,
+    changed.map((each) => each.path)
+  );
 };
 
 /**

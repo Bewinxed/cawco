@@ -23,9 +23,9 @@ if (!process.env.CAWCO_SESSIOND_ENDPOINT) {
 }
 if (verb === "create" && first && second) {
   const project = `cawco-check-${second.slice(0, 8)}`;
-  // The rig holds no fleet, so no project's rows are placed in the clone.
+  // The rig holds no fleet, so no project's rows are placed in the clone, and no one waits to be told how far it is.
   const checkout = await createWorkspace(
-    () => Promise.resolve(),
+    { gettingStores: () => undefined, placeRows: () => Promise.resolve() },
     first,
     second,
     project

@@ -26,9 +26,18 @@
  * start reads what it has lost since ({@link storesLost}).
  */
 
-import { lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+} from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
+import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
 import { credentialStores, hostCacheDir } from "@cawco/core/paths/host-policy";
 import { cawcoHomeDir, xdgDataHome } from "@cawco/core/paths/roots";
@@ -37,10 +46,8 @@ import {
   workspaceStateDir,
   workspaceStoresFile,
 } from "@cawco/core/paths/workspace";
-import { runLive } from "@cawco/core/run-captured";
-import { hostEnvironment } from "@cawco/core/session-env";
 import { writeStateFile } from "@cawco/core/state-file";
-import { findProgram, systemProgram } from "@cawco/core/workspace-needs";
+import { findProgram } from "@cawco/core/workspace-needs";
 import type {
   HostStore,
   PackageStoreName,
@@ -49,7 +56,12 @@ import type {
   WorkspaceStore,
   WorkspaceStores,
 } from "@cawco/core/workspace-stores";
+import { namedAndMore } from "@cawco/providers/names";
+import { runPromiseExit } from "./daemon-runtime";
 import { askedPath } from "./host-ask";
+import { type KeptOut, keptOut } from "./kept-out";
+import { removeTree } from "./remove-tree";
+import { type CloneTree, withCloner } from "./tree-clone";
 import { versionManagerStores } from "./version-managers";
 
 /** Whether `path` is `root` or lies under it. */
@@ -281,65 +293,109 @@ export const writeStores = (
 export const forgetStores = (id: string): Promise<void> =>
   rm(workspaceStoresFile(id), { force: true });
 
-/**
- * Removes from `clone`, a clone of the host's store at `host`, every
- * credential store that lay in it (core paths/host-policy.ts
- * `credentialStores`: Cargo's `credentials.toml` beside its registry), as
- * the clone is made and before any command of the workspace runs: the
- * clone lies in its scratch dir, which it reads.
- */
-const dropCredentials = async (host: string, clone: string): Promise<void> => {
-  await Promise.all(
-    credentialStores()
-      .filter((store) => store !== host && within(store, host))
-      .map((store) =>
-        rm(join(clone, relative(host, store)), { recursive: true, force: true })
-      )
+/** Where a clone of a store is made, beside where it goes: a rename puts it there once it is whole, so what stands at a clone's own path is never part of one. */
+const CLONING = ".cawco-cloning-";
+
+/** Workspace `id`'s clone of the host's `store` made at `at`, by `clone`; an empty folder of its own where none can be. */
+const cloneStore = async (
+  id: string,
+  store: HostStore,
+  at: string,
+  { clone, kept }: { clone: CloneTree; kept: KeptOut }
+): Promise<void> => {
+  const started = Date.now();
+  const making = `${at}${CLONING}${started}`;
+  const said = await clone({
+    copies: false,
+    from: await realpath(store.host),
+    into: making,
+    kept,
+    // What its other files name is cloned after them: a tool writes a
+    // package whole before it writes what names it.
+    last: LINKED_FROM[store.name] ?? [],
+  });
+  if (said.unclonable) {
+    await rm(making, { recursive: true, force: true });
+    await makeFolder(at);
+    console.warn(
+      `[stores] ${id}: the host's ${store.name} store at ${store.host} is on a disk that can't clone it here, so the workspace's own starts empty`
+    );
+    return;
+  }
+  // A folder its owner may not write is renamed all the same: its parent stays.
+  await rename(making, at);
+  console.info(
+    `[stores] ${id}: cloned the host's ${store.name} store at ${store.host} in ${Date.now() - started} ms, in ${said.calls} part(s), the longest ${Math.round(said.slowestMs)} ms${said.refused.length > 0 ? `; ${said.refused.length} of its entries could not be read, so its tool fetches them (${namedAndMore(said.refused)})` : ""}`
   );
 };
 
+/** Each workspace's stores being cloned: once, however many ask. */
+const cloning = makeJoin<string, void>();
+/** What ends each of those. */
+const letGo = new Map<string, AbortController>();
+
 /**
- * macOS: workspace `id`'s own clones of the host's stores, made once, as
- * its boundary first starts: each an APFS clone (`cp -c -R`, clonefile(2):
- * "the cloned file dst shares its data blocks with the src file") in its
- * scratch dir, so a tool clones from it into the project as it does from
- * the host's, and nothing the workspace writes reaches the host's. A store
- * the host does not have yet is an empty folder of the workspace's own.
- * Gradle's cache is read in place, never cloned. How long each clone took
- * is said in the log.
+ * macOS: workspace `id`'s own clones of the host's stores, made once: each
+ * an APFS clone (clonefile(2): "the cloned file dst shares its data blocks
+ * with the src file") in its scratch dir, so a tool clones from it into the
+ * project as it does from the host's, and nothing the workspace writes
+ * reaches the host's. On a thread of its own and in small parts
+ * (tree-clone.ts), with what no copy may hold left out from the start
+ * (kept-out.ts: the credentials beside Cargo's registry), as the clone lies
+ * where the workspace reads. A store the host does not have yet, or on a
+ * disk that can't be cloned from, is an empty folder of the workspace's own,
+ * which its tool fills. Gradle's cache is read in place, never cloned. How
+ * long each clone took is said in the log. Begun with a workspace's cut
+ * (workspace.ts) and waited for as its boundary starts; a second ask shares
+ * the first.
  */
-export const cloneStores = async (id: string): Promise<void> => {
-  const root = join(workspaceScratchDir(id), "stores");
-  const stores: WorkspaceStore[] = [];
-  for (const store of await hostStores()) {
-    if (store.readOnly) {
-      stores.push({ at: store.host, host: store.host, name: store.name });
-      continue;
-    }
-    const at = join(root, store.name);
-    if (!(await there(at))) {
+export const cloneStores = (id: string): Promise<void> =>
+  cloning.runPromise(id, async () => {
+    const end = new AbortController();
+    letGo.set(id, end);
+    try {
+      const root = join(workspaceScratchDir(id), "stores");
+      const stores: WorkspaceStore[] = [];
       await makeFolder(root);
-      const started = Date.now();
-      const cloned = await runLive(
-        [systemProgram("cp"), "-c", "-R", store.host, at],
-        { env: hostEnvironment() }
-      );
-      if (cloned.kind !== "answered" || cloned.value.code !== 0) {
-        await rm(at, { recursive: true, force: true });
-        await makeFolder(at);
-        console.warn(
-          `[stores] ${id}: the host's ${store.name} store at ${store.host} was not cloned (${cloned.kind === "answered" ? cloned.value.stderr.trim() || `cp exited ${cloned.value.code}` : "cp went quiet"}), so the workspace's own starts empty`
-        );
-      } else {
-        await dropCredentials(store.host, at);
-        console.info(
-          `[stores] ${id}: cloned the host's ${store.name} store at ${store.host} in ${Date.now() - started} ms`
-        );
+      // What a clone cut short left, which nothing reads.
+      for (const name of await readdir(root)) {
+        if (name.includes(CLONING)) {
+          removeTree(join(root, name)).catch((error: unknown) =>
+            console.warn(
+              `[stores] ${id}: what a clone cut short left was not removed: ${error instanceof Error ? error.message : String(error)}`
+            )
+          );
+        }
       }
+      const kept = await keptOut();
+      await withCloner(async (clone) => {
+        for (const store of await hostStores()) {
+          const at = store.readOnly ? store.host : join(root, store.name);
+          if (!(store.readOnly || (await there(at)))) {
+            await cloneStore(id, store, at, { clone, kept });
+          }
+          stores.push({ at, host: store.host, name: store.name });
+        }
+      }, end.signal);
+      await writeStores(id, { mounts: [], stores });
+    } finally {
+      letGo.delete(id);
     }
-    stores.push({ at, host: store.host, name: store.name });
-  }
-  await writeStores(id, { mounts: [], stores });
+  });
+
+/** Whether workspace `id`'s stores are being cloned now. */
+export const storesCloning = (id: string): boolean => cloning.isRunning(id);
+
+/** Waits for the clones of workspace `id`'s stores being made now, however they end. */
+export const storesCloned = async (id: string): Promise<void> => {
+  // Its exit, as a promise's rejection is a defect to the join, not a failure.
+  await runPromiseExit(cloning.peek(id));
+};
+
+/** Workspace `id`'s clones ended, before the folder they are made in goes: nothing is written there after. */
+export const endStores = async (id: string): Promise<void> => {
+  letGo.get(id)?.abort();
+  await storesCloned(id);
 };
 
 /**

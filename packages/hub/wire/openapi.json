@@ -51702,6 +51702,9 @@
           },
           {
             "$ref": "#/components/schemas/WorkItemFrame"
+          },
+          {
+            "$ref": "#/components/schemas/WorkspaceCutFrame"
           }
         ],
         "discriminator": {
@@ -51772,7 +51775,8 @@
             "taken_send": "#/components/schemas/TakenSendFrame",
             "tasks.changed": "#/components/schemas/TasksChangedFrame",
             "usage": "#/components/schemas/UsageFrame",
-            "work_item": "#/components/schemas/WorkItemFrame"
+            "work_item": "#/components/schemas/WorkItemFrame",
+            "workspace_cut": "#/components/schemas/WorkspaceCutFrame"
           }
         }
       },
@@ -75795,6 +75799,32 @@
         "required": [
           "branch",
           "commit"
+        ]
+      },
+      "WorkspaceCutFrame": {
+        "description": "Machine → hub: a workspace's cut ({@link CONTROL_WORKSPACE_CREATE}) waits for one step alone: `stores`, its clones of the machine's package stores.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "workspace_cut"
+            ]
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "stores"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "step",
+          "workspaceId"
         ]
       },
       "WorkspaceHolding": {

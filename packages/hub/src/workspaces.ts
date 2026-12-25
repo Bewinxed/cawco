@@ -50,6 +50,7 @@ import {
   type WorkspaceBundleAsk,
   type WorkspaceCheckout,
   type WorkspaceCut,
+  type WorkspaceCutFrame,
   type WorkspaceFirstSession,
   type WorkspaceHolding,
   type WorkspaceRef,
@@ -3433,6 +3434,7 @@ export const createWorkspaces = ({
     const id = crypto.randomUUID();
     db.beginWorkspaceCreate(id, machineId);
     opening.add(id);
+    cutsAsked.set(id, { createdBy, gettingStores: false, machineId });
     if (projectId) {
       cuttingFor.set(id, { machineId, projectId });
     }
@@ -3491,8 +3493,31 @@ export const createWorkspaces = ({
       );
     } finally {
       opening.delete(id);
+      cutsAsked.delete(id);
       cuttingFor.delete(id);
     }
+  };
+  /** Each new workspace being cut ({@link openWorkspace}), by id: who waits for it, and whether its package stores are all it lacks. */
+  const cutsAsked = new Map<
+    string,
+    { createdBy: string; gettingStores: boolean; machineId: string }
+  >();
+  /** A machine says how far a cut is. */
+  const cutting = (
+    machineId: string,
+    { workspaceId }: WorkspaceCutFrame
+  ): void => {
+    const cut = cutsAsked.get(workspaceId);
+    if (cut?.machineId === machineId) {
+      cut.gettingStores = true;
+    }
+  };
+  /** Whether every workspace being cut for session `instanceId` lacks its package stores alone. */
+  const gettingStores = (instanceId: string): boolean => {
+    const own = [...cutsAsked.values()].filter(
+      (cut) => cut.createdBy === instanceId
+    );
+    return own.length > 0 && own.every((cut) => cut.gettingStores);
   };
   /**
    * Each workspace being cut for a project ({@link openWorkspace}), by id:
@@ -3791,6 +3816,8 @@ export const createWorkspaces = ({
     cwdOn,
     cutFrom,
     fromSource,
+    cutting,
+    gettingStores,
     openWorkspace,
     detachNew,
     closeGateClones,

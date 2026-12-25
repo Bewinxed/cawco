@@ -22,6 +22,7 @@ import type { FolderMoveProgressFrame } from "@cawco/core/folder-move";
 import type { MoveProgressFrame } from "@cawco/core/move";
 import type { StageCloneFrame, StageFrame } from "@cawco/core/stage";
 import type { RelayFrame } from "@cawco/core/stream-relay";
+import type { WorkspaceCutFrame } from "@cawco/core/workspace/controls";
 
 export interface AgentPorts {
   /** A borrower's ask for a fresh access token of a lender's sign-in (provider-accounts.ts). */
@@ -54,6 +55,8 @@ export interface AgentPorts {
   readonly stage: (frame: StageFrame) => void;
   /** A place's stage clone, as the hub files it as a workspace (stage-clone.ts). */
   readonly stageClone: (frame: StageCloneFrame) => void;
+  /** How far a workspace's cut is (workspace.ts `createWorkspace`). */
+  readonly workspaceCut: (frame: WorkspaceCutFrame) => void;
 }
 
 /**

@@ -64,6 +64,7 @@ const FRAME_KINDS: ReadonlySet<string> = new Set(
     "moves",
     "move_progress",
     "folder_move_progress",
+    "workspace_cut",
     "command_queue",
     "stage",
     "stage-clone",

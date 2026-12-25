@@ -362,6 +362,13 @@ export const CONTROL_WORKSPACE_CHANGES = "workspaceChanges";
  */
 export const CONTROL_WORKSPACE_APPLY = "workspaceApply";
 
+/** Machine → hub: a workspace's cut ({@link CONTROL_WORKSPACE_CREATE}) waits for one step alone: `stores`, its clones of the machine's package stores. */
+export interface WorkspaceCutFrame {
+  kind: "workspace_cut";
+  step: "stores";
+  workspaceId: string;
+}
+
 /** What {@link CONTROL_WORKSPACE_APPLY} answers: how many paths it wrote, or the conflicts that refused the whole set; and what it left ({@link WorkspaceChanges} `refused`). */
 export interface WorkspaceApplied {
   applied: number;

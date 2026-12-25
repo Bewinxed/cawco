@@ -12800,6 +12800,7 @@ export const createServer = (
     designBuild: (projectId, actor, stage) =>
       designOffers.fileBuild(projectId, actor, stage),
     projectRunsOn: (projectId) => db.project(projectId)?.runsOn ?? null,
+    gettingStores: (instanceId) => workItems.gettingStores(instanceId),
     startAttempt: (projectId, ref, parent) =>
       dispatcher.startAttempt(projectId, ref, parent),
     retryAttempt: (projectId, ref, parent) =>

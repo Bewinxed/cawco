@@ -25,6 +25,9 @@ export const LONG_CALLS: Readonly<Record<string, string>> = {
   project_create: "Starting the project's conversation",
 };
 
+/** What the heartbeat says in place of {@link LONG_CALLS} while the workspace a call waits for is whole but for its package caches, which a machine that can't share its own copies for each (agent host-stores.ts `cloneStores`). */
+export const GETTING_STORES = "Getting the workspace's package caches";
+
 /**
  * Whether a CawCo tool (by its own name, the harness's prefix off) may run
  * past a quick call's deadline: a long call, or a designed wait

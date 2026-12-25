@@ -16,7 +16,7 @@
  * src/runtime/node/node_fs.rs `zig_delete_tree`, "node reports the
  * containing directory's ENOTEMPTY on macOS"). A Mac workspace's scratch dir
  * holds its APFS clones of the host's package stores (host-stores.ts
- * `cloneStores`, `cp -c -R`, modes kept: Go's module cache is read-only by
+ * `cloneStores`, modes kept: Go's module cache is read-only by
  * design), and what its installs wrote there; from 2026-12-05 Mac
  * workspaces failed to retire with "ENOTEMPTY: directory not empty, rm
  * '~/.cawco/tmp/<id8>'" on every try, the refusal never reaching the chmod
