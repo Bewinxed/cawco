@@ -646,12 +646,18 @@ class CodexSession implements HarnessSession {
    * Where the session stands: installed by the supervisor yet, its app-server
    * ended or stopped, nothing left to run its commands in (then it is started
    * again at rest, {@link #askRelaunch}, and no turn runs on, {@link
-   * #startAgain}).
+   * #startAgain}), its stop begun.
    */
-  readonly #state: { exited: boolean; placeless: boolean; ready: boolean } = {
+  readonly #state: {
+    exited: boolean;
+    placeless: boolean;
+    ready: boolean;
+    stopping: boolean;
+  } = {
     exited: false,
     placeless: false,
     ready: false,
+    stopping: false,
   };
   /** Frames said before the supervisor installed this session, in order. */
   readonly #early: { seq: number; message: NeutralMessage }[] = [];
@@ -909,18 +915,20 @@ class CodexSession implements HarnessSession {
    * other fleet servers than the fleet has now, or no hook of CawCo's: Codex
    * fixes a thread's MCP servers and hooks as it starts; or when nothing is
    * left to run its commands in ({@link #lostPlace}). At the attach when no
-   * turn runs and as each turn ends, as a Claude Code session asks; the hub
-   * relaunches it only while it is idle.
+   * turn runs and as each turn ends, once what it left running is read: the
+   * hub relaunches it while no turn runs, and a command that runs in the
+   * background would end with its process, so the ask waits for it, but where
+   * its commands' place is gone and they with it.
    */
   #askRelaunch(): void {
     if (
-      (this.#movedFrom !== undefined ||
-        this.#mcp.stale ||
-        !this.#hook ||
-        this.#state.placeless) &&
+      (this.#state.placeless ||
+        ((this.#movedFrom !== undefined || this.#mcp.stale || !this.#hook) &&
+          this.#saidTerminals !== undefined &&
+          this.#terminals.size === 0)) &&
       this.#resting &&
       this.#state.ready &&
-      !this.#state.exited
+      !(this.#state.exited || this.#state.stopping)
     ) {
       this.#ctx.frame({ type: "system", subtype: GATEWAY_RELAUNCH });
     }
@@ -1629,7 +1637,11 @@ class CodexSession implements HarnessSession {
    */
   #tellEnded(item: CommandItem, ending: boolean): void {
     const thread = this.sessionId;
-    if (!(thread && this.#resting) || this.#state.exited) {
+    if (
+      !(thread && this.#resting) ||
+      this.#state.exited ||
+      this.#state.stopping
+    ) {
       return;
     }
     // A command Codex ended has no code of its own: none, or -1.
@@ -1810,9 +1822,6 @@ class CodexSession implements HarnessSession {
     this.#turnError = undefined;
     this.#restedTerminals();
     this.#setBusy(false);
-    if (!this.#recall) {
-      this.#askRelaunch();
-    }
   }
 
   /**
@@ -2402,6 +2411,7 @@ class CodexSession implements HarnessSession {
   }
 
   async stop(): Promise<void> {
+    this.#state.stopping = true;
     await this.interrupt().catch(() => undefined);
     this.#state.exited = true;
     this.#peer.close(new Error("the session was stopped"));
@@ -2505,6 +2515,7 @@ class CodexSession implements HarnessSession {
         this.#terminals.set(itemId, command);
       }
       this.#sayTerminals();
+      this.#askRelaunch();
     }
   }
 
