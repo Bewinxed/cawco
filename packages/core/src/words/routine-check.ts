@@ -16,6 +16,35 @@ export const checkOutcomeWords: Record<CheckOutcome, string> = {
   paused: "paused",
 };
 
+/** {@link checkOutcomeWords}, of a routine that files what the command prints as tasks. */
+export const filingOutcomeWords: Record<CheckOutcome, string> = {
+  ...checkOutcomeWords,
+  quiet: "printed nothing",
+  woke: "printed tasks",
+};
+
+/** Line numbers in order, each run of them as one: "2, 5–7". */
+const lineRanges = (lines: readonly number[]): string => {
+  const runs: [first: number, last: number][] = [];
+  for (const line of lines) {
+    const open = runs.at(-1);
+    if (open && open[1] === line - 1) {
+      open[1] = line;
+    } else {
+      runs.push([line, line]);
+    }
+  }
+  return runs
+    .map(([first, last]) => (first === last ? `${first}` : `${first}–${last}`))
+    .join(", ");
+};
+
+/** Lines with no title to file, by number: JSON that gives none. */
+const unreadLines = (lines: readonly number[]): string =>
+  lines.length === 1
+    ? `Line ${lineRanges(lines)} has no title, so it filed nothing.`
+    : `Lines ${lineRanges(lines)} have no title, so they filed nothing.`;
+
 /**
  * A shell command as a markdown code block, so a thread draws it as code:
  * its fence one backtick longer than any run of backticks inside it.
@@ -34,6 +63,11 @@ export const checkWords = {
   head: "Check",
   /** Under the command: what it does, in one line. */
   hint: "Runs on each machine before any model. Output wakes the routine; no output keeps it quiet.",
+  /** {@link checkWords.hint}, of a routine that files what the command prints as tasks. */
+  filingHint:
+    "Each line it prints is filed as a task, with no model. A line whose task is still open files nothing.",
+  /** When the command there last printed something to file: "last printed tasks 3 d ago". */
+  printed: (ago: string) => `last printed tasks ${ago}`,
   /** A machine the check has not run on yet. */
   notYet: "not checked yet",
   /** When it last ran on a machine: "checked 2 h ago". */
@@ -82,9 +116,9 @@ export const checkWords = {
   failedNote: (slot: string, machines: string) =>
     `Run at ${slot}: its check failed on ${machines}`,
 
-  /** A session made a routine with a check: under the notice's line, the command it runs, whole. */
-  madeCommand: (command: string, machines: string) =>
-    `Its check runs this command on ${machines} before each run, as the CawCo agent's user, outside any sandbox. Only output wakes the routine.\n\n${shellBlock(command)}`,
+  /** A session made a routine with a check: under the notice's line, the command it runs, whole; `files`: its output is filed as tasks. */
+  madeCommand: (command: string, machines: string, files: boolean) =>
+    `Its check runs this command on ${machines} before each run, as the CawCo agent's user, outside any sandbox. ${files ? "Each line it prints is filed as a task." : "Only output wakes the routine."}\n\n${shellBlock(command)}`,
   /** A session changed the command a check runs: the line on the routine's thread, and its push's body. */
   changedNote: "A session changed the command its check runs",
   /** Under it: the command it runs now, whole. */
@@ -98,4 +132,32 @@ export const checkWords = {
   /** Under either card's line: this one approval stands for every run, and where each run happens. */
   askCovers: (machines: string | null) =>
     `One approval covers every run. The command runs ${machines ? `on ${machines} ` : ""}as the CawCo agent's user, outside any sandbox, before each run of the routine.`,
+  /** After {@link checkWords.askCovers}, for a new routine that files what the command prints. */
+  askFiles:
+    "Each line it prints is filed as a task, starting with a first run as soon as you approve.",
+
+  // A routine that files what its command prints as tasks (hub routine-findings.ts).
+
+  /** A routine of target `tasks` with no command. */
+  filingUnchecked:
+    "target: tasks files what a command prints, and no check: is given.",
+  /** A routine of target `tasks` with a stop condition. */
+  filingStop:
+    "stop: is judged by the session a run starts, and target: tasks starts none.",
+  /** Lines of what `machine` printed that did not read. */
+  unreadOn: (machine: string, lines: readonly number[]) =>
+    `${machine}: ${unreadLines(lines)}`,
+  /** {@link checkWords.unreadOn}, beside the machine it is of. */
+  unread: unreadLines,
+  /** A machine whose command printed no line that reads as a task: its check failed. */
+  nothingRead: (lines: readonly number[]) =>
+    `Nothing the command printed reads as a task. ${unreadLines(lines)}`,
+  /** Why a filed task's commit was made, as its history says. */
+  filedReason: (routine: string, machine: string) =>
+    `filed by the routine ${routine} from ${machine}`,
+  /** A filed task's first line: `routine` a link to its routine. */
+  filedFrom: (routine: string, machine: string) =>
+    `Filed by the routine ${routine}, from what its command printed on ${machine}.`,
+  /** On the routine's thread, past the links that fit. */
+  filedMore: (count: number) => `and ${count} more on the board.`,
 } as const;

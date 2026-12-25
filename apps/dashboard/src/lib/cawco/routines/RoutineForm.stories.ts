@@ -6,8 +6,8 @@
  * of a common schedule on the reader's clock; a custom schedule it can't
  * read, refused as the hub refuses one; and a create that never ends
  * (Saving). A story whose hub answers otherwise names a project of its own
- * there. The meta's args are every story's; a story's own args are what it
- * changes.
+ * there. The fleet has three machines, one of them offline. The meta's args
+ * are every story's; a story's own args are what it changes.
  */
 
 import type { CanvasQueries, UserEvent } from "@cawco/core/stage-play";
@@ -51,6 +51,15 @@ const filled = {
   delegateType: "medium",
 };
 
+/** A scanner on two machines, its findings filed. */
+const scans = {
+  name: "Vulnerable packages on the homelab",
+  target: "tasks" as const,
+  check: "~/bin/grype-findings --json-lines --min-severity high",
+  checkOn: ["build-box", "cloud-runner"],
+  cron: "0 7 * * *",
+};
+
 const unreadable = { ...filled, cron: "every weekday at 9" };
 
 /** The hub didn't answer: try again. */
@@ -76,6 +85,14 @@ export default {
   },
   async beforeEach() {
     await standHub({ http: ROUTINE_FORM_HUB });
+    const { holdMachines } = await import("#lib/cawco/stores/board.svelte.js");
+    const { machine } = await import("#lib/cawco/sidebar-fixture.js");
+    const now = Date.now();
+    holdMachines([
+      machine("m-build-box", "build-box", "linux", "online", now),
+      machine("m-studio", "studio-mac", "darwin", "online", now),
+      machine("m-cloud", "cloud-runner", "linux", "offline", now),
+    ]);
   },
 };
 
@@ -91,6 +108,22 @@ export const FilledIn = {
 /** Each run starts an orchestrator instead of a delegate. */
 export const RunsAnOrchestrator = {
   args: { draft: { ...filled, target: "orchestrator" as const } },
+  parameters: { viewport: 1440 },
+};
+
+/** Each run files what a command prints, on two machines, with no session. */
+export const FilesTasks = {
+  args: { draft: scans },
+  parameters: { viewport: 1440 },
+};
+
+/** Create routine pressed with no command written and no machine chosen. */
+export const FilesTasksMissing = {
+  name: "File tasks, nothing given",
+  args: {
+    attempted: true,
+    draft: { name: scans.name, target: "tasks" as const },
+  },
   parameters: { viewport: 1440 },
 };
 

@@ -48,6 +48,7 @@ import {
   projects,
   queuedTaskStarts,
   queuedWorkItems,
+  routineFindings,
   SESSION_LIMITS_ID,
   SPEND_SETTINGS_ID,
   sessionLimits,
@@ -1305,7 +1306,8 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
             },
             // A routine's trigger names its task by the duplicate's number;
             // one the kept project already has a trigger for stays behind
-            // and goes with the duplicate.
+            // and goes with the duplicate. What it filed is named by the
+            // duplicate's numbers too.
             task_triggers: () => {
               for (const trigger of tx
                 .select({ id: taskTriggers.id, taskId: taskTriggers.taskId })
@@ -1316,6 +1318,19 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
                   .set({ projectId: keepId, taskId: renamed(trigger.taskId) })
                   .where(eq(taskTriggers.id, trigger.id))
                   .run();
+                for (const filed of tx
+                  .select({
+                    id: routineFindings.id,
+                    taskId: routineFindings.taskId,
+                  })
+                  .from(routineFindings)
+                  .where(eq(routineFindings.triggerId, trigger.id))
+                  .all()) {
+                  tx.update(routineFindings)
+                    .set({ taskId: taskIds.get(filed.taskId) ?? filed.taskId })
+                    .where(eq(routineFindings.id, filed.id))
+                    .run();
+                }
               }
             },
             // An action names its task by the duplicate's number.

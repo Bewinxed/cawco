@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ApprovedActionView } from "@cawco/core/actions";
+  import { FLEET_PROJECT_ID } from "@cawco/core/fleet-project";
   import type { CheckMachineView } from "@cawco/core/routine-kinds";
   import {
     conditionStateWords,
@@ -9,6 +10,7 @@
   import {
     checkOutcomeWords,
     checkWords,
+    filingOutcomeWords,
   } from "@cawco/core/words/routine-check";
   import { routinesWords as words } from "@cawco/core/words/routines";
   import { workPlaceWords } from "@cawco/core/words/work-place";
@@ -24,6 +26,8 @@
    * 2. Recent runs, the newest five, as a ledger (the routines table's own
    *    band and rows): When (how long ago, the exact time on hover),
    *    Outcome (the page's status glyph and its word), Took, and Result,
+   *    the tasks a run filed, each a link to it, over the lines it could
+   *    not read (FiledTasks; its Outcome is how many), or
    *    the words the run set (Caw's `routine_result`, a delegate's
    *    `finish_item`, the hub's reason for a failure or an empty run), a
    *    link to the run's session where it is read whole.
@@ -38,8 +42,9 @@
    *
    * A routine gated by a check shows its command next, then each machine
    * it runs on: how it last went there and when, why when it failed, and
-   * when its output last woke the routine. A quiet check keeps no run, so
-   * these lines are all that say it ran.
+   * when its output last woke the routine, or for one that files tasks, last
+   * printed any. A quiet check keeps no run, so these lines are all that say
+   * it ran.
    */
   import { rowHref } from "#lib/cawco/links.js";
   import Markdown from "#lib/cawco/Markdown.svelte";
@@ -53,6 +58,7 @@
   import RowFault from "../RowFault.svelte";
   import { tilde } from "../spawn/machine-rows";
   import ActionsTable from "./ActionsTable.svelte";
+  import FiledTasks from "./FiledTasks.svelte";
   import RunStatus, { type Status } from "./RunStatus.svelte";
   import {
     checkConditionAgain,
@@ -81,6 +87,8 @@
   // --- its check -----------------------------------------------------------------
 
   const check = $derived(routine.check);
+  /** What its check prints is filed as tasks. */
+  const files = $derived(routine.target === "tasks");
 
   /** How the check last went on a machine, in the page's status vocabulary. */
   function checkStatus(one: CheckMachineView): Status {
@@ -100,7 +108,7 @@
   const checkSaid = (one: CheckMachineView): string =>
     one.outcome === null || one.checkedAt === null
       ? checkWords.notYet
-      : `${checkOutcomeWords[one.outcome]}, ${checkWords.checked(since(one.checkedAt))}`;
+      : `${(files ? filingOutcomeWords : checkOutcomeWords)[one.outcome]}, ${checkWords.checked(since(one.checkedAt))}`;
 
   // --- its condition -------------------------------------------------------------
 
@@ -231,6 +239,9 @@
     if (run.outcome === "cancelled") {
       return { status: "neutral", word: words.stopped };
     }
+    if (run.filed) {
+      return { status: "done", word: words.filed(run.filed.total) };
+    }
     if (run.outcome === "silent") {
       return { status: "done", word: words.silent };
     }
@@ -245,6 +256,10 @@
       (run.verdict === "keep" && run.outcome === "silent")
     ) {
       return run.reason ?? "";
+    }
+    if (run.filed) {
+      // Its first line is how many it filed: its outcome.
+      return (run.output ?? "").split("\n").slice(1).join("\n");
     }
     return run.output ?? run.reason ?? "";
   }
@@ -404,7 +419,9 @@
       <p class="m-0 type-code liga-none text-tx wrap-anywhere">
         {check.command}
       </p>
-      <p class="m-0 type-meta text-tx-2">{checkWords.hint}</p>
+      <p class="m-0 type-meta text-tx-2">
+        {files ? checkWords.filingHint : checkWords.hint}
+      </p>
       {#if !check.approved}
         <p class="m-0 type-body text-caution">
           {checkWords.unapprovedLine}
@@ -421,7 +438,9 @@
               <RunStatus status={checkStatus(one)} text={checkSaid(one)} />
               {#if one.wokeAt !== null}
                 <span class="type-meta text-tx-2"
-                  >{checkWords.woke(since(one.wokeAt))}</span
+                  >{(files ? checkWords.printed : checkWords.woke)(
+                    since(one.wokeAt)
+                  )}</span
                 >
               {/if}
             </span>
@@ -443,36 +462,38 @@
       cut={routine.nextRunsCut}
     />
   </div>
-  <div
-    data-slot="instruction-wrap"
-    class="flex max-w-measure flex-col items-start gap-inside"
-  >
+  {#if routine.prompt.trim()}
     <div
-      data-slot="instruction"
-      bind:this={body}
-      class="type-body text-tx data-clamped:max-h-clamp-h data-clamped:overflow-hidden fold-flat data-clamped:mask-(--fade-mask)"
-      data-clamped={whole ? undefined : ""}
-      id="instruction-{routine.id}"
-      style:--fade-from="var(--spacing-routine-detail-fade-from)"
-      style:--fade-mask={"linear-gradient(to bottom, var(--color-tx) var(--fade-from), transparent)"}
-      style:--lines="4"
+      data-slot="instruction-wrap"
+      class="flex max-w-measure flex-col items-start gap-inside"
     >
-      <Markdown source={routine.prompt} />
-    </div>
-    {#if long}
-      <Button
-        data-more
-        aria-controls="instruction-{routine.id}"
-        aria-expanded={whole}
-        class="-ms-items"
-        onclick={() => {
-          whole = !whole;
-        }}
-        size="xs"
-        variant="ghost">{whole ? words.less : words.more}</Button
+      <div
+        data-slot="instruction"
+        bind:this={body}
+        class="type-body text-tx data-clamped:max-h-clamp-h data-clamped:overflow-hidden fold-flat data-clamped:mask-(--fade-mask)"
+        data-clamped={whole ? undefined : ""}
+        id="instruction-{routine.id}"
+        style:--fade-from="var(--spacing-routine-detail-fade-from)"
+        style:--fade-mask={"linear-gradient(to bottom, var(--color-tx) var(--fade-from), transparent)"}
+        style:--lines="4"
       >
-    {/if}
-  </div>
+        <Markdown source={routine.prompt} />
+      </div>
+      {#if long}
+        <Button
+          data-more
+          aria-controls="instruction-{routine.id}"
+          aria-expanded={whole}
+          class="-ms-items"
+          onclick={() => {
+            whole = !whole;
+          }}
+          size="xs"
+          variant="ghost">{whole ? words.less : words.more}</Button
+        >
+      {/if}
+    </div>
+  {/if}
 
   {#if recent.length > 0}
     <section
@@ -558,7 +579,24 @@
                   rule="top"
                   variant="ledger"
                 >
-                  {#if href}
+                  {#if run.filed}
+                    <div class="flex min-w-0 flex-col gap-inside py-items">
+                      <FiledTasks
+                        filed={run.filed}
+                        projectId={routine.projectId ?? FLEET_PROJECT_ID}
+                        routineId={routine.id}
+                        runId={run.id}
+                      />
+                      {#if result}
+                        <p
+                          data-slot="result"
+                          class="m-0 type-meta whitespace-pre-line wrap-break-word text-tx-2"
+                        >
+                          {result}
+                        </p>
+                      {/if}
+                    </div>
+                  {:else if href}
                     <a
                       data-slot="result"
                       class="block truncate text-tx no-underline group-outcome-failed/run:text-danger hover:underline hover:underline-offset-3 hover:not-group-outcome-failed/run:text-accent"

@@ -312,10 +312,10 @@
               {disabled}
               labelledby="{uid}-machine"
               machines={record.machines}
-              onpick={(next) => {
-                machinePick = next;
+              onpick={([next]) => {
+                machinePick = next ?? null;
               }}
-              value={activeMachineId}
+              value={activeMachineId ? [activeMachineId] : []}
             />
           </div>
           <Field

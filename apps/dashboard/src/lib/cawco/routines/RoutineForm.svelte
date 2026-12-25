@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { machineLabel } from "@cawco/core/machine-names";
   import { conditionWords as conditions } from "@cawco/core/words/conditions";
   import { routinesWords as words } from "@cawco/core/words/routines";
   import Field from "#lib/cawco/config/Field.svelte";
+  import MachinePick from "#lib/cawco/project/settings/MachinePick.svelte";
+  import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   /**
    * A routine made by hand: what `POST /api/routines` takes, as Caw's own
@@ -11,10 +14,13 @@
    * (DESIGN.md, The Open Page Rule), and blocks nothing.
    *
    * Its fields, on Configure's editor parts (Field, Input, Textarea, the
-   * kit NativeSelect): a name, what each run does, a condition and the day
+   * kit NativeSelect): a name and what each run starts (a delegate, an
+   * orchestrator, or no session: File tasks), which decides what stands
+   * under it. A session takes what each run does, a condition and the day
    * its checks stop (both optional: a condition makes it a check tasks wait
-   * on, hub routines.ts), when, what each run
-   * starts (a delegate or an orchestrator), and the delegate type. When is a choice of common schedules, as a calendar's repeat
+   * on, hub routines.ts), and the delegate type; File tasks takes the
+   * command whose output is filed, and the machines it runs on
+   * (MachinePick). Then when. When is a choice of common schedules, as a calendar's repeat
    * picker offers them (every hour; every day, every weekday or every week
    * on a day, at a time), or Custom, its five values typed (when.ts); each
    * writes the expression the API takes. The hub reads the schedule back as
@@ -94,7 +100,7 @@
   } = $props();
 
   /** What a run can start, in the order the form offers them. */
-  const TARGETS = ["delegate", "orchestrator"] as const;
+  const TARGETS = ["delegate", "orchestrator", "tasks"] as const;
 
   /** How long typing rests before the schedule is read back. */
   const PREVIEW_SETTLE_MS = 250;
@@ -107,6 +113,9 @@
       timeZone: opening.timeZone ?? readerZone(),
       delegateType: opening.delegateType ?? null,
       target: opening.target ?? "delegate",
+      check: opening.check ?? "",
+      /** The machines picked; null: none yet, so a fleet of one is its one. */
+      checkOn: opening.checkOn ?? (null as string[] | null),
       condition: opening.condition ?? "",
       /** The day its condition's checks stop, as the date field holds it ("2026-12-01"); blank: never. */
       until:
@@ -127,12 +136,44 @@
   let failure = $derived<string | null>(openFailure);
   /** Create was pressed: every blank field says what it needs. */
   let attempted = $derived(openAttempted);
-  let touched = $state<Record<"name" | "prompt" | "time" | "custom", boolean>>({
+  let touched = $state<
+    Record<"name" | "prompt" | "command" | "time" | "custom", boolean>
+  >({
     name: false,
     prompt: false,
+    command: false,
     time: false,
     custom: false,
   });
+
+  /** Its runs start no session: what its command prints is filed as tasks. */
+  const files = $derived(draft.target === "tasks");
+
+  // --- the machines a command runs on --------------------------------------------
+
+  /** How many machines go by each hostname: one shared names none of them. */
+  const hosts = $derived(
+    boardStore.machines.reduce(
+      (seen, { hostname }) => seen.set(hostname, (seen.get(hostname) ?? 0) + 1),
+      new Map<string, number>()
+    )
+  );
+  const machines = $derived(
+    boardStore.machines
+      .map((row) => ({
+        // Named in the routine's file as the person knows it.
+        id: hosts.get(row.hostname) === 1 ? row.hostname : row.machineId,
+        name: machineLabel(row.hostname),
+        online: row.status === "online",
+        os: row.os,
+        home: row.home ?? "",
+      }))
+      .toSorted((a, b) => Number(b.online) - Number(a.online))
+  );
+  const checkOn = $derived(
+    draft.checkOn ??
+      (machines.length === 1 ? machines.map((one) => one.id) : [])
+  );
 
   // --- the project's delegate types -------------------------------------------
 
@@ -268,6 +309,14 @@
       ? words.needsPrompt
       : undefined
   );
+  const commandProblem = $derived(
+    draft.check.trim() === "" && shown("command")
+      ? words.needsCommand
+      : undefined
+  );
+  const machineProblem = $derived(
+    attempted && checkOn.length === 0 ? words.needsMachine : undefined
+  );
   const timeProblem = $derived(
     timed && cron === "" && shown("time") ? words.needsTime : undefined
   );
@@ -297,12 +346,14 @@
   const zoneProblem = $derived(
     unread && !custom ? words.zoneUnread : undefined
   );
+  /** What its runs take is given: the command and where it runs, or a session's prompt and a day that stands. */
+  const runnable = $derived(
+    files
+      ? draft.check.trim() !== "" && checkOn.length > 0
+      : draft.prompt.trim() !== "" && deadlineProblem === undefined
+  );
   const ready = $derived(
-    draft.name.trim() !== "" &&
-      draft.prompt.trim() !== "" &&
-      cron !== "" &&
-      !unread &&
-      deadlineProblem === undefined
+    draft.name.trim() !== "" && runnable && cron !== "" && !unread
   );
 
   /** The zones a schedule may be read in, yours among them. */
@@ -335,6 +386,9 @@
     if (lower.includes("delegate type")) {
       return words.createFailed(said, words.fixType);
     }
+    if (files && lower.startsWith("check")) {
+      return words.createFailed(said, words.fixCommand);
+    }
     if (lower.startsWith("name")) {
       return words.createFailed(said, words.fixName);
     }
@@ -348,7 +402,11 @@
     event.preventDefault();
     attempted = true;
     if (!ready) {
-      form?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus();
+      form
+        ?.querySelector<HTMLElement>(
+          "[aria-invalid='true'], [data-invalid] [role='checkbox']"
+        )
+        ?.focus();
       return;
     }
     if (saving) {
@@ -358,7 +416,9 @@
     failure = null;
     try {
       const { until: _, ...fields } = draft;
-      oncreated(await createRoutine(projectId, { ...fields, cron, deadline }));
+      oncreated(
+        await createRoutine(projectId, { ...fields, checkOn, cron, deadline })
+      );
     } catch (error) {
       failure = refusal(error);
     } finally {
@@ -389,48 +449,146 @@
     />
   </Field>
 
-  <Field id="routine-prompt" label={words.promptLabel} problem={promptProblem}>
-    <Textarea
-      aria-invalid={promptProblem ? "true" : undefined}
-      id="routine-prompt"
-      onblur={() => {
-        touched.prompt = true;
-      }}
-      placeholder={words.promptPlaceholder}
-      rows={3}
-      bind:value={draft.prompt}
-    />
+  <Field
+    hint={words.runsHint[draft.target]}
+    id="routine-target"
+    label={words.runsLabel}
+  >
+    <NativeSelect id="routine-target" class="w-full" bind:value={draft.target}>
+      {#each TARGETS as target (target)}
+        <NativeSelectOption value={target}
+          >{words.runs[target]}</NativeSelectOption
+        >
+      {/each}
+    </NativeSelect>
   </Field>
 
-  <!-- Its condition and the day its checks stop, two to a row where they
-       hold: a condition makes it a check tasks wait on. -->
-  <div class="grid min-w-0 gap-items @sm:grid-cols-2">
+  {#if files}
     <Field
-      hint={conditions.conditionHint}
-      id="routine-condition"
-      label={conditions.conditionLabel}
+      hint={words.commandHint}
+      id="routine-command"
+      label={words.commandLabel}
+      problem={commandProblem}
     >
-      <Input
+      <Textarea
+        aria-invalid={commandProblem ? "true" : undefined}
         autocomplete="off"
-        id="routine-condition"
-        placeholder={conditions.conditionPlaceholder}
-        bind:value={draft.condition}
+        face="mono"
+        id="routine-command"
+        onblur={() => {
+          touched.command = true;
+        }}
+        placeholder={words.commandPlaceholder}
+        rows={2}
+        spellcheck="false"
+        bind:value={draft.check}
       />
     </Field>
-    <Field
-      hint={conditions.deadlineHint}
-      id="routine-deadline"
-      label={conditions.deadlineLabel}
-      problem={deadlineProblem}
+
+    <!-- Its machines, labelled as a Field is: a group of checkboxes, which
+         no label's `for` can name. -->
+    <div
+      class="flex min-w-0 flex-col gap-inside"
+      data-invalid={machineProblem ? "" : undefined}
+      data-slot="machines"
     >
-      <Input
-        aria-invalid={deadlineProblem ? "true" : undefined}
-        id="routine-deadline"
-        type="date"
-        bind:value={draft.until}
+      <span class="type-meta text-tx-2" id="routine-machines"
+        >{words.machinesLabel}</span
+      >
+      <MachinePick
+        labelledby="routine-machines"
+        {machines}
+        multiple
+        onpick={(next) => {
+          draft.checkOn = next;
+        }}
+        value={checkOn}
+      />
+      {#if machineProblem}
+        <Unfold
+          ><span class="type-meta text-danger" role="alert"
+            >{machineProblem}</span
+          ></Unfold
+        >
+      {/if}
+    </div>
+  {:else}
+    <Field
+      id="routine-prompt"
+      label={words.promptLabel}
+      problem={promptProblem}
+    >
+      <Textarea
+        aria-invalid={promptProblem ? "true" : undefined}
+        id="routine-prompt"
+        onblur={() => {
+          touched.prompt = true;
+        }}
+        placeholder={words.promptPlaceholder}
+        rows={3}
+        bind:value={draft.prompt}
       />
     </Field>
-  </div>
+
+    <!-- Its condition and the day its checks stop, two to a row where they
+         hold: a condition makes it a check tasks wait on. -->
+    <div class="grid min-w-0 gap-items @sm:grid-cols-2">
+      <Field
+        hint={conditions.conditionHint}
+        id="routine-condition"
+        label={conditions.conditionLabel}
+      >
+        <Input
+          autocomplete="off"
+          id="routine-condition"
+          placeholder={conditions.conditionPlaceholder}
+          bind:value={draft.condition}
+        />
+      </Field>
+      <Field
+        hint={conditions.deadlineHint}
+        id="routine-deadline"
+        label={conditions.deadlineLabel}
+        problem={deadlineProblem}
+      >
+        <Input
+          aria-invalid={deadlineProblem ? "true" : undefined}
+          id="routine-deadline"
+          type="date"
+          bind:value={draft.until}
+        />
+      </Field>
+    </div>
+
+    <Field
+      hint={typesProblem ? typesUnread : chosenType?.description}
+      id="routine-type"
+      label={words.typeLabel}
+    >
+      <NativeSelect
+        id="routine-type"
+        class="w-full"
+        bind:value={
+          () => draft.delegateType ?? "",
+          (next: string) => {
+            draft.delegateType = next === "" ? null : next;
+          }
+        }
+      >
+        <NativeSelectOption value="">{words.typeHubPick}</NativeSelectOption>
+        <!-- The type the draft names, while the hub's read hasn't named it
+             (refused, or not back yet): kept as chosen, never shown blank. -->
+        {#if draft.delegateType && !chosenType}
+          <NativeSelectOption value={draft.delegateType}
+            >{draft.delegateType}</NativeSelectOption
+          >
+        {/if}
+        {#each types as type (type.name)}
+          <NativeSelectOption value={type.name}>{type.name}</NativeSelectOption>
+        {/each}
+      </NativeSelect>
+    </Field>
+  {/if}
 
   <!-- When: its choice, then what that choice asks (the day, the time, or
        the custom schedule's five values), and the time zone it is read in,
@@ -549,49 +707,6 @@
     {/if}
   </div>
 
-  <Field
-    hint={words.runsHint[draft.target]}
-    id="routine-target"
-    label={words.runsLabel}
-  >
-    <NativeSelect id="routine-target" class="w-full" bind:value={draft.target}>
-      {#each TARGETS as target (target)}
-        <NativeSelectOption value={target}
-          >{words.runs[target]}</NativeSelectOption
-        >
-      {/each}
-    </NativeSelect>
-  </Field>
-
-  <Field
-    hint={typesProblem ? typesUnread : chosenType?.description}
-    id="routine-type"
-    label={words.typeLabel}
-  >
-    <NativeSelect
-      id="routine-type"
-      class="w-full"
-      bind:value={
-        () => draft.delegateType ?? "",
-        (next: string) => {
-          draft.delegateType = next === "" ? null : next;
-        }
-      }
-    >
-      <NativeSelectOption value="">{words.typeHubPick}</NativeSelectOption>
-      <!-- The type the draft names, while the hub's read hasn't named it
-           (refused, or not back yet): kept as chosen, never shown blank. -->
-      {#if draft.delegateType && !chosenType}
-        <NativeSelectOption value={draft.delegateType}
-          >{draft.delegateType}</NativeSelectOption
-        >
-      {/if}
-      {#each types as type (type.name)}
-        <NativeSelectOption value={type.name}>{type.name}</NativeSelectOption>
-      {/each}
-    </NativeSelect>
-  </Field>
-
   {#snippet typesUnread()}
     <!-- Why the types couldn't be read, and the way back: Retry reads
          them again, a link in the quiet tone: Create is the form's one
@@ -613,7 +728,7 @@
        a create was refused and what to do; then Cancel and Create. -->
   <div data-slot="commit" class="flex min-w-0 flex-col gap-items">
     <p class="m-0 max-w-measure type-body text-pretty text-tx">
-      {words.testRun}
+      {files ? words.testRunFiles : words.testRun}
     </p>
     {#if failure}
       <Unfold

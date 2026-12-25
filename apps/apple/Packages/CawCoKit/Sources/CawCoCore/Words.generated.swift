@@ -3501,14 +3501,16 @@ public enum Words {
         /// What each run of a routine made by hand starts (hub routines.ts `RoutineTarget`).
         public static let runsLabel = "Each run starts"
 
-        /// The two things a run can start, as the form offers them.
+        /// What a run can start, as the form offers it.
         public enum Runs {
             public static let delegate = "A delegate"
 
             public static let orchestrator = "An orchestrator"
 
+            public static let tasks = "File tasks"
+
             /// Each word by the key it stands under, for a lookup by data value.
-            public static let byKey: [String: String] = ["delegate": delegate, "orchestrator": orchestrator]
+            public static let byKey: [String: String] = ["delegate": delegate, "orchestrator": orchestrator, "tasks": tasks]
         }
 
         /// What each one is, under the choice.
@@ -3517,9 +3519,24 @@ public enum Words {
 
             public static let orchestrator = "A fresh session in a workspace of its own delegates the work, reads its delegates' reports and reports the outcome. It keeps running if the session that made it stops."
 
+            public static let tasks = "No session starts. Each line a command prints is filed as a task, unless its task is still open."
+
             /// Each word by the key it stands under, for a lookup by data value.
-            public static let byKey: [String: String] = ["delegate": delegate, "orchestrator": orchestrator]
+            public static let byKey: [String: String] = ["delegate": delegate, "orchestrator": orchestrator, "tasks": tasks]
         }
+
+        /// The command a run of a routine that files tasks runs, and what it should print.
+        public static let commandLabel = "Command"
+
+        public static let commandPlaceholder = "~/bin/cve-scan --new"
+
+        public static let commandHint = "Print one task a line: its title, or JSON with a title and, if you like, a description, labels and a key."
+
+        public static let needsCommand = "Write the command to run."
+
+        public static let machinesLabel = "Runs on"
+
+        public static let needsMachine = "Choose at least one machine."
 
         public static let typeLabel = "Delegate type"
 
@@ -3542,6 +3559,9 @@ public enum Words {
         /// Over Create: what making it does at once.
         public static let testRun = "Creating it runs it once straight away, as a test. Its result shows in its row on this page, and the run spends like any delegate run."
 
+        /// Over Create, for a routine that files tasks: its test files for real.
+        public static let testRunFiles = "Creating it runs the command once straight away, and what it prints is filed on the board."
+
         /// A refused create, and what to do: try again, or the field to change.
         public static func createFailed(problem: String, fix: String) -> String {
             "The routine wasn't created. \(problem) \(fix)"
@@ -3556,6 +3576,8 @@ public enum Words {
         public static let fixName = "Change its name, then create it again."
 
         public static let fixPrompt = "Change what each run does, then create it again."
+
+        public static let fixCommand = "Change the command or its machines, then create it again."
 
         /// The Event sources block's badge: events arrive as they happen, or only when polled.
         public static let relayLive = "Relay live"
@@ -3652,6 +3674,16 @@ public enum Words {
         public static let silent = "Nothing to report"
 
         public static let delivered = "Delivered"
+
+        /// A run that filed tasks.
+        public static func filed(count: Int) -> String {
+            "Filed \(count) \(count == 1 ? "task" : "tasks")"
+        }
+
+        /// Under a run's tasks: reads the next page of them.
+        public static func moreFiled(count: Int) -> String {
+            "Show \(count) more \(count == 1 ? "task" : "tasks")"
+        }
 
         public static let paused = "Paused"
 

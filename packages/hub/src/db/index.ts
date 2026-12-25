@@ -86,6 +86,7 @@ import { type ProjectsDb, projectsDb } from "./projects";
 import { type ReachGrantsDb, reachGrantsDb } from "./reach-grants";
 import { type RelaysDb, relaysDb } from "./relays";
 import { type RewindsDb, rewindsDb } from "./rewinds";
+import { type RoutineFindingsDb, routineFindingsDb } from "./routine-findings";
 import { type RulesDb, rulesDb } from "./rules";
 import { type SendsDb, sendsDb } from "./sends";
 import type { Revocations } from "./session-identity";
@@ -215,6 +216,8 @@ interface HubStore {
   readonly retryHeldRows: ForgetDb["retry"];
   /** The rewinds their machines have not answered for yet (rewinds.ts). */
   readonly rewinds: RewindsDb;
+  /** What each routine that files tasks filed, by finding (tasks.ts `fileFound`). */
+  readonly routineFindings: RoutineFindingsDb;
   /** Routines' triggers and runs (routines.ts). */
   readonly routines: TaskTriggersDb;
   /** The pull requests, merge requests and issues each session opened and owns (session-items.ts). */
@@ -442,6 +445,7 @@ const make = async (path: string): Promise<DbShape> => {
     lfsRefusals: lfsRefusalsDb(db),
     blocks: blocksDb(db),
     decides: decidesDb(db, delegateTypes),
+    routineFindings: routineFindingsDb(db),
     routines: taskTriggersDb(db),
     connections: connectionsDb(db),
     control: controlDb(db),

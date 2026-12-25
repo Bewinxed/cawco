@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * Where a folder goes: the fleet's machines as one pick, each by its OS
-   * mark and its name, one that is offline saying so (Add folder, and a
-   * place's Move and Copy elsewhere).
+   * The fleet's machines as a pick, each by its OS mark and its name, one
+   * that is offline saying so: where a folder goes (Add folder, and a
+   * place's Move and Copy elsewhere), or with `multiple` the machines a
+   * routine's command runs on.
    */
   import { settingsViewWords as words } from "@cawco/core/words/settings-view";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -17,23 +18,27 @@
     machines,
     value,
     labelledby,
-    disabled,
+    multiple = false,
+    disabled = false,
     onpick,
   }: {
     machines: FleetMachine[];
-    /** The machine picked, by id; null while none is. */
-    value: string | null;
+    /** The machines picked, by id: one at most without `multiple`. */
+    value: readonly string[];
     /** The id of the field's label. */
     labelledby: string;
-    disabled: boolean;
-    onpick: (machineId: string | null) => void;
+    /** Several may be picked at once. */
+    multiple?: boolean;
+    disabled?: boolean;
+    onpick: (machineIds: string[]) => void;
   } = $props();
 </script>
 
 <OptionGroup
   aria-labelledby={labelledby}
-  bind:value={() => (value ? [value] : []), (next) => onpick(next[0] ?? null)}
+  bind:value={() => [...value], onpick}
   {disabled}
+  {multiple}
 >
   {#each machines as machine (machine.id)}
     {const Glyph = $derived(machineIcon(machine.os))}

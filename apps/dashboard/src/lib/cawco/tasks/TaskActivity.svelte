@@ -122,8 +122,8 @@
     switch (event.kind) {
       case "created":
         return event.stage
-          ? `made the task in ${stageLabel(event.stage.to)}`
-          : "made the task";
+          ? `made the task in ${stageLabel(event.stage.to)}${why}`
+          : `made the task${why}`;
       case "moved":
         return event.stage?.from
           ? `moved it from ${stageLabel(event.stage.from)} to ${stageLabel(event.stage.to)}${why}`

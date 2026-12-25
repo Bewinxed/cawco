@@ -6855,8 +6855,10 @@ export const taskRuns = sqliteTable(
     verdict: storedEnum(z.enum(ROUTINE_VERDICTS))("verdict"),
     /**
      * What its routine's check found on the machines that woke it, the run's
-     * input (routine-check.ts `checkInput`): its retry is given the same.
-     * Null for a run no check woke.
+     * input (routine-check.ts `checkInput`; a `tasks` routine's, what each
+     * machine printed, as routine-findings.ts `keptOutputs` writes it): its
+     * retry is given the same, and a `tasks` run a stopped hub left goes on
+     * from it. Null for a run no check woke.
      */
     checkInput: text("check_input"),
     /**
@@ -6903,7 +6905,7 @@ export const taskTriggerChecks = sqliteTable(
     checkedAt: timestamp("checked_at").notNull(),
     /** How it went (core `CheckOutcome`). */
     outcome: storedEnum(z.enum(CHECK_OUTCOMES))("outcome").notNull(),
-    /** Why it failed, or what paused it; null otherwise. */
+    /** Why it failed, what paused it, or which lines it printed could not be read as tasks; null otherwise. */
     said: text("said"),
     /** When its output there last woke the routine; null: never. */
     wokeAt: timestamp("woke_at"),
@@ -6913,6 +6915,44 @@ export const taskTriggerChecks = sqliteTable(
     failedSlot: text("failed_slot"),
   },
   (table) => [primaryKey({ columns: [table.triggerId, table.machine] })]
+);
+
+/**
+ * Each task a `tasks` routine filed, under the key of the finding it is for
+ * (routine-findings.ts, tasks.ts `fileFound`): what makes one finding one
+ * task while that task is open, whatever its title is changed to. A row is
+ * written before its task's file and its `filed_at` once the file is
+ * committed; one a stopped hub left without is settled at the routine's next
+ * filing, by whether the folder holds the file as `blob`. The newest filed
+ * row of a key is the one read. A folded project's tasks are renumbered, and
+ * these rows with them (db/projects.ts `foldProject`).
+ */
+export const routineFindings = sqliteTable(
+  "routine_findings",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    triggerId: text("trigger_id")
+      .notNull()
+      .references(() => taskTriggers.id, { onDelete: "cascade" }),
+    /** What names the finding within its routine: the `key` its line gave, else its title. */
+    key: text("key").notNull(),
+    /** The run that filed it. */
+    runId: text("run_id").references(() => taskRuns.id, {
+      onDelete: "set null",
+    }),
+    /** The task, `tsk-12`, in the routine's project. */
+    taskId: text("task_id").notNull(),
+    /** The machine that printed it, as `check_on:` names it. */
+    machine: text("machine").notNull(),
+    /** The task's file as filed: git's name for its content. */
+    blob: text("blob").notNull(),
+    /** When its task stood committed; null while it is being filed. */
+    filedAt: timestamp("filed_at"),
+  },
+  (table) => [
+    index("routine_findings_trigger").on(table.triggerId),
+    index("routine_findings_run").on(table.runId),
+  ]
 );
 
 /**
