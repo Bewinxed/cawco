@@ -60,6 +60,17 @@ export const carryWords = {
   unseenFiles: "files git doesn't show in its status",
   passedOver: "git's marks on the files it passes over",
   changedFiles: "the files you changed",
+  /** Files a folder workspace's carry says it deleted, not deleted again. */
+  deletedFiles: "files you deleted",
+  /** Why none of them was: the list, of an older build, may read as other files. `named` what it reads as. */
+  deletedUnsure: (named: string) =>
+    `Its list doesn't say for certain which files it names, so none was deleted again. It reads as: ${named}. Delete again those you had deleted`,
+  /** Why some of the files a carry names stay as the folder has them. */
+  notInFolder: (named: string) =>
+    `Each is left as the folder has it, since a folder on its way is now a link or a file, or its path leads out of the folder: ${named}`,
+  /** A workspace not made again: its carry changed more than it holds. */
+  strayed: (carry: string, named: string) =>
+    `The workspace was not made again: putting ${carry} back changed what it doesn't hold: ${named}. The folder and the carry are as they were`,
   /** A clone's uncommitted diff. */
   changes: "your uncommitted changes",
   /** A folder workspace's carry, on a machine whose agent is from before it put one back. */
@@ -104,7 +115,7 @@ export const carryWords = {
       copy.form === "overlay"
         ? `Workspace ${id} worked on a private view of the folder ${copy.folder} and held ${words} when it was let go, on ${time}.`
         : `Workspace ${id} worked on a private copy ${copy.path} of the folder ${copy.folder} and held ${words} when it was let go, on ${time}.`,
-      "Each file it wrote is in `changes/` at the path it had there, and each it deleted is named in `deleted.txt`.",
+      "Each file it wrote is in `changes/` at the path it had there, and each it deleted is named in `deleted.json`.",
       copy.form === "overlay"
         ? `The view is gone; ${copy.folder} itself is as it was.`
         : `The copy is gone; ${copy.folder} itself is as it was.`,

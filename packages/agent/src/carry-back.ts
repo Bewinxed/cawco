@@ -7,11 +7,12 @@
  * it refuses the workspace's own.
  */
 import { constants } from "node:fs";
-import { cp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
+import { readRecord } from "@cawco/core/state-file";
 import { carryWords } from "@cawco/core/words/carry";
 import type {
   CarryLeft,
@@ -26,17 +27,27 @@ import {
   type Bytes,
   bytesOf,
   filesUnder,
+  isFromFolder,
   namesIn,
   nulList,
+  onDisk,
+  pathIn,
   shown,
   statAt,
 } from "./byte-names";
-import { APART_DIRS, linksOf, NOT_COPIED } from "./carry";
+import {
+  APART_DIRS,
+  DeletedSchema,
+  deletedFile,
+  deletedLines,
+  linksOf,
+  NOT_COPIED,
+} from "./carry";
 import { type Carried, flagLists, leftInGitFolder } from "./clone-history";
-import { conflictsIn } from "./folder-landing";
+import { changesNow } from "./folder-landing";
 import { unrestedWords } from "./git-rest";
 import { runHubCommand } from "./hub-command";
-import { readSince } from "./layer";
+import { copyPathSync, readSince } from "./layer";
 
 /** What a command said as it failed, in one line that names each file it could not write. */
 const failure = (ran: {
@@ -52,16 +63,40 @@ const failure = (ran: {
       .map(quote)
   ) || `exit ${ran.exitCode}`;
 
+/** The file `path` of the folder `folder` gone, with each folder it leaves empty. */
+const takeOut = async (folder: Bytes, path: Bytes): Promise<void> => {
+  await rm(onDisk(pathIn(folder, path)), { force: true });
+  for (let at = path; at.includes("/");) {
+    at = at.slice(0, at.lastIndexOf("/"));
+    const left = await namesIn(pathIn(folder, at)).catch(() => undefined);
+    if (left?.length !== 0) {
+      return;
+    }
+    await rmdir(onDisk(pathIn(folder, at)));
+  }
+};
+
+/** `paths` whole, each in quotes with what it holds of line breaks written out: the reader may have to act on every one. */
+const everyName = (paths: readonly string[]): string => {
+  const more = paths.length - NAMED;
+  const named = paths.slice(0, NAMED).map((path) => JSON.stringify(path));
+  return `${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+};
+
+/** How many paths {@link everyName} names before it counts the rest: as many as a landing's report lists (core folder-conflict.ts). */
+const NAMED = 50;
+
 /**
  * `script` run inside workspace `workspace`'s boundary, in its folder, with
  * `files` (the carry's own, by the name each is given) in the folder `$from`,
- * which goes again after it. Answers why it failed, undefined when it did
+ * but for those `without` names from there, which goes again after it. Answers why it failed, undefined when it did
  * not.
  */
 const inside = async (
   workspace: WorkspaceRef,
   files: Readonly<Record<string, string | Buffer>>,
-  script: string
+  script: string,
+  without: readonly Bytes[] = []
 ): Promise<string | undefined> => {
   const { scratch } = await ensureBoundary(workspace);
   const name = `.cawco-carry-${crypto.randomUUID()}`;
@@ -75,6 +110,9 @@ const inside = async (
             recursive: true,
           })
         : writeFile(join(folder, as), from));
+    }
+    for (const path of without) {
+      await takeOut(bytesOf(folder), path);
     }
     const ran = await runHubCommand(
       workspace.path,
@@ -189,47 +227,179 @@ export const putWorkBack = async (
 /** Where a folder workspace's carry keeps what its conflicts are read against (layer.ts `keepSince`). */
 export const sinceFile = (carry: string): string => join(carry, "since.json");
 
+/** How many files a carry's README says its workspace held changed (core `carryWords.folderReadme`). */
+const HELD_CHANGED = /\band held (\d+) changed files?\b/u;
+
+/**
+ * What the carry `carry` of a folder workspace says it deleted, the files it
+ * wrote `written` in number; `unsure`, what the list of an older build reads
+ * as where it may name other files. That list has a path to a line, and a
+ * name may hold a line break: read so, `one⏎two` is `one` and `two`, which
+ * may be the person's. It says what it means only when it has just as many
+ * lines as the carry's own count leaves for it, so that none was broken.
+ */
+const deletedIn = async (
+  carry: string,
+  written: number
+): Promise<{ deleted: Bytes[]; unsure: string[] }> => {
+  const whole = await readRecord(deletedFile(carry), DeletedSchema);
+  if (whole) {
+    return { deleted: whole.deleted.map(bytesOf), unsure: [] };
+  }
+  const [lines, readme] = await Promise.all(
+    [deletedLines(carry), join(carry, "README.md")].map((path) =>
+      readFile(path, "utf8").catch(unlessGone(""))
+    )
+  );
+  if (!lines) {
+    return { deleted: [], unsure: [] };
+  }
+  const named = lines.replace(LAST_BREAK, "").split("\n");
+  const held = Number(HELD_CHANGED.exec(readme)?.[1] ?? Number.NaN);
+  const deleted = named.map(bytesOf);
+  return deleted.every(isFromFolder) && held - written === deleted.length
+    ? { deleted, unsure: [] }
+    : { deleted: [], unsure: named };
+};
+
+/** The break that ends a list's last line. */
+const LAST_BREAK = /\n$/u;
+
+/**
+ * Those of `paths` that lead to an entry of the workspace's own folder
+ * `folder` and nowhere else, and the rest: each folder on the way is a
+ * folder, or not there yet, or itself one of `paths`, which goes first. A
+ * link on the way is not followed.
+ */
+const inFolder = async (
+  folder: Bytes,
+  paths: readonly Bytes[]
+): Promise<{ own: Bytes[]; strays: Bytes[] }> => {
+  const going = new Set(paths.filter(isFromFolder));
+  const known = new Map<Bytes, Promise<boolean>>();
+  /** Whether `path`, on the way to one of them, is a folder or may become one. */
+  const isWay = (path: Bytes): Promise<boolean> => {
+    const looked =
+      known.get(path) ??
+      (async () => {
+        const over = path.lastIndexOf("/");
+        if (over > 0 && !(await isWay(path.slice(0, over)))) {
+          return false;
+        }
+        const found = await statAt(pathIn(folder, path)).catch(() => null);
+        return (
+          found === undefined ||
+          found?.isDirectory() === true ||
+          going.has(path)
+        );
+      })();
+    known.set(path, looked);
+    return looked;
+  };
+  const split = { own: [] as Bytes[], strays: [] as Bytes[] };
+  for (const path of paths) {
+    const over = path.lastIndexOf("/");
+    const isOwn =
+      going.has(path) && (over < 0 || (await isWay(path.slice(0, over))));
+    split[isOwn ? "own" : "strays"].push(path);
+  }
+  return split;
+};
+
+/** The links a carry lists ({@link linksOf}), each by its path. */
+const linksIn = (list: string): Map<Bytes, Bytes> => {
+  const words = list.split("\0");
+  const links = new Map<Bytes, Bytes>();
+  // Each link's target, then its path.
+  for (let at = 0; at + 1 < words.length; at += 2) {
+    links.set(words[at + 1] ?? "", words[at] ?? "");
+  }
+  return links;
+};
+
 /**
  * The files the folder workspace `workspace` had changed put in its new view
  * or copy of the folder, from its carry `carry` (workspace.ts
  * `carryChanged`): each it wrote as it left it, each it deleted gone. The
  * folder itself is not written. Answers what could not be put back, and each
- * file put back that the folder has otherwise since (folder-landing.ts
- * `conflictsIn`): the folder keeps its version, and the next landing holds
- * off for it as for any.
+ * file put back that the folder has otherwise since (folder-landing.ts): the
+ * folder keeps its version, and the next landing holds off for it as for any.
+ *
+ * Nothing but what the carry recorded is touched, by the very path it has
+ * there: a deletion put back is one the next landing believes, as the file it
+ * names stands as it did when the work began. So a list that may read as
+ * other files deletes none ({@link deletedIn}), a path that leads anywhere
+ * but to its own entry is left ({@link inFolder}), and a workspace that then
+ * changes anything its carry doesn't hold is not made: that throws.
  */
 export const putChangesBack = async (
   workspace: WorkspaceRef,
   carry: string
 ): Promise<{ conflicts: WorkspaceConflict[]; left: CarryLeft[] }> => {
   const changes = join(carry, "changes");
-  const [part = {}, written, links, deleted] = await Promise.all([
+  const [part = {}, files, linked] = await Promise.all([
     partOf(changes),
     filesUnder(bytesOf(changes)),
     readFile(linksOf(changes), "latin1").catch(unlessGone("")),
-    readFile(join(carry, "deleted.txt"), "utf8").catch(unlessGone("")),
   ]);
-  const paths = [
-    ...written,
-    // Each link's target, then its path.
-    ...links.split("\0").filter((_, at) => at % 2 === 1),
-    ...deleted.split("\n").filter(Boolean).map(bytesOf),
-  ];
+  const links = linksIn(linked);
+  const written = [...files, ...links.keys()];
+  const { deleted, unsure } = await deletedIn(carry, written.length);
   const left = await notCopied(carry);
+  if (unsure.length > 0) {
+    left.push({
+      at: deletedLines(carry),
+      what: carryWords.deletedFiles,
+      why: carryWords.deletedUnsure(everyName(unsure)),
+    });
+  }
+  const paths = [...written, ...deleted];
   let conflicts: WorkspaceConflict[] = [];
   if (paths.length > 0) {
+    await ensureBoundary(workspace);
+    const { own, strays } = await inFolder(
+      bytesOf(copyPathSync(workspace.id, workspace.path)),
+      paths
+    );
+    if (strays.length > 0) {
+      left.push({
+        at: carry,
+        what: carryWords.changedFiles,
+        why: carryWords.notInFolder(everyName(strays.map(shown))),
+      });
+    }
+    const stray = new Set(strays);
+    const kept = [...links].filter(([path]) => !stray.has(path));
     // Each goes first: a file written over one keeps that one's mode, and a
-    // folder may stand where a file was.
+    // folder may stand where a file was. In the sandbox, which refuses what
+    // the workspace may not write, by a way that starts in its folder.
     const why = await inside(
       workspace,
-      { ...part, paths: nulList(paths) },
-      `xargs -0 rm -rf -- < "$from"/paths || failed=1; ${PUT_FILES}`
+      {
+        ...("files" in part ? { files: part.files } : {}),
+        ...(kept.length > 0
+          ? { links: nulList(kept.flatMap(([path, to]) => [to, `./${path}`])) }
+          : {}),
+        paths: nulList(own.map((path) => `./${path}`)),
+      },
+      `xargs -0 rm -rf -- < "$from"/paths || failed=1; ${PUT_FILES}`,
+      files
+        .filter((path) => stray.has(path))
+        .map((path) => pathIn("files", path))
     );
     if (why !== undefined) {
       left.push({ at: changes, what: carryWords.changedFiles, why });
     }
-    await readSince(workspace.id, sinceFile(carry), paths.map(shown));
-    conflicts = await conflictsIn(workspace.id);
+    await readSince(workspace.id, sinceFile(carry), own.map(shown));
+    const now = await changesNow(workspace.id);
+    const held = new Set(own.map(shown));
+    const strayed = now.changed.filter(({ path }) => !held.has(path));
+    if (strayed.length > 0) {
+      throw new Error(
+        carryWords.strayed(carry, everyName(strayed.map(({ path }) => path)))
+      );
+    }
+    ({ conflicts } = now);
   }
   console.info(
     `[workspace] ${workspace.id}: made again with the ${paths.length} path(s) its carry ${carry} holds${conflicts.length > 0 ? `, ${conflicts.length} of them changed in its folder too` : ""}${left.length > 0 ? `, but for what stays there: ${left.map(({ what, why }) => `${what} (${why})`).join("; ")}` : ""}`

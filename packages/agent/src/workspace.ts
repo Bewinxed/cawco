@@ -141,6 +141,8 @@ import {
   copyApart,
   copyStrays,
   copyWithLinks,
+  type Deleted,
+  deletedFile,
   flushed,
   flushedWhole,
   keptFolder,
@@ -2615,7 +2617,7 @@ const intoCarry = async (
  * The carry of a folder workspace's change set (layer.ts `changesOf`): each
  * written path copied as the delegate left it into the carry's `changes/`,
  * at its path in the folder, from whichever of its layers has it (layer.ts
- * `writtenFrom`), and each deleted one named in `deleted.txt`; with what
+ * `writtenFrom`), and each deleted one named in `deleted.json`; with what
  * its conflicts are read against, for the workspace made again. One that
  * could not be written whole, a path of the change set missing from it
  * among them, is taken away again, and nothing is deleted.
@@ -2663,10 +2665,8 @@ const carryChanged = (
       }
     }
     await writeFile(
-      join(carry, "deleted.txt"),
-      paths("delete")
-        .map((path) => `${path}\n`)
-        .join("")
+      deletedFile(carry),
+      JSON.stringify({ deleted: paths("delete") } satisfies Deleted, null, 2)
     );
     await keepSince(sinceFile(carry), layer, changed);
     return left;
