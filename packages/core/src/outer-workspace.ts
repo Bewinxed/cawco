@@ -37,8 +37,12 @@ const RUNNER_FIFO =
 const CAPABILITY_SETS = ["CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"];
 const NO_CAPABILITY = /^0+$/u;
 
-/** The namespaces a Linux boundary makes: its processes share all four, and nothing outside it is in any. */
-const NAMESPACES = ["pid", "mnt", "net", "user"];
+/**
+ * The namespaces a Linux boundary's processes share, all five. Each is compared
+ * with the runner's, never with the host's, so a boundary of any build is told
+ * by the same rule.
+ */
+const NAMESPACES = ["pid", "mnt", "net", "user", "ipc"];
 
 /** The first pid namespace of a machine, the host's (the kernel's `PROC_PID_INIT_INO`, 0xEFFFFFFC). */
 const HOST_PIDS = "pid:[4026531836]";

@@ -35,7 +35,7 @@ export interface SrtPlace {
    * back into the sandbox's denied `/tmp`, where Bun looks for it.
    */
   readonly bunNode: string | undefined;
-  /** The bwrap srt runs (its `bwrapPath`): {@link readOnlyDeniesBwrap}, as the workspace's boundary writes it. */
+  /** The bwrap srt runs (its `bwrapPath`): {@link workspaceBwrap}, as the workspace's boundary writes it. */
   readonly bwrap: string;
   /**
    * The container runtimes' sockets on this machine (boundary/runner.ts
@@ -104,7 +104,7 @@ const runtimeSocketDenies = (
  *
  * Every read-denied dir (the home dir, `/tmp`, `/run`) is an empty tmpfs that
  * srt mounts writable (srt #149), and that the bwrap srt runs
- * ({@link SrtPlace.bwrap}, {@link readOnlyDeniesBwrap}) remounts read-only once
+ * ({@link SrtPlace.bwrap}, {@link workspaceBwrap}) remounts read-only once
  * what is bound back into it is in place: a write there fails at once with
  * EROFS naming its path, never lands in the sandbox's memory to vanish with
  * it. What a command writes is the policy's `allowWrite` (the clone, its
@@ -224,8 +224,16 @@ export const srtSettings = (
 /**
  * The bwrap a Linux workspace's srt runs, by srt's own `bwrapPath` setting
  * ("absolute path to the bwrap (bubblewrap) binary", sandbox-config.js): the
- * host's bwrap `real`, with `--remount-ro` on each tmpfs srt mounts. srt
- * mounts a tmpfs only over a read-denied dir (`--tmpfs`, linux-sandbox-utils.js
+ * host's bwrap `real`, with what srt has no setting for (0.0.84): an IPC
+ * namespace of the sandbox's own, and its read-denied dirs read-only.
+ *
+ * `--unshare-ipc`: the sandbox's System V shared memory, semaphores and
+ * message queues, and its POSIX message queues, are its own, beside the pid,
+ * network and user namespaces srt unshares. POSIX shared memory is files in
+ * `/dev/shm`, which srt's `--dev` makes the sandbox's own.
+ *
+ * `--remount-ro` goes on each tmpfs srt mounts. srt mounts a tmpfs only over a
+ * read-denied dir (`--tmpfs`, linux-sandbox-utils.js
  * `pushReadDenyDirMounts` at 0.0.84), and a tmpfs is writable: "inside the
  * sandbox it is an EMPTY WRITABLE directory" (srt's README; srt #149). Each
  * remount goes after all of srt's mounts, just before the command, which srt
@@ -236,9 +244,9 @@ export const srtSettings = (
  * the scratch dir among them, keeps its own flags. srt moves its mounts into
  * a file bwrap reads through `--args FD` when the line would be too long; the
  * launcher reads them from that fd by its own open (`/proc/self/fd/FD`), so
- * bwrap still reads the file from its start. What srt runs with no tmpfs (its
- * namespace probe, `--version`) runs as it is. A command whose words this
- * cannot read starts no sandbox, in its own words.
+ * bwrap still reads the file from its start. What srt runs that is no command
+ * of a sandbox's (its namespace probe, `--version`) runs as it is. A command
+ * whose words this cannot read starts no sandbox, in its own words.
  *
  * Before the remounts, each of `links` (core workspace-policy.ts
  * `pathLinksUnder`: the links on the way of a PATH dir in a hidden dir) is
@@ -247,7 +255,7 @@ export const srtSettings = (
  * leads where srt bound it back, its real path. One where srt bound
  * something at or above its path is left as srt made it.
  */
-export const readOnlyDeniesBwrap = (
+export const workspaceBwrap = (
   real: string,
   links: readonly PathLink[] = []
 ): string => `#!${systemProgram("bash")}
@@ -296,10 +304,8 @@ scan() {
   done
 }
 scan "\${head[@]}"
-if (( \${#landings[@]} == 0 )); then
-  exec "$real" "$@"
-fi
 if (( \${#tail[@]} == 0 )); then
+  (( \${#landings[@]} == 0 )) && exec "$real" "$@"
   echo "cawco: srt's bwrap words do not end in '-- SHELL -c COMMAND', so its read-denied dirs cannot be made read-only and no sandbox starts" >&2
   exit 125
 fi
@@ -320,7 +326,7 @@ for i in "\${!link_at[@]}"; do
   for bound in "\${binds[@]}"; do under "$at" "$bound" && hidden=; done
   [[ -n $hidden ]] && symlinks+=(--symlink "\${link_to[i]}" "$at")
 done
-exec "$real" "\${head[@]}" "\${symlinks[@]}" "\${remounts[@]}" "\${tail[@]}"
+exec "$real" --unshare-ipc "\${head[@]}" "\${symlinks[@]}" "\${remounts[@]}" "\${tail[@]}"
 `;
 
 /** A path as a Seatbelt string. */

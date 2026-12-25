@@ -1269,7 +1269,7 @@ export interface PathLink {
  * Linux: each link on the way of a PATH dir that lies under a dir a
  * boundary hides (the home dir, `/run`), as the host has it, for the
  * boundary's bwrap to make again in that dir's empty tmpfs (agent
- * boundary-policy.ts `readOnlyDeniesBwrap`): srt binds such a PATH dir back
+ * boundary-policy.ts `workspaceBwrap`): srt binds such a PATH dir back
  * at its real path alone ({@link programDirsUnder}), and with the links the
  * PATH's own spelling leads there again. A link grants no read: what it
  * leads to is read inside only as far as the policy reads it. None for a
