@@ -87,6 +87,7 @@
     skills,
     down,
     where = "head",
+    groups,
     onasking,
     onsaved,
     primary,
@@ -100,13 +101,19 @@
     down: string | null;
     /** Where it stands: the section's header ("head"), or an empty group's action, named by its group. */
     where?: string;
+    /** The empty groups on the page whose action it is too (null until its list is read). */
+    groups: readonly string[] | null;
     /** A fetch of `name` is about to be asked for. */
     onasking: (name: string) => void;
     /** The row the hub answered with, and the row once its fetch landed. */
     onsaved: (row: FleetSkillMeta) => void;
   } = $props();
 
-  const seat = new PopoverSeat(parked, () => where);
+  const seat = new PopoverSeat(
+    parked,
+    () => where,
+    () => groups
+  );
   const held = draft.value;
 
   /** The ask is on its way to the hub. */
