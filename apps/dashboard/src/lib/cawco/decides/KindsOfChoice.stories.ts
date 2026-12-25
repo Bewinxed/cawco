@@ -1,5 +1,5 @@
 /**
- * Kinds of choice, hung from Who decides' head, on his real fleet: the five
+ * Kinds of choice, hung from Decision rules' head, on his real fleet: the five
  * built-ins, Design reviewer and Release checker, the six built-in kinds and
  * two he added. Every write stays on the page. Light and dark are the
  * canvas's.
@@ -8,11 +8,11 @@ import { decidesWords } from "@cawco/core/words/decides";
 import KindsFixture from "./preview/KindsFixture.svelte";
 
 export default {
-  title: "Who decides/Kinds of choice",
+  title: "Decision rules/Kinds of choice",
   component: KindsFixture,
 };
 
-/** Every kind and who decides it across the fleet, two he added wearing the pen. */
+/** Every kind and the member that decides it across the fleet, two he added wearing the pen. */
 export const List = {
   parameters: { viewport: 1440 },
 };

@@ -8,7 +8,7 @@
    *
    * Its head: the title, what the kinds are for, and the key for the pen a
    * kind he added wears. Then Add a kind, which unfolds a step at a time
-   * (Name → What agents read → Who decides it), each answered step folding
+   * (Name → What agents read → Decided by), each answered step folding
    * to its summary with Change, Continue turning to Add kind on the last
    * (The Steady Swap Rule). A kind half added and closed is kept, in the
    * session's storage too: the button says so, and one press brings it

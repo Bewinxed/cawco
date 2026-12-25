@@ -1,5 +1,5 @@
 /**
- * A project's Who decides (PRD §5.8, core decides.ts), as it declares it:
+ * A project's decision rules (PRD §5.8, core decides.ts), as it declares it:
  * `decides.md` in its hub folder. Each line hands a kind,
  * by its name, to a member, by its id; a kind the file leaves out goes to
  * its area's decides.md (`areas/<id>/decides.md`, core areas.ts) when the
@@ -35,7 +35,7 @@ import {
 import { ElysiaStatus } from "elysia";
 import { areaFolder, readFolderFile } from "./project-folder";
 
-/** The file in the project's folder that declares its Who decides. */
+/** The file in the project's folder that declares its decision rules. */
 export const DECIDES_FILE = "decides.md";
 
 /** decides.md as the project's folder holds it now, its text; undefined with none. */
@@ -65,7 +65,7 @@ export interface DecidesAt {
 }
 
 /**
- * The Who decides a card is settled by: the project's decides.md, over its
+ * The decision rules a card is settled by: the project's decides.md, over its
  * area's, over the fleet's; outside a project (`projectId` null), the
  * fleet's. A decides.md that does not read, the project's or its area's,
  * routes every kind to the person, its problems said.

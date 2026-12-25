@@ -1,5 +1,5 @@
 /**
- * Who decides as the page holds it (build spec §3.2): the fleet's members,
+ * Decision rules as the page holds it (build spec §3.2): the fleet's members,
  * kinds and routes, and with a project its table, read from the hub. Every
  * write is asked at once and answered by the hub, whose answer replaces what
  * is held: nothing is guessed. While a write is out, the kinds it moves are
@@ -786,7 +786,7 @@ export class WhoDecides {
 
   // ── Kinds of choice (build spec §3.6) ───────────────────────────────────
 
-  /** Who decides `kind` across the fleet. */
+  /** The member that decides `kind` across the fleet. */
   fleetHolder = (kind: string): Member | undefined =>
     this.member(this.fleetRoutes[kind]);
 

@@ -440,7 +440,7 @@ export interface TaskStore {
   /** Whether the once-step `name` has run (db `data_migrations`), and {@link markDataMigrated} that it did. */
   readonly dataMigrated: (name: string) => boolean;
   /**
-   * Whether the project's Who decides hands marking tasks done to the
+   * Whether the project's Decision rules hand marking tasks done to the
    * person (core `doneByYou`): only they then move a task to a done stage
    * (stages.ts `ruledStages`).
    */
@@ -3786,7 +3786,7 @@ export const createTasks = (store: TaskStore) => {
     }
     const deleted = await deleteFolderFile(projectId, STAGES_FILE, {
       message:
-        "stages: the code template, as the hub has it; who marks tasks done is the project's Who decides",
+        "stages: the code template, as the hub has it; who marks tasks done is the project's decision rules",
     });
     if (deleted instanceof ElysiaStatus) {
       return deleted;

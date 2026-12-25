@@ -168,7 +168,7 @@ export interface ArtifactServiceDeps {
   cold: (instance: InstanceRow) => boolean;
   db: ArtifactsDb;
   /**
-   * Who decides (settling.ts): each card a session just wrote, sent to its
+   * Decision rules (settling.ts): each card a session just wrote, sent to its
    * member by the project's table and said back as a line after its link;
    * the member a session settles a card for, and how it signs, refused in
    * words when it may not; and a settled card's ledger stamp and push.

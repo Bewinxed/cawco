@@ -3,7 +3,7 @@ import { PICKED_TAKEN_BACK, WITHDRAWN_RELEASED } from "./db/migration-names";
 import { answered } from "./mcp-tool";
 import type { AnyProblem } from "./refusal";
 /**
- * Who decides, at the hub (PRD §5.8, core decides.ts): each card a session
+ * Decision rules, at the hub (PRD §5.8, core decides.ts): each card a session
  * writes goes to the member the project's table names for its kind
  * (decides-file.ts), and the session hears where, one line per card
  * (`routed`).
@@ -248,7 +248,7 @@ const briefOf = (
     ),
   ];
   return [
-    `You are ${member.name} in Who decides: you settle ${count === 1 ? "a decision card" : `${count} decision cards`} that ${sessionLink(asker.id, sessionLabel(asker).name)} and the project's other sessions wrote. Who decides sends ${kinds.join(" and ")} to you: you pick for the person, who can pick again later.`,
+    `You are ${member.name} in Decision rules: you settle ${count === 1 ? "a decision card" : `${count} decision cards`} that ${sessionLink(asker.id, sessionLabel(asker).name)} and the project's other sessions wrote. Decision rules send ${kinds.join(" and ")} to you: you pick for the person, who can pick again later.`,
     ...pages.flatMap((page) => [
       ...page.cards.map((card) => cardLines(fleet, page.row, card)),
       ...otherLines(page),

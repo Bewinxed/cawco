@@ -1680,7 +1680,7 @@ export function handoffInstructions(
   const { names } = listable;
   // How a session names another in its words (core references.ts): the
   // dashboard draws the link as that session's chip.
-  // Who decides' kinds are the fleet's rows: the live list, read as the
+  // Decision rules' kinds are the fleet's rows: the live list, read as the
   // session starts, so a kind added reaches the next session.
   const naming = `${DECIDES_RULE} ${kindsLine(kinds)}\n\n${REFERENCE_GUIDANCE} ${reachWords.guidance}\n\n${BLOCKS}`;
   // Sessions said image generation was unavailable on models without it:

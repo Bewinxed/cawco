@@ -153,7 +153,7 @@ export type FlowEvent =
   | { kind: "tryStage" }
   | { kind: "close" };
 
-/** Configure's pages the stages link to: Accounts, Connections, the fleet's Who decides. */
+/** Configure's pages the stages link to: Accounts, Connections, the fleet's Decision rules. */
 export type HrefOf = (
   page: "accounts" | "connections" | "fleetDecides"
 ) => string;
@@ -300,7 +300,7 @@ function hasOfflineMachinePlace(record: SettingsRecord): boolean {
 /**
  * The settings' sections, in the order they stand (HowItRuns): where tasks
  * sync, the folders agents run in, the code's repositories and large files
- * and where it lands, the account and its limit, Who decides, and the
+ * and where it lands, the account and its limit, Decision rules, and the
  * session review.
  */
 export type SectionId =
@@ -355,7 +355,7 @@ export function sectionStates(
 
 /**
  * Number of the project's sections in fault (a refused sync, a missing
- * folder, a signed-out named account, an unreadable Who decides). Read by
+ * folder, a signed-out named account, an unreadable Decision rules). Read by
  * the project page's settings tab badge.
  */
 export function faultCount(record: SettingsRecord): number {

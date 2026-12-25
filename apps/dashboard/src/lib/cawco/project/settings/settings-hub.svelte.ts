@@ -2,7 +2,7 @@
  * The project Settings view's tie to the hub: the record the view draws,
  * built from the project's row, the board's machines, the fleet's accounts
  * and the moves the hub carries, plus what the view reads as it opens (the
- * task list's tie, the fleet's sign-ins, the project's Who decides); and
+ * task list's tie, the fleet's sign-ins, the project's decision rules); and
  * what each press does, through the hub's existing calls on the client the
  * view's hub seam names.
  *
@@ -170,7 +170,7 @@ export class SettingsHub {
   #tracker = $state<Read<TrackerView>>({ state: "reading" });
   /** The fleet's sign-ins, as the hub last listed them. */
   #connections = $state<Read<ConnectionView[]>>({ state: "reading" });
-  /** The fleet's Who decides and the project's table. */
+  /** The fleet's Decision rules and the project's table. */
   #decides = $state<
     Read<{ fleet: FleetOffer; review: string | null; table: DecidesTable }>
   >({

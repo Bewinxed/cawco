@@ -276,7 +276,7 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
       ({ params, body }) =>
         artifacts.pickUpdate(params.id, params.artifact, body.pick)
     )
-    // A card settled for the person (settle, Who decides): written as the person's pick is, with who settled it.
+    // A card settled for the person (settle, Decision rules): written as the person's pick is, with who settled it.
     .post(
       "/api/instances/:id/artifacts/:artifact/settle",
       { body: settleBody },

@@ -1,7 +1,7 @@
 /**
  * `bun run platforms-routes <database>` in packages/hub: what migration
  * 0406 will do to a hub database's MCP server platforms (live and in the
- * trash) and the fleet's Who decides routes, read before it runs. Opens the
+ * trash) and the fleet's Decision rules routes, read before it runs. Opens the
  * database read-only (a copy of a live hub's, or a fixture unpacked) and
  * reports each value as never set (read as before), placed (it reads
  * whole), or restrictive (it does not read whole: kept as stored, what

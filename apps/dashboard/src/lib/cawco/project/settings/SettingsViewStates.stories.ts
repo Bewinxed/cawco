@@ -30,7 +30,7 @@ export const AccountSignedOut = {
 
 /** The project's own rule file did not read, so every choice comes to me. */
 export const RulesUnreadable = {
-  args: { situation: "Who decides unreadable" },
+  args: { situation: "Decision rules unreadable" },
 };
 
 /** The hub is out of reach: what I see was read 26 minutes ago and nothing can be sent. */

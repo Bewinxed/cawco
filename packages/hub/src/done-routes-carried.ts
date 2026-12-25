@@ -1,5 +1,5 @@
 /**
- * Review before done, carried into Who decides once: a project whose
+ * Review before done, carried into Decision rules once: a project whose
  * review was off when it became the `done` kind (migration 0472) gets a
  * decides.md line handing marking tasks done to Caw, so its sessions go on
  * closing their own tasks; one whose review was on follows the fleet's

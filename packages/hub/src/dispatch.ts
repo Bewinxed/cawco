@@ -106,7 +106,7 @@
  *   `ready: yes` (with the project's triggers off, once it has a check),
  *   in board order; a task triaged as anything but `ready-for-agent` never.
  * - **Acceptance** of an attempt that ended done at a task with acceptance
- *   criteria is settled by the member the project's Who decides names for
+ *   criteria is settled by the member the project's Decision rules name for
  *   marking tasks done ({@link acceptanceOf}): you review it, a decider
  *   that checks it checked it before it landed (acceptance-check.ts), or
  *   the session that started it marks it.
@@ -268,7 +268,7 @@ export interface DispatchDeps {
   readonly placeHeldMoved: () => void;
   /** What an attempt's acceptance needs of the hub ({@link acceptanceOf}). */
   readonly placement: {
-    /** The member the project's Who decides names for `done` (core decides.ts); the person when its table does not read. */
+    /** The member the project's Decision rules name for `done` (core decides.ts); the person when its table does not read. */
     readonly acceptanceBy: (projectId: string) => Promise<Member>;
   };
   /**
@@ -2811,7 +2811,7 @@ export const createDispatcher = ({
 
   /**
    * Where an attempt that ended done at a task with acceptance criteria
-   * sends it, by the member the project's Who decides names for marking
+   * sends it, by the member the project's Decision rules name for marking
    * tasks done (owner, 2026-12-08, decisions/judging-finished-work):
    *
    * - **You**, or a person or channel he added: the task waits for him in
@@ -2886,7 +2886,7 @@ export const createDispatcher = ({
     if (asker && reportHeard(item)) {
       tell(
         asker.id,
-        `${item.taskId ?? "The task"} is yours to mark done: Who decides gives Marking tasks done to the agent that started it. Once its report shows each acceptance criterion met, move it to its done stage with task_update.`
+        `${item.taskId ?? "The task"} is yours to mark done: Decision rules give Marking tasks done to the agent that started it. Once its report shows each acceptance criterion met, move it to its done stage with task_update.`
       );
       return { kind: "stay" };
     }

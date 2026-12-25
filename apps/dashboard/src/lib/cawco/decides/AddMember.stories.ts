@@ -8,7 +8,7 @@ import SetupFixture from "./preview/SetupFixture.svelte";
 import { NEW } from "./setup.svelte";
 
 export default {
-  title: "Who decides/Add a member",
+  title: "Decision rules/Add a member",
   component: SetupFixture,
 };
 

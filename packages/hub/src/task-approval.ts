@@ -68,7 +68,7 @@ const approvalText = (
   const { id, from, to, reason } = approval;
   return [
     `[CawCo] The owner approved ${id} “${title}”, ${filer}: it moved from ${from} to ${to}.${reason ? ` The owner's reason: ${reason}` : ""}`,
-    `Read its result with task_read("${id}"). Carrying out what they approved is yours: post or schedule it with action_propose (task: "${id}"), merge it, move it on or close it with task_update. Work past it that nobody asked for is one scope card (Do it / Not now) on a one-card page, routed by Who decides, its task filed in a todo stage with waits_on <page>#<card>=do, so it starts only on their Do it; on a Not now, drop the task with task_update, the card as its reason, and do not raise it again unless asked.`,
+    `Read its result with task_read("${id}"). Carrying out what they approved is yours: post or schedule it with action_propose (task: "${id}"), merge it, move it on or close it with task_update. Work past it that nobody asked for is one scope card (Do it / Not now) on a one-card page, routed by Decision rules, its task filed in a todo stage with waits_on <page>#<card>=do, so it starts only on their Do it; on a Not now, drop the task with task_update, the card as its reason, and do not raise it again unless asked.`,
   ].join("\n\n");
 };
 

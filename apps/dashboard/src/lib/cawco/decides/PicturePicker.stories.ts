@@ -9,7 +9,7 @@ import { added } from "./preview/records";
 import SetupFixture from "./preview/SetupFixture.svelte";
 
 export default {
-  title: "Who decides/Pictures",
+  title: "Decision rules/Pictures",
   component: SetupFixture,
 };
 

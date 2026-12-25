@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Who decides (build spec §3): every member as a card holding the kinds
+   * Decision rules (build spec §3): every member as a card holding the kinds
    * it decides, read from the hub.
    *
    * A project's page leads with its bar (the fleet, then the project; its

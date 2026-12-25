@@ -99,7 +99,7 @@ export interface KindRule {
 }
 
 /**
- * The project's Who decides: the fleet's kinds and the members that can
+ * The project's decision rules: the fleet's kinds and the members that can
  * settle them, and each kind's rule here. `unread` holds the hub's words
  * while the project's decides.md doesn't read: every kind is then the
  * person's until it does.

@@ -132,7 +132,7 @@ export const turnCollapseId = (instanceId: string): string =>
 /** An artifact a turn left waiting on the person: one per artifact, a revision's push replaces the older, and a look at it takes it down. */
 export const artifactCollapseId = (artifactId: string): string =>
   collapseOf("artifact", artifactId);
-/** A member of Who decides answered a card (settling.ts): one per card, cleared when he picks again or opens it. */
+/** A member in Decision rules answered a card (settling.ts): one per card, cleared when he picks again or opens it. */
 export const decidedCollapseId = (artifactId: string, card: string): string =>
   collapseOf("decided", `${artifactId}#${card}`);
 /** A task waiting on the owner: one per task, a newer replaces the older. */

@@ -11,7 +11,7 @@
 
 <script lang="ts">
   /**
-   * Who decides' members as cards on one grid, each holding the kinds it
+   * Decision rules' members as cards on one grid, each holding the kinds it
    * decides. A press on a kind's tile opens who it can go to in a popover
    * hung from that tile (KindTile): nothing on the page moves. A press on a
    * member hands it over, as dragging the tile onto that member's card does
@@ -58,7 +58,7 @@
     brief = false,
     review = decidesWords.reviewStage,
   }: {
-    /** Who decides' state, whose settings and Add a member open from the cards; null draws neither. */
+    /** Decision rules' state, whose settings and Add a member open from the cards; null draws neither. */
     who?: WhoDecides | null;
     /** A write the hub has not answered: the kinds it moves, and what it does in words. */
     asking: { kinds: string[]; said: string } | null;

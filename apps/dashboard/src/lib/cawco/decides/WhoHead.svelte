@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * A project's Who decides head: the title, the lede counting the kinds the
+   * A project's decision rules head: the title, the lede counting the kinds the
    * project handed over itself with the way to put them all back, and the
    * legend for the tiles' scope glyphs. Props in, the put-back out.
    */

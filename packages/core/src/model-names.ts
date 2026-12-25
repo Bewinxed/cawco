@@ -1,6 +1,6 @@
 /**
  * The one naming of a harness's models, wherever anything names one: the
- * hub's Who decides list (GET /api/decides) and the sentences settling says,
+ * hub's Decision rules list (GET /api/decides) and the sentences settling says,
  * the dashboard's spawn picker, model menus and a session's model chip. One
  * name per model, no two alike, each saying what the model runs. Built from
  * what the harness reports (ModelInfo), composed only where its own words

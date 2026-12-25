@@ -39,7 +39,7 @@
  * ({@link seedFleetFiles}), the pauses, sign-ins and capabilities 0424
  * moves ({@link seedMachineColumns}), the cold readings, waits, witnesses
  * and heads migrations 0425 to 0428 lift into columns and rows
- * ({@link seedColdWaitsHeads}), and the compaction plans, Who decides
+ * ({@link seedColdWaitsHeads}), and the compaction plans, Decision rules
  * settings, tracker cursors and account readings migrations 0429 to 0432
  * lift into columns ({@link seedPlansSettingsCursorsReadings}), written to
  * fixtures/lists-db.sqlite.gz: the migration check runs over both.
@@ -90,7 +90,7 @@ export const FIXTURE = join(HUB, "fixtures", "realistic-db.sqlite.gz");
  * machine's capabilities took before migration 0424, and every shape a
  * session's cold reading, a work item's waits and witnesses and a retired
  * workspace's head took before migrations 0425 to 0428, and every shape a
- * compaction plan, Who decides' hearing and poses, a tracker's cursor and
+ * compaction plan, Decision rules' hearing and poses, a tracker's cursor and
  * an account's extra usage and window set took before migrations 0429 to
  * 0432, written here.
  */
@@ -3352,7 +3352,7 @@ function seedColdWaitsHeads(dbPath: string): void {
  *   asked for whose credential was refused, one a forecast moved, a line
  *   that is not a moved one, a moved line missing a field, a filing's
  *   reading whose numbers are text, and one that is JSON `null`;
- * - Who decides' hearing and poses on {@link seedPlatformsRoutes}'s rows:
+ * - Decision rules' hearing and poses on {@link seedPlatformsRoutes}'s rows:
  *   placed whole, partly readable, never set, an empty object, and ones
  *   that are not JSON or not an object;
  * - three more tracker bindings beside {@link seedTracker}'s: a cursor

@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The roster on Who decides' state: its members, kinds and routes as the
+   * The roster on Decision rules' state: its members, kinds and routes as the
    * state holds them, a hand-over and a put-back written through it.
    * `settings` opens a member's settings and Add a member from the cards.
    */

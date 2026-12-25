@@ -1,5 +1,5 @@
 /**
- * Who decides, read alone at the page's width: the deciders' cards with
+ * Decision rules, read alone at the page's width: the deciders' cards with
  * the kinds each holds, marking tasks done among them, and the rules file
  * that did not load.
  */
@@ -12,7 +12,7 @@ import WhatWaits from "./WhatWaits.svelte";
 export default {
   ...shellFrame,
   decorators: [inSettingsCard("waits")],
-  title: "Who decides",
+  title: "Decision rules",
   component: WhatWaits,
   args: stageArgs("At rest"),
 };
@@ -21,7 +21,7 @@ export default {
 export const TwoCustom = {};
 
 /** The rules file did not load, so every call comes to me. */
-export const RulesDidNotLoad = { args: stageArgs("Who decides unreadable") };
+export const RulesDidNotLoad = { args: stageArgs("Decision rules unreadable") };
 
 /** The server refused handing marking tasks done to Caw and put it back. */
 export const DoneHandOverRefused = {

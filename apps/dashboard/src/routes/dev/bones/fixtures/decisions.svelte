@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Who decides' and Decisions' pieces: a project's Who decides bar and
+   * Decision rules' and Decisions' pieces: a project's decision rules bar and
    * head, Kinds of choice's kinds, a member's record, the decision
    * pages' list and a decided page's record, each drawn on mock records
    * shaped like the hub's (Cawco-Dev's fleet as decides/preview holds it);
@@ -48,7 +48,7 @@
   /** The moment the records were answered: 2026-10-31 17:00 UTC. */
   const NOW = Date.UTC(2026, 9, 31, 17);
 
-  /** Who decides' state holding `fleetKinds`, every kind following the fleet. */
+  /** Decision rules' state holding `fleetKinds`, every kind following the fleet. */
   const whoWith = (fleetKinds: Kind[]): WhoDecides => {
     const who = new WhoDecides("cawco-dev");
     const routes = {

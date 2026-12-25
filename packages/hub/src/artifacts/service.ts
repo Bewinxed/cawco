@@ -2185,7 +2185,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
   /**
    * The agent's closes of a page's cards (`question_close`), by card id:
-   * a card taken or withdrawn asks no one, a member of Who decides
+   * a card taken or withdrawn asks no one, a member in Decision rules
    * included.
    */
   const cardCloses = (doc: Doc): Record<string, QuestionClose> =>
@@ -2242,7 +2242,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   };
 
   /**
-   * Each of `cards` (of all `all` on artifact `id`), routed by Who decides
+   * Each of `cards` (of all `all` on artifact `id`), routed by Decision rules
    * and said as a line ({@link ArtifactServiceDeps.decides}). A reading's
    * cards (`meta.reading`) are its maker's own: none is routed, so none
    * reaches a member's session or anyone's queue.
@@ -5009,7 +5009,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * What session `instance` put to the person outside a tool call (core
    * parked.ts), its own artifacts alone, oldest first: each design graph it
    * opened with two or more directions to judge, and each card of its
-   * decision pages that Who decides gives the person, where its agent
+   * decision pages that Decision rules give the person, where its agent
    * judged the pick quick (`pick`), or every pick (`every`: the composer of
    * the conversation above it parks its enlarged ones too, tsk-521) (a card
    * the hub sent to
@@ -6769,12 +6769,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     /**
      * Page `artifactId`'s cards among `cards` that are still open (no pick,
      * not taken or withdrawn by the agent), with all its cards, its picks
-     * and its closes, as a Who decides brief reads them (settling.ts);
+     * and its closes, as a Decision rules brief reads them (settling.ts);
      * undefined when the page or its program is gone.
      */
     pageCards,
 
-    /** The open decision pages' cards filed under kind `kind` with no pick yet and not closed by the agent, by page (Who decides' kinds). */
+    /** The open decision pages' cards filed under kind `kind` with no pick yet and not closed by the agent, by page (Decision rules' kinds). */
     waitingUnder: (
       kind: string
     ): { cards: string[]; program: string; row: ArtifactRow }[] =>
@@ -6798,7 +6798,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       }),
 
     /**
-     * A card settled for the person (`settle`, Who decides): option
+     * A card settled for the person (`settle`, Decision rules): option
      * `option` of card `card` on decision page `page`, written into the
      * page's doc as one transaction, the same `state` entry the person's
      * pick is, its `settled` saying who, why and on what sources. From
@@ -6895,7 +6895,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * typed to a session of the page's project; the quote must stand in it.
      * Written as settle's pick is, the same `state` entry as his own, its
      * `from` naming the source, so it counts as his answer everywhere a
-     * pick does, and the card goes back from the member of Who decides it
+     * pick does, and the card goes back from the member in Decision rules it
      * went to (settling.ts `personWrote`). Refused in words when the card
      * holds his own pick (only he picks again), or when the citation does
      * not hold. His own pick later replaces it and drops `from`.
@@ -8594,7 +8594,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         `[artifacts] ${row.name} ${question.key} ${close.as} by ${instance.id}`
       );
       if (close.as === "withdrawn" && question.kind === "card") {
-        // Its member of Who decides has it no more, and stops.
+        // Its member in Decision rules has it no more, and stops.
         deps.decides.withdrawn(row.id, question.key.slice(CARD_KEY.length), {
           at: new Date(close.at),
           by: instance.id,

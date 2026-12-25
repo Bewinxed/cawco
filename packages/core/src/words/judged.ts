@@ -61,7 +61,7 @@ export const judgedWords = {
     /** Waits for you: its decider's check could not run, or ended with no verdict. */
     cameToYou: (reason: string): string => `Came to you: ${reason}`,
   },
-  /** Why a check did not run, after "Came to you:": its reviewer could not start (Who decides' "can't run"). */
+  /** Why a check did not run, after "Came to you:": its reviewer could not start (Decision rules' "can't run"). */
   cantRun: (decider: string, why: string): string =>
     `${decider} can't run: ${why}`,
   /** Why a check gave no word, after "Came to you:": its reviewer ended first. */

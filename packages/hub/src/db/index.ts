@@ -157,7 +157,7 @@ interface HubStore {
   readonly connections: ConnectionsDb;
   /** Who directs each session, and the one write that hands it to another (control.ts). */
   readonly control: ControlDb;
-  /** Who decides: the fleet's table, its members and kinds, and where every card went (decides.ts). */
+  /** Decision rules: the fleet's table, its members and kinds, and where every card went (decides.ts). */
   readonly decides: DecidesDb;
   /** The fleet's delegate types (db/delegate-types.ts), on this connection. */
   readonly delegateTypes: DelegateTypesShape;

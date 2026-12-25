@@ -1,7 +1,7 @@
 /**
  * What a session put to the person outside a tool call and waits on (hub
  * artifacts/service.ts `parkedOf`): each design graph it opened with
- * directions, and each card of its decision pages that Who decides gives the
+ * directions, and each card of its decision pages that Decision rules give the
  * person, of those its agent judged quick (core `ARTIFACT_PICKS`); an
  * enlarged pick is made in the panel alone. The dashboard parks each still open in the session's composer,
  * queued after the asks that hold its turn, oldest first, and answered there
@@ -100,7 +100,7 @@ export interface ParkedPick extends ParkedBase {
   pickedAt: string | null;
 }
 
-/** One card of a decision page, the person's by Who decides. */
+/** One card of a decision page, the person's by Decision rules. */
 export interface ParkedCard extends ParkedBase {
   /** His answer as the page keeps it: the options picked (by id, those the card still offers) and his note; null before either, once he dismissed it, and while he answered in his own words. */
   answer: { at: string; note: string; options: string[] } | null;

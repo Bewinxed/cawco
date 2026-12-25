@@ -90,7 +90,7 @@ const MEMBERS = [
   BUILT_IN.asker,
 ];
 
-/** The project's Who decides: the fleet's defaults, with the kinds it settles its own way. */
+/** The project's decision rules: the fleet's defaults, with the kinds it settles its own way. */
 const rules = (
   own: Partial<Record<BuiltInKind, string>>,
   unread: string | null = null
@@ -336,7 +336,7 @@ export const SITUATIONS = {
   "GitHub Status options added": LANTERN_STATUSES_ADDED,
   "Tied to GitHub, into CawCo only": LANTERN_INBOUND,
   "Named account signed out": LANTERN_SIGNED_OUT,
-  "Who decides unreadable": LANTERN_RULES_UNREADABLE,
+  "Decision rules unreadable": LANTERN_RULES_UNREADABLE,
   "Hub out of reach": LANTERN_HUB_AWAY,
   "A project with no code": FIELD_NOTES,
   "Session review off": LANTERN_REVIEW_OFF,

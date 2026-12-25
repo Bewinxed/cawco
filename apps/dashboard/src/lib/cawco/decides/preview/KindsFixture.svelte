@@ -25,7 +25,7 @@
 
 <script lang="ts">
   /**
-   * Who decides' head and roster with Kinds of choice open from the head's
+   * Decision rules' head and roster with Kinds of choice open from the head's
    * button, on the real state (WhoDecides) holding the hub's records: the
    * five built-ins, Design reviewer and Release checker, the six built-in
    * kinds and two he added. The writes stay here: Add kind, Done and Remove

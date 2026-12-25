@@ -53,7 +53,7 @@ export interface AreaSettingsAsk {
   onCap?: OnCap | null;
 }
 
-/** The folder settings a project takes from somewhere: its Who decides and its delegate types. */
+/** The folder settings a project takes from somewhere: its decision rules and its delegate types. */
 export interface FolderSources {
   decides: SettingSource[];
   types: SettingSource[];
@@ -81,7 +81,7 @@ export interface AreasDeps {
     | "project"
     | "trash"
   >;
-  /** Where a project's Who decides and delegate types come from now (decides-file.ts, project-delegate-types.ts); the folder's problem when its decides.md does not read. */
+  /** Where a project's decision rules and delegate types come from now (decides-file.ts, project-delegate-types.ts); the folder's problem when its decides.md does not read. */
   readonly folderSources: (
     project: ProjectRow
   ) => Promise<

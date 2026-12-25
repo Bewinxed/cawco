@@ -115,7 +115,7 @@ export const CONFIG_SECTIONS: readonly ConfigSectionDefinition[] = [
   {
     slug: "decides",
     group: "Agents",
-    label: "Who decides",
+    label: "Decision rules",
     purpose: "Who settles each kind of choice an agent can't make alone",
     counted: false,
     badge: "fleet-faults",

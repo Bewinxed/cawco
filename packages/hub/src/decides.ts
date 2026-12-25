@@ -1,5 +1,5 @@
 /**
- * Who decides' routes (build spec §2.1, core decides.ts): the fleet's
+ * Decision rules' routes (build spec §2.1, core decides.ts): the fleet's
  * members, kinds and routes, a project's table, and a member's record.
  * Every write that names an unknown member or kind is refused, whichever
  * way it comes (here, a session's `folder_write`, the folder's `PUT`): a

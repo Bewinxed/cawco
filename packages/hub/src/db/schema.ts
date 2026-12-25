@@ -4829,7 +4829,7 @@ export const passkeySettings = sqliteTable("passkey_settings", {
 export const DECIDES_ID = "decides";
 
 /**
- * The fleet's Who decides (core decides.ts) — one row, keyed `'decides'`,
+ * The fleet's Decision rules (core decides.ts) — one row, keyed `'decides'`,
  * following the {@link spendSettings} precedent: what the person changed of
  * the built-in members (the Advisor's and Common practice's delegate types,
  * how he hears of their answers, the flock's pictures), and when he last
@@ -4885,7 +4885,7 @@ export const decidesSettings = sqliteTable("decides_settings", {
 });
 
 /**
- * A member of Who decides the person added (core decides.ts `Member`): an
+ * A member in Decision rules the person added (core decides.ts `Member`): an
  * agent, which runs as the fleet delegate type of the same name; people and
  * channels come with their connections. The built-in members are never
  * rows.
@@ -4936,7 +4936,7 @@ export const decidesRoutes = sqliteTable("decides_routes", {
 
 /**
  * The projects whose Review before done was off when it became the `done`
- * kind of Who decides (migration 0472): each is owed a decides.md line
+ * kind of Decision rules (migration 0472): each is owed a decides.md line
  * handing marking tasks done to Caw, written by the hub as it starts
  * (done-routes-carried.ts), and its row goes once the line is written. A
  * project whose review was on follows the fleet's `done`, which is You.
@@ -5918,7 +5918,7 @@ export const lfsRefusals = sqliteTable(
 
 /**
  * One round of an acceptance check (acceptance-check.ts): the reviewer the
- * project's Who decides names for marking tasks done reads a task
+ * project's Decision rules name for marking tasks done reads a task
  * attempt's whole change, its working tree at one moment against its
  * base, against the task's acceptance criteria, before it lands; or, once
  * it landed, the criteria only the landed work could show. One reviewer
@@ -5932,7 +5932,7 @@ export const acceptanceChecks = sqliteTable(
     taskId: text("task_id").notNull(),
     /** The worker's item: the attempt whose change is checked. */
     itemId: text("item_id").notNull(),
-    /** The Who decides member checking it (core decides.ts member id). */
+    /** The decision rules member checking it (core decides.ts member id). */
     decider: text("decider").notNull(),
     /** That member's name, as the chip and the task's history say it. */
     deciderName: text("decider_name").notNull(),

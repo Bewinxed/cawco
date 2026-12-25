@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Who decides' roster with a member's settings or Add a member open from
+   * Decision rules' roster with a member's settings or Add a member open from
    * its card, on the real state (WhoDecides) holding the hub's records. The
    * writes stay here: Save, a picture and Remove change what the page holds
    * and nothing reaches the hub. `open` names whose settings stand open;

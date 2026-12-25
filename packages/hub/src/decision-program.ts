@@ -925,7 +925,7 @@ const printed = (node: ASTNode): string => {
 /**
  * The statements of `program` that hold a Decision for cards `cards` filed
  * under kind `from`, each with that Decision's kind written as `to`, as a
- * revision merges them (Who decides, a kind removed). Read with lang-core's
+ * revision merges them (Decision rules, a kind removed). Read with lang-core's
  * own statement parser, so the card's id and kind count however they are
  * written: inline, or through a statement they name. A Decision written
  * inline in another statement rewrites that statement.

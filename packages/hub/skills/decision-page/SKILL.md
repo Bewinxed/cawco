@@ -30,13 +30,13 @@ Every other choice work waits on is a card here, so it is in the Decisions tab, 
 
 **Fixes from the person's pins** are shown where they pinned: a page is revised with `artifact_update`, and each pin answered in its own thread with what changed (`comment_reply`).
 
-## Who decides
+## Decision rules
 
 Every Decision names its `kind`, the 9th argument, then `since`, `doubt`, `stopped` and `goesOn`: `Decision("cache", "CI waits four minutes on downloads: where do builds cache?", [disk, s3], "Disk is free.", [], [], false, null, "approach", "You asked for builds under two minutes. Downloads take four.", "I have not measured a cold disk.", "The CI move is stopped.")`. The kinds are listed in your instructions (`Kinds:`).
 
-`artifact_create` and `artifact_update` answer where each card went: to the person, to a member of Who decides that settles it (Caw, the advisor, common practice, an agent they added), or to you. A member that can't be reached sends the card to the person, and the line says why. On a card that is yours, call `settle({ card: "<page>#<card>", option, why, sources })`: the pick is kept as yours, and the person can pick again. Wait on the card (`waitsOn: "<page>#<card>"` on a plan step or task) and build once it settles.
+`artifact_create` and `artifact_update` answer where each card went: to the person, to a member in Decision rules that settles it (Caw, the advisor, common practice, an agent they added), or to you. A member that can't be reached sends the card to the person, and the line says why. On a card that is yours, call `settle({ card: "<page>#<card>", option, why, sources })`: the pick is kept as yours, and the person can pick again. Wait on the card (`waitsOn: "<page>#<card>"` on a plan step or task) and build once it settles.
 
-A card's pick enters three ways: the person's own press, `settle` by Who decides, and `record_pick` from his own words.
+A card's pick enters three ways: the person's own press, `settle` by Decision rules, and `record_pick` from his own words.
 
 ## His words elsewhere answer a card
 

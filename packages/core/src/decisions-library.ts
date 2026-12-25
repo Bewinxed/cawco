@@ -308,7 +308,7 @@ export const decisionLibrary = <C>(
         .string()
         .optional()
         .describe(
-          "Required: what sort of choice it is, a kind's id from the Kinds your instructions list; the hub settles it by the project's Who decides. A look decision gives each option a picture (Image, Canvas, or a Preview of the element live), and may give itself one as media its options share; a design judged whole (a screen, a direction) is judged on the design graph."
+          "Required: what sort of choice it is, a kind's id from the Kinds your instructions list; the hub settles it by the project's decision rules. A look decision gives each option a picture (Image, Canvas, or a Preview of the element live), and may give itself one as media its options share; a design judged whole (a screen, a direction) is judged on the design graph."
         ),
       since: z
         .string()

@@ -1,5 +1,5 @@
 /**
- * Who decides, the dashboard's side of the hub's routes (hub decides.ts,
+ * Decision rules, the dashboard's side of the hub's routes (hub decides.ts,
  * build spec §2.1): the fleet's members, kinds and routes with what the page
  * draws setup from, a project's table, and the writes that change either.
  * Every refusal throws the hub's sentence (hub-read.ts `refusedOrUnreached`).

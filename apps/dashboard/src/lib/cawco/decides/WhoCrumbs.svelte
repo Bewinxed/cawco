@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * A project's Who decides bar: the fleet, then the project, its Decisions
+   * A project's decision rules bar: the fleet, then the project, its Decisions
    * trailing. Props in: the project's name and address.
    */
   import { decidesWords } from "@cawco/core/words/decides";

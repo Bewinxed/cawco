@@ -8,7 +8,7 @@ import SetupFixture from "./preview/SetupFixture.svelte";
 import { harnessesNoOpenCode } from "./preview/setup-records";
 
 export default {
-  title: "Who decides/A member's settings",
+  title: "Decision rules/A member's settings",
   component: SetupFixture,
 };
 
