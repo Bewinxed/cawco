@@ -493,6 +493,19 @@ const readOf = (check: Check, held: TuneHeld[]): TuneHeld[] =>
       Boolean(keptFor(check, one.change)?.wrote)
   );
 
+/** What a write put back is said of: its field, or, where the write of the field's other sides stands, the sides that went back. */
+const undoneSaid = (
+  check: Check,
+  held: readonly TuneHeld[],
+  change: TuneChange,
+  key: FieldKey
+): string =>
+  held.some(
+    (each) => each.held !== false && keptFor(check, each.change)?.key === key
+  )
+    ? sidesWords(change)
+    : propertyWords(change.property);
+
 /** Why a check read none of an agent's change's elements, where the element stands all the same: nothing is said of it ({@link TuneSession}'s `#unchecked`). */
 const QUIET_UNREAD: ReadonlySet<TuneUnread> = new Set([
   "width",
@@ -600,6 +613,15 @@ const keptOf = (group: readonly Keeping[]): Check["kept"] =>
 /** A property as the panel names it. */
 const propertyWords = (property: TuneProperty): string =>
   tuneFaceWords.properties[property] ?? property;
+
+/** A change as the panel names it, by the sides it is of: `Padding right`. */
+const sidesWords = ({ property, sides }: TuneChange): string =>
+  [
+    propertyWords(property),
+    ...sidesInOrder(property, sides)
+      .filter((side) => side !== "all")
+      .map((side) => tuneFaceWords.sideNames[side].toLowerCase()),
+  ].join(" ");
 
 /** The kept change of `check` a page's answer is of: its property, step and sides. */
 const keptFor = (
@@ -2259,14 +2281,7 @@ export class TuneSession {
 
   /** A change the hub refused to write, as the keep's status says it: its field and sides, and why. */
   #handedSaid(one: Keeping, why: string): string {
-    const { property, sides } = one.change;
-    const named = sidesInOrder(property, sides)
-      .filter((side) => side !== "all")
-      .map((side) => tuneFaceWords.sideNames[side].toLowerCase());
-    const what = [tuneFaceWords.properties[property] ?? property, ...named]
-      .join(" ")
-      .trim();
-    return tuneFaceWords.handed(what, why);
+    return tuneFaceWords.handed(sidesWords(one.change), why);
   }
 
   /** The changes a keep wrote taken off their elements, by element; what it wrote said in the foot, with what of it the hub refused (`handed`). */
@@ -2443,7 +2458,7 @@ export class TuneSession {
       } else if (!one.held && kept?.wrote?.undo) {
         // A write the page didn't show, or that moved a longhand it wasn't offered for, is put back (plan 3.5): its offer is the agent's from now on, and the line says why.
         undo.add(kept.wrote.undo);
-        undoing.push(what);
+        undoing.push(undoneSaid(check, held, one.change, kept.key));
         addAll(moved, one.moved ?? []);
       } else if (!one.held && kept?.wrote) {
         const missed = missedOf(one, kept.wrote);
