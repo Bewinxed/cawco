@@ -57,6 +57,7 @@ import { z } from "zod";
 import type { Asks } from "./asks";
 import type { AskFacts } from "./fleet-mcp";
 import { defineTool, sentence } from "./mcp-tool";
+import { allows } from "./roles";
 
 /** The session tools connect asks give, by name: what a call is routed by (delegation-mcp.ts). */
 export const CONNECT_TOOLS: ReadonlySet<string> = new Set(["connect_ask"]);
@@ -377,12 +378,16 @@ export const createConnectAsks = (deps: ConnectAsksDeps) => {
     },
 
     /**
-     * The servers a sign-in would bring `actor`'s session, by name: said in
-     * its instructions as it starts (delegation-tools.ts), since no session
-     * loads a server that waits on one (agent fleet-mcp-set.ts
-     * `loadedMcpAt`).
+     * The servers a sign-in would bring `actor`'s session, by name, where it
+     * can ask for one: said in what it launches with (launches.ts
+     * `launchInstructions`), since no session loads a server that waits on
+     * one (agent fleet-mcp-set.ts `loadedMcpAt`) and nothing else says they
+     * are there.
      */
     waiting(actor: InstanceRow): string[] {
+      if (!allows(actor, "connect_ask")) {
+        return [];
+      }
       const denials = deps.denials(actor);
       return deps
         .servers(actor)

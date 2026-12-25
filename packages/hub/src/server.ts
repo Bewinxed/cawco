@@ -13021,7 +13021,6 @@ export const createServer = (
     browserTools: (actor, toolUseId) => browserAsks.tools(actor, toolUseId),
     accountTools: (actor) => accountTools.tools(actor),
     connectTools: (actor, toolUseId) => connectAsks.tools(actor, toolUseId),
-    signInsWaiting: (actor) => connectAsks.waiting(actor),
     askTools: (actor, toolUseId) => hubAsks.tools(actor, toolUseId),
     workItemTask: (id) => db.workItem(id)?.taskId,
     recordsProject: (actor) => recordsProjectOf(db, actor),
