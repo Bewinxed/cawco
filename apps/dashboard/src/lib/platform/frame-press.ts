@@ -56,6 +56,15 @@ if (typeof window !== "undefined") {
   }
 }
 
+/** Whether `frame` has the focus, asked of the tree it stands in: from outside a shadow root (lone-frame.svelte.ts) the document names the root's host. */
+const holdsFocus = (frame: HTMLIFrameElement): boolean => {
+  const root = frame.getRootNode();
+  return (
+    (root instanceof Document || root instanceof ShadowRoot) &&
+    root.activeElement === frame
+  );
+};
+
 /** Whether the person pressed inside `frame` just before it said `said`; at once in Chromium, elsewhere once this window's own last press has run out. */
 export async function pressedIn(
   frame: HTMLIFrameElement | null | undefined,
@@ -70,7 +79,7 @@ export async function pressedIn(
     };
     return userActivation?.isActive === true;
   }
-  if (document.activeElement !== frame) {
+  if (!holdsFocus(frame)) {
     return false;
   }
   const last = pressedHere;
