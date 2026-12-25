@@ -3,7 +3,9 @@
  * its mock files among them, belongs to exactly one project that `bun run
  * check` checks. A file no project includes is never type-checked; a file
  * two projects include is checked under two sets of settings, and passing
- * one says nothing of the other.
+ * one says nothing of the other. And the root tsconfig.json, which the type
+ * check builds, references every one of those projects: `golar tsc -b` says
+ * nothing of a project it is not led to.
  *
  * The projects are the repository's tracked `tsconfig*.json` files, each
  * read as `tsc` reads it (its `include`, `exclude` and `files`, through
@@ -19,7 +21,13 @@ import { repoFiles } from "./lib/repo-files";
 
 const ROOT = join(import.meta.dir, "..");
 /** Configs projects extend, which check nothing themselves. */
-const SHARED = ["tsconfig.base.json", "tsconfig.paths.json"];
+const SHARED = [
+  "tsconfig.base.json",
+  "tsconfig.paths.json",
+  "tsconfig.browser.json",
+];
+/** The solution the type check builds: every project, and no file of its own. */
+const SOLUTION = "tsconfig.json";
 
 const tracked = async (...patterns: string[]): Promise<string[]> =>
   (await Bun.$`git -C ${ROOT} ls-files -- ${patterns}`.text())
@@ -27,11 +35,10 @@ const tracked = async (...patterns: string[]): Promise<string[]> =>
     .filter(Boolean);
 
 const projects = (await tracked("tsconfig*.json", "**/tsconfig*.json")).filter(
-  (path) => !SHARED.some((config) => path.endsWith(config))
+  (path) => path !== SOLUTION && !SHARED.some((config) => path.endsWith(config))
 );
 
-const owners = new Map<string, string[]>();
-for (const project of projects) {
+const parse = (project: string): ts.ParsedCommandLine => {
   const parsed = ts.getParsedCommandLineOfConfigFile(
     join(ROOT, project),
     {},
@@ -47,11 +54,23 @@ for (const project of projects) {
   if (!parsed) {
     throw new Error(`${project} did not parse`);
   }
-  for (const file of parsed.fileNames) {
+  return parsed;
+};
+
+const owners = new Map<string, string[]>();
+for (const project of projects) {
+  for (const file of parse(project).fileNames) {
     const path = relative(ROOT, file);
     owners.set(path, [...(owners.get(path) ?? []), project]);
   }
 }
+
+const referenced = new Set(
+  (parse(SOLUTION).projectReferences ?? []).map((reference) =>
+    relative(ROOT, ts.resolveProjectReferencePath(reference))
+  )
+);
+const unreferenced = projects.filter((project) => !referenced.has(project));
 
 const sources = repoFiles(["*.ts", "*.tsx", "*.mts", "*.cts"]);
 const unowned = sources.filter((path) => !owners.has(path));
@@ -63,7 +82,12 @@ for (const path of unowned) {
 for (const path of shared) {
   console.error(`${path}: in ${owners.get(path)?.join(" and ")}`);
 }
-if (unowned.length > 0 || shared.length > 0) {
+for (const project of unreferenced) {
+  console.error(
+    `${project}: not in ${SOLUTION}'s references, so the type check passes over it`
+  );
+}
+if (unowned.length > 0 || shared.length > 0 || unreferenced.length > 0) {
   process.exit(1);
 }
 console.log(

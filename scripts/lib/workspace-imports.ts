@@ -36,10 +36,10 @@ const TYPED_TARGET = /\.(?:[cm]?[jt]sx?|svelte|json)$/u;
 const WORKSPACE_IMPORT = /^(@cawco\/[^/]+)(?:\/(.+))?$/u;
 
 /** How many folders deep `dir` is (`.` is none). */
-export const depth = (dir: string): number =>
+const depth = (dir: string): number =>
   dir === "." ? 0 : dir.split("/").length;
 /** Whether folder `dir` holds `path` (`.` holds everything). */
-export const holds = (dir: string, path: string): boolean =>
+const holds = (dir: string, path: string): boolean =>
   dir === "." || path === dir || path.startsWith(`${dir}/`);
 
 const readJson = <T>(path: string): T =>

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "incremental": true,
+    "tsBuildInfoFile": "./.tsbuild/root.tsbuildinfo",
+    // golar.config.ts runs under Node, which loads a module by its own name.
+    "allowImportingTsExtensions": true,
+    "types": ["bun"]
+  },
+  "include": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
+  "exclude": [
+    "**/node_modules",
+    ".tsbuild",
+    "**/dist",
+    "**/build",
+    "**/.svelte-kit",
+    "apps/cawrier",
+    "apps/chrome-extension",
+    "apps/dashboard",
+    "packages",
+    "scripts",
+    "site"
+  ],
+  "references": [
+    { "path": "./packages/agent" },
+    { "path": "./packages/core" },
+    { "path": "./packages/providers" }
+  ]
+}

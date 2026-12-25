@@ -65,6 +65,7 @@ bun run check
 type check over the project references, Golar's lint rules and Biome over
 the files a change reaches, the house checks whose inputs changed, and
 `bun fmt --check`. `bun run check --all` checks the whole tree.
+`bun run typecheck` is its type check alone, over every project.
 
 ## Licence
 

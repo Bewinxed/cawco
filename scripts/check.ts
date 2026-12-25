@@ -22,17 +22,17 @@
  *    imports one of those, and so on, read off the imports as they stand. A
  *    change to any tsconfig, the lockfile, a manifest, a patch, Golar's
  *    config, a lint rule, Biome's config or this runner reaches everything.
- * 3. Type errors: one `golar tsc -b` over the TypeScript projects the set
- *    reaches. The libraries are `composite` and write their declarations to
+ * 3. Type errors: `golar tsc -b` over every TypeScript project (the root
+ *    tsconfig.json names them), as `bun run typecheck` runs it. The
+ *    libraries are `composite` and write their declarations to
  *    `.tsbuild/`, which their dependents read instead of re-checking them
  *    ("Importing modules from a referenced project will instead load its
  *    output declaration file (.d.ts)",
  *    typescriptlang.org/docs/handbook/project-references); `--noEmit` is
  *    refused over such references (TS6310), so the leaves write nothing and
  *    the libraries only `.d.ts`. Each project's `.tsbuildinfo` skips it
- *    while its inputs are unchanged. What Golar's codegen makes of a
- *    `.svelte` file is none of its inputs, so a change to golar.config.ts,
- *    the lockfile or a patch rebuilds everything once (`--force`).
+ *    while its inputs are unchanged, and an install of other packages starts
+ *    them all afresh (lib/installed.ts `recordInstall`).
  * 4. Lint: Golar's rules (switch exhaustiveness, the design rules) and
  *    Biome, over the affected files, each skipped when the files it would
  *    read are byte for byte those of its last pass.
@@ -81,11 +81,11 @@ import { wireBaselines } from "../packages/hub/scripts/openapi-inputs";
 import { filesOf, inputsOf } from "./lib/check-inputs";
 import { type Check, runChecks } from "./lib/checks";
 import { diskRoomOrExit } from "./lib/disk-room";
-import { INSTALL_READS, installedOrExit } from "./lib/installed";
+import { installedOrExit } from "./lib/installed";
 import { mocksChanged } from "./lib/mocks-changed";
 import { repoFiles } from "./lib/repo-files";
 import { besideOf, isMockFile } from "./lib/ui-mocks";
-import { depth, holds, targetOf } from "./lib/workspace-imports";
+import { targetOf } from "./lib/workspace-imports";
 
 diskRoomOrExit("bun run check");
 installedOrExit("bun run check");
@@ -156,12 +156,6 @@ const git = async (...argv: string[]): Promise<string | undefined> => {
 const lines = (text: string | undefined): string[] =>
   (text ?? "").split("\n").filter(Boolean);
 
-/** Settings other projects extend, which check nothing themselves. */
-const SHARED = new Set([
-  "tsconfig.base.json",
-  "tsconfig.paths.json",
-  "packages/agent/tsconfig.browser.json",
-]);
 /** A change here can change any verdict. */
 const EVERYTHING = [
   /(^|\/)tsconfig[^/]*\.json$/u,
@@ -191,43 +185,6 @@ const SPECIFIER =
 
 const files = repoFiles();
 const present = new Set(files);
-
-interface Project {
-  config: string;
-  dir: string;
-}
-/** The dashboard's top-level files (its manifest, Vite config), which its Svelte project's checks read too. */
-const DASHBOARD_TOP = /^apps\/dashboard\/[^/]+$/u;
-const SVELTE_PROJECT = `${DASHBOARD}/tsconfig.json`;
-const projects: Project[] = files
-  .filter((path) => TSCONFIG.test(path) && !SHARED.has(path))
-  .map((config) => ({
-    config,
-    dir: config === SVELTE_PROJECT ? `${DASHBOARD}/src` : dirname(config),
-  }));
-const svelteProject = projects.find((p) => p.config === SVELTE_PROJECT);
-
-/** The project whose folder holds `file` most closely, a mock file by its place beside its component. */
-const ownersOf = (file: string): Project[] => {
-  const path = besideOf(file);
-  let closest = -1;
-  let owners: Project[] =
-    svelteProject && DASHBOARD_TOP.test(path) ? [svelteProject] : [];
-  const fixed = owners.length;
-  for (const project of projects) {
-    if (!holds(project.dir, path)) {
-      continue;
-    }
-    const at = depth(project.dir);
-    if (at > closest) {
-      closest = at;
-      owners = [...owners.slice(0, fixed), project];
-    } else if (at === closest) {
-      owners.push(project);
-    }
-  }
-  return owners;
-};
 
 /** A path as its importers name it: without the extension an import may leave off. */
 const stemOf = (path: string): string => path.replace(STEM, "");
@@ -296,9 +253,6 @@ if (!everything) {
     }
   }
 }
-const affected = everything
-  ? projects
-  : [...new Set([...reached].flatMap(ownersOf))];
 
 /* ---------------------------------------------------------- stamps */
 
@@ -368,42 +322,17 @@ const checks: Check[] = [
 ];
 const skipped: string[] = [];
 
-/*
- * Type errors. A project's `.tsbuildinfo` judges it by its own files and its
- * references' declarations: what Golar's codegen makes of a `.svelte` file
- * (its config, its packages as installed) is none of them, and the run does
- * not rest a pass on whether it reads the installed packages' declarations.
- * So a change to golar.config.ts or to what the install read rebuilds every
- * project once.
- */
-const unseen = await keyOf(["golar.config.ts", ...under(...INSTALL_READS)]);
-const fresh = !(await passed("golar-tsc-unseen", unseen));
-const tscProjects = (fresh ? projects : affected).map((p) => p.config);
 /**
- * The type check, when this run has one: it writes every project's
- * declarations under `.tsbuild/`, which a check reading those projects'
- * references reads ({@link Gated.after}). None in a run that builds none.
+ * The type check. It writes every project's declarations under `.tsbuild/`,
+ * which a check reading those projects' references reads ({@link Gated.after}).
  */
-const TSC =
-  tscProjects.length > 0
-    ? `golar tsc -b (${tscProjects.length} projects${fresh ? ", every one rebuilt: the installed packages or Golar's config changed" : ""})`
-    : undefined;
-if (TSC) {
-  checks.push({
-    name: TSC,
-    dir: ROOT,
-    argv: [
-      join(ROOT, "node_modules/.bin/golar"),
-      "tsc",
-      "-b",
-      ...TSC_FLAGS,
-      ...(fresh ? ["--force"] : []),
-      ...tscProjects,
-    ],
-    after: SYNC,
-    stamp: { file: stampFile("golar-tsc-unseen"), key: unseen },
-  });
-}
+const TSC = "golar tsc -b";
+checks.push({
+  name: TSC,
+  dir: ROOT,
+  argv: [join(ROOT, "node_modules/.bin/golar"), "tsc", "-b", ...TSC_FLAGS],
+  after: SYNC,
+});
 
 /* Lint: Golar's rules, then Biome, over the affected files. */
 /** The list of files this run's Golar lint reads, for as long as the run lasts: a file, as the dashboard's paths together are longer than the 128 KiB Linux lets one environment string hold. */
@@ -775,13 +704,7 @@ if (ALL) {
 } else if (everything) {
   scope = `the whole tree: ${base ? "a change reaches all of it" : "no base to compare with"}`;
 }
-console.log(
-  `check: ${scope}; ${affected.length} of ${projects.length} TypeScript projects${
-    affected.length > 0 && affected.length < projects.length
-      ? ` (${affected.map((p) => p.config).join(", ")})`
-      : ""
-  }`
-);
+console.log(`check: ${scope}`);
 if (skipped.length > 0) {
   console.log(
     `check: ${skipped.length} unchanged since their last pass: ${skipped.join(", ")}`

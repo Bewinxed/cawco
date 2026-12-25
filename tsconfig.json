@@ -1,30 +1,38 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "./tsconfig.base.json",
-  "compilerOptions": {
-    "incremental": true,
-    "tsBuildInfoFile": "./.tsbuild/root.tsbuildinfo",
-    // golar.config.ts runs under Node, which loads a module by its own name.
-    "allowImportingTsExtensions": true,
-    "types": ["bun"]
-  },
-  "include": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
-  "exclude": [
-    "**/node_modules",
-    ".tsbuild",
-    "**/dist",
-    "**/build",
-    "**/.svelte-kit",
-    "apps/cawrier",
-    "apps/chrome-extension",
-    "apps/dashboard",
-    "packages",
-    "scripts",
-    "site"
-  ],
+  // The whole repository's type check: no file of its own, and every project
+  // by name, so `golar tsc -b` here checks them all. A project left out would
+  // be passed over in silence; scripts/typecheck-coverage.ts fails on one.
+  // Run it as `bun run typecheck` (scripts/typecheck.ts), which first writes
+  // the route types it reads.
+  "files": [],
   "references": [
+    { "path": "./apps/cawrier" },
+    { "path": "./apps/chrome-extension" },
+    { "path": "./apps/dashboard" },
+    { "path": "./apps/dashboard/tsconfig.node.json" },
+    { "path": "./apps/dashboard/tsconfig.server.json" },
+    { "path": "./packages/agent/src/canvas-host" },
+    { "path": "./packages/agent/src/file-viewer" },
+    { "path": "./packages/agent/src/in-page" },
+    { "path": "./packages/agent/src/stage-host/canvas" },
     { "path": "./packages/agent" },
+    { "path": "./packages/auth" },
+    { "path": "./packages/cli" },
+    { "path": "./packages/core/scripts" },
     { "path": "./packages/core" },
-    { "path": "./packages/providers" }
+    { "path": "./packages/design-tokens" },
+    { "path": "./packages/distortion-waves" },
+    { "path": "./packages/hub" },
+    { "path": "./packages/icons" },
+    { "path": "./packages/jsonl-parser" },
+    { "path": "./packages/preview/src/overlay" },
+    { "path": "./packages/preview" },
+    { "path": "./packages/providers" },
+    { "path": "./packages/sessiond" },
+    { "path": "./scripts/lint/fixtures/biome" },
+    { "path": "./scripts" },
+    { "path": "./site" },
+    { "path": "./tsconfig.root.json" }
   ]
 }
