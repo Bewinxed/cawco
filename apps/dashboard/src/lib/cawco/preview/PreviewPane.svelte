@@ -823,9 +823,12 @@
     // What acts on an artifact as a whole (the design graph's components
     // and view, Undock) stands in the head's More, last in
     // the glass; More stands only while it holds one of them, never as an
-    // empty menu (a page or a preview has none of the graph's).
+    // empty menu (a page, a preview or an HTML design has none of the graph's).
     const documentMenu =
-      !!paneSubject.artifact && (!!paneSheet.graphHead || paneCanvas.canUndock);
+      !!paneSubject.artifact &&
+      (!!paneSheet.graphHead?.components ||
+        !!paneSheet.graphHead?.more ||
+        paneCanvas.canUndock);
     if (paneSubject.isBrowser) {
       return all;
     }
