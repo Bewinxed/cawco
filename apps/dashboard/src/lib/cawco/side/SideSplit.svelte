@@ -78,9 +78,10 @@
     /** The conversation: what its pane shows, and the key its widths and its state are kept under. */
     viewId: string;
     /**
-     * The conversation is its group's active tab. A phone's sheet is laid
-     * over the whole screen, outside the pane, so only the active tab's
-     * stands there; a neighbour the swipe strip keeps shown has none.
+     * The conversation is its group's active tab, in a group the person
+     * sees. A phone's sheet is laid over the whole screen, outside the pane,
+     * so only that tab's stands there; a neighbour the swipe strip keeps
+     * shown has none, nor has the tab of a group the deck stands off.
      */
     active: boolean;
     visible: boolean;

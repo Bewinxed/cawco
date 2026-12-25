@@ -28,17 +28,22 @@ export const slots = new SvelteMap<string, HTMLElement>();
 
 /**
  * How each group holds its tab's pane: showing it, on screen or mid-swipe
- * (`shown`); its chosen tab (`active`); and that, in the group the keyboard
- * is in (`focused`).
+ * (`shown`); its chosen tab (`active`); that, in the group the keyboard
+ * is in (`focused`); and the group one the person sees (`seen`), as every
+ * group on a grid is and a deck's focused one alone.
  */
 export interface PaneFront {
   active: boolean;
   focused: boolean;
+  seen: boolean;
   shown: boolean;
 }
 
 const sameFront = (a: PaneFront | undefined, b: PaneFront): boolean =>
-  a?.shown === b.shown && a.active === b.active && a.focused === b.focused;
+  a?.shown === b.shown &&
+  a.active === b.active &&
+  a.focused === b.focused &&
+  a.seen === b.seen;
 
 /**
  * Each pane's {@link PaneFront}, by conversation id. Kept apart from `slots`

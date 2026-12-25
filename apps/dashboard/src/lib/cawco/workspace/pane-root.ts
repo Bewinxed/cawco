@@ -49,6 +49,9 @@ export function paneProps(
     get focused() {
       return !read.held() && (read.front()?.focused ?? false);
     },
+    get seen() {
+      return read.front()?.seen ?? false;
+    },
     get serverTail() {
       return read.tail();
     },
