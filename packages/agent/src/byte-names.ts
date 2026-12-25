@@ -263,20 +263,28 @@ const openAll = async (
 
 /**
  * `step`'s act, and when what it touches is {@link CLOSED} to its owner, the
- * act again with each of them open for that long. Permissions, flags and
- * access lists are given back wherever the act left what had them, which
- * `now` says.
+ * act again with each of them open for that long ({@link onceOpen}).
  */
 export const whileOpen = async (step: Step): Promise<void> => {
-  const { act, now = (at) => at } = step;
   try {
-    await act();
-    return;
+    await step.act();
   } catch (error) {
     if (!CLOSED.has(errnoCode(error))) {
       throw error;
     }
+    await onceOpen(step);
   }
+};
+
+/**
+ * `step`'s act with each entry it touches open to its owner for that long, for
+ * an act that says otherwise that it was refused. Its `folders` go outermost
+ * first, as one is reached through those over it. Permissions, flags and
+ * access lists are given back, the innermost first, wherever the act left
+ * what had them, which `now` says.
+ */
+export const onceOpen = async (step: Step): Promise<void> => {
+  const { act, now = (at) => at } = step;
   const had: Opened = { locks: [], modes: [] };
   let done = false;
   try {
@@ -284,7 +292,7 @@ export const whileOpen = async (step: Step): Promise<void> => {
     await act();
     done = true;
   } finally {
-    for (const [folder, mode] of had.modes) {
+    for (const [folder, mode] of had.modes.toReversed()) {
       const at = done ? now(folder) : folder;
       if (at !== undefined) {
         await chmod(onDisk(at), mode).catch(unlessGone(undefined));

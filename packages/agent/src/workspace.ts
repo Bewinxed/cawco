@@ -245,8 +245,7 @@ import {
   ownCutProblem,
 } from "./interrupted-cut";
 import {
-  changeSetOf,
-  changesOf,
+  caughtUp,
   endView,
   ensureView,
   finishRemoval,
@@ -264,6 +263,7 @@ import {
   viewArgv,
   viewPath,
   type WrittenFrom,
+  workOf,
   writtenFrom,
 } from "./layer";
 import { watchEveryWorkspace } from "./lockfile-watch";
@@ -2518,7 +2518,7 @@ const workIn = async (
 /**
  * What the workspace holds that is nowhere else ({@link WorkspaceHolding}),
  * read in its copy once its boundary is closed ({@link closedCloneGit}). A
- * folder's is its change set (layer.ts `changesOf`), each path one change: a
+ * folder's is its change set (layer.ts `workOf`), each path one change: a
  * stage clone's copy of a folder in no repository holds what ran in it wrote
  * that the folder lacks. A
  * repository's: `skip` are paths `git status` passes over, its commits are
@@ -2549,7 +2549,7 @@ const holding = async (
       ...NOTHING_APART,
       held: {
         ...NOTHING_HELD,
-        dirty: (await changesOf(workspace.id, access.layer)).length,
+        dirty: await workCount(workspace.id, access.layer),
       },
     };
   }
@@ -2934,7 +2934,7 @@ const intoCarry = async (
 };
 
 /**
- * The carry of a folder workspace's change set (layer.ts `changesOf`): each
+ * The carry of a folder workspace's change set (layer.ts `workOf`): each
  * written path copied as the delegate left it into the carry's `changes/`,
  * at its path in the folder, from whichever of its layers has it (layer.ts
  * `writtenFrom`), and each deleted one named in `deleted.json`; with what
@@ -2947,7 +2947,7 @@ const carryChanged = (
   layer: Layer
 ): Promise<{ carry: string; left: string[] }> =>
   intoCarry(id, async (carry) => {
-    const { changed, respelled } = await changeSetOf(id, layer);
+    const { changed, folders, modes, respelled } = await workOf(id, layer);
     const paths = (change: ChangedPath["change"]): string[] =>
       changed.flatMap((each) => (each.change === change ? [each.path] : []));
     const written = paths("write");
@@ -2956,8 +2956,13 @@ const carryChanged = (
     const left: string[] = [];
     await makeFolder(changes, { mode: 0o700 });
     const marks: Marks = { attributes: [], modes: [] };
+    const alone = folders.map(({ path }) => path);
+    for (const tree of writtenFrom(layer, [...written, ...alone])) {
+      const { attributes, modes: own } = await writtenMarks(layer.folder, tree);
+      marks.attributes.push(...attributes);
+      marks.modes.push(...own);
+    }
     for (const tree of writtenFrom(layer, written)) {
-      marks.modes.push(...(await writtenModes(layer.folder, tree)));
       const linked: Bytes[] = [];
       left.push(
         ...(await copyStrays(
@@ -2988,22 +2993,46 @@ const carryChanged = (
         );
       }
     }
+    for (const path of alone) {
+      // One the folder has too is in its marks: only its permissions are the delegate's.
+      const theirs = await statAt(pathIn(bytesOf(layer.folder), bytesOf(path)));
+      if (!theirs?.isDirectory()) {
+        await makeFolder(nameIn(changes, path), { mode: 0o700 });
+      }
+    }
     await writeFile(marksFile(carry), JSON.stringify(marks));
     await writeFile(
       deletedFile(carry),
-      JSON.stringify({ deleted: paths("delete") } satisfies Deleted, null, 2)
+      JSON.stringify(
+        { deleted: paths("delete"), folders: alone } satisfies Deleted,
+        null,
+        2
+      )
     );
-    await keepSince(sinceFile(carry), layer, { changed, respelled });
+    await keepSince(
+      sinceFile(carry),
+      { ...layer, modes: { ...layer.modes, ...modes } },
+      { changed, respelled }
+    );
     await keepPutBack(id, carry);
     return left;
   });
 
-/** The permissions of what the delegate wrote (`tree`) and of the folders it is in, by path in `folder`; but for a folder that has them there too, whose permissions are its own to change. */
-const writtenModes = async (
+/** How much a folder workspace holds that its folder does not have: each file, link and folder one. */
+const workCount = async (id: string, layer: Layer): Promise<number> => {
+  const { anew, changed, folders } = await workOf(id, layer);
+  return anew.length + changed.length + folders.length;
+};
+
+/** The attributes and permissions of what the delegate wrote (`tree`) and of the folders it is in, by path in `folder`; but for a folder that has them there too, whose permissions are its own to change. */
+const writtenMarks = async (
   folder: string,
   { from, paths, under }: WrittenFrom
-): Promise<Marks["modes"]> => {
-  const { modes } = await marksOf(bytesOf(from), paths.map(bytesOf));
+): Promise<Marks> => {
+  const { attributes, modes } = await marksOf(
+    bytesOf(from),
+    paths.map(bytesOf)
+  );
   const own = bytesOf(folder);
   const kept = await Promise.all(
     modes.map(async ([path, mode]): Promise<Marks["modes"]> => {
@@ -3014,7 +3043,13 @@ const writtenModes = async (
         : [[at, mode]];
     })
   );
-  return kept.flat();
+  return {
+    attributes: attributes.map(([path, has]) => [
+      pathIn(bytesOf(under), path),
+      has,
+    ]),
+    modes: kept.flat(),
+  };
 };
 
 /** What a place's stage clone (stage-clone.ts) says of the mock files in it: the checkout has them, but for `lacked`. */
@@ -3512,7 +3547,15 @@ const closeCloneNow = async (
     return await answeredBefore(request);
   }
   const access =
-    layer.made && !unread ? await accessTo(workspace, layer) : undefined;
+    layer.made && !unread
+      ? await accessTo(
+          workspace,
+          await landing.run(workspace.id, async () =>
+            // As a landing that ran until now left it.
+            caughtUp(workspace.id, (await readLayer(workspace.id)) ?? layer)
+          )
+        )
+      : undefined;
   try {
     if (request.unlanded === "unmade" && layer.kind === "repo") {
       // What a cut gave back of the ignored files is in the clone alone.
@@ -3569,13 +3612,12 @@ const closedBefore = async (
   if (knowing || (unread === undefined && failed.length === 0)) {
     return;
   }
-  const changed = await changesOf(workspace.id, layer);
   return {
     carry: null,
     held: await keepHeld(workspace, access, {
       ...NOTHING_HELD,
       also: [carryWords.cutShortMissing],
-      dirty: changed.length,
+      dirty: await workCount(workspace.id, layer),
       notBack:
         unread === undefined
           ? carryWords.cutShortFailed(carry, failed)

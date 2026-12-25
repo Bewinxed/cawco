@@ -66,7 +66,7 @@
  * workspace's harnesses run on the host, where its file tools only read the
  * stores (core workspace-policy.ts `writeRoots`).
  *
- * The change set ({@link changesOf}) is the upper on Linux and the clone's
+ * The change set ({@link workOf}) is the upper on Linux and the clone's
  * differences from its base on the Mac, the root `node_modules`, every
  * path the boundary denies the delegate writing and every path a harness
  * writes for itself left out ({@link notCarried}): landing writes into F
@@ -139,7 +139,15 @@ import {
 import { namedAndMore } from "@cawco/providers/names";
 import { Clock, Duration, Effect, Schedule, Schema } from "effect";
 import { z } from "zod";
-import { forEach, namesAt, realPathOf, targetAt } from "./byte-names";
+import {
+  type Bytes,
+  bytesOf,
+  forEach,
+  namesAt,
+  onceOpen,
+  realPathOf,
+  targetAt,
+} from "./byte-names";
 import { runPromise } from "./daemon-runtime";
 import { FRAMEWORK_NAMES } from "./folder-inventory";
 import {
@@ -162,7 +170,7 @@ import {
   nameIn,
   wayFrom,
 } from "./text-names";
-import { withCloner } from "./tree-clone";
+import { type CloneTree, withCloner } from "./tree-clone";
 import type { CloneSaid } from "./tree-clone-parts";
 
 /**
@@ -193,6 +201,8 @@ const ShownSchema = z.record(
 
 /** What a workspace's landings did and what they told it (folder-landing.ts): kept with its carry too, for the workspace made again. */
 const HISTORY = {
+  /** What landed and its base could not take (a copy): taken from F before the change set is read again, or a later deletion of it would be no change. */
+  behind: z.array(z.string()).optional(),
   /** The paths a landing is putting in F, on record before the first is touched: the next one counts what of them went when that one was cut short. */
   going: z.array(ChangedPathSchema).optional(),
   /** The person's versions its landings replaced, each saved in a carry first, that no report the hub has named yet. */
@@ -1807,18 +1817,47 @@ const allCloned = ({ refused }: CloneSaid, into: string): void => {
   }
 };
 
-/** Each path of `paths` in the base `base` made what the tree `from` has there now: cloned from it, or gone. */
+/** Those of `folders` that stand as folders, as bytes. */
+const standing = async (folders: readonly string[]): Promise<Bytes[]> => {
+  const found = await Promise.all(
+    folders.map(async (path) =>
+      (await lstat(path).catch(() => undefined))?.isDirectory()
+        ? [bytesOf(path)]
+        : []
+    )
+  );
+  return found.flat();
+};
+
+/** Each path of `paths` in the base `base` made what the tree `from` has there now: cloned from it, or gone; `folders`, those there without what they hold. Every one is tried, in the base's own closed folders too, and those that could not be are answered. */
 export const basedOn = async (
   base: string,
   from: string,
-  paths: readonly string[]
-): Promise<void> => {
-  if (paths.length === 0) {
-    return;
-  }
-  await withCloner(async (clone) => {
-    for (const path of paths) {
-      const into = join(base, path);
+  paths: readonly string[],
+  folders: readonly string[]
+): Promise<string[]> => {
+  const failed: string[] = [];
+  const each = async (
+    path: string,
+    act: (into: string) => Promise<void>
+  ): Promise<void> => {
+    const parts = path.split("/");
+    try {
+      await onceOpen({
+        act: () => act(join(base, path)),
+        folders: await standing(
+          parts.map((_, at) => join(base, ...parts.slice(0, at)))
+        ),
+      });
+    } catch (error) {
+      failed.push(path);
+      console.warn(
+        `[workspace] ${path} landed and is not in ${base} yet: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  };
+  const cloned = async (clone: CloneTree, path: string): Promise<void> => {
+    await each(path, async (into) => {
       const above = path.split("/").slice(0, -1);
       for (const [at] of above.entries()) {
         const over = join(base, ...above.slice(0, at + 1));
@@ -1834,8 +1873,24 @@ export const basedOn = async (
         await makeFolder(dirname(into));
         allCloned(await clone({ from: join(from, path), into }), into);
       }
+    });
+  };
+  if (paths.length > 0) {
+    await withCloner(async (clone) => {
+      for (const path of paths) {
+        await cloned(clone, path);
+      }
+    });
+  }
+  for (const path of folders) {
+    if (
+      (await heldAt(from, path)) &&
+      (await lstat(join(from, path))).isDirectory()
+    ) {
+      await each(path, (into) => makeFolder(into));
     }
-  });
+  }
+  return failed;
 };
 
 /**
@@ -2103,6 +2158,22 @@ const isOpaque = (path: string): boolean => {
   });
 };
 
+/**
+ * Whether the upper dir `path` was copied up from a lower one, which the
+ * delegate then only wrote in: overlayfs notes where such a dir came from
+ * (`overlay.origin`), and one the delegate made came from nowhere.
+ */
+const isCopiedUp = (path: string): boolean => {
+  libc ??= openLibc();
+  const lib = libc;
+  const file = Buffer.concat([nameBytes(path), NUL]);
+  return ["user.overlay.origin", "trusted.overlay.origin"].some((name) => {
+    const key = Buffer.from(`${name}\0`);
+    // Asked its size alone: a filesystem with no file handles leaves it empty.
+    return Number(lib.symbols.lgetxattr(ptr(file), ptr(key), null, 0)) >= 0;
+  });
+};
+
 /** What a change set leaves out ({@link leftOutOf}). */
 interface LeftOut {
   denied: string[];
@@ -2223,10 +2294,13 @@ export const entryIn = async (folder: string, rel: string) =>
 /** What {@link entryIn} reads of an entry. */
 type Found = NonNullable<Awaited<ReturnType<typeof entryIn>>>;
 
+/** What a folder's {@link stampOf} begins with. */
+const FOLDER_STAMP = "folder:";
+
 /** An entry of F as it stands, told from the same path once anyone changed it: a file or link by what every write moves, a folder by when it was made, since what it holds moves the rest. */
 export const stampOf = (info: Found): string =>
   info.isDirectory()
-    ? `folder:${info.birthtimeNs}`
+    ? `${FOLDER_STAMP}${info.birthtimeNs}`
     : `${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
 
 /** Whether an upper holds a whiteout there: the delegate deleted the path by name. */
@@ -2957,6 +3031,8 @@ export interface ChangeSet {
   folders: FolderMode[];
   /** What stays in F of the folders the delegate deleted: put or changed there since the start ({@link takenWith}). */
   left: string[];
+  /** The folders the delegate made that hold nothing it wrote, the innermost of each: F has none there. */
+  made: string[];
   /** What F's folders had for permissions as the view began, of those the delegate has something in ({@link HISTORY.modes}). */
   modes: Record<string, number>;
   /** Each folder of F's found to be the one it was as those were read ({@link Scan.places}). */
@@ -2994,6 +3070,33 @@ const parted = async (
     changed: candidates.filter(({ path }) => !refused.has(path)),
     refused: [...refused].sort(),
   };
+};
+
+/**
+ * Workspace `id`'s `layer` with what landed and its base could not take
+ * ({@link HISTORY.behind}) taken now, from F, as the delegate may have changed
+ * or deleted its own since: but only what F still has as the landing left it,
+ * since the base says what of F's the delegate knows. What still can't be stays
+ * on record. It writes the record, so only what no landing runs beside asks:
+ * a landing, and a close (workspace.ts `landing`).
+ */
+export const caughtUp = async (id: string, layer: Layer): Promise<Layer> => {
+  const { base, behind, folder } = layer;
+  if (!(base && behind?.length)) {
+    return layer;
+  }
+  const files: string[] = [];
+  const folders: string[] = [];
+  for (const path of behind) {
+    const info = await entryIn(folder, path);
+    if (!info || stampOf(info) === layer.wrote?.[path]) {
+      (info?.isDirectory() ? folders : files).push(path);
+    }
+  }
+  const left = await basedOn(base, folder, files, folders);
+  const now: Layer = { ...layer, behind: left.length > 0 ? left : undefined };
+  await writeLayer(id, now);
+  return now;
 };
 
 /**
@@ -3084,13 +3187,16 @@ export const changeSetOf = async (
     })
   );
   const refuses = await refuser(layer.folder, left, new Map());
+  const { changed, refused } = await parted(
+    own.filter((_, at) => differ[at]),
+    refuses
+  );
   return {
+    changed,
+    refused,
     respelled,
-    ...(await parted(
-      own.filter((_, at) => differ[at]),
-      refuses
-    )),
     ...(await foldersIn(scan, folders, refuses)),
+    made: await emptyIn(layer, folders, changed, refuses),
     left: stays.sort(),
   };
 };
@@ -3134,6 +3240,50 @@ export const delegateMode = async (
   return info?.isDirectory() ? modeOf(info) : undefined;
 };
 
+/** Of the delegate's `folders`, those it made with nothing in them that it wrote (`changed`): F has none there, or a file that goes. One that a landing made in F and that is gone from there is someone's own deletion since. */
+const emptyIn = async (
+  layer: Layer,
+  folders: readonly string[],
+  changed: readonly ChangedPath[],
+  refuses: Refuses
+): Promise<string[]> => {
+  const written = changed.flatMap(({ change, path }) =>
+    change === "write" ? [path] : []
+  );
+  const gone = new Set(
+    changed.flatMap(({ change, path }) => (change === "delete" ? [path] : []))
+  );
+  const isMade = async (path: string): Promise<boolean> => {
+    const theirs = await entryIn(layer.folder, path);
+    if (
+      (theirs && !gone.has(path)) ||
+      layer.wrote?.[path]?.startsWith(FOLDER_STAMP) ||
+      (await refuses(path))
+    ) {
+      return false;
+    }
+    if (layer.form !== "overlay") {
+      return (
+        layer.base !== undefined &&
+        (await entryAt(nameIn(layer.base, path)))?.kind !== "dir"
+      );
+    }
+    const mine = delegateFile(layer, path);
+    return mine !== undefined && !isCopiedUp(mine);
+  };
+  const made: string[] = [];
+  // The innermost come last: those over one of them are made with it.
+  for (const path of folders.toReversed()) {
+    const holds = [...written, ...made].some((one) =>
+      one.startsWith(`${path}/`)
+    );
+    if (!holds && (await isMade(path))) {
+      made.push(path);
+    }
+  }
+  return made.toReversed();
+};
+
 /**
  * Of the delegate's `folders`, those F has with other permissions which the
  * delegate changed, with the ones it gave each; and what every one of them had
@@ -3168,6 +3318,10 @@ const foldersIn = async (
       continue;
     }
     modes[path] = then;
+    if (mode !== then && ![mode, then].includes(modeOf(theirs))) {
+      // Both changed them: the folder's own stay, and it is said.
+      unsure.push(path);
+    }
     if (
       mode !== undefined &&
       mode !== then &&
@@ -3625,21 +3779,6 @@ const isNamed = async (layer: Layer, rel: string): Promise<boolean> => {
 };
 
 /**
- * What of workspace `id`'s change set lands ({@link changeSetOf}). Every
- * reader of what a folder workspace holds reads it here: its landing
- * and its changes as shown (folder-landing.ts), and
- * its carry and holding as it closes (workspace.ts `carryChanged`,
- * `holding`).
- */
-export const changesOf = async (
-  id: string,
-  layer: Layer
-): Promise<ChangedPath[]> => {
-  const { changed, respelled } = await changeSetOf(id, layer);
-  return [...changed, ...(await foldersAnew(layer, respelled))];
-};
-
-/**
  * Whether the delegate still has the entry F has at `rel`, by another name
  * F's disk takes for it. Whatever a change set says, F's is then no file the
  * delegate deleted. Each folder is read once, as its first deletion is asked.
@@ -3668,6 +3807,43 @@ export const stillHad = (layer: Layer): ((rel: string) => Promise<boolean>) => {
     return info !== undefined && (await reading).has(entryId(info));
   };
 };
+
+/** What a delegate did in its folder that F does not have yet: the files and links it wrote or deleted, and the folders it made and left empty or gave other permissions ({@link ChangeSet}). */
+export interface FolderWork {
+  /** The folders whose names it spelled anew. */
+  anew: ChangedPath[];
+  changed: ChangedPath[];
+  /** Each by its path: a write, as a landing says it. */
+  folders: ChangedPath[];
+  /** What F's folders had for permissions as the view began. */
+  modes: ChangeSet["modes"];
+  respelled: ChangeSet["respelled"];
+}
+
+/** {@link FolderWork} of workspace `id`: what it holds, and what its carry saves. */
+export const workOf = async (id: string, layer: Layer): Promise<FolderWork> => {
+  const { changed, folders, made, modes, respelled } = await changeSetOf(
+    id,
+    layer
+  );
+  return {
+    anew: await foldersAnew(layer, respelled),
+    changed,
+    folders: foldersAs({ folders, made }),
+    modes,
+    respelled,
+  };
+};
+
+/** The folders of a change set as changes are told: each path is written. */
+export const foldersAs = ({
+  folders,
+  made,
+}: Pick<ChangeSet, "folders" | "made">): ChangedPath[] =>
+  [...folders.map(({ path }) => path), ...made].map((path) => ({
+    change: "write",
+    path,
+  }));
 
 /**
  * Whether what the delegate wrote at `rel` is not yet so in F: its F entry is

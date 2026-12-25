@@ -8,6 +8,7 @@
  */
 import { constants } from "node:fs";
 import {
+  chmod,
   copyFile,
   lstat,
   readFile,
@@ -34,11 +35,13 @@ import {
   type Bytes,
   bytesOf,
   filesUnder,
+  forEach,
   isFromFolder,
   namesIn,
   nulList,
   onDisk,
   pathIn,
+  permissionsOf,
   statAt,
   textOf,
 } from "./byte-names";
@@ -47,15 +50,19 @@ import {
   copyPart,
   deletedIn,
   deletedLines,
+  foldersIn,
   linksIn,
   linksOf,
   marksFile,
   marksIn,
   NOT_COPIED,
+  openToOwn,
+  timed,
 } from "./carry";
 import { type Carried, flagLists, leftInGitFolder } from "./clone-history";
+import { foldersAbove } from "./folder-inventory";
 import { changesNow } from "./folder-landing";
-import { putMarks } from "./folder-marks";
+import { type Marks, putMarks } from "./folder-marks";
 import { unrestedWords } from "./git-rest";
 import { runHubCommand } from "./hub-command";
 import {
@@ -378,6 +385,59 @@ const calledAnew = async (
   return pairs;
 };
 
+/** Each of `files` in the folder at `top` with the time it has in the carry's `changes`, by which a build knows what it made it of. */
+const timesBack = async (
+  changes: Bytes,
+  top: Bytes,
+  files: readonly Bytes[]
+): Promise<void> => {
+  await forEach(files, async (path) => {
+    const [kept, back] = await Promise.all(
+      [changes, top].map((dir) => statAt(pathIn(dir, path)))
+    );
+    if (kept && back?.isFile()) {
+      await timed(pathIn(top, path), kept);
+    }
+  });
+};
+
+/** Those of `folders` that stand in the folder at `top`, and each folder that is, or is in, one of `deleted` there, all open to their owner while files are put in and taken out; answers the permissions each had. */
+const openedToOwn = async (
+  top: Bytes,
+  folders: Iterable<Bytes>,
+  deleted: readonly Bytes[]
+): Promise<Marks["modes"]> => {
+  const modes: Marks["modes"] = [];
+  /** The folder at `path` open; whether one is there. */
+  const open = async (path: Bytes): Promise<boolean> => {
+    const found = await statAt(pathIn(top, path));
+    if (!found?.isDirectory()) {
+      return false;
+    }
+    const mode = permissionsOf(found);
+    modes.push([path, mode]);
+    if (openToOwn(mode) !== mode) {
+      await chmod(onDisk(pathIn(top, path)), openToOwn(mode));
+    }
+    return true;
+  };
+  const openWhole = async (path: Bytes): Promise<void> => {
+    if (await open(path)) {
+      for (const name of await namesIn(pathIn(top, path))) {
+        await openWhole(pathIn(path, name));
+      }
+    }
+  };
+  // The outermost first: one is reached through those over it.
+  for (const path of [...folders].sort((a, b) => a.length - b.length)) {
+    await open(path);
+  }
+  for (const path of deleted) {
+    await openWhole(path);
+  }
+  return modes;
+};
+
 /**
  * The files the folder workspace `workspace` had changed put in its new view
  * or copy of the folder, from its carry `carry` (workspace.ts
@@ -406,7 +466,11 @@ export const putChangesBack = async (
   const links = linksIn(linked);
   const written = [...files, ...links.keys()];
   const { deleted, unsure } = await deletedIn(carry, written.length);
-  const left = await notCopied(carry);
+  const [left, alone, marks] = await Promise.all([
+    notCopied(carry),
+    foldersIn(carry),
+    marksIn(carry),
+  ]);
   if (unsure.length > 0) {
     left.push({
       at: deletedLines(carry),
@@ -417,12 +481,11 @@ export const putChangesBack = async (
   const paths = [...written, ...deleted];
   const respelled = await respelledSince(sinceFile(carry));
   let conflicts: WorkspaceConflict[] = [];
-  if (paths.length > 0 || respelled.length > 0) {
+  if (paths.length + alone.length + respelled.length > 0) {
     await ensureBoundary(workspace);
-    const { own, strays } = await inFolder(
-      bytesOf(copyPathSync(workspace.id, workspace.path)),
-      paths
-    );
+    const top = bytesOf(copyPathSync(workspace.id, workspace.path));
+    const { own, strays } = await inFolder(top, paths);
+    const gone = new Set(deleted);
     if (strays.length > 0) {
       left.push({
         at: carry,
@@ -432,6 +495,11 @@ export const putChangesBack = async (
     }
     const stray = new Set(strays);
     const kept = [...links].filter(([path]) => !stray.has(path));
+    const over = await openedToOwn(
+      top,
+      foldersAbove([...own, ...alone]),
+      own.filter((path) => gone.has(path))
+    );
     // Each goes first: a file written over one keeps that one's mode, and a
     // folder may stand where a file was. In the sandbox, which refuses what
     // the workspace may not write, by a way that starts in its folder.
@@ -461,13 +529,14 @@ export const putChangesBack = async (
     if (why !== undefined) {
       left.push({ at: changes, what: carryWords.changedFiles, why });
     }
-    const marks = await marksIn(carry);
-    const closed = marks
-      ? await putMarks(
-          bytesOf(copyPathSync(workspace.id, workspace.path)),
-          marks
-        )
-      : [];
+    // A folder that stood there keeps its own, whatever the copy gave it.
+    await putMarks(top, { attributes: [], modes: over });
+    await timesBack(
+      bytesOf(changes),
+      top,
+      files.filter((path) => !stray.has(path))
+    );
+    const closed = marks ? await putMarks(top, marks) : [];
     // What stayed away for its way there is named already.
     const unmarked = closed.filter(
       ({ entry }) => !strays.some((path) => path.startsWith(`${entry}/`))
@@ -487,7 +556,14 @@ export const putChangesBack = async (
       ...own.map(textOf),
       ...respelled.map(({ path }) => path),
     ]);
-    const strayed = now.changed.filter(({ path }) => !held.has(path));
+    // Its marks set those of a folder; a build before 2026-12-26 lists none.
+    const folders = new Set(
+      [...alone, ...(marks?.modes ?? []).map(([path]) => path)].map(textOf)
+    );
+    const strayed = [
+      ...now.changed.filter(({ path }) => !held.has(path)),
+      ...now.folders.filter(({ path }) => !folders.has(path)),
+    ];
     if (strayed.length > 0) {
       throw new Error(
         carryWords.strayed(carry, everyName(strayed.map(({ path }) => path)))

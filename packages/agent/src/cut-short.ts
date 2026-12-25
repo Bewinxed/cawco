@@ -65,10 +65,24 @@ import {
   type Stat,
   statAt,
   textOf,
+  whileOpen,
 } from "./byte-names";
-import { deletedIn, linksIn, linksOf, marksIn, NOT_COPIED } from "./carry";
+import {
+  deletedIn,
+  foldersIn,
+  linksIn,
+  linksOf,
+  marksIn,
+  NOT_COPIED,
+} from "./carry";
 import { putMarks } from "./folder-marks";
-import { changesOf, ensureView, type Layer, viewPath } from "./layer";
+import {
+  ensureView,
+  type FolderWork,
+  type Layer,
+  viewPath,
+  workOf,
+} from "./layer";
 import { removeTree } from "./remove-tree";
 import { errorText } from "./session-log";
 import { wayFrom } from "./text-names";
@@ -96,11 +110,14 @@ const answerNow = async (
     : undefined;
 };
 
-/** What a carry has of a folder workspace: the files under `changes`, the links it lists, what was deleted. */
+/** What a carry has of a folder workspace: the files under `changes`, the links it lists, what was deleted, the folders that are its work by themselves. */
 interface Earlier {
   changes: Bytes;
   deleted: ReadonlySet<Bytes>;
+  folders: ReadonlySet<Bytes>;
   links: ReadonlyMap<Bytes, Bytes>;
+  /** The permissions it says each had. */
+  modes: ReadonlyMap<Bytes, number>;
   /** The folders those files and links are in: what of the folder's own stood there as a file was deleted. */
   over: ReadonlySet<Bytes>;
   /** What its list of deletions reads as, when it can't be trusted (carry.ts `deletedIn`). */
@@ -111,8 +128,10 @@ interface Earlier {
 const NOTHING_EARLIER: Earlier = {
   changes: "",
   deleted: new Set(),
+  folders: new Set(),
   links: new Map(),
   over: new Set(),
+  modes: new Map(),
   unsure: [],
   written: new Set(),
 };
@@ -130,11 +149,17 @@ const readEarlier = async (carry: string): Promise<Earlier> => {
   const links = linksIn(Buffer.from(listed).toString("latin1"));
   const written = [...files, ...links.keys()].filter(isFromFolder);
   const { deleted, unsure } = await deletedIn(carry, files.length + links.size);
+  const [folders, marks] = await Promise.all([
+    foldersIn(carry),
+    marksIn(carry),
+  ]);
   return {
     changes,
     deleted: new Set(deleted.filter(isFromFolder)),
+    folders: new Set(folders),
     links,
     over: new Set(written.flatMap(foldersOver)),
+    modes: new Map(marks?.modes),
     unsure,
     written: new Set(written),
   };
@@ -235,9 +260,9 @@ export const cutShortOf = async (
     return;
   }
   const { earlier, unread } = await earlierOf(answer.carry);
-  const [mine, changed, begun] = await Promise.all([
+  const [mine, work, begun] = await Promise.all([
     mineIn(layer),
-    changesOf(id, layer),
+    workOf(id, layer),
     readRecord(putBackIn(stateOf(id)), PutBackSchema),
   ]);
   // What a run that ended partway took away to put another there is no deletion of the delegate's.
@@ -248,7 +273,7 @@ export const cutShortOf = async (
   }
   const newer: Bytes[] = [];
   const hidden: Bytes[] = [];
-  for (const one of changed) {
+  for (const one of [...work.anew, ...work.changed]) {
     const path = bytesOf(one.path);
     const is = isPutting(path)
       ? "kept"
@@ -262,6 +287,7 @@ export const cutShortOf = async (
       hidden.push(path);
     }
   }
+  newer.push(...(await foldersNewer(layer, earlier, work.folders)));
   return {
     answer,
     clashing: newer.filter((path) => earlier.written.has(path)),
@@ -271,6 +297,30 @@ export const cutShortOf = async (
     mine,
     unread,
   };
+};
+
+/** Of `folders`, the delegate's work by themselves, those the carry does not have as they are now. One it made whose files the removal took only looks left empty. */
+const foldersNewer = async (
+  layer: Layer,
+  earlier: Earlier,
+  folders: FolderWork["folders"]
+): Promise<Bytes[]> => {
+  const newer: Bytes[] = [];
+  for (const one of folders) {
+    const path = bytesOf(one.path);
+    const [, found] = await ownOf(layer, path);
+    const isKept =
+      earlier.folders.has(path) &&
+      found !== undefined &&
+      earlier.modes.get(path) === permissionsOf(found);
+    const isEmptied =
+      earlier.over.has(path) &&
+      !(await statAt(pathIn(bytesOf(layer.folder), path)));
+    if (!(isKept || isEmptied)) {
+      newer.push(path);
+    }
+  }
+  return newer;
 };
 
 /** What the carry an answer names has, or why it can't be read; nothing for an answer that names none, whose workspace held nothing. */
@@ -532,7 +582,10 @@ const putTogether = async (
   ): Promise<void> => {
     for (const path of paths) {
       try {
-        await act(path, pathIn(top, path));
+        await whileOpen({
+          act: () => act(path, pathIn(top, path)),
+          folders: ["", ...foldersOver(path)].map((over) => pathIn(top, over)),
+        });
       } catch (error) {
         failed.push(carryWords.withWhy(textOf(path), errorText(error)));
       }
@@ -554,14 +607,15 @@ const putTogether = async (
     await wayMade(top, earlier, path, made);
     await placed(pathIn(bytesOf(layer.folder), path), at, undefined);
   });
-  const marks = answer.carry && (await marksIn(answer.carry).catch(() => null));
-  if (marks) {
-    const back = new Set([...missing, ...made]);
-    await putMarks(top, {
-      attributes: [],
-      modes: marks.modes.filter(([path]) => back.has(path)),
-    });
-  }
+  const alone = [...earlier.folders].filter((path) => !mine.has(path));
+  await each(alone, async (path) => {
+    await wayMade(top, earlier, `${path}/`, made);
+  });
+  const back = new Set([...missing, ...made, ...alone]);
+  await putMarks(top, {
+    attributes: [],
+    modes: [...earlier.modes].filter(([path]) => back.has(path)),
+  });
   if (failed.length === 0 && cut.unread === undefined) {
     await rm(answerFile(id), { force: true });
   }
