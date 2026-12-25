@@ -132,6 +132,14 @@ export const dropLocks = async (gitDir: string): Promise<void> => {
   await Promise.all(locks.map((path) => rm(path, { force: true })));
 };
 
+/** Takes out the lock at `path` when it was taken before this hub began. */
+const dropOlder = async (path: string): Promise<void> => {
+  const lock = await lstat(path).catch(unlessGone(undefined));
+  if (lock && lock.mtimeMs < performance.timeOrigin) {
+    await rm(path, { force: true });
+  }
+};
+
 /**
  * Takes out the locks on the refs of a made repository whose git died with an
  * earlier hub: `git commit` moves the branch and only then lets go of
@@ -143,13 +151,8 @@ export const dropLocks = async (gitDir: string): Promise<void> => {
  */
 export const dropDeadRefLocks = async (gitDir: string): Promise<void> => {
   for (const path of await locksIn(gitDir)) {
-    const lock = await lstat(path).catch(unlessGone(undefined));
-    if (
-      lock &&
-      lock.mtimeMs < performance.timeOrigin &&
-      basename(path) !== "index.lock"
-    ) {
-      await rm(path, { force: true });
+    if (basename(path) !== "index.lock") {
+      await dropOlder(path);
     }
   }
 };
@@ -177,8 +180,10 @@ export const whileItLives = <T>(
 /**
  * Takes out the ref locks a push to the served repository at `gitDir` left
  * when it died with an earlier hub, each of which refuses every later push
- * to its branch. Answers false, having touched nothing, while a git that
- * began one still lives ({@link whileItLives}): what it holds is its own.
+ * to its branch, and the lock of the maintenance it had begun, under which
+ * git packs the repository no more and says nothing (builtin/gc.c). Answers
+ * false, having touched nothing, while a git that began one still lives
+ * ({@link whileItLives}): what it holds is its own.
  */
 export const dropCutPush = async (gitDir: string): Promise<boolean> => {
   const fd = openDirLock(gitDir);
@@ -188,6 +193,7 @@ export const dropCutPush = async (gitDir: string): Promise<boolean> => {
   }
   try {
     await dropDeadRefLocks(gitDir);
+    await dropOlder(join(gitDir, "objects", "maintenance.lock"));
     return true;
   } finally {
     unlock(fd);
