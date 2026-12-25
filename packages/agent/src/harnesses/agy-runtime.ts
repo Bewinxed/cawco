@@ -65,6 +65,7 @@ import {
 import { detach } from "@cawco/core/detach";
 import { makeSocketFolder } from "@cawco/core/folders";
 import type { SessionCredentialInstall } from "@cawco/core/harness";
+import { AGY } from "@cawco/core/harness/agy";
 import type {
   AgyHostAsk,
   AgyHostCommand,
@@ -104,6 +105,7 @@ import { withPastedText } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
 import { pricedRequest } from "@cawco/core/usage/pricing";
 import { agyWords } from "@cawco/core/words/agy";
+import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import { workWords } from "@cawco/core/words/work";
 import { readPolicy } from "@cawco/core/workspace-judge";
 import {
@@ -120,6 +122,7 @@ import { runPromise, runSync } from "../daemon-runtime";
 import { withFleetNamed } from "../fleet-named";
 import type { SessionControls, TurnExtras } from "../harness";
 import { GATE_TOKEN_HEADER } from "../mcp-gate";
+import { readOwnFolder } from "../own-folder-records";
 import { fromPromise } from "../rejected";
 import { acknowledgeSessionCredential } from "../session-identity";
 import { carriedOf, carriedWords, keepCarried } from "./agy-carry";
@@ -175,6 +178,7 @@ import {
   writtenResult,
 } from "./agy-transcript";
 import { credentialControls } from "./credential-controls";
+import { refusedCallLine } from "./refused-call";
 import { sessionOpened } from "./session-opened";
 
 /** A start's command, as the host was handed it. */
@@ -207,6 +211,9 @@ interface AgyHostContext {
 
 /** ACP's error code for a session the agent has none of. */
 const UNFOUND = -32_002;
+
+/** How agy's own engine says that a rule of the person's refused a call (1.5.29 to 1.6.4), never which. */
+const ENGINE_DENIED = /Matches user-configured deny rule/u;
 
 /** How agy 1.5.29 refuses a conversation it could not read, under JSON-RPC's code for any fault of its own. */
 const UNREAD = "Failed to read session";
@@ -401,6 +408,13 @@ class AgySession {
   readonly #undecided = new Set<string>();
   /** The calls whose ask was denied or taken back, each with what its end says, until that is said: agy says a denied command's in words to its model, and a denied write's not at all. */
   readonly #denied = new Map<string, string>();
+  /** The calls a rule of the person's refused, each as they are told of it, until its end is said ({@link #sayRuledOut}). */
+  readonly #ruledOut = new Map<
+    string,
+    { input: Record<string, unknown>; toolName: string; why: string }
+  >();
+  /** The checkout the session's folder was cut from, when it is one of its own. */
+  #source: string | undefined;
   /** Why the host stopped agy as no longer to be trusted, once it has. */
   #refused: string | undefined;
   /** Where agy writes each ended call's result, by agy's id, until its end is said (agy-transcript.ts). */
@@ -445,6 +459,16 @@ class AgySession {
     );
     return {
       denied,
+      folders: {
+        cwd: this.#start.spec.cwd,
+        ...(this.#source ? { source: this.#source } : {}),
+      },
+      ruledOut: (call, why) => {
+        this.#ruledOut.set(call.toolCall.id, {
+          ...askedCall(call.toolCall.name, call.toolCall.args ?? {}),
+          why,
+        });
+      },
       useInstead,
       get mode() {
         return session.#mode;
@@ -527,6 +551,7 @@ class AgySession {
     const { launch } = this.#start;
     if (!this.#own) {
       await makeSocketFolder(dirname(launch.judgeSocket));
+      this.#source = (await readOwnFolder(this.#start.spec.instanceId))?.root;
       const judged = this.#judged();
       await runPromise(
         serveAgyJudge(launch.judgeSocket, this.#decisions, {
@@ -1346,7 +1371,28 @@ class AgySession {
       this.#cancelled.delete(id) && written === undefined && said === "";
     const result = cancelled ? agyWords.callCancelled : said;
     this.#result(id, result, cancelled || (written?.isError ?? failed));
+    this.#sayRuledOut(id, call?.name, failed ? said : "");
     return result;
+  }
+
+  /** The person told of call `id`, which a rule of theirs refused with nobody asked: the judge's word on it, else agy's own engine's (`said`). */
+  #sayRuledOut(id: string, name: string | undefined, said: string): void {
+    const ruled = this.#ruledOut.get(id);
+    this.#ruledOut.delete(id);
+    if (!(ruled || ENGINE_DENIED.test(said))) {
+      return;
+    }
+    const call = ruled
+      ? { input: ruled.input, name: ruled.toolName }
+      : name && { input: this.#decisions.made(id), name };
+    this.#emit(
+      refusedCallLine(
+        AGY.words.name,
+        id,
+        call || undefined,
+        ruled?.why ?? refusedCallWords.byRule([])
+      )
+    );
   }
 
   /** What CawCo's own refusal of a call that `failed` says, which agy's end of it does not; none for a call it let run. */
@@ -1399,8 +1445,9 @@ class AgySession {
       const call = this.#calls.get(id);
       if (said !== undefined && call) {
         this.#calls.set(id, { ...call, ended: true });
-        this.#decisions.ended(id);
         this.#result(id, said, true);
+        this.#sayRuledOut(id, call.name, said);
+        this.#decisions.ended(id);
       }
     }
   }
@@ -1453,7 +1500,7 @@ class AgySession {
     const answer = Deferred.makeUnsafe<RequestPermissionResponse>();
     const call = askedCall(
       toolCall.name ?? toolCall.title ?? "tool",
-      argsOf(toolCall.rawInput)
+      this.#decisions.made(toolCall.toolCallId) ?? argsOf(toolCall.rawInput)
     );
     const asked: AgyHostAsk = {
       requestId,

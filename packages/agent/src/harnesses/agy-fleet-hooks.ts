@@ -187,18 +187,25 @@ export class AgyFleetHooks {
     }
     // A host's command runs in the session's command environment, opened
     // on the line the fleet's hooks rewrote.
-    return inCommandEnv(
-      call,
-      verdict.updatedInput
-        ? {
-            ...judged,
-            overwrite: {
-              ...rewriteOf(call, verdict.updatedInput),
-              ...judged.overwrite,
-            },
-          }
-        : judged
+    if (!verdict.updatedInput) {
+      return inCommandEnv(call, judged);
+    }
+    const overwrite = {
+      ...rewriteOf(call, verdict.updatedInput),
+      ...judged.overwrite,
+    };
+    // A call a hook rewrote is judged again, as it will run.
+    const { toolCall } = call;
+    const again = agyAnswer(
+      {
+        ...call,
+        toolCall: { ...toolCall, args: { ...toolCall.args, ...overwrite } },
+      },
+      session
     );
+    return again.decision === "deny"
+      ? again
+      : inCommandEnv(call, { ...again, overwrite });
   }
 
   /** The fleet's `PostToolUse` or `PostToolUseFailure` hooks, by how the call ended; what they say goes to the log. */
