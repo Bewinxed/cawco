@@ -311,6 +311,9 @@ function ground(): void {
 
 /** The newest reach: an older one still loading answers superseded. */
 let latest = 0;
+/** The page holding the frame scrolled, heard with the frame's page as it stands now; none before one is. */
+let hearOuter: (() => void) | null = null;
+addEventListener("scroll", () => hearOuter?.(), { passive: true });
 /** The frame's page heard: its scroll's way, and a press that closes the graph's open layers. */
 function hearPage(): void {
   const page = frame.contentWindow;
@@ -318,10 +321,15 @@ function hearPage(): void {
     return;
   }
   const person = personScroll((down) => tell(STAGE_SCROLLED, { down }));
+  const root = page.document.documentElement;
+  // At its end a scroll goes on to the page holding it, whatever its own style does with it (body.ts FRAME_CSS).
+  root.style.setProperty("overscroll-behavior-y", "auto", "important");
   person.hear(page.document);
-  page.addEventListener("scroll", () => person.scrolled(page.scrollY), {
+  page.addEventListener("scroll", () => person.scrolled(root), {
     passive: true,
   });
+  hearOuter = () =>
+    person.scrolled(document.scrollingElement ?? document.documentElement);
   // A sheet the page adds later is drawn in the picked scheme too.
   const doc = frame.contentDocument;
   if (doc) {

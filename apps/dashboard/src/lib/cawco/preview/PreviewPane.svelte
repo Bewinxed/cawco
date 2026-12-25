@@ -296,7 +296,10 @@
   });
   /** The split this pane stands in, whose drag the page is told of; none in a sheet or the artifact's own tab. */
   const split = sideExpand();
+  /** The room the design graph's tools need under its drawing, px. */
+  let graphFoot = $state(0);
   const pageCover = new PageCover({
+    graphFoot: () => (paneSheet.inGraph ? graphFoot : 0),
     inset: () => inset,
     resizing: () => !!split?.resizing,
     paneLayout,
@@ -1681,6 +1684,7 @@
              is its artifact's: another artifact's graph starts with none. -->
         {#key paneSheet.graph.artifactId}
           <DesignGraph
+            bind:foot={graphFoot}
             bind:head={paneSheet.graphHead}
             changesTools={changesBar}
             modeTools={modeBar}

@@ -417,6 +417,15 @@ const MOVES: MutationObserverInit = {
 let footRoom = 0;
 /** The room the host keeps under the page's foot, px ({@link keepFoot}): what its chrome floats over the page's foot. */
 let keptRoom = 0;
+/** The host's own ground, which that room is painted in; none, and the page's runs on through it. */
+let keptGround = "";
+/**
+ * That room as the host's, not the page's: its ground under the page's last
+ * line, a hairline of the same ground's lightness turned towards the middle
+ * between the two, for a page whose ground is the host's own. As wide as
+ * the page scrolls, and folded away whenever that is read.
+ */
+const keptBand = document.createElement("cawco-foot");
 
 /** What hears the page's root and body change size while a layer holds a mark ({@link sizeHolding}); null while none does. */
 let pageResized: ResizeObserver | null = null;
@@ -458,6 +467,8 @@ export const fitToPage = (layer: SVGSVGElement, holds: boolean) => {
  * the drawing.
  */
 const sizeHolding = () => {
+  // Folded away under him, the room he had scrolled into took the page back to its own end.
+  const stood = keptRoom > 0 ? scrollY : 0;
   const layers = document.querySelectorAll<SVGSVGElement>(
     "svg[data-cawco-pins]"
   );
@@ -465,6 +476,7 @@ const sizeHolding = () => {
     one.setAttribute("width", "0");
     one.setAttribute("height", "0");
   }
+  keptBand.remove();
   if (holding.size === 0) {
     pageResized?.disconnect();
     pageResized = null;
@@ -472,13 +484,20 @@ const sizeHolding = () => {
   }
   watchPageSize();
   const root = document.documentElement;
-  const height = String(
-    Math.max(root.scrollHeight, document.body?.scrollHeight ?? 0) +
-      Math.max(footRoom, keptRoom)
-  );
+  const own = Math.max(root.scrollHeight, document.body?.scrollHeight ?? 0);
+  const across = keptGround ? root.scrollWidth : 0;
+  const height = String(own + Math.max(footRoom, keptRoom));
   for (const one of holding) {
     one.setAttribute("width", "1");
     one.setAttribute("height", height);
+  }
+  const [layer] = holding;
+  if (keptRoom > 0 && keptGround && layer) {
+    keptBand.style.cssText = `${OVERLAY_LAYER_STYLE};top:${own}px;width:${across}px;height:${keptRoom}px;box-sizing:border-box;background:${keptGround};border-top:1px solid oklch(from ${keptGround} calc(l + (0.5 - l) * 0.3) c h)`;
+    layer.before(keptBand);
+  }
+  if (stood > 0 && scrollY < stood) {
+    scrollTo({ behavior: "instant", left: scrollX, top: stood });
   }
 };
 
@@ -521,16 +540,19 @@ export const insetFoot = (px: number) => {
  * Room the host keeps under the page's foot while its chrome floats over it
  * (`cawco:foot-room`: Changed since you looked at the well's foot), as iOS
  * insets a scroll view under a floating bottom bar, so the page's last line
- * scrolls clear of it; 0 when nothing floats there. The page's own layout is
- * never touched. Takes hold at the next {@link fitToPage}. Whether the
+ * scrolls clear of it; 0 when nothing floats there. `ground`, a colour, the
+ * host's own the room is painted in ({@link keptBand}). The page's own layout
+ * is never touched. Takes hold at the next {@link fitToPage}. Whether the
  * room kept changed: the same room told again needs no new fit.
  */
-export const keepFoot = (px: number): boolean => {
+export const keepFoot = (px: number, ground: string): boolean => {
   const room = Math.max(0, px);
-  if (room === keptRoom) {
+  const painted = CSS.supports("background-color", ground) ? ground : "";
+  if (room === keptRoom && painted === keptGround) {
     return false;
   }
   keptRoom = room;
+  keptGround = painted;
   return true;
 };
 

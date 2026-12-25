@@ -4,14 +4,31 @@
 import { untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { numberOf } from "#lib/platform/motion/curves.svelte.js";
+import { track } from "#lib/platform/track.js";
+import { theme } from "#lib/theme.svelte.js";
 import type { ChangeTour } from "./change-tour.svelte";
 import type { PaneLayout } from "./pane-layout.svelte";
 import type { PinComposer } from "./pin-composer.svelte";
 import type { PinThread } from "./pin-thread.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
 
+/** The ground drawn in `el`: its own, else the first painted box's round it. */
+function groundIn(el: Element | undefined): string {
+  for (let at: Element | null = el ?? null; at; at = at.parentElement) {
+    const { backgroundColor } = getComputedStyle(at);
+    if (!CLEAR.test(backgroundColor)) {
+      return backgroundColor;
+    }
+  }
+  return "";
+}
+/** A computed colour that paints nothing. */
+const CLEAR = /^transparent$|^rgba\(.*,\s*0\)$|\/\s*0\)$/u;
+
 export interface PageCoverDeps {
   readonly changeTour: ChangeTour;
+  /** The room a design graph's tools need under its drawing, px (DesignGraph `foot`); 0 outside one, and where the drawing ends above them. */
+  readonly graphFoot: () => number;
   readonly inset: () => boolean;
   readonly paneLayout: PaneLayout;
   readonly pinComposer: PinComposer;
@@ -98,20 +115,28 @@ export class PageCover {
       };
     });
     /**
-     * Room under the page's foot while Changed since you looked floats over it
-     * (`cawco:foot-room`, px): from the tag's top to the frame's foot and a
-     * gap, so the page scrolls that much further and its last line comes clear
-     * of the tag, as iOS insets content under a floating bottom bar; none once
-     * the tag goes.
+     * Room under the page's foot while Changed since you looked, or a design
+     * graph's tools, float over it (`cawco:foot-room`, px): from their top to
+     * the frame's foot and a gap, so the page scrolls that much further and
+     * its last line comes clear of them, as iOS insets content under a
+     * floating bottom bar; none once they go. Under a design it is painted in
+     * the pane's own ground: past the design's foot the panel begins.
      */
     $effect(() => {
       const frame = this.#deps.previewFrame.iframe;
       const tag = this.#deps.changeTour.changesTag;
+      const under = this.#deps.graphFoot();
+      track(theme.resolved);
       if (!(frame && this.#deps.previewFrame.connected)) {
         return;
       }
+      const ground = under > 0 ? groundIn(this.#deps.paneLayout.well) : "";
       if (!tag) {
-        this.#deps.previewFrame.post({ type: "cawco:foot-room", px: 0 });
+        this.#deps.previewFrame.post({
+          type: "cawco:foot-room",
+          px: under,
+          ground,
+        });
         return;
       }
       const gap = numberOf("--spacing-items");
@@ -121,14 +146,14 @@ export class PageCover {
       const sayNow = () => {
         const foot = frame.getBoundingClientRect().bottom - frame.clientTop;
         const px = Math.max(
-          0,
+          under,
           Math.ceil(foot - tag.getBoundingClientRect().top + gap)
         );
         if (px === told) {
           return;
         }
         told = px;
-        this.#deps.previewFrame.post({ type: "cawco:foot-room", px });
+        this.#deps.previewFrame.post({ type: "cawco:foot-room", px, ground });
       };
       const sized = frameObserver(sayNow);
       sized.observe(tag);

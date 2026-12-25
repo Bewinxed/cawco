@@ -3340,7 +3340,10 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
     // here, every frame of a split's drag laid the page out mid-resize.
     "cawco:foot-room": (message) => {
       const px = typeof message.px === "number" ? message.px : 0;
-      if (keepFoot(Number.isFinite(px) ? Math.min(px, FOOT_ROOM_MOST) : 0)) {
+      const ground = typeof message.ground === "string" ? message.ground : "";
+      if (
+        keepFoot(Number.isFinite(px) ? Math.min(px, FOOT_ROOM_MOST) : 0, ground)
+      ) {
         steadyFrame(pins.draw);
       }
     },
