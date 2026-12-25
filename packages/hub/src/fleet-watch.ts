@@ -809,19 +809,19 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     cause: FleetCauseRow,
     line: string
   ): void => {
-    const { taskId } = cause;
-    if (!taskId) {
-      return;
-    }
     if (cause.verdict === "cawco-bug") {
       postCause(row, cause, undefined, () =>
         wakeCause(row, watch, episode, line, "regression")
       );
       return;
     }
+    const filed = filedTaskOf(cause);
+    if (!filed) {
+      return;
+    }
     const started = Number(row.createdAt ?? 0);
     deps
-      .taskOf(cause.projectId, taskId)
+      .taskOf(filed.projectId, filed.taskId)
       .then(async (task) => {
         if (
           task?.completedAt === null ||
@@ -830,7 +830,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         ) {
           return;
         }
-        await deps.reopenTask(cause.projectId, taskId);
+        await deps.reopenTask(filed.projectId, filed.taskId);
         deps.line(row.id, `${line} · ${causeWords.regressed}`);
         wakeCause(row, watch, episode, line, "regression");
       })
@@ -856,8 +856,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     title: string | undefined,
     reopened?: () => void
   ): void => {
-    const { taskId } = cause;
-    if (!(taskId && cause.finding && deps.feedback.on())) {
+    if (!(cause.taskId && cause.finding && deps.feedback.on())) {
       return;
     }
     const ref: CauseRef = {
@@ -865,13 +864,12 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       fingerprint: cause.fingerprint,
     };
     const hits = db.fleetWatch.hitsOf(ref);
+    const task = filedTaskOf(cause);
     const named = title
       ? Promise.resolve(title)
-      : deps
-          .taskOf(FLEET_PROJECT_ID, taskId)
-          .then(
-            (task) => task?.title ?? causeWords.name(cause.signal, cause.tool)
-          );
+      : Promise.resolve(task && deps.taskOf(task.projectId, task.taskId)).then(
+          (filed) => filed?.title ?? causeWords.name(cause.signal, cause.tool)
+        );
     named
       .then((said) =>
         deps.feedback.fileCause(actor, cause.fingerprint, {
@@ -893,7 +891,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         }
         if (!cause.issueUrl) {
           db.fleetWatch.setCauseIssue(ref, filed.url);
-          await deps.closeTask(FLEET_PROJECT_ID, taskId, filed.url);
+          if (task) {
+            await deps.closeTask(task.projectId, task.taskId, filed.url);
+          }
         }
         if (filed.reopened) {
           reopened?.();
@@ -1592,7 +1592,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
           log(undefined, ref.fingerprint, `its task was not filed: ${task}`);
           return;
         }
-        db.fleetWatch.setCauseTask(ref, task.id);
+        db.fleetWatch.setCauseTask(ref, { id: task.id, projectId });
         const kept = db.fleetWatch.cause(ref);
         const actor = rowOf(sessions.at(-1)?.instanceId ?? "");
         if (kept?.verdict === "cawco-bug" && actor) {
@@ -1615,19 +1615,28 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       );
   };
 
-  /** The project a cause's task is filed in: the Fleet project for CawCo's bug, else the cause's. */
-  const taskProjectOf = (cause: FleetCauseRow): string =>
-    cause.verdict === "cawco-bug" ? FLEET_PROJECT_ID : cause.projectId;
+  /**
+   * The task a cause was filed as, in the project it was filed in, however
+   * the cause is judged now; undefined while it has none, and for one whose
+   * project is not known (schema `fleet_watch_causes`), so no task that
+   * only shares its number is touched.
+   */
+  const filedTaskOf = ({
+    taskId,
+    taskProjectId,
+  }: FleetCauseRow): { projectId: string; taskId: string } | undefined =>
+    taskId && taskProjectId ? { projectId: taskProjectId, taskId } : undefined;
 
   /** A session new to a filed cause: one hub comment on its task, the session's link in it (story 20). */
   const commentHit = (row: InstanceRow, cause: FleetCauseRow, line: string) => {
-    if (!cause.taskId) {
+    const task = filedTaskOf(cause);
+    if (!task) {
       return;
     }
     deps
       .commentTask(
-        taskProjectOf(cause),
-        cause.taskId,
+        task.projectId,
+        task.taskId,
         `${sessionLink(row.id, deps.name(row))} (${row.harness ?? "unknown"}) hit this cause: ${line}.`,
         `fleet-watch-hit:${cause.fingerprint}:${row.id}`
       )
