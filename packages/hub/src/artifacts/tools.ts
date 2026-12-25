@@ -492,7 +492,7 @@ export const artifactRead = {
           story: z
             .string()
             .describe(
-              "Its export; `file:Story` where two states files export it."
+              "Its export; `file:Story` where two states files export it, the file by as much of its path's end as names one: `Card.stories.ts:Waiting`."
             ),
           interaction: z.enum(INTERACTIONS).optional(),
           direction: z

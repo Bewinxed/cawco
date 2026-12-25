@@ -460,7 +460,7 @@ export const GENERATION_PARAM = "generation";
 /** The canvas page's query naming the one state a stage's render is asked for (`Story`, or `file:Story`): the page sweeps that state's section alone ({@link sweptFiles}). */
 export const RENDER_STATE_PARAM = "state";
 
-/** A story as an agent names it: `Story`, or `file:Story` naming the states file that exports it. */
+/** A story as an agent names it: `Story`, or `file:Story` naming the states file that exports it ({@link filesNamed}). */
 export const storyRefOf = (
   name: string
 ): { file: string | undefined; story: string } => {
@@ -474,17 +474,33 @@ export const storyRefOf = (
 export const fileStoryRef = (file: string, story: string): string =>
   `${file}:${story}`;
 
-/** The states files of `files` whose plan has story `name` (`Story`, or `file:Story` naming one file). */
+/**
+ * The states files of `files` that `named` names, a `file:Story`'s file
+ * ({@link storyRefOf}): the one at that path; else each whose path ends in
+ * it, whole folders and a whole file name (`Card.stories.ts`,
+ * `ui/Card.stories.ts`); every one where a bare `Story` names none.
+ */
+export const filesNamed = (
+  files: readonly string[],
+  named: string | undefined
+): string[] => {
+  if (named === undefined) {
+    return [...files];
+  }
+  return files.includes(named)
+    ? [named]
+    : files.filter((file) => file.endsWith(`/${named}`));
+};
+
+/** The states files of `files` whose plan has story `name` (`Story`, or `file:Story`, {@link filesNamed}). */
 export const holdersOf = (
   files: readonly string[],
   plans: Record<string, SectionPlan>,
   name: string
 ): string[] => {
-  const { file: inFile, story } = storyRefOf(name);
-  return files.filter(
-    (file) =>
-      (inFile === undefined || file === inFile) &&
-      (plans[file]?.stories.some((one) => one.name === story) ?? false)
+  const { file, story } = storyRefOf(name);
+  return filesNamed(files, file).filter(
+    (one) => plans[one]?.stories.some((each) => each.name === story) ?? false
   );
 };
 
@@ -2112,7 +2128,7 @@ export const STORY_NAME = new RegExp(
   `^[A-Z][A-Za-z0-9_]{0,${STORY_NAME_LENGTH - 1}}$`,
   "u"
 );
-/** A story as a write or a read names it ({@link storyRefOf}): its export, or `file:Story` with its states file from the toolchain root. */
+/** A story as a write or a read names it ({@link storyRefOf}): its export, or `file:Story` with its states file ({@link filesNamed}). */
 export const STORY_REF = new RegExp(
   `^(?:[^:]+\\.stories\\.[cm]?[jt]sx?:)?${STORY_NAME.source.slice(1)}`,
   "u"
