@@ -668,6 +668,14 @@ const gated: Gated[] = [
   bun("scripts/claude-paths-check.ts"),
   bun("scripts/machine-paths-check.ts"),
   bun("scripts/signal-check.ts"),
+  {
+    // The pinned Codex is one its scripted-model check passed on.
+    ...bun("scripts/codex-passed-check.ts"),
+    files: () => [
+      "scripts/codex-check.passed.json",
+      "packages/agent/src/harnesses/codex-protocol/v2.gen.ts",
+    ],
+  },
   bun("scripts/apple-ops-check.ts"),
   bun("scripts/protocol-sweep.ts"),
   bun("scripts/git-door-words-check.ts"),

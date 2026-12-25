@@ -238,7 +238,9 @@ hub's own ask, the rule is saved as the session makes the call again.
 its release generates (Codex's app-server) pins that release in its catalog
 entry (`exactVersion`) and moves only with its generated types and its
 scripted-model check: `bun scripts/codex-protocol.ts --check` and
-`bun scripts/codex-check.ts`. Antigravity is held to a floor instead:
+`bun scripts/codex-check.ts`, which records the release each of its
+scenarios passed on; `bun run check` refuses a pinned release any of them has
+not passed (`scripts/codex-passed-check.ts`). Antigravity is held to a floor instead:
 its catalog entry's `minVersion` (core `tools.ts`), checked at every launch
 (agent `agy-launch.ts` `agyToStart`); its host's state names the agy it
 runs, so an agent that takes the host back reads it as outdated against
