@@ -27,14 +27,15 @@ export const machineKeyPath = (): string =>
 const KEY_MODE = 0o600;
 
 /**
- * Where the agent keeps the person's last refusal of this machine (hub
- * hub-auth.ts `refuse`): the install's wait for its admission reads it, the
+ * Where the agent keeps the hub's last refusal of this machine, the person's
+ * (hub hub-auth.ts `refuse`) or a key it did not prove (hub server.ts
+ * `registerProven`): the install's wait for its admission reads it, the
  * agent being the one on the hub's socket.
  */
 export const machineRefusalPath = (): string =>
   join(cawcoConfigDir(), "admission-refused.json");
 
-/** The person refused this machine, in the hub's words: kept for the install that waits on the answer. */
+/** This machine was refused, in the hub's words: kept for the install that waits on the answer. */
 export const writeMachineRefusal = (
   message: string,
   path = machineRefusalPath()
@@ -43,7 +44,7 @@ export const writeMachineRefusal = (
     mode: KEY_MODE,
   });
 
-/** The hub's words for the person's refusal of this machine at `since` or later; undefined when none came since. */
+/** The hub's words for its refusal of this machine at `since` or later; undefined when none came since. */
 export const refusalSince = (
   since: number,
   path = machineRefusalPath()

@@ -7830,9 +7830,15 @@ export const createServer = (
       return true;
     }
     if (verdict === "wrong") {
-      const fault = `register refused: machine ${message.machineId} is admitted with a key, and this connection did not prove it. If this is that machine and it lost its key, add it again over SSH, which gives it a new key, or remove it from Machines and admit it again.`;
-      console.warn(`[hub-auth] ${fault} (from ${socketAddress(ws)})`);
-      sendToMachine(ws, refusalFrame(message, fault));
+      const fault = connectWords.keyNotProven(
+        message.payload.hostname ?? "This computer"
+      );
+      console.warn(
+        `[hub-auth] register refused: machine ${message.machineId} (${message.payload.hostname ?? "no hostname"}) did not prove the key it was admitted with (from ${socketAddress(ws)})`
+      );
+      // Its verb says it is the machine that is refused, which its install,
+      // waiting to join, ends on (agent daemon.ts `refusedByHub`).
+      sendToMachine(ws, refusalFrame(message, fault, "register"));
       ws.close(4403, "machine key not proven");
       return false;
     }

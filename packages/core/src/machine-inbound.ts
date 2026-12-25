@@ -10,6 +10,7 @@
  */
 
 import {
+  custom,
   literal,
   object,
   optional,
@@ -23,6 +24,7 @@ import { readControl } from "./control-args";
 import type { InboundVerb, MachineInbound } from "./envelopes";
 import { everyOf } from "./every-of";
 import { isOneOf } from "./one-of";
+import type { Verb } from "./protocol";
 import { storedAs } from "./stored-as";
 import {
   FsPayloadSchema,
@@ -67,12 +69,13 @@ const Admission = variant("kind", [
   object({ kind: literal("refused"), message: string() }),
 ]);
 
-/** The hub's refusal of a frame this machine sent: what the agent logs of it. */
+/** The hub's refusal of a frame this machine sent: what the agent logs of it. `verb` is `register` when it is this machine's connection that is refused (hub server.ts `registerProven`). */
 const Refusal = object({
   instanceId: optional(string()),
   kind: literal("error"),
   message: string(),
   requestId: optional(string()),
+  verb: optional(custom<Verb>((verb) => typeof verb === "string")),
 });
 
 const { meant } = wireReadWords;

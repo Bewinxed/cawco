@@ -77,7 +77,9 @@ const readOwnRow = (
  * person (it requires paired devices, and this machine holds no key it
  * admitted) is waited on for as long as the person takes: the wait says so
  * once, and ends when they admit the machine (it comes online) or refuse it
- * (the agent keeps the hub's words, core machine-key.ts `refusalSince`). A
+ * (the agent keeps the hub's words, core machine-key.ts `refusalSince`), or
+ * when the hub holds this computer as a machine whose key this CawCo has not:
+ * nobody is shown an Admit for that. A
  * machine that holds a key (an SSH add wrote it one) is no machine admission
  * applies to: a hub that will not take its key is said as that, after the
  * join's own deadline, never as a wait for an Admit nobody is shown.
