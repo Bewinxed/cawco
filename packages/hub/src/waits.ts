@@ -39,7 +39,7 @@ import type { HubLifetimeShape } from "./lifetime";
 import { hasProjectFolder } from "./project-folder";
 import { createProjectLooks } from "./project-looks";
 import { movesFrom, type Stages } from "./stages";
-import { routineActor, type TaskEvent, type Tasks } from "./tasks";
+import { byRank, routineActor, type TaskEvent, type Tasks } from "./tasks";
 
 /** The routine's id, in its commits' `CawCo-Actor: routine:waits`. */
 const ROUTINE = "waits";
@@ -179,14 +179,24 @@ export const createWaits = ({ lifetime, projectIds, tasks }: WaitsDeps) => {
     if (holding.size === 0) {
       return;
     }
-    const list = await tasks.list(projectId);
-    if (list instanceof ElysiaStatus) {
-      return list;
+    const stands = await tasks.standings(projectId);
+    if (stands instanceof ElysiaStatus) {
+      return stands;
     }
-    const held = list.tasks.flatMap((task) => {
-      const stage = holding.get(task.stage);
-      return stage ? [{ task, stage }] : [];
-    });
+    const read = await tasks.words(
+      projectId,
+      stands.flatMap((task) => (holding.has(task.stage) ? [task.id] : []))
+    );
+    if (read instanceof ElysiaStatus) {
+      return read;
+    }
+    const held = [...read.values()]
+      .flatMap((task) => (task instanceof ElysiaStatus ? [] : [task]))
+      .sort(byRank)
+      .flatMap((task) => {
+        const stage = holding.get(task.stage);
+        return stage ? [{ task, stage }] : [];
+      });
     const fields = held.flatMap(({ task, stage }) => {
       const value = stage.hooks.until && task.fields[stage.hooks.until];
       return value ? [{ id: task.id, value }] : [];

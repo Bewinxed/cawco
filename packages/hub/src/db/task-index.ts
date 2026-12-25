@@ -80,10 +80,21 @@ export type TaskHead = Pick<
   "hash" | "id" | "path" | "stage" | "title" | "updatedAt"
 >;
 
-/** A task as another task's edges see it: what it is called, where it stands, and its own edges. */
+/** One task of a board, looked up: what it is called, where it stands and sorts, its own edges, and what holds its start. */
 export type TaskStanding = Pick<
   TaskIndexRow,
-  "duplicateOf" | "id" | "partOf" | "path" | "stage" | "title" | "waitsOn"
+  | "budgetUnread"
+  | "duplicateOf"
+  | "hash"
+  | "id"
+  | "listsUnread"
+  | "number"
+  | "partOf"
+  | "path"
+  | "rank"
+  | "stage"
+  | "title"
+  | "waitsOn"
 >;
 
 export interface TaskIndexDb {
@@ -252,10 +263,15 @@ export const taskIndexDb = (core: DbCore): TaskIndexDb => {
     .prepare();
   const standingOf = db
     .select({
+      budgetUnread: projectTasks.budgetUnread,
       duplicateOf: projectTasks.duplicateOf,
+      hash: projectTasks.hash,
       id: projectTasks.id,
+      listsUnread: projectTasks.listsUnread,
+      number: projectTasks.number,
       partOf: projectTasks.partOf,
       path: projectTasks.path,
+      rank: projectTasks.rank,
       stage: projectTasks.stage,
       title: projectTasks.title,
     })

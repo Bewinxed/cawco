@@ -26,7 +26,7 @@
 
 import { detach } from "@cawco/core/detach";
 import { isOneOf } from "@cawco/core/one-of";
-import type { TaskSummary } from "@cawco/core/task-views";
+import type { WaitState } from "@cawco/core/task-views";
 import { CLOSED_STAGE_KINDS } from "@cawco/core/views";
 import { waitTarget } from "@cawco/core/wait-targets";
 import { taskLinkWords } from "@cawco/core/words/task-links";
@@ -35,7 +35,13 @@ import type { TaskWaitFlagsDb, TaskWaitKey } from "./db/task-wait-flags";
 import type { HubLifetimeShape } from "./lifetime";
 import { createProjectLooks } from "./project-looks";
 import type { Push } from "./push";
-import { hubActor, type TaskEvent, type Tasks } from "./tasks";
+import {
+  byRank,
+  hubActor,
+  type TaskEvent,
+  type Tasks,
+  type TaskWords,
+} from "./tasks";
 
 /** A change's look waits this long, so a burst of changes looks once. */
 const SETTLE_MS = 1000;
@@ -48,7 +54,10 @@ export interface WaitFlagsDeps {
   readonly kept: TaskWaitFlagsDb;
   readonly lifetime: HubLifetimeShape;
   readonly push: Pick<Push, "waitFlagged">;
-  readonly tasks: Pick<Tasks, "comment" | "list" | "waitHandles">;
+  readonly tasks: Pick<
+    Tasks,
+    "comment" | "waitHandles" | "waitStates" | "waitersOf" | "words"
+  >;
 }
 
 const keyOf = ({ taskId, target }: TaskWaitKey): string =>
@@ -67,11 +76,7 @@ export const createWaitFlags = ({
   tasks,
 }: WaitFlagsDeps) => {
   /** Tells the person once that `task`'s wait `wait` can no longer settle. */
-  const tell = (
-    projectId: string,
-    task: TaskSummary,
-    wait: TaskSummary["waits"][number]
-  ): void => {
+  const tell = (projectId: string, task: TaskWords, wait: WaitState): void => {
     const kind = wait.kind === "pr" ? "pr" : "run";
     const title =
       kind === "pr"
@@ -110,19 +115,17 @@ export const createWaitFlags = ({
   };
 
   /** Whether `task` is done or dropped: its waits are told no more. */
-  const closed = (task: TaskSummary): boolean =>
+  const closed = (task: TaskWords): boolean =>
     isOneOf(CLOSED_STAGE_KINDS, task.kind);
 
-  /** Tells each of `task`'s own GitHub waits newly flagged, adding each that stays kept to `standing`. */
+  /** Tells each of `task`'s own GitHub waits (`waits`) newly flagged, adding each that stays kept to `standing`. */
   const readTask = (
     projectId: string,
-    task: TaskSummary,
+    task: TaskWords,
+    waits: readonly WaitState[],
     standing: Set<string>
   ): void => {
-    for (const wait of task.waits) {
-      if (wait.via !== null || !GITHUB_KINDS.has(wait.kind)) {
-        continue;
-      }
+    for (const wait of waits) {
       const key = { taskId: task.id, target: wait.target };
       // Not read yet since the hub started: what was told stays told.
       if (wait.flag || wait.state === "checking") {
@@ -137,19 +140,31 @@ export const createWaitFlags = ({
   /** Tells each wait newly flagged, and lets go of each kept one that reads well again or is gone; the list's refusal. */
   const lookAt = async (projectId: string) => {
     const told = kept.of(projectId);
-    // Asked first, so a project waiting on no GitHub is not listed.
-    const waitsOnGitHub = tasks.waitHandles(projectId).some(onGitHub);
-    if (!waitsOnGitHub && told.length === 0) {
+    const handles = tasks.waitHandles(projectId).filter(onGitHub);
+    if (handles.length === 0 && told.length === 0) {
       return;
     }
-    const list = await tasks.list(projectId);
-    if (list instanceof ElysiaStatus) {
-      return list;
+    const waits = await tasks.waitStates(projectId, handles);
+    if (waits instanceof ElysiaStatus) {
+      return waits;
+    }
+    const waiting = handles.map((handle) => tasks.waitersOf(projectId, handle));
+    const read = await tasks.words(projectId, waiting.flat());
+    if (read instanceof ElysiaStatus) {
+      return read;
     }
     /** The waits whose row stays: flagged, or not read yet. */
     const standing = new Set<string>();
-    for (const task of list.tasks.filter((one) => !closed(one))) {
-      readTask(projectId, task, standing);
+    for (const task of [...read.values()]
+      .flatMap((one) => (one instanceof ElysiaStatus ? [] : [one]))
+      .filter((one) => !closed(one))
+      .sort(byRank)) {
+      readTask(
+        projectId,
+        task,
+        waits.filter((_, at) => waiting[at].includes(task.id)),
+        standing
+      );
     }
     for (const one of told.filter((each) => !standing.has(keyOf(each)))) {
       kept.drop(projectId, one);

@@ -389,10 +389,15 @@ export type TaskWords = Pick<
   | "id"
   | "kind"
   | "number"
+  | "path"
+  | "rank"
   | "stage"
   | "title"
   | "todos"
->;
+> & {
+  /** The file's own scalar fields (`priority`, `due`), as a list carries them. */
+  fields: Partial<Record<string, string>>;
+};
 
 /** Where one task of a board stands: what a count of a board, or a name for one of its tasks, takes. */
 export type TaskStands = Pick<TaskView, "id" | "kind" | "stage" | "title">;
@@ -2100,17 +2105,6 @@ export const createTasks = (store: TaskStore) => {
   };
 
   /**
-   * The project's attempts whose witnesses were kept as not read (work_items
-   * `waitsUnread`, migration 0427), by id: each card or pin their task waits
-   * on that no placed witness names counts as possibly decided differently
-   * since ({@link unwitnessed}).
-   */
-  const waitsUnreadIn = (made: ProjectAttempts): Set<string> =>
-    new Set(
-      made.filter((item) => item.waitsUnread !== null).map((item) => item.id)
-    );
-
-  /**
    * A project's board as one read looks things up in it, each by a task's
    * id. A list holds the whole board already ({@link boardIn}); a page asks
    * the index for the few tasks its own edges reach ({@link boardAt}), so it
@@ -3376,17 +3370,17 @@ export const createTasks = (store: TaskStore) => {
     return tasks.filter((_, index) => kept[index]);
   };
 
-  /** Every task id the project's index knows, for edge checks. */
-  const ids = async (projectId: string) => {
-    const synced = await sync(projectId);
-    return synced instanceof ElysiaStatus
-      ? synced
-      : new Set(synced.rows.map((row) => row.id));
+  /** Whether the project's board holds a task, for edge checks: the index caught up once, then each id looked up. */
+  const boardHolds = async (projectId: string) => {
+    const caught = await headsNow(projectId);
+    return caught instanceof ElysiaStatus
+      ? caught
+      : (id: string): boolean => store.claims(projectId, id).length > 0;
   };
 
   /** Edge `ref` as `tsk-…`, a task the project has (in `have`); refused otherwise. */
   const edgeTarget = (
-    have: ReadonlySet<string>,
+    have: (id: string) => boolean,
     edge: string,
     ref: string,
     self?: string
@@ -3405,7 +3399,7 @@ export const createTasks = (store: TaskStore) => {
         detail: `${self} cannot be ${edge} itself.`,
       });
     }
-    return have.has(id)
+    return have(id)
       ? id
       : problem(404, {
           code: "task-edge-missing",
@@ -3422,7 +3416,7 @@ export const createTasks = (store: TaskStore) => {
     if (!ref) {
       return null;
     }
-    const have = await ids(projectId);
+    const have = await boardHolds(projectId);
     return have instanceof ElysiaStatus ? have : edgeTarget(have, edge, ref);
   };
 
@@ -3438,7 +3432,7 @@ export const createTasks = (store: TaskStore) => {
   const waitFor = (
     one: string,
     reader: WaitReader,
-    have: ReadonlySet<string>,
+    have: (id: string) => boolean,
     archived: ReadonlySet<string>
   ) => {
     const read = readWait(one, reader);
@@ -3448,7 +3442,7 @@ export const createTasks = (store: TaskStore) => {
         detail: `waits_on: ${read.response.detail}`,
       });
     }
-    if (read.kind === "task" && !(have.has(read.id) || archived.has(read.id))) {
+    if (read.kind === "task" && !(have(read.id) || archived.has(read.id))) {
       return problem(404, {
         code: "task-wait-missing",
         detail: `waits_on: the project has no task ${read.id}.`,
@@ -3474,7 +3468,7 @@ export const createTasks = (store: TaskStore) => {
       return [...handles];
     }
     const reader = store.waitReader(projectId, actor);
-    const have = await ids(projectId);
+    const have = await boardHolds(projectId);
     if (have instanceof ElysiaStatus) {
       return have;
     }
@@ -3499,19 +3493,23 @@ export const createTasks = (store: TaskStore) => {
   /**
    * What a task depends on to close, as readiness reads it: the tasks it
    * waits on, the tasks its `part_of` chain waits on, and its parts. A
-   * write is checked over it with its own change applied (`changed`).
+   * write to task `self` is checked over it with its own change applied
+   * (`changed`).
    */
   const dependsOn = (
-    rows: TaskIndexRow[],
-    changed: Map<string, { partOf: string | null; waitsOn: string[] }>
+    board: Board,
+    self: string,
+    changed: { partOf: string | null; waitsOn: string[] }
   ): ((id: string) => string[]) => {
-    const byId = rowsById(rows);
-    const of = (at: string) => changed.get(at) ?? byId.get(at);
+    const of = (at: string) => (at === self ? changed : board.task(at));
     return (id: string): string[] => {
-      const parts = rows
-        .map((row) => ({ id: row.id, ...(changed.get(row.id) ?? row) }))
-        .filter((row) => row.partOf === id)
-        .map((row) => row.id);
+      const kept = board.parts(id).filter((part) => part !== self);
+      const parts =
+        changed.partOf === id && board.task(self)
+          ? [...kept, self].sort(
+              (a, b) => (taskNumber(a) ?? 0) - (taskNumber(b) ?? 0)
+            )
+          : kept;
       const chain: string[] = [];
       const seen = new Set([id]);
       for (let at = of(id)?.partOf ?? null; at && !seen.has(at);) {
@@ -3542,14 +3540,13 @@ export const createTasks = (store: TaskStore) => {
     id: string,
     changed: { partOf: string | null; waitsOn: string[] }
   ) => {
-    const rows = store.index(projectId);
-    const cycle = cycleFrom(id, dependsOn(rows, new Map([[id, changed]])));
+    const board = boardAt(projectId);
+    const cycle = cycleFrom(id, dependsOn(board, id, changed));
     if (!cycle) {
       return;
     }
-    const byId = rowsById(rows);
     const path = cycle
-      .map((at) => taskLink(projectId, at, byId.get(at)?.title ?? at))
+      .map((at) => taskLink(projectId, at, board.task(at)?.title ?? at))
       .join(" → ");
     return problem(409, {
       code: "task-cycle",
@@ -3570,11 +3567,11 @@ export const createTasks = (store: TaskStore) => {
     if (target?.kind !== "task") {
       return null;
     }
-    const have = await ids(projectId);
+    const have = await boardHolds(projectId);
     if (have instanceof ElysiaStatus) {
       return have;
     }
-    return have.has(target.id) ? target.id : null;
+    return have(target.id) ? target.id : null;
   };
 
   /** Where a new task starts: the stage asked for, if the actor may put it there, else the first todo stage. */
@@ -5125,9 +5122,12 @@ export const createTasks = (store: TaskStore) => {
       const task: TaskWords = {
         checks: parsed.fields.checks,
         description: parsed.description,
+        fields: doc.extraFields(),
         id: taskId(number),
         kind: kindIn(stages, stage),
         number,
+        path,
+        rank: parsed.fields.rank,
         stage,
         title: parsed.title ?? doc.title(),
         todos: parsed.todos,
@@ -5423,9 +5423,33 @@ export const createTasks = (store: TaskStore) => {
   const linked = (projectId: string, task: { id: string; title: string }) =>
     taskLink(projectId, task.id, task.title);
 
-  /** Its live attempt's session, if it has one. */
-  const liveSession = (task: TaskSummary): string | undefined =>
-    task.attempts.find((attempt) => isLive(attempt.state))?.instanceId;
+  /** The session of the live one of a task's attempts, if it has one. */
+  const liveSession = (made: ProjectAttempts): string | undefined =>
+    made.find((item) => isLive(item.state))?.instanceId;
+
+  /** What a few tasks' flags are read against as they stand now, each looked up ({@link boardAt}): an act on one task reads what its edges reach, never the board. */
+  const contextNow = async (projectId: string) => {
+    const stages = await currentStages(projectId);
+    if (stages instanceof ElysiaStatus) {
+      return stages;
+    }
+    const folder = await folderFileTimes(projectId, "tasks");
+    return folder instanceof ElysiaStatus
+      ? folder
+      : contextOf(projectId, boardAt(projectId), stages, goneTasks(folder));
+  };
+
+  /** The tasks that wait on `handle`, by their own wait or one of a whole they are part of, in a list's order. */
+  const waitingOn = (board: Board, handle: string): TaskStanding[] => {
+    // Down from the tasks that name it: a whole's wait is its parts' too.
+    const reached = new Set(board.waiters(handle));
+    for (const id of reached) {
+      for (const part of board.parts(id)) {
+        reached.add(part);
+      }
+    }
+    return [...reached].flatMap((id) => board.task(id) ?? []).sort(byRank);
+  };
 
   /**
    * What closing task `id` (moved to a done or dropped stage) does around
@@ -5437,11 +5461,16 @@ export const createTasks = (store: TaskStore) => {
    * what still waits.
    */
   const afterClose = async (projectId: string, id: string) => {
-    const before = await listTasks(projectId);
+    const caught = await headsNow(projectId);
+    if (caught instanceof ElysiaStatus) {
+      return caught;
+    }
+    const before = await contextNow(projectId);
     if (before instanceof ElysiaStatus) {
       return before;
     }
-    const closed = before.tasks.find((task) => task.id === id);
+    const { board, stages } = before;
+    const closed = board.task(id);
     if (!closed) {
       const none: Closing = {
         nowReady: [],
@@ -5451,11 +5480,16 @@ export const createTasks = (store: TaskStore) => {
       };
       return none;
     }
-    const waiting = before.tasks.filter((task) =>
-      task.waits.some((wait) => wait.target === id)
-    );
+    const waiting = waitingOn(board, id).map((task) => ({
+      session: liveSession(board.attempts(task.id)),
+      task,
+      waits: waitsIn(before, task),
+    }));
+    const kind = kindIn(stages, closed.stage);
     const dropped =
-      closed.kind === "dropped" && !closed.duplicateOf && !closed.routine;
+      kind === "dropped" &&
+      !closed.duplicateOf &&
+      !store.routines?.()?.ofTask(projectId, id, { kind, stage: closed.stage });
     const unwaited = dropped
       ? await taskTurns.run(projectId, () =>
           repoint(projectId, id, null, `${id} was dropped`)
@@ -5464,27 +5498,42 @@ export const createTasks = (store: TaskStore) => {
     if (unwaited instanceof ElysiaStatus) {
       return unwaited;
     }
-    const wholeClosed = await closeWhole(projectId, closed, before.tasks);
+    const wholeClosed = await closeWhole(projectId, closed, before);
     if (wholeClosed instanceof ElysiaStatus) {
       return wholeClosed;
     }
-    const after = await listTasks(projectId);
+    const after = await contextNow(projectId);
     if (after instanceof ElysiaStatus) {
       return after;
     }
-    const now = new Map(after.tasks.map((task) => [task.id, task]));
-    const open = waiting
-      .map((waiter) => now.get(waiter.id))
-      .filter(
-        (task): task is TaskSummary =>
-          task !== undefined && !CLOSED_KINDS.has(task.kind ?? "todo")
-      );
-    tellWaiters(projectId, closed, dropped, waiting, now);
+    const now = new Map(
+      waiting.flatMap(({ task }) => {
+        const left = after.board.task(task.id);
+        return left
+          ? [[task.id, flagsOf(projectId, left, after)] as const]
+          : [];
+      })
+    );
+    tellWaiters(
+      projectId,
+      closed,
+      dropped,
+      waiting.map((one) => ({
+        ...one,
+        waits: now.get(one.task.id)?.waits ?? one.waits,
+      }))
+    );
+    const open = [...now].filter(
+      ([one]) =>
+        !CLOSED_KINDS.has(
+          kindIn(after.stages, after.board.task(one)?.stage ?? "") ?? "todo"
+        )
+    );
     const closing: Closing = {
-      nowReady: open.filter((task) => task.ready).map((task) => task.id),
+      nowReady: open.filter(([, flags]) => flags.ready).map(([one]) => one),
       stillWaiting: open
-        .filter((task) => !task.ready)
-        .map((task) => ({ id: task.id, on: unsettledWaits(task) })),
+        .filter(([, flags]) => !flags.ready)
+        .map(([one, flags]) => ({ id: one, on: unsettledWaits(flags) })),
       unwaited,
       wholeClosed,
     };
@@ -5494,17 +5543,19 @@ export const createTasks = (store: TaskStore) => {
   /** Each live session whose task waited on a task now closed hears once what changed. */
   const tellWaiters = (
     projectId: string,
-    closed: TaskSummary,
+    closed: TaskStanding,
     dropped: boolean,
-    waiting: TaskSummary[],
-    now: Map<string, TaskSummary>
+    waiting: {
+      session: string | undefined;
+      task: TaskStanding;
+      waits: TaskWait[];
+    }[]
   ): void => {
     const how = dropped
       ? "was dropped, so it is taken out of your task's waits"
       : `is ${closed.stage}`;
-    for (const waiter of waiting) {
-      const session = liveSession(waiter);
-      const left = unsettledWaits(now.get(waiter.id) ?? waiter).length;
+    for (const { session, task, waits } of waiting) {
+      const left = unsettledWaits({ waits }).length;
       const rest =
         left === 0
           ? "It waits on nothing else now."
@@ -5512,7 +5563,7 @@ export const createTasks = (store: TaskStore) => {
       if (session) {
         store.tell?.(
           session,
-          `[CawCo] ${linked(projectId, closed)}, which your task ${linked(projectId, waiter)} waits on, ${how}. ${rest}`
+          `[CawCo] ${linked(projectId, closed)}, which your task ${linked(projectId, task)} waits on, ${how}. ${rest}`
         );
       }
     }
@@ -5526,22 +5577,18 @@ export const createTasks = (store: TaskStore) => {
    */
   const closeWhole = async (
     projectId: string,
-    part: TaskSummary,
-    tasks: TaskSummary[]
+    part: TaskStanding,
+    { board, stages: standing }: FlagContext
   ) => {
-    const whole = part.partOf
-      ? tasks.find((task) => task.id === part.partOf)
-      : undefined;
+    const kindOf = (id: string) =>
+      kindIn(standing, board.task(id)?.stage ?? "") ?? "todo";
+    const whole = part.partOf ? board.task(part.partOf) : undefined;
     if (
-      part.kind !== "done" ||
+      kindOf(part.id) !== "done" ||
       !whole ||
-      whole.kind === "done" ||
-      whole.kind === "dropped" ||
-      whole.liveAttempt ||
-      !whole.parts.every((id) => {
-        const kind = tasks.find((task) => task.id === id)?.kind;
-        return kind === "done" || kind === "dropped";
-      })
+      CLOSED_KINDS.has(kindOf(whole.id)) ||
+      liveSession(board.attempts(whole.id)) !== undefined ||
+      !board.parts(whole.id).every((id) => CLOSED_KINDS.has(kindOf(id)))
     ) {
       return null;
     }
@@ -6296,30 +6343,23 @@ export const createTasks = (store: TaskStore) => {
   };
 
   /**
-   * A task's live attempt hears once each card or pin it was dispatched on
-   * whose value moved since; an attempt whose witnesses do not read
-   * (`waitsUnread`, {@link waitsUnreadIn}) hears once each card or pin its
-   * task waits on that none of them names, as possibly answered differently.
-   * An attempt no longer live leaves the record.
+   * A task's live attempt (`made`) hears once each card or pin it was
+   * dispatched on whose value moved since; one whose witnesses do not read
+   * (work_items `waitsUnread`, migration 0427) hears once each card or pin
+   * its task waits on (`waits`) that none of them names, as possibly
+   * answered differently.
    */
   const tellMoved = (
     projectId: string,
-    task: TaskSummary,
-    waitsUnread: ReadonlySet<string>
+    task: TaskStanding,
+    made: ProjectAttempts[number],
+    waits: readonly TaskWait[]
   ): void => {
-    for (const ended of task.attempts.filter(
-      (attempt) => !isLive(attempt.state)
-    )) {
-      toldMoves.delete(ended.workItemId);
-    }
-    const live = task.attempts.find((attempt) => isLive(attempt.state));
-    if (!live) {
-      return;
-    }
+    const live = attemptOf(made);
     const heard = toldMoves.get(live.workItemId) ?? new Set<string>();
     toldMoves.set(live.workItemId, heard);
     for (const witness of live.waitedOn) {
-      const now = task.waits.find((wait) => wait.target === witness.target);
+      const now = waits.find((wait) => wait.target === witness.target);
       const key = `${witness.target}\0${now?.value}`;
       if (
         !now ||
@@ -6335,8 +6375,8 @@ export const createTasks = (store: TaskStore) => {
         `[CawCo] ${markdownLink(now.label, now.href)}, which ${linked(projectId, task)} was started on, ${now.value === null ? taskLinkWords.wasReopened : taskLinkWords.wasAnsweredDifferently} since. Read it again before you build on it.`
       );
     }
-    if (waitsUnread.has(live.workItemId)) {
-      tellUnwitnessed(projectId, task, live, heard);
+    if (made.waitsUnread !== null) {
+      tellUnwitnessed(projectId, task, live, waits, heard);
     }
   };
 
@@ -6347,11 +6387,12 @@ export const createTasks = (store: TaskStore) => {
    */
   const tellUnwitnessed = (
     projectId: string,
-    task: TaskSummary,
+    task: TaskStanding,
     live: TaskAttempt,
+    waits: readonly TaskWait[],
     heard: Set<string>
   ): void => {
-    for (const wait of unwitnessed(task.waits, live)) {
+    for (const wait of unwitnessed(waits, live)) {
       const key = `${wait.target}\0unread`;
       if (heard.has(key)) {
         continue;
@@ -7035,33 +7076,28 @@ export const createTasks = (store: TaskStore) => {
     });
 
   /** Each live session whose task waited on `answered`, closed as a duplicate, hears that it waits on its survivor now. */
-  const tellRepointed = async (
+  const tellRepointed = (
     projectId: string,
     answered: TaskView,
     outcome: LinkOutcome
-  ) => {
+  ): void => {
     const survivor = outcome.duplicateOf;
     if (!survivor || outcome.moved.length === 0) {
       return;
     }
     told({ kind: "changed", projectId }, answered);
-    const list = await listTasks(projectId);
-    if (list instanceof ElysiaStatus) {
-      return list;
-    }
-    const nameOf = (id: string) =>
-      linked(
-        projectId,
-        list.tasks.find((each) => each.id === id) ?? { id, title: id }
-      );
-    for (const waiter of list.tasks.filter((each) =>
-      outcome.moved.includes(each.id)
-    )) {
-      const session = liveSession(waiter);
+    const board = boardAt(projectId);
+    const onto = linked(
+      projectId,
+      board.task(survivor) ?? { id: survivor, title: survivor }
+    );
+    const moved = outcome.moved.flatMap((id) => board.task(id) ?? []);
+    for (const waiter of moved.sort(byRank)) {
+      const session = liveSession(board.attempts(waiter.id));
       if (session) {
         store.tell?.(
           session,
-          `[CawCo] ${linked(projectId, answered)}, which your task ${linked(projectId, waiter)} waited on, closed as a duplicate of ${nameOf(survivor)}: your task waits on that one now.`
+          `[CawCo] ${linked(projectId, answered)}, which your task ${linked(projectId, waiter)} waited on, closed as a duplicate of ${onto}: your task waits on that one now.`
         );
       }
     }
@@ -7078,15 +7114,13 @@ export const createTasks = (store: TaskStore) => {
       return place;
     }
     const { path, number } = place;
-    const rows = store.index(projectId);
     const id = taskId(number);
-    const waiting = new Set(
-      store.waiters(projectId, id).map((row) => row.path)
-    );
-    const held = holders(
-      rows.filter((row) => row.path !== path && waiting.has(row.path)),
-      rows.filter((row) => row.path !== path && row.partOf === id)
-    );
+    const board = boardAt(projectId);
+    const others = (ids: string[]) =>
+      ids
+        .flatMap((one) => board.task(one) ?? [])
+        .filter((row) => row.path !== path);
+    const held = holders(others(board.waiters(id)), others(board.parts(id)));
     if (held) {
       return problem(409, {
         code: "task-held",
@@ -7513,8 +7547,8 @@ export const createTasks = (store: TaskStore) => {
           : { kind: "changed", projectId, id: task.id },
         answered
       );
-      const unlisted = await tellRepointed(projectId, answered, outcome);
-      return unlisted ?? { ...answered, linked: outcome };
+      tellRepointed(projectId, answered, outcome);
+      return { ...answered, linked: outcome };
     },
 
     /**
@@ -7779,17 +7813,34 @@ export const createTasks = (store: TaskStore) => {
      * reopened card blocks its to-do dependents again), and each live
      * attempt dispatched on a card or pin whose value moved since hears it
      * once. The witness is the pick's value, so the same answer again tells
-     * nobody.
+     * nobody. An attempt no longer live leaves the record.
      */
     async waitsMoved(projectId: string) {
-      const list = await listTasks(projectId);
-      if (list instanceof ElysiaStatus) {
-        return list;
+      const caught = await headsNow(projectId);
+      if (caught instanceof ElysiaStatus) {
+        return caught;
       }
+      const context = await contextNow(projectId);
+      if (context instanceof ElysiaStatus) {
+        return context;
+      }
+      const live = new Map<string, ProjectAttempts[number]>();
+      for (const made of store.attempts(projectId)) {
+        if (!isLive(made.state)) {
+          toldMoves.delete(made.id);
+        } else if (made.taskId && !live.has(made.taskId)) {
+          live.set(made.taskId, made);
+        }
+      }
+      const moved = [...live.values()].flatMap((made) => {
+        const task = context.board.task(made.taskId ?? "");
+        return task ? [{ made, task, waits: waitsIn(context, task) }] : [];
+      });
       emit({ kind: "changed", projectId });
-      const waitsUnread = waitsUnreadIn(store.attempts(projectId));
-      for (const task of list.tasks) {
-        tellMoved(projectId, task, waitsUnread);
+      for (const { made, task, waits } of moved.sort((a, b) =>
+        byRank(a.task, b.task)
+      )) {
+        tellMoved(projectId, task, made, waits);
       }
     },
 
@@ -7818,19 +7869,9 @@ export const createTasks = (store: TaskStore) => {
       if (stages instanceof ElysiaStatus) {
         return stages;
       }
-      const board = boardAt(projectId);
-      // Down from the tasks that name it: a whole's wait is its parts' too.
-      const reached = new Set(board.waiters(handle));
-      for (const id of reached) {
-        const kind = kindIn(stages, board.task(id)?.stage ?? "");
-        if (kind !== "done" && kind !== "dropped") {
-          return true;
-        }
-        for (const part of board.parts(id)) {
-          reached.add(part);
-        }
-      }
-      return false;
+      return waitingOn(boardAt(projectId), handle).some(
+        ({ stage }) => !CLOSED_KINDS.has(kindIn(stages, stage) ?? "todo")
+      );
     },
 
     /**
