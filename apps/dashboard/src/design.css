@@ -103,8 +103,9 @@
 
 /* A card's height on the composer's stack as the person sized its kind
    (StackCard's handle, theme.css `stack-held-*`), a question card's columns'
-   split (transcript/AskDivider), and the least each card stands at
-   (`--stack-floor`): said on the card alone and read there, never
+   split (transcript/AskDivider), the least each card stands at
+   (`--stack-floor`), and where one that scrolls folds at rest
+   (`--stack-fold`): said on the card alone and read there, never
    inherited, so a drag restyles the card's own box and not what it holds.
    With no initial value, one not said leaves its default to the card. */
 @property --arrive-at {
@@ -146,6 +147,10 @@
   inherits: false;
 }
 @property --stack-floor {
+  syntax: "*";
+  inherits: false;
+}
+@property --stack-fold {
   syntax: "*";
   inherits: false;
 }

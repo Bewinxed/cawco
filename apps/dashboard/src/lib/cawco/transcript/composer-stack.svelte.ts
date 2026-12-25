@@ -35,7 +35,14 @@ import {
 import { GrownShape, type ShapeOptions, type ShapeSize } from "./grown";
 import type { ComposerAsk } from "./grown-ask.svelte";
 import { type Standing, swipeAway } from "./grown-swipe";
-import type { AskNeeds } from "./stack-floors";
+import {
+  type AskNeeds,
+  FLOORS,
+  type FloorKind,
+  foldOf,
+  foldRoomIn,
+  scrollerIn,
+} from "./stack-floors";
 import {
   BEHIND_LENGTHS,
   behindRoom,
@@ -351,6 +358,10 @@ export interface StackHold {
   floor: number;
   /** Its least as `--stack-floor`, a length; none until measured. */
   readonly floorLength?: string;
+  /** How tall it stands at rest where it holds more than its room, its edge under its last whole line (stack-floors.ts `foldOf`), px; null where it stands whole. */
+  fold: number | null;
+  /** That as `--stack-fold`, a length. */
+  readonly foldLength?: string;
   /** As `--stack-h`, a length: the height the person gave it; none for its own height. */
   readonly height: string | undefined;
   /** The card's own Close, for the hand that pulls it down (the note, the project joined); whether it went. */
@@ -395,12 +406,14 @@ export const stackHold = (): StackHold | undefined =>
  * next frame. Read in the effect that mounted the card, and again in the
  * next frame's callbacks, each card arriving on the stack laid the page out
  * ahead of the frame (the away note: 1.8ms of layout and 5.5ms of style at
- * 4x CPU, 390 wide). For an effect: hands back its cleanup.
+ * 4x CPU, 390 wide). What else the reading measured is written with it
+ * (`taken`). For an effect: hands back its cleanup.
  */
 export function keepFloor(
   hold: StackHold,
   watch: (sizes: FrameObserver) => void,
-  least: () => number
+  least: () => number,
+  taken?: () => void
 ): () => void {
   // Mounted by what a delivery wrote, the frame can deliver it no more: its
   // first least is written in the next frame's answer.
@@ -410,6 +423,7 @@ export function keepFloor(
     if (read !== null) {
       hold.floor = read;
       read = null;
+      taken?.();
     }
   };
   const sizes = frameObserver(take, {
@@ -431,6 +445,42 @@ export function keepFloor(
   }
   return () => sizes.disconnect();
 }
+
+/**
+ * Card `card` of `kind`, which scrolls in one part, kept in its `hold`: its
+ * least and where it folds at rest, as the card, its scroller, any block it
+ * holds or its room resizes (a new text, a face loading, the pane's
+ * height). For an effect: hands back its cleanup.
+ */
+export const keepScroller = (
+  hold: StackHold,
+  card: HTMLElement,
+  kind: Exclude<FloorKind, "ask" | "offer">
+): (() => void) => {
+  let fold: number | null = null;
+  return keepFloor(
+    hold,
+    (sizes) => {
+      const scroller = scrollerIn(card);
+      const room = foldRoomIn(card);
+      sizes.observe(card);
+      if (scroller) {
+        sizes.observe(scroller);
+        sizes.observeChildren(scroller);
+      }
+      if (room) {
+        sizes.observe(room);
+      }
+    },
+    () => {
+      fold = foldOf(card, kind);
+      return FLOORS[kind](card) ?? 0;
+    },
+    () => {
+      hold.fold = fold;
+    }
+  );
+};
 
 /**
  * A card's parts are up (`true`), down (`false`), or, while its pile stands
@@ -625,7 +675,7 @@ export class StackEntry {
    */
   readonly stood: boolean;
   /**
-   * What it draws. This, `height`, `floor`, `reads` and `draws` are made in
+   * What it draws. This, `height`, `floor`, `fold`, `reads` and `draws` are made in
    * the constructor with their first values, never declared empty and written
    * after: while an `await` in the page is pending (a pane's code loading),
    * every other update reads what that one wrote as it was before, and a
@@ -643,6 +693,8 @@ export class StackEntry {
   readings = 0;
   /** The least it stands whole at, px, as its body measures it (`StackHold`): where a hand stops making it shorter. */
   floor: number;
+  /** How tall it stands at rest where it holds more than its room, px, as its body measures it (`StackHold`). */
+  fold: number | null;
   /** It has something to read beside its answer, as its body tells it (`StackHold`). */
   reads: boolean;
   /** Its row of drawings, as its body tells it (`StackHold`). */
@@ -700,6 +752,7 @@ export class StackEntry {
     this.first = first;
     this.height = $state(first ? first.height : null);
     this.floor = $state(first ? first.floor : 0);
+    this.fold = $state(first ? first.fold : null);
     // Told from what it asks before its body says so (StackHold `reads`).
     this.reads = $state(surface.kind === "ask" && surface.reads);
     this.draws = $state(surface.kind === "ask" ? surface.draws : null);

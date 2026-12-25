@@ -209,8 +209,12 @@ const NOTE_LINES = 3;
 const PLAN_ROWS = 3;
 
 /** The part of a card that scrolls (`data-floor="scroller"`). */
-const scrollerIn = (card: HTMLElement): HTMLElement | null =>
+export const scrollerIn = (card: HTMLElement): HTMLElement | null =>
   card.querySelector<HTMLElement>('[data-floor="scroller"]');
+
+/** A box as tall as the most a card stands at by itself (`data-fold-room`), whatever it stands at now. */
+export const foldRoomIn = (card: HTMLElement): HTMLElement | null =>
+  card.querySelector<HTMLElement>("[data-fold-room]");
 
 /**
  * The least each kind of card stands whole at, px, from its root (the
@@ -284,3 +288,121 @@ export const FLOORS = {
 
 /** A kind of card on the composer's stack. */
 export type FloorKind = keyof typeof FLOORS;
+
+/** What a fold never falls inside, whatever it holds: a picture, a control, a row of the plan or of what waits. */
+const WHOLE =
+  "img, svg, canvas, video, iframe, button, input, [data-plan-row], [data-waiting-row]";
+
+/** Two edges closer than this are one, px. */
+const SAME = 0.5;
+
+/** A stretch of a scroller's content one line takes, px from its top. */
+interface Line {
+  bottom: number;
+  top: number;
+}
+
+/** It draws a ground, an edge or a ring of its own, which starts over its first line. */
+const drawsBox = (style: CSSStyleDeclaration): boolean =>
+  style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+  style.boxShadow !== "none" ||
+  Number.parseFloat(style.borderTopWidth) > 0;
+
+/**
+ * The lines `scroller` holds as they are laid out, top first, whatever its
+ * Markdown is: each line of words at its own height, one with a chip in it
+ * as tall as the chip, a picture or a row one line, a block's own ground
+ * (a code well, a table) with its first line.
+ */
+function linesIn(scroller: HTMLElement): Line[] {
+  const from = scroller.getBoundingClientRect().top - scroller.scrollTop;
+  const pieces: Line[] = [];
+  /** Where the ground of a block whose first line is still to come starts. */
+  let ground = Number.POSITIVE_INFINITY;
+  const take = (top: number, bottom: number) => {
+    if (bottom - top > SAME) {
+      pieces.push({ bottom: bottom - from, top: Math.min(top, ground) - from });
+      ground = Number.POSITIVE_INFINITY;
+    }
+  };
+  const words = document.createRange();
+  const takeWords = (text: Text, holder: Element) => {
+    // A font's own box can be taller than its line: taken so, the lines of
+    // a heading would run into one another.
+    const most =
+      Number.parseFloat(getComputedStyle(holder).lineHeight) ||
+      Number.POSITIVE_INFINITY;
+    words.selectNodeContents(text);
+    for (const { bottom, height, top } of words.getClientRects()) {
+      const over = Math.max(0, height - most) / 2;
+      take(top + over, bottom - over);
+    }
+  };
+  /** Takes what `node` draws itself; whether what it holds is still to take. */
+  const takeBox = (node: Element): boolean => {
+    const style = getComputedStyle(node);
+    const { bottom, top } = node.getBoundingClientRect();
+    if (node.matches(WHOLE) || style.display.startsWith("inline-")) {
+      take(top, bottom);
+      return false;
+    }
+    if (style.display === "inline" && drawsBox(style)) {
+      for (const box of node.getClientRects()) {
+        take(box.top, box.bottom);
+      }
+    } else if (drawsBox(style)) {
+      ground = Math.min(ground, top);
+    }
+    return true;
+  };
+  const walk = (holder: Element) => {
+    for (const child of holder.childNodes) {
+      if (child instanceof Text) {
+        if (child.data.trim() !== "") {
+          takeWords(child, holder);
+        }
+      } else if (child instanceof Element && takeBox(child)) {
+        walk(child);
+      }
+    }
+  };
+  walk(scroller);
+  const lines: Line[] = [];
+  for (const piece of pieces.toSorted((a, b) => a.top - b.top)) {
+    const last = lines.at(-1);
+    if (last && piece.top < last.bottom - SAME) {
+      last.bottom = Math.max(last.bottom, piece.bottom);
+    } else {
+      lines.push({ ...piece });
+    }
+  }
+  return lines;
+}
+
+/**
+ * How tall a card that scrolls in one part stands at rest where it holds
+ * more than its room: down to the first line that does not fit whole, so
+ * its edge falls under its last whole line and cuts no words, chip or row,
+ * and never less than its least (`FLOORS`). Null where it all fits, or its
+ * last line does and only the room under it is over. CSS has no length for
+ * the last line that fits, the lines being of any height, so they are read.
+ */
+export function foldOf(
+  card: HTMLElement,
+  kind: Exclude<FloorKind, "ask">
+): number | null {
+  const scroller = scrollerIn(card);
+  const room = foldRoomIn(card)?.offsetHeight ?? 0;
+  if (!scroller || room === 0) {
+    return null;
+  }
+  const around = card.offsetHeight - scroller.offsetHeight;
+  const most = room - around;
+  if (scroller.scrollHeight <= most) {
+    return null;
+  }
+  const next = linesIn(scroller).find((line) => line.bottom > most + SAME);
+  return next && next.top < most
+    ? Math.max(FLOORS[kind](card) ?? 0, Math.floor(around + next.top))
+    : null;
+}

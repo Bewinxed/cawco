@@ -31,7 +31,13 @@ import {
   type FirstStack,
   STACK_SIZES_KEY,
 } from "./first-measured";
-import { askPartsOf, FLOORS, type FloorKind, needsOf } from "./stack-floors";
+import {
+  askPartsOf,
+  FLOORS,
+  type FloorKind,
+  foldOf,
+  needsOf,
+} from "./stack-floors";
 import {
   footOf,
   gapOf,
@@ -169,8 +175,8 @@ function writeNeeds(root: HTMLElement): boolean {
 /**
  * One card's lengths written on its root as the page writes them: the
  * height the person gave its kind and a question's split, as kept; an ask's
- * needs and every card's least, measured. Whether any changed what is laid
- * out.
+ * needs, every card's least and where one that scrolls folds, measured.
+ * Whether any changed what is laid out.
  */
 function writeCard(
   card: HTMLElement,
@@ -193,7 +199,8 @@ function writeCard(
     return writeNeeds(root) || held || share;
   }
   const floor = FLOORS[of](root) ?? 0;
-  return write(root, "--stack-floor", floor > 0 ? px(floor) : null) || held;
+  const least = write(root, "--stack-floor", floor > 0 ? px(floor) : null);
+  return write(root, "--stack-fold", px(foldOf(root, of))) || least || held;
 }
 
 /** Each card as it stands now, by its key. */
@@ -217,6 +224,7 @@ function readCards(composer: Composer): Record<string, FirstCard> {
     const needs = parts ? needsOf(parts) : undefined;
     cards[key] = {
       floor: needs ? needs.floor : (FLOORS[kind](root) ?? 0),
+      fold: kind === "ask" ? null : foldOf(root, kind),
       height: heightOf(body),
       needs,
     };

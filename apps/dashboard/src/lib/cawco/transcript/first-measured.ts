@@ -26,9 +26,10 @@ interface FirstNeeds {
   read: number;
 }
 
-/** A card as the first paint stood it: its body's height, its least, and an ask's needs. */
+/** A card as the first paint stood it: its body's height, its least, where it folds (stack-floors.ts `foldOf`), and an ask's needs. */
 export interface FirstCard {
   floor: number;
+  fold: number | null;
   height: number;
   needs?: FirstNeeds;
 }
