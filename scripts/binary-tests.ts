@@ -6,7 +6,11 @@
  * loads its dashboard in a browser; the end-to-end tests (e2e-test.sh, one
  * podman rig per scenario) install, update and roll back a build on real
  * machines, from the last published stable among them (binary/stable-base.ts;
- * `CAWCO_TEST_BASE=vX.Y.Z` names another). Without --only both run, side by side. Each runs in a worktree of
+ * `CAWCO_TEST_BASE=vX.Y.Z` names another). Without --only both run, side by side; with TEST_RIGS=1, which
+ * runs the rigs one at a time (e2e-test.sh), the smoke test ends before they
+ * start, so no two of the tests' machines are up at once.
+ *
+ * Each runs in a worktree of
  * the commit (default HEAD) built here, and each is skipped when it passed on
  * the same inputs before (scripts/release/binary-tests.ts); end-to-end tests
  * that failed run only their failed rigs again. On success the test cache is
@@ -167,10 +171,14 @@ try {
     state.e2e = await e2eBuilds(run, tree, staging, state);
     await e2eTests(run, tree, staging, state, commit);
   };
-  const results = await Promise.allSettled([
-    ...(only === "e2e" ? [] : [smoke()]),
-    ...(only === "smoke" ? [] : [endToEnd()]),
-  ]);
+  const smoked = Promise.allSettled(only === "e2e" ? [] : [smoke()]);
+  if (process.env.TEST_RIGS === "1") {
+    await smoked;
+  }
+  const results = [
+    ...(await Promise.allSettled(only === "smoke" ? [] : [endToEnd()])),
+    ...(await smoked),
+  ];
   for (const result of results) {
     if (result.status === "rejected") {
       failed = true;
