@@ -324,7 +324,7 @@ const compactionEntries = (
 ];
 
 /**
- * What pi's sessions do: everything but what pi has no way to (pi 1.5.2,
+ * What pi's sessions do: everything but what pi has no way to (pi 1.11.0,
  * each reason by the flag).
  */
 const PI_CAPABILITIES: HarnessCapabilities = {

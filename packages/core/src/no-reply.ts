@@ -46,7 +46,7 @@ export const NO_REPLY_OWED: Readonly<Record<ReplyOwed, string>> = {
  *   trailing assistant message" (claude-agent-sdk 0.3.310 sdk.d.ts).
  * - pi has no MCP here: CawCo's tools are its own (agent pi-runtime.ts), and
  *   the call answers `terminate: true` when the hub's result carries the mark
- *   (agent delegation.ts `callDelegationTool`). pi-agent-core 1.4.0
+ *   (agent delegation.ts `callDelegationTool`). pi-agent-core 1.11.0
  *   agent-loop.js: `hasMoreToolCalls = !executedToolBatch.terminate;`, where
  *   a batch terminates when "finalizedCalls.every((finalized) =>
  *   finalized.result.terminate === true)".

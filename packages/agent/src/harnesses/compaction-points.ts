@@ -8,12 +8,12 @@
  */
 
 /**
- * pi 1.4.0 compacts once a session's context passes its model's window less
+ * pi 1.11.0 compacts once a session's context passes its model's window less
  * its compaction setting's reserve, when compaction is on
- * (`dist/core/compaction/compaction.js:173-176`: `if (!settings.enabled)
+ * (`dist/core/compaction/compaction.js` `shouldCompact`: `if (!settings.enabled)
  * return false; return contextTokens > contextWindow -
  * settings.reserveTokens;`), the reserve the session's own setting, 16,384
- * by default (`dist/core/settings-defaults.js:10`).
+ * by default (`dist/core/settings-defaults.js`).
  */
 export const piCompactsAt = (
   contextWindow: number | undefined,

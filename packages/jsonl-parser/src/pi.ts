@@ -2,7 +2,7 @@
  * pi adapter: a pi session file's records as documents, for the same sync
  * and the same index as Claude Code's (docs.ts `scanDocs`).
  *
- * pi 1.4.0 keeps one append-only JSONL file per session, at
+ * pi 1.11.0 keeps one append-only JSONL file per session, at
  * `<agent dir>/sessions/--<cwd, separators as dashes>--/<timestamp>_<id>.jsonl`
  * (@earendil-works/pi-coding-agent dist/core/session-manager.js
  * `getDefaultSessionDirPath`, and `newSession`'s `${fileTimestamp}_${this.sessionId}.jsonl`).

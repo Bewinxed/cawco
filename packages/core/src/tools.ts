@@ -388,7 +388,7 @@ export const CLAUDE_VERSION_FLOOR = "2.1.326";
 /**
  * The oldest pi CLI CawCo runs a pi session beside (agent tools.ts
  * `toolGate`), and the floor of its catalog entry. CawCo's pi sessions run on
- * the pi library the agent embeds (`@earendil-works/pi-coding-agent` 1.3.0,
+ * the pi library the agent embeds (`@earendil-works/pi-coding-agent` 1.11.0,
  * packages/agent/package.json), which reads the same `~/.pi/agent/` files
  * (`auth.json`, `settings.json`, `models.json`) the person's `pi` writes.
  * Two releases changed what those files mean, pi's CHANGELOG: 1.0.3
@@ -396,7 +396,9 @@ export const CLAUDE_VERSION_FLOOR = "2.1.326";
  * Rename the provider key in `auth.json` …, in `models.json`, and in
  * `settings.json`", and 1.3.0 "`models.json` overrides of the `kimi-coding`
  * base URL must now include `/v1`". A pi older than 1.3.0 reads and writes
- * them by other rules than CawCo's sessions do.
+ * them by other rules than CawCo's sessions do. What later ones changed in
+ * them, to 1.11.0, is for image and decision models alone (1.8.0's
+ * `openrouter-chat-images`, 1.11.0's `type`), which no CawCo session calls.
  */
 const PI_VERSION_FLOOR = "1.3.0";
 
