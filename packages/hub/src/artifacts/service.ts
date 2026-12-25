@@ -449,7 +449,7 @@ const doesProblem = (
 
 /** Directions of a design to pick between: where they open, and where the pick is made. */
 const DESIGN_PICKED =
-  'Two or more directions of a design open in one design graph: kind "component", does "judge", directions naming one states file each (show skill). They pick one there with its Pick, which artifact_read answers as picked.';
+  'Two or more directions of a design open in one design graph: kind "component", does "judge", directions, each args over one states file, a states file or an html of its own (show skill). They pick one there with its Pick, which artifact_read answers as picked. To ask it in your reply, add inline: true and draw it there with a block\'s Preview("<its name>") (inline-block skill).';
 
 /** Words that name a screen's design, in a drawn canvas's ask or title. */
 const SCREEN_WORDS =
@@ -471,7 +471,7 @@ const HTML_CHOICE = /data-cawco-choice=|<(input|select|textarea)[^>]*\sname=/iu;
 
 /** Check 3b: a page for picking that holds no choice (a Decision, a Setup, a kit choice), once built. */
 const NO_CHOICE =
-  "A page for picking holds a choice: a Decision or a Setup in its program, or a data-cawco-choice in its HTML. This one holds none.";
+  'A page for picking holds a choice: a Decision or a Setup in its program, or a data-cawco-choice in its HTML. This one holds none. Mockups to pick between are one design: kind "component", does "judge", directions [{ name, line, html }], one each, with inline: true to ask it in your reply, drawn there with a block\'s Preview("<its name>") (inline-block skill).';
 
 /** Check 5: a page for judging or picking that is a catalogue of desk captures. */
 const capturesRefused = (n: number): string =>

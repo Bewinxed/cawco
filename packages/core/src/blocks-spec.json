@@ -435,7 +435,7 @@
           "artifact"
         ],
         "additionalProperties": false,
-        "description": "One artifact of this conversation, live in the block: an HTML page (a visual no other component draws, such as a custom chart or an explainer), or a design of product UI on the design graph (kind \"component\"), at one story or with its directions side by side, each with the design's own pick. One press opens a design on its graph, where the person pins it. Make the artifact first with artifact_create and `inline: true`, so the person's panel stays as it is; its HTML never goes in the block."
+        "description": "One artifact of this conversation, live in the block: a design of product UI, or HTML of your own (a small mockup, a custom chart, an explainer), at one story or with its directions side by side, each with the design's own pick. One press opens a design on its graph, where the person pins it. Make the artifact first with artifact_create and `inline: true`, so the person's panel stays as it is; its HTML never goes in the block."
       },
       "Pick": {
         "type": "object",
