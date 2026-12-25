@@ -87,7 +87,6 @@ import {
 } from "@cawco/core/stage-graph";
 import { graphWords } from "@cawco/core/words/graph";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
-import { invalidateCascade } from "@cawco/preview/overlay/tune-cascade";
 import { answerArg } from "./answer";
 import { holdAway } from "./away";
 import {
@@ -98,6 +97,7 @@ import {
   type StoryBody,
   wearScheme,
 } from "./body";
+import { invalidateCascade } from "./cascade";
 import { openFrame } from "./frame-doc";
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";

@@ -58,7 +58,7 @@ export function describe(el: Element | null): string {
 }
 
 /** Where an element's own markup stands, `file:line:column`, when the dev build marks it: a package's in the package. */
-export function sourceOf(el: Element, root: string): string | null {
+function sourceOf(el: Element, root: string): string | null {
   const meta = svelteLoc(el);
   if (meta) {
     return `${fromRoot(meta.file, root)}:${meta.line}:${meta.column + 1}`;
