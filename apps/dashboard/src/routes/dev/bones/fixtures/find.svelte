@@ -1,7 +1,6 @@
 <script lang="ts" module>
   import type { Row } from "#lib/cawco/find/find-rows.js";
   import type { Suggestion } from "#lib/cawco/suggestions/suggestion.js";
-  import { IconPause as Idle, IconRenew as Working } from "#lib/icons.js";
 
   /** 6 November 2026, 14:20 UTC: the fixture's clock. */
   const NOW = Date.UTC(2026, 10, 6, 14, 20);
@@ -38,9 +37,9 @@
   /** Two rows alike, the second's key apart: a session found by its name. */
   const NAMED: Row[] = ["a", "b"].map((id) =>
     row(`conversation:${id}`, "Fix the sidebar's resize jank on phones", {
-      glyph: Working,
-      breathes: true,
-      meta: ["build-box", "cockpit"],
+      glyph: { agent: "claude", state: "working" },
+      project: "cockpit",
+      meta: ["build-box"],
       state: { tone: "live", word: "Working" },
     })
   );
@@ -48,8 +47,9 @@
   /** Two rows alike, each with the moment that matched on a third line. */
   const SAID: Row[] = ["a", "b"].map((id) =>
     row(`said:${id}`, "Deploy the hub to build-box", {
-      glyph: Idle,
-      meta: ["studio-mac", "cockpit"],
+      glyph: { agent: "claude", state: "idle" },
+      project: "cockpit",
+      meta: ["studio-mac"],
       state: { tone: "quiet", word: "Idle" },
       reason: {
         source: "you",

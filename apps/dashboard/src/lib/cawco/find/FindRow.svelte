@@ -12,14 +12,17 @@
 
 <script lang="ts">
   /**
-   * The one finder row (find-rows.ts `Row`): glyph, title, age; the state
-   * word first on the meta line; the reason it is here on a third line when
-   * a purpose, a report or a moment matched. Fixed heights: 52px for two
-   * lines and 70px with the reason on the desk; on a phone 56px, the title
-   * wrapping rather than clipping (up to three lines, its row of the grid
-   * growing with them so the meta line stands under its last), and a ⌄ at
-   * the trailing end (a 44px target) that unfolds the peek in place while
-   * the row body opens.
+   * The one finder row (find-rows.ts `Row`): its mark, the title with its
+   * state's mark after it, its project, the facts that tell it apart and
+   * its age, on one line; the reason it is here under it when a purpose, a
+   * report or a moment matched. In a list narrower than 448px
+   * (`@container/find-row`, so a phone's and a narrow pane's alike) the
+   * facts stand on a line of their own under the title. It is 28px on the
+   * desk, 44px with the reason; on a phone 44px, a finger's target, its
+   * title wrapping to a second line rather than clipping, with a ⌄ at the
+   * trailing end that unfolds the peek in place while the row body opens.
+   *
+   * How it stands is drawn as a mark and said in its spoken words.
    *
    * It is an option of the finder's listbox: the field keeps the focus and
    * names this row as its active descendant.
@@ -69,8 +72,9 @@
   } = $props();
 
   const ago = $derived(row.clock ?? age(row.at, now));
-  /** Line 2's state word, unless only a screen reader hears it (its mark shows it). */
-  const shownWord = $derived(row.state.heard ? "" : row.state.word);
+  const facts = $derived(row.facts ?? row.meta);
+  /** Its list's rows each say their project, in a column of its own. */
+  const inProjects = $derived(row.project !== undefined);
   /** The title's runs: its own, drawn as said only when one is a secret; otherwise its words, plain. */
   const titleRuns = $derived(
     row.titleParts.some((part) => part.secret)
@@ -81,20 +85,20 @@
 
 <div
   data-slot="slot"
-  class="relative flex flex-none flex-col"
+  class="@container/find-row relative flex flex-none flex-col"
   data-bones-row
   data-flip
   data-key={row.key}
   data-phone={phone || undefined}
   role="none"
 >
-  <!-- The glyph, title and age are the mark line (DESIGN.md The Mark Line
-       Rule): the glyph's cell is a box on it, and the meta and reason lines
-       stand under it, boxes the recipe leaves as they are. -->
+  <!-- The glyph, title, facts and age are the mark line (DESIGN.md The Mark
+       Line Rule): the glyph's cell is a box on it, and the reason stands
+       under it, a box the recipe leaves as it is. -->
   <button
     data-slot="row"
     {id}
-    class="group/row relative box-border grid min-h-13 row-inset cursor-default grid-cols-(--row-cols) grid-rows-(--row-rows) items-center gap-x-items rounded-sm mark-line py-items text-start outline-off select-none row-fill press-tint data-peekable:pe-control-lg data-phone:min-h-14"
+    class="group/row relative box-border grid min-h-row-compact row-inset cursor-default grid-cols-(--row-cols) @sm/find-row:grid-cols-(--row-cols-wide) grid-rows-(--row-rows) content-center items-center gap-x-items rounded-sm mark-line py-inside text-start outline-off select-none row-fill press-tint data-peekable:pe-control-lg data-phone:min-h-control-lg"
     aria-describedby={peeked ? `${id}-peek` : undefined}
     aria-label={row.spoken}
     aria-posinset={posinset}
@@ -118,7 +122,7 @@
     role="option"
     tabindex="-1"
     type="button"
-    style="--row-cols: var(--spacing-icon-16) minmax(0, 1fr) auto; --row-rows: minmax(var(--spacing-icon-20), auto) auto"
+    style="--row-cols: var(--spacing-icon-16) minmax(0, 1fr) auto; --row-cols-wide: var(--spacing-icon-16) minmax(0, 1fr) 18% 24% calc(var(--spacing) * 10); --row-rows: minmax(var(--spacing-icon-20), auto) auto auto"
   >
     <span
       data-slot="glyph"
@@ -131,54 +135,76 @@
     >
       <FindGlyph class="size-icon-16" glyph={row.glyph} />
     </span>
-    <!-- Its words trimmed to their x-height on the mark line, so the box clips
-         (Gecko does not trim a scroll container). On a phone it wraps under
-         a line clamp, a -webkit-box the trim does not reach: it is a box
-         there (`data-box`), its lines whole and unpadded, and its row of the
-         grid grows with them. -->
+    <!-- The title and its state's mark, one element: the mark on the
+         title's first line, never cut. -->
     <span
-      data-slot="title"
-      data-box={phone || undefined}
-      class="col-start-2 row-start-1 min-w-0 overflow-clip leading-icon-20 text-ellipsis whitespace-nowrap text-tx type-label group-data-phone/row:line-clamp-3 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-20 group-data-phone/row:font-medium group-data-phone/row:whitespace-normal group-data-phone/row:type-body group-data-phone/row:line-clamp-std-3"
-      {@attach said(titleRuns, shown)}
-    ></span>
-    {#if row.state.dot}
-      <!-- A presence the kit's status glyph shows, where a row's age stands. -->
+      class="mark-line col-start-2 row-start-1 flex min-w-0 items-center gap-inside group-data-phone/row:items-start"
+      data-box
+    >
+      <!-- Its words trimmed to their x-height on the mark line, so the box
+           clips (Gecko does not trim a scroll container). On a phone it
+           wraps under a line clamp, a -webkit-box the trim does not reach:
+           it is a box there (`data-box`), its lines whole and unpadded, and
+           its row of the grid grows with them. -->
       <span
-        data-slot="num"
-        class="col-start-3 row-start-1 grid h-icon-20 place-items-center group-data-phone/row:self-box-start"
-        aria-hidden="true"
-      >
-        <LiveDot
-          size="md"
-          status={row.state.dot.status}
-          tone={row.state.dot.tone}
-        />
-      </span>
-    {:else if ago}
+        data-slot="title"
+        data-box={phone || undefined}
+        class="min-w-0 overflow-clip leading-icon-20 text-ellipsis whitespace-nowrap text-tx type-label group-data-phone/row:line-clamp-2 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-20 group-data-phone/row:font-medium group-data-phone/row:whitespace-normal group-data-phone/row:type-body group-data-phone/row:line-clamp-std-2"
+        {@attach said(titleRuns, shown)}
+      ></span>
+      {#if row.state.mark}
+        <span
+          data-slot="state"
+          class="grid h-icon-20 flex-none place-items-center"
+          aria-hidden="true"
+          data-box
+        >
+          <LiveDot
+            size="md"
+            status={row.state.mark.status}
+            tone={row.state.mark.tone}
+          />
+        </span>
+      {/if}
+    </span>
+    {#if facts.length > 0 || row.project}
+      <!-- Its project and the rest of its facts, each starting on a line
+           every row of the list shares: the tracks are shares of the row's
+           width, and the row's are the list's. On their own line under the
+           title they run on. Each clips in its own words, so the ones
+           before it stay. -->
       <span
-        data-slot="num"
-        class="col-start-3 row-start-1 leading-icon-20 text-tx-2 type-meta num group-data-phone/row:self-box-start"
-        aria-hidden="true">{ago}</span
-      >
-    {/if}
-    {#if shownWord || row.meta.length > 0}
-      <span
-        data-slot="meta"
-        class="col-start-2 col-end-4 row-start-2 line-clamp-2 leading-icon-16 text-tx-2 type-meta group-data-phone/row:leading-icon-16 group-data-phone/row:font-normal group-data-phone/row:type-label"
+        data-slot="facts"
+        class="mark-line col-start-2 col-end-4 row-start-2 flex min-w-0 items-center gap-x-items leading-icon-16 text-tx-2 type-meta @sm/find-row:col-start-3 @sm/find-row:col-end-5 @sm/find-row:row-start-1 @sm/find-row:grid @sm/find-row:grid-cols-subgrid @sm/find-row:leading-icon-20"
         aria-hidden="true"
         data-box
       >
-        {#if shownWord}
-          <span
-            class="font-medium text-tx-2 tone-attn:text-needs tone-fail:text-danger tone-live:text-live"
-            data-tone={row.state.tone}>{shownWord}</span
+        {#if row.project}
+          <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+            >{row.project}</span
           >
         {/if}
-        {#each row.meta as word, i (word)}
-          <span class={[(shownWord || i > 0) && "ms-items"]}>{word}</span>
-        {/each}
+        <span
+          class={[
+            "mark-line flex min-w-0 items-center gap-x-items",
+            inProjects ? "@sm/find-row:col-start-2" : "@sm/find-row:col-span-2",
+          ]}
+          data-box
+        >
+          {#each facts as fact (fact)}
+            <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+              >{fact}</span
+            >
+          {/each}
+        </span>
       </span>
+    {/if}
+    {#if ago}
+      <span
+        data-slot="num"
+        class="col-start-3 row-start-1 text-end leading-icon-20 text-tx-2 type-meta num @sm/find-row:col-start-5 group-data-phone/row:self-box-start"
+        aria-hidden="true">{ago}</span
+      >
     {/if}
     {#if row.reason}
       <!-- One box, its words clipped in it: a grid item is a block, so it
@@ -186,7 +212,7 @@
            column. -->
       <span
         data-slot="reason"
-        class="col-start-2 col-end-4 row-start-3 min-w-0 overflow-clip leading-icon-16 text-ellipsis whitespace-nowrap text-tx-2 type-meta group-data-phone/row:line-clamp-2 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-16 group-data-phone/row:font-normal group-data-phone/row:whitespace-normal group-data-phone/row:type-label group-data-phone/row:line-clamp-std-2"
+        class="col-start-2 -col-end-1 row-start-3 min-w-0 overflow-clip leading-icon-16 text-ellipsis whitespace-nowrap text-tx-2 type-meta group-data-phone/row:line-clamp-2 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-16 group-data-phone/row:font-normal group-data-phone/row:whitespace-normal group-data-phone/row:type-label group-data-phone/row:line-clamp-std-2"
         aria-hidden="true"
         data-box
         {@attach said(row.reason.parts, shown, {

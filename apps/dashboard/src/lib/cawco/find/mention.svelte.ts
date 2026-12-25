@@ -36,8 +36,12 @@ import type { Answer } from "./finder-state.svelte";
 const SPACES = /\s+/u;
 const ENDS_IN_SPACE = /\s$/u;
 
-/** How many candidates the menu holds: what a glance takes in over the composer (docs/tom/find-and-mention-chosen.md, "Up to five rows"); another letter typed narrows it to any other. */
-const MENU_ROWS = 5;
+/**
+ * How many candidates the menu holds, all in view over the composer with no
+ * scroll: eight one-line rows, or a phone's six of two lines over its
+ * keyboard; another letter typed narrows it to any other.
+ */
+const MENU_ROWS = { desk: 8, phone: 6 } as const;
 
 /** What @ offers without a kind word: what a message hands work to, and the tasks it is about. */
 const NAMED: FindKind[] = ["conversation", "task", "machine"];
@@ -353,11 +357,13 @@ export class MentionState {
   now = $state(Date.now());
 
   readonly #here: () => string | null;
+  readonly #phone: () => boolean;
   #ask = 0;
   #abort: AbortController | null = null;
 
-  constructor(here: () => string | null) {
+  constructor(here: () => string | null, phone: () => boolean) {
     this.#here = here;
+    this.#phone = phone;
   }
 
   open = $derived(this.query !== null);
@@ -384,7 +390,7 @@ export class MentionState {
             (r.id === here || r.instanceId === here)
           )
       )
-      .slice(0, MENU_ROWS);
+      .slice(0, this.#phone() ? MENU_ROWS.phone : MENU_ROWS.desk);
   });
 
   /** The answer is for the words typed now. */

@@ -23,7 +23,6 @@ import {
   type ReferenceKind,
   referenceParts,
 } from "@cawco/core/references";
-import type { StageKind } from "@cawco/core/views";
 import { planWords } from "@cawco/core/words/plan";
 import { SvelteMap } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
@@ -31,6 +30,7 @@ import { hubData, type Refused } from "#lib/platform/hub-read.js";
 import { conversationHref } from "./links";
 import { planProgress } from "./plan";
 import { readTask, stageLabel, type TaskView } from "./project-tasks";
+import { STAGE_GLYPH, type StandingGlyph } from "./stage-glyph";
 import { boardStore } from "./stores/board.svelte";
 import { plansStore } from "./stores/plans.svelte";
 import { projectsStore } from "./stores/projects.svelte";
@@ -81,24 +81,12 @@ export interface Thing {
   standing: ReferenceStanding | null;
 }
 
-type StandingGlyph = Extract<ReferenceStanding, { as: "glyph" }>["glyph"];
-
 /** A standing drawn as the kit's status glyph, `words` what it says. */
 const glyphed = (
   words: string,
   glyph: StandingGlyph,
   live = false
 ): ReferenceStanding => ({ as: "glyph", glyph, live, words });
-
-/** A task stage's kind as its status glyph. */
-const STAGE_GLYPH: Record<StageKind, StandingGlyph> = {
-  todo: "queued",
-  active: "working",
-  waiting: "idle",
-  you: "needs",
-  done: "done",
-  dropped: "idle",
-};
 
 /** A plan step's status as its words and its status glyph. */
 const STEP_STANDING: Record<PlanStep["status"], ReferenceStanding> = {

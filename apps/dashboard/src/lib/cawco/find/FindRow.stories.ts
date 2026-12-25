@@ -1,16 +1,11 @@
 /**
  * The finder's row (Component Story Format 3, the live component) on a
- * phone, where its title wraps to three lines rather than clipping: a
- * session named by the command it was started with, a delegate's long
- * title with the moment that matched under it, and a short title for the
- * row's resting height. The meta line stands under the title's last line
- * however many it takes (find-row-wrap reads it).
+ * phone, where its title wraps to a second line rather than clipping: a
+ * session, a delegate's long title with the moment that matched under it,
+ * and a commit for the row's resting height. The facts stand under the
+ * title's last line however many it takes.
  */
-import {
-  IconTerminal as Commit,
-  IconPause as Idle,
-  IconRenew as Working,
-} from "#lib/icons.js";
+import { IconTerminal as Commit } from "#lib/icons.js";
 import FindRow from "./FindRow.svelte";
 import type { Row } from "./find-rows";
 
@@ -43,16 +38,16 @@ export default {
     peekable: true,
     onpick: () => undefined,
     row: row("conversation:9f997798", "bun run check", {
-      glyph: Working,
-      breathes: true,
-      meta: ["build-box", "cockpit"],
+      glyph: { agent: "claude", state: "working" },
+      project: "cockpit",
+      meta: ["build-box"],
       state: { tone: "live", word: "Working" },
     }),
   },
   parameters: { viewport: 390 },
 };
 
-/** A session named by the command it was started with: three lines of title, the meta under them. */
+/** A session at work, named by the command it was started with. */
 export const LongCommand = {};
 
 /** A delegate's long title, and the moment that matched it on a third line. */
@@ -62,8 +57,9 @@ export const LongTitleWithMoment = {
       "conversation:b6292062",
       "Fix the Jump row's long title drawing over its meta line, and a seek landing on the row rather than the words",
       {
-        glyph: Idle,
-        meta: ["Delegate", "build-box", "cockpit"],
+        glyph: { agent: "codex", state: "idle" },
+        project: "cockpit",
+        meta: ["build-box", "delegate"],
         reason: {
           source: "agent",
           parts: [
@@ -78,13 +74,14 @@ export const LongTitleWithMoment = {
   },
 };
 
-/** A short title: one line, the row at its resting height. */
+/** A commit that landed: its state a mark after its title. */
 export const ShortTitle = {
   args: {
     row: row("commit:4be1c0a", "Seek to the matched words", {
       glyph: Commit,
-      meta: ["Commit", "cockpit"],
-      state: { tone: "quiet", word: "Landed" },
+      project: "cockpit",
+      meta: ["from Fix the Jump row"],
+      state: { mark: { status: "done" }, tone: "quiet", word: "On main" },
     }),
   },
 };
