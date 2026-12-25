@@ -272,6 +272,9 @@ export const tuneWords = {
   /** A keep whose removal touches a line another change of the same keep writes. */
   removeClash: (at: string) =>
     `${at} gets another change in this keep. Keep one at a time.`,
+  /** A keep whose classes, once written together, wouldn't give what each change was drawn with at every width: refused, its file untouched. */
+  givesOther: (made: string) =>
+    `${quoted(made)} isn't what these changes drew at every width.`,
   /** The pin the agent gets in place of a removal Tune can't make. */
   removePin: (at: string, property: string, from: string, why: string) =>
     `Remove ${property} from the element at ${at} (${oneLine(from)}). Tune couldn't: ${oneLine(why)}`,
