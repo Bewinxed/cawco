@@ -47,7 +47,15 @@ import { type Carried, flagLists, leftInGitFolder } from "./clone-history";
 import { changesNow } from "./folder-landing";
 import { unrestedWords } from "./git-rest";
 import { runHubCommand } from "./hub-command";
-import { copyPathSync, readSince } from "./layer";
+import {
+  copyPathSync,
+  folderOf,
+  heldAt,
+  nameAt,
+  type Respelled,
+  readSince,
+  respelledSince,
+} from "./layer";
 
 /** What a command said as it failed, in one line that names each file it could not write. */
 const failure = (ran: {
@@ -314,6 +322,24 @@ const inFolder = async (
   return split;
 };
 
+/** Each folder the workspace had spelled anew (layer.ts `Respelled`), its path in the workspace at `folder` as that calls it now and as the workspace did, NUL after each: one reached by a link is left out. */
+const calledAnew = async (
+  folder: string,
+  respelled: readonly Respelled[]
+): Promise<string[]> => {
+  const pairs: string[] = [];
+  for (const { isFolder, path } of respelled) {
+    const name =
+      isFolder && (await heldAt(folder, path))
+        ? await nameAt(folder, path)
+        : undefined;
+    if (name !== undefined && name !== basename(path)) {
+      pairs.push(`./${join(folderOf(path), name)}`, `./${path}`);
+    }
+  }
+  return pairs;
+};
+
 /** The links a carry lists ({@link linksOf}), each by its path. */
 const linksIn = (list: string): Map<Bytes, Bytes> => {
   const words = list.split("\0");
@@ -362,8 +388,9 @@ export const putChangesBack = async (
     });
   }
   const paths = [...written, ...deleted];
+  const respelled = await respelledSince(sinceFile(carry));
   let conflicts: WorkspaceConflict[] = [];
-  if (paths.length > 0) {
+  if (paths.length > 0 || respelled.length > 0) {
     await ensureBoundary(workspace);
     const { own, strays } = await inFolder(
       bytesOf(copyPathSync(workspace.id, workspace.path)),
@@ -388,9 +415,18 @@ export const putChangesBack = async (
         ...(kept.length > 0
           ? { links: nulList(kept.flatMap(([path, to]) => [to, `./${path}`])) }
           : {}),
+        called: nulList(
+          (
+            await calledAnew(
+              copyPathSync(workspace.id, workspace.path),
+              respelled
+            )
+          ).map(bytesOf)
+        ),
         paths: nulList(own.map((path) => `./${path}`)),
       },
-      `xargs -0 rm -rf -- < "$from"/paths || failed=1; ${PUT_FILES}`,
+      // A folder is called what it was before anything is put in it.
+      `[ ! -s "$from"/called ] || xargs -0 -n 2 mv -- < "$from"/called || failed=1; xargs -0 rm -rf -- < "$from"/paths || failed=1; ${PUT_FILES}`,
       files
         .filter((path) => stray.has(path))
         .map((path) => pathIn("files", path))
@@ -400,7 +436,10 @@ export const putChangesBack = async (
     }
     await readSince(workspace.id, sinceFile(carry), own.map(shown));
     const now = await changesNow(workspace.id);
-    const held = new Set(own.map(shown));
+    const held = new Set([
+      ...own.map(shown),
+      ...respelled.map(({ path }) => path),
+    ]);
     const strayed = now.changed.filter(({ path }) => !held.has(path));
     if (strayed.length > 0) {
       throw new Error(
