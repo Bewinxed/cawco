@@ -54,7 +54,15 @@ import {
 } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { constants, setPriority } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { json as streamJson } from "node:stream/consumers";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
@@ -164,7 +172,12 @@ import type {
 import { runPromise, runSync } from "../daemon-runtime";
 import { fromPromise, type Rejected } from "../rejected";
 import { APP_CHILD, answerApp, appEnded, relayToApp } from "./app-server";
-import { builtSheets, noSheets, sheetReader } from "./build-sheets";
+import {
+  builtSheets,
+  noSheets,
+  SHEET_MODULE,
+  sheetReader,
+} from "./build-sheets";
 import { compiledOnce, type ResolvedConfig } from "./compiled-once";
 import { answerDocgen, DOCGEN_CHILD, holdCheckers, propsOf } from "./docgen";
 import {
@@ -5438,6 +5451,30 @@ function letGoDeleted(file: string): void {
   );
 }
 
+/**
+ * The stylesheets made from what files such as `file` say (Tailwind's, of
+ * the classes it finds in every source): each depends on one of `file`'s
+ * kind, which a stylesheet never imports. A plugin names each
+ * file it read (`addWatchFile`) and Vite makes its stylesheet again as one
+ * of them changes, but one created since is none of them, nor is its next
+ * save: a new component stood with no rule for a class the project first
+ * uses in it. An app's own page changes to import a new file, which a states
+ * file never does.
+ */
+const scansSuch = (
+  graph: DevServer["environments"]["client"]["moduleGraph"],
+  file: string
+): ModuleNode[] =>
+  [...graph.idToModuleMap].flatMap(([id, mod]) =>
+    SHEET_MODULE.test(id) &&
+    !SHEET_MODULE.test(file) &&
+    [...mod.importedModules].some(
+      (dep) => dep.file && extname(dep.file) === extname(file)
+    )
+      ? [mod]
+      : []
+  );
+
 /** The stage's `hotUpdate` ({@link stageHot}): the sections a save reaches, loaded again or told they are swapped in place. */
 async function stageHotUpdate(
   this: { environment: { name: string } },
@@ -5489,7 +5526,11 @@ async function stageHotUpdate(
       files: swapped,
     });
   }
-  return reloaded.length > 0 ? [...modules, ...reloaded] : undefined;
+  const moved = [
+    ...reloaded,
+    ...(type === "create" ? scansSuch(graph, file) : []),
+  ];
+  return moved.length > 0 ? [...modules, ...moved] : undefined;
 }
 
 /**

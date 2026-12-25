@@ -20,7 +20,7 @@ import {
 } from "./css-reach";
 
 /** A stylesheet's module: one a build links, never one a script takes as text or an address (`?inline`, `?raw`, `?url`). */
-const SHEET_MODULE =
+export const SHEET_MODULE =
   /\.(?:css|less|pcss|postcss|sass|scss|sss|styl|stylus)(?:$|\?)/u;
 const AS_TEXT = /[?&](?:commonjs-proxy|inline|raw|url|worker)\b/u;
 const isSheet = (id: string): boolean =>
