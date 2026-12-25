@@ -314,6 +314,25 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     ctx.previewListeners.release(instanceId);
   };
 
+  /**
+   * Session `from` goes on as `to`, its artifacts and what its panel shows
+   * `to`'s in the database already (db/owned-rows.ts): `to`'s panel shows it,
+   * the same show, unless it shows something of its own. `from`'s closes.
+   */
+  const previewsGoOn = (from: string, to: string): void => {
+    const target = previewTargets.get(from);
+    if (!target) {
+      return;
+    }
+    previewTargets.delete(from);
+    newestShow.delete(from);
+    publishPreview(from, "closed", target);
+    if (!previewTargets.has(to)) {
+      previewTargets.set(to, target);
+      publishPreview(to, "open", target);
+    }
+  };
+
   /** The newest show begun for each session's panel ({@link openPreview}). */
   const newestShow = new Map<string, symbol>();
   /**
@@ -860,6 +879,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     publishPreview,
     closePreview,
     endPreviews,
+    previewsGoOn,
     openPreview,
     folderText,
     keepPage,

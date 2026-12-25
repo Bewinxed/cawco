@@ -15,6 +15,8 @@ export type OwnerKind = "session" | "machine" | "project";
 /** What a marked column's config holds. */
 interface OwnerConfig {
   owner: OwnerKind;
+  /** What stands before the id in a column of keys ({@link sessionKeyColumn}); none in a column of ids. */
+  prefix?: string;
 }
 
 const ownerText = customType<{
@@ -27,6 +29,15 @@ const ownerText = customType<{
 /** A text column holding a session's id (`instances.id`). */
 export const sessionColumn = <Name extends string>(name: Name) =>
   ownerText(name, { owner: "session" });
+/**
+ * A text column of keys, some of which name a session: `prefix`, then its id
+ * (`session:<id>` in `reach_grants.thing`). Any other key names something
+ * else, and nothing that moves a session's rows touches it.
+ */
+export const sessionKeyColumn = <Name extends string>(
+  name: Name,
+  prefix: string
+) => ownerText(name, { owner: "session", prefix });
 /** A text column holding a machine's id (`agents.machine_id`). */
 export const machineColumn = <Name extends string>(name: Name) =>
   ownerText(name, { owner: "machine" });
@@ -42,8 +53,8 @@ const isOwnerConfig = (value: unknown): value is OwnerConfig =>
     value.owner === "machine" ||
     value.owner === "project");
 
-/** What `column` was declared to name, if it names an owner. */
-export const ownerOf = (column: unknown): OwnerKind | undefined => {
+/** What `column` was declared with, if it names an owner. */
+const configOf = (column: unknown): OwnerConfig | undefined => {
   if (!is(column, SQLiteCustomColumn)) {
     return;
   }
@@ -53,5 +64,13 @@ export const ownerOf = (column: unknown): OwnerKind | undefined => {
     typeof config === "object" && config !== null && "fieldConfig" in config
       ? config.fieldConfig
       : undefined;
-  return isOwnerConfig(declared) ? declared.owner : undefined;
+  return isOwnerConfig(declared) ? declared : undefined;
 };
+
+/** What `column` was declared to name, if it names an owner. */
+export const ownerOf = (column: unknown): OwnerKind | undefined =>
+  configOf(column)?.owner;
+
+/** How `column` writes its owner `id`: the id, or a key around it ({@link sessionKeyColumn}). */
+export const ownerKey = (column: unknown, id: string): string =>
+  `${configOf(column)?.prefix ?? ""}${id}`;

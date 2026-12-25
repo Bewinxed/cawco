@@ -2149,14 +2149,17 @@ export const createSends = (ctx: SendsContext) => {
 
   /**
    * The session `instanceId`'s work goes on in now: the last of its
-   * continuations (`retireContinued`), or itself. A chain is followed
-   * to its end; one that loops ends where it started.
+   * continuations (`retireContinued`), or itself; by a former id (db
+   * `instanceIdOf`), as a file or a record of long ago names it, from the
+   * session that is now. A chain is followed to its end; one that loops ends
+   * where it started.
    */
   const continuationNow = (instanceId: string): string => {
-    const seen = new Set<string>([instanceId]);
-    let now = instanceId;
+    let now = ctx.db.instanceIdOf(instanceId);
+    const seen = new Set<string>([now]);
     for (;;) {
-      const next = ctx.db.getInstancesByIds([now])[0]?.continuedInto;
+      const into = ctx.db.getInstancesByIds([now])[0]?.continuedInto;
+      const next = into && ctx.db.instanceIdOf(into);
       if (!next || seen.has(next)) {
         return now;
       }

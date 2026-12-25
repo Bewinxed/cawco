@@ -100,8 +100,10 @@ export const workspaceScratchDir = (id: string): string =>
  * A session with no work item's own scratch dir, where what another session
  * hands it lands (`inputs/`, agent inputs.ts `inputsHome`): in
  * {@link workspaceScratchRoot} beside the workspaces', `s-` and its id's
- * first 8 characters, so it is never a workspace's. It goes when the hub
- * forgets the session (agent session.ts `#stop`).
+ * first 8 characters, so it is never a workspace's. It stays where it is as
+ * the session goes on in a new conversation, whose words name the files
+ * there, and goes once the hub has no session that was or is this one
+ * (agent session.ts `#stop`, inputs.ts `sweepInputs`).
  */
 export const sessionScratchDir = (instanceId: string): string =>
   join(workspaceScratchRoot(), `s-${shortId(instanceId)}`);

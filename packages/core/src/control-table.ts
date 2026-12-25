@@ -429,6 +429,7 @@ interface ControlTable {
     ],
     InputsAdmitted
   >;
+  inputsList: Entry<[place: InputsPlace], InputsAdmitted>;
   inputsRead: Entry<
     [bound: WorkspaceRef | null, project: string | null, wants: InputWant[]],
     InputsRead

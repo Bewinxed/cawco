@@ -484,7 +484,7 @@ export const filingWrote = (
 };
 
 export interface OpenItemsDeps {
-  db: Pick<DbShape, "asks" | "getInstancesByIds" | "workItem">;
+  db: Pick<DbShape, "asks" | "getInstancesByIds" | "wentOnAs" | "workItem">;
   /** A session's plan as its followers hold it (plans.ts `read`), or its refusal. */
   plan: Plans["read"];
   /** Every question the project `row`'s records live in holds open for the person (open-asks.ts `of`). */
@@ -506,9 +506,12 @@ const filedTasks = async (
   if (list instanceof ElysiaStatus) {
     return list;
   }
+  // A task's file keeps the id its filer had then.
+  const ids = new Set([instanceId, ...deps.db.wentOnAs(instanceId)]);
   const open = list.tasks.filter(
     (task) =>
-      task.createdBy?.id === instanceId &&
+      !!task.createdBy?.id &&
+      ids.has(task.createdBy.id) &&
       task.kind !== "done" &&
       task.kind !== "dropped" &&
       task.archivedAt === null

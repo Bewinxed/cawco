@@ -1936,6 +1936,7 @@ export const createServer = (
     cancelContinuation: () => cancelContinuation,
     continuationJob: () => continuationJob,
     closePreview: () => closePreview,
+    previewsGoOn: () => previewsGoOn,
     outcomeOf: () => outcomeOf,
     settledContinuation: () => settledContinuation,
     handMoveRefusal: () => handMoveRefusal,
@@ -1998,6 +1999,7 @@ export const createServer = (
     SETTLED,
     advanceContinuation,
     cancelContinuation,
+    cardsGoOn,
     cloneForContinuation,
     continuationJob,
     continuationRefusal,
@@ -2149,6 +2151,7 @@ export const createServer = (
     openPreview,
     originKeyOf,
     pageProject,
+    previewsGoOn,
     publishPreview,
     runsCode,
     sharedKeyOf,
@@ -6845,7 +6848,7 @@ export const createServer = (
     machineId: string,
     instanceId: string
   ): string | undefined => {
-    const now = continuationNow(db.instanceIdOf(instanceId));
+    const now = continuationNow(instanceId);
     const [row] = now === instanceId ? [] : db.getInstancesByIds([now]);
     return row?.machineId === machineId && !endedForGood(row.id)
       ? row.id
@@ -10036,7 +10039,8 @@ export const createServer = (
       // A pull request's or run's state is its item's mirror row's (links.ts).
       link: (target) => links.linkWait(projectId, target),
       session: (instanceId) => {
-        const [row] = db.getInstancesByIds([instanceId]);
+        // A task's file keeps the id its wait was written with.
+        const [row] = db.getInstancesByIds([db.instanceIdOf(instanceId)]);
         if (!row) {
           return;
         }
@@ -10105,7 +10109,8 @@ export const createServer = (
     tasks,
     session: (instanceId) => ({
       url: `${dashboardUrl(registry)}/session/${instanceId}`,
-      title: db.getInstancesByIds([instanceId])[0]?.title ?? null,
+      title:
+        db.getInstancesByIds([db.instanceIdOf(instanceId)])[0]?.title ?? null,
     }),
   });
   // A project file's older copies, read where it is checked out (file-history.ts).
@@ -11397,7 +11402,9 @@ export const createServer = (
    * cannot go on (its conversation gone, or its workspace retired for
    * good), which a new session follows (plan-changes.ts).
    */
-  const tellPlan = (instanceId: string, text: string): PlanTold => {
+  const tellPlan = (planOf: string, text: string): PlanTold => {
+    // The session its work goes on in now, never a second one started from it.
+    const instanceId = continuationNow(planOf);
     const origin = { kind: "system" as const, name: PLAN_ORIGIN };
     const refused = inputRefusal(instanceId, origin);
     if (refused?.gone || refused?.refusal?.kind === "workspace-archived") {
@@ -11444,6 +11451,7 @@ export const createServer = (
   const changesOfPlans = createPlanChanges({
     db,
     busy: (instanceId) => pulses.get(instanceId)?.busy === true,
+    cardsGoOn,
     lifetime,
     machineName,
     openItems,

@@ -1057,6 +1057,8 @@ export interface ClosureContext {
   presenceSaid: (request: Request) => string | null;
   previewListeners: ReturnType<typeof createPreviewListeners>;
   previewService: ReturnType<typeof createPreviewService>;
+  /** What session `from`'s panel shows is `to`'s, the session it goes on as (artifact-pages.ts). */
+  previewsGoOn: (from: string, to: string) => void;
   /** What machine `machineId` serves was told again where it is shown: its presence or pause moved (server.ts `previewsMoved`). */
   previewsOnMachineMoved: (machineId: string) => void;
   /** Why the hub knows an artifact's preview can't be shown now (preview-unavailable.ts). */

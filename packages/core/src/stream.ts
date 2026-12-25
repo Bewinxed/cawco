@@ -959,6 +959,14 @@ export interface RegisterAckPayload {
    */
   ended?: string[];
   /**
+   * The ids sessions of this machine had before they went on in a new
+   * conversation (hub db/instances.ts `formersOn`), those {@link instances}
+   * names left out: what the machine keeps under one (the files other
+   * sessions handed it, agent inputs.ts `sweepInputs`; the containers it
+   * started, session.ts `sweepContainers`) is still that session's. A hub from before this names none, and nothing is swept.
+   */
+  former?: string[];
+  /**
    * Every origin the hub's git remote answers at (`http://<name>:<port>`, a
    * name for each of its hostnames, tailnet names and addresses): a clone
    * whose `origin` is under any of them, `/git/`, is a repository of this

@@ -1,7 +1,7 @@
 /**
  * A delegate's inputs (core `CONTROL_INPUTS_ADMIT`, `CONTROL_INPUTS_COPY`,
- * `CONTROL_INPUTS_READ`, `CONTROL_INPUTS_ROOM`, `CONTROL_INPUTS_WRITE`,
- * `CONTROL_INPUTS_CLEAR`): files and folders its
+ * `CONTROL_INPUTS_LIST`, `CONTROL_INPUTS_READ`, `CONTROL_INPUTS_ROOM`,
+ * `CONTROL_INPUTS_WRITE`, `CONTROL_INPUTS_CLEAR`): files and folders its
  * parent names by path on its own machine (a folder lands as its tree),
  * which no boundary lets the delegate read where they are (a journal
  * excerpt, a log, a transcript). Admitted on the
@@ -34,21 +34,26 @@ import {
   relative,
   resolve,
 } from "node:path";
+import { unlessGone } from "@cawco/core/absent";
 import type { ControlArgs } from "@cawco/core/control-table";
 import { readRange } from "@cawco/core/file-range";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
+import { workspaceScratchRoot } from "@cawco/core/paths/roots";
 import {
   sessionScratchDir,
   workspaceClaudeTmpDir,
   workspaceScratchDir,
   workspaceTmpDir,
 } from "@cawco/core/paths/workspace";
+import { shortId } from "@cawco/core/short-id";
 import { writeStateFile } from "@cawco/core/state-file";
+import type { RegisterAckPayload } from "@cawco/core/stream";
 import { workWords } from "@cawco/core/words/work";
 import {
   type CONTROL_INPUTS_ADMIT,
   type CONTROL_INPUTS_COPY,
+  type CONTROL_INPUTS_LIST,
   type CONTROL_INPUTS_READ,
   INPUTS_DIR,
   INPUTS_PIECE_BYTES,
@@ -68,6 +73,7 @@ import {
   projectFolderOf,
   resolveAsFar,
 } from "@cawco/core/workspace-policy";
+import { removeTree } from "./remove-tree";
 import { cloneHolding } from "./workspace-records";
 
 const within = (path: string, root: string): boolean =>
@@ -548,6 +554,93 @@ export const copyInputs = async (
     `[inputs] ${under.what}: ${admitted.length} input(s) copied to ${under.dir}`
   );
   return { files: admitted.map(namedOf), folder: named };
+};
+
+/**
+ * {@link CONTROL_INPUTS_LIST}: every file in the inputs folder of `place`,
+ * at any depth, admitted as a folder named as an input is ({@link
+ * admitFolder}), each by its name under that folder.
+ */
+export const listInputs = async (
+  ...[place]: ControlArgs<typeof CONTROL_INPUTS_LIST>
+): Promise<InputsAdmitted> => {
+  const { named, scratch } = await inputsHome(place);
+  const dir = join(scratch, INPUTS_DIR);
+  const entries = await readdir(dir, {
+    recursive: true,
+    withFileTypes: true,
+  }).catch(unlessGone([]));
+  if (entries.every((entry) => entry.isDirectory())) {
+    return { files: [], folder: named };
+  }
+  const tally: Tally = { admitted: [], named: new Map() };
+  const refused = await admitFolder(
+    dir,
+    await realpath(dir),
+    { opened: [], roots: undefined },
+    tally
+  );
+  return refused
+    ? { refused }
+    : {
+        files: tally.admitted.map((one) => ({
+          ...namedOf(one),
+          name: one.name.slice(INPUTS_DIR.length + 1),
+        })),
+        folder: named,
+      };
+};
+
+/** A session's own scratch dir by its name (core `sessionScratchDir`), and the short id in it. */
+const SESSION_SCRATCH = /^s-(.+)$/u;
+
+/**
+ * The inputs folders of sessions the hub no longer has, removed as its
+ * welcome names every one it has here and every id one of them had before
+ * (`RegisterAckPayload.instances`, `former`): a session forgotten while the
+ * machine was away, and those a session went on from, once that session is
+ * gone too. A folder made since the welcome came is a session the welcome
+ * could not name yet, and stays.
+ */
+export const sweepInputs = (welcome: RegisterAckPayload): void => {
+  if (welcome.former) {
+    sweepScratch(
+      new Set([...welcome.instances, ...welcome.former].map(shortId)),
+      Date.now()
+    ).catch((error: unknown) =>
+      console.warn(
+        `[inputs] the welcome's sweep of sessions' inputs failed: ${error instanceof Error ? error.message : String(error)}`
+      )
+    );
+  }
+};
+
+/** Every session's scratch dir whose short id is not in `kept`, made before `since`, removed. */
+const sweepScratch = async (
+  kept: ReadonlySet<string>,
+  since: number
+): Promise<void> => {
+  const root = workspaceScratchRoot();
+  const names = await readdir(root).catch(unlessGone([]));
+  let gone = 0;
+  for (const name of names) {
+    const id = SESSION_SCRATCH.exec(name)?.[1];
+    if (id === undefined || kept.has(id)) {
+      continue;
+    }
+    const dir = join(root, name);
+    const made = await lstat(dir).catch(() => undefined);
+    if (!made?.isDirectory() || made.mtimeMs >= since) {
+      continue;
+    }
+    await removeTree(dir);
+    gone += 1;
+  }
+  if (gone > 0) {
+    console.info(
+      `[inputs] the inputs of ${gone} session(s) this hub no longer has are gone`
+    );
+  }
 };
 
 /**

@@ -76,6 +76,7 @@ export interface StepWaitsDeps {
     | "artifacts"
     | "endPlanWaits"
     | "getInstancesByIds"
+    | "instanceIdOf"
     | "openPlanWaits"
     | "owedPlanWakes"
     | "planWakeSent"
@@ -179,7 +180,9 @@ export const createStepWaits = (deps: StepWaitsDeps) => {
       case "pin":
         return target.artifactId === sent;
       case "session": {
-        const [waited] = db.getInstancesByIds([target.instanceId]);
+        const [waited] = db.getInstancesByIds([
+          db.instanceIdOf(target.instanceId),
+        ]);
         const item = waited?.workItemId
           ? db.workItem(waited.workItemId)
           : undefined;
@@ -439,7 +442,8 @@ export const createStepWaits = (deps: StepWaitsDeps) => {
       lookWhere((wait) => {
         const target = waitTarget(wait.waitsOn);
         return (
-          target?.kind === "session" && target.instanceId === item.instanceId
+          target?.kind === "session" &&
+          db.instanceIdOf(target.instanceId) === item.instanceId
         );
       });
     },

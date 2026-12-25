@@ -44,6 +44,7 @@ import {
   ne,
   notInArray,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
@@ -763,6 +764,12 @@ export interface InstancesDb {
   /** Every former id, by the id its session has now ({@link instanceIdOf}). */
   readonly formerIds: () => Record<string, string>;
   /**
+   * The sessions that went on as one `machineId` runs, by the ids they had
+   * ({@link wentOnAs}): what it keeps under those ids (files handed to one)
+   * is still a session's.
+   */
+  readonly formersOn: (machineId: string) => string[];
+  /**
    * The named rows, however old they are — the listing's staleness cut-off does
    * not apply here. A conversation the reader still has a tab open on is a row
    * they are entitled to an answer about, and the answer (what it is called) was
@@ -1329,6 +1336,12 @@ export interface InstancesDb {
       >
     >
   ) => void;
+  /**
+   * Every session that went on as `id`, each before it back to the first:
+   * folded into it ({@link instanceIdOf}), or standing and continued in it
+   * ({@link InstanceRow.continuedInto}).
+   */
+  readonly wentOnAs: (id: string) => string[];
 }
 
 export const instancesDb = (core: DbCore): InstancesDb => {
@@ -1371,6 +1384,20 @@ export const instancesDb = (core: DbCore): InstancesDb => {
       )
     )
     .prepare();
+
+  /**
+   * The ids `of` selects, and every id that went on as one of them, each
+   * before it back to the first: a former id a fold or a delete left
+   * ({@link instanceAliases}), or a row standing that was continued into it.
+   */
+  const withFormers = (of: SQL): SQL =>
+    sql`WITH RECURSIVE went(id) AS (
+      ${of}
+      UNION SELECT ${instanceAliases}.id FROM went JOIN ${instanceAliases} ON ${instanceAliases}.instance_id = went.id
+      UNION SELECT before.id FROM went JOIN ${instances} AS before ON before.continued_into = went.id
+    ) SELECT id FROM went`;
+  const wentOn = (of: SQL): string[] =>
+    db.all<{ id: string }>(withFormers(of)).map((row) => row.id);
 
   /**
    * The conversation a session's new key replaces (a `/clear`, a fresh
@@ -2561,6 +2588,13 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           .all()
           .map((row) => [row.id, row.now])
       ),
+    wentOnAs: (id) => wentOn(sql`SELECT ${id}`).filter((one) => one !== id),
+    formersOn: (machineId) => {
+      const here = sql`SELECT id FROM ${instances} WHERE machine_id = ${machineId}`;
+      return db
+        .all<{ id: string }>(sql`${withFormers(here)} EXCEPT ${here}`)
+        .map((row) => row.id);
+    },
     priorConversations: (instanceId) => conversationsOf(db, instanceId),
     lineAnchorsOf: (instanceId) =>
       new Map(

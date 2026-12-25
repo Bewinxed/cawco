@@ -7,11 +7,16 @@
  * keeps for that table, which the handler's type holds to this list. A
  * column with a foreign key is the schema's to answer; every other that
  * names an owner is listed here, or in {@link KNOWN_UNOWNED}, which
- * migrations:check holds to the schema.
+ * migrations:check holds to the schema. The two operations that hand one
+ * owner's rows to another answer for every column, keyed or not: a project
+ * merged into another ({@link LEFT_IN_FOLD}), a session going on in a new
+ * conversation ({@link LEFT_IN_CONTINUATION}).
  */
 
-import { getTableName } from "drizzle-orm";
+import { getTableName, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { idList } from "./id-list";
+import { ownerKey } from "./owner-columns";
 import {
   acceptanceChecks,
   accountLeaves,
@@ -27,6 +32,8 @@ import {
   chosenModes,
   completedTurns,
   connectionProjects,
+  contextCompactions,
+  contextRises,
   continuations,
   delegateEvents,
   designChecks,
@@ -45,9 +52,11 @@ import {
   fleetWatchHits,
   fleetWatchNotices,
   folderMoves,
+  heldPicks,
   heldTriggers,
   inboundEvents,
   instanceAliases,
+  instanceConversations,
   instanceForkStart,
   instanceLaunchClone,
   instanceLaunchSkills,
@@ -55,6 +64,7 @@ import {
   instanceRewind,
   instanceStartingSet,
   instances,
+  instanceTooling,
   lfsRefusals,
   limitCompactions,
   limitEvents,
@@ -64,14 +74,18 @@ import {
   loginMoves,
   machineKeys,
   mcpServers,
+  memoryBriefings,
   movedFromSessions,
+  moveEndings,
   moves,
+  owedMoves,
   pageStoreUpdates,
   parkedAsks,
   planChanges,
   planWakes,
   presenceClients,
   presenceDevices,
+  previewPasses,
   previewPorts,
   projectAccounts,
   projectBlocks,
@@ -91,6 +105,7 @@ import {
   purgedSessions,
   queuedTaskStarts,
   queuedWorkItems,
+  reachGrants,
   relays,
   removedMachines,
   routineFindings,
@@ -99,11 +114,18 @@ import {
   sentMessages,
   sessionIdentities,
   sessionLines,
+  sessionPlanStepComments,
+  sessionPlanSteps,
   sessionPlans,
   sessionPulls,
+  sessionTasks,
+  sessionViewed,
+  shownPreviews,
   skills,
   sshMachines,
   stagePlaces,
+  strandedSessions,
+  streamMarks,
   taskCommentIds,
   taskInput,
   taskLinks,
@@ -114,7 +136,9 @@ import {
   trackerLinks,
   treeStops,
   trimOffers,
+  turnCuts,
   turnUsage,
+  untoldWrites,
   usageBuckets,
   usageLimits,
   viewProposals,
@@ -123,17 +147,16 @@ import {
   workspaceCreates,
   workspaces,
 } from "./schema";
+import type { Tx } from "./tx";
 
-/** One column that names an owner, and what each row-moving operation does with its rows. */
-export interface OwnedRow {
+/** One column that names an owner, and what each row-moving operation but a continuation does with its rows. */
+interface OwnedColumn {
   readonly column: SQLiteColumn;
   /**
    * dropInstances: `delete` the rows of the sessions that go, `null` the
    * column on what only pointed at one, or `custom`.
    */
   readonly drop?: "delete" | "null" | "custom";
-  /** foldInto: `move` a former's rows onto the survivor, `once` keeps the survivor's own row, `drop` leaves its state of the moment behind, or `custom`. */
-  readonly fold?: "move" | "once" | "drop" | "custom";
   /** foldProject: `move` the duplicate's rows onto the kept project; `once`: a key of the table's names the project, so a row the kept project has under it stands and the duplicate's goes; or `custom`. */
   readonly foldProject?: "move" | "once" | "custom";
   /** deleteMachine: the rows go with the machine. */
@@ -150,6 +173,44 @@ export interface OwnedRow {
 }
 
 /**
+ * What a session's rows do as it goes on in a new conversation, by the two
+ * ways it does:
+ *
+ * - `fold` (fold.ts `foldInto`): one session, the former's row gone. `move`
+ *   a former's rows onto the survivor, `once` keeps the survivor's own row
+ *   where both hold one, `drop` leaves behind what `why` says is not the
+ *   session's any more, or `custom`.
+ * - `carry` (fold.ts `carryOn`): a session of its own, the one before it
+ *   standing as it was read and never run again. `move`, `once` and `custom`
+ *   as above; `live`: what is still live of it goes in the same transaction
+ *   with the work it is part of (db/control.ts `handOverAll`, db/instances.ts
+ *   `carryOwn`, work-items.ts `continuedIn`); or why it `stays`.
+ *
+ * What a fold carries, a session of its own says of too: the type's to hold.
+ */
+type Continued =
+  | {
+      readonly carry: "custom" | "live" | "move" | "once" | { stays: string };
+      readonly fold: "custom" | "move" | "once";
+    }
+  | { readonly fold: "drop"; readonly why: string }
+  | { readonly fold?: never };
+
+/** One column that names an owner, and what each row-moving operation does with its rows. */
+export type OwnedRow = OwnedColumn & Continued;
+
+/** Why a row stays with a session that went on in one of its own (`carry`). */
+const STAYS = {
+  /** Its transcript, read on its own page as it was. */
+  told: { stays: "Part of its own transcript, which its page still shows." },
+  /** Who did a thing, once. */
+  record: {
+    stays:
+      "The record of who did it: its row stands to be named, and what is sent to it goes to the session it went on in (sends.ts `toContinuation`).",
+  },
+} as const;
+
+/**
  * Every column that names a session, a machine or a project and is moved
  * by hand, by table, in the order each operation walks its own. Across
  * tables the order is free: no trigger or key ties one table's statement
@@ -160,101 +221,291 @@ export interface OwnedRow {
 export const OWNED_ROWS = [
   // A former session's rows, and what a session's going takes (fold order).
   // Moved row by row by foldInto itself: its owed and envelope carry the id.
+  // One that goes on in a session of its own hands on what it was owed after
+  // its opening (sends.ts `moveOwedSend`).
   {
     column: sentMessages.instanceId,
     fold: "custom",
+    carry: STAYS.told,
     drop: "delete",
   },
   {
     column: instances.parentInstanceId,
     fold: "move",
+    carry: "live",
     drop: "null",
   },
   // Who directs it: the session its controller goes on in, else the person.
-  { column: instances.controlledBy, fold: "move", drop: "null" },
-  { column: instances.continuedInto, fold: "move" },
-  { column: workItems.instanceId, fold: "move" },
-  { column: workItems.parentInstanceId, fold: "move" },
-  { column: queuedWorkItems.parentInstanceId, fold: "move" },
-  { column: queuedTaskStarts.parentInstanceId, fold: "move" },
+  {
+    column: instances.controlledBy,
+    fold: "move",
+    carry: "live",
+    drop: "null",
+  },
+  {
+    column: instances.continuedInto,
+    fold: "move",
+    carry: {
+      stays: "The chain is followed to its end (sends.ts `continuationNow`).",
+    },
+  },
+  // Whose the delegates in a fork's copied history are (launches.ts `forkLineage`).
+  { column: instances.forkedFrom, fold: "move", carry: STAYS.record },
+  { column: workItems.instanceId, fold: "move", carry: "live" },
+  { column: workItems.parentInstanceId, fold: "move", carry: "live" },
+  { column: queuedWorkItems.parentInstanceId, fold: "move", carry: "live" },
+  { column: queuedTaskStarts.parentInstanceId, fold: "move", carry: "live" },
   {
     column: delegateEvents.instanceId,
     fold: "move",
+    carry: "custom",
     drop: "delete",
   },
   {
     column: delegateEvents.parentInstanceId,
     fold: "move",
+    carry: "live",
     drop: "delete",
   },
-  { column: workspaces.createdByInstanceId, fold: "move" },
-  { column: stagePlaces.namedBy, fold: "move" },
-  { column: projects.conversationInstanceId, fold: "move" },
+  // Whose a workspace is to let go of (workspaces.ts `decides`).
+  { column: workspaces.createdByInstanceId, fold: "move", carry: "move" },
+  { column: stagePlaces.namedBy, fold: "move", carry: "move" },
+  { column: projects.conversationInstanceId, fold: "move", carry: "move" },
+  // What it may reach, what it let others reach, and what others may reach of
+  // it: gone with a deleted one by their keys, but for `thing`, no key.
+  { column: reachGrants.grantor, fold: "move", carry: "move" },
+  { column: reachGrants.grantee, fold: "move", carry: "move" },
+  { column: reachGrants.thing, fold: "move", carry: "move" },
+  // Writes made for others in the folder it works in, not told to it yet.
+  { column: untoldWrites.instanceId, fold: "move", carry: "move" },
   // A session's own words and records go with its row, as its transcript
   // does: the hub's notes that are lines of its transcript, what it asked,
   // its parked asks, its plan, its design proposals, its project offer and
   // the turns it claimed. Read by its id alone, none has a reader once it
   // is gone.
-  { column: projectNotes.instanceId, fold: "move", drop: "delete" },
+  {
+    column: projectNotes.instanceId,
+    fold: "move",
+    carry: STAYS.told,
+    drop: "delete",
+  },
   {
     column: limitEvents.instanceId,
     fold: "move",
+    carry: STAYS.told,
     drop: "delete",
   },
+  // Why each turn the hub cut was cut, said on the former's own calls.
+  { column: turnCuts.instanceId, fold: "move", carry: STAYS.told },
   // Kept: the spend admission.ts reads of an account's window since its
   // reading (`db.turnUsage.list`), whoever spent it; pruned after 14 days.
-  { column: turnUsage.instanceId, fold: "move" },
-  { column: artifacts.instanceId, fold: "move" },
-  { column: artifacts.madeBy, fold: "move" },
-  { column: designProposals.instanceId, fold: "move", drop: "delete" },
-  { column: asks.instanceId, fold: "move", drop: "delete" },
-  { column: sessionLines.instanceId, fold: "move" },
+  { column: turnUsage.instanceId, fold: "move", carry: STAYS.record },
+  // Kept too: a day's counts, read for the starting sets by the session's
+  // project and type (db/capability-calls.ts `bySession`); old days go.
+  { column: capabilityCalls.instanceId, fold: "custom", carry: STAYS.record },
+  { column: artifacts.instanceId, fold: "move", carry: "live" },
+  { column: artifacts.madeBy, fold: "move", carry: "live" },
+  // What its panel shows, the port its own pages keep their storage on, and
+  // its browser's way in to them: with its artifacts.
+  { column: shownPreviews.instanceId, fold: "once", carry: "once" },
+  { column: previewPorts.instanceId, fold: "once", carry: "once" },
+  { column: previewPasses.instanceId, fold: "move", carry: "move" },
+  // The files of its changes the person marked viewed.
+  { column: sessionViewed.instanceId, fold: "once", carry: "once" },
+  {
+    column: designProposals.instanceId,
+    fold: "move",
+    carry: "move",
+    drop: "delete",
+  },
+  // A session of its own takes on what is still open.
+  {
+    column: asks.instanceId,
+    fold: "move",
+    carry: "custom",
+    drop: "delete",
+  },
+  { column: sessionLines.instanceId, fold: "move", carry: STAYS.told },
   // The note it wrote the person while they were away: the survivor's own
   // stands, else the one a former wrote.
-  { column: awayNotes.instanceId, fold: "once" },
-  { column: lineAnchors.instanceId, fold: "move" },
-  { column: completedTurns.instanceId, fold: "once", drop: "delete" },
-  { column: sessionPlans.instanceId, fold: "once", drop: "delete" },
+  {
+    column: awayNotes.instanceId,
+    fold: "once",
+    carry: {
+      stays:
+        "Its own words to the person, shown on its page until they read it.",
+    },
+  },
+  { column: lineAnchors.instanceId, fold: "move", carry: STAYS.told },
+  // The conversations before it, put together with the former's own.
+  {
+    column: instanceConversations.instanceId,
+    fold: "custom",
+    carry: STAYS.told,
+  },
+  {
+    column: completedTurns.instanceId,
+    fold: "once",
+    carry: STAYS.told,
+    drop: "delete",
+  },
+  // Its steps and the person's comments on them are the plan's by their key.
+  // A session of its own takes a copy, and the waits.
+  {
+    column: sessionPlans.instanceId,
+    fold: "once",
+    carry: "custom",
+    drop: "delete",
+  },
+  // Its steps' waits on pull requests and runs (db/task-links.ts `planLinkOwner`).
+  {
+    column: taskLinks.taskId,
+    fold: "once",
+    carry: { stays: "Written with the steps' copy (db/session-plans.ts)." },
+  },
+  // The person's changes to its plan, and to those it hears of: kept when it
+  // goes. A session of its own takes on those not told or settled yet.
+  { column: planChanges.instanceId, fold: "move", carry: "custom" },
+  {
+    column: planChanges.receiver,
+    fold: "move",
+    carry: { stays: "Taken on with the change itself, by its session." },
+  },
   // The wakes its plan's ended waits owe it (step-waits.ts): sent to the
   // session that goes on as this one, gone with a deleted one.
-  { column: planWakes.instanceId, fold: "move", drop: "delete" },
+  {
+    column: planWakes.instanceId,
+    fold: "move",
+    carry: "move",
+    drop: "delete",
+  },
+  // What became of the background work of its last process, not told yet.
+  { column: moveEndings.instanceId, fold: "once", carry: "once" },
   // The requests it opened: the session going on owns them; a session that
   // goes takes its ownership with it.
-  { column: sessionPulls.instanceId, fold: "move", drop: "delete" },
-  { column: projectOffers.instanceId, fold: "once", drop: "delete" },
+  {
+    column: sessionPulls.instanceId,
+    fold: "move",
+    carry: "move",
+    drop: "delete",
+  },
+  // Offered once, whichever conversation it goes on in.
+  {
+    column: projectOffers.instanceId,
+    fold: "once",
+    carry: "once",
+    drop: "delete",
+  },
   {
     column: fleetWatchNotices.instanceId,
     fold: "once",
+    carry: STAYS.record,
     drop: "delete",
   },
+  // The sessions a cause reached, and how far each was told.
+  { column: fleetWatchHits.instanceId, fold: "move", carry: STAYS.record },
+  // Who proposed, asked, made or ran a thing, kept when that session goes:
+  // the same session goes on, so it is named by its id now.
+  { column: actions.proposedBy, fold: "move", carry: STAYS.record },
+  { column: cardSettlings.askedBy, fold: "move", carry: STAYS.record },
+  // The one that settles the card, and may (settling.ts).
+  { column: cardSettlings.instanceId, fold: "move", carry: "move" },
+  // It hears the round's verdict (design-verify.ts `toRequester`).
+  { column: designChecks.requesterId, fold: "move", carry: STAYS.record },
+  { column: eventRoutes.createdBy, fold: "move", carry: STAYS.record },
+  { column: relays.createdBy, fold: "move", carry: STAYS.record },
+  { column: watches.createdBy, fold: "move", carry: STAYS.record },
+  { column: taskTriggers.createdBy, fold: "move", carry: STAYS.record },
+  { column: taskTriggers.madeInInstance, fold: "move", carry: STAYS.record },
+  { column: taskRuns.instanceId, fold: "move", carry: STAYS.record },
+  // A stop of its tree under way reaches it by its id now: its rows go as
+  // each end is confirmed (tree-stops.ts).
+  ...[treeStops.instanceId, treeStops.parentId, treeStops.rootId].map(
+    (column) =>
+      ({
+        column,
+        fold: "move",
+        carry: {
+          stays:
+            "The stop is of the session it was asked of, whose process ends.",
+        },
+      }) as const
+  ),
   // Revoked, so what its credentials grant ends with it.
   {
     column: sessionIdentities.instanceId,
     fold: "custom",
+    carry: { stays: "Its credential ends with its process." },
     drop: "custom",
   },
-  { column: limitHolds.instanceId, fold: "drop", drop: "delete" },
+  {
+    column: limitHolds.instanceId,
+    fold: "drop",
+    why: "It waited out a limit where the former ran; the new conversation runs.",
+    drop: "delete",
+  },
   {
     column: limitCompactions.instanceId,
     fold: "drop",
+    why: "A compaction of the conversation it went on from (continuations.ts `dropCompaction`).",
     drop: "delete",
   },
-  { column: parkedAsks.instanceId, fold: "drop", drop: "delete" },
-  { column: ruleState.instanceId, fold: "drop", drop: "delete" },
-  { column: movedFromSessions.instanceId, fold: "drop" },
-  { column: limitStops.instanceId, drop: "delete" },
+  {
+    column: limitStops.instanceId,
+    fold: "drop",
+    why: "The former's last turn met a limit; the new conversation's has not.",
+    drop: "delete",
+  },
+  {
+    column: owedMoves.instanceId,
+    fold: "drop",
+    why: "The new conversation started on the account it was placed on.",
+  },
+  {
+    column: strandedSessions.instanceId,
+    fold: "drop",
+    why: "It was left on no account; the new conversation has one.",
+  },
+  {
+    column: parkedAsks.instanceId,
+    fold: "drop",
+    why: "A prompt the former's process waits on ends with it; what the hub asks for the session is `asks`.",
+    drop: "delete",
+  },
+  {
+    column: ruleState.instanceId,
+    fold: "drop",
+    why: "Where a rule stands with the turns of the former's conversation: the new one has matched nothing.",
+    drop: "delete",
+  },
+  {
+    column: movedFromSessions.instanceId,
+    fold: "drop",
+    why: "The former's process ran from a credential that moved; the new one's does not.",
+  },
   // What a session may start and starts with: its own, never a former's
   // (a fold gives the survivor its oldest row's list, foldInto).
   {
     column: instanceMayStart.instanceId,
     fold: "custom",
+    carry: { stays: "Its start gave it the same (spawns.ts `carriedFrom`)." },
     drop: "delete",
   },
-  { column: instanceStartingSet.instanceId, fold: "drop", drop: "delete" },
-  { column: instanceLaunchSkills.instanceId, fold: "drop", drop: "delete" },
-  { column: instanceLaunchClone.instanceId, fold: "drop", drop: "delete" },
-  { column: instanceForkStart.instanceId, fold: "drop", drop: "delete" },
-  { column: instanceRewind.instanceId, fold: "drop", drop: "delete" },
+  ...[
+    instanceStartingSet.instanceId,
+    instanceLaunchSkills.instanceId,
+    instanceLaunchClone.instanceId,
+    instanceForkStart.instanceId,
+    instanceRewind.instanceId,
+  ].map(
+    (column) =>
+      ({
+        column,
+        fold: "drop",
+        why: "What the former's process was launched with; the new one's own launch says its own (spawns.ts `carriedFrom`).",
+        drop: "delete",
+      }) as const
+  ),
   // What a machine re-joining under a new id moves (rekeyMachine order);
   // `goesWithMachine` is what deleteMachine takes with it.
   { column: agents.machineId, rekey: "custom" },
@@ -408,7 +659,7 @@ export const OWNED_ROWS = [
 type Owned = (typeof OWNED_ROWS)[number];
 
 /** An operation the registry drives, by the field that says what it does. */
-export type OwnedOp = "drop" | "fold" | "foldProject" | "rekey";
+export type OwnedOp = "carry" | "drop" | "fold" | "foldProject" | "rekey";
 
 /** The rows `op` walks. */
 type RowsOf<O extends OwnedOp> = Extract<Owned, { readonly [K in O]: unknown }>;
@@ -466,6 +717,30 @@ export const walkOwned = <O extends OwnedOp>(
     } else if (plainly(row)) {
       plain(row);
     }
+  }
+};
+
+/**
+ * The rows of `column` that name a session of `from`, `to`'s from here, in
+ * the caller's transaction: each its id, or the key it is written in
+ * (owner-columns.ts `ownerKey`). `once`: a row `to` holds under the same key
+ * stands, and `from`'s goes. `but`: rows left as they are.
+ */
+export const handRows = (
+  tx: Tx,
+  column: SQLiteColumn,
+  from: readonly string[],
+  to: string,
+  { but, once }: { but?: readonly string[]; once: boolean }
+): void => {
+  const by = sql.identifier(column.name);
+  const named = sql`${by} IN (${idList(from.map((id) => ownerKey(column, id)))})`;
+  const besides = but ? sql` AND id NOT IN (${idList(but)})` : sql``;
+  tx.run(
+    sql`UPDATE OR IGNORE ${column.table} SET ${by} = ${ownerKey(column, to)} WHERE ${named}${besides}`
+  );
+  if (once) {
+    tx.run(sql`DELETE FROM ${column.table} WHERE ${named}`);
   }
 };
 
@@ -564,6 +839,60 @@ export const LEFT_IN_FOLD: readonly {
   },
 ];
 
+/** Why a row is the former conversation's or its process's, and no session's that goes on from it. */
+const OF_THE_CONVERSATION =
+  "Read of the conversation the former ran, or kept for its process: the new conversation has its own, and this goes with the former's row.";
+
+/** Why a row names an id no session goes on from. */
+const OF_A_JOB =
+  "A job's own session under the id the job gave it: the job is deleted soon after it settles, and a former id resolves by its alias meanwhile.";
+
+/**
+ * Columns that name a session whose rows a session leaves behind as it goes
+ * on in a new conversation, whichever way it does ({@link Continued}), each
+ * with why nothing of the session is missed. Every column that names a
+ * session is here or has a `fold` in {@link OWNED_ROWS}, which
+ * migrations:check holds to the schema: a key that cascades takes a row away
+ * with the former's unsaid (its reach grants went that way, 2026-12-25), so
+ * a table added later says which it is.
+ */
+export const LEFT_IN_CONTINUATION: readonly {
+  readonly column: SQLiteColumn;
+  readonly reason: string;
+}[] = [
+  ...[
+    contextCompactions.instanceId,
+    contextRises.instanceId,
+    instanceTooling.instanceId,
+    memoryBriefings.instanceId,
+    sessionTasks.instanceId,
+    streamMarks.instanceId,
+  ].map((column) => ({ column, reason: OF_THE_CONVERSATION })),
+  {
+    column: heldPicks.instanceId,
+    reason:
+      "Picks held for a process on a machine that is away: a continuation starts only once its machine is here, which hands them over first (agent-socket/machine-return-steps.ts `picksApplied`).",
+  },
+  ...[sessionPlanSteps.instanceId, sessionPlanStepComments.instanceId].map(
+    (column) => ({
+      column,
+      reason: "They go where their plan does, by its key (`session_plans`).",
+    })
+  ),
+  ...[instanceAliases.id, instanceAliases.instanceId].map((column) => ({
+    column,
+    reason:
+      "The former ids themselves, written as the fold begins (db/fold.ts `foldContinued`).",
+  })),
+  ...[
+    continuations.sourceInstanceId,
+    continuations.summariserInstanceId,
+    continuations.targetInstanceId,
+    moves.targetInstanceId,
+    queuedWorkItems.queuedInstanceId,
+  ].map((column) => ({ column, reason: OF_A_JOB })),
+];
+
 /**
  * Columns that name a session, machine or project, have no foreign key and
  * nothing moves or drops, each with why its rows stand without their owner.
@@ -581,29 +910,9 @@ export const KNOWN_UNOWNED: readonly {
       "A removed account's store the machine still holds, until that machine signs it out (server.ts `leaveAccounts`); a machine removed first leaves its row standing.",
   },
   {
-    column: actions.proposedBy,
-    reason:
-      "The session that proposed the action: the action's record of who asked, read after that session goes.",
-  },
-  {
     column: browsers.projectId,
     reason:
       "A `project:` browser's project, as its machine's last `browsers` frame said: the row is that frame's, rewritten by the next one, not the project's.",
-  },
-  {
-    column: capabilityCalls.instanceId,
-    reason:
-      "The session whose skill, tool and MCP server calls a day's row counts: the counts stand after that session goes, read for the starting sets, and old days are pruned (capability-calls.ts).",
-  },
-  {
-    column: cardSettlings.askedBy,
-    reason:
-      "The session that wrote the card: the settling ledger's record of who asked, kept after it goes.",
-  },
-  {
-    column: cardSettlings.instanceId,
-    reason:
-      "The member's session that settles the card: the settling ledger's record of where it went, kept after it goes.",
   },
   {
     column: continuations.sourceInstanceId,
@@ -621,19 +930,9 @@ export const KNOWN_UNOWNED: readonly {
       "A continuation job's session: the job is kept only minutes after it settles, then deleted (db/continuations.ts).",
   },
   {
-    column: designChecks.requesterId,
-    reason:
-      "The session that asked a chat round, told its verdict: the round's record stays after that session goes.",
-  },
-  {
     column: designProposals.machineId,
     reason:
       "Where an agent's proposed design change is written: the proposal is deleted once answered, and stands until then whatever its machine does.",
-  },
-  {
-    column: eventRoutes.createdBy,
-    reason:
-      "`owner`, or the id of the session that made the route: who made it, as its log lines say, kept after that session goes.",
   },
   {
     column: instanceAliases.id,
@@ -646,11 +945,6 @@ export const KNOWN_UNOWNED: readonly {
       "The session a former id now names: an alias of a session that went resolves to an id no row holds.",
   },
   {
-    column: instances.forkedFrom,
-    reason:
-      "The session this one was forked from: its lineage, kept after that session goes.",
-  },
-  {
     column: lfsRefusals.machineId,
     reason:
       "The machine of the checkout an LFS endpoint was refused in: the record outlives a removed machine.",
@@ -659,11 +953,6 @@ export const KNOWN_UNOWNED: readonly {
     column: moves.targetInstanceId,
     reason:
       "A project move's session, held under this id from the move's start until its start step spawns it (moves.ts): the move is kept a while after it settles, then deleted.",
-  },
-  {
-    column: planChanges.instanceId,
-    reason:
-      "The session whose plan the person changed: the changes outlive the session.",
   },
   {
     column: presenceClients.machineId,
@@ -691,48 +980,8 @@ export const KNOWN_UNOWNED: readonly {
       "The id a queued delegate's session will take, minted before any row holds it: there is no session to own it yet.",
   },
   {
-    column: relays.createdBy,
-    reason:
-      "`owner`, or the id of the session whose ask the owner approved: who made the relay, kept after that session goes.",
-  },
-  {
     column: removedMachines.machineId,
     reason:
       "A machine the person removed: the row is the record that it went, read by rows that still name it.",
-  },
-  {
-    column: taskRuns.instanceId,
-    reason:
-      "The session that did a routine's run: the run's record outlives the session.",
-  },
-  {
-    column: taskTriggers.createdBy,
-    reason:
-      "`owner`, or the id of the session that made the routine: who made it, kept after that session goes.",
-  },
-  {
-    column: taskTriggers.madeInInstance,
-    reason:
-      "The session whose `task_create` made the routine: kept after that session goes, and a fold does not move it, so a folded former's id stays here.",
-  },
-  {
-    column: treeStops.instanceId,
-    reason:
-      "The session a delegation tree's stop ends: the row stands until that session's end is confirmed, then goes (tree-stops.ts).",
-  },
-  {
-    column: treeStops.parentId,
-    reason:
-      "The session above one in a stop's walk: the row stands until the stop is done, then goes (tree-stops.ts).",
-  },
-  {
-    column: treeStops.rootId,
-    reason:
-      "The session a tree's stop was asked of: the row stands until the stop is done, then goes (tree-stops.ts).",
-  },
-  {
-    column: watches.createdBy,
-    reason:
-      "`owner`, or the id of the session that made the watch (a connector poll's maker): who made it, as its log lines say, kept after that session goes.",
   },
 ];

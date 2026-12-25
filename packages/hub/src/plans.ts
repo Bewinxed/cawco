@@ -88,7 +88,6 @@ export interface PlansDeps {
   db: Pick<
     DbShape,
     | "artifacts"
-    | "copySessionSteps"
     | "getInstancesByIds"
     | "planChangesOf"
     | "putPlanChange"
@@ -1467,19 +1466,6 @@ export const createPlans = (deps: PlansDeps) => {
           settleQuietly(instanceId);
         }
       }
-    },
-
-    /**
-     * A session's steps start another's plan: the new session that goes on
-     * from an ended one, steps that did not read kept with them, and their
-     * waits moved, so the one that goes on is woken by them and the ended one
-     * holds none (db `copySessionSteps`). What of the ended one's waits on
-     * the person stays its own: each artifact was asked by it (needs.ts
-     * `ArtifactAsked.by`).
-     */
-    copySteps(from: string, to: string): void {
-      db.copySessionSteps(from, to);
-      deps.waitsWritten(to);
     },
 
     /**
