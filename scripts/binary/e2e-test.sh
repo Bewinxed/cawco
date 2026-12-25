@@ -267,7 +267,7 @@ orchestrate() {
   # cca90e213: "Cannot find module '../../packages/core/src/bounded' from '/shared/e2e-during-install.ts'").
   machine_helpers() {
     local dir=$1 helper
-    for helper in start-session stop-session during-install call-during-install db-rows; do
+    for helper in start-session stop-session during-install call-during-install kill-in-hold db-rows; do
       bun build "$here/e2e-$helper.ts" --target=bun --outfile "$dir/e2e-$helper.ts" || return 1
     done
   }
@@ -481,7 +481,11 @@ setup_done() {
 # One check: runs the function in its own shell (so set -e applies inside it) under a time limit (third argument,
 # seconds, default 600), keeps its output in a log, prints one line and writes it to the rig's verdicts. A check
 # that depends on another (fourth argument, check names joined by `|`, each an earlier check of this rig) says NOT RUN
-# unless every one of them passed.
+# unless every one of them passed. One that finds it cannot show what it is for (not_run) says NOT RUN with why.
+NOT_RUN_STATUS=75
+not_run() { echo "NOT RUN: $*"; exit "$NOT_RUN_STATUS"; }
+export NOT_RUN_STATUS
+export -f not_run
 declare -A VERDICT
 check() {
   local name=$1 fn=$2 limit=${3:-600} needs=${4:-} log rc=0 need t0=$SECONDS took verdict
@@ -517,6 +521,11 @@ check() {
   if [[ $rc == 0 ]]; then
     verdict="PASS (${took}s)"
     VERDICT[$name]=PASS
+  elif [[ $rc == "$NOT_RUN_STATUS" ]]; then
+    verdict="NOT RUN after ${took}s ($(grep '^NOT RUN: ' "$log" | tail -n 1 | cut -c10-800); see $log)"
+    VERDICT[$name]=NOTRUN
+    RIG_STATUS=1
+    timeout --kill-after=10 300 bash -c diagnose >> "$log" 2>&1 < /dev/null || true
   else
     VERDICT[$name]=FAIL
     RIG_STATUS=1
@@ -1326,49 +1335,99 @@ rolled_back() {
 # The hub of the build installed, on its own: starts with $1 as its database, on a port no unit uses. Prints what it
 # said; its exit status is the hub's.
 hub_on() { as_user "$hubc" env CAWCO_DB_PATH="$1" CAWCO_HUB_PORT=43999 CAWCO_NO_MDNS=1 timeout 60 "$DATA/binary/versions/$NEXT/cawco" hub 2>&1; }
-# A part of the build that dies and is back between two of the trial's probes, which ask once a second. Its unit $1 is
-# killed as the confirming hold (10 s on the test's clock) begins, and with $2 again every $2 seconds until the trial is
-# decided; started again by systemd at once, where a user's unit waits a moment, as launchd has a job back in under a
-# second. $3, when there is one, is run as the hold begins. Prints when it killed it.
-kill_in_hold() {
-  local unit=$1 every=${2:-} meanwhile=${3:-} from
-  as_user "$hubc" sh -c 'd="$HOME/.config/systemd/user/$1.d"; mkdir -p "$d" && printf "[Service]\nRestartSec=50ms\n" > "$d/e2e-back-at-once.conf" && systemctl --user daemon-reload' sh "$unit"
-  from=$(as_user "$hubc" sh -c 'wc -l < "$1/binary/apply.log" 2> /dev/null || echo 0' sh "$DATA")
-  install_now_request "$hid" > /dev/null
-  wait_until 300 'as_user "$hubc" tail -n +$(('"$from"' + 1)) "$DATA/binary/apply.log" | grep -qF "confirming once it has held"'
-  [[ -z $meanwhile ]] || eval "$meanwhile"
-  while :; do
-    sleep "${every:-3}"
-    has_file "$hubc" trial.json && ! verdict_after "$from" > /dev/null || break
-    # One already down, waiting to start again, has nothing to kill.
-    as_user "$hubc" systemctl --user kill -s KILL "$unit" || true
-    echo "killed $unit at $(date +%T)"
-    [[ -n $every ]] || break
-  done
-  wait_until 300 '! has_file "$hubc" trial.json && verdict_after '"$from"
+# THE RESTARTS RIG'S CHECKS EACH STAND ALONE: on_base brings the hub's machine to the build BASE with no trial open and no
+# update under way, whatever the check before left. One that rolled back is there already; one left on another build, or
+# not come to rest, is made again, and where that fails the check says NOT RUN with why. It sets hid, which a machine
+# made again has anew.
+on_base() {
+  local left log
+  stop_killing
+  wait_until 180 at_rest > /dev/null || true
+  left=$(base_missing)
+  if [[ -n $left ]]; then
+    echo "the check before left the hub's machine so: $left; it is made again"
+    log="$rigdir/logs/made-again-$SECONDS-$$.log"
+    # Its own shell with -e, as a setup step has.
+    timeout --kill-after=10 900 bash -eEx -c fresh_hub > "$log" 2>&1 < /dev/null \
+      || not_run "the check before left the hub's machine so: $left; making it again failed: $(grep -vE '^\++ ' "$log" | tail -n 3 | tr '\n' ' ')(log: $log)"
+    wait_until 180 at_rest > /dev/null || true
+    left=$(base_missing)
+    [[ -z $left ]] || not_run "the hub's machine, made again, is not at its base build: $left (log: $log)"
+  fi
+  hid=$(machine_id hub)
 }
-# The verdict the update helper wrote past line $1 of apply.log, if any.
-verdict_after() { as_user "$hubc" tail -n +$(($1 + 1)) "$DATA/binary/apply.log" | grep -F " decide $NEXT: "; }
+# No update is under way on the hub's machine: its hub answers, and neither a trial nor a helper's lock is there.
+at_rest() { need_hub && as_user "$hubc" sh -c '! test -e "$1/trial.json" && ! test -e "$1/apply.lock"' sh "$DATA/binary"; }
+# What keeps the hub's machine from running BASE with no trial open; nothing when it does.
+base_missing() {
+  local id runs
+  at_rest > /dev/null 2>&1 || { echo "its hub does not answer, or an update is still under way"; return; }
+  id=$(machine_id hub)
+  runs=$(current_link "$hubc")
+  [[ $runs == "versions/$BASE" && "$(build_version "$id")" == "$BASE" ]] || { echo "it runs ${runs#versions/}, its agent $(build_version "$id"), not $BASE"; return; }
+  [[ "$(custody_of "$id")" == available ]] || echo "its agent is not connected"
+}
+# The hub's machine as the rig's setup made it.
+fresh_hub() {
+  $P rm -f -t 0 "$hubc"
+  use_feed base
+  boot "$hubc" "$hub_ip" hub
+  install_hub "$BASE"
+  sign_in hub
+}
+# A killing process a check left behind, ended.
+stop_killing() { as_user "$hubc" sh -c 'pkill -f "[e]2e-kill-in-hold" || true' || true; }
+# An update to NEXT whose unit $1 is killed as its confirming hold (10 s on the test's clock) begins: every time it
+# begins again until the trial is decided ($2 `always`), or the first time alone (`once`); a session of id $3, when there
+# is one, is asked for as the first hold begins. The killing is one process on the machine that reads what the updater
+# says (e2e-kill-in-hold.ts), so no kill waits on a call from here. The unit is started again by systemd at once, where a
+# user's waits a moment, as launchd has a job back in under a second. What it did is left in $rigdir/kills.txt, and
+# `ended` reads its verdict. A trial it could show nothing of, a kill come late among them, is NOT RUN.
+kill_in_hold() {
+  local unit=$1 times=$2 session=${3:-} from killing asked why
+  as_user "$hubc" sh -c 'd="$HOME/.config/systemd/user/$1.d"; mkdir -p "$d" && printf "[Service]\nRestartSec=50ms\n" > "$d/e2e-back-at-once.conf" && systemctl --user daemon-reload' sh "$unit"
+  from=$(as_user "$hubc" sh -c 'cat "$1/binary/apply.log" 2> /dev/null | wc -l' sh "$DATA")
+  echo "$from" > "$rigdir/kills-from.txt"
+  on_exit stop_killing
+  run_script "$hubc" /shared/e2e-kill-in-hold.ts http://127.0.0.1:3456 "$unit" "$NEXT" "$from" "$times" ${session:+"$hid" "$session"} > "$rigdir/kills.txt" 2>&1 &
+  killing=$!
+  asked=$(install_now_request "$hid") || { echo "ASSERTION FAILED: the hub refused to install $NEXT"; return 1; }
+  echo "the update was asked for: $asked"
+  wait "$killing" || { echo "ASSERTION FAILED: the killing process failed: $(tail -n 5 "$rigdir/kills.txt")"; return 1; }
+  echo "== what was killed, and how the trial ended"
+  # Without the trace of the shell that ran it.
+  grep -vE '^\++ ' "$rigdir/kills.txt" | sed 's/^NOT RUN: /it showed nothing: /'
+  echo "== what the updater said"
+  update_said
+  why=$(sed -n 's/^NOT RUN: //p' "$rigdir/kills.txt" | head -n 1)
+  [[ -z $why ]] || not_run "$why"
+}
+ended() { sed -n 's/^ended: //p' "$rigdir/kills.txt"; }
+# What the update helper wrote to apply.log since the last kill_in_hold began.
+update_said() { as_user "$hubc" tail -n +$(($(cat "$rigdir/kills-from.txt") + 1)) "$DATA/binary/apply.log"; }
 # The trial of a build whose unit $1 keeps dying ends in a rollback; $2 as kill_in_hold's $3.
 dying_rolled_back() {
-  settled
-  need_hub
+  on_base
   use_feed next
   learn > /dev/null
-  kill_in_hold "$1" 4 "${2:-}"
+  kill_in_hold "$1" always "${2:-}"
+  [[ "$(ended)" == "roll back"* ]] || { echo "ASSERTION FAILED: $1 was killed in every hold, the last one too, and the trial ended: $(ended)"; return 1; }
   wait_until 300 'need_hub && [[ "$(field $hid failedVersion)" == $NEXT && "$(phase $hid)" == failed-rolled-back ]]'
-  [[ "$(build_version $hid)" == $BASE ]] || { echo "ASSERTION FAILED: the machine runs $(build_version $hid), not $BASE"; return 1; }
+  wait_until 60 '[[ "$(build_version $hid)" == $BASE ]]' || { echo "ASSERTION FAILED: the machine runs $(build_version $hid), not $BASE"; return 1; }
   echo "the rollback said: $(field $hid error)"
 }
 hub_dying_rolled_back() { dying_rolled_back cawco-hub.service; }
-# Its socket is systemd's, which holds each request until the dashboard is back: no probe ever finds it down, and when
-# it started is the one sign that it died. A session started during that trial is the person's after it: the hub on the
-# database put back has its row, and lists it running, which it does only once the machine's agent took its process back.
+# Its socket is systemd's, which holds each request until the dashboard is back: a probe finds it down only when the kill
+# cuts the probe's own request, and when it started is the sign that it died. A session started during that trial is the
+# person's after it: the hub on the database put back has its row, and lists it running, which it does only once the
+# machine's agent took its process back.
 dashboard_dying_rolled_back() {
   on_exit 'end_children "$hubc" in-trial'
-  dying_rolled_back cawco-dashboard.service 'start_session "$hid" in-trial'
-  [[ "$(field $hid error)" == *"the dashboard didn't stay up: it started again"* ]] \
-    || { echo "ASSERTION FAILED: the rollback doesn't say the dashboard kept starting again: $(field $hid error)"; return 1; }
+  dying_rolled_back cawco-dashboard.service in-trial
+  [[ "$(field $hid error)" == "the dashboard "* ]] \
+    || { echo "ASSERTION FAILED: the rollback doesn't name the dashboard: $(field $hid error)"; return 1; }
+  [[ "$(update_said)" == *"verify $NEXT: the dashboard didn't stay up: it started again"* ]] \
+    || { echo "ASSERTION FAILED: apply.log doesn't say the dashboard kept starting again"; return 1; }
   wait_until 120 'session_running in-trial' || { echo "ASSERTION FAILED: the session started during the trial isn't running for the hub rolled back to"; return 1; }
   [[ "$(child_pids "$hubc" in-trial)" =~ ^[0-9]+$ ]] || { echo "ASSERTION FAILED: the session started during the trial has processes \"$(child_pids "$hubc" in-trial)\", not one"; return 1; }
   as_user "$hubc" journalctl --user --no-pager -u cawco-hub.service | grep -F "the update to $NEXT was undone: 1 session started during it kept" | tail -n 1 | grep . \
@@ -1376,14 +1435,14 @@ dashboard_dying_rolled_back() {
 }
 # One restart in the hold is no reason to roll back: the hold begins again, and the build is confirmed.
 one_restart_confirms() {
-  settled
-  need_hub
+  on_base
   use_feed next
   learn > /dev/null
-  kill_in_hold cawco-dashboard.service
-  wait_until 300 'need_hub && [[ "$(build_version $hid)" == $NEXT && "$(phase $hid)" == installed ]]'
-  as_user "$hubc" grep -F "the hold begins again" "$DATA/binary/apply.log" | tail -n 1 | grep -F "verify $NEXT: the dashboard didn't stay up" \
-    || { echo "ASSERTION FAILED: apply.log doesn't say the hold began again"; return 1; }
+  kill_in_hold cawco-dashboard.service once
+  [[ "$(ended)" == confirm ]] || { echo "ASSERTION FAILED: the dashboard died once, and the trial ended: $(ended)"; return 1; }
+  grep -qE '^holds: ([2-9]|[1-9][0-9]+), kills: 1$' "$rigdir/kills.txt" \
+    || { echo "ASSERTION FAILED: the dashboard died in the hold, and the hold did not begin again: $(grep '^holds: ' "$rigdir/kills.txt")"; return 1; }
+  wait_until 300 'need_hub && [[ "$(build_version $hid)" == $NEXT && "$(phase $hid)" == installed ]] && ! has_file "$hubc" trial.json'
 }
 # The migration rig's setup: files in the hub's data dir that no update writes (one named like the update's copies
 # but for a version no build has), which every check after keeps.
@@ -1589,7 +1648,7 @@ no_room_to_copy() {
   one_copy "$NEXT"
   others_kept
 }
-export -f unknown_below_newest older_applied_at_start settled room_again db_rows data_files copy_made one_copy others_kept rolled_back kill_in_hold verdict_after dying_rolled_back hub_dying_rolled_back dashboard_dying_rolled_back one_restart_confirms hub_on plant_others confirmed_update_copies migration_rolled_back installs_stop_on_newer reshaped_rolled_back no_room_to_put_back no_room_to_copy
+export -f unknown_below_newest older_applied_at_start settled room_again db_rows data_files copy_made one_copy others_kept rolled_back on_base at_rest base_missing fresh_hub stop_killing kill_in_hold ended update_said dying_rolled_back hub_dying_rolled_back dashboard_dying_rolled_back one_restart_confirms hub_on plant_others confirmed_update_copies migration_rolled_back installs_stop_on_newer reshaped_rolled_back no_room_to_put_back no_room_to_copy
 rig_rollback() {
   # The hub's database at a path of the installer's choosing, which only the hub's unit records.
   export HUB_DB_PATH=/home/cawco/hub-db/cawco.db DB=/home/cawco/hub-db/cawco.db
@@ -1601,9 +1660,9 @@ rig_rollback() {
 rig_restarts() {
   fleet base "$BASE" hub hub
   setup_done
-  check "a build whose hub keeps dying during the confirming hold, back between two probes, is rolled back" hub_dying_rolled_back 600
-  check "a build whose dashboard keeps dying, its socket held by systemd so that no probe finds it down, is rolled back and says so; a session started during that trial runs on, the same hub showing it" dashboard_dying_rolled_back 600
-  check "a build whose dashboard died once during the hold holds again from there, and is confirmed" one_restart_confirms 600
+  check "a build whose hub keeps dying during the confirming hold, back between two probes, is rolled back" hub_dying_rolled_back 2400
+  check "a build whose dashboard keeps dying, its socket held by systemd so that no probe finds it down, is rolled back and says so; a session started during that trial runs on, the same hub showing it" dashboard_dying_rolled_back 2400
+  check "a build whose dashboard died once during the hold holds again from there, and is confirmed" one_restart_confirms 2400
 }
 rig_migration() {
   export SMALL_DATA=256m
