@@ -6,8 +6,8 @@ import { madeViewOf, type Unplaced } from "@cawco/core/comments/made-view";
 import type { Pin } from "@cawco/core/comments/model";
 import { type CanvasSpec, canvasOf, directionKey } from "@cawco/core/stage";
 import {
+  keptDialsOf,
   shownName,
-  stageDialsOf,
   stageLeftOut,
   storyOf,
 } from "@cawco/core/stage-graph";
@@ -83,20 +83,13 @@ const sameSubject = (was: GraphSubject, now: GraphSubject): boolean =>
 export class PaneSheet {
   readonly #deps: PaneSheetDeps;
 
-  /** His dial values as the artifact's doc keeps them (`dials`), by name: the design graph stands them again on open. */
-  readonly keptDials = $derived.by(() => {
-    const kept = this.#deps.paneDoc.view?.choices.dials?.value;
-    if (kept === undefined) {
-      return {};
-    }
-    const dials = stageDialsOf({ values: kept });
-    if (!dials) {
-      throw new Error(
-        `The artifact's doc keeps its dials as ${JSON.stringify(kept)}, not a map of dial names to numbers, words or switches`
-      );
-    }
-    return dials.values;
-  });
+  /** Their dial values as the artifact's doc keeps them (`dials`), each under its story: the design graph stands them again on open. */
+  readonly keptDials = $derived.by(() =>
+    keptDialsOf(
+      this.#deps.paneDoc.view?.choices.dials?.value,
+      this.graph?.spec.dials ?? []
+    )
+  );
 
   /** The direction he picked, by its key (core `directionKey`), as the artifact's doc keeps it (`picked`); null while none is. */
   readonly keptPick = $derived.by(() => {

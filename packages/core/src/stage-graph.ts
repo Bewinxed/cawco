@@ -196,12 +196,22 @@ export interface StageReach {
   to: StateRef;
 }
 
+/** One story's dial values, by dial name. */
+export type DialSets = Record<string, DialSet>;
+
+/** The person's dial values, each under the story it was turned on ({@link storyKey}): a story not named draws its own args. */
+export type StoryDials = Record<string, DialSets>;
+
+/** A story as its dial values are kept under it: its states file and its export, as the tools write one (`src/lib/Row.stories.ts:Live`). */
+export const storyKey = (file: string, story: string): string =>
+  `${file}:${story}`;
+
 /**
  * Pane → page: the agent's dials as the panel shows them (the canvas spec
  * of the revision it stands at, which may be newer than the one the page
- * loaded with) and their values as set on the drawing, by name, each
+ * loaded with) and the person's values of them, each under its story, set
  * through the live instance's update of its arg. The whole set each time:
- * a dial missing from it goes back to as written.
+ * a dial missing from its story goes back to as written.
  */
 export const STAGE_DIALS = "cawco:stage-dials";
 export interface StageDials {
@@ -211,7 +221,7 @@ export interface StageDials {
    * set the page holds.
    */
   dials?: CanvasDial[];
-  values: Record<string, DialSet>;
+  stories: StoryDials;
 }
 
 /**
@@ -257,7 +267,7 @@ export type DialSet = number | string | boolean;
  */
 export const STAGE_DIALS_WRITTEN = "cawco:stage-dials-written";
 export interface StageDialsWritten {
-  values: Record<string, DialSet>;
+  values: DialSets;
 }
 
 /**
@@ -952,10 +962,9 @@ const reachedLeftOut = (left: LeftOutOne[], said: Record<string, unknown>) => {
   }
 };
 
-/** A dials message: each name, and each string value ({@link dialValuesOf}). */
-const dialsLeftOut = (left: LeftOutOne[], said: Record<string, unknown>) => {
-  const values = isRecord(said.values) ? said.values : {};
-  for (const [name, one] of Object.entries(values)) {
+/** Dial values: each name, and each string value ({@link dialValuesOf}). */
+const dialsLeftOut = (left: LeftOutOne[], values: unknown) => {
+  for (const [name, one] of Object.entries(isRecord(values) ? values : {})) {
     collect(left, "name", NAME_MAX, name);
     collect(left, "value", VALUE_MAX, one);
   }
@@ -1005,8 +1014,14 @@ export function stageLeftOut(
       tuningLeftOut(left, said.tuning);
       break;
     case STAGE_DIALS:
+      for (const values of Object.values(
+        isRecord(said.stories) ? said.stories : {}
+      )) {
+        dialsLeftOut(left, values);
+      }
+      break;
     case STAGE_DIALS_WRITTEN:
-      dialsLeftOut(left, said);
+      dialsLeftOut(left, said.values);
       break;
     case STAGE_DIFFERENCES:
       for (const one of recordsOf(said.found)) {
@@ -1190,11 +1205,11 @@ export function stageTimeOf(value: unknown): StageTime | null {
 }
 
 /** Dial values by name as they crossed the frame: each a number, a string or a boolean. */
-function dialValuesOf(value: unknown): Record<string, DialSet> | null {
+function dialValuesOf(value: unknown): DialSets | null {
   if (!isRecord(value)) {
     return null;
   }
-  const kept: Record<string, DialSet> = {};
+  const kept: DialSets = {};
   for (const [name, one] of Object.entries(value)) {
     const set =
       finite(one) ?? (typeof one === "boolean" ? one : wordsOf(one, VALUE_MAX));
@@ -1205,12 +1220,47 @@ function dialValuesOf(value: unknown): Record<string, DialSet> | null {
   return kept;
 }
 
+/** Each story's dial values in `value`; one with none left out. */
+const storiesOf = (value: Record<string, unknown>): StoryDials =>
+  Object.fromEntries(
+    Object.entries(value).flatMap(([story, one]) => {
+      const values = dialValuesOf(one);
+      return values && Object.keys(values).length > 0 ? [[story, values]] : [];
+    })
+  );
+
+/**
+ * The person's dial values as an artifact keeps them (its doc's `dials`),
+ * read, saved and answered alike: those of `dials`, the artifact's own, and
+ * no other. A record from before values were kept by story names a value
+ * and no story, so it says nothing of any and is let go.
+ */
+export const keptDialsOf = (
+  value: unknown,
+  dials: readonly { name: string }[]
+): StoryDials => {
+  const names = new Set(dials.map((dial) => dial.name));
+  return storiesOf(
+    Object.fromEntries(
+      Object.entries(isRecord(value) ? value : {}).map(([story, values]) => [
+        story,
+        isRecord(values)
+          ? Object.fromEntries(
+              Object.entries(values).filter(([name]) => names.has(name))
+            )
+          : null,
+      ])
+    )
+  );
+};
+
 /** A {@link StageDials} as it crossed the frame; null when it is none. */
 export function stageDialsOf(value: unknown): StageDials | null {
   const said = isRecord(value) ? value : null;
-  const values = said ? dialValuesOf(said.values) : null;
   const dials = canvasDialsOf(said?.dials);
-  return values ? { values, ...(dials ? { dials } : {}) } : null;
+  return isRecord(said?.stories)
+    ? { stories: storiesOf(said.stories), ...(dials ? { dials } : {}) }
+    : null;
 }
 
 /** A {@link StageRoom} as it crossed the frame; null when it is none. */

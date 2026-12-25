@@ -754,12 +754,17 @@ export interface Bridge {
  * fails, is restyled or overridden, and what it holds mounted.
  */
 export interface Mode {
-  /** The bodies mounted where the person sees them, each with its story: the dials reach every one. */
+  /** The bodies mounted where the person sees them, each with its story: that story's dials reach it. */
   bodies: () => Iterable<{
     body: HTMLElement;
+    /** The args the direction it is drawn in sets, over any dial's. */
+    directed: Record<string, unknown>;
+    /** Its story's states file. */
+    file: string;
     mounted: Mounted | undefined;
+    story: string;
     /** The args its story is written with, no dial's in them: what an `arg` dial goes back to. */
-    written?: Record<string, unknown>;
+    written: Record<string, unknown>;
   }>;
   /** A section's module didn't load, or a save broke one it is drawn from: it says why in its own place, in place of its drawings. */
   failed: (section: Section, failure: SectionFailure) => void;
@@ -798,9 +803,9 @@ export interface Reader {
 
 /** What the page shares with its mode and its reader: its sections, mounting, dressing. */
 export interface Page {
-  /** The agent's dials as the panel shows them, with their values by name (core `StageDials`): each on every body. */
+  /** The agent's dials as the panel shows them, with their values by story (core `StageDials`): each on the bodies that draw its story. */
   applyDials: (said: StageDials) => void;
-  /** The args a story mounts with: the meta's, its own, the pane's live ones, then the dials'. */
+  /** The args a story mounts with: the meta's, its own, the pane's live ones, then its own dials'. */
   argsOf: (section: Section, name: string) => Record<string, unknown>;
   readonly base: string;
   readonly by: PageBy;

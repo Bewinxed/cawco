@@ -460,7 +460,9 @@ const componentLines = (
       : []),
     ...(read.dials === undefined
       ? []
-      : [`The person's dials: ${valueExcerpt(read.dials, 600)}`]),
+      : [
+          `The person's dials, under the story each was turned on: ${valueExcerpt(read.dials, 600)}`,
+        ]),
     ...(read.tuned === undefined
       ? []
       : [`What they tuned: ${valueExcerpt(read.tuned, 600)}`]),

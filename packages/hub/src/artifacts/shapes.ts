@@ -29,6 +29,7 @@ import type {
   StoryOp,
 } from "@cawco/core/stage";
 import type { MediaBuild } from "@cawco/core/stage-build";
+import type { StoryDials } from "@cawco/core/stage-graph";
 import type { MeasureAsk, MeasureRead } from "@cawco/core/stage-measure";
 import type { TuneKeep, TuneWritten } from "@cawco/core/stage-tune";
 import type { FindingSaid } from "@cawco/core/words/layout-guides";
@@ -381,7 +382,8 @@ export interface ArtifactRead {
  * one, and on no other kind's read: what tells it apart.
  */
 export interface ComponentRead extends ArtifactRead {
-  dials?: unknown;
+  /** The person's values of the graph's dials, each under the story they were turned on (core `keptDialsOf`). */
+  dials?: StoryDials;
   /** The design's directions, in its order, each as `picked` says one: what `state.direction` names by `name`. */
   directions?: {
     args?: Record<string, unknown>;

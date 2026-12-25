@@ -27,6 +27,8 @@
     STAGE_REACH,
     type StageCompare,
     type StateRef,
+    storyKey,
+    storyOf,
   } from "@cawco/core/stage-graph";
   import { graphWords } from "@cawco/core/words/graph";
   import { flushSync, onMount, untrack } from "svelte";
@@ -300,7 +302,9 @@
       moving = message.view.motion !== "reduce";
       dark = message.view.scheme === "dark";
     } else if (message.type === STAGE_DIALS) {
-      const set = message.values.network;
+      const set =
+        standing &&
+        message.stories[storyKey(standing.file, storyOf(standing))]?.network;
       network = set === "headscale" || set === "netbird" ? set : "tailscale";
     }
   });

@@ -17,7 +17,9 @@
     STAGE_SEEK,
     type StageCompare,
     type StagePlay,
+    type StoryDials,
     shownName,
+    storyKey,
   } from "@cawco/core/stage-graph";
   import { commentWords } from "@cawco/core/words/comments";
   import { graphWords } from "@cawco/core/words/graph";
@@ -62,7 +64,7 @@
   }: {
     /** The agent's dials, as its canvas spec writes them. */
     dials?: GraphDial[];
-    /** Dials already turned as the page opens, by name. */
+    /** Dials already turned on the story it opens at, by name. */
     turned?: DialValues;
     /** The room's face it opens on. */
     face?: "dials";
@@ -276,13 +278,15 @@
     dials,
   });
 
+  /** The story the graph opens at. */
+  const OPENS_AT = "JustOpened";
   /** The story the stand-in stage stands at, and the width the view picked. */
-  let standing = $state("JustOpened");
+  let standing = $state(OPENS_AT);
   let picked = $state<number | null>(null);
   /** The view's Appearance: the stand-in page draws in its scheme, as the stage page does. */
   let dark = $state(false);
-  /** The dials as the graph last set them on the drawing. */
-  let set = $state<DialValues>({});
+  /** The dials as the graph last said them, each story's its own. */
+  let turnedOn = $state<StoryDials>({});
   /** Compare as the graph asked it: the state compared with, and which of the two the stage shows. */
   let compared = $state<StageCompare | null>(null);
   /** The move the last reach played, as the page reads it: the Animation face's clips. */
@@ -406,7 +410,7 @@
       fitting = message.view.fit;
       dark = message.view.scheme === "dark";
     } else if (message.type === STAGE_DIALS) {
-      set = message.values;
+      turnedOn = message.stories;
     }
   });
 
@@ -422,7 +426,10 @@
   );
   /** The story's own width, its viewport; the desk's when it names none. */
   const own = $derived(story?.form?.width ?? 1440);
-  /** The arg dials as set: the form's props over its story's. */
+  const set = $derived<DialValues>(
+    (story && turnedOn[storyKey(FILE, story.name)]) || {}
+  );
+  /** The arg dials as set on the story drawn: the form's props over its story's. */
   const argsSet = $derived(
     Object.fromEntries(
       dials.flatMap((dial) =>
@@ -689,7 +696,7 @@
         {frame}
         {inspector}
         {link}
-        keptDials={turned}
+        keptDials={{ [storyKey(FILE, OPENS_AT)]: turned }}
         {spec}
         {stale}
         startFace={face}
