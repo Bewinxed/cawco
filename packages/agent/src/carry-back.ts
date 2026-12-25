@@ -186,24 +186,66 @@ const APPLY_PATCH = 'umask 077; git apply --whitespace=nowarn "$from"/patch';
 const APPLY_AND_OPEN = `${APPLY_PATCH} && { umask "$usual"; git diff-files -z --name-only --diff-filter=M --ignore-submodules | xargs -0 sh -c 'for at; do [ -L "$at" ] || [ ! -f "$at" ] || chmod +rwX -- "$at"; done' sh; :; }`;
 
 /**
+ * `apply` with the checkout's secret files that the cut copied in
+ * (`$from/placed`, by path) out of its way: the clone's commit may not ignore
+ * one the checkout does, so the diff has it as a new file, and git lays
+ * nothing where one stands. The diff's version is the workspace's own and
+ * stays; a copy it has none of goes back.
+ */
+const pastPlaced = (apply: string): string =>
+  [
+    `xargs -0 sh -c 'for at; do git --literal-pathspecs ls-files --error-unmatch -- "$at" > /dev/null 2>&1 || [ ! -f "$at" ] || { mkdir -p -- "$0/$(dirname -- "$at")" && mv -- "$at" "$0/$at"; } || exit 1; done' "$from"/aside < "$from"/placed`,
+    `( ${apply} )`,
+    "ran=$?",
+    `xargs -0 sh -c 'for at; do [ -e "$at" ] || [ -L "$at" ] || [ ! -f "$0/$at" ] || mv -- "$0/$at" "$at"; done' "$from"/aside < "$from"/placed`,
+    "exit $ran",
+  ].join("; ");
+
+/**
  * A carry's uncommitted diff (`patch`, carry.ts: every changed, deleted and
  * untracked file against its HEAD) laid on the clone cut again at that HEAD
  * by `git apply` ({@link APPLY_PATCH}). Its changes come back unstaged and its
- * new files untracked, as `git apply` writes them; all of it or none. One that
+ * new files untracked, as `git apply` writes them, until {@link applyStaged};
+ * all of it or none. One that
  * does not apply says why in git's words, which name each file, and stays in
  * the carry.
  */
 const applyPatch = async (
   workspace: WorkspaceRef,
   carry: string,
-  patch: string
+  patch: string,
+  placed: readonly string[]
 ): Promise<CarryRestored> => {
   const why = await inside(
     workspace,
-    { patch },
-    (await marksIn(carry)) ? APPLY_PATCH : APPLY_AND_OPEN
+    { patch, placed: nulList(placed.map(bytesOf)) },
+    pastPlaced((await marksIn(carry)) ? APPLY_PATCH : APPLY_AND_OPEN)
   );
   return why === undefined ? { applied: patch } : { refused: patch, why };
+};
+
+/** What of its changes was staged, the diff `$from/patch` of its HEAD to its index, laid on that HEAD's index: git puts the new index there in one rename, so all of it or none. */
+const APPLY_STAGED =
+  'umask "$usual"; git apply --cached --whitespace=nowarn "$from"/patch';
+
+/**
+ * What of a clone's changes was staged (`patch`, carry.ts) staged again, once
+ * its files are as they were: they alone say what is not staged. Nothing of
+ * it is laid when those did not apply (`changed`). Answers what stays in the
+ * carry, with why; undefined when it is staged again.
+ */
+const applyStaged = async (
+  workspace: WorkspaceRef,
+  patch: string,
+  changed: CarryRestored | undefined
+): Promise<CarryLeft | undefined> => {
+  const why =
+    changed && "refused" in changed
+      ? carryWords.changesRefused
+      : await inside(workspace, { patch }, APPLY_STAGED);
+  return why === undefined
+    ? undefined
+    : { at: patch, what: carryWords.staged, why };
 };
 
 /** What the carry's README says was not copied into it (carry.ts `carryReadme`): the session reads which there. */
@@ -215,17 +257,27 @@ const notCopied = async (carry: string): Promise<CarryLeft[]> => {
     : [];
 };
 
-/** Everything of the clone's carry `carried` that is no commit put in the clone cut again of it: its uncommitted diff, and what git's status did not show, as it was. Answers what became of the diff, and what could not be put back. */
+/** Everything of the clone's carry `carried` that is no commit put in the clone cut again of it: its uncommitted diff, what of it was staged, and what git's status did not show, as it was; `placed`, the secret files of the checkout the cut copied in. Answers what became of the diff, and what could not be put back. */
 export const putWorkBack = async (
   workspace: WorkspaceRef,
-  carried: Carried
+  carried: Carried,
+  placed: readonly string[]
 ): Promise<{ left: CarryLeft[]; restored: CarryRestored | undefined }> => {
   const carry = carried.folder;
   const patch = join(carry, "uncommitted.patch");
-  const restored = (await statAt(bytesOf(patch)))?.size
-    ? await applyPatch(workspace, carry, patch)
+  const changed = (await statAt(bytesOf(patch)))?.size
+    ? await applyPatch(workspace, carry, patch, placed)
     : undefined;
-  const left: CarryLeft[] = [];
+  const stagedPatch = join(carry, "staged.patch");
+  const wasStaged = Boolean((await statAt(bytesOf(stagedPatch)))?.size);
+  const unstaged = wasStaged
+    ? await applyStaged(workspace, stagedPatch, changed)
+    : undefined;
+  const restored: CarryRestored | undefined =
+    changed && "applied" in changed && wasStaged && !unstaged
+      ? { ...changed, staged: true }
+      : changed;
+  const left: CarryLeft[] = unstaged ? [unstaged] : [];
   for (const [name, what] of [
     ["excluded", carryWords.excludedFiles],
     [APART_DIRS.folder, carryWords.unseenFiles],

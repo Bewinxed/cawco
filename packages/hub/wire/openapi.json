@@ -247335,19 +247335,8 @@
                     }
                   },
                   "restored": {
-                    "description": "What a repository's workspace cut again from its carry ({@link * WorkspaceCut} `carry`) made of the carry's uncommitted diff: `applied`, the patch, laid on its\nHEAD (changes unstaged, new files untracked); or `refused`, the patch,\nleft in the carry, and `why` in git's words, which name each file.",
+                    "description": "What a repository's workspace cut again from its carry ({@link * WorkspaceCut} `carry`) made of the carry's uncommitted diff: `applied`, the patch, laid on its\nHEAD (with `staged`, what of it was staged is again; without, its changes\nare unstaged and its new files untracked); or `refused`, the patch,\nleft in the carry, and `why` in git's words, which name each file.",
                     "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "applied": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "applied"
-                        ]
-                      },
                       {
                         "type": "object",
                         "properties": {
@@ -247361,6 +247350,21 @@
                         "required": [
                           "refused",
                           "why"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "applied": {
+                            "type": "string"
+                          },
+                          "staged": {
+                            "const": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "applied"
                         ]
                       }
                     ]

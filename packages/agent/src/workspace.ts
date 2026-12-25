@@ -1369,7 +1369,8 @@ const allPutBack = async (
   left: CarryLeft[];
   said: Pick<WorkspaceCheckout, "ignoredBack" | "restored">;
 }> => {
-  const back = carried && (await putWorkBack(workspace, carried));
+  const back =
+    carried && (await putWorkBack(workspace, carried, Object.keys(placed)));
   await cutMade(workspace.id);
   await rm(answerFile(workspace.id), { force: true });
   if (!(back && carried)) {

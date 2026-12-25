@@ -753,7 +753,7 @@ const restoredWords = (restored: CarryRestored | undefined): string => {
     return "";
   }
   return "applied" in restored
-    ? `; your uncommitted changes from ${restored.applied} are applied on top (unstaged, new files untracked)`
+    ? `; your uncommitted changes from ${restored.applied} are applied on top (${restored.staged ? "staged as they were" : "unstaged, new files untracked"})`
     : `; your uncommitted changes in ${restored.refused} did not apply (${restored.why}), so they stay there`;
 };
 
