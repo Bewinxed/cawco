@@ -1127,6 +1127,12 @@ export async function measureBuilt(
   if (stories.length === 0) {
     return sizes;
   }
+  // Before the server: with no Chromium to start this throws, and a server
+  // already up would listen on with nothing to stop it.
+  const context = await openContext(
+    { viewport: { width: 1600, height: 1000 } },
+    sandbox
+  );
   const out = resolve(build.out);
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -1148,10 +1154,6 @@ export async function measureBuilt(
         : new Response(read);
     },
   });
-  const context = await openContext(
-    { viewport: { width: 1600, height: 1000 } },
-    sandbox
-  );
   try {
     await runPromise(
       Effect.forEach(
@@ -1170,8 +1172,8 @@ export async function measureBuilt(
       )
     );
   } finally {
-    await closeContext(context);
     server.stop(true);
+    await closeContext(context);
   }
   return sizes;
 }
