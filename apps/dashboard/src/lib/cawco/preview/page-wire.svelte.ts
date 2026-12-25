@@ -244,6 +244,7 @@ export class PageWire {
       paneSubject.artifactId &&
       keepsTyped(event, paneSubject.artifactId, previewReach.load)
     ) {
+      previewFrame.heard();
       return;
     }
     previewFrame.heard();
@@ -277,6 +278,9 @@ export class PageWire {
           return;
         }
         previewFrame.answered();
+        if (message.type === "cawco:ready" && previewFrame.lacksKey(message)) {
+          return;
+        }
         const parsed = new URL(at);
         previewReach.keepAt(parsed);
         if (paneSubject.preview) {

@@ -1243,6 +1243,18 @@
       retry: !(unreadFix || waits),
     };
   });
+  /**
+   * The fault state as its branch draws it: the last fault there was. The
+   * branch leaves only when the update that ends the fault commits, and its
+   * own effects can run in that update before then, where `faultView` is
+   * already null: read there, the pane broke on the very read that mended it
+   * (a conversation opened while the hub restarted).
+   */
+  let lastFault: typeof faultView = null;
+  const faultDrawn = $derived.by(() => {
+    lastFault = faultView ?? lastFault;
+    return lastFault;
+  });
 
   $effect(() => {
     const now = fault;
@@ -2634,7 +2646,7 @@
           in:crossIn
           out:leave
         >
-          {@render faultState(faultView)}
+          {@render faultState(faultDrawn ?? faultView)}
         </div>
       {:else if unaddressable}
         <div
@@ -2788,7 +2800,7 @@
     <!-- No session in the store yet, and the server's read was refused: the
          same named state the pane's own read would show. -->
     <div class="flex min-h-0 flex-auto flex-col under-bar-float">
-      {@render faultState(faultView)}
+      {@render faultState(faultDrawn ?? faultView)}
     </div>
   {:else if unaddressable}
     <div class="flex min-h-0 flex-auto flex-col under-bar-float">

@@ -2,10 +2,9 @@
  * The page's frame: its load, its hold while its tab is off screen, the proxy's down page and the way back, the lock's turn-away, what the hub is told of it, its thumbnail, and what is posted into it.
  */
 
-import { type BackoffPolicy, backoffStep } from "@cawco/core/backoff";
 import type { FramePlace, FrameSays } from "@cawco/core/page-wire";
 import type { PreviewDown, ShownFailure } from "@cawco/core/preview/protocol";
-import { PAGE_SILENT_MS, probePreview } from "@cawco/core/preview/reach";
+import { PAGE_SILENT_MS } from "@cawco/core/preview/reach";
 import { markedPlace } from "@cawco/core/preview/routes";
 import { previewWords } from "@cawco/core/words/preview";
 import { sheetWords } from "@cawco/core/words/sheet";
@@ -18,8 +17,9 @@ import { artifactReached } from "../files/reached";
 import { pageVisible } from "../page-visible.svelte";
 import { afterPaint, warm } from "../workspace/warm.svelte";
 import { artifactSyncPath } from "./artifact-doc";
+import { FrameAgain, MACHINE_SILENT_MS } from "./frame-again.svelte";
 import type { Down } from "./frame-down";
-import { hubReach } from "./hub-reach";
+import { KeyedLoad } from "./keyed-load";
 import { frameHand, holdOpen } from "./open-pages";
 import type { PaneCanvas } from "./pane-canvas.svelte";
 import type { PaneLayout } from "./pane-layout.svelte";
@@ -37,28 +37,6 @@ import {
 
 const frameError = (message: string | null) =>
   message ? { message, again: "reload" as const } : null;
-/**
- * A down page's origin, probed again while the pane is on screen: from 2 s,
- * doubling to 30 s, for as long as it stands there. Its cover tells the
- * person the page loads once what didn't answer does (core words
- * `previewWords.down`), so the probe keeps its word. Our calls.
- */
-const DOWN_PROBES: BackoffPolicy = {
-  firstMs: 2000,
-  mostMs: 30_000,
-  giveUp: {
-    never:
-      "the down cover says the page loads by itself once it answers; one ping per 30 s while the pane is on screen bounds it",
-  },
-};
-/** The hops that come back by themselves once what didn't answer does. */
-const COMES_BACK: ReadonlySet<PreviewDown> = new Set([
-  "server",
-  "machine",
-  "hub",
-  "workspace",
-  "reach",
-]);
 /**
  * How long the page has said ready and its frame's size has stood still
  * before its thumbnail is taken: its first paints and fonts land, and the
@@ -218,8 +196,10 @@ export class PreviewFrame {
   readonly hubHeld = $derived(this.hubDown !== null);
 
   /** The hop that keeps the page from being shown: the hub's word first, else the proxy's page in the frame. */
-  readonly down = $derived<PreviewDown | null>(
-    this.hubDown?.down ?? this.proxyDown?.down ?? null
+  readonly down = $derived.by(
+    (): PreviewDown | null =>
+      this.hubDown?.down ??
+      (this.#again.coming ? null : (this.proxyDown?.down ?? null))
   );
 
   /** The hub's or the machine's own words for it: a `reach` failure's, why a `gone` version can't come back. */
@@ -236,26 +216,13 @@ export class PreviewFrame {
    */
   readonly settled = $derived(this.connected || this.down !== null);
 
-  /*
-   * A down page comes back by itself: while the frame stands on the proxy's
-   * down page (any hop but `closed`, which only a show reopens; `gone`,
-   * whose version can't be cut again: only its session making it again
-   * brings it back, as a new open; and `error` and `crashed`, whose server answers:
-   * its page is what is broken, and Try again loads it once its session fixed it) in a pane
-   * someone has on screen, the origin's ping is probed on its own
-   * backoff (`DOWN_PROBES`, which never gives up), and once
-   * it answers the frame loads again. Only a pane on screen asks, so a
-   * machine coming back starts a listener for the previews being looked at
-   * alone (the hub's register starts none). The tries count across the
-   * loads, so a hop that stays down is asked ever less often; a page that
-   * says it is ready starts the count again. A hop the hub said
-   * ({@link hubDown}) is never probed: no frame stands, and the hub's next
-   * word on the panel loads it.
+  /**
+   * The page comes back by itself (frame-again.svelte.ts): from the proxy's
+   * down page, and from a load that said nothing. A hop the hub said
+   * ({@link hubDown}) asks nothing: no frame stands, and the hub's next word
+   * on the panel loads it.
    */
-  downTries = 0;
-
-  /** Each one probes the down page's origin again: a probe that failed, waiting out its backoff. */
-  downProbe = $state(0);
+  readonly #again: FrameAgain;
 
   /**
    * The page that last said it is ready: the frame's window it spoke from,
@@ -325,12 +292,17 @@ export class PreviewFrame {
    * one) or the answer was no page at all: said where the page would be,
    * with Try again, never Chromium's grey page left standing.
    */
-  readonly notLoaded = $derived(
+  readonly notLoaded = $derived.by(
+    () => (this.#silent || this.#again.silent) && !this.#again.coming
+  );
+
+  /** The frame said it loaded, and its page said no word: read off what was heard alone, since {@link down} waits on what comes of it. */
+  readonly #silent = $derived(
     !this.unloaded &&
       this.silentKey === this.frameKey &&
       this.heardKey !== this.frameKey &&
       !this.connected &&
-      !this.down
+      !(this.hubDown || this.proxyDown)
   );
 
   saidFor: string | null = null;
@@ -444,41 +416,39 @@ export class PreviewFrame {
       const message = this.tabReached ? "cawco:release" : "cawco:hold";
       untrack(() => this.post({ type: message }));
     });
-    $effect(() => {
-      // Only a hop the proxy said: the hub's own word moves by itself.
-      const hop = this.proxyDown?.down;
-      const origin = this.#deps.previewReach.paneOrigin;
-      const seen = pageVisible.current && this.#deps.onScreen();
-      track(this.downProbe);
-      if (!(hop && origin && seen && COMES_BACK.has(hop))) {
-        return;
-      }
-      const step = backoffStep(DOWN_PROBES, this.downTries + 1, 0);
-      if (step.kind === "gave-up") {
-        return;
-      }
-      let live = true;
-      const timer = setTimeout(() => {
-        this.downTries += 1;
-        probePreview(origin, hubReach).then((failed) => {
-          if (!live) {
-            return;
-          }
-          if (failed) {
-            this.downProbe += 1;
-            return;
-          }
+    this.#again = new FrameAgain({
+      awaits: () =>
+        this.frame &&
+        this.iframe &&
+        !(
+          this.arrived ||
+          this.connected ||
+          this.hubHeld ||
+          this.#deps.paneSubject.isCanvas
+        )
+          ? this.frameKey
+          : null,
+      hop: () =>
+        this.proxyDown?.down ?? (this.#silent ? ("silent" as const) : null),
+      load: (elsewhere) => {
+        if (elsewhere) {
+          this.loadElsewhere();
+        } else {
           this.loadAgain();
-        });
-      }, step.ms);
-      return () => {
-        live = false;
-        clearTimeout(timer);
-      };
+        }
+      },
+      origin: () => this.#deps.previewReach.paneOrigin || null,
+      seen: () => !this.hubHeld && this.#deps.onScreen(),
+      silentMs: () =>
+        this.#deps.paneSubject.artifact?.kind === "page"
+          ? undefined
+          : MACHINE_SILENT_MS,
+      stands: () => this.connected,
     });
+    // Its down page stands for the page, or what the browser drew of none, once no load of it is on its way.
     $effect(() => {
-      if (this.connected) {
-        this.downTries = 0;
+      if ((this.proxyDown && !this.#again.coming) || this.notLoaded) {
+        untrack(() => this.#shown());
       }
     });
     // The hub's word that it can't be shown takes the frame down, and its
@@ -697,7 +667,6 @@ export class PreviewFrame {
   heardDown(said: Down) {
     this.proxyDown = said;
     this.retrying = false;
-    this.#shown();
   }
 
   loadedFrame(key: string) {
@@ -719,11 +688,6 @@ export class PreviewFrame {
         this.silentKey = key;
         // A Try again that loaded nothing again is over: its state says so.
         this.retrying = false;
-        // Silent indeed (not a lock's turn-away going through the entry):
-        // the cover lifts on what the browser drew.
-        if (this.heardKey !== key) {
-          this.#shown();
-        }
       }
     }, PAGE_SILENT_MS);
   }
@@ -776,6 +740,9 @@ export class PreviewFrame {
         this.#deps.paneCanvas.stage.at === "panel"
           ? { ok: true }
           : null;
+    } else if (this.#again.coming) {
+      // It loads again by itself: what comes of that is the word.
+      return;
     } else if (current && this.down) {
       word = { ok: false, error: this.down };
     } else if (current && this.connected) {
@@ -861,6 +828,22 @@ export class PreviewFrame {
   /** The page answers: whatever the proxy said of an earlier load is over. */
   answered() {
     this.proxyDown = null;
+  }
+
+  readonly #keyed = new KeyedLoad();
+
+  /** Whether the page said ready with no key of its load's, and is loaded again for one (keyed-load.ts). */
+  lacksKey(ready: Record<string, unknown>): boolean {
+    const { previewReach, paneSubject } = this.#deps;
+    if (
+      paneSubject.artifact?.kind !== "page" ||
+      !previewReach.mark ||
+      !this.#keyed.lacks(ready, previewReach.framePlace)
+    ) {
+      return false;
+    }
+    this.loadAgain();
+    return true;
   }
 
   /** The current frame's page said it is ready, from `origin`. */

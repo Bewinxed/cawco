@@ -17,8 +17,9 @@
  * so the first press lands.
  */
 import { artifactStopHref, setupPageAt } from "@cawco/core/artifact-needs";
+import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
 import { z } from "zod";
-import { failureClause } from "#lib/platform/hub-read.js";
+import { failureClause, unreachable } from "#lib/platform/hub-read.js";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import {
@@ -30,7 +31,7 @@ import {
 import { barGlass } from "./bar-glass.svelte";
 import { treeFile } from "./files/tree-file";
 import { lightbox } from "./lightbox/lightbox-state.svelte";
-import { isSetupPage, openInPanel } from "./preview/open-in-panel";
+import { isSetupPage, lastPress, openInPanel } from "./preview/open-in-panel";
 import { askPlan, type Thing } from "./reference-things.svelte";
 import { refusals } from "./refusals.svelte";
 import { standBeside } from "./tasks/beside.svelte";
@@ -118,6 +119,38 @@ export const openRefusedIn = (
   return null;
 };
 
+/** A hub that didn't answer, as while it restarts, asked again to open what an address names: about half a minute, past a restart, before it is said. Our calls. */
+const AWAY_ASKS: BackoffPolicy = {
+  firstMs: 500,
+  mostMs: 4000,
+  giveUp: { afterMs: 30_000 },
+};
+
+/** {@link openInPanel}, asked again while the hub doesn't answer, unless another press takes the panel meanwhile. */
+const openOnceHub = async (
+  instanceId: string,
+  id: string,
+  at: OpenAt
+): Promise<void> => {
+  const away = new Backoff(AWAY_ASKS);
+  for (;;) {
+    try {
+      await openInPanel(instanceId, id, { at });
+      return;
+    } catch (error) {
+      const step = unreachable(error) ? away.failed() : null;
+      if (step?.kind !== "wait") {
+        throw error;
+      }
+      const mine = lastPress(instanceId);
+      await new Promise((resolve) => setTimeout(resolve, step.ms));
+      if (lastPress(instanceId) !== mine) {
+        return;
+      }
+    }
+  }
+};
+
 /**
  * Artifact `id` in session `instanceId`'s panel, opened at `at`: a
  * Needs-you row's or notice's press, and its address
@@ -134,7 +167,7 @@ export async function openArtifactIn(
   const key = artifactOpenKey(id);
   askOpen(id, at);
   try {
-    await openInPanel(instanceId, id, { at });
+    await openOnceHub(instanceId, id, at);
     refusals.delete(key);
     return null;
   } catch (error) {

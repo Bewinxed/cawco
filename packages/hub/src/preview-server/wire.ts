@@ -57,6 +57,9 @@ export const REVIVE_PATH = `${PREVIEW_SERVER_PREFIX}/revive/`;
 /** `POST <BUILT_CURRENT_PATH><id>`: design graph `id`'s build made current as a Preview's page of it is asked for (hub stage-builds.ts `current`), answered once it is or can't be. */
 export const BUILT_CURRENT_PATH = `${PREVIEW_SERVER_PREFIX}/built/`;
 
+/** `POST` on the preview server's own socket (core `previewServerSocket`): the hub listens now, so its link is opened at once, whatever wait it was in. */
+export const KNOCK_PATH = "/hub-listens";
+
 /** The header every request from the preview server carries: {@link previewServerToken}. */
 export const TOKEN_HEADER = "x-cawco-preview-server";
 /** A relayed request's address as the browser asked for it (scheme, host, port, path and query). */
@@ -108,7 +111,7 @@ export interface TailnetServing {
 
 /** What the hub says on the control link. */
 export type HubSays =
-  /** What the listeners stand on moved: the port rows, the mode or its pattern. */
+  /** What the listeners stand on moved: the port rows, the mode or its pattern. Each is answered by one `bound`, in turn. */
   | { type: "ports" }
   /** The origins that may frame a preview, and hello its overlay (preview.ts `previewParents`). */
   | { type: "parents"; parents: string[] }

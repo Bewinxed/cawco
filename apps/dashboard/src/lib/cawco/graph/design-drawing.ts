@@ -40,30 +40,32 @@ export async function originOf(
 const designs = looked<DesignDrawn>();
 
 /** Looks at design `artifact` of session `instanceId`, its origin asked once. */
-const reads = (instanceId: string, artifact: string) => () => {
-  let origin: string | null = null;
-  return async (): Promise<DesignDrawn | null> => {
-    if (origin === null) {
-      const asked = await originOf(artifact);
-      if ("problem" in asked) {
-        return asked;
+const reads =
+  (instanceId: string, artifact: string) =>
+  (): ((afresh: boolean) => Promise<DesignDrawn | null>) => {
+    let origin: string | null = null;
+    return async (afresh): Promise<DesignDrawn | null> => {
+      if (origin === null || afresh) {
+        const asked = await originOf(artifact);
+        if ("problem" in asked) {
+          return asked;
+        }
+        ({ origin } = asked);
       }
-      ({ origin } = asked);
-    }
-    const read = await hubAsk(
-      hub.api
-        .instances({ id: instanceId })
-        .artifacts({ artifact })
-        .drawing.get()
-    ).catch(() => null);
-    if (!read) {
-      return null;
-    }
-    return read.ok
-      ? { media: read.value, origin }
-      : { problem: hubRefusal(read.refused).message };
+      const read = await hubAsk(
+        hub.api
+          .instances({ id: instanceId })
+          .artifacts({ artifact })
+          .drawing.get()
+      ).catch(() => null);
+      if (!read) {
+        return null;
+      }
+      return read.ok
+        ? { media: read.value, origin }
+        : { problem: hubRefusal(read.refused).message };
+    };
   };
-};
 
 /** Follows design `artifact` of session `instanceId`: `heard` hears what it is now and each change; returns its stop. */
 export const followDrawing = (

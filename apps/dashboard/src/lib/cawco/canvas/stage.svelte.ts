@@ -312,9 +312,13 @@ export class Stage {
   /** The proxy's own page stands in its frame (`cawco:down`, preview/frame-down.ts): nothing serves the canvas. */
   down = $state<Down | null>(null);
 
+  /** How often its page was loaded afresh. */
+  loads = $state(0);
+
   /** Try again on its down state: its page loaded afresh. */
   reload(): void {
     this.down = null;
+    this.loads += 1;
     if (this.frame && this.entry) {
       this.frame.src = this.entry;
     }

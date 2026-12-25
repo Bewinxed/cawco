@@ -33,7 +33,10 @@
 <script lang="ts">
   import { designDrawings } from "@cawco/core/block-stills";
   import { isRecord } from "@cawco/core/is-record";
-  import { PREVIEW_LOCKED_MESSAGE } from "@cawco/core/preview/routes";
+  import {
+    PREVIEW_LOCKED_MESSAGE,
+    projectPagePlace,
+  } from "@cawco/core/preview/routes";
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { waitWords } from "@cawco/core/words/waits";
@@ -43,10 +46,13 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconExternal } from "#lib/icons.js";
+  import { hostOf } from "#lib/platform/lone-frame.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { theme } from "#lib/theme.svelte.js";
   import FrameDown from "../../preview/FrameDown.svelte";
+  import { FrameAgain } from "../../preview/frame-again.svelte";
   import { type Down, hearDown } from "../../preview/frame-down";
+  import { KeyedLoad } from "../../preview/keyed-load";
   import LoneFrame from "../../preview/LoneFrame.svelte";
   import { untilOpen } from "../../preview/page-source";
   import { enterBeside, turnedAwayWords } from "../../preview/pass";
@@ -157,6 +163,11 @@
   /** The proxy's own page stands in its frame (`cawco:down`, frame-down.ts): nothing serves the page. */
   let down = $state<Down | null>(null);
 
+  /** The page in its frame has said something. */
+  let spoke = $state(false);
+  /** The page said it is ready. */
+  let stands = $state(false);
+
   /** Each asks where the page is served again: an HTML page's address is one load's alone (core page-writes.ts), and another load takes another. */
   let loads = $state(0);
   /** An entry beside the frame let the page in, which loads again by it: turned away once more, it says so. */
@@ -172,12 +183,14 @@
     // read again holds the same page anew, which is no reason to load it.
     track(pageId);
     const shown = untrack(() => page);
-    const { pages, still: stands } = media;
+    const { pages, still } = media;
     served = null;
     problem = null;
     loaded = false;
     down = null;
-    if (!(shown && pages) || stands) {
+    spoke = false;
+    stands = false;
+    if (!(shown && pages) || still) {
       return;
     }
     return untilOpen(
@@ -234,9 +247,37 @@
       () => frame,
       (heard) => {
         down = heard;
+        spoke = true;
       }
     )
   );
+  /** Its frame has stood in the view. */
+  let inView = $state(false);
+  $effect(() => {
+    if (!frame) {
+      return;
+    }
+    inView = false;
+    const comes = new IntersectionObserver((entries) => {
+      inView ||= entries.some((one) => one.isIntersecting);
+    });
+    comes.observe(hostOf(frame));
+    return () => comes.disconnect();
+  });
+  /** Its way back by itself, from a page nothing served. */
+  const again = new FrameAgain({
+    // It loads as it nears the view: one out of it says nothing by design.
+    awaits: () => (inView && !spoke ? served : null),
+    hop: () => down?.down ?? null,
+    load: () => {
+      loads += 1;
+    },
+    origin: () => served?.origin ?? null,
+    seen: () => true,
+    stands: () => stands,
+  });
+
+  const keyed = new KeyedLoad();
 
   // Turned away by its origin, the browser is entered beside it once, and the page loads again.
   $effect(() => {
@@ -250,9 +291,18 @@
       if (event.source !== frame?.contentWindow || event.origin !== at.origin) {
         return;
       }
+      spoke = true;
       // What is typed on the page is kept on this device: asked before the page says anything.
       const shown = untrack(() => page);
       if (shown && keepsTyped(event, shown.id, at)) {
+        return;
+      }
+      if (isRecord(event.data) && event.data.type === "cawco:ready") {
+        if (shown && keyed.lacks(event.data, projectPagePlace(shown.id))) {
+          loads += 1;
+          return;
+        }
+        stands = true;
         return;
       }
       if (!isRecord(event.data) || event.data.type !== PREVIEW_LOCKED_MESSAGE) {
@@ -320,7 +370,7 @@
         bones={pageBones}
         class="absolute inset-0"
         fill
-        loading={!(loaded || down)}
+        loading={!(loaded || down) || again.coming}
         mounted
         place="files:block-preview"
       >
@@ -335,7 +385,7 @@
           />
         {/if}
       </SkeletonOf>
-      {#if down}
+      {#if down && !again.coming}
         <!-- Nothing serves the page: every frame's down state, over its frame. -->
         <FrameDown
           class="absolute inset-0"
