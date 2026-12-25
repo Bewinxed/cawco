@@ -221,7 +221,10 @@ call's result (`claude.ts` `#sayRefused`), OpenCode's off a refused call no ask
 was raised for, its rule named by CawCo's plugin (`opencode-plugin-module.ts`
 `keepOwnRules`), Antigravity's as its judge refuses it (`agy-runtime.ts`
 `#sayRuledOut`). Codex tells its client nothing of a command a `forbidden` rule
-refuses. A refusal CawCo itself makes (a denied tool, the
+refuses ([issue 70624](https://github.com/openai/codex/issues/70624)): its raw
+events (`experimentalRawEvents`) carry the refusal, but only until a thread is
+first resumed, so a line drawn from them would go missing after a session's first
+sleep. A refusal CawCo itself makes (a denied tool, the
 workspace's boundary, agy's judge) is in the call's own result.
 
 **The person's own rules.** What a person forbade a harness stays forbidden in
@@ -231,7 +234,9 @@ them, in Bypass too (Full Send approves it). Each harness's own rules are read:
 - Claude Code: the settings linked into its account's dir at each launch
   (`accounts.ts` `linkUserLayer`).
 - OpenCode: its configs, read a second time without CawCo's own ask, which stands
-  after them (`opencode-own-rules.ts` `ownVerdict`).
+  after them (`opencode-own-rules.ts` `ownVerdict`). Its order is its own: the
+  last rule that matches decides, so a project's config can make an exception to
+  the person's global rule, as it does in their terminal.
 - Codex: its rules files, kept without their `allow`s in each account's home
   (`codex-home.ts` `keepOwnRules`).
 - Antigravity: the three scopes its `/permissions` writes, held by the session's
