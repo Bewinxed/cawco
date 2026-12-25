@@ -94,7 +94,6 @@ import {
 import { graphWords } from "@cawco/core/words/graph";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { PAGE_FAILED, PAGE_MISSING } from "@cawco/preview/figures";
-import { invalidateCascade } from "@cawco/preview/overlay/tune-cascade";
 import { answerArg } from "./answer";
 import { holdAway } from "./away";
 import {
@@ -105,6 +104,7 @@ import {
   type StoryBody,
   wearScheme,
 } from "./body";
+import { invalidateCascade } from "./cascade";
 import { leveler, stageAnswers } from "./edition";
 import { type CardFault, faultCard } from "./fault";
 import { DocumentWent, openFrame, takePlace } from "./frame-doc";
