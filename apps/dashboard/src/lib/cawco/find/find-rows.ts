@@ -1,12 +1,13 @@
 /**
- * The one row recipe every finder list draws (the critique's must-fix 2):
- * line 1 a glyph, the title in its own words and the age; line 2 the state
- * word first, then project, who started it and machine; line 3, only when
- * the match came from a purpose, a report or a moment, the reason it is
- * here. Find, its doorway, Go-to, Waiting for you and the @ menu all build
- * their rows here, so one session reads the same everywhere.
+ * The one row recipe every finder list draws: a glyph, the title in its own
+ * words with its state's mark, the facts that tell it from its neighbours
+ * and its age; under them, only when the match came from a purpose, a
+ * report or a moment, the reason it is here. Find, its doorway, Go-to,
+ * Waiting for you and the @ menu all build their rows here, so one session
+ * reads the same everywhere.
  *
- * Words are DESIGN.md's state words (Working, Needs you, Idle, Sleeping,
+ * A state is drawn as a mark and said to a screen reader (the owner,
+ * 2026-12-08: "visuals for online status, not words"). Its words are DESIGN.md's state words (Working, Needs you, Idle, Sleeping,
  * Stopped, Failed, Unreachable) and core/words' nouns (session, delegate,
  * task, routine, preview, decision, report, machine, project).
  */
@@ -32,6 +33,7 @@ import {
 } from "#lib/icons.js";
 
 import { ARTIFACT_GLYPH } from "../artifact-glyph";
+import { STAGE_GLYPH } from "../stage-glyph";
 import type {
   FindArtifact,
   FindChange,
@@ -56,7 +58,7 @@ interface AgentGlyph {
 /** What a row leads with: its kind's glyph, or a session's live mark (FindGlyph draws either). */
 export type RowGlyph = Component | AgentGlyph;
 
-/** How a word on line 2 is tinted: only a state that asks something takes a hue. */
+/** How a row's glyph is tinted: only a state that asks something, and that no mark shows, takes a hue. */
 type Tone = Extract<StatusPair, "live" | "attn" | "fail"> | "quiet";
 
 /**
@@ -95,37 +97,48 @@ export interface Row {
    * reader holds beside the turn it points at.
    */
   clock?: string;
+  /** What the row draws of `meta` past its project, the shortest words that tell it from its neighbours; `meta` itself when unsaid. */
+  facts?: string[];
   glyph: RowGlyph;
   /** Stable across answers, so a row that stays is the same row. */
   key: string;
-  /** Line 2's words, the state word first. */
+  /** What is known of it past its title and state, whole: a chip's tip and a screen reader say these. */
   meta: string[];
+  /** The project it is in, in a column every row of the list shares; null: it is in none. Unsaid in a list of no projects (the places of one conversation), whose facts take that room. */
+  project?: string | null;
   reason: Excerpt | null;
   /** The secrets its title and reason draw, by key, in drawn order: ↵ shows the first still hidden. */
   secrets: string[];
   /** Read out whole by a screen reader; a hidden secret said as such. */
   spoken: string;
   /**
-   * The state word (or a thing's own first word) and its tone. `heard`:
-   * the word is read out only, its mark already showing it (a session's
-   * working or idle mark, a project's or a machine's glyph). `dot`: the
-   * kit's status glyph that shows it in its place (a machine online or
-   * away).
+   * How it stands, in words a screen reader says and the row never draws.
+   * `mark`: the kit's status glyph that shows it after the title (a
+   * machine's presence, a task's stage); a session has none, its lead mark
+   * playing its state. `tone`: its lead glyph's ink.
    */
   state: {
+    mark?: StateMark;
     tone: Tone;
     word: string;
-    heard?: true;
-    dot?: { status: GlyphStatus; tone: "success" | "muted" };
   };
   title: string;
   /** Its title's runs: a secret in it drawn as dots. */
   titleParts: Run[];
 }
 
+/** A state as the kit's status glyph, in its own ink unless given one. */
+interface StateMark {
+  status: GlyphStatus;
+  tone?: "success" | "muted";
+}
+
+/** On now: a machine online, a routine on. */
+const ON: StateMark = { status: "idle", tone: "success" };
+/** Away: a machine offline, a routine paused. */
+const AWAY: StateMark = { status: "away" };
+
 interface Shape {
-  /** Its word is read out only: the mark plays it plainly. */
-  heard?: true;
   /** What its harness's mark plays. */
   mark: AgentMarkState;
   tone: Tone;
@@ -133,9 +146,9 @@ interface Shape {
 }
 
 const STATE: Record<FindLiveState, Shape> = {
-  working: { mark: "working", tone: "live", word: "Working", heard: true },
+  working: { mark: "working", tone: "live", word: "Working" },
   "needs-you": { mark: "needs", tone: "attn", word: "Needs you" },
-  idle: { mark: "idle", tone: "quiet", word: "Idle", heard: true },
+  idle: { mark: "idle", tone: "quiet", word: "Idle" },
   sleeping: { mark: "idle", tone: "quiet", word: "Sleeping" },
   ended: { mark: "done", tone: "quiet", word: "Stopped" },
   unknown: { mark: "away", tone: "quiet", word: "Unreachable" },
@@ -288,7 +301,7 @@ const excerptText = (
   shown: ReadonlySet<string> = NONE_SHOWN
 ): string => spokenOf(excerpt.parts, shown);
 
-/** Who started it, in the row's words; none for the person's own session, the usual case. */
+/** Who started it, whole; none for the person's own session, the usual case. */
 function roleOf(c: FindConversation): string | null {
   switch (c.role) {
     case "delegate":
@@ -301,6 +314,10 @@ function roleOf(c: FindConversation): string | null {
       return null;
   }
 }
+
+/** Who started it, as its row draws it: what it is to its starter, whom Peek names. */
+const roleFact = (c: FindConversation): string | null =>
+  c.role === "delegate" || c.role === "spin-off" ? c.role : roleOf(c);
 
 /** A result's key, which its secrets' keys begin with. */
 const ownerOf = (result: FindResult | WaitingItem) =>
@@ -377,7 +394,7 @@ function finish(
   shown: ReadonlySet<string> = NONE_SHOWN
 ): Row {
   // The hub's spans count in its own title: a row that draws other words
-  // there (a task's id before it, a waiting item) draws them plainly.
+  // there (a waiting item) draws them plainly.
   const titleParts =
     "score" in result && drawn.title === result.title
       ? ownParts(result, "title", drawn.title)
@@ -447,8 +464,8 @@ type Reason = "name" | "moment";
 
 /**
  * A session the hub never ran (started from a terminal): the hub can say
- * where it was run, not whether it runs now, so the row says that and no
- * live state. It cannot be named in a message (no handle); it opens by its
+ * where it was run, not whether it runs now, so the row says that among
+ * its facts and plays no live state. It cannot be named in a message (no handle); it opens by its
  * session id, machine and folder.
  */
 const TERMINAL: Shape = {
@@ -465,9 +482,12 @@ function conversationRow(r: FindConversation, reason: Reason): Drawn {
     title: r.title,
     glyph: { agent: r.harness, state: s.mark },
     breathes: false,
-    state: s.heard
-      ? { word: s.word, tone: s.tone, heard: true }
-      : { word: s.word, tone: s.tone },
+    state: { word: s.word, tone: s.tone },
+    project: r.project?.name ?? null,
+    facts: words(
+      r.machine.name,
+      fromTerminal ? "from a terminal" : roleFact(r)
+    ),
     meta: words(
       r.project?.name,
       fromTerminal ? null : roleOf(r),
@@ -483,14 +503,19 @@ function conversationRow(r: FindConversation, reason: Reason): Drawn {
 function taskRow(r: FindTask): Drawn {
   const kindWord = r.stageKind ? STAGE_KIND_WORD[r.stageKind] : undefined;
   return {
-    title: `${r.taskId} ${r.title}`,
+    title: r.title,
     glyph: Task,
     breathes: false,
     state: {
       word: kindWord ?? r.stage,
-      tone: r.stageKind === "you" ? "attn" : "quiet",
+      tone: "quiet",
+      // A stage of no known kind stands still, as its chip's does.
+      mark: { status: r.stageKind ? STAGE_GLYPH[r.stageKind] : "idle" },
     },
+    project: r.project?.name ?? null,
+    facts: [r.taskId],
     meta: words(
+      r.taskId,
       r.project?.name,
       kindWord ? r.stage : null,
       r.todos.total > 0 ? `${r.todos.done} of ${r.todos.total} to-dos` : null
@@ -505,17 +530,21 @@ function routineRow(r: FindRoutine): Drawn {
     minute: "2-digit",
   });
   let word = "Paused";
+  let mark = AWAY;
   if (r.enabled) {
     word = r.lastOutcome ?? "Not run yet";
+    mark =
+      r.lastOutcome && WENT_WRONG.test(r.lastOutcome)
+        ? { status: "failed" }
+        : ON;
   }
   return {
     title: r.title,
     glyph: Routine,
     breathes: false,
-    state: {
-      word,
-      tone: r.lastOutcome && WENT_WRONG.test(r.lastOutcome) ? "fail" : "quiet",
-    },
+    state: { word, tone: "quiet", mark },
+    project: r.project?.name ?? null,
+    facts: r.enabled ? [`next ${next}`] : [],
     meta: words(r.project?.name, r.enabled ? `next ${next}` : null),
     reason: null,
   };
@@ -525,7 +554,8 @@ const projectRow = (r: FindProject): Drawn => ({
   title: r.title,
   glyph: Project,
   breathes: false,
-  state: { word: "Project", tone: "quiet", heard: true },
+  state: { word: "Project", tone: "quiet" },
+  project: null,
   meta: [],
   reason: null,
 });
@@ -537,12 +567,9 @@ const machineRow = (r: FindMachine): Drawn => ({
   state: {
     word: r.online ? "Online" : "Offline",
     tone: "quiet",
-    heard: true,
-    // Online in the kit's success ink, as a machine row's presence is.
-    dot: r.online
-      ? { status: "idle", tone: "success" }
-      : { status: "away", tone: "muted" },
+    mark: r.online ? ON : AWAY,
   },
+  project: null,
   meta: [],
   reason: null,
 });
@@ -558,23 +585,47 @@ function artifactRow(r: FindArtifact): Drawn {
     title: r.title,
     glyph,
     breathes: false,
-    state: { word, tone: r.picksToMake || !r.seen ? "attn" : "quiet" },
+    state: {
+      word,
+      tone: "quiet",
+      ...(r.picksToMake || !r.seen ? { mark: { status: "needs" } } : {}),
+    },
+    project: r.project?.name ?? null,
+    facts: [`from ${r.conversation.title}`],
     meta: words(r.project?.name, `from ${r.conversation.title}`),
     reason: null,
   };
 }
 
-const changeRow = (r: FindChange): Drawn => ({
-  title: r.what,
-  glyph: r.kind === "commit" ? Commit : File,
-  breathes: false,
-  state: {
-    word: r.landed ? workWords.landedOn("main") : "Not landed",
-    tone: "quiet",
-  },
-  meta: words(r.project?.name, r.branch, `from ${r.conversation.title}`),
-  reason: null,
-});
+/** A path as a row says it: its name, and the two folders that hold it. */
+const pathParts = (path: string): { folder: string; name: string } => {
+  const parts = path.split("/");
+  return { name: parts.at(-1) ?? path, folder: parts.slice(-3, -1).join("/") };
+};
+
+const changeRow = (r: FindChange): Drawn => {
+  const file = r.kind === "file" ? pathParts(r.what) : null;
+  return {
+    // A path holding a secret is drawn whole, its dots counted in it.
+    title: file && !r.secrets?.title ? file.name : r.what,
+    glyph: r.kind === "commit" ? Commit : File,
+    breathes: false,
+    state: {
+      word: r.landed ? workWords.landedOn("main") : "Not landed",
+      tone: "quiet",
+      mark: { status: r.landed ? "done" : "queued" },
+    },
+    project: r.project?.name ?? null,
+    facts: words(file?.folder, `from ${r.conversation.title}`),
+    meta: words(
+      file ? r.what : null,
+      r.project?.name,
+      r.branch,
+      `from ${r.conversation.title}`
+    ),
+    reason: null,
+  };
+};
 
 function drawnOf(result: FindResult, reason: Reason): Drawn {
   const { kind } = result;
@@ -645,6 +696,7 @@ function waitingGlyph(item: WaitingItem): Component {
 export function waitingRow(item: WaitingItem, now: number): Row {
   // A task waits on him by being here; its stage goes on the meta line.
   const task = item.kind === "task";
+  const from = item.conversation ? `from ${item.conversation.title}` : null;
   return finish(
     item,
     item.since,
@@ -656,11 +708,10 @@ export function waitingRow(item: WaitingItem, now: number): Row {
         word: task ? "Waits on you" : (WHY_WORD[item.why] ?? item.why),
         tone: item.why === "unread, failed" ? "fail" : "attn",
       },
-      meta: words(
-        item.project?.name,
-        task ? item.why : null,
-        item.conversation ? `from ${item.conversation.title}` : null
-      ),
+      // What it waits for leads its facts; a report's is its being here.
+      facts: words(item.kind === "report" ? null : item.why, from),
+      project: item.project?.name ?? null,
+      meta: words(item.project?.name, task ? item.why : null, from),
       reason: null,
     },
     now

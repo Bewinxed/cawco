@@ -92,11 +92,13 @@
       breathes: place.live,
       glyph: place.glyph,
       key: place.key,
+      // What the turn acted on (a call's command), as its line says it.
+      facts: place.word ? [place.word] : [],
       meta: [],
       reason: { source: "", parts: place.excerpt },
       secrets: secretsIn(place.excerpt),
       spoken: [place.title, place.word, words].filter(Boolean).join(", "),
-      state: { tone: place.live ? "live" : "quiet", word: place.word },
+      state: { tone: place.live ? "live" : "quiet", word: "" },
       title: place.title,
       titleParts: [{ matched: false, text: place.title }],
     };

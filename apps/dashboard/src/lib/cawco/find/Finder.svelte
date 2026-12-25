@@ -760,7 +760,7 @@
         {const k = $derived(`${row}#${act}`)}
         <button
           id={idOf(k)}
-          class="mark-line select-none flex items-center gap-items w-full h-8 px-items rounded-sm text-start type-label text-tx cursor-default row-fill press-tint"
+          class="mark-line select-none flex items-center gap-items w-full h-row-compact px-items group-data-phone/finder:h-control-lg rounded-sm text-start type-label text-tx cursor-default row-fill press-tint"
           aria-selected={activeKey === k}
           data-active={activeKey === k ? "" : undefined}
           data-find-row
@@ -787,7 +787,7 @@
     <button
       data-slot="fold-row"
       id={idOf(item.key)}
-      class="mark-line select-none row-inset flex items-center gap-items flex-none h-10 rounded-sm text-start type-label text-tx cursor-default row-fill press-tint group-data-phone/finder:h-13"
+      class="mark-line select-none row-inset flex items-center gap-items flex-none h-row-compact rounded-sm text-start type-label text-tx cursor-default row-fill press-tint group-data-phone/finder:h-control-lg"
       aria-label={`${count} ${kindNoun(first, count)} match “${finder.asked}”, ${open ? "shown" : "folded"}`}
       aria-selected={activeKey === item.key}
       data-active={activeKey === item.key ? "" : undefined}
@@ -817,7 +817,7 @@
   {:else if item.t === "waiting"}
     <button
       id={idOf("waiting")}
-      class="mark-line select-none row-inset flex items-center gap-items flex-none h-10 rounded-sm text-start type-label text-tx cursor-default row-fill press-tint group-data-phone/finder:h-13"
+      class="mark-line select-none row-inset flex items-center gap-items flex-none h-row-compact rounded-sm text-start type-label text-tx cursor-default row-fill press-tint group-data-phone/finder:h-control-lg"
       aria-selected={activeKey === "waiting"}
       data-active={activeKey === "waiting" ? "" : undefined}
       data-find-row
@@ -922,7 +922,7 @@
     {const page = $derived(finder.morePage[item.source])}
     <button
       data-slot="more-row"
-      class="mark-line select-none row-inset flex items-center flex-none h-10 rounded-sm text-start type-label text-accent press-tint disabled:text-tx-2 group-data-phone/finder:h-13"
+      class="mark-line select-none row-inset flex items-center flex-none h-row-compact rounded-sm text-start type-label text-accent press-tint disabled:text-tx-2 group-data-phone/finder:h-control-lg"
       data-flip
       disabled={page === "asking"}
       onclick={() => finder.loadMore(item.source)}
