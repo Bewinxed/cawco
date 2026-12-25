@@ -116,6 +116,7 @@ import {
   ACCOUNT_READ,
   BOUNDARY_RELAUNCH,
   byPerson,
+  CLI_OUTDATED,
   EFFORT_READ,
   GATEWAY_RELAUNCH,
   isQuietNote,
@@ -131,7 +132,6 @@ import {
   type PermissionMode,
   permissionModeNamed,
 } from "@cawco/core/harness/modes";
-import { CLAUDE_SETTINGS_REFUSED } from "@cawco/core/harness-config";
 import type { ClaudeHookHandler } from "@cawco/core/hooks";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
@@ -232,7 +232,7 @@ import {
   newStats,
   parseRecords,
 } from "@cawco/jsonl-parser";
-import { Deferred, Duration, Effect, Exit, Schedule } from "effect";
+import { Deferred, Duration, Effect, Exit, Schedule, Schema } from "effect";
 import {
   accountEnv,
   accountReports,
@@ -263,6 +263,7 @@ import {
   sweepLaunchFiles,
   writeLaunchSettings,
 } from "../claude-launch-files";
+import { joinedRows } from "../claude-rows";
 import { carryRefusal, carrySessions, transcriptIn } from "../claude-sessions";
 import {
   claudeHostVersion,
@@ -286,18 +287,13 @@ import {
   readSkillFolder,
   syncFleetConfig,
 } from "../fleet";
-import {
-  configAt,
-  type FleetHarnessSet,
-  hooksAt,
-  readFleetHarnessSet,
-} from "../fleet-harness-set";
+import { hooksAt, readFleetHarnessSet } from "../fleet-harness-set";
 import { guardedHandler } from "../fleet-hook-guard";
 import { proxiedFleetMcpUrl, proxiedToolCount } from "../fleet-mcp-listing";
 import { loadedMcpAt } from "../fleet-mcp-set";
 import { readFleetMemory } from "../fleet-memory";
 import type { FleetPart } from "../fleet-parts";
-import { type FleetPlaceSet, placeSetAt } from "../fleet-place-set";
+import { placeSetAt } from "../fleet-place-set";
 import type { SetHook } from "../fleet-set-rows";
 import { sessionGitEnv } from "../git-credential";
 import {
@@ -373,11 +369,13 @@ import {
   readsSince,
 } from "./claude-reads";
 import {
+  gainedOf,
   type HeldSettings,
   heldSettingsIn,
   type KeptRules,
   keepsAny,
   keptOf,
+  lackedOf,
   launchPart,
   NONE_KEPT,
   patchOf,
@@ -419,6 +417,15 @@ const CAWCO_DIALS: BackoffPolicy = {
       "a session without its CawCo MCP cannot report or be asked; the dial ends when the child does",
   },
 };
+
+/** A CLI that runs without something CawCo gave it (claude-rules.ts `lackedOf`). */
+class RulesLacked extends Schema.TaggedError<RulesLacked>()("RulesLacked", {
+  message: Schema.String,
+}) {
+  constructor(paths: readonly string[], all: boolean) {
+    super({ message: sessionRulesWords.lacked(paths, all) });
+  }
+}
 
 /** Why a session is ended whose CLI did not take its rules (`why`: refused, or no answer). */
 const rulesNotTaken = (why: string): HeldProcessRefused =>
@@ -1352,6 +1359,11 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
   }
   /** How many {@link hold}s stand. */
   #holds = 0;
+  #takenValue = false;
+  /** Whether the SDK took any turn. */
+  get taken(): boolean {
+    return this.#takenValue;
+  }
 
   /** Keeps every turn from the SDK until the answered call. */
   hold(): () => void {
@@ -1369,6 +1381,7 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
       this.#holds === 0 && waiting ? this.#queue.shift() : undefined;
     if (waiting && value) {
       this.#waiting = null;
+      this.#takenValue = true;
       Deferred.doneUnsafe(waiting, Exit.succeed({ done: false, value }));
     }
   }
@@ -1418,6 +1431,7 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
       next: () => {
         const queued = this.#holds === 0 ? this.#queue.shift() : undefined;
         if (queued) {
+          this.#takenValue = true;
           return Promise.resolve({ done: false, value: queued });
         }
         if (this.#ended) {
@@ -2153,7 +2167,7 @@ const placedHookEntries = (
   return byEvent;
 };
 
-/** The fleet's `permissions` settings with the tools it denies (`denied`) and a workspace's own limits on what its CLI reads (`reads`) over them; none for a session with none. */
+/** The fleet's and the project's `permissions` with the tools the fleet denies (`denied`) and a workspace's own limits on what its CLI reads (`reads`) over them; none for a session with none. */
 const sessionPermissions = (
   reads: ClaudeReads | undefined,
   denied: readonly string[],
@@ -2166,6 +2180,16 @@ const sessionPermissions = (
   return {
     ...asked,
     ...reads,
+    ...(reads
+      ? {
+          workingDirectoriesExclude: [
+            ...(Array.isArray(asked?.workingDirectoriesExclude)
+              ? asked.workingDirectoriesExclude
+              : []),
+            ...reads.workingDirectoriesExclude,
+          ],
+        }
+      : {}),
     deny: [
       ...(Array.isArray(asked?.deny) ? asked.deny : []),
       ...denied,
@@ -2179,23 +2203,46 @@ interface SessionRules {
   /** The tools the fleet denies every session (denied-tools.ts `fleetDeniedTools`). */
   readonly denied: readonly string[];
   readonly hooks: readonly SetHook[];
-  /** Their Claude Code settings ({@link launchedSettings}). */
+  /** Their Claude Code settings, joined (claude-rows.ts `joinedRows`), with what the session's own start asks of the sandbox. */
   readonly settings: Record<string, unknown>;
+  /** The keys among them Claude Code doesn't document, by path. */
+  readonly unknown: readonly string[];
 }
 
 /** {@link SessionRules} for a session in `cwd` as they are now. A fenced one takes the fleet's own hooks alone, and a clean one the project's alone. */
 const sessionRules = async (
   cwd: string,
-  { clean, fence }: { readonly clean: boolean; readonly fence: boolean }
+  { clean, fence }: { readonly clean: boolean; readonly fence: boolean },
+  sandbox: object | undefined
 ): Promise<SessionRules> => {
   const set = await readFleetHarnessSet();
   const place = fence ? undefined : await placeSetAt(cwd);
   return {
     denied: await fleetDeniedTools(),
     hooks: clean ? Object.values(place?.hooks ?? {}) : hooksAt(set, place),
-    settings: fence ? {} : launchedSettings(set, place),
+    ...(await joinedRows(
+      fence ? { ...set, config: {} } : set,
+      place,
+      cwd,
+      sandbox
+    )),
   };
 };
+
+/**
+ * What a session's own start asks of Claude Code's sandbox: its caller's
+ * `sandbox`, and in bypass mode that the model may run a command outside it
+ * (`dangerouslyDisableSandbox`), as the CLI refuses such a call there unasked
+ * (`sandboxOverride`). Joined with the rows' as one more, so a row that
+ * refuses it has its way.
+ */
+const ownSandbox = ({
+  options,
+  permissionMode,
+}: SessionSpec): object | undefined =>
+  new SessionMode(permissionMode).cli === "bypassPermissions"
+    ? { ...options.sandbox, allowUnsandboxedCommands: true }
+    : options.sandbox;
 
 /**
  * {@link claudeBoundaryOptions} with {@link SESSION_SETTINGS} in its
@@ -2240,8 +2287,8 @@ const sessionSettingsOptions = (
     placed,
     settings: {
       // The fleet's and the folder's project's settings, over CawCo's
-      // defaults and under every key CawCo sets itself ({@link
-      // launchedSettings}).
+      // defaults and under every key CawCo sets itself (claude-rows.ts
+      // `joinedRows`).
       ...SESSION_DEFAULTS,
       ...rules.settings,
       ...SESSION_SETTINGS,
@@ -2640,7 +2687,7 @@ const launchFleet = async (
     ),
     ...(memory ? { memory } : {}),
     plugins: session.clean ? [] : await fleetPluginsAt(ctx.cwd),
-    rules: await sessionRules(ctx.cwd, session),
+    rules: await sessionRules(ctx.cwd, session, ownSandbox(session)),
   };
 };
 
@@ -2648,15 +2695,18 @@ const launchFleet = async (
  * The settings options a session's `query()` takes ({@link
  * sessionSettingsOptions}), from the `rules` it launches under: those its
  * process may hold for its life (claude-rules.ts `launchPart`), the rest
- * handed to it as it runs ({@link ClaudeSession.#follow}). They go in a file (claude-launch-files.ts), a `sandbox` the launch sets
- * among them: "Cannot use both a settings file path and the sandbox option.
- * Include the sandbox configuration in your settings file instead" (sdk.mjs
- * 0.3.337). An attach starts nothing, and writes no file.
+ * handed to it as it runs ({@link ClaudeSession.#follow}). They go in a file
+ * (claude-launch-files.ts), what the launch asks of the sandbox among them
+ * ({@link ownSandbox}): "Cannot use both a settings file path and the sandbox
+ * option. Include the sandbox configuration in your settings file instead"
+ * (sdk.mjs 0.3.337). All of them in that one file: Claude Code takes no
+ * second settings beside it at its start ("--initialize-fields=settings
+ * cannot be used with --settings", 2.1.329, 2.1.358). An attach starts
+ * nothing, and writes no file.
  */
 const launchSettings = (
   instanceId: string,
   ctx: HarnessContext,
-  sandbox: ClaudeCallerOptions["sandbox"],
   reads: ClaudeReads | undefined,
   fence: boolean,
   set: StartingSet | undefined,
@@ -2664,7 +2714,7 @@ const launchSettings = (
 ) => {
   if (!rules) {
     return {
-      handsRest: false,
+      launched: undefined,
       options: {
         ...claudeBoundaryOptions(ctx.boundary),
         sandbox: undefined,
@@ -2680,37 +2730,17 @@ const launchSettings = (
     reads
   );
   const launched = launchPart(settings, placed);
-  const file = writeLaunchSettings(instanceId, {
-    ...launched,
-    ...(sandbox ? { sandbox } : {}),
-  });
+  const file = writeLaunchSettings(instanceId, launched);
   return {
-    handsRest: !Bun.deepEquals(launched, settings),
+    launched,
     options: { ...options, sandbox: undefined, settings: file },
   };
 };
 
 /**
- * The fleet's Claude Code settings rows and those of the session's `place`
- * (fleet-harness-set.ts `configAt`), merged key by key in that order,
- * so a project's key is over the fleet's: what a session's flag settings
- * carry under CawCo's own ({@link sessionSettingsOptions}). A key the hub
- * refuses a row (core `CLAUDE_SETTINGS_REFUSED`) is left out here too.
- */
-const launchedSettings = (
-  set: FleetHarnessSet,
-  place: FleetPlaceSet | undefined
-): Record<string, unknown> =>
-  Object.fromEntries(
-    configAt(set, place, "claudeSettings")
-      .flatMap((row) => Object.entries(row.settings ?? {}))
-      .filter(([key]) => !CLAUDE_SETTINGS_REFUSED.includes(key))
-  );
-
-/**
  * What a session launched in `cwd` on `model` (none: Claude Code's default)
  * is started with that decides its `/` menu: its flag settings, the fleet's
- * and the folder's project's Claude Code settings ({@link launchedSettings})
+ * and the folder's project's Claude Code settings (claude-rows.ts `joinedRows`)
  * over {@link SESSION_DEFAULTS} and under CawCo's own ({@link
  * SESSION_SETTINGS}), as {@link
  * sessionSettingsOptions} merges them; its CLI flags ({@link
@@ -2726,7 +2756,8 @@ const folderLaunch = async (cwd: string, model: string | undefined) => {
   return {
     settings: {
       ...SESSION_DEFAULTS,
-      ...launchedSettings(set, await placeSetAt(cwd)),
+      ...(await joinedRows(set, await placeSetAt(cwd), cwd, undefined))
+        .settings,
       ...SESSION_SETTINGS,
     },
     extraArgs: sessionExtraArgs(undefined, false, undefined),
@@ -3014,6 +3045,10 @@ class ClaudeSession implements HarnessSession {
   #keptRules: KeptRules = NONE_KEPT;
   /** One settling of its rules at a time ({@link #settle}). */
   readonly #settling = makeLock();
+  /** What its start asks of the sandbox ({@link ownSandbox}). */
+  readonly #sandbox: object | undefined;
+  /** A process of an agent before this one whose rules are not settled yet: what they let through beyond what it held is said ({@link #sayGained}). */
+  #takenBack: boolean;
   /** Started clean ({@link SpawnPayload.clean}). */
   readonly #clean: boolean;
   /** Whether it was started in, or set to, a mode of its own, over its settings' `defaultMode`. */
@@ -3114,6 +3149,8 @@ class ClaudeSession implements HarnessSession {
     this.#fence = fence;
     this.#clean = clean;
     this.#startingSet = startingSet;
+    this.#sandbox = ownSandbox(session);
+    this.#takenBack = sessiond.attach !== undefined;
     this.#workdir = workdir;
     const env = sessionEnv(options.env, ctx);
     this.#configDir = env.CLAUDE_CONFIG_DIR;
@@ -3129,15 +3166,9 @@ class ClaudeSession implements HarnessSession {
     this.#turn = turn;
     const extraArgs = sessionExtraArgs(options, fence, startingSet);
 
-    const { handsRest, options: launchedOptions } = launchSettings(
+    const { launched, options: launchedOptions } = launchSettings(
       instanceId,
       ctx,
-      // Bypass mode must also let the model run commands outside the sandbox
-      // via `dangerouslyDisableSandbox` — otherwise the CLI auto-denies such
-      // Bash calls (`sandboxOverride`) without ever reaching `canUseTool`.
-      cliMode === "bypassPermissions"
-        ? { ...options.sandbox, allowUnsandboxedCommands: true }
-        : options.sandbox,
       reads,
       fence,
       startingSet,
@@ -3322,8 +3353,8 @@ class ClaudeSession implements HarnessSession {
       );
       detach(this.#pump.finally(unhear), "onPolicyWritten");
     }
-    if (handsRest) {
-      detach(this.#follow(), "follow");
+    if (launched) {
+      detach(this.#follow(cliMode, launched), "follow");
     }
     detach(this.#readEffort(), "readEffort");
     detach(this.#readCompactsAt(), "readCompactsAt");
@@ -4215,6 +4246,10 @@ class ClaudeSession implements HarnessSession {
       "own"
     );
     if (cut.kind === "answered") {
+      // Handed nothing yet, so it runs no turn whose end would come.
+      if (!(this.#input.taken || this.#turn.running)) {
+        return true;
+      }
       // The interrupted turn's end, waited on while the CLI shows life.
       const ended = await this.#whileLive(() => this.#turn.settled());
       if (ended.kind === "answered") {
@@ -4671,16 +4706,21 @@ class ClaudeSession implements HarnessSession {
 
   /**
    * Its rules as they are now taken by the CLI ({@link #settle}): as it
-   * starts, when its launch could not carry them all; as its process is taken
-   * back; and as any of them changes, asked by the machine after each fleet
-   * sync. No message reaches the CLI ahead of them. A CLI that does not take
-   * them is stopped, and what it was sent waits for the session's next start
-   * ({@link #refuse}).
+   * starts, by what it was `launched` with; as its process is taken back; and
+   * as any of them changes, asked by the machine after each fleet sync. No
+   * message reaches the CLI ahead of them. A CLI that does not take them, or
+   * doesn't hold them once it has, is stopped, and what it was sent waits for
+   * the session's next start ({@link #refuse}).
    */
-  async #follow(mode = this.#mode.cli): Promise<{ applied: string[] }> {
+  async #follow(
+    mode = this.#mode.cli,
+    launched?: Readonly<Record<string, unknown>>
+  ): Promise<{ applied: string[] }> {
     const release = this.#input.hold();
     try {
-      const applied = await this.#settling.run(() => this.#settle(mode));
+      const applied = await this.#settling.run(() =>
+        this.#settle(mode, launched)
+      );
       release();
       return { applied };
     } catch (error) {
@@ -4695,21 +4735,38 @@ class ClaudeSession implements HarnessSession {
    * (claude-rules.ts): what is new, changed or gone is handed to it, and what
    * its launch settings keep is kept ({@link #keptRules}), each rule that let
    * something through stood against, but in `mode` bypass, where nothing is
-   * asked. The CLI's start is waited for as any message's is, however long;
-   * from then on its answers are, while it shows life ({@link #whileLive}).
+   * asked. What it holds is read, never taken for granted: a CLI that lacks
+   * anything it was `launched` with, or handed, is refused ({@link
+   * RulesLacked}). The CLI's start is waited for as any message's is, however
+   * long; from then on its answers are, while it shows life ({@link
+   * #whileLive}).
    */
-  async #settle(mode: SdkMode | undefined): Promise<string[]> {
+  async #settle(
+    mode: SdkMode | undefined,
+    launched: Readonly<Record<string, unknown>> = {}
+  ): Promise<string[]> {
     await this.#handle.initializationResult();
+    const rules = await sessionRules(
+      this.#workdir,
+      { clean: this.#clean, fence: this.#fence },
+      this.#sandbox
+    );
     const { settings: want } = sessionSettingsOptions(
       this.#ctx.boundary,
       this.#fence,
-      await sessionRules(this.#workdir, {
-        clean: this.#clean,
-        fence: this.#fence,
-      }),
+      rules,
       this.#startingSet,
       this.#limits
     );
+    const holds = (
+      { flag }: HeldSettings,
+      given: Readonly<Record<string, unknown>>
+    ): void => {
+      const lacked = lackedOf(flag, given, rules.unknown);
+      if (lacked.length > 0) {
+        throw new RulesLacked(lacked, Object.keys(flag).length === 0);
+      }
+    };
     const own = {
       hook: this.#ctx.boundary?.hook,
       limits: this.#boundaryHook?.reads?.deny ?? [],
@@ -4740,6 +4797,8 @@ class ClaudeSession implements HarnessSession {
       };
     };
     const before = await this.#heldSettings();
+    holds(before, launched);
+    this.#sayGained(before, want);
     // Every rule taken away is stood against at once; those that went with
     // the handing over need nothing against them after it.
     const first = against(before, want);
@@ -4751,13 +4810,34 @@ class ClaudeSession implements HarnessSession {
     await this.#hand(patch);
     await this.#followDefaultMode(before.flag.permissions, want.permissions);
     const after = await this.#heldSettings();
+    holds(after, first.stands);
     const { kept, stands } = against(after, first.stands);
     if (!Bun.deepEquals(stands.permissions, first.stands.permissions)) {
       await this.#hand({ permissions: stands.permissions ?? null });
+      holds(await this.#heldSettings(), stands);
     }
     this.#keptRules = kept;
     detach(this.#readCompactsAt(), "readCompactsAt");
     return Object.keys(patch);
+  }
+
+  /** A process taken back, once: what `want` lets through that it didn't (claude-rules.ts `gainedOf`), said in its transcript. */
+  #sayGained(
+    before: HeldSettings,
+    want: Readonly<Record<string, unknown>>
+  ): void {
+    const gained = this.#takenBack ? gainedOf(before, want) : [];
+    this.#takenBack = false;
+    if (gained.length === 0) {
+      return;
+    }
+    this.#ctx.frame({
+      type: "system",
+      subtype: CLI_OUTDATED,
+      uuid: `rules-gained-${this.instanceId}-${Bun.hash(JSON.stringify(gained))}`,
+      session_id: this.sessionId ?? "",
+      content: sessionRulesWords.gained(gained),
+    });
   }
 
   /** The CLI in the `defaultMode` its settings name now: it reads one as it starts alone. One in a mode of its own stays there. */
@@ -4788,43 +4868,16 @@ class ClaudeSession implements HarnessSession {
     );
   }
 
-  /**
-   * `patch` handed to the CLI. One it refuses is refused whole ("nothing in
-   * that call applies", sdk.d.ts 0.3.358), for a value of the fleet's or a
-   * project's settings it cannot read, so each key goes by itself then, and
-   * one still refused is left as it was and said. `permissions` and `hooks`
-   * are never left: a CLI that takes neither is not to run.
-   */
+  /** `patch` handed to the CLI. One with a value it can't read is refused whole, naming it ("nothing in that call applies", sdk.d.ts 0.3.358), and the session doesn't go on without it ({@link #rulesRefused}). */
   async #hand(patch: Record<string, unknown>): Promise<void> {
-    const apply = (settings: Record<string, unknown>) =>
-      this.#answered(() =>
-        this.#handle.applyFlagSettings(
-          // SDK gap (0.3.358): it takes keys of its closed `Settings`
-          // interface, while the request it sends is any record, as the
-          // fleet's settings rows are.
-          settings as Parameters<Query["applyFlagSettings"]>[0]
-        )
-      );
-    try {
-      await apply(patch);
-      return;
-    } catch (error) {
-      if (this.#process.gone || Object.keys(patch).length === 1) {
-        throw error;
-      }
-    }
-    for (const [key, value] of Object.entries(patch)) {
-      try {
-        await apply({ [key]: value });
-      } catch (error) {
-        if (this.#process.gone || key === "permissions" || key === "hooks") {
-          throw error;
-        }
-        console.warn(
-          `[claude] ${this.instanceId}: Claude Code didn't take its setting ${key}: ${error instanceof Error ? error.message : String(error)}`
-        );
-      }
-    }
+    await this.#answered(() =>
+      this.#handle.applyFlagSettings(
+        // SDK gap (0.3.358): it takes keys of its closed `Settings`
+        // interface, while the request it sends is any record, as the
+        // fleet's settings rows are.
+        patch as Parameters<Query["applyFlagSettings"]>[0]
+      )
+    );
   }
 
   /** The CLI's answer to `ask`, waited for while it shows life; one that shows none is ended ({@link #endUnanswering}). */
@@ -4890,7 +4943,9 @@ class ClaudeSession implements HarnessSession {
       return;
     }
     this.#refuse(
-      rulesNotTaken(error instanceof Error ? error.message : String(error))
+      error instanceof RulesLacked
+        ? new HeldProcessRefused(error.message)
+        : rulesNotTaken(error instanceof Error ? error.message : String(error))
     );
   }
 

@@ -33,6 +33,7 @@ import {
   memoryReadHead,
 } from "@cawco/core/tool-presentation";
 import { rulesWords } from "@cawco/core/words/rules";
+import type { SettingsNotes } from "../claude-settings-notes";
 import type { Presented } from "../mcp-tool";
 import { delegateTypesWords } from "./sessions";
 import {
@@ -503,7 +504,7 @@ const harnessConfigLine = (row: FleetHarnessConfig): string => {
 /** When a row written of each kind takes effect. */
 const HARNESS_CONFIG_TAKEN: Record<HarnessConfigKind, string> = {
   claudeSettings:
-    "A new session takes it as it starts; a running one keeps what it started with.",
+    "A new session takes it as it starts, and a running one from its next call. What a running one can only drop by starting again, it says.",
   opencodePlugins:
     "Each machine writes the module, or installs the package with npm; a location booted after that sets it up.",
   piExtensions:
@@ -514,9 +515,16 @@ const HARNESS_CONFIG_TAKEN: Record<HarnessConfigKind, string> = {
 export const harnessConfigSettingsWords =
   (kind: HarnessConfigKind) =>
   (
-    answer: Deleted | { rows: FleetHarnessConfig[] } | FleetHarnessConfig,
+    answer: { notes?: SettingsNotes } & (
+      Deleted | { rows: FleetHarnessConfig[] } | FleetHarnessConfig
+    ),
     asked: Asked
   ): Presented => {
+    const { notes } = answer;
+    const noted = (row: FleetHarnessConfig): string[] => [
+      harnessConfigLine(row),
+      ...(notes?.rows[row.name] ?? []).map((note) => `  ${note}`),
+    ];
     if (isDeleted(answer)) {
       return removedWords(`${harnessConfigLabel(kind)} ${asked.name}`, answer);
     }
@@ -527,12 +535,14 @@ export const harnessConfigSettingsWords =
         ? `No ${many}.`
         : lines(
             `${count(rows.length, one, many)}; put and remove take the name:`,
-            rows.map(harnessConfigLine)
+            rows.flatMap(noted),
+            notes?.together
           );
     }
     return lines(
       "Saved:",
-      harnessConfigLine(answer),
-      HARNESS_CONFIG_TAKEN[kind]
+      noted(answer),
+      HARNESS_CONFIG_TAKEN[kind],
+      notes?.together
     );
   };

@@ -284,6 +284,7 @@ import { accountsWords } from "@cawco/core/words/accounts";
 import { areaWords } from "@cawco/core/words/areas";
 import { ARTIFACT_GONE } from "@cawco/core/words/artifact-session";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { claudeSettingsRowsWords } from "@cawco/core/words/claude-settings-rows";
 import { connectWords } from "@cawco/core/words/connect";
 import { turnCutWords } from "@cawco/core/words/cuts";
 import { decidesWords } from "@cawco/core/words/decides";
@@ -403,6 +404,7 @@ import { cawAskRoutes, createCawAsk } from "./caw-ask";
 import { createCawFreeWay, createCawRunsOn } from "./caw-runs-on";
 import { stallOffer } from "./chatgpt-offer";
 import { watchClaudeReleases } from "./claude-releases";
+import { readOnHub } from "./claude-settings-notes";
 import { addressOf, clientAddressOf } from "./client-address";
 import { createClock } from "./clock";
 import { createCompaction } from "./compaction";
@@ -12777,12 +12779,24 @@ export const createServer = (
    * clears it, an absent one keeps it; `projectId` binds the row to that
    * project, `null` makes it every machine's. The merged row is what
    * `harnessConfigProblem` judges, the same check each machine runs again.
+   * Settings given are read as Claude Code reads them first: a value it
+   * can't read is refused, naming it (claude-settings-notes.ts `readOnHub`).
    */
-  const harnessConfigPut = (
+  const harnessConfigPut = async (
     kind: HarnessConfigKind,
     name: string,
     body: HarnessConfigBody
   ) => {
+    const { unread } =
+      kind === "claudeSettings" && body.settings
+        ? await readOnHub(body.settings)
+        : { unread: [] };
+    if (unread.length > 0) {
+      return problem(400, {
+        code: "harness-config-invalid",
+        detail: claudeSettingsRowsWords.refused(unread),
+      });
+    }
     const stored = db.getHarnessConfig(kind, name);
     const merged: FleetHarnessConfig = {
       ...stored,

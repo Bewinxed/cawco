@@ -609,14 +609,15 @@ export interface ClosureContext {
     kind: HarnessConfigKind,
     name: string,
     body: HarnessConfigBody
-  ) =>
+  ) => Promise<
     | FleetHarnessConfig
     | ReturnType<
         typeof problem<400, { code: "harness-config-unplaced"; detail: string }>
       >
     | ReturnType<
         typeof problem<400, { code: "harness-config-invalid"; detail: string }>
-      >;
+      >
+  >;
   harnessReportOf: (
     machineId: string,
     harness: string

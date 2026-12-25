@@ -96,7 +96,14 @@ export const projectRowsFor = (
       // read (db `placedMemory`): none carries an area.
       memory: boundTo(config.placedMemory, projectId, null),
       hooks: boundTo(config.hooks, projectId, areaId),
-      harnessConfig: boundTo(config.harnessConfig, projectId, areaId),
+      harnessConfig: [
+        ...boundTo(config.harnessConfig, projectId, null),
+        ...boundTo(
+          config.harnessConfig.filter((row) => row.areaId),
+          projectId,
+          areaId
+        ).map((row) => ({ ...row, fromArea: true as const })),
+      ],
     };
     if (
       rows.skills.length +

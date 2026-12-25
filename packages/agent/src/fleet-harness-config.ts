@@ -1,7 +1,7 @@
 /**
  * The fleet's Claude Code settings, OpenCode plugins and pi extensions (core
  * harness-config.ts) made ready on this machine, as each fleet sync carries
- * them: a settings row as it is, a plugin's or extension's `module` written
+ * them: a settings row as Claude Code reads it (claude-rows.ts), a plugin's or extension's `module` written
  * into a file of CawCo's own and its `package` installed by npm, both under
  * {@link fleetPlacedDir}, outside every checkout. What each row came to goes
  * into the harness set (fleet-harness-set.ts), a project's copy into its
@@ -23,8 +23,10 @@ import {
 } from "@cawco/core/harness-config";
 import { fleetPlacedDir } from "@cawco/core/paths/fleet";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
+import { claudeSettingsRowsWords } from "@cawco/core/words/claude-settings-rows";
 import { lastLines } from "@cawco/core/words/helpers";
 import { z } from "zod";
+import { readRow } from "./claude-rows";
 import type { SetHarnessConfig } from "./fleet-set-rows";
 import { resolveBin, toolEnv } from "./tools";
 
@@ -161,6 +163,16 @@ const installedPackage = async (
   return { root };
 };
 
+/** What a row the sync made ready came to: failed for values Claude Code can't read, though the rest of it is in force. */
+export const rowState = ({ unread }: SetHarnessConfig): FleetItemState =>
+  unread?.length
+    ? {
+        state: "failed",
+        cause: "unparsable",
+        detail: claudeSettingsRowsWords.leftOut(unread),
+      }
+    : { state: "applied" };
+
 /** One row made ready: what sessions load of it, or why it could not be. */
 const readyRow = async (
   row: FleetHarnessConfig,
@@ -170,9 +182,16 @@ const readyRow = async (
     kind: row.kind,
     name: row.name,
     ...(row.cwd ? { cwd: row.cwd } : {}),
+    ...(row.fromArea ? { area: true as const } : {}),
   };
   if (row.kind === "claudeSettings") {
-    return { ...base, settings: row.settings ?? {} };
+    const written = row.settings ?? {};
+    const read = await readRow(written).catch((error: unknown) => {
+      console.warn(
+        `[fleet] ${harnessConfigKey(row)} is read as each session starts: ${error instanceof Error ? error.message : String(error)}`
+      );
+    });
+    return { ...base, ...(read ?? { settings: written }) };
   }
   if (row.module !== undefined) {
     const dir = moduleDir(row, row.module);
@@ -246,7 +265,7 @@ export const readyHarnessRows = async (
         continue;
       }
       set[key] = ready;
-      report[key] = { state: "applied" };
+      report[key] = rowState(ready);
     } catch (error) {
       report[key] = {
         state: "failed",

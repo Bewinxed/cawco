@@ -192,11 +192,14 @@ export type ClaudeFleetSidecarOutput = z.output<typeof ClaudeFleetSidecarShape>;
 const SetHarnessConfigShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      area: z.literal(true).optional(),
       cwd: z.string().optional(),
       entry: z.string().optional(),
       kind: HarnessConfigKindShape.unwrap(),
       name: z.string(),
       settings: z.record(z.string(), z.unknown()).optional(),
+      unknown: z.array(z.string()).optional(),
+      unread: z.array(z.string()).optional(),
     }),
     "SetHarnessConfig",
     "packages/agent/src/fleet-set-rows.ts"
