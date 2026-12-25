@@ -188,6 +188,7 @@ import {
   ASKED_BY_RULE,
   CAWCO_DENIES,
   type OpencodeRule,
+  SHELL_UNREAD,
 } from "./opencode-rules";
 import {
   codeModeCalls,
@@ -2035,17 +2036,9 @@ export class OpencodeSession implements HarnessSession {
         // `permission.rejected`); only the second was asked first.
         if (
           !this.#askedCalls.delete(id) &&
-          event.type === "session.tool.failed" &&
-          event.data.error.type === "permission.rejected"
+          event.type === "session.tool.failed"
         ) {
-          this.#ctx.frame(
-            refusedCallLine(
-              OPENCODE.words.name,
-              id,
-              { input: this.#toolInputs.get(id), name },
-              refusedCallWords.byOpencodeRule(event.data.error.message)
-            )
-          );
+          this.#sayRefused(id, name, event.data.error);
         }
         break;
       }
@@ -2639,6 +2632,28 @@ export class OpencodeSession implements HarnessSession {
   }
 
   // ------------------------------------------------------------- gates
+
+  /** The person told of call `id` where a deny rule is why it failed with nobody asked (refused-call.ts). */
+  #sayRefused(
+    id: string,
+    name: string,
+    { message, type }: { readonly message: string; readonly type: string }
+  ): void {
+    const unread = SHELL_UNREAD.test(message);
+    if (!(unread || type === "permission.rejected")) {
+      return;
+    }
+    this.#ctx.frame(
+      refusedCallLine(
+        OPENCODE.words.name,
+        id,
+        { input: this.#toolInputs.get(id), name },
+        unread
+          ? refusedCallWords.otherwise(message)
+          : refusedCallWords.byOpencodeRule(message)
+      )
+    );
+  }
 
   /** A tool permission ask: the session's mode answers it, or the hub parks it, with the rule an "Always allow" saves. */
   async #asked(asked: PermissionRequest): Promise<void> {

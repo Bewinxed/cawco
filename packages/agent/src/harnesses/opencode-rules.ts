@@ -63,6 +63,9 @@ export const PLAN_EDITS: readonly OpencodeRule[] = OPENCODE.tools.edit.map(
   (action) => ({ action, resource: "*", effect: "deny" })
 );
 
+/** How OpenCode's shell tool says it can't take a command apart while a deny rule stands (shell/permissions.ts `UnverifiableError`): a refusal, under no type of its own. */
+export const SHELL_UNREAD = /^Portable shell scanner cannot analyze command/u;
+
 /**
  * What the plugin puts on an ask that a rule of the configs makes, so no mode
  * answers it for the person: CawCo's own asks, and OpenCode's defaults
