@@ -16,11 +16,7 @@
   import { sideWords } from "@cawco/core/words/side";
   import { waitWords } from "@cawco/core/words/waits";
   import { type Snippet, untrack } from "svelte";
-  import {
-    BarGlass,
-    BarItem,
-    BarSegments,
-  } from "#lib/components/ui/bar-glass/index.js";
+  import { BarItem, BarSegments } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import PendingContent, {
     whileIdle,
@@ -63,6 +59,7 @@
   import { sideExpand } from "../side/expand";
   import { HEAD_PRIORITY, type HeadItem } from "../side/head";
   import SideSurface from "../side/SideSurface.svelte";
+  import TitleGlass from "../side/TitleGlass.svelte";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
   import { browserHead } from "./browser-head";
   import ChangeLines from "./ChangeLines.svelte";
@@ -835,28 +832,19 @@
      of it stands, so it reads over any page and leaves the page round it as
      it is. One line, cut at its end, its whole name in its tooltip. -->
 {#snippet artifactTitle()}
-  <div class="flex min-w-0 max-w-full [&>[data-slot=tools]]:min-w-0">
-    <BarGlass form="group">
-      <!-- A second coat of the glass under the words: one coat is made for
-           symbols (3:1), and by night over a white page left words at 2.9:1
-           on a phone. Two hold them past 4.5:1 there. -->
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0 -z-1 rounded-inherit glass-here"
-      ></div>
-      <BarItem
-        aria-describedby={`${paneId}-line`}
-        form="title"
-        heading
-        label={artifactName}
-        tipPresses={pageWire.presses}
-        ><span
-          class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx type-label"
-          data-slot="name-lead">{artifactName}</span
-        ></BarItem
-      >
-    </BarGlass>
-  </div>
+  <TitleGlass>
+    <BarItem
+      aria-describedby={`${paneId}-line`}
+      form="title"
+      heading
+      label={artifactName}
+      tipPresses={pageWire.presses}
+      ><span
+        class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx type-label"
+        data-slot="name-lead">{artifactName}</span
+      ></BarItem
+    >
+  </TitleGlass>
 {/snippet}
 {#snippet sendBar()}
   <!-- What of the page the session hasn't heard, picks and comments alike: one press sends it all. -->
