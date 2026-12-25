@@ -217,19 +217,25 @@ export const fetchIntoPool = (
  * fetch downloaded every other's finds. Only when `url` is the origin the cut
  * recorded, which nothing inside a boundary writes: the clone's config, which
  * its sandbox does write, brings no other repository's objects into the pool.
- * `env` is git's, with the remote's credential. Never throws: the clone's own
- * fetch follows either way, and says what the remote refused.
+ * `env` is git's, with the remote's credential. Answers the pool once it
+ * holds them; undefined when the clone borrows from none, or the fetch
+ * failed, which the log says.
  */
 export const poolFirst = async (
   id: string,
   url: string,
   refspecs: readonly string[],
   env: Record<string, string>
-): Promise<void> => {
+): Promise<string | undefined> => {
   try {
     const record = await createRecordOf(id);
-    if (record?.pool && isPoolPath(record.pool) && record.origin === url) {
-      await fetchIntoPool(record.pool, refspecs, gitLive(poolGitEnv(env)));
+    if (
+      record?.pool &&
+      isPoolPath(record.pool) &&
+      record.origin === url &&
+      (await fetchIntoPool(record.pool, refspecs, gitLive(poolGitEnv(env))))
+    ) {
+      return record.pool;
     }
   } catch (error) {
     console.warn(

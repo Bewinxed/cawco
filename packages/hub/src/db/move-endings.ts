@@ -20,10 +20,7 @@ export interface MoveEndingsDb {
 }
 
 /** `before`, not told yet, with `now` said after it. */
-const together = (
-  before: MoveEnded | undefined,
-  now: MoveEnded
-): MoveEnded => {
+const together = (before: MoveEnded | undefined, now: MoveEnded): MoveEnded => {
   const how = (now.kept ?? before?.kept)?.how;
   return {
     tasks: [...(before?.tasks ?? []), ...now.tasks],
@@ -49,47 +46,47 @@ export const moveEndingsDb = (db: BunSQLiteDatabase): MoveEndingsDb => {
       .where(eq(moveEndings.instanceId, instanceId))
       .get()?.ended;
   return {
-  dropKept: (instanceId, taskId) => {
-    const ended = kept(instanceId);
-    const commands = ended?.kept?.commands.filter(
-      (one) => one.taskId !== taskId
-    );
-    if (!(ended?.kept && commands)) {
-      return;
-    }
-    const { how } = ended.kept;
-    const left: MoveEnded = {
-      tasks: ended.tasks,
-      ...(commands.length > 0 ? { kept: { commands, how } } : {}),
-    };
-    if (left.kept || left.tasks.length > 0) {
-      db.update(moveEndings)
-        .set({ ended: left })
-        .where(eq(moveEndings.instanceId, instanceId))
+    dropKept: (instanceId, taskId) => {
+      const ended = kept(instanceId);
+      const commands = ended?.kept?.commands.filter(
+        (one) => one.taskId !== taskId
+      );
+      if (!(ended?.kept && commands)) {
+        return;
+      }
+      const { how } = ended.kept;
+      const left: MoveEnded = {
+        tasks: ended.tasks,
+        ...(commands.length > 0 ? { kept: { commands, how } } : {}),
+      };
+      if (left.kept || left.tasks.length > 0) {
+        db.update(moveEndings)
+          .set({ ended: left })
+          .where(eq(moveEndings.instanceId, instanceId))
+          .run();
+      } else {
+        db.delete(moveEndings)
+          .where(eq(moveEndings.instanceId, instanceId))
+          .run();
+      }
+    },
+    put: (instanceId, now) => {
+      const values = {
+        ended: together(kept(instanceId), now),
+        createdAt: new Date(),
+      };
+      db.insert(moveEndings)
+        .values({ instanceId, ...values })
+        .onConflictDoUpdate({ target: moveEndings.instanceId, set: values })
         .run();
-    } else {
-      db.delete(moveEndings)
+    },
+    take: (instanceId) => {
+      const row = db
+        .delete(moveEndings)
         .where(eq(moveEndings.instanceId, instanceId))
-        .run();
-    }
-  },
-  put: (instanceId, now) => {
-    const values = {
-      ended: together(kept(instanceId), now),
-      createdAt: new Date(),
-    };
-    db.insert(moveEndings)
-      .values({ instanceId, ...values })
-      .onConflictDoUpdate({ target: moveEndings.instanceId, set: values })
-      .run();
-  },
-  take: (instanceId) => {
-    const row = db
-      .delete(moveEndings)
-      .where(eq(moveEndings.instanceId, instanceId))
-      .returning()
-      .get();
-    return row?.ended;
-  },
+        .returning()
+        .get();
+      return row?.ended;
+    },
   };
 };

@@ -1667,7 +1667,9 @@ const pipeHubHelper = (
     channel,
     (bytes) => child.stdin.write(bytes),
     side,
-    () => poolFirst(ref.id, url, [FETCH_ORIGIN_BRANCHES, ORIGIN_TAGS], env)
+    async () => {
+      await poolFirst(ref.id, url, [FETCH_ORIGIN_BRANCHES, ORIGIN_TAGS], env);
+    }
   );
   /** The chunks fed to git's stdin, one at a time in the order they came. */
   const feeds = makeLock();

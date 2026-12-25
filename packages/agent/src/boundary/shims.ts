@@ -179,22 +179,24 @@ export const writeGitShim = async (id: string, path: string): Promise<void> => {
  *   own stderr, which its stand-in passes on as it reads it: a call that
  *   fails for anything else (a wrong flag) never says them.
  */
-const HOST_ONLY = {
+const hostOnly = () => ({
   podman: {
     proof: '[[ $said == *"cannot clone: "* ]]',
+    // Passed on through the very fd this was started with, a read at a time:
+    // a file opened again would be written over from its start.
     run: `exec 3>&1 4>&2
-said=$("$real" "$@" 2>&1 >&3 3>&- 4>&- | tee -a /dev/fd/4; exit "\${PIPESTATUS[0]}")`,
+said=$("$real" "$@" 2>&1 >&3 3>&- 4>&- | ${shellQuote(systemProgram("perl"))} -e 'open(my $err, ">&=", 4); while (sysread(STDIN, my $read, 65536)) { syswrite($err, $read); syswrite(STDOUT, $read) }'; exit "\${PIPESTATUS[0]}")`,
   },
   sudo: {
     proof: "grep -q '^NoNewPrivs:[[:space:]]*1' /proc/self/status",
     run: '"$real" "$@"',
   },
-} as const;
+});
 
 const NO_NEW_PRIVS = /^NoNewPrivs:\s*1/mu;
 
 /**
- * Linux: each of {@link HOST_ONLY} this machine has, stood in for in
+ * Linux: each of {@link hostOnly} this machine has, stood in for in
  * workspace `id`'s read-only bin, which its commands search first. The
  * stand-in runs the real one, and when the sandbox is why that failed, says
  * so, and whose work it is instead: the program's own words name a full disk
@@ -211,7 +213,7 @@ export const writeHostOnlyShims = async (id: string): Promise<void> => {
   await makeFolder(bin);
   const bound = NO_NEW_PRIVS.test(await readFile("/proc/self/status", "utf8"));
   await Promise.all(
-    Object.entries(HOST_ONLY).map(async ([program, { proof, run }]) => {
+    Object.entries(hostOnly()).map(async ([program, { proof, run }]) => {
       const file = join(bin, program);
       const there = Bun.which(program, { PATH: trustedPath() });
       if (!there || (program === "sudo" && bound)) {

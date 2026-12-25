@@ -1742,6 +1742,63 @@ const strayEntries = async (path: string): Promise<string[]> =>
   straysIn(path, await placedAsMade(path));
 
 /**
+ * Where workspace `workspace`'s clone takes `origin`'s branches from as they
+ * are now, and the refspec that does: the pool it borrows from, which they
+ * are fetched into first (object-pool.ts `poolFirst`), so the clone stores
+ * none of them; else `origin` itself. Fetched on this host, from the URL the
+ * cut recorded ({@link CreateRecord}), never one the clone's config names
+ * now, with the credential the cut fetched with ({@link hubGitEnv} for the
+ * hub's remote): a boundary cannot read an `origin` that is a folder of this
+ * machine, and reads its clone's pool. THE ONE WAY a clone's
+ * remote-tracking refs are brought up to date, whoever reads it: by git on
+ * this host once its boundary is closed ({@link refreshOrigin}), by git
+ * inside it while it runs ({@link workspaceOrigin}). Undefined for a clone
+ * with no such record.
+ */
+const originNow = async (
+  workspace: WorkspaceRef
+): Promise<
+  { env: Record<string, string>; from: string; refspec: string } | undefined
+> => {
+  const record = await readRecord(
+    workspaceCreateFile(workspace.id),
+    CreateRecordSchema
+  ).catch(() => undefined);
+  const origin = record?.origin;
+  if (!origin) {
+    return;
+  }
+  const env = isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment();
+  const pool = await poolFirst(
+    workspace.id,
+    origin,
+    [FETCH_ORIGIN_BRANCHES],
+    env
+  );
+  return pool
+    ? { env, from: pool, refspec: TAKE_ORIGIN_BRANCHES }
+    : { env, from: origin, refspec: FETCH_ORIGIN_BRANCHES };
+};
+/** The refspec that takes `origin`'s branches as another repository of the same origin fetched them. */
+const TAKE_ORIGIN_BRANCHES = "+refs/remotes/origin/*:refs/remotes/origin/*";
+
+/**
+ * {@link CONTROL_WORKSPACE_ORIGIN}: {@link originNow} taken into a clone
+ * whose boundary runs, by git inside it: its session writes the clone, so no
+ * git of this host's runs there.
+ */
+export const workspaceOrigin = async (
+  workspace: WorkspaceRef
+): Promise<void> => {
+  const now = await originNow(workspace);
+  if (now) {
+    await insideGit(workspace)(
+      `git fetch --quiet --no-tags --prune --no-write-fetch-head ${shellQuote(now.from)} ${shellQuote(now.refspec)}`
+    );
+  }
+};
+
+/**
  * Every branch of `origin` fetched into the clone's remote-tracking refs
  * before what it holds is read ({@link holding}), those gone from `origin`
  * pruned: a commit counts as safe once any of them holds it (core
@@ -1750,13 +1807,9 @@ const strayEntries = async (path: string): Promise<string[]> =>
  * matched by its patch only once the clone has that base. A clone is cut
  * with its base alone fetched, so a branch another workspace pushed its
  * commits to (origin's cawco/design-line, 2026-12-07) was on no ref of it.
- * The branches come into the pool the clone borrows from first (object-pool.ts
- * `poolFirst`), so the clone stores none of them.
- * Git on this host once its boundary is closed ({@link closedCloneGit}'s
- * checks first), from the URL the cut recorded ({@link CreateRecord}),
- * never one the clone's config names now, with the credential the cut
- * fetched with ({@link hubGitEnv} for the hub's remote). No boundary is
- * started for it. A clone with no such record, or a fetch that fails, is
+ * Taken from {@link originNow}, by
+ * git on this host once its boundary is closed ({@link closedCloneGit}'s
+ * checks first). No boundary is started for it. A clone with no such record, or a fetch that fails, is
  * read with the refs it has: stale refs only ever keep more, and the log
  * says why.
  */
@@ -1764,32 +1817,29 @@ const refreshOrigin = async (
   workspace: WorkspaceRef,
   access: CopyAccess
 ): Promise<void> => {
-  const record = await readRecord(
-    workspaceCreateFile(workspace.id),
-    CreateRecordSchema
-  ).catch(() => undefined);
-  const origin = record?.origin;
   const clone = await lstat(access.at(join(workspace.path, ".git"))).catch(
     () => undefined
   );
   if (
-    !(origin && clone?.isDirectory()) ||
+    !clone?.isDirectory() ||
     (await noRepositoryAt(access.at(workspace.path)))
   ) {
     return;
   }
   await closedCloneGit(workspace, access);
-  const env = isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment();
-  await poolFirst(workspace.id, origin, [FETCH_ORIGIN_BRANCHES], env);
-  await gitLive(env, access)(
+  const now = await originNow(workspace);
+  if (!now) {
+    return;
+  }
+  await gitLive(now.env, access)(
     workspace.path,
     "fetch",
     "--quiet",
     "--no-tags",
     "--prune",
     "--no-write-fetch-head",
-    origin,
-    FETCH_ORIGIN_BRANCHES
+    now.from,
+    now.refspec
   ).catch((error: Error) =>
     console.warn(
       `[workspace] ${workspace.id}: origin's branches were not fetched before its clone was read, so it is read against the ones it last fetched: ${error.message}`

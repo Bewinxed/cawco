@@ -760,6 +760,12 @@ export interface ClosureContext {
   }) => void;
   keepReplacedDoc: (path: string, content: string) => void;
   keepReplacedMemory: (content: string) => void;
+  /** account-carry.ts `keepWork`: commands a session left running go on without its process. */
+  keepWork: (
+    machineId: string,
+    instanceId: string,
+    kept: WorkKept | undefined
+  ) => void;
   keptAsleep: (
     row: {
       continuedInto: string | null;
@@ -771,12 +777,6 @@ export interface ClosureContext {
       status: string;
     } & ControlledRow & { id: string }
   ) => boolean;
-  /** account-carry.ts `keepWork`: commands a session left running go on without its process. */
-  keepWork: (
-    machineId: string,
-    instanceId: string,
-    kept: WorkKept | undefined
-  ) => void;
   keptNextWords: (why: Kept, toName: string) => string;
   /** The release each kept CLI's copies are kept at, by tool id (tool-releases.ts `keptReleases`). */
   keptReleases: () => Record<string, string>;

@@ -52,13 +52,13 @@ import {
 import { opensTurn } from "./keep-alive";
 import type { HubTimer } from "./lifetime";
 import {
-  type HeldWork,
   type AccountsRead,
   type AtLimitPorts,
   compactedLine,
   endedWorkOf,
   factsOf,
   fullWindow,
+  type HeldWork,
   type Kept,
   kWords,
   type LimitRow,

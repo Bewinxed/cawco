@@ -227,7 +227,17 @@ export const stdoutFiles = async (
   }
   let pid = 0;
   for (const line of (
-    await printed(["lsof", "-nP", "-w", "-a", "-d", "1", "-p", pids.join(","), "-Fpn"])
+    await printed([
+      "lsof",
+      "-nP",
+      "-w",
+      "-a",
+      "-d",
+      "1",
+      "-p",
+      pids.join(","),
+      "-Fpn",
+    ])
   ).split("\n")) {
     if (line.startsWith("p")) {
       pid = Number(line.slice(1));

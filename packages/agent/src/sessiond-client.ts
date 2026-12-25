@@ -47,8 +47,8 @@ import type { SessionLimits } from "@cawco/core/protocol";
 import { watchTreeCpu } from "@cawco/core/run-captured";
 import { standalone } from "@cawco/core/runtime";
 import {
-  type ProcSpec,
   type KeptJob,
+  type ProcSpec,
   SESSIOND_KEEP,
   SESSIOND_RELEASE,
   SESSIOND_V1,

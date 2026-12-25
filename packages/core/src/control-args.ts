@@ -566,6 +566,7 @@ const SCHEMAS = {
   ownFoldersPoint: tuple([
     array(object({ from: optional(text), path: absolute, root: absolute })),
   ]),
+  workspaceOrigin: tuple([WorkspaceRef]),
   workspaceWorkEnd: tuple([
     object({
       id: named,

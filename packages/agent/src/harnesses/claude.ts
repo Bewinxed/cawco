@@ -198,13 +198,13 @@ import {
   MESSAGES_HELD,
   MESSAGES_READ,
 } from "@cawco/core/session-messages";
+import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import {
   type KnownSkills,
   type SkillPlace,
   withoutSkillMarkers,
   withSkillMarkers,
 } from "@cawco/core/skill-words";
-import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { TaskOutputSchema } from "@cawco/core/stored-shapes";
 import { resumeCursor } from "@cawco/core/stream";
 import { withPastedText } from "@cawco/core/transcript-rules";
@@ -291,8 +291,8 @@ import { type FleetPlaceSet, placeSetAt } from "../fleet-place-set";
 import type { SetHook } from "../fleet-set-rows";
 import { sessionGitEnv } from "../git-credential";
 import {
-  cannot,
   type CarryHost,
+  cannot,
   type Harness,
   type HarnessContext,
   type HarnessSession,
@@ -5411,8 +5411,8 @@ class ClaudeSession implements HarnessSession {
     );
   }
 
-  async stop(leaving = false): Promise<void> {
-    if (leaving && (await this.#endOutright())) {
+  async stop(outright = false): Promise<void> {
+    if (outright && (await this.#endOutright())) {
       return;
     }
     // No turn starts from here on; the stream ends, and the CLI's stdin with

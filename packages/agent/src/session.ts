@@ -18,8 +18,8 @@ import {
   waitingWords,
 } from "@cawco/core/binary-updates";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
-import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { CANVAS_SCREEN_CLOSE, CANVAS_SCREEN_OPEN } from "@cawco/core/canvas";
+import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import type { CutCommand } from "@cawco/core/commands/controls";
 import { CONTROL_RUN_COMMAND } from "@cawco/core/commands/controls";
 import {
@@ -247,9 +247,9 @@ import type {
   KeeperHarness,
   ServerHarness,
   SessionCarry,
+  Takes,
   TranscriptSpan,
   TurnExtras,
-  Takes,
 } from "./harness";
 import {
   HarnessRecoveryRefused,
@@ -276,6 +276,7 @@ import {
   type KeeperReading,
   withKeepers,
 } from "./keepers";
+import { endsOutright, KeptJobs } from "./kept-jobs";
 import { forgetLaunchSkills, skillsRead } from "./launch-skills";
 import { endsWithSession, watchLeaks } from "./leak-watch";
 import { createLeftRunning } from "./left-running";
@@ -289,7 +290,6 @@ import { noticeMessage } from "./notices";
 import { Outbox } from "./outbox";
 import { OwnFolders } from "./own-folders";
 import { startPreview, stopPreview } from "./preview";
-import { KeptJobs } from "./kept-jobs";
 import { parseProcId, sessionOfProc } from "./proc-id";
 import { forgetRevoked, rememberCredential } from "./redaction";
 import { fromPromise } from "./rejected";
@@ -920,7 +920,6 @@ export class SessionSupervisor {
       awakeForMove: (instanceId, session) =>
         this.#awakeForMove(instanceId, session),
       drop: (instanceId, how) => this.#live.drop(instanceId, how),
-      endWork: (instanceId, why) => this.#endWork(instanceId, why),
       keep: (instanceId, takes) => this.#keep(instanceId, takes, "moved"),
       queued: (instanceId) => this.#queues.isBusy(instanceId),
       running: (instanceId) => this.#live.sessions.get(instanceId),
@@ -2998,17 +2997,17 @@ export class SessionSupervisor {
     instanceId: string,
     running: HarnessSession
   ): Promise<void> {
-    let leaves = false;
+    let outright = false;
     try {
       const takes = await this.#kept.takes(instanceId, running);
       await this.#keep(instanceId, takes, "restarted");
-      leaves = takes.goesOn.some((one) => "taskId" in one);
+      outright = endsOutright(takes);
     } catch (error) {
       warn(
         `${instanceId}: it starts again, and what it left running could not be left running without its process: ${errorText(error)}`
       );
     }
-    await running.stop(leaves);
+    await running.stop(outright);
   }
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one claimed spawn owns preparation, address acknowledgement, publication and refusal cleanup
@@ -3639,14 +3638,7 @@ export class SessionSupervisor {
           this.#live.keepAliveEnded(instanceId);
         }
         const keepAlive = this.#live.keepAlivePing(instanceId) !== undefined;
-        const goingOn =
-          message.type === "result" ? this.#kept.tasksOf(instanceId) : 0;
-        if (message.type === "result" && goingOn > 0) {
-          // What went on without an earlier process wakes it as its own does.
-          message.wakes = {
-            background: (message.wakes?.background ?? 0) + goingOn,
-          };
-        }
+        this.#countGoingOn(instanceId, message);
         this.#observeCacheFrame(instanceId, adapter.kind, message, keepAlive);
         if (keepAlive) {
           message.keepAlive = true;
@@ -4468,7 +4460,9 @@ export class SessionSupervisor {
           held.map(async (proc) => {
             const named = parseProcId(proc.procId);
             const id =
-              named.kind === "job" ? named.session : sessionOfProc(proc.procId)?.instanceId;
+              named.kind === "job"
+                ? named.session
+                : sessionOfProc(proc.procId)?.instanceId;
             if (!(proc.alive && id) || known.has(id)) {
               return;
             }
@@ -4892,6 +4886,17 @@ export class SessionSupervisor {
     }
   }
 
+  /** What went on without an earlier process of the session (kept-jobs.ts) wakes it as its own background tasks do: counted with them on its turn's result. */
+  #countGoingOn(instanceId: string, message: NeutralMessage): void {
+    const goingOn =
+      message.type === "result" ? this.#kept.tasksOf(instanceId) : 0;
+    if (message.type === "result" && goingOn > 0) {
+      message.wakes = {
+        background: (message.wakes?.background ?? 0) + goingOn,
+      };
+    }
+  }
+
   /** The tree a session's command runs in, recorded under its harness process (left-running.ts). */
   #recordShell(
     instanceId: string,
@@ -5297,7 +5302,8 @@ export class SessionSupervisor {
   /**
    * Session `instanceId` goes on as `to`, a new session on this machine, and
    * its own process ends: what it left running is `to`'s from here, and goes
-   * on ({@link #keep}). Whether a background task of it does.
+   * on ({@link #keep}). Whether its process is to be ended outright
+   * (kept-jobs.ts `endsOutright`).
    */
   async #leaveTo(
     instanceId: string,
@@ -5309,7 +5315,7 @@ export class SessionSupervisor {
         ? await this.#kept.takes(instanceId, session)
         : { endsTasks: [], goesOn: [] };
       await this.#keep(instanceId, takes, "continued", to);
-      return takes.goesOn.some((one) => "taskId" in one);
+      return endsOutright(takes);
     } catch (error) {
       warn(
         `${instanceId} goes on as ${to}, and what it left running could not go on with it: ${errorText(error)}`
@@ -5399,12 +5405,12 @@ export class SessionSupervisor {
         // waits for the turn it interrupts, and a beat that no longer listed
         // the session meanwhile had the hub settle it as ended — what it was
         // holding failed "ended" before this said "stopped".
-        const leaves = goesOnAs
+        const outright = goesOnAs
           ? await this.#leaveTo(instanceId, session, goesOnAs)
           : false;
         await this.#live.drop(instanceId, {
           why: "stopping",
-          listedWhile: () => session.stop(leaves),
+          listedWhile: () => session.stop(outright),
         });
       } else if (goesOnAs) {
         await this.#leaveTo(instanceId, undefined, goesOnAs);

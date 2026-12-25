@@ -561,12 +561,15 @@ const AT_FINISH: Record<LandsMode, string> = {
 interface RetryContext {
   /** What the hub reported of it: its error, or its report. */
   failure: string;
+  /** Why this one can't go on in its workspace, known before the start: {@link lastElsewhere}. A start that finds so itself says it (work-items.ts `freshRetry`). */
+  fresh?: string;
   /** Its state: failed or cancelled. */
   state: string;
   workItemId: string;
 }
 
 const BACKTICKS = /`+/gu;
+const SENTENCE_END = /[.\s]+$/u;
 
 /** An attempt by its session's link, labelled by its task's title: what a comment or a message names it by. */
 /** The work item's title: the task's title, what its session's chip reads. */
@@ -796,7 +799,9 @@ const retrySection = (
     done.length > 0
       ? `Done so far, by the task's to-dos: ${done.map((todo) => (todo.id ? todoLink(projectId, task.id, todo.id, todo.text) : todo.text)).join("; ")}.`
       : "None of the task's to-dos is ticked yet.",
-    "When your workspace still holds the last attempt's clone, its commits and files are as it left them: read `git log` and `git status` before you start, and carry on from there rather than starting over.",
+    retry.fresh
+      ? workWords.retryFresh.brief(retry.fresh)
+      : "Unless this brief says further on that your workspace is new, it is the last attempt's, its commits and files as it left them: read `git log` and `git status` before you start, and carry on from there rather than starting over.",
   ].join("\n\n");
 };
 
@@ -1264,6 +1269,9 @@ export const createDispatcher = ({
           workItemId: previous.id,
           state: previous.state,
           failure: previous.error ?? db.workItemTexts(previous.id).result ?? "",
+          ...(reusedBy(project, previous)
+            ? {}
+            : { fresh: lastElsewhere(previous) }),
         }
       : undefined;
     // The comments left since the task's newest attempt started.
@@ -1792,7 +1800,7 @@ export const createDispatcher = ({
     };
   };
 
-  /** How an attempt's start opens, the task by its link: started, or retried in the old workspace or a new one. */
+  /** How an attempt's start opens, the task by its link: started, or retried in the old workspace, or in a new one with why and where the last one's work is. */
   const startedLine = (
     link: string,
     started: WorkItemStart,
@@ -1801,9 +1809,22 @@ export const createDispatcher = ({
     if (!previous) {
       return `Started an attempt at ${link}.`;
     }
-    return started.workspace.id === previous.workspaceId
-      ? `Retried ${link} in the last attempt's workspace, with a fresh session.`
-      : `Retried ${link} in a new workspace: the last attempt's clone is gone.`;
+    if (started.workspace.id === previous.workspaceId) {
+      return `Retried ${link} in the last attempt's workspace, with a fresh session.`;
+    }
+    const why = started.fresh ?? lastElsewhere(previous);
+    return `Retried ${link} in a new workspace, without the last attempt's work: ${why.replace(SENTENCE_END, "")}.`;
+  };
+
+  /** Why the attempt `previous` left no workspace a retry goes on in ({@link reusedBy}), and where it worked. */
+  const lastElsewhere = (previous: WorkItemRow): string => {
+    const [workspace] = db.workspacesNamed(previous.workspaceId);
+    return workspace
+      ? workWords.retryFresh.otherFolder(
+          workspace.repoRoot,
+          machineName(workspace.machineId)
+        )
+      : workWords.retryFresh.unrecorded(shortId(previous.workspaceId));
   };
 
   /** The attempt a retry follows: the task's newest, which failed or was cancelled; refused otherwise. */

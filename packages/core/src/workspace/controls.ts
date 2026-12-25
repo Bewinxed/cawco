@@ -625,6 +625,14 @@ export interface OwnFolderRetired {
 }
 
 /**
+ * Origin's branches fetched for a workspace whose boundary runs, so what its
+ * clone holds on no remote is read against them as they are now (agent
+ * workspace.ts `workspaceOrigin`, hub workspaces.ts `unlandedOf`). Args
+ * `[WorkspaceRef]`; answers nothing. Only the hub sends it.
+ */
+export const CONTROL_WORKSPACE_ORIGIN = "workspaceOrigin";
+
+/**
  * Ends what the sessions of a workspace's ended items left running in its
  * boundary (agent boundary/work.ts `endSessionWork`, as an interrupt and a stop
  * of a session do), in each session's lane: the boundary runs on, and each

@@ -191,7 +191,12 @@ import {
   statementOf,
 } from "./landing-run";
 import { type HubLifetimeShape, soon } from "./lifetime";
-import { awayProblem, MachineProblem, thrownAgain } from "./machine-answers";
+import {
+  awayProblem,
+  CUT_COMMIT_GONE,
+  MachineProblem,
+  thrownAgain,
+} from "./machine-answers";
 import { machineName } from "./machine-name";
 import { signedInOn } from "./placement";
 import { folderPath } from "./project-folder";
@@ -601,8 +606,10 @@ export interface WorkItemRequest extends DelegateCall {
   queuedAs?: { id: string; instanceId: string };
   /**
    * The workspace of an earlier attempt at the same task (a retry): the item
-   * runs in a fresh session there when its clone is still on its machine,
-   * else in a new workspace as though this were not given. Either way, the
+   * runs in a fresh session there. When it can't be used right now, nothing
+   * starts and the refusal says why; when it never can again, the item runs in a new
+   * workspace, told why and where the earlier work is
+   * ({@link WorkItemStart.fresh}). Either way, the
    * sessions of that workspace's earlier items are stopped first.
    */
   reuse?: string;
@@ -661,6 +668,8 @@ export interface HandoffInputs {
 }
 
 export interface WorkItemStart {
+  /** For a retry: why it does not go on in its last attempt's workspace, and where that work is. Absent when it does. */
+  fresh?: string;
   item: WorkItemRow;
   text: string;
   workspace: WorkspaceRow;
@@ -3621,21 +3630,29 @@ export const createWorkItems = ({
    * sessions stopped ({@link endEarlierSessions}), its clone cut again by id
    * at its own path when it retired (workspaces.ts `recut`), its boundary started
    * again, and the workspace filed active (a held one's hold ends).
-   * Undefined when its work was discarded, its clone is gone from a
-   * workspace that never retired, its machine cannot say, or it is on none
-   * of the machines `on` names (the request's `reuseOn`), and the retry cuts
-   * a new workspace. Stopped with a problem while an item there is live.
+   *
+   * `fresh`, why and where its work is, only when it can never be used again,
+   * and the retry cuts a new workspace: its work was discarded, its clone or
+   * its commit is gone, or it is on none of the machines `on` names (the
+   * request's `reuseOn`). Stopped with a problem while an item there is
+   * live, and while it can't be used for now ({@link readyAgain}).
    */
   const reusable = async (id: string, on: string[] | undefined) => {
+    const { retryFresh } = workWords;
     const [workspace] = db.workspacesNamed(id);
+    if (!workspace) {
+      return { fresh: retryFresh.unrecorded(shortId(id)) };
+    }
+    const machine = machineName(db, workspace.machineId);
     // A host-scope attempt has no clone to go on in: its retry files a host
     // row of its own (startHost).
-    if (
-      !workspace ||
-      isHostFolder(workspace) ||
-      (on && !on.includes(workspace.machineId))
-    ) {
-      return;
+    if (isHostFolder(workspace)) {
+      return { fresh: retryFresh.host(workspace.path, machine) };
+    }
+    if (on && !on.includes(workspace.machineId)) {
+      return {
+        fresh: retryFresh.elsewhere(shortId(id), workspace.path, machine),
+      };
     }
     // Before anything reaches the machine, as a new clone is stopped.
     const stopped = busyProblem(workspace) ?? notPaused(workspace.machineId);
@@ -3643,7 +3660,7 @@ export const createWorkItems = ({
       return stopped;
     }
     if (workspace.state === "archived" && !workspaces.recuttable(workspace)) {
-      return;
+      return { fresh: workspaces.archivedWords(workspace) };
     }
     return await readyAgain(workspace);
   };
@@ -3651,16 +3668,16 @@ export const createWorkItems = ({
   /**
    * A retired or stopped attempt's workspace made ready for its retry: its
    * earlier sessions stopped, its clone there, its boundary started and the
-   * workspace filed active; nothing when it cannot be used again, and the
-   * retry cuts a new one.
+   * workspace filed active.
+   *
+   * ONLY WHAT CAN NEVER COME BACK IS STARTED AFRESH (`fresh`): its machine
+   * answered that the clone is not there, or that the commit it retired on is
+   * nowhere. Anything else, its machine away or slow, a boundary that didn't
+   * start, may be over in a minute with the work still there, so the retry
+   * is refused in its words and starts nothing.
    */
   const readyAgain = async (workspace: WorkspaceRow) => {
-    /** The workspace is not used again: the retry cuts a new one. */
-    const unusable = (why: string): undefined => {
-      console.warn(
-        `[work-items] workspace ${workspace.id} cannot be used again, so a new one is cut: ${why}`
-      );
-    };
+    const machine = machineName(db, workspace.machineId);
     try {
       const unconfirmed = await endEarlierSessions(workspace);
       if (unconfirmed) {
@@ -3668,11 +3685,29 @@ export const createWorkItems = ({
       }
       const here = await withClone(workspace);
       if (here instanceof ElysiaStatus) {
-        return unusable(here.response.detail);
+        return here;
       }
-      return here ? await filedActive(workspace, here) : undefined;
+      return here
+        ? await filedActive(workspace, here)
+        : {
+            fresh: workWords.retryFresh.cloneGone(
+              shortId(workspace.id),
+              workspace.path,
+              machine
+            ),
+          };
     } catch (error) {
-      return unusable(error instanceof Error ? error.message : String(error));
+      const why = error instanceof Error ? error.message : String(error);
+      if (
+        error instanceof MachineProblem &&
+        error.problem.response.code === CUT_COMMIT_GONE
+      ) {
+        return { fresh: why };
+      }
+      return problem(409, {
+        code: "work-item-retry-waits",
+        detail: workWords.retryWaits(shortId(workspace.id), machine, why),
+      });
     }
   };
 
@@ -4264,6 +4299,28 @@ export const createWorkItems = ({
       : undefined;
   };
 
+  /** `request`, a retry in a new workspace, its brief saying so and why ({@link reusable} `fresh`). */
+  const freshRetry = (
+    request: WorkItemRequest,
+    fresh: string
+  ): WorkItemRequest => {
+    const { briefFromClone } = request;
+    const told = (brief: string): string =>
+      `${brief}\n\n${workWords.retryFresh.brief(fresh)}`;
+    return {
+      ...request,
+      prompt: told(request.prompt),
+      ...(briefFromClone
+        ? {
+            briefFromClone: async (clone) => {
+              const brief = await briefFromClone(clone);
+              return typeof brief === "string" ? told(brief) : brief;
+            },
+          }
+        : {}),
+    };
+  };
+
   const startAdmitted = async (
     request: WorkItemRequest,
     parent: Parent,
@@ -4275,7 +4332,7 @@ export const createWorkItems = ({
       if (again instanceof ElysiaStatus) {
         return again;
       }
-      if (again) {
+      if (!("fresh" in again)) {
         const settings = settingsOf(request, parent);
         if (settings instanceof ElysiaStatus) {
           return settings;
@@ -4284,9 +4341,12 @@ export const createWorkItems = ({
         const { placeWhy: _picked, ...kept } = request;
         return spawnBriefed(again, settings, parent, kept, inputs);
       }
-      // Its clone is gone, or on a machine the attempt may not run on: the
-      // retry runs in a new workspace, and the old one's sessions are
+      // It can never be used again, or is on a machine the attempt may not
+      // run on: the retry runs in a new workspace, and the old one's sessions are
       // stopped all the same, the stop stored for a machine that is away.
+      console.warn(
+        `[work-items] a retry can't go on in workspace ${request.reuse}, so it starts in a new one: ${again.fresh}`
+      );
       for (const row of sessionsUpIn(request.reuse)) {
         lifetime.fork(
           "earlier attempt session stop",
@@ -4299,7 +4359,26 @@ export const createWorkItems = ({
           )
         );
       }
+      const started = await startNew(
+        freshRetry(request, again.fresh),
+        parent,
+        projectId,
+        inputs
+      );
+      return started instanceof ElysiaStatus
+        ? started
+        : { ...started, fresh: again.fresh };
     }
+    return await startNew(request, parent, projectId, inputs);
+  };
+
+  /** A start that goes on in no earlier attempt's workspace: on the machine itself, as a follow-up, or in a workspace of its own. */
+  const startNew = async (
+    request: WorkItemRequest,
+    parent: Parent,
+    projectId: string | null,
+    inputs: Inputs
+  ) => {
     if (request.host) {
       return await startHost(request, parent, projectId, inputs);
     }

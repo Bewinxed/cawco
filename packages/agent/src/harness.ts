@@ -390,8 +390,7 @@ export interface HarnessSession {
   /**
    * Of the background tasks {@link heldForLater} counts, those that run in
    * a process of their own, below `pid` (this process), and print to a file
-   * themselves: they go on when this one is ended outright ({@link stop}
-   * `leaving`; agent kept-jobs.ts). Empty where the harness has none such.
+   * themselves: they go on when this one is ended outright ({@link stop}; agent kept-jobs.ts). Empty where the harness has none such.
    */
   runsOn: (pid: number) => Promise<RunningCommand[]>;
   /**
@@ -414,11 +413,11 @@ export interface HarnessSession {
   readonly shellMark: string | undefined;
   /**
    * End the session gracefully: unblock, interrupt, let the turn settle,
-   * close. `leaving`: background tasks of it go on ({@link runsOn}), so its
-   * process, which would end them on its way out, is ended outright; only
+   * close. `outright`: background tasks of it go on ({@link runsOn}), which
+   * its process would end on its way out, or end with it, so it is ended at once; only
    * between turns, when nothing of the conversation is still to be written.
    */
-  stop: (leaving?: boolean) => Promise<void>;
+  stop: (outright?: boolean) => Promise<void>;
   /**
    * The entry count of each table this session keeps for its own life, by
    * name: summed across live sessions into the agent's memory line
@@ -670,8 +669,6 @@ export interface CarryHost {
     instanceId: string,
     how: { why: "carried" | "exited"; ended: HarnessSession }
   ) => void;
-  /** What the session's background tasks ran in its workspace, ended with it. */
-  endWork: (instanceId: string, why: "moved") => Promise<void>;
   /** What `takes` says can go on without the session's process does from now, or this throws and none does (kept-jobs.ts). */
   keep: (instanceId: string, takes: Takes) => Promise<void>;
   /** Whether something sent to the session is still on its way. */
@@ -679,10 +676,7 @@ export interface CarryHost {
   /** The process carried for the session now. */
   running: (instanceId: string) => HarnessSession | undefined;
   /** What ending the session's process now takes with it, and what of that can go on (kept-jobs.ts). */
-  takes: (
-    instanceId: string,
-    session: HarnessSession
-  ) => Promise<Takes>;
+  takes: (instanceId: string, session: HarnessSession) => Promise<Takes>;
 }
 
 /**

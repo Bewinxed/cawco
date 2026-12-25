@@ -420,7 +420,9 @@ export const endSessionWork = (
         const [inWorkspaces, onHost] = await Promise.all([
           sessionWork(instanceIds),
           finished
-            ? Promise.all(instanceIds.map(leftBehind)).then((all) => all.flat())
+            ? Promise.all(instanceIds.map(leftBehind)).then((found) =>
+                found.flat()
+              )
             : [],
         ]);
         const all = new Map(inWorkspaces.map((one) => [one.pid, one]));

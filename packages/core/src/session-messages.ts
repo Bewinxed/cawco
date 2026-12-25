@@ -1248,11 +1248,11 @@ export interface NeutralSystemMessage {
   fallback_model?: string;
   // held ({@link MESSAGES_HELD}) — the sends the harness now holds
   held?: string[];
-  // work_kept — the commands that went on without the session's process ({@link WorkKept})
-  kept?: WorkKept;
   // hook_response — a session-start hook that failed, the one hook frame a
   // transcript draws (its output is otherwise startup noise, and never stored)
   hook_name?: string;
+  // work_kept — the commands that went on without the session's process ({@link WorkKept})
+  kept?: WorkKept;
   last_tool_name?: string;
   // leak_found — what was found leaking ({@link LeakFound})
   leak?: LeakFound;
