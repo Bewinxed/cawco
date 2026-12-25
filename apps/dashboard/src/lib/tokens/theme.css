@@ -189,6 +189,11 @@
      120px beside Caw and More (ProjectHead); narrower, a split's least pane,
      the name stands under them (decision page `project-head-narrow`). */
   --container-head-row: 240px;
+  /* The task table's width from which its Labels stand (table.svelte
+     `tasks-labels`): its other columns (the tick 40, Id 104, Stage 192,
+     To-dos 96, Created and Updated 112 each), Labels' own 224, and the
+     title's floor, 224. */
+  --container-tasks-labels: 1104px;
   /* The composer field's width that holds its full hint on one line, in the
      field's own face (design.css `hint-fit`): the hint stands some 35ch. */
   --container-hint-full: 36ch;

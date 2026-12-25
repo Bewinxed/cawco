@@ -33,6 +33,7 @@ export type NumberToken =
   | "--container-head-row"
   | "--container-phone"
   | "--container-sm"
+  | "--container-tasks-labels"
   | "--container-tiles-pair"
   | "--container-xs"
   | "--deck-shrink"

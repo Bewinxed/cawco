@@ -25,9 +25,9 @@
    * then the board's own order inside a stage, until Created or Updated is
    * picked to sort by (newest first, then oldest, then back to stage order).
    * Labels and To-dos stand only while some task has one: a column of blanks
-   * says nothing; Created stands only while the ledger is 900px wide or
-   * more, so the title keeps its room. The rows and columns are TanStack Table's (PRD §5.2); the
-   * markup is the ledger's. The header is the ledger's band; a row is the
+   * says nothing. Created and To-dos stand only while the ledger is 900px wide
+   * or more, and Labels from 1104px, so the title keeps its room. The rows
+   * and columns are TanStack Table's (PRD §5.2); the markup is the ledger's. The header is the ledger's band; a row is the
    * task's link, and opens its drawer in place. Under 640px each row becomes
    * the board's two-line card: the title, then id · stage · to-dos · updated.
    *
@@ -199,9 +199,9 @@
 </script>
 
 <!-- From 640px a row ledger that fits its place with the title at its floor
-     (c-ledger-title-min): Labels, Created, To-dos, then Id fold as it
-     narrows (FOLD). Under 640px each row is a card: the tick down its start,
-     the title across the card, then id, stage, to-dos and age. -->
+     (224px): Labels, then Created and To-dos fold as it narrows (FOLD).
+     Under 640px each row is a card: the tick down its start, the title
+     across the card, then id, stage, to-dos and age. -->
 <Elevated
   look="panel"
   flush
@@ -358,7 +358,9 @@
                   <span class="type-label">{stageLabel(task.stage)}</span>
                 </span>
               {:else if cell.column.id === "labels"}
-                <span class="flex gap-inside overflow-hidden fold-flat">
+                <!-- Labels past the column's room are cut by the cell, whose
+                     padding leaves each one's ring and shadow whole. -->
+                <span class="flex gap-inside">
                   {#each task.labels as label (label)}
                     <Badge variant="secondary"><span>{label}</span></Badge>
                   {/each}

@@ -136,21 +136,22 @@
     fold: {
       /*
        * The task ledger's lesser columns, in the order they fold: each shows
-       * only once the ledger holds it beside the title's floor
-       * (`c-ledger-title-min`) and the columns already standing; the widths
-       * are summed in build-tokens.ts CONTAINERS. Labels and Created are
-       * the ones its phone card leaves out, so they fold there too; Id and
-       * To-dos stand in the card, so they fold only from 640px.
+       * only once the ledger holds it beside a title of 224px, its floor,
+       * and the columns already standing (their widths are TaskTable.svelte's;
+       * Labels' tier sums them, theme.css `--container-tasks-labels`).
+       * Labels and Created are the ones its phone card leaves out, so they
+       * fold there too; To-dos stand in the card, so they fold only from
+       * 640px.
        */
       /*
        * A fold that holds in the card names the card's tier too: a card
        * cell is a block at that tier, and the fold comes after it.
        */
-      /** The task ledger's Labels: from a 1102px ledger, never in the card. */
-      "tasks-labels": "@max-desk/table:hidden @max-phone/table:hidden",
-      /** The task ledger's Created: from an 878px ledger, never in the card. */
+      /** The task ledger's Labels: from a 1104px ledger, never in the card. */
+      "tasks-labels": "@max-tasks-labels/table:hidden @max-phone/table:hidden",
+      /** The task ledger's Created: from a 900px ledger, never in the card. */
       "tasks-created": "@max-desk/table:hidden @max-phone/table:hidden",
-      /** The task ledger's To-dos: from a 766px ledger, and in the card. */
+      /** The task ledger's To-dos: from a 900px ledger, and in the card. */
       "tasks-todos": "@phone/table:@max-desk/table:hidden",
       /** The task ledger's Id: stands at every width and in the card. */
       "tasks-id": "",
