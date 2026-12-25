@@ -395,8 +395,8 @@ export const cardRef = (page: string, card: string): string =>
 
 /**
  * The Mermaid types a Diagram opens as a canvas: what the converter draws as
- * elements (`@excalidraw/mermaid-to-excalidraw`'s parseMermaid.ts), by Pele's
- * names for them; it draws any other as a picture.
+ * elements (`@excalidraw/mermaid-to-excalidraw`'s pele/parsePele.ts), by
+ * Pele's names for them; it draws any other as a picture.
  */
 export const CANVAS_DIAGRAMS = [
   "flowchart",
@@ -404,6 +404,9 @@ export const CANVAS_DIAGRAMS = [
   "class",
   "state",
   "er",
+  "gantt",
+  "quadrantChart",
+  "timeline",
 ] as const;
 
 /** What a program says of itself: its title and intro, its cards and Sections, and the media it names. */
