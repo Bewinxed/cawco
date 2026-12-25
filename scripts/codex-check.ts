@@ -78,7 +78,10 @@ if (!process.env[SCRATCH]) {
       HOME: homeDir,
       XDG_CACHE_HOME: join(homeDir, ".cache"),
       XDG_CONFIG_HOME: join(homeDir, ".config"),
-      XDG_DATA_HOME: join(homeDir, ".local/share"),
+      // Not the default place, so no lookup takes this run for the account's
+      // own CawCo, whose sockets' folder on macOS it would clear as it ends
+      // (core paths/roots.ts `darwinSocketRoot`).
+      XDG_DATA_HOME: join(homeDir, "data"),
       XDG_RUNTIME_DIR: runtime,
       XDG_STATE_HOME: join(homeDir, ".local/state"),
     },
