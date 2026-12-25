@@ -434,29 +434,21 @@ const continuesWords = (
     : ` (once ${former})`;
 };
 
-/** "20:17": a moment as the hub's clock says it. */
-const clockOf = (at: number): string =>
-  new Date(at).toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-
 /**
  * A continue_session answered while its job waits on its source's work in
  * flight: what it waits for, for how long that has run, and that it goes on
- * by itself, by the bound at the latest. Nothing to call again.
+ * by itself once that ends. Nothing to call again.
  */
 const waitingAnswer = (
   source: string,
   target: string,
-  waiting: { since: number | null; until: number; why: string }
+  waiting: { since: number | null; why: string }
 ): string => {
   const ran =
     waiting.since === null
       ? ""
       : `, running for ${Math.max(1, Math.round((Date.now() - waiting.since) / 60_000))} min`;
-  return `Session ${source} holds work in flight that ending its process would lose (${waiting.why}${ran}), so its continuation waits for it. It goes on by itself in new session ${target} once that work ends, or at ${clockOf(waiting.until)} at the latest, ending it. Nothing to call again.`;
+  return `Session ${source} holds work in flight that ending its process would lose (${waiting.why}${ran}), so its continuation waits for it, however long it runs. It goes on by itself in new session ${target} once that work ends: end it to go on sooner. Nothing to call again.`;
 };
 
 /**

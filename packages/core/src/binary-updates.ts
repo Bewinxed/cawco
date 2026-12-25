@@ -175,24 +175,25 @@ export const RESUMABLE_CAWCO_TOOLS: ReadonlySet<string> = new Set([
 export const UPDATE_DRAIN_MS = 45_000;
 
 /**
- * How long a restart waits on the work in flight it would cut before it cuts
- * it: auto-update's restart of the machine's services, and a person's own
- * move of a running session, whose Claude Code process holds background
- * commands no resume brings back (hub account-carry.ts `waitForLater`). The hub's own moves never cut that work:
- * a session stopped at its limit with nobody waiting moves once it ends.
- * Ours: past the long work a restart would cut (an image generation is given
- * 10 minutes, a delegate's workspace and a continuation's summary take
- * minutes, a build or a probe chain run in the background as long), and
- * short enough that a fix still reaches a machine when the work never
- * ends.
+ * How long auto-update's restart of the machine's services waits on the work
+ * in flight it would cut ({@link RestartHoldReason}) before it cuts it.
+ *
+ * A COMMAND A SESSION LEFT RUNNING IS NEVER SUCH WORK, and no bound ends one:
+ * the keeper runs it through the restart, as it runs a turn, and a move or a
+ * continuation of its session leaves it running or waits for as long as it
+ * does (hub account-carry.ts `moveRowsToAccount`, continuations.ts
+ * `waitStep`). What a restart cuts is calls: a relayed tool call may be held
+ * open for a day (hub restart-holds.ts), so without a bound one would keep
+ * every update from the machine. Past the long ones (an image generation is
+ * given 10 minutes, a delegate's workspace takes minutes); each one cut is
+ * recorded (`cut`).
  */
 export const RESTART_WAIT_CAP_MS = 30 * 60_000;
 
 /**
- * Whether a restart that has waited since `since` on work it would cut now
- * cuts it: never before {@link RESTART_WAIT_CAP_MS}. The one rule an
- * auto-update (agent binary-update.ts `#drain`) and an account move (hub
- * account-carry.ts `waitForLater`) wait by.
+ * Whether an auto-update that has waited since `since` on work its restart
+ * would cut now cuts it (agent binary-update.ts `#drain`): never before
+ * {@link RESTART_WAIT_CAP_MS}.
  */
 export const waitedOut = (since: number, now = Date.now()): boolean =>
   now - since >= RESTART_WAIT_CAP_MS;

@@ -1119,9 +1119,39 @@ const EndedTaskShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type EndedTaskOutput = z.output<typeof EndedTaskShape>;
 
+const KeptCommandShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      command: z.string().optional(),
+      description: z.string(),
+      output: z.string(),
+      pid: z.number(),
+      taskId: z.string(),
+    }),
+    "KeptCommand",
+    "packages/core/src/session-messages.ts"
+  )
+);
+export type KeptCommandOutput = z.output<typeof KeptCommandShape>;
+
+export const WorkKeptShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      commands: z.array(KeptCommandShape.unwrap()),
+      how: z.enum(["continued", "moved", "restarted"]),
+    }),
+    "WorkKept",
+    "packages/core/src/session-messages.ts"
+  )
+);
+export type WorkKeptOutput = z.output<typeof WorkKeptShape>;
+
 export const MoveEndedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.object({ tasks: z.array(EndedTaskShape.unwrap()) }),
+    z.object({
+      kept: WorkKeptShape.unwrap().optional(),
+      tasks: z.array(EndedTaskShape.unwrap()),
+    }),
     "MoveEnded",
     "packages/core/src/session/controls.ts"
   )
@@ -1600,7 +1630,6 @@ const ContinuationJobShape = /* @__PURE__ */ builtOnUse(() =>
       waiting: z
         .object({
           since: z.number().nullable(),
-          until: z.number(),
           why: z.string(),
         })
         .optional(),
@@ -5878,6 +5907,7 @@ const CarrySessionRequestShape = /* @__PURE__ */ builtOnUse(() =>
       endLater: z.literal(true).optional(),
       harness: HarnessKindShape.unwrap().optional(),
       instanceId: z.string(),
+      needed: z.literal(true).optional(),
       sessionId: z.string(),
       stop: z.boolean().optional(),
     }),
@@ -7297,6 +7327,7 @@ const StopPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       discard: z.boolean().optional(),
       forget: z.literal(true).optional(),
       from: z.string().optional(),
+      goesOnAs: z.string().optional(),
       harness: HarnessKindShape.unwrap().optional(),
       instanceId: z.string(),
       processGeneration: z.string().optional(),

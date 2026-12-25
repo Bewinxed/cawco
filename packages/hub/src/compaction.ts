@@ -674,7 +674,7 @@ export const createCompaction = (ctx: CompactionContext) => {
       move.to.id,
       false,
       undefined,
-      false,
+      "runs-on",
       plan.picked ?? undefined
     );
     if ("kept" in done) {

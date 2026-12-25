@@ -1,6 +1,12 @@
 /** Lines a machine says about a session, read before the ingest ledger. */
 
-import { CUSTODY_HELD, LEAK_ENDED, LEAK_FOUND } from "@cawco/core/harness";
+import {
+  CUSTODY_HELD,
+  LEAK_ENDED,
+  LEAK_FOUND,
+  WORK_ENDED,
+  WORK_KEPT,
+} from "@cawco/core/harness";
 import { FRAMES_LOST, STREAM_SO_FAR } from "@cawco/core/session-messages";
 import { HOUR_MS } from "@cawco/core/time";
 import { custodyLine } from "../history";
@@ -18,8 +24,10 @@ export type MachineLinesContext = Pick<
   | "db"
   | "endLeak"
   | "heldSessions"
+  | "keepWork"
   | "noteMachineLine"
   | "tellLeak"
+  | "tellWorkEnded"
   | "transcripts"
 >;
 
@@ -76,6 +84,23 @@ export const machineLineStagesOf = (ctx: MachineLinesContext) => {
       frame.message.subtype === LEAK_ENDED
     ) {
       ctx.endLeak(message.machineId, instanceId, frame.message);
+      return "stop";
+    }
+    return "continue";
+  });
+
+  const workGoesOn = onSessionFrame(({ message }, frame, instanceId) => {
+    // Commands of the session go on without its process, or one that did
+    // has ended (agent kept-jobs.ts): the session is told, in the hub's word.
+    if (frame.message.type !== "system") {
+      return "continue";
+    }
+    if (frame.message.subtype === WORK_KEPT) {
+      ctx.keepWork(message.machineId, instanceId, frame.message.kept);
+      return "stop";
+    }
+    if (frame.message.subtype === WORK_ENDED) {
+      ctx.tellWorkEnded(message.machineId, instanceId, frame.message);
       return "stop";
     }
     return "continue";
@@ -147,6 +172,7 @@ export const machineLineStagesOf = (ctx: MachineLinesContext) => {
     custodyHeld,
     leakFound,
     leakEnded,
+    workGoesOn,
     machineLineSaid,
     streamSoFar,
     framesLost,

@@ -244,6 +244,8 @@ function session(
     noteStopped: () => Promise.resolve(),
     outdated: () => Promise.resolve(undefined),
     processId: () => Promise.resolve(undefined),
+    runsOn: () => Promise.resolve([]),
+    shellMark: undefined,
     tables: () => ({}),
     interrupt: () => Promise.resolve(),
     resolvePermission: () => undefined,

@@ -1,6 +1,5 @@
 import type { AccountMove } from "@cawco/core/accounts";
 import { namedAccount } from "@cawco/core/accounts";
-import { RESTART_WAIT_CAP_MS, waitedOut } from "@cawco/core/binary-updates";
 import {
   CONTINUATION_CANCELLED,
   contextFitRefusal,
@@ -405,12 +404,16 @@ export const createContinuations = (ctx: ContinuationsContext) => {
   };
 
   /**
-   * What `instanceId`'s process holds for later that ending it would lose
-   * (core `CONTROL_WORK_IN_FLIGHT`): null when nothing, or when no process of
+   * What `instanceId`'s process holds for later that its continuation on
+   * `targetMachineId` would lose (core `CONTROL_WORK_IN_FLIGHT`): on its own
+   * machine only what can't go on without that process, as the rest goes to
+   * the new session (agent session.ts `#leaveTo`); on another, all of it.
+   * Null when nothing, or when no process of
    * it runs. Throws when its machine does not answer.
    */
   const workInFlightOf = async (
-    instanceId: string
+    instanceId: string,
+    targetMachineId: string | undefined
   ): Promise<WorkInFlight | null> => {
     const [row] = ctx.db.getInstancesByIds([instanceId]);
     if (!(row && ctx.registry.agent(row.machineId))) {
@@ -419,7 +422,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     const answer = await ctx.machineCalls.callAgent(
       row.machineId,
       CONTROL_WORK_IN_FLIGHT,
-      [],
+      [targetMachineId === undefined || targetMachineId === row.machineId],
       row.harness,
       instanceId
     );
@@ -440,9 +443,9 @@ export const createContinuations = (ctx: ContinuationsContext) => {
   };
 
   /**
-   * Waits until `row`'s source holds no work in flight and is between turns,
-   * or until the restart bound from when the job began to wait: true then.
-   * False when a Cancel landed or its machine went away meanwhile.
+   * Waits until `row`'s source holds no work in flight and is between
+   * turns, however long that work runs: true then. False when a Cancel
+   * landed or its machine went away meanwhile.
    */
   const untilWorkEnds = (
     row: ContinuationRow
@@ -456,13 +459,9 @@ export const createContinuations = (ctx: ContinuationsContext) => {
       ) {
         return false;
       }
-      if (waitedOut(from)) {
-        console.info(
-          `[continuation] ${row.prepared.source.title}'s continuation waited ${RESTART_WAIT_CAP_MS / 60_000} minutes for its work in flight; it goes on now, and that work ends with the source's process.`
-        );
-        return true;
-      }
-      const now = yield* attempt(() => workInFlightOf(sourceId));
+      const now = yield* attempt(() =>
+        workInFlightOf(sourceId, targetMachineOf(row))
+      );
       const [source] = ctx.db.getInstancesByIds([sourceId]);
       if (
         !now &&
@@ -482,18 +481,21 @@ export const createContinuations = (ctx: ContinuationsContext) => {
   };
 
   /**
-   * The work in flight a continuation of `sourceId` must wait for: none when
+   * The work in flight a continuation of `sourceId` on `targetMachineId` (its own when undefined) must wait for: none when
    * its source no longer runs ({@link endsSource}) or nothing is held;
    * a refusal in its machine's words when the machine could not say.
    */
   const inFlightFor = async (
-    sourceId: string
+    sourceId: string,
+    targetMachineId?: string
   ): Promise<{ work?: WorkInFlight } | { refusal: string }> => {
     if (!endsSource(sourceId)) {
       return {};
     }
     try {
-      return { work: (await workInFlightOf(sourceId)) ?? undefined };
+      return {
+        work: (await workInFlightOf(sourceId, targetMachineId)) ?? undefined,
+      };
     } catch (error) {
       return {
         refusal: error instanceof Error ? error.message : String(error),
@@ -506,11 +508,9 @@ export const createContinuations = (ctx: ContinuationsContext) => {
 
   /**
    * The `waiting` step: the source's process holds work in flight that
-   * ending it would lose (a background command), so the
-   * job waits, as an account move does (`waitForLater`), until that work
-   * ends and the turn its end starts is over, or until the restart bound
-   * (core `waitedOut`) from when it began to wait, when the work ends with
-   * the process. Then the source is read again, so what that work brought
+   * its continuation would lose ({@link workInFlightOf}), so the
+   * job waits, as an account move does, until that work
+   * ends and the turn its end starts is over. Then the source is read again, so what that work brought
    * is in the continuation, and the job goes on: refused, in the fit's own
    * words, when it no longer fits. The job as it then stands; nothing when a
    * Cancel landed or its machine went away; the hub's problem when its source
@@ -568,7 +568,6 @@ export const createContinuations = (ctx: ContinuationsContext) => {
           waiting: {
             why: row.waiting.why,
             since: row.waiting.since,
-            until: row.waiting.from + RESTART_WAIT_CAP_MS,
           },
         }
       : {}),
@@ -733,7 +732,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     });
     if (inFlight) {
       console.info(
-        `[continuation] ${prepared.source.title} holds work in flight its continuation would end (${inFlight.why}), so the job waits for it: it goes on by itself once that ends, or in ${RESTART_WAIT_CAP_MS / 60_000} minutes at the latest, ending it.`
+        `[continuation] ${prepared.source.title} holds work in flight its continuation would end (${inFlight.why}), so the job waits for it: it goes on by itself once that ends.`
       );
     }
     console.info(

@@ -3,7 +3,7 @@
  * the executors' commands running in each, and ending them.
  */
 
-import { readdir, rm } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { BEAT_MS } from "@cawco/core/bounded";
 import { workspacesDir } from "@cawco/core/paths/workspace";
@@ -203,6 +203,45 @@ export const workProcesses = async (
   return answering(inBoundaries(seen), membershipName(id, old.gen)).filter(
     (pid) => pid !== old.pid
   );
+};
+
+/**
+ * The pid, inside workspace `id`'s boundary, of the command that process
+ * `root` on the host (a harness's shell, or below it its executor) waits on
+ * there: the number the session's own shell knows it by, which leads its
+ * process group. Undefined when none is marked ({@link commandsOf}).
+ */
+export const innerPidOf = async (
+  id: string,
+  root: number
+): Promise<number | undefined> => {
+  const below = new Set([root]);
+  const rows = await processLineage();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const row of rows) {
+      if (!below.has(row.pid) && below.has(row.ppid)) {
+        below.add(row.pid);
+        grew = true;
+      }
+    }
+  }
+  const read = (file: string): Promise<string> =>
+    readFile(file, "utf8").then(
+      (text) => text.trim(),
+      () => ""
+    );
+  for (const gen of await readdir(join(stateDir(id), "boundaries")).catch(
+    (): string[] => []
+  )) {
+    for (const pid of below) {
+      const request = await read(join(commandsOf(id, gen), String(pid)));
+      const inner = request && Number(await read(join(request, "pid")));
+      if (inner && Number.isSafeInteger(inner) && inner > 1) {
+        return inner;
+      }
+    }
+  }
 };
 
 /**

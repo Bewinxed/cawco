@@ -35,6 +35,7 @@ import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import {
   cgroupMembers,
   cgroupNamed,
+  cgroupOf,
   type TreeRow,
   treeOf,
 } from "@cawco/core/child-tree";
@@ -50,9 +51,12 @@ import { serverEnvironment, sessionEnvironment } from "@cawco/core/session-env";
 // The protocol lives behind its own subpath: `sessiond.ts` reaches for `node:os`
 // to derive the endpoint, and the core barrel is imported by the browser bundle.
 import {
+  type KeptJob,
+  keptJobsOf,
   type ProcSpec,
   procSpecOf,
   SESSIOND_DRAINING,
+  SESSIOND_KEEP,
   SESSIOND_PROCESS_LIMIT,
   SESSIOND_RELEASE,
   SESSIOND_V1,
@@ -78,6 +82,7 @@ import {
   type ChildGroup,
   type Children,
   JOIN_CHILDREN,
+  joinGroup,
   killGroup,
   LIMITS,
   OWN_LIMIT_SHARE,
@@ -117,8 +122,8 @@ const RING_BYTES = 8 * 1024 * 1024;
  */
 const STDERR_TAIL_BYTES = 4096;
 
-/** What every welcome says this keeper speaks: the protocol, and `release`. */
-const CAPABILITIES = [SESSIOND_V1, SESSIOND_RELEASE];
+/** What every welcome says this keeper speaks: the protocol, `release` and `keep`. */
+const CAPABILITIES = [SESSIOND_V1, SESSIOND_RELEASE, SESSIOND_KEEP];
 
 /**
  * How long the service manager gives this keeper to stop before it
@@ -178,6 +183,13 @@ const SURVEY_INTERVAL_MS = 30_000;
  */
 const LIMIT_WATCH_MS = 2000;
 
+/**
+ * How often a kept job ({@link SessiondServer} `#keep`) is looked for: it is
+ * no child of this process, so nothing tells its end. Ours: the groups' own
+ * clock ({@link LIMIT_WATCH_MS}), and only while a job is held.
+ */
+const JOB_LOOK_MS = LIMIT_WATCH_MS;
+
 /** A child's cgroup, watched for its limits until it is empty and removed ({@link SessiondServer.watchGroups}). */
 interface Watched {
   group: ChildGroup;
@@ -220,10 +232,13 @@ interface Proc {
    * no cgroup v2 (macOS, a v1 or hybrid host), and nothing is read for it.
    */
   cgroup?: string;
-  child: ChildProcessWithoutNullStreams;
+  /** The process this keeper started; none for a job it holds for itself ({@link SessiondServer} `#keep`), which another process started. */
+  child?: ChildProcessWithoutNullStreams;
   /** The spec's `cwd`, kept so a reattaching agent learns where this child runs. */
   cwd?: string;
   exitCode: number | null;
+  /** The jobs of its tree held for themselves since (`#keep`): out of its tree, whatever becomes of it. */
+  gave: Proc[];
   /**
    * Its own cgroup's directory, when the keeper made it one ({@link
    * openChildGroup}): everything in it is the child's, and a kill of the
@@ -236,9 +251,10 @@ interface Proc {
    * Its tree mark: a value of its own in its environment
    * (`CAWCO_SESSIOND_TREE`), which everything it starts inherits and keeps
    * wherever it goes, a new session or process group and a new parent
-   * included (`survey`).
+   * included (`survey`). A kept job has none: what it runs carries the
+   * mark of the child it left.
    */
-  mark: string;
+  mark: string | undefined;
   /** The command lines of its tree's processes that carry its mark, by pid, as the last marked reading that found any read them: what its sweep names. */
   named: Map<number, string>;
   /** The child's pid, read once its spawn made it: a child with none never becomes a proc. */
@@ -331,6 +347,8 @@ export class SessiondServer {
   readonly #sweeps = new Set<ReturnType<typeof setTimeout>>();
   /** The clock every live child's tree is read on ({@link survey}). */
   #surveying: ReturnType<typeof setInterval> | undefined;
+  /** The next look at the kept jobs ({@link JOB_LOOK_MS}), while one is held. */
+  #jobLook: ReturnType<typeof setTimeout> | undefined;
   readonly #build: BuildInfo;
   #server: Server | undefined;
   #endpoint: string | undefined;
@@ -660,6 +678,13 @@ export class SessiondServer {
           Number(msg.pid)
         );
         break;
+      case "keep":
+        settlement = this.#keep(
+          commandId,
+          String(msg.procId ?? ""),
+          keptJobsOf(msg.jobs)
+        );
+        break;
       default:
         // §5: unknown types are ANSWERED, never fatal. This is precisely how
         // the agent evolves past a months-old sessiond — it probes, reads
@@ -848,22 +873,8 @@ export class SessiondServer {
     }
 
     const proc: Proc = {
-      procId,
+      ...heldProc(procId, pid, mark, spec.cwd),
       child,
-      pid,
-      mark,
-      named: new Map(),
-      tree: new Map(),
-      ring: new SessionRing<string>(SESSIOND_RING_LINES),
-      sizes: [],
-      bytes: 0,
-      lines: new LineSplitter(),
-      alive: true,
-      exitCode: null,
-      signal: null,
-      stderr: Buffer.alloc(0),
-      stderrCut: 0,
-      ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
       ...(group ? { group: group.path } : {}),
       ...this.#startsIn(group),
     };
@@ -896,14 +907,7 @@ export class SessiondServer {
       unmade();
       return refusedSpawn(commandId, failed);
     }
-    if (group) {
-      this.#groups.set(group.path, {
-        group,
-        proc,
-        seen: { tasks: 0, memory: 0 },
-        rising: { tasks: false, memory: false },
-      });
-    }
+    this.#watchGroup(group, proc);
     child.on("error", () => this.#reap(proc, null, null));
     // Reaped once what it wrote is in, on stdout and on stderr: its followers
     // hear nothing of it after its exit, a child that refuses to start says
@@ -917,6 +921,178 @@ export class SessiondServer {
     });
     await capChildTasks(pid);
     return ack(commandId, "applied");
+  }
+
+  /** `proc`'s own cgroup, watched for its limits from now ({@link watchGroups}). */
+  #watchGroup(group: ChildGroup | undefined, proc: Proc): void {
+    if (group) {
+      this.#groups.set(group.path, {
+        group,
+        proc,
+        seen: { tasks: 0, memory: 0 },
+        rising: { tasks: false, memory: false },
+      });
+    }
+  }
+
+  /**
+   * WHAT A CHILD STARTED DOES NOT OUTLIVE IT, BUT FOR WHAT IS TAKEN OUT OF
+   * ITS TREE FIRST. A session's process ends for a reason of CawCo's own (a
+   * move to another account, a sleep, a start again) while a command the
+   * session started still runs: each of `jobs`, with everything below it, is
+   * held from here on as a child of this keeper's own, listed until all of it
+   * has ended, so there is always somebody to say it runs and to end it.
+   * With cgroups each gets one of its own, and what the child's holds is
+   * its tree as before; without, the child's tree is read less its jobs'
+   * ({@link survey}). All of them or none: a job that is not `procId`'s, or
+   * can't be moved, refuses the whole, and nothing was taken out.
+   */
+  async #keep(
+    commandId: string,
+    procId: string,
+    jobs: KeptJob[] | undefined
+  ): Promise<SessiondAck> {
+    if (!jobs) {
+      return ack(commandId, "failed", "keep: jobs names no processes");
+    }
+    if (this.#draining) {
+      return ack(commandId, "failed", SESSIOND_DRAINING);
+    }
+    const proc = this.#procs.get(procId);
+    if (!proc?.alive) {
+      return ack(commandId, "failed", notAliveReason("keep", procId));
+    }
+    const table = await processTable(true);
+    await survey(proc, table);
+    const held: Proc[] = [];
+    for (const job of jobs) {
+      if (
+        this.#procs.has(job.procId) ||
+        job.pid === proc.pid ||
+        proc.tree.get(job.pid) !== job.started
+      ) {
+        return ack(
+          commandId,
+          "failed",
+          `keep: ${job.procId} (${job.pid}) is not a process ${procId} is running`
+        );
+      }
+      const one = heldProc(job.procId, listedPid(job.pid), undefined, proc.cwd);
+      one.tree.set(job.pid, job.started);
+      held.push({
+        ...one,
+        ...(proc.cgroup === undefined ? {} : { cgroup: proc.cgroup }),
+      });
+    }
+    try {
+      for (const one of held) {
+        await this.#ownGroupFor(one);
+      }
+    } catch (error) {
+      await Promise.all(held.map((one) => putBack(one, proc)));
+      return ack(
+        commandId,
+        "failed",
+        `keep: ${procId}'s jobs could not be moved to cgroups of their own (${reasonOf(error)})`
+      );
+    }
+    for (const one of held) {
+      proc.gave.push(one);
+      this.#procs.set(one.procId, one);
+    }
+    // What is the jobs' is none of the child's from here.
+    await survey(proc, await processTable(true));
+    this.#lookAtJobs();
+    console.info(
+      `[sessiond] ${procId} (${proc.pid}): ${workWords.leftRunningKept}: ${held.map((one) => `pid ${one.pid} as ${one.procId}`).join(", ")}`
+    );
+    return ack(commandId, "applied");
+  }
+
+  /**
+   * A kept job in a cgroup of its own, where this keeper makes them: every
+   * process of its tree moved, read again until a reading finds none that
+   * was not, as one may fork between the reading and its move. What put
+   * itself in a cgroup elsewhere stays there (core child-tree.ts `treeOf`).
+   */
+  async #ownGroupFor(job: Proc): Promise<void> {
+    if (!this.#children) {
+      return;
+    }
+    this.#groupSerial += 1;
+    const group = await openChildGroup(
+      this.#children,
+      job.procId,
+      `${shortId(this.epoch)}-${this.#groupSerial}`,
+      this.#limits,
+      false
+    );
+    const from = job.cgroup;
+    job.group = group.path;
+    const moved = new Set<string>();
+    for (;;) {
+      const tree = await treeOf(
+        { alive: false, known: job.tree, mark: undefined, pid: job.pid },
+        await processTable()
+      );
+      job.tree = tree;
+      const left: number[] = [];
+      for (const [pid, started] of tree) {
+        const at = await cgroupOf(pid);
+        if (
+          !moved.has(`${pid}@${started}`) &&
+          from !== undefined &&
+          at !== undefined &&
+          (at === from || at.startsWith(`${from}/`))
+        ) {
+          moved.add(`${pid}@${started}`);
+          left.push(pid);
+        }
+      }
+      if (left.length === 0) {
+        break;
+      }
+      for (const pid of left) {
+        await joinGroup(group.path, pid);
+      }
+    }
+    job.cgroup = group.cgroup;
+    this.#watchGroup(group, job);
+  }
+
+  /**
+   * Looks at the kept jobs every {@link JOB_LOOK_MS} while one is held: one
+   * nothing of which runs any more has ended, and is told and listed so, as
+   * any child is until it is released.
+   */
+  #lookAtJobs(): void {
+    const running = (): Proc[] =>
+      [...this.#procs.values()].filter((proc) => proc.alive && !proc.child);
+    if (this.#jobLook || running().length === 0) {
+      return;
+    }
+    this.#jobLook = setTimeout(() => {
+      (async () => {
+        const table = await processTable();
+        for (const job of running()) {
+          if (
+            (await survey(job, table)).length === 0 &&
+            (job.group ? await cgroupMembers(job.group) : []).length === 0
+          ) {
+            this.#reap(job, null, null);
+          }
+        }
+      })()
+        .catch((error: unknown) => {
+          console.error(
+            `[sessiond] the kept jobs could not be looked at: ${reasonOf(error)}`
+          );
+        })
+        .finally(() => {
+          this.#jobLook = undefined;
+          this.#lookAtJobs();
+        });
+    }, JOB_LOOK_MS);
   }
 
   /**
@@ -946,7 +1122,7 @@ export class SessiondServer {
 
   #write(commandId: string, procId: string, data: string): SessiondAck {
     const proc = this.#procs.get(procId);
-    if (!proc?.alive) {
+    if (!(proc?.alive && proc.child)) {
       return ack(commandId, "failed", notAliveReason("write", procId));
     }
     // Bytes, unread. Whatever this is — a user turn, a control_response, an
@@ -974,7 +1150,8 @@ export class SessiondServer {
     procId: string
   ): SessiondAck | Promise<SessiondAck> {
     const proc = this.#procs.get(procId);
-    if (!proc?.alive) {
+    const child = proc?.child;
+    if (!(proc?.alive && child)) {
       return ack(commandId, "failed", notAliveReason("stdin_end", procId));
     }
     // Read before the child starts to go: what it started is its own only
@@ -983,11 +1160,11 @@ export class SessiondServer {
     // harness's own graceful way out and needs no tree.
     return readTree(proc).then(
       () => {
-        proc.child.stdin.end();
+        child.stdin.end();
         return ack(commandId, "applied");
       },
       (error: unknown) => {
-        proc.child.stdin.end();
+        child.stdin.end();
         console.error(
           `[sessiond] ${procId}: its tree could not be read before stdin closed: ${reasonOf(error)}`
         );
@@ -1173,7 +1350,8 @@ export class SessiondServer {
    * it is only still to be reaped; else by the kill it was sent.
    */
   #replaced(proc: Proc): void {
-    const { exitCode, signalCode } = proc.child;
+    const exitCode = proc.child?.exitCode ?? null;
+    const signalCode = proc.child?.signalCode ?? null;
     this.#tellExit(
       proc,
       exitCode,
@@ -1229,6 +1407,13 @@ export class SessiondServer {
       );
     }
     for (const proc of alive) {
+      if (!proc.child) {
+        // A kept job has no stdin of the keeper's to end: it is told to end.
+        for (const pid of proc.tree.keys()) {
+          signalPid(listedPid(pid), "SIGTERM");
+        }
+        continue;
+      }
       try {
         proc.child.stdin.end();
       } catch {
@@ -1306,6 +1491,7 @@ export class SessiondServer {
   async close(): Promise<void> {
     clearInterval(this.#surveying);
     clearInterval(this.#watching);
+    clearTimeout(this.#jobLook);
     this.#listenerClosed ??= this.#closeListener();
     for (const conn of this.#conns) {
       conn.socket.destroy();
@@ -1402,7 +1588,26 @@ function send(conn: Conn, message: SessiondServerMessage): void {
  * started is known only from the reading before.
  */
 async function survey(proc: Proc, table: TreeRow[]): Promise<Pid[]> {
-  proc.tree = await treeOf({ ...proc, known: proc.tree }, table);
+  // The jobs taken out of its tree, read first: what they run now is theirs.
+  const apart = new Set<number>();
+  for (const job of proc.gave) {
+    if (job.alive) {
+      for (const pid of await survey(job, table)) {
+        apart.add(pid);
+      }
+    }
+  }
+  proc.tree = await treeOf(
+    {
+      ...proc,
+      // A kept job's own process is known by its start, as all of its tree
+      // is: this keeper reaps no pid of it, so the number may be another's.
+      alive: proc.alive && proc.child !== undefined,
+      apart,
+      known: proc.tree,
+    },
+    table
+  );
   const named = table.flatMap((row) =>
     row.command !== undefined && row.tree === proc.mark
       ? [[row.pid, row.command] as const]
@@ -1413,6 +1618,48 @@ async function survey(proc: Proc, table: TreeRow[]): Promise<Pid[]> {
   }
   return [...proc.tree.keys()].map(listedPid);
 }
+
+/** A process this keeper holds from now, nothing of it read yet. */
+const heldProc = (
+  procId: string,
+  pid: Pid,
+  mark: string | undefined,
+  cwd: string | undefined
+): Proc => ({
+  procId,
+  pid,
+  mark,
+  gave: [],
+  named: new Map(),
+  tree: new Map(),
+  ring: new SessionRing<string>(SESSIOND_RING_LINES),
+  sizes: [],
+  bytes: 0,
+  lines: new LineSplitter(),
+  alive: true,
+  exitCode: null,
+  signal: null,
+  stderr: Buffer.alloc(0),
+  stderrCut: 0,
+  ...(cwd === undefined ? {} : { cwd }),
+});
+
+/** What `job` moved to a cgroup of its own, back in `from`'s: its keep was refused. */
+const putBack = async (job: Proc, from: Proc): Promise<void> => {
+  // Its group goes with the ended children's (`watchGroups`), once empty.
+  job.alive = false;
+  if (!(job.group && from.group)) {
+    return;
+  }
+  for (const pid of await cgroupMembers(job.group)) {
+    await joinGroup(from.group, pid).catch((error: unknown) => {
+      console.error(
+        `[sessiond] ${job.procId}: pid ${pid} could not go back to ${from.procId}'s cgroup: ${reasonOf(error)}`
+      );
+    });
+  }
+  await removeGroup(job.group);
+};
 
 const ack = (
   commandId: string,

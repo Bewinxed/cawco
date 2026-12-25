@@ -88,7 +88,8 @@ export interface SessionCallsDeps {
   /** The asks the hub owns (asks.ts). */
   readonly hubAsks: Asks;
   readonly inFlightFor: (
-    sourceId: string
+    sourceId: string,
+    targetMachineId?: string
   ) => Promise<{ work?: WorkInFlight | undefined } | { refusal: string }>;
   /** The hub's lifetime: a session's `git_post` runs its write on it. */
   readonly lifetime: HubLifetimeShape;
@@ -352,7 +353,10 @@ export const continuationCalls = ({
       }
       // What the source's process holds that ending it would lose: the
       // job waits for it, and the caller hears so at once.
-      const inFlight = await inFlightFor(sourceId);
+      const inFlight = await inFlightFor(
+        sourceId,
+        request.target.machineId
+      );
       if ("refusal" in inFlight) {
         return problem(422, {
           code: "work-in-flight",

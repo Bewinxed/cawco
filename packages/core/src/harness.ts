@@ -34,7 +34,12 @@ import {
   permissionModeNamed,
 } from "./harness/modes";
 import { traitsOf } from "./harness/traits";
-import type { AuthState, LeakFound, NeutralOrigin } from "./session-messages";
+import type {
+  AuthState,
+  LeakFound,
+  NeutralOrigin,
+  WorkKept,
+} from "./session-messages";
 import { harnessWords } from "./words/harness";
 
 /**
@@ -342,6 +347,24 @@ export const LEAK_FOUND = "leak_found";
  */
 export const LEAK_ENDED = "leak_ended";
 
+/**
+ * A session's process ended for a reason of CawCo's own while commands it had
+ * left in the background ran, and they go on without it (agent
+ * kept-jobs.ts): the agent's frame to the hub, `kept` naming each. The hub
+ * tells the session at its next start, since its harness tells it they
+ * were stopped (hub account-carry.ts `tellEndedByMove`).
+ */
+export const WORK_KEPT = "work_kept";
+
+/**
+ * A command that went on without its session's process ({@link WORK_KEPT})
+ * has ended: the agent's frame to the hub (`content` says which, and the
+ * last of what it printed; `uuid` names it, so one said again is told once),
+ * and the hub tells the session, in its own word, which wakes it as its
+ * harness would have (hub session-notes.ts `tellWorkEnded`).
+ */
+export const WORK_ENDED = "work_ended";
+
 // What a LEAK_FOUND frame found: the type of the frame's `leak`
 // (session-messages.ts), named here too for the agent that sends it.
 export type { LeakFound } from "./session-messages";
@@ -420,6 +443,13 @@ export type AgentNotice =
       content: string;
       leak: LeakFound;
     }
+  | {
+      subtype: typeof WORK_ENDED;
+      uuid: string;
+      task_id: string;
+      content: string;
+    }
+  | { subtype: typeof WORK_KEPT; uuid: string; kept: WorkKept }
   | { subtype: typeof LEAK_ENDED; uuid: string };
 
 /**

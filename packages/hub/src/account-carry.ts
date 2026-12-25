@@ -5,7 +5,6 @@ import {
   CONTROL_FORGET_CODEX_LOGIN,
   CONTROL_FORGET_PROVIDER_ACCOUNT,
 } from "@cawco/core/accounts/controls";
-import { RESTART_WAIT_CAP_MS, waitedOut } from "@cawco/core/binary-updates";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { CODEX } from "@cawco/core/harness/codex";
 import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
@@ -21,6 +20,7 @@ import {
   CONTROL_GET_SESSION_INFO,
   CONTROL_SLEEP,
 } from "@cawco/core/session/controls";
+import type { WorkKept } from "@cawco/core/session-messages";
 import { noticeWords } from "@cawco/core/words/notices";
 import { workWords } from "@cawco/core/words/work";
 import { Effect, type Fiber } from "effect";
@@ -28,7 +28,7 @@ import { ElysiaStatus } from "elysia";
 import type { ClosureContext } from "./closure-context";
 import type { AccountLeave } from "./db/accounts";
 import { MOVE_ENDED_ORIGIN } from "./hub-words";
-import type { Kept } from "./limit-decision";
+import type { HeldWork, Kept } from "./limit-decision";
 import type { createSends } from "./sends";
 import { sessionWord } from "./session-word";
 import { unreachable } from "./unreachable";
@@ -63,7 +63,6 @@ export type AccountCarryContext = Pick<
   | "sessionName"
   | "signinsFor"
   | "silentWords"
-  | "takeUpOwedMove"
 > &
   Pick<ReturnType<typeof createSends>, "deliverSend">;
 
@@ -94,25 +93,24 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
    * that one dir. `stop` ends a session's process first when it is between
    * turns (no turn running, no ask parked, no send unread, no background
    * task), for a move that
-   * relaunches it with its conversation; one that holds any of those is
+   * relaunches it with its conversation; one with a turn, an ask or a send is
    * kept `running`, and its move waits for its next turn's end. Without
-   * `stop`, a session whose process runs stays where it is. A session
-   * `stopped` at its limit or on its refused sign-in runs no turn, so with
-   * `stop` nothing its process holds for later (a background command, a
-   * monitor) keeps it: the move ends that work, and the session
-   * is told on its new account what ended ({@link tellEndedByMove}). That is
-   * the one rule for every move of a stopped session, whoever started it
-   * (`stoppedNow`): a person's pick (`moveByHand`), a person's or the
-   * limit's owed move carried at a look or at the refusal
-   * (`takeUpOwedMove`), and the at-limit controller's own move (at the
-   * refusal, at a look a held message or a reconnect asks for, at a reset:
-   * its `move` port). A stopped session no person waits on (`keepWork`)
-   * waits for that work instead and never ends it (decided 2026-11-19): its
-   * hold keeps the move, and its next look carries it once that work ends.
-   * A running session's move waits for that work instead: a person's, up
-   * to the restart bound ({@link waitForLater}), the cut-off their own move
-   * keeps; the hub's own (`keepWork`), until its next turn's end decides
-   * again. A row with no conversation yet, or of a harness
+   * `stop`, a session whose process runs stays where it is.
+   *
+   * WHAT IT LEFT RUNNING IS NEVER ENDED FOR A REASON OF THE HUB'S. `work`
+   * says what becomes of it, the one rule for every move:
+   * - `waits`: nobody needs the session yet (a move ahead of a limit). It
+   *   makes no model calls while it waits on its own command, so it stays
+   *   until that ends.
+   * - `runs-on`: it is needed (its turn was refused, it was sent something, a
+   *   person asked the move). What can go on without its process does, and
+   *   the session is told of each as it starts there (agent kept-jobs.ts,
+   *   {@link tellEndedByMove}); what can't keeps the move waiting until it
+   *   ends, however long that is.
+   * - `ends`: a person waits on it, or asked the move again, having been told
+   *   what can't go on: that ends with the move, and the session is told.
+   *
+   * A row with no conversation yet, or of a harness
    * that reads it on any account, has nothing to carry. Answers the rows that moved,
    * what each move ended, and why each other did not.
    */
@@ -125,14 +123,12 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
     }[],
     accountId: string | null,
     stop = false,
-    stopped?: "limit" | "signin",
-    keepWork = false
+    work: HeldWork = "waits"
   ): Promise<{
     ended: Map<string, MoveEnded>;
     kept: Map<string, Kept>;
     moved: string[];
   }> => {
-    const endsLater = stopped !== undefined && !keepWork;
     const requests: CarrySessionRequest[] = rows.flatMap((row) =>
       traitsOf(row.harness).accountStore && row.sessionId
         ? [
@@ -142,9 +138,8 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
               sessionId: row.sessionId,
               accountId,
               ...(stop ? { stop: true } : {}),
-              ...(stop && (endsLater || endLaterNow.has(row.id))
-                ? { endLater: true as const }
-                : {}),
+              ...(stop && work !== "waits" ? { needed: true as const } : {}),
+              ...(stop && work === "ends" ? { endLater: true as const } : {}),
             },
           ]
         : []
@@ -162,17 +157,8 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
         : undefined;
       if (why) {
         kept.set(row.id, why);
-        // A stopped session's wait is its hold's (at-limit.ts `moveTo`);
-        // the hub's own move of a running one (`keepWork`) waits for its
-        // next turn's end, never cutting that work: only a person's move
-        // waits out the restart bound.
-        if (why.later && stopped === undefined && !keepWork) {
-          waitForLater(row.id);
-        }
         continue;
       }
-      laterWaits.get(row.id)?.wait.interruptUnsafe();
-      laterWaits.delete(row.id);
       if (outcome?.state === "carried") {
         keepEnded(row.id, outcome.ended, ended);
       }
@@ -201,77 +187,12 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
   };
 
   /**
-   * The moves held only by work a session's process holds for later (a
-   * background task: {@link Kept.later}), by instance id:
-   * since when each was first held, and its wait. Once it has waited out the
-   * restart bound (core `waitedOut`, the rule auto-update waits by) it is
-   * tried again with `endLater` ({@link endLaterNow}), which ends that work
-   * with the process. A completion before then starts the turn whose end the
-   * move takes, as it always has.
-   */
-  const laterWaits = new Map<
-    string,
-    { since: number; wait: Fiber.Fiber<void> }
-  >();
-  /** The rows whose next carry ends what their process holds for later: their wait is over. */
-  const endLaterNow = new Set<string>();
-
-  /**
-   * The move of running `instanceId` is held by work its process holds for
-   * later: tried again, ending it, once its wait is over. A stopped
-   * session's move never waits so ({@link moveRowsToAccount} `stopped`).
-   */
-  const waitForLater = (instanceId: string, since = Date.now()): void => {
-    if (laterWaits.has(instanceId)) {
-      return;
-    }
-    // Waited again while the clock says it is not yet out (a timer that
-    // ran early), then the move is carried.
-    const waitOut = Effect.suspend(() =>
-      Effect.sleep(Math.max(0, since + RESTART_WAIT_CAP_MS - Date.now()))
-    ).pipe(Effect.repeat({ until: () => waitedOut(since) }));
-    const wait = ctx.lifetime.fork(
-      "account carry restart wait",
-      waitOut.pipe(
-        Effect.andThen(
-          Effect.sync(() => {
-            laterWaits.delete(instanceId);
-          })
-        ),
-        Effect.andThen(Effect.promise(() => retryLaterMove(instanceId)))
-      )
-    );
-    laterWaits.set(instanceId, { since, wait });
-  };
-
-  /**
-   * The move owed by `instanceId` after its wait for the work it holds for
-   * later ({@link waitForLater}), carried with `endLater` as any owed move
-   * ({@link takeUpOwedMove}). Nothing when the move was dropped meanwhile.
-   */
-  const retryLaterMove = async (instanceId: string): Promise<void> => {
-    const [row] = ctx.db.getInstancesByIds([instanceId]);
-    const owed = ctx.owedMoves.get(instanceId);
-    if (!(row && owed?.to !== undefined)) {
-      return;
-    }
-    console.info(
-      `[accounts] ${ctx.sessionName(row)}'s move waited ${RESTART_WAIT_CAP_MS / 60_000} minutes for the work its process holds for later; it is carried now, that work ending with the process, and the session is told what ended once it runs on the new account.`
-    );
-    endLaterNow.add(instanceId);
-    try {
-      await ctx.takeUpOwedMove(instanceId);
-    } finally {
-      endLaterNow.delete(instanceId);
-    }
-  };
-
-  /**
-   * Tells `row`, launched on its new account, what its move ended with its
-   * old process (db `move_endings`, kept from the machine's answer across a
-   * hub restart, taken here once): each background task, by its id,
-   * description and the last of its output. Its
-   * first turn there reads it, so the session starts again what it still
+   * Tells `row`, launched, what became of the background tasks its last
+   * process ran (db `move_endings`, kept from the machine's word across a
+   * hub restart, taken here once): those that went on without it, each with
+   * its pid and its output's file ({@link keepWork}), and those a move ended,
+   * each with the last of its output. Its
+   * first turn there reads it, so the session starts again only what it still
    * needs: a quiet note, unless its cache is warm or it was waiting on that
    * work or holds a live work item (hub-words.ts, `move-ended`), and the
    * carry-on that goes with it reads it in its turn. Every launch asks
@@ -284,32 +205,79 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
     machineId: string;
   }): void => {
     const ended = ctx.db.moveEndings.take(row.id);
-    if (!ended || ended.tasks.length === 0) {
+    if (!ended) {
       return;
     }
+    const { kept, tasks } = ended;
     const sent = ctx.deliverSend(
-      sessionWord(row, endedByMoveWords(row.harness, ended), {
-        kind: "system",
-        name: MOVE_ENDED_ORIGIN,
-        line: noticeWords.movedEnded(ended.tasks.length),
-      })
+      sessionWord(
+        row,
+        [
+          ...(kept
+            ? [
+                workWords.keptRunning(
+                  kept.how,
+                  harnessName(row.harness),
+                  kept.commands
+                ),
+              ]
+            : []),
+          ...(tasks.length > 0 ? [endedByMoveWords(row.harness, ended)] : []),
+        ].join("\n\n"),
+        {
+          kind: "system",
+          name: MOVE_ENDED_ORIGIN,
+          line: kept
+            ? noticeWords.workRunsOn(kept.commands.length, tasks.length)
+            : noticeWords.movedEnded(tasks.length),
+        }
+      )
     );
     if (sent instanceof ElysiaStatus) {
       console.warn(
-        `[account-carry] the note that its process ended by a move was not sent: ${sent.response.detail}`
+        `[account-carry] the note of what its last process ran was not sent: ${sent.response.detail}`
       );
     }
   };
 
   /**
+   * Commands of session `instanceId` go on without its process, which its
+   * machine is ending (core `WORK_KEPT`): none is one its end cut
+   * (cut-turns.ts `tellCutTasks`). A move's next start tells it of each; one
+   * started again, or that another session went on as, has its start sent
+   * already, and what it is sent now waits behind that.
+   */
+  const keepWork = (
+    machineId: string,
+    instanceId: string,
+    kept: WorkKept | undefined
+  ): void => {
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    if (!(row?.machineId === machineId && kept && kept.commands.length > 0)) {
+      return;
+    }
+    console.info(
+      `[work] ${ctx.sessionName(row)}'s process ends (${kept.how}) and ${kept.commands.length} command(s) it left running go on: ${kept.commands.map((one) => `${one.taskId} (pid ${one.pid})`).join(", ")}`
+    );
+    ctx.db.sessionTasks.drop(
+      instanceId,
+      kept.commands.map((one) => one.taskId)
+    );
+    ctx.db.moveEndings.put(instanceId, { kept, tasks: [] });
+    if (kept.how !== "moved") {
+      tellEndedByMove(row);
+    }
+  };
+
+  /**
    * What happens next to a move a carry left where it was ({@link keptBecause}):
-   * held by work its process holds for later, it goes when that ends or past
-   * its wait ({@link waitForLater}); held by a turn, at that turn's end;
+   * held by work that can't go on without its process, it goes when that
+   * ends, or now when a person asks it again; held by a turn, at that turn's end;
    * otherwise it is dropped.
    */
   const keptNextWords = (why: Kept, toName: string): string => {
     if (why.later) {
-      return `It moves when that work ends, or in ${RESTART_WAIT_CAP_MS / 60_000} minutes at the latest, ending it; the session is told on ${toName} what ended.`;
+      return `It moves when that work ends. Ask for the move again to end that work and go now; the session is told on ${toName} what ended.`;
     }
     return why.running
       ? "It moves when its next turn ends."
@@ -385,7 +353,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
       return {
         later: outcome.why,
         running: true,
-        why: `${outcome.why}, and ${name} doesn't bring that back when it resumes a session on another account`,
+        why: `${outcome.why}, which can't go on without the session's process, and ${name} doesn't bring it back when it resumes`,
       };
     }
     return outcome.state === "live"
@@ -863,6 +831,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
     unstrand,
     moveRowsToAccount,
     tellEndedByMove,
+    keepWork,
     keptNextWords,
     cutTasksWords,
     accountWords,

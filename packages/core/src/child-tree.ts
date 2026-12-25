@@ -25,6 +25,8 @@ export interface TreeRow {
 /** The child whose tree is asked for. */
 export interface TreeChild {
   alive: boolean;
+  /** What it started and its keeper holds for itself since (core `SessiondKeep`), by pid: none of its tree, wherever it hangs. */
+  apart?: ReadonlySet<number>;
   /**
    * The cgroup it started in, as `/proc/<pid>/cgroup` names it: its own
    * group, or the keeper's where it has none. Undefined where there is no
@@ -170,7 +172,7 @@ export const treeOf = async (
   }
   const running = new Map<number, string>();
   const take = (row: TreeRow): void => {
-    if (running.has(row.pid)) {
+    if (running.has(row.pid) || child.apart?.has(row.pid)) {
       return;
     }
     running.set(row.pid, row.started);
@@ -183,9 +185,8 @@ export const treeOf = async (
     // number is the system's to hand out again.
     const own =
       (child.mark !== undefined && row.tree === child.mark) ||
-      (row.pid === child.pid
-        ? child.alive
-        : row.pgid === child.pid || child.known?.get(row.pid) === row.started);
+      child.known?.get(row.pid) === row.started ||
+      (row.pid === child.pid ? child.alive : row.pgid === child.pid);
     if (own) {
       take(row);
     }

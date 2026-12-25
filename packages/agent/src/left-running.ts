@@ -1,7 +1,8 @@
 /**
- * WHAT A SESSION'S HARNESS PROCESS STARTED DOES NOT OUTLIVE ITS DEATH. A
- * Claude Code, pi or OpenCode process killed from outside (an OOM kill, a
- * stray `kill`) leaves the command its turn was running behind: adopted by
+ * WHAT A SESSION'S HARNESS PROCESS STARTED DOES NOT OUTLIVE ITS DEATH,
+ * but for the commands CawCo took out of it before it ended it itself
+ * (kept-jobs.ts). A Claude Code, pi or OpenCode process killed from outside
+ * (an OOM kill, a stray `kill`) leaves the command its turn was running behind: adopted by
  * init, with nobody to end it, on the host and in a workspace alike
  * (2026-10-24: the probe kit's kill of a Claude CLI left two `sleep`s
  * running under PID 1). Its keeper's own sweep ends only what its last
@@ -111,6 +112,8 @@ export const createLeftRunning = () => {
    * record of the one before until that one is found dead.
    */
   const recorded = new Map<string, Recorded[]>();
+  /** Per session, the processes that go on without its harness process (kept-jobs.ts), by pid with their start: neither they nor what they start is left running. */
+  const goingOn = new Map<string, Map<number, string>>();
   /**
    * The sessions a shell call of which runs, each with the harness process
    * it runs under: every one of them is recorded off one reading of the
@@ -212,19 +215,34 @@ export const createLeftRunning = () => {
 
   /** What runs now of `records`' trees: each recorded process still the same one, what it started since, the groups it leads. */
   const leftOf = (
+    on: ReadonlyMap<number, string> | undefined,
     rows: readonly ProcessLineage[],
     records: readonly Recorded[]
   ): ProcessLineage[] => {
+    const apart = new Set(
+      treeOf(
+        rows,
+        new Set(
+          rows
+            .filter((row) => on?.get(row.pid) === row.started)
+            .map((row) => row.pid)
+        )
+      ).map((row) => row.pid)
+    );
     const still = new Set(
       rows
-        .filter((row) =>
-          records.some(
-            (held) => held.tree.get(row.pid)?.started === row.started
-          )
+        .filter(
+          (row) =>
+            !apart.has(row.pid) &&
+            records.some(
+              (held) => held.tree.get(row.pid)?.started === row.started
+            )
         )
         .map((row) => row.pid)
     );
-    return treeOf(rows, still).filter((row) => row.pid !== process.pid);
+    return treeOf(rows, still).filter(
+      (row) => row.pid !== process.pid && !apart.has(row.pid)
+    );
   };
 
   /**
@@ -276,6 +294,18 @@ export const createLeftRunning = () => {
       beatAt(RECORD_FIRST_MS);
     },
 
+    /** `ones` of session `instanceId`'s processes go on without its harness process (kept-jobs.ts): its death ends none of them. */
+    goesOn(
+      instanceId: string,
+      ones: readonly { pid: number; started: string }[]
+    ): void {
+      const on = goingOn.get(instanceId) ?? new Map<number, string>();
+      goingOn.set(instanceId, on);
+      for (const { pid, started } of ones) {
+        on.set(pid, started);
+      }
+    },
+
     /** No shell call of session `instanceId` runs any more: its readings stop, and what they hold stays. */
     commandsEnded(instanceId: string): void {
       stop(instanceId);
@@ -306,13 +336,15 @@ export const createLeftRunning = () => {
         return;
       }
       const living = records.filter(alive);
+      const on = goingOn.get(instanceId);
       if (living.length > 0) {
         recorded.set(instanceId, living);
       } else {
         recorded.delete(instanceId);
+        goingOn.delete(instanceId);
       }
       const rows = await processLineage();
-      const left = leftOf(rows, dead);
+      const left = leftOf(on, rows, dead);
       const running = new Map(rows.map((row) => [row.pid, row.started]));
       const gone = dead.flatMap((held) =>
         [...held.tree].flatMap(([at, one]) =>

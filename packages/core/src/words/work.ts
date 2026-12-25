@@ -313,6 +313,45 @@ export const workWords = {
    */
   commandEnded: (command: string | null | undefined, output: string) =>
     `[CawCo] A command you ran in the background has ended${command ? `: ${command}` : "."}\n\n${output}`,
+  /**
+   * What a session is told as it starts again of the commands that went on
+   * without its last process (agent kept-jobs.ts): `why` is that process's
+   * end, `harness` what tells it meanwhile that they were stopped.
+   */
+  keptRunning: (
+    why: "continued" | "moved" | "restarted",
+    harness: string,
+    commands: readonly {
+      command?: string;
+      description: string;
+      output: string;
+      pid: number;
+      taskId: string;
+    }[]
+  ): string => {
+    const one = commands.length === 1;
+    const opening = {
+      continued: "This conversation goes on from another one.",
+      moved: "You were moved to another account.",
+      restarted: "CawCo started your process again.",
+    }[why];
+    return [
+      `${opening} ${one ? "A command it had" : `${commands.length} commands it had`} in the background still ${one ? "runs" : "run"}. If ${harness} says ${one ? "it was" : "they were"} stopped, that is wrong: don't start ${one ? "it" : "them"} again.`,
+      ...commands.map(
+        ({ command, description, output, pid, taskId }) =>
+          `- Background task ${taskId}: ${description}. Pid ${pid}. Its output goes to ${output}.${command ? `\n    ${command.split("\n").join("\n    ")}` : ""}`
+      ),
+      `You are told when ${one ? "it ends" : "each ends"}. ${harness}'s own task tools no longer reach ${one ? "it" : "them"}: read the output file, and end ${one ? "it" : "one"} with \`kill -TERM -<its pid>\`.`,
+    ].join("\n");
+  },
+  /** What a session is told as a command of {@link keptRunning} ends; how it exited is nobody's to know, as nothing of its own waits on it. */
+  keptEnded: (
+    taskId: string,
+    description: string,
+    output: string,
+    said: string
+  ): string =>
+    `Background task ${taskId} has ended: ${description}. Its exit status isn't known, as it ran on without the process that started it. ${said ? `The last of its output, from ${output}:\n\n${said}` : `It printed nothing to ${output}.`}`,
   /** Why an item is blocked: its delegate type was deleted (hub work-items.ts `blockIfMissing`). */
   missingType: (name: string) =>
     `Its delegate type “${name}” was deleted, so its session isn't started again without it. Put the type back, or stop the item.`,
@@ -615,6 +654,8 @@ export const workWords = {
   leftRunningGoneFirst: "it had ended already",
   /** The keeper's log line once a child of its ended, before the processes it names (sessiond server.ts `#sweep`). */
   leftRunningSwept: "it ended, so what it left running is told to end",
+  /** The keeper's log line as commands of a child go on without it, before the processes it names (sessiond server.ts `#keep`). */
+  leftRunningKept: "what it runs is held for itself from now",
   /**
    * A command a crash cut (hub server.ts, core `CutCommand`): the command,
    * as it was asked, and what it had printed by then; `output` undefined

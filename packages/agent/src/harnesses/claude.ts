@@ -131,6 +131,7 @@ import { CLAUDE_SETTINGS_REFUSED } from "@cawco/core/harness-config";
 import type { ClaudeHookHandler } from "@cawco/core/hooks";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
+import { stdoutFiles } from "@cawco/core/live-processes";
 import { lastOutput, OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import {
   accountConfigDir,
@@ -144,6 +145,7 @@ import {
 } from "@cawco/core/paths/claude";
 import { fleetMemoriesDir } from "@cawco/core/paths/fleet";
 import { mcpGatewayPort } from "@cawco/core/ports";
+import { processLineage } from "@cawco/core/process-identity";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { conversationGone } from "@cawco/core/relaunch";
 import { watchTreeCpu } from "@cawco/core/run-captured";
@@ -202,6 +204,7 @@ import {
   withoutSkillMarkers,
   withSkillMarkers,
 } from "@cawco/core/skill-words";
+import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { TaskOutputSchema } from "@cawco/core/stored-shapes";
 import { resumeCursor } from "@cawco/core/stream";
 import { withPastedText } from "@cawco/core/transcript-rules";
@@ -288,13 +291,14 @@ import { type FleetPlaceSet, placeSetAt } from "../fleet-place-set";
 import type { SetHook } from "../fleet-set-rows";
 import { sessionGitEnv } from "../git-credential";
 import {
-  type CarryHost,
   cannot,
+  type CarryHost,
   type Harness,
   type HarnessContext,
   type HarnessSession,
   HeldProcessRefused,
   type KeeperCustody,
+  type RunningCommand,
   type SessionCarry,
   type SessionControls,
   type SomeControls,
@@ -1452,6 +1456,9 @@ const shellCommandOf = (block: {
   const { command } = block.input;
   return typeof command === "string" ? command : undefined;
 };
+
+/** The file a background task's output goes to ({@link spooledOutput}), its group 1 the task's id. */
+const TASK_OUTPUT = /\/tasks\/([^/]+)\.output$/u;
 
 /** Where the CLI keeps its temp files: its `CLAUDE_CODE_TMPDIR`, else its temp dir. */
 const tempRootOf = (env: Record<string, string | undefined>): string =>
@@ -2783,6 +2790,10 @@ class ClaudeSession implements HarnessSession {
   #background = new Map<string, { description: string; type: string }>();
   /** When this daemon first heard of each of {@link #background}'s tasks, by task id. */
   #backgroundSince = new Map<string, number>();
+  /** The command of each of {@link #background}'s shell tasks this daemon saw start, by task id. */
+  readonly #backgroundCommands = new Map<string, string>();
+  /** Claude Code sets its own pid for every shell it starts and for no MCP server (2.1.345, read off each one's environment). */
+  readonly shellMark = "CLAUDE_PID";
   /**
    * The main thread's shell commands running now, by `tool_use` id, from
    * their `tool_use` until their `tool_result`: the command, and the task
@@ -3546,6 +3557,11 @@ class ClaudeSession implements HarnessSession {
                 { description: task.description, type: task.task_type },
               ])
           );
+          for (const id of this.#backgroundCommands.keys()) {
+            if (!this.#background.has(id)) {
+              this.#backgroundCommands.delete(id);
+            }
+          }
           const now = Date.now();
           this.#backgroundSince = new Map(
             [...this.#background.keys()].map((id) => [
@@ -3836,6 +3852,7 @@ class ClaudeSession implements HarnessSession {
         : undefined;
       if (running) {
         running.taskId = message.task_id;
+        this.#backgroundCommands.set(message.task_id, running.command);
       }
       return;
     }
@@ -4241,7 +4258,7 @@ class ClaudeSession implements HarnessSession {
       return "its conversation is not stored, so nothing could wake it";
     }
     // What a move would lose is held for later, and {@link heldForLater}'s
-    // to say: the move waits for it within a bound, not for ever.
+    // to say.
     if (forMove) {
       return undefined;
     }
@@ -4268,7 +4285,41 @@ class ClaudeSession implements HarnessSession {
   }
 
   /**
-   * Each background task as its process ends for a move, with the last of
+   * Each background shell whose output is a file it prints to itself: the CLI
+   * starts it as its own child, in a process group of its own, its stdout
+   * `…/tasks/<task id>.output`. Measured on 2.1.345 against a stand-in API:
+   * told to end (SIGTERM), the CLI ends each; at its stdin's end it waits
+   * for them; ended outright (SIGKILL), they run on, their files filling,
+   * and the CLI that resumes the conversation leaves both alone. A Monitor's
+   * shell prints into a socket of the CLI and ends with it, and a workflow
+   * or a subagent is the CLI's own work: none of them is here.
+   */
+  async runsOn(pid: number): Promise<RunningCommand[]> {
+    const children = (await processLineage()).filter((row) => row.ppid === pid);
+    const files = await stdoutFiles(children.map((row) => row.pid));
+    return children.flatMap((row) => {
+      const output = files.get(row.pid);
+      const taskId = output && TASK_OUTPUT.exec(output)?.[1];
+      const task = taskId && this.#background.get(taskId);
+      if (!(taskId && task)) {
+        return [];
+      }
+      const command = this.#backgroundCommands.get(taskId);
+      return [
+        {
+          ...(command === undefined ? {} : { command }),
+          description: task.description,
+          output,
+          pid: row.pid,
+          started: row.started,
+          taskId,
+        },
+      ];
+    });
+  }
+
+  /**
+   * Each background task `ids` names as its process ends for a move, with the last of
    * its output read through the CLI's `get_task_output` (on the `Query` at
    * runtime, missing from its type); a task whose output it does not keep (a
    * subagent's) goes without. Each read is given {@link TASK_OUTPUT_READ_MS}:
@@ -4276,9 +4327,10 @@ class ClaudeSession implements HarnessSession {
    * not read in that time says so (`outputUnread`), apart from one that
    * printed nothing.
    */
-  async endedForMove(): Promise<MoveEnded> {
+  async endedForMove(ids: readonly string[]): Promise<MoveEnded> {
+    const ending = [...this.#background].filter(([id]) => ids.includes(id));
     const tasks = await Promise.all(
-      [...this.#background].map(async ([taskId, task]): Promise<EndedTask> => {
+      ending.map(async ([taskId, task]): Promise<EndedTask> => {
         let read: Bounded<TaskOutput>;
         try {
           read = await readWithin(TASK_OUTPUT_READ_MS, () =>
@@ -5359,7 +5411,10 @@ class ClaudeSession implements HarnessSession {
     );
   }
 
-  async stop(): Promise<void> {
+  async stop(leaving = false): Promise<void> {
+    if (leaving && (await this.#endOutright())) {
+      return;
+    }
     // No turn starts from here on; the stream ends, and the CLI's stdin with
     // it, only once the effort reads below have landed.
     this.#input.close();
@@ -5389,6 +5444,27 @@ class ClaudeSession implements HarnessSession {
     this.#handle.close();
     // biome-ignore lint/suspicious/noEmptyBlockStatements: best effort — stop() already tore everything down; only a pump that was still mid-await needs waiting for
     await this.#pump.catch(() => {});
+  }
+
+  /**
+   * Ends the CLI itself, at once, leaving what its background tasks run
+   * ({@link runsOn}): between turns, when its transcript holds the last turn
+   * whole (2.1.345: killed as its `result` was read, every record of the
+   * turn was in the file). Its keeper ends what else it started. False when
+   * there is no process to end.
+   */
+  async #endOutright(): Promise<boolean> {
+    const pid = await this.processId();
+    if (pid === undefined) {
+      return false;
+    }
+    this.#input.close();
+    signalPid(listedPid(pid), "SIGKILL");
+    // biome-ignore lint/suspicious/noEmptyBlockStatements: the end asked for: its stream ends as a killed CLI's does
+    await this.#pump.catch(() => {});
+    this.#input.end();
+    this.#handle.close();
+    return true;
   }
 
   /**

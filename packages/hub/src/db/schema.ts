@@ -3761,8 +3761,9 @@ export const limitStops = sqliteTable("limit_stops", {
 });
 
 /**
- * What a move ended with a session's process (core `MoveEnded`), from its
- * machine's answer until the session is told on its new account (server.ts
+ * What became of the background tasks of a session's process as CawCo ended
+ * it (core `MoveEnded`: ended with it, or going on without it), from its
+ * machine's word until the session is told (account-carry.ts
  * `tellEndedByMove`, at its next launch): a hub restart in between keeps it.
  */
 export const moveEndings = sqliteTable("move_endings", {
@@ -5119,9 +5120,9 @@ export const continuations = sqliteTable(
      */
     askedByUnread: text("asked_by_unread"),
     /**
-     * While the job waits (`waiting`): since when the job has waited, the
-     * bound counting from then (continuations.ts `waitStep`), the work in
-     * flight its source's process holds, which ending it would lose (core
+     * While the job waits (`waiting`): since when the job has waited
+     * (continuations.ts `waitStep`), the work in
+     * flight its source's process holds, which the job would lose (core
      * `CONTROL_WORK_IN_FLIGHT`), and since when that has run (null when not
      * known). `waiting_from` and `waiting_why` are null together, when the
      * job does not wait.
@@ -5131,8 +5132,8 @@ export const continuations = sqliteTable(
     waitingWhy: text("waiting_why"),
     /**
      * The wait as a hub before migration 0414 stored it, when it did not
-     * read whole: none of it placed, so the job's bound counts from when it
-     * next looks, never sooner. Null on every row written since.
+     * read whole: none of it placed, and the job's next look says it anew.
+     * Null on every row written since.
      */
     waitingUnread: text("waiting_unread"),
     createdAt: timestamp("created_at").notNull(),

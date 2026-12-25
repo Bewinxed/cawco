@@ -52,6 +52,7 @@ import {
   type HarnessContext,
   type HarnessSession,
   HeldProcessRefused,
+  type RunningCommand,
   type SessionControls,
   type TurnExtras,
 } from "../harness";
@@ -293,8 +294,7 @@ class AgyRemoteSession
     if (unread) {
       return unread;
     }
-    // A move ends its background commands once it has waited its bound for
-    // them ({@link heldForLater}).
+    // For a move its background commands are {@link heldForLater}'s to say.
     if (this.busyNow || forMove) {
       return undefined;
     }
@@ -448,10 +448,18 @@ class AgyRemoteSession
     return starts.length > 0 ? Math.min(...starts) : undefined;
   }
 
+  /** agy ends every command it moved to the background as its process ends (`assets/b5b3ca96/REPORT.md` §2): none goes on without it. */
+  runsOn(): Promise<RunningCommand[]> {
+    return Promise.resolve([]);
+  }
+
+  /** agy tells its shell apart by no variable. */
+  readonly shellMark = undefined;
+
   /** The commands a move ends with agy's process: agy brings none back on a resume. */
-  endedForMove(): Promise<MoveEnded> {
+  endedForMove(ids: readonly string[]): Promise<MoveEnded> {
     return Promise.resolve({
-      tasks: this.#held().map((id) => ({
+      tasks: ids.map((id) => ({
         taskId: id,
         type: this.#pending.get(id)?.name ?? "command",
         description: this.#pending.get(id)?.asked ?? "a background command",

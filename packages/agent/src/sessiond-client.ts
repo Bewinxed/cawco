@@ -48,6 +48,8 @@ import { watchTreeCpu } from "@cawco/core/run-captured";
 import { standalone } from "@cawco/core/runtime";
 import {
   type ProcSpec,
+  type KeptJob,
+  SESSIOND_KEEP,
   SESSIOND_RELEASE,
   SESSIOND_V1,
   type SessiondAck,
@@ -978,6 +980,24 @@ export class SessiondClient {
       .catch(() => {
         /* the connection ended: the keeper keeps it, and its next follower reads its end there */
       });
+  }
+
+  /** Whether this connection's keeper holds a child's commands for themselves ({@link keep}). */
+  get keeps(): boolean {
+    return this.capabilities.includes(SESSIOND_KEEP);
+  }
+
+  /** `jobs`, which the child `procId` started, go on without it from now (core `SessiondKeep`): all of them, or it throws and none do. */
+  async keep(procId: string, jobs: KeptJob[]): Promise<void> {
+    assertApplied(
+      await this.#command({
+        type: "keep",
+        commandId: crypto.randomUUID(),
+        jobs,
+        procId,
+      }),
+      "keep"
+    );
   }
 
   async spawnProc(

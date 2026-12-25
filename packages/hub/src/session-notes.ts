@@ -16,7 +16,7 @@ import {
   projectNoteLine,
   watchLine,
 } from "./history";
-import { CONTAINERS_ORIGIN, LEAK_ORIGIN } from "./hub-words";
+import { CONTAINERS_ORIGIN, LEAK_ORIGIN, WORK_ENDED_ORIGIN } from "./hub-words";
 import { uuidOf } from "./named-uuid";
 
 /**
@@ -162,6 +162,31 @@ export const createSessionNotes = (ctx: SessionNotesContext) => {
     console.info(`[leak] ${row.id}: ${said.uuid} ended`);
     ctx.changeSend(record, {
       body: { ...record.body, origin: { ...origin, live: "ended" } },
+    });
+  };
+
+  /**
+   * A command session `instanceId` left running, which went on without its
+   * process, has ended (core `WORK_ENDED`): the session is told, once, warm
+   * or cold, asleep or not, as its harness tells it of a background task's
+   * end. One from a machine that does not run the session is nobody's.
+   */
+  const tellWorkEnded = (
+    machineId: string,
+    instanceId: string,
+    said: { uuid?: unknown; content?: unknown; task_id?: string }
+  ): void => {
+    const told = ctx.firstTellingOfLeak(machineId, instanceId, said);
+    if (!told) {
+      return;
+    }
+    if (said.task_id) {
+      ctx.db.moveEndings.dropKept(told.row.id, said.task_id);
+    }
+    console.info(`[work] ${told.row.id}: ${said.task_id} ended`);
+    ctx.tellSession(told.row.id, told.content, {
+      name: WORK_ENDED_ORIGIN,
+      uuid: uuidOf(`${told.row.id}\u0000work\u0000${told.uuid}`),
     });
   };
 
@@ -342,6 +367,7 @@ export const createSessionNotes = (ctx: SessionNotesContext) => {
     leaksTold,
     tellLeak,
     endLeak,
+    tellWorkEnded,
     tellContainers,
     noteProject,
     noteWatch,

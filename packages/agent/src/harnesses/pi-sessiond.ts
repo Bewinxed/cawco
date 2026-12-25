@@ -35,6 +35,7 @@ import {
   cannot,
   type HarnessContext,
   type HarnessSession,
+  type RunningCommand,
   type SessionControls,
   type TurnExtras,
 } from "../harness";
@@ -93,6 +94,14 @@ class PiRemoteSession
   readonly endedForMove = cannot(
     "A pi session is never carried between accounts: it keeps no account dir."
   );
+
+  /** Nothing of it that prints to a file of its own runs outside a turn: none goes on without its process. */
+  runsOn(): Promise<RunningCommand[]> {
+    return Promise.resolve([]);
+  }
+
+  /** pi tells its shell apart by no variable. */
+  readonly shellMark = undefined;
 
   /** It holds no work for later outside a turn: no background task. */
   heldForLater(): RestartHold[] {

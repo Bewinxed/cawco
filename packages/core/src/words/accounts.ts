@@ -494,8 +494,7 @@ export const accountsWords = {
       `Stopped at ${from}’s limit; moves whole to ${to} at ${clock}`,
     /**
      * Its move to `to` waits for work in flight (`work`: "1 command running"),
-     * which no resume brings back: it moves when that ends, or at `clock`
-     * ("20:17") at the latest, ending it.
+     * which can't go on without its process: it moves when that ends.
      */
     carrying: (from: string, to: string, work: string) =>
       `Stopped at ${from}’s limit; moves to ${to} when its work in flight ends (${work}), which no move ends while nobody waits on it`,

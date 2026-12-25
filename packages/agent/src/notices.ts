@@ -1,6 +1,6 @@
 /** CawCo's own lines in a session's transcript, as the neutral system message each is. */
 
-import type { AgentNotice, LeakFound } from "@cawco/core/harness";
+import type { AgentNotice } from "@cawco/core/harness";
 import type { NeutralSystemMessage } from "@cawco/core/session-messages";
 
 /**
@@ -10,7 +10,7 @@ import type { NeutralSystemMessage } from "@cawco/core/session-messages";
  */
 export const noticeMessage = (
   notice: AgentNotice
-): NeutralSystemMessage & { leak?: LeakFound } => ({
+): NeutralSystemMessage => ({
   type: "system",
   subtype: notice.subtype,
   uuid: notice.uuid,
@@ -18,4 +18,6 @@ export const noticeMessage = (
   session_id: "session_id" in notice ? notice.session_id : "",
   ...("content" in notice ? { content: notice.content } : {}),
   ...("leak" in notice ? { leak: notice.leak } : {}),
+  ...("task_id" in notice ? { task_id: notice.task_id } : {}),
+  ...("kept" in notice ? { kept: notice.kept } : {}),
 });

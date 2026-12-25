@@ -419,6 +419,7 @@ import type {
   WorkInFlight as WorkInFlightType,
 } from "./session/controls";
 import type {
+  KeptCommand as KeptCommandType,
   AuthState as AuthStateType,
   ClaudeModelUsage as ClaudeModelUsageType,
   HarnessBlockType as HarnessBlockTypeType,
@@ -444,6 +445,7 @@ import type {
   UserQuestionDismissed as UserQuestionDismissedType,
   UserQuestionResult as UserQuestionResultType,
   UserQuestion as UserQuestionType,
+  WorkKept as WorkKeptType,
 } from "./session-messages";
 import type {
   SessiondAck as SessiondAckType,
@@ -802,7 +804,9 @@ import type {
   MoveAskOutput,
   MoveBecauseOutput,
   MoveClonedOutput,
+  KeptCommandOutput,
   MoveEndedOutput,
+  WorkKeptOutput,
   MoveErrorOutput,
   MoveInspectionOutput,
   MoveJobOutput,
@@ -1180,6 +1184,8 @@ prove<
     Same<BuildInfoOutput, BuildInfoType>,
     Same<CapPeriodOutput, CapPeriodType>,
     Same<EndedTaskOutput, EndedTaskType>,
+    Same<KeptCommandOutput, KeptCommandType>,
+    Same<WorkKeptOutput, WorkKeptType>,
     Same<MoveEndedOutput, MoveEndedType>,
     Same<CarrySessionOutcomeOutput, CarrySessionOutcomeType>,
     Same<CarryLeftOutput, CarryLeftType>,
