@@ -10,13 +10,13 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
-  type Stats,
   statSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import {
   darwinFilesOf,
+  darwinFolderOf,
   darwinHasEnded,
   darwinOwnFile,
   darwinPrograms,
@@ -27,19 +27,23 @@ import { runCaptured } from "@cawco/core/run-captured";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { Effect } from "effect";
+import { type Bytes, bytesOf, shown } from "./byte-names";
 import { runPromise } from "./daemon-runtime";
+import { type Eyes, namesInto, type Place } from "./named-paths";
 import { within } from "./remove-folder";
 import { errorText, warn } from "./session-log";
 
-/** A line of macOS's `mount`: where each disk is mounted. */
-const MOUNTED_ON = / on (.+) \(/u;
+/** A line of macOS's `mount`: where each disk is mounted, and the kind it is. */
+const MOUNTED_ON = / on (.+) \(([^,)]+)/u;
 /** A byte as `/proc/<pid>/mountinfo` spells it in a path. */
 const OCTAL = /\\([0-7]{3})/gu;
 /** A process's entry in `/proc`. */
 const PID = /^\d+$/u;
 
-/** Each mount on this machine: its id and where it is mounted. */
-export const mountTable = async (): Promise<{ id: string; at: string }[]> => {
+/** Each mount on this machine: its id, where it is mounted, and the kind of its disk. */
+export const mountTable = async (): Promise<
+  { at: string; id: string; type: string }[]
+> => {
   if (process.platform === "linux") {
     return readFileSync("/proc/self/mountinfo", "utf8")
       .split("\n")
@@ -47,8 +51,9 @@ export const mountTable = async (): Promise<{ id: string; at: string }[]> => {
       .map((line) => {
         const fields = line.split(" ");
         return {
-          id: fields[0] ?? "",
           at: unescaped(fields[4] ?? ""),
+          id: fields[0] ?? "",
+          type: typeOf(fields),
         };
       });
   }
@@ -58,12 +63,15 @@ export const mountTable = async (): Promise<{ id: string; at: string }[]> => {
   if (ran.code !== 0) {
     throw new Error(`mount failed: ${ran.stderr.trim() || `exit ${ran.code}`}`);
   }
-  return ran.stdout
-    .split("\n")
-    .map((line) => MOUNTED_ON.exec(line)?.[1])
-    .filter((at): at is string => !!at)
-    .map((at) => ({ id: at, at }));
+  return ran.stdout.split("\n").flatMap((line) => {
+    const [, at, type = ""] = MOUNTED_ON.exec(line) ?? [];
+    return at ? [{ at, id: at, type }] : [];
+  });
 };
+
+/** The kind of disk a line of `/proc/<pid>/mountinfo` is of: the field past its lone `-` (proc_pid_mountinfo(5)). */
+const typeOf = (fields: readonly string[]): string =>
+  fields[fields.indexOf("-", 6) + 1] ?? "";
 
 /** What a read of a process's entry in `/proc` meets when it is gone, or another user's. Any other failure is looked into ({@link worksInNow}). */
 const GONE_OR_THEIRS = new Set(["ENOENT", "ESRCH", "EACCES", "EPERM"]);
@@ -91,6 +99,7 @@ interface Mounted {
   at: string;
   device: string;
   root: string;
+  type: string;
 }
 
 /** A path of `/proc/<pid>/mountinfo` as it is, its spaces and newlines no longer in octal. */
@@ -105,85 +114,167 @@ const mountsOf = (pid: string): Mounted[] =>
     .split("\n")
     .filter(Boolean)
     .map((line) => {
-      const [, , device = "", root = "", at = ""] = line.split(" ");
-      return { at: unescaped(at), device, root: unescaped(root) };
+      const fields = line.split(" ");
+      const [, , device = "", root = "", at = ""] = fields;
+      return {
+        at: unescaped(at),
+        device,
+        root: unescaped(root),
+        type: typeOf(fields),
+      };
     });
 
-/** Where `path` is on its disk, as a process with `mounts` sees it: the same for every process, wherever each has the disk mounted. A later mount hides an earlier one at the same place. */
-const onDevice = (
-  mounts: readonly Mounted[],
+/** The one of `mounts`, in the order they were made, that `path` is on: a later one hides an earlier one at the same place. */
+const mountOf = <M extends { at: string }>(
+  mounts: readonly M[],
   path: string
-): { device: string; path: string } | undefined => {
-  const on = mounts
+): M | undefined =>
+  mounts
     .filter(({ at }) => within(path, at))
-    .reduce<Mounted | undefined>(
+    .reduce<M | undefined>(
       (deepest, one) =>
         deepest && deepest.at.length > one.at.length ? deepest : one,
       undefined
     );
+
+/** The kinds of disk that another computer or a program answers for, which may never answer: the network's (Linux's names and macOS's), those mounted when first asked for, and FUSE's. */
+const REMOTE =
+  /^(?:9p|afpfs|afs|autofs|ceph|cifs|fuse(?:\..*)?|macfuse|nfs4?|osxfuse|smb3|smbfs|virtiofs|webdav)$/u;
+
+/** Whether a path is on a {@link REMOTE} one of `mounts`, for a look for the folder at `root`: never on the folder's own disk, which `isItsDisk` tells and which answers already, nor on the way to it. */
+const remoteIn =
+  <M extends { at: string; type: string }>(
+    mounts: readonly M[],
+    root: string,
+    isItsDisk: (mount: M) => boolean
+  ): ((path: Bytes) => boolean) =>
+  (path) => {
+    const asked = shown(path);
+    const on = mountOf(mounts, asked);
+    return (
+      on !== undefined &&
+      REMOTE.test(on.type) &&
+      !(isItsDisk(on) || within(root, asked))
+    );
+  };
+
+/** Where `path` is on its disk, as a process with `mounts` sees it: the same for every process, wherever each has the disk mounted. */
+const onDevice = (
+  mounts: readonly Mounted[],
+  path: string
+): { device: string; path: string } | undefined => {
+  const on = mountOf(mounts, path);
   return (
     on && { device: on.device, path: join(on.root, relative(on.at, path)) }
   );
 };
 
-/**
- * Whether a path process `pid` names is in the folder at `root`, by where
- * both are on their disk and not by name: a sandbox may have the folder, or
- * a folder in it, mounted anywhere (`bwrap --bind <folder> /mnt`), and its
- * `/proc/<pid>/cwd` reads as it sees it. `spaces` holds each mount
- * namespace's mounts, read once.
- */
-const seenIn = (
-  pid: string,
-  root: string,
-  spaces: Map<string, Mounted[]>
-): ((path: string) => boolean) => {
-  const mountsIn = (one: string): Mounted[] => {
-    const space = readOr(() => readlinkSync(`/proc/${one}/ns/mnt`), "");
-    const held = spaces.get(space) ?? mountsOf(one);
-    // None is a process that went, or another user's: another in the same
-    // namespace may still be read.
-    if (space && held.length > 0) {
-      spaces.set(space, held);
-    }
-    return held;
-  };
-  const folder = onDevice(mountsIn("self"), root);
-  return (path) => {
-    if (!isAbsolute(path)) {
-      return false;
-    }
-    if (within(path, root)) {
-      return true;
-    }
-    const there = onDevice(mountsIn(pid), path);
-    return (
-      folder !== undefined &&
-      there !== undefined &&
-      there.device === folder.device &&
-      within(there.path, folder.path)
-    );
+/** The folder at `root` as it is looked for on Linux, and this process's own way of seeing the disk, shared by every program that sees it the same. */
+interface LinuxLook {
+  /** Where it is on its disk ({@link onDevice}). */
+  disk: { device: string; path: string } | undefined;
+  /** This process's mounts. */
+  mounts: readonly Mounted[];
+  ours: Eyes;
+  place: Place;
+  root: string;
+  /** This process's mount namespace. */
+  space: string;
+}
+
+/** What `/proc/<pid>/ns/mnt` and the like name; empty for a process gone or another user's. */
+const linkAt = (path: string): Bytes =>
+  readOr(
+    () => readlinkSync(path, { encoding: "buffer" }),
+    Buffer.of()
+  ).toString("latin1");
+
+const linuxLook = (root: string): LinuxLook => {
+  const mounts = mountsOf("self");
+  const disk = onDevice(mounts, root);
+  return {
+    disk,
+    mounts,
+    ours: {
+      base: "",
+      isRemote: remoteIn(mounts, root, ({ device }) => device === disk?.device),
+      known: new Map(),
+    },
+    place: statSync(root, { bigint: true }),
+    root,
+    space: linkAt("/proc/self/ns/mnt"),
   };
 };
 
-/** Whether process `pid` works in `root`: its folder, an open file, the program it runs or the script that was given it is there. */
-const worksIn = (
-  pid: string,
-  root: string,
-  spaces: Map<string, Mounted[]>
-): boolean => {
-  const seen = seenIn(pid, root, spaces);
+/**
+ * Whether process `pid` works in the folder `look` is for: its own folder,
+ * an open file or the program it runs is there, or a word of its command
+ * names something there (named-paths.ts). What the kernel names is compared
+ * by where both are on their disk and not by name: a sandbox may have the
+ * folder, or a folder in it, mounted anywhere (`bwrap --bind <folder> /mnt`),
+ * and its `/proc/<pid>/cwd` reads as it sees it. Its words are followed as
+ * it would, through its root (proc_pid_root(5): "the process's view of the
+ * filesystem"); another user's, whose view can't be had, through this
+ * process's, and its full paths alone.
+ */
+const worksIn = (pid: string, look: LinuxLook): boolean => {
+  const { disk, ours, place, root, space } = look;
+  const itsSpace = linkAt(`/proc/${pid}/ns/mnt`);
+  const itsRoot = linkAt(`/proc/${pid}/root`);
+  const isOurs = !itsSpace || (itsSpace === space && itsRoot === "/");
+  let read: readonly Mounted[] | undefined;
+  const mounts = (): readonly Mounted[] => {
+    read ??= isOurs ? look.mounts : mountsOf(pid);
+    return read;
+  };
   const inside = (link: string): boolean =>
-    readOr(() => seen(readlinkSync(link)), false);
-  return (
+    readOr(() => {
+      const path = readlinkSync(link);
+      if (!isAbsolute(path)) {
+        return false;
+      }
+      if (within(path, root)) {
+        return true;
+      }
+      const there = onDevice(mounts(), path);
+      return (
+        disk !== undefined &&
+        there?.device === disk.device &&
+        within(there.path, disk.path)
+      );
+    }, false);
+  if (
     inside(`/proc/${pid}/cwd`) ||
     inside(`/proc/${pid}/exe`) ||
-    readOr(() => readFileSync(`/proc/${pid}/cmdline`, "utf8"), "")
-      .split("\0", 2)
-      .some(seen) ||
     readOr(() => readdirSync(`/proc/${pid}/fd`), []).some((fd) =>
       inside(`/proc/${pid}/fd/${fd}`)
     )
+  ) {
+    return true;
+  }
+  const words = readOr(
+    () => readFileSync(`/proc/${pid}/cmdline`, "latin1"),
+    ""
+  ).split("\0");
+  const cwd = linkAt(`/proc/${pid}/cwd`);
+  return namesInto(
+    words,
+    // As this process reads it, below the root of one that has another.
+    (itsRoot !== "/" && cwd.startsWith(`${itsRoot}/`)
+      ? cwd.slice(itsRoot.length)
+      : cwd) || undefined,
+    place,
+    isOurs
+      ? ours
+      : {
+          base: `/proc/${pid}/root`,
+          isRemote: remoteIn(
+            mounts(),
+            root,
+            ({ device }) => device === disk?.device
+          ),
+          known: new Map(),
+        }
   );
 };
 
@@ -239,7 +330,7 @@ const worksInNow = async (program: Looked, root: string): Promise<boolean> => {
 /** Every program but this agent, by its entry in `/proc`, looked at for the folder at `root`. */
 const linuxPrograms = (root: string): Looked[] => {
   const own = String(process.pid);
-  const spaces = new Map<string, Mounted[]>();
+  const looked = linuxLook(root);
   return readdirSync("/proc")
     .filter((pid) => PID.test(pid) && pid !== own)
     .map((pid) => ({
@@ -250,7 +341,7 @@ const linuxPrograms = (root: string): Looked[] => {
           "a program"
         ),
       pid: Number(pid),
-      worksIn: () => worksIn(pid, root, spaces),
+      worksIn: () => worksIn(pid, looked),
     }));
 };
 
@@ -268,70 +359,24 @@ const kernelPlace = (root: string): HeldFile => {
   }
 };
 
-/** Whether `path`, one a program was started with, is in the folder that is `root` on disk: it, or a folder above it, is that one. Each folder is looked at once, and kept in `known`. */
-const standsIn = (
-  path: string,
-  root: Pick<Stats, "dev" | "ino">,
-  known: Map<string, boolean>
-): boolean => {
-  const held = known.get(path);
-  if (held !== undefined) {
-    return held;
-  }
-  let found: Stats | undefined;
-  try {
-    found = statSync(path);
-  } catch {
-    // Not there any more, or no path at all: the folders above it say.
-  }
-  const isIt = found?.dev === root.dev && found.ino === root.ino;
-  const stands =
-    isIt || (dirname(path) !== path && standsIn(dirname(path), root, known));
-  known.set(path, stands);
-  return stands;
-};
-
-/** The longest path a macOS call takes, its NUL included (<sys/syslimits.h>): a longer argument names no file. */
-// @limit external: macOS PATH_MAX is 1024 (<sys/syslimits.h>)
-const PATH_MAX = 1024;
-
-/** How many links a path is followed through (`MAXSYMLINKS`, <sys/param.h>). */
-// @limit external: macOS MAXSYMLINKS is 32 (<sys/param.h>)
-const LINKS_AT_MOST = 32;
-
-/** {@link standsIn} of `path` or of what it is a link to. Asked by stat(2) and readlink(2) alone: a realpath(3) here opens the file, and macOS asks the person before anything of theirs in Documents or Downloads is opened. */
-const leadsInto = (
-  path: string,
-  root: Pick<Stats, "dev" | "ino">,
-  known: Map<string, boolean>
-): boolean => {
-  let at = path;
-  for (let links = 0; links <= LINKS_AT_MOST; links += 1) {
-    if (standsIn(at, root, known)) {
-      return true;
-    }
-    try {
-      const target = readlinkSync(at);
-      at = isAbsolute(target) ? target : `${dirname(at)}/${target}`;
-    } catch {
-      // No link, or not there any more.
-      return false;
-    }
-  }
-  return false;
-};
-
 /**
  * {@link linuxPrograms} on macOS, by what the kernel says of each (core
- * process-identity.ts `darwinFilesOf`, `processArgs`), a path of its own
- * compared byte for byte with the folder's. A file it gives no path for, on
+ * process-identity.ts `darwinFilesOf`, `processArgs`): a path the kernel
+ * gives compared byte for byte with the folder's, and the words of its
+ * command by what they name (named-paths.ts). A file it gives no path for, on
  * the folder's disk, may be there, so its program can't be read.
  */
-const darwinProgramsNow = (root: string): Looked[] => {
+const darwinProgramsNow = async (root: string): Promise<Looked[]> => {
   const place = kernelPlace(root);
   const under = `${place.path}/`;
-  const onDisk = statSync(root);
-  const known = new Map<string, boolean>();
+  const onDisk = statSync(root, { bigint: true });
+  const mounts = await mountTable();
+  const disk = mountOf(mounts, root)?.at;
+  const eyes: Eyes = {
+    base: "",
+    isRemote: remoteIn(mounts, root, ({ at }) => at === disk),
+    known: new Map(),
+  };
   return darwinPrograms().map((program) => ({
     hasEnded: () => darwinHasEnded(program.pid),
     name: () => program.name,
@@ -349,14 +394,12 @@ const darwinProgramsNow = (root: string): Looked[] => {
       if (!args) {
         throw new Error("its arguments can't be read");
       }
-      return args.argv
-        .slice(0, 2)
-        .some(
-          (arg) =>
-            isAbsolute(arg) &&
-            arg.length < PATH_MAX &&
-            leadsInto(arg, onDisk, known)
-        );
+      return namesInto(
+        args.argv.map(bytesOf),
+        darwinFolderOf(program.pid)?.path || undefined,
+        onDisk,
+        eyes
+      );
     },
   }));
 };
@@ -364,12 +407,12 @@ const darwinProgramsNow = (root: string): Looked[] => {
 /** How long programs are looked at before the loop has a turn. Ours: each is some hundred calls to the kernel, a millisecond or so. */
 const LOOKING_MS = 8;
 
-/** Programs other than this agent that work under `root`, a real path: this user's with their folder, a file they have open or mapped, their program or the script it was given there; on Linux anyone's that can be read. */
+/** Programs other than this agent that work under `root`, a real path: this user's with their folder, a file they have open or mapped or their program there, or anything there named in their command; on Linux anyone's that can be read. */
 export const programsAt = async (root: string): Promise<Program[]> => {
   const programs =
     process.platform === "linux"
       ? linuxPrograms(root)
-      : darwinProgramsNow(root);
+      : await darwinProgramsNow(root);
   const found: Program[] = [];
   let since = performance.now();
   for (const program of programs) {
