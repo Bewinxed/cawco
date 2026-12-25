@@ -721,7 +721,7 @@ export interface CanvasState extends Partial<StageMeasuring> {
    * picture, and what they read (core layout-guides.ts); null when the
    * stage doesn't stand at it.
    */
-  layout?: (key: string) => LayoutRead | null;
+  layout?: (key: string) => Promise<LayoutRead | null>;
   loaded: () => string[];
   /** The parts of state `key`'s drawing as Compare matches them (diff.ts), for the hub's picture of a state compared with; null when the stage doesn't stand at it. */
   parts?: (key: string) => PartRead[] | null;
