@@ -179,13 +179,20 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import { hubSecrets, openOrNull } from "../secret-box";
-import { storedEnum, storedJson } from "../stored-json";
+import { storedEnum, storedJson, storedJsonKept } from "../stored-json";
 import {
   machineColumn,
   projectColumn,
   sessionColumn,
   sessionKeyColumn,
 } from "./owner-columns";
+import {
+  ASK_KEEP,
+  LINE_BODY_KEEP,
+  LINE_KEEP,
+  MOVE_ASKER_KEEP,
+  RESULT_KEEP,
+} from "./rollback-keeps";
 import {
   AcceptanceCheckStateSchema,
   AcceptanceStatedSchema,
@@ -2269,7 +2276,7 @@ export const workItems = sqliteTable(
      * and what to check. A later call replaces it. Null:
      * none yet, or the item is no task's attempt.
      */
-    taskResult: storedJson(AttemptResultSchema)("task_result"),
+    taskResult: storedJsonKept(AttemptResultSchema, RESULT_KEEP)("task_result"),
     /**
      * What its `finish_item` named it made (core linked.ts `Made`): the
      * artifacts drawn in place in its report, and each link to what it
@@ -3965,7 +3972,7 @@ export const owedMoves = sqliteTable("owed_moves", {
   /** A person asked for it: the at-limit controller only carries it out. */
   byHand: integer("by_hand", { mode: "boolean" }).notNull().default(false),
   /** The line written once it lands; null for none. */
-  move: storedJson(AccountMoveSchema)("move"),
+  move: storedJsonKept(AccountMoveSchema, LINE_KEEP)("move"),
   waits: storedEnum(OwedMoveWaitSchema)("waits").notNull(),
   /**
    * A model a person picked while the move waits, checked against the
@@ -4211,7 +4218,7 @@ export const limitEvents = sqliteTable(
      */
     kind: storedEnum(z.enum(ACCOUNT_MOVE_KINDS))("kind"),
     /** The rest of the line, put back with its kind by the row mapper (db at-limit.ts); null with {@link limitEvents.kind}. */
-    body: storedJson(AccountMoveBodySchema)("body"),
+    body: storedJsonKept(AccountMoveBodySchema, LINE_BODY_KEEP)("body"),
     /**
      * The line as it was stored, when its kind did not read as kinds became
      * a column (migration 0410): not JSON, not an object, or a kind that is
@@ -5282,7 +5289,10 @@ export const continuations = sqliteTable(
     /** The session or task that asked, for `session` and `task`, the folder move for `folder`, the thing for `event`, the project for `caw`; null otherwise. */
     askedById: text("asked_by_id"),
     /** A move's own fields, for `move`; null otherwise. */
-    askedByMove: storedJson(MoveAskerSchema)("asked_by_move"),
+    askedByMove: storedJsonKept(
+      MoveAskerSchema,
+      MOVE_ASKER_KEEP
+    )("asked_by_move"),
     /**
      * The asker as a hub before migration 0414 stored it, when it did not
      * read whole: the job is then the person's (`asked_by_kind`), so it is
@@ -8031,7 +8041,7 @@ export const asks = sqliteTable(
     /** When an approved permit's grant lapsed unspent. */
     lapsedAt: integer("lapsed_at"),
     /** What was asked, who answered, what the call said (core `ASK_KEPT`). Null: `record_unread` set. */
-    kept: storedJson(ASK_KEPT)("kept"),
+    kept: storedJsonKept(ASK_KEPT, ASK_KEEP)("kept"),
     /**
      * A connect or browser ask, whole (core `ACT_KEPT`), `kind` and `kept`
      * null beside it: a build from before those kinds withdraws it as one

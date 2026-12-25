@@ -42,6 +42,8 @@ const UNSERVED_TESTFLIGHT = new Set([
   "ios 20261017",
 ]);
 const NIGHTLY = /^nightly-(\d+)-[0-9a-f]+$/u;
+/** A stable release's tag. */
+const STABLE = /^v\d+\.\d+\.\d+$/u;
 /** A build number is its upload day, `yyyymmdd`, then `.2`, `.3` (testflight.py `next_number`). */
 const TESTFLIGHT = /^testflight-(ios|mac)-((\d{4})(\d{2})(\d{2})(?:\.\d+)?)$/u;
 
@@ -86,7 +88,11 @@ const git = (cwd: string, args: string[]) => {
   });
 };
 
-/** Origin's release tags, by name, each the commit it names; read once a process. */
+/** The branch the next stable release is cut on: what is on it is about to be in people's hands. */
+const RELEASE_BRANCH = "release-next";
+const HEADS = "refs/heads/";
+
+/** Origin's release tags and its release branch, by name, each the commit it names; read once a process. */
 let read: Map<string, string> | undefined;
 const originTags = (cwd: string): Map<string, string> => {
   if (read) {
@@ -94,20 +100,23 @@ const originTags = (cwd: string): Map<string, string> => {
   }
   const listed = git(cwd, [
     "ls-remote",
-    "--tags",
     "origin",
     "refs/tags/nightly-*",
     "refs/tags/testflight-*",
+    "refs/tags/v*",
+    `${HEADS}${RELEASE_BRANCH}`,
   ]);
   if (listed.exitCode !== 0) {
     throw new Error(
-      `origin can't be reached, so what is shipped is unknown and nothing is checked against it: git ls-remote --tags origin: ${listed.stderr.toString().trim()}`
+      `origin can't be reached, so what is shipped is unknown and nothing is checked against it: git ls-remote origin: ${listed.stderr.toString().trim()}`
     );
   }
   const byName = new Map<string, string>();
   for (const line of listed.stdout.toString().split("\n").filter(Boolean)) {
     const [sha, ref] = line.split("\t") as [string, string];
-    const name = ref.slice("refs/tags/".length);
+    const name = ref.startsWith(HEADS)
+      ? ref.slice(HEADS.length)
+      : ref.slice("refs/tags/".length);
     // An annotated tag's `^{}` line is the commit it names; it wins over the tag object.
     if (name.endsWith("^{}")) {
       byName.set(name.slice(0, -3), sha);
@@ -162,6 +171,39 @@ export const publishedNightlies = (cwd: string): Baseline[] => {
 /** The newest published nightly: the highest build count among origin's tags. */
 export const newestNightly = (cwd: string): Baseline =>
   publishedNightlies(cwd)[0] as Baseline;
+
+/** What takes over a rolled-back trial's rows (hub db/undone-trial.ts): a build without it takes none, so it reads nothing this one wrote. */
+const TAKES_TRIAL = "packages/hub/src/db/undone-trial.ts";
+
+/**
+ * The builds an update to this one can be rolled back to that then read what
+ * it wrote: the newest stable release, the release about to go out, and the
+ * newest nightly, each once it takes a trial's rows over. One commit once.
+ */
+export const rollbackReaders = (cwd: string): Baseline[] => {
+  const [stable] = tags(cwd, "v")
+    .filter(([tag]) => STABLE.test(tag))
+    .sort(([a], [b]) => Bun.semver.order(b.slice(1), a.slice(1)));
+  const next = originTags(cwd).get(RELEASE_BRANCH);
+  const readers: Baseline[] = [
+    ...(stable ? [{ label: stable[0], commit: stable[1] }] : []),
+    ...(next
+      ? [{ label: `the release on ${RELEASE_BRANCH}`, commit: next }]
+      : []),
+    newestNightly(cwd),
+  ];
+  const commits = new Set<string>();
+  return readers.filter(({ commit }) => {
+    if (
+      commits.has(commit) ||
+      git(cwd, ["cat-file", "-e", `${commit}:${TAKES_TRIAL}`]).exitCode !== 0
+    ) {
+      return false;
+    }
+    commits.add(commit);
+    return true;
+  });
+};
 
 /** Every TestFlight build uploaded in the last 90 days, by platform and build number. */
 const installableTestFlight = (cwd: string, now = Date.now()): Baseline[] =>
