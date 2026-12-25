@@ -22,7 +22,9 @@ import {
   readWhileLive,
   readWithin,
 } from "@cawco/core/bounded";
+import { timerMs } from "@cawco/core/clock";
 import { DASHBOARD_STARTED_HEADER } from "@cawco/core/dashboard-relay";
+import { RECONNECTING_MS } from "@cawco/core/handover";
 import { currentKeeper } from "@cawco/core/keepers";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
@@ -187,6 +189,15 @@ const askHub = <A extends HubAnswer>(
     byMs
   );
 
+/** The hub's `GET /health`: whether it is up, and the build it runs. */
+const askHubHealth = (hub: string, byMs: number | undefined) =>
+  askHub(
+    `${hub}${hubPath(hubRoutes.health)}`,
+    hub,
+    (client) => client.health.get(),
+    byMs
+  );
+
 /**
  * What stands between the new build and healthy. `hubSilent`: the hub said
  * nothing of this machine's row (no answer in time, no connection, or an
@@ -197,7 +208,9 @@ const askHub = <A extends HubAnswer>(
  * the hub hung for twenty minutes and every other machine rolled 6688 back
  * for it). On the hub's machine the hub is the new build, so its silence is
  * the build's own. Only the row, or the hub's 404 for a machine it does not
- * know, is the hub's word on this machine's agent.
+ * know, is the hub's word on this machine's agent; and a row that says
+ * offline says nothing of it while its hub has only just started again, when
+ * every machine reads offline until its agent is back ({@link HubStarts}).
  */
 export interface HealthProblem {
   hubSilent: boolean;
@@ -220,6 +233,54 @@ export interface HealthProblem {
 export type Starts = Partial<
   Record<"agent" | "dashboard" | "hub", number> & { keeper: string }
 >;
+
+/**
+ * The starts of another machine's hub, as a trial hears them (`GET /health`),
+ * and so whether the hub has just come back. A start seen to change is what
+ * says it, timed on this machine's own clock (`now`): the hub's `startedAt` is
+ * read on the hub's, and is never compared with a moment of this one's. The
+ * first start heard is no change: the hub may have run for a year.
+ */
+export class HubStarts {
+  readonly #now: () => number;
+  #heard: { changedAt?: number; startedAt: number } | undefined;
+
+  constructor(now: () => number) {
+    this.#now = now;
+  }
+
+  /** The hub says it started at `startedAt`; one of a build that says no start is not heard. */
+  hear(startedAt: number | undefined): void {
+    if (startedAt !== undefined && startedAt !== this.#heard?.startedAt) {
+      this.#heard = {
+        startedAt,
+        ...(this.#heard ? { changedAt: this.#now() } : {}),
+      };
+    }
+  }
+
+  /** It started again within the window every agent has to connect again in (core handover.ts {@link RECONNECTING_MS}). */
+  justBack(): boolean {
+    const changedAt = this.#heard?.changedAt;
+    return (
+      changedAt !== undefined &&
+      this.#now() - changedAt < timerMs(RECONNECTING_MS)
+    );
+  }
+}
+
+/** Whether another machine's hub has just come back ({@link HubStarts}), its start heard now. */
+const hubJustBack = async (
+  hub: string,
+  starts: HubStarts,
+  byMs: number | undefined
+): Promise<boolean> => {
+  const health = await askHubHealth(hub, byMs);
+  if (health.kind === "answered") {
+    starts.hear(health.value?.build?.startedAt);
+  }
+  return starts.justBack();
+};
 
 /**
  * What a probe came to: the first thing wrong, or `cut`, when the trial's
@@ -246,6 +307,8 @@ export async function probeHealth(options: {
   agentStartedAfterMs?: number;
   /** The trial's deadline, in ms since the epoch: no request is waited on past it (beyond {@link PROBE_FLOOR_MS}), and one it lets go of is `cut`. */
   byMs?: number;
+  /** The hub's starts, kept from probe to probe by the trial that asks. */
+  hubStarts: HubStarts;
   installation: Pick<BinaryInstallation, "dashboardUrl" | "hubUrl" | "role">;
   machineId: string;
   /** The agent's row must report that it holds its sessiond connection. */
@@ -291,12 +354,7 @@ async function probeHubMachine(
   // A probe with no answer is a problem that stands for now: the trial's
   // verification asks again until its deadline (cli binary-apply.ts `verify`).
   const hub = installation.hubUrl;
-  const health = await askHub(
-    `${hub}${hubPath(hubRoutes.health)}`,
-    hub,
-    (client) => client.health.get(),
-    byMs
-  );
+  const health = await askHubHealth(hub, byMs);
   switch (health.kind) {
     case "cut":
       return health;
@@ -414,6 +472,7 @@ async function probeKeeper(version: string): Promise<Probed> {
 async function probeAgentRow(options: {
   agentSince: number;
   byMs?: number;
+  hubStarts: HubStarts;
   installation: Pick<BinaryInstallation, "hubUrl" | "role">;
   machineId: string;
   requireCustody?: boolean;
@@ -451,11 +510,21 @@ async function probeAgentRow(options: {
     return silent("answered something other than its row");
   }
   const row = asked.value;
-  if (
-    row?.status !== "online" ||
-    row.build?.version !== version ||
-    (row.build.startedAt ?? 0) <= agentSince
-  ) {
+  const startedAt = row?.build?.startedAt ?? 0;
+  const onBuild = row?.build?.version === version && startedAt > agentSince;
+  // Asked after the row, so a row a hub just back answered is read as one.
+  const justBack =
+    installation.role !== "hub" &&
+    (await hubJustBack(hub, options.hubStarts, options.byMs));
+  // This build's agent was on the row and only its link is missing: an agent
+  // that never got there, or is still away once the window every agent has is
+  // over, is the build's, as below.
+  if (justBack && onBuild && row?.status !== "online") {
+    return silent(
+      "has just started again, and this machine's agent is not back on it yet"
+    );
+  }
+  if (!(onBuild && row?.status === "online")) {
     const unknown =
       asked.status === 404 ? "the hub knows no such machine" : undefined;
     const seen = row
@@ -472,5 +541,5 @@ async function probeAgentRow(options: {
       `this machine's agent isn't connected to the process that keeps its sessions running (its row says ${row.custody?.state ?? "nothing about that connection"})`
     );
   }
-  return healthy({ agent: row.build.startedAt });
+  return healthy({ agent: startedAt });
 }
