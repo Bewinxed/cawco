@@ -13,18 +13,17 @@ them without a reload, and the browser's back goes back. A loading state
 holds still until the switcher moves.
 
 ```sh
-bun design-previews/suggestions/app/build.ts                  # build index.html and assets/
 python3 -m http.server -d design-previews/suggestions 8080    # any static server on this folder
 ```
 
 ## The surroundings
 
-Every direction stands in Today's surroundings exactly (`app/Surround.svelte`):
+Every direction stands in Today's surroundings exactly:
 Caw at 80 and the heading on the left edge ("What’s next for Cawco?" in his
 thread and on the phone, "Nothing on the board yet" on the empty board), the
 direction's set under them, and the composer at the foot, where it stays.
 What a set holds past its room scrolls above the composer under the house's
-40px edge fade (`--c-edge-fade-len`), drawn by `app/edges.js` from where the
+40px edge fade (`--c-edge-fade-len`), drawn from where the
 scroll stands rather than by the kit's scroll-driven fade, so a still capture
 keeps it. A direction differs only where the designer's report says so, and
 the switcher's note says it in one line:
@@ -66,7 +65,7 @@ direction hasn't is hidden from the switcher.
 ## The words
 
 Only the owner's own starters, as the hub wrote them for his live projects,
-reasons and all (`app/starters.tsv`, read by `app/starters.js`): three is
+reasons and all: three is
 Cawco's board's first three; one, its failed routine; seven, Cawco's
 board's first four and three of Cawco-Dev's; longest, his three at the
 hub's 90-character cap. Nothing is made up. The directions' own copy is the
@@ -78,7 +77,7 @@ ready to edit".
 ## The press moments
 
 On the house helpers and tokens, each moment's runs on one clock (one
-start, one duration, one easing; `app/clock.js`), a fade alone with less
+start, one duration, one easing), a fade alone with less
 motion:
 
 - **Unsent drafts:** the bubble scales to 0.985 under the hand, then travels
@@ -95,7 +94,7 @@ motion:
 ## Values with no token
 
 The directions' values the house has no token for stand as preview-only
-variables in `app/preview.css`:
+variables in its stylesheet:
 
 | Variable | Value | From |
 | --- | --- | --- |
@@ -130,13 +129,9 @@ variables in `app/preview.css`:
 
 ## Files
 
-- `app/`: the page's source. `main.js` (the shared switcher and its groups), `Preview.svelte` (the stage),
-  `states.js` (groups and keys), `starters.js` and `starters.tsv` (his
-  words), `directions/` (Today, Drafts, Ledger, Tray), `Composer.svelte`,
-  `Surround.svelte`, `CawStill.svelte`, `clock.js`, `edges.js`, `preview.css`, `build.ts` (the dashboard's
-  Vite and plugins). Every direction is the dashboard's own primitives and
-  tokens (Suggestions, the kit's chips, Skeleton, Solar glyphs, the motion
-  helpers); nothing goes into the product until the owner picks.
-- `index.html`, `assets/`: what `app/build.ts` writes. Generated.
+- `index.html`, `assets/`: the page as it was built on 2026-10-26 from the
+  dashboard's own primitives and tokens (Suggestions, the kit's chips,
+  Skeleton, Solar glyphs, the motion helpers), kept as it stands: some of
+  them have left the dashboard, and nothing rebuilds it.
 - `caw/`: Caw's stills by day and by night on the paper rim, the same still
   at 80 in the hero and at 28 in the head.

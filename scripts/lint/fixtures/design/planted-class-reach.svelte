@@ -10,7 +10,7 @@
   function toneOf(open: boolean) {
     return open ? "gap-2" : "gap-items";
   }
-  const derived = $derived.by(() => "gap-2");
+  const reached = $derived.by(() => "gap-2");
   const box = document.createElement("div");
   box.className = "gap-2";
   box.classList.add("gap-2");
@@ -30,8 +30,8 @@
 
 <div class={TONES[kind]}>x</div>
 <div class={toneOf(true)}>x</div>
-<div class={derived}>x</div>
-<div class={READ_ELSEWHERE[kind]}>x</div>
+<div class={reached}>x</div>
+<div class={READ_ELSEWHERE[kind === "a" ? "one" : "other"]}>x</div>
 {@render row("gap-2")}
 <PlantedTone tone="gap-2" />
 <span data-at={[mounted, look, inks, pin, swapped, glued]}>x</span>

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // The planted mistakes of Golar's rules. Those standing for the dashboard's
+  // files import its modules by names that resolve only inside it: modules.d.ts
+  // declares them, for this project alone. The Biome plugins' fixtures are a
+  // project of their own (biome/).
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../../.tsbuild/scripts/lint-fixtures.tsbuildinfo"
+  },
+  "include": ["**/*.ts", "**/*.svelte"],
+  "exclude": ["biome"],
+  "references": [
+    { "path": "../../../packages/agent" },
+    { "path": "../../../packages/core" },
+    { "path": "../../../packages/hub" },
+    { "path": "../../../packages/providers" }
+  ]
+}

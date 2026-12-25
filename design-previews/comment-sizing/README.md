@@ -7,7 +7,6 @@ thread where the chosen option puts it.
 
 ```sh
 python3 -m http.server -d design-previews/comment-sizing 8080   # any static server on this folder
-bun design-previews/comment-sizing/capture/capture.ts            # remake parts.js, house.css, fonts/
 ```
 
 - **Option**: A, beside the comment (the proposed card, played live: the
@@ -37,10 +36,10 @@ What it is made of:
   sheet is it, at the option's width. That card left the product until its
   design is approved (4f12dbb2f), so nothing rebuilds it: it is the proposal
   as it stood.
-- `parts.js`: every other comment part as its real component drew it
-  (PinCard, CommentRail, CommentComposer, PinMark, the kit's Button and
-  split handle), mounted with `capture/fixture.js` by `capture/Stage.svelte`
-  in the dashboard's own dev server; the live card holds PinCard's.
+- `parts.js`: every other comment part as its real component drew it on
+  2026-10-25 (PinCard, CommentRail, CommentComposer, PinMark, the kit's
+  Button and split handle), kept as it stands: those components have changed
+  since, and nothing remakes it. The live card holds PinCard's.
 - `house.css`: the dashboard's stylesheet cut to the rules those parts reach;
   `fonts/` the two faces they draw in.
 - `preview.js` places them: tells the live card where the pill and what it

@@ -2,7 +2,7 @@
  * The comment sizing preview: the preview pane at a real size, its decision
  * page, the comments' pills on it, the Comments rail, and the open thread
  * where the chosen option puts it. Every comment part is the real
- * component's markup (parts.js, captured by capture/capture.ts); option A's
+ * component's markup (parts.js, captured on 2026-10-25); option A's
  * card and composer are the product's own PinFloat, live (live-card/card.js,
  * built from the dashboard's source by apps/dashboard/scripts/comment-card.vite.ts):
  * the thread's card hung from its pin's foot (HangCard), sliding out of it

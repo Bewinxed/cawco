@@ -9,7 +9,6 @@ comments, read from the hub.
 
 ```sh
 python3 -m http.server -d design-previews/tablet-comments 8080   # any static server on this folder
-bun design-previews/tablet-comments/capture/capture.ts             # remake parts.js, house.css, fonts/, hung-shadow.png, page/
 ```
 
 The address keeps what is shown: `?option=a|b&width=744|820|1024&state=list|thread|none&pin=1|2`.
@@ -33,23 +32,24 @@ The address keeps what is shown: `?option=a|b&width=744|820|1024&state=list|thre
 
 What it is made of:
 
-- `parts.js`, `house.css`, `fonts/`, `hung-shadow.png`: written by
-  `capture/capture.ts`, which mounts `capture/Stage.svelte` on the
-  dashboard's dev server under a finger (a touch page at 2x): CommentRail
+- `parts.js`, `house.css`, `fonts/`, `hung-shadow.png`: the dashboard's own
+  parts as they drew on 2026-10-25 under a finger (a touch page at 2x), kept
+  as they stand: HangCard and motion/hung-shadow have left the dashboard, and
+  nothing remakes them. They are CommentRail
   with the two pins, each pin's PinCard, PinMark, four BarGlass groups,
   ArtifactMenu, HangCard hung from a row's box and from a glass group (its
   shadow drawn by motion/hung-shadow as the Shell draws it), and the kit's
-  Button for Back. Generated; never edited by hand.
+  Button for Back.
 - `page/`: the page under review, the comment-sizing preview as the
-  repository holds it, copied by capture.ts. The pins stand on its elements
+  repository held it on that day. The pins stand on its elements
   by their selectors and points; one whose element is missing is drawn gone.
 - `pins.json`: the hub's comment rows for the comment-sizing preview
   (comment_read, all, 2026-10-25T06:36:37Z), each pin's anchor, point, looks
   and whole thread; the elements' captured styles and each pin's title and
   link are left out. The session that answers is named as the hub names it.
   Every age (a row's, a thread's entries') is told against `now`, the
-  moment the pins were read: capture/now.js fixes the stage's clock to it,
-  so the ages never go stale, and the manifest records it.
+  moment the pins were read, so the ages never go stale, and the manifest
+  records it.
 - `preview.js`: the frame and the house motion ported line for line: hang's
   open and close (translate alone under a cut that never moves, `--dur-pop`
   in and `--dur-exit` out on `--ease-out`, interruptible, the kit's fade
