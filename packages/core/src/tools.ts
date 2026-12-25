@@ -785,7 +785,9 @@ export const TOOL_CATALOG: ToolSpec[] = [
     name: "Antigravity CLI",
     homepage: "https://antigravity.google",
     bin: "agy",
-    versionCommand: "agy --disable-telemetry --version",
+    // 1.6.1 and later refuse `agy acp`'s flags here ("flags provided but not
+    // defined: -disable-telemetry"); `--version` prints and exits.
+    versionCommand: "agy --version",
     // At least 1.5.26, the first to load an MCP server's tools through
     // `call_mcp_tool`: an older one dropped those of its session's servers
     // that didn't fit one shared budget, so a server with large tools had
@@ -799,8 +801,7 @@ export const TOOL_CATALOG: ToolSpec[] = [
     // its ACP sign-in methods and its `session/new` model list.
     minVersion: "1.5.27",
     // Every run CawCo starts has telemetry, crash reports and self-update
-    // off (tsk-340): `--disable-telemetry` is a flag of agy's every command
-    // on 1.5.18 (`agy --help`), the version read's included; the crash
+    // off (tsk-340): `--disable-telemetry` is a flag of `agy acp`; the crash
     // reports' sample rate is a variable of the binary's own
     // (`ANTIGRAVITY_SENTRY_SAMPLE_RATE`, in its strings); and CawCo keeps it
     // current through its tool updates instead.
