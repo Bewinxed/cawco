@@ -40,7 +40,9 @@ export interface ProjectTypes {
 /**
  * Create and edit are the same route on the hub — `PUT` upserts by name. Its
  * body is the fields the route takes: the name rides the path, and `role`
- * is a project type file's alone (core `DelegateType`).
+ * is a project type file's alone (core `DelegateType`). Every other field is
+ * named here: one the type has and this leaves out, or the route doesn't
+ * take, fails the type check, so none is lost on a save.
  */
 export const saveDelegateType = (draft: DelegateType) =>
   hubData(
@@ -56,7 +58,8 @@ export const saveDelegateType = (draft: DelegateType) =>
       connections: draft.connections,
       freshContext: draft.freshContext,
       startingSet: draft.startingSet,
-    }),
+      useInstead: draft.useInstead,
+    } satisfies Record<Exclude<keyof DelegateType, "name" | "role">, unknown>),
     couldNotOrAway(`save ${draft.name || "the delegate type"}`)
   );
 
