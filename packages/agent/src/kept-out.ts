@@ -10,16 +10,17 @@ import { resolveDenied } from "@cawco/core/workspace-judge";
 export const entryId = ({ dev, ino }: { dev: bigint; ino: bigint }): string =>
   `${dev}:${ino}`;
 
+/** `name` as every spelling of it reads, by its case and by how its accents are composed. By way of the upper case, which has one letter for the two of `s` and `\u{17f}`. */
+export const folded = (name: string): string =>
+  name.normalize("NFD").toUpperCase().toLowerCase().normalize("NFD");
+
 /**
  * `name` as every spelling of it that names one entry of the disk reads: on
  * macOS a name's case and how its accents are composed tell no two apart
- * (APFS, "case-insensitive" and "normalization-insensitive"). By way of the
- * upper case, which has one letter for the two of `s` and `\u{17f}`.
+ * (APFS, "case-insensitive" and "normalization-insensitive").
  */
 export const spelled = (name: string): string =>
-  process.platform === "darwin"
-    ? name.normalize("NFD").toUpperCase().toLowerCase().normalize("NFD")
-    : name;
+  process.platform === "darwin" ? folded(name) : name;
 
 /** The entries left out of a copy, and the folders above them, each by {@link entryId}. */
 export interface KeptOut {

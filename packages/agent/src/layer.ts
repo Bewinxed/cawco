@@ -139,7 +139,7 @@ import {
 import { namedAndMore } from "@cawco/providers/names";
 import { Clock, Duration, Effect, Schedule, Schema } from "effect";
 import { z } from "zod";
-import { namesAt, realPathOf, targetAt } from "./byte-names";
+import { forEach, namesAt, realPathOf, targetAt } from "./byte-names";
 import { runPromise } from "./daemon-runtime";
 import { FRAMEWORK_NAMES } from "./folder-inventory";
 import {
@@ -149,13 +149,14 @@ import {
   viewStores,
   writeStores,
 } from "./host-stores";
-import { entryId, keptOut, spelled } from "./kept-out";
+import { entryId, folded, keptOut, spelled } from "./kept-out";
 import { type MountAt, mountPointsOf, mountsIn } from "./mount-table";
 import { fromPromise, type Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
 import {
   diskName,
   folderOf,
+  leafOf,
   NUL,
   nameBytes,
   nameIn,
@@ -2279,6 +2280,117 @@ const sparing = async (
   return spared;
 };
 
+/**
+ * An entry the delegate gave another spelling of its name, where F's disk
+ * takes both for one, as APFS takes `readme` and `README`: `path`, by the
+ * delegate's names; `was`, its last name as the delegate began with it.
+ */
+export interface Respelled {
+  isFolder: boolean;
+  path: string;
+  was: string;
+}
+
+/** Of the entries `same` that a disk opens for the name `name`, the one that is it: one alone, or among hard links the one that reads as it. */
+const asOne = (same: readonly string[], name: string): string | undefined =>
+  same.length > 1
+    ? (same.find((one) => folded(one) === folded(name)) ?? same[0])
+    : same[0];
+
+/** The names of the folder `dir` that are there, by the entry each opens. */
+const opensAt = async (
+  dir: string,
+  names: readonly string[]
+): Promise<Map<string, string[]>> => {
+  const opened = new Map<string, string[]>();
+  await forEach(names, async (name) => {
+    const info = await lstat(diskName(nameIn(dir, name)), {
+      bigint: true,
+    }).catch(() => undefined);
+    if (info) {
+      const id = entryId(info);
+      opened.set(id, [...(opened.get(id) ?? []), name]);
+    }
+  });
+  return opened;
+};
+
+/**
+ * Each of `fresh` that the disk of the folder `dir` takes for one of `gone`,
+ * with that one: it opens one entry for both, and lists but one of them. Two
+ * it lists are two, however they read, and so are two it opens nothing for.
+ */
+const spelledAnew = async (
+  dir: string,
+  fresh: readonly string[],
+  gone: readonly string[]
+): Promise<Map<string, string>> => {
+  const pairs = new Map<string, string>();
+  const opened = await opensAt(dir, gone);
+  if (opened.size === 0) {
+    return pairs;
+  }
+  const listed = new Set(await namesAt(dir));
+  for (const [id, names] of await opensAt(dir, fresh)) {
+    for (const name of names) {
+      const was = asOne(
+        (opened.get(id) ?? []).filter(
+          (one) => !(listed.has(one) && listed.has(name))
+        ),
+        name
+      );
+      if (was !== undefined) {
+        pairs.set(name, was);
+      }
+    }
+  }
+  return pairs;
+};
+
+/** What the tree `tree` itself calls its entry at `rel`, which its disk may open by other names; undefined when nothing is there. */
+export const nameAt = async (
+  tree: string,
+  rel: string
+): Promise<string | undefined> => {
+  const dir = nameIn(tree, folderOf(rel));
+  const name = leafOf(rel);
+  const listed = await namesAt(dir);
+  if (listed.includes(name)) {
+    return name;
+  }
+  const [id] = (await opensAt(dir, [name])).keys();
+  return id === undefined
+    ? undefined
+    : asOne((await opensAt(dir, listed)).get(id) ?? [], name);
+};
+
+/** Whether the tree `tree` has an entry at `rel` by those very names, each folder's too, and not only one its disk opens for them. */
+const isCalled = async (tree: string, rel: string): Promise<boolean> => {
+  for (let at = rel; at; at = folderOf(at)) {
+    if ((await nameAt(tree, at)) !== leafOf(at)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/** A path by the names the delegate began with, each name in it that is one of `respelled` as it was. */
+const begunAs = (
+  respelled: readonly Respelled[]
+): ((rel: string) => string) => {
+  const names = new Map(respelled.map(({ path, was }) => [path, was]));
+  return (rel) =>
+    names.size === 0
+      ? rel
+      : rel
+          .split("/")
+          .map(
+            (name, at, parts) =>
+              names.get(parts.slice(0, at + 1).join("/")) ?? name
+          )
+          .join("/");
+};
+
 /** One entry of a tree, as the change set compares it. */
 interface Entry {
   kind: "file" | "link" | "dir" | "other";
@@ -2427,62 +2539,125 @@ const sameEntry = (now: Entry | undefined, then: Entry | undefined): boolean =>
  * written; each the copy lacks is deleted. Where the copy has a folder in
  * place of a link, the base has nothing under it: what the link leads to is
  * no part of either.
+ *
+ * A name that differs from the base's only as a disk takes two spellings for
+ * one entry is no deletion of one and a new other. Where the disk of F, at
+ * `folder`, has them as one, it is {@link Respelled}, a file written under its
+ * name now. Where only the copy's disk does, F has two names: the one goes
+ * and the other is new.
  */
 const copyChanges = async (
   path: string,
-  base: string,
+  { base, folder }: { base: string; folder: string },
   skip: (rel: string) => boolean
-): Promise<Pick<Walk, "changes" | "folders">> => {
+): Promise<Pick<Walk, "changes" | "folders"> & { respelled: Respelled[] }> => {
   const changes: ChangedPath[] = [];
   const folders: string[] = [];
-  /** The change at `rel`, `isBased` when the base has its folder; what stands there in the copy, and whether the base has a folder there too. */
+  const respelled: Respelled[] = [];
+  /** The change at `rel`, `then` its path in the base when that has its folder, whose last name is `was` where it is respelled; what stands there in the copy, and the base's folder there when it has one too. */
   const one = async (
     rel: string,
-    isBased: boolean
-  ): Promise<{ isBased: boolean; isFolder: boolean }> => {
+    basedAt: string | undefined,
+    was: string | undefined
+  ): Promise<{ basedAt?: string; isFolder: boolean }> => {
     const [now, then] = await Promise.all([
       entryAt(nameIn(path, rel)),
-      isBased ? entryAt(nameIn(base, rel)) : undefined,
+      basedAt === undefined ? undefined : entryAt(nameIn(base, basedAt)),
     ]);
-    if (now?.kind === "dir") {
+    const isFolder = now?.kind === "dir";
+    const isRespelled =
+      was !== undefined && isFolder === (then?.kind === "dir");
+    if (isRespelled) {
+      respelled.push({ isFolder, path: rel, was });
+    }
+    if (isFolder) {
       folders.push(rel);
       if (then && then.kind !== "dir") {
         changes.push({ path: rel, change: "delete" });
       }
-      return { isBased: then?.kind === "dir", isFolder: true };
+      return { isFolder, ...(then?.kind === "dir" ? { basedAt } : {}) };
     }
     if (
       (now?.kind === "file" || now?.kind === "link") &&
-      !sameEntry(now, then)
+      (isRespelled || !sameEntry(now, then))
     ) {
       changes.push({ path: rel, change: "write" });
     }
-    return { isBased: false, isFolder: false };
+    return { isFolder };
   };
-  const down = async (dir: string, isBased: boolean): Promise<void> => {
-    const [mine, was] = await Promise.all([
-      namesAt(nameIn(path, dir)),
-      isBased ? namesAt(nameIn(base, dir)) : [],
-    ]);
-    for (const name of was) {
-      const rel = nameIn(dir, name);
-      if (!(mine.includes(name) || skip(rel))) {
-        changes.push({ path: rel, change: "delete" });
+  /** The names of the copy's folder `dir` that spell one of `gone` anew, each with that one and whether F's disk has the two apart. */
+  const anewIn = async (
+    dir: string,
+    fresh: readonly string[],
+    gone: readonly string[]
+  ): Promise<Map<string, { isApart: boolean; was: string }>> => {
+    const anew = new Map<string, { isApart: boolean; was: string }>();
+    if (fresh.length === 0 || gone.length === 0) {
+      return anew;
+    }
+    const inFolder = await spelledAnew(nameIn(folder, dir), fresh, gone);
+    const inCopy = await spelledAnew(nameIn(path, dir), fresh, gone);
+    for (const [name, was] of new Map([...inCopy, ...inFolder])) {
+      const isApart =
+        !inFolder.has(name) && (await nameAt(folder, nameIn(dir, was))) === was;
+      anew.set(name, { isApart, was });
+    }
+    return anew;
+  };
+  /** The copy's names in its folder `dir`, whose own in the base is `based`, each with its path there and what it was called; what is gone from there is noted. */
+  const namesOf = async (
+    dir: string,
+    based: string
+  ): Promise<{ basedAt?: string; name: string; was?: string }[]> => {
+    const mine = await namesAt(nameIn(path, dir));
+    const had = new Set(await namesAt(nameIn(base, based)));
+    const has = new Set(mine);
+    const gone = [...had].filter(
+      (name) => !(has.has(name) || skip(nameIn(dir, name)))
+    );
+    const fresh = mine.filter((name) => !had.has(name));
+    const anew = await anewIn(dir, fresh, gone);
+    const kept = new Set<string>();
+    const named = mine.map((name) => {
+      const spelling = anew.get(name);
+      if (!spelling) {
+        return { basedAt: nameIn(based, name), name };
+      }
+      const { isApart, was } = spelling;
+      if (isApart) {
+        return { name };
+      }
+      kept.add(was);
+      return { basedAt: nameIn(based, was), name, was };
+    });
+    for (const name of gone) {
+      if (!kept.has(name)) {
+        changes.push({ path: nameIn(dir, name), change: "delete" });
       }
     }
-    for (const name of mine) {
+    return named;
+  };
+  const down = async (
+    dir: string,
+    based: string | undefined
+  ): Promise<void> => {
+    const names: { basedAt?: string; name: string; was?: string }[] =
+      based === undefined
+        ? (await namesAt(nameIn(path, dir))).map((name) => ({ name }))
+        : await namesOf(dir, based);
+    for (const { basedAt, name, was } of names) {
       const rel = nameIn(dir, name);
       if (skip(rel)) {
         continue;
       }
-      const entry = await one(rel, isBased);
+      const entry = await one(rel, basedAt, was);
       if (entry.isFolder) {
-        await down(rel, entry.isBased);
+        await down(rel, entry.basedAt);
       }
     }
   };
-  await down("", true);
-  return { changes, folders };
+  await down("", "");
+  return { changes, folders, respelled };
 };
 
 /** The mount of a view whose upper has what the delegate wrote at `target`: the deepest that holds it. */
@@ -2541,6 +2716,12 @@ export const writtenFrom = (
  */
 const SinceSchema = z.object({
   ...HISTORY,
+  /** The entries it spelled anew ({@link Respelled}). */
+  respelled: z
+    .array(
+      z.object({ isFolder: z.boolean(), path: z.string(), was: z.string() })
+    )
+    .optional(),
   was: z
     .record(
       z.string(),
@@ -2574,7 +2755,7 @@ const pathsUnder = async (tree: string, rel: string): Promise<string[]> => {
 export const keepSince = async (
   file: string,
   layer: Layer,
-  changed: readonly ChangedPath[]
+  { changed, respelled }: Pick<ChangeSet, "changed" | "respelled">
 ): Promise<void> => {
   const { base, going, kept, landings, modes, places, said } = layer;
   const { shown, started, wrote } = layer;
@@ -2609,10 +2790,15 @@ export const keepSince = async (
       shown,
       started,
       wrote,
+      ...(respelled.length > 0 ? { respelled } : {}),
       ...(base ? { was } : {}),
     } satisfies z.infer<typeof SinceSchema>)
   );
 };
+
+/** The entries `file` keeps as spelled anew ({@link keepSince}), a folder before what is in it. */
+export const respelledSince = async (file: string): Promise<Respelled[]> =>
+  (await readRecord(file, SinceSchema))?.respelled ?? [];
 
 /** Whether `now`, at `path` in a base cloned from F as it is now, is what the base before it `was` there. */
 const isAsBefore = async (
@@ -2639,14 +2825,33 @@ export const readSince = async (
   if (!layer) {
     return;
   }
-  const { was, ...history } = (await readRecord(file, SinceSchema)) ?? {
-    started: 0,
-  };
+  const {
+    respelled = [],
+    was,
+    ...history
+  } = (await readRecord(file, SinceSchema)) ?? { started: 0 };
   // A record with none says nothing of F's folders, and those of F as it is now are no start.
   await writeLayer(id, { ...layer, places: undefined, ...history });
   for (const path of layer.base ? changed : []) {
     await asBefore(layer.base ?? "", path, was);
   }
+  // A name someone else gave one since is then no name the delegate began with.
+  for (const { path, was: name } of layer.base ? respelled : []) {
+    await calledIn(layer.base ?? "", nameIn(folderOf(path), name));
+  }
+};
+
+/** The entry of the tree `tree` that its disk opens for `rel` called that; whether it was called otherwise. */
+export const calledIn = async (tree: string, rel: string): Promise<boolean> => {
+  const name = await nameAt(tree, rel);
+  if (name === undefined || name === leafOf(rel)) {
+    return false;
+  }
+  await rename(
+    diskName(nameIn(tree, nameIn(folderOf(rel), name))),
+    diskName(nameIn(tree, rel))
+  );
+  return true;
 };
 
 /** `rel` of the base `base`, cloned from F as it is now, so that what F has there otherwise than the base before it `was` reads as changed since. */
@@ -2757,6 +2962,8 @@ export interface ChangeSet {
   /** Each folder of F's found to be the one it was as those were read ({@link Scan.places}). */
   places: Record<string, string>;
   refused: string[];
+  /** What the delegate spelled anew: a file is in `changed` too. */
+  respelled: Respelled[];
   /** Folders with other permissions in F than the delegate's, where nothing tells who changed them: F's stay. */
   unsure: string[];
 }
@@ -2808,6 +3015,7 @@ export const changeSetOf = async (
   const skip = notCarried(denied, asWritten);
   let candidates: ChangedPath[];
   let folders: string[] = [];
+  let respelled: Respelled[] = [];
   if (layer.form === "overlay") {
     const all = await Promise.all(
       (layer.mounts ?? []).map((mount) =>
@@ -2817,9 +3025,13 @@ export const changeSetOf = async (
     candidates = all.flatMap(({ changes }) => changes);
     folders = all.flatMap((one) => one.folders);
   } else if (layer.base) {
-    ({ changes: candidates, folders } = await copyChanges(
+    ({
+      changes: candidates,
+      folders,
+      respelled,
+    } = await copyChanges(
       layer.path,
-      layer.base,
+      { base: layer.base, folder: layer.folder },
       skip
     ));
     candidates.push(...(await inTheWay(layer, candidates)));
@@ -2831,7 +3043,7 @@ export const changeSetOf = async (
     candidates = (
       await copyChanges(
         layer.path,
-        layer.folder,
+        { base: layer.folder, folder: layer.folder },
         (rel) => skip(rel) || remadeInCopy(rel)
       )
     ).changes.filter((change) => change.change === "write");
@@ -2855,7 +3067,8 @@ export const changeSetOf = async (
   );
   const own = spared.filter((_, at) => !since[at]);
   const stays: string[] = [];
-  const scan = scanOf(layer);
+  const scan = scanOf(layer, respelled);
+  const anew = new Set(respelled.map(({ path }) => path));
   const differ = await Promise.all(
     own.map(async (change) => {
       if (change.change === "delete") {
@@ -2863,11 +3076,16 @@ export const changeSetOf = async (
         stays.push(...deleted.stays);
         return deleted.isOwed;
       }
-      return await differsFromFolder(layer, change.path);
+      return (
+        (anew.has(change.path) &&
+          (await nameAt(layer.folder, change.path)) !== leafOf(change.path)) ||
+        (await differsFromFolder(layer, change.path))
+      );
     })
   );
   const refuses = await refuser(layer.folder, left, new Map());
   return {
+    respelled,
     ...(await parted(
       own.filter((_, at) => differ[at]),
       refuses
@@ -2875,6 +3093,24 @@ export const changeSetOf = async (
     ...(await foldersIn(scan, folders, refuses)),
     left: stays.sort(),
   };
+};
+
+/** The folders of `respelled` that F still has by another name, each a path the delegate wrote: what is in one is no part of that. */
+export const foldersAnew = async (
+  { folder }: Layer,
+  respelled: readonly Respelled[]
+): Promise<ChangedPath[]> => {
+  const owed: ChangedPath[] = [];
+  for (const { isFolder, path } of respelled) {
+    if (
+      isFolder &&
+      (await entryIn(folder, path))?.isDirectory() &&
+      (await nameAt(folder, path)) !== leafOf(path)
+    ) {
+      owed.push({ change: "write", path });
+    }
+  }
+  return owed;
 };
 
 /** A folder with the permissions the delegate's has. */
@@ -3024,6 +3260,14 @@ export const versionStamp = async (
   return mine.isDirectory() ? "folder" : stampOf(mine);
 };
 
+/** Whether the delegate has a folder at `rel`, by that very name: one its disk only opens for it is another path's. */
+export const isFolderNow = async (
+  layer: Layer,
+  rel: string
+): Promise<boolean> =>
+  (await versionStamp(layer, rel)) === "folder" &&
+  (layer.form === "overlay" || (await isCalled(layer.path, rel)));
+
 /** What goes from F of a folder the delegate deleted, and what stays ({@link takenWith}). */
 export interface Taken {
   /** Each file and link that goes, as it was found, and whether F's own is saved first. */
@@ -3053,9 +3297,13 @@ const lesser = (a: Stands, b: Stands): Stands => {
 const placeOf = (info: Found): string =>
   `${info.dev}:${info.ino}:${info.birthtimeNs}`;
 
-/** Whether `info` is what this workspace's landings left at `rel` (`wrote`); a folder's says nothing where the filesystem keeps no time it was made. */
-const isWrote = (layer: Layer, rel: string, info: Found): boolean =>
-  layer.wrote?.[rel] === stampOf(info) &&
+/** Whether `info` is what this workspace's landings left at `rel` (`wrote`), by its name now or the one it had then; a folder's says nothing where the filesystem keeps no time it was made. */
+const isWrote = (
+  { begun, layer }: Pick<Scan, "begun" | "layer">,
+  rel: string,
+  info: Found
+): boolean =>
+  [rel, begun(rel)].some((path) => layer.wrote?.[path] === stampOf(info)) &&
   !(info.isDirectory() && info.birthtimeNs === 0n);
 
 /** Whether `ns` is past the delegate's start. */
@@ -3119,6 +3367,8 @@ interface Over {
 
 /** One reading of F against the delegate's start: its mounts, and each path as it was first found. */
 export interface Scan {
+  /** A path by the names the delegate began with ({@link Respelled}). */
+  readonly begun: (rel: string) => string;
   readonly files: Map<string, Promise<Stands>>;
   readonly folders: Map<string, Promise<Over>>;
   readonly layer: Layer;
@@ -3129,8 +3379,14 @@ export interface Scan {
   readonly places: Record<string, string>;
 }
 
-export const scanOf = (layer: Layer): Scan => {
-  const scan = { files: new Map(), folders: new Map(), layer, places: {} };
+export const scanOf = (layer: Layer, respelled: readonly Respelled[]): Scan => {
+  const scan = {
+    begun: begunAs(respelled),
+    files: new Map(),
+    folders: new Map(),
+    layer,
+    places: {},
+  };
   // A copy's base tells each file by its content, wherever it came from.
   if (layer.form !== "overlay") {
     return { ...scan, mounted: undefined };
@@ -3148,18 +3404,19 @@ export const scanOf = (layer: Layer): Scan => {
 
 /** How F's folder `rel` stands to the start, as what is named so in `above`. */
 const folderStands = async (
-  { layer, mounted }: Scan,
+  scan: Scan,
   rel: string,
   info: Found,
   above: Found | undefined
 ): Promise<Stands> => {
+  const { begun, layer, mounted } = scan;
   if (!mounted) {
     const { base } = layer;
     const isBased =
       !base ||
-      isWrote(layer, rel, info) ||
-      ((await heldAt(base, rel)) &&
-        (await entryAt(nameIn(base, rel)))?.kind === "dir");
+      isWrote(scan, rel, info) ||
+      ((await heldAt(base, begun(rel))) &&
+        (await entryAt(nameIn(base, begun(rel))))?.kind === "dir");
     return isBased ? "same" : "other";
   }
   const isMount = mounted.now.has(rel);
@@ -3167,7 +3424,7 @@ const folderStands = async (
   if (rel !== "" && isMount !== mounted.begun.has(rel)) {
     return "other";
   }
-  if (isWrote(layer, rel, info)) {
+  if (isWrote(scan, rel, info)) {
     return "same";
   }
   return (
@@ -3225,24 +3482,25 @@ const foldersOver = async (scan: Scan, rel: string): Promise<Over> =>
     ? await foldersTo(scan, folderOf(rel))
     : { info: undefined, stands: "same" };
 
-/** Whether a copy's F has at `rel` what its base has: a file or link by its content too, since one put back from elsewhere may have the same size and times. */
+/** Whether a copy's F has at `rel` what its base has, there called `begun`: a file or link by its content too, since one put back from elsewhere may have the same size and times. */
 const isAsBased = async (
   { base, folder }: Layer & { base: string },
-  rel: string
+  rel: string,
+  begun: string
 ): Promise<boolean> => {
   const [now, then] = await Promise.all([
     entryAt(nameIn(folder, rel)),
-    (await heldAt(base, rel)) ? entryAt(nameIn(base, rel)) : undefined,
+    (await heldAt(base, begun)) ? entryAt(nameIn(base, begun)) : undefined,
   ]);
   return (
     sameEntry(now, then) &&
-    (await saysSame(nameIn(folder, rel), await contentAt(nameIn(base, rel))))
+    (await saysSame(nameIn(folder, rel), await contentAt(nameIn(base, begun))))
   );
 };
 
 /** How F's file or link `rel` itself, `info`, stands to the start, whatever folders it is in. */
 const ownStands = async (
-  { layer, mounted }: Scan,
+  { begun, layer, mounted }: Scan,
   rel: string,
   info: Found
 ): Promise<Stands> => {
@@ -3253,7 +3511,9 @@ const ownStands = async (
       : "same";
   }
   const { base } = layer;
-  return !base || (await isAsBased({ ...layer, base }, rel)) ? "same" : "other";
+  return !base || (await isAsBased({ ...layer, base }, rel, begun(rel)))
+    ? "same"
+    : "other";
 };
 
 /** How F's file or link `rel`, `info`, stands to the delegate's start: itself, and every folder it is in up to F. */
@@ -3268,7 +3528,7 @@ export const fileStands = (
   }
   const read = async (): Promise<Stands> => {
     const over = await foldersOver(scan, rel);
-    if (isWrote(scan.layer, rel, info)) {
+    if (isWrote(scan, rel, info)) {
       return "same";
     }
     return over.stands === "other"
@@ -3297,7 +3557,7 @@ export const takenWith = async (scan: Scan, rel: string): Promise<Taken> => {
       return;
     }
     if (!info.isDirectory()) {
-      const isOurs = isWrote(layer, path, info);
+      const isOurs = isWrote(scan, path, info);
       if (isOurs || (await ownStands(scan, path, info)) !== "other") {
         const isSaved = over.stands === "untold" && !isOurs;
         taken.files.push({ isSaved, path, stamp: stampOf(info) });
@@ -3339,7 +3599,7 @@ const deletedIn = async (
     return { isOwed: false, stays: [] };
   }
   if (there.isDirectory()) {
-    if ((await versionStamp(layer, rel)) === "folder") {
+    if (await isFolderNow(layer, rel)) {
       return { isOwed: false, stays: [] };
     }
     const { files, stays } = await takenWith(scan, rel);
@@ -3374,7 +3634,40 @@ const isNamed = async (layer: Layer, rel: string): Promise<boolean> => {
 export const changesOf = async (
   id: string,
   layer: Layer
-): Promise<ChangedPath[]> => (await changeSetOf(id, layer)).changed;
+): Promise<ChangedPath[]> => {
+  const { changed, respelled } = await changeSetOf(id, layer);
+  return [...changed, ...(await foldersAnew(layer, respelled))];
+};
+
+/**
+ * Whether the delegate still has the entry F has at `rel`, by another name
+ * F's disk takes for it. Whatever a change set says, F's is then no file the
+ * delegate deleted. Each folder is read once, as its first deletion is asked.
+ */
+export const stillHad = (layer: Layer): ((rel: string) => Promise<boolean>) => {
+  const known = new Map<string, Promise<ReadonlySet<string>>>();
+  const read = async (dir: string): Promise<ReadonlySet<string>> => {
+    const own = delegateFile(layer, dir);
+    const at = nameIn(layer.folder, dir);
+    const theirs = new Set(await namesAt(at));
+    const mine = own === undefined ? [] : await namesAt(own);
+    return new Set(
+      (
+        await opensAt(
+          at,
+          mine.filter((name) => !theirs.has(name))
+        )
+      ).keys()
+    );
+  };
+  return async (rel) => {
+    const dir = folderOf(rel);
+    const reading = known.get(dir) ?? read(dir);
+    known.set(dir, reading);
+    const info = await entryIn(layer.folder, rel);
+    return info !== undefined && (await reading).has(entryId(info));
+  };
+};
 
 /**
  * Whether what the delegate wrote at `rel` is not yet so in F: its F entry is
@@ -3382,7 +3675,7 @@ export const changesOf = async (
  * (folder-landing.ts) is so in F, and holds nothing more until the delegate
  * writes again.
  */
-const differsFromFolder = async (
+export const differsFromFolder = async (
   layer: Layer,
   rel: string
 ): Promise<boolean> => {
@@ -3433,9 +3726,13 @@ export const changedInFolder = async (
       (await fileStands(scan, rel, info)) === "other"
     );
   }
+  // By that very name: one the base's disk only opens for it is another path's.
+  const had = scan.begun(rel);
   const then =
-    layer.base && (await heldAt(layer.base, rel))
-      ? await entryAt(nameIn(layer.base, rel))
+    layer.base &&
+    (await heldAt(layer.base, had)) &&
+    (await isCalled(layer.base, had))
+      ? await entryAt(nameIn(layer.base, had))
       : undefined;
   return then !== undefined && !(info && then.kind === "dir");
 };

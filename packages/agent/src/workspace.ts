@@ -234,6 +234,7 @@ import {
   ownCutProblem,
 } from "./interrupted-cut";
 import {
+  changeSetOf,
   changesOf,
   endView,
   ensureView,
@@ -2919,7 +2920,7 @@ const carryChanged = (
   layer: Layer
 ): Promise<{ carry: string; left: string[] }> =>
   intoCarry(id, async (carry) => {
-    const changed = await changesOf(id, layer);
+    const { changed, respelled } = await changeSetOf(id, layer);
     const paths = (change: ChangedPath["change"]): string[] =>
       changed.flatMap((each) => (each.change === change ? [each.path] : []));
     const written = paths("write");
@@ -2965,7 +2966,7 @@ const carryChanged = (
       deletedFile(carry),
       JSON.stringify({ deleted: paths("delete") } satisfies Deleted, null, 2)
     );
-    await keepSince(sinceFile(carry), layer, changed);
+    await keepSince(sinceFile(carry), layer, { changed, respelled });
     return left;
   });
 
