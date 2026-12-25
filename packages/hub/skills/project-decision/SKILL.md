@@ -1,6 +1,6 @@
 ---
 name: project-decision
-description: Settle the decision cards Decision rules give you as the project's lead. Use when a CawCo message's context line names this skill.
+description: Settle the decision cards that the project's decision rules give you as its lead. Use when a CawCo message's context line names this skill.
 ---
 
 # A decision card that is yours
