@@ -48,10 +48,7 @@ import type {
   SessionRole as SessionRoleType,
   StartingSet as StartingSetType,
 } from "@cawco/core/delegate-types";
-import type {
-  AttemptResult as AttemptResultType,
-  ResultArtifact as ResultArtifactType,
-} from "@cawco/core/deliverables";
+import type { AttemptResult as AttemptResultType } from "@cawco/core/deliverables";
 import type {
   ExternalRef as ExternalRefType,
   LinkMode as LinkModeType,
@@ -390,7 +387,6 @@ import type {
   RefusalOutput,
   RestoreHeldRowOutput,
   RestoreHeldWhyOutput,
-  ResultArtifactOutput,
   RoutineActOutput,
   RoutineCheckViewOutput,
   RoutineOutcomeOutput,
@@ -661,7 +657,6 @@ prove<
     Same<PlaceReasonOutput, PlaceReasonType>,
     Same<PlaceWhyOutput, PlaceWhyType>,
     Same<PickedPlaceOutput, PickedPlaceType>,
-    Same<ResultArtifactOutput, ResultArtifactType>,
     Same<AttemptResultOutput, AttemptResultType>,
     Same<WorkItemStateOutput, WorkItemStateType>,
     Same<WaitWitnessOutput, WaitWitnessType>,

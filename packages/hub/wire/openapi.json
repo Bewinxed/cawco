@@ -38555,6 +38555,100 @@
         }
       }
     },
+    "/api/work-items/{id}/diff": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiWorkItemsByIdDiff",
+        "responses": {
+          "200": {
+            "description": "getApiWorkItemsByIdDiff 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawnDiff"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiWorkItemsByIdDiff 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkItemsByIdDiff404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiWorkItemsByIdDiff 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkItemsByIdDiff422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/work-items/{id}/made": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiWorkItemsByIdMade",
+        "responses": {
+          "200": {
+            "description": "getApiWorkItemsByIdMade 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiWorkItemsByIdMade 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkItemsByIdMade404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiWorkItemsByIdMade 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkItemsByIdMade422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{id}/archive": {
       "post": {
         "parameters": [
@@ -39902,19 +39996,6 @@
           "tool"
         ]
       },
-      "ArtifactBase": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "description": "What its chip says; left out, the file's name, the link's host or the artifact's id.",
-            "type": "string"
-          },
-          "primary": {
-            "description": "The one the reviewer sees first.",
-            "type": "boolean"
-          }
-        }
-      },
       "ArtifactChoices": {
         "description": "An artifact's choices as the page reads them through the bridge (`cawco.on(\"picks\")`).",
         "type": "object",
@@ -41036,15 +41117,9 @@
         ]
       },
       "AttemptResult": {
-        "description": "An attempt's result (`task_result`, hub task-tools.ts): what the session\nthat worked it says it did, what the reviewer should check, and what it\nhanded in, in the order it is drawn. One per attempt; a later call\nreplaces it. (A task's `TaskResult`, hub tasks.ts, is its newest\nfinished attempt's `finish_item` report.)",
+        "description": "An attempt's result (`task_result`, hub task-tools.ts): what the session\nthat worked it says it did and what the reviewer should check. What it\nmade is its `finish_item`'s (core linked.ts `Made`), drawn from its work\nitem. One per attempt; a later call replaces it. (A task's `TaskResult`,\nhub tasks.ts, is its newest finished attempt's `finish_item` report.)",
         "type": "object",
         "properties": {
-          "artifacts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ResultArtifact"
-            }
-          },
           "at": {
             "description": "When it was handed in, ms epoch.",
             "type": "number"
@@ -41060,7 +41135,6 @@
           }
         },
         "required": [
-          "artifacts",
           "at",
           "check",
           "summary"
@@ -47768,6 +47842,38 @@
           "y"
         ]
       },
+      "DrawnDiff": {
+        "description": "A landing's diff as a report draws it (`GET /api/work-items/:id/diff`).",
+        "type": "object",
+        "properties": {
+          "cut": {
+            "description": "Whether the patch was longer than {@link DRAWN_PATCH_MAX}.",
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LandedFile"
+            }
+          },
+          "patch": {
+            "type": "string"
+          },
+          "range": {
+            "type": "string"
+          },
+          "unread": {
+            "description": "Why it could not be read, the rest then empty; null when it was.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cut",
+          "files",
+          "patch",
+          "range"
+        ]
+      },
       "EmbedShape": {
         "description": "A canvas embed's shape as it said it (`CANVAS_EMBED_SIZE`), CSS px: its height, and its widest story's width (null where none says one).",
         "type": "object",
@@ -52035,6 +52141,9 @@
             "$ref": "#/components/schemas/InstancesFrame"
           },
           {
+            "$ref": "#/components/schemas/MadeChangedFrame"
+          },
+          {
             "$ref": "#/components/schemas/MessageFrame"
           },
           {
@@ -52180,6 +52289,7 @@
             "hub_auth": "#/components/schemas/HubAuthFrame",
             "installs": "#/components/schemas/InstallsFrame",
             "instances": "#/components/schemas/InstancesFrame",
+            "made.changed": "#/components/schemas/MadeChangedFrame",
             "move_progress": "#/components/schemas/MoveProgressFrame",
             "moves": "#/components/schemas/MovesFrame",
             "offers.waiting": "#/components/schemas/OffersWaitingFrame",
@@ -55889,6 +55999,24 @@
           "position"
         ]
       },
+      "LandedFile": {
+        "description": "One file a landing changed: its lines added and removed, null each for a binary file.",
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "number"
+          },
+          "path": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
       "LandsMode": {
         "description": "Where a work item's work goes once it finishes (hub/src/landing.ts):\n`main` onto the repository's default branch, `branch` to a branch of its\nown on origin, `pr` to that branch with a pull request, `none` nowhere (the\nwork is not commits; its outputs are the deliverable).",
         "type": "string",
@@ -55949,6 +56077,198 @@
           "record",
           "refs",
           "related"
+        ]
+      },
+      "LinkedKind": {
+        "type": "string",
+        "enum": [
+          "change-request",
+          "commit",
+          "issue",
+          "message",
+          "release"
+        ]
+      },
+      "LinkedView": {
+        "description": "One linked result as the hub reads it now (hub linked.ts).",
+        "type": "object",
+        "properties": {
+          "acts": {
+            "description": "Its acts, the first what a press on it does.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedViewActs"
+            }
+          },
+          "at": {
+            "description": "When it was made or last changed, ms epoch: a commit's time, an item's last change on its forge; null when not known.",
+            "type": "number"
+          },
+          "author": {
+            "description": "Who made it: a commit's author, an item's opener, by name or login; null when not known.",
+            "type": "string"
+          },
+          "base": {
+            "description": "A commit's base branch: what \"on main\" names.",
+            "type": "string"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/LinkedViewChecks",
+            "description": "A pull or merge request's checks on its head; null when not known."
+          },
+          "files": {
+            "description": "A commit's change, file by file: its lines added and removed, null each for a binary file.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "added": {
+                  "type": "number"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "removed": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "path"
+              ]
+            }
+          },
+          "forge": {
+            "$ref": "#/components/schemas/LinkedViewForge",
+            "description": "The forge it is on, when CawCo knows which."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LinkedKind"
+          },
+          "place": {
+            "$ref": "#/components/schemas/LinkedViewPlace",
+            "description": "The service it lives on, whose mark it wears ({@link placeOf}); null: its kind's own."
+          },
+          "problem": {
+            "description": "Why its state could not be read now, in words; null when it was.",
+            "type": "string"
+          },
+          "pullUrl": {
+            "description": "The pull or merge request a commit came in by.",
+            "type": "string"
+          },
+          "ref": {
+            "description": "How its forge numbers it: `#12`, `!7`; null for what has no number.",
+            "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/LinkedViewReview",
+            "description": "A pull or merge request's review decision; null when not known."
+          },
+          "reviewUrl": {
+            "description": "Where changes are asked for on a pull request: its review of the files.",
+            "type": "string"
+          },
+          "sha": {
+            "description": "A commit's full id.",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/LinkedViewState",
+            "description": "Its state; null while it is not known."
+          },
+          "stateName": {
+            "description": "Its tool's own word for its state, where it has one (\"In review\"); null otherwise.",
+            "type": "string"
+          },
+          "tag": {
+            "description": "The release a shipped commit is in.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Where it lives; null when nowhere CawCo can open.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "acts",
+          "files",
+          "kind",
+          "title"
+        ]
+      },
+      "LinkedViewActs": {
+        "type": "string",
+        "enum": [
+          "changes",
+          "checkout",
+          "copy",
+          "merge",
+          "open",
+          "pull",
+          "revert",
+          "rollback",
+          "undo"
+        ]
+      },
+      "LinkedViewChecks": {
+        "type": "string",
+        "enum": [
+          "green",
+          "pending",
+          "red"
+        ]
+      },
+      "LinkedViewForge": {
+        "type": "string",
+        "enum": [
+          "gitea",
+          "github",
+          "gitlab"
+        ]
+      },
+      "LinkedViewPlace": {
+        "type": "string",
+        "enum": [
+          "bluesky",
+          "gitea",
+          "github",
+          "gitlab",
+          "gmail",
+          "linear",
+          "netlify",
+          "slack",
+          "vercel",
+          "x"
+        ]
+      },
+      "LinkedViewReview": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "changes",
+          "none",
+          "required"
+        ]
+      },
+      "LinkedViewState": {
+        "type": "string",
+        "enum": [
+          "base",
+          "building",
+          "closed",
+          "draft",
+          "failed",
+          "live",
+          "local",
+          "merged",
+          "open",
+          "pushed",
+          "reviewed",
+          "sent",
+          "shipped"
         ]
       },
       "ListedBrowser": {
@@ -56747,6 +57067,57 @@
         "enum": [
           "hub",
           "kept"
+        ]
+      },
+      "MadeChangedFrame": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "description": "Hub-originated: what a work item made reads otherwise now (its landing,\na linked result's state on its forge; hub linked.ts), whole.",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "made.changed"
+            ]
+          },
+          "made": {
+            "$ref": "#/components/schemas/MadeView"
+          }
+        },
+        "required": [
+          "item",
+          "kind",
+          "made"
+        ]
+      },
+      "MadeView": {
+        "description": "What a work item made, read now (`GET /api/work-items/:id/made`).",
+        "type": "object",
+        "properties": {
+          "artifacts": {
+            "description": "The artifacts it made, by id, drawn in place.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diff": {
+            "description": "Whether it landed a commit, whose diff is drawn in place.",
+            "type": "boolean"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedView"
+            }
+          }
+        },
+        "required": [
+          "artifacts",
+          "diff",
+          "links"
         ]
       },
       "MarketplaceLink": {
@@ -57823,6 +58194,44 @@
           "hue",
           "id",
           "name"
+        ]
+      },
+      "NamedKind": {
+        "type": "string",
+        "enum": [
+          "change-request",
+          "issue",
+          "message",
+          "release"
+        ]
+      },
+      "NamedLink": {
+        "description": "What a report says of one thing it made outside CawCo.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NamedKind"
+          },
+          "state": {
+            "description": "A message's or a release's state as the work left it; a pull request's and an issue's are read from where they live.",
+            "type": "string"
+          },
+          "title": {
+            "description": "What it is called; a pull request's and an issue's are read from where they live.",
+            "type": "string"
+          },
+          "undo": {
+            "description": "A message whose service lets it be taken back.",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "Where it lives.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "url"
         ]
       },
       "NeedsRow": {
@@ -66874,87 +67283,6 @@
           }
         ]
       },
-      "ResultArtifact": {
-        "description": "One thing an attempt handed in, as the review draws it.",
-        "anyOf": [
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ArtifactBase"
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "artifactId": {
-                    "type": "string"
-                  },
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "artifact"
-                    ]
-                  }
-                },
-                "required": [
-                  "artifactId",
-                  "kind"
-                ]
-              }
-            ]
-          },
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ArtifactBase"
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "link"
-                    ]
-                  },
-                  "url": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "url"
-                ]
-              }
-            ]
-          },
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ArtifactBase"
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "enum": [
-                      "file",
-                      "post"
-                    ],
-                    "type": "string"
-                  },
-                  "path": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "path"
-                ]
-              }
-            ]
-          }
-        ]
-      },
       "RetiringKeeper": {
         "description": "A keeper of an earlier build still holding sessions while the current one takes every new start.",
         "type": "object",
@@ -68594,7 +68922,7 @@
         "type": "object",
         "properties": {
           "checks": {
-            "$ref": "#/components/schemas/SessionPullChecks",
+            "$ref": "#/components/schemas/LinkedViewChecks",
             "description": "Its checks on its head commit; null before they were read, or when it has none."
           },
           "head": {
@@ -68622,7 +68950,7 @@
             "type": "string"
           },
           "review": {
-            "$ref": "#/components/schemas/SessionPullReview",
+            "$ref": "#/components/schemas/LinkedViewReview",
             "description": "Its review decision; null before it was read, or on a forge whose decision the hub does not read."
           },
           "state": {
@@ -68643,23 +68971,6 @@
           "repo",
           "title",
           "url"
-        ]
-      },
-      "SessionPullChecks": {
-        "type": "string",
-        "enum": [
-          "green",
-          "pending",
-          "red"
-        ]
-      },
-      "SessionPullReview": {
-        "type": "string",
-        "enum": [
-          "approved",
-          "changes",
-          "none",
-          "required"
         ]
       },
       "SessionPullState": {
@@ -76135,6 +76446,13 @@
               "$ref": "#/components/schemas/AcceptanceStatement"
             }
           },
+          "artifacts": {
+            "description": "The artifacts it made, as it named them (handles, ids or links): drawn in place in its report.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "blocked": {
             "type": "object",
             "properties": {
@@ -76171,6 +76489,13 @@
           "headline": {
             "description": "The outcome in one or two sentences, shown whole wherever a report is glanced at.",
             "type": "string"
+          },
+          "links": {
+            "description": "What it made outside CawCo, each where it lives (core linked.ts): drawn as its chip in its report.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamedLink"
+            }
           },
           "replace": {
             "description": "Of a folder's landing: the paths where its version takes the folder's place, though the folder changed there too.",
@@ -130445,86 +130770,6 @@
           "taskResult": {
             "type": "object",
             "properties": {
-              "artifacts": {
-                "type": "array",
-                "items": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "artifactId": {
-                          "type": "string"
-                        },
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "artifact"
-                          ]
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "primary": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "artifactId",
-                        "kind"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "link"
-                          ]
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "primary": {
-                          "type": "boolean"
-                        },
-                        "url": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "url"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "enum": [
-                            "file",
-                            "post"
-                          ],
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "path": {
-                          "type": "string"
-                        },
-                        "primary": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "path"
-                      ]
-                    }
-                  ]
-                }
-              },
               "at": {
                 "type": "number"
               },
@@ -130539,7 +130784,6 @@
               }
             },
             "required": [
-              "artifacts",
               "at",
               "check",
               "summary"
@@ -130633,6 +130877,150 @@
         ]
       },
       "getApiWorkItemsById422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiWorkItemsByIdDiff404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-landed-diff"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiWorkItemsByIdDiff422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiWorkItemsByIdMade404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-work-item"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiWorkItemsByIdMade422": {
         "type": "object",
         "properties": {
           "code": {
@@ -131534,86 +131922,6 @@
                   "taskResult": {
                     "type": "object",
                     "properties": {
-                      "artifacts": {
-                        "type": "array",
-                        "items": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "artifactId": {
-                                  "type": "string"
-                                },
-                                "kind": {
-                                  "type": "string",
-                                  "enum": [
-                                    "artifact"
-                                  ]
-                                },
-                                "name": {
-                                  "type": "string"
-                                },
-                                "primary": {
-                                  "type": "boolean"
-                                }
-                              },
-                              "required": [
-                                "artifactId",
-                                "kind"
-                              ]
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "kind": {
-                                  "type": "string",
-                                  "enum": [
-                                    "link"
-                                  ]
-                                },
-                                "name": {
-                                  "type": "string"
-                                },
-                                "primary": {
-                                  "type": "boolean"
-                                },
-                                "url": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "kind",
-                                "url"
-                              ]
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "kind": {
-                                  "enum": [
-                                    "file",
-                                    "post"
-                                  ],
-                                  "type": "string"
-                                },
-                                "name": {
-                                  "type": "string"
-                                },
-                                "path": {
-                                  "type": "string"
-                                },
-                                "primary": {
-                                  "type": "boolean"
-                                }
-                              },
-                              "required": [
-                                "kind",
-                                "path"
-                              ]
-                            }
-                          ]
-                        }
-                      },
                       "at": {
                         "type": "number"
                       },
@@ -131628,7 +131936,6 @@
                       }
                     },
                     "required": [
-                      "artifacts",
                       "at",
                       "check",
                       "summary"

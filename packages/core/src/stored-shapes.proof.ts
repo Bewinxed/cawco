@@ -15,13 +15,18 @@ import type {
 import type { HookScheme as HookSchemeType } from "@cawco/providers/connection/descriptor";
 import type {
   BoardAt as BoardAtType,
+  ChecksState as ChecksStateType,
   ExternalActor as ExternalActorType,
   ExternalState as ExternalStateType,
+  ForgeId as ForgeIdType,
   ItemKey as ItemKeyType,
   ItemRef as ItemRefType,
   LinkKind as LinkKindType,
   MadeComment as MadeCommentType,
+  MirrorState as MirrorStateType,
   ProviderId as ProviderIdType,
+  PullDetails as PullDetailsType,
+  ReviewDecision as ReviewDecisionType,
   WatchSyncMode as WatchSyncModeType,
   WriteMade as WriteMadeType,
   WriteOp as WriteOpType,
@@ -148,10 +153,7 @@ import type {
   SessionRole as SessionRoleType,
   StartingSet as StartingSetType,
 } from "./delegate-types";
-import type {
-  AttemptResult as AttemptResultType,
-  ResultArtifact as ResultArtifactType,
-} from "./deliverables";
+import type { AttemptResult as AttemptResultType } from "./deliverables";
 import type { LinkMode as LinkModeType } from "./external-items";
 import type {
   TranscriptAnswer as TranscriptAnswerType,
@@ -222,6 +224,10 @@ import type {
   FolderWorkRead as FolderWorkReadType,
   FolderWork as FolderWorkType,
 } from "./folder-work";
+import type {
+  ForgeItemSaid as ForgeItemSaidType,
+  ForgeReadVerdict as ForgeReadVerdictType,
+} from "./forge-read";
 import type {
   ParkedAsk as ParkedAskType,
   PermissionRequestFrame as PermissionRequestFrameType,
@@ -314,6 +320,11 @@ import type {
   SpacingRead as SpacingReadType,
   StackedPadding as StackedPaddingType,
 } from "./layout-guides";
+import type {
+  Made as MadeType,
+  NamedKind as NamedKindType,
+  NamedLink as NamedLinkType,
+} from "./linked";
 import type { MachinePath as MachinePathType } from "./machine-path";
 import type {
   MoveAsk as MoveAskType,
@@ -586,6 +597,7 @@ import type {
   ChangeVersionOutput,
   ChatRoomOutput,
   CheckoutMoveOutput,
+  ChecksStateOutput,
   ChildLimitOutput,
   ClaudeModelUsageOutput,
   CliInstallOutput,
@@ -696,6 +708,9 @@ import type {
   FolderWorkReadOutput,
   ForcedLayoutOutput,
   ForgeAskOutput,
+  ForgeIdOutput,
+  ForgeItemSaidOutput,
+  ForgeReadVerdictOutput,
   ForgeVerdictOutput,
   FormNameOutput,
   FormOutput,
@@ -798,6 +813,7 @@ import type {
   MachineProviderListsOutput,
   MachineStateOutput,
   MadeCommentOutput,
+  MadeOutput,
   MayStartOutput,
   McpHttpServerConfigOutput,
   McpPlatformOutput,
@@ -810,6 +826,7 @@ import type {
   MeasureSpeedOutput,
   MeasureTrendOutput,
   MediaPathOutput,
+  MirrorStateOutput,
   MissSideOutput,
   ModeAskOutput,
   ModelInfoOutput,
@@ -833,6 +850,8 @@ import type {
   MoveStepOutput,
   NamedAccountOutput,
   NamedHarnessReportOutput,
+  NamedKindOutput,
+  NamedLinkOutput,
   NamedMachineCapabilitiesOutput,
   NamedMoveRequestOutput,
   NearMissOutput,
@@ -895,6 +914,7 @@ import type {
   ProviderIdOutput,
   ProviderSigninChallengeOutput,
   ProviderSigninResultOutput,
+  PullDetailsOutput,
   ReadingRoomOutput,
   RefusalReachOutput,
   RegisterAckPayloadOutput,
@@ -916,8 +936,8 @@ import type {
   ReportedUsageBucketOutput,
   RestartHoldOutput,
   RestartHoldReasonOutput,
-  ResultArtifactOutput,
   RetiringKeeperOutput,
+  ReviewDecisionOutput,
   RoutineMadeByOutput,
   RuleMatchKindOutput,
   RuleTimingOutput,
@@ -1183,7 +1203,6 @@ prove<
     Same<HarnessKindOutput, HarnessKindType>,
     Same<LandsModeOutput, LandsModeType>,
     Same<MayStartOutput, MayStartType>,
-    Same<ResultArtifactOutput, ResultArtifactType>,
     Same<AttemptResultOutput, AttemptResultType>,
     Same<BinaryUpdatePolicyOutput, BinaryUpdatePolicyType>,
     Same<RestartHoldReasonOutput, RestartHoldReasonType>,
@@ -1358,6 +1377,14 @@ prove<
     Same<BoardAtOutput, BoardAtType>,
     Same<WriteOpOutput, WriteOpType>,
     Same<ForgeAskOutput, ForgeAskType>,
+    Same<ForgeIdOutput, ForgeIdType>,
+    Same<ChecksStateOutput, ChecksStateType>,
+    Same<ReviewDecisionOutput, ReviewDecisionType>,
+    Same<PullDetailsOutput, PullDetailsType>,
+    Same<ExternalStateOutput, ExternalStateType>,
+    Same<MirrorStateOutput, MirrorStateType>,
+    Same<ForgeItemSaidOutput, ForgeItemSaidType>,
+    Same<ForgeReadVerdictOutput, ForgeReadVerdictType>,
     Same<MadeCommentOutput, MadeCommentType>,
     Same<LinkKindOutput, LinkKindType>,
     Same<ItemRefOutput, ItemRefType>,
@@ -1403,7 +1430,6 @@ prove<
     Same<InstallMarkOutput, InstallMarkType>,
     Same<InstallOutput, InstallType>,
     Same<InstanceStatusOutput, InstanceStatusType>,
-    Same<ExternalStateOutput, ExternalStateType>,
     Same<HarnessToolOutput, HarnessToolType>,
     Same<WorkspaceToolOutput, WorkspaceToolType>,
     Same<MachineCapabilityOutput, MachineCapabilityType>,
@@ -1426,6 +1452,9 @@ prove<
     Same<OpencodeProviderOutput, OpencodeProviderType>,
     Same<PiProviderOutput, PiProviderType>,
     Same<MachineProviderListsOutput, MachineProviderListsType>,
+    Same<NamedKindOutput, NamedKindType>,
+    Same<NamedLinkOutput, NamedLinkType>,
+    Same<MadeOutput, MadeType>,
     Same<MoveLfsResultOutput, MoveLfsResultType>,
     Same<MoveClonedOutput, MoveClonedType>,
     Same<MoveLargeFileOutput, MoveLargeFileType>,

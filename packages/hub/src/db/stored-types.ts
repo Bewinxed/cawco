@@ -25,6 +25,7 @@ import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
 import type { PermissionMode } from "@cawco/core/harness/modes";
 import type { LandsMode } from "@cawco/core/injected";
 import type { Install, InstallDraft } from "@cawco/core/install";
+import type { NamedLink } from "@cawco/core/linked";
 import type { MachinePath } from "@cawco/core/machine-path";
 import type {
   MoveAsk,
@@ -561,10 +562,14 @@ export type AcceptanceStated = AcceptanceStatement[];
 export interface WorkItemSubmission {
   /** Its task's acceptance lines, each met or not with its evidence; required while its task has any. */
   acceptance?: AcceptanceStatement[];
+  /** The artifacts it made, as it named them (handles, ids or links): drawn in place in its report. */
+  artifacts?: string[];
   blocked?: { command: string; error: string };
   findings?: { title: string; detail: string }[];
   /** The outcome in one or two sentences, shown whole wherever a report is glanced at. */
   headline: string;
+  /** What it made outside CawCo, each where it lives (core linked.ts): drawn as its chip in its report. */
+  links?: NamedLink[];
   /** Of a folder's landing: the paths where its version takes the folder's place, though the folder changed there too. */
   replace?: string[];
   /** The full report: what was done, and the real output of every command that proves it. */

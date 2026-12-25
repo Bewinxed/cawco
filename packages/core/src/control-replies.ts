@@ -151,6 +151,8 @@ import {
   type PausedForMove,
 } from "./folder-move";
 import type { FolderWorkRead } from "./folder-work";
+import type { ForgeReadVerdict } from "./forge-read";
+import { CONTROL_FORGE_READ } from "./forge-read";
 import type { ForgeVerdict } from "./git-post";
 import { CONTROL_GIT_POST } from "./git-post";
 import type { AgentBusyReport, SessionCredentialInstall } from "./harness";
@@ -333,6 +335,7 @@ import {
   FolderPatchSchema,
   FolderRemovedSchema,
   FolderWorkReadSchema,
+  ForgeReadVerdictSchema,
   ForgeVerdictSchema,
   FsMediaSchema,
   GeneratedImageSchema,
@@ -799,6 +802,7 @@ const CONTROLS = {
   [CONTROL_GH_TOKEN]: reply<GhToken>(GhTokenSchema),
   [CONTROL_GH_REPOS]: reply<GhRepoList>(GhRepoListSchema),
   [CONTROL_GH_REPO]: reply<GhRepoLookup>(GhRepoLookupSchema),
+  [CONTROL_FORGE_READ]: reply<ForgeReadVerdict>(ForgeReadVerdictSchema),
   [CONTROL_GIT_POST]: reply<ForgeVerdict>(ForgeVerdictSchema),
   // Skills and harness settings read off a machine (fleet.ts).
   [INSPECT_CONFIG]: reply<ConfigInspection>(ConfigInspectionSchema),

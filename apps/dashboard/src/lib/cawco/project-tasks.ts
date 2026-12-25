@@ -10,7 +10,7 @@
  * the hub's too, held in the client by `plan.ts`.
  */
 
-import { type AttemptResult, outputArtifacts } from "@cawco/core/deliverables";
+import type { AttemptResult } from "@cawco/core/deliverables";
 import type { ExternalComment, ExternalRef } from "@cawco/core/external-items";
 import type { HeldSends } from "@cawco/core/held-sends";
 import type { LandsMode } from "@cawco/core/injected";
@@ -63,12 +63,11 @@ interface TaskResult {
 
 /**
  * What a task's review shows: the newest session's word on its work, with
- * that session. A session hands its work in with `task_result` (its words,
- * what to check, what it presented and attached); a session that finished
- * without one said what it did in its finish report, whose words stand as
- * its summary (its headline the line, the report whole), with the task's
- * `outputs` as what it attached. Null when no session has said anything
- * and the task names no outputs.
+ * that session. A session says what it did and what to check with
+ * `task_result`; one that finished without it said what it did in its
+ * finish report, whose words stand as its summary (its headline the line,
+ * the report whole). What it made is its work item's (stores/made.svelte.ts).
+ * Null when no session has said anything and the task names no outputs.
  */
 export function reviewOf(
   task: Pick<TaskView, "attempts" | "outputs" | "result">
@@ -100,7 +99,6 @@ export function reviewOf(
     result: {
       summary: report ? (report.headline ?? report.report) : "",
       check: [],
-      artifacts: outputArtifacts(task.outputs),
       at: report?.at ?? 0,
     },
     whole: report

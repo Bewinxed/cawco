@@ -76,6 +76,7 @@ import {
   CONTROL_FOLDER_SESSIONS_CARRY,
 } from "@cawco/core/folder-move";
 import { keepFoldersPrivate } from "@cawco/core/folders";
+import { CONTROL_FORGE_READ } from "@cawco/core/forge-read";
 import { CONTROL_GIT_POST } from "@cawco/core/git-post";
 import {
   type HandoverCommand,
@@ -332,7 +333,7 @@ import {
   folderMoveRemove,
   folderMoveRename,
 } from "./folder-move";
-import { gitPost } from "./forges/forge";
+import { forgeRead, gitPost } from "./forges/forge";
 import { folderState } from "./fs";
 import { setHubCredential } from "./git/hub-credential";
 import { setHubGitOrigins } from "./git-credential";
@@ -3803,6 +3804,10 @@ const startDaemon = (rediscover = false) =>
     // A session's forge write, or a landing's pull or merge request
     // (forges/forge.ts): made here with this machine's own sign-in.
     supervisor.declareControl(CONTROL_GIT_POST, gitPost);
+    // A pull request or an issue as its forge says it now, and which forge a
+    // repository is on (forges/forge.ts): read here with this machine's own
+    // sign-in.
+    supervisor.declareControl(CONTROL_FORGE_READ, forgeRead);
     // A project's browser (browser/browsers.ts): started or woken on its
     // machine's host, stopped, removed; the whole list told on each change.
     supervisor.declareFencedControl(BROWSER_START, (args) =>

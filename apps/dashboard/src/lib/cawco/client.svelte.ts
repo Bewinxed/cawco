@@ -76,6 +76,7 @@ import { takeBoardContinuations } from "./stores/continuations.svelte";
 import { hearDelegateEvent, rereadDelegates } from "./stores/delegates.svelte";
 import { plugLedger, streamHost, streamState } from "./stores/ledger.svelte";
 import { dropFleetFetches, takeFleetFetch } from "./stores/machines";
+import { madeSocketBack, takeMadeChanged } from "./stores/made.svelte";
 import { takeFleetMcp } from "./stores/mcp-servers.svelte";
 import { takeBoardMoves, takeMoves } from "./stores/moves.svelte";
 import {
@@ -405,6 +406,7 @@ function takeBoardRows(frame: BoardFrame): void {
   }
   if (frame.kind === "instances") {
     boardState.liveRead = true;
+    madeSocketBack();
   }
 }
 
@@ -531,6 +533,7 @@ export function startClient(): () => void {
     onFrame("board", takeBoard),
     onFrame("usage", takeUsage),
     onFrame("work_item", takeWorkItem),
+    onFrame("made.changed", takeMadeChanged),
     onFrame("project.cap", takeProjectCap),
     onFrame("actions", takeActions),
     onFrame("hub_auth", takeAuthFrame),

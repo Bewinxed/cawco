@@ -82,6 +82,7 @@ import { FLEET_DELTA, machinePlatform, mcpRunsOn } from "@cawco/core/fleet";
 import { isFleetProject } from "@cawco/core/fleet-project";
 import { maskMcpServer } from "@cawco/core/fleet-secrets";
 import { pulseAtWork } from "@cawco/core/fleet-watch";
+import { CONTROL_FORGE_READ } from "@cawco/core/forge-read";
 import type {
   ArrivingAsk,
   FramePayload,
@@ -317,7 +318,7 @@ import {
 } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { quote } from "@cawco/providers/quote";
-import { Cache, Context, Effect, Exit } from "effect";
+import { Cache, Context, Effect, Exit, Schedule } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import { websocket } from "elysia/websocket";
@@ -585,6 +586,7 @@ import {
   type TakenUpBy,
 } from "./limit-decision";
 import { createLimitMoves } from "./limit-moves";
+import { createLinked, MADE_REFRESH } from "./linked";
 import { createLinks } from "./links";
 import { createLoginMoves } from "./login-moves";
 import {
@@ -1429,6 +1431,7 @@ export const createServer = (
     });
   // What the route families read of this closure (hub-context.ts).
   const ctx: HubContext = hubContextOf({
+    linked: () => linkedResults,
     reconnectingFor: () => (machineId: string) =>
       reconnectingFor(ctx, machineId),
     advanceContinuation: () => advanceContinuation,
@@ -9522,7 +9525,44 @@ export const createServer = (
     asksMoved.add(instanceId);
   };
   pending.onMoved(checkMoved);
+  /** What each work item made, read now, its linked results' states with it (linked.ts). */
+  const linkedResults = createLinked({
+    // What a work item made reads otherwise: every page is told.
+    changed: (item, made) =>
+      registry.broadcast({
+        verb: "frames",
+        machineId: "hub",
+        payload: { kind: "made.changed", item, made },
+      }),
+    forgeRead: (machineId, url) =>
+      askMachine(machineId, CONTROL_FORGE_READ, [{ url }]).pipe(
+        Effect.map((answer) =>
+          answer.kind === "unanswered" || !answer.value.ok
+            ? undefined
+            : answer.value.result
+        )
+      ),
+    live: (item) => isLive(item.state),
+    markOf: (itemId) => db.sessionItems.markOf(itemId),
+    mirrored: (ref) => db.taskLinks.mirrored(ref),
+    online: (machineId) => Boolean(registry.agent(machineId)),
+    run: runOnMachine,
+    watching: () => registry.hasDashboards(),
+    workItem: (id) => db.workItem(id),
+    workspace: (id) => db.workspacesNamed(id)[0],
+  });
+  /** What an item made, named by each thing's link: in its report, and in its acceptance check's evidence. */
+  const madeLinesOf = (item: WorkItemRow): string =>
+    linkedResults.reportLines(item, (id) => db.artifacts.get(id)?.title || id);
+  // What a page watches is read again, and the page told when it reads
+  // otherwise.
+  lifetime.fork(
+    "made refresh",
+    linkedResults.refresh.pipe(Effect.repeat(Schedule.spaced(MADE_REFRESH)))
+  );
   const workItems = createWorkItems({
+    // A finish_item's artifacts, named as its session names them.
+    artifactNamed: (instanceId, asked) => artifacts.named(instanceId, asked),
     workPlaces,
     placeHeldMoved: () => offersWaiting.changed(),
     // A hub-started session's conclusion, its transcript's last line.
@@ -9615,6 +9655,7 @@ export const createServer = (
     // What a landing reads of the hub (landing-run.ts `LandingsHub`).
     forLandings: {
       uiMocks,
+      madeLines: madeLinesOf,
       // A landing's pull request goes through the write door (writes.ts).
       writes: writeDoor,
       // What a pull request an attempt opens links back to and is titled by.
@@ -9762,6 +9803,8 @@ export const createServer = (
     // To every dashboard, as delegate events go: the parent's tray may be open
     // on any of them.
     publish: (item) => {
+      // What it made may read otherwise now (its landing, its end).
+      detach(linkedResults.changed(item.id), "made changed");
       const [parent] = db.getInstancesByIds([item.parentInstanceId]);
       registry.broadcast({
         verb: "frames",
@@ -10145,6 +10188,8 @@ export const createServer = (
     tasks,
     // A link's state moved: a wait on its pull request may settle, and the board redraws it.
     linksMoved: (projectId) => {
+      // What a page shows of it as made reads its state again.
+      detach(linkedResults.mirrorMoved(), "made mirror moved");
       detach(
         tasks.waitsMoved(projectId).then((refused) => {
           if (refused) {
@@ -12589,6 +12634,7 @@ export const createServer = (
   // marking tasks done, before its work lands (acceptance-check.ts).
   const acceptanceCheck = createAcceptanceCheck({
     checkWaits: checkWaits.said,
+    madeLines: madeLinesOf,
     uiMocks: uiMocksMoments,
     db,
     decider: (projectId) => acceptanceBy(projectId),
@@ -13046,7 +13092,6 @@ export const createServer = (
     },
     projectFromSession: (actor) => projectOffers.accept(actor.id, "session"),
     writePlan: (actor, written) => changesOfPlans.written(actor, written),
-    artifactNamed: (instanceId, asked) => artifacts.named(instanceId, asked),
     delegationTree: (actor, query) => delegationTree.read(actor, query),
     cawTools: (actor, toolUseId) => caw.tools(actor, toolUseId),
     routines,

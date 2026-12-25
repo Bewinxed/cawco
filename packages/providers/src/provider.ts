@@ -395,6 +395,13 @@ export type ChecksState = "pending" | "green" | "red";
  */
 export type ReviewDecision = "none" | "required" | "changes" | "approved";
 
+/** What a pull or merge request says beyond its state, read at once (agent forges/forge.ts `forgeRead`): its checks and its review decision. */
+export interface PullDetails {
+  checks: ChecksState | null;
+  /** Null on a forge whose decision is not read. */
+  review: ReviewDecision | null;
+}
+
 /**
  * Where the follow of an item a session owns stands between reads (the hub
  * keeps it): the ETag of its last read, the time its events are read from

@@ -22,7 +22,9 @@ const iso = (at: Date | null) => at?.toISOString() ?? null;
  * not read is `blockedUnread` beside it, as it was stored. `waitedOn` is
  * what it was dispatched on (project-work.ts `workItemWaits`), null when
  * none, as answered while it was one JSON column, what did not read beside
- * it (`waitsUnread`).
+ * it (`waitsUnread`). What it made is its own read
+ * (`GET /api/work-items/:id/made`, linked.ts), with each linked result's
+ * live state.
  */
 export const workItemOut = (
   {
@@ -32,6 +34,7 @@ export const workItemOut = (
     blockedKind,
     blockedName,
     blockedSince,
+    made: _made,
     ...item
   }: WorkItemRow,
   outputs: string[],

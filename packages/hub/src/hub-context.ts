@@ -28,6 +28,7 @@ import type { createContinuations } from "./continuations";
 import type { createCutTurns } from "./cut-turns";
 import type { createLaunches } from "./launches";
 import type { createLimitMoves } from "./limit-moves";
+import type { Linked } from "./linked";
 import type { createLoginMoves } from "./login-moves";
 import type { createMachineCommands } from "./machine-commands";
 import type { createProjectConnect } from "./project-connect";
@@ -49,9 +50,15 @@ interface ProjectLocateMember {
   projectNewFolder: ReturnType<typeof createProjectNewFolder>;
 }
 
+/** What each work item made (linked.ts). */
+interface MadeMember {
+  linked: Linked;
+}
+
 export interface HubContext
   extends
     ClosureContext,
+    MadeMember,
     Pick<
       ReturnType<typeof createAccountCarry>,
       "claudeSessionsOn" | "readLaunchDirs"

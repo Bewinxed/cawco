@@ -34,6 +34,7 @@ import {
   MoveLfsResultShape,
   MoveSnapshotResultShape,
   MoveStepShape,
+  NamedLinkShape,
   PermissionModeShape,
   PresenceClientShape,
   ProviderIdShape,
@@ -1408,11 +1409,13 @@ const WorkItemSubmissionShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       acceptance: z.array(AcceptanceStatementShape.unwrap()).optional(),
+      artifacts: z.array(z.string()).optional(),
       blocked: z.object({ command: z.string(), error: z.string() }).optional(),
       findings: z
         .array(z.object({ title: z.string(), detail: z.string() }))
         .optional(),
       headline: z.string(),
+      links: z.array(NamedLinkShape.unwrap()).optional(),
       replace: z.array(z.string()).optional(),
       summary: z.string(),
     }),

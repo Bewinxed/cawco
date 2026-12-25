@@ -28,15 +28,30 @@ import { waitTarget } from "@cawco/core/wait-targets";
 import {
   FORGE_IDS,
   type ForgeId,
+  type ItemRef,
   LINK_KINDS,
   type LinkKind,
   PROVIDER_IDS,
   type ProviderId,
 } from "@cawco/providers/provider";
 import { itemOfUrl } from "@cawco/providers/registry";
-import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
-import { type ItemPatch, type ItemRow, writeItemById } from "./external-items";
+import {
+  type ItemPatch,
+  type ItemRow,
+  mirrorRefOf,
+  writeItemById,
+} from "./external-items";
 import { itemFor } from "./intake";
 import {
   externalComments,
@@ -299,6 +314,12 @@ export interface TaskLinksDb {
   ) => ExternalCommentRow[];
   /** Each project and forge some task or plan links an item on: where the poll's link reads go. */
   readonly forges: () => ForgeOfProject[];
+  /**
+   * What the mirror holds of the item `ref` names, in any project, the row
+   * read last: a linked result's state (linked.ts). Undefined while no
+   * project reads it.
+   */
+  readonly mirrored: (ref: ItemRef) => ItemRow | undefined;
   /** Every link of the project's tasks and plans, each task's record first: what the board's index and the poll's reads read. */
   readonly ofProject: (projectId: string) => LinkedItem[];
   /** A task's links, its record first. */
@@ -355,6 +376,25 @@ export const taskLinksDb = (db: BunSQLiteDatabase): TaskLinksDb => {
     .orderBy(recordFirst, sql`${taskLinks}.rowid`)
     .prepare();
   return {
+    mirrored: (named) => {
+      const ref = mirrorRefOf(named);
+      return db
+        .select()
+        .from(externalItems)
+        .where(
+          and(
+            eq(externalItems.provider, ref.provider),
+            eq(externalItems.host, ref.host),
+            eq(externalItems.container, ref.container),
+            eq(externalItems.kind, ref.kind),
+            eq(externalItems.key, ref.key),
+            isNotNull(externalItems.readAt)
+          )
+        )
+        .orderBy(desc(externalItems.readAt))
+        .limit(1)
+        .get();
+    },
     byItem: (projectId, item, held = "board") => {
       const where = and(eq(taskLinks.projectId, projectId), itemNamed(item));
       return held === "any"

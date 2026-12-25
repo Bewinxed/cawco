@@ -7,6 +7,7 @@ import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { knowsNotControl } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId, shortSha } from "@cawco/core/short-id";
+import { hubParentOf } from "@cawco/core/triggers";
 import type { WaitWords } from "@cawco/core/words/delegate-waits";
 import { folderConflictWords } from "@cawco/core/words/folder-conflict";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
@@ -46,6 +47,7 @@ import {
 } from "./landing";
 import { machineName } from "./machine-name";
 import { CommandStopped, WouldWait } from "./machine-pause";
+import { madeRefusal } from "./made-refusal";
 import {
   type FolderTaken,
   folderFreeBytes,
@@ -286,6 +288,8 @@ type Landed =
       /** What it put where, when it pushed (the item's `landed`). */
       landed?: WorkLanding;
       prUrl?: string;
+      /** Work its item's row has no field for: files it wrote into a folder, or a repository with no remote to land on. */
+      wrote?: true;
     }
   | { kind: "refused"; line: string; prUrl?: string }
   /** `answer`: its machine's answer that says why, for a folder's (core `WorkspaceLanded`). */
@@ -305,6 +309,27 @@ const landedFields = (
         ...(landing.prUrl ? { prUrl: landing.prUrl } : {}),
       }
     : {};
+/**
+ * Whether `item`'s report owes what it made: one a session or the
+ * dispatcher asked work of does. A check's verifier hands in its verdict, a
+ * routine's run its answer, and a trigger's session with no task its
+ * conclusion, each kept where the hub reads it.
+ */
+const owesMade = (item: WorkItemRow): boolean => {
+  const parent = hubParentOf(item.parentInstanceId);
+  return (
+    parent === undefined || (parent.kind === "thing" && item.taskId !== null)
+  );
+};
+/** `item`'s row as `landing` leaves it, before it is written: what landed now, or in an earlier round. */
+const asLanded = (item: WorkItemRow, landing: Landed): WorkItemRow => {
+  const { landed, prUrl } = landedFields(landing);
+  return {
+    ...item,
+    ...(landed ? { landedOnto: landed.onto, landedSha: landed.sha } : {}),
+    ...(prUrl ? { prUrl } : {}),
+  };
+};
 /** A landing its item's stop ended before it pushed (landing.ts `Stopped`): nothing landed, nothing reported. */
 const stoppedLanding = (item: WorkItemRow): Landed => ({
   kind: "stopped",
@@ -427,6 +452,7 @@ const unpushed = (
       return {
         kind: "done",
         line: "Not pushed: this workspace's repository has no remote.",
+        wrote: true,
       };
     case "refused":
       return {
@@ -458,6 +484,11 @@ export interface LandingsHub {
    * branch, for the person to pick which copy goes on (kept-both-tasks.ts).
    */
   readonly keptBoth: (item: WorkItemRow, kept: KeptOnCommit[]) => void;
+  /**
+   * What an item made, as its report names it to its reader, each thing by
+   * its link (linked.ts `reportLines`); empty when it made none.
+   */
+  readonly madeLines: (item: WorkItemRow) => string;
   /**
    * Where a reader opens a session in the dashboard: the link a pull request
    * carries back, and each landed commit's `Agent-Logs-Url` trailer.
@@ -512,6 +543,7 @@ export const createLandingRun = ({
   heldForGroup,
   keptBoth,
   lifetime,
+  madeLines,
   published,
   report,
   sessionUrl,
@@ -806,6 +838,7 @@ export const createLandingRun = ({
         return {
           kind: "done",
           line: "Not landed: this workspace's repository has no remote.",
+          wrote: true,
         };
       case "dirty":
         return { kind: "retry", text: dirtyText(outcome.files, base) };
@@ -1167,6 +1200,7 @@ export const createLandingRun = ({
     return {
       kind: "done",
       answer,
+      ...(changed.length > 0 ? { wrote: true as const } : {}),
       line:
         changed.length > 0
           ? `${folderConflictWords.landed(changed, folder, machine)}${rest}`
@@ -1517,6 +1551,35 @@ export const createLandingRun = ({
     return await reportLanding(item, row, workspace, submission, landing);
   };
   /**
+   * Whether an item's row says it made anything: a commit it landed (now or
+   * in an earlier round), a pull request, what its report named, or
+   * anything an item its session delegated made.
+   */
+  const madeAnything = (item: WorkItemRow): boolean =>
+    item.landedSha !== null ||
+    item.landedUnread !== null ||
+    item.prUrl !== null ||
+    (item.made !== null &&
+      item.made.artifacts.length + item.made.links.length > 0) ||
+    db
+      .workItemsOfParents([item.instanceId])
+      .some((one) => one.id !== item.id && madeAnything(one));
+  /**
+   * Whether the report of `item`, its row as its landing left it, hands back
+   * nothing though it owes what it made ({@link owesMade}). Outputs that did
+   * not arrive are something: they fail the item in their own words.
+   */
+  const madeNothing = (
+    item: WorkItemRow,
+    landing: Extract<Landed, { kind: "done" }>,
+    collected: { ok: boolean; paths: string[] }
+  ): boolean =>
+    owesMade(item) &&
+    collected.ok &&
+    collected.paths.length === 0 &&
+    !(landing.wrote || landing.mocks) &&
+    !madeAnything(item);
+  /**
    * A landing that went or was refused, to the item's end: its outputs
    * collected when it went, the report built and sent, the item done or
    * failed. A stopped landing's item is settled already: its text alone.
@@ -1541,6 +1604,15 @@ export const createLandingRun = ({
     // A refused landing's outputs are collected too: its item fails, and
     // its workspace, $TMPDIR with it, goes once nothing holds it.
     const collected = await collectOutputs(workspace, item);
+    const after = asLanded(item, landing);
+    if (landing.kind === "done" && madeNothing(after, landing, collected)) {
+      endLanding(item.id);
+      landingHeard(workspace, landing.answer);
+      return {
+        done: false,
+        text: madeRefusal.nothing({ files: item.projectId !== null }),
+      };
+    }
     const failure = failureOf(landing, collected);
     const earlier = earlierBlock(
       (db.workItemTexts(item.id).handedIn ?? []).slice(0, -1),
@@ -1550,7 +1622,7 @@ export const createLandingRun = ({
       submission.summary,
       landing,
       collected,
-      `${isHostFolder(workspace) ? "" : await reportedChanges(workspace, item, landing)}${acceptanceBlock(submission.acceptance)}${findingsBlock(submission.findings)}${earlier}`
+      `${isHostFolder(workspace) ? "" : await reportedChanges(workspace, item, landing)}${acceptanceBlock(submission.acceptance)}${findingsBlock(submission.findings)}${madeLines(after)}${earlier}`
     );
     const ended = finish(db.workItem(item.id) ?? item, {
       ...(failure ? { state: "failed", error: failure } : { state: "done" }),

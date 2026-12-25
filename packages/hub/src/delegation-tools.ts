@@ -24,6 +24,7 @@ import {
   MAX_REFERENCE_IMAGES,
 } from "@cawco/core/image-generation";
 import { LANDS_MODES } from "@cawco/core/injected";
+import { NAMED_KINDS } from "@cawco/core/linked";
 import { NO_REPLY_OWED, NO_REPLY_TOOL } from "@cawco/core/no-reply";
 import { REACH_RIGHTS } from "@cawco/core/reach-rights";
 import { REFERENCE_GUIDANCE } from "@cawco/core/references";
@@ -230,7 +231,8 @@ const forgeWriteOf = (asked: {
  * `$TMPDIR/outputs/`.
  */
 const finishItemDescription = (lands: ItemEnd = "main"): string => {
-  const report = "Your work item's report, which ends the item";
+  const report =
+    "Your work item's report, with what the work made, which ends the item";
   const committed =
     " Use it once your work is committed and the checks your project's instructions name pass, or with `blocked` when something outside your control stops the work.";
   const done =
@@ -254,8 +256,9 @@ const finishItemDescription = (lands: ItemEnd = "main"): string => {
 /**
  * `finish_item`'s `summary`, the one place a report's content is told: the
  * report is all the parent reads; the commits are the evidence, so it holds
- * the work's loose ends and nothing else (the owner's rule, 2026-11-15); an
- * item that lands no commits carries its deliverable whole.
+ * the work's loose ends and nothing else (the owner's rule, 2026-11-15);
+ * what else the work made is in `artifacts` and `links`, and an item that
+ * lands nothing gives its answer in brief beside it.
  */
 const summaryDescription = (lands: ItemEnd = "main"): string => {
   // Prompting Claude Fable 5.2, "Make reports easy to follow": the parent
@@ -269,7 +272,7 @@ const summaryDescription = (lands: ItemEnd = "main"): string => {
     case "host":
       return `${alone} It carries the findings and changes whole, then ${ends}.`;
     case "none":
-      return `${alone} It carries the deliverable whole, or names the file in $TMPDIR/outputs/ holding a long one, then ${ends}.`;
+      return `${alone} It gives the answer in brief, what you made holding it whole, then ${ends}.`;
     case "branch":
     case "pr":
     case "main":
@@ -1021,6 +1024,43 @@ export function handoffTools(view: ToolView) {
           .array(z.object({ title: z.string(), detail: z.string() }))
           .optional()
           .describe("Noticed outside the brief."),
+        artifacts: z
+          .array(z.string().trim().min(1))
+          .optional()
+          .describe(
+            "Each artifact the work made, by the handle, id or link artifact_create answered. Whoever asked judges the thing itself: research, an answer or data as a page, a changed screen or part as its design graph, a running thing as a preview."
+          ),
+        links: z
+          .array(
+            z.object({
+              kind: z
+                .enum(NAMED_KINDS)
+                .describe(
+                  "change-request: a pull or merge request. issue: an issue or ticket. message: a sent message, post or email. release: a release or deploy."
+                ),
+              url: z.string().trim().min(1).describe("Where it lives."),
+              title: z
+                .string()
+                .optional()
+                .describe(
+                  "Its title; a pull request's and an issue's are read from where they live."
+                ),
+              state: z
+                .string()
+                .optional()
+                .describe(
+                  "A message's: draft or sent. A release's: building, live or failed."
+                ),
+              undo: z
+                .boolean()
+                .optional()
+                .describe("true: its service lets the message be taken back."),
+            })
+          )
+          .optional()
+          .describe(
+            "What the work made outside CawCo. Your landed commit and the pull request the hub opens are already in the report."
+          ),
         blocked: z
           .object({ command: z.string(), error: z.string() })
           .optional()

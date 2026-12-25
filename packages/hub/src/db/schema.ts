@@ -109,6 +109,7 @@ import {
   LastErrorKindSchema,
   LinkModeSchema,
   MachineStateSchema,
+  MadeSchema,
   McpPlatformSchema,
   ModelInfoSchema,
   MoveEndedShape,
@@ -2254,11 +2255,19 @@ export const workItems = sqliteTable(
      */
     waitsUnread: text("waits_unread"),
     /**
-     * What its session handed in on its task (`task_result`): its words,
-     * what to check, and its artifacts. A later call replaces it. Null:
+     * What its session handed in on its task (`task_result`): its words
+     * and what to check. A later call replaces it. Null:
      * none yet, or the item is no task's attempt.
      */
     taskResult: storedJson(AttemptResultSchema)("task_result"),
+    /**
+     * What its `finish_item` named it made (core linked.ts `Made`): the
+     * artifacts drawn in place in its report, and each link to what it
+     * made outside CawCo, drawn as its chip. What its landing made (a
+     * commit, a pull request) is {@link landedSha} and {@link prUrl}. Null
+     * until it finished naming any.
+     */
+    made: storedJson(MadeSchema)("made"),
     /**
      * When the hub sent its task back to todo because Jev did not show its
      * acceptance criteria met (dispatch.ts `judgeCriteria`): its work stays

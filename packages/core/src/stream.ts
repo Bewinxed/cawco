@@ -684,12 +684,16 @@ import type { TailnetServing } from "./tailnet-https";
  *    `Story` has no `records`): a list has its row count and Long names on
  *    the Controls face. A page built for 140 requires it, so it reloads
  *    first.
+ * 142: an attempt's result (`task_result`, core deliverables.ts
+ *    `AttemptResult`) has no `artifacts`: what an attempt made is its work
+ *    item's (`GET /api/work-items/:id/made`, core linked.ts). A page built
+ *    for 141 requires them, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 141;
+export const WIRE_PROTOCOL = 142;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

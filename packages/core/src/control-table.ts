@@ -90,6 +90,7 @@ import type {
   PausedForMove,
 } from "./folder-move";
 import type { FolderWorkRead } from "./folder-work";
+import type { ForgeReadAsk, ForgeReadVerdict } from "./forge-read";
 import type { ForgeAsk, ForgeVerdict } from "./git-post";
 import type { AgentBusyReport, SessionCredentialInstall } from "./harness";
 import type { AgyAccountRecord } from "./harness/agy-account";
@@ -383,6 +384,7 @@ interface ControlTable {
   folderState: Entry<[path: string], FolderState>;
   foldersStand: Entry<[paths: string[]], boolean[]>;
   folderWork: Entry<[dirs: string[], files: string[]], FolderWorkRead[]>;
+  forgeRead: Entry<[ask: ForgeReadAsk], ForgeReadVerdict>;
   forgetAccount: Unread<[account: string, into?: string | null]>;
   forgetCodexLogin: Unread<[account: string]>;
   forgetCredentials: Entry<[ids: string[]], { forgotten: number }>;

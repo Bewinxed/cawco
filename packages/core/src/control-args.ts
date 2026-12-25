@@ -737,6 +737,7 @@ const SCHEMAS = {
   ghRepos: tuple([]),
   ghRepo: tuple([text]),
   ghToken: tuple([text, text]),
+  forgeRead: tuple([strictObject({ url: text })]),
   gitPost: tuple([storedAs(ForgeAskSchema, controlWords.meant.forgeWrite)]),
 
   // Skills and harness settings read off a machine.

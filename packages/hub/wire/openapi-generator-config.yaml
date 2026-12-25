@@ -152,6 +152,13 @@ typeOverrides:
     LandsMode: OpenEnums.LandsMode
     LinkKind: OpenEnums.LinkKind
     LinkMode: OpenEnums.LinkMode
+    LinkedKind: OpenEnums.LinkedKind
+    LinkedViewActs: OpenEnums.LinkedViewActs
+    LinkedViewChecks: OpenEnums.LinkedViewChecks
+    LinkedViewForge: OpenEnums.LinkedViewForge
+    LinkedViewPlace: OpenEnums.LinkedViewPlace
+    LinkedViewReview: OpenEnums.LinkedViewReview
+    LinkedViewState: OpenEnums.LinkedViewState
     LocalNameState: OpenEnums.LocalNameState
     MachineCapabilityId: OpenEnums.MachineCapabilityId
     MachineCapabilityMedia: OpenEnums.MachineCapabilityMedia
@@ -164,6 +171,7 @@ typeOverrides:
     MoveProgressFrameStage: OpenEnums.MoveProgressFrameStage
     MoveStage: OpenEnums.MoveStage
     MoveStep: OpenEnums.MoveStep
+    NamedKind: OpenEnums.NamedKind
     NeedsRowTaskWaits: OpenEnums.NeedsRowTaskWaits
     NeutralOriginLive: OpenEnums.NeutralOriginLive
     NeutralOriginSubkind: OpenEnums.NeutralOriginSubkind
@@ -228,8 +236,6 @@ typeOverrides:
     SendMode: OpenEnums.SendMode
     SendState: OpenEnums.SendState
     SessionOrigin: OpenEnums.SessionOrigin
-    SessionPullChecks: OpenEnums.SessionPullChecks
-    SessionPullReview: OpenEnums.SessionPullReview
     SessionPullState: OpenEnums.SessionPullState
     SessionPulseActivity: OpenEnums.SessionPulseActivity
     SetChangeTableChange: OpenEnums.SetChangeTableChange
