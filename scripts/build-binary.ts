@@ -35,6 +35,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import type * as RealHarnesses from "../packages/agent/src/harnesses/index";
 import {
   buildStageHost,
+  compilerFiles,
   linkerBinding,
 } from "../packages/agent/src/stage-host/build";
 import { bundled } from "../packages/core/src/bundled";
@@ -307,6 +308,10 @@ export async function prepareAssets(options: {
     ]),
     ["opencode/plugin.js", join(WORK, "opencode-plugin.js")],
     ["stage/host.mjs", join(WORK, "stage-host.mjs")],
+    // The compiler a stage reads props with where the project has none it can use (stage-host compiler.ts).
+    ...compilerFiles(join(ROOT, "packages/agent/package.json")).map(
+      ([name, file]): [string, string] => [`stage/${name}`, file]
+    ),
     ...canvas,
     ...decision,
     ...fileViewer,

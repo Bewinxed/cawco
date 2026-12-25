@@ -3,19 +3,20 @@
  * inside the stage, with the tool each framework's Storybook uses, in
  * Storybook's argTypes shape (core `PropMeta`):
  *
- * - Svelte 5: svelte2tsx turns the component into TypeScript and the
- *   project's own TypeScript checker reads its `$props()` type off the
+ * - Svelte 5: svelte2tsx turns the component into TypeScript and
+ *   TypeScript's checker reads its `$props()` type off the
  *   render function, imported types and all, and the destructured defaults
  *   (Storybook svelte-vite's `generateDocgen.ts`, the method ported here);
  * - Vue 3: vue-component-meta, the Vue team's, over the project's tsconfig;
- * - React, Preact, Solid: react-docgen, and react-docgen-typescript for a
- *   file whose prop types react-docgen can't follow.
+ * - React, Preact, Solid: react-docgen, off the source alone, and in
+ *   TypeScript react-docgen-typescript, whose checker says which props there
+ *   are and every type react-docgen could not follow.
  *
- * These are CawCo's, bundled into the host; `typescript`, `svelte` and
- * `vue` are the project's own (their peers), required from the toolchain root
- * as the host runs there, and only when a file of theirs is read: a
- * project without TypeScript reads React props from their source alone
- * and says so, and Svelte's and Vue's not at all, saying why.
+ * These are CawCo's, bundled into the host; `svelte` and `vue` are the
+ * project's own (their peers), required from the toolchain root as the host
+ * runs there, and only when a file of theirs is read. The compiler they all
+ * run on is the project's where it has the API they need, else CawCo's
+ * (compiler.ts).
  *
  * Each file's props are kept by its content's hash: a read of a file that
  * has not changed costs a hash; an HMR update of it reads it again. The
@@ -37,7 +38,6 @@
 import { type ChildProcess, fork } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -57,32 +57,12 @@ import { Cache, Duration, Equal, Exit, Hash } from "effect";
 import type TS from "typescript";
 import { runPromise, runSync } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
+import { compiler, type Ts } from "./compiler";
 
 /** svelte2tsx's shims for the code it writes, read beside it at build time (build.ts). */
 declare const __SVELTE_SHIMS__: string;
 
-type Ts = typeof TS;
-
 const root = process.cwd();
-/** The project's own packages, from the toolchain root up, as Node resolves them. */
-const project = createRequire(join(root, "package.json"));
-
-/**
- * TypeScript, the project's: the checker every typed read runs on; null when
- * the project has none. Node's `require` answers any module untyped, so it is
- * typed as TypeScript's own module (`typeof import("typescript")`).
- */
-const typescript = (): Ts | null => {
-  try {
-    const ts: Ts = project("typescript");
-    return ts;
-  } catch {
-    return null;
-  }
-};
-
-const NO_TS =
-  "Types unknown: add TypeScript to the project (or type the props with JSDoc and add TypeScript), and its checker reads them.";
 
 /**
  * The token kind a declared type is: one of the design system's generated
@@ -237,10 +217,61 @@ const NUMBER = /^-?\d+(?:\.\d+)?$/u;
 /** Types a framework's content goes by: a slot, never an arg. */
 const SLOT_TYPE = /^(?:Snippet|ReactNode|ReactElement|JSX\.Element|VNode)\b/u;
 
+/* --- The project's tsconfig ------------------------------------------ */
+
+/** A tsconfig read whole, what it extends and the files it includes, a component's among them. */
+const parsedConfig = (ts: Ts, config: string): TS.ParsedCommandLine =>
+  ts.parseJsonConfigFileContent(
+    ts.readConfigFile(config, ts.sys.readFile).config,
+    ts.sys,
+    dirname(config),
+    undefined,
+    config,
+    undefined,
+    [".svelte", ".vue"].map((extension) => ({
+      extension,
+      isMixedContent: true,
+      scriptKind: ts.ScriptKind.Deferred,
+    }))
+  );
+
+/**
+ * The tsconfig `file` is read by, found as an editor finds it: the nearest
+ * one up from it, or, where that includes no such file and names other
+ * projects (`references`), the first of those that does. Vite's and Vue's
+ * starters write a `tsconfig.json` of references alone, whose options are
+ * TypeScript's defaults: read by it, a Vue component lost every prop typed
+ * in another file. Undefined where the project has none.
+ */
+function configOf(ts: Ts, file: string): string | undefined {
+  const nearest =
+    ts.findConfigFile(dirname(file), ts.sys.fileExists) ??
+    ts.findConfigFile(dirname(file), ts.sys.fileExists, "jsconfig.json");
+  const wanted = file.split(sep).join("/");
+  const seen = new Set<string>();
+  const including = (config: string): string | undefined => {
+    if (seen.has(config) || !ts.sys.fileExists(config)) {
+      return;
+    }
+    seen.add(config);
+    const { fileNames, projectReferences = [] } = parsedConfig(ts, config);
+    if (fileNames.includes(wanted)) {
+      return config;
+    }
+    for (const named of projectReferences) {
+      const found = including(ts.resolveProjectReferencePath(named));
+      if (found) {
+        return found;
+      }
+    }
+  };
+  return nearest && (including(nearest) ?? nearest);
+}
+
 /* --- Svelte: svelte2tsx and TypeScript's checker --------------------- */
 
 /**
- * The Svelte checker's state between reads, for as long as their process
+ * The checker's state between reads, for as long as their process
  * stands ({@link holdCheckers}): the program last built, which the next one is
  * built from (`oldProgram`), and the sources it was built of, by name. A
  * source is reused only as the same object, so TypeScript reuses the
@@ -248,12 +279,12 @@ const SLOT_TYPE = /^(?:Snippet|ReactNode|ReactElement|JSX\.Element|VNode)\b/u;
  * of a dashboard component's props builds a program of some 3,600 files,
  * and a cache of every source any read ever parsed held 0.9 GB.
  */
-interface SvelteCache {
+interface CheckerCache {
   files: Map<string, { at: number; source: TS.SourceFile }>;
   options?: TS.CompilerOptions;
   program?: TS.Program;
 }
-const svelteCache: SvelteCache = { files: new Map() };
+const checkerCache: CheckerCache = { files: new Map() };
 /** svelte2tsx's shims, as a file the program reads beside the host. */
 const SHIMS = join(root, ".cawco", "stage", "svelte-shims-v4.d.ts");
 
@@ -272,28 +303,18 @@ function svelteOptions(ts: Ts, file: string): TS.CompilerOptions {
     skipLibCheck: true,
     skipDefaultLibCheck: true,
   };
-  const config =
-    ts.findConfigFile(dirname(file), ts.sys.fileExists) ??
-    ts.findConfigFile(dirname(file), ts.sys.fileExists, "jsconfig.json");
-  if (!config) {
-    return forced;
-  }
-  const read = ts.readConfigFile(config, ts.sys.readFile);
-  const parsed = ts.parseJsonConfigFileContent(
-    read.config,
-    ts.sys,
-    dirname(config),
-    undefined,
-    config
-  );
-  return { ...parsed.options, ...forced };
+  const config = configOf(ts, file);
+  return config ? { ...parsedConfig(ts, config).options, ...forced } : forced;
 }
 
+/** A `.svelte` file's text as TypeScript's or JavaScript's. */
+type ToTsx = (text: string, isTs: boolean) => string;
+
 /** The compiler host: a `.svelte.tsx` is its `.svelte` through svelte2tsx; every source kept by its file's time. */
-function svelteHost(
+function checkerHost(
   ts: Ts,
   options: TS.CompilerOptions,
-  toTsx: (text: string, isTs: boolean) => string
+  toTsx: ToTsx
 ): TS.CompilerHost {
   const base = ts.createCompilerHost(options);
   const kept = (
@@ -302,13 +323,13 @@ function svelteHost(
     make: () => TS.SourceFile | undefined
   ) => {
     const at = ts.sys.getModifiedTime?.(real)?.getTime() ?? 0;
-    const hit = svelteCache.files.get(name);
+    const hit = checkerCache.files.get(name);
     if (hit && (hit.at === at || name.includes(`${sep}node_modules${sep}`))) {
       return hit.source;
     }
     const source = make();
     if (source) {
-      svelteCache.files.set(name, { at, source });
+      checkerCache.files.set(name, { at, source });
     }
     return source;
   };
@@ -353,6 +374,29 @@ function svelteHost(
     },
     writeFile: () => undefined,
   };
+}
+
+/** The program of `rootNames`, built from the last one and kept for the next, with only its own sources ({@link CheckerCache}). */
+function programOf(
+  ts: Ts,
+  rootNames: string[],
+  options: TS.CompilerOptions,
+  toTsx: ToTsx = (text) => text
+): TS.Program {
+  const program = ts.createProgram({
+    rootNames,
+    options,
+    host: checkerHost(ts, options, toTsx),
+    oldProgram: checkerCache.program,
+  });
+  checkerCache.program = program;
+  const built = new Set(program.getSourceFiles().map((one) => one.fileName));
+  for (const name of checkerCache.files.keys()) {
+    if (!built.has(name)) {
+      checkerCache.files.delete(name);
+    }
+  }
+  return program;
 }
 
 /** A checked type as one of the kinds, its raw text, and an enum's values. */
@@ -474,30 +518,16 @@ function svelteDefaults(
 async function svelteDoc(
   file: string
 ): Promise<Omit<ComponentDoc, "file" | "name">> {
-  const ts = typescript();
-  if (!ts) {
-    return { props: [], types: "unknown", note: NO_TS };
-  }
+  const ts = compiler();
   const { svelte2tsx, internalHelpers } = await import("svelte2tsx/index.js");
   const target = `${file}.tsx`;
-  svelteCache.options ??= svelteOptions(ts, file);
-  const program = ts.createProgram({
-    rootNames: [SHIMS, target],
-    options: svelteCache.options,
-    host: svelteHost(
-      ts,
-      svelteCache.options,
-      (text, isTsFile) => svelte2tsx(text, { isTsFile, mode: "dts" }).code
-    ),
-    oldProgram: svelteCache.program,
-  });
-  svelteCache.program = program;
-  const built = new Set(program.getSourceFiles().map((one) => one.fileName));
-  for (const name of svelteCache.files.keys()) {
-    if (!built.has(name)) {
-      svelteCache.files.delete(name);
-    }
-  }
+  checkerCache.options ??= svelteOptions(ts, file);
+  const program = programOf(
+    ts,
+    [SHIMS, target],
+    checkerCache.options,
+    (text, isTsFile) => svelte2tsx(text, { isTsFile, mode: "dts" }).code
+  );
   const checker = program.getTypeChecker();
   const source = program.getSourceFile(target);
   const render = source?.statements.find(
@@ -607,7 +637,7 @@ function vueKind(
       : undefined;
   // An alias prints as its name; its members are the schema's.
   const named = vueEnum(schema);
-  if (named && tokenKindOf(raw)) {
+  if (named) {
     return enumOf(raw, raw, named);
   }
   // A token alias with no literal members: its names filled in from the theme.
@@ -634,12 +664,9 @@ async function vueDoc(
   file: string,
   text: string
 ): Promise<Omit<ComponentDoc, "file" | "name">> {
-  const ts = typescript();
-  if (!ts) {
-    return { props: [], types: "unknown", note: NO_TS };
-  }
+  const ts = compiler();
   const meta = await import("vue-component-meta");
-  const config = ts.findConfigFile(dirname(file), ts.sys.fileExists);
+  const config = configOf(ts, file);
   const key = config ?? root;
   let checker = vueCheckers.get(key);
   if (!checker) {
@@ -808,15 +835,18 @@ const structuralKind = (type: DocgenType, raw: string): PropKind => {
   ) {
     return "function";
   }
-  return STRUCTURAL[type.name] ?? "other";
+  return STRUCTURAL[type.name] ?? (raw.endsWith("[]") ? "array" : "other");
 };
 
-/** Whether react-docgen stopped at a type it could not follow: a bare name it has not read through. */
-const unfollowed = (doc: DocgenDoc): boolean =>
-  Object.values(doc.props ?? {}).some((one) => {
-    const type = one.tsType ?? one.flowType;
-    return !!type && !type.raw && !RESOLVED.has(type.name);
-  });
+/** The type react-docgen read of a prop; undefined where it read none, or stopped at a bare name it could not follow. */
+const followedType = (one: DocgenProp | undefined): DocgenType | undefined => {
+  const type = one?.tsType ?? one?.flowType;
+  if (!type) {
+    return one?.type;
+  }
+  return type.raw || RESOLVED.has(type.name) ? type : undefined;
+};
+const TS_FILE = /\.[cm]?tsx?$/u;
 
 /** The doc of the component the story imports: by its name, else the file's default, else its first. */
 const pick = <T extends { displayName?: string }>(
@@ -840,35 +870,30 @@ async function reactDoc(
     docs = [];
   }
   const doc = pick(docs, name);
-  const ts = typescript();
-  if (ts && (!doc || unfollowed(doc))) {
-    const typed = await import("react-docgen-typescript");
-    const config = ts.findConfigFile(dirname(file), ts.sys.fileExists);
-    const parser = config
-      ? typed.withCustomConfig(config, TYPED_OPTIONS)
-      : typed.withDefaultConfig(TYPED_OPTIONS);
-    const found = pick(parser.parse(file), name);
-    if (found) {
-      return {
-        types: "checked",
-        props: Object.values(found.props).map((one) => {
-          const { kind, raw, options } = reactKind({
+  // In TypeScript the checker says which props there are: react-docgen reads
+  // one file, and drops without a word each prop an imported type gives.
+  const typed = TS_FILE.test(file) ? await typedDoc(file, name) : undefined;
+  if (typed) {
+    return {
+      types: "checked",
+      props: Object.values(typed.props).map((one) => {
+        const read = doc?.props?.[one.name];
+        const { kind, raw, options } = reactKind(
+          followedType(read) ?? {
             name: one.type.name,
             raw: one.type.raw ?? one.type.name,
             value: one.type.value,
-          });
-          return prop(one.name, kind, raw, {
-            required: one.required,
-            defaultValue:
-              one.defaultValue?.value === undefined
-                ? null
-                : String(one.defaultValue.value),
-            description: one.description,
-            ...(options ? { options } : {}),
-          });
-        }),
-      };
-    }
+          }
+        );
+        const written = read?.defaultValue?.value ?? one.defaultValue?.value;
+        return prop(one.name, kind, raw, {
+          required: one.required,
+          defaultValue: written === undefined ? null : String(written),
+          description: one.description,
+          ...(options ? { options } : {}),
+        });
+      }),
+    };
   }
   if (!doc) {
     return {
@@ -878,12 +903,7 @@ async function reactDoc(
     };
   }
   return {
-    types: ts ? "checked" : "jsdoc",
-    ...(ts
-      ? {}
-      : {
-          note: "Types read from the source alone: add TypeScript to follow imported types.",
-        }),
+    types: "checked",
     props: Object.entries(doc.props ?? {}).map(([key, one]) => {
       const type = one.tsType ?? one.flowType ?? one.type ?? { name: "other" };
       const { kind, raw, options } = reactKind(type);
@@ -900,8 +920,24 @@ async function reactDoc(
   };
 }
 
+/** Component `name` of TypeScript file `file` as react-docgen-typescript reads it, on the program kept between reads; undefined where it finds none. */
+async function typedDoc(file: string, name: string) {
+  const ts = compiler();
+  const typed = await import("react-docgen-typescript");
+  const config = configOf(ts, file);
+  const options = config
+    ? parsedConfig(ts, config).options
+    : { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.Latest };
+  const docs = typed
+    .withCompilerOptions(options, TYPED_OPTIONS)
+    .parseWithProgramProvider(file, () => programOf(ts, [file], options));
+  return pick(docs, name);
+}
+
 /** react-docgen-typescript's options: unions of literals as enums, the component's own props only (none of the DOM's). */
 const TYPED_OPTIONS = {
+  // Its content is a slot, documented or not.
+  skipChildrenPropWithoutDoc: false,
   shouldExtractLiteralValuesFromEnum: true,
   shouldRemoveUndefinedFromOptional: true,
   savePropValueAsString: true,

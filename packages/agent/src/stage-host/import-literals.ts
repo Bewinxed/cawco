@@ -50,3 +50,20 @@ export function importLiterals(code: string): ImportLiteral[] {
   }
   return spans;
 }
+
+/**
+ * `code` with each `import()` of anything but a string literal marked as
+ * one Vite's import analysis leaves be, which else warns of it. Found by the
+ * same lexer, since a comment may hold the words `import()` too: Vite
+ * 8.4.6's module runner has one, and a mark written there ended the comment.
+ */
+export function unanalysed(code: string): string {
+  const [imports] = lex(code);
+  let marked = code;
+  for (const one of imports.toReversed()) {
+    if (one.type === "dynamic" && one.specifier === undefined) {
+      marked = `${marked.slice(0, one.start)}/* @vite-ignore */ ${marked.slice(one.start)}`;
+    }
+  }
+  return marked;
+}
