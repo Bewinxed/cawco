@@ -169,6 +169,36 @@ export const createSessionLifecycle = (ports: {
     }
   };
 
+  /**
+   * Whether `row`'s stop can go to a machine that cannot read its custody.
+   * Its machine looks at each of its keepers as it ends the session's process
+   * and answers that it could not when one is there and does not answer
+   * (agent session.ts `endHeld`), so it needs no reading before it. An
+   * opencode session that never named its conversation is found by the ones
+   * other sessions hold, which only a reading says.
+   */
+  const stopsUnread = (row: OwnedRow): boolean =>
+    row.sessionId !== null || traitsOf(row.harness).custody !== "server";
+
+  /** The stops owed on a machine that cannot read its custody, sent ({@link stopsUnread}). Nothing else is decided without a reading. */
+  const sendStopsUnread = (
+    machineId: string,
+    attached: readonly string[]
+  ): void => {
+    const rows = ports.db.ownedToReconcile(machineId, attached);
+    for (const row of rows) {
+      if (
+        row.endIntent &&
+        !row.endConfirmedAt &&
+        !row.machineRemoved &&
+        delivering.get(row.id) !== generation(row) &&
+        stopsUnread(row)
+      ) {
+        sendStop(row, rows);
+      }
+    }
+  };
+
   const reconcile = (
     machineId: string,
     fresh?: Snapshot,
@@ -180,6 +210,9 @@ export const createSessionLifecycle = (ports: {
     }
     const snapshot = snapshots.get(machineId);
     if (snapshot?.custody.state !== "available") {
+      if (snapshot) {
+        sendStopsUnread(machineId, snapshot.attached);
+      }
       return;
     }
     const held = new Set(snapshot.custody.instances);
@@ -372,25 +405,35 @@ export const createSessionLifecycle = (ports: {
     return true;
   };
 
+  /**
+   * Whether the machine's last custody reading has a process for `id`:
+   * held, attached, or a spawn or attach in flight. False when the machine
+   * has no reading (it is away) or cannot read its custody.
+   */
+  const holds = (machineId: string, id: string): boolean => {
+    const snapshot = snapshots.get(machineId);
+    return (
+      snapshot?.custody.state === "available" &&
+      (snapshot.custody.instances.includes(id) ||
+        snapshot.attached.includes(id) ||
+        (snapshot.custody.pending ?? []).includes(id))
+    );
+  };
+
   return {
+    holds,
     /**
-     * Whether the machine's last custody reading has a process for `id`:
-     * held, attached, or a spawn or attach in flight. False when the machine
-     * has no reading (it is away) or cannot read its custody.
+     * Whether the machine's last custody reading has no process for `id`.
+     * False without one: a machine that cannot read its custody has said
+     * nothing of the session.
      */
-    holds: (machineId: string, id: string): boolean => {
-      const snapshot = snapshots.get(machineId);
-      return (
-        snapshot?.custody.state === "available" &&
-        (snapshot.custody.instances.includes(id) ||
-          snapshot.attached.includes(id) ||
-          (snapshot.custody.pending ?? []).includes(id))
-      );
-    },
+    ruledOut: (machineId: string, id: string): boolean =>
+      snapshots.get(machineId)?.custody.state === "available" &&
+      !holds(machineId, id),
     /**
      * Whether the session's stop is stored and has not gone to its machine on
-     * this connection: the machine cannot say yet which sessions it runs
-     * ({@link reconcile}), and the stop goes once it can.
+     * this connection: the machine cannot say yet which sessions it runs, and
+     * this one's stop needs that ({@link stopsUnread}).
      */
     unsent: (id: string): boolean => {
       const row = ports.db.ownedInstance(id);
@@ -402,17 +445,16 @@ export const createSessionLifecycle = (ports: {
     },
     /**
      * A session is about to start again, which takes its unconfirmed stop
-     * back: one its machine has not been sent goes now, ahead of the start.
-     * It waits on no custody reading, as nothing is read from it: the start
-     * names a process of its own, and this stop's confirmation is that of the
-     * process before it.
+     * back: one its machine has not been sent goes now, ahead of the start,
+     * which names a process of its own.
      */
     sendStopAhead: (id: string): void => {
       const row = ports.db.ownedInstance(id);
       if (
         row?.endIntent !== "stop" ||
         row.endConfirmedAt ||
-        delivering.get(id) === generation(row)
+        delivering.get(id) === generation(row) ||
+        !stopsUnread(row)
       ) {
         return;
       }
