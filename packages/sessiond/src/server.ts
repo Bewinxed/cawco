@@ -66,6 +66,7 @@ import {
   type SessiondProcInfo,
   type SessiondServerMessage,
   type SessiondWelcome,
+  sessiondHomePath,
 } from "@cawco/core/sessiond";
 import { shortId } from "@cawco/core/short-id";
 import {
@@ -374,7 +375,9 @@ export class SessiondServer {
   /**
    * Bind the unix socket. §9: the transport *is* the security model — a
    * `0600` socket inside a `0700` directory, no abstract namespace (it has no
-   * file permissions; here the path is the access control).
+   * file permissions; here the path is the access control). The directory is
+   * made where it lies on disk: macOS's short name for `~/.cawco` is a link,
+   * and nothing is made through a link to a folder not there yet.
    *
    * Stale-socket handling, also §9: on `EADDRINUSE` we probe with a connect.
    * Refused means a crashed predecessor's leftover — unlink and bind.
@@ -383,7 +386,7 @@ export class SessiondServer {
    * state nothing downstream can recover from.
    */
   async listen(endpoint: string): Promise<void> {
-    await makeFolder(dirname(endpoint), { mode: 0o700 });
+    await makeFolder(dirname(sessiondHomePath(endpoint)), { mode: 0o700 });
     await chmod(dirname(endpoint), 0o700);
     try {
       await this.#bind(endpoint);
