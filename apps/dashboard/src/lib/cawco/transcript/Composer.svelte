@@ -1010,9 +1010,19 @@
   });
   /** The turn on its way: its animations, stopped by a turn the other way. */
   let turning: Animation[] = [];
+  let turnedIn = untrack(() => showing);
   $effect(() => {
     const to = stack.widened;
-    untrack(() => turn(to));
+    const now = showing;
+    untrack(() => {
+      const came = now !== turnedIn;
+      turnedIn = now;
+      if (came && to) {
+        standWide(to);
+      } else {
+        turn(to);
+      }
+    });
   });
 
   /** The composer's parts a turn moves. */
@@ -1132,6 +1142,24 @@
     );
   }
 
+  /** The composer comes in front of a conversation whose card stands wide: at that width from the switch's first frame, its cards as tall as they are laid out in it. */
+  function standWide(to: Widened) {
+    for (const one of turning) {
+      one.cancel();
+    }
+    turning = [];
+    narrowing = false;
+    if (dockEl && !sameWidened(to, widened)) {
+      standAt(dockEl, to);
+      for (const card of stack.showing?.cards.values() ?? []) {
+        if (card.height !== null) {
+          card.readHeight();
+        }
+      }
+    }
+    widened = to;
+  }
+
   function turn(to: Widened | null) {
     // Told again what it is already on its way to (a pick says its row anew as its drawings load): the turn under way runs on.
     if (turning.length > 0 && sameWidened(to, narrowing ? heading : widened)) {
@@ -1201,6 +1229,17 @@
   );
   /** The minimized question's row on the pill, built with the parked question (design.css `asked-row`): the stack carries the cards over it as it comes or goes (ComposerStack `#carry`). */
   let askedRow = $state<HTMLElement>();
+  /** The bar came in front with its conversation: it stands from that switch's first frame, with no fold for it to follow (design.css `asked-row`). */
+  let barStands = $state(false);
+  let barIn = untrack(() => showing);
+  $effect.pre(() => {
+    const now = showing;
+    const bar = askedBar;
+    untrack(() => {
+      barStands = bar && (barStands || now !== barIn);
+      barIn = now;
+    });
+  });
   /**
    * A conversation's connection, the pill's own first row while it is lost
    * and for the beat it is back. A composer with no conversation's tray row
@@ -1933,6 +1972,7 @@
             data-shown={askedBar || undefined}
             data-under={stack.layer === "waiting" || undefined}
             data-arriving={ask.arriving || undefined}
+            data-stands={barStands || undefined}
             class="asked-row min-w-0 basis-full"
             style:--asked-wait="{motionOk.current ? grown.foldLeft : 0}ms"
           >

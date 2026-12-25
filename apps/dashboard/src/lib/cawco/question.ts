@@ -34,6 +34,12 @@ export const CLI_REJECTED =
 export const QUESTION_STANDING =
   '[data-slot="option-group"], [data-open-answer]';
 
+/** A question stands open where the person can see it: one built on the composer for a tab not in front (ComposerStack) is not on the page yet. */
+export const questionStands = (): boolean =>
+  [...document.querySelectorAll(QUESTION_STANDING)].some(
+    (one) => !one.closest("[data-composer-away]")
+  );
+
 /** Where a standing question takes the keys: its options' tab stop, or its open field. */
 export const QUESTION_KEYS =
   '[data-slot="option-group"] [tabindex="0"], [data-open-answer]';
