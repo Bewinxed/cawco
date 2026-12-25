@@ -24,8 +24,10 @@ const lengthOf = (node: Element, name: string): number =>
  * (`head-fade-scroller`). Each is read off its computed style, so a variant
  * (Shell's `under:`) says it only where it holds. Both are found inside the
  * size observer's delivery (no style or layout of their own), again as the
- * head resizes; a head with no scope, or a scope with no scroller yet,
- * stays clear until one scrolls under it.
+ * head resizes, as a scroller put in the scope since is first scrolled (a
+ * file's comes with its bytes, after its head), and as the one it follows
+ * leaves the page (the file read again). A head with no scope, or a scope
+ * with no scroller yet, stays clear until one scrolls under it.
  *
  * Run on the scroller's named scroll timeline instead, each layer was a
  * scroll-driven animation, and in WebKit one in a page with container
@@ -55,6 +57,8 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
   };
   /** Where the scroller stood, read in the delivery. */
   let at = 0;
+  /** The scrollers the last look passed over, and any met scrolling since: none is a reason to look again. */
+  let met = new WeakSet<Element>();
   const sizes = frameObserver(() => write(at), {
     read: () => {
       let scope: Element | null = band.parentElement;
@@ -64,9 +68,12 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
       ) {
         scope = scope.parentElement;
       }
+      const before = scroller;
       scroller = null;
       run = 0;
-      for (const candidate of scope?.querySelectorAll(SCROLLERS) ?? []) {
+      const candidates = scope?.querySelectorAll(SCROLLERS) ?? [];
+      met = new WeakSet(candidates);
+      for (const candidate of candidates) {
         const length = lengthOf(candidate, "--head-fade-run");
         if (length > 0) {
           scroller = candidate;
@@ -75,7 +82,19 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
         }
       }
       at = scroller?.scrollTop ?? 0;
+      if (scroller !== before) {
+        leaving.disconnect();
+        if (scroller) {
+          leaving.observe(scroller);
+        }
+      }
     },
+  });
+  /** The scroller followed is gone: the head looks for the one in its place. */
+  const leaving = new IntersectionObserver(() => {
+    if (!scroller?.isConnected) {
+      sizes.readNext();
+    }
   });
   sizes.observe(band);
   sizes.readNext();
@@ -91,6 +110,13 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
         drawing = 0;
         write(at);
       });
+    } else if (
+      event.target instanceof Element &&
+      !met.has(event.target) &&
+      event.target.matches(SCROLLERS)
+    ) {
+      met.add(event.target);
+      sizes.readNext();
     }
   };
   document.addEventListener("scroll", onscroll, {
@@ -100,6 +126,7 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
   return () => {
     document.removeEventListener("scroll", onscroll, { capture: true });
     cancelAnimationFrame(drawing);
+    leaving.disconnect();
     sizes.disconnect();
   };
 };
