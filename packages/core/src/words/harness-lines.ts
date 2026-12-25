@@ -7,6 +7,10 @@ import type { ChildLimit, LimitHolder, OpencodeRenewal } from "../harness";
 export const roomHeldSentence = (readings: string): string =>
   `This session starts once its machine has memory for it, and starts by itself when the room is back. ${readings.charAt(0).toUpperCase()}${readings.slice(1)}.`;
 
+/** The words for a turn whose end nobody heard ({@link END_UNHEARD}), and what its delegate's parent reads as the turn's answer. */
+export const END_UNHEARD_WORDS =
+  "This turn ended while CawCo was restarting. What it said is in the conversation; what it cost isn't counted.";
+
 const LIMIT_SUBJECT: Record<LimitHolder, string> = {
   session: "This session",
   workspace: "This session's workspace",

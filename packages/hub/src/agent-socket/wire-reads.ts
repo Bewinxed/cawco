@@ -37,6 +37,7 @@ export const registerAck = (
   envelope: MachineEnvelope<"register">,
   ingested: Record<string, IngestMark>,
   delivered: Record<string, DeliveryMark>,
+  turnsOpen: string[],
   parkedAsks: Record<string, string[]>,
   unknownAccounts: string[] | undefined,
   sessions: CarrySessionRequest[],
@@ -57,6 +58,7 @@ export const registerAck = (
     ok: true,
     ingested,
     delivered,
+    turnsOpen,
     parkedAsks,
     gitOrigins,
     hubEpoch: HUB_EPOCH,
@@ -183,6 +185,7 @@ const MACHINE_LINE_KINDS = everyOf<MachineLineKind>()([
   "outdated",
   "refused",
   "room",
+  "unheard",
 ]);
 
 /** Why a held session was not taken back, said on its row and in its transcript. */

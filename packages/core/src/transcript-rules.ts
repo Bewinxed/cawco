@@ -22,6 +22,7 @@ import {
   CLI_OUTDATED,
   CONTEXT_LINE,
   CUSTODY_HELD,
+  END_UNHEARD,
   FLEET_WATCH,
   FRESH_START,
   firstSentence,
@@ -1076,6 +1077,18 @@ export function mapFrame(
             systemLine(base, "ui.system_note", rest, {
               subtype: LIMIT_REACHED,
               noteKind: "Limit",
+              noteTitle: title,
+            })
+          );
+          break;
+        }
+        // Its turn's end that nobody heard (core `END_UNHEARD`).
+        case END_UNHEARD: {
+          const [title, rest] = firstSentence(sdk.content ?? "");
+          mapping.blocks.push(
+            systemLine(base, "ui.system_note", rest, {
+              subtype: END_UNHEARD,
+              noteKind: "Restart",
               noteTitle: title,
             })
           );

@@ -22,6 +22,7 @@ export const RingLineSchema: z.ZodType<RingLine> = z.lazy(() =>
     skip_transcript: z.unknown().optional(),
     subtype: z.unknown().optional(),
     type: z.unknown().optional(),
+    uuid: z.unknown().optional(),
     value: z.looseObject({ busy: z.unknown().optional() }).optional(),
   })
 );
@@ -36,6 +37,7 @@ export interface RingLine {
   skip_transcript?: unknown;
   subtype?: unknown;
   type?: unknown;
+  uuid?: unknown;
   value?: { busy?: unknown };
 }
 

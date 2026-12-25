@@ -109,6 +109,7 @@ import {
   startedMcpEnv,
   takeLine,
 } from "../started-mcp";
+import { linesLost } from "../take-back";
 import {
   callId,
   codexCommandsOf,
@@ -637,6 +638,8 @@ class CodexSession implements HarnessSession {
   readonly #movedFrom: string | undefined;
   /** The fleet's servers its thread was opened with, against the fleet's now. */
   readonly #mcp: StartedMcp;
+  /** Taken back while the hub waits for a turn's end ({@link #caughtUp}). */
+  readonly #owesEnd: boolean;
   /** The line Codex's ask came in on, for the seq its frame is said under. */
   #lineSeq = 0;
 
@@ -646,9 +649,15 @@ class CodexSession implements HarnessSession {
     proc: { epoch: string; pid: number },
     launch: Pick<CodexLaunch, "mode" | "model">,
     mcp: StartedMcp,
-    taken: { head: number; heardTo: number; movedFrom?: string } = {
+    taken: {
+      head: number;
+      heardTo: number;
+      movedFrom?: string;
+      turnOpen: boolean;
+    } = {
       head: 0,
       heardTo: 0,
+      turnOpen: false,
     }
   ) {
     this.#client = client;
@@ -660,6 +669,7 @@ class CodexSession implements HarnessSession {
     this.#model = launch.model;
     this.#heardTo = taken.heardTo;
     this.#recoveryHead = taken.head;
+    this.#owesEnd = taken.turnOpen;
     this.#movedFrom = taken.movedFrom;
     this.#mcp = mcp;
     this.#launchCredential = ctx.sessionCredential;
@@ -985,20 +995,16 @@ class CodexSession implements HarnessSession {
     const active = thread.status.type === "active";
     const running = active && last?.status === "inProgress" ? last : undefined;
     if (gap) {
-      this.#emit({
-        type: "system",
-        subtype: "sessiond_stream_gap",
-        text: "cawco: sessiond's replay window overflowed; this transcript is Codex's own from here",
-      });
+      this.#emit(linesLost("Codex"));
     }
     if (running && running.id !== this.#turn) {
       // It began before the oldest line the keeper holds.
       for (const item of running.items) {
         this.#known(item);
       }
-    } else if (gap && last && !running) {
-      // Its end may be among the lines lost: a result said twice is one
-      // turn's, by its id.
+    } else if (this.#endMissed(gap) && last && !running) {
+      // Its end may be among the lines lost, or among those a hub with no
+      // mark was never sent: a result said twice is one turn's, by its id.
       this.#turnEnded(last);
     }
     // With no page, its first turn, if one runs, is the one its output began.
@@ -1035,6 +1041,11 @@ class CodexSession implements HarnessSession {
         this.#sayCall(item, parent);
       }
     }
+  }
+
+  /** Whether the hub may lack the last turn's end: lines were lost (`gap`), or it says it never heard it. */
+  #endMissed(gap: boolean): boolean {
+    return gap || this.#owesEnd;
   }
 
   /** What a turn's item, its start or its end leaves for the lines after it: an edit's changes, a subagent's thread, the answer's words. */
@@ -2362,7 +2373,7 @@ export const codexTurnRunning = async (
 export const adoptCodex = async (
   spec: SpawnPayload,
   ctx: HarnessContext,
-  options: { afterSeq?: number; head: number }
+  options: { afterSeq?: number; head: number; turnOpen: boolean }
 ): Promise<HarnessSession> => {
   const held = await codexKeepers.holding(procIdFor("codex", spec.instanceId));
   if (!held) {
@@ -2382,6 +2393,7 @@ export const adoptCodex = async (
     {
       head: options.head,
       heardTo: options.afterSeq ?? options.head,
+      turnOpen: options.turnOpen,
       ...(movedFrom ? { movedFrom } : {}),
     }
   );

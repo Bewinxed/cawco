@@ -31,6 +31,8 @@ export const showsTurn = (message: NeutralMessage): boolean => {
 
 /** What a turn said by its end, for whoever hears it end. */
 export interface TurnWords {
+  /** This hub heard the turn from its start; one that was open as the hub started said the rest to the hub before. */
+  isWhole: boolean;
   /** Its last tool call was no_reply_needed. */
   onNoReply: boolean;
   /** Its final message: the text that followed its last tool call. */
@@ -63,7 +65,11 @@ export interface TurnWords {
  *   the person's answer reads cold. A subagent's requests are its own
  *   context's and keep none of it warm.
  */
-export const turnState = () => {
+export const turnState = (
+  /** The sessions whose turn was open as this hub started: what it said until then went to the hub before. */
+  open: Iterable<string>
+) => {
+  const partly = new Set(open);
   const said = new Map<string, string[]>();
   const endsOnNoReply = new Set<string>();
   const requested = new Map<string, number>();
@@ -79,7 +85,10 @@ export const turnState = () => {
       requested.set(instanceId, Date.now());
     },
     /** A turn's end, whatever ended it: what it said and did goes. */
-    over: forget,
+    over(instanceId: string): void {
+      forget(instanceId);
+      partly.delete(instanceId);
+    },
     /** When the turn in flight last sent a request, epoch ms; undefined when this hub heard none of it (it started before the hub did, or no turn is in flight). */
     requestAt: (instanceId: string): number | undefined =>
       requested.get(instanceId),
@@ -120,6 +129,7 @@ export const turnState = () => {
       const words = {
         text: parts?.length ? parts.join("\n\n") : undefined,
         onNoReply: endsOnNoReply.has(instanceId),
+        isWhole: !partly.delete(instanceId),
       };
       forget(instanceId);
       return words;

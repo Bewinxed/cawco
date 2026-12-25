@@ -75,7 +75,7 @@ import {
   readWithin,
 } from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
-import { askToolOn } from "@cawco/core/cawco-tools";
+import { askToolOn, cawcoToolOf } from "@cawco/core/cawco-tools";
 import { PROJECT_SKILLS } from "@cawco/core/claude-dirs";
 import {
   type CommandLifecycle,
@@ -136,6 +136,7 @@ import type { ClaudeHookHandler } from "@cawco/core/hooks";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { stdoutFiles } from "@cawco/core/live-processes";
+import { NO_REPLY_TOOL } from "@cawco/core/no-reply";
 import { lastOutput, OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import {
   accountConfigDir,
@@ -359,6 +360,7 @@ import {
   readRing,
 } from "../sessiond-custody";
 import { storeWork } from "../stores/client";
+import { linesLost, type RingEnd } from "../take-back";
 import { sawTool } from "../tools";
 import { FULL_CAPABILITIES } from "./capabilities";
 import { claudeFolderCarry } from "./claude-folder";
@@ -5999,6 +6001,52 @@ const endsTurn = (message: unknown): boolean => {
   return reason === "end_turn" || reason === "stop_sequence";
 };
 
+/** How Claude Code stores an interrupt in the turn it cut (core transcript-rules.ts `INTERRUPTED`). */
+const INTERRUPTED_BY_USER = "[Request interrupted by user";
+
+/** A stored message's blocks of one type; none for a message that is words alone. */
+const blocksOf = (message: unknown, type: string): Record<string, unknown>[] =>
+  isRecord(message) && Array.isArray(message.content)
+    ? message.content.filter(
+        (block): block is Record<string, unknown> =>
+          isRecord(block) && block.type === type
+      )
+    : [];
+
+/**
+ * Whether the stored conversation `sessionKey` stands inside a turn, by its
+ * last message: one its model did not end the turn with, unless it is the
+ * result of `no_reply_needed`, which ends a turn, or an interrupt's note.
+ */
+const storedTurnOpen = async (sessionKey: string): Promise<boolean> => {
+  const file = await claudeSessionFile(sessionKey);
+  const said = (file ? await transcriptEnds(file) : []).filter(
+    (entry) =>
+      (entry.type === "user" || entry.type === "assistant") &&
+      entry.isSidechain !== true
+  );
+  const last = said.at(-1);
+  if (!last) {
+    return false;
+  }
+  if (last.type === "assistant") {
+    return !endsTurn(last.message);
+  }
+  const answered = blocksOf(last.message, "tool_result").map(
+    (block) => block.tool_use_id
+  );
+  const calls = said.flatMap((entry) => blocksOf(entry.message, "tool_use"));
+  return !(
+    JSON.stringify(last.message).includes(INTERRUPTED_BY_USER) ||
+    calls.some(
+      (call) =>
+        answered.includes(call.id) &&
+        typeof call.name === "string" &&
+        cawcoToolOf(call.name) === NO_REPLY_TOOL
+    )
+  );
+};
+
 const parseLine = (data: string): RingLine | undefined => {
   try {
     return RingLineSchema.parse(JSON.parse(data));
@@ -6182,7 +6230,9 @@ class ClaudeHarness implements Harness<"claude"> {
       read: (endpoint) => this.#keepers.read(endpoint),
     }),
     adopt: (spec, ctx, options) => this.adopt(spec, ctx, options),
-    turnRunning: (instanceId, head) => this.turnRunning(instanceId, head),
+    lastEnd: (instanceId, head) => this.#lastEnd(instanceId, head),
+    turnRunning: (instanceId, head, sessionKey) =>
+      this.turnRunning(instanceId, head, sessionKey),
   };
 
   /**
@@ -6369,8 +6419,32 @@ class ClaudeHarness implements Harness<"claude"> {
     return this.adopt(spec, ctx, {
       afterSeq: resumeCursor(procEpoch(proc.epoch, proc.pid), ctx.ingested),
       head: proc.head,
-      turnRunning: await this.turnRunning(ctx.instanceId, proc.head),
+      turnOpen: spec.turnOpen === true,
+      turnRunning: await this.turnRunning(
+        ctx.instanceId,
+        proc.head,
+        spec.resume?.sessionKey
+      ),
     });
+  }
+
+  /** The last `result` the child's ring holds up to `head` (`KeeperCustody.lastEnd`). */
+  async #lastEnd(
+    instanceId: string,
+    head: number
+  ): Promise<RingEnd | undefined> {
+    const procId = procIdFor("claude", instanceId);
+    const held = await this.#keepers.holding(procId);
+    let end: RingEnd | undefined;
+    if (held) {
+      await readRing(held.client, procId, RING_START, head, ({ data, seq }) => {
+        const line = parseLine(data);
+        if (line?.type === "result" && typeof line.uuid === "string") {
+          end = { seq, uuid: line.uuid };
+        }
+      });
+    }
+    return end;
   }
 
   /**
@@ -6387,7 +6461,11 @@ class ClaudeHarness implements Harness<"claude"> {
    * at once is the very wait this answer must not sit behind. Read from the
    * keeper that holds it; one no keeper holds any more runs no turn.
    */
-  async turnRunning(instanceId: string, head: number): Promise<boolean> {
+  async turnRunning(
+    instanceId: string,
+    head: number,
+    sessionKey?: string
+  ): Promise<boolean> {
     const held = await this.#keepers.holding(procIdFor("claude", instanceId));
     if (!held) {
       return false;
@@ -6407,8 +6485,16 @@ class ClaudeHarness implements Harness<"claude"> {
       if (read.kind === "gone") {
         return false;
       }
-      if (activity.decided || from === 0 || read.oldest > from + 1) {
+      if (activity.decided) {
         return activity.turnRunning;
+      }
+      if (read.oldest > from + 1) {
+        // Its keeper let every line go that says anything of a turn: what
+        // Claude Code stored of the conversation says it.
+        return !!sessionKey && (await storedTurnOpen(sessionKey));
+      }
+      if (from === 0) {
+        return false;
       }
     }
   }
@@ -6436,8 +6522,9 @@ class ClaudeHarness implements Harness<"claude"> {
    *
    * The `Query` then reads from `afterSeq` — the hub's own mark, so the lines
    * the CLI wrote while no agent was reading reach the hub now, exactly once
-   * (the ledger refuses what it has) — or from `head` when the hub has none or
-   * the ring no longer holds it, which is announced as a gap.
+   * (the ledger refuses what it has) — or from the oldest line the ring still
+   * holds when it has let that one go, which is said ({@link linesLost}), or
+   * from `head` when the hub has no mark.
    */
   async adopt(
     spec: SpawnPayload,
@@ -6446,6 +6533,8 @@ class ClaudeHarness implements Harness<"claude"> {
       afterSeq?: number;
       /** The ring's last seq as sessiond listed it. */
       head: number;
+      /** The hub never heard its turn end (session.ts says it: `KeeperCustody.lastEnd`). */
+      turnOpen: boolean;
       /** {@link turnRunning}'s answer for this child. */
       turnRunning: boolean;
     }
@@ -6521,16 +6610,13 @@ class ClaudeHarness implements Harness<"claude"> {
       whole: replayable || oldest <= 1 || !turnRunning,
       ...(sessionId ? { session_id: sessionId } : {}),
     });
-    // Where the `Query` reads from when it cannot replay the hub's mark: the
-    // listing's `head`, unless the ring no longer holds the line after it — a
-    // cursor sessiond cannot serve would end the `Query` on a reset.
-    const start = Math.max(head, oldest - 1);
+    // Where the `Query` reads from: the hub's mark, else the listing's
+    // `head`, or the oldest line the ring holds when it no longer holds the
+    // one after that — a cursor sessiond cannot serve would end the `Query`
+    // on a reset.
+    const start = Math.max(options.afterSeq ?? head, oldest - 1);
     if (!replayable && (options.afterSeq !== undefined || start > head)) {
-      ctx.frame({
-        type: "system",
-        subtype: "sessiond_stream_gap",
-        text: `cawco: sessiond's replay window overflowed; this transcript resumes at line ${start + 1}`,
-      });
+      ctx.frame(linesLost("Claude Code"));
     }
     // It runs under what its spawn says, read as a launch reads it
     // ({@link sessionSpecOf}): its mode goes in at construction, ahead of
@@ -6559,7 +6645,7 @@ class ClaudeHarness implements Harness<"claude"> {
         procId,
         executable,
         attach: {
-          afterSeq: replayable ? (options.afterSeq ?? start) : start,
+          afterSeq: start,
           head,
           prelude: [...asks.values()],
         },

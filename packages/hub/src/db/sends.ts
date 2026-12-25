@@ -347,6 +347,8 @@ export interface SendsDb {
     carriesOn: readonly string[],
     carriesOnAs: string
   ) => SentMessageRow[];
+  /** Of these sessions, or every one, those whose turn began and never ended here ({@link instances.turnOpenAt}). */
+  readonly turnsOpen: (of: readonly string[] | "every") => string[];
   /**
    * Pending sends handed to a machine before the hub kept each whole
    * ({@link sentMessages.envelope}): none once {@link keepEnvelope} has
@@ -594,6 +596,18 @@ export const sendsDb = (core: DbCore): SendsDb => {
         )
         .returning({ id: instances.id })
         .all().length === 1,
+    turnsOpen: (of) =>
+      db
+        .select({ id: instances.id })
+        .from(instances)
+        .where(
+          and(
+            gt(instances.turnOpenAt, 0),
+            of === "every" ? undefined : inArray(instances.id, [...of])
+          )
+        )
+        .all()
+        .map(({ id }) => id),
     closeTurn: (id) => {
       db.update(instances)
         .set({ turnOpenAt: null })

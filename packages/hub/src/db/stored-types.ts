@@ -810,6 +810,8 @@ export type WorkspaceState = "active" | "held" | "archived";
  *   transcript opens on it; one per session.
  * - `room`: its start waits for its machine's memory (core `ROOM_HELD`),
  *   the line its machine said, with the machine's readings.
+ * - `unheard`: its turn ended while nobody listened and its keeper had let
+ *   the lines go (core `END_UNHEARD`), the line its machine said.
  * - `context`: what the hub did as its context filled (core `CONTEXT_LINE`,
  *   context-filing.ts `ContextLine` as JSON): a filing at the threshold,
  *   said again in its place as it ends, or its harness's compaction.
@@ -823,6 +825,7 @@ export type SessionLineKind =
   | "watch"
   | "moved"
   | "room"
+  | "unheard"
   | "context"
   | "unsent"
   | "concluded";

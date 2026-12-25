@@ -983,7 +983,10 @@ export interface RegisterAckPayload {
    * held to it (OpenCode's MCP streams) went with it.
    */
   hubEpoch: string;
-  /** Per instance id: an instance with no mark follows from head. */
+  /**
+   * Per instance id: an instance with no mark follows from head, or, with
+   * its turn among {@link turnsOpen}, from that turn's end.
+   */
   ingested: Record<string, IngestMark>;
   /**
    * Every instance id this hub has a row for on the machine, whatever its
@@ -1054,6 +1057,13 @@ export interface RegisterAckPayload {
    * agent's loopback follows HTTPS starting, stopping and moving.
    */
   tailnetHttps?: TailnetServing;
+  /**
+   * Of the sessions the machine holds, those whose turn the hub never heard
+   * end: one whose process says its turn is over ended it while nobody
+   * listened, and its machine says that end again (agent session.ts
+   * `#adoptClaimed`). Absent from a hub from before it was said.
+   */
+  turnsOpen?: string[];
   /**
    * Of the account stores the machine named at register (`accountStores`),
    * the ids of accounts this hub removed: removed while the machine was
@@ -1134,11 +1144,12 @@ export const alreadyDelivered = (
  * The cursor a reattaching agent subscribes with: the hub's own mark when it
  * was minted under the epoch of the child running NOW (one process under one
  * sessiond boot), and `undefined` — follow from head, replay nothing — in
- * every other case. No entry, or a mark from another process or a sessiond
- * that has since restarted, is not a small gap to paper over: a restarted hub
- * has already reset its dashboards and had them re-read history, and another
- * process's seqs name lines of another ring. Inventing history to fill either
- * is the failure this rule exists to prevent.
+ * every other case. A mark from another process or a sessiond that has since
+ * restarted names lines of another ring; no entry says nothing was ever taken
+ * of this one, or that a hub from before 2026-12-26 forgot. Inventing history
+ * to fill either is the failure this rule exists to prevent; the end of a
+ * turn the hub still has open is no invention, and is said (agent
+ * take-back.ts `takeBackFrom`).
  */
 export const resumeCursor = (
   epoch: string | undefined,

@@ -414,6 +414,15 @@ export const ROOM_HELD = "room_held";
 export const CLI_OUTDATED = "cli_outdated";
 
 /**
+ * A session's turn ended while neither the hub nor the agent listened, and
+ * its keeper no longer had the lines that said so (agent take-back.ts): the
+ * agent's frame to the hub ahead of the end it says in their place
+ * (`content`), and the hub's line in the session's transcript, kept on its
+ * row. Drawn as a note titled by its first sentence, the rest under it.
+ */
+export const END_UNHEARD = "end_unheard";
+
+/**
  * A line CawCo's agent itself says in a session's transcript, no harness's
  * frame, with the fields its frame carries by subtype; the hub reads each by
  * its subtype. Said through the agent's `sayToSession`, which builds the
@@ -424,6 +433,7 @@ export type AgentNotice =
       subtype:
         | typeof CONTAINERS_ENDED
         | typeof CONTAINERS_UNTRACKED
+        | typeof END_UNHEARD
         | typeof LIMIT_REACHED;
       uuid: string;
       content: string;

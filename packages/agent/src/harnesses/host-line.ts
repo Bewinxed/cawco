@@ -12,6 +12,7 @@
 
 import { KindedError, type LastErrorKind } from "@cawco/core/relaunch";
 import { Deferred, Effect, Exit } from "effect";
+import { z } from "zod";
 import { runPromise } from "../daemon-runtime";
 import type { KeeperPool } from "../keepers";
 import {
@@ -20,6 +21,8 @@ import {
   type SessiondClient,
   writeRefused,
 } from "../sessiond-client";
+import { RING_START, readRing } from "../sessiond-custody";
+import type { RingEnd } from "../take-back";
 
 /**
  * A failure as a host says it on its line: its words, and its kind when
@@ -62,8 +65,8 @@ interface HostLineListener<E> {
   event: (seq: number, event: E) => void;
   /** The host ended: every wait on a reply has failed already. */
   exit: (code: number | null, signal: string | null) => void;
-  /** The ring lost lines past the session's seq. */
-  reset: (nextSeq: number) => void;
+  /** The keeper let lines go past the session's seq; the line goes on from the oldest it still has. */
+  lost: () => void;
   /** A `snapshot` reply's value, applied in the line's order, before any later event. */
   snapshot: (value: unknown) => void;
 }
@@ -103,37 +106,44 @@ export class HostLine<E extends { type: string }> {
     this.#keeperRefused = options.keeperRefused;
     this.epoch = procEpoch(host.epoch, host.pid);
     this.#seq = options.afterSeq;
-    client.subscribe(
-      procId,
-      {
-        line: (line) => {
-          if (line.seq <= this.#seq) {
-            return;
-          }
-          this.#seq = line.seq;
-          const event = read(JSON.parse(line.data));
-          if (isReply(event)) {
-            this.#replied(event, listener);
-          } else {
-            listener.event(line.seq, event);
-          }
-        },
-        reset: listener.reset,
-        exit: (code, signal) => {
-          for (const pending of this.#pending.values()) {
-            Deferred.doneUnsafe(
-              pending.reply,
-              Exit.fail(new Error(`the host exited: ${code ?? signal}`))
-            );
-          }
-          this.#pending.clear();
-          Deferred.doneUnsafe(this.#gone, Exit.void);
-          listener.exit(code, signal);
-          client.release(procId, host.pid);
-        },
+    let stop = (): void => undefined;
+    const follow = (): void => {
+      stop = client.subscribe(procId, hearing, this.#seq);
+    };
+    const hearing: Parameters<SessiondClient["subscribe"]>[1] = {
+      line: (line) => {
+        if (line.seq <= this.#seq) {
+          return;
+        }
+        this.#seq = line.seq;
+        const event = read(JSON.parse(line.data));
+        if (isReply(event)) {
+          this.#replied(event, listener);
+        } else {
+          listener.event(line.seq, event);
+        }
       },
-      options.afterSeq
-    );
+      // Behind the ring: read again from what it still has, at once.
+      reset: (nextSeq, oldest) => {
+        this.#seq = Math.max(this.#seq, (oldest ?? nextSeq) - 1);
+        listener.lost();
+        stop();
+        follow();
+      },
+      exit: (code, signal) => {
+        for (const pending of this.#pending.values()) {
+          Deferred.doneUnsafe(
+            pending.reply,
+            Exit.fail(new Error(`the host exited: ${code ?? signal}`))
+          );
+        }
+        this.#pending.clear();
+        Deferred.doneUnsafe(this.#gone, Exit.void);
+        listener.exit(code, signal);
+        client.release(procId, host.pid);
+      },
+    };
+    follow();
   }
 
   #replied(event: HostReply, listener: HostLineListener<E>): void {
@@ -263,4 +273,29 @@ export const hostSnapshot = async <S>(
       return Effect.sync(() => stop());
     })
   );
+};
+
+/** A line that ends a turn, as every host writes one (core pi-host-state.ts `HostEvent`). */
+const TurnEndLine = z.object({
+  type: z.literal("frame"),
+  message: z.object({ type: z.literal("result"), uuid: z.string() }),
+});
+
+/** The last turn's end in the ring of the host `procId` that `pool` holds, up to `head`. */
+export const hostLastEnd = async (
+  pool: KeeperPool,
+  procId: string,
+  head: number
+): Promise<RingEnd | undefined> => {
+  const held = await pool.holding(procId);
+  let end: RingEnd | undefined;
+  if (held) {
+    await readRing(held.client, procId, RING_START, head, ({ data, seq }) => {
+      const read = TurnEndLine.safeParse(JSON.parse(data));
+      if (read.success) {
+        end = { seq, uuid: read.data.message.uuid };
+      }
+    });
+  }
+  return end;
 };

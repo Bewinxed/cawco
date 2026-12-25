@@ -177,6 +177,19 @@ const shellEnd = (
 /** How much of a moved command's output its end reports: its last characters. */
 const MOVED_OUTPUT_TAIL = 8000;
 
+/** What a run said at its end: its last answer's words, none when that answer called a tool. */
+const finalWords = (
+  messages: readonly { content?: unknown; role: string }[]
+): string => {
+  const last = messages.findLast((message) => message.role === "assistant");
+  const blocks = toBlocks(last?.content ?? []);
+  return blocks.some((block) => block.type === "tool_use")
+    ? ""
+    : blocks
+        .flatMap((block) => (block.type === "text" ? [block.text] : []))
+        .join("");
+};
+
 /**
  * The session's shell commands, which a send moves to the background. pi has
  * no way to: a send steered into a turn is "Delivered after the current
@@ -1643,6 +1656,7 @@ class PiSession implements HarnessSession {
           timestamp: leaf.timestamp,
           subtype: failed ? "error_during_execution" : "success",
           is_error: failed,
+          ...(failed ? {} : { result: finalWords(event.messages) }),
           turnUsage,
           total_cost_usd: this.#costSoFar(turnUsage),
           ...(failed ? { errors } : {}),

@@ -62,6 +62,7 @@ import {
   CONTAINERS_ENDED,
   CONTAINERS_UNTRACKED,
   CONTROL_FORGET_CREDENTIALS,
+  END_UNHEARD,
   isQuietNote,
   LEAK_ENDED,
   LEAK_FOUND,
@@ -180,6 +181,7 @@ import { unhandled } from "@cawco/core/unhandled";
 import { fleetRulesWords } from "@cawco/core/words/fleet-rules";
 import { harnessWords } from "@cawco/core/words/harness";
 import {
+  END_UNHEARD_WORDS,
   limitSentence,
   roomHeldSentence,
 } from "@cawco/core/words/harness-lines";
@@ -327,6 +329,7 @@ import {
   startsWith,
 } from "./started-with";
 import { StreamsSoFar } from "./stream-so-far";
+import { endSaid, type TakeBack, takeBackFrom } from "./take-back";
 import { forgetTaken, hasTaken, hasTakenAny, noteTaken } from "./taken-sends";
 import { installTool, probeTools } from "./tools";
 import { stepUiMocks } from "./ui-mocks";
@@ -379,6 +382,14 @@ const reminderWords = (content: SentMessage["message"]["content"]): string =>
  * one source ({@link SessionSupervisor.#sessionContext}, the adapter's
  * `adopt`).
  */
+/** What the hub said of a session taken back (its register ack, or the restore that names it). */
+interface HubsWord {
+  /** Its mark in the session's output, when it has one. */
+  ingested: IngestMark | undefined;
+  /** It never heard the session's turn end. */
+  turnOpen: boolean;
+}
+
 interface Claimed {
   proc: { epoch: string; head: number; pid: number };
   /** Whether its turn was running when its ring was read. */
@@ -3191,7 +3202,8 @@ export class SessionSupervisor {
           if (proc) {
             const running = await adapter.custody.turnRunning(
               instanceId,
-              proc.head
+              proc.head,
+              payload.resume.sessionKey
             );
             this.#parkedAsks.set(instanceId, payload.parkedAsks ?? []);
             await this.#adoptClaimed(
@@ -3201,7 +3213,10 @@ export class SessionSupervisor {
                 proc,
                 running,
               },
-              Object.fromEntries(this.#ingested),
+              {
+                ingested: payload.ingested ?? this.#ingested.get(instanceId),
+                turnOpen: payload.turnOpen === true,
+              },
               stopped
             );
           }
@@ -4061,7 +4076,7 @@ export class SessionSupervisor {
     adapter: KeeperHarness,
     spec: SpawnPayload,
     proc: Claimed["proc"],
-    ingested: Record<string, IngestMark>
+    told: HubsWord
   ): void {
     const { instanceId } = spec;
     const stop = new AbortController();
@@ -4071,7 +4086,7 @@ export class SessionSupervisor {
     // behind it reads #attaching.
     this.#queues.run(instanceId, async () => {
       try {
-        await this.#attachHeld(adapter, spec, proc, ingested, stop.signal);
+        await this.#attachHeld(adapter, spec, proc, told, stop.signal);
       } catch (problem) {
         warn(`custody ${instanceId}: its attach failed: ${errorText(problem)}`);
       } finally {
@@ -4088,7 +4103,7 @@ export class SessionSupervisor {
     adapter: KeeperHarness,
     spec: SpawnPayload,
     proc: Claimed["proc"],
-    ingested: Record<string, IngestMark>,
+    told: HubsWord,
     stopped: AbortSignal
   ): Promise<void> {
     const { instanceId } = spec;
@@ -4099,7 +4114,11 @@ export class SessionSupervisor {
     this.#adopting.add(instanceId);
     try {
       const running = await custodyProbe(
-        adapter.custody.turnRunning(instanceId, proc.head),
+        adapter.custody.turnRunning(
+          instanceId,
+          proc.head,
+          spec.resume?.sessionKey
+        ),
         stopped
       );
       this.#turnPending.delete(instanceId);
@@ -4109,12 +4128,7 @@ export class SessionSupervisor {
         // Working list hears it from here, not once it is attached.
         this.#live.emitPulse(instanceId, true);
       }
-      await this.#adoptClaimed(
-        adapter,
-        { spec, proc, running },
-        ingested,
-        stopped
-      );
+      await this.#adoptClaimed(adapter, { spec, proc, running }, told, stopped);
     } catch (problem) {
       if (
         !this.#live.sessions.has(instanceId) &&
@@ -4213,7 +4227,7 @@ export class SessionSupervisor {
   async #adoptClaimed(
     adapter: KeeperHarness,
     { spec, proc, running }: Claimed,
-    ingested: Record<string, IngestMark>,
+    told: HubsWord,
     stopped?: AbortSignal
   ): Promise<void> {
     if (!(await isDirectory(spec.cwd))) {
@@ -4229,14 +4243,24 @@ export class SessionSupervisor {
     // followed from head: a mark from a keeper that has since restarted
     // names lines that no longer exist, and one from an earlier process
     // under the same id names another ring. Disk transcripts cover the
-    // middle.
-    const mark = ingested[spec.instanceId];
-    const cursor = resumeCursor(procEpoch(proc.epoch, proc.pid), mark);
+    // middle, and a turn the hub still waits on is ended (take-back.ts).
+    const mark = told.ingested;
+    const epoch = procEpoch(proc.epoch, proc.pid);
+    const cursor = resumeCursor(epoch, mark);
     if (cursor !== undefined && mark) {
       this.#ingested.set(spec.instanceId, mark);
     } else {
       this.#ingested.delete(spec.instanceId);
     }
+    const { lastEnd } = adapter.custody;
+    const { afterSeq, end } = lastEnd
+      ? await takeBackFrom(
+          { mark: cursor, turnOpen: told.turnOpen },
+          running,
+          `${epoch}-${proc.head}`,
+          () => lastEnd(spec.instanceId, proc.head)
+        )
+      : { afterSeq: cursor };
     // A held CLI in a workspace is attached only once that workspace's hook
     // is in this build's form, which the agent writes as it starts; others'
     // are not waited for.
@@ -4256,8 +4280,9 @@ export class SessionSupervisor {
     );
     // Read off its keeper, never asked of the child: this ends.
     const session = await adapter.custody.adopt(spec, ctx, {
-      ...(cursor === undefined ? {} : { afterSeq: cursor }),
+      ...(afterSeq === undefined ? {} : { afterSeq }),
       head: proc.head,
+      turnOpen: told.turnOpen,
       turnRunning: running,
     });
     holder.session = session;
@@ -4268,6 +4293,9 @@ export class SessionSupervisor {
       "dateActivity"
     );
     session.attached();
+    if (end) {
+      this.#sayEnd(spec.instanceId, adapter.kind, ctx, end);
+    }
     if (this.#live.turnRunning(spec.instanceId)) {
       this.#live.emitPulse(spec.instanceId, true);
     }
@@ -4285,6 +4313,26 @@ export class SessionSupervisor {
     );
   }
 
+  /** The end of a turn the hub waits for and its process will not say again (take-back.ts): with the line that says so, when nothing has it any more. */
+  #sayEnd(
+    instanceId: string,
+    kind: HarnessKind,
+    ctx: HarnessContext,
+    { isKnown, uuid }: NonNullable<TakeBack["end"]>
+  ): void {
+    if (!isKnown) {
+      this.#sayToSession(
+        instanceId,
+        { subtype: END_UNHEARD, uuid, content: END_UNHEARD_WORDS },
+        kind
+      );
+    }
+    warn(
+      `custody ${instanceId}: its turn ended while the hub and this agent were away; ${isKnown ? "its end is said again" : "its keeper no longer holds the end, so one is said in its place"}`
+    );
+    ctx.frame(endSaid(uuid));
+  }
+
   /**
    * REATTACH (design §4.1, §7), one harness's sessions, as the register ack
    * hands them over (step 4). The agent has restarted; sessiond is still
@@ -4296,7 +4344,7 @@ export class SessionSupervisor {
    * ack), so what the child wrote while no agent was reading reaches the hub
    * exactly once. No mark, or one from another process, follows from head:
    * the honest-loss rule, which replays nothing rather than double what
-   * history shows.
+   * history shows, but for the end of a turn the hub still waits on.
    *
    * Three steps, and only the middle one decides what busy questions hear:
    *  1. CLAIM every row sessiond is holding, without yielding.
@@ -4363,7 +4411,10 @@ export class SessionSupervisor {
         spec.instanceId,
         ack.parkedAsks?.[spec.instanceId] ?? []
       );
-      this.#holdChild(adoption, spec, proc, ack.ingested);
+      this.#holdChild(adoption, spec, proc, {
+        ingested: ack.ingested[spec.instanceId],
+        turnOpen: ack.turnsOpen?.includes(spec.instanceId) ?? false,
+      });
     }
     return "held";
   }

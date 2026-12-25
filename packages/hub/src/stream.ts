@@ -55,6 +55,7 @@ import {
 import { pictureWords } from "@cawco/core/words/pictures";
 import { Effect, Predicate } from "effect";
 import { z } from "zod";
+import type { StreamMarksDb } from "./db/stream-marks";
 import type { HubLifetimeShape } from "./lifetime";
 import { refusalFrame } from "./registry";
 import type { createRelayControl } from "./relay-control";
@@ -144,6 +145,8 @@ export interface StreamPorts {
   readonly lifetime: HubLifetimeShape;
   /** A command refused because its machine is not connected, as the person reads it: the machine by its name, never its id. */
   readonly machineAwayWords: (machineId: string) => string;
+  /** The hub's marks in each session's output, kept (db stream-marks.ts). */
+  readonly marks: StreamMarksDb;
   /**
    * The session's plan whole, handed to `send` for one socket that just
    * subscribed or asked (plans.ts `snapshotTo`).
@@ -218,10 +221,11 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
   const awaiting = new Map<string, AwaitedCommand>();
   /**
    * THE INGEST LEDGER: instanceId -> the last sessiond line this hub turned
-   * into a frame. Kept for the same reason and with the same lifetime as the
-   * sequence in {@link rings}: a mark that vanished would let an agent's next
-   * replay re-ingest lines this hub has already relayed, which is the one
-   * outcome §7 exists to forbid. One epoch string and one integer per instance.
+   * into a frame. A mark that vanished would let an agent's next replay
+   * re-ingest lines this hub has already relayed, or skip those it never
+   * heard, so it is kept in the database too ({@link keepMarks}) and read
+   * back here as the hub starts. One epoch string and one integer per
+   * instance.
    */
   const ledger = new Map<string, IngestMark>();
   /**
@@ -230,6 +234,14 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
    * from another agent process (another epoch) replaces it.
    */
   const delivered = new Map<string, DeliveryMark>();
+  for (const [instanceId, marks] of ports.marks.list()) {
+    if (marks.ingested) {
+      ledger.set(instanceId, marks.ingested);
+    }
+    if (marks.delivered) {
+      delivered.set(instanceId, marks.delivered);
+    }
+  }
 
   /**
    * Drops what nothing is waiting for any more: the replay windows of
@@ -837,12 +849,11 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
    * AT MOST ONCE, per (instanceId, epoch, srcSeq) — the invariant this whole
    * leaf exists for.
    *
-   * - No provenance: admitted, and any mark this instance had is RETIRED. A
-   *   frame the agent cannot tie to a ring line (no uuid to match it by) says
-   *   nothing about where the hub stands, and keeping the old mark would hand
-   *   the next reattach a cursor into a stretch the hub has since ingested by
-   *   another route, and the replay would double it. An absent mark is the
-   *   honest answer there, and the honest-loss rule handles it.
+   * - No provenance: admitted, and the mark stands. The agent's own word (what
+   *   its process holds, its settings) has no line, and says nothing of how
+   *   far the hub is in the lines. It once took the mark away, so a session
+   *   whose last frame was one of those had none, and what it wrote while hub
+   *   and agent were both away was never asked for.
    * - A DIFFERENT epoch than the mark: admitted, and the mark is replaced. The
    *   epoch names one child process under one sessiond boot, so a relaunch or
    *   a new sessiond is a new sequence space; the old cursor is meaningless
@@ -853,8 +864,8 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
    * - The same epoch, above the mark: admitted, and the mark advances to it.
    *   A jump of more than one is not a hole to hide — lines that produce no
    *   frame (a `control_request`, a non-JSON line) advance no ledger by design,
-   *   and a ring overflow arrives as its own announced `sessiond_stream_gap`
-   *   frame rather than as a silent splice.
+   *   and a ring overflow is said by its agent (`FRAMES_LOST`) rather than
+   *   spliced over in silence.
    */
   const admitFrame = (
     instanceId: string,
@@ -868,7 +879,6 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
       delivered.set(instanceId, { ...sent });
     }
     if (!provenance) {
-      ledger.delete(instanceId);
       return true;
     }
     if (alreadyIngested(ledger.get(instanceId), provenance)) {
@@ -879,6 +889,14 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
       srcSeq: provenance.srcSeq,
     });
     return true;
+  };
+
+  const keepMarks = (instanceId: string): void => {
+    const ingested = ledger.get(instanceId);
+    const taken = delivered.get(instanceId);
+    if (ingested || taken) {
+      ports.marks.put(instanceId, { ingested, delivered: taken });
+    }
   };
 
   const deliveredFor = (
@@ -925,6 +943,7 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
   return {
     sequence,
     admitFrame,
+    keepMarks,
     ingestedFor,
     deliveredFor,
     handleClientMessage,

@@ -99,6 +99,7 @@ import { type SessionViewedDb, sessionViewedDb } from "./session-viewed";
 import { type SshMachinesDb, sshMachinesDb } from "./ssh-machines";
 import { type StagePlacesDb, stagePlacesDb } from "./stage-places";
 import { explainStatements, type StatementPlans } from "./statement-plans";
+import { type StreamMarksDb, streamMarksDb } from "./stream-marks";
 import { type StreamRelayDb, streamRelayDb } from "./stream-relay";
 import { type TaskIndexDb, taskIndexDb } from "./task-index";
 import { type TaskInputDb, taskInputDb } from "./task-input";
@@ -236,6 +237,7 @@ interface HubStore {
    */
   readonly statementPlans: StatementPlans;
   /** The fleet's stream relay (stream-relay.ts). */
+  readonly streamMarks: StreamMarksDb;
   readonly streamRelay: StreamRelayDb;
   /** What the person wrote on a task that no session has yet (task-input.ts). */
   readonly taskInput: TaskInputDb;
@@ -477,6 +479,7 @@ const make = async (path: string): Promise<DbShape> => {
     ownFolders: ownFoldersDb(db),
     stagePlaces: stagePlacesDb(db),
     reachGrants: reachGrantsDb(db),
+    streamMarks: streamMarksDb(db),
     streamRelay: streamRelayDb(db),
     browsers: browsersDb(db),
     actions: actionsDb(db),

@@ -3871,6 +3871,27 @@ export const owedMoves = sqliteTable("owed_moves", {
 });
 
 /**
+ * How far the hub has taken what each session says (stream.ts `admitFrame`),
+ * one row per session: the last line of its process's output that became a
+ * frame here (core `IngestMark`: the process, and the line's number in its
+ * keeper's ring), and the last frame taken from the agent process sending it
+ * (core `DeliveryMark`). Written in the transaction that keeps what that
+ * frame did (server.ts `takeFrame`), so a hub that starts again, whatever
+ * ended the one before, is sent what came after it and nothing twice. The
+ * pieces of a reply being written move no mark: the reply is said whole.
+ * Goes with the session's row.
+ */
+export const streamMarks = sqliteTable("stream_marks", {
+  instanceId: sessionColumn("instance_id")
+    .primaryKey()
+    .references(() => instances.id, { onDelete: "cascade" }),
+  lineEpoch: text("line_epoch"),
+  lineSeq: integer("line_seq"),
+  sentEpoch: text("sent_epoch"),
+  sentSeq: integer("sent_seq"),
+});
+
+/**
  * The setting picks held for a session's process that may still run on a
  * machine that is away (setting-picks.ts `HeldPicks`), one row per session,
  * each column the latest pick of its setting; null for one not held. Kept
@@ -5153,7 +5174,7 @@ export const continuations = sqliteTable(
 /** The lines a session's machine says about it, which the hub keeps as said. */
 export type MachineLineKind = Extract<
   SessionLineKind,
-  "limit" | "outdated" | "refused" | "room"
+  "limit" | "outdated" | "refused" | "room" | "unheard"
 >;
 
 /**
