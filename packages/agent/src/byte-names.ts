@@ -98,9 +98,11 @@ export const targetAt = async (path: string): Promise<string> =>
 export const realPathOf = async (path: string): Promise<string> =>
   textName(await realpath(diskName(path), { encoding: "buffer" }));
 
-/** The folder at the text path `path` made, the one it is in there already. */
-export const folderMadeAt = (path: string): Promise<void> =>
-  isUnspoken(path) ? mkdir(diskName(path)) : makeFolder(path);
+/** The folder at the text path `path` made with permissions `mode`, the one it is in there already. */
+export const folderMadeAt = (path: string, mode?: number): Promise<void> =>
+  isUnspoken(path)
+    ? mkdir(diskName(path), { mode })
+    : makeFolder(path, { mode });
 
 /** How much of a file is read at once. */
 const CHUNK_BYTES = 256 * 1024;

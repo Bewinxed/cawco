@@ -96,6 +96,11 @@ export const folderConflictWords = {
     paths?.length
       ? `\nLeft in ${folder}, in folders this work deleted, since someone put or changed them there after it began:${listed(paths)}`
       : "",
+  /** The folders whose permissions a landing left as they are, though the delegate's has others: nothing when there is none. */
+  unsure: (paths: readonly string[] | undefined, folder: string): string =>
+    paths?.length
+      ? `\nPermissions left as they are in ${folder}: each of these folders has others in your workspace, and it changed in ${folder} too, so it isn't known whose they are.${listed(paths)}`
+      : "",
   /** What a landing replaced of the folder's own, and where each is kept. */
   kept: (
     kept: readonly ReplacedKept[] | undefined,
