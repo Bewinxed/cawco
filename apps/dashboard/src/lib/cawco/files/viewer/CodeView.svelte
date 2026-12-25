@@ -13,6 +13,7 @@
     languageOf,
   } from "#lib/components/features/diff-language.js";
   import { houseFile } from "#lib/components/features/diff-theme.svelte.js";
+  import ZoomedText from "./ZoomedText.svelte";
 
   let {
     path,
@@ -52,12 +53,14 @@
     bind:this={headRoom}
   ></div>
   {#key text}
-    <section
-      aria-label={fileName(path)}
-      class="min-h-0 flex-1 overflow-y-auto fold-room-0 focus-inset head-fade-scroller"
-      data-slot="code-view"
-      {@attach draw}
-    ></section>
+    <ZoomedText>
+      <section
+        aria-label={fileName(path)}
+        class="min-h-0 flex-1 overflow-y-auto fold-room-0 focus-inset head-fade-scroller"
+        data-slot="code-view"
+        {@attach draw}
+      ></section>
+    </ZoomedText>
   {/key}
   {#if cut}
     <p

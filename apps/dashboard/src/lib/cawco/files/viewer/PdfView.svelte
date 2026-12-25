@@ -6,7 +6,8 @@
    * nears the view, its words selectable over it, and let go again once it
    * is far from it, so a PDF of any length holds a few pages' pictures. Each
    * page's box stands from its size, the first pages' at once and the rest
-   * as they are read.
+   * as they are read. Two fingers zoom it (file-zoom.svelte.ts): its pages'
+   * pictures stretch under them and are drawn again, sharp, as they lift.
    *
    * PDF.js reads the file in its own worker and runs nothing in it: no
    * script, form or link of the file's is drawn or followed. The character
@@ -29,6 +30,7 @@
   import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { hub } from "#lib/platform/hub.js";
+  import { FileZoom } from "./file-zoom.svelte";
 
   let {
     bytes,
@@ -44,6 +46,8 @@
 
   /** The sharpest a page is drawn, in device pixels per CSS pixel. */
   const DENSITY_MOST = 2;
+  // @limit external: the most pixels iOS's WebKit draws in one canvas (4096 by 4096); past it the canvas stays blank
+  const CANVAS_MOST = 16_777_216;
   /** A PDF's unit, the point, in CSS px: a page stands at most its printed size. */
   const PX_PER_POINT = 96 / 72;
   /** How many pages' sizes are read before their boxes stand: the first screenful and more, then as many again. */
@@ -55,7 +59,15 @@
   let pdf = $state.raw<PDFDocumentProxy | null>(null);
   let sizes = $state.raw<{ width: number; height: number }[]>([]);
   let total = $state(0);
+  const zoom = new FileZoom();
+  /** The list's width as it was last laid out, and the one its pages are drawn for: fingers still zooming it keep that. */
+  let laid = $state(0);
   let width = $state(0);
+  $effect(() => {
+    if (!zoom.held) {
+      width = laid;
+    }
+  });
   /** Whether any page's picture was drawn: a PDF of which none could be is said as not drawn, never shown as blank pages. */
   let pictured = false;
   /** The page the view's middle stands in, from 1. */
@@ -104,7 +116,7 @@
     };
   });
 
-  /** Page `at` (from 1) of `doc` drawn into `box` at its width now: its picture, then its words over it. Answers what stops it. */
+  /** Page `at` (from 1) of `doc` drawn into `box` at its width now, in place of what it held: its picture, then its words over it. Answers what stops it. */
   const draw = (doc: PDFDocumentProxy, at: number, box: HTMLElement) => {
     let stop: (() => void) | undefined;
     let gone = false;
@@ -115,7 +127,11 @@
       }
       const scale = box.clientWidth / one.getViewport({ scale: 1 }).width;
       const viewport = one.getViewport({ scale });
-      const density = Math.min(window.devicePixelRatio || 1, DENSITY_MOST);
+      const density = Math.min(
+        window.devicePixelRatio || 1,
+        DENSITY_MOST,
+        Math.sqrt(CANVAS_MOST / (viewport.width * viewport.height))
+      );
       const canvas = document.createElement("canvas");
       canvas.width = Math.floor(viewport.width * density);
       canvas.height = Math.floor(viewport.height * density);
@@ -156,7 +172,6 @@
     return () => {
       gone = true;
       stop?.();
-      box.replaceChildren();
     };
   };
 
@@ -165,18 +180,20 @@
     (at: number): Attachment<HTMLElement> =>
     (box) => {
       const doc = pdf;
-      if (!(doc && width > 0)) {
+      if (!doc) {
         return;
       }
-      let clear: (() => void) | undefined;
+      let shown = $state(false);
+      $effect(() => {
+        if (!shown) {
+          box.replaceChildren();
+        } else if (width > 0) {
+          return draw(doc, at, box);
+        }
+      });
       const seen = new IntersectionObserver(
         ([one]) => {
-          if (one?.isIntersecting) {
-            clear ??= draw(doc, at, box);
-          } else {
-            clear?.();
-            clear = undefined;
-          }
+          shown = one?.isIntersecting ?? false;
         },
         { root: box.closest("[data-slot=pdf-view]"), rootMargin: "100% 0px" }
       );
@@ -196,22 +213,24 @@
       return () => {
         seen.disconnect();
         middle.disconnect();
-        clear?.();
+        box.replaceChildren();
       };
     };
 </script>
 
 <div class="relative flex min-h-0 flex-1 flex-col">
   <div
-    class="min-h-0 flex-1 overflow-y-auto fold-room-bar-band pt-side-room head-fade-scroller"
+    class="min-h-0 flex-1 overflow-auto fold-room-bar-band pt-side-room head-fade-scroller"
     data-slot="pdf-view"
+    {@attach zoom.fingers}
   >
     <ol
-      class="m-0 flex list-none flex-col items-center gap-groups p-inset"
+      class="m-0 flex w-file-zoomed list-none flex-col items-center gap-groups p-inset"
+      style:--file-zoomed="{zoom.by * 100}%"
       {@attach frameSize(
         (node: HTMLElement) => node.clientWidth,
         (next) => {
-          width = next;
+          laid = next;
         }
       )}
     >
@@ -220,8 +239,11 @@
           aria-label={fileCardWords.pageOf(at + 1, total)}
           class="relative aspect-(--page-ratio) w-full max-w-file-page rounded-xs ring-1 ring-image-edge"
           data-slot="pdf-page"
+          data-zoom-part
           style:--page-ratio={size.width / size.height}
-          style:--file-page-width="{Math.round(size.width * PX_PER_POINT)}px"
+          style:--file-page-width="{Math.round(
+            size.width * PX_PER_POINT * zoom.by
+          )}px"
           {@attach near(at + 1)}
         ></li>
       {/each}

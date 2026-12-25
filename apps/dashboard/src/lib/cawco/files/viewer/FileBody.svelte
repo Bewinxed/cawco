@@ -12,6 +12,7 @@
    * - markdown its words drawn (Markdown); code, and any other file that is
    *   text, its lines (CodeView);
    * - anything that cannot be drawn: why, with its Download (FileFallback).
+   * Two fingers zoom any of them in its room (file-zoom.svelte.ts).
    * Each view and the library it draws with load with the first file of
    * their kind.
    *
@@ -49,6 +50,7 @@
     SendEdit,
   } from "./file-viewer";
   import MediaView from "./MediaView.svelte";
+  import ZoomedText from "./ZoomedText.svelte";
 
   let {
     kind,
@@ -312,14 +314,16 @@
       {:else if read.drawn.kind === "pdf"}
         <read.drawn.View bytes={read.bytes} ondrawn={shown} onfail={failed} />
       {:else if read.drawn.kind === "markdown"}
-        <div
-          class="min-h-0 flex-1 overflow-y-auto fold-room-0 pt-side-room head-fade-scroller"
-          in:reveal
-        >
-          <div class="max-w-measure p-inset">
-            <read.drawn.View source={read.text} />
+        <ZoomedText>
+          <div
+            class="min-h-0 flex-1 overflow-y-auto fold-room-0 pt-side-room head-fade-scroller"
+            in:reveal
+          >
+            <div class="max-w-measure p-inset">
+              <read.drawn.View source={read.text} />
+            </div>
           </div>
-        </div>
+        </ZoomedText>
       {:else}
         <read.drawn.View cut={read.cut} {path} text={read.text} />
       {/if}
