@@ -17848,8 +17848,7 @@
       }
     },
     "required": [
-      "at",
-      "holding"
+      "at"
     ]
   },
   "workspaces.state": {

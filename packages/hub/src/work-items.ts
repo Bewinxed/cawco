@@ -114,7 +114,6 @@ import { plainOf } from "@cawco/core/words/triggers";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import { workWords } from "@cawco/core/words/work";
 import { workPlaceWords } from "@cawco/core/words/work-place";
-import { holdingWords } from "@cawco/core/words/workspace-holding";
 import type { HeldForPlace, PlaceWhy } from "@cawco/core/work-place";
 import type {
   InputNamed,
@@ -7267,7 +7266,7 @@ export const createWorkItems = ({
       });
     },
 
-    /** What the workspace of session `instanceId`'s item, its copy gone, was last read to hold: as it was held, or was last put away. Undefined for a session with no item. */
+    /** What the workspace of session `instanceId`'s item, its copy gone, was last read to hold, and where some of it is saved (workspaces.ts `copyLost`). Undefined for a session with no item. */
     copyLost(instanceId: string): string | undefined {
       const [row] = db.getInstancesByIds([instanceId]);
       const item = row ? itemOf(row) : undefined;
@@ -7275,11 +7274,7 @@ export const createWorkItems = ({
         return;
       }
       const [workspace] = db.workspacesNamed(item.workspaceId);
-      const holding = workspace?.holding ?? workspace?.putAway?.holding;
-      return workWords.copyLost(
-        shortId(item.workspaceId),
-        holding ? holdingWords(holding) : undefined
-      );
+      return workspace && workspaces.copyLost(workspace);
     },
 
     /** {@link sessionFailed}: a restart cut its turn and nothing can resume it. */

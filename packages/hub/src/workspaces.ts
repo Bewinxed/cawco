@@ -341,7 +341,7 @@ const missingLeft = (putAway: PutAway | null): CarryLeft[] => {
     return [];
   }
   const { carry, holding, lost, notBack, others, short } = putAway;
-  const holds = holdingWords(holding);
+  const holds = holding ? holdingWords(holding) : carryWords.itsWork;
   const at = others?.join(" and ") || "~/.cawco/carries";
   if (lost) {
     const why = others?.length ? carryWords.lostSince : carryWords.lost;
@@ -1486,18 +1486,23 @@ export const createWorkspaces = ({
     return first ? { answer, known: first } : { answer };
   };
   /** What `workspace` held as it was last put away, when no session has had a turn in it since; none when that was lost. */
-  const untouchedSince = (workspace: WorkspaceRow): PutAway | undefined => {
-    const last = workspace.putAway;
-    if (!last || last.lost) {
-      return;
-    }
-    const since = Date.parse(last.at);
-    const worked = db
+  const untouchedSince = (
+    workspace: WorkspaceRow
+  ): (KnownHeld & PutAway) | undefined => {
+    const { putAway } = workspace;
+    const holding = putAway?.holding;
+    return holding && !putAway.lost && !workedSince(workspace, putAway.at)
+      ? { ...putAway, holding }
+      : undefined;
+  };
+  /** Whether a session of `workspace`'s items has had a turn since `at`, ISO. */
+  const workedSince = (workspace: WorkspaceRow, at: string): boolean => {
+    const since = Date.parse(at);
+    return db
       .getInstancesByIds(
         db.workItemsIn(workspace.id).map((item) => item.instanceId)
       )
       .some(({ turnEndedAt }) => (turnEndedAt?.getTime() ?? 0) > since);
-    return worked ? undefined : last;
   };
   /**
    * What the hub knows `workspace` to hold before its machine is asked to
@@ -1585,6 +1590,35 @@ export const createWorkspaces = ({
     }
     return known.carry
       ? { carry: known.carry, head: headOf(workspace) ?? undefined }
+      : { lost: since.map(({ folder }) => folder) };
+  };
+  /**
+   * {@link workLeft} of a workspace nobody read since its session worked: when
+   * its copy was gone before its machine was asked (`before`), what it held is
+   * `lost`, and not known, never nothing. As it should be when no close of it
+   * had begun to take it, yet its work is somewhere: landed or pushed as its
+   * last item ended, or landed by a workspace cut from it.
+   */
+  const unreadLeft = (
+    workspace: WorkspaceRow,
+    before: PutAwayLook | undefined
+  ): { lost: string[] } | undefined => {
+    const { kind } = workspaceOf(workspace);
+    const [latest] = db.workItemsIn(workspace.id);
+    if (
+      !before ||
+      before.stands ||
+      !(kind === "clone" || kind === "folderOverlay") ||
+      (latest?.state === "done" && latest.lands !== "none") ||
+      landedFrom(workspace.id).length > 0
+    ) {
+      return;
+    }
+    const at = workspace.putAway?.at ?? workspace.createdAt.toISOString();
+    const since = carriesSince(workspace, before, { at });
+    // A close that began read it first: with nothing saved, it held nothing.
+    return before.closedBefore && since.length === 0
+      ? undefined
       : { lost: since.map(({ folder }) => folder) };
   };
   /**
@@ -1742,6 +1776,44 @@ export const createWorkspaces = ({
       headline: workWords.carriedHeadline(ws, carry, machine),
     }));
   };
+  /** The record of `workspace` whose copy is gone, with what it was known to hold (`holding`), if anything: the carries that may have some of it are `since`, and those its row knows. */
+  const lostNow = (
+    { carry, putAway }: WorkspaceRow,
+    holding: WorkspaceHolding | undefined,
+    since: readonly string[] = []
+  ): PutAway => {
+    const others = [
+      ...new Set([
+        ...since,
+        ...[carry, putAway?.carry].filter((one) => typeof one === "string"),
+        ...(putAway?.others ?? []),
+      ]),
+    ];
+    return {
+      at: new Date().toISOString(),
+      ...(holding ? { holding } : {}),
+      lost: true,
+      ...(others.length > 0 ? { others } : {}),
+    };
+  };
+  /**
+   * What `workspace` was last seen to hold, in words, now that its machine
+   * says its copy is gone as a session was to start there, and the carries
+   * that have some of it. Its row says from then on that it is lost, so a
+   * close that finds no copy files it so, and tells nobody again.
+   */
+  const copyLost = (workspace: WorkspaceRow): string => {
+    const { holding, id, machineId, putAway } = workspace;
+    const lost = lostNow(workspace, holding ? countsOf(holding) : undefined);
+    db.updateWorkspace(id, { putAway: lost });
+    const last = holding ?? putAway?.holding;
+    return workWords.copyLost(
+      shortId(id),
+      last && holdingWords(last),
+      lost.others ?? [],
+      machineName(db, machineId)
+    );
+  };
   /** What `putAway` of `workspace` says is missing, in words; undefined when nothing is. */
   const missingOf = (
     workspace: WorkspaceRow,
@@ -1751,7 +1823,7 @@ export const createWorkspaces = ({
       ? workWords.missing({
           carry,
           copy: folderCopyOf(workspace),
-          holds: holdingWords(holding),
+          holds: holding && holdingWords(holding),
           machine: machineName(db, workspace.machineId),
           others,
           short,
@@ -1760,17 +1832,18 @@ export const createWorkspaces = ({
   /**
    * Logs that some or all of what `workspace` held is missing, `missing` in
    * words, and tells its starter, unless it is `by`, who asked and is
-   * answered.
+   * answered, or it heard already (`tells` false).
    */
   const missingNotice = (
     workspace: WorkspaceRow,
     missing: string,
-    by: string | undefined
+    by: string | undefined,
+    tells = true
   ): void => {
     console.warn(
       `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: ${workspace.state}, and some of its work is missing: ${missing}`
     );
-    if (tellsStarter(workspace, by)) {
+    if (tells && tellsStarter(workspace, by)) {
       const ws = shortId(workspace.id);
       workspaceNotice(workspace, (latest) => ({
         text: workWords.missingNotice(
@@ -1792,18 +1865,14 @@ export const createWorkspaces = ({
    */
   const putAwayLost = (
     workspace: WorkspaceRow,
-    { holding }: KnownHeld,
+    known: KnownHeld | undefined,
     since: string[],
     by: string | undefined
   ): ArchivedWorkspace => {
-    const older = workspace.carry ?? workspace.putAway?.carry;
-    const others = [...new Set([...since, ...(older ? [older] : [])])];
-    const lost: PutAway = {
-      at: new Date().toISOString(),
-      holding,
-      lost: true,
-      ...(others.length > 0 ? { others } : {}),
-    };
+    const { putAway } = workspace;
+    // Said already, as its session could not be started there (copyLost).
+    const said = putAway?.lost && !workedSince(workspace, putAway.at);
+    const lost = lostNow(workspace, known?.holding, since);
     const archived =
       db.updateWorkspace(workspace.id, {
         state: "archived",
@@ -1817,7 +1886,7 @@ export const createWorkspaces = ({
       }) ?? workspace;
     workspaceChanged?.(archived);
     const missing = missingOf(archived, lost) ?? "";
-    missingNotice(archived, missing, by);
+    missingNotice(archived, missing, by, !said);
     return { workspace: archived, carry: null, missing };
   };
   /**
@@ -1848,12 +1917,10 @@ export const createWorkspaces = ({
     how: CloseHow
   ) => {
     // Never worked in, or its project deleted for good: nothing to look for.
-    const knew =
-      unlanded === "keep" || unlanded === "carry"
-        ? knownHeld(workspace)
-        : undefined;
+    const worked = unlanded === "keep" || unlanded === "carry";
+    const knew = worked ? knownHeld(workspace) : undefined;
     // Read before it is asked: its close takes away what this reads.
-    const before = knew && (await lookAt(workspace));
+    const before = worked ? await lookAt(workspace) : undefined;
     // A close had begun there: what the machine reads now may be its rest.
     const more = before?.closedBefore ? knew : undefined;
     db.updateWorkspace(workspace.id, { closingAt: new Date() });
@@ -1871,17 +1938,15 @@ export const createWorkspaces = ({
     });
     const holds = known ?? knew;
     const named = answer.carry || answer.head || answer.held;
+    const look = known && !more ? undefined : before;
     return {
       ...answer,
       known: holds,
-      left:
-        named || !holds
-          ? undefined
-          : await workLeft(
-              workspace,
-              holds,
-              known && !more ? undefined : before
-            ),
+      left: named
+        ? undefined
+        : await (holds
+            ? workLeft(workspace, holds, look)
+            : unreadLeft(workspace, before)),
       short: more && before && (await shortOf(workspace, more, before, answer)),
     };
   };
@@ -2002,10 +2067,10 @@ export const createWorkspaces = ({
       missingNotice(workspace, missing, by);
       return { ...closed, missing, told: true };
     }
-    if (!(earlier && putAway.carry)) {
+    const { carry, holding } = putAway;
+    if (!(earlier && carry && holding)) {
       return closed;
     }
-    const { carry, holding } = putAway;
     savedNotice(workspace, { by, carry, holding });
     return { ...closed, told: true };
   };
@@ -2035,7 +2100,7 @@ export const createWorkspaces = ({
         known && short ? { at, holding: known.holding, ...short } : undefined;
       return heldNow(workspace, answer.held, { by, goesOn, less });
     }
-    if (known && left && "lost" in left) {
+    if (left && "lost" in left) {
       return putAwayLost(workspace, known, left.lost, by);
     }
     const { carry, head } = left && "carry" in left ? left : answer;
@@ -4917,6 +4982,7 @@ export const createWorkspaces = ({
     retiredFor,
     goneOrGoing,
     asItStands,
+    copyLost,
     standsThere,
     recutInTurn,
     holdForContinuation,

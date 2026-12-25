@@ -54,6 +54,8 @@ const AGENT_SRC = join(ROOT, "packages/agent/src/");
 const DASHBOARD = process.argv.includes("--dashboard");
 const DASH_SRC = join(ROOT, "apps/dashboard/src/");
 const DASH_OUT = join(DASH_SRC, "lib/cawco/stored-shapes.ts");
+/** What follows a schema's name where one of its combinators is called: `.optional()` and `.nullable()` are any schema's. */
+const COMBINED = /^\.(?!(?:optional|nullable)\(\))/u;
 /** Every generated file: core's first, which the others import. */
 const OUTS = DASHBOARD ? [DASH_OUT] : [CORE_OUT, HUB_OUT, AGENT_OUT];
 const HUB_SRC = join(HUB, "src/");
@@ -1027,12 +1029,12 @@ for (const declaration of order) {
   }
   let schema = declarationSchema(declaration);
   if (target !== CORE_OUT) {
-    // A core schema used whole is read by the typed name core already
-    // exports, if it does; its shape only for its combinators. Either is
-    // read made (`.unwrap()`, {@link MADE_FROM}).
+    // A core schema used whole, or as one that may be missing or null, is
+    // read by the typed name core already exports, if it does; its shape only
+    // for its combinators. Either is read made (`.unwrap()`, {@link MADE_FROM}).
     schema = schema.replace(SHAPE_NAME, (used, at: number) =>
       coreNames.has(used) &&
-      schema[at + used.length] !== "." &&
+      !COMBINED.test(schema.slice(at + used.length)) &&
       imported.has(used.replace(SCHEMA_SUFFIX, "Schema"))
         ? used.replace(SCHEMA_SUFFIX, "Schema")
         : used
