@@ -1560,6 +1560,7 @@ const KeptStepShape = /* @__PURE__ */ builtOnUse(() =>
     comments: z.array(PlanCommentShape.unwrap()).optional(),
     depth: z.number(),
     id: z.string(),
+    outcome: z.string().optional(),
     priority: PlanStepPriorityShape.unwrap().optional(),
     status: PlanStepStatusShape.unwrap(),
     waitsOn: z.string().optional(),

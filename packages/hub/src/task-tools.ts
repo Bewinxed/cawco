@@ -432,6 +432,13 @@ const stepParameter = () =>
         "A to-do of it, by id (td-3) or link: completing the step ticks it."
       ),
     status: z.enum(PLAN_STEP_STATUSES),
+    outcome: z
+      .string()
+      .trim()
+      .optional()
+      .describe(
+        "What came of a completed step, in a sentence or two, for the person who follows your plan instead of your replies: the result itself, or the answer where it was a question. Later writes may leave it out; it stays."
+      ),
     depth: z.number().int().min(0).optional(),
     priority: z.enum(PLAN_STEP_PRIORITIES).optional(),
     add: z
@@ -462,6 +469,26 @@ const namesNothing = (index: number) =>
     code: "todo-step-names-nothing",
     detail: `Step ${index + 1} names no task or to-do: a step's words are its task's or its to-do's, never its own content or id. Write a task's step as { "task": "tsk-12", "status": "in_progress" }, a to-do's as { "task": "tsk-12", "todo": "td-3", "status": "pending" }, and one with new words as { "add": "Fix the tray", "status": "pending" }, which files the to-do on its task, or keeps the words on your plan when you have no task. The plan you had stands.`,
   });
+
+/** The refusal of an outcome on a step its session has not completed; undefined when no step has one. */
+const outcomeTooSoon = (
+  written: readonly Pick<
+    z.infer<ReturnType<typeof stepParameter>>,
+    "outcome" | "status"
+  >[]
+) => {
+  const index = written.findIndex(
+    (one) => one.outcome && one.status !== "completed"
+  );
+  const step = written[index];
+  return (
+    step &&
+    problem(400, {
+      code: "todo-step-outcome-not-completed",
+      detail: `Step ${index + 1} is ${step.status} and has an outcome, which says what came of a completed step. Write its status as completed, or leave the outcome out until it is. The plan you had stands.`,
+    })
+  );
+};
 
 /**
  * The record a written step names, by handle (core `stepHandle`): its task,
@@ -618,6 +645,7 @@ const stepsOf = async (
       ...(step.priority ? { priority: step.priority } : {}),
       ...keptWaitOf(waits[index], bounds[index], now),
       ...(step.note ? { words: step.add ?? id } : {}),
+      ...(step.outcome ? { outcome: step.outcome } : {}),
     });
   }
   return steps;
@@ -1138,6 +1166,11 @@ export function taskTools(
         code: "task-tools-discovery",
         detail: "Discovery cannot execute tools",
       });
+    }
+    // Before any step's `add` files a to-do: a refused write files none.
+    const tooSoon = outcomeTooSoon(asked);
+    if (tooSoon) {
+      return tooSoon;
     }
     const steps = await added(asked);
     if (steps instanceof ElysiaStatus) {
