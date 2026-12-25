@@ -54,6 +54,7 @@ import { createSubscriber } from "svelte/reactivity";
 import { claimPrimary, primaryLook } from "#lib/components/ui/button/index.js";
 import { IconDownload } from "#lib/icons.js";
 import { toast } from "#lib/platform/toasts.js";
+import { connectionStore } from "../hub/socket.svelte";
 import { person } from "../person.svelte";
 import {
   lastInputAt,
@@ -94,13 +95,21 @@ const inBackground = (): boolean => {
  * moment after it reconnected (owner's report, 2026-12-12). The page's
  * clock turns ({@link ahead}), so an away that stands past this page's
  * own clock is idle from then on.
+ *
+ * A page older than the hub ({@link connectionStore} `olderWire`) hears none of its
+ * words, so what it holds of the person is what stood when it stopped: its
+ * own input alone says it there, from its load when it had none.
  */
 const away = (): boolean => {
   const { view } = person;
+  const input = lastInputAt();
+  if (connectionStore.olderWire) {
+    const since = input ?? performance.timeOrigin;
+    return !ahead(since + (view?.awayAfterMs ?? AWAY_AFTER_DEFAULT_MS));
+  }
   if (view?.state !== "away" || view.manual) {
     return false;
   }
-  const input = lastInputAt();
   return input === null || !ahead(input + view.awayAfterMs);
 };
 
