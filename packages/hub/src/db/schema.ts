@@ -5027,7 +5027,7 @@ export const fleetWatchCauses = sqliteTable(
     signal: text("signal", { enum: FLEET_WATCH_SIGNALS }).notNull(),
     /** The tool, as the fingerprint names it: a CawCo tool's own name, another lowercased, `harness:<kind>`. */
     tool: text("tool").notNull(),
-    /** Its identity, the normalised clause or refusal: what a title quotes. */
+    /** Its identity, cut to what a brief quotes: an error's normalised clause or refusal, a repeat's call and answer. */
     identity: text("identity").notNull(),
     /** The overseer's class of it (core `CAUSE_KINDS`); null until decided. */
     verdict: text("verdict", { enum: CAUSE_KINDS }),
