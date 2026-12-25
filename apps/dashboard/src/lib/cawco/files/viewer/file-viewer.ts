@@ -32,10 +32,25 @@ export interface FileCopyRow {
   subject: string;
 }
 
-/** The file's copies as its store read them, newest first: the first is the file as it stands. */
+/**
+ * How the file as it stands is to its copies: the newest of them (`saved`);
+ * in none of them yet, written last at `at`, ISO 8601 (`unsaved`: a session is
+ * at work on it); or no longer there (`gone`).
+ */
+export type FileStands =
+  | { kind: "saved" }
+  | { at: string; kind: "unsaved" }
+  | { kind: "gone" };
+
+/** The file's copies as its store read them, newest first, and how the file as it stands is to them. */
 export type FileCopies =
   | { state: "reading" }
-  | { state: "read"; copies: FileCopyRow[]; more: boolean }
+  | {
+      state: "read";
+      copies: FileCopyRow[];
+      more: boolean;
+      stands: FileStands;
+    }
   | { state: "unread"; why: string };
 
 /** One way on a notice about the file offers (FileNotice). */

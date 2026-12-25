@@ -16,6 +16,7 @@ export default {
     clash: false,
     history: false,
     refuse: false,
+    unsaved: false,
   },
 };
 
@@ -42,6 +43,11 @@ export const CantShow = { args: { file: "unknown" } };
 
 /** The operating model with its copies open. */
 export const History = { args: { file: "sheet", history: true } };
+
+/** The operating model with its copies open while a session is at work on it: the file as it stands is in none of them yet. */
+export const HistoryUnsaved = {
+  args: { file: "sheet", history: true, unsaved: true },
+};
 
 /** The operating model, the store refusing a cell's edit as the hub refuses a locked cell. */
 export const WorkbookRefused = { args: { file: "sheet", refuse: true } };
