@@ -54,14 +54,23 @@ import type {
   WorkspaceLanded,
 } from "@cawco/core/workspace/controls";
 import { namedAndMore } from "@cawco/providers/names";
-import { bytesOf, folderMadeAt, namesAt, targetAt } from "./byte-names";
+import {
+  bytesOf,
+  folderMadeAt,
+  namesAt,
+  targetAt,
+  whileOpen,
+} from "./byte-names";
 import { carryFolder, copyWithLinks, flushedWhole } from "./carry";
 import {
   basedOn,
+  type ChangeSet,
   changedInFolder,
   changeSetOf,
   delegateFile,
+  delegateMode,
   entryIn,
+  type FolderMode,
   fileStands,
   heldAt,
   isWhiteout,
@@ -298,18 +307,24 @@ export const readChanges = async (
   id: string,
   layer: Layer
 ): Promise<WorkspaceChanges> => {
-  const { changed, refused } = await changeSetOf(id, layer);
+  const { changed, folders, refused } = await changeSetOf(id, layer);
   const scan = scanOf(layer);
   const conflicts = await Promise.all(
     changed.map(async (change) => conflictsOf(scan, await stepOf(scan, change)))
   );
   return {
     folder: layer.folder,
-    changed,
+    changed: [...changed, ...folders.map(writtenAs)],
     conflicts: conflicts.flat().map(shownAs),
     refused,
   };
 };
+
+/** A folder's permissions as a change is told: its path is written. */
+const writtenAs = ({ path }: FolderMode): ChangedPath => ({
+  change: "write",
+  path,
+});
 
 /** Every file and folder in F's `rel`, whatever put it there: what goes when the delegate's file takes that folder's place and that is settled. */
 const allOf = async (folder: string, rel: string): Promise<Taken> => {
@@ -389,6 +404,8 @@ interface Landing {
   readonly landed: Record<string, string>;
   readonly layer: Layer;
   readonly left: string[];
+  /** Each folder it made in F, its owner's alone until the files in it have landed, with the permissions the delegate's has ({@link opened}). */
+  readonly made: FolderMode[];
   readonly refused: string[];
   readonly refuses: Refuses;
   readonly wrote: Record<string, string>;
@@ -428,18 +445,70 @@ const note = async (
   }
 };
 
-/** The folder `rel` of F made with those above it, each it made noted. */
+/** The folder `rel` of F made with those above it, each it made noted: for its owner alone, as the delegate's own may be closed or read-only, and given that one's permissions last ({@link opened}). */
 const makeUnder = async (landing: Landing, rel: string): Promise<void> => {
   const parts = rel ? rel.split("/") : [];
   for (const [at] of parts.entries()) {
     const path = parts.slice(0, at + 1).join("/");
     const whole = nameIn(landing.layer.folder, path);
     if (!(await lstat(diskName(whole)).catch(() => undefined))) {
-      await folderMadeAt(whole);
+      const mode = await delegateMode(landing.layer, path);
+      await inFolder(landing, folderOf(path), () =>
+        folderMadeAt(whole, mode === undefined ? undefined : MADE_MODE)
+      );
+      if (mode !== undefined) {
+        landing.made.push({ mode, path });
+      }
       await note(landing, path);
     }
   }
 };
+
+/** What a folder a landing makes has until its files are in it: nobody but its owner reaches it. */
+const MADE_MODE = 0o700;
+
+/** Each of `folders` in F given its permissions, the inmost first, since one may be closed to its owner too; answers each with what it has now, for {@link Layer} `modes`. */
+const opened = async (
+  folder: string,
+  folders: readonly FolderMode[]
+): Promise<Record<string, number>> => {
+  const modes: Record<string, number> = {};
+  const depth = ({ path }: FolderMode): number => path.split("/").length;
+  for (const { mode, path } of folders.toSorted(
+    (a, b) => depth(b) - depth(a)
+  )) {
+    if ((await entryIn(folder, path))?.isDirectory()) {
+      await chmod(diskName(nameIn(folder, path)), mode);
+      modes[path] = mode;
+    }
+  }
+  return modes;
+};
+
+/** The folders `steps` write into that F lacks, each noted as it is made ({@link MADE_MODE}): one a landing cut short left so is the landing's own to open. */
+const toMake = async (
+  folder: string,
+  steps: readonly Step[]
+): Promise<Record<string, number>> => {
+  const modes: Record<string, number> = {};
+  for (const { change } of steps) {
+    for (
+      let over = change.change === "write" ? folderOf(change.path) : "";
+      over && !(over in modes) && !(await entryIn(folder, over));
+      over = folderOf(over)
+    ) {
+      modes[over] = MADE_MODE;
+    }
+  }
+  return modes;
+};
+
+/** `act` on a name of F's folder `rel`; where that is closed to its owner, as one the delegate or the person made read-only is, with it open for that long. */
+const inFolder = (
+  { layer: { folder } }: Landing,
+  rel: string,
+  act: () => Promise<void>
+): Promise<void> => whileOpen({ act, folders: [bytesOf(nameIn(folder, rel))] });
 
 /** F's file or link `rel` gone, if it is still `stamp`. */
 const takeFile = async (
@@ -448,7 +517,9 @@ const takeFile = async (
   stamp: string
 ): Promise<void> => {
   await look(landing, rel, stamp);
-  await unlink(diskName(nameIn(landing.layer.folder, rel)));
+  await inFolder(landing, folderOf(rel), () =>
+    unlink(diskName(nameIn(landing.layer.folder, rel)))
+  );
   landing.gone.push(rel);
   delete landing.wrote[rel];
 };
@@ -456,7 +527,9 @@ const takeFile = async (
 /** F's folder `rel` gone, if nothing is left in it: whether it went. */
 const takeFolder = async (landing: Landing, rel: string): Promise<boolean> => {
   try {
-    await rmdir(diskName(nameIn(landing.layer.folder, rel)));
+    await inFolder(landing, folderOf(rel), () =>
+      rmdir(diskName(nameIn(landing.layer.folder, rel)))
+    );
   } catch (error) {
     const code = errnoCode(error);
     if (code !== undefined && STAYS.has(code)) {
@@ -528,24 +601,26 @@ const put = async (
       `.${leafOf(target)}.cawco-${randomBytes(4).toString("hex")}`
     )
   );
-  try {
-    if (info.isSymbolicLink()) {
-      await symlink(diskName(await targetAt(from)), staging);
-    } else {
-      await writeFile(staging, await readFile(diskName(from)), {
-        mode: info.mode,
-      });
-      // biome-ignore lint/suspicious/noBitwiseOperators: chmod(2) takes the permission bits
-      await chmod(staging, info.mode & 0o7777);
-      await utimes(staging, info.atime, info.mtime);
+  await inFolder(landing, folderOf(rel), async () => {
+    try {
+      if (info.isSymbolicLink()) {
+        await symlink(diskName(await targetAt(from)), staging);
+      } else {
+        await writeFile(staging, await readFile(diskName(from)), {
+          mode: info.mode,
+        });
+        // biome-ignore lint/suspicious/noBitwiseOperators: chmod(2) takes the permission bits
+        await chmod(staging, info.mode & 0o7777);
+        await utimes(staging, info.atime, info.mtime);
+      }
+      await look(landing, rel, stands);
+      await inOwnFolder(landing, rel);
+      await rename(staging, diskName(target));
+    } catch (error) {
+      await rm(staging, { force: true });
+      throw error;
     }
-    await look(landing, rel, stands);
-    await inOwnFolder(landing, rel);
-    await rename(staging, diskName(target));
-  } catch (error) {
-    await rm(staging, { force: true });
-    throw error;
-  }
+  });
   await note(landing, rel);
 };
 
@@ -689,7 +764,7 @@ const asLast = (changed: readonly ChangedPath[]): ChangedPath[] => [
 const answered = async (
   id: string,
   layer: Layer,
-  refused: readonly string[],
+  { refused, unsure }: Pick<ChangeSet, "refused" | "unsure">,
   conflicts: readonly Conflict[]
 ): Promise<WorkspaceLanded> => {
   const { folder, kept, landings = NOTHING_DONE } = layer;
@@ -713,6 +788,7 @@ const answered = async (
     ...(kept ? { kept } : {}),
     ...(finished ? { left: [...new Set(landings.left)].sort() } : {}),
     refused: [...refused],
+    ...(unsure.length > 0 ? { unsure: [...unsure] } : {}),
   };
 };
 
@@ -747,7 +823,7 @@ export const landChanges = async (
   const replaces = namedIn(folder, replace);
   const open = conflicts.filter((one) => !settled(layer, one, replaces));
   if (open.length > 0) {
-    return await answered(id, layer, set.refused, open);
+    return await answered(id, layer, set, open);
   }
   // A settled folder of F's goes whole for the delegate's file.
   const steps = await Promise.all(
@@ -763,7 +839,12 @@ export const landChanges = async (
     {
       ...layer,
       going: steps.map(({ change }) => change),
-      places: { ...layer.places, ...scan.places },
+      modes: {
+        ...layer.modes,
+        ...set.modes,
+        ...(await toMake(folder, steps)),
+      },
+      places: { ...layer.places, ...set.places, ...scan.places },
     },
     await toSave(layer, steps, conflicts)
   );
@@ -773,20 +854,25 @@ export const landChanges = async (
     landed: { ...saved.landed },
     layer: saved,
     left: [],
+    made: [],
     refused: [],
     refuses,
     wrote: { ...saved.wrote },
   };
   const { changed, landed, left, refused, wrote } = landing;
   const { landings = NOTHING_DONE } = saved;
+  /** The folders of F's whose permissions it changed: no file of a copy's base ({@link landedInBase}). */
+  const folders: ChangedPath[] = [];
+  let modes = saved.modes ?? {};
   /** The layer as the steps so far left it. */
   const now = (): Layer => ({
     ...saved,
+    modes,
     going: undefined,
     landed,
     landings: {
       ...landings,
-      changed: [...landings.changed, ...changed],
+      changed: [...landings.changed, ...changed, ...folders],
       left: [...landings.left, ...set.left, ...left],
     },
     wrote,
@@ -794,7 +880,12 @@ export const landChanges = async (
   let met: string | undefined;
   try {
     met = await landSteps(landing, steps);
+    if (met === undefined) {
+      modes = { ...modes, ...(await opened(folder, set.folders)) };
+      folders.push(...set.folders.map(writtenAs));
+    }
   } finally {
+    modes = { ...modes, ...(await opened(folder, landing.made)) };
     // Whatever stopped it: what it wrote is no one else's change.
     await writeLayer(id, now());
     await landedInBase(layer, changed);
@@ -802,7 +893,7 @@ export const landChanges = async (
   return await answered(
     id,
     now(),
-    [...set.refused, ...refused],
+    { refused: [...set.refused, ...refused], unsure: set.unsure },
     // What was replaced is said again by the landing that finishes, which the parent reads.
     met === undefined ? [] : [await conflictAt(now(), met)]
   );

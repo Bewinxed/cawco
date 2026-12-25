@@ -212,6 +212,8 @@ const HISTORY = {
   said: z
     .object({ finished: z.boolean(), id: z.string(), shown: ShownSchema })
     .optional(),
+  /** The permissions F's folders had as the delegate's view of them began, or as its landings left them, by path ({@link foldersIn}): others are someone's own since. */
+  modes: z.record(z.string(), z.number()).optional(),
   /**
    * Folders of F's known to be the ones the delegate's view is of, by path
    * ({@link placeOf}): F itself and each disk mounted in it, from the start,
@@ -2284,6 +2286,8 @@ const saysSame = async (
 interface Walk {
   changes: ChangedPath[];
   folder: string;
+  /** Each folder gone into, but for the walk's own. */
+  folders: string[];
   skip: (rel: string) => boolean;
 }
 
@@ -2321,12 +2325,13 @@ const upperChanges = async (
   at: string,
   upper: string,
   skip: (rel: string) => boolean
-): Promise<ChangedPath[]> => {
-  const walk: Walk = { changes: [], folder, skip };
+): Promise<Pick<Walk, "changes" | "folders">> => {
+  const walk: Walk = { changes: [], folder, folders: [], skip };
   const down = async (dir: string): Promise<void> => {
     // One it can't read holds work it can't say: that throws, and lands nothing.
     const names = await namesAt(nameIn(upper, dir));
     if (dir) {
+      walk.folders.push(wayFrom(folder, nameIn(at, dir)));
       await lowerDeletes(walk, nameIn(at, dir), nameIn(upper, dir), names);
     }
     for (const name of names) {
@@ -2346,7 +2351,7 @@ const upperChanges = async (
     }
   };
   await down("");
-  return walk.changes;
+  return walk;
 };
 
 /** Whether `now` and `then` are the same entry by kind, size, time and mode. */
@@ -2369,8 +2374,9 @@ const copyChanges = async (
   path: string,
   base: string,
   skip: (rel: string) => boolean
-): Promise<ChangedPath[]> => {
+): Promise<Pick<Walk, "changes" | "folders">> => {
   const changes: ChangedPath[] = [];
+  const folders: string[] = [];
   /** The change at `rel`, `isBased` when the base has its folder; what stands there in the copy, and whether the base has a folder there too. */
   const one = async (
     rel: string,
@@ -2381,6 +2387,7 @@ const copyChanges = async (
       isBased ? entryAt(nameIn(base, rel)) : undefined,
     ]);
     if (now?.kind === "dir") {
+      folders.push(rel);
       if (then && then.kind !== "dir") {
         changes.push({ path: rel, change: "delete" });
       }
@@ -2417,7 +2424,7 @@ const copyChanges = async (
     }
   };
   await down("", true);
-  return changes;
+  return { changes, folders };
 };
 
 /** The mount of a view whose upper has what the delegate wrote at `target`: the deepest that holds it. */
@@ -2511,7 +2518,7 @@ export const keepSince = async (
   layer: Layer,
   changed: readonly ChangedPath[]
 ): Promise<void> => {
-  const { base, going, kept, landings, places, said } = layer;
+  const { base, going, kept, landings, modes, places, said } = layer;
   const { shown, started, wrote } = layer;
   const was: Was = {};
   for (const { path } of base ? changed : []) {
@@ -2538,6 +2545,7 @@ export const keepSince = async (
       going,
       kept,
       landings,
+      modes,
       places,
       said,
       shown,
@@ -2682,16 +2690,24 @@ export const refuser = async (
 /** A workspace's change set, and what the delegate changed that no landing carries, as it would reach a place the boundary refuses by another name ({@link refuser}). */
 export interface ChangeSet {
   changed: ChangedPath[];
+  /** The folders F has too whose permissions the delegate changed. */
+  folders: FolderMode[];
   /** What stays in F of the folders the delegate deleted: put or changed there since the start ({@link takenWith}). */
   left: string[];
+  /** What F's folders had for permissions as the view began, of those the delegate has something in ({@link HISTORY.modes}). */
+  modes: Record<string, number>;
+  /** Each folder of F's found to be the one it was as those were read ({@link Scan.places}). */
+  places: Record<string, string>;
   refused: string[];
+  /** Folders with other permissions in F than the delegate's, where nothing tells who changed them: F's stay. */
+  unsure: string[];
 }
 
 /** `candidates` as they may land in `folder`: a file or link that a folder took the place of stays when anything in that folder is refused. */
 const parted = async (
   candidates: readonly ChangedPath[],
   refuses: Refuses
-): Promise<Omit<ChangeSet, "left">> => {
+): Promise<Pick<ChangeSet, "changed" | "refused">> => {
   const refused = new Set<string>();
   for (const { path } of candidates) {
     if (await refuses(path)) {
@@ -2733,15 +2749,21 @@ export const changeSetOf = async (
   const { denied } = left;
   const skip = notCarried(denied, asWritten);
   let candidates: ChangedPath[];
+  let folders: string[] = [];
   if (layer.form === "overlay") {
     const all = await Promise.all(
       (layer.mounts ?? []).map((mount) =>
         upperChanges(layer.folder, mount.at, mount.upper, skip)
       )
     );
-    candidates = all.flat();
+    candidates = all.flatMap(({ changes }) => changes);
+    folders = all.flatMap((one) => one.folders);
   } else if (layer.base) {
-    candidates = await copyChanges(layer.path, layer.base, skip);
+    ({ changes: candidates, folders } = await copyChanges(
+      layer.path,
+      layer.base,
+      skip
+    ));
     candidates.push(...(await inTheWay(layer, candidates)));
   } else if (layer.kind === "folder") {
     // A stage clone's or pin's copy of a folder ({@link layerOf}), read
@@ -2754,7 +2776,7 @@ export const changeSetOf = async (
         layer.folder,
         (rel) => skip(rel) || remadeInCopy(rel)
       )
-    ).filter((change) => change.change === "write");
+    ).changes.filter((change) => change.change === "write");
   } else {
     throw new Error(
       `${layer.path} is a repository's clone, which lands by git, with no base to read changes against`
@@ -2786,13 +2808,122 @@ export const changeSetOf = async (
       return await differsFromFolder(layer, change.path);
     })
   );
+  const refuses = await refuser(layer.folder, left, new Map());
   return {
     ...(await parted(
       own.filter((_, at) => differ[at]),
-      await refuser(layer.folder, left, new Map())
+      refuses
     )),
+    ...(await foldersIn(scan, folders, refuses)),
     left: stays.sort(),
   };
+};
+
+/** A folder with the permissions the delegate's has. */
+export interface FolderMode {
+  mode: number;
+  path: string;
+}
+
+/** The permission bits of `info`, chmod(2)'s whole range. */
+const modeOf = (info: Found): number => Number(info.mode % 0o1_0000n);
+
+/** The permissions the delegate's own folder at `rel` has; undefined when it has none there. */
+export const delegateMode = async (
+  layer: Layer,
+  rel: string
+): Promise<number | undefined> => {
+  const from = delegateFile(layer, rel);
+  const info = from
+    ? await lstat(diskName(from), { bigint: true }).catch(() => undefined)
+    : undefined;
+  return info?.isDirectory() ? modeOf(info) : undefined;
+};
+
+/**
+ * Of the delegate's `folders`, those F has with other permissions which the
+ * delegate changed, with the ones it gave each; and what every one of them had
+ * in F as the view began, where that is known. A folder's permissions are the
+ * person's own once they are others than those: from then on they stay. They
+ * are known from what a landing noted, a copy's base, or, on Linux, F's folder
+ * itself while nothing in it or of it changed since the start. Where nothing
+ * tells, they are taken for the person's, and the folder is `unsure`.
+ */
+const foldersIn = async (
+  scan: Scan,
+  folders: readonly string[],
+  refuses: Refuses
+): Promise<Pick<ChangeSet, "folders" | "modes" | "places" | "unsure">> => {
+  const { layer } = scan;
+  const changed: FolderMode[] = [];
+  const unsure: string[] = [];
+  const modes: Record<string, number> = {};
+  for (const path of folders) {
+    const theirs = await entryIn(layer.folder, path);
+    if (!theirs?.isDirectory()) {
+      continue;
+    }
+    const [mode, then] = await Promise.all([
+      delegateMode(layer, path),
+      modeThen(layer, path, theirs),
+    ]);
+    if (then === undefined) {
+      if (mode !== undefined && mode !== modeOf(theirs)) {
+        unsure.push(path);
+      }
+      continue;
+    }
+    modes[path] = then;
+    if (
+      mode !== undefined &&
+      mode !== then &&
+      modeOf(theirs) === then &&
+      ((await isBegun(scan, path)) || (await isCutShort(layer, path))) &&
+      !(await refuses(path))
+    ) {
+      changed.push({ mode, path });
+    }
+  }
+  return { folders: changed, modes, places: scan.places, unsure };
+};
+
+/** Whether F's folder `rel` may be the one the view is of: told by a copy's base, else as any folder on the way to a file ({@link foldersTo}). */
+const isBegun = async (scan: Scan, rel: string): Promise<boolean> =>
+  !scan.mounted || (await foldersTo(scan, rel)).stands !== "other";
+
+/** Whether F's folder `rel` is one a landing cut short had made: it holds nothing but what that was putting there. */
+const isCutShort = async (
+  { folder, going = [] }: Layer,
+  rel: string
+): Promise<boolean> => {
+  const coming = new Set(
+    going.flatMap(({ path }) =>
+      path.startsWith(`${rel}/`)
+        ? [path.slice(rel.length + 1).split("/", 1)[0]]
+        : []
+    )
+  );
+  return (
+    coming.size > 0 &&
+    (await namesAt(nameIn(folder, rel))).every((name) => coming.has(name))
+  );
+};
+
+/** What F's folder `rel`, `info` now, had for permissions as the delegate's view of it began ({@link foldersIn}); undefined where nothing tells. */
+const modeThen = async (
+  layer: Layer,
+  rel: string,
+  info: Found
+): Promise<number | undefined> => {
+  const noted = layer.modes?.[rel];
+  if (noted !== undefined) {
+    return noted;
+  }
+  if (layer.base) {
+    const then = await entryAt(nameIn(layer.base, rel));
+    return then?.kind === "dir" ? then.mode : undefined;
+  }
+  return isSince(layer, info.ctimeNs) ? undefined : modeOf(info);
 };
 
 /**
