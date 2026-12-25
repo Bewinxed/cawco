@@ -1433,6 +1433,17 @@ dashboard_dying_rolled_back() {
   as_user "$hubc" journalctl --user --no-pager -u cawco-hub.service | grep -F "the update to $NEXT was undone: 1 session started during it kept" | tail -n 1 | grep . \
     || { echo "ASSERTION FAILED: the hub doesn't say it kept the session"; return 1; }
 }
+# The new build's session keeper, which the update hands over to just before the hold: that handover is no break in it, and
+# its deaths are. systemd restarts the agent with the keeper it requires, and the agent takes longer to be back, so the
+# rollback may name either; the updater's log names the keeper. The machine's keeper is the build before's again once the
+# update is rolled back.
+keeper_dying_rolled_back() {
+  dying_rolled_back "$(unit_of "$NEXT")"
+  update_said | grep "verify $NEXT: .*the process that keeps this machine's sessions running d\(idn't stay up\|oes not answer\)" \
+    || { echo "ASSERTION FAILED: apply.log doesn't say the session keeper went down"; return 1; }
+  wait_until 60 '[[ "$(keeper_link "$hubc")" == "versions/$BASE" && "$(current_endpoint "$hubc")" == "$(endpoint_of $BASE)" ]]' \
+    || { echo "ASSERTION FAILED: the machine's keeper is $(keeper_link "$hubc"), at $(current_endpoint "$hubc"), not $BASE's"; return 1; }
+}
 # One restart in the hold is no reason to roll back: the hold begins again, and the build is confirmed.
 one_restart_confirms() {
   on_base
@@ -1648,7 +1659,7 @@ no_room_to_copy() {
   one_copy "$NEXT"
   others_kept
 }
-export -f unknown_below_newest older_applied_at_start settled room_again db_rows data_files copy_made one_copy others_kept rolled_back on_base at_rest base_missing fresh_hub stop_killing kill_in_hold ended update_said dying_rolled_back hub_dying_rolled_back dashboard_dying_rolled_back one_restart_confirms hub_on plant_others confirmed_update_copies migration_rolled_back installs_stop_on_newer reshaped_rolled_back no_room_to_put_back no_room_to_copy
+export -f unknown_below_newest older_applied_at_start settled room_again db_rows data_files copy_made one_copy others_kept rolled_back on_base at_rest base_missing fresh_hub stop_killing kill_in_hold ended update_said dying_rolled_back hub_dying_rolled_back dashboard_dying_rolled_back keeper_dying_rolled_back one_restart_confirms hub_on plant_others confirmed_update_copies migration_rolled_back installs_stop_on_newer reshaped_rolled_back no_room_to_put_back no_room_to_copy
 rig_rollback() {
   # The hub's database at a path of the installer's choosing, which only the hub's unit records.
   export HUB_DB_PATH=/home/cawco/hub-db/cawco.db DB=/home/cawco/hub-db/cawco.db
@@ -1662,6 +1673,7 @@ rig_restarts() {
   setup_done
   check "a build whose hub keeps dying during the confirming hold, back between two probes, is rolled back" hub_dying_rolled_back 2400
   check "a build whose dashboard keeps dying, its socket held by systemd so that no probe finds it down, is rolled back and says so; a session started during that trial runs on, the same hub showing it" dashboard_dying_rolled_back 2400
+  check "a build whose session keeper keeps dying once the update has handed over to it is rolled back, its updater naming the keeper, and the keeper before is the machine's again" keeper_dying_rolled_back 2400
   check "a build whose dashboard died once during the hold holds again from there, and is confirmed" one_restart_confirms 2400
 }
 rig_migration() {

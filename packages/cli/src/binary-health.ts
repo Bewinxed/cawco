@@ -3,7 +3,8 @@
  * decides to keep or roll back) and the new build itself (which clears the
  * trial marker once it has been healthy for a minute): the hub answers with
  * the new version, the dashboard answers, and this machine is registered with
- * its hub, each started after the swap.
+ * its hub, each started after the swap; and, once the build's own session
+ * keeper is the machine's, it answers.
  *
  * A problem names what was asked, how long it was waited on and what came
  * back, so the sentence a rollback is filed under says why on its own, and
@@ -13,6 +14,7 @@
  */
 
 import { machineFetch } from "@cawco/agent/machine-fetch";
+import { SessiondClient } from "@cawco/agent/sessiond-client";
 import type { BinaryInstallation } from "@cawco/core/binary-installation";
 import {
   type Bounded,
@@ -21,6 +23,8 @@ import {
   readWithin,
 } from "@cawco/core/bounded";
 import { DASHBOARD_STARTED_HEADER } from "@cawco/core/dashboard-relay";
+import { currentKeeper } from "@cawco/core/keepers";
+import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import {
   dataOf,
@@ -203,15 +207,19 @@ export interface HealthProblem {
 }
 
 /**
- * When each part of the build started, in ms since the epoch, as it says
- * itself: the hub (`GET /health`), the dashboard
- * ({@link DASHBOARD_STARTED_HEADER}) and this machine's agent (its row). A
+ * Which start of each part of the build is running, as the part says it
+ * itself: when the hub (`GET /health`), the dashboard
+ * ({@link DASHBOARD_STARTED_HEADER}) and this machine's agent (its row)
+ * started, and the session keeper's `epoch`, new at each of its starts and in
+ * the first line every keeper ever built says ({@link probeKeeper}). A
  * service manager has a part that died back within a second, between two
  * probes that both find it answering, so a start that moved is the one sign
  * of it (cli binary-apply.ts `TrialWatch`). A part not asked, or whose build
  * doesn't say, is left out.
  */
-export type Starts = Partial<Record<"agent" | "dashboard" | "hub", number>>;
+export type Starts = Partial<
+  Record<"agent" | "dashboard" | "hub", number> & { keeper: string }
+>;
 
 /**
  * What a probe came to: the first thing wrong, or `cut`, when the trial's
@@ -258,12 +266,18 @@ export async function probeHealth(options: {
   if (local.kind !== "healthy") {
     return local;
   }
+  // Before the agent's row: systemd restarts the agent with the keeper it
+  // requires, and the keeper is then what went down.
+  const keeper = await probeKeeper(options.version);
+  if (keeper.kind !== "healthy") {
+    return keeper;
+  }
   const agent = await probeAgentRow({
     ...options,
     agentSince: options.agentStartedAfterMs ?? sinceMs,
   });
   return agent.kind === "healthy"
-    ? healthy({ ...local.starts, ...agent.starts })
+    ? healthy({ ...local.starts, ...keeper.starts, ...agent.starts })
     : agent;
 }
 
@@ -347,6 +361,53 @@ async function probeHubMachine(
     );
   }
   return healthy({ ...up, ...dashboard.value });
+}
+
+/**
+ * The session keeper of build `version`, once it is the machine's: asked at
+ * its own endpoint, on this machine. Only that keeper is the build's to
+ * answer for. The machine's is another until the update hands over to this
+ * one, before the hold begins, and stays another where this one could not
+ * start (cli binary-apply.ts `settle`: no verdict on the build); and a keeper
+ * handed over from ends by itself once it holds nothing. None of those is
+ * read here. A keeper's welcome is waited on for the fleet's quiet spell,
+ * whatever the trial's deadline: on its own socket it takes milliseconds.
+ */
+async function probeKeeper(version: string): Promise<Probed> {
+  const current = await currentKeeper();
+  if (!(
+    current?.keeper.kind === "build" && current.keeper.version === version
+  )) {
+    return healthy({});
+  }
+  const down = (how: string) =>
+    own(
+      "keeper",
+      `the process that keeps this machine's sessions running does not answer (${current.endpoint}: ${how})`
+    );
+  const read = await SessiondClient.connect(current.endpoint).catch(
+    (error: unknown) => ({
+      kind: "refused" as const,
+      said: error instanceof Error ? error.message : String(error),
+    })
+  );
+  switch (read.kind) {
+    case "answered": {
+      const { epoch } = read.value;
+      read.value.close();
+      return healthy(epoch === undefined ? {} : { keeper: epoch });
+    }
+    case "refused":
+      return down(read.said);
+    case "unanswered":
+      return down(
+        read.reason === "timeout"
+          ? `nothing heard for ${secondsOf(read.after)}s`
+          : "its connection ended before it said anything"
+      );
+    default:
+      return unhandled("read", read);
+  }
 }
 
 /** This machine's agent, online on `version`, started after `agentSince`, and (when asked) holding its keeper. */
