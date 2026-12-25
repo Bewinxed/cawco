@@ -3019,8 +3019,9 @@ const toldWritten = <T extends FolderCommit>(projectId: string, done: T): T => {
 /**
  * Brings `rawPath` back as commit `sha` left it ({@link copyIn}), as a new
  * commit on the folder's HEAD whose {@link RESTORED_TRAILER} names it: the
- * copy it replaces stays in the history. A copy HEAD already holds makes no
- * commit and answers HEAD with `changed: false`.
+ * copy it replaces stays in the history, one nobody had committed yet (a
+ * session at work on the file) in a commit of its own first. A copy HEAD
+ * already holds makes no commit and answers HEAD with `changed: false`.
  */
 const restoreFolderFile = async (
   projectId: string,
@@ -3047,11 +3048,24 @@ const restoreFolderFile = async (
       return copy;
     }
     const bytes = await blobBytes(root, copy.blob);
-    return bytes instanceof ElysiaStatus
-      ? bytes
-      : await replaceFile(
+    if (bytes instanceof ElysiaStatus) {
+      return bytes;
+    }
+    const stands = await lstatIfThere(join(root, rel));
+    const kept = stands?.isFile()
+      ? await commitPaths(
           root,
           was,
+          { deletes: [], writes: [rel] },
+          fileHistoryWords.keepSubject(rel),
+          { name: HUB_NAME }
+        )
+      : { sha: was };
+    return kept instanceof ElysiaStatus
+      ? kept
+      : await replaceFile(
+          root,
+          kept.sha,
           rel,
           await bytes.bytes(),
           `${fileHistoryWords.restoreSubject(rel, shortSha(copy.sha))}\n\n${RESTORED_TRAILER}: ${copy.sha}`,

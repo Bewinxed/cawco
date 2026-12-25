@@ -6,6 +6,8 @@ export const fileHistoryWords = {
   /** The subject of the commit that brings `path` back as it was in `sha`. */
   restoreSubject: (path: string, sha: string) =>
     `Bring back ${path} as it was in ${sha}`,
+  /** The subject of the commit that keeps `path` as it stood, before an older copy takes its place. */
+  keepSubject: (path: string) => `Keep ${path} as it stood`,
   /** A path that is not one inside the project. */
   badPath: (path: string) => `${path} is not a path inside the project`,
   /** No machine with a checkout of the project is online. */
