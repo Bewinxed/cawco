@@ -135,6 +135,7 @@ import {
   BUILD_PATH,
   builtFilesBase,
   type CanvasBuildAsk,
+  type PagesBuildOutput,
   type StageBuild,
   type StageBuildAnswer,
   type StageBuildDrop,
@@ -228,6 +229,7 @@ import {
   dropBuild,
   dropReads,
   keepBuild,
+  keepPages,
   keepRead,
   keepReads,
   readsMoved,
@@ -2623,6 +2625,13 @@ const buildRoom = Semaphore.makeUnsafe(
   Math.max(1, Math.floor(totalmem() / (16 * 1024 ** 3)))
 );
 
+/** What a design folder's stage answers its build (core `PagesBuildOutput`). */
+const PagesBuildOutputSchema: z.ZodType<PagesBuildOutput> = z.object({
+  files: z.array(z.string()),
+  inputs: z.array(z.string()),
+  pages: z.record(z.string(), z.string()),
+});
+
 /** What a stage's build answers (core `CanvasBuildOutput`), read as the stage wrote it. */
 const CanvasBuildOutputSchema = z.object({
   canvas: BuiltCanvasSchema,
@@ -2703,47 +2712,75 @@ async function buildNow(
   }
   // Its files are to be read for a build: a place's stage clone is cut where none stands.
   const tree = await treeOf(workspace, ports);
-  const stories = ask.files.map((file) => storyPath(tree, file));
-  const [first] = stories;
+  const pages = workspaceIdKind(workspace.id) === "design";
+  const named = ask.files.map((file) =>
+    pages ? canvasFile(tree, file) : storyPath(tree, file)
+  );
+  const [first] = named;
   if (!first) {
-    return { failed: "A design graph names no states file to build." };
+    return { failed: "A design graph names no file to build." };
   }
-  const { root, runs } = stageFor(tree, first);
+  // A design folder is its own toolchain root, found from a file of it as its stage's is ({@link rootStage}).
+  const at = pages ? join(tree.folder, "package.json") : first;
+  await installedFor(tree, dirname(at));
+  const { root, runs } = stageFor(tree, at, pages);
   if (runs.kind === "sheet" && runs.toolchain !== "vite") {
     return {
       failed: stageRenderWords.routeless(sheetWords.toolchains[runs.toolchain]),
       routeless: true,
     };
   }
-  const files = stories.map((story) => relative(root, story));
   const kept = await buildRecord(root, ask.artifact);
   if (stands && reads.host === host && kept?.built.key === reads.key) {
     return { built: kept.built };
   }
-  const { output, stage, startedAt } = await runPromise(
+  const by = `a build of ${ask.artifact}`;
+  /** The build as its stage, `stage`, answers it by `schema`, and when it began. */
+  const asked = async <T>(stage: Stage, schema: z.ZodType<T>) => {
+    const since = Date.now();
+    const output = await answered(
+      stage,
+      BUILD_PATH,
+      "build its design graph",
+      schema,
+      {
+        files: named.map((file) => relative(root, file)),
+        name: ask.artifact,
+        base: builtFilesBase(ask.artifact),
+      } satisfies CanvasBuildAsk
+    );
+    return { ms: Date.now() - since, output, since };
+  };
+  const made = await runPromise(
     buildRoom.withPermits(1)(
       Effect.tryPromise({
         try: async () => {
-          const woken = await storyStage(
-            tree,
-            first,
-            `a build of ${ask.artifact}`
+          if (pages) {
+            const { ms, output, since } = await asked(
+              await rootStage(tree, tree.folder, by),
+              PagesBuildOutputSchema
+            );
+            return {
+              built: await keepPages(root, ask.artifact, host, output, ms),
+              inputs: output.inputs,
+              since,
+            };
+          }
+          const { ms, output, since } = await asked(
+            await storyStage(tree, first, by),
+            CanvasBuildOutputSchema
           );
-          const began = Date.now();
           return {
-            output: await answered(
-              woken,
-              BUILD_PATH,
-              "build its design graph",
-              CanvasBuildOutputSchema,
-              {
-                files,
-                name: ask.artifact,
-                base: builtFilesBase(ask.artifact),
-              } satisfies CanvasBuildAsk
+            built: await keepBuild(
+              root,
+              ask.artifact,
+              host,
+              output,
+              ms,
+              kept?.built
             ),
-            stage: woken,
-            startedAt: began,
+            inputs: output.inputs,
+            since,
           };
         },
         catch: (error) =>
@@ -2751,22 +2788,15 @@ async function buildNow(
       })
     )
   );
-  const built = await keepBuild(
-    stage.root,
-    ask.artifact,
-    host,
-    output,
-    Date.now() - startedAt,
-    kept?.built
-  );
+  const { built, inputs, since } = made;
   await keepReads(
     { workspace: workspace.id, artifact: ask.artifact },
     { folder: path, tree: tree.folder },
     { built, files: ask.files, host },
-    { inputs: output.inputs, since: startedAt }
+    { inputs, since }
   );
   console.info(
-    `[stage] ${shortId(workspace.id)}: built ${ask.artifact} (${files.length} states files, ${Object.keys(built.files).length} files) in ${built.ms} ms`
+    `[stage] ${shortId(workspace.id)}: built ${ask.artifact} (${ask.files.length} ${pages ? "pages" : "states files"}, ${Object.keys(built.files).length} files) in ${built.ms} ms`
   );
   return { built };
 }
@@ -2841,7 +2871,7 @@ export async function stageBuildFiles(
   if (!(first && tree)) {
     return { files: {} };
   }
-  const { root } = stageFor(tree, storyPath(tree, first));
+  const root = buildRootOf(tree, first);
   return {
     files: await builtFiles(root, ask.artifact, ask.key, ask.names),
   };
@@ -2865,7 +2895,7 @@ export async function dropStageBuild(
     return { dropped: false };
   }
   try {
-    const { root } = stageFor(tree, storyPath(tree, first), true);
+    const root = buildRootOf(tree, first);
     return { dropped: await dropBuild(root, ask.artifact) };
   } catch (error) {
     if (error instanceof StageRefusal) {
@@ -2875,7 +2905,13 @@ export async function dropStageBuild(
   }
 }
 
-/** The tree `workspace` serves from as it stands ({@link treeOf}), a place's stage clone never cut; nothing for one gone or a design's, which is never built. */
+/** The toolchain root whose stage builds file `file` (from `tree`'s folder): a design folder's is the folder itself. */
+const buildRootOf = (tree: Tree, file: string): string =>
+  workspaceIdKind(tree.ref.id) === "design"
+    ? tree.folder
+    : stageFor(tree, storyPath(tree, file), true).root;
+
+/** The tree `workspace` serves from as it stands ({@link treeOf}), a place's stage clone never cut; nothing for one gone. */
 const standingTreeOf = async (
   workspace: WorkspaceRef,
   ports: StagePorts
@@ -2886,7 +2922,6 @@ const standingTreeOf = async (
       return clone && { ref: workspace, ports, ...clone };
     }
     case "design":
-      return;
     case "clone":
       return statSync(workspace.path, { throwIfNoEntry: false })?.isDirectory()
         ? { ref: workspace, ports, folder: workspace.path, boundary: workspace }

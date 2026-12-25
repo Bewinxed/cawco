@@ -1326,6 +1326,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     );
     stampMeta(row, null);
     writeStage(row, written.opened.state);
+    deps.ensureBuild(row.id, "its folder was written");
     const shown = await handOver(making, before, row);
     if (!(shown.started || before)) {
       discard(row);
@@ -1414,6 +1415,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     if (written instanceof ElysiaStatus) {
       return written;
     }
+    deps.ensureBuild(row.id, "its folder was written");
     const source = designSource(design.tree, written.opened, files, spec);
     writeStage(row, written.opened.state);
     return {

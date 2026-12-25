@@ -1,7 +1,8 @@
 /**
  * A design folder's canvas (core stage.ts `designOf`): the page the design
  * graph frames for a component artifact whose folder the hub keeps, served
- * by its stage at `/@cawco/canvas?file=…&spec=…` (host.ts `servePages`), the
+ * at `/@cawco/canvas?file=…&spec=…` by the hub over the design's build
+ * (hub graph-host.ts), or by its live stage (host.ts `servePages`), the
  * overlay in it as in every page a preview serves. It answers the graph's
  * messages as a states file's canvas does (stage.ts beside it; core
  * stage-graph.ts), for what a page can be:
@@ -45,7 +46,7 @@ import {
   settledMedia,
 } from "@cawco/core/scheme-media";
 import type { SheetOnPage, Story } from "@cawco/core/stage";
-import { canvasOf, FORMS } from "@cawco/core/stage";
+import { BUILT_PARAM, canvasOf, FORMS } from "@cawco/core/stage";
 import {
   STAGE_LAID,
   STAGE_LOAD,
@@ -69,6 +70,8 @@ const PAGE_STORY = "Page";
 const GUTTER = 16;
 
 const { files, spec } = canvasOf(location.pathname + location.search);
+/** The page is the hub's (hub graph-host.ts), over the design's build, with no stage behind it. */
+const built = document.getElementById("cawco-built") !== null;
 
 /** Each page's name as the graph shows it, by its file: its direction's, else the design's title. */
 const names: Record<string, string | null> = Object.fromEntries(
@@ -434,7 +437,11 @@ function show(file: string): Promise<void> {
   frame.title = names[file] ?? "";
   return new Promise((done) => {
     onLoaded.push(done);
-    frame.src = new URL(`../${file}`, location.href).href;
+    const at = new URL(`../${file}`, location.href);
+    if (built) {
+      at.searchParams.set(BUILT_PARAM, "1");
+    }
+    frame.src = at.href;
   });
 }
 

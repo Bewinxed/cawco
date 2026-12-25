@@ -82,9 +82,11 @@ python3 -c "import hashlib,sys;open(sys.argv[1],'wb').write(hashlib.sha256(b'caw
 # The hub refuses a key others can read ("make it 0600"), and answers a
 # preview's tab with that refusal.
 chmod 600 "$dir/secrets.key"
+# With a machine, the hub is told it is the one it runs on (scratch-machine.ts
+# `MACHINE`), as it is: a design folder's stage runs on the hub's machine alone.
 hub() {
   cd "$repo/packages/hub" &&
-    exec "${clean[@]}" CAWCO_NO_MDNS=1 CAWCO_DB_PATH="$dir/hub.db" \
+    exec "${clean[@]}" ${SCRATCH_MACHINE_TURNS:+CAWCO_MACHINE_ID=scratch-machine} CAWCO_NO_MDNS=1 CAWCO_DB_PATH="$dir/hub.db" \
       CAWCO_HUB_PORT=$hub_port CAWCO_PREVIEW_PORTS=$((port + 200))-$((port + 250)) CAWCO_DASHBOARD_PORT=$port HOST=127.0.0.1 \
       bun src/index.ts >> "$dir/hub.log" 2>&1
 }

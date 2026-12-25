@@ -523,6 +523,9 @@ export const WIDTH_DOCUMENT_PARAM = "frame";
 /** The canvas page's query that asks for its live stage where a build would draw it: a design being tuned, or edited while its panel is open. */
 export const LIVE_PARAM = "live";
 
+/** On the address of a design folder's page framed from its build (agent canvas/pages.ts): what it asks for by a path of its own is answered from the folder the hub keeps, never its stage. */
+export const BUILT_PARAM = "built";
+
 /**
  * Where a stage serves a pack of a width's document's modules (agent
  * stage-host link.ts), by its content's hash: kept by a browser for good.

@@ -222,12 +222,18 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   /** The artifacts whose first build is being made. */
   const first = new Set<string>();
 
-  /** The design graph `row` names that the hub builds: a project's states files, never a design folder's pages. */
+  /** The design graph `row` names whose stories other views draw from its build: a project's states files, never a design folder's pages, which only its own graph shows. */
   const builtSheet = (row: ArtifactRow | undefined) => {
     const sheet = row ? sheetOf(row) : null;
     return sheet && workspaceIdKindOf(sheet.workspace) !== "design"
       ? sheet
       : null;
+  };
+
+  /** The design graph artifact `id` is, of states files or of a folder's pages: what the hub has built; null for any other. */
+  const graphOf = (id: string) => {
+    const row = deps.row(id);
+    return row ? sheetOf(row) : null;
   };
 
   /** The stories artifact `id`'s graph names (core `CanvasSpec.named`), each as `file:Story`; none for one that loads whole files. */
@@ -533,7 +539,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       return { fault: null };
     }
     const now = keep(id, drawn, at);
-    if (built.canvas) {
+    if (built.canvas || built.pages) {
       deps.graphed(id, built.key, false);
     }
     console.info(
@@ -551,7 +557,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
 
   /** Artifact `id`'s build asked of its machine now, and what came of it: its session told where its code doesn't build any more, whatever build stands. */
   const buildNow = async (id: string, why: string): Promise<BuildRan> => {
-    const sheet = builtSheet(deps.row(id));
+    const sheet = graphOf(id);
     const held = heldBuild(id);
     if (!sheet) {
       return { fault: null };
@@ -665,7 +671,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       return;
     }
     await looking.runPromise(id, async () => {
-      const sheet = builtSheet(deps.row(id));
+      const sheet = graphOf(id);
       if (!sheet) {
         return;
       }
@@ -831,7 +837,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
      * copy asked to go ({@link dropAway}).
      */
     remove: (row: ArtifactRow): void => {
-      const sheet = builtSheet(row);
+      const sheet = sheetOf(row);
       const released = new Set<string>();
       letGo(
         row.id,

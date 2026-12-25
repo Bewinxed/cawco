@@ -26,6 +26,7 @@ import type {
   BuiltSizes,
   BuiltStories,
   CanvasBuildOutput,
+  PagesBuildOutput,
   StageBuilt,
 } from "@cawco/core/stage-build";
 import { writeStateFile } from "@cawco/core/state-file";
@@ -278,21 +279,7 @@ export async function keepBuild(
   /** The build this one takes the place of: a story whose key didn't move keeps its size. */
   before: StageBuilt | undefined
 ): Promise<StageBuilt> {
-  const out = join(buildFolderOf(root, artifact), "out");
-  const hashed = Object.fromEntries(
-    await Promise.all(
-      output.files.map(async (name) => {
-        const bytes = await readFile(join(out, name));
-        return [
-          name,
-          {
-            hash: createHash("sha256").update(bytes).digest("hex"),
-            size: bytes.length,
-          },
-        ] as const;
-      })
-    )
-  );
+  const hashed = await hashedFiles(root, artifact, output.files);
   const contentOf = (names: string[]): string[] =>
     names.map((name) => `${name} ${hashed[name]?.hash ?? ""}`);
   const ground = hashOf(host, ...contentOf(output.shared));
@@ -326,12 +313,70 @@ export async function keepBuild(
     stories,
     widths: output.widths,
   };
-  const path = recordPath(root, artifact);
-  await recordWrites.run(path, () =>
-    writeFile(path, JSON.stringify({ built } satisfies BuildRecord))
-  );
+  await keepRecord(root, artifact, built);
   return built;
 }
+
+/** A design folder's build its stage answered (`output`), kept as {@link keepBuild} keeps states files': no story is in it. */
+export async function keepPages(
+  root: string,
+  artifact: string,
+  host: string,
+  output: PagesBuildOutput,
+  ms: number
+): Promise<StageBuilt> {
+  const hashed = await hashedFiles(root, artifact, output.files);
+  const built: StageBuilt = {
+    at: Date.now(),
+    document: "",
+    files: hashed,
+    key: hashOf(
+      host,
+      ...Object.values(output.pages),
+      ...Object.entries(hashed).map(([name, { hash }]) => `${name} ${hash}`)
+    ).slice(0, 16),
+    ms,
+    pages: output.pages,
+    stories: {},
+  };
+  await keepRecord(root, artifact, built);
+  return built;
+}
+
+/** Each of `files` the build of `artifact` wrote, with its content's hash and size. */
+const hashedFiles = async (
+  root: string,
+  artifact: string,
+  files: string[]
+): Promise<StageBuilt["files"]> => {
+  const out = join(buildFolderOf(root, artifact), "out");
+  return Object.fromEntries(
+    await Promise.all(
+      files.map(async (name) => {
+        const bytes = await readFile(join(out, name));
+        return [
+          name,
+          {
+            hash: createHash("sha256").update(bytes).digest("hex"),
+            size: bytes.length,
+          },
+        ] as const;
+      })
+    )
+  );
+};
+
+/** `built` kept beside its files as artifact `artifact`'s build at `root`. */
+const keepRecord = (
+  root: string,
+  artifact: string,
+  built: StageBuilt
+): Promise<void> => {
+  const path = recordPath(root, artifact);
+  return recordWrites.run(path, () =>
+    writeFile(path, JSON.stringify({ built } satisfies BuildRecord))
+  );
+};
 
 /** Files `names` of the build at `root` whose key is `key`, each base64; none of a build that moved on, nor of a name outside its output. */
 export async function builtFiles(

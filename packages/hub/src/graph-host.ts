@@ -30,35 +30,51 @@ import { hostFiles, writeHostFiles } from "./host-build";
 /** Where the canvas's script and faces are served on every preview origin, at its key. */
 export const GRAPH_ASSETS = "/__cawco/graph/";
 const SCRIPT = "graph.js";
+/** A design folder's canvas (canvas/pages.ts). */
+const PAGES_SCRIPT = "pages.js";
 const FACE = /^[\w.-]+\.woff2$/u;
 const SHEET = /\.css$/u;
 const MODULE = /\.js$/u;
 
-const CANVAS = new URL(
-  "../../agent/src/stage-host/canvas/built.ts",
+const CANVAS_DIR = new URL(
+  "../../agent/src/stage-host/canvas/",
   import.meta.url
 ).pathname;
+
+/** The canvas entry `entry` bundled, one browser module. */
+async function canvasScript(
+  entry: string,
+  define: Record<string, string> = {}
+): Promise<Blob> {
+  const what = `The design graph's ${entry}`;
+  const result = await bundled(what, {
+    entrypoints: [`${CANVAS_DIR}${entry}`],
+    target: "browser",
+    format: "esm",
+    minify: true,
+    define,
+  });
+  await refuseSchemeLowering(what, result.outputs);
+  const [script] = result.outputs;
+  if (!script) {
+    throw new Error(`${what} built no file.`);
+  }
+  return script;
+}
 
 /** The canvas's files, by name: its script, CawCo's tokens and the faces' rules in it, and the faces beside it. */
 export async function buildGraphHost(): Promise<Map<string, Blob>> {
   const { css, files } = await houseFaceSheet("");
-  const result = await bundled("The design graph's canvas", {
-    entrypoints: [CANVAS],
-    target: "browser",
-    format: "esm",
-    minify: true,
-    define: {
+  const [script, pages] = await Promise.all([
+    canvasScript("built.ts", {
       __CANVAS_FACES__: JSON.stringify(css),
       __CANVAS_TOKENS__: JSON.stringify(themeVariablesCss()),
-    },
-  });
-  await refuseSchemeLowering("The design graph's canvas", result.outputs);
-  const [script] = result.outputs;
-  if (!script) {
-    throw new Error("The design graph's canvas built no file.");
-  }
+    }),
+    canvasScript("pages.ts"),
+  ]);
   return new Map<string, Blob>([
     [SCRIPT, script],
+    [PAGES_SCRIPT, pages],
     ...files.map(([name, bytes]) => [name, new Blob([bytes])] as const),
   ]);
 }
@@ -74,7 +90,7 @@ export async function graphHostAssets(
 
 /** File `name` of the canvas's; null where it has none. */
 const graphFile = async (name: string): Promise<Blob | null> => {
-  if (!(name === SCRIPT || FACE.test(name))) {
+  if (!(name === SCRIPT || name === PAGES_SCRIPT || FACE.test(name))) {
     return null;
   }
   if (standalone) {
@@ -88,17 +104,18 @@ const graphFile = async (name: string): Promise<Blob | null> => {
 };
 
 let keyed: Promise<string> | undefined;
-/** The canvas's key: its script's content, hashed once a process. */
+/** The canvas's key: its scripts' content, hashed once a process. */
 const graphKey = (): Promise<string> => {
   keyed ??= (async () => {
-    const script = await graphFile(SCRIPT);
-    if (!script) {
-      throw new Error("The design graph's canvas has no script.");
+    const hash = new Bun.CryptoHasher("sha256");
+    for (const name of [SCRIPT, PAGES_SCRIPT]) {
+      const script = await graphFile(name);
+      if (!script) {
+        throw new Error(`The design graph's canvas has no ${name}.`);
+      }
+      hash.update(await script.arrayBuffer());
     }
-    return new Bun.CryptoHasher("sha256")
-      .update(await script.arrayBuffer())
-      .digest("hex")
-      .slice(0, 16);
+    return hash.digest("hex").slice(0, 16);
   })().catch((error: unknown) => {
     keyed = undefined;
     throw error;
@@ -191,3 +208,28 @@ ${scriptJson(CANVAS_PLAN_ID, canvas.plans)}${scriptJson("cawco-built", said)}
 `;
 }
 
+/** The document of a design folder's canvas over its built pages: a page of its own that frames them one at a time (canvas/pages.ts), running to the window's edges on the ground of the page it frames. */
+export async function folderPage(): Promise<string> {
+  const script = `${GRAPH_ASSETS}${await graphKey()}/${PAGES_SCRIPT}`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<link rel="modulepreload" href="${script}">
+<style>
+html,body{margin:0;block-size:100%}
+body{box-sizing:border-box;overflow:auto;background:Canvas;color:CanvasText}
+[data-slot="design-holder"]{margin-inline:auto;overflow:clip}
+iframe{display:block;border:0;transform-origin:0 0}
+</style>
+${scriptJson("cawco-built", {})}
+</head>
+<body>
+<script type="module">window.${LISTENING}=import(${JSON.stringify(script)})</script>
+</body>
+</html>
+`;
+}
