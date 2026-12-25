@@ -22,7 +22,8 @@ import { isBlocked, type WorkItemRow } from "./db/project-work";
  *   session's process is still there.
  * - `waiting`: a step of its session's plan waits on something
  *   (step-waits.ts): that wait's end wakes it.
- * - `verifying`: a design check's verifier judges its result.
+ * - `verifying`: its result is being checked (a design's, or a task's
+ *   acceptance), or it is a reviewer between rounds.
  * - `finishing`: this hub runs its landing, or a stop's landing is still
  *   ending.
  * - `movedOn`: its session has moved on to another item.
@@ -36,7 +37,7 @@ import { isBlocked, type WorkItemRow } from "./db/project-work";
  * - `othersAtWork`: its own delegates, or sessions it directs, are at work
  *   (work-items.ts `othersAtWork`): their report is its next turn.
  */
-const HOLD_ORDER = [
+export const HOLD_ORDER = [
   "held",
   "stopping",
   "blocked",
@@ -105,14 +106,6 @@ const ROW_HOLDS: Record<
   completing: (item) =>
     !!item.landingSince && item.landingPhase === "completing",
 };
-
-/** Every hold of {@link HOLD_ORDER} but `left`, in that order. */
-export const holdsBut = <T extends ItemHold>(
-  ...left: readonly T[]
-): Exclude<ItemHold, T>[] =>
-  HOLD_ORDER.filter(
-    (hold): hold is Exclude<ItemHold, T> => !left.some((one) => one === hold)
-  );
 
 const isRowHold = (hold: ItemHold): hold is Exclude<ItemHold, FactHold> =>
   hold in ROW_HOLDS;
