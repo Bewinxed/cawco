@@ -36,10 +36,10 @@ export const UI_MOCKS_DIR = `.cawco/${UI_MOCKS}`;
 const INSIDE = `${UI_MOCKS_DIR}/`;
 
 /** The name in the folder of the states file named `file` beside its component: `src/lib/Card.stories.ts` is `.cawco/ui-mocks/src/lib/Card.stories.ts`. */
-export const uiMockOf = (file: string): string => `${INSIDE}${file}`;
+const uiMockOf = (file: string): string => `${INSIDE}${file}`;
 
 /** Whether `file` is a name in the folder. */
-export const isUiMock = (file: string): boolean => file.startsWith(INSIDE);
+const isUiMock = (file: string): boolean => file.startsWith(INSIDE);
 
 /** The name beside its component of the states file named `file` in the folder; null for a name that isn't in it. */
 const besideComponentOf = (file: string): string | null =>
