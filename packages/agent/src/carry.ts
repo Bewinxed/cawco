@@ -356,7 +356,10 @@ export const carrySteps = (
   }
   if (held.dirty > 0) {
     steps.push(
-      'cp "$(git rev-parse --git-path index)" "$d"/index',
+      // With its time (`-p`), by which git knows which files it must read
+      // again: with a new one it takes a file changed in the second of the
+      // last index write, its size the same, for unchanged.
+      'cp -p "$(git rev-parse --git-path index)" "$d"/index',
       `GIT_INDEX_FILE="$d"/index git add -A -- . ${excluded}`,
       'GIT_INDEX_FILE="$d"/index git diff --cached --binary "$(git rev-parse -q --verify HEAD || git hash-object -t tree /dev/null)" > "$d"/uncommitted.patch',
       ...(checkout === "clone"

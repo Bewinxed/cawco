@@ -11,19 +11,14 @@
  * removed first.
  */
 
-import {
-  copyFile,
-  readdir,
-  readFile,
-  rename,
-  rm,
-  stat,
-} from "node:fs/promises";
+import { readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { unlessGone } from "@cawco/core/absent";
 import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
+import { copyIndex } from "@cawco/core/git-index";
 import { type HubRepoKey, hubRepoOfUrl } from "@cawco/core/hub-repo";
 import {
   FREE_SPACE_MARGIN,
@@ -917,7 +912,7 @@ const snapshotTree = async (
   ).trim();
   await rm(index, { force: true });
   // A copy keeps the index's stat cache, so unchanged files are not hashed again.
-  await copyFile(realIndex, index).catch(() => undefined);
+  await copyIndex(realIndex, index).catch(unlessGone(undefined));
   const env = { ...plainEnv(LFS_FILTERS), GIT_INDEX_FILE: index };
   if (base && !(await exists(realIndex))) {
     await must(run, path, ["read-tree", base], "git read-tree failed", env);

@@ -33,7 +33,6 @@
 
 import type { Stats } from "node:fs";
 import {
-  copyFile,
   lstat,
   readdir,
   readFile,
@@ -51,6 +50,7 @@ import { errnoCode } from "@cawco/core/absent";
 import { QUIET_MS } from "@cawco/core/bounded";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
+import { copyIndex } from "@cawco/core/git-index";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { nulIn } from "@cawco/core/nul";
 import type {
@@ -716,7 +716,7 @@ const moveHead = (
     const index = join(root, ".git", "index");
     const next = join(root, ".git", "cawco-next-index");
     await rm(`${next}.lock`, { force: true });
-    await copyFile(index, next);
+    await copyIndex(index, next);
     const put = await intoIndex(root, touched, next);
     if (put) {
       return put;
