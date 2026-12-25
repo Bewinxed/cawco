@@ -719,6 +719,8 @@ class CodexSession implements HarnessSession {
   #startsAgain: Error | undefined;
   /** The line Codex's ask came in on, for the seq its frame is said under. */
   #lineSeq = 0;
+  /** The last line a frame was said under ({@link #say}). */
+  #saidLine = 0;
 
   constructor(
     client: SessiondClient,
@@ -865,7 +867,14 @@ class CodexSession implements HarnessSession {
     if (message.type === "result" && seq <= this.#recoveryHead) {
       message.recovered = true;
     }
-    this.#ctx.line?.(this.#epoch, seq);
+    // The hub takes one frame a line (hub stream.ts `admitFrame`): the first
+    // a line gives carries it, and the others are said as this agent's own
+    // word. None of them is said twice: a line the hub heard is read again
+    // and says nothing ({@link #heard}).
+    if (seq > this.#saidLine) {
+      this.#saidLine = seq;
+      this.#ctx.line?.(this.#epoch, seq);
+    }
     this.#ctx.frame(message);
   }
 
