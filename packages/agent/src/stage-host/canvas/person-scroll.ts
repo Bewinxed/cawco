@@ -11,6 +11,10 @@
  * has gone). The drawing's own never sends the tools away: told as the
  * person's, it left a screen that opens scrolled with no tools over it, on
  * a load nobody had touched.
+ *
+ * At the end of the page that holds the drawing the tools stand in the room
+ * under it (the overlay's `cawco:foot-room`), clear of all of it, so they
+ * come back there however he scrolled to it.
  */
 import { scrollTurns } from "@cawco/core/stage-graph";
 
@@ -18,12 +22,14 @@ import { scrollTurns } from "@cawco/core/stage-graph";
 const SCROLLS_WITH = ["wheel", "touchmove", "keydown"] as const;
 /** The longest wait between a hand's move and its scroll, or between two events of one scroll, ms. Our call: several frames of a busy page, and well under a person's next act. */
 const FOLLOWS_WITHIN = 300;
+/** How far a finger may stray between coming down and lifting and still have tapped, px: Android's touch slop, 8 dp, and a little. */
+const TAP_WITHIN = 10;
 
 export interface PersonScroll {
   /** Hears the person's hands on `page`, a document the drawing stands in. */
   hear: (page: Document) => void;
-  /** A scroller stands at `top` now, px. */
-  scrolled: (top: number) => void;
+  /** Scroller `at` moved: the page holding the drawing, or one of the drawing's own. */
+  scrolled: (at: Element) => void;
 }
 
 /** Calls `turned` as the person's scroll turns down, and as a scroll up or a tap turns it back. */
@@ -36,9 +42,17 @@ export function personScroll(turned: (down: boolean) => void): PersonScroll {
       moved = performance.now();
     }
   };
-  // A finger that pans ends in `pointercancel`: one that lifts has tapped.
-  const tapped = (event: Event) => {
-    if (event.isTrusted) {
+  // A finger that pans ends in `pointercancel`, but not one on a part that keeps its moves (a drag handle): one that lifts where it came down has tapped.
+  let downAt = { x: 0, y: 0 };
+  const pressed = ({ clientX, clientY }: PointerEvent) => {
+    downAt = { x: clientX, y: clientY };
+  };
+  const tapped = (event: PointerEvent) => {
+    const strayed = Math.hypot(
+      event.clientX - downAt.x,
+      event.clientY - downAt.y
+    );
+    if (event.isTrusted && strayed < TAP_WITHIN) {
       turns.back();
     }
   };
@@ -48,15 +62,23 @@ export function personScroll(turned: (down: boolean) => void): PersonScroll {
       for (const type of SCROLLS_WITH) {
         page.addEventListener(type, hand, passive);
       }
+      page.addEventListener("pointerdown", pressed, passive);
       page.addEventListener("pointerup", tapped, passive);
     },
-    scrolled: (top) => {
+    scrolled: (at) => {
       const now = performance.now();
       const person = now - moved < FOLLOWS_WITHIN;
       if (person) {
         moved = now;
       }
-      turns.scrolled(top, person);
+      turns.scrolled(at.scrollTop, person, at);
+      const page = document.scrollingElement ?? document.documentElement;
+      if (
+        page.scrollTop > 0 &&
+        page.scrollTop + page.clientHeight >= page.scrollHeight - 1
+      ) {
+        turns.back();
+      }
     },
   };
 }

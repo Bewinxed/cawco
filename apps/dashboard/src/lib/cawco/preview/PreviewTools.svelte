@@ -21,6 +21,7 @@
     lift = 0,
     spread = false,
     away = false,
+    foot = $bindable(0),
     height = $bindable(0),
     need = $bindable(0),
     children,
@@ -31,6 +32,8 @@
     away?: boolean;
     /** Its groups stand at the two ends (the mode leading, the view trailing), not centred. */
     spread?: boolean;
+    /** How far up from the foot it floats over its own top stands, px. */
+    foot?: number;
     /** Its own height, px: what rises over it stands above it (the design graph's map, move and dials). */
     height?: number;
     /** The width its groups need on one row at their own size, its inset and gaps included, px: the surface folds them while it is narrower. */
@@ -42,7 +45,8 @@
   let inset = $state(0);
   const tellFoot = hasToolsFoot() ? toolsFootHere() : null;
   $effect(() => {
-    tellFoot?.(inset + lift + height);
+    foot = inset + lift + height;
+    tellFoot?.(foot);
   });
   $effect(() => () => tellFoot?.(0));
 

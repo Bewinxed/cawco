@@ -874,14 +874,15 @@ export function bootStage(
   };
   addEventListener("resize", relaidUnderHead, { passive: true });
 
-  // The stage's scroll: the page's own, or a scroller of the drawing's
-  // whose top stands under the head (a whole screen's, which scrolls
-  // inside itself beneath it, page-style.ts). The scroll edge effect under
-  // the panel's floating head shows once either has left its top, clear at
-  // rest; and which way the person scrolled it is said once it turns past
-  // a dead zone (person-scroll.ts): the panel's tools over the drawing's
-  // foot leave on the way down and come back on the way up. Heard in the capture phase, where an
-  // element's scroll, which never bubbles, passes the document too.
+  // The stage's scroll: the page's own, or a scroller of the drawing's.
+  // The scroll edge effect under the panel's floating head shows once the
+  // page, or a scroller whose top stands under the head (a whole screen's,
+  // which scrolls inside itself beneath it, page-style.ts), has left its
+  // top, clear at rest; and which way the person scrolled any of them is
+  // said once it turns past a dead zone (person-scroll.ts): the panel's
+  // tools over the drawing's foot leave on the way down and come back on
+  // the way up. Heard in the capture phase, where an element's scroll,
+  // which never bubbles, passes the document too.
   {
     const person = personScroll((down) => tell(STAGE_SCROLLED, { down }));
     /** The drawing's scrollers under the head that stand scrolled from their top. */
@@ -894,15 +895,13 @@ export function bootStage(
       if (!(framed && isA(at, "Element"))) {
         return;
       }
-      if (at !== whole) {
-        if (!(drawing.contains(at) && underHead(at))) {
-          return;
-        }
-        if (at.scrollTop > 0) {
-          awayUnder.add(at);
-        } else {
-          awayUnder.delete(at);
-        }
+      if (at !== whole && !drawing.contains(at)) {
+        return;
+      }
+      if (at !== whole && underHead(at) && at.scrollTop > 0) {
+        awayUnder.add(at);
+      } else {
+        awayUnder.delete(at);
       }
       for (const one of awayUnder) {
         if (!one.isConnected) {
@@ -913,7 +912,7 @@ export function bootStage(
         "cawco-stage-scrolled",
         whole.scrollTop > 0 || awayUnder.size > 0
       );
-      person.scrolled(at.scrollTop);
+      person.scrolled(at);
     };
     // The page's own scroll, and a scroller's of the drawing's in its width's document.
     const hear = (doc: Document) => {

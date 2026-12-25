@@ -116,7 +116,7 @@
   } from "#lib/icons.js";
   import { rise } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk, numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { theme } from "#lib/theme.svelte.js";
@@ -167,6 +167,7 @@
     ondials,
     keptTuned = [],
     ontuned,
+    foot = $bindable(0),
     head = $bindable(null),
     picked = null,
     onpick,
@@ -212,6 +213,8 @@
     keptTuned?: readonly TunedRecord[];
     /** His tuning changed: the artifact keeps it (its doc's `tuned`, which `artifact_read` answers), every move's at once. */
     ontuned?: (records: TunedRecord[]) => void;
+    /** The room its tools need under the drawing to bring all of it clear of them, px; 0 where it ends above them. */
+    foot?: number;
     /** What the graph hands the panel's head (graph-head.ts): its title, its steps, its components, a design's directions and Pick. */
     head?: GraphHead | null;
     /** The direction he picked, by its key (core `directionKey`), as the artifact keeps it (its doc's `picked`); null while none is. */
@@ -572,6 +575,16 @@
   });
   /** The tools' height over the drawing's foot, px: what rises stands above them. */
   let toolsHeight = $state(0);
+  /** How far up from the stage's foot the tools' top stands, px. */
+  let toolsFoot = $state(0);
+  /** The stage's own height, px. */
+  let stageDown = $state(0);
+  // The room they need under the drawing (`foot`): none where it ends above them, so nothing scrolls for nothing.
+  $effect(() => {
+    const room = toolsHeight > 0 ? toolsFoot + numberOf("--spacing-items") : 0;
+    const ends = stageRoom + (link.laid?.tall ?? 0);
+    foot = ends > stageDown - room ? room : 0;
+  });
   /** Under the phone line, what rises stands as a bottom sheet: what that sheet holds, kept in it until it has slid down. */
   let risen = $state<typeof rising>(null);
   $effect(() => {
@@ -2497,9 +2510,10 @@
     <div
       class="relative flex min-h-0 min-w-0 flex-1 flex-col"
       {@attach frameSize(
-        (node: HTMLElement) => node.clientWidth,
-        (value) => {
-          stageAcross = value;
+        (node: HTMLElement) => [node.clientWidth, node.clientHeight] as const,
+        ([width, height]) => {
+          stageAcross = width;
+          stageDown = height;
         }
       )}
     >
@@ -2616,6 +2630,7 @@
       <PreviewTools
         away={narrow && link.scrolledDown && !rising}
         spread={!folded}
+        bind:foot={toolsFoot}
         bind:height={toolsHeight}
         bind:need={toolsNeed}
       >

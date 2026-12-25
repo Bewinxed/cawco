@@ -46,11 +46,16 @@ html.cawco-frame-page { overflow: hidden; overscroll-behavior: auto; }
  * What the canvas page sets at the head of each width's document, ahead of
  * the project's sheets: the document, its stories' bodies, and a probe held
  * still while its values are read (rig.ts `probe`): no keyframes run and no
- * transition starts in it.
+ * transition starts in it. A list of the drawing's at its end hands a wheel
+ * or a finger on to the page, though its own style keeps it (a kit's
+ * `overscroll-behavior: contain`, which holds it with nothing to scroll
+ * too): a screen as tall as its window is brought clear of the panel's
+ * tools by a scroll begun anywhere on it.
  */
 export const FRAME_CSS = `
 ${DOCUMENT_CSS}
 ${STORY_CSS}
+html.cawco-frame-page body * { overscroll-behavior-y: auto !important; }
 .cawco-held, .cawco-held *, .cawco-held *::before, .cawco-held *::after {
   animation-name: none !important; transition-property: none !important; }
 `;

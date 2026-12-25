@@ -22,7 +22,7 @@ export const COVER_TAG = "cawco-cover";
  * page's: a pill painted in its layer, read as the page's, placed every
  * mark again on the next frame, which painted the pill again, every frame.
  */
-export const OVERLAY_OWN = `${OVERLAY_TOP}, cawco-overlay, svg[data-cawco-ink], svg[data-cawco-pins], cawco-pins, [data-cawco-changes], [${STAND_INS}], ${COVER_TAG}`;
+export const OVERLAY_OWN = `${OVERLAY_TOP}, cawco-overlay, svg[data-cawco-ink], svg[data-cawco-pins], cawco-pins, cawco-foot, [data-cawco-changes], [${STAND_INS}], ${COVER_TAG}`;
 /** Whether `node` is the overlay's own or stands in it (a node of a frame's document included). */
 export const ownNode = (node: Node | null): boolean => {
   const el =

@@ -1604,12 +1604,14 @@ const SCROLL_DEAD = 12;
  * so the panel's tools over the drawing's foot leave on the way down and
  * come back on the way up, or at a tap (`back`). A drawing that scrolls
  * itself down turns nothing: the person's next scroll is read from there.
+ * Each scroller (`of`) is read from where it stood itself; one not heard
+ * before, from where it is first heard.
  */
 export function scrollTurns(turned: (down: boolean) => void): {
   back: () => void;
-  scrolled: (top: number, person: boolean) => void;
+  scrolled: (top: number, person: boolean, of: object) => void;
 } {
-  let from = 0;
+  const from = new WeakMap<object, number>();
   let down = false;
   const turn = (now: boolean) => {
     if (now !== down) {
@@ -1619,17 +1621,17 @@ export function scrollTurns(turned: (down: boolean) => void): {
   };
   return {
     back: () => turn(false),
-    scrolled: (top, person) => {
-      if (!person && top > from) {
-        from = top;
+    scrolled: (top, person, of) => {
+      const was = from.get(of);
+      if (was === undefined || (!person && top > was)) {
+        from.set(of, top);
         return;
       }
-      if (Math.abs(top - from) < SCROLL_DEAD) {
+      if (Math.abs(top - was) < SCROLL_DEAD) {
         return;
       }
-      const now = top > from && top > 0;
-      from = top;
-      turn(now);
+      from.set(of, top);
+      turn(top > was && top > 0);
     },
   };
 }
