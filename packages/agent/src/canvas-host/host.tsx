@@ -44,6 +44,7 @@ import {
   type CanvasInk,
   fitScene,
   sceneBox,
+  sceneInView,
   tokenHex,
 } from "./scene";
 
@@ -272,6 +273,24 @@ const loaded = (api: ExcalidrawImperativeAPI): Promise<void> =>
     });
   });
 
+/** Calls `sized` as Excalidraw's view first has a size: at none, its frame is shown nowhere yet. */
+function onceSized(
+  api: ExcalidrawImperativeAPI,
+  sized: () => void
+): (() => void) | undefined {
+  const { height, width } = api.getAppState();
+  if (height > 0 && width > 0) {
+    return;
+  }
+  const stop = api.onChange((_elements, state) => {
+    if (state.height > 0 && state.width > 0) {
+      stop();
+      sized();
+    }
+  });
+  return stop;
+}
+
 /**
  * Embedded, the canvas is the frame of its drawing: it tells the page that
  * holds it the drawing's shape (`sceneBox`, its size at zoom 1 with the
@@ -440,7 +459,11 @@ function Host() {
     placeStore.subscribe,
     placeStore.now
   );
-  /** The drawing is fitted to the view once, when the canvas opens. */
+  /**
+   * The drawing has been fitted to the view: as the canvas opens, else as
+   * soon as there is a drawing and a view (a canvas opens before its agent's
+   * first drawing lands, and may open in a frame its host shows nowhere).
+   */
   const fitted = useRef(false);
   useEffect(() => {
     if (!(api && generation !== undefined)) {
@@ -464,15 +487,25 @@ function Host() {
       if (gone) {
         return;
       }
+      const fit = () => {
+        fitted.current ||= fitScene(api);
+      };
       bound = bindScene(api, heldNow, {
-        ink,
+        arrived: () => {
+          if (!EMBEDDED) {
+            // A drawing made again may land where the view doesn't look.
+            fitted.current &&= sceneInView(api);
+            fit();
+          }
+        },
         dark: () => schemeStore.now() === "dark",
+        ink,
       });
       if (EMBEDDED) {
         stopTelling = tellShape(api);
-      } else if (fitted.current === false) {
-        fitted.current = true;
-        fitScene(api);
+      } else {
+        fit();
+        stopTelling = onceSized(api, fit);
       }
       window.addEventListener("message", asked);
     });
