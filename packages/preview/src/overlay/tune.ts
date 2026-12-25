@@ -1405,6 +1405,8 @@ interface Gate {
   rest: Map<Element, Map<string, string>>;
   /** Whether an element it may move couldn't be told, or one its class's own variables move isn't named by it: `drawn` is then not every one it moves. */
   unsure: boolean;
+  /** For a deletion: how many elements it moves whose fallback can't be told, none of them drawn. */
+  untold: number;
   /** For a change: on each element its class stands on where none of its sides win, the custom properties it declares that stand there all the same (nothing on the element sets them, or the slot wins them): drawn alone, as the keep gives them. */
   variables: Map<Element, Set<string>>;
 }
@@ -3346,10 +3348,15 @@ const undecidedOn = (
     ...source.preview.typed,
   ]);
 
-/** Whether two elements carry the same classes. */
-const sameClasses = (a: Element, b: Element): boolean =>
-  a.classList.length === b.classList.length &&
-  [...a.classList].every((one) => b.classList.contains(one));
+/** Whether two elements carry the same ones of the classes a removal's class hides, or that stand with one it hides (core `hides`): what comes back on one once it is gone comes back on the other. */
+const hidesAlike = (
+  a: Element,
+  b: Element,
+  hides: TuneRemoval["hides"]
+): boolean =>
+  (hides ?? [])
+    .flat()
+    .every((one) => a.classList.contains(one) === b.classList.contains(one));
 
 /** Whether what sets one of the read longhands on the element couldn't be told. */
 const untold = (reading: Reached): boolean =>
@@ -3457,7 +3464,7 @@ const besideOn = (
     return fallback ? [[name, fallback.declaration[1]]] : [];
   });
 
-/** What a deletion gives a reach element, each removed side's own fallback: none where the removed declaration doesn't win on it; null where it does, and what it falls back to can't be read. */
+/** What a deletion gives a reach element, each removed side's own fallback: none where the removed declaration doesn't win on it; null where it does, and what it falls back to can't be told. */
 function removalOn(
   one: { el: Element; read: Read },
   plan: GatePlan,
@@ -3472,7 +3479,7 @@ function removalOn(
   if (longhands.length === 0) {
     return [];
   }
-  if (el !== one.el && removal?.varies && !sameClasses(el, one.el)) {
+  if (!hidesAlike(el, one.el, removal?.hides)) {
     return null;
   }
   // An inline style's runner-up is read on the chosen element alone: the one that has the style. Every other's is read with what goes gone.
@@ -5955,6 +5962,7 @@ export function startTune(deps: TuneDeps) {
       rest: new Map(),
       variables: new Map(),
       unsure: plan.unsure || plan.may.unsure,
+      untold: 0,
     };
     const unread = await readReach(one, plan, gate, asks, { hold, live });
     if (unread === null) {
@@ -5963,7 +5971,8 @@ export function startTune(deps: TuneDeps) {
     if (passed()) {
       return gateOf(one, change, hold);
     }
-    if (unread > 0 && unreadDemotes(one, change, unread)) {
+    const why = undrawnWhy(unread, gate.untold);
+    if (why !== null && undrawnDemotes(one, change, why)) {
       // Not offered as a write whose drawing shows all it moves: the agent's, drawn on the element alone.
       return gateOf(one, change, hold);
     }
@@ -6035,11 +6044,19 @@ export function startTune(deps: TuneDeps) {
         }).length;
   };
 
-  /** A write some of whose elements can't be read (tune-cascade-read.ts `unmarkedSteps`) made the agent's, as a proof that fails makes it ({@link proveDrawn}), the panel told its offer anew; whether it was a write. */
-  const unreadDemotes = (
+  /** Why a write moves elements its drawing can't show: some can't be read (tune-cascade-read.ts `unmarkedSteps`), or what they fall back to can't be told ({@link Gate.untold}); null where it draws every one it was told of. */
+  const undrawnWhy = (unread: number, falls: number): string | null => {
+    if (unread > 0) {
+      return words.unmarkedHere(unread);
+    }
+    return falls > 0 ? words.fallsUntold(falls) : null;
+  };
+
+  /** A write that moves elements its drawing can't show ({@link undrawnWhy}) made the agent's, as a proof that fails makes it ({@link proveDrawn}), the panel told its offer anew; whether it was a write. */
+  const undrawnDemotes = (
     one: Chosen,
     change: TuneChange,
-    unread: number
+    why: string
   ): boolean => {
     const p = partAtOf(one, change);
     const removed = isRemoveStep(change.step);
@@ -6049,7 +6066,7 @@ export function startTune(deps: TuneDeps) {
     if (!offered || offered.kind === "agent") {
       return false;
     }
-    demote(one, [[change, words.unmarkedHere(unread)]]);
+    demote(one, [[change, why]]);
     return true;
   };
 
@@ -6681,6 +6698,7 @@ export function startTune(deps: TuneDeps) {
   ): void => {
     const goes = removalOn(one, plan, el, reading, built);
     gate.unsure ||= goes === null || (goes.length === 0 && untold(reading));
+    gate.untold += goes === null ? 1 : 0;
     if (goes && goes.length > 0) {
       gate.fallbacks.set(el, [
         ...(goes[0]?.beside ?? []),
