@@ -109,17 +109,16 @@ export class StartedMcp {
 
   /**
    * Of a session taken back, whose process is `pid`: stale at once when the
-   * fleet's servers changed while no agent was there to hear it. One whose
-   * process names none waits for the next change.
+   * fleet's servers changed while no agent was there to hear it, or when its
+   * process names none, a build's before launches named them: a Codex session
+   * of one has no fleet server at all.
    */
   static async takenBack(
     wanted: () => Promise<Servers>,
     pid: number
   ): Promise<StartedMcp> {
     const mcp = new StartedMcp(wanted, await startedMcpOf(pid));
-    if (mcp.#held) {
-      await mcp.#read();
-    }
+    await mcp.#read();
     return mcp;
   }
 
