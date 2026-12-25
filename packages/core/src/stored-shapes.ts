@@ -1169,7 +1169,7 @@ const CarryRestoredShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.union([
       z.object({ refused: z.string(), why: z.string() }),
-      z.object({ applied: z.string() }),
+      z.object({ applied: z.string(), staged: z.literal(true).optional() }),
     ]),
     "CarryRestored",
     "packages/core/src/workspace/controls.ts"

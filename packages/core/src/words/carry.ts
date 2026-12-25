@@ -117,6 +117,7 @@ export const carryWords = {
   /** A clone's uncommitted diff. */
   changes: "your uncommitted changes",
   staged: "which of your changes were staged",
+  changesRefused: "your changes did not apply",
   /**
    * The notice to the session that started a folder workspace's work, as it
    * retires with the files it changed in a carry (hub workspaces.ts

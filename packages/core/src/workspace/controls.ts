@@ -311,11 +311,12 @@ export interface WorkspaceCheckout {
 /**
  * What a repository's workspace cut again from its carry ({@link
  * WorkspaceCut} `carry`) made of the carry's uncommitted diff: `applied`, the patch, laid on its
- * HEAD (changes unstaged, new files untracked); or `refused`, the patch,
+ * HEAD (with `staged`, what of it was staged is again; without, its changes
+ * are unstaged and its new files untracked); or `refused`, the patch,
  * left in the carry, and `why` in git's words, which name each file.
  */
 export type CarryRestored =
-  { applied: string } | { refused: string; why: string };
+  { applied: string; staged?: true } | { refused: string; why: string };
 
 /** Something a carry holds that its workspace cut again did not get back: `what` it is, `why`, and `at`, where it is on the machine. */
 export interface CarryLeft {

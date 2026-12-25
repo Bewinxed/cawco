@@ -17544,6 +17544,10 @@
                 "properties": {
                   "applied": {
                     "type": "string"
+                  },
+                  "staged": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [
