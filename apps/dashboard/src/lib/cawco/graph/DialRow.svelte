@@ -177,20 +177,22 @@
         <Input
           {id}
           measure="shrink"
-          onchange={(event) => onchange(event.currentTarget.value)}
+          oninput={(event) => onchange(event.currentTarget.value)}
           type={INPUT_TYPE[dial.format]}
           value={String(value ?? "")}
         />
       {:else}
         <!-- Free words: one line holding the value, its end an ellipsis
              while it is longer; pressed, it takes the caret and his own
-             words (the kit's field written where it stands). -->
+             words (the kit's field written where it stands). Each key sets
+             it, so the drawing follows and none waits for the field to be
+             left. -->
         <Input
           dir="auto"
           {id}
           look="inline"
           measure="shrink"
-          onchange={(event) => onchange(event.currentTarget.value)}
+          oninput={(event) => onchange(event.currentTarget.value)}
           type={dial.format === "url" ? "url" : "text"}
           value={String(value ?? "")}
         />

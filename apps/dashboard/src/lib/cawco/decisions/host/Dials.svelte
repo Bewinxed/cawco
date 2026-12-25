@@ -51,22 +51,19 @@
         )
         .safeParse(host.picks().dials?.value).data ?? {}
   );
-  /** His values, by path: the kept ones once they come, while he has turned nothing. */
+  /** His values, by path: the kept ones as they come, until he turns one here. What an earlier load left unsaid is put back after the hub's own (core typed-words.ts), so the first to come may lack his last key. */
   let values = $state<DialValues>({});
-  let taken = false;
+  let turned = false;
   $effect(() => {
     const kept = keptAll[name];
-    if (taken || !kept) {
+    if (turned || !kept) {
       return;
     }
-    taken = true;
-    if (Object.keys(values).length === 0) {
-      values = Object.fromEntries(
-        Object.entries(kept).filter(([path]) =>
-          read.dials.some((dial) => dial.name === path)
-        )
-      );
-    }
+    values = Object.fromEntries(
+      Object.entries(kept).filter(([path]) =>
+        read.dials.some((dial) => dial.name === path)
+      )
+    );
   });
   let undo = $state<DialValues | null>(null);
   /** The values as set: his over as written. */
@@ -80,6 +77,7 @@
   let refused = $state<string | null>(null);
   /** The panel's values kept under `dials`, every other panel's as the hub keeps them. */
   const keep = () => {
+    turned = true;
     clearTimeout(keeping);
     const now = { ...keptAll, [name]: { ...read.written, ...values } };
     host.bridge()?.typing?.("dials", { value: $state.snapshot(now) });
