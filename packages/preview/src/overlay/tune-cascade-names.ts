@@ -291,6 +291,21 @@ const VAR_ONLY = /^var\(\s*(--[^\s,()]+)\s*(?:,[\s\S]*)?\)$/u;
 export const varOf = (text: string): string | null =>
   text.trim().match(VAR_ONLY)?.[1] ?? null;
 
+/** How many copies of this reader a window's scripts have brought, in the global registry, where each counts itself in. */
+const COPIES = Symbol.for("cawco.tune.copies");
+const counted = window as Window & { [COPIES]?: number };
+const copiesBefore = counted[COPIES] ?? 0;
+counted[COPIES] = copiesBefore + 1;
+/**
+ * What tells this copy's names from another's in one window: nothing for the
+ * first, which is the overlay's wherever the page has one, as its script runs
+ * before any other; `1-` for the next, the stage's own page's (agent
+ * stage-host canvas paints.ts). Each has its probes, marks and stand-ins to
+ * itself: Tune's marks stand on an element from one task to another, and the
+ * guides read that element between them.
+ */
+const COPY = copiesBefore === 0 ? "" : `${copiesBefore}-`;
+
 /**
  * The custom-property probes registered for every document as the overlay
  * boots ({@link registerProbes}): a slot each tracked custom property is
@@ -306,10 +321,10 @@ const slots = new Map<string, number>();
 /** How many slots builds have given out: past {@link POOL}, a window registers more at its next install. */
 export const slotsTaken = (): number => slots.size;
 
-const slotName = (slot: number): string => `--cawco-v${slot}`;
+const slotName = (slot: number): string => `--cawco-${COPY}v${slot}`;
 
 /** A longhand's probe property. */
-const longhandProbe = (name: string): string => `--cawco-p-${name}`;
+const longhandProbe = (name: string): string => `--cawco-${COPY}p-${name}`;
 
 /** A probe property's name: one per physical longhand, and a slot per tracked custom property; never two for one name. */
 export function probeOf(name: string): string {
@@ -324,8 +339,8 @@ export function probeOf(name: string): string {
   return slotName(slot);
 }
 
-/** What a window carries once its probes are registered: how many slots it holds. A symbol of the global registry, so every realm's overlay reads one name. */
-const REGISTERED = Symbol.for("cawco.tune.probes");
+/** What a window carries once this copy's probes are registered: how many slots it holds. A symbol of the global registry, so every realm's overlay reads one name. */
+const REGISTERED = Symbol.for(`cawco.tune.probes${COPY}`);
 type Registering = Window & typeof globalThis & { [REGISTERED]?: number };
 
 /** How many pool slots `view` has registered; -1 where nothing of Tune's is (a frame the proxy did not serve, a `srcdoc`). */
@@ -392,7 +407,7 @@ export function registerProbes(view: Window, upTo: number = POOL): number {
 
 /** The key of a probe rule whose subject has no id, class or tag of its own. */
 export const ANY_KEY = "";
-const MARK_PREFIX = "data-cawco-p";
+const MARK_PREFIX = `data-cawco-${COPY}p`;
 
 /** A prime past 2³⁰: a key's hash stays an exact integer under it. */
 const HASH_PRIME = 2_147_483_629;
@@ -414,7 +429,7 @@ export const markOf = (key: string, generation: number): string =>
 
 /** The attribute `<html>`'s and `<body>`'s stand-ins carry in build generation `generation`, their element's flow (and in WebKit its conditions) its value. */
 export const standOf = (generation: number): string =>
-  `data-cawco-s${generation}`;
+  `data-cawco-${COPY}s${generation}`;
 
 /** The tags of `<html>`'s and `<body>`'s stand-ins, which Tune appends to `<html>` after `<body>`: their probes are read for those two, which are never marked. */
 export const ROOT_STAND = "cawco-root-probe";
@@ -426,16 +441,17 @@ export const tagKey = (name: string): string => `t:${name.toLowerCase()}`;
 export const idKey = (name: string): string => `i:${name}`;
 
 /** The attribute that leaves probe rule `n` out of a read (the runner-up, 3.2 d): one per rule, so setting it makes no engine test any other rule. */
-export const offOf = (n: number): string => `data-cawco-o${n}`;
+export const offOf = (n: number): string => `data-cawco-${COPY}o${n}`;
 
 /** The attribute that makes the slot (3.2 a.10) stand on an element: `n` its normal rule, `i` its important one. */
-export const TRIAL = "data-cawco-trial";
+export const TRIAL = `data-cawco-${COPY}trial`;
 
 /** The attribute that eases a drawing in on an element for a moment (tune.ts `glide`): its rule sets a transition alone. */
 export const GLIDE = "data-cawco-tune-glide";
 
-/** Tune's own attributes on the page's elements: a mark, a stand-in's value, a rule left out, the slot's trial, each setting probe properties alone, which no page rule reads; the glide, a transition alone. */
-const MOVES_NOTHING = /^data-cawco-(?:p\d|s\d|o\d|trial$|tune-glide$)/u;
+/** The reader's attributes on the page's elements, any copy's: a mark, a stand-in's value, a rule left out, the slot's trial, each setting probe properties alone, which no page rule reads; and Tune's glide, a transition alone. */
+const MOVES_NOTHING =
+  /^data-cawco-(?:(?:\d+-)?(?:p\d|s\d|o\d|trial$)|tune-glide$)/u;
 
 /** Whether writing attribute `name` on an element is Tune's, and moves nothing the page draws ({@link MOVES_NOTHING}). */
 export const movesNothing = (name: string | null): boolean =>

@@ -63,7 +63,7 @@ interface PageCanvas extends Partial<StageMeasuring> {
   drawing?: () => string[];
   drawn: string[];
   lacks?: (key: string) => { h: number; w: number } | null;
-  layout?: (key: string) => LayoutRead | null;
+  layout?: (key: string) => Promise<LayoutRead | null>;
   part?: (key: string, ask: PartAsk) => PartStood | { refused: string } | null;
   parts?: (key: string) => PartRead[] | null;
   picture?: (key: string) => FramePictureRead | null;
