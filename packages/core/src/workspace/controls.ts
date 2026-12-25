@@ -458,6 +458,20 @@ export const CONTROL_WORKSPACE_ARCHIVE = "workspaceArchive";
 export const CONTROL_WORKSPACE_DISCARD = "workspaceDiscard";
 
 /**
+ * {@link CONTROL_WORKSPACE_DISCARD} of a workspace nobody chose to let go of,
+ * as one that lay quiet for days: its copy goes only if it can be made again
+ * from what its machine wrote, a clone at its commit
+ * ({@link WorkspaceArchived} `head`) or a folder's view with its changes. When
+ * nothing would bring it back, for whatever reason, or its carry can't be
+ * written, nothing is deleted and it answers `held`, the reason among its
+ * `also`. A control of its own, so an agent from before it refuses it as a
+ * method it does not know, and deletes nothing. Args `[WorkspaceArchive]`
+ * (`unlanded` not read); answers {@link WorkspaceArchived}. Only the hub sends
+ * it.
+ */
+export const CONTROL_WORKSPACE_PUT_AWAY = "workspacePutAway";
+
+/**
  * What a closing workspace's `$TMPDIR/outputs/` ({@link OUTPUTS_DIR}) holds,
  * listed on its machine's host as {@link CONTROL_WORKSPACE_ARCHIVE} reads its
  * copy: its boundary killed first with every process in it, never started
@@ -732,7 +746,7 @@ export type WorkspaceUnlanded = (typeof WORKSPACE_UNLANDED)[number];
 /** Every {@link WorkspaceUnlanded}, for a reader of the wire to check against. */
 export const WORKSPACE_UNLANDED = ["keep", "unmade", "drop"] as const;
 
-/** What {@link CONTROL_WORKSPACE_ARCHIVE} and {@link CONTROL_WORKSPACE_DISCARD} are asked. `skip`, its items' handed-over outputs, `git status` passes over; `base`, the branch it lands on, named first as the branch its `head` is on when that branch holds it. */
+/** What {@link CONTROL_WORKSPACE_ARCHIVE}, {@link CONTROL_WORKSPACE_DISCARD} and {@link CONTROL_WORKSPACE_PUT_AWAY} are asked. `skip`, its items' handed-over outputs, `git status` passes over; `base`, the branch it lands on, named first as the branch its `head` is on when that branch holds it. */
 export interface WorkspaceArchive {
   base?: string;
   /**
@@ -758,10 +772,11 @@ export interface WorkspaceArchive {
 }
 
 /**
- * What {@link CONTROL_WORKSPACE_ARCHIVE} and {@link CONTROL_WORKSPACE_DISCARD}
- * answer: the carry's folder on the machine, when one was written; or, for a
- * `keep` whose clone holds work that is nowhere else, `held`, what it holds,
- * with nothing deleted and its boundary closed. `head`, for a git clone it
+ * What {@link CONTROL_WORKSPACE_ARCHIVE}, {@link CONTROL_WORKSPACE_DISCARD} and
+ * {@link CONTROL_WORKSPACE_PUT_AWAY} answer: the carry's folder on the machine,
+ * when one was written; or, for a `keep` whose clone holds work that is
+ * nowhere else and for one put away that nothing would bring back, `held`,
+ * what it holds, with nothing deleted and its boundary closed. `head`, for a git clone it
  * read and deleted: its HEAD and the `origin` branch that holds it, where a
  * cut again starts ({@link WorkspaceCut}).
  */

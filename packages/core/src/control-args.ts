@@ -570,6 +570,7 @@ const SCHEMAS = {
   workspaceBoundary: tuple([WorkspaceRef]),
   workspaceArchive: tuple([WorkspaceArchive]),
   workspaceDiscard: tuple([WorkspaceArchive]),
+  workspacePutAway: tuple([WorkspaceArchive]),
   workspaceOutputs: tuple([WorkspaceRef]),
   workspaceClones: tuple([]),
   workspaceFolders: tuple([]),

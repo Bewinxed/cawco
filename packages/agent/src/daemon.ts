@@ -226,6 +226,7 @@ import {
   CONTROL_WORKSPACE_LAND,
   CONTROL_WORKSPACE_ORIGIN,
   CONTROL_WORKSPACE_OUTPUTS,
+  CONTROL_WORKSPACE_PUT_AWAY,
   CONTROL_WORKSPACE_SAVE,
   CONTROL_WORKSPACE_WORK_END,
 } from "@cawco/core/workspace/controls";
@@ -485,6 +486,7 @@ import {
   createWorkspace,
   discardWorkspace,
   poolHeldClones,
+  putAwayWorkspace,
   workspaceAt,
   workspaceBoundary,
   workspaceBundle,
@@ -3735,6 +3737,12 @@ const startDaemon = (rediscover = false) =>
     supervisor.declareControl(
       CONTROL_WORKSPACE_DISCARD,
       (asked) => closingStages(asked, discardWorkspace),
+      workspaceLane
+    );
+    // The same of one nobody let go: it goes only if it can be made again.
+    supervisor.declareControl(
+      CONTROL_WORKSPACE_PUT_AWAY,
+      (asked) => closingStages(asked, putAwayWorkspace),
       workspaceLane
     );
     // A project's mock files (ui-mocks.ts), a workspace's in its lane: saved

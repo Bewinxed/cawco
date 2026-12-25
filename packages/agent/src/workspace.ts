@@ -243,6 +243,7 @@ import { fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
 import { retireWorkspaceCache } from "./retired-cache";
+import { errorText } from "./session-log";
 import { keeperChildren } from "./sessiond-client";
 import { noRepositoryAt, straysIn } from "./stand-ins";
 import {
@@ -2719,7 +2720,7 @@ const mocksHeld = async (
 export const archiveWorkspace = (
   asked: WorkspaceArchive,
   mirrors?: Mirrors
-): Promise<WorkspaceArchived> => closeClone(asked, false, mirrors);
+): Promise<WorkspaceArchived> => closeClone(asked, "keep", mirrors);
 
 /**
  * {@link CONTROL_WORKSPACE_DISCARD}: as {@link archiveWorkspace}, but what
@@ -2733,7 +2734,21 @@ export const discardWorkspace = (
   asked: WorkspaceArchive,
   mirrors?: Mirrors
 ): Promise<WorkspaceArchived> =>
-  closeClone({ ...asked, unlanded: "keep" }, true, mirrors);
+  closeClone({ ...asked, unlanded: "keep" }, "carry", mirrors);
+
+/**
+ * {@link CONTROL_WORKSPACE_PUT_AWAY}: as {@link discardWorkspace}, but the
+ * clone goes only if what was written brings it back ({@link lostBy}): else
+ * the carry goes again, and it is held with why.
+ */
+export const putAwayWorkspace = (
+  asked: WorkspaceArchive,
+  mirrors?: Mirrors
+): Promise<WorkspaceArchived> =>
+  closeClone({ ...asked, unlanded: "keep" }, "return", mirrors);
+
+/** What a close does with a copy that holds something: it is kept (`keep`), or goes with that in a carry (`carry`), or so only when it can be made again (`return`). */
+type HeldGoes = "carry" | "keep" | "return";
 
 /**
  * {@link CONTROL_WORKSPACE_OUTPUTS}: what a closing workspace's
@@ -3053,13 +3068,13 @@ const archiving = new Map<string, number>();
  */
 const closeClone = async (
   request: WorkspaceArchive,
-  carryHeld: boolean,
+  goes: HeldGoes,
   mirrors?: Mirrors
 ): Promise<WorkspaceArchived> => {
   archiving.set(request.id, (archiving.get(request.id) ?? 0) + 1);
   try {
     await conversionOf(request.id);
-    return await closeCloneNow(request, carryHeld, mirrors);
+    return await closeCloneNow(request, goes, mirrors);
   } finally {
     const left = (archiving.get(request.id) ?? 1) - 1;
     if (left > 0) {
@@ -3098,7 +3113,7 @@ const answeredBefore = async ({
 
 const closeCloneNow = async (
   request: WorkspaceArchive,
-  carryHeld: boolean,
+  goes: HeldGoes,
   mirrors: Mirrors | undefined
 ): Promise<WorkspaceArchived> => {
   const path = request.path ?? (await createdPath(request.id));
@@ -3143,7 +3158,7 @@ const closeCloneNow = async (
     layer.made && !unread ? await accessTo(workspace, layer) : undefined;
   try {
     return await readAndClose(workspace, layer, access, request, {
-      carryHeld,
+      goes,
       mirrors,
       skip,
     });
@@ -3203,11 +3218,11 @@ const readAndClose = async (
   access: CopyAccess | undefined,
   request: WorkspaceArchive,
   {
-    carryHeld,
+    goes,
     mirrors,
     skip,
   }: {
-    carryHeld: boolean;
+    goes: HeldGoes;
     mirrors: Mirrors | undefined;
     skip: readonly string[];
   }
@@ -3229,27 +3244,21 @@ const readAndClose = async (
       mocks = await mocksHeld(workspace, request.projectId, mirrors);
     }
   }
-  const read = withMocks(
-    access
-      ? await holding(workspace, access, skip, request)
-      : { ...NOTHING_APART, held: NOTHING_HELD },
-    mocks
-  );
-  const { held } = read;
-  // The hub may take them on the next try, so even a discard waits.
-  if (access && mocks && !mocks.forGood) {
-    return { carry: null, held: await keepHeld(workspace, access, held) };
-  }
-  const holds = !holdsNothing({ ...held, bytes: 0 });
-  if (access && holds && !carryHeld) {
-    return { carry: null, held: await keepHeld(workspace, access, held) };
-  }
   // Read and written before the copy goes: where it is made again, and what
   // it carries.
-  const { carry, head } = await savedFirst(workspace, access, request, read, {
-    holds,
-    skip,
-  });
+  const kept = access
+    ? await heldOrSaved(workspace, access, request, { goes, mocks, skip })
+    : { held: NOTHING_HELD, saved: NOTHING_SAVED };
+  if ("stays" in kept) {
+    return {
+      carry: null,
+      held: await keepHeld(workspace, kept.on, kept.stays),
+    };
+  }
+  const {
+    held,
+    saved: { carry, head },
+  } = kept;
   const answer: WorkspaceArchived = head ? { carry, head } : { carry };
   if (access) {
     await writeStateFile(answerFile(request.id), JSON.stringify(answer));
@@ -3267,21 +3276,126 @@ const readAndClose = async (
   return answer;
 };
 
+/** A refusal's words without whose it is, which stand beside it already. */
+const NOT_ARCHIVED = /^Workspace \S+ was not archived: /u;
+
+/**
+ * What the copy `on` holds, read, and what of it was `saved` before it goes;
+ * or, for one that `stays`, what it holds: work a `keep` leaves, mock files
+ * the hub may take on the next try, for which even a discard waits, and
+ * anything that would go by itself with no way back ({@link lostBy}).
+ */
+const heldOrSaved = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess,
+  request: WorkspaceArchive,
+  {
+    goes,
+    mocks,
+    skip,
+  }: {
+    goes: HeldGoes;
+    mocks: Awaited<ReturnType<typeof mocksHeld>>;
+    skip: readonly string[];
+  }
+): Promise<{ on: CopyAccess; stays: Held } | { held: Held; saved: Saved }> => {
+  let held: Held = NOTHING_HELD;
+  const lost = (why: string) => ({
+    on: access,
+    stays: { ...held, also: [...(held.also ?? []), heldWords.noWayBack(why)] },
+  });
+  try {
+    const read = withMocks(
+      await holding(workspace, access, skip, request),
+      mocks
+    );
+    ({ held } = read);
+    const holds = !holdsNothing({ ...held, bytes: 0 });
+    if ((mocks && !mocks.forGood) || (holds && goes === "keep")) {
+      return { on: access, stays: held };
+    }
+    const saved = await savedFirst(workspace, access, request, read, {
+      holds,
+      skip,
+    });
+    const why =
+      goes === "return"
+        ? await lostBy(workspace, access, held, saved)
+        : undefined;
+    if (why === undefined) {
+      return { held, saved };
+    }
+    if (saved.carry) {
+      await rm(saved.carry, { force: true, recursive: true });
+    }
+    return lost(why);
+  } catch (error) {
+    if (goes === "return") {
+      return lost(errorText(error).replace(NOT_ARCHIVED, ""));
+    }
+    throw error;
+  }
+};
+
+const NOTHING_SAVED: Saved = { carry: null, head: undefined };
+
+/** What a close wrote of a copy before it goes: its carry, and where a clone is cut again. */
+interface Saved {
+  carry: string | null;
+  head: WorkspaceCut | undefined;
+}
+
+/**
+ * Why nothing would bring the copy of `workspace` back from what was `saved`
+ * of it, in words; undefined when something does. A clone comes back at its
+ * `head`. A folder's view or copy is made again of the folder, which must
+ * stand and still be in no repository (`createWorkspace` refuses one that is
+ * in one by now); a stage's copy of a folder is made again without what a
+ * carry has of it. A copy that is gone already loses nothing more.
+ */
+const lostBy = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess,
+  { strays }: Held,
+  { carry, head }: Saved
+): Promise<string | undefined> => {
+  const { layer } = access;
+  if (layer.kind === "folder" && layer.form !== "clone") {
+    return await kindAt(layer.folder).then(
+      ({ kind }) =>
+        kind === "folder" ? undefined : heldWords.nowRepository(layer.folder),
+      errorText
+    );
+  }
+  if (layer.kind === "folder") {
+    return carry === null ? undefined : heldWords.stageCopy;
+  }
+  if (
+    head ||
+    !(await lstat(access.at(workspace.path)).catch(unlessGone(undefined)))
+  ) {
+    return;
+  }
+  return strays === undefined && (await isClone(workspace, access))
+    ? heldWords.wentOn
+    : heldWords.repositoryDeleted;
+};
+
 /** What {@link readAndClose} writes before the copy goes: a carry of what it `holds` ({@link carryAway}), else what a clone that holds nothing needs to come back ({@link putAway}); and where it is cut again. */
 const savedFirst = async (
   workspace: WorkspaceRef,
-  access: CopyAccess | undefined,
+  access: CopyAccess,
   request: WorkspaceArchive,
   read: HeldApart & { held: Held },
   { holds, skip }: { holds: boolean; skip: readonly string[] }
-): Promise<{ carry: string | null; head: WorkspaceCut | undefined }> => {
-  if (access && holds) {
+): Promise<Saved> => {
+  if (holds) {
     return await carryAway(workspace, access, request, read, skip);
   }
   return {
     carry: null,
     head:
-      access && read.held.strays === undefined
+      read.held.strays === undefined
         ? await putAway(workspace, access, request)
         : undefined,
   };
