@@ -20,7 +20,7 @@
  *   hook the clone brings in `.codex/hooks.json` never runs. A release that
  *   hashes or names a hook another way runs none, and says nothing.
  * - boundary: a workspace's tools run in the execution environment the
- *   adapter names (`workspaceEnvironment`), its executor stood in for by
+ *   adapter names (`workspaceEnvironments`), its executor stood in for by
  *   bwrap: the shell's and apply_patch's writes outside the clone fail at the
  *   file system, inside they land (C-a2); the Codex home, where the sign-in
  *   lives, is out of sight of the shell and of view_image, which still reads
@@ -583,11 +583,8 @@ await scenario("boundary", async () => {
     `#!${systemProgram("sh")}\n[ "$1" = --claude ] && shift\nexec bwrap --ro-bind / / --bind ${clone} ${clone} --tmpfs ${accountHome} --dev /dev --proc /proc --unshare-pid --die-with-parent -- sh -c "$1"\n`
   );
   chmodSync(exec, 0o755);
-  const environment = home.workspaceEnvironment("check", exec, codex.bin);
-  await home.prepareHome(ACCOUNT, {
-    untrust: [clone],
-    environments: [environment],
-  });
+  const environments = home.workspaceEnvironments("check", exec, codex.bin);
+  await home.prepareHome(ACCOUNT, { untrust: [clone], environments });
   // What a tool would read in the home if it could see it, and a picture
   // in the clone that view_image reads through the environment.
   writeFileSync(join(accountHome, "decoy.txt"), `${HOME_DECOY}\n`);
@@ -611,7 +608,7 @@ await scenario("boundary", async () => {
     cwd: clone,
     approvalPolicy: "never",
     sandbox: "danger-full-access",
-    environments: [{ environmentId: environment.id, cwd: clone }],
+    environments: [{ environmentId: environments[0].id, cwd: clone }],
   });
   threadId = thread.id;
   await peer.request("turn/start", {

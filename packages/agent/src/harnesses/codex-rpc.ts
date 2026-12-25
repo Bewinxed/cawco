@@ -37,6 +37,7 @@ interface Results {
   "account/logout": V2.LogoutAccountResponse;
   "account/rateLimits/read": V2.GetAccountRateLimitsResponse;
   "account/read": V2.GetAccountResponse;
+  "environment/status": V2.EnvironmentStatusResponse;
   initialize: InitializeResponse;
   "mcpServerStatus/list": V2.ListMcpServerStatusResponse;
   "model/list": V2.ModelListResponse;
@@ -46,6 +47,7 @@ interface Results {
   "thread/backgroundTerminals/list": V2.ThreadBackgroundTerminalsListResponse;
   "thread/compact/start": V2.ThreadCompactStartResponse;
   "thread/delete": V2.ThreadDeleteResponse;
+  "thread/environment/attach": V2.ThreadEnvironmentAttachResponse;
   "thread/fork": V2.ThreadForkResponse;
   "thread/inject_items": V2.ThreadInjectItemsResponse;
   "thread/list": V2.ThreadListResponse;
@@ -58,6 +60,7 @@ interface Results {
   "thread/turns/list": V2.ThreadTurnsListResponse;
   "thread/unsubscribe": V2.ThreadUnsubscribeResponse;
   "turn/interrupt": V2.TurnInterruptResponse;
+  "turn/settings/update": V2.TurnSettingsUpdateResponse;
   "turn/start": V2.TurnStartResponse;
   "turn/steer": V2.TurnSteerResponse;
 }
