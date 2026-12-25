@@ -5800,7 +5800,13 @@ export class SessionSupervisor {
           error: message,
         });
       } else {
-        this.sink({ kind: "error", instanceId, verb: "stop", message });
+        this.sink({
+          kind: "error",
+          instanceId,
+          processGeneration,
+          verb: "stop",
+          message,
+        });
       }
     } finally {
       this.#rewindsStopped.delete(instanceId);

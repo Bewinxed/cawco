@@ -47,8 +47,8 @@ export const createSessionLifecycle = (ports: {
    * shows its conversation, though its row stays until its machine confirms.
    */
   deleteBegun: (id: string) => void;
-  /** Its end is confirmed, by its machine's word (`confirm`) or by a custody reading taken after its stop (`reconcile`): `row` as it stood before. */
-  confirmed: (row: OwnedRow) => void;
+  /** Its end is confirmed, by its machine's word (`confirm`) or by a custody reading taken after its stop (`reconcile`): `row` as it stood before, and the process that ended, as its stop named it. */
+  confirmed: (row: OwnedRow, processGeneration: string) => void;
   /** The rows this reconcile read (db `ownedToReconcile`): the machine's removed opencode sessions among them are recovered. */
   recoverRemoved: (
     machineId: string,
@@ -230,7 +230,7 @@ export const createSessionLifecycle = (ports: {
           (row.endIntent !== "discard" || row.status === "discarded")
         ) {
           ports.db.confirmInstanceEnd(row.id);
-          ports.confirmed(row);
+          ports.confirmed(row, generation(row));
           issued.delete(row.id);
           ports.changed(
             machineId,
@@ -362,7 +362,7 @@ export const createSessionLifecycle = (ports: {
       return false;
     }
     ports.db.confirmInstanceEnd(id, payload.ended.reason);
-    ports.confirmed(row);
+    ports.confirmed(row, generation(row));
     issued.delete(id);
     delivering.delete(id);
     ports.changed(machineId, row.endIntent === "delete" ? id : undefined);

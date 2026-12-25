@@ -1460,7 +1460,6 @@ export const createServer = (
     endAhead: () => (instanceId) => treeStops.endAhead(instanceId),
     endPreviews: () => endPreviews,
     fileAtThreshold: () => fileAtThreshold,
-    finishStopDispatch: () => finishStopDispatch,
     flushOwedStarts: () => flushOwedStarts,
     freshAccountReports: () => freshAccountReports,
     goneWithProcess: () => goneWithProcess,
@@ -1527,7 +1526,7 @@ export const createServer = (
     socketAddress: () => socketAddress,
     sshRecordOf: () => sshRecordOf,
     stageHeard: () => stageHeard,
-    stopDispatches: () => stopDispatches,
+    stopAnswered: () => stopAnswered,
     streamRelay: () => streamRelay,
     takeBack: () => takeBack,
     takeCredentialTurn: () => takeCredentialTurn,
@@ -6843,6 +6842,8 @@ export const createServer = (
     {
       instanceId: string;
       machineId: string;
+      /** The process it is to end, as its machine names it in its answer. */
+      processGeneration: string | undefined;
       requestId: string | undefined;
       at: number;
       timer: HubTimer;
@@ -6858,6 +6859,18 @@ export const createServer = (
     console.info(
       `[hub] stop session=${sent.instanceId} request=${sent.requestId ?? "none"} machine=${sent.machineId} outcome=${outcome} elapsedMs=${Date.now() - sent.at}`
     );
+  };
+  /** Each stop sent for the process its machine answers for is over: one a start took back since, too. */
+  const stopAnswered: HubContext["stopAnswered"] = (stop, outcome) => {
+    for (const [key, sent] of stopDispatches) {
+      if (
+        sent.instanceId === stop.instanceId &&
+        sent.machineId === stop.machineId &&
+        sent.processGeneration === stop.processGeneration
+      ) {
+        finishStopDispatch(key, outcome);
+      }
+    }
   };
   /** A session's stored transcript, as its machine looks it up. */
   const lookupTranscript = (row: {
@@ -6917,14 +6930,13 @@ export const createServer = (
     });
   const lifecycle = createSessionLifecycle({
     db,
-    confirmed: (row) => {
-      const { id } = row;
+    confirmed: (row, ended) => {
+      const { id, machineId } = row;
       launchSettled(id, "it was stopped");
-      for (const [key, sent] of stopDispatches) {
-        if (sent.instanceId === id && sent.machineId === row.machineId) {
-          finishStopDispatch(key, "runner-gone");
-        }
-      }
+      stopAnswered(
+        { instanceId: id, machineId, processGeneration: ended },
+        "runner-gone"
+      );
       turnWaiters
         .get(id)
         ?.reject(
@@ -7042,6 +7054,7 @@ export const createServer = (
       stopDispatches.set(key, {
         instanceId: payload.instanceId,
         machineId,
+        processGeneration: payload.processGeneration,
         requestId: payload.requestId,
         at,
         timer: lifetime.after("stop dispatch timed out", QUIET_MS, () =>
@@ -7296,6 +7309,12 @@ export const createServer = (
       : await machineCalls.untilAnswered(machineId, requestId);
     if (ended()) {
       return;
+    }
+    // Nobody waits on it from here: sent again, or first, it asks no answer
+    // of its own, and the machine's word on the process says how it went.
+    lifecycle.answered(requestId, false);
+    if (heard.kind === "answered") {
+      finishStopDispatch(requestId, "failed");
     }
     if (!db.ownedInstance(instanceId)?.endIntent) {
       throw new Error(stopStartedAgain(instanceId));

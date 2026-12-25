@@ -14,6 +14,7 @@ export type ProcessOutcomesContext = Pick<
   | "machineCalls"
   | "processGeneration"
   | "sessionAsleep"
+  | "stopAnswered"
   | "takeBack"
   | "takeSendSignal"
   | "takeTaken"
@@ -66,6 +67,14 @@ export const processOutcomeStagesOf = (ctx: ProcessOutcomesContext) => {
     const { message } = run;
     const body = message.payload;
     if (body.kind === "stopped" && message.instanceId) {
+      ctx.stopAnswered(
+        {
+          instanceId: message.instanceId,
+          machineId: message.machineId,
+          processGeneration: run.agentFrame.processGeneration,
+        },
+        "runner-gone"
+      );
       // What a confirmed end leaves behind is server.ts `confirmed`'s. One
       // that is not this process's, as a start took the stop back, does
       // nothing: that start's process runs.
