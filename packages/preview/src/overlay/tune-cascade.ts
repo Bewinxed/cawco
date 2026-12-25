@@ -107,6 +107,19 @@ import { nextTask, type Steps, sliced, stepSpent } from "./tune-slices";
 /** Where a probe sheet stands: a document, or a shadow root its own sheets style. */
 export type Root = Document | ShadowRoot;
 
+/**
+ * What a cascade is read for, by the one reader both ask, each from its own
+ * script in the page (tune-cascade-names.ts), which says what its builds copy:
+ * - `pick`, an element a press chose (tune.ts): at rest, since the pointer
+ *   is on it; the custom properties its values lead to by one `var()` alone,
+ *   each the pick follows; and no debt of WebKit's paid ({@link unmarkable}).
+ * - `drawing`, the stage's (agent stage-host canvas paints.ts): as it
+ *   stands, in whatever state it is drawn or held, and every custom property
+ *   a rule declares, since its values are followed out of any expression. Its
+ *   sheets stand for the length of a read alone ({@link Cascade.standing}).
+ */
+export type ReadFor = "drawing" | "pick";
+
 /** A rule whose block declares: a style rule, or a style rule's nested declarations. */
 type Declaring = CSSStyleRule | CSSNestedDeclarations;
 
@@ -229,9 +242,11 @@ export interface Built {
   conditions: Condition[];
   /** By mark key, the conditions of the probe rules filed under it: what a pick decides on an element that carries the key. */
   conditionsOf: Map<string, Condition[]>;
-  /** Every tracked custom property: the closure through one-`var()` values, plus the names reads asked for. */
+  /** Every tracked custom property: for a pick, the closure through one-`var()` values, plus the names reads asked for; for a drawing, every one a rule declares. */
   customs: ReadonlySet<string>;
   declarations: Declaration[];
+  /** How many times the page's rules had been edited in place as its walk began ({@link Cascade.edited}). */
+  edits: number;
   /** This build's generation: its marks' and stand-ins' attributes are named by it. */
   generation: number;
   /** Whether a page rule styles a highlight (`::selection`, `::highlight()` and the like). */
@@ -248,6 +263,7 @@ export interface Built {
   pointed: Map<string, Entry[]>;
   /** By custom property, the selectors of the page rules that give a longhand a value reading it. */
   readBy: ReadonlyMap<string, ReadonlySet<string>>;
+  readFor: ReadFor;
   /** Every custom property some page rule's value reads (`var(--x)`), tracked or not, with the properties of the declarations that read it. */
   reads: ReadonlyMap<string, ReadonlySet<string>>;
   root: Root;
@@ -380,8 +396,11 @@ const sheetsOf = (root: Root): CSSStyleSheet[] => [
   ...root.adoptedStyleSheets,
 ];
 
-/** The probe sheets and the glide sheet: never read as a page sheet. */
-const ownSheets = new WeakSet<CSSStyleSheet>();
+/** The probe sheets and the glide sheet, every copy's in this window (tune-cascade-names.ts): never read as a page sheet, or each copy would build its own anew for the other's. */
+const OWN_SHEETS = Symbol.for("cawco.tune.sheets");
+const shared = window as Window & { [OWN_SHEETS]?: WeakSet<CSSStyleSheet> };
+shared[OWN_SHEETS] ??= new WeakSet();
+const ownSheets = shared[OWN_SHEETS];
 
 /** A sheet's file: Vite's dev id on its `<style>`, a link's address, else none. */
 const sheetName = (sheet: CSSStyleSheet): string | null => {
@@ -955,6 +974,18 @@ function* pointedSteps(found: readonly Found[]): Steps<Set<string>> {
   );
 }
 
+/** Every custom property a rule of `found` declares. */
+const declaredIn = (found: readonly Found[]): Set<string> =>
+  new Set(
+    found.flatMap((one) =>
+      one.kind === "rule"
+        ? one.items
+            .map(({ name }) => name)
+            .filter((name) => name.startsWith("--"))
+        : []
+    )
+  );
+
 /** The closure of tracked custom properties: every one a tracked declaration's one-`var()` value reaches, through custom properties' own one-`var()` values. */
 function* closureOf(
   found: Found[],
@@ -1164,10 +1195,14 @@ interface Place {
   tokens: Condition[];
 }
 
+/** A selector as a build for `readFor` copies it: at rest for a pick, as it stands for a drawing. */
+export const copiedFor = (readFor: ReadFor, selector: string): string =>
+  readFor === "pick" ? atRest(selector) : selector;
+
 /** One complex selector of an entry as its probe rules copy it. */
 interface Copy {
   key: string;
-  /** The selector at rest, made whole. */
+  /** The selector as it is copied ({@link copiedFor}), made whole. */
   rest: string;
   /** Its shape, for the stand-ins' twins; null in a shadow root, or where the parser can't read it. */
   shape: Shape | null;
@@ -1199,6 +1234,7 @@ class Writing {
   private readonly shadow: boolean;
   private readonly generation: number;
   private readonly ranks: Ranks;
+  private readonly readFor: ReadFor;
   private readonly stand: Stand | null;
   private readonly standClasses: {
     body: Set<string>;
@@ -1224,6 +1260,7 @@ class Writing {
     generation: number;
     quirks: boolean;
     ranks: Ranks;
+    readFor: ReadFor;
     shadow: boolean;
     stand: Stand | null;
     view: Window & typeof globalThis;
@@ -1233,6 +1270,7 @@ class Writing {
     this.shadow = options.shadow;
     this.generation = options.generation;
     this.ranks = options.ranks;
+    this.readFor = options.readFor;
     this.stand = options.stand;
     this.view = options.view;
     this.standClasses = options.stand
@@ -1603,7 +1641,9 @@ class Writing {
   /** One page rule's tracked declarations, and its probe rules or why it can't be copied; a long selector list read a complex selector a step. */
   *addRule(found: Extract<Found, { kind: "rule" }>): Steps<void> {
     const { entry, items, frames } = found;
-    const pointed = (yield* atRestSteps(entry.whole)) !== entry.whole;
+    const pointed =
+      this.readFor === "pick" &&
+      (yield* atRestSteps(entry.whole)) !== entry.whole;
     const decls = yield* this.indexedSteps(items, entry, pointed);
     if (decls.length === 0) {
       return;
@@ -1725,7 +1765,7 @@ class Writing {
         }
         ({ selector, token } = scoped);
       }
-      const rest = atRest(selector);
+      const rest = copiedFor(this.readFor, selector);
       if (!supportsSelector(this.view, rest)) {
         return { uncopyable: "a selector the engine takes only outside :is()" };
       }
@@ -1940,20 +1980,25 @@ function* walkSteps(root: Root): Steps<{ version: Version; walk: Walk }> {
 
 /** The probe sheet's text in parts, and every page sheet's names that matter, from a walk and the layers' places. */
 function* finish(options: {
+  edits: number;
   extra: Iterable<string>;
   generation: number;
   ranks: Omit<Ranks, "stride">;
+  readFor: ReadFor;
   root: Root;
   version: Version;
   view: Window & typeof globalThis;
   walk: Walk;
 }): Steps<{ built: Built; parts: Part[] }> {
-  const { root, walk, view } = options;
+  const { edits, readFor, root, walk, view } = options;
   const doc = isA(root, "Document") ? root : root.ownerDocument;
-  const customs = yield* closureOf(walk.found, [
-    ...options.extra,
-    ...(yield* pointedSteps(walk.found)),
-  ]);
+  const customs =
+    readFor === "drawing"
+      ? declaredIn(walk.found)
+      : yield* closureOf(walk.found, [
+          ...options.extra,
+          ...(yield* pointedSteps(walk.found)),
+        ]);
   let ids = 0;
   for (const one of walk.found) {
     if (one.kind === "rule") {
@@ -1966,6 +2011,7 @@ function* finish(options: {
     generation: options.generation,
     quirks: doc.compatMode === "BackCompat",
     ranks: { ...options.ranks, stride: ids + 1 },
+    readFor,
     shadow: !isA(root, "Document"),
     stand,
     view,
@@ -1997,6 +2043,7 @@ function* finish(options: {
       conditionsOf: writing.conditionsOf,
       customs,
       declarations: writing.declarations,
+      edits,
       generation: options.generation,
       highlights: walk.highlights,
       keys: writing.keys,
@@ -2005,6 +2052,7 @@ function* finish(options: {
       notCopied: writing.notCopied,
       pointed: writing.pointed,
       readBy: writing.readBy,
+      readFor,
       reads: writing.reads,
       root,
       scoped: writing.scoped,
@@ -2026,7 +2074,7 @@ const VAR_READ = /var\(\s*(--[\w-]+)/gu;
 export const readsIn = (value: string): string[] =>
   [...value.matchAll(VAR_READ)].map((one) => one[1] ?? "");
 
-const OFF_NUMBER = /data-cawco-o(\d+)\]/u;
+const OFF_NUMBER = /data-cawco-(?:\d+-)?o(\d+)\]/u;
 
 /** How many style rules a rule list holds, at any depth: by index, so no iterator is made of each list. */
 function styleRulesIn(list: CSSRuleList): number {
@@ -2244,7 +2292,8 @@ function debtOf(
  * taken off `left`, and the element put in `paid`, which a read marks in a
  * task of its own ahead of the rest; a larger one leaves the element
  * unmarked. `styleOf` reads an element's computed style, read clean, before
- * any mark.
+ * any mark. A drawing's read marks every element, and pays: no press waits
+ * on it.
  */
 export function unmarkable(
   el: Element,
@@ -2252,7 +2301,7 @@ export function unmarkable(
   styleOf: (el: Element) => CSSStyleDeclaration,
   budget: { left: number; paid?: Element[] }
 ): boolean {
-  if (engine !== "webkit") {
+  if (engine !== "webkit" || built.readFor === "drawing") {
     return false;
   }
   const debt = debtOf(el, built, styleOf);
@@ -2345,7 +2394,7 @@ export function standValues(
   }
 }
 
-const STAND_ATTRIBUTE = /^data-cawco-s\d+$/u;
+const STAND_ATTRIBUTE = /^data-cawco-(?:\d+-)?s\d+$/u;
 
 /** `sheets` taken off `root`'s adopted list, each where it stands, the list itself never assigned. */
 function drop(root: Root, sheets: readonly CSSStyleSheet[]): void {
@@ -2423,6 +2472,8 @@ export class Cascade {
     Document,
     { adopted: boolean; sheet: CSSStyleSheet }
   >();
+  /** How many times the page's rules have been edited in place ({@link edited}). */
+  private edits = 0;
   /** Counted up by each disarm: a build that began before one installs nothing. */
   private epoch = 0;
   /** The last build's generation. */
@@ -2433,15 +2484,26 @@ export class Cascade {
   private readonly settled: () => Promise<void>;
   /** Told each time a root's sheets change by Tune's hand (a probe sheet or the glide's adopted or taken back): the page's style is due with no change a mutation tells (tune-frames.ts `PageFrames.stir`). */
   private readonly adopted: () => void;
+  /** Whether its sheets are taken off as they are put away: where the engine does it narrowly ({@link DROPS_FREE}), and a drawing's in every engine, as the drawing is restyled past the read, for as long as it stands. */
+  private readonly drops: boolean;
+  private readonly readFor: ReadFor;
 
-  constructor(
-    referenceIn: (doc: Document) => ParentNode,
-    settled: () => Promise<void> = nextTask,
-    adopted: () => void = () => undefined
-  ) {
+  constructor({
+    adopted = () => undefined,
+    readFor,
+    referenceIn,
+    settled = nextTask,
+  }: {
+    adopted?: () => void;
+    readFor: ReadFor;
+    referenceIn: (doc: Document) => ParentNode;
+    settled?: () => Promise<void>;
+  }) {
     this.referenceIn = referenceIn;
     this.settled = settled;
     this.adopted = adopted;
+    this.drops = DROPS_FREE || readFor === "drawing";
+    this.readFor = readFor;
   }
 
   /** The root's probe sheet if it stands for the root's sheets as they are now; null while it is stale, building, missing or put away. */
@@ -2472,7 +2534,7 @@ export class Cascade {
   /** Whether a build stands for the root's sheets as they are now: from then on, for these. */
   private standsFor(built: Built, root: Root): boolean {
     const now = versionOf(root);
-    const same = sameVersion(built.version, now);
+    const same = built.edits === this.edits && sameVersion(built.version, now);
     if (same) {
       built.version = now;
     }
@@ -2511,21 +2573,53 @@ export class Cascade {
   /** A probe sheet put away ({@link putAway}) put back: its sheets pushed again where the engine took them off, its stand-ins and reference element back. */
   private async again(installed: Installed): Promise<Installed | null> {
     const { built, root, sheets } = installed;
-    const doc = docOf(root);
-    if (DROPS_FREE) {
+    if (this.drops) {
       if (isA(root, "Document")) {
-        this.adoptGlide(doc);
+        this.adoptGlide(root);
       }
       if (!(await this.pushed(built, sheets))) {
         return null;
       }
     }
+    this.stood(installed);
+    return installed;
+  }
+
+  /** A probe sheet whose sheets are back in its root adopted again: its stand-ins and reference element back. */
+  private stood(installed: Installed): void {
+    const { built, root } = installed;
+    const doc = docOf(root);
     if (isA(root, "Document")) {
       this.placeStandIns(doc, built.generation);
     }
     installed.initial = this.initialOf(doc);
     installed.adopted = true;
-    return installed;
+  }
+
+  /** `roots`' probe sheets built, where none put away stands for a root's rules as they are, and put away until a read asks ({@link standing}). */
+  async made(roots: Iterable<Root>): Promise<void> {
+    await Promise.all(
+      [...roots]
+        .filter((root) => !this.putAway(root))
+        .map((root) => this.ensure(root))
+    );
+    this.disarm();
+  }
+
+  /** `take`'s answer with `roots`' probe sheets ({@link made}) up for it alone, in one task: nothing of them stands before or after. */
+  standing<T>(roots: Iterable<Root>, take: () => T): T {
+    for (const root of roots) {
+      const away = this.putAway(root);
+      if (away) {
+        root.adoptedStyleSheets.push(...away.sheets);
+        this.stood(away);
+      }
+    }
+    try {
+      return take();
+    } finally {
+      this.disarm();
+    }
   }
 
   /**
@@ -2567,6 +2661,11 @@ export class Cascade {
     if (installed) {
       installed.stale = true;
     }
+  }
+
+  /** The page's rules were edited in place, their selectors or their conditions, which nothing about a sheet tells: every build is of the ones that stood before, one under way too. */
+  edited(): void {
+    this.edits += 1;
   }
 
   /** An update reached `doc` (Vite's, a navigation's CSS): every root of it with a page's constructed sheet is stale, whose text a script writes in place and nothing about the sheet tells; any other sheet's update is another sheet ({@link fresh}). */
@@ -2624,6 +2723,7 @@ export class Cascade {
     for (let round = 0; round < 3; round += 1) {
       // What the page left due (a save's new sheets, a menu that opened) paid in a task of its own, in WebKit its frame: a walk that began on it paid 9 to 11 ms of the page's restyle as Tune turned on with 400 rows more.
       await this.settled();
+      const { edits } = this;
       const { version, walk } = await sliced(walkSteps(root));
       // The layers' order asked once what the walk's slices left the page due is settled (in WebKit, its frame): its read of a node of Tune's restyles the page's pending style first, 5 to 11 ms in WebKit as Tune turned on with 100 and 400 rows more.
       await this.settled();
@@ -2634,9 +2734,11 @@ export class Cascade {
       this.generations += 1;
       const { built, parts } = await sliced(
         finish({
+          edits,
           extra: this.wanted.get(root) ?? [],
           generation: this.generations,
           ranks,
+          readFor: this.readFor,
           root,
           version,
           view: win,
@@ -2728,7 +2830,7 @@ export class Cascade {
           body: doc.body ? flowTokenOf(doc.body) : "lt",
         }
       : null;
-    registerFor(win, doc);
+    registerFor(win, doc, built.readFor);
     if (isA(root, "Document")) {
       this.adoptGlide(doc);
     }
@@ -2743,7 +2845,7 @@ export class Cascade {
     const dead: CSSStyleSheet[] = [];
     if (previous) {
       unpin(previous);
-      if (!DROPS_FREE) {
+      if (!this.drops) {
         dead.push(...previous.dead, ...previous.sheets);
       } else if (previous.adopted) {
         drop(root, previous.sheets);
@@ -2871,12 +2973,12 @@ export class Cascade {
     this.epoch += 1;
     for (const [root, installed] of this.installs) {
       unpin(installed);
-      if (installed.adopted && DROPS_FREE) {
+      if (installed.adopted && this.drops) {
         drop(root, installed.sheets);
       }
       installed.adopted = false;
     }
-    if (DROPS_FREE) {
+    if (this.drops) {
       for (const [doc, glide] of this.glides) {
         if (glide.adopted) {
           drop(doc, [glide.sheet]);
@@ -2940,16 +3042,25 @@ function standsStill(built: Built, doc: Document): boolean {
  * The probes `win` lacks registered: where its document tracks more custom
  * properties than the pool holds, or the preview didn't serve it (a
  * `srcdoc` frame). Each registration restyles the whole document, so it is
- * never silent.
+ * never silent while the person works on the page; a drawing's document has
+ * none registered as it loads, and the guides' first read of it does that.
  */
-function registerFor(win: Window & typeof globalThis, doc: Document): void {
+function registerFor(
+  win: Window & typeof globalThis,
+  doc: Document,
+  readFor: ReadFor
+): void {
   const had = registeredIn(win);
   const taken = slotsTaken();
   if (had >= taken) {
     return;
   }
-  const made = registerProbes(win, Math.max(taken, had < 0 ? POOL : 0));
-  if (made > 0) {
+  const picks = readFor === "pick";
+  const made = registerProbes(
+    win,
+    Math.max(taken, picks && had < 0 ? POOL : 0)
+  );
+  if (picks && made > 0) {
     console.warn(
       had < 0
         ? `[cawco] Tune registered ${made} probe properties in ${doc.URL}, which the preview didn't serve: the page restyled once as Tune turned on`

@@ -212,6 +212,7 @@ import {
   untilArrived,
   untilSettled,
 } from "./page";
+import { cascadeAsked } from "./paints";
 import {
   boxRound,
   type PartFound,
@@ -2766,12 +2767,35 @@ export function bootStage(
   /** The drawing's every change read again while the guides are on: its args, a reach, a dial, its own motion. */
   const guidesWatch = new MutationWatch(() => guidesSoon());
 
-  /** The guides drawn over the drawing as it stands now, and what they read; none while they are off or no drawing stands. */
-  function guidesNow(): LayoutRead | null {
+  /** Whether the guides name the token of each value: every one of them, or a picture's read. */
+  const guidesNamed = () => guidesAll || posed !== null;
+  /** A read of the guides waiting on the page's cascade: it reads the drawing as it stands once it can, so whoever asks before then is answered by it. */
+  let guidesAsked: Promise<LayoutRead | null> | null = null;
+
+  /** The guides drawn over the drawing as it stands, and what they read; where they name tokens, once the page's cascade can be asked. None while they are off or no drawing stands. */
+  function guidesNow(): Promise<LayoutRead | null> {
     if (guidesDue !== null) {
       clearTimeout(guidesDue);
       guidesDue = null;
     }
+    if (!(guidesOn && live && guidesNamed())) {
+      return Promise.resolve(guidesRead());
+    }
+    guidesAsked ??= cascadeAsked(() => {
+      if (!live) {
+        return [];
+      }
+      // The read asks what a state would paint (guides.ts `fillsInState`), and the first ask of one in a document rewrites its rules: before the cascade is built of them, never in the middle of the read.
+      forceable(drawing.ownerDocument);
+      return [drawing, ...floatsOf(drawing)];
+    }, guidesRead).finally(() => {
+      guidesAsked = null;
+    });
+    return guidesAsked;
+  }
+
+  /** The guides read and drawn in this task ({@link guidesNow}). */
+  function guidesRead(): LayoutRead | null {
     if (!(guidesOn && live && !frame.hidden)) {
       guides.toggleAttribute("hidden", true);
       guidesDrawn = null;
@@ -2788,7 +2812,7 @@ export function bootStage(
       drawing,
       null,
       page.root,
-      guidesAll || posed !== null
+      guidesNamed()
     );
     guidesDrawn = {
       read,
@@ -2851,7 +2875,7 @@ export function bootStage(
     }
     guidesDue = setTimeout(() => {
       guidesDue = null;
-      guidesNow();
+      page.quietly(guidesNow());
     }, GUIDES_QUIET_MS);
   }
 
@@ -2867,8 +2891,8 @@ export function bootStage(
     }
   };
 
-  /** The guides turned on or off, every one or what is wrong (core `STAGE_GUIDES`). */
-  function showGuides(on: boolean, all: boolean): void {
+  /** The guides turned on or off, every one or what is wrong (core `STAGE_GUIDES`), and what they read. */
+  function showGuides(on: boolean, all: boolean): Promise<LayoutRead | null> {
     guidesOn = on;
     guidesAll = all;
     guidesWatch.disconnect();
@@ -2898,7 +2922,7 @@ export function bootStage(
         doc.addEventListener(ended, guidesSoon, true);
       }
     }
-    guidesNow();
+    return guidesNow();
   }
 
   /**
@@ -2984,7 +3008,7 @@ export function bootStage(
   window.addEventListener(STAGE_GUIDES, (event) => {
     const asking = stageGuidesOf(event.detail);
     if (asking) {
-      showGuides(asking.on, asking.all);
+      page.quietly(showGuides(asking.on, asking.all));
     }
   });
 
@@ -3205,12 +3229,10 @@ export function bootStage(
   }
 
   /** The guides on over the drawing posed at `key`, for its picture, and what they read; null when it isn't posed there. */
-  function layout(key: string): LayoutRead | null {
-    if (posed?.key !== key) {
-      return null;
-    }
-    showGuides(true, guidesAll);
-    return guidesNow();
+  function layout(key: string): Promise<LayoutRead | null> {
+    return posed?.key === key
+      ? showGuides(true, guidesAll)
+      : Promise.resolve(null);
   }
 
   /** What a read's part is looked for in: the drawing posed at `key` and the layers it opened outside it; null when it isn't posed there. */

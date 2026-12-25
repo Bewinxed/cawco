@@ -3,7 +3,7 @@
  * (guides.ts): the colours of its words, fills and borders (core
  * layout-guides.ts `PaintRead`), its paddings and its gaps. Which
  * declaration gives a value is asked of the browser's own cascade
- * (cascade.ts), and that declaration's custom property is
+ * (preview tune-cascade-read.ts), and that declaration's custom property is
  * followed to a token: `background: var(--row-fill)` with `--row-fill:
  * var(--color-ui)` is `--color-ui`.
  */
@@ -11,22 +11,28 @@
 import type { LayoutBox, PaintKind } from "@cawco/core/layout-guides";
 import { isA, styleOf } from "@cawco/core/realm";
 import {
-  type Candidate,
-  candidatesOf,
-  namesOf,
-  valueWon,
-  winnersBatch,
-} from "./cascade";
+  Cascade,
+  flatParent,
+  type Installed,
+  type Root,
+} from "@cawco/preview/overlay/tune-cascade";
+import {
+  type AskLink,
+  askingOf,
+  chainOf,
+  type ReadEnv,
+  rootOf,
+  textOfRaw,
+} from "@cawco/preview/overlay/tune-cascade-read";
+import { inTurn } from "@cawco/preview/overlay/tune-slices";
 import { seeThrough } from "./ground";
 
 /** The custom properties a value names, in its order. */
 const NAMED = /var\(\s*(--[\w-]+)/gu;
 /** The share a colour is mixed in at: `color-mix(in oklab, var(--color-accent) 50%, transparent)`. */
 const SHARE = /^color-mix\([^,]+,\s*var\(--[\w-]+\)\s+([\d.]+%)/u;
-/** What hands a colour down from the element round it. */
-const HANDED = /^(?:inherit|unset|currentcolor)$/iu;
-/** A layer's rule: the one condition every rule in it holds whatever the page's state. */
-const LAYER = /^@layer\b/u;
+/** A colour that is the ink of the element round it, where it is the element's own ink. */
+const CURRENT = /^currentcolor$/iu;
 
 /** A property asked of an element. */
 interface Asking {
@@ -40,131 +46,107 @@ export interface TokenAsk extends Asking {
   written?: (value: string) => string | null;
 }
 
-/** What gives an element one property: the rules that match it and its inline style, by the names that reach it. */
-interface Matched {
-  candidates: Candidate[];
-  inline: boolean;
-  names: string[];
-}
+/** The page's cascade, asked for the drawing as it stands: by the reader Tune asks of a pick (preview tune-cascade.ts), in this page's own copy of it. */
+const cascade = new Cascade({
+  readFor: "drawing",
+  referenceIn: (doc) => doc.documentElement,
+});
+const reading = inTurn();
 
-/** What wins each property on each element asked, as it is declared. */
-class Declared {
-  readonly #matched = new Map<string, Map<Element, Matched>>();
-  readonly #won = new Map<string, Map<Element, string | null>>();
-
-  /** Reads what each property is declared as on its element, in one pass of the cascade; none for those one rule alone can give. */
-  read(asks: readonly Asking[]): void {
-    const contested = asks.flatMap(({ el, property }) => {
-      const won = own(this.#won, property);
-      if (won.has(el)) {
-        return [];
+/** The shadow trees under `node` that hold a slot: what stands in one of them takes its ink from there. */
+function* slottedUnder(node: Element | ShadowRoot): Iterable<ShadowRoot> {
+  const own = "shadowRoot" in node ? node.shadowRoot : null;
+  for (const root of [
+    own,
+    ...[...node.querySelectorAll("*")].map((el) => el.shadowRoot),
+  ]) {
+    if (root) {
+      yield* slottedUnder(root);
+      if (root.querySelector("slot")) {
+        yield root;
       }
-      const { candidates, inline, names } = this.#matching(el, property);
-      const [only] = candidates;
-      if (
-        candidates.length > 1 ||
-        (only && (inline || !only.conditions.every((one) => LAYER.test(one))))
-      ) {
-        won.set(el, null);
-        return [{ candidates, el, names, won }];
+    }
+  }
+}
+
+/**
+ * `take`'s answer, read in one task once {@link tokensOf} can ask the cascade
+ * of the documents `within`'s elements stand in: their probe sheets built,
+ * where the page's rules are others than the last read's. `within` is asked
+ * again once they are, since the drawing may stand in another document by
+ * then. One read waits for the one before it.
+ */
+export const cascadeAsked = <T>(
+  within: () => readonly Element[],
+  take: () => T
+): Promise<T> =>
+  reading(async () => {
+    const rootsNow = () =>
+      new Set(within().flatMap((el) => [rootOf(el), ...slottedUnder(el)]));
+    let made = new Set<Root>();
+    for (
+      let roots = rootsNow();
+      [...roots].some((root) => !made.has(root));
+      roots = rootsNow()
+    ) {
+      await cascade.made(roots);
+      made = roots;
+    }
+    return take();
+  });
+
+/** The page's rules were edited in place (pseudo.ts): the cascade is built of them anew before it is asked again. */
+export const rulesEdited = (): void => cascade.edited();
+
+/** What the cascade is read with: each root's probe sheet, asked for once a read, and every inline style as it stands. */
+const asDrawn = (): ReadEnv => {
+  const installs = new Map<Root, Installed | null>();
+  return {
+    asPage: (_els, take) => take(),
+    drawn: () => false,
+    drawnOn: () => false,
+    inlineOf: (el) =>
+      isA(el, "HTMLElement") || isA(el, "SVGElement") ? el.style : undefined,
+    installedOf: (root) => {
+      const had = installs.get(root);
+      if (had !== undefined) {
+        return had;
       }
-      won.set(el, valueWon(el, names, inline ? "inline" : (only ?? null)));
-      return [];
-    });
-    if (contested.length === 0) {
-      return;
-    }
-    for (const [at, { winner }] of winnersBatch(contested).entries()) {
-      const ask = contested[at];
-      ask?.won.set(ask.el, valueWon(ask.el, ask.names, winner));
-    }
-  }
+      const installed = cascade.fresh(root);
+      installs.set(root, installed);
+      return installed;
+    },
+  };
+};
 
-  of({ el, property }: Asking): string | null {
-    return this.#won.get(property)?.get(el) ?? null;
-  }
-
-  /** The nearest element from `el` up that declares `property`; null where none does. */
-  nearest({ el, property }: Asking): Element | null {
-    let at: Element | null = el;
-    while (at) {
-      const { candidates, inline } = this.#matching(at, property);
-      if (inline || candidates.length > 0) {
-        return at;
-      }
-      at = at.parentElement;
-    }
-    return null;
-  }
-
-  #matching(el: Element, property: string): Matched {
-    const matched = own(this.#matched, property);
-    let one = matched.get(el);
-    if (!one) {
-      const names = namesOf(el, property);
-      one = {
-        candidates: candidatesOf(el, names).candidates,
-        inline:
-          (isA(el, "HTMLElement") || isA(el, "SVGElement")) &&
-          names.some((name) => el.style.getPropertyValue(name) !== ""),
-        names,
-      };
-      matched.set(el, one);
-    }
-    return one;
-  }
+/** A value written out, at the way's end, and the property that holds it; null for the one asked. */
+interface WrittenOut {
+  heldBy: string | null;
+  value: string;
 }
 
-/** `property`'s own map in `maps`, made as it is first asked. */
-function own<T>(
-  maps: Map<string, Map<Element, T>>,
-  property: string
-): Map<Element, T> {
-  const one = maps.get(property) ?? new Map<Element, T>();
-  maps.set(property, one);
-  return one;
-}
-
-/** The element custom property `property` comes to `el` from: the furthest up it still computes as it does on `el`. One set again to the same value nearer is read as the further one's. */
-function heldBy(
-  { el, property }: Asking,
-  styleIn: (el: Element) => CSSStyleDeclaration
-): Element {
-  const value = styleIn(el).getPropertyValue(property);
-  let from = el;
-  for (
-    let up = from.parentElement;
-    up && styleIn(up).getPropertyValue(property) === value;
-    up = up.parentElement
-  ) {
-    from = up;
-  }
-  return from;
-}
-
-/** A value on its way to its token: what is asked of which element now, for ask `at`. */
+/** A value on its way to its token: what is asked of which element now. */
 interface Following extends TokenAsk {
-  at: number;
   seen: ReadonlySet<string>;
   /** The share it is mixed in at, as the value asked was declared. */
   share: string | null;
 }
 
 /**
- * One step from `value`, declared for `one`, towards its token: the token,
- * where the first custom property it names is one, with the share the
+ * One step from `value`, declared on `one`'s element, towards its token: the
+ * token, where the first custom property it names is one, with the share the
  * colour is mixed in at (`--color-accent / 50%`); where that is none, what
- * to ask next, what holds it; a colour handed down is asked of the element
- * round it. A value written out ends the way: the token that holds it, else
- * the property that does; null where neither.
+ * to ask next, from the element the value stands on; an ink of
+ * `currentcolor` is asked of the element round it. A value written out ends
+ * the way; null where it names nothing set.
  */
 function stepOf(
   one: Following,
   value: string,
   styleIn: (el: Element) => CSSStyleDeclaration
-): Following | string | null {
-  if (HANDED.test(value)) {
-    const up = one.el.parentElement;
+): Following | WrittenOut | string | null {
+  if (CURRENT.test(value)) {
+    const up = flatParent(one.el);
     return one.property === "color" && up ? { ...one, el: up } : null;
   }
   // The first it names that is set: one unset leaves the value to its fallback.
@@ -177,8 +159,9 @@ function stepOf(
         styleIn(one.el).getPropertyValue(name) !== ""
     );
   if (property === undefined) {
-    const held = one.seen.size > 0 ? one.property : null;
-    return value.includes("var(") ? null : (one.written?.(value) ?? held);
+    return value.includes("var(")
+      ? null
+      : { heldBy: one.seen.size > 0 ? one.property : null, value };
   }
   const share = one.share ?? SHARE.exec(value)?.[1] ?? null;
   if (one.isToken(property)) {
@@ -186,42 +169,61 @@ function stepOf(
   }
   return {
     ...one,
-    el: heldBy({ el: one.el, property }, styleIn),
     property,
     seen: new Set([...one.seen, property]),
     share,
   };
 }
 
-/** The token each of `asks` is given by ({@link stepOf}); null where it names none. Every ask is taken a step in one pass of the cascade, since each pass is the page's style worked out again. */
+/** The token `ask`'s value is given by, or the value written out it comes to, a step after another ({@link stepOf}). */
+function followed(
+  ask: TokenAsk,
+  linkOf: AskLink,
+  styleIn: (el: Element) => CSSStyleDeclaration
+): WrittenOut | string | null {
+  let one: Following = { ...ask, seen: new Set(), share: null };
+  for (;;) {
+    const { holder = null, setter = null } = linkOf(one.el, one.property) ?? {};
+    if (!(holder && setter)) {
+      return null;
+    }
+    const step = stepOf(
+      { ...one, el: holder },
+      textOfRaw(setter).trim(),
+      styleIn
+    );
+    if (step === null || typeof step === "string" || "heldBy" in step) {
+      return step;
+    }
+    one = step;
+  }
+}
+
+/**
+ * The token each of `asks` is given by; null where it names none, or the
+ * read can't say what gives the value. Read together, once
+ * {@link cascadeAsked}: what they stand in is restyled once for them all, and
+ * the token that holds a value written out is looked for after, as that puts
+ * a probe in the drawing and has it restyled: between two asks, in Firefox,
+ * each of 850 reads that cost nothing took 4 ms, one 133.
+ */
 export function tokensOf(
   asks: readonly TokenAsk[],
   styleIn: (el: Element) => CSSStyleDeclaration
 ): (string | null)[] {
-  const found: (string | null)[] = asks.map(() => null);
-  const declared = new Declared();
-  let open = asks.map((ask, at): Following => ({
-    ...ask,
-    at,
-    seen: new Set(),
-    share: null,
-  }));
-  while (open.length > 0) {
-    const placed = open.flatMap((one) => {
-      const el = one.property === "color" ? declared.nearest(one) : one.el;
-      return el ? [{ ...one, el }] : [];
-    });
-    declared.read(placed);
-    open = placed.flatMap((one) => {
-      const value = declared.of(one);
-      const step = value === null ? null : stepOf(one, value, styleIn);
-      if (typeof step === "string") {
-        found[one.at] = step;
-      }
-      return step === null || typeof step === "string" ? [] : [step];
-    });
-  }
-  return found;
+  const els = asks.map(({ el }) => el);
+  const ends = cascade.standing(
+    new Set(els.flatMap((el) => chainOf(el).map(rootOf))),
+    () =>
+      askingOf(asDrawn(), els, (linkOf) =>
+        asks.map((ask) => followed(ask, linkOf, styleIn))
+      )
+  );
+  return ends.map((end, at) =>
+    end === null || typeof end === "string"
+      ? end
+      : (asks[at]?.written?.(end.value) ?? end.heldBy)
+  );
 }
 
 /**
@@ -234,6 +236,8 @@ export function tokensOf(
 export class ColoursWritten {
   readonly #host: Element;
   readonly #names: readonly string[];
+  /** The token of each value asked, looked for once. */
+  readonly #found = new Map<string, string | null>();
   #tokens: Map<string, string[]> | null = null;
 
   constructor(host: Element, names: readonly string[]) {
@@ -243,10 +247,16 @@ export class ColoursWritten {
 
   /** The token that holds `value`. */
   readonly tokenOf = (value: string): string | null => {
+    const had = this.#found.get(value);
+    if (had !== undefined) {
+      return had;
+    }
     this.#tokens ??= this.#read();
     const [drawn] = this.#drawn([value]);
     const held = drawn ? this.#tokens.get(drawn) : undefined;
-    return held?.join(" or ") ?? null;
+    const token = held?.join(" or ") ?? null;
+    this.#found.set(value, token);
+    return token;
   };
 
   #read(): Map<string, string[]> {
