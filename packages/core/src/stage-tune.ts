@@ -717,8 +717,8 @@ const REMOVAL = object({
       })
     )
   ),
-  /** An element of the reach that carries other classes than the clicked one may get another class back, which the page can't tell: only those that carry the same fall back as it does. */
-  varies: optional(boolean()),
+  /** The classes of each literal that holds one `gone` hides behind a merge, or may: an element of the reach that carries other ones of them than the clicked one does may get another class back, and one that carries the same falls back as it does. */
+  hides: optional(array(array(string()))),
   at: string(),
   set: string(),
   alone: array(picklist(TUNE_SIDE_NAMES)),

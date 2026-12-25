@@ -39,6 +39,7 @@ import type { CssParse } from "../css-source";
 import { type Code, type Node, offsetAt } from "../source";
 import { reaches, shorthandsOf, type Tailwind, writtenBy } from "../tailwind";
 import {
+  excludes,
   type Hidden,
   hiddenIn,
   lands,
@@ -152,6 +153,8 @@ export interface LiteralSpan {
   /** Where text can go in so the literal gains a class; null for a name (an identifier key, a directive). */
   insertAt: number | null;
   kind: Literal["kind"];
+  /** Those of its classes no merge drops for one of a literal that may apply with it: every element it applies on carries them ({@link lastingOf}). */
+  lasting: string[];
   /** Its 1-based line. */
   line: number;
   /** Where it stands: on the tag the walk started at, on a use-site tag up the element's chain, or elsewhere (a binding, an import, a recipe) that every line reading it draws. */
@@ -220,8 +223,13 @@ interface LineMerges {
 
 export type SetterAnswer =
   | {
-      /** Classes of the property in the literal's own states that a merge may have dropped from the element for it: what applies again once it goes. */
-      hides: { applies: Hidden["applies"]; at: string; name: string }[];
+      /** Classes of the property in the literal's own states that a merge may have dropped from the element for it: what applies again once it goes, each with every class its literal holds. */
+      hides: {
+        applies: Hidden["applies"];
+        at: string;
+        beside: string[];
+        name: string;
+      }[];
       kind: "literal";
       lineMerges: LineMerges;
       longhand: string;
@@ -513,11 +521,52 @@ function standsOf(
   return useTags.some(inside) ? "use" : "shared";
 }
 
+/** Whether a merge drops class `name` where one of `others` is given after it: one that sets what it sets in the same states. */
+function droppedFor(
+  tw: Tailwind,
+  name: string,
+  others: ReadonlySet<string>
+): boolean {
+  const sets = new Set(
+    writtenNames(tw, name).filter((one) => !one.startsWith("--"))
+  );
+  const own = baseOf(name).variants;
+  return [...others].some(
+    (each) =>
+      baseOf(each).variants === own &&
+      writtenNames(tw, each).some(
+        (one) => sets.has(one) || [...sets].some((had) => reaches(one, had))
+      )
+  );
+}
+
+/** Each literal's {@link LiteralSpan.lasting}, told once a walk. */
+const lastingKept = new WeakMap<Literal, string[]>();
+function lastingOf(tw: Tailwind, literal: Literal, reach: Reach): string[] {
+  let lasting = lastingKept.get(literal);
+  if (!lasting) {
+    const names = literal.tokens.map((one) => one.name);
+    const others = new Set(
+      reach.literals.flatMap((one) =>
+        one === literal || excludes(one, literal)
+          ? []
+          : one.tokens.map((each) => each.name)
+      )
+    );
+    lasting = literal.routes.every((one) => one.merges.length === 0)
+      ? names
+      : names.filter((name) => !droppedFor(tw, name, others));
+    lastingKept.set(literal, lasting);
+  }
+  return lasting;
+}
+
 /** A literal as answered, one class of it named. */
 const spanOf = (
   literal: Literal,
   token: string,
-  stands: LiteralSpan["stands"]
+  stands: LiteralSpan["stands"],
+  lasting: string[]
 ): LiteralSpan => ({
   choices: literal.routes[0]?.choices ?? [],
   classes: literal.tokens.map((one) => one.name),
@@ -531,6 +580,7 @@ const spanOf = (
   line: literal.line,
   kind: literal.kind,
   insertAt: literal.insertAt,
+  lasting,
   stands,
   token: literal.tokens.find((one) => one.name === token) ?? {
     at: literal.start,
@@ -853,30 +903,17 @@ function hidesOf(
     name !== token &&
     baseOf(name).variants === variants &&
     writtenNames(ctx.tw, name).some((one) => names.has(one));
-  // A merge drops a class for one that sets what it sets in the same states.
-  const droppable = (name: string): boolean => {
-    const sets = new Set(
-      writtenNames(ctx.tw, name).filter((one) => !one.startsWith("--"))
-    );
-    const own = baseOf(name).variants;
-    return [...ctx.listed].some(
-      (each) =>
-        baseOf(each).variants === own &&
-        writtenNames(ctx.tw, each).some(
-          (one) => sets.has(one) || [...sets].some((had) => reaches(one, had))
-        )
-    );
-  };
   return hiddenIn(
     reach,
     setter,
     hides,
-    droppable,
+    (name) => droppedFor(ctx.tw, name, ctx.listed),
     ctx.listed,
     ctx.onElement
   ).map((one) => ({
     applies: one.applies,
     at: `${relative(ctx.root, one.literal.file)}:${one.literal.line}`,
+    beside: one.literal.tokens.map((each) => each.name),
     name: one.name,
   }));
 }
@@ -898,7 +935,12 @@ function literalAnswer(
     !start.drawnByLibrary
   );
   const span = (one: Literal) =>
-    spanOf(one, token, standsOf(one, start, ctx.useTags));
+    spanOf(
+      one,
+      token,
+      standsOf(one, start, ctx.useTags),
+      lastingOf(ctx.tw, one, reach)
+    );
   switch (placement.kind) {
     case "open":
       return notProven(
