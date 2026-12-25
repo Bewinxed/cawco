@@ -2,29 +2,21 @@
 
 import { relaunchOf } from "@cawco/core/relaunch";
 import type { HubContext } from "../hub-context";
-import { UNREAD } from "../sends";
 import type { FrameAnswer, FrameRun } from "./frame-run";
 
 export type ProcessOutcomesContext = Pick<
   HubContext,
   | "db"
   | "processDied"
-  | "endPreviews"
-  | "escalateRoutedAsks"
-  | "finishStopDispatch"
-  | "forgetPending"
   | "launchSettled"
   | "lifecycle"
   | "losePending"
   | "machineCalls"
   | "processGeneration"
-  | "releaseHeld"
   | "sessionAsleep"
-  | "stopDispatches"
   | "takeBack"
   | "takeSendSignal"
   | "takeTaken"
-  | "turnWaiters"
 >;
 
 export const processOutcomeStagesOf = (ctx: ProcessOutcomesContext) => {
@@ -74,32 +66,10 @@ export const processOutcomeStagesOf = (ctx: ProcessOutcomesContext) => {
     const { message } = run;
     const body = message.payload;
     if (body.kind === "stopped" && message.instanceId) {
-      if (!ctx.lifecycle.confirm(message.machineId, message.instanceId, body)) {
-        return "stop";
-      }
-      ctx.launchSettled(message.instanceId, "it was stopped");
-      for (const [key, sent] of ctx.stopDispatches) {
-        if (
-          sent.instanceId === message.instanceId &&
-          sent.machineId === message.machineId
-        ) {
-          ctx.finishStopDispatch(key, "runner-gone");
-        }
-      }
-      ctx.turnWaiters
-        .get(message.instanceId)
-        ?.reject(
-          new Error("the summariser session stopped before it answered")
-        );
-      ctx.releaseHeld(message.instanceId);
-      ctx.endPreviews(message.instanceId);
-      // Its live work took its final state as the end was confirmed
-      // (lifecycle `confirmed`, tree-stops.ts), naming who stopped it
-      // when the hub heard.
-      // What it was sent and had not read did not go, unless it wrote
-      // some of it down as it stopped.
-      ctx.forgetPending(message.instanceId, UNREAD.stopped);
-      ctx.escalateRoutedAsks(message.instanceId);
+      // What a confirmed end leaves behind is server.ts `confirmed`'s. One
+      // that is not this process's, as a start took the stop back, does
+      // nothing: that start's process runs.
+      ctx.lifecycle.confirm(message.machineId, message.instanceId, body);
       return "stop";
     }
     return "continue";

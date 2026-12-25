@@ -15,6 +15,8 @@ interface Snapshot {
   custody: SessionCustody;
 }
 
+type OwnedRow = ReturnType<DbShape["sessionOwnership"]>[number];
+
 /** A held session's restore asked again while its machine has not attached it. */
 const RESTORES = { firstMs: 1000, mostMs: 30_000 };
 
@@ -45,7 +47,8 @@ export const createSessionLifecycle = (ports: {
    * shows its conversation, though its row stays until its machine confirms.
    */
   deleteBegun: (id: string) => void;
-  confirmed: (row: ReturnType<DbShape["sessionOwnership"]>[number]) => void;
+  /** Its end is confirmed, by its machine's word (`confirm`) or by a custody reading taken after its stop (`reconcile`): `row` as it stood before. */
+  confirmed: (row: OwnedRow) => void;
   /** The rows this reconcile read (db `ownedToReconcile`): the machine's removed opencode sessions among them are recovered. */
   recoverRemoved: (
     machineId: string,
@@ -63,12 +66,9 @@ export const createSessionLifecycle = (ports: {
   const unavailable = new Set<string>();
   const preservedUnattached = new Set<string>();
   let sequence = 0;
-  const generation = (row: ReturnType<DbShape["sessionOwnership"]>[number]) =>
-    JSON.stringify([row.id, row.spawnedAt]);
+  const generation = (row: OwnedRow) => JSON.stringify([row.id, row.spawnedAt]);
 
-  const finishTranscript = (
-    row: ReturnType<DbShape["sessionOwnership"]>[number]
-  ) => {
+  const finishTranscript = (row: OwnedRow) => {
     if (
       deleting.has(row.id) ||
       (row.endRetryAt && row.endRetryAt.getTime() > Date.now())
@@ -107,6 +107,66 @@ export const createSessionLifecycle = (ports: {
         ports.changed(row.machineId);
       })
       .finally(() => deleting.delete(row.id));
+  };
+
+  /** The conversations of `rows`, its machine's sessions, that the stop of `row` leaves be, where one server holds them all. */
+  const claimedBeside = (
+    row: OwnedRow,
+    rows: readonly OwnedRow[]
+  ): Pick<NamedStop, "claimedSessionIds"> => {
+    if (traitsOf(row.harness).custody !== "server") {
+      return {};
+    }
+    const snapshot = snapshots.get(row.machineId);
+    const up = new Set([
+      ...(snapshot?.attached ?? []),
+      ...((snapshot?.custody.state === "available" &&
+        snapshot.custody.pending) ||
+        []),
+      ...attaching.keys(),
+    ]);
+    const claimedSessionIds = rows.flatMap((owner) =>
+      owner.id !== row.id &&
+      traitsOf(owner.harness).custody === "server" &&
+      owner.sessionId &&
+      (!row.sessionId ||
+        ["running", "starting"].includes(owner.status) ||
+        up.has(owner.id))
+        ? [owner.sessionId]
+        : []
+    );
+    return { claimedSessionIds };
+  };
+
+  /**
+   * `row`'s stop sent to its machine, once for each request that waits on it.
+   * `rows`: its machine's sessions ({@link claimedBeside}).
+   */
+  const sendStop = (row: OwnedRow, rows: readonly OwnedRow[]): void => {
+    const waiting = [...requests].flatMap(([requestId, request]) =>
+      request.id === row.id && request.generation === generation(row)
+        ? [requestId]
+        : []
+    );
+    for (const requestId of waiting.length > 0 ? waiting : [undefined]) {
+      sequence += 1;
+      const delivered = ports.send(row.machineId, {
+        ...(requestId ? { requestId } : {}),
+        stopSequence: sequence,
+        instanceId: row.id,
+        processGeneration: generation(row),
+        harness: row.harness,
+        ...(row.sessionId ? { sessionId: row.sessionId } : {}),
+        cwd: row.cwd,
+        ...claimedBeside(row, rows),
+        discard: row.endIntent === "discard" && row.status !== "discarded",
+        ...(deletesSession(row.endIntent) ? { forget: true as const } : {}),
+      });
+      if (delivered) {
+        issued.set(row.id, { generation: generation(row), sequence });
+        delivering.set(row.id, generation(row));
+      }
+    }
   };
 
   const reconcile = (
@@ -184,47 +244,7 @@ export const createSessionLifecycle = (ports: {
         if (delivering.get(row.id) === generation(row)) {
           continue;
         }
-        const requestIds = [...requests].flatMap(([requestId, request]) =>
-          request.id === row.id && request.generation === generation(row)
-            ? [requestId]
-            : []
-        );
-        for (const requestId of requestIds.length ? requestIds : [undefined]) {
-          sequence += 1;
-          const delivered = ports.send(machineId, {
-            ...(requestId ? { requestId } : {}),
-            stopSequence: sequence,
-            instanceId: row.id,
-            processGeneration: generation(row),
-            harness: row.harness,
-            ...(row.sessionId ? { sessionId: row.sessionId } : {}),
-            cwd: row.cwd,
-            ...(traitsOf(row.harness).custody === "server"
-              ? {
-                  claimedSessionIds: rows.flatMap((owner) =>
-                    owner.id !== row.id &&
-                    traitsOf(owner.harness).custody === "server" &&
-                    owner.sessionId &&
-                    (!row.sessionId ||
-                      ["running", "starting"].includes(owner.status) ||
-                      attached.has(owner.id) ||
-                      pending.has(owner.id) ||
-                      attaching.has(owner.id))
-                      ? [owner.sessionId]
-                      : []
-                  ),
-                }
-              : {}),
-            discard: row.endIntent === "discard" && row.status !== "discarded",
-            ...(deletesSession(row.endIntent) ? { forget: true as const } : {}),
-          });
-          if (delivered) {
-            issued.set(row.id, { generation: generation(row), sequence });
-          }
-          if (delivered) {
-            delivering.set(row.id, generation(row));
-          }
-        }
+        sendStop(row, rows);
         continue;
       }
       issued.delete(row.id);
@@ -365,6 +385,41 @@ export const createSessionLifecycle = (ports: {
         (snapshot.custody.instances.includes(id) ||
           snapshot.attached.includes(id) ||
           (snapshot.custody.pending ?? []).includes(id))
+      );
+    },
+    /**
+     * Whether the session's stop is stored and has not gone to its machine on
+     * this connection: the machine cannot say yet which sessions it runs
+     * ({@link reconcile}), and the stop goes once it can.
+     */
+    unsent: (id: string): boolean => {
+      const row = ports.db.ownedInstance(id);
+      return (
+        !!row?.endIntent &&
+        !row.endConfirmedAt &&
+        issued.get(id)?.generation !== generation(row)
+      );
+    },
+    /**
+     * A session is about to start again, which takes its unconfirmed stop
+     * back: one its machine has not been sent goes now, ahead of the start.
+     * It waits on no custody reading, as nothing is read from it: the start
+     * names a process of its own, and this stop's confirmation is that of the
+     * process before it.
+     */
+    sendStopAhead: (id: string): void => {
+      const row = ports.db.ownedInstance(id);
+      if (
+        row?.endIntent !== "stop" ||
+        row.endConfirmedAt ||
+        delivering.get(id) === generation(row)
+      ) {
+        return;
+      }
+      const snapshot = snapshots.get(row.machineId);
+      sendStop(
+        row,
+        ports.db.ownedToReconcile(row.machineId, snapshot?.attached ?? [])
       );
     },
     preserveUnattached: (id: string) => preservedUnattached.add(id),

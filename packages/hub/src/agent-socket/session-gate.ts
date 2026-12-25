@@ -136,14 +136,13 @@ export const sessionGateStagesOf = (ctx: SessionGateContext) => {
         ctx.db.noteEndReason(run.ownedSession.id, reason);
       }
     }
-    if (
-      body.kind === "error" &&
-      agentFrame.errorVerb === "stop" &&
-      run.ownedSession?.endIntent
-    ) {
+    if (body.kind === "error" && agentFrame.errorVerb === "stop") {
       // A forget waiting on it says why; the stop stays owed, and a
-      // later confirmation still reports it stopped.
-      ctx.projectStops.failed(run.ownedSession.id, body.message);
+      // later confirmation still reports it stopped. Taken back by a start
+      // meanwhile, it says nothing of the process that start brought.
+      if (run.ownedSession?.endIntent) {
+        ctx.projectStops.failed(run.ownedSession.id, body.message);
+      }
       return "stop";
     }
     return "continue";

@@ -52,6 +52,7 @@ export type StartHoldsContext = Pick<
   | "sessionName"
   | "startSent"
   | "startsFreed"
+  | "stopAwaited"
   | "tellEndedByMove"
   | "wakesForSend"
   | "workItems"
@@ -360,6 +361,14 @@ export const createStartHolds = (
     if (item?.stoppingAt && isLive(item.state)) {
       console.info(
         `[hub] not waking ${instanceId} for a send: a stop holds its item ${item.id} until its end is confirmed`
+      );
+      return;
+    }
+    // Stopped with its delegates, its own end waiting on theirs: started now,
+    // that end would take this process.
+    if (ctx.stopAwaited(instanceId)) {
+      console.info(
+        `[hub] not waking ${instanceId} for a send: its stop waits for its delegates to end`
       );
       return;
     }

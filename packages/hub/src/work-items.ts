@@ -5240,6 +5240,22 @@ export const createWorkItems = ({
     }
   };
 
+  /**
+   * Whether an item was stopped, or ended, while its inputs went in: its
+   * brief is that work's opening, and sent now it would start the session
+   * again on it.
+   */
+  const briefOverdue = (itemId: string): boolean => {
+    const now = db.workItem(itemId);
+    if (now && LIVE.has(now.state) && !now.stoppingAt) {
+      return false;
+    }
+    console.info(
+      `[work-items] ${itemId}: its brief is not sent, as its work ${now?.stoppingAt ? "is being stopped" : `is ${now?.state ?? "gone"}`}`
+    );
+    return true;
+  };
+
   /** {@link spawnNow}, in one transaction when the caller lets go of something with it ({@link WorkItemRequest.briefed}). */
   const spawnIn = (...spawned: Parameters<typeof spawnNow>) => {
     const [, , , { briefed }] = spawned;
@@ -5371,7 +5387,11 @@ export const createWorkItems = ({
       // being written ("ENOENT … rename …/inputs/…", 2026-10-20). Inputs that
       // cannot go fail the item in their words, its report says so, and its
       // session ends.
-      handInWhenStarted(item, workspace, inputs, brief);
+      handInWhenStarted(item, workspace, inputs, () => {
+        if (!briefOverdue(item.id)) {
+          brief();
+        }
+      });
     } else {
       brief();
     }

@@ -302,7 +302,10 @@ import {
 } from "@cawco/core/words/relaunch";
 import {
   STOP_ANSWERED_UNENDED,
+  stopStartedAgain,
   stopUnconfirmed,
+  stopUnsent,
+  stopUnsentHere,
 } from "@cawco/core/words/session-ends";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { triggerWords } from "@cawco/core/words/triggers";
@@ -1452,6 +1455,7 @@ export const createServer = (
     endLeak: () => endLeak,
     keepWork: () => keepWork,
     tellWorkEnded: () => tellWorkEnded,
+    endAhead: () => (instanceId) => treeStops.endAhead(instanceId),
     endPreviews: () => endPreviews,
     fileAtThreshold: () => fileAtThreshold,
     finishStopDispatch: () => finishStopDispatch,
@@ -1680,6 +1684,8 @@ export const createServer = (
     startsTurnIn: () => startsTurnIn,
     stepUuids: () => stepUuids,
     stepWords: () => stepWords,
+    stopAwaited: () => (instanceId) => treeStops.awaited(instanceId),
+    stopOver: () => stopOver,
     stopCompaction: () => stopCompaction,
     takenUpBy: () => takenUpBy,
     transcripts: () => transcripts,
@@ -1891,6 +1897,7 @@ export const createServer = (
     keepPrompt: () => keepPrompt,
     releaseTurns: () => releaseTurns,
     publishDelegateEvent: () => publishDelegateEvent,
+    settleEnded: () => settleEnded,
     settlePending: () => settlePending,
     touched: () => touched,
     usageCounter: () => usageCounter,
@@ -1986,7 +1993,10 @@ export const createServer = (
     sentFrame,
     sessionSend,
     settleBackoff,
+    settleEnded,
     settlePending,
+    stopGiven,
+    stopOver,
     takeBack,
     takeSendSignal,
     takeTaken,
@@ -3941,6 +3951,7 @@ export const createServer = (
       .some(
         (send) =>
           send.envelope !== null &&
+          !send.endedByStop &&
           startsTurnIn(row, send.envelope.payload.message)
       );
   /**
@@ -6862,9 +6873,31 @@ export const createServer = (
       ? row.id
       : undefined;
   };
+  /**
+   * A session's stop is over: what it was sent since goes, starting it again
+   * where its sender may. Once whatever heard the end is done with it: a
+   * reconcile still reads the rows it took.
+   */
+  const stopEnded = (instanceId: string): void =>
+    soon(() => {
+      processEvent(instanceId);
+      releaseOwed({ instanceId });
+    });
   const lifecycle = createSessionLifecycle({
     db,
     confirmed: (row) => {
+      const { id } = row;
+      launchSettled(id, "it was stopped");
+      for (const [key, sent] of stopDispatches) {
+        if (sent.instanceId === id && sent.machineId === row.machineId) {
+          finishStopDispatch(key, "runner-gone");
+        }
+      }
+      turnWaiters
+        .get(id)
+        ?.reject(
+          new Error("the summariser session stopped before it answered")
+        );
       // A forget waiting on this session's end hears it now, not at the ask.
       projectStops.confirmed(row.id);
       // Its held item takes its final state, and a stop walking its tree
@@ -6872,6 +6905,20 @@ export const createServer = (
       treeStops.confirmed(row);
       // Ended, it holds its finished item's workspace no longer.
       workItems.settleFor(row.id);
+      releaseHeld(id);
+      endPreviews(id);
+      // Its live work took its final state above, naming who stopped it when
+      // the hub heard. What it was sent before a stop and had not read did
+      // not go, unless it wrote some of it down as it stopped; what it was
+      // sent since is its next process's (sends.ts `stopGiven`).
+      forgetPending(
+        id,
+        UNREAD.stopped,
+        false,
+        row.endIntent === "stop" ? "newer" : "none"
+      );
+      escalateRoutedAsks(id);
+      stopEnded(id);
     },
     // From the rows the reconcile read: each reconcile read the machine's
     // every row three times over, at each heartbeat (hub-restart-load).
@@ -7097,6 +7144,14 @@ export const createServer = (
     intent: SessionEndIntent,
     by: EndedBy,
     requestId?: string
+  ): void =>
+    stopGiven([instanceId], () => askEnd(instanceId, intent, by, requestId));
+  /** {@link endSession}'s end asked of its machine: for a stop given already, asked once its delegates have ended (tree-stops.ts). */
+  const askEnd = (
+    instanceId: string,
+    intent: SessionEndIntent,
+    by: EndedBy,
+    requestId?: string
   ): void => {
     const row = db.ownedInstance(instanceId);
     lifecycle.endSession(instanceId, intent, requestId);
@@ -7134,10 +7189,12 @@ export const createServer = (
    */
   const oweStop = (instanceId: string, by: EndedBy): void => {
     const row = db.ownedInstance(instanceId);
-    lifecycle.oweEndSession(instanceId, "stop");
-    if (row) {
-      sessionEnding(row, by);
-    }
+    stopGiven([instanceId], () => {
+      lifecycle.oweEndSession(instanceId, "stop");
+      if (row) {
+        sessionEnding(row, by);
+      }
+    });
   };
   /** Who stops a project's sessions: the hub, as the project goes or Caw is turned off. */
   const PROJECT_STOP: EndedBy = {
@@ -7184,9 +7241,11 @@ export const createServer = (
    * The stop sent under `requestId` for `instanceId`, waited on while its
    * machine holds it (agent request-record.ts `holdNamed`, named on every
    * beat): done once its machine answered with the session's end
-   * confirmed. Its machine not connected, its beats no longer naming the
-   * stop, or its answer with the end unconfirmed rejects in words; the stop
-   * stays stored either way, delivered again at each reconcile.
+   * confirmed. Its machine not connected, a stop it was never sent as it
+   * cannot read its custody, its beats no longer naming the stop, or its
+   * answer with the end unconfirmed rejects in words; the stop stays stored
+   * each time, delivered again at each reconcile. So does a session that runs
+   * again on what was sent after the stop.
    */
   const stopHeard = async (
     instanceId: string,
@@ -7205,6 +7264,12 @@ export const createServer = (
       : await machineCalls.untilAnswered(machineId, requestId);
     if (ended()) {
       return;
+    }
+    if (!db.ownedInstance(instanceId)?.endIntent) {
+      throw new Error(stopStartedAgain(instanceId));
+    }
+    if (registry.agent(machineId) && lifecycle.unsent(instanceId)) {
+      throw new Error(stopUnsent(instanceId, machineName(machineId)));
     }
     throw new Error(
       stopUnconfirmed(
@@ -7284,7 +7349,11 @@ export const createServer = (
                 kind: "control_result",
                 requestId,
                 ok: false,
-                error: `Stop got no answer within ${secondsOf(settled.after)} s. The machine may be offline. Check the machine, then retry.`,
+                error:
+                  registry.agent(message.machineId) &&
+                  lifecycle.unsent(instanceId)
+                    ? stopUnsentHere(machineName(message.machineId))
+                    : `Stop got no answer within ${secondsOf(settled.after)} s. The machine may be offline. Check the machine, then retry.`,
               },
               "timed-out"
             );
@@ -9701,7 +9770,13 @@ export const createServer = (
     // stopped and waited on while its machine holds the stop.
     end: async (instanceId) => {
       const row = db.ownedInstance(instanceId);
-      if (!row || (row.endIntent && row.endConfirmedAt)) {
+      if (!row) {
+        return;
+      }
+      // Ended already, it has no process to stop: what it was sent since its
+      // last stop, and not gone yet, this one ends.
+      if (row.endIntent && row.endConfirmedAt) {
+        stopGiven([instanceId], () => undefined);
         return;
       }
       if (
@@ -9884,8 +9959,10 @@ export const createServer = (
   const treeStops = createTreeStops({
     db,
     workItems,
+    given: stopGiven,
+    settled: stopEnded,
     end: (instanceId, by, requestId) => {
-      endSession(instanceId, "stop", by, requestId);
+      askEnd(instanceId, "stop", by, requestId);
       endPreviews(instanceId);
       noteInterrupt(instanceId);
     },
@@ -11787,7 +11864,9 @@ export const createServer = (
   /** What follows a workspace's archive: its sessions' pending sends and routed asks, and the dashboards. */
   const workspaceArchived = (workspace: WorkspaceRow): void => {
     for (const item of db.workItemsIn(workspace.id)) {
-      forgetPending(item.instanceId, UNREAD.ended);
+      // Its sessions were stopped for it: what they were sent since waits for
+      // the workspace to be made again, or is refused as it goes.
+      forgetPending(item.instanceId, UNREAD.ended, false, "newer");
       escalateRoutedAsks(item.instanceId);
     }
   };

@@ -163,8 +163,7 @@ export type AskRoutingContext = Pick<
   | "reachCalls"
   | "registry"
   | "sessionName"
-  | "settlePending"
-  | "startsTurnIn"
+  | "settleEnded"
   | "touched"
   | "transcripts"
   | "usageCounter"
@@ -199,11 +198,13 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     /**
      * `all`: the session runs again, so nothing it was sent fails here — what
      * its process never read is owed to the next one, as its machine hands it
-     * back ({@link takeBack}) or {@link losePending} decides. `none`: it never
-     * runs again (stopped, deleted, archived, nothing to resume), and what it
-     * never read fails for `why`.
+     * back ({@link takeBack}) or {@link losePending} decides. `newer`: a stop
+     * ended it, and only what that stop ends fails (sends.ts `stopGiven`):
+     * what was sent after it is owed to the next process. `none`: it never
+     * runs again (deleted, nothing to resume), and what it never read fails
+     * for `why`.
      */
-    keep: "none" | "all" = "none",
+    keep: "none" | "newer" | "all" = "none",
     /** What its failed sends offer back, beside `why` (a wake's refusal, `wakeOf`). */
     refusal?: StoredSendRefusal
   ): void => {
@@ -249,25 +250,8 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     // may hold it still: custody decides that (`decideCustody`).
     if (!outlived) {
       ctx.inCustody.delete(instanceId);
-      // What is kept for the session at rest ({@link startsTurnIn}) never
-      // reached a process: no process's end fails it. It waits for a person
-      // or its parent.
-      const [row] = ctx.db.getInstancesByIds([instanceId]);
-      const keptAtRest = ({ owedHeld, body }: SentMessageRow): boolean =>
-        !!(owedHeld && row && body.origin) &&
-        !ctx.startsTurnIn(
-          { ...row, status: "stopped" },
-          { origin: body.origin, shouldQuery: body.shouldQuery }
-        );
-      if (keep === "none") {
-        ctx.settlePending(
-          instanceId,
-          why,
-          "fail",
-          (send) => !keptAtRest(send),
-          undefined,
-          refusal
-        );
+      if (keep !== "all") {
+        ctx.settleEnded(instanceId, why, keep, refusal);
         // Unless it never runs again: then the notices kept for it end,
         // as nothing will wake it for them (owed-ends.ts).
         ctx.endOwedNotices({ instanceId });
@@ -276,7 +260,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     // A session that never runs again: what fleet watch read of it is over,
     // and a triage run that was it frees its slot. One that runs again
     // (a launch, a restart) is the same session to fleet watch.
-    if (keep === "none") {
+    if (keep !== "all") {
       ctx.watch?.forget(instanceId);
     }
     ctx.usageCounter.forget(instanceId);

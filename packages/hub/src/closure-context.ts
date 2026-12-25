@@ -519,6 +519,8 @@ export interface ClosureContext {
   embedKeyOf: (id: string) => string | undefined;
   /** Ends the notices owed to a session nothing will wake (sends.ts `endOwedNotices`, owed-ends.ts). */
   /** Whether a session is over for good: stopped, its workspace archived, stranded, or gone (server.ts). */
+  /** Its own end asked now, ahead of the delegates its stop waits on (tree-stops.ts `endAhead`). */
+  endAhead: (instanceId: string) => void;
   endedForGood: (instanceId: string) => boolean;
   endOwedNotices: (of: { instanceId: string } | "every") => void;
   endSession: (
@@ -573,7 +575,7 @@ export interface ClosureContext {
     instanceId: string,
     why: string,
     outlived?: boolean,
-    keep?: "none" | "all",
+    keep?: "none" | "newer" | "all",
     refusal?: StoredSendRefusal | undefined
   ) => void;
   forgetPendingOf: (accountId: string) => void;
@@ -1282,6 +1284,13 @@ export interface ClosureContext {
   ) => Promise<string>;
   sessionWorkspace: SessionCallsDeps["sessionWorkspace"];
   settledContinuation: SessionCallsDeps["settledContinuation"];
+  /** What an ended session was sent and has not read, decided: failed whole, or only what its stop ends (sends.ts `settleEnded`). */
+  settleEnded: (
+    instanceId: string,
+    why: string,
+    keep: "none" | "newer",
+    refusal?: StoredSendRefusal | undefined
+  ) => void;
   settleMode: (
     machineId: string,
     payload: NamedSpawn,
@@ -1423,6 +1432,8 @@ export interface ClosureContext {
   /** The waits sessions set on their plans' steps, and their wakes (step-waits.ts). */
   stepWaits: StepWaits;
   stepWords: (stage: LimitCompactionStage) => string;
+  /** Whether a stop given to the session waits for its delegates to end before its own end is asked (tree-stops.ts `awaited`). */
+  stopAwaited: (instanceId: string) => boolean;
   stopCompaction: (instanceId: string) => void;
   stopDispatches: Map<
     string,
@@ -1434,6 +1445,8 @@ export interface ClosureContext {
       timer: HubTimer;
     }
   >;
+  /** What a stop marked and nothing settled is decided, its process gone and no stop standing (sends.ts `stopOver`). */
+  stopOver: (instanceId: string) => void;
   stopProjectBrowsers: (projectId: string) => Promise<string | undefined>;
   /** The person stopped the session, by a Stop or an interrupt (sends.ts). */
   stoppedByPerson: (instanceId: string) => void;

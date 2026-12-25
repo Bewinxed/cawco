@@ -1204,6 +1204,7 @@ const SendHoldShape = /* @__PURE__ */ builtOnUse(() =>
       "resting",
       "signin",
       "starting",
+      "stopping",
       "update",
     ]),
     "SendHold",

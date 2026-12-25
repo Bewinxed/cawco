@@ -69,9 +69,17 @@ export interface TreeStopDeps {
   readonly db: DbShape;
   /**
    * Asks the session's end of its machine for `by`, stored first and sent
-   * now, or when an away machine is back (server.ts `endSession`, `oweStop`).
+   * now, or when an away machine is back (server.ts `askEnd`). Its stop was
+   * given as the walk was filed (`given`).
    */
   readonly end: (instanceId: string, by: EndedBy, requestId?: string) => void;
+  /**
+   * The stop is given to `instanceIds`, `store` filing it: it ends what each
+   * was sent until now, and nothing sent after (sends.ts `stopGiven`).
+   */
+  readonly given: (instanceIds: readonly string[], store: () => void) => void;
+  /** The stop is over for a session, its item's final state taken: what it was sent since may go. */
+  readonly settled: (instanceId: string) => void;
   readonly workItems: Pick<
     WorkItems,
     "reportStopped" | "stopConfirmed" | "stopping"
@@ -94,7 +102,13 @@ const askerWords = (by: EndedBy): string => {
   }
 };
 
-export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
+export const createTreeStops = ({
+  db,
+  end,
+  given,
+  settled,
+  workItems,
+}: TreeStopDeps) => {
   /**
    * The request a person's Stop of a session with nothing under it waits
    * on, by session: its end's own receipt (server.ts `stopFromDashboard`).
@@ -216,6 +230,7 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
     if (row.instanceId === row.rootId && item) {
       reportRoot(row, item);
     }
+    settled(row.instanceId);
   };
 
   /**
@@ -262,6 +277,30 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
   /** Whether `id`'s session's end is stored on its row, waiting on its machine or confirmed. */
   const endOnRecord = (id: string): boolean =>
     !!db.ownedInstance(id)?.endIntent;
+
+  /** Whether a stop given to `id` waits for the sessions under it, its own end not asked yet. */
+  const awaited = (id: string): boolean => {
+    const row = db.treeStops.get(id);
+    return !!row && !row.endedAt;
+  };
+
+  /**
+   * `id`'s end asked now, ahead of the sessions under it: someone who may
+   * start it again wrote to it since its stop, and goes on with the process
+   * after this one. Its row keeps its place until those under it have ended.
+   */
+  const endAhead = (id: string): void => {
+    const row = db.treeStops.get(id);
+    if (!row || row.endedAt) {
+      return;
+    }
+    db.treeStops.ended(id, new Date());
+    console.log(
+      `[tree-stops] ${id}: written to since its stop; its end is asked of its machine ahead of the ${db.treeStops.under(id).length} session(s) under it`
+    );
+    end(id, row.by, receipts.get(id));
+    receipts.delete(id);
+  };
 
   /** Whether `id`'s session runs a live item a stop holds (work-items.ts `stopping`). */
   const holdsItem = (id: string): boolean => {
@@ -315,7 +354,9 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
   const stop = (
     rootId: string,
     by: EndedBy,
-    requestId?: string
+    requestId?: string,
+    /** The hub's own asking of a stop given before ({@link heldAlone}): what `rootId` was sent since stays its next process's. */
+    again = false
   ): { under: number } => {
     if (requestId && !db.ownedInstance(rootId)) {
       throw new Error(
@@ -327,14 +368,27 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
       receipts.set(rootId, requestId);
     }
     const askedAt = new Date();
-    db.treeStops.put(
-      reached.map(({ id, parentId }) => ({
-        instanceId: id,
-        rootId,
-        parentId,
-        by,
-        askedAt,
-      }))
+    given(
+      reached.flatMap(({ id }) => (again && id === rootId ? [] : [id])),
+      () => {
+        // One a stop holds already keeps its place there. Started again since
+        // its end was asked, it is running once more: this stop has its end
+        // asked anew, where the row's own would find it taken back.
+        for (const { id } of reached) {
+          if (db.treeStops.get(id)?.endedAt && !endOnRecord(id)) {
+            db.treeStops.ended(id, null);
+          }
+        }
+        db.treeStops.put(
+          reached.map(({ id, parentId }) => ({
+            instanceId: id,
+            rootId,
+            parentId,
+            by,
+            askedAt,
+          }))
+        );
+      }
     );
     for (const { id } of reached) {
       const [row] = db.getInstancesByIds([id]);
@@ -358,6 +412,8 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
      * receipt, which the root's end carries when nothing is under it.
      */
     stop,
+    awaited,
+    endAhead,
 
     /**
      * The machine confirmed `row`'s session ended: its live item takes its
@@ -385,7 +441,9 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
         );
         stop(
           item.instanceId,
-          item.stoppedBy ?? { kind: "hub", why: workWords.stopTakenBack }
+          item.stoppedBy ?? { kind: "hub", why: workWords.stopTakenBack },
+          undefined,
+          true
         );
       }
       advance();

@@ -10,8 +10,8 @@ export interface TreeStopsDb {
   readonly all: () => TreeStopRow[];
   /** Its session ended and its item took its final state: the row goes. */
   readonly drop: (instanceId: string) => void;
-  /** Its own end was asked of its machine, at `at`. */
-  readonly ended: (instanceId: string, at: Date) => void;
+  /** Its own end was asked of its machine, at `at`; null as a stop given again has it asked anew. */
+  readonly ended: (instanceId: string, at: Date | null) => void;
   /** The row of `instanceId`, if a stop holds it. */
   readonly get: (instanceId: string) => TreeStopRow | undefined;
   /** Rows filed for one stop, each session once: one a stop already holds keeps its row. */

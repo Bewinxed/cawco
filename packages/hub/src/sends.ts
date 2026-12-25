@@ -420,6 +420,13 @@ const NO_WORK_HOLD: WorkHolds = {
   paused: false,
 };
 
+/** What an owed send starts its session again from (`handOwed`): never a failed start or process. */
+const WOKEN_BY_OWED: ReadonlySet<string> = new Set([
+  "sleeping",
+  "stopping",
+  "stopped",
+]);
+
 /** The hold a send is said to wait for, the rest in order behind it. */
 const firstWorkHold = (holds: {
   blocked: boolean;
@@ -456,6 +463,7 @@ export type SendsContext = Pick<
   | "board"
   | "credentialTurns"
   | "db"
+  | "endAhead"
   | "forgetPending"
   | "forkNoticeFor"
   | "hubStep"
@@ -492,6 +500,7 @@ export type SendsContext = Pick<
   | "startsTurnIn"
   | "stepUuids"
   | "stepWords"
+  | "stopAwaited"
   | "stopCompaction"
   | "streams"
   | "takenUpBy"
@@ -1105,6 +1114,11 @@ export const createSends = (ctx: SendsContext) => {
     if (!lost) {
       return false;
     }
+    // A stop given after it ends it: no later process is owed it.
+    if (now.endedByStop) {
+      failSend(now, UNREAD.stopped);
+      return false;
+    }
     // A keep-alive ping is kept for no process but the one it was for, and
     // nothing starts a session to warm its cache: it did not go.
     if (!ctx.db.oweAgain(now.uuid)) {
@@ -1141,6 +1155,122 @@ export const createSends = (ctx: SendsContext) => {
     ctx.forgetPending(instanceId, why, false, runsAgain ? "all" : "none");
     if (runsAgain) {
       oweUnread(instanceId, why);
+    }
+  };
+
+  /**
+   * THE RULE BETWEEN A STOP AND A SEND: a stop ends what was sent before it
+   * was given, and nothing sent after, however late its machine hears or
+   * confirms it. The hub takes both, so the order is the one it took them
+   * in, kept on each send (`sent_messages.ended_by_stop`), read by no clock
+   * and by no machine's word. `store` files the stop. What is pending then is
+   * marked first, so a hub that ends between the two leaves no stop that ends
+   * nothing; what the hub itself still holds was never handed to a process,
+   * and fails now. What its machine has is decided once its process is gone,
+   * as the stop may cut its turn into reading it ({@link stopOver}). A stop
+   * is given once: asked of its machine again, or later, once the session's
+   * delegates have ended (tree-stops.ts), it marks nothing more.
+   */
+  const stopGiven = (
+    instanceIds: readonly string[],
+    store: () => void
+  ): void => {
+    const kept: SentMessageRow[] = [];
+    for (const instanceId of instanceIds) {
+      // Stopped as it was continued in another session, which what it is owed
+      // goes to ({@link moveOwedSend}).
+      const goesOn = !!ctx.db.getInstancesByIds([instanceId])[0]?.continuedInto;
+      for (const send of ctx.db.sendsIn(instanceId, ["pending"])) {
+        if ((goesOn && send.owedHeld) || keptAtRest(send)) {
+          continue;
+        }
+        const marked = ctx.db.updateSend(send.uuid, { endedByStop: true });
+        if (marked?.owedHeld) {
+          kept.push(marked);
+        }
+      }
+    }
+    store();
+    for (const send of kept) {
+      failSend(send, UNREAD.stopped);
+    }
+  };
+
+  /**
+   * Whether a stop given to the session has still to end its process: its
+   * end is not asked yet, as delegates under it end first (tree-stops.ts), or
+   * its machine has not confirmed it. What is sent meanwhile waits at the
+   * hub: handed to that process, the stop would end it too.
+   */
+  const stopStands = (instanceId: string): boolean => {
+    if (ctx.stopAwaited(instanceId)) {
+      return true;
+    }
+    const owned = ctx.db.ownedInstance(instanceId);
+    return !!owned?.endIntent && !owned.endConfirmedAt;
+  };
+
+  /**
+   * The process a stop was given for is gone with no stop standing: a start
+   * replaced it before its machine confirmed the stop, or the hub ended
+   * between that confirmation and this. What the stop marked and nothing has
+   * settled is decided now. The confirmation itself settles it through
+   * `forgetPending`.
+   */
+  const stopOver = (instanceId: string): void => {
+    if (
+      !stopStands(instanceId) &&
+      ctx.db.sendsIn(instanceId, ["pending"]).some((send) => send.endedByStop)
+    ) {
+      settlePending(
+        instanceId,
+        UNREAD.stopped,
+        "fail",
+        (send) => send.endedByStop
+      );
+    }
+  };
+
+  /**
+   * Whether an owed send is kept for its session at rest: its sender may not
+   * start a turn in a stopped session (server.ts `startsTurnIn`). It never
+   * reached a process, so no process's end and no stop ends it. It waits for
+   * a person or its parent.
+   */
+  const keptAtRest = (send: SentMessageRow): boolean => {
+    const { body } = send;
+    const [row] = ctx.db.getInstancesByIds([send.instanceId]);
+    return (
+      !!(send.owedHeld && row && body.origin) &&
+      !ctx.startsTurnIn(
+        { ...row, status: "stopped" },
+        { origin: body.origin, shouldQuery: body.shouldQuery }
+      )
+    );
+  };
+
+  /**
+   * What a session whose process ended was sent and has not read, but what is
+   * kept for it at rest ({@link keptAtRest}): all of it fails for `why` as the
+   * session never runs again (`keep` none); ended by a stop (`newer`), only
+   * what that stop ends fails, and the rest is owed to its next process.
+   */
+  const settleEnded = (
+    instanceId: string,
+    why: string,
+    keep: "none" | "newer",
+    refusal?: StoredSendRefusal
+  ): void => {
+    settlePending(
+      instanceId,
+      why,
+      "fail",
+      (send) => !keptAtRest(send) && (keep === "none" || send.endedByStop),
+      undefined,
+      refusal
+    );
+    if (keep === "newer") {
+      settlePending(instanceId, why, "owe", (send) => !send.endedByStop);
     }
   };
 
@@ -1184,6 +1314,12 @@ export const createSends = (ctx: SendsContext) => {
     // process took it, so it is owed as one the transcript does not hold.
     if (!("unread" in stored) && stored.get(uuid)) {
       readSend(now, false);
+      return Number.POSITIVE_INFINITY;
+    }
+    // Handed back as a start replaced the process a stop was given for: that
+    // stop ends it, and the start's process never reads it.
+    if (now.endedByStop) {
+      failSend(now, UNREAD.stopped);
       return Number.POSITIVE_INFINITY;
     }
     // A record that kept no envelope (a keep-alive ping, which nothing
@@ -2135,7 +2271,8 @@ export const createSends = (ctx: SendsContext) => {
    * its machine's agent away within its reconnecting window
    * ({@link machinePresence}), its account at its limit or its compaction
    * after a move under way ({@link heldAtLimit}), its item finishing against
-   * one who may reopen it (work-items.ts `finishingFor`), and a send owed before it
+   * one who may reopen it (work-items.ts `finishingFor`), a stop given before
+   * the send that has still to end its process ({@link stopStands}), and a send owed before it
    * to the same session, which it never overtakes — but that compaction's
    * own steps (`ahead`), which go first (`compactionSend`).
    *
@@ -2678,6 +2815,18 @@ export const createSends = (ctx: SendsContext) => {
         detail: refused.reason,
       });
     }
+    // One who may start the session again writes to it while its stop waits for
+    // its delegates to end: its own end is asked now, so this goes to the
+    // process after it and waits on none of them.
+    if (!(refused || keepAlive) && ctx.stopAwaited(instanceId)) {
+      const [stopping] = ctx.db.getInstancesByIds([instanceId]);
+      if (
+        stopping &&
+        ctx.startsTurnIn({ ...stopping, status: "stopped" }, message)
+      ) {
+        ctx.endAhead(instanceId);
+      }
+    }
     const [target] = ctx.db.getInstancesByIds([instanceId]);
     // The parent's, the conversation's or the reader's word ends an interrupt's hold
     // on the session's item, before anything below asks about it: what the
@@ -2747,7 +2896,9 @@ export const createSends = (ctx: SendsContext) => {
       keptInHub ||
       (agent !== undefined &&
         !keepAlive &&
-        (limited || (!ahead && sendWaits(instanceId))));
+        (limited ||
+          stopStands(instanceId) ||
+          (!ahead && sendWaits(instanceId))));
     // Every hand-off is named, so the machine handing one back names which
     // ({@link takeBack}); a keep-alive ping is never handed back.
     const delivery = keepAlive ? undefined : crypto.randomUUID();
@@ -3064,6 +3215,9 @@ export const createSends = (ctx: SendsContext) => {
     ) {
       return away.why;
     }
+    if (stopStands(record.instanceId)) {
+      return "stopping";
+    }
     if (!ctx.db.owesSpawn(record.instanceId)) {
       return "behind";
     }
@@ -3136,10 +3290,12 @@ export const createSends = (ctx: SendsContext) => {
 
   /**
    * What a machine is owed, handed over once the hold it waited on is over,
-   * in the order accepted and each once. A session asleep is woken first; a
-   * failed or stopped one is not, its sends waiting for whatever starts it
-   * next (a person's message, a restart), so a process that keeps dying is
-   * never started again by its own sends. A send goes only to a process that
+   * in the order accepted and each once. A session asleep is woken first, and
+   * a stopped one for what may start it again (server.ts `startsTurnIn`),
+   * which was sent after its stop ({@link stopGiven}). A failed one is not,
+   * its sends waiting for whatever starts it next (a person's message, a
+   * restart), so a process that keeps dying is never started again by its own
+   * sends. A send goes only to a process that
    * is up or starting, and one whose start is still held keeps its sends
    * owed until that start goes (`flushOwedStarts`). Each goes out as
    * accepted now, under a hand-off of its own ({@link takeBack}): what its
@@ -3239,7 +3395,10 @@ export const createSends = (ctx: SendsContext) => {
     // envelope did not read when migration 0421 folded it into `envelope`
     // (its record's `owed_unread`). It stays owed, never handed or carried
     // on with an envelope made up for it.
-    const envelope = send.envelope && keptSend(send.envelope);
+    // Nor one a stop ends: it waits for that stop's process to be gone, never
+    // for another ({@link stopOver}).
+    const envelope =
+      send.envelope && !send.endedByStop && keptSend(send.envelope);
     if (!envelope) {
       return false;
     }
@@ -3280,13 +3439,13 @@ export const createSends = (ctx: SendsContext) => {
       failSend(send, refused.reason, refused.refusal);
       return true;
     }
-    if (row.status === "sleeping") {
+    if (WOKEN_BY_OWED.has(row.status)) {
       ctx.wakeForSend(agent, row.machineId, send.instanceId);
     }
     return handToProcess(agent, send, envelope);
   };
 
-  /** `send` handed over once its session has a process up or starting and no start held; else it stays owed for that. True when handed. */
+  /** `send` handed over once its session has a process up or starting that no stop is still to end, and no start held; else it stays owed for that. True when handed. */
   const handToProcess = (
     agent: NonNullable<ReturnType<typeof ctx.registry.agent>>,
     send: SentMessageRow,
@@ -3296,6 +3455,7 @@ export const createSends = (ctx: SendsContext) => {
     if (
       ctx.db.owesSpawn(send.instanceId) ||
       !(now && (now.status === "running" || now.status === "starting")) ||
+      stopStands(send.instanceId) ||
       !ctx.db.takeOwedSend(send.uuid)
     ) {
       return false;
@@ -3484,6 +3644,31 @@ export const createSends = (ctx: SendsContext) => {
     );
 
   /**
+   * What stops marked in `machineId`'s sessions, settled where no stop stands
+   * ({@link stopOver}): a hub that ended right after a stop's confirmation
+   * left it, and only now is the machine there to read its transcript.
+   */
+  const stopsOverOn = (machineId: string): void => {
+    const marked = ctx.db.pendingSends().filter((send) => send.endedByStop);
+    for (const instanceId of new Set(marked.map((send) => send.instanceId))) {
+      if (ctx.db.ownedInstance(instanceId, machineId)) {
+        stopOver(instanceId);
+      }
+    }
+  };
+
+  /** The envelope of a send its machine was handed, which no process is known to hold and no stop ends ({@link handAgain}). */
+  const handedEnvelope = (
+    send: SentMessageRow
+  ): HubEnvelope<"send"> | undefined =>
+    send.owedHeld ||
+    send.held ||
+    send.endedByStop ||
+    !(send.delivery && send.envelope)
+      ? undefined
+      : keptSend(send.envelope);
+
+  /**
    * The machine registered again: every send a session it runs was handed
    * and has not read goes again, in the order accepted, under its own
    * hand-off. One handed on a link that dropped may never have reached the
@@ -3497,19 +3682,18 @@ export const createSends = (ctx: SendsContext) => {
    * restarted adopts a live Claude process and tells the hub which sends its
    * CLI holds (claude.ts `adopt`, MESSAGES_HELD), but keeps none of them as
    * its own hand-offs, so one handed again here would reach that CLI twice.
+   * Nor one a stop ends ({@link stopsOverOn}).
    */
   const handAgain = (machineId: string, instanceIds: string[]): void => {
     const agent = ctx.registry.agent(machineId);
     if (!agent) {
       return;
     }
+    stopsOverOn(machineId);
     let again = 0;
     for (const instanceId of instanceIds) {
       for (const send of ctx.db.sendsIn(instanceId, ["pending"])) {
-        if (send.owedHeld || send.held || !(send.delivery && send.envelope)) {
-          continue;
-        }
-        const envelope = keptSend(send.envelope);
+        const envelope = handedEnvelope(send);
         if (!envelope) {
           continue;
         }
@@ -3564,6 +3748,9 @@ export const createSends = (ctx: SendsContext) => {
     commandAwayWords,
     sessionSend,
     releaseOwed,
+    settleEnded,
+    stopGiven,
+    stopOver,
     releaseOne,
     processUp,
     failOwedAway,
