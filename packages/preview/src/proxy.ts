@@ -279,15 +279,17 @@ async function scriptText(
   return `${named}\n${text}`;
 }
 
+/** What a script is served as. Its text is UTF-8, said here: a browser reads one that names no encoding in the page's own, which an app's page keeps (gb18030, Shift_JIS). */
+const SCRIPT_TYPE = "text/javascript; charset=utf-8";
 /** The query parameter that names a script's key on its path. */
 export const SCRIPT_KEY = "k";
 /** Each script's last key made, by the text it was made from. */
 const keyed = new Map<PreviewScript, { key: string; text: string }>();
 
 /**
- * `script`'s key now: its whole text hashed, so a new build or a new parent
- * origin is a new key. The hub writes it into every page's tag
- * ({@link keyOverlay}), and serves the script at it for good.
+ * `script`'s key now: what it is served as and its whole text hashed, so a
+ * new build or a new parent origin is a new key. The hub writes it into
+ * every page's tag ({@link keyOverlay}), and serves the script at it for good.
  */
 async function scriptKey(
   script: PreviewScript,
@@ -298,7 +300,10 @@ async function scriptKey(
   if (had?.text === text) {
     return had.key;
   }
-  const hex = new Bun.CryptoHasher("sha256").update(text).digest("hex");
+  const hex = new Bun.CryptoHasher("sha256")
+    .update(SCRIPT_TYPE)
+    .update(text)
+    .digest("hex");
   // @limit measured: 24 hex characters are 96 bits of SHA-256; the pages one preview proxy has keyed, so two collide after about 2^48 names
   const key = BigInt(`0x${hex.slice(0, 24)}`).toString(36);
   keyed.set(script, { text, key });
@@ -394,9 +399,10 @@ export async function keyOverlay(
 /**
  * `script` as a response to its path (its text {@link scriptText}). At its key
  * now (`asked`, the request's `k`), it is kept for good ({@link IMMUTABLE}):
- * any change to its text is a new key, which every page's tag names from then
- * on. At any other address it is the script as it is now, never kept. Gzipped
- * for a browser that takes it (`accepts`, the request's Accept-Encoding).
+ * any change to its text or its type is a new key, which every page's tag
+ * names from then on. At any other address it is the script as it is now,
+ * never kept. Gzipped for a browser that takes it (`accepts`, the request's
+ * Accept-Encoding).
  */
 export async function scriptResponse(
   script: PreviewScript,
@@ -408,7 +414,7 @@ export async function scriptResponse(
   const current =
     asked !== null && asked === (await scriptKey(script, parents));
   const headers = {
-    "content-type": "text/javascript",
+    "content-type": SCRIPT_TYPE,
     "cache-control": current ? IMMUTABLE : "no-store",
     vary: "accept-encoding",
   };
