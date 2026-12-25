@@ -122,6 +122,8 @@ export async function readRunningManifest(): Promise<ReleaseManifest> {
  * crash loop). Nothing but a decider acts on it.
  */
 const TrialMarkerSchema = z.object({
+  /** A rollback has removed the database an earlier rollback of the same build moved aside: what stands at that name since is this trial's. */
+  asideCleared: z.boolean().optional(),
   /** The hub database copy a rollback restores: made on every update of the hub's machine (cli binary-apply.ts `backUpDatabase`). */
   dbBackup: z.string().optional(),
   dbPath: z.string().optional(),

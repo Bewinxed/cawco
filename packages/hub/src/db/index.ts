@@ -112,6 +112,7 @@ import { type TriggersDb, triggersDb } from "./triggers";
 import { type TrimDb, trimDb } from "./trim";
 import { type TurnCutsDb, turnCutsDb } from "./turn-cuts";
 import { type TurnUsageDb, turnUsageDb } from "./turn-usage";
+import { takeUpUndoneTrial } from "./undone-trial";
 import { type UsageDb, usageDb } from "./usage";
 import { type UsagePeriodsDb, usagePeriodsDb } from "./usage-periods";
 import { closeWal, useWal } from "./wal";
@@ -386,7 +387,8 @@ const make = async (path: string): Promise<DbShape> => {
   runOpenedSteps(db);
 
   /** A project's forget and restore, over every table its keys reach (forget.ts). */
-  const forgetting = forgetDb(db, core.dropArtifacts, await schemaTables());
+  const tables = await schemaTables();
+  const forgetting = forgetDb(db, core.dropArtifacts, tables);
   const store: DbShape = {
     ...dataMigrationsDb(core),
     ...foldDb(core),
@@ -481,6 +483,22 @@ const make = async (path: string): Promise<DbShape> => {
     retryHeldRows: forgetting.retry,
     projectWork: projectWorkDb(db),
   };
+  // Before anything reads it: what it holds of a machine's sessions is what
+  // that machine's register is met with.
+  await takeUpUndoneTrial(db, path, {
+    dataMigrated: store.dataMigrated,
+    markDataMigrated: store.markDataMigrated,
+    tables,
+    end: (id, why) => {
+      store.endInstance(id, "stop");
+      store.atLimit.putEvent({
+        id: crypto.randomUUID(),
+        at: Date.now(),
+        instanceId: id,
+        move: { kind: "ended", by: { kind: "hub", why } },
+      });
+    },
+  });
   return store;
 };
 

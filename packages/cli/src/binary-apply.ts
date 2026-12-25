@@ -121,7 +121,7 @@ import {
 } from "@cawco/core/state-file";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
-import { SIDECARS, updaterFiles } from "@cawco/core/update-copies";
+import { movedAside, SIDECARS, updaterFiles } from "@cawco/core/update-copies";
 import { updatesWords } from "@cawco/core/words/updates";
 import { z } from "zod";
 import { recordApply } from "./apply-record";
@@ -1501,6 +1501,7 @@ async function rollBack(start: TrialMarker): Promise<void> {
   let notPutBack: string | undefined;
   if (dbBackup && dbPath && !trial.dbRestored) {
     try {
+      trial = await dropEarlierAside(dbPath, trial);
       const aside = await restoreDatabase(dbPath, dbBackup, trial.version);
       trial = { ...trial, dbRestored: true };
       await writeJsonAtomic(trialPath(), trial);
@@ -1568,7 +1569,7 @@ async function rollBack(start: TrialMarker): Promise<void> {
       trial.reason ?? "The new build did not become healthy",
       trial.dbPath === undefined || trial.dbRestored !== true
         ? notPutBack
-        : updatesWords.databasePutBack(asideOf(trial.dbPath, trial.version)),
+        : updatesWords.databasePutBack(movedAside(trial.dbPath, trial.version)),
       rollbackWords(cause, failed, trial),
       pinsBack,
     ]
@@ -1701,10 +1702,6 @@ async function restoreDatabase(
   }
 }
 
-/** Where a rollback of `version` moves the database the trial left. */
-const asideOf = (db: string, version: string): string =>
-  `${db}.migrated-${version}`;
-
 /**
  * Once the database a rollback moved aside is checked `ok`, the ones earlier
  * rollbacks moved aside go ({@link dropOlder}); one that is not `ok` keeps
@@ -1725,6 +1722,34 @@ async function dropOlderAsides(db: string, aside: string): Promise<void> {
       `the databases earlier rollbacks moved aside are kept: ${message(error)}`
     );
   }
+}
+
+/**
+ * The database an earlier rollback of this same build moved aside, removed
+ * before this one's is: {@link putBackup} takes a file already there for its
+ * own, half done, so the database this trial left went nowhere, and with it
+ * the sessions started in it (hub db/undone-trial.ts). Once per rollback
+ * (`asideCleared`, on the trial it answers), so a helper that resumes never
+ * removes its own.
+ */
+async function dropEarlierAside(
+  db: string,
+  trial: TrialMarker
+): Promise<TrialMarker> {
+  if (trial.asideCleared) {
+    return trial;
+  }
+  const { version } = trial;
+  const aside = movedAside(db, version);
+  if (existsSync(aside) && !sameFile(db, aside)) {
+    for (const suffix of ["", ...SIDECARS]) {
+      await rm(`${aside}${suffix}`, { force: true });
+    }
+    await say(`roll back ${version}: ${aside} of an earlier trial was removed`);
+  }
+  const cleared = { ...trial, asideCleared: true };
+  await writeJsonAtomic(trialPath(), cleared);
+  return cleared;
 }
 
 /** Whether two paths name one file (a hard link's two names). */
@@ -1767,7 +1792,7 @@ async function putBackup(
   backup: string,
   version: string
 ): Promise<string> {
-  const aside = asideOf(db, version);
+  const aside = movedAside(db, version);
   const restoring = `${db}.restoring`;
   try {
     await copyFile(backup, restoring);
