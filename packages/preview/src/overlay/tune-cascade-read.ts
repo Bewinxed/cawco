@@ -34,6 +34,7 @@ import { debtsOf } from "./listener-debts";
 import {
   type Built,
   type Condition,
+  copiedFor,
   DEBT_BOUND,
   type Declaration,
   declaredText,
@@ -43,6 +44,7 @@ import {
   keepStandIns,
   keysOn,
   probeHostOf,
+  type ReadFor,
   type Root,
   standValues,
   unmarkable,
@@ -62,7 +64,7 @@ import {
   TRIAL,
   varOf,
 } from "./tune-cascade-names";
-import { atRest, safeMatch, selectorHasClass } from "./tune-cascade-selectors";
+import { safeMatch, selectorHasClass } from "./tune-cascade-selectors";
 import { Containers } from "./tune-container";
 import type { NamesRead } from "./tune-draw";
 import { CUT, finished, nextTask, type Steps, sliced } from "./tune-slices";
@@ -191,11 +193,12 @@ export const stands = (el: Element, entry: Entry): boolean =>
 /** The roots a selector names under `@scope` (`:scope`, `&`) read as any element, so `matches()` tests the rest of it. */
 const SCOPE_ROOTS = /&|:scope\b/giu;
 
-/** Whether a rule may match `el` at rest, said loosely where the read can't tell: by its selector alone, its scopes untested and a scope's root in it taken for any element, so over-matching is the side it errs on. */
-const standsLoosely = (el: Element, entry: Entry): boolean =>
+/** Whether a rule may match `el` as `readFor` reads it ({@link copiedFor}), said loosely where the read can't tell: by its selector alone, its scopes untested and a scope's root in it taken for any element, so over-matching is the side it errs on. */
+const standsLoosely = (el: Element, entry: Entry, readFor: ReadFor): boolean =>
   safeMatch(
     el,
-    atRest(
+    copiedFor(
+      readFor,
       entry.scopes.length > 0
         ? entry.whole.replace(SCOPE_ROOTS, ":where(*)")
         : entry.whole
@@ -367,7 +370,7 @@ function declares(style: CSSStyleDeclaration, name: string): boolean {
 }
 
 /** A setter's value as declared. */
-const textOfRaw = (setter: Setter): string =>
+export const textOfRaw = (setter: Setter): string =>
   setter.kind === "rule" ? setter.declaration.value : setter.value;
 
 const textOf = (setter: Setter): string =>
@@ -498,9 +501,11 @@ class Reader {
     const asked = longhand ? [...names, "all"] : names;
     const built = this.installed(el)?.built;
     // Loosely: a rule that can't be copied may stand under a scope this read can't evaluate either, so over-matching is the safe side.
-    const own = firstOf(asked, built?.notCopied, (entry) =>
-      standsLoosely(el, entry)
-    );
+    const own =
+      built &&
+      firstOf(asked, built.notCopied, (entry) =>
+        standsLoosely(el, entry, built.readFor)
+      );
     if (own) {
       return own.reason;
     }
@@ -604,7 +609,7 @@ class Reader {
       const condition = built.conditions.find((one) => one.token === token);
       for (const name of asked) {
         for (const entry of condition?.entries.get(name) ?? []) {
-          if (entry.copied && standsLoosely(at, entry)) {
+          if (entry.copied && standsLoosely(at, entry, built.readFor)) {
             return `a container condition Tune can't decide (${why}) may set it`;
           }
         }
@@ -630,7 +635,7 @@ class Reader {
         (entry) =>
           entry.copied &&
           entry.keys.some((key) => carried.has(key)) &&
-          standsLoosely(at, entry)
+          standsLoosely(at, entry, built.readFor)
       )
     );
   }
@@ -921,6 +926,12 @@ class Reader {
       ({ link, path, unseen } = this.walk(next.token, start));
     }
     return { kind: "chain", links };
+  }
+
+  /** What sets `name` on `el`, or on what hands it down: the walk alone, no variable followed; null where the read can't say. */
+  link(el: Element, name: string): Link | null {
+    const { link, path, unseen } = this.walk(name, el);
+    return (unseen ?? this.doubt(el, el, link, path, 0)) ? null : link;
   }
 
   /** Why a link the walk settled can't be trusted (steps 6, 7, a cross-origin sheet); null for none. */
@@ -1585,6 +1596,24 @@ export function readMany(
   const { marks, unmark } = mark(env, els);
   try {
     return finished(readMarkedSteps(env, els, longhands, options, marks));
+  } finally {
+    unmark();
+  }
+}
+
+/** What sets a longhand or a custom property on an element ({@link Reader.link}). */
+export type AskLink = (el: Element, name: string) => Link | null;
+
+/** `take`'s answer with `els`' chains marked in one go, a restyle whatever it asks: of any of `els`, or of what they stand in, by a cascade read for a drawing, which tracks every custom property a rule declares. */
+export function askingOf<T>(
+  env: ReadEnv,
+  els: Iterable<Element>,
+  take: (linkOf: AskLink) => T
+): T {
+  const { marks, unmark } = mark(env, [...new Set(els)]);
+  const reader = new Reader(env, marks);
+  try {
+    return take((el, name) => reader.link(el, name));
   } finally {
     unmark();
   }

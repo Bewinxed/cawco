@@ -102,7 +102,6 @@ import {
   type StoryBody,
   wearScheme,
 } from "./body";
-import { invalidateCascade } from "./cascade";
 import { type CardFault, faultCard } from "./fault";
 import { openFrame, takePlace } from "./frame-doc";
 import { holdFocus } from "./held-focus";
@@ -134,6 +133,7 @@ import {
   type WidthSlot,
 } from "./page";
 import { PageStyle, WINDOW_INSET } from "./page-style";
+import { rulesEdited } from "./paints";
 import {
   allClass,
   emptyReach,
@@ -847,8 +847,7 @@ function framePage(
         forceMotion(sheet, view.motion);
       }
     }
-    // The guides' index of these rules (paints.ts) is of the ones that stood before.
-    invalidateCascade();
+    rulesEdited();
   };
   /** The project's page background and ink, as its body's rules write them: each body draws on them under its own scheme. */
   let pageGround: BodyGround | null = null;
