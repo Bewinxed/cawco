@@ -137,11 +137,17 @@ export type FromWorker =
    */
   | { generation: number; reason: string; type: "refused" }
   /**
-   * The hub replaced the doc (core doc-swap.ts): it started again as
-   * `generation`, and what the person wrote on the old one the hub never
-   * took is written onto it by value once it holds the hub's.
+   * The hub replaced the doc (core doc-swap.ts): the one that took its place
+   * is `generation`, whole: the hub's, with what the person wrote on the old
+   * one that the hub never took. `set` is its mirrored maps, and `seq` as in
+   * `changes`.
    */
-  | { generation: number; type: "replaced" }
+  | {
+      generation: number;
+      seq: number;
+      set: Record<string, Record<string, unknown>>;
+      type: "replaced";
+    }
   /** The worker would not keep a write no act of the person's let, and why: the page's mirror stands as the doc does again. `keys`: those of `state`, an answer each. */
   | { keys: string[]; reason: string; type: "unkept" }
   /** Doc `generation`'s whole state, or one change to it, for the page's replica. */

@@ -447,7 +447,9 @@ const heard = (message: FromWorker) => {
       watchers.refused?.(message.reason);
       return;
     case "replaced":
-      restart(message.generation);
+      handedPins.clear();
+      mirror.replaced(message);
+      handed();
       return;
     case "unkept":
       // A script of the page's wrote past the overlay: told to the page, and to its agent with the page's other faults.
