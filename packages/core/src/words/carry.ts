@@ -84,6 +84,8 @@ export const carryWords = {
   ignoredOnes: (named?: string) =>
     named ? `files git ignores (${named})` : "the files git ignores",
   somethingThere: "something else is there now",
+  writtenMeanwhile:
+    "a program wrote them while your clone was made again; yours are back",
   /** A secret file of the checkout's (`.env`) that both the delegate and the checkout changed. */
   checkoutSecret: (file: string) => `the checkout's newer ${file}`,
   ownStands: "yours was changed too, and stands",

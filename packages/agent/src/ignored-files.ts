@@ -42,6 +42,8 @@ import {
   type Bytes,
   bytesOf,
   filesUnder,
+  hashFile,
+  holdsFiles,
   mergeInto,
   moveEntry,
   namesIn,
@@ -230,6 +232,10 @@ const ignoredOf = (carry: string): Bytes => bytesOf(join(carry, IGNORED_DIR));
 const holdsIgnored = async (carry: string): Promise<boolean> =>
   (await namesIn(ignoredOf(carry)).catch(unlessGone([]))).length > 0;
 
+/** Whether the carry `carry` holds what is nowhere else: ignored files, or the clone's version of some ({@link againOf}). */
+const isAlone = async (carry: string): Promise<boolean> =>
+  (await holdsIgnored(carry)) || (await holdsFiles(bytesOf(againOf(carry))));
+
 /** Nothing in the folder is replaced. */
 const never = (): Promise<boolean> => Promise.resolve(false);
 
@@ -332,7 +338,7 @@ export const dropCarry = async (
   id: string,
   carry: string
 ): Promise<string | undefined> => {
-  if (!(await holdsIgnored(carry))) {
+  if (!(await isAlone(carry))) {
     await removeTree(carry);
     return;
   }
@@ -401,10 +407,20 @@ export const putIgnoredBack = async (
   return { changed, refused, secrets };
 };
 
-/** What a cut of the clone at `clone` that this agent's end cut short had been given back of the carry `carry` taken into it again, before that cut is cleared. */
+/** Where a carry keeps the clone's version of an ignored file that it has another of: a program wrote it while the clone was made again. */
+export const againOf = (carry: string): string => join(carry, "ignored-again");
+
+/**
+ * What a cut of the clone at `clone` that this agent's end cut short had been
+ * given back of the carry `carry` taken into it again, before that cut is
+ * cleared. Where both have a file, the carry's stays, and the clone's is kept
+ * beside it ({@link againOf}) unless it says the same or is the copy CawCo made
+ * of the checkout's (`placed`).
+ */
 export const takeAgain = async (
   clone: string,
-  carry: string
+  carry: string,
+  placed: Placed
 ): Promise<void> => {
   const record = await ignoredRecord(carry);
   if (!(record && (await lstat(clone).catch(unlessGone(undefined))))) {
@@ -412,19 +428,68 @@ export const takeAgain = async (
   }
   const [top, into] = [bytesOf(clone), ignoredOf(carry)];
   const isMoved = await isOneDisk(clone, carry);
-  for (const kept of record.kept) {
-    const path = bytesOf(kept).replace(TRAILING_SLASH, "");
-    const [there, here] = await Promise.all([
-      statAt(pathIn(top, path)),
-      statAt(pathIn(into, path)),
-    ]);
+  const taken = async (path: Bytes, to: Bytes): Promise<void> => {
+    await madeOver(to, path);
+    await (isMoved
+      ? moveEntry(pathIn(top, path), pathIn(to, path))
+      : copyExact(top, to, path));
+  };
+  const take = async (path: Bytes): Promise<void> => {
+    const [there, here] = await Promise.all(
+      [top, into].map((dir) => statAt(pathIn(dir, path)))
+    );
     if (there && !here) {
-      await madeOver(into, path);
-      await (isMoved
-        ? moveEntry(pathIn(top, path), pathIn(into, path))
-        : copyExact(top, into, path));
-    } else if (isMoved && there?.isDirectory() && here?.isDirectory()) {
-      await mergeInto(pathIn(top, path), pathIn(into, path), never);
+      await taken(path, into);
+    } else if (there?.isDirectory() && here?.isDirectory()) {
+      for (const name of await namesIn(pathIn(top, path))) {
+        await take(pathIn(path, name));
+      }
+    } else if (there && here) {
+      const [own, kept] = await Promise.all(
+        [top, into].map((dir) => saysAt(pathIn(dir, path)))
+      );
+      if (own !== kept && own !== placed[textOf(path)]) {
+        await taken(path, bytesOf(againOf(carry)));
+      }
     }
+  };
+  for (const kept of record.kept) {
+    await take(bytesOf(kept).replace(TRAILING_SLASH, ""));
+  }
+};
+
+/** What the entry at `path` says: a link's target, a file's hash as secret-files.ts `Placed` has it, a folder that it is one. */
+const saysAt = async (path: Bytes): Promise<string> => {
+  const found = await statAt(path);
+  if (found?.isSymbolicLink()) {
+    const to = await readlink(onDisk(path), { encoding: "buffer" });
+    return `-> ${to.toString("latin1")}`;
+  }
+  return found?.isFile()
+    ? await hashFile(path, new Bun.CryptoHasher("sha256"))
+    : "/";
+};
+
+/**
+ * What a cut of workspace `id`'s clone at `clone` had been given back of its
+ * carries taken into them again ({@link takeAgain}), before the clone goes
+ * unread: it is in the clone alone by then, whoever takes that for a cut
+ * never finished. The latest carry first, which has whatever an earlier one
+ * still held.
+ */
+export const takeAllAgain = async (
+  id: string,
+  clone: string,
+  placed: Placed
+): Promise<void> => {
+  const listed: { at: number; carry: string }[] = [];
+  for (const carry of await carriesOf(id)) {
+    const record = await lstat(recordOf(carry)).catch(unlessGone(undefined));
+    if (record) {
+      listed.push({ at: record.mtimeMs, carry });
+    }
+  }
+  for (const { carry } of listed.sort((one, other) => other.at - one.at)) {
+    await takeAgain(clone, carry, placed);
   }
 };

@@ -125,6 +125,7 @@ import { heldBy, runsIn } from "./boundary/watch";
 import {
   type Bytes,
   bytesOf,
+  filesUnder,
   forEach,
   holdsFiles,
   nulList,
@@ -222,6 +223,7 @@ import { fillEveryPool, fillFromPool } from "./host-store-fill";
 import { cloneStores, storesCloned, storesCloning } from "./host-stores";
 import { ownConfigChanges, ownConfigWords, runHubCommand } from "./hub-command";
 import {
+  againOf,
   dropCarry,
   giveCutShortBack,
   giveIgnoredBack,
@@ -230,6 +232,7 @@ import {
   ignoredRecord,
   putIgnoredBack,
   takeAgain,
+  takeAllAgain,
   takeIgnored,
 } from "./ignored-files";
 import {
@@ -1209,7 +1212,7 @@ const cutClone = async (
   const head = carried?.head ?? cut?.commit;
   const marked: WorkspaceCut | null =
     cut && head ? { branch: cut.branch, commit: head } : null;
-  await clearedFor(carried?.folder, path, () =>
+  await clearedFor(id, carried?.folder, path, () =>
     clearOwnCut(id, path, repoRoot, marked)
   );
   try {
@@ -1330,6 +1333,7 @@ const cutClone = async (
 
 /** `clear` run on what stands at `path`, where a clone is cut again from `carry`: what an earlier cut had put back of the carry's ignored files goes into it first, and is given back when what stands there stays. */
 const clearedFor = async (
+  id: string,
   carry: string | undefined,
   path: string,
   clear: () => Promise<void>
@@ -1338,7 +1342,7 @@ const clearedFor = async (
     await clear();
     return;
   }
-  await takeAgain(path, carry);
+  await takeAgain(path, carry, (await placedSecrets(id)) ?? {});
   try {
     await clear();
   } catch (error) {
@@ -1432,6 +1436,16 @@ const putLast = async (
           namedAndMore(refused.map((one) => pathWords(textOf(one))))
         ),
         why: carryWords.somethingThere,
+      });
+    }
+    const again = await filesUnder(bytesOf(againOf(folder)));
+    if (again.length > 0) {
+      left.push({
+        at: againOf(folder),
+        what: carryWords.ignoredOnes(
+          namedAndMore(again.map((one) => pathWords(textOf(one))))
+        ),
+        why: carryWords.writtenMeanwhile,
       });
     }
     left.push(
@@ -3500,6 +3514,11 @@ const closeCloneNow = async (
   const access =
     layer.made && !unread ? await accessTo(workspace, layer) : undefined;
   try {
+    if (request.unlanded === "unmade" && layer.kind === "repo") {
+      // What a cut gave back of the ignored files is in the clone alone.
+      const placed = await placedSecrets(workspace.id);
+      await takeAllAgain(workspace.id, workspace.path, placed ?? {});
+    }
     const answered = access && (await closedBefore(workspace, access));
     if (answered) {
       return answered;
