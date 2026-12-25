@@ -1,0 +1,1 @@
+CREATE INDEX `work_items_instance` ON `work_items` (`instance_id`);

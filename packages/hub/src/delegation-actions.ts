@@ -421,6 +421,25 @@ function continuedOf(
   }
 }
 
+/**
+ * The session a target's work goes on in now, by any id it ever had: a
+ * former id is the session it was folded into ({@link formerOf}), and one
+ * continued since is the one that took its work on ({@link continuedOf}),
+ * whichever came first. Undefined when the target names none of either.
+ */
+function followedOf(
+  formerIds: Record<string, string>,
+  rows: InstanceRow[],
+  target: string,
+  rowById: (id: string) => InstanceRow | undefined
+): { now: string; former: string; continued?: true } | undefined {
+  const folded = formerOf(formerIds, target);
+  const continued = continuedOf(rows, folded?.now ?? target, rowById);
+  return folded && continued
+    ? { ...continued, former: folded.former }
+    : (continued ?? folded);
+}
+
 /** How a tool's answer names the former id a target was named by. */
 const continuesWords = (
   followed: { former: string; continued?: true } | undefined
@@ -1525,8 +1544,8 @@ export const handoffActions = ({
 }: HandoffDeps): HandoffActions => {
   /** A running delegate of the caller's that `target` names, through any continuation it was followed by. */
   const runningDelegate = (target: string) => {
-    const { peers } = roster(fleet, instanceId);
-    const followed = formerOf(formerIds(), target);
+    const { peers, rows } = roster(fleet, instanceId);
+    const followed = followedOf(formerIds(), rows, target, instanceById);
     const peer = resolveDelegate(
       peers,
       followed?.now ?? target,
@@ -1547,7 +1566,7 @@ export const handoffActions = ({
     also: (instanceId: string) => boolean = () => false
   ) => {
     const { peers, hosts, rows } = roster(fleet, instanceId);
-    const followed = formerOf(formerIds(), target);
+    const followed = followedOf(formerIds(), rows, target, instanceById);
     const name = followed?.now ?? target;
     const others = rows
       .filter((each) => each.id !== instanceId)
@@ -1601,7 +1620,9 @@ export const handoffActions = ({
     },
     async continueSession(input) {
       const { rows, hosts } = fleetInstances(fleet);
-      const target = formerOf(formerIds(), input.session)?.now ?? input.session;
+      const target =
+        followedOf(formerIds(), rows, input.session, instanceById)?.now ??
+        input.session;
       const source = resolve(
         rows.map((row) => toPeer(row, hosts)),
         target
@@ -1771,8 +1792,7 @@ export const handoffActions = ({
        * one a continuation took the work item of by its continuation's.
        */
       const peerOf = (name: string) => {
-        const followed =
-          formerOf(formerIds(), name) ?? continuedOf(rows, name, instanceById);
+        const followed = followedOf(formerIds(), rows, name, instanceById);
         const addressed = followed?.now ?? name;
         const unlisted =
           followed && ![...peers, ...asleep].some((p) => p.row.id === addressed)

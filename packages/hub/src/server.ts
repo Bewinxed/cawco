@@ -10045,7 +10045,7 @@ export const createServer = (
       link: (target) => links.linkWait(projectId, target),
       session: (instanceId) => {
         // A task's file keeps the id its wait was written with.
-        const [row] = db.getInstancesByIds([db.instanceIdOf(instanceId)]);
+        const [row] = db.getInstancesByIds([continuationNow(instanceId)]);
         if (!row) {
           return;
         }
@@ -11380,6 +11380,7 @@ export const createServer = (
   // The waits each session sets on its plan's steps, and the wake at their
   // end (step-waits.ts), for every session, read from the database.
   const stepWaits = createStepWaits({
+    continuationNow,
     db,
     lifetime,
     waitStates: (projectId, handles) => tasks.waitStates(projectId, handles),
