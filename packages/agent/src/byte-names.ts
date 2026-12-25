@@ -52,9 +52,25 @@ export const isFromFolder = (path: Bytes): boolean =>
   !path.includes("\0") &&
   path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
 
+/** What the system answers of a path at which nothing stands: it is gone, or what holds it is no folder. */
+const NOT_THERE: ReadonlySet<string | undefined> = new Set([
+  "ENOENT",
+  "ENOTDIR",
+]);
+
+/** For a read of a path in one tree that another tree has: `none` when nothing stands there ({@link NOT_THERE}), a file or a deletion's mark in a folder's place included; any other failure stands. */
+const unlessNotThere =
+  <T>(none: T) =>
+  (error: unknown): T => {
+    if (NOT_THERE.has(errnoCode(error))) {
+      return none;
+    }
+    throw error;
+  };
+
 /** What stands at `path`, a link as the link itself; undefined when nothing does. Any other failure throws. */
 export const statAt = (path: Bytes) =>
-  lstat(onDisk(path), { bigint: true }).catch(unlessGone(undefined));
+  lstat(onDisk(path), { bigint: true }).catch(unlessNotThere(undefined));
 
 /** How many entries are looked at or removed at once: past this the disk's own queue is the wait. */
 const AT_ONCE = 128;
@@ -84,10 +100,12 @@ export const namesIn = async (path: Bytes): Promise<Bytes[]> =>
     name.toString("latin1")
   );
 
-/** The names in the folder at the text path `path` (text-names.ts), each as such text; none when the folder is gone. */
+/** The names in the folder at the text path `path` (text-names.ts), each as such text; none when no folder is there. */
 export const namesAt = async (path: string): Promise<string[]> =>
   (
-    await readdir(diskName(path), { encoding: "buffer" }).catch(unlessGone([]))
+    await readdir(diskName(path), { encoding: "buffer" }).catch(
+      unlessNotThere([])
+    )
   ).map(textName);
 
 /** Where the link at the text path `path` leads, as such text. */
