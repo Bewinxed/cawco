@@ -178,7 +178,7 @@ import type {
 import type { createKeepAliveScheduler, KeepAliveRow } from "./keep-alive";
 import type { LabelledRow } from "./labels";
 import type { Laws } from "./laws";
-import type { HubLifetimeShape, HubTimer } from "./lifetime";
+import type { HubLifetimeShape } from "./lifetime";
 import type { HeldWork, Kept, Stall, TakenUpBy } from "./limit-decision";
 import type {
   AwayProblem,
@@ -549,7 +549,6 @@ export interface ClosureContext {
     machineId: string,
     finished: SigninFinished
   ) => Promise<{ error: string } | ProviderSigninResult | AccountSigninResult>;
-  finishStopDispatch: (key: string, outcome: string) => void;
   firstTellingOfLeak: (
     machineId: string,
     instanceId: string,
@@ -1434,19 +1433,22 @@ export interface ClosureContext {
   /** The waits sessions set on their plans' steps, and their wakes (step-waits.ts). */
   stepWaits: StepWaits;
   stepWords: (stage: LimitCompactionStage) => string;
+  /**
+   * The machine's word on the stop it was sent for the session's process
+   * `processGeneration`: what the log says became of it, whether or not that
+   * stop still stands on the session.
+   */
+  stopAnswered: (
+    stop: {
+      instanceId: string;
+      machineId: string;
+      processGeneration: string | undefined;
+    },
+    outcome: "failed" | "runner-gone"
+  ) => void;
   /** Whether a stop given to the session waits for its delegates to end before its own end is asked (tree-stops.ts `awaited`). */
   stopAwaited: (instanceId: string) => boolean;
   stopCompaction: (instanceId: string) => void;
-  stopDispatches: Map<
-    string,
-    {
-      instanceId: string;
-      machineId: string;
-      requestId: string | undefined;
-      at: number;
-      timer: HubTimer;
-    }
-  >;
   /** What a stop marked and nothing settled is decided, its process gone and no stop standing (sends.ts `stopOver`). */
   stopOver: (instanceId: string) => void;
   stopProjectBrowsers: (projectId: string) => Promise<string | undefined>;

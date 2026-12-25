@@ -14,6 +14,7 @@ export type SessionGateContext = Pick<
   | "projectStops"
   | "recordSessionAddress"
   | "reportedMachinePath"
+  | "stopAnswered"
   | "summarisers"
   | "tellContainers"
 >;
@@ -137,6 +138,16 @@ export const sessionGateStagesOf = (ctx: SessionGateContext) => {
       }
     }
     if (body.kind === "error" && agentFrame.errorVerb === "stop") {
+      if (message.instanceId) {
+        ctx.stopAnswered(
+          {
+            instanceId: message.instanceId,
+            machineId: message.machineId,
+            processGeneration: agentFrame.processGeneration,
+          },
+          "failed"
+        );
+      }
       // A forget waiting on it says why; the stop stays owed, and a
       // later confirmation still reports it stopped. Taken back by a start
       // meanwhile, it says nothing of the process that start brought.
