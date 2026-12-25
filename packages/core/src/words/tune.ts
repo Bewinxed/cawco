@@ -74,6 +74,8 @@ export const tuneWords = {
   },
   /** This element carries no source line (drawn by a script, or a library root that lost its stamp): only a rule in a stylesheet can be written for it. */
   noLine: "This element has no source line.",
+  /** A page still as its server sent it: its components, which name each element's line, haven't taken it over yet. */
+  lineDue: "This page has no source lines until it finishes loading.",
   /** The preview's server runs with no stamp (agent preview-stamp.ts), so no element it draws names its line: `why`, one of {@link tuneUnstampedWords}. */
   unstamped: (why: string) =>
     `This preview has no source lines, because ${why}.`,
@@ -166,6 +168,8 @@ export const tuneWords = {
     `This project's theme names no ${property} steps to move between.`,
   /** Why an element can't be read: the page writes its stylesheets again and again. */
   stylesMove: "the page's styles keep changing",
+  /** Why an element can't be read: the page takes it out and draws it again, again and again. */
+  drawnAgain: "the page keeps drawing it again",
   /** A file the trace reached didn't parse, or an element the page couldn't read. */
   unreadable: (file: string, why: string) =>
     `Couldn't read ${file}: ${oneLine(why)}`,

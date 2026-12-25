@@ -64,9 +64,9 @@ import {
   type TuneProperty,
   type TuneReached,
   type TuneRebuild,
-  type TuneRefusal,
   type TuneRemoveReached,
   type TuneScope,
+  type TuneSelected,
   type TuneSelection,
   type TuneSide,
   type TuneStep,
@@ -863,12 +863,7 @@ export class TuneSession {
       case TUNE_SELECTED: {
         const said = tuneSelectedOf(message);
         if (said) {
-          this.#selected(
-            said.ask,
-            "selection" in said ? said.selection : null,
-            "refusal" in said ? said.refusal : null,
-            "own" in said && said.own === true
-          );
+          this.#selected(said);
         }
         return true;
       }
@@ -916,14 +911,35 @@ export class TuneSession {
     );
   }
 
-  /** Whether what the page says of element `at` on its own account is taken: not of one let go since, and one read anew while a keep writes on it is read once more after that. */
-  #takes({ at, id }: TuneSelection): boolean {
-    const had = this.held[at];
-    if (had && had.selection.id !== id && this.#written(at)) {
+  /** The line the page says element `own` anew under on its own account, where that is taken: not of one let go since, and one read anew while a keep writes on it is read once more after that. */
+  #takes(own: string, { id }: TuneSelection): string | undefined {
+    const at = Object.keys(this.held).find(
+      (each) => this.held[each]?.selection.id === own
+    );
+    if (at !== undefined && own !== id && this.#written(at)) {
       this.#overlooked.add(at);
-      return false;
+      return undefined;
     }
-    return had !== undefined;
+    return at;
+  }
+
+  /** The element held at line `from` held at line `to`, where an edit moved it: what waits on it with it. */
+  #movesLine(from: string, to: string) {
+    const { [from]: one, ...rest } = this.held;
+    if (!one || from === to) {
+      return;
+    }
+    this.held = { ...rest, [to]: one };
+    if (this.current === from) {
+      this.current = to;
+    }
+    this.#drawn.delete(from);
+    this.#answered.delete(from);
+    for (const [ask, check] of this.#checks) {
+      if (check.at === from) {
+        this.#checks.set(ask, { ...check, at: to });
+      }
+    }
   }
 
   /** Each element the page read again on its own account while a keep was writing ({@link #written}) read once more, but where the keep's own check does. */
@@ -937,34 +953,43 @@ export class TuneSession {
     }
   }
 
-  #selected(
-    ask: number,
-    selection: TuneSelection | null,
-    refusal: TuneRefusal | null,
-    own: boolean
-  ) {
-    const reread = this.#rereads.get(ask);
-    this.#rereads.delete(ask);
-    const waiting = this.#awaited.get(ask);
-    this.#awaited.delete(ask);
+  #selected(said: TuneSelected) {
+    const selection = "selection" in said ? said.selection : null;
+    const own = "own" in said ? said.own : undefined;
+    const reread = this.#rereads.get(said.ask);
+    this.#rereads.delete(said.ask);
+    const waiting = this.#awaited.get(said.ask);
+    this.#awaited.delete(said.ask);
     waiting?.(selection);
     if (!own) {
       this.reading = null;
     }
-    if (!selection) {
+    if (selection) {
+      this.#holds(selection, own, reread);
+    } else if (reread === undefined) {
       // A read again that found nothing leaves the element as it was.
-      if (reread === undefined) {
-        if (refusal) {
-          this.refusal = refusal.words;
-        } else {
-          this.deselect();
-        }
+      if ("refusal" in said) {
+        this.refusal = said.refusal.words;
+      } else {
+        this.deselect();
       }
+    }
+  }
+
+  /** What the page read of an element held: chosen by a press; or read again, on its own account (`own`, the id it had) or as asked of the one at line `reread`, and then held as that one was, on the face where it was. */
+  #holds(
+    selection: TuneSelection,
+    own: string | undefined,
+    reread: string | undefined
+  ) {
+    const { at } = selection;
+    const from = own ? this.#takes(own, selection) : reread;
+    if (own && from === undefined) {
       return;
     }
-    const { at } = selection;
-    if (own && !this.#takes(selection)) {
-      return;
+    const chosen = from === undefined || this.current === from;
+    if (from !== undefined) {
+      this.#movesLine(from, at);
     }
     const was = this.held[at];
     if (was && was.selection.id !== selection.id) {
@@ -985,7 +1010,7 @@ export class TuneSession {
         alike: {},
       },
     };
-    if (!own && (reread === undefined || this.current === reread)) {
+    if (!own && chosen) {
       this.current = at;
     }
     this.#preview(at);

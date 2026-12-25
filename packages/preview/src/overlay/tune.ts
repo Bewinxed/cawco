@@ -100,6 +100,7 @@ import {
 import {
   type SvelteFrame,
   svelteClasses,
+  svelteDue,
   svelteLoc,
   svelteParent,
 } from "@cawco/core/svelte-meta";
@@ -1289,8 +1290,6 @@ function* stampedSteps(
   }
   return found;
 }
-const stamped = (key: string, root: string, selector: string): Element[] =>
-  finished(stampedSteps(key, root, selector));
 
 /** Each line's elements of a tag, found once in a read that asks for many of the same ({@link drawnBySteps}). */
 type Lines = Map<string, Element[]>;
@@ -1341,6 +1340,10 @@ function isInside(el: Element, els: ReadonlySet<Element>): boolean {
 /** A place in a package's file: every element the package draws stands there. */
 const inPackage = (file: string): boolean => file.includes("node_modules/");
 
+/** What a line's key begins with where it is a use site's, for an element a library draws there. */
+const USE = "use:";
+const USE_SITE = /^use:/u;
+
 /**
  * An element's line as a key, by which it is found again after its page
  * redraws it: its own place where the project writes it; else, for an
@@ -1355,7 +1358,7 @@ function lineKeyOf(el: Element, root: string): string | null {
   }
   const use = callsOf(el).find((call) => !inPackage(call.file));
   if (use) {
-    return `use:${keyOf(use, root)}`;
+    return `${USE}${keyOf(use, root)}`;
   }
   return own ? keyOf(own, root) : null;
 }
@@ -1450,6 +1453,26 @@ interface BoxAsked {
   readonly told: Promise<void>;
 }
 
+/** Where an element stood as it was chosen, by which the one that stands there once the page draws it anew is found ({@link standsForSteps}). */
+interface Stood {
+  /** The class text it carried. */
+  classes: string | null;
+  /** Its line ({@link lineKeyOf}); null for one no line of the project's draws. */
+  key: string | null;
+  /** Its child index at each level, from its document down; null for one in a shadow root. */
+  path: number[] | null;
+  /** Its place among the elements its line draws; null until it is read. */
+  place: number | null;
+}
+
+/** What a pick answers: the ask it is of, the element held already it reads anew (`again`), where the one pressed stood, and by when it answers whatever the page does (epoch ms): as long again as its sheets are waited for ({@link READY_MS}), each read of it seconds long on a starved machine. */
+interface Picked {
+  again: Chosen | null;
+  ask: number;
+  by: number;
+  stood: Stood;
+}
+
 interface Chosen {
   /** The element whose stamp the host is asked with: the chosen one, else its nearest stamped ancestor; null for none. */
   anchor: Element | null;
@@ -1463,6 +1486,8 @@ interface Chosen {
   fallbacks: Map<number, TuneSideFallback[]>;
   /** Each source's gate, by its key. */
   gates: Map<string, Gate>;
+  /** The build of the page's sheets it was read by, by its generation; null where none stood as the read began. */
+  generation: number | null;
   /** What each step of each source gives the element's side (tune-given.ts): measured once a pick, with the steps. */
   given: Given;
   /** Where each declaration a write gives counts on an element (tune-holds.ts), judged once a pick. */
@@ -1475,8 +1500,6 @@ interface Chosen {
   /** By the same keys, the elements a write may move, which the page's classes can't tell ({@link MayReach}). */
   mayReach: Map<string, MayReach>;
   parts: ChosenPart[];
-  /** Its place among the elements its line draws: where it is found again once the page draws it anew. */
-  place: number;
   /** When the reaches were found, by the page's count of mounts ({@link Mounts}): a reach found before the page mounted an element may leave it out. */
   reachedAt: number;
   /** Each source's reach, by its key. */
@@ -1496,6 +1519,8 @@ interface Chosen {
   /** The parts a Remove leaves showing as they do now, every side of them: nothing to take away. */
   stays: Set<number>;
   steps: Map<TuneProperty, TuneStep[]>;
+  /** Where it stood as it was read: where it is found again once the page draws it anew. */
+  stood: Stood;
   traced: TuneTraced | null;
   /** Why the host gave no offers (unreachable, refused); null where it answered. */
   unanswered: TuneRefusal | null;
@@ -1534,6 +1559,48 @@ const atPath = (doc: Document, path: number[], tag: string): Element | null => {
   }
   return at?.localName === tag ? at : null;
 };
+
+/** Where `el` stands, but for its place among its line's, which is read in steps ({@link placeSteps}). */
+const stoodOf = (el: Element): Stood => ({
+  classes: el.getAttribute("class"),
+  key: lineKeyOf(el, ""),
+  path: isA(el.getRootNode(), "Document") ? pathOf(el) : null,
+  place: null,
+});
+
+/**
+ * The element that stands for `el`: itself while it is on the page. Once the
+ * page has drawn it anew (a hot update, a render), the one at its path that
+ * its own line draws, or its file where an edit moved the line; else the one
+ * its line draws at its place. One that no line drew is known by its path,
+ * tag and classes alone. Null where none stands for it.
+ */
+function* standsForSteps(
+  el: Element,
+  { classes, key, path, place }: Stood
+): Steps<Element | null> {
+  if (el.isConnected) {
+    return el;
+  }
+  const at = path && atPath(el.ownerDocument, path, el.localName);
+  const alike = at?.getAttribute("class") === classes;
+  const now = at && lineKeyOf(at, "");
+  if (key === null) {
+    return alike ? at : null;
+  }
+  const byFile = now && stampOf(at)?.file === stampOf(el)?.file ? at : null;
+  if (now === key || (byFile && alike)) {
+    return at;
+  }
+  const drawn = yield* stampedSteps(key, "", CSS.escape(el.localName));
+  const [one, ...others] = drawn;
+  return (
+    drawn[place ?? -1] ??
+    byFile ??
+    // Its place unread, or past what its line draws now: one of several may be another item's.
+    (others.length === 0 ? (one ?? null) : null)
+  );
+}
 
 /**
  * What the page put in since a keep's check began, by the roots of each
@@ -3639,6 +3706,8 @@ export function startTune(deps: TuneDeps) {
     take: () => T,
     names: NamesRead = null
   ): T => drawings.atRest([...new Set(els.flatMap(chainOf))], take, [], names);
+  /** How many times a task has asked for a root's probe sheet where none stood, the page's sheets changed since it was built: what it was to ask of it is left out of what it read. */
+  let sheetless = 0;
   /**
    * What a read reads with: the probe sheets standing fresh for the roots
    * it may meet, checked once as the read's task begins (a freshness check
@@ -3649,7 +3718,9 @@ export function startTune(deps: TuneDeps) {
     return {
       installedOf: (root: Root) => {
         if (!installs.has(root)) {
-          installs.set(root, cascade.fresh(root));
+          const installed = cascade.fresh(root);
+          installs.set(root, installed);
+          sheetless += installed ? 0 : 1;
         }
         return installs.get(root) ?? null;
       },
@@ -3838,7 +3909,9 @@ export function startTune(deps: TuneDeps) {
     ladder: Element[],
     rung: number,
     ask: number,
-    again: Chosen | null = null
+    again: Chosen | null = null,
+    /** When it is answered by whatever the page does meanwhile, epoch ms. */
+    by = Date.now() + 2 * READY_MS
   ): void => {
     const el = ladder[rung] ?? null;
     if (!el) {
@@ -3867,14 +3940,31 @@ export function startTune(deps: TuneDeps) {
     }
     askBox(el);
     openRead = mine;
-    readAndOffer(ladder, rung, el, { again, ask }, () => mine === reads)
+    const stood = stoodOf(el);
+    const newest = () => mine === reads;
+    // One the page takes out is read no further: every style of it is empty, and nothing it says is true.
+    readAndOffer(
+      ladder,
+      rung,
+      el,
+      { again, ask, by, stood },
+      () => newest() && el.isConnected
+    )
       .catch((error: unknown) => {
-        // A defect in a later task: said, the marks left standing.
-        deps.post(TUNE_SELECTED, {
-          ask,
-          refusal: refusalOf("unreadable", unreadable(el, error)),
-        });
+        if (el.isConnected && !again) {
+          // A defect in a later task: said, the marks left standing. Of one read again by itself, what was said of it stands.
+          deps.post(TUNE_SELECTED, {
+            ask,
+            refusal: refusalOf("unreadable", unreadable(el, error)),
+          });
+        }
+        return !el.isConnected;
       })
+      .then((anew) =>
+        anew && newest()
+          ? chooseAnew(ladder, rung, { again, ask, by, stood }, newest)
+          : undefined
+      )
       .finally(() => {
         if (openRead === mine) {
           openRead = null;
@@ -3887,14 +3977,70 @@ export function startTune(deps: TuneDeps) {
       });
   };
 
+  /**
+   * A pick made again where an update landed while it was read, of the
+   * element that stands for the one pressed: where the page took that one
+   * out, waited for as long as an update takes to draw another, and refused
+   * where none stands, or where none has stood long enough to be read.
+   */
+  const chooseAnew = async (
+    ladder: Element[],
+    rung: number,
+    { again, ask, by, stood }: Picked,
+    newest: () => boolean
+  ): Promise<void> => {
+    const el = ladder[rung];
+    const until = Date.now() + KEPT_SETTLE_MS;
+    let now: Element | null = null;
+    while (el && !now && newest() && Date.now() < until) {
+      now = await sliced(standsForSteps(el, stood), newest);
+      if (!now) {
+        await waited(KEPT_READ_MS);
+      }
+    }
+    if (!newest()) {
+      return;
+    }
+    if (now && Date.now() < by) {
+      const anew = ladderAt(now, ladder, rung);
+      choose(anew.ladder, anew.rung, ask, again, by);
+    } else if (!again) {
+      deps.post(TUNE_SELECTED, {
+        ask,
+        refusal: now
+          ? refusalOf(
+              "unreadable",
+              words.unreadable(nameOf(now), words.drawnAgain)
+            )
+          : refusalOf(
+              "no-element",
+              words.noElement((stood.key ?? "").replace(USE_SITE, ""))
+            ),
+      });
+    }
+  };
+
+  /** The ladder of `el`, which stands for rung `rung` of `ladder`, as the page draws it now: the rungs under it, where they stand in it still, then its own out. */
+  const ladderAt = (
+    el: Element,
+    ladder: readonly Element[],
+    rung: number
+  ): { ladder: Element[]; rung: number } => {
+    const inner = ladder.slice(0, rung).filter((each) => el.contains(each));
+    return { ladder: [...inner, ...ladderOf(el)], rung: inner.length };
+  };
+
   /** The read under way, by its number; null while none is. */
   let openRead: number | null = null;
 
   /** Whether what was read of `one` is still offered: it is marked, or its changes are held. */
   const inUse = ({ id }: Chosen): boolean => markedId === id || held.has(id);
 
-  /** Whether the page gives `one` its values by something else now than as it was read: a class its sheets know, or a tracked name its own style declares. */
-  const setAnew = ({ el, setBy }: Chosen): boolean => {
+  /** Whether the page gives `one` its values by something else now than as it was read (a class its sheets know, or a tracked name its own style declares), or a line that it had none of (a page that hydrates names an element's as its component takes it over). */
+  const setAnew = ({ ask, el, setBy }: Chosen): boolean => {
+    if (ask === null && stampOf(el)) {
+      return true;
+    }
     const now = setByOf(el);
     const built = envFor().installedOf(rootOf(el))?.built;
     return (
@@ -3907,7 +4053,8 @@ export function startTune(deps: TuneDeps) {
 
   /** The chosen elements the page has set anew since they were read ({@link setAnew}), each to be read again. */
   const rewritten = new Set<Chosen>();
-  let rewrittenTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether what was set anew is being read again, or waited to settle. */
+  let rewriting = false;
   /**
    * What the page has set anew read again, one element at a time,
    * {@link SETTLE_MS} on, so writes that come together are read together:
@@ -3917,21 +4064,87 @@ export function startTune(deps: TuneDeps) {
    * takes minutes, and holds nothing back.
    */
   const readRewritten = () => {
-    if (rewritten.size === 0 || rewrittenTimer !== undefined) {
+    if (rewritten.size === 0 || rewriting) {
       return;
     }
-    rewrittenTimer = setTimeout(() => {
-      rewrittenTimer = undefined;
-      const written = [...checking.values()].some(({ by }) => by === "tune");
-      const [one] = rewritten;
-      if (one && openRead === null && !written) {
-        rewritten.delete(one);
-        if (inUse(one) && standingOf(one) && setAnew(one)) {
-          reselect(one.id, { again: one, ask: 0 });
-        }
+    rewriting = true;
+    waited(SETTLE_MS)
+      .then(nextAnew)
+      .catch(() => undefined)
+      .finally(() => {
+        rewriting = false;
+        readRewritten();
+      });
+  };
+  /** The first of what the page set anew read again, unless a read or a keep's write is under way ({@link readRewritten}). */
+  const nextAnew = async (): Promise<void> => {
+    const written = [...checking.values()].some(({ by }) => by === "tune");
+    const [one] = rewritten;
+    if (!one || openRead !== null || written) {
+      return;
+    }
+    rewritten.delete(one);
+    if (inUse(one)) {
+      await readAnew(one);
+    }
+  };
+  /** `one` read again where the page has set it anew ({@link setAnew}), or drawn it anew: what was read of the one it took out, and what hears that one's writes, says nothing of the one that stands for it now. */
+  const readAnew = async (one: Chosen): Promise<void> => {
+    const { el, generation, stood } = one;
+    if (el.isConnected) {
+      if (setAnew(one) || generationOf(el) !== generation) {
+        reselect(one.id, { again: one, ask: 0 });
       }
+      return;
+    }
+    const now = await sliced(
+      standsForSteps(el, stood),
+      () => inUse(one) && openRead === null && one.el === el
+    );
+    if (now) {
+      standsAs(one, now);
+      reselect(one.id, { again: one, ask: 0 });
+    }
+  };
+
+  /** The build that stands for the sheets `el` is styled by, by its generation; null where they have changed since the last. */
+  const generationOf = (el: Element): number | null =>
+    cascade.fresh(rootOf(el))?.built.generation ?? null;
+
+  /** The marked element read again once the page has taken it out and drawn one that stands for it: looked for each time what the page holds changes. One a step stands drawn on is found by its drawing ({@link watchReplaced}). */
+  const hearTaken = () => {
+    const one = markedId === null ? undefined : chosen.get(markedId);
+    if (one && !one.el.isConnected && !held.has(one.id)) {
+      rewritten.add(one);
       readRewritten();
-    }, SETTLE_MS);
+    }
+  };
+  /** The marked element read again once the page's sheets have changed under what was read of it, but one a step stands drawn on, which is drawn again by them ({@link redraw}). */
+  const hearSheetsAnew = () => {
+    const one = markedId === null ? undefined : chosen.get(markedId);
+    if (one && !held.has(one.id)) {
+      rewritten.add(one);
+      readRewritten();
+    }
+  };
+  /** A chosen element with no line of its own as it was read, looked at for one while its page is still to name them, and as long after as a page may take to settle ({@link setAnew}). */
+  const hearLine = async (one: Chosen): Promise<void> => {
+    let until = Date.now() + READY_MS;
+    while (Date.now() < until) {
+      await waited(SETTLE_MS);
+      await placesRead([one.el]);
+      if (!(inUse(one) && one.el.isConnected)) {
+        return;
+      }
+      if (stampOf(one.el)) {
+        rewritten.add(one);
+        readRewritten();
+        return;
+      }
+      if (svelteDue(one.el.ownerDocument)) {
+        until = Date.now() + READY_MS;
+      }
+    }
   };
 
   const setByHeard = new WeakSet<Element>();
@@ -4025,13 +4238,14 @@ export function startTune(deps: TuneDeps) {
   const readParts = async (
     el: Element,
     live: () => boolean
-  ): Promise<{ parts: ChosenPart[]; said: Read } | null> => {
+  ): Promise<Pick<Chosen, "generation" | "parts" | "read"> | null> => {
     // Task 1: the read.
     const said = await readIn(el, live);
     // The read's unmarking leaves its restyle due: paid by the settle, before the sheets are looked at again.
     if (!(said && (await rested(el, live)) && (await ready(el, live)))) {
       return null;
     }
+    const generation = generationOf(el);
     // Task 1b, in slices of its own: what sets each value on each element of the chain itself. Then, in slices too, the proofs' reads (the slot, the runner-ups), which need nothing of the host, as the parts' winners carry the runner-ups to it; and the values the pointer changes, read at rest. What each marks and takes off restyles the chain, a step at a time.
     const owned = await probing(() =>
       sliced(
@@ -4077,7 +4291,7 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     await sliced(widthSteps(el, parts, said), live);
-    return (await between(live)) ? { parts, said } : null;
+    return (await between(live)) ? { generation, parts, read: said } : null;
   };
 
   /** `one` chosen, with what is offered of it: told, and marked till the panel says how. */
@@ -4090,7 +4304,7 @@ export function startTune(deps: TuneDeps) {
     last = one;
     deps.post(TUNE_SELECTED, {
       ask,
-      own: again !== null,
+      ...(again ? { own: again.id } : {}),
       selection,
     } satisfies TuneSelected);
     if (!again) {
@@ -4107,60 +4321,130 @@ export function startTune(deps: TuneDeps) {
       markedId = one.id;
     }
     hearSetBy(one.el);
+    if (one.ask === null) {
+      hearLine(one).catch(() => undefined);
+    }
+    // Its sheets changed since it was read, and what it was read of may be otherwise by them.
+    if (generationOf(one.el) !== one.generation) {
+      rewritten.add(one);
+      readRewritten();
+    }
   };
 
+  /**
+   * Whether the page took an update since `since` that a pick's answer is
+   * older than. Of a file written a moment ago the host tells what it says
+   * now, and the page shows what it said before until its dev server has told
+   * it: an update due is waited for, as long as a keep waits on its own, and
+   * one on its way until it lands. The server stamps each by the clock the
+   * file was written by, so one of an earlier write, landing late, isn't
+   * taken for it.
+   */
+  const updated = async (
+    written: TuneTraced["written"],
+    { by, since }: { by: number; since: number },
+    live: () => boolean
+  ): Promise<boolean> => {
+    if (!(written && viteHeard)) {
+      return false;
+    }
+    /** When the file was written, by the page's clock, or as much later as the answer was on its way. */
+    const at = Date.now() - (written.now - written.at);
+    const behind = () => {
+      const arrival = updates.arrival(written.at);
+      return (
+        performance.timeOrigin < at &&
+        arrival !== "landed" &&
+        (arrival === "due" || Date.now() < at + KEPT_WAIT_MS)
+      );
+    };
+    while (live() && behind() && Date.now() < by) {
+      await waited(KEPT_READ_MS);
+    }
+    return updates.landedAt >= since;
+  };
+
+  /** Whether a read since `before` ({@link sheetless}) found the page's sheets changed under it: it left out what it had to ask of them, so the element is read again, and refused once `by` leaves no time to. */
+  const readShort = (before: number, by: number): boolean => {
+    const short = sheetless > before;
+    if (short && Date.now() >= by) {
+      throw new Error(words.stylesMove);
+    }
+    return short;
+  };
+
+  /** A pick's tasks past its press, each answer said while `live` holds; whether it is to be read again, the page having taken the element out, changed a sheet under the read or taken an update before it was told of. */
   const readAndOffer = async (
     ladder: Element[],
     rung: number,
     el: Element,
-    { again, ask }: { again: Chosen | null; ask: number },
+    picked: Picked,
     live: () => boolean
-  ): Promise<void> => {
+  ): Promise<boolean> => {
+    const { by } = picked;
     const setBy = setByOf(el);
+    const since = Date.now();
+    const before = sheetless;
     const known = await readParts(el, live);
     if (!known) {
-      return;
+      return !el.isConnected;
     }
-    const { parts, said } = known;
+    if (readShort(before, by)) {
+      return true;
+    }
     // Task 3: the ask, with the element's own place (a library's for an element a library draws); a React page's places read off its fibers first.
-    const { anchor, tuneAsk, said: unasked } = await askOf(el, parts, said);
+    const { anchor, tuneAsk, said } = await askOf(el, known.parts, known.read);
     const traced = tuneAsk
       ? await traceOf(tuneAsk)
-      : refusalOf("no-stamp", unasked);
+      : refusalOf("no-stamp", said);
     if (!live()) {
-      return;
+      return !el.isConnected;
     }
-    // Tasks 4 on: the steps' names where the host gives none, the element's place among its line's, then the offers.
-    const answered = "code" in traced ? null : traced;
+    if (
+      !("code" in traced) &&
+      (await updated(traced.written, { by, since }, live)) &&
+      Date.now() < by
+    ) {
+      return true;
+    }
+    const { generation, parts, read } = known;
+    const made = { anchor, el, generation, ladder, parts, rung, setBy };
+    return offerRead({ ...made, said: read, traced, tuneAsk }, picked, live);
+  };
+
+  /** A pick's tasks 4 on: the steps' names where the host gives none, the element's place among its line's, then the offers; whether it is to be read again ({@link readAndOffer}). */
+  const offerRead = async (
+    read: Omit<Parameters<typeof chosenOf>[0], "scales" | "stood">,
+    { again, ask, by, stood }: Picked,
+    live: () => boolean
+  ): Promise<boolean> => {
+    const { el, traced } = read;
+    const before = sheetless;
     const scales =
-      answered?.scales ??
-      (await sliced(
-        pageScaleSteps(
-          cascade.fresh(el.ownerDocument)?.built?.allCustoms ?? []
-        ),
-        live
-      ));
-    const place = await sliced(placeSteps(el, answered?.root ?? ""), live);
-    if (!scales || place === null || !(await between(live))) {
-      return;
+      "code" in traced
+        ? await sliced(
+            pageScaleSteps(
+              cascade.fresh(el.ownerDocument)?.built?.allCustoms ?? []
+            ),
+            live
+          )
+        : traced.scales;
+    // Its places read by now, a React page's too: its line is known.
+    stood.key = lineKeyOf(el, "");
+    stood.place = await sliced(placeSteps(el, ""), live);
+    if (!scales || stood.place === null || !(await between(live))) {
+      return !el.isConnected;
     }
-    const one = chosenOf({
-      anchor,
-      el,
-      ladder,
-      parts,
-      place,
-      rung,
-      said,
-      scales,
-      setBy,
-      traced,
-      tuneAsk,
-    });
+    const one = chosenOf({ ...read, scales, stood });
     const selection = await offer(one, live);
-    if (selection) {
-      chosenTold(one, selection, { again, ask });
+    if (live() && readShort(before, by)) {
+      return true;
     }
+    if (selection && live()) {
+      chosenTold(one, selection, { again, ask });
+      return false;
+    }
+    return !el.isConnected;
   };
 
   /** A task's end: the page's turn, a frame's where the next one computes styles (tune-frames.ts), and whether this pick is still the newest. */
@@ -4317,6 +4601,9 @@ export function startTune(deps: TuneDeps) {
     if (deps.unstamped && !library && !reactDrew(el)) {
       return words.unstamped(deps.unstamped);
     }
+    if (svelteDue(el.ownerDocument)) {
+      return words.lineDue;
+    }
     return around
       ? words.drawnBy(
           library,
@@ -4380,13 +4667,14 @@ export function startTune(deps: TuneDeps) {
   const chosenOf = (made: {
     anchor: Element | null;
     el: Element;
+    generation: number | null;
     ladder: Element[];
     parts: ChosenPart[];
-    place: number;
     rung: number;
     said: Read;
     scales: Chosen["scales"];
     setBy: SetBy;
+    stood: Stood;
     traced: TuneTraced | TuneRefusal;
     tuneAsk: TuneAsk | null;
   }): Chosen => {
@@ -4409,6 +4697,7 @@ export function startTune(deps: TuneDeps) {
       demoted: new Map(),
       reachedAt: mounts.count,
       fallbacks: new Map(),
+      generation: made.generation,
       stays: new Set(),
       verdicts: new Map(),
       anchor: made.anchor,
@@ -4421,7 +4710,6 @@ export function startTune(deps: TuneDeps) {
       id: crypto.randomUUID().slice(0, 8),
       ladder: made.ladder,
       parts,
-      place: made.place,
       reaches: new Map(),
       mayReach: new Map(),
       read: made.said,
@@ -4431,6 +4719,7 @@ export function startTune(deps: TuneDeps) {
       setBy: made.setBy,
       shown: new Set(),
       steps: new Map(),
+      stood: made.stood,
       stamped: stampsBy,
       traced: answered,
       unanswered: "code" in traced ? traced : null,
@@ -4509,6 +4798,7 @@ export function startTune(deps: TuneDeps) {
       return reachPass.built.get(doc);
     }
     const built = cascade.fresh(doc)?.built;
+    sheetless += built ? 0 : 1;
     reachPass?.built.set(doc, built);
     return built;
   };
@@ -5957,7 +6247,7 @@ export function startTune(deps: TuneDeps) {
     /** Whether the page's sheets changed, or it replaced the element, while this was read: what it read stands for neither. */
     const passed = () => one.gates !== gates;
     if (!(await readyIn(roots, [], live))) {
-      return words.noElement(one.id);
+      return leftWords(one);
     }
     // What goes with a deleted class, asked of rules just read; a name they don't track yet is tracked once they are read again.
     const takes = takenWith(one.el, asked.removal, asked.longhands);
@@ -5966,7 +6256,7 @@ export function startTune(deps: TuneDeps) {
       takes.length + variables.length > 0 &&
       !(await readyIn(roots, [], live))
     ) {
-      return words.noElement(one.id);
+      return leftWords(one);
     }
     const plan: GatePlan = { ...asked, takes, variables };
     const gate: Gate = {
@@ -5984,7 +6274,7 @@ export function startTune(deps: TuneDeps) {
     };
     const unread = await readReach(one, plan, gate, asks, { hold, live });
     if (unread === null) {
-      return words.noElement(one.id);
+      return leftWords(one);
     }
     if (passed()) {
       return gateOf(one, change, hold);
@@ -6105,7 +6395,7 @@ export function startTune(deps: TuneDeps) {
     if (said.includes(false)) {
       deps.post(TUNE_SELECTED, {
         ask: 0,
-        own: true,
+        own: one.id,
         selection: finished(selectionSteps(one)),
       });
     }
@@ -6314,7 +6604,7 @@ export function startTune(deps: TuneDeps) {
     const p = partAtOf(one, change);
     const part = one.parts[p];
     if (!part) {
-      return words.noElement(one.id);
+      return leftWords(one);
     }
     const removed = isRemoveStep(change.step);
     const key = changeKeyOf(p, change);
@@ -6325,7 +6615,7 @@ export function startTune(deps: TuneDeps) {
     reachesFresh(one);
     const reach = reachForChange(one, p, change);
     if (reach.length === 0) {
-      return words.noElement(one.id);
+      return leftWords(one);
     }
     const source = writtenOf(one, p, change)?.source ?? null;
     const removal = source
@@ -6741,7 +7031,7 @@ export function startTune(deps: TuneDeps) {
     const removed = isRemoveStep(change.step);
     const written = writtenOf(one, p, change);
     if (!(part && gate && (removed || written))) {
-      drawing.failed.push({ change: at, words: words.noElement(one.id) });
+      drawing.failed.push({ change: at, words: leftWords(one) });
     } else if (!written) {
       for (const [el, gives] of gate.fallbacks) {
         addDrawn(drawing, el, takenOf(change, gives));
@@ -7190,6 +7480,11 @@ export function startTune(deps: TuneDeps) {
       previewFailed({ id }, asked, words.noElement(id));
       return;
     }
+    const now = standingOf(one);
+    if (now && now !== one.el) {
+      // Drawn anew since it was read: drawn on as it stands, and read again by itself ({@link hearTaken}).
+      standsAs(one, now);
+    }
     latest.set(id, asked);
     const due = changes.some((change) => {
       const p = partAtOf(one, change);
@@ -7609,6 +7904,10 @@ export function startTune(deps: TuneDeps) {
     change: TuneChange
   ): "moved" | "same" | { why: string } => {
     const { part } = proof;
+    if (!one.el.isConnected) {
+      // Taken out as it was drawn on: what it computes says nothing of the source.
+      return "same";
+    }
     const half =
       part.property === "radius"
         ? (one.gates.get(proof.key)?.halves.get(one.el) ??
@@ -7668,15 +7967,15 @@ export function startTune(deps: TuneDeps) {
 
   /* Keeping the drawing through the page's changes --------------------- */
 
-  /** The chosen element as the page stands it now: itself, or where the page has replaced it (a re-render, a hot update) the one its line draws at its place; null where it has left the page. */
-  const standingOf = ({ el, place, root }: Chosen): Element | null => {
-    if (el.isConnected) {
-      return el;
-    }
-    const own = lineKeyOf(el, root);
-    const now = own ? stamped(own, root, CSS.escape(el.localName)) : [];
-    return now[place] ?? now[0] ?? null;
-  };
+  /** The chosen element as the page stands it now ({@link standsForSteps}); null where it has left the page. */
+  const standingOf = ({ el, stood }: Chosen): Element | null =>
+    finished(standsForSteps(el, stood));
+
+  /** Why nothing is done of a chosen element none stands for now, in words. */
+  const leftWords = ({ el, root }: Chosen): string =>
+    words.noElement(
+      (lineKeyOf(el, root) ?? el.localName).replace(USE_SITE, "")
+    );
 
   /** What was read of whom a chosen element's changes move, let go: found and read again as it is next asked for. A gate being read now lands in the map let go, and is read again ({@link gateOf}). */
   const gatesGone = (one: Chosen): void => {
@@ -7708,6 +8007,7 @@ export function startTune(deps: TuneDeps) {
         preview(id, { ...next, again });
       }
     }
+    hearSheetsAnew();
     lastLanded = Date.now();
     for (const waiter of [...landed]) {
       waiter();
@@ -9318,6 +9618,7 @@ export function startTune(deps: TuneDeps) {
       ) {
         mounts.count += 1;
       }
+      hearTaken();
     }).observe(doc.documentElement, { childList: true, subtree: true });
     hearSheets(view);
     marks.hear(view);
@@ -9369,19 +9670,11 @@ export function startTune(deps: TuneDeps) {
     if (!el) {
       deps.post(TUNE_SELECTED, {
         ask,
-        refusal: refusalOf(
-          "no-element",
-          words.noElement(lineKeyOf(one.el, one.root) ?? one.el.localName)
-        ),
+        refusal: refusalOf("no-element", leftWords(one)),
       });
       return;
     }
-    // Its ladder as the page draws it now: the rungs under it, where the page drew them anew, from its own first child in.
-    const inner = one.ladder
-      .slice(0, one.rung)
-      .filter((each) => el.contains(each));
-    const ladder = [...inner, ...ladderOf(el)];
-    const rung = inner.length;
+    const { ladder, rung } = ladderAt(el, one.ladder, one.rung);
     if (step === "parent" && rung < ladder.length - 1) {
       choose(ladder, rung + 1, ask);
     } else if (step === "child" && rung > 0) {
