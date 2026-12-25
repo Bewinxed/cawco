@@ -677,6 +677,9 @@ export interface AnimationRead {
   target: string;
 }
 
+/** What the stage calls the component it mounts each Svelte story in: no part of the story. */
+export const STAGE_BOUNDARY = "cawco-boundary.svelte";
+
 /** One element whose computed style changed between rest and a forced state. */
 export interface StyleDelta {
   changed: Record<string, [string, string]>;
@@ -685,9 +688,9 @@ export interface StyleDelta {
   source: string | null;
 }
 
-/** A component a frame drew: its name, its file and where it is used. */
+/** A component of the project's that a frame drew: its name, its file and where it is used. */
 export interface PartUse {
-  /** Where it is called, `file:line:column`; null when it is the story's own. */
+  /** Where the project calls it, `file:line:column`; null when it is the story's own, or a package's component calls it. */
   at: string | null;
   file: string;
   name: string;
