@@ -381,9 +381,12 @@ const OPENCODE_VERSION = "2.6.7";
  * Agent SDK 0.3.326: CawCo hands a session its MCP servers in the initialize
  * request (agent harnesses/claude.ts, `mcpServersDelivery: "initialize"`),
  * which "Requires Claude Code 2.1.326 or newer" (sdk.d.ts 0.3.358); an older
- * one has its session ended by the SDK at start.
+ * one has its session ended by the SDK at start. Raised to 2.1.329: "Added
+ * `permissions.workingDirectoriesExclude`" (Agent SDK's CHANGELOG, 0.3.329),
+ * which holds a session that works in the person's whole home to the files
+ * its workspace lets it read (agent harnesses/claude-reads.ts).
  */
-export const CLAUDE_VERSION_FLOOR = "2.1.326";
+export const CLAUDE_VERSION_FLOOR = "2.1.329";
 
 /**
  * The oldest pi CLI CawCo runs a pi session beside (agent tools.ts
