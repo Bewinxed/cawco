@@ -76,13 +76,37 @@ export interface PickWiring {
   refused: (choice: string, error: unknown) => void;
 }
 
+/**
+ * The range `selection` holds as `root` has it; nothing where the browser has
+ * no word for it. Safari 17 and 18 took the roots one after another, and
+ * refuse the object the standard settled on with a TypeError.
+ */
+function composedIn(
+  selection: Selection,
+  root: ShadowRoot
+): StaticRange | undefined {
+  try {
+    return selection.getComposedRanges?.({ shadowRoots: [root] })[0];
+  } catch (error) {
+    if (!(error instanceof TypeError)) {
+      throw error;
+    }
+    const older: unknown = Reflect.apply(
+      selection.getComposedRanges,
+      selection,
+      [root]
+    );
+    const first: unknown = Array.isArray(older) ? older[0] : undefined;
+    return first instanceof StaticRange ? first : undefined;
+  }
+}
+
 /** The words selected in `at`'s document, and the range they stand in; none when nothing is. */
 function selected(at: Window): { range: Range; words: string } | null {
   const selection = at.getSelection();
   const cards = cardsOf(at.document);
   // A selection in the cards' root is told of it by name alone.
-  const [composed] =
-    (cards && selection?.getComposedRanges?.({ shadowRoots: [cards] })) || [];
+  const composed = cards && selection && composedIn(selection, cards);
   const range = at.document.createRange();
   if (composed) {
     range.setStart(composed.startContainer, composed.startOffset);
