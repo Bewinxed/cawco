@@ -4778,6 +4778,9 @@ public enum Words {
 
         public static let packageArgsPlaceholder = "/home/you/projects"
 
+        /// Under a package's arguments while one looks like a key: a package takes no environment, a command does.
+        public static let packageArgsKey = "This looks like a key, and arguments are shown. Choose Command and put it in Environment."
+
         public static let command = "Command"
 
         public static let commandPlaceholder = "uvx"
@@ -4785,6 +4788,9 @@ public enum Words {
         public static let args = "Arguments"
 
         public static let argsHint = "Split on spaces. Quotes are not honoured."
+
+        /// Under a command's arguments while one looks like a key.
+        public static let argsKey = "This looks like a key, and arguments are shown. Put it in Environment."
 
         public static let argsPlaceholder = "mcp-server-git --repository /home/you/repo"
 

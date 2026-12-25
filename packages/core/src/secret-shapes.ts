@@ -105,3 +105,33 @@ const SECRET_VALUE = [
 
 export const looksSecret = (value: string): boolean =>
   SECRET_VALUE.some((pattern) => pattern.test(value.trim()));
+
+/** An argument that sets a name in one piece: `--api-key=VALUE`, `KEY=VALUE`, a header's `X-API-Key:VALUE`. */
+const NAMED_VALUE = /^(-*[\w.-]+)[=:](.+)$/u;
+/** A flag, whose value is the argument after it. */
+const FLAG = /^-+\w/u;
+/** What stands where a key would and is none: a variable to expand, or a file's path. */
+const NOT_A_KEY = /^(?:\$|(?:~|\.{1,2})?\/)/u;
+
+/**
+ * Whether a command's arguments pass a credential: a value that reads as one
+ * ({@link looksSecret}), or any under a name that says so
+ * ({@link isSecretConfigName}), in one argument or in two (`--api-key
+ * VALUE`). A flag with a credential's name and no value is none.
+ */
+export const argsHoldSecret = (args: readonly string[]): boolean =>
+  args.some((arg, at) => {
+    const next = args[at + 1];
+    const [name, value] =
+      NAMED_VALUE.exec(arg)?.slice(1) ??
+      (FLAG.test(arg) && next !== undefined && !FLAG.test(next)
+        ? [arg, next]
+        : []);
+    return (
+      looksSecret(arg) ||
+      (name !== undefined &&
+        value !== undefined &&
+        !NOT_A_KEY.test(value) &&
+        (looksSecret(value) || isSecretConfigName(name)))
+    );
+  });
