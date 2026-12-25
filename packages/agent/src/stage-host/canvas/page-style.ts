@@ -73,8 +73,10 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
    a 1440 drawing in a 1440 window stands edge to edge, and the page never scrolls sideways for a gutter. A drawing wider
    than the page scrolls sideways. No scrollbar's gutter stands empty beside the drawing (the preview proxy's floor keeps
    one): a strip of the panel showed through it. Its ground is the drawing's (stage.ts sets --stage-ground), so the room under
-   the head, the gutter and the edge's fade never frame a drawing in another colour; the page's own where it paints none. */
-html.cawco-stage-page { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto;
+   the head, the gutter and the edge's fade never frame a drawing in another colour; the page's own where it paints none.
+   It keeps its scroll sideways alone, from the browser's own swipe back: kept down too, WebKit gave it no wheel begun over the
+   drawing, whose document is a frame of its own, and the panel round it scrolls nothing past its end. */
+html.cawco-stage-page { overflow: auto; overscroll-behavior: contain auto; scrollbar-gutter: auto;
   background: var(--stage-ground, var(--color-bg));
   scroll-padding-block-start: var(--stage-room, 0px);
   /* Where a drawing's top stands on the page: the column's padding over it, the head's room in it. */
