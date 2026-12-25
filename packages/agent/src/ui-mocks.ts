@@ -106,7 +106,7 @@ const RUNS = 5;
 const HUB_MS = 15_000;
 
 /** The tree's files read and written by this host, once nothing inside a boundary can write them. */
-export const onHost =
+const onHost =
   (path: string): Shell =>
   async (script) =>
     await runCaptured(
