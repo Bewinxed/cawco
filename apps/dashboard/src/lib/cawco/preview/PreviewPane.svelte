@@ -1576,7 +1576,7 @@
   )}
   <div
     class={[
-      "absolute inset-0 overflow-auto fold-room-0 scheme-light scheme-dark:scheme-dark ground-here motion-safe:transition-[translate] motion-safe:duration-(--duration-fast) motion-safe:ease-out",
+      "absolute inset-0 no-scrollbar overflow-auto fold-room-0 scheme-light scheme-dark:scheme-dark ground-here motion-safe:transition-[translate] motion-safe:duration-(--duration-fast) motion-safe:ease-out",
       lastDrawing.stands ? "pointer-events-auto" : "opacity-1",
       lastDrawing.stands &&
         well.kind === "ready" &&
@@ -1586,7 +1586,7 @@
     data-slot="last-drawing"
     data-stands={lastDrawing.stands || undefined}
     {@attach frameSize(
-      (node: HTMLElement) => node.clientWidth,
+      (node: HTMLElement) => node.offsetWidth,
       (across) => {
         standAcross = across;
         standInside = across - 2 * numberOf("--spacing-groups");
