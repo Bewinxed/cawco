@@ -39,11 +39,6 @@ const keyed = ({ projectId, fingerprint }: CauseKey) =>
 export interface FleetWatchDb {
   /** The cause, when one is kept. */
   readonly cause: (key: CauseKey) => FleetCauseRow | undefined;
-  /** The cause a task was filed for, in its project. */
-  readonly causeOfTask: (
-    projectId: string,
-    taskId: string
-  ) => FleetCauseRow | undefined;
   /** A hit closed, once, and why. */
   readonly closeHit: (id: string, by: HitClose) => void;
   /** The overseer's verdict on a cause, and its finding. */
@@ -69,8 +64,11 @@ export interface FleetWatchDb {
   readonly openHits: () => FleetHitRow[];
   /** The issue a cause's filing made. */
   readonly setCauseIssue: (key: CauseKey, url: string) => void;
-  /** The task filed for a cause, set once: true when this call set it. */
-  readonly setCauseTask: (key: CauseKey, taskId: string) => boolean;
+  /** The task filed for a cause and the project it is in, set once: true when this call set it. */
+  readonly setCauseTask: (
+    key: CauseKey,
+    task: { id: string; projectId: string }
+  ) => boolean;
   /** The causes judged CawCo's bug whose task is filed and no issue posted yet: the drafts. */
   readonly unposted: () => FleetCauseRow[];
 }
@@ -80,17 +78,6 @@ export const fleetWatchDb = (db: BunSQLiteDatabase): FleetWatchDb => {
     db.select().from(fleetWatchCauses).where(keyed(key)).get();
   return {
     cause,
-    causeOfTask: (projectId, taskId) =>
-      db
-        .select()
-        .from(fleetWatchCauses)
-        .where(
-          and(
-            eq(fleetWatchCauses.projectId, projectId),
-            eq(fleetWatchCauses.taskId, taskId)
-          )
-        )
-        .get(),
     closeHit: (id, by) => {
       db.update(fleetWatchHits)
         .set({ closedAt: new Date(), closedBy: by })
@@ -189,10 +176,10 @@ export const fleetWatchDb = (db: BunSQLiteDatabase): FleetWatchDb => {
         .where(keyed(key))
         .run();
     },
-    setCauseTask: (key, taskId) =>
+    setCauseTask: (key, task) =>
       db
         .update(fleetWatchCauses)
-        .set({ taskId })
+        .set({ taskId: task.id, taskProjectId: task.projectId })
         .where(and(keyed(key), isNull(fleetWatchCauses.taskId)))
         .returning({ id: fleetWatchCauses.fingerprint })
         .all().length > 0,

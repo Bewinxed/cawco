@@ -5036,12 +5036,26 @@ export const fleetWatchCauses = sqliteTable(
     decidedAt: timestamp("decided_at"),
     /** The task filed for it, set once. */
     taskId: text("task_id"),
+    /**
+     * The project that task is in, written with it: the cause's own for its
+     * bug, the Fleet project for CawCo's, whatever the cause is judged since.
+     * Null on a cause filed before it was kept whose task can't be told for
+     * certain (migration 0576), and once that project is gone: fleet watch
+     * then touches no task for it.
+     */
+    taskProjectId: projectColumn("task_project_id").references(
+      () => projects.id,
+      { onDelete: "set null" }
+    ),
     /** The issue its task's filing made, when one posted. */
     issueUrl: text("issue_url"),
     firstAt: stampedNow("first_at"),
     lastAt: stampedNow("last_at"),
   },
-  (table) => [primaryKey({ columns: [table.projectId, table.fingerprint] })]
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.fingerprint] }),
+    index("fleet_watch_causes_task_project").on(table.taskProjectId),
+  ]
 );
 
 /**
