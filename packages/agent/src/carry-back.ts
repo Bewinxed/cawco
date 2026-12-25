@@ -16,6 +16,7 @@ import { carryWords } from "@cawco/core/words/carry";
 import type {
   CarryLeft,
   CarryRestored,
+  WorkspaceConflict,
   WorkspaceRef,
 } from "@cawco/core/workspace/controls";
 import { namedAndMore } from "@cawco/providers/names";
@@ -34,7 +35,7 @@ import { APART_DIRS, linksOf, NOT_COPIED } from "./carry";
 import { type Carried, flagLists, leftInGitFolder } from "./clone-history";
 import { unrestedWords } from "./git-rest";
 import { runHubCommand } from "./hub-command";
-import { readSince } from "./layer";
+import { conflictsIn, readSince } from "./layer";
 
 /** What a command said as it failed, in one line that names each file it could not write. */
 const failure = (ran: {
@@ -191,12 +192,15 @@ export const sinceFile = (carry: string): string => join(carry, "since.json");
  * The files the folder workspace `workspace` had changed put in its new view
  * or copy of the folder, from its carry `carry` (workspace.ts
  * `carryChanged`): each it wrote as it left it, each it deleted gone. The
- * folder itself is not written. Answers what could not be put back.
+ * folder itself is not written. Answers what could not be put back, and each
+ * file put back that the folder has otherwise since (layer.ts
+ * `conflictsIn`): the folder keeps its version, and the next landing holds
+ * off for it as for any.
  */
 export const putChangesBack = async (
   workspace: WorkspaceRef,
   carry: string
-): Promise<CarryLeft[]> => {
+): Promise<{ conflicts: WorkspaceConflict[]; left: CarryLeft[] }> => {
   const changes = join(carry, "changes");
   const [part = {}, written, links, deleted] = await Promise.all([
     partOf(changes),
@@ -211,6 +215,7 @@ export const putChangesBack = async (
     ...deleted.split("\n").filter(Boolean).map(bytesOf),
   ];
   const left = await notCopied(carry);
+  let conflicts: WorkspaceConflict[] = [];
   if (paths.length > 0) {
     // Each goes first: a file written over one keeps that one's mode, and a
     // folder may stand where a file was.
@@ -223,9 +228,10 @@ export const putChangesBack = async (
       left.push({ at: changes, what: carryWords.changedFiles, why });
     }
     await readSince(workspace.id, sinceFile(carry), paths.map(shown));
+    conflicts = await conflictsIn(workspace.id);
   }
   console.info(
-    `[workspace] ${workspace.id}: made again with the ${paths.length} path(s) its carry ${carry} holds${left.length > 0 ? `, but for what stays there: ${left.map(({ what, why }) => `${what} (${why})`).join("; ")}` : ""}`
+    `[workspace] ${workspace.id}: made again with the ${paths.length} path(s) its carry ${carry} holds${conflicts.length > 0 ? `, ${conflicts.length} of them changed in its folder too` : ""}${left.length > 0 ? `, but for what stays there: ${left.map(({ what, why }) => `${what} (${why})`).join("; ")}` : ""}`
   );
-  return left;
+  return { conflicts, left };
 };

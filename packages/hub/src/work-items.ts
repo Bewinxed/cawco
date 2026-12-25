@@ -55,6 +55,7 @@ import {
   typeDenials,
 } from "@cawco/core/delegate-types";
 import type { HubEnvelope } from "@cawco/core/envelopes";
+import { fenced } from "@cawco/core/fence";
 import type { BriefTarget } from "@cawco/core/fleet";
 import { DESIGNED_WAITS } from "@cawco/core/fleet-watch";
 import { byPerson } from "@cawco/core/harness";
@@ -183,7 +184,6 @@ import {
   acceptanceBlock,
   createLandingRun,
   earlierBlock,
-  fenced,
   findingsBlock,
   LANDING_ENDED,
   type LandingsHub,

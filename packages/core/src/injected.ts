@@ -33,11 +33,13 @@ import type { SentMessage } from "./session-messages";
 import { shortId, shortSha } from "./short-id";
 import { unhandled } from "./unhandled";
 import { carryWords } from "./words/carry";
+import { folderConflictWords } from "./words/folder-conflict";
 import { workWords } from "./words/work";
 import {
   type CarryLeft,
   type CarryRestored,
   INPUTS_DIR,
+  type WorkspaceConflict,
 } from "./workspace/controls";
 
 /** The kinds of the artifact notices' tags ({@link ARTIFACT_NOTICES}), each a {@link MarkerKind}. */
@@ -699,7 +701,8 @@ export const withDashboardLine = (
  *   its unlanded work when it held some, came from that carry; `left`, what
  *   of it could not be put back;
  * - `remade`: the same of a folder workspace, a new view or copy of `folder`
- *   as it is now, with the files it had changed when there is a `carry`;
+ *   as it is now, with the files it had changed when there is a `carry`, and
+ *   `conflicts`, those of them the folder has otherwise since;
  * - `landing`: the hub rebased the workspace's commits onto origin's `branch`
  *   as it landed them (hub landing.ts `onBase`), HEAD going `from` → `to`,
  *   so the tree holds every file main gained in between, its lockfile and
@@ -715,7 +718,13 @@ export type CheckoutMove =
       left?: CarryLeft[];
       restored?: CarryRestored;
     }
-  | { carry?: string; folder: string; kind: "remade"; left?: CarryLeft[] }
+  | {
+      carry?: string;
+      conflicts?: WorkspaceConflict[];
+      folder: string;
+      kind: "remade";
+      left?: CarryLeft[];
+    }
   | { branch: string; from: string; kind: "landing"; to: string };
 
 /** What a cut again made of its carry's uncommitted diff, in the moved line's words. */
@@ -745,7 +754,7 @@ const movedLine = (move: CheckoutMove): string => {
     case "recut":
       return `[CawCo] Your workspace retired while this session slept, so this folder is a new clone, cut again at ${shortSha(move.commit)} on ${move.branch}${move.carry ? `, with what the carry ${move.carry} kept of it, HEAD where you left it` : ""}${restoredWords(move.restored)}.${carryWords.notPutBack(move.left ?? [])} Files a .gitignore covers are gone (installed dependencies, build outputs, your changes to a .env), and so is what was in your $TMPDIR. ${INSTALL_AGAIN}`;
     case "remade":
-      return `[CawCo] Your workspace retired while this session slept, so you work on ${move.folder} as it is now${move.carry ? `, with the files you had changed put back from the carry ${move.carry}` : ""}.${carryWords.notPutBack(move.left ?? [])} What was in your $TMPDIR is gone.`;
+      return `[CawCo] Your workspace retired while this session slept, so you work on ${move.folder} as it is now${move.carry ? `, with the files you had changed put back from the carry ${move.carry}` : ""}.${carryWords.notPutBack(move.left ?? [])} What was in your $TMPDIR is gone.${folderConflictWords.putBack(move.conflicts, move.folder)}`;
     case "landing":
       return `[CawCo] Your checkout moved from ${shortSha(move.from)} to ${shortSha(move.to)}: the hub rebased your commits onto origin/${move.branch} as it landed them, so files main gained since are here and your installed dependencies may predate them. ${INSTALL_AGAIN}`;
     default:

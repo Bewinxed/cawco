@@ -9,7 +9,10 @@ import { ownCommitsShell } from "@cawco/core/own-commits";
 import type { InstanceRow, InstanceStatus } from "@cawco/core/protocol";
 import { artifactLink, sessionLink } from "@cawco/core/references";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
-import { knowsNotControl } from "@cawco/core/session/controls";
+import {
+  knowsNotControl,
+  refusesArguments,
+} from "@cawco/core/session/controls";
 import type { NeutralOrigin } from "@cawco/core/session-messages";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId, shortSha } from "@cawco/core/short-id";
@@ -42,6 +45,7 @@ import {
   CONTROL_WORKSPACE_ORIGIN,
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_WORK_END,
+  type FolderRemake,
   OUTPUTS_DIR,
   type OutputListed,
   type OutputsListed,
@@ -66,6 +70,7 @@ import type { ArtifactRow } from "./db/artifacts";
 import {
   headColumns,
   headOf,
+  remakeOf,
   type WorkItemRow,
   type WorkspaceRow,
 } from "./db/project-work";
@@ -751,13 +756,13 @@ export const createWorkspaces = ({
     head: WorkspaceCut | undefined,
     carry: string | null,
     retired: boolean
-  ): WorkspaceCut | null => {
+  ): WorkspaceCut | FolderRemake | null => {
     const { kind } = workspaceOf(workspace);
     if (kind === "stageClone") {
       return null;
     }
     if (kind === "folderOverlay") {
-      return carry && retired ? { branch: "", commit: "", carry } : null;
+      return carry && retired ? { carry } : null;
     }
     if (!head) {
       return null;
@@ -2750,15 +2755,20 @@ export const createWorkspaces = ({
    * alone, as a discarded one does: told apart by its items, which a
    * retirement carries off ({@link carriesOff}, {@link startedByNoOne}).
    */
-  const cutOf = (workspace: WorkspaceRow): WorkspaceCut | null => {
-    const head = headOf(workspace);
-    if (head || workspaceOf(workspace).kind !== "folderOverlay") {
-      return head;
+  const cutOf = (
+    workspace: WorkspaceRow
+  ): WorkspaceCut | FolderRemake | null => {
+    if (workspaceOf(workspace).kind !== "folderOverlay") {
+      return headOf(workspace);
+    }
+    const kept = remakeOf(workspace);
+    if (kept) {
+      return kept;
     }
     const items = db.workItemsIn(workspace.id);
     return workspace.carry &&
       (carriesOff(items) || startedByNoOne(workspace, items))
-      ? { branch: "", commit: "", carry: workspace.carry }
+      ? { carry: workspace.carry }
       : null;
   };
   /** Why an archived workspace is not cut again ({@link recuttable}), in words. */
@@ -2797,7 +2807,7 @@ export const createWorkspaces = ({
       id: string,
       projectId: string | null,
       account: string | null,
-      at: WorkspaceCut | null,
+      at: WorkspaceCut | FolderRemake | null,
       first: WorkspaceFirstSession | null,
     ]
   ) => {
@@ -2824,9 +2834,28 @@ export const createWorkspaces = ({
   /** A cut whose answer did not read as a checkout ({@link cutOn}): refused, nothing filed. */
   const cutUnread = (detail: string) =>
     problem(502, { code: "workspace-cut-unread", detail });
-  /** {@link cutOn} for a cut again: an answer that does not read is refused ({@link cutUnread}). */
-  const recutOn = async (...args: Parameters<typeof cutOn>) => {
-    const checkout = await cutOn(...args);
+  /**
+   * {@link cutOn} for a cut again: an answer that does not read is refused
+   * ({@link cutUnread}). A machine whose agent is from before 2026-12-26
+   * refuses a folder workspace's carry before it runs anything: it is asked
+   * for the view alone, and the delegate is told where its files are
+   * ({@link leftBehind}).
+   */
+  const recutOn = async (
+    machineId: string,
+    args: Parameters<typeof cutOn>[1]
+  ) => {
+    const [cwd, id, projectId, account, at, first] = args;
+    const checkout = await cutOn(machineId, args).catch((error: unknown) => {
+      if (
+        at &&
+        !("commit" in at) &&
+        refusesArguments(error, CONTROL_WORKSPACE_CREATE)
+      ) {
+        return cutOn(machineId, [cwd, id, projectId, account, null, first]);
+      }
+      throw error;
+    });
     return "unread" in checkout ? cutUnread(checkout.unread) : checkout;
   };
   type NotCut =
@@ -2871,7 +2900,7 @@ export const createWorkspaces = ({
   const leftBehind = (
     workspace: WorkspaceRow,
     checkout: WorkspaceCheckout,
-    head: WorkspaceCut | null
+    head: WorkspaceCut | FolderRemake | null
   ): CarryLeft[] => {
     const before = workspace.movedUntold;
     const untold =
@@ -2916,7 +2945,7 @@ export const createWorkspaces = ({
   const recutRecord = (
     workspace: WorkspaceRow,
     checkout: WorkspaceCheckout,
-    head: WorkspaceCut | null
+    head: WorkspaceCut | FolderRemake | null
   ): Partial<WorkspaceRow> => {
     const left = leftBehind(workspace, checkout, head);
     const told = {
@@ -2929,7 +2958,7 @@ export const createWorkspaces = ({
       base: checkout.base,
       tmp: checkout.tmp,
       movedUntold:
-        head && !isFolderOverlay(workspace)
+        head && "commit" in head
           ? {
               kind: "recut",
               branch: head.branch,
@@ -2937,15 +2966,22 @@ export const createWorkspaces = ({
               ...told,
               ...(checkout.restored ? { restored: checkout.restored } : {}),
             }
-          : { kind: "remade", folder: workspace.repoRoot, ...told },
+          : {
+              kind: "remade",
+              folder: workspace.repoRoot,
+              ...told,
+              ...(checkout.conflicts?.length
+                ? { conflicts: checkout.conflicts }
+                : {}),
+            },
     };
   };
   /** The log line of a workspace made again. */
   const recutLine = (
     workspace: WorkspaceRow,
-    head: WorkspaceCut | null
+    head: WorkspaceCut | FolderRemake | null
   ): string =>
-    head && !isFolderOverlay(workspace)
+    head && "commit" in head
       ? `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: cut again at ${workspace.path}, at ${shortSha(head.commit)} on ${head.branch}, where its clone was when it retired, for its delegate to go on`
       : `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: made again of ${workspace.repoRoot} as it is now${head?.carry ? ` with the files in its carry ${head.carry}` : ""}, for its delegate to go on`;
   /**
@@ -2966,6 +3002,35 @@ export const createWorkspaces = ({
       `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: a host-scope delegate's folder ${workspace.path}, active again for its delegate to go on`
     );
     return again;
+  };
+  /**
+   * Refuses `checkout`, what a workspace cut again came to, when it is not
+   * the workspace: a folder workspace whose folder is a repository (made one
+   * since, or a workspace of before d5e176a0ea) gets a clone of that, never a
+   * view again. The one just made holds nothing yet, and goes.
+   */
+  const requireRemade = async (
+    workspace: WorkspaceRow,
+    checkout: WorkspaceCheckout,
+    head: WorkspaceCut | FolderRemake | null
+  ): Promise<void> => {
+    const path = cutPath(workspace.machineId, checkout.path);
+    if (
+      path === workspace.path &&
+      !(isFolderOverlay(workspace) && checkout.kind === "repo")
+    ) {
+      return;
+    }
+    await call(workspace.machineId, CONTROL_WORKSPACE_ARCHIVE, [
+      { id: workspace.id, path, unlanded: "unmade" } satisfies WorkspaceArchive,
+    ]);
+    throw new Error(
+      workWords.notMadeAgain(
+        shortId(workspace.id),
+        workspace.repoRoot,
+        head?.carry
+      )
+    );
   };
   const recut = (
     workspace: WorkspaceRow,
@@ -3020,26 +3085,7 @@ export const createWorkspaces = ({
       if (checkout instanceof ElysiaStatus) {
         return checkout;
       }
-      const path = cutPath(workspace.machineId, checkout.path);
-      if (path !== workspace.path) {
-        // A folder workspace of before d5e176a0ea whose folder is a
-        // repository: a clone is made of that, never a view again. The one
-        // just made holds nothing yet, and goes.
-        await call(workspace.machineId, CONTROL_WORKSPACE_ARCHIVE, [
-          {
-            id: workspace.id,
-            path,
-            unlanded: "unmade",
-          } satisfies WorkspaceArchive,
-        ]);
-        throw new Error(
-          workWords.notMadeAgain(
-            shortId(workspace.id),
-            workspace.repoRoot,
-            head?.carry
-          )
-        );
-      }
+      await requireRemade(workspace, checkout, head);
       const again =
         db.updateWorkspace(
           workspace.id,

@@ -7,7 +7,10 @@
 export const controlWords = {
   /** A control's arguments that are not its own, with what is wrong with them. */
   argumentsRefused: (method: string, why: string) =>
-    `${method} was refused before it ran: its arguments are not its own (${why}). Nothing ran.`,
+    `${controlWords.notItsArguments(method)} (${why}). Nothing ran.`,
+  /** How {@link controlWords.argumentsRefused} opens, whatever was wrong with them. */
+  notItsArguments: (method: string): string =>
+    `${method} was refused before it ran: its arguments are not its own`,
   /** A `control` envelope whose payload is no control. */
   payloadRefused: (why: string) =>
     `A control was refused before it ran: its payload is not a control (${why}). Nothing ran.`,

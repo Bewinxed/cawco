@@ -10,7 +10,10 @@ import type { MachinePath } from "@cawco/core/machine-path";
 import type { WaitWitness } from "@cawco/core/task-views";
 import { VERIFIER_PARENTS } from "@cawco/core/triggers";
 import type { PickedPlace } from "@cawco/core/work-place";
-import type { WorkspaceCut } from "@cawco/core/workspace/controls";
+import type {
+  FolderRemake,
+  WorkspaceCut,
+} from "@cawco/core/workspace/controls";
 import {
   and,
   asc,
@@ -205,12 +208,13 @@ export const itemBlockOf = (
 /**
  * Where a retired workspace's clone was as it went, as its columns hold it
  * (core `WorkspaceCut`); null when it has none that reads: never said, or
- * kept as not read (`headUnread`).
+ * kept as not read (`headUnread`), or a folder workspace's, which was on no
+ * commit ({@link remakeOf}).
  */
 export const headOf = (
   workspace: Pick<WorkspaceRow, "headBranch" | "headCarry" | "headCommit">
 ): WorkspaceCut | null =>
-  workspace.headBranch !== null && workspace.headCommit !== null
+  workspace.headBranch !== null && workspace.headCommit
     ? {
         branch: workspace.headBranch,
         commit: workspace.headCommit,
@@ -218,10 +222,17 @@ export const headOf = (
       }
     : null;
 
-/** A workspace's head as its columns hold it ({@link headOf}), a head kept as not read replaced. */
-export const headColumns = (head: WorkspaceCut | null) => ({
-  headBranch: head?.branch ?? null,
-  headCommit: head?.commit ?? null,
+/** What a retired folder workspace is made again with, as its columns hold it: its carry, on no commit. Null when it has none. */
+export const remakeOf = ({
+  headCarry,
+  headCommit,
+}: Pick<WorkspaceRow, "headCarry" | "headCommit">): FolderRemake | null =>
+  headCarry !== null && !headCommit ? { carry: headCarry } : null;
+
+/** Where a workspace is made again as its columns hold it ({@link headOf}, {@link remakeOf}), a head kept as not read replaced. */
+export const headColumns = (head: WorkspaceCut | FolderRemake | null) => ({
+  headBranch: head && "commit" in head ? head.branch : null,
+  headCommit: head && "commit" in head ? head.commit : null,
   headCarry: head?.carry ?? null,
   headUnread: null,
 });
