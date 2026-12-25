@@ -80,14 +80,17 @@ import {
   above,
   asElement,
   attr,
+  byWord,
   call,
   eachBeside,
   eachUnder,
+  eachWord,
   getterOf,
   is,
   near,
+  quoted,
 } from "./natives";
-import { besideField, pressedField } from "./stands-for";
+import { fieldsOn } from "./stands-for";
 
 /** The doc worker's bundle (doc-worker.ts), its text put in by the overlay's build (preview proxy.ts `bundleScript`). */
 declare const __CAWCO_DOC_WORKER__: string;
@@ -121,8 +124,6 @@ const currentScriptOf = getterOf(Document.prototype, "currentScript");
 const { hasAttribute, querySelector: queryIn } = Element.prototype;
 const { contains } = Node.prototype;
 const { elementsFromPoint, getElementById } = Document.prototype;
-const { querySelector: queryRoot } = DocumentFragment.prototype;
-const { querySelector: queryDoc } = Document.prototype;
 const { elementsFromPoint: hitsInRoot } = ShadowRoot.prototype;
 const { getRootNode } = Node.prototype;
 const shadowOf = getterOf(Element.prototype, "shadowRoot");
@@ -133,7 +134,6 @@ const { postMessage: workerPost } = Worker.prototype;
 const { now: nowOf } = Performance.prototype;
 const { some, find } = Array.prototype;
 const perf = performance;
-const { escape: cssEscape } = CSS;
 const { hasOwnProperty: hasOwn } = Object.prototype;
 const { isArray } = Array;
 const { freeze, defineProperty } = Object;
@@ -307,10 +307,28 @@ const underPoint = (x: number, y: number): Element | null => {
   return cards ? under(call(hitsInRoot, cards, x, y)) : at;
 };
 
-/** The first element of `el`'s own tree that `selector` names. */
-const inTreeOf = (el: Element, selector: string): Element | null => {
-  const root = call<Node>(getRootNode, el);
-  return asElement(call(root === doc ? queryDoc : queryRoot, root, selector));
+/**
+ * The first control in `from`'s own tree that names each id `from` stands in
+ * by its `aria-controls`. No browser finds one by the id it names, so the
+ * tree is read whole: once for all the ids, by the browser alone.
+ */
+const controlsRound = (from: Element): ReturnType<typeof byWord<Element>> => {
+  const named = byWord<Element>();
+  let ids = "";
+  for (let el: Element | null = from; el; el = above(el)) {
+    const id = call<string>(idOf, el);
+    if (id) {
+      ids += `${ids === "" ? "" : ","}[aria-controls~=${quoted(id)}]`;
+    }
+  }
+  if (ids !== "") {
+    eachBeside(from, `[aria-controls]:is(${ids})`, (one) =>
+      eachWord(attr(one, "aria-controls"), (id) => {
+        named[id] ??= one;
+      })
+    );
+  }
+  return named;
 };
 
 /** One entry of a press's JSON: `key`, and its credit's JSON (credit.ts `Credit`). */
@@ -368,19 +386,15 @@ const keptEntries = (list: string): string => {
  */
 const keysOf = (from: Element, hops: number): string => {
   let out = "";
+  const controls = hops < HOPS_MOST ? controlsRound(from) : byWord<Element>();
   let el: Element | null = from;
   while (el) {
     const names = near(el, NAMES_KEYS);
     for (let at: Element | null = el; at && at !== names;) {
       const id = call<string>(idOf, at);
-      if (id && hops < HOPS_MOST) {
-        const control = inTreeOf(
-          at,
-          `[aria-controls~="${call<string>(cssEscape, CSS, id)}"]`
-        );
-        if (control && control !== at) {
-          out = and(out, keysOf(control, hops + 1));
-        }
+      const control = controls[id];
+      if (control && control !== at) {
+        out = and(out, keysOf(control, hops + 1));
       }
       at = above(at);
     }
@@ -461,6 +475,12 @@ const unkeptType = (type: string): boolean =>
 const checkedOf = getterOf(HTMLInputElement.prototype, "checked");
 const givenOf = getterOf(HTMLInputElement.prototype, "defaultChecked");
 const optionValue = getterOf(HTMLOptionElement.prototype, "value");
+/** Each input beside `el` of its name, itself among them, told to `see`: the rest of a page's fields are never read one by one. */
+const eachNamed = (
+  el: Element,
+  name: string,
+  see: (one: Element) => void
+): void => eachBeside(el, `input[name=${quoted(name)}]`, see);
 /** Checkbox `el` as the person left it, among those of its name (fields.ts `boxOf`), as the credit of that one alone. */
 const boxIn = (el: Element): string => {
   const name = attr(el, "name");
@@ -468,8 +488,8 @@ const boxIn = (el: Element): string => {
   let on = false;
   let values = "";
   let given = "";
-  eachBeside(el, "input[type=checkbox]", (one) => {
-    if (one !== el && !(name && attr(one, "name") === name)) {
+  const see = (one: Element) => {
+    if (call<string>(inputType, one) !== "checkbox") {
       return;
     }
     const value = call<string>(inputValue, one);
@@ -480,7 +500,12 @@ const boxIn = (el: Element): string => {
       given = and(given, said);
     }
     on ||= ticked && value === option;
-  });
+  };
+  if (name) {
+    eachNamed(el, name, see);
+  } else {
+    see(el);
+  }
   return `{"kind":"box","option":${call<string>(stringify, JSON, option)},"on":${on ? "true" : "false"},"values":[${values}],"given":[${given}]}`;
 };
 
@@ -496,15 +521,19 @@ const heldIn = (el: Element, name: string): string => {
     );
   } else {
     const type = call<string>(inputType, el);
-    eachBeside(el, "input", (one) => {
+    const see = (one: Element) => {
       if (
-        (one === el || attr(one, "name") === name) &&
         call<string>(inputType, one) === type &&
         call<boolean>(checkedOf, one)
       ) {
         add(call<string>(inputValue, one));
       }
-    });
+    };
+    eachNamed(el, name, see);
+    // One that goes by its id alone.
+    if (attr(el, "name") !== name) {
+      see(el);
+    }
   }
   return `{"kind":"held","options":[${values}]}`;
 };
@@ -745,15 +774,15 @@ const heardOn = (event: Event, type: string, at: Element | null) => {
     return;
   }
   const key = type === "keydown" ? call<string>(keyOfEvent, event) : "";
-  const field =
+  const { beside, field } = fieldsOn(
+    at,
     type !== "keydown" || pressKey(key) || moveKey(key)
-      ? pressedField(at)
-      : null;
+  );
   const group = field !== null && moveKey(key);
   press = {
     answered: false,
     at: now(),
-    beside: besideField(at),
+    beside,
     clicked: type === "click",
     field: group && !is(field, "[type=radio]") ? null : field,
     group,
@@ -877,8 +906,6 @@ let editing: { at: unknown; said: Event; text: Event | null } | null = null;
 /** `fault`'s stack, as the browser wrote it. */
 const stackOf = (fault: Error): unknown =>
   faultStack ? call<unknown>(faultStack, fault) : fault.stack;
-/** The stack of the listener below as an event heard with no script on it wrote it (1 above); null before the first. */
-let bare: string | null = null;
 
 /** How many calls `stack` names. */
 const callsIn = (stack: unknown): number => {
@@ -893,41 +920,62 @@ const callsIn = (stack: unknown): number => {
   }
   return calls;
 };
-/** Whether a stack made now names who called: a page may have cut them to one call, or none. */
-const callersNamed = (): boolean => {
-  const inner = (): Error => {
-    const made = new FaultCtor();
-    return made;
-  };
-  return callsIn(stackOf(inner())) > 1;
+/** Whether the browser counts a stack's calls against a limit the page may set. */
+const limited = typeof FaultCtor.stackTraceLimit === "number";
+/** A fault made in the listener below, and one a call further in, whose stack says whether stacks named who called just then: a page may have cut them to one call, or none. */
+interface Faults {
+  here: Error;
+  inner: Error;
+}
+const innerFault = (): Error => {
+  const made = new FaultCtor();
+  return made;
 };
-/** Stacks made name their callers until the function it answers is called, which puts back the page's own limit; null where the page took that away for good. */
-const nameCallers = (): (() => void) | null => {
-  if (callersNamed()) {
+/** The stack of `faults`' listener; null where stacks named no one. */
+const listenerStack = ({ here: made, inner }: Faults): string | null => {
+  const stack = stackOf(made);
+  return callsIn(stackOf(inner)) > 1 && typeof stack === "string"
+    ? stack
+    : null;
+};
+/** The faults an event heard with no script under it left in the listener below (1 above); null before the first. Their stacks are read once an edit asks: a browser takes milliseconds to write its first. */
+let bare: Faults | null = null;
+/** Whether an edit's listener ran with no call under it but what stands under every one (3 above). */
+const alone = (faults: Faults): boolean => {
+  const stack = listenerStack(faults);
+  return (
+    stack !== null &&
+    (callsIn(stack) === 1 || (bare !== null && stack === listenerStack(bare)))
+  );
+};
+/** Stacks made name their callers until the function it answers is called, which puts back the page's own limit. */
+const nameCallers = (): (() => void) => {
+  if (!limited) {
     return () => undefined;
   }
-  const before = FaultCtor.stackTraceLimit;
-  const back = () => {
-    FaultCtor.stackTraceLimit = before;
-  };
-  try {
-    FaultCtor.stackTraceLimit = 10;
-    if (callersNamed()) {
-      return back;
+  const page = FaultCtor.stackTraceLimit;
+  const put = (limit: number) => {
+    try {
+      FaultCtor.stackTraceLimit = limit;
+    } catch {
+      // Frozen by the page.
     }
-    back();
-  } catch {
-    // Frozen by the page.
-  }
-  return null;
+  };
+  put(10);
+  return () => put(page);
 };
 
-/** Whether the browser itself made `event` of `type`, which no microtask said (2 and 3 above); `alone`, that no call stands under a `beforeinput`'s listener. */
-const browsersOwn = (event: Event, type: string, alone: boolean): boolean => {
+/** Whether the browser itself made `event` of `type`, which no microtask said (2 and 3 above); `faults` are of a `beforeinput`'s listener. */
+const browsersOwn = (
+  event: Event,
+  type: string,
+  faults: Faults | null
+): boolean => {
   const path = call<unknown[]>(composedPath, event);
   const at = asElement(path[0]);
   if (type === "beforeinput") {
-    const mine = alone ? { at, said: event, text: null } : null;
+    const mine =
+      faults && alone(faults) ? { at, said: event, text: null } : null;
     editing = mine;
     call(soon, win, () => {
       if (editing === mine) {
@@ -976,20 +1024,17 @@ const hears = (type: string) => {
       if (!event.isTrusted) {
         return;
       }
-      let alone = false;
+      let faults: Faults | null = null;
       if (ran ? bare === null : type === "beforeinput") {
         const back = nameCallers();
         // Made here, in the listener the browser calls: any other call on it is a script's.
-        const stack = stackOf(new FaultCtor());
-        back?.();
-        if (back !== null && typeof stack === "string") {
-          if (ran) {
-            bare = stack;
-          }
-          alone = callsIn(stack) === 1 || stack === bare;
+        faults = { here: new FaultCtor(), inner: innerFault() };
+        back();
+        if (ran) {
+          bare = faults;
         }
       }
-      heardEvent(event, ran || browsersOwn(event, type, alone));
+      heardEvent(event, ran || browsersOwn(event, type, faults));
     },
     true
   );

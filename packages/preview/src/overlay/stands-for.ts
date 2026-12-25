@@ -1,6 +1,6 @@
 /**
  * Which checkbox, radio or select a press of the person's is on (witness.ts,
- * {@link pressedField}): the field itself, or what the page draws in its
+ * {@link fieldsOn}): the field itself, or what the page draws in its
  * place, as the page's own markup says it. A script's change of that field alone answers the press.
  *
  * Read at the press, before any script of the page's hears it, from the
@@ -29,14 +29,24 @@
 import { OVERLAY_TOP } from "@cawco/core/house-root";
 import {
   above,
+  after,
   asElement,
   attr,
+  before,
+  byWord,
   call,
   eachBeside,
+  eachWord,
+  escaped,
+  firstChild,
+  firstIn,
+  firstUnder,
   getterOf,
   is,
   near,
+  nearestHolder,
   oneUnder,
+  quoted,
 } from "./natives";
 
 /** The fields a script's `click()` changes as a person's would, and a select. */
@@ -58,8 +68,6 @@ const typeOf = getterOf(HTMLInputElement.prototype, "type");
 const controlOf = getterOf(HTMLLabelElement.prototype, "control");
 const labelsOf = getterOf(HTMLInputElement.prototype, "labels");
 const lengthOf = getterOf(NodeList.prototype, "length");
-const nextOf = getterOf(Element.prototype, "nextElementSibling");
-const beforeOf = getterOf(Element.prototype, "previousElementSibling");
 const { checkVisibility, getBoundingClientRect } = Element.prototype;
 const { contains } = Node.prototype;
 const holdsIt = (holder: Element, el: Element): boolean =>
@@ -69,25 +77,7 @@ const heightOf = getterOf(DOMRectReadOnly.prototype, "height");
 const rightOf = getterOf(DOMRectReadOnly.prototype, "right");
 const styleOf = getComputedStyle;
 const { getPropertyValue } = CSSStyleDeclaration.prototype;
-const { escape: cssEscape } = CSS;
 const win = window;
-
-const quoted = (value: string): string =>
-  `"${call<string>(cssEscape, CSS, value)}"`;
-
-/** The words of `list`, a space-separated attribute, each told to `see`. */
-const eachWord = (list: string | null, see: (word: string) => void): void => {
-  let word = "";
-  for (let i = 0; i <= (list?.length ?? -1); i += 1) {
-    const char = list?.[i] ?? " ";
-    if (char !== " " && char !== "\n" && char !== "\t") {
-      word += char;
-    } else if (word !== "") {
-      see(word);
-      word = "";
-    }
-  }
-};
 
 /** Fields named one after another: the one, "several" where they differ, null for none. */
 const only = () => {
@@ -132,48 +122,135 @@ const unseen = (field: Element): boolean => {
   );
 };
 
-/** What the pressed element or one round it names, up to a holder of any control but the one pressed (2 above). */
+/** A field named, by whom, and the rest of them. */
+interface Named {
+  by: Element;
+  field: Element;
+  rest: Named | null;
+}
+/** Of `names`, those another than `el` gave; each of its own told to `see`. */
+const namesPast = (
+  names: Named | null,
+  el: Element,
+  see: (field: Element) => void
+): Named | null => {
+  let left: Named | null = null;
+  for (let one = names; one; one = one.rest) {
+    if (one.by === el) {
+      see(one.field);
+    } else {
+      left = { by: one.by, field: one.field, rest: left };
+    }
+  }
+  return left;
+};
+
+/** Each element of `el`'s tree whose id is `id`, told to `see`: the browser keeps them by it. */
+const eachWithId = (el: Element, id: string, see: (one: Element) => void) =>
+  eachBeside(el, `#${escaped(id)}`, (one) => {
+    // A page without a doctype reads `#a` as `#A` too.
+    if (call<string>(idOf, one) === id) {
+      see(one);
+    }
+  });
+
+/** Whether `el`, whose child on the way up `read` holds no control but `control`, holds another. */
+const holdsOther = (
+  el: Element,
+  read: Element | null,
+  control: Element | null
+): boolean => {
+  if (!read) {
+    return firstUnder(el, CONTROL) !== null;
+  }
+  for (let one = firstChild(el); one; one = after(one)) {
+    if (
+      one === read ? one !== control && is(one, CONTROL) : firstIn(one, CONTROL)
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * What the pressed element or one round it names, up to a holder of any
+ * control but the one pressed (2 above). The names are read first: most
+ * presses stand in none, and need no look at what else the page holds.
+ */
 const named = (
   from: Element,
   control: Element | null
 ): Element | "several" | null => {
-  const found = only();
+  /** The fields named, each with who names it. */
+  let names = null as Named | null;
+  const add = (by: Element, field: Element) => {
+    names = { by, field, rest: names };
+  };
   /** The element `id` names: a field, or a field's label. */
-  const byId = (id: string) =>
-    eachBeside(from, `[id=${quoted(id)}]`, (one) => {
+  const byId = (by: Element, id: string) =>
+    eachWithId(from, id, (one) => {
       const field = is(one, "label") ? asElement(call(controlOf, one)) : one;
       if (field && is(field, PICKED)) {
-        found.add(field);
+        add(by, field);
       }
     });
-  const byName = (name: string) =>
-    eachBeside(from, PICKED, (one) => {
-      if ((attr(one, "name") || call<string>(idOf, one)) === name) {
-        found.add(one);
+  const byName = (by: Element, name: string) => {
+    const see = (one: Element) => {
+      if (
+        is(one, PICKED) &&
+        (attr(one, "name") || call<string>(idOf, one)) === name
+      ) {
+        add(by, one);
       }
-    });
+    };
+    eachBeside(from, `input[name=${quoted(name)}]`, see);
+    eachBeside(from, `select[name=${quoted(name)}]`, see);
+    eachWithId(from, name, see);
+  };
+  /** Who has each id on the way up: the fields they label are asked for once, as each asking reads the page. */
+  const passed = byWord<Element>();
+  let anyPassed = false;
   for (let el: Element | null = from; el && !is(el, PARTS); el = above(el)) {
-    const held = oneUnder(el, CONTROL);
-    if (held !== null && held !== control) {
-      break;
-    }
-    eachWord(attr(el, "aria-controls"), byId);
+    const by = el;
+    eachWord(attr(el, "aria-controls"), (id) => byId(by, id));
     if (el === control) {
-      eachWord(attr(el, "aria-labelledby"), byId);
+      eachWord(attr(el, "aria-labelledby"), (id) => byId(by, id));
     }
-    const id = call<string>(idOf, el);
-    if (id) {
-      eachBeside(from, `[aria-labelledby~=${quoted(id)}]`, (one) => {
-        if (is(one, PICKED)) {
-          found.add(one);
-        }
-      });
+    const own = call<string>(idOf, el);
+    if (own) {
+      passed[own] ??= el;
+      anyPassed = true;
     }
-    eachWord(attr(el, "data-cawco-keeps"), byName);
+    eachWord(attr(el, "data-cawco-keeps"), (name) => byName(by, name));
     const choice = attr(el, "data-cawco-choice");
     if (choice) {
-      byName(choice);
+      byName(by, choice);
     }
+  }
+  if (anyPassed) {
+    const labelled = (one: Element) => {
+      if (is(one, PICKED)) {
+        eachWord(attr(one, "aria-labelledby"), (id) => {
+          const by = passed[id];
+          if (by) {
+            add(by, one);
+          }
+        });
+      }
+    };
+    // Two reads: a browser finds one tag's own faster than a list's.
+    eachBeside(from, "input[aria-labelledby]", labelled);
+    eachBeside(from, "select[aria-labelledby]", labelled);
+  }
+  const found = only();
+  let read: Element | null = null;
+  for (let el: Element | null = from; el && names; el = above(el)) {
+    if (holdsOther(el, read, control)) {
+      break;
+    }
+    names = namesPast(names, el, found.add);
+    read = el;
   }
   return found.found();
 };
@@ -190,94 +267,99 @@ const drawnOver = (field: Element): boolean => {
 
 /** The field `control`, drawn as its kind is, stands for (4 above). */
 const drawnFor = (control: Element): Element | null => {
-  const beside = (step: typeof nextOf): Element | null => {
-    const field = asElement(call(step, control));
+  if (!(is(control, CHECKS) || is(control, RADIOS))) {
+    return null;
+  }
+  const beside = (step: typeof after): Element | null => {
+    const field = step(control);
     return field && drawnBy(field, control) && drawnOver(field) ? field : null;
   };
-  const next = beside(nextOf) ?? beside(beforeOf);
+  const next = beside(after) ?? beside(before);
   if (next) {
     return next;
   }
-  for (let el = above(control); el && !is(el, "body"); el = above(el)) {
-    const field = oneUnder(el, PICKED);
-    if (field !== null) {
-      return field !== "several" &&
-        drawnBy(field, control) &&
-        oneUnder(el, drawnAs(field) ?? "") === control &&
-        drawnOver(field)
-        ? field
-        : null;
-    }
+  const holder = nearestHolder(above(control), PICKED, "body");
+  if (!holder || holder.held === "several") {
+    return null;
   }
-  return null;
+  const field = holder.held;
+  return drawnBy(field, control) &&
+    oneUnder(holder.el, drawnAs(field) ?? "") === control &&
+    drawnOver(field)
+    ? field
+    : null;
 };
 
 /** What a page holds beside what it draws. */
 const UNDRAWN = `script,style,template,link,meta,noscript,${OVERLAY_TOP}`;
 /** Whether anything the page draws stands past `el`, a `step` at a time. */
-const drawnPast = (el: Element, step: typeof nextOf): boolean => {
-  let other = asElement(call(step, el));
+const drawnPast = (el: Element, step: typeof after): boolean => {
+  let other = step(el);
   while (other && is(other, UNDRAWN)) {
-    other = asElement(call(step, other));
+    other = step(other);
   }
   return other !== null;
 };
 /** Whether all the page draws stands in `el`: a framework's root. */
 const holdsPage = (el: Element): boolean => {
   for (let at: Element | null = el; at && !is(at, "body"); at = above(at)) {
-    if (drawnPast(at, nextOf) || drawnPast(at, beforeOf)) {
+    if (drawnPast(at, after) || drawnPast(at, before)) {
       return false;
     }
   }
   return true;
 };
 
-/** The field `el` holds as its drawing (5 above): undefined where it holds none. */
-const drawnIn = (el: Element): Element | null | undefined => {
-  const field = oneUnder(el, FIELDS);
-  if (field === null) {
-    return;
+/** Whether `el` is the drawing of `field`, the one field it holds (5 above). */
+const draws = (
+  el: Element,
+  field: Element | "several" | null
+): field is Element =>
+  field !== null &&
+  field !== "several" &&
+  is(field, PICKED) &&
+  !holdsPage(el) &&
+  drawnOver(field) &&
+  firstUnder(el, CONTROL) === null;
+
+/** What a press is on. */
+export interface PressedOn {
+  /** The field the press is in or beside: the one the nearest holder of a field holds alone, whose text a script may write as the press goes by (an editor's own bar). */
+  beside: Element | null;
+  /** The checkbox, radio or select it is on; null for none, or for several. */
+  field: Element | null;
+}
+
+/** The field `control`, pressed, stands for: by its role (4 above), or as what holds it (5). */
+const standsFor = (control: Element): Element | null => {
+  const drawn = drawnFor(control);
+  if (drawn) {
+    return drawn;
   }
-  return field !== "several" &&
-    is(field, PICKED) &&
-    oneUnder(el, CONTROL) === null &&
-    !holdsPage(el) &&
-    drawnOver(field)
-    ? field
-    : null;
-};
-/** The field the nearest holder of `from`'s words draws. */
-const heldWith = (from: Element): Element | null => {
-  for (let el: Element | null = from; el && !is(el, PARTS); el = above(el)) {
-    const field = drawnIn(el);
-    if (field !== undefined) {
-      return field;
-    }
-  }
-  return null;
+  const held = oneUnder(control, FIELDS);
+  return draws(control, held) ? held : null;
 };
 
-/** The field a press on `from` is in or beside: the one the nearest holder of a field holds alone, whose text a script may write as the press goes by (an editor's own bar). */
-export const besideField = (from: Element): Element | null => {
-  const inside = near(from, FIELDS);
-  if (inside) {
-    return inside;
+/** The field `holder`, the nearest of a field round the words `from`, is the drawing of (5 above). */
+const drawnRound = (
+  from: Element,
+  holder: ReturnType<typeof nearestHolder>
+): Element | null => {
+  if (!holder) {
+    return null;
   }
-  for (let el: Element | null = from; el; el = above(el)) {
-    const field = oneUnder(el, FIELDS);
-    if (field !== null) {
-      return field === "several" ? null : field;
-    }
-  }
-  return null;
+  const { el, held } = holder;
+  const part = near(from, PARTS);
+  // What draws a field stands lower than any part of the page.
+  const lower = !part || (part !== el && holdsIt(part, el));
+  return lower && draws(el, held) ? held : null;
 };
 
-/** The field a press on `from` is on; null for none, or for several. */
-export const pressedField = (from: Element): Element | null => {
-  const inside = near(from, FIELDS);
-  if (inside) {
-    return is(inside, PICKED) ? inside : null;
-  }
+/** The field a press on `from`, in no field, is on; `holder` is the nearest holder of a field. */
+const pressedField = (
+  from: Element,
+  holder: ReturnType<typeof nearestHolder>
+): Element | null => {
   let control = near(from, CONTROL);
   const label = near(from, "label");
   if (control && label && (control === label || holdsIt(control, label))) {
@@ -295,7 +377,21 @@ export const pressedField = (from: Element): Element | null => {
     }
     control = labelled;
   }
-  return control
-    ? (drawnFor(control) ?? drawnIn(control) ?? null)
-    : heldWith(from);
+  return control ? standsFor(control) : drawnRound(from, holder);
+};
+
+/** What a press on `from` is on; its `field` is left out where `drawn` is false, for a key that presses nothing. */
+export const fieldsOn = (from: Element, drawn: boolean): PressedOn => {
+  const inside = near(from, FIELDS);
+  if (inside) {
+    return {
+      beside: inside,
+      field: drawn && is(inside, PICKED) ? inside : null,
+    };
+  }
+  const holder = nearestHolder(from, FIELDS);
+  return {
+    beside: holder && holder.held !== "several" ? holder.held : null,
+    field: drawn ? pressedField(from, holder) : null,
+  };
 };
