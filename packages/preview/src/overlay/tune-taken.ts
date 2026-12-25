@@ -159,45 +159,67 @@ interface Like {
   round: Round;
 }
 
-/** How much more stands round a declaration than `round`, the body's: 0 for that alone; null where it isn't all there. A variant's selector stands before the body's, its group rules anywhere. */
-function pastBody(one: Round, round: Round): number | null {
+/** What stands round a declaration past `round`, the body's; null where that isn't all there. A variant's selector stands before the body's, its group rules anywhere. */
+function pastBody(one: Round, round: Round): Round | null {
   const groups = without(one.groups, round.groups);
-  const tail = round.under.startsWith(ITSELF)
-    ? one.under.endsWith(round.under.slice(1))
-    : one.under === round.under;
-  return groups && tail
-    ? groups.length + one.under.length - round.under.length
+  const tail = round.under.startsWith(ITSELF) ? round.under.slice(1) : null;
+  if (!groups) {
+    return null;
+  }
+  if (tail === null) {
+    return one.under === round.under ? { groups, under: ITSELF } : null;
+  }
+  return one.under.endsWith(tail)
+    ? { groups, under: one.under.slice(0, one.under.length - tail.length) }
     : null;
 }
 
+/** Whether all that stands round in `a` stands in `b`, whose own nesting may come before it (`.dark &`) or after. */
+const isWithin = (a: Round, b: Round): boolean =>
+  (b.under.startsWith(a.under) ||
+    b.under.endsWith(a.under.slice(ITSELF.length))) &&
+  without(b.groups, a.groups) !== null;
+
 /**
- * Of `likes`, all of one class or one rule, the one at the body's place:
- * what stands round it is what stands round the written one in its own
- * body (`body`), in what `at` says is round the body there, and, where the
- * body was taken under a variant (`exact` false), in that variant's
- * besides, the least of them. Null where there is none; undefined where two
- * are alike.
+ * Of `likes`, all of one class or one rule, those at the body's place: what
+ * stands round each is what stands round the written one in its own body
+ * (`body`), in what `at` says is round the body there, and, where the body
+ * was taken under a variant (`exact` false), in that variant's besides and
+ * nothing past it. A variant may be printed as several rules, each with the
+ * body whole (`not-hover:` as `:not(:hover)`, and under a media query for a
+ * pointer that never hovers). `alike` where two stand at one place.
  */
 function placedIn(
   likes: readonly Like[],
   body: Round,
   at: TuneTakenAt,
   exact: boolean
-): Declaration | null | undefined {
+): { alike: boolean; found: Declaration[] } {
   const there = roundOf(at);
   const round = {
     groups: [...there.groups, ...body.groups],
     under: nestedIn([there.under, body.under]),
   };
-  const placed = likes
-    .map((like) => ({
-      declaration: like.declaration,
-      past: pastBody(like.round, round),
-    }))
-    .filter(({ past }) => past !== null && (!exact || past === 0));
-  const least = Math.min(...placed.map(({ past }) => past ?? 0));
-  const [first, ...others] = placed.filter(({ past }) => past === least);
-  return others.length > 0 ? undefined : (first?.declaration ?? null);
+  const placed = likes.flatMap(({ declaration, round: one }) => {
+    const past = pastBody(one, round);
+    const itself = past?.groups.length === 0 && past.under === ITSELF;
+    return past && (!exact || itself) ? [{ declaration, past }] : [];
+  });
+  // One that stands in all another stands in, and more, is another of the body's, nested in the same print of it.
+  const outermost = placed.filter(
+    (one) =>
+      !placed.some(
+        (other) =>
+          isWithin(other.past, one.past) && !isWithin(one.past, other.past)
+      )
+  );
+  const alike = outermost.some((one, n) =>
+    outermost.some((other, m) => m > n && isWithin(other.past, one.past))
+  );
+  return {
+    alike,
+    found: alike ? [] : outermost.map(({ declaration }) => declaration),
+  };
 }
 
 /** Past `at`: what stands round a declaration with what `at` says is round the body there taken off; null where it isn't there. */
@@ -344,12 +366,14 @@ export function bodiesOf(
   ]);
   let unsure = taken.unread;
   const take = (
-    declaration: Declaration | null | undefined,
+    placed: ReturnType<typeof placedIn>,
     { beneath }: TuneTakenAt
   ) => {
-    unsure ||= declaration === undefined;
-    if (declaration && !found.has(declaration)) {
-      found.set(declaration, { beneath, declaration });
+    unsure ||= placed.alike;
+    for (const declaration of placed.found) {
+      if (!found.has(declaration)) {
+        found.set(declaration, { beneath, declaration });
+      }
     }
   };
   for (const at of taken.utilities) {
