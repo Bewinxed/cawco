@@ -179,7 +179,7 @@ export const measureWords = {
         ? `Off the compositor: ${read.nonComposited.map((one) => `${one.animation} on ${one.element} (${one.reasons.join(", ")})`).join("; ")}.`
         : "Every animation ran on the compositor.",
       memory
-        ? `Memory after garbage collection: ${trendSaid("objects", memory.objects)}; ${trendSaid("nodes", memory.nodes)}; ${trendSaid("listeners", memory.listeners)}; ${trendSaid("documents", memory.documents)}; ${trendSaid("heap", memory.heap, " B")}, compiled code in it.`
+        ? `Memory the move leaves, after garbage collection and less what mounting its start leaves by itself: ${trendSaid("objects", memory.objects)}; ${trendSaid("nodes", memory.nodes)}; ${trendSaid("listeners", memory.listeners)}; ${trendSaid("documents", memory.documents)}; ${trendSaid("heap", memory.heap, " B")}, compiled code in it.`
         : "Memory: too few repeats ran before the render's deadline to read a trend.",
       ...(read.faults.length > 0
         ? [
