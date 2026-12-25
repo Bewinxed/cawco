@@ -83,6 +83,14 @@
  * 2026-12-18: on that tap no focus event and no focus call, the pan in the
  * same event as the visual viewport's resize).
  *
+ * With no scroll of the platform's, the page keeps the field in view itself
+ * (`inView`): a box that stands on the keyboard gives up its room to it, and
+ * a field low in what scrolls there was left under the box's foot, its first
+ * words typed unseen until iOS scrolled to the caret (a question's Other,
+ * 27.3 Simulator, 2026-12-25). It is brought in as it takes the keys and each
+ * time a box round it changes size meanwhile, whoever sizes that box and in
+ * however many frames.
+ *
  * Elsewhere a field keeps the platform's scroll, which makes the keyboard's
  * room itself, and the figure is what that scroll leaves.
  *
@@ -90,6 +98,7 @@
  * page gives up the platform's room (`overlaysContent`), which Chrome for
  * Android makes whole already, so it is not read.
  */
+import { bringIntoView } from "@cawco/core/bring-into-view";
 import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { MediaQuery } from "svelte/reactivity";
@@ -308,9 +317,38 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     },
   });
 
+  /** The riding field whose boxes are watched, while it has the keys. */
+  let kept: HTMLElement | null = null;
+  /** Brings `kept` into view as a box round it is first laid out or resized. */
+  const inView = frameObserver(null, {
+    inside: () => () => {
+      if (kept) {
+        bringIntoView(kept);
+      }
+    },
+  });
+  /** Watches the boxes round the riding field that has the keys, out to the one that rides; none with none. */
+  const keepInView = () => {
+    const field = riding(document.activeElement);
+    if (field === kept) {
+      return;
+    }
+    inView.disconnect();
+    kept = field;
+    const rides = field?.closest("[data-keyboard-rides]");
+    for (
+      let box = field?.parentElement;
+      box && rides?.contains(box);
+      box = box.parentElement
+    ) {
+      inView.observe(box);
+    }
+  };
+
   /** The focus moved: on the document, or into a page's frame, which is told on the window alone. */
   const taken = () => {
     softKeyboard.focused = focusedNow();
+    keepInView();
     if (!reading.readInFrame()) {
       reading.readNext();
     }
@@ -406,6 +444,7 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     }
     sending.disconnect();
     reading.disconnect();
+    inView.disconnect();
     for (const box of holding) {
       box.style.removeProperty(VAR);
       box.removeAttribute(ON);

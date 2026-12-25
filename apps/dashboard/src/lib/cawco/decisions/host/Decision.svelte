@@ -55,7 +55,7 @@
   import { pickedFromYourLine } from "@cawco/core/words/decides-lines";
   import { decisionsWords as words } from "@cawco/core/words/decisions";
   import { parkedWords } from "@cawco/core/words/parked";
-  import { getContext, setContext, tick, untrack } from "svelte";
+  import { getContext, setContext, untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Fold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
@@ -69,6 +69,7 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { softKeysRise } from "#lib/platform/keyboard.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
+  import { openField } from "#lib/platform/open-field.js";
   import { cn } from "#lib/utils.js";
   import RowFault from "../../RowFault.svelte";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
@@ -327,11 +328,14 @@
     }
     return {
       open: () => pageOtherOpen || keptWords !== null,
-      press: async (event) => {
+      press: (event) => {
         event.preventDefault();
-        pageOtherOpen = true;
-        await tick();
-        pageField?.focus();
+        openField(
+          () => {
+            pageOtherOpen = true;
+          },
+          () => pageField
+        );
       },
       text: () => pageWords ?? keptWords ?? "",
       write: (text) => {
@@ -541,11 +545,14 @@
    * left under the keyboard and its words were typed unseen. A key's press
    * lands at once too (a click's `detail` is 0 for a key).
    */
-  async function askNote(event: MouseEvent) {
-    noteAtOnce = event.detail === 0 || softKeysRise.current;
-    noteAsked = true;
-    await tick();
-    field?.focus();
+  function askNote(event: MouseEvent) {
+    openField(
+      () => {
+        noteAtOnce = event.detail === 0 || softKeysRise.current;
+        noteAsked = true;
+      },
+      () => field
+    );
   }
   /** Focus left the field: what was typed is kept now, and an empty field folds back into "Add a note". */
   function leftNote() {

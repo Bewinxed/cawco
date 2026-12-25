@@ -30,6 +30,7 @@
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
   import { IconPen, IconTrash } from "#lib/icons.js";
+  import { openField } from "#lib/platform/open-field.js";
   import type { WhoDecides } from "./decides.svelte";
   import { kindGlyph } from "./kind-glyph";
   import MemberFace from "./MemberFace.svelte";
@@ -61,10 +62,11 @@
   let row = $state<HTMLElement | null>(null);
 
   /** Rename pressed: its first field in hand. */
-  async function startRename() {
-    who.startRename(kind.id);
-    await tick();
-    row?.querySelector<HTMLInputElement>("input")?.focus();
+  function startRename() {
+    openField(
+      () => who.startRename(kind.id),
+      () => row?.querySelector("input")
+    );
   }
 
   /** Escape in a field: the rename put back, and no further (Kinds of choice stays open). */

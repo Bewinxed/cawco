@@ -29,7 +29,7 @@
    */
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import { sessionSideWords as words } from "@cawco/core/words/session-side";
-  import { onMount, type Snippet, tick, untrack } from "svelte";
+  import { onMount, type Snippet, untrack } from "svelte";
   import DiffLayoutSwitch from "#lib/components/features/DiffLayoutSwitch.svelte";
   import { diffLayout } from "#lib/components/features/diff-layout.svelte.js";
   import {
@@ -54,6 +54,7 @@
     IconSearch,
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import { openField } from "#lib/platform/open-field.js";
   import {
     type KeptSplit,
     keepSplit,
@@ -210,13 +211,16 @@
     }
     diffs?.goTo(path);
   }
-  async function find(): Promise<void> {
-    face = "files";
-    if (away) {
-      putAway(false);
-    }
-    await tick();
-    field?.focus();
+  function find(): void {
+    openField(
+      () => {
+        face = "files";
+        if (away) {
+          putAway(false);
+        }
+      },
+      () => field
+    );
     field?.select();
   }
   const current = $derived(review?.fileAt(review.current));

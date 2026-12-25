@@ -34,6 +34,7 @@
     waiting as departed,
     land,
   } from "#lib/platform/motion/share.svelte.js";
+  import { openField } from "#lib/platform/open-field.js";
   import { goto } from "$app/navigation";
   import { nameOf } from "../accounts/model.svelte";
   import { moveTo, movingTo } from "../accounts/switch.svelte";
@@ -176,12 +177,15 @@
     copying = false;
   }
 
-  async function startEditing(): Promise<void> {
-    editContent = message.content;
-    editError = "";
-    editing = true;
-    await tick();
-    editor?.focus();
+  function startEditing(): void {
+    openField(
+      () => {
+        editContent = message.content;
+        editError = "";
+        editing = true;
+      },
+      () => editor
+    );
   }
 
   function cancelEditing(): void {

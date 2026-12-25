@@ -167,6 +167,9 @@
   }
   :where(.kit-edge-fade-block) {
     --fade-foot: calc(var(--fade-len) + var(--fade-inset-end, 0px));
+    /* What is brought into view stands clear of its fades: a field typed
+       in at its foot had its foot faded out. */
+    scroll-padding-block: var(--fade-len) var(--fade-foot);
   }
   :where(.kit-edge-fade) {
     mask-image: linear-gradient(
