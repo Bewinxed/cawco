@@ -1,5 +1,7 @@
 /**
- * The sessions started during an update's trial that was rolled back, kept.
+ * What went on during an update's trial that was rolled back, kept: here, the
+ * sessions started in it; and first what the sessions that were there before
+ * did in it, their credentials among it (trial-work.ts).
  *
  * A rollback puts the hub's database back as it was before the update (cli
  * binary-apply.ts `rollBack`), so the hub that starts on it has no row of a
@@ -23,7 +25,9 @@
  *
  * Once per rollback, in one transaction with the mark that says so: a
  * session deleted since is not brought back by the next start. One that
- * fails says so, changes nothing, and is tried at the next start.
+ * fails says so, changes nothing, and is tried at the next start. What the
+ * sessions before it did is taken at the first start alone, whatever comes of
+ * it: a later one would write the trial's rows over what they did since.
  */
 import { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
@@ -42,6 +46,7 @@ import {
 } from "./forget";
 import { OWNED_ROWS, type OwnedRow } from "./owned-rows";
 import { artifacts, instances, workItems, workspaces } from "./schema";
+import { takeCredentials, takeWork, trialColumns } from "./trial-work";
 
 /** What the hub's store does for it, inside its transaction. */
 export interface UndoneTrialDeps {
@@ -100,12 +105,6 @@ const idsOf = (db: Database, table: "instances" | "workspaces"): string[] =>
     .all()
     .map(({ id }) => id);
 
-/** Whether the trial's schema has `column`: a table a later build dropped holds none of its rows. */
-const holds = (db: Database, column: OwnedRow["column"]): boolean =>
-  db
-    .query("select 1 from pragma_table_info(?) where name = ?")
-    .get(getTableName(column.table), column.name) !== null;
-
 /** Everything that is sessions `ids`' own in the trial's database, `here` the workspaces this one has already. */
 const rowsOf = (
   trial: BunSQLiteDatabase & { $client: Database },
@@ -124,7 +123,8 @@ const rowsOf = (
   );
   const own = (OWNED_ROWS as readonly OwnedRow[]).filter(
     ({ column, drop }) =>
-      (drop === "delete" || drop === "custom") && holds(trial.$client, column)
+      (drop === "delete" || drop === "custom") &&
+      trialColumns(trial, getTableName(column.table)).includes(column.name)
   );
   return rowsUnder(trial, [
     ...rootsNaming(instances.id, ids),
@@ -236,6 +236,35 @@ export const takeUpUndoneTrial = async (
     // no `-shm` beside it is refused on macOS's SQLite.
     const trial = openDrizzle(new Database(aside, { readwrite: true }));
     try {
+      let attached = false;
+      /** `take` in one transaction with its mark, marked even when it fails, `db`'s file attached to the trial's as `now` first. */
+      const once = (part: "credentials" | "work", take: () => void): void => {
+        const name = `${mark}:${part}`;
+        if (deps.dataMigrated(name)) {
+          return;
+        }
+        try {
+          if (!attached) {
+            trial.$client.run("attach database ? as now", [path]);
+            attached = true;
+          }
+          db.transaction(() => {
+            take();
+            deps.markDataMigrated(name);
+          });
+        } catch (error) {
+          deps.markDataMigrated(name);
+          console.error(
+            `[hub] ${trialWords.notTaken[part](version, error instanceof Error ? error.message : String(error))}`
+          );
+        }
+      };
+      once("credentials", () => takeCredentials(db, trial, deps.tables));
+      once("work", () => {
+        console.info(
+          `[hub] ${trialWords.workTaken(version, takeWork(db, trial, deps.tables))}`
+        );
+      });
       const came = db.transaction(() => {
         const brought = bringOver(db, trial, deps);
         deps.markDataMigrated(mark);

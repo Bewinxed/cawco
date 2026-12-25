@@ -749,6 +749,128 @@ export const putRowsBack = (
   return putRows(tx, kept, staged, edges);
 };
 
+/** The rows of `db` that `roots` pick, and none that hangs off them, as a record keeps them. */
+export const rowsAt = (
+  db: BunSQLiteDatabase,
+  roots: readonly Root[]
+): ProjectRows["tables"] =>
+  db.transaction((tx) => {
+    const taken = new Map<string, Map<number, Record<string, unknown>>>();
+    for (const { table, where } of roots) {
+      const rows = taken.get(table) ?? new Map();
+      for (const { row, rowid } of select(tx, table, where)) {
+        rows.set(rowid, row);
+      }
+      taken.set(table, rows);
+    }
+    return recordOf(tx, { cut: new Map(), taken }).tables;
+  });
+
+/** Every foreign key of `db` whose rows go with the row they name. */
+export const cascadesOf = (
+  db: BunSQLiteDatabase
+): Pick<Edge, "child" | "from" | "parent" | "to">[] =>
+  db.transaction((tx) =>
+    edgesOf(tx).filter((edge) => edge.onDelete === "CASCADE")
+  );
+
+/**
+ * `rows` written over the rows of `tx` that hold their keys, each value read
+ * and written by its column as an insert's is: how many were written, and how
+ * many left as they stand here, for a value that does not read or a
+ * constraint that does not take one. A column `rows` lacks keeps its value,
+ * and so does a link to a row that is not here.
+ */
+export const putRowsOver = (
+  tx: Tx,
+  rows: ProjectRows["tables"],
+  tables: SchemaTables
+): { left: number; put: number } => {
+  const edges = edgesOf(tx);
+  const went = { left: 0, put: 0 };
+  for (const kept of rows) {
+    const table = tables.get(kept.table);
+    if (!table) {
+      went.left += kept.rows.length;
+      continue;
+    }
+    const keys = new Set(primaryKeyOf(table).map((column) => column.name));
+    const links = edges.filter((edge) => edge.child === kept.table);
+    for (const row of kept.rows) {
+      const cells = Object.fromEntries(
+        kept.columns.map((column, at) => [column, row[at] ?? null])
+      );
+      const read = insertValues(table, cells);
+      const isPut =
+        "values" in read &&
+        writeOver(tx, table, {
+          keys,
+          unlinked: links
+            .filter((edge) => !standsAt(tx, edge, cells))
+            .flatMap((edge) => edge.from),
+          values: read.values,
+        });
+      went[isPut ? "put" : "left"] += 1;
+    }
+  }
+  return went;
+};
+
+/** Whether what a row of `cells` names by `edge` is here, or it names nothing. */
+const standsAt = (tx: Tx, edge: Edge, cells: Record<string, Cell>): boolean => {
+  const named = edge.from.map((column) => sqliteValue(cells[column]));
+  return (
+    named.includes(null) ||
+    first(
+      tx,
+      sql`select 1 from ${name(edge.parent)} where ${sql.join(
+        edge.to.map((column, at) => sql`${name(column)} = ${named[at]}`),
+        sql` and `
+      )}`
+    ) !== undefined
+  );
+};
+
+/** One row of `table` updated by its `keys` with its other `values`, but for the columns `unlinked`: false when the database does not take them. */
+const writeOver = (
+  tx: Tx,
+  table: SQLiteTable,
+  {
+    keys,
+    unlinked,
+    values,
+  }: {
+    keys: ReadonlySet<string>;
+    unlinked: readonly string[];
+    values: Record<string, unknown>;
+  }
+): boolean => {
+  const set: Record<string, unknown> = {};
+  const where: SQL[] = [];
+  for (const [key, column] of Object.entries(getTableColumns(table))) {
+    if (keys.has(column.name)) {
+      where.push(eq(column, values[key]));
+    } else if (key in values && !unlinked.includes(column.name)) {
+      set[key] = values[key];
+    }
+  }
+  if (Object.keys(set).length === 0) {
+    return true;
+  }
+  try {
+    tx.transaction((inner) =>
+      inner
+        .update(table)
+        .set(set)
+        .where(and(...where))
+        .run()
+    );
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /**
  * The row of `table` in `rows` that `which` picks, put in with every value of
  * it that reads, each other left to its column's default: whether it went in.
