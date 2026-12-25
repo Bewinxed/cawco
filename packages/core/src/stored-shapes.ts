@@ -1104,21 +1104,6 @@ export const CapPeriodSchema: z.ZodLazy<z.ZodType<CapPeriodType>> =
   CapPeriodShape;
 export type CapPeriodOutput = z.output<typeof CapPeriodShape>;
 
-const EndedTaskShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      description: z.string(),
-      output: z.string().optional(),
-      outputUnread: z.object({ after: z.number() }).optional(),
-      taskId: z.string(),
-      type: z.string(),
-    }),
-    "EndedTask",
-    "packages/core/src/session/controls.ts"
-  )
-);
-export type EndedTaskOutput = z.output<typeof EndedTaskShape>;
-
 const KeptCommandShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -1134,7 +1119,7 @@ const KeptCommandShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type KeptCommandOutput = z.output<typeof KeptCommandShape>;
 
-export const WorkKeptShape = /* @__PURE__ */ builtOnUse(() =>
+const WorkKeptShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       commands: z.array(KeptCommandShape.unwrap()),
@@ -1145,6 +1130,21 @@ export const WorkKeptShape = /* @__PURE__ */ builtOnUse(() =>
   )
 );
 export type WorkKeptOutput = z.output<typeof WorkKeptShape>;
+
+const EndedTaskShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      description: z.string(),
+      output: z.string().optional(),
+      outputUnread: z.object({ after: z.number() }).optional(),
+      taskId: z.string(),
+      type: z.string(),
+    }),
+    "EndedTask",
+    "packages/core/src/session/controls.ts"
+  )
+);
+export type EndedTaskOutput = z.output<typeof EndedTaskShape>;
 
 export const MoveEndedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -1628,10 +1628,7 @@ const ContinuationJobShape = /* @__PURE__ */ builtOnUse(() =>
       summariserInstanceId: z.string().optional(),
       targetInstanceId: z.string(),
       waiting: z
-        .object({
-          since: z.number().nullable(),
-          why: z.string(),
-        })
+        .object({ since: z.number().nullable(), why: z.string() })
         .optional(),
     }),
     "ContinuationJob",

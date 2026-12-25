@@ -40,6 +40,7 @@ import { isOneOf } from "@cawco/core/one-of";
 import { lastOutput, OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import { sessionJobsDir } from "@cawco/core/paths/cawco";
 import { processLineage } from "@cawco/core/process-identity";
+import type { EndedTask } from "@cawco/core/session/controls";
 import type { WorkKept } from "@cawco/core/session-messages";
 import { startOf } from "@cawco/core/sessiond";
 import {
@@ -295,16 +296,33 @@ export class KeptJobs {
   /**
    * Ends what of `session`'s went on without its process, for `only` its
    * background tasks (an interrupt, which leaves what a command left behind
-   * as it always did) or all of it, and waits until it has. Nobody is told:
-   * whoever asked knows.
+   * as it always did) or all of it, and waits until it has. The session
+   * hears nothing from here: the background tasks among them are answered,
+   * each with the last of its output, for whoever ends them to tell.
    */
-  async end(session: string, only?: "tasks"): Promise<void> {
+  async end(session: string, only?: "tasks"): Promise<EndedTask[]> {
     await this.#read;
-    await Promise.all(
+    const ended = await Promise.all(
       this.#of(session)
         .filter(([, job]) => job.task || !only)
-        .map(([procId, job]) => this.#endOne(procId, job))
+        .map(async ([procId, job]): Promise<EndedTask[]> => {
+          await this.#endOne(procId, job);
+          if (!job.task) {
+            return [];
+          }
+          const { description, output, taskId } = job.task;
+          const said = await tailOf(output);
+          return [
+            {
+              description,
+              taskId,
+              type: "command",
+              ...(said ? { output: said } : {}),
+            },
+          ];
+        })
     );
+    return ended.flat();
   }
 
   /** The sessions that went on as `session`: what they left running in its workspace is its own, under their names. */

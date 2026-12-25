@@ -5448,7 +5448,8 @@ class ClaudeSession implements HarnessSession {
 
   /**
    * Ends the CLI itself, at once, leaving what its background tasks run
-   * ({@link runsOn}): between turns, when its transcript holds the last turn
+   * ({@link runsOn}): between turns, a running one interrupted and waited out
+   * first, when its transcript holds the last turn
    * whole (2.1.345: killed as its `result` was read, every record of the
    * turn was in the file). Its keeper ends what else it started. False when
    * there is no process to end.
@@ -5459,6 +5460,11 @@ class ClaudeSession implements HarnessSession {
       return false;
     }
     this.#input.close();
+    if (this.#turn.busy) {
+      // biome-ignore lint/suspicious/noEmptyBlockStatements: best effort — the child may already be gone
+      await this.#handle.interrupt().catch(() => {});
+      await this.#whileLive(() => this.#turn.settled());
+    }
     signalPid(listedPid(pid), "SIGKILL");
     // biome-ignore lint/suspicious/noEmptyBlockStatements: the end asked for: its stream ends as a killed CLI's does
     await this.#pump.catch(() => {});

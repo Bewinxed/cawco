@@ -12499,6 +12499,47 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/WorkKeptHow`.
+    public enum WorkKeptHow: OpenEnum {
+        case continued
+        case moved
+        case restarted
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "continued": self = .continued
+            case "moved": self = .moved
+            case "restarted": self = .restarted
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .continued: "continued"
+            case .moved: "moved"
+            case .restarted: "restarted"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.continued, .moved, .restarted]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/WorkOrigin`.
     public enum WorkOrigin: OpenEnum {
         case event

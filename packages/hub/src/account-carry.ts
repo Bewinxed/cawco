@@ -305,7 +305,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
    */
   const endedByMoveWords = (harness: HarnessKind, ended: MoveEnded): string =>
     [
-      `You were moved to another account. ${harnessName(harness)} doesn't bring back background work when it resumes a session, so the move ended what your old process was still running. ${workWords.interrupted}`,
+      `Your last process was ended to move you, to another account or with your folder, and this could not go on without it; ${harnessName(harness)} doesn't bring it back when it resumes a session. ${workWords.interrupted}`,
       ...ended.tasks.map((task) =>
         [
           `- Background task ${task.taskId} (${task.type}): ${task.description}.`,
