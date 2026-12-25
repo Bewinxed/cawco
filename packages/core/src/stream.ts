@@ -211,7 +211,7 @@ import type { TailnetServing } from "./tailnet-https";
  *    whole-set `"finish"` or `"stop"` is gone, and each running row names
  *    its task's title (`taskTitle`). A page built for 40 sends a choice the
  *    hub refuses, so it reloads first.
- * 42: Who decides is members and kinds: `GET /api/decides` answers the
+ * 42: Decision rules are members and kinds: `GET /api/decides` answers the
  *    fleet's members, kinds and routes by member id, and a project's table
  *    names no advisor. A page built for 41 reads an `advisor` and the six
  *    fixed kinds the hub no longer sends, so it reloads first.
@@ -330,7 +330,7 @@ import type { TailnetServing } from "./tailnet-https";
  *    design/ is unread 502 `design-clone-unread` where it answered 500. A
  *    page built for 66 reads those answers closed, so it reloads first.
  * 68: three fields nothing read are gone: a session's `keepAlive`
- *    `lastPingUsage`, a Who decides member's `reach`, and an archived
+ *    `lastPingUsage`, a Decision rules member's `reach`, and an archived
  *    workspace's `ports`. A page built for 67 may hold them as required,
  *    so it reloads first.
  * 69: every answer about a machine says its cause: away is 503
@@ -386,7 +386,7 @@ import type { TailnetServing } from "./tailnet-https";
  *    on a remove. An op without what it needs is refused 422, where it was
  *    taken and failed as the patch applied. A page built for 76 may send
  *    one, so it reloads first.
- * 78: a Who decides member is one of three shapes by what it runs as:
+ * 78: a Decision rules member is one of three shapes by what it runs as:
  *    an agent (advisor, practice, agent) with its `delegateType`, a member
  *    that runs as none (`delegateType: null`), or one he added whose stored
  *    row doesn't read, with `unread` saying why; editing a member that runs
@@ -530,7 +530,7 @@ import type { TailnetServing } from "./tailnet-https";
  * 106: a project carries `cawChangesSettings` in place of
  *    `cawProposesDecides`, and Caw's view `changesSettings` in place of
  *    `proposesDecides`: Caw's settings' one switch lets his sessions change
- *    what his chat and each kind of trigger run as, and Who decides is the
+ *    what his chat and each kind of trigger run as, and Decision rules are the
  *    person's alone. A page built for 105 reads the old fields, so it
  *    reloads first.
  * 107: every route that writes the project folder may answer a 409

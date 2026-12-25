@@ -7,7 +7,7 @@
 import SetupFixture from "./preview/SetupFixture.svelte";
 
 export default {
-  title: "Who decides/Removing a member",
+  title: "Decision rules/Removing a member",
   component: SetupFixture,
 };
 

@@ -403,7 +403,7 @@ export const MIGRATION_STEPS: readonly Step[] = [
     before: "0430_decides_pose_hear_columns",
     at: "migrator",
     run: (client) => {
-      // Every Who decides hearing and poses 0430 keeps as not read, read before it runs.
+      // Every Decision rules hearing and poses 0430 keeps as not read, read before it runs.
       logDecidesSettingsUnread(client);
     },
   },

@@ -6,7 +6,7 @@
  *   they name (project-connect.ts, project-new-folder.ts), or one that
  *   exists which they tell the project's Caw to add (project-settings.ts
  *   `add_place`). It is no decision card and no session's `ask`,
- *   so no member of Who decides, no parent and no session settles it.
+ *   so no member in Decision rules, no parent and no session settles it.
  * - **Nothing keeps it**: it is read from the work that waits each time Needs
  *   you is ({@link open}), held against the folders as they stand now, so it
  *   goes by itself once a folder can take the work or the work is gone. What

@@ -15,7 +15,7 @@
  * rules in AGENTS.md with `memory_rule` (memory.ts), the Send being the
  * person's word, so every session of the project launches with it.
  *
- * Where the project's work runs is no card: whoever Who decides names for a
+ * Where the project's work runs is no card: whoever Decision rules name for a
  * card's kind can settle it, and this is the person's to say. The board asks
  * it beside the draft (dashboard project/PlaceAsk.svelte), answered with a
  * folder (project-connect.ts, project-new-folder.ts), and Needs you asks it
@@ -40,7 +40,7 @@ import { templateStages } from "./stages";
 import { type Tasks, YOU_ACTOR } from "./tasks";
 import { templateTypes } from "./template-types";
 
-/** The id a card asking where a project's work runs would have: no member of Who decides settles it ({@link isPlaceCard}). */
+/** The id a card asking where a project's work runs would have: no member in Decision rules settles it ({@link isPlaceCard}). */
 export const PLACE_CARD = "place";
 
 /** Whether card `card` of `artifact` asks where the project's work runs. */
@@ -67,7 +67,7 @@ const OWN_SHAPE = "own";
 const BESIDE_CARDS: Record<keyof typeof setupWords.alsoAsks, string> = {
   account:
     'Sets the account the project\'s sessions start on (its conversation, its routines\' runs, its delegates, unless one names its own) to the account id kept under "account", one of Accounts above; "routing" leaves them to the fleet\'s routing. Its connectors are the ones those sessions get.',
-  area: `Puts the project in the area whose id is kept under "area", one of Areas above, or in none with "${NO_AREA}": it takes that area's account, budget, Who decides, delegate types and connections wherever it sets none of its own.`,
+  area: `Puts the project in the area whose id is kept under "area", one of Areas above, or in none with "${NO_AREA}": it takes that area's account, budget, Decision rules, delegate types and connections wherever it sets none of its own.`,
   routines: "Nothing: you make each routine kept.",
   "what-moves": "Nothing: you move each task to the stage picked for it.",
 };

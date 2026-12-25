@@ -1,6 +1,6 @@
 /**
- * A finished task is checked once, by the decider its project's Who decides
- * names for Marking tasks done, as a check nested under the work it checks
+ * A finished task is checked once, by the decider its project's decision rules
+ * name for Marking tasks done, as a check nested under the work it checks
  * (owner, 2026-12-08, decisions/judging-finished-work: "That decider checks
  * each finished task"). Its shape is the design check's (design-verify.ts):
  * a held finish, one reviewer, findings back to the worker.
@@ -19,7 +19,7 @@
  *   (work-item-state.ts `verifierParent`). You and the people he added
  *   review in his review stage; The agent's session marks the task itself
  *   (dispatch.ts `acceptanceOf`). A decider that can't run sends the task
- *   to his review stage, in Who decides' words ("Advisor can't run: …").
+ *   to his review stage, in Decision rules' words ("Advisor can't run: …").
  * - **What it reads.** The task, the item's brief and every later message
  *   its asker sent, the worker's whole tree against its base (its
  *   workspace cut from the worker's, the tree's uncommitted part as one
@@ -89,7 +89,7 @@ const patchName = (round: number): string =>
 /** How a decider runs a check: the request fields that pick its harness and model. */
 export type CheckRuns = Pick<DelegateCall, "harness" | "model" | "type">;
 
-/** Whether a decider can run a check now: how, or why not in Who decides' words. */
+/** Whether a decider can run a check now: how, or why not in Decision rules' words. */
 export type CheckReach =
   { ok: true; runs: CheckRuns } | { ok: false; reason: string };
 
@@ -118,7 +118,7 @@ export interface AcceptanceCheckDeps {
     | "workItemTexts"
     | "workspacesNamed"
   >;
-  /** The member the project's Who decides names for marking tasks done (dispatch.ts `placement.acceptanceBy`). */
+  /** The member the project's Decision rules name for marking tasks done (dispatch.ts `placement.acceptanceBy`). */
   readonly decider: (projectId: string) => Promise<Member>;
   /** Whether `member` can run a check for the project now, and on what. */
   readonly reach: (member: Member, projectId: string) => CheckReach;
@@ -521,7 +521,7 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
     console.log(
       `[acceptance-check] ${item.taskId}: attempt ${item.id}, round ${round}, goes to ${member.id}`
     );
-    return `Not yet: Who decides gives Marking tasks done to ${member.name}, so it checks your whole change against the task's acceptance criteria before it lands. What it finds unmet comes back to you as one message: fix each and call finish_item again. On a pass the hub finishes your item itself. End your turn now.`;
+    return `Not yet: Decision rules give Marking tasks done to ${member.name}, so it checks your whole change against the task's acceptance criteria before it lands. What it finds unmet comes back to you as one message: fix each and call finish_item again. On a pass the hub finishes your item itself. End your turn now.`;
   };
 
   /** What sends a finish back for criteria the worker stated unmet: each listed, to fix, to state not shown yet, or to finish blocked. */

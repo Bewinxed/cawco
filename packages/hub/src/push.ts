@@ -285,7 +285,7 @@ type PushData =
     }
   | {
       /**
-       * A member of Who decides answered a card (settling.ts): opens the
+       * A member in Decision rules answered a card (settling.ts): opens the
        * card in Decisions. The app opens the board for a kind it does not
        * know.
        */
@@ -978,7 +978,7 @@ export const createPush = ({
   const queued = new Map<string, HubTimer>();
   /** Installs whose outcome the person acted on: their item no longer needs them. */
   const settledInstalls = new Set<string>();
-  /** Answers by a member of Who decides he picked again or opened, by collapse id: over, if still held. */
+  /** Answers by a member in Decision rules he picked again or opened, by collapse id: over, if still held. */
   const seenDecisions = new Set<string>();
 
   /** Records what Cawrier said for a device: taken, pairing gone (the device goes) or refused. */
@@ -2383,7 +2383,7 @@ export const createPush = ({
     },
 
     /**
-     * A member of Who decides answered a card, and its answers are told
+     * A member in Decision rules answered a card, and its answers are told
      * each time (settling.ts): one push per answer, its title the member
      * and the question, its body the pick and why, sealed. Picked again or
      * opened before it goes, it is over ({@link decidedSeen}).

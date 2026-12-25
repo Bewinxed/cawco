@@ -1,6 +1,6 @@
 /**
  * Kinds of choice as they are being changed (build spec §3.6): a kind being
- * added, step by step (Name → What agents read → Who decides it), and a
+ * added, step by step (Name → What agents read → Decided by), and a
  * kind being renamed in its row. A kind half added and closed by a press
  * elsewhere is kept in the session's storage, so a reload still opens it
  * where it was (The Work Outlives Its Surface Rule); Cancel is the one
@@ -129,7 +129,7 @@ export const stepOfRefusal = (reason: string): KindStep | null => {
   if (said(decidesWords.kindTaken("").split(" called")[0] ?? "")) {
     return "name";
   }
-  // "“…” is not a member of Who decides.": its words after the name.
+  // "“…” is not a member in Decision rules.": its words after the name.
   if (
     reason.includes(
       decidesWords.unknownMember("").slice(2).replace(FINAL_STOP, "")

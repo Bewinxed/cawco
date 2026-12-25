@@ -1,6 +1,6 @@
 /**
- * Who decides (PRD §5.8): a choice an agent can't make alone is a decision
- * card with a kind, and the hub settles it by the member Who decides names
+ * Decision rules (PRD §5.8): a choice an agent can't make alone is a decision
+ * card with a kind, and the hub settles it by the member Decision rules name
  * for that kind: the project's table (`decides.md` in its hub folder, hub
  * decides-file.ts) over the fleet's. Members and kinds are fleet-wide. The
  * five built-in members are constants here ({@link BUILT_IN}); the members
@@ -13,7 +13,7 @@
 import type { SettingSource } from "./areas";
 import { decidesWords } from "./words/decides";
 
-/** Who decides a kind: the five built in are constants, the rest are rows ({@link Member}). */
+/** The id of a kind's decider: the five built in are constants, the rest are rows ({@link Member}). */
 export const BUILT_IN_MEMBERS = [
   "you",
   "caw",
@@ -102,7 +102,7 @@ export type MarkHue = (typeof MARK_HUES)[number];
 export const markHueOf = (value: number | null): MarkHue | null =>
   MARK_HUES.find((hue) => hue === value) ?? null;
 
-/** What every member of Who decides has, whatever it runs as. */
+/** What every member in Decision rules has, whatever it runs as. */
 interface MemberFields {
   /** `you`, `caw`, `advisor`, `practice`, `asker`, or the slug of a member he added (a delegate type's name). */
   builtIn: boolean;
@@ -144,7 +144,7 @@ export interface UnreadMember extends MemberFields {
   unread: string;
 }
 
-/** One member of Who decides: built in, or one he added. */
+/** One member in Decision rules: built in, or one he added. */
 export type Member = AgentMember | PlainMember | UnreadMember;
 
 /** A kind of choice: built in, or one he added. */
@@ -158,7 +158,7 @@ export interface Kind {
   position: number;
 }
 
-/** The fleet's Who decides, whole: what `GET /api/decides` answers and the dashboard holds. */
+/** The fleet's Decision rules, whole: what `GET /api/decides` answers and the dashboard holds. */
 export interface FleetDecides {
   kinds: Kind[];
   members: Member[];
@@ -317,7 +317,7 @@ export const kindName = (
 
 /** One sentence every session is told: what CawCo's MCP instructions and the decision-page skill say. */
 export const DECIDES_RULE =
-  "A choice the code, the docs, practice and their earlier picks leave open is a decision card with its kind, which the hub settles by the project's Who decides: the work that depends on it waits on the card, and the rest goes on. A choice already made stays made: before a card, search for it with find (in a project, its decided pages' logs are decisions/<page>/log.md, by folder_read) and apply what you find.";
+  "A choice the code, the docs, practice and their earlier picks leave open is a decision card with its kind, which the hub settles by the project's decision rules: the work that depends on it waits on the card, and the rest goes on. A choice already made stays made: before a card, search for it with find (in a project, its decided pages' logs are decisions/<page>/log.md, by folder_read) and apply what you find.";
 
 /** How a card's member stands for its writer's line: on it, could not start, settled by the writer, the person's, or unreachable. */
 export type RouteState =

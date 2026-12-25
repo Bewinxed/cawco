@@ -1,5 +1,5 @@
 /**
- * Who decides' roster, drawn from his real members and kinds as the hub
+ * Decision rules' roster, drawn from his real members and kinds as the hub
  * answers them. Press any tile to open who it can go to in its popover; a
  * press on a member moves the tile, here only.
  */
@@ -16,7 +16,7 @@ import {
 } from "./preview/records";
 
 export default {
-  title: "Who decides/Roster",
+  title: "Decision rules/Roster",
   component: RosterFixture,
   args: { facts, fleetRoutes, kinds, members, project, routes: fleetRoutes },
 };

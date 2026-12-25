@@ -11,6 +11,6 @@ Its kind says what happened: `comment.created` and `review.submitted` are a pers
 
 1. **Read it against your work.** Done when you know whether it asks anything of you: a question to answer, a change to make, a failure to fix, or nothing.
 2. **Act.** Make the change, push it, and reply on the forge where a reply is owed; fix what made a check red; on a merge or close, finish what depended on it. When the work is no longer yours to do, tell the session that gave it to you (`handoff`), or the person in your reply. An update that asks nothing of you is left alone, with no reply. Done when each update has its next step taken, or needs none.
-3. **Work it raises that nobody asked for** is one scope card (Do it / Not now) on a one-card page (the decision-page skill), routed by Who decides, its task filed with `task_create` in a todo stage with `waits_on: ["<page>#<card>=do"]`.
+3. **Work it raises that nobody asked for** is one scope card (Do it / Not now) on a one-card page (the decision-page skill), routed by Decision rules, its task filed with `task_create` in a todo stage with `waits_on: ["<page>#<card>=do"]`.
 
 When the update reached you as you went on from a summary (your context was over its cap), it is in the attached `trigger.md`: read it there, then go on as above.

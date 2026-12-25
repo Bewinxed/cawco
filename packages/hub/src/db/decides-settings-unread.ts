@@ -1,5 +1,5 @@
 /**
- * Before migration 0430's SQL runs, the hub's log names every Who decides
+ * Before migration 0430's SQL runs, the hub's log names every Decision rules
  * settings row whose stored hearing (`decides_settings.hear`, how he hears
  * of the Advisor's and Common practice's answers) or poses
  * (`decides_settings.pictures`, the pose each of Caw's flock wears) 0430
@@ -115,11 +115,11 @@ export const logDecidesSettingsUnread = (client: Database): void => {
   logRestrictive(
     kept.filter((row) => row.column === "hear"),
     (row, why) =>
-      `[migrations] 0430: Who decides ${row.key}: how he hears of answers ${shown(row.raw ?? "")} does not read: ${why}; kept as stored, a member it left unplaced hears each answer until he sets it`
+      `[migrations] 0430: Decision rules ${row.key}: how he hears of answers ${shown(row.raw ?? "")} does not read: ${why}; kept as stored, a member it left unplaced hears each answer until he sets it`
   );
   logRestrictive(
     kept.filter((row) => row.column === "pictures"),
     (row, why) =>
-      `[migrations] 0430: Who decides ${row.key}: the flock's poses ${shown(row.raw ?? "")} do not read: ${why}; kept as stored, a member it left unplaced wears its default pose`
+      `[migrations] 0430: Decision rules ${row.key}: the flock's poses ${shown(row.raw ?? "")} do not read: ${why}; kept as stored, a member it left unplaced wears its default pose`
   );
 };

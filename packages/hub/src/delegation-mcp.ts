@@ -508,7 +508,7 @@ export function createDelegationMcp(options: {
   reach: ReachCalls;
   /** The board and the machines, read in the hub's own process (delegation-actions.ts). */
   fleet: Fleet;
-  /** Who decides' kinds, listed in every session's instructions as it starts (core decides.ts `kindsLine`). */
+  /** Decision rules' kinds, listed in every session's instructions as it starts (core decides.ts `kindsLine`). */
   decidesKinds: () => readonly Kind[];
   /** Whether `row` is its project's conversation, Caw (caw.ts `isProjectConversation`): its instructions say how it names itself. */
   isCaw: (row: InstanceRow) => boolean;
@@ -1964,7 +1964,7 @@ export function createDelegationMcp(options: {
     return { tools: answered.tools };
   };
   /**
-   * The hub's own hand-off as session `actor` (Who decides, settling.ts):
+   * The hub's own hand-off as session `actor` (Decision rules, settling.ts):
    * the `handoff` tool's one path (delegation-actions.ts `handoff`), its
    * delivery words answered, or the problem the tool would answer.
    */

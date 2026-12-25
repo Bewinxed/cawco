@@ -454,7 +454,7 @@
   );
   /* A label's faint tint of the ground it is laid on (`--ground`, the
      ladder's, so a tint in a well is a tint of the well, never a fixed grey
-     under it): the surface a holder's hue washes (a Who decides kind tile,
+     under it): the surface a holder's hue washes (a Decision rules kind tile,
      mark.ts `MARK_TINT`, a change's added and removed lines). Each piece
      works it out again on its own ground (tokens.css). */
   --color-label-red-tint: light-dark(

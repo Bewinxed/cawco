@@ -213,7 +213,7 @@ export const artifactToolWords = {
     `${component}("${id}"): no artifact ${id} is this page's session's, its line's or a page of its project.`,
   /** `artifact_update`'s patch on a decision page: its state is the person's picks, settle's and record_pick's alone. */
   patchDecisionPage: (name: string) =>
-    `${name} is a decision page: its cards' picks are the person's, settle's by the project's Who decides, or record_pick's from his own words, and no patch writes its state. Nothing was changed.`,
+    `${name} is a decision page: its cards' picks are the person's, settle's by the project's decision rules, or record_pick's from his own words, and no patch writes its state. Nothing was changed.`,
   /** A program whose new card names a key an agent wrote: it would open as that agent's pick. */
   cardsHoldAgentPicks: (cards: readonly string[]) =>
     `${cards.join(", ")} already ${cards.length === 1 ? "holds a pick" : "hold picks"} an agent wrote outside settle and record_pick, so ${cards.length === 1 ? "that card" : "those cards"} would open decided. Give ${cards.length === 1 ? "the card" : "each card"} another id. Nothing was changed.`,

@@ -45911,7 +45911,7 @@
           },
           "routes": {
             "type": "object",
-            "description": "Each card's route by the project's Who decides, by id, a line after its link; absent when no card carries a kind."
+            "description": "Each card's route by the project's decision rules, by id, a line after its link; absent when no card carries a kind."
           },
           "sheet": {
             "$ref": "#/components/schemas/SheetRead",
@@ -49780,7 +49780,7 @@
         ]
       },
       "FleetDecides": {
-        "description": "The fleet's Who decides, whole: what `GET /api/decides` answers and the dashboard holds.",
+        "description": "The fleet's Decision rules, whole: what `GET /api/decides` answers and the dashboard holds.",
         "type": "object",
         "properties": {
           "kinds": {
@@ -56859,7 +56859,7 @@
         ]
       },
       "Member": {
-        "description": "One member of Who decides: built in, or one he added.",
+        "description": "One member in Decision rules: built in, or one he added.",
         "anyOf": [
           {
             "$ref": "#/components/schemas/AgentMember"
@@ -61184,7 +61184,7 @@
         ]
       },
       "ParkedCard": {
-        "description": "One card of a decision page, the person's by Who decides.",
+        "description": "One card of a decision page, the person's by Decision rules.",
         "type": "object",
         "properties": {
           "answer": {
@@ -67060,7 +67060,7 @@
           },
           "routes": {
             "type": "object",
-            "description": "The route of each card it put in or rewrote, by the project's Who decides, by id; absent when no card on the page carries a kind."
+            "description": "The route of each card it put in or rewrote, by the project's decision rules, by id; absent when no card on the page carries a kind."
           },
           "statements": {
             "$ref": "#/components/schemas/StatementChange",
@@ -68969,7 +68969,7 @@
         ]
       },
       "SettledBy": {
-        "description": "A pick the hub wrote for a card from `settle`: by which member of Who decides (core decides.ts), why, and on what sources.",
+        "description": "A pick the hub wrote for a card from `settle`: by which member in Decision rules (core decides.ts), why, and on what sources.",
         "type": "object",
         "properties": {
           "by": {

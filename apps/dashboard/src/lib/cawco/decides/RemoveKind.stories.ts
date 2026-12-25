@@ -7,7 +7,7 @@
 import KindsFixture from "./preview/KindsFixture.svelte";
 
 export default {
-  title: "Who decides/Removing a kind",
+  title: "Decision rules/Removing a kind",
   component: KindsFixture,
 };
 

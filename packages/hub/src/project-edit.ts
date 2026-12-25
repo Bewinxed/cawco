@@ -9,7 +9,7 @@
  * fleet connection, which every git-lfs run on a machine for the project is
  * held to with that connection's key (agent host-lfs.ts). The change reaches
  * every dashboard and the app at once: `projects.changed` makes each read
- * the projects again. Who marks its tasks done is its Who decides' `done`
+ * the projects again. Who marks its tasks done is its Decision rules' `done`
  * kind (decides.ts), never a field here.
  *
  * Names are not unique: a project is known by its id, and the hub makes two

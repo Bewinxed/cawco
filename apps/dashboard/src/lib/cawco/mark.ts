@@ -1,6 +1,6 @@
 /**
  * Identity hue helpers: one of the theme's eight label colours, stable per
- * seed (a project's folder, an account, a Who decides member). A session
+ * seed (a project's folder, an account, a Decision rules member). A session
  * is marked by its harness's live mark (ui/agent-mark), not a hue.
  *
  * This file is the one place a hue becomes a colour token
@@ -56,7 +56,7 @@ export const MARK_TINT: Record<MarkHue, string> = {
 };
 
 /**
- * A hue the hub stores as a number (1–8: a Who decides member's, a
+ * A hue the hub stores as a number (1–8: a Decision rules member's, a
  * configure section's `mark-N`) as the label it names; any other number
  * wraps onto the eight.
  */

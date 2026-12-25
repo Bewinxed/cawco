@@ -1,6 +1,6 @@
 /**
  * Setup pages from before 2026-11-05 asked where a project's work runs on a
- * decision card, `place`, which a member of Who decides could settle. The
+ * decision card, `place`, which a member in Decision rules could settle. The
  * question is the person's alone now, and no card (place-question.ts), so
  * each such card leaves its page: once, as the hub starts, through the
  * page's own revision path, as a removed kind's cards are refiled. Its log

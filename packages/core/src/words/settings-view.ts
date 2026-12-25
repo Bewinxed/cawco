@@ -32,7 +32,7 @@ export const settingsViewWords = {
     places: "Run environments",
     git: "Repository & Git",
     account: "Account & usage limits",
-    waits: "Who decides",
+    waits: "Decision rules",
     review: "Session review",
   },
 
@@ -189,10 +189,10 @@ export const settingsViewWords = {
     },
   },
 
-  /** Who decides' own words are words/decides.ts: here, only what this view adds around its roster. */
+  /** Decision rules' own words are words/decides.ts: here, only what this view adds around its roster. */
   waits: {
     fleetChoices: "Change fleet's choices",
-    unreadTitle: "Who decides didn't load, so every choice waits on you.",
+    unreadTitle: "Decision rules didn't load, so every choice waits on you.",
   },
 
   lands: {

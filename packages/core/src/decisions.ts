@@ -349,7 +349,7 @@ export interface AfterLinks {
   unlinked: string[];
 }
 
-/** Who made a pick: the person, or the member of Who decides that settled it for him (core decides.ts). */
+/** Who made a pick: the person, or the member in Decision rules that settled it for him (core decides.ts). */
 type DecidedBy = "person" | SettledBy["by"];
 
 /** What a pick records of who made it: by whom (and their session, when not the person), why, and its sources. */
@@ -398,7 +398,7 @@ export const pickOf = (
  * Other with his own words on it (choices.ts `ownWordsEntry`). A note alone
  * is a note, never a pick. The one rule every "picked" count reads:
  * artifact_list, artifact_read, Needs you, the Decisions tab, the page's own
- * bar and Who decides, which settles only a choice not picked.
+ * bar and Decision rules, which settles only a choice not picked.
  */
 export const pickMade = (
   card: { options: Pick<DecisionOption, "id">[] } | undefined,

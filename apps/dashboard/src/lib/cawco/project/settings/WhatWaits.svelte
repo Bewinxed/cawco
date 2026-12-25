@@ -15,10 +15,10 @@
 
 <script lang="ts">
   /**
-   * Who decides: the project's own, in the words of its page (core
+   * Decision rules: the project's own, in the words of its page (core
    * words/decides.ts, a kind he renamed by his name) and drawn as there,
    * fitted in its section's card, its heading holding the way to the
-   * fleet's defaults (SettingsView). The Who decides roster, always open
+   * fleet's defaults (SettingsView). The decision rules roster, always open
    * (Roster, brief): every decider a card holding the kinds it decides by
    * name, each one's line in its tooltip, a press on a tile handing it to
    * another, a kind custom here wearing its own reset arrow. Marking tasks
@@ -50,7 +50,7 @@
     onretry,
     onreread,
   }: StageSends & {
-    /** Re-read Who decides when its rule file could not be read. */
+    /** Re-read Decision rules when its rule file could not be read. */
     onreread: () => void;
   } = $props();
 
@@ -61,7 +61,7 @@
   let handing = $state<string | null>(null);
 
   const unread = $derived(read.unread !== null);
-  /** Each kind's decider; with the rule file unread, every kind is the person's (as Who decides draws it). */
+  /** Each kind's decider; with the rule file unread, every kind is the person's (as Decision rules draw it). */
   const routes = $derived(
     Object.fromEntries(
       kinds.map((kind) => [
@@ -123,7 +123,7 @@
   }
 </script>
 
-<!-- Who decides' roster as its page draws it, always open, marking tasks
+<!-- Decision rules' roster as its page draws it, always open, marking tasks
      done one of its kinds; the rule file's fault over it. -->
 <div class="@container/deciders flex min-w-0 flex-col gap-groups">
   {#if read.unread !== null}

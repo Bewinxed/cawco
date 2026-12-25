@@ -87,7 +87,7 @@
  * 2026-11-23: this panel only); off, each is refused, asked or not, and the
  * read shows them read only. A mode it names is one a session may choose
  * (core `SESSION_CHOSEN_MODES`): Full Send is the person's alone.
- * Who decides is the person's alone: the read shows it, and nothing here
+ * Decision rules are the person's alone: the read shows it, and nothing here
  * changes it.
  * Called with no changes, it answers the project's settings as they stand,
  * each named by the change that sets it, every setting in effect with where
@@ -650,7 +650,7 @@ export interface ProjectSettingsDeps {
    */
   readonly edit: ReturnType<typeof createProjectEdits>["edit"];
   /**
-   * Its Who decides and delegate types in effect (decides-file.ts,
+   * Its decision rules and delegate types in effect (decides-file.ts,
    * project-delegate-types.ts): each kind's member and each type, with
    * where it came from.
    */

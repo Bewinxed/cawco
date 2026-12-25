@@ -4908,7 +4908,7 @@ export const createServer = (
     },
     // A pick or a note on a project's page moves its Decisions tab, and,
     // once quiet, its record when the page is decided. A card he picks
-    // himself is taken back from the member of Who decides it went to
+    // himself is taken back from the member in Decision rules it went to
     // (settling.ts `personWrote`).
     changed: (id, keys, by) => {
       if (by === "person") {
@@ -4993,7 +4993,7 @@ export const createServer = (
     );
     return ` Its delegates left ${sessions.length === 1 ? "this artifact" : `these ${sessions.length} artifacts`} in the person's panel: ${listed}. ${now ? artifactToolWords.leftoverEnded : artifactToolWords.leftoverLive}`;
   };
-  /** The machines online now, as the hub's registry holds them (Who decides). */
+  /** The machines online now, as the hub's registry holds them (Decision rules). */
   const machinesOnline = () =>
     db.namedMachines().filter((machine) => registry.agent(machine.machineId));
   /**
@@ -5032,7 +5032,7 @@ export const createServer = (
       .filter((catalog) => signedIn.has(catalog.accountId))
       .flatMap((catalog) => catalog.models);
   };
-  /** Each harness on an online machine where a start of it can run (installed, and signed in where each account signs it in itself), with the models it offers there (Who decides' setup). */
+  /** Each harness on an online machine where a start of it can run (installed, and signed in where each account signs it in itself), with the models it offers there (Decision rules' setup). */
   const harnessOffers = (): HarnessOffer[] => {
     const fleet = db.namedMachines();
     const online = machinesOnline();
@@ -5102,7 +5102,7 @@ export const createServer = (
           !unsignedHarness(machineId, harness)
       )
     );
-  // Who decides (settling.ts): each card sent to its member and said to its
+  // Decision rules (settling.ts): each card sent to its member and said to its
   // writer: a run started under it the way dispatch starts an attempt, or a
   // warm session of the member handed the cards, or Caw's conversation; a
   // card whose member can't be reached comes to the person, signed.
@@ -5918,7 +5918,7 @@ export const createServer = (
   // A project's starting set reads on every write of it, so a session's
   // start never meets one that does not (project-starting-set.ts).
   guardFolderFile(STARTING_SET_FILE, startingSetFileProblems);
-  // Picks settled before Who decides had members are named once, in their
+  // Picks settled before Decision rules had members are named once, in their
   // pages' docs (settled-names.ts).
   const settledNamed = nameSettledOnce({
     dataMigrated: (name) => db.dataMigrated(name),
@@ -9954,7 +9954,7 @@ export const createServer = (
       actionMovesPort.now()(projectId, taskId, to, actionId),
     approvalRefusal: (projectId, taskId) =>
       designApprovalPort.now()(projectId, taskId),
-    // Who marks its tasks done, from its Who decides in effect: a table that
+    // Who marks its tasks done, from its decision rules in effect: a table that
     // does not read is every kind the person's, so is this.
     doneByYou: async (projectId) => {
       const project = db.project(projectId);
@@ -11069,7 +11069,7 @@ export const createServer = (
     })
   );
   /**
-   * The member Who decides names for marking tasks done (`done`) in the
+   * The member Decision rules name for marking tasks done (`done`) in the
    * project's table in effect; a table that does not read is every kind
    * the person's.
    */
@@ -12312,7 +12312,7 @@ export const createServer = (
   // Areas (areas.ts): every reader of a project's settings reads them in
   // effect with its row, so a change here reaches each at once; what is
   // told of it is told here.
-  /** A Who decides table changed, project `projectId`'s or the fleet's (null): who marks tasks done is part of the stages' rules (tasks.ts `ruled`). */
+  /** A Decision rules table changed, project `projectId`'s or the fleet's (null): who marks tasks done is part of the stages' rules (tasks.ts `ruled`). */
   const decidesRulesChanged = (projectId: string | null) => {
     for (const id of projectId
       ? [projectId]
@@ -12320,7 +12320,7 @@ export const createServer = (
       tasks.touched(id);
     }
   };
-  /** A project's Who decides table in effect (decides-file.ts); the folder's problem when its decides.md does not read. */
+  /** A project's decision rules table in effect (decides-file.ts); the folder's problem when its decides.md does not read. */
   const decidesOf = (project: { areaId: string | null; id: string }) =>
     decidesTable(
       { projectId: project.id, areaId: project.areaId },
@@ -12572,7 +12572,7 @@ export const createServer = (
     tasks,
     workItems,
   });
-  // A finished task is checked by the decider Who decides names for
+  // A finished task is checked by the decider Decision rules name for
   // marking tasks done, before its work lands (acceptance-check.ts).
   const acceptanceCheck = createAcceptanceCheck({
     checkWaits: checkWaits.said,

@@ -1,5 +1,5 @@
 /**
- * Who decides' words (core decides.ts): the built-in members and kinds as
+ * Decision rules' words (core decides.ts): the built-in members and kinds as
  * they are named, the hub's routed lines, signatures, unreachable reasons
  * and refusals. The page's own words join this object with it (build spec
  * §3.8). Said by the hub and the dashboard only: the app draws none of it,
@@ -204,7 +204,8 @@ export const decidesWords = {
 
   // ── Refusals ────────────────────────────────────────────────────────────
   unknownKind: (name: string) => `“${name}” is not a kind of choice here.`,
-  unknownMember: (name: string) => `“${name}” is not a member of Who decides.`,
+  unknownMember: (name: string) =>
+    `“${name}” is not a member in Decision rules.`,
   builtInKind: "A built-in kind can be renamed but not removed.",
   builtInMember: "A built-in member can't be removed.",
   cawRunsOn:
@@ -235,9 +236,9 @@ export const decidesWords = {
   removedCommit: (name: string, kinds: readonly string[]) =>
     `${name} removed: ${andList(kinds.map((kind) => kind.toLowerCase()))} ${kinds.length === 1 ? "comes" : "come"} back to you`,
   /** A kind removed: the decides.md commit. */
-  kindRemovedCommit: (name: string) => `${name} removed from Who decides`,
+  kindRemovedCommit: (name: string) => `${name} removed from Decision rules`,
   /** The project's table written from the page. */
-  tableCommit: "Who decides changed",
+  tableCommit: "Decision rules changed",
   /** The kinds line appended to every session's instructions. */
   kindsLine: (kinds: string) => `Kinds: ${kinds}.`,
   /** A decision card for Caw: the event's trigger. */
@@ -285,7 +286,7 @@ export const decidesWords = {
   /** The bar's trailing link: the project's Decisions tab. */
   decisions: "Decisions",
   /** The project page's title. */
-  title: (project: string) => `Who decides in ${project}`,
+  title: (project: string) => `Decision rules in ${project}`,
   /** The lede, every kind following the fleet. */
   follows: (project: string) =>
     `${project} follows the fleet on every kind of choice.`,
@@ -299,8 +300,8 @@ export const decidesWords = {
   followsFleet: "Follows the fleet",
   /** The legend: a kind this project set itself. */
   own: (project: string) => `${project}'s own`,
-  /** Who decides could not be read. */
-  unread: (reason: string) => `Who decides didn't load: ${reason}`,
+  /** Decision rules could not be read. */
+  unread: (reason: string) => `Decision rules didn't load: ${reason}`,
   /** An agent member's facts line: "Opus 5.5 on Claude Code, high effort". */
   runsOn: (harness: string, model: string, effort: string | null) =>
     effort
@@ -359,7 +360,7 @@ export const decidesWords = {
   cawNow: (status: string) => `Now: ${status}`,
   /** Caw's Runs on, on the fleet's page. */
   cawRunsFleet:
-    "His harness and model are each project's: change them on its Who decides.",
+    "His harness and model are each project's: change them on its decision rules.",
   harnessLabel: "Harness",
   modelLabel: "Model",
   effortLabel: "Effort",
@@ -460,7 +461,7 @@ export const decidesWords = {
   kindUnsaved: "Unsaved kind",
   closeKinds: "Close Kinds of choice",
   kindsIntro:
-    "Agents file every choice under one of these kinds, by the examples under its name. Beside each is who decides it across the fleet.",
+    "Agents file every choice under one of these kinds, by the examples under its name. Beside each is the member that decides it across the fleet.",
   /** The key for the pen glyph a kind he added wears. */
   addedKey: "A kind you added",
   addKind: "Add a kind",
@@ -468,7 +469,7 @@ export const decidesWords = {
   kindSteps: {
     name: "Name",
     example: "What agents read",
-    to: "Who decides it",
+    to: "Decided by",
   },
   kindNamePlaceholder: "Data and migrations",
   kindExamplePlaceholder: "a schema change, a backfill, a data fix",
@@ -477,8 +478,7 @@ export const decidesWords = {
   addKindAct: "Add kind",
   addingKind: "Adding…",
   /** A kind's row: who decides it, as a screen reader hears it. */
-  whoAcrossFleet: (member: string) =>
-    `Who decides it across the fleet: ${member}`,
+  whoAcrossFleet: (member: string) => `Decided across the fleet by ${member}`,
   rename: (name: string) => `Rename ${name}`,
   renameDone: "Done",
   renaming: "Saving…",
@@ -531,8 +531,8 @@ export const decidesWords = {
     unread: (reason: string) => `The record didn't load: ${reason}`,
   },
 
-  // ── The project's details: its Who decides row ─────────────────────────
-  detailsLabel: "Who decides",
+  // ── The project's details: its decision rules row ─────────────────────────
+  detailsLabel: "Decision rules",
   detailsFollows: "Follows the fleet",
   detailsExcept: (count: number) =>
     `Follows the fleet, except ${count} ${count === 1 ? "kind" : "kinds"}`,

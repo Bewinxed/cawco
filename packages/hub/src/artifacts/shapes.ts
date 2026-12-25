@@ -470,7 +470,7 @@ export interface Revised {
   moved: { added: string[]; removed: string[] };
   pageHash: string;
   revision: number;
-  /** The route of each card it put in or rewrote, by the project's Who decides, by id; absent when no card on the page carries a kind. */
+  /** The route of each card it put in or rewrote, by the project's decision rules, by id; absent when no card on the page carries a kind. */
   routes?: Record<string, string>;
   /** Statements by name: new, rewritten, and dropped because nothing reaches them. */
   statements: StatementChange;
@@ -614,7 +614,7 @@ export interface Created {
   };
   /** Its live document on the hub's preview listener. */
   route: string;
-  /** Each card's route by the project's Who decides, by id, a line after its link; absent when no card carries a kind. */
+  /** Each card's route by the project's decision rules, by id, a line after its link; absent when no card carries a kind. */
   routes?: Record<string, string>;
   /** A sheet as its stage reads it: its stories with their args, its meta, and each component's props. */
   sheet?: SheetRead;

@@ -211,7 +211,7 @@ export const projectSettingsWords = {
       `- Connections granted: ${now.connections.length > 0 ? now.connections.join(", ") : "none"} (grant_connection)`,
       `- ${projectSettingsWords.startingSetRead(now.startingSet)} (set_starting_set)`,
       `- Session review: ${onOff(now.review.on)}, ${now.review.schedule}, ${now.review.runs}${now.review.task ? `; run now: task_start ${now.review.task}` : "; run now: call set_session_review first"} (set_session_review)`,
-      `- Who decides each kind of choice: ${now.decides.join("; ") || "none"} (read only: the person sets it in Settings)`,
+      `- Decision rules, by kind of choice: ${now.decides.join("; ") || "none"} (read only: the person sets it in Settings)`,
       areaWords.read(now.area),
       "",
       now.changesSettings

@@ -6,7 +6,7 @@
 import SetupFixture from "./preview/SetupFixture.svelte";
 
 export default {
-  title: "Who decides/A member's record",
+  title: "Decision rules/A member's record",
   component: SetupFixture,
 };
 

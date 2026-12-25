@@ -834,7 +834,7 @@ export const recordPick = {
 export const settle = {
   name: "settle" as const,
   description:
-    "Picks an option on a decision card that the project's Who decides gives you as a member. Use it on a card of yours whose kind goes to the agent that asked, or on a card the hub sent you to settle.",
+    "Picks an option on a decision card that the project's Decision rules give you as a member. Use it on a card of yours whose kind goes to the agent that asked, or on a card the hub sent you to settle.",
   input: {
     card: z.string().describe("<page>#<card>, or the card's link."),
     option: z.string().min(1).describe("Its id."),

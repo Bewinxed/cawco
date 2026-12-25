@@ -77,13 +77,13 @@ export interface MemberRecord {
   takenBack: number;
 }
 
-/** Who decides' rows: the fleet's table, its members and kinds (decides.ts), and where every card went (settling.ts). */
+/** Decision rules' rows: the fleet's table, its members and kinds (decides.ts), and where every card went (settling.ts). */
 export interface DecidesDb {
   /** A project's owed `done` line is written: its row goes (done-routes-carried.ts). */
   readonly doneRouteCarried: (projectId: string) => void;
   /** The projects owed a decides.md line handing marking tasks done to Caw (migration 0472). */
   readonly doneRoutesOwed: () => string[];
-  /** The fleet's Who decides, whole: the built-in members with what he changed, the members he added, every kind and its member. */
+  /** The fleet's Decision rules, whole: the built-in members with what he changed, the members he added, every kind and its member. */
   readonly fleet: () => FleetDecides;
   /** The pages with routed cards that are deleted since, by id. */
   readonly gonePages: () => string[];
@@ -121,7 +121,7 @@ export interface DecidesDb {
   readonly open: () => CardSettlingRow[];
   /** A kind added or renamed. */
   readonly putKind: (kind: Kind) => void;
-  /** A member he added, with its delegate type, in one transaction; answers it as Who decides lists it. */
+  /** A member he added, with its delegate type, in one transaction; answers it as Decision rules list it. */
   readonly putMember: (
     row: Omit<MemberRow, "createdAt">,
     type: DelegateType | null

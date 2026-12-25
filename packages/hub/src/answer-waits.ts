@@ -56,7 +56,7 @@ export interface AnswerWait {
   cards: {
     artifactId: string;
     card: string | null;
-    /** The member of Who decides settling that card, by name; null: the person. */
+    /** The member in Decision rules settling that card, by name; null: the person. */
     member: string | null;
     since: number | null;
     title: string;

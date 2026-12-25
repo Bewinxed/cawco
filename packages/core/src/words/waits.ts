@@ -51,7 +51,7 @@ export const waitWords = {
   transcript: "Loading transcript",
   versions: "Loading versions",
   view: "Loading view",
-  whoDecides: "Loading who decides",
+  whoDecides: "Loading decision rules",
   /** A Configure section's rows, by the section's own name ("Loading Hooks"). */
   section: (name: string) => `Loading ${name}`,
 };

@@ -1,5 +1,5 @@
 /**
- * Picks settled before Who decides had members (migration 0343) name who
+ * Picks settled before Decision rules had members (migration 0343) name who
  * settled them by a route word, `advisor`, `practice` or `agent`, and carry
  * no name and no runs-on line. Once, as the hub starts, each is rewritten in
  * its page's doc to the member it was (core decides.ts `BUILT_IN`): `agent`

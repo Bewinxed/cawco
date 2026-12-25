@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * One member of Who decides: its face, name and job, the facts line (what
+   * One member in Decision rules: its face, name and job, the facts line (what
    * it runs on, or why it can't be reached in the attention ink; kept empty
    * for members with none), then the kinds it decides as tiles. Its three
    * tracks are the roster line's own (subgrid), so the cards in a line share

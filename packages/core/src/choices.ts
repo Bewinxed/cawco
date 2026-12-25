@@ -62,7 +62,7 @@ export type PickFrom = { quote: string; session: string } & (
   { pin: string } | { message: string }
 );
 
-/** A pick the hub wrote for a card from `settle`: by which member of Who decides (core decides.ts), why, and on what sources. */
+/** A pick the hub wrote for a card from `settle`: by which member in Decision rules (core decides.ts), why, and on what sources. */
 export interface SettledBy {
   /** The member's id. */
   by: string;

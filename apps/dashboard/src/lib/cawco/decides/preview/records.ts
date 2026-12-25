@@ -1,5 +1,5 @@
 /**
- * His Who decides as the hub answers it (`GET /api/decides`, 2026-10-31): the
+ * His Decision rules as the hub answers it (`GET /api/decides`, 2026-10-31): the
  * five built-in members and the six kinds, nothing added, every project
  * following the fleet. Cawco-Dev's facts lines are what its Caw and the
  * Advisor's and Common practice's delegate types run on. `added` is a fleet

@@ -2908,8 +2908,8 @@ export const createWorkItems = ({
       if (held !== undefined) {
         return held;
       }
-      // Its task's acceptance criteria, checked by whoever Who decides
-      // names for marking tasks done (acceptance-check.ts), on the tree the
+      // Its task's acceptance criteria, checked by whoever Decision rules
+      // name for marking tasks done (acceptance-check.ts), on the tree the
       // design check passed; a pass runs this again.
       const checked = await acceptanceHold(item, request);
       if (checked !== undefined) {
@@ -3247,7 +3247,7 @@ export const createWorkItems = ({
    * works in a folder of the project's, or in one the person started it in,
    * is cut from that. While the project has no folder at all, so is one that
    * only reads and answers, wherever its parent is: one that lands nothing
-   * ({@link readsOnly}), and a member of Who decides settling a card. A fork
+   * ({@link readsOnly}), and a member in Decision rules settling a card. A fork
    * goes on its parent's machine alone, where its conversation is: one on
    * another is refused as such ({@link targetMachine}).
    */

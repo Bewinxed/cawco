@@ -617,7 +617,7 @@ const denyToolsProblem = (
  * The fleet's seed set (inserted once, only when the table is empty): one type
  * per effort level, each description saying which tasks that level fits, so a
  * caller routes by how much verification and judgement the work needs; and
- * the two Who decides members run as by default (decides.ts `BUILT_IN`:
+ * the two Decision rules members run as by default (decides.ts `BUILT_IN`:
  * the Advisor and Common practice): advisor and research.
  */
 export const DEFAULT_DELEGATE_TYPES: DelegateType[] = [
