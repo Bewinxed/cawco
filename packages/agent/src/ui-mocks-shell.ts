@@ -121,7 +121,10 @@ const COMMIT = [
  * are not what `$at` says. A folder gone whole (`git clean -fdx` takes every
  * ignored one) was not emptied by its author: while its toolchain root is
  * still the project's, its files are kept and put back. A folder the
- * project's git tracks files in is the project's own, and passed over.
+ * project's git tracks files in is the project's own, and passed over; of
+ * one that was here before, only the files added to the code are the code's
+ * from then on, and the rest stay. A repository inside one ends the run: git
+ * would keep its name and none of its files.
  */
 const SNAPSHOT = [
   "snapshot() {",
@@ -130,13 +133,16 @@ const SNAPSHOT = [
   `  { for f in "$@"; do printf '%s\\n' "$f"; done; cat "$d/held"; } | sort -u > "$d/folders"`,
   "  while IFS= read -r f; do",
   '    if [ -e "$f" ]; then',
-  '      if [ -z "$(git --literal-pathspecs ls-files -- "$f" | head -n 1)" ]; then git --literal-pathspecs ls-files -z --others -- "$f" >> "$d/files"; fi',
+  '      if grep -qxF -- "$f" "$d/held" || [ -z "$(git --literal-pathspecs ls-files -- "$f" | head -n 1)" ]; then',
+  '        git --literal-pathspecs ls-files -z --others -- "$f" >> "$d/files"',
+  "      fi",
   `    elif r=\${f%${UI_MOCKS_DIR}}; [ -z "$r" ] || [ -n "$(git --literal-pathspecs ls-files -- "$r" | head -n 1)" ]; then`,
   `      printf '%s\\n' "$f" >> "$d/gone"`,
   "    fi",
   '  done < "$d/folders"',
   '  rm -f "$index"; m read-tree --empty',
-  '  if [ -s "$d/files" ]; then w --literal-pathspecs add --force --pathspec-from-file="$d/files" --pathspec-file-nul; fi',
+  '  if [ -s "$d/files" ]; then w -c advice.addEmbeddedRepo=false --literal-pathspecs add --force --pathspec-from-file="$d/files" --pathspec-file-nul; fi',
+  `  if m ls-files --stage | grep -q '^160000 '; then echo "a git repository is inside the folder of mock files" >&2; exit 1; fi`,
   '  while IFS= read -r f; do m ls-tree -r -z "$at" -- "$f/" | m update-index -z --index-info; done < "$d/gone"',
   "  tree=$(m write-tree)",
   '  while IFS= read -r f; do m --literal-pathspecs ls-files -z -- "$f" | w checkout-index --quiet --force -z --stdin; done < "$d/gone"',
@@ -159,31 +165,52 @@ const FIND = [
   "}",
 ];
 
-/** `place <commit or nothing>`: the tree's files, which are `$at`'s, made that commit's. */
+/**
+ * `place <commit or nothing>`: the tree's files, which are `$at`'s, made that
+ * commit's. A file the project's git tracks is the code's to write, whatever
+ * either commit has at its path (`less`).
+ */
 const PLACE = [
+  "less() {",
+  `  git ls-files -z -- ':(glob)**/${UI_MOCKS_DIR}/**' > "$d/tracked"`,
+  '  rm -f "$index"; m read-tree "$1"; w update-index --force-remove -z --stdin < "$d/tracked"; m write-tree',
+  "}",
   "place() {",
   '  old=$(tree_of "$at"); new=$(tree_of "$1")',
   '  if [ "$old" = "$new" ]; then return 0; fi',
+  '  old=$(less "$old"); new=$(less "$new")',
   '  rm -f "$index"; m read-tree "$old"; w update-index -q --refresh || :',
   // git takes an ignored file in the way for one nobody misses.
-  `  m diff-tree -r -z --diff-filter=A --name-only "$old" "$new" | perl -0ne 'chomp; if (-e $_ || -l $_) { print STDERR "$_ was written meanwhile\\n"; exit 1 }' || exit ${WRITTEN_MEANWHILE}`,
+  `  m diff-tree -r -z --diff-filter=A --name-only "$old" "$new" | perl -0ne 'chomp; if (-e $_ || -l $_) { print STDERR "$_ was written meanwhile\n"; exit 1 }' || exit ${WRITTEN_MEANWHILE}`,
   `  w read-tree -m -u "$old" "$new" || exit ${WRITTEN_MEANWHILE}`,
   "}",
 ];
 
 /**
- * `merge <line's commit>`: `$at` merged with it, by the history both have.
- * A tree with no change of its own is given the line's. The outcome is in
- * `$made`, committed on both; two changes to the same lines are placed with
- * both in the file, committed too, so neither side is ever only there.
+ * `given <line's commit>`: a tree with no change of its own takes the line's
+ * files, older or newer, and none at a commit from before the line's first.
+ * With no line known, it keeps what it has.
+ */
+const GIVEN = [
+  "given() {",
+  '  made=$1; if [ -z "$put" ]; then return 0; fi',
+  '  if [ -n "$1" ]; then place "$1"; stand_at "$1"; return 0; fi',
+  '  if [ -n "$at" ] && [ -n "$tip" ]; then place ""; git update-ref -d "$at_ref" "$at"; at=; fi',
+  "}",
+];
+
+/**
+ * `merge <line's commit>`: `$at` merged with it, by the history both have,
+ * or given it ({@link GIVEN}). The outcome is in `$made`, committed on both;
+ * two changes to the same lines are placed with both in the file, committed
+ * too, so neither side is ever only there.
  */
 const MERGE = [
   "merge() {",
+  `  if [ -z "$at" ] || [ -z "$(trailer ${SNAPSHOT_OF} "$at")" ]; then given "$1"; return 0; fi`,
   '  made=$at; if [ -z "$1" ]; then return 0; fi',
-  '  if [ -n "$at" ] && m merge-base --is-ancestor "$1" "$at"; then return 0; fi',
-  '  if [ -z "$at" ] || m merge-base --is-ancestor "$at" "$1"; then',
-  '    made=$1; if [ -n "$put" ]; then place "$1"; stand_at "$1"; fi; return 0',
-  "  fi",
+  '  if m merge-base --is-ancestor "$1" "$at"; then return 0; fi',
+  '  if m merge-base --is-ancestor "$at" "$1"; then given "$1"; return 0; fi',
   `  m update-ref refs/heads/${LANDED} "$1"; m update-ref refs/heads/${YOURS} "$at"`,
   `  if m merge-tree --write-tree --name-only --allow-unrelated-histories ${LANDED} ${YOURS} > "$d/merged"; then met=; else met=$?; fi`,
   '  if [ -n "$met" ] && [ "$met" != 1 ]; then exit 1; fi',
@@ -228,7 +255,7 @@ const steps = (run: UiMocksRun): string[] => {
         run.again
           ? `line=${word(run.snapshot)}`
           : `line=$(find_line ${word(run.snapshot)} ${word(run.commit)})`,
-        `if [ -z "$line" ]; then line=$(find_line ${word(run.tip)} ${word(run.commit)}); fi`,
+        `if [ -z "$line" ]; then line=$(find_line "$tip" ${word(run.commit)}); fi`,
         "put=1",
         'merge "$line"',
       ];
@@ -236,15 +263,9 @@ const steps = (run: UiMocksRun): string[] => {
       return [
         `snapshot ${folders}`,
         "unsettled",
-        `line=$(find_line ${word(run.tip)} ${word(run.onto)})`,
+        `line=$(find_line "$tip" ${word(run.onto)})`,
         `put=${run.place ? "1" : ""}`,
-        // A tree at a commit from before its line's, with no change of its
-        // own, is given what that commit has.
-        `if [ -z "$conflict" ]; then`,
-        `  if [ -n "$put" ] && [ -n "$at" ] && [ -n ${word(run.tip)} ] && [ -z "$(trailer ${SNAPSHOT_OF} "$at")" ] && [ "$at" != "$line" ]; then`,
-        '    place "$line"; if [ -n "$line" ]; then stand_at "$line"; else git update-ref -d "$at_ref" "$at"; at=; fi; made=$at',
-        '  else merge "$line"; fi',
-        "fi",
+        'if [ -z "$conflict" ]; then merge "$line"; fi',
       ];
     case "snapshot":
       // Read against no line: a snapshot is its tree's own.
@@ -261,11 +282,13 @@ export const uiMocksScript = (run: UiMocksRun): string =>
     `yours_ref=${shellQuote(sideRef("yours", run.id))}`,
     ...PRELUDE,
     'at=$(git rev-parse --quiet --verify "$at_ref" || :)',
+    `tip=${shellQuote(run.does === "snapshot" ? "" : (run.tip ?? ""))}`,
     "line=; made=; put=; conflict=; alone=",
     ...COMMIT,
     ...SNAPSHOT,
     ...FIND,
     ...PLACE,
+    ...GIVEN,
     ...MERGE,
     ...SAY,
     ...steps(run),
