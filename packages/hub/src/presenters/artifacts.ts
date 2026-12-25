@@ -874,7 +874,7 @@ export const artifactShownWords = (shown: Shown): string =>
 export const artifactBrowsedWords = (
   browsed: Browsed & { link: string }
 ): string => {
-  const loaded = `Load ${browsed.url} once in your browser tool to open ${browsed.link}. It opens until ${ahead(browsed.expiresAt)} (15 minutes) or this session ends; call again for a fresh one.`;
+  const loaded = `Load ${browsed.url} in your browser tool to open ${browsed.link}. It opens in that browser until ${ahead(browsed.expiresAt)} (15 minutes) or this session ends; call again for a fresh one.`;
   const directions = browsed.directions
     ?.map((one) => `${one.name}: ${one.url}`)
     .join("; ");

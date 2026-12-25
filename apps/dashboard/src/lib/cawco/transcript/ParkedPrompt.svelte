@@ -78,7 +78,7 @@
   import AskDivider from "./AskDivider.svelte";
   import { askNeeds } from "./ask-needs.svelte";
   import { askSize as size } from "./ask-size.svelte";
-  import { stackHold } from "./composer-stack.svelte";
+  import { focusIsLoose, stackHold } from "./composer-stack.svelte";
   import { parkedReads, rowDrawnOf } from "./grown-ask.svelte";
   import { askPartsOf } from "./stack-floors";
 
@@ -402,10 +402,7 @@
       await tick();
       const active = document.activeElement;
       // Under a finger there are no digits to press, and no ring is drawn.
-      if (
-        (active === null || active === document.body) &&
-        matchMedia("(pointer: fine)").matches
-      ) {
+      if (focusIsLoose(active, card) && matchMedia("(pointer: fine)").matches) {
         // A pick made inside its drawing has no option here: the foot's Other is none of its answers.
         card
           ?.querySelector<HTMLElement>(

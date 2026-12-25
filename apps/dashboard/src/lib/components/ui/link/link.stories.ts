@@ -13,5 +13,8 @@ export default {
 /** A card's headline, opening its conversation. */
 export const InAHeadline = { args: { role: "headline" } };
 
+/** A link written into a question, which reads as one at rest. */
+export const Written = { args: { role: "question" } };
+
 /** A link in a line of body text. */
 export const InBody = { args: { role: "body" } };
