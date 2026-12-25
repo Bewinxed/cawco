@@ -1,7 +1,8 @@
+import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
 import { hostModeDomain, previewEnterUrl } from "@cawco/core/preview/routes";
 import { previewWords } from "@cawco/core/words/preview";
 import { hub } from "#lib/platform/hub.js";
-import { hubAsk, hubRefusal } from "#lib/platform/hub-read.js";
+import { hubAsk, hubRefusal, unreachedAnswer } from "#lib/platform/hub-read.js";
 import { heldFetch } from "#lib/platform/leaving.js";
 
 /**
@@ -31,13 +32,29 @@ export const turnedAwayWords = (origin: string): string =>
         location.protocol === "https:"
       );
 
+/** A hub that didn't answer, as while it restarts, asked again for a ticket: the frame waits at the lock meanwhile, and past this it says why. Our calls. */
+const AWAY_ASKS: BackoffPolicy = {
+  firstMs: 500,
+  mostMs: 4000,
+  giveUp: { afterMs: 60_000 },
+};
+
 /** A ticket from the hub, or why it gave none. */
-async function ticket(): Promise<{ ticket: string } | { refused: string }> {
+async function ticket(
+  away = new Backoff(AWAY_ASKS)
+): Promise<{ ticket: string } | { refused: string }> {
   const answer = await hubAsk(hub.api["preview-ticket"].post()).catch(
     () => null
   );
   if (answer?.ok) {
     return { ticket: answer.value.ticket };
+  }
+  if (!answer || unreachedAnswer(answer.refused.response)) {
+    const step = away.failed();
+    if (step.kind === "wait") {
+      await new Promise((resolve) => setTimeout(resolve, step.ms));
+      return ticket(away);
+    }
   }
   return {
     refused: answer

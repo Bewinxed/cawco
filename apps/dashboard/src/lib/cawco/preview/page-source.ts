@@ -11,6 +11,7 @@
  * `entryTo`).
  */
 
+import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
 import { detach } from "@cawco/core/detach";
 import {
   type ArtifactAddress,
@@ -26,16 +27,29 @@ import {
   hubAsk,
   hubFailure,
   hubRefusal,
+  unreachedAnswer,
 } from "#lib/platform/hub-read.js";
 import { heldFetch } from "#lib/platform/leaving.js";
 import { framesStandAlone } from "#lib/platform/lone-frame.svelte.js";
 import { addressAhead } from "./tab-ahead";
 
-/** Why no address came. `full`: every preview port is in use, so one opens it once it is free ({@link untilOpen}). */
+/** Why no address came. `full`: every preview port is in use, so one opens it once it is free; `away`: the hub didn't answer, as while it restarts, so it opens once it does ({@link untilOpen}). */
 export interface Unopened {
+  away?: true;
   full?: true;
   problem: string;
 }
+
+/**
+ * A hub that didn't answer, asked again: at once for the first second of a
+ * restart, then every five, for ten minutes; then only as the tab comes back
+ * into view. Our calls.
+ */
+const AWAY_ASKS: BackoffPolicy = {
+  firstMs: 500,
+  mostMs: 5000,
+  giveUp: { afterMs: 10 * 60_000 },
+};
 
 /** How often a frame with no preview port free for it asks again, ms. Our call. */
 const PORT_ASKS_MS = 3000;
@@ -43,7 +57,8 @@ const PORT_ASKS_MS = 3000;
 /**
  * Asks where a frame loads, each answer told `heard`. While every preview
  * port is in use it asks again by itself until one is free, and only while
- * `seen`: a frame nobody looks at takes no port from one somebody does.
+ * `seen`: a frame nobody looks at takes no port from one somebody does. A hub
+ * that didn't answer is asked again as well ({@link AWAY_ASKS}).
  * What it returns stops it.
  */
 export const untilOpen = <T extends object>(
@@ -53,6 +68,7 @@ export const untilOpen = <T extends object>(
 ): (() => void) => {
   let live = true;
   let next: ReturnType<typeof setTimeout> | undefined;
+  const away = new Backoff(AWAY_ASKS);
   const again = async (): Promise<void> => {
     if (document.visibilityState === "visible" && seen()) {
       await asks();
@@ -69,11 +85,27 @@ export const untilOpen = <T extends object>(
     if ("full" in found && found.full) {
       next = setTimeout(again, PORT_ASKS_MS);
     }
+    if (!("away" in found && found.away)) {
+      away.succeeded();
+      return;
+    }
+    const step = away.failed();
+    if (step.kind === "wait") {
+      next = setTimeout(again, step.ms);
+    }
   };
+  const shown = () => {
+    if (document.visibilityState === "visible" && away.gaveUp) {
+      away.again();
+      detach(asks(), "preview address");
+    }
+  };
+  document.addEventListener("visibilitychange", shown);
   detach(asks(), "preview address");
   return () => {
     live = false;
     clearTimeout(next);
+    document.removeEventListener("visibilitychange", shown);
   };
 };
 
@@ -134,12 +166,15 @@ async function addressAt(
 ): Promise<{ address: ArtifactAddress } | Unopened> {
   const asked = await call.catch(() => null);
   if (!asked) {
-    return { problem: previewWords.notOpenedLine };
+    return { away: true, problem: previewWords.notOpenedLine };
   }
   if (asked.ok) {
     return { address: await readied(asked.value) };
   }
   const problem = hubRefusal(asked.refused).message;
+  if (unreachedAnswer(asked.refused.response)) {
+    return { away: true, problem };
+  }
   return hubFailure(asked.refused).code === "preview-ports-taken"
     ? { full: true, problem }
     : { problem };

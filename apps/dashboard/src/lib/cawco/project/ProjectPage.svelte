@@ -303,7 +303,9 @@
     seed: untrack(() => seed),
     find,
   });
-  // A tab opened in the browser had no server read: it reads itself now.
+  /** The hub was reached as the tab opened: false, its first reads may have found no hub. */
+  const openedOnHub = untrack(() => connectionStore.status === "connected");
+  // A tab the server read nothing for reads itself now.
   onMount(() => {
     if (!seed) {
       detach(board.refresh(), "refresh");
@@ -1138,7 +1140,7 @@
       board.readDated();
       board.readArchived();
       decisions.read();
-      if (board.list) {
+      if (board.list || !openedOnHub) {
         board.refresh();
       }
     });
@@ -2121,7 +2123,19 @@
   {/if}
 {/snippet}
 
-{#if !project}
+{#if !(project || projectsStore.projectsRead)}
+  <!-- Opened while the hub restarts: which projects there are isn't known yet. -->
+  <div
+    class="min-h-0 flex-1 overflow-hidden px-inset fold-flat under-bar-float"
+  >
+    <SkeletonOf
+      label={waitWords.board}
+      loading
+      bones={projectsEmptyBoardBones}
+      place="projects:empty-board:{projectId}"
+    />
+  </div>
+{:else if !project}
   <div class="flex flex-1 items-center justify-center p-inset">
     <p class="type-body text-tx-2">
       No such project. It may have been removed; pick another from the rail.

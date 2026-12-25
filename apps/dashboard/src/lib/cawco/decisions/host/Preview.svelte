@@ -98,14 +98,17 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconRefresh } from "#lib/icons.js";
   import { reveal, revealOn } from "#lib/platform/arrives.js";
+  import { track } from "#lib/platform/track.js";
   import FrameDown from "../../preview/FrameDown.svelte";
-  import { downIn } from "../../preview/frame-down";
+  import { FrameAgain } from "../../preview/frame-again.svelte";
+  import { type Down, downIn } from "../../preview/frame-down";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
   import EmbedFault from "./EmbedFault.svelte";
   import {
     DRAW_MS,
     EmbedBoot,
     IMAGE_EDGE,
+    onceInView,
     UNSHOWN,
   } from "./embed-boot.svelte.js";
   import { bridge, pieceName, previewSourceHere } from "./page.svelte.js";
@@ -268,6 +271,53 @@
   );
   /** The page address its frame last finished loading: it stands drawn while that is the one it shows. */
   let pageLoaded = $state<string | null>(null);
+  /** The proxy's own page stands in its frame: nothing serves the page. */
+  let pageDown = $state<Down | null>(null);
+  /** The page in it said something. */
+  let pageSpoke = $state(false);
+  /** How often it was loaded afresh. */
+  let pageLoads = $state(0);
+  /** Its frame has stood in the view, which it loads as it nears. */
+  let pageInView = $state(false);
+  $effect(() => {
+    track(pageAddress);
+    pageDown = null;
+    pageSpoke = false;
+  });
+  $effect(() => {
+    if (pageAddress !== null && frame) {
+      return onceInView(frame, () => {
+        pageInView = true;
+      });
+    }
+  });
+  /** The page loaded afresh. */
+  function loadPage() {
+    pageDown = null;
+    pageSpoke = false;
+    pageLoads += 1;
+    pageLoaded = null;
+    if (frame && pageAddress !== null) {
+      frame.src = pageAddress;
+    }
+  }
+  const pageAgain = new FrameAgain({
+    awaits: () =>
+      pageInView && !(pageSpoke || pageDown)
+        ? `${pageLoads} ${pageAddress}`
+        : null,
+    hop: () => pageDown?.down ?? null,
+    load: (elsewhere) => {
+      if (elsewhere) {
+        // The page's media taken again, its address where it is served now among them.
+        dispatchEvent(new CustomEvent("cawco:revision", { cancelable: true }));
+      }
+      loadPage();
+    },
+    origin: () => (pageAddress === null ? null : new URL(pageAddress).origin),
+    seen: () => true,
+    stands: () => pageSpoke && pageDown === null,
+  });
   /** A whole screen's address: a dev server's or a folder's preview's, a sheet's, or a design folder's page's own on its stage. */
   const screenAddress = $derived.by(() => {
     if (!held?.embed || held.kind === "page" || build) {
@@ -380,9 +430,14 @@
       // The proxy's own page stands in its frame: nothing serves it.
       const down = downIn(event, frame);
       if (down) {
-        boot.down(down);
+        if (pageAddress === null) {
+          boot.down(down);
+        } else {
+          pageDown = down;
+        }
         return;
       }
+      pageSpoke = true;
       const said = pageSaid(event.data);
       // A page's layout, as its overlay tells it: as tall as it, and the edge fade where more stands past.
       if (said?.type === PAGE_EMBED_LAID) {
@@ -535,7 +590,7 @@
   status={framed && waits !== null ? wait : undefined}
 >
   {#if pageAddress !== null}
-    {const standing = $derived(pageLoaded === pageAddress)}
+    {const standing = $derived(pageLoaded === pageAddress && !pageAgain.coming)}
     <!-- A page taller than its frame scrolls inside it, under the house edge fade (its 40px, `--spacing-row`) at its head and foot while more is past them. Wider than its well, its well scrolls it sideways. Until its frame has loaded it holds a screen's skeleton at the frame's own box, and past the grace the wait's line stands over it (`status`), as a screen's embed does: never a blank box. -->
     <div
       class={["relative", picture === undefined ? "w-full" : "flex-none"]}
@@ -584,6 +639,15 @@
         <div class="absolute inset-0" out:reveal>
           {@render screenWait()}
         </div>
+      {/if}
+      {#if pageDown && !pageAgain.coming}
+        <!-- Nothing serves the page: every frame's down state, over its frame. -->
+        <FrameDown
+          class="absolute inset-0 rounded-xs"
+          down={pageDown.down}
+          onretry={loadPage}
+          why={pageDown.why}
+        />
       {/if}
     </div>
   {:else if held?.unavailable}

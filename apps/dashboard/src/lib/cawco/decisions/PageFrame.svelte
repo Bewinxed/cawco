@@ -38,8 +38,10 @@
   import { pageVisible } from "#lib/cawco/page-visible.svelte.js";
   import FrameDown from "#lib/cawco/preview/FrameDown.svelte";
   import { fleetPane } from "#lib/cawco/preview/fleet-pane.svelte.js";
+  import { FrameAgain } from "#lib/cawco/preview/frame-again.svelte.js";
   import { type Down, hearDown } from "#lib/cawco/preview/frame-down.js";
   import { FrameLinks } from "#lib/cawco/preview/frame-links.svelte.js";
+  import { KeyedLoad } from "#lib/cawco/preview/keyed-load.js";
   import LoneFrame from "#lib/cawco/preview/LoneFrame.svelte";
   import { frameHand, holdOpen } from "#lib/cawco/preview/open-pages.js";
   import type { PaneLineSaid } from "#lib/cawco/preview/PaneLine.svelte";
@@ -95,6 +97,8 @@
   let down = $state<Down | null>(null);
   /** The page said it is ready (`cawco:ready`): its overlay joined it. */
   let connected = $state(false);
+  /** The page in its frame has said something. */
+  let spoke = $state(false);
   /**
    * Why the page's last Send didn't go, in the error formula, as the page
    * said it (`cawco:error` of a send); its own Send goes again, and the
@@ -156,6 +160,7 @@
     src = null;
     loaded = false;
     connected = false;
+    spoke = false;
     notSent = null;
     turnedAway = entered ? 1 : 0;
     entered = false;
@@ -353,15 +358,32 @@
       () => frame,
       (heard) => {
         down = heard;
+        spoke = true;
       }
     )
   );
+  /** Its way back by itself, from a page nothing served. */
+  const again = new FrameAgain({
+    awaits: () => (src === null || spoke ? null : `${tries} ${src}`),
+    hop: () => down?.down ?? null,
+    load: () => {
+      tries += 1;
+    },
+    origin: () => origin,
+    seen: () => true,
+    stands: () => connected,
+  });
 
+  const keyed = new KeyedLoad();
   /** The page's word on itself: that it is ready, its link, a Send of it. */
   function heardPage(data: unknown) {
     // Read as the panel's pane reads it: named by its `type`, each other field where it is used.
     const message = pageMessage(data);
     if (message?.type === "cawco:ready") {
+      if (keyed.lacks(message, place)) {
+        tries += 1;
+        return;
+      }
       connected = true;
       turnedAway = 0;
     } else if (message?.type === "cawco:sync") {
@@ -388,6 +410,7 @@
       )) {
         return;
       }
+      spoke = true;
       // What is typed on the page is kept on this device: asked before the page says anything.
       if (load && keepsTyped(event, shownPage, load)) {
         return;
@@ -431,7 +454,7 @@
       {title}
     />
   </div>
-{:else if down}
+{:else if down && !again.coming}
   <!-- Nothing serves the page: every frame's down state, in its place. -->
   <FrameDown
     class="flex-auto"
@@ -450,7 +473,7 @@
     class="flex-auto"
     column
     fill
-    loading={!loaded}
+    loading={!loaded || again.coming}
     mounted
     place="decisions:page-frame"
   >

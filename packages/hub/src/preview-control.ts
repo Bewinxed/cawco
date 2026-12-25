@@ -7,9 +7,11 @@
  */
 
 import type { ArtifactKind } from "@cawco/core/artifact-kinds";
+import { detach } from "@cawco/core/detach";
 import { boundedRead } from "@cawco/core/effect/bounded";
 import type { PageFaultReport } from "@cawco/core/page-faults";
 import { WRITE_KEY_HEADER, WRITE_KEY_PARAM } from "@cawco/core/page-writes";
+import { previewServerSocket } from "@cawco/core/paths/hub";
 import {
   PREVIEW_ENTER_PATH,
   PREVIEW_ERRORS_PATH,
@@ -63,6 +65,7 @@ import {
   type HubSays,
   isPreviewServer,
   KEYLESS_HEADER,
+  KNOCK_PATH,
   LOCK_HEADER,
   OPEN_PATH,
   ORIGIN_PATH,
@@ -83,7 +86,7 @@ import { staleEntry } from "./preview-stale";
 import type { TailnetLive } from "./tailnet-doors";
 import { TailnetHttps } from "./tailnet-https";
 
-/** How long `stood` waits for the server's answer to a stand. Our call: a bind is milliseconds. */
+/** How long `stood` waits for the server's answer to a stand, its link's opening among it. Our call: a bind is milliseconds, and a hub just started has knocked. */
 const STOOD_MS = 5000;
 
 /** What a hub-owned path on a preview origin needs of the hub (server.ts). */
@@ -200,6 +203,9 @@ const notServerResponse = () =>
     detail: "Only this hub's preview server asks this.",
   });
 
+/** What the server says of a stand: the binds it refused. */
+type Stood = Parameters<PreviewListeners["stood"]>[0];
+
 /** The hub's end of the link: what it says to the server, and what the server's stands answered. */
 const make = (deps: {
   /** The hub's lifetime: a wait on a stand's answer runs on it. */
@@ -209,31 +215,77 @@ const make = (deps: {
 }) => {
   /** The server's link now, by its socket's id; null while none is open. */
   let linked: { id: string; send: (said: string) => void } | null = null;
-  /** Each wait on the next stand's answer. */
-  const waiting = new Set<
-    Deferred.Deferred<Parameters<PreviewListeners["stood"]>[0]>
-  >();
+  /**
+   * The stands asked on the link open now, the first as it opened, and how
+   * many of them the server answered: it answers each in turn, once it has
+   * heard all that was said before it (wire.ts `ports`, `bound`).
+   */
+  let asked = 0;
+  let answered = 0;
+  /** Its last answer; null before its first on this link. */
+  let last: Stood | null = null;
+  /** Each wait on the answer to the `nth` stand asked; one begun with no link open waits on the first of the next. */
+  const waiting = new Set<{
+    heard: Deferred.Deferred<Stood>;
+    nth: number;
+  }>();
 
   const say = (said: HubSays): void => {
     linked?.send(JSON.stringify(said));
   };
+  const stand = (): void => {
+    if (linked) {
+      asked += 1;
+      say({ type: "ports" });
+    }
+  };
+  const settled = (): boolean =>
+    linked !== null && last !== null && answered >= asked;
+  /** Nothing is asked on the link any more: what waited, waits on the next one's first answer. */
+  const startOver = (): void => {
+    asked = 0;
+    answered = 0;
+    last = null;
+    for (const one of waiting) {
+      one.nth = 1;
+    }
+  };
 
   const hand: PreviewServerHand = {
-    stand: () => say({ type: "ports" }),
-    // The promise edge of a wait on the next stand's answer, held from the
-    // call on: a stand said after it is answered to it.
+    settled,
+    stand,
+    // The promise edge of a wait on a stand's answer, held from the call on.
     stood: () => {
-      if (!linked) {
-        return Promise.resolve(null);
+      if (last !== null && settled()) {
+        return Promise.resolve(last);
       }
-      const heard =
-        Deferred.makeUnsafe<Parameters<PreviewListeners["stood"]>[0]>();
-      waiting.add(heard);
+      const one = {
+        heard: Deferred.makeUnsafe<Stood>(),
+        nth: Math.max(1, asked),
+      };
+      waiting.add(one);
       return deps.lifetime.run(
-        boundedRead(STOOD_MS, Deferred.await(heard)).pipe(
+        boundedRead(STOOD_MS, Deferred.await(one.heard)).pipe(
           Effect.catchTag("Unanswered", () => Effect.succeed(null)),
-          Effect.ensuring(Effect.sync(() => waiting.delete(heard)))
+          Effect.ensuring(Effect.sync(() => waiting.delete(one)))
         )
+      );
+    },
+    // One that isn't up opens its link as it starts.
+    knock: () => {
+      detach(
+        deps.lifetime.run(
+          Effect.ignore(
+            Effect.tryPromise((signal) =>
+              fetch(`http://cawco${KNOCK_PATH}`, {
+                method: "POST",
+                signal,
+                unix: previewServerSocket(),
+              })
+            )
+          )
+        ),
+        "preview server knocked"
       );
     },
   };
@@ -244,19 +296,33 @@ const make = (deps: {
     /** The server's link opened: it is told everything it holds by. */
     opened(id: string, send: (said: string) => void): void {
       linked = { id, send };
+      startOver();
       say({ type: "parents", parents: deps.parents() });
       say({ type: "tailnet", serving: deps.tailnet() });
-      say({ type: "ports" });
+      stand();
     },
     closed(id: string): void {
       if (linked?.id === id) {
         linked = null;
+        startOver();
       }
     },
-    /** The server's answer to a stand. */
-    stood(said: Parameters<PreviewListeners["stood"]>[0]): void {
-      for (const heard of waiting) {
-        Deferred.doneUnsafe(heard, Effect.succeed(said));
+    /** The dashboards that may frame a preview are more by one: no address is named ({@link PreviewServerHand.stood}) until the server has heard it. */
+    framedBy(parents: string[]): void {
+      say({ type: "parents", parents });
+      stand();
+    },
+    /** The server's answer to a stand, on link `id`. */
+    stood(id: string, said: Stood): void {
+      if (linked?.id !== id) {
+        return;
+      }
+      last = said;
+      answered = Math.min(asked, answered + 1);
+      for (const one of waiting) {
+        if (one.nth <= answered) {
+          Deferred.doneUnsafe(one.heard, Effect.succeed(said));
+        }
       }
     },
   };
@@ -516,7 +582,7 @@ export const previewControlRoutes = (
         link.opened(ws.id, (said) => ws.send(said));
         console.log("[preview] the preview server's link is open");
       },
-      message(_ws, message) {
+      message(ws, message) {
         const said = serverSaid(
           typeof message === "string" ? message : JSON.stringify(message)
         );
@@ -535,7 +601,7 @@ export const previewControlRoutes = (
             return;
           case "bound":
             deps.listeners.stood(said);
-            link.stood(said);
+            link.stood(ws.id, said);
             return;
           case "unreachable":
             deps.unreachable(said.key, said.upstream);
