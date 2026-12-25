@@ -18,6 +18,7 @@
 import { fitsQuote, QUOTE_CHARS } from "@cawco/providers/quote";
 import { keysOf } from "./keys-of";
 import { lineCounts, linesOf } from "./line-diff";
+import { nameWords } from "./name-words";
 import { answerShare, TOOL_ANSWER_CHARS } from "./prompt-budget";
 import { isRegistrableDomain } from "./registrable-domain";
 import { usabilityFeedbackWords } from "./words/usability-feedback";
@@ -1046,34 +1047,6 @@ function read(
   return undefined;
 }
 
-/** `list_sessions` / `listSessions` → `List sessions`. */
-export function humanize(name: string): string {
-  // A run of `_` or `-` is a space; a space parts a lowercase letter or a digit from a capital after it.
-  let spaced = "";
-  let last = "";
-  for (const character of name) {
-    if (character === "_" || character === "-") {
-      if (last !== " ") {
-        spaced += " ";
-      }
-      last = " ";
-      continue;
-    }
-    if (
-      ((last >= "a" && last <= "z" && last.length === 1) || isDigit(last)) &&
-      character >= "A" &&
-      character <= "Z" &&
-      character.length === 1
-    ) {
-      spaced += " ";
-    }
-    spaced += character;
-    last = character;
-  }
-  const words = spaced.replace(/\s+/gu, " ").trim().toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 /** One file a call changed: its path, and the text it replaced and put in (or a patch's counts). */
 export interface FileChange {
   added: number;
@@ -1517,7 +1490,7 @@ export function describeTool(
   let label = "";
   const rule = sentence.label;
   if (rule === "tool-name") {
-    label = humanize(mcp ? mcp.tool : name);
+    label = nameWords(mcp ? mcp.tool : name);
   } else if (typeof rule === "string") {
     label = rule;
   } else if (rule && "template" in rule) {

@@ -8,6 +8,7 @@
  * stage's page says it has ({@link listDials}): how many of its records are
  * drawn, and the longest-named first.
  */
+import { nameWords } from "@cawco/core/name-words";
 import type { PropMeta } from "@cawco/core/stage";
 import { listDialOf } from "@cawco/core/stage-graph";
 import { graphWords } from "@cawco/core/words/graph";
@@ -122,28 +123,6 @@ export function contentCases(
   ].filter((one) => Object.keys(one.fill).length > 0);
 }
 
-/** A word's start inside an identifier: a capital after a small letter or a figure, or an underscore or hyphen. */
-const WORD_START = /(?<=[a-z0-9])(?=[A-Z])|[_-]+/gu;
-
-/**
- * An identifier said as words in sentence case, as a dial's name is
- * written: `showBranch` "Show branch", `DelegateRow` "Delegate row",
- * `titleFont` "Title font". A run of capitals (`URL`) stays as written.
- */
-export function wordsOf(identifier: string): string {
-  const parts = identifier.split(WORD_START).filter(Boolean);
-  return parts
-    .map((part, at) => {
-      const acronym = part.length > 1 && part === part.toUpperCase();
-      if (acronym) {
-        return part;
-      }
-      const small = part.toLowerCase();
-      return at === 0 ? small.charAt(0).toUpperCase() + small.slice(1) : small;
-    })
-    .join(" ");
-}
-
 /**
  * A prop as the dial of its kind, named in words; none for a slot or a
  * code-typed prop. Whatever selects a look or a behaviour is picked: an
@@ -155,7 +134,7 @@ export function wordsOf(identifier: string): string {
 function dialOf(prop: PropMeta, value: DialValue | undefined): PropDial | null {
   const base = {
     name: prop.name,
-    label: wordsOf(prop.name),
+    label: nameWords(prop.name),
     target: { arg: prop.name },
   };
   const options = (prop.options ?? []).map(String);
@@ -251,7 +230,7 @@ export function listDials(written: DialValues): GraphDial[] {
   });
   const several = new Set(lists.map((one) => one.arg)).size > 1;
   return lists.map(({ arg, name, sets, value }): GraphDial => {
-    const list = wordsOf(arg);
+    const list = nameWords(arg);
     return sets === "count"
       ? {
           name,

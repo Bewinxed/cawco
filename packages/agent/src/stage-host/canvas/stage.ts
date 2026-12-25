@@ -62,6 +62,7 @@
 
 import { readWithin } from "@cawco/core/bounded";
 import type { LayoutRead } from "@cawco/core/layout-guides";
+import { nameWords } from "@cawco/core/name-words";
 import type { PageBody } from "@cawco/core/page-wire";
 import {
   isA,
@@ -2650,7 +2651,7 @@ export function bootStage(
       keptName.textContent = stateName(live);
       const target = resolved(compared.ref);
       againstName.textContent =
-        "refused" in target ? compared.ref.story : stateName(target);
+        "refused" in target ? nameWords(compared.ref.story) : stateName(target);
     }
     // Side by side, both drawings' rings; flipped, what went where it
     // stood; else what came in or changed. What went, ringed on the kept

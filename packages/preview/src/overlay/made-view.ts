@@ -16,9 +16,9 @@ import {
   showsAsMade,
   widthThresholds,
 } from "@cawco/core/comments/made-view";
+import { nameWords } from "@cawco/core/name-words";
 import { eachRule } from "@cawco/core/scheme-media";
 import type { SheetOnPage } from "@cawco/core/stage";
-import { storyWords } from "@cawco/core/stage-graph";
 import { markOf } from "./boot";
 import { allIn } from "./trees";
 
@@ -353,7 +353,7 @@ export const storyAway = (
   why: "story",
   ...(direction ? { direction } : {}),
   file: sheet.file,
-  state: storyWords(sheet.story),
+  state: nameWords(sheet.story),
   story: sheet.story,
 });
 

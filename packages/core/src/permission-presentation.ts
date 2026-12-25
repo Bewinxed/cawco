@@ -35,6 +35,7 @@ import type { EffortLevel, HarnessKind } from "./harness/kinds";
 import type { SessionChosenMode } from "./harness/modes";
 import type { LandsMode } from "./injected";
 import { commonEnds, editScript, linesOf } from "./line-diff";
+import { nameWords } from "./name-words";
 import type { OutsiderRule } from "./outsiders";
 import { questionsOf } from "./question";
 import { isSecretName, looksSecret } from "./secret-shapes";
@@ -585,9 +586,6 @@ function fieldsOf(
 
 const MCP_NAME = /^mcp__(.+?)__(.+)$/u;
 const ADMIN_WRITE = /^admin_([a-z_]+)_write$/u;
-const WORD_BREAK = /[_-]+/gu;
-const CAMEL = /([a-z\d])([A-Z])/gu;
-const SPACES = /\s+/gu;
 
 /** A JSON object, as a call's input holds one. */
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -615,17 +613,6 @@ const text = (value: unknown): string | undefined =>
 const cut = (value: string, max: number): string =>
   value.length > max ? `${value.slice(0, max - 1)}…` : value;
 
-/** `list_sessions` → `List sessions`. */
-const humanize = (name: string): string => {
-  const words = name
-    .replace(WORD_BREAK, " ")
-    .replace(CAMEL, "$1 $2")
-    .replace(SPACES, " ")
-    .trim()
-    .toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
 /** An MCP tool as a person reads it: its server, and its own name in words. */
 function mcpSubject(
   toolName: string
@@ -637,7 +624,7 @@ function mcpSubject(
   return {
     kind: "tool",
     server: mcp[1] === "cawco" ? "CawCo" : mcp[1],
-    tool: humanize(mcp[2]),
+    tool: nameWords(mcp[2]),
   };
 }
 

@@ -13,9 +13,10 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
   import { machineLabel } from "@cawco/core/machine-names";
+  import { nameWords } from "@cawco/core/name-words";
   import { startedInOf } from "@cawco/core/protocol";
   import { questionsOf } from "@cawco/core/question";
-  import { humanize, mcpParts } from "@cawco/core/tool-presentation";
+  import { mcpParts } from "@cawco/core/tool-presentation";
   import { getToolGlance } from "@cawco/core/transcript-rules";
   import { askWords } from "@cawco/core/words/asks";
   import { damagedWords } from "@cawco/core/words/damaged";
@@ -184,7 +185,7 @@
    * its identifier: "Ask user question", never "AskUserQuestion".
    */
   const toolWord = (name: string): string =>
-    humanize(mcpParts(name)?.tool ?? name);
+    nameWords(mcpParts(name)?.tool ?? name);
 
   const machine = $derived.by(() => {
     const machineId = session?.machineId || row?.machineId || "";

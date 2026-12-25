@@ -21,6 +21,7 @@
 
 import { derivedName } from "@cawco/providers/derived-name";
 import { type CanvasDial, canvasDialsOf } from "./canvas-dial";
+import { nameWords } from "./name-words";
 import { answerShare } from "./prompt-budget";
 import { DAY_MS } from "./time";
 import { graphWords as words } from "./words/graph";
@@ -1307,19 +1308,6 @@ export function stageFaultOf(value: unknown): StageFault | null {
     : null;
 }
 
-const CASE_BREAK = /([a-z0-9])([A-Z])/gu;
-/** A figure after a word (`JustOpened2`, a state Save as new state counted on): a word of its own, "Just opened 2". */
-const FIGURE_BREAK = /([a-z])([0-9])/gu;
-
-/** A story's export in plain words, CSF 3's own rule: `FailedSave` → "Failed save". */
-export const storyWords = (name: string): string => {
-  const spaced = name
-    .replace(CASE_BREAK, "$1 $2")
-    .replace(FIGURE_BREAK, "$1 $2")
-    .toLowerCase();
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-};
-
 /** A phone twin's export: its state's export and `Phone` (`FailedSavePhone`). */
 const PHONE_TWIN = /^(.+)Phone$/u;
 
@@ -1362,7 +1350,7 @@ export const shownName = (
   const sibling = twinOf(story, stories);
   return sibling
     ? words.onAPhone(shownName(sibling, stories))
-    : storyWords(story.name);
+    : nameWords(story.name);
 };
 
 /* --- Dials and scroll, as every stage's page reads them ------------------- */

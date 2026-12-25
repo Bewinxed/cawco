@@ -11,6 +11,7 @@
  * decision-program.ts).
  */
 import type { CanvasDial } from "./canvas-dial";
+import { nameWords } from "./name-words";
 
 /** A dial's value as written: a number dial's figure, a colour, words or an option, a toggle's state. */
 type WrittenValue = number | string | boolean;
@@ -41,13 +42,6 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const numberOrNone = (one: unknown): number | undefined =>
   typeof one === "number" ? one : undefined;
 
-/** A key in words, camelCase broken: `shadowBlur` → "Shadow blur". */
-const CASE_BREAK = /([a-z0-9])([A-Z])/gu;
-const labelOf = (key: string): string => {
-  const spaced = key.replace(CASE_BREAK, "$1 $2").toLowerCase();
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-};
-
 /** A value's shape in words, for one the panel doesn't draw. */
 const shapeOf = (value: unknown): string => {
   if (value === null || value === undefined) {
@@ -73,7 +67,7 @@ function configDial(
   const { out } = reading;
   const base = {
     name: path,
-    label: labelOf(key),
+    label: nameWords(key),
     target: { arg: path },
     ...(group ? { group } : {}),
   };
@@ -99,7 +93,7 @@ function configDial(
     // A folder: its controls under its name as a heading.
     for (const [child, inner] of Object.entries(value)) {
       if (child !== "_collapsed") {
-        configDial(`${path}.${child}`, child, inner, labelOf(key), reading);
+        configDial(`${path}.${child}`, child, inner, nameWords(key), reading);
       }
     }
   } else {
@@ -123,7 +117,7 @@ function padDials(
       `${base.name}.${axis}`,
       axis,
       [start, min, max, ...(step ? [step] : [])],
-      labelOf(key),
+      nameWords(key),
       reading
     );
   }

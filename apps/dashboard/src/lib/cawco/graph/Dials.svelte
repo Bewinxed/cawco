@@ -30,6 +30,7 @@
    * Narrower than `--container-timeline` (the phone's drawer, a room at its
    * least) the name's column shares the row with its control, two to three.
    */
+  import { nameWords } from "@cawco/core/name-words";
   import { graphWords } from "@cawco/core/words/graph";
   import { MediaQuery } from "svelte/reactivity";
   import { BarSegments } from "#lib/components/ui/bar-glass/index.js";
@@ -53,11 +54,7 @@
     type GraphDial,
     rangeOf,
   } from "./dials";
-  import {
-    type ContentCase,
-    type ContentCaseName,
-    wordsOf,
-  } from "./prop-dials";
+  import type { ContentCase, ContentCaseName } from "./prop-dials";
 
   const primary = claimPrimary();
 
@@ -342,7 +339,7 @@
       {/if}
       {#if propsOf !== null}
         {const own = $derived(stateProps)}
-        {const title = $derived(words.dials.propsHead(wordsOf(propsOf)))}
+        {const title = $derived(words.dials.propsHead(nameWords(propsOf)))}
         <!-- After the agent's part, a hairline across the card and the
              space of a part's gap on each side of it: where one ends. -->
         <section

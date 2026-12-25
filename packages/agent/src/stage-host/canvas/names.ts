@@ -8,9 +8,9 @@
  * (`data-stage-drawing`). Tailwind's classes name nothing, so no class is
  * read.
  */
+import { nameWords } from "@cawco/core/name-words";
 import { FORM_CONTROLS } from "@cawco/core/pin-name";
 import { isA } from "@cawco/core/realm";
-import { storyWords } from "@cawco/core/stage-graph";
 import { graphWords as words } from "@cawco/core/words/graph";
 import { quote } from "@cawco/providers/quote";
 
@@ -87,7 +87,7 @@ export const thingOf = (el: Element): Element =>
 
 /** A part's name in words, a word said twice once ("field-field" is a field). */
 const slotWords = (slot: string): string =>
-  storyWords(
+  nameWords(
     slot
       .split(SEPARATORS)
       .filter((word, at, all) => word !== all[at - 1])

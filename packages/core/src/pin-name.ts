@@ -2,6 +2,7 @@ import { derivedName } from "@cawco/providers/derived-name";
 import { wholePage } from "./comments/anchor";
 import { fileSpotName, readFileSpot } from "./file-spot";
 import { isRecord } from "./is-record";
+import { nameWords } from "./name-words";
 
 /**
  * What {@link pinName} reads of a pin, or of a spot a composer may stand on
@@ -66,19 +67,7 @@ const TAG_WORDS: Record<string, string> = {
   video: "Video",
 };
 
-const CASE_BREAK = /([a-z0-9])([A-Z])/gu;
-const SEPARATORS = /[-_.]+/gu;
 const SPACES = /\s+/gu;
-
-/** `SubagentCard`, `subagent-card`, `subagent_card` → "Subagent card". */
-function words(name: string): string {
-  const spaced = name
-    .replace(CASE_BREAK, "$1 $2")
-    .replace(SEPARATORS, " ")
-    .trim()
-    .toLowerCase();
-  return spaced ? spaced[0].toUpperCase() + spaced.slice(1) : "";
-}
 
 /** The element itself, when it says nothing: its id, its first class, else what it is. */
 function elementWords(element: ElementNamed | undefined): string {
@@ -117,7 +106,7 @@ export function elementName(element: ElementNamed): string {
     return kind;
   }
   const named = element.id || element.classes[0];
-  return (named && words(named)) || kind || "Element";
+  return (named && nameWords(named)) || kind || "Element";
 }
 
 /**
