@@ -303,8 +303,8 @@ export class PreviewFrame {
    * artifact_show answer `opened` from it (Projects spec §5.10). On screen is
    * a page whose overlay said it was ready, or a canvas whose stage stands in
    * this pane and said so, in a tab the person has in view. Could not be is
-   * the proxy's own page naming the hop that failed, or a load no overlay
-   * answered within PAGE_SILENT_MS (core preview-reach). Said once per revision.
+   * the proxy's own page naming the hop that failed, or a load whose page
+   * never said a word ({@link notLoaded}). Said once per revision.
    */
   /** The frame that last finished loading, and whether it then said nothing. */
   loadedKey = $state<string | null>(null);
@@ -780,7 +780,9 @@ export class PreviewFrame {
       word = { ok: false, error: this.down };
     } else if (current && this.connected) {
       word = { ok: true };
-    } else if (this.silentKey === this.frameKey) {
+    } else if (this.notLoaded) {
+      // A page that has spoken and isn't ready yet (a design graph of many
+      // stories, still mounting) is on its way: its ready is the word.
       word = { ok: false, error: "page" };
     }
     if (!word) {
