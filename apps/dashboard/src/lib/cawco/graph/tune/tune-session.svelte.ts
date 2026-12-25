@@ -20,8 +20,9 @@
 
 import {
   blankGripState,
-  emptiedUtility,
+  emptiedUtilities,
   GRIP_FIELD,
+  goneTogether,
   isColorProperty,
   isNothing,
   isRemoveStep,
@@ -32,7 +33,7 @@ import {
   removePlanOf,
   removeStep,
   sidesInOrder,
-  spanAfter,
+  spanKeyOf,
   TUNE_CHECKED,
   TUNE_CHECKING,
   TUNE_CLEAR,
@@ -60,6 +61,7 @@ import {
   type TuneMark,
   type TuneOffer,
   type TunePart,
+  type TunePlan,
   type TunePreviewed,
   type TuneProperty,
   type TuneReached,
@@ -70,6 +72,7 @@ import {
   type TuneSelection,
   type TuneSide,
   type TuneStep,
+  type TuneTaking,
   type TuneTold,
   type TuneUnread,
   type TuneWritten,
@@ -362,6 +365,22 @@ const removedOf = (
         )
       ) ?? [])
     : [];
+
+/** The removals a Remove of `removed` of a field's `parts` writes at a scope, each part's with the sides it takes. */
+const takingsOf = (
+  scope: TuneScope,
+  parts: readonly TunePart[],
+  removed: readonly TuneSide[]
+): TuneTaking[] =>
+  parts.flatMap((part) => {
+    const offer = part.offers.remove[scope];
+    const goes = part.sides.filter((side) => removed.includes(side));
+    const plan =
+      offer?.kind === "write" && goes.length > 0
+        ? removePlanOf(offer.sources[0]?.plan ?? "")
+        : null;
+    return plan ? [{ goes, plan }] : [];
+  });
 
 /** Off-step notice when untouched and written off the scale: what writes it, said where it is the same on every side. */
 function offOf(
@@ -1296,7 +1315,7 @@ export class TuneSession {
         ...linesOf(
           property,
           removed.length > 0
-            ? this.#removesOf(one, parts, removed)
+            ? this.#removesOf(one, key, parts, removed)
             : writes.does
         ),
       ],
@@ -1370,8 +1389,13 @@ export class TuneSession {
   }
 
   /** What a Remove waiting on `removed` of a field's sides does at the element's scope, part by part. */
-  #removesOf(one: Held, parts: TunePart[], removed: TuneSide[]): PartDoes[] {
-    return this.#removing(one, parts, removed).map(
+  #removesOf(
+    one: Held,
+    key: FieldKey,
+    parts: TunePart[],
+    removed: TuneSide[]
+  ): PartDoes[] {
+    return this.#removing(one, key, parts, removed).map(
       ({ goes, kind, removal, why }) => ({
         at: removal?.at ?? "",
         kind,
@@ -1384,12 +1408,13 @@ export class TuneSession {
 
   /**
    * Each part of a field a Remove of `removed` takes sides off, with the
-   * sides that go and what Keep does: its offer's; or, where the parts'
-   * places together leave an `@utility` with nothing in it, the agent's,
-   * saying so, as no one part's offer can.
+   * sides that go and what Keep does: its offer's; or, where the places it
+   * and every other Remove waiting delete together leave an `@utility` with
+   * nothing in it, the agent's, saying so, as no one part's offer can.
    */
   #removing(
     one: Held,
+    key: FieldKey,
     parts: TunePart[],
     removed: readonly TuneSide[]
   ): {
@@ -1407,23 +1432,69 @@ export class TuneSession {
         ? [{ goes, offer, part, removal: offer.sources[0] }]
         : [];
     });
-    const gone = taking.flatMap(({ goes, offer, removal }) => {
-      const plan =
-        offer.kind === "write" && removal ? removePlanOf(removal.plan) : null;
-      return (plan?.spans ?? []).filter(
-        (span) => plan && spanAfter(span, plan.property, goes) === ""
+    const mine = takingsOf(one.scope, parts, removed);
+    const { takings, writes } = this.#besides(one, key);
+    const emptied = emptiedUtilities(
+      goneTogether([...mine, ...takings])
+    ).filter(
+      ({ spans: [first] }) =>
+        !writes.some(
+          (plan) =>
+            first !== undefined &&
+            plan.file === first.file &&
+            first.anchor.start <= plan.start &&
+            plan.end <= first.anchor.end
+        )
+    );
+    return taking.map((each) => {
+      const own = new Set(
+        takingsOf(one.scope, [each.part], each.goes).flatMap(({ plan }) =>
+          plan.spans.map(spanKeyOf)
+        )
       );
-    });
-    const emptied = emptiedUtility(gone);
-    return taking.map((each) =>
-      emptied === null
-        ? { ...each, kind: each.offer.kind, why: each.offer.why }
-        : {
+      const left = emptied.find(({ spans }) =>
+        spans.some((span) => own.has(spanKeyOf(span)))
+      );
+      return left
+        ? {
             ...each,
             kind: "agent" as const,
-            why: tuneWords.removeEmpties(emptied),
+            why: tuneWords.removeEmpties(left.name),
           }
+        : { ...each, kind: each.offer.kind, why: each.offer.why };
+    });
+  }
+
+  /** What Keep writes beside a Remove of field `key` of `one`: every other Remove waiting on the elements he chose, and the plan of every step. */
+  #besides(
+    one: Held,
+    key: FieldKey
+  ): { takings: TuneTaking[]; writes: TunePlan[] } {
+    const waiting = Object.values(this.held).flatMap((each) =>
+      Object.entries(each.fields).flatMap(([name, step]) => {
+        const field = name as FieldKey;
+        const own = each.selection.id === one.selection.id && field === key;
+        return step === undefined || own
+          ? []
+          : [{ each, field, parts: this.#partsOf(each, field), step }];
+      })
     );
+    return {
+      takings: waiting.flatMap(({ each, field, parts, step }) => {
+        const [property] = field.split(":") as [TuneProperty];
+        return takingsOf(each.scope, parts, removedOf(property, parts, step));
+      }),
+      writes: waiting.flatMap(({ each, parts, step }) =>
+        isRemoveStep(step)
+          ? []
+          : parts.flatMap((part) => {
+              const found = this.#sourceOf(each, part);
+              const written = found && found.offer.kind !== "agent";
+              const plan = written ? planOf(found.source.plan) : null;
+              return plan ? [plan] : [];
+            })
+      ),
+    };
   }
 
   /** Remove as a field's parts offer it at the element's scope: the sides it can take away and those that go each alone; null where nothing on the element sets the field. */
@@ -1765,7 +1836,7 @@ export class TuneSession {
         parts.flatMap((part) => part.sides)
       )
     );
-    return this.#removing(one, parts, sides ?? []).flatMap((each) => {
+    return this.#removing(one, key, parts, sides ?? []).flatMap((each) => {
       const { goes, kind, offer, part, removal, why } = each;
       if (!removal) {
         return [];

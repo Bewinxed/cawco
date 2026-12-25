@@ -53,6 +53,8 @@ import {
   tupleWithRest,
   union,
 } from "valibot";
+import { baseOf } from "./tailwind-class";
+import { editedText, placedEdits } from "./tune-edits";
 
 /** The twelve properties Tune moves (spatial on canvas + typography and surface in the floating card). */
 export const TUNE_PROPERTIES = [
@@ -1648,13 +1650,12 @@ export const tuneWroteAtOf = readAs<TuneWrittenMessage>(WROTE_AT);
  * - `from`: what the session is told it was; `keys` each step's token and
  *   the text its key writes; `property`, `sides`, `scope` what it moved.
  */
-export interface TunePlan {
+export interface TunePlan extends TunePlanned {
+  /** What else the same step writes in the file, each a place of its own: the rule's other declarations that give the part's other sides (`padding-right` beside `padding-left`), what opens round an expression a class is added to. Written with the plan's own, or none of it is. */
+  also?: TunePlanned[];
   anchor: { start: number; end: number; text: string };
   /** It writes a CSS value (a rule's declaration, an inline style), not a class: a typed value goes in as it is. */
   css: boolean;
-  /** A write in, beside or after a rule's or a style's declaration: its name, and its value as the trace read it from `start` in the file, by which a keep is checked to move no longhand it doesn't offer. */
-  declared?: { name: string; start: number; text: string };
-  end: number;
   file: string;
   from: string;
   /** Each step's token, and the text it writes for `{step}`. */
@@ -1662,12 +1663,19 @@ export interface TunePlan {
   property: TuneProperty;
   scope: TuneScope;
   sides: TuneSide[];
-  start: number;
   /** The stylesheet the project's Tailwind was loaded from, from the toolchain root; null where none was. */
   tailwind: string | null;
-  text: string;
   /** The class a value typed by hand is written as, where a class is written: `{class}` the property's own for it (`desk:{class}`, under the variants and importance every step's class has), or `{value}` the value in a variable's (`[--btn-gap:{value}]`) or in another utility's (`space-y-[{value}]`); empty where a CSS value is written. */
   typed: string;
+}
+
+/** One stretch of the file a plan writes: where it stands, the text there at the trace, and what goes in its place. */
+export interface TunePlanned {
+  /** A write in, beside or after a rule's or a style's declaration: its name, and its value as the trace read it from `start` in the file, by which a keep is checked to move no longhand it doesn't offer. */
+  declared?: { name: string; start: number; text: string };
+  end: number;
+  start: number;
+  text: string;
   /** What goes in the span for a step: `{step}` stands for the step's text from `keys`. */
   write: string;
 }
@@ -1675,24 +1683,28 @@ export interface TunePlan {
 /** A plan as the page and panel carry it. */
 export const planText = (plan: TunePlan): string => JSON.stringify(plan);
 
-const PLAN = object({
-  css: boolean(),
-  tailwind: nullable(string()),
-  file: string(),
+const PLANNED = {
   start: number(),
   end: number(),
   text: string(),
-  anchor: object({ start: number(), end: number(), text: string() }),
   write: string(),
+  declared: optional(
+    object({ name: string(), start: number(), text: string() })
+  ),
+};
+const PLAN = object({
+  ...PLANNED,
+  also: optional(array(object(PLANNED))),
+  css: boolean(),
+  tailwind: nullable(string()),
+  file: string(),
+  anchor: object({ start: number(), end: number(), text: string() }),
   typed: string(),
   keys: record(string(), string()),
   from: string(),
   property: picklist(TUNE_PROPERTIES),
   sides: array(picklist(TUNE_SIDE_NAMES)),
   scope: picklist(TUNE_SCOPES),
-  declared: optional(
-    object({ name: string(), start: number(), text: string() })
-  ),
 });
 
 /** A plan read back on a keep; null for text that is none. */
@@ -2063,8 +2075,11 @@ export const removedSides = (
  *
  * - `sides`: every side of the property it sets, in {@link TUNE_SIDES}
  *   order (`p-space-2` sets all four);
- * - `wipe`: what goes when every one of them goes, the space that parts it
- *   from its neighbours with it;
+ * - `wipe`: what goes when every one of them goes: a declaration or a
+ *   directive with what parts it from its neighbours; a class alone, whose
+ *   space goes as the `list` it stands in is left (tune-edits.ts);
+ * - `list`: the class list a class stands in, and what goes with its last
+ *   class (`wipe`: its attribute, a class object's entry, its `@apply`);
  * - `keeps`: what it becomes when some of them go, by the sides that go
  *   ({@link sidesKey}): the classes or declarations of the sides that stay
  *   (`px-space-2 pt-space-2`). A set of sides missing can't go alone.
@@ -2074,6 +2089,11 @@ export interface TuneRemoveSpan {
   end: number;
   file: string;
   keeps: Record<string, string>;
+  list?: {
+    end: number;
+    start: number;
+    wipe: { end: number; start: number; text: string } | null;
+  };
   sides: TuneSide[];
   start: number;
   text: string;
@@ -2102,6 +2122,9 @@ const REMOVE_PLAN = object({
       end: number(),
       text: string(),
       anchor: SPAN,
+      list: optional(
+        object({ start: number(), end: number(), wipe: nullable(SPAN) })
+      ),
       wipe: SPAN,
       sides: SIDES,
       keeps: record(string(), string()),
@@ -2131,34 +2154,115 @@ export const spanAfter = (
     : (span.keeps[sidesKey(property, taken)] ?? null);
 };
 
+/** A step's write beside a removal: what it puts where, for which sides of which property, a class or a CSS value. */
+export interface TuneStepWrite {
+  css: boolean;
+  end: number;
+  made: string;
+  property: TuneProperty;
+  sides: readonly TuneSide[];
+  start: number;
+}
+
+/** Whether a step's write adds a class or a declaration right after the one `span` deletes, for sides of it, a class in the same states: the sides it writes again go with the removal, and what it adds takes the removed one's place. */
+export const writesAgain = (
+  span: TuneRemoveSpan,
+  property: TuneProperty,
+  step: TuneStepWrite
+): boolean =>
+  step.start === span.end &&
+  step.end === span.end &&
+  step.property === property &&
+  step.sides.every((side) => span.sides.includes(side)) &&
+  (step.css ||
+    baseOf(step.made.trim()).variants === baseOf(span.text).variants);
+
+/**
+ * What a place is left as by a keep whose removals take `goes` of it and
+ * whose steps write `again` sides of it right after ({@link writesAgain}):
+ * those go too where what stays can be written without them, else both
+ * stand, the step's after. Null where the sides that go can't go apart.
+ */
+export function spanLeft(
+  span: TuneRemoveSpan,
+  property: TuneProperty,
+  goes: readonly TuneSide[],
+  again: readonly TuneSide[]
+): { again: boolean; kept: string } | null {
+  const whole = spanAfter(span, property, [...goes, ...again]);
+  const kept = whole ?? spanAfter(span, property, goes);
+  return kept === null ? null : { again: whole !== null, kept };
+}
+
+/** A removal a keep makes: its plan, and the sides it takes. */
+export interface TuneTaking {
+  goes: readonly TuneSide[];
+  plan: TuneRemovePlan;
+}
+
+/** A place a removal deletes as one key: two parts' Removes that delete it are one delete on a keep. */
+export const spanKeyOf = (span: TuneRemoveSpan): string =>
+  [span.file, span.start, span.end, span.text].join("\0");
+
+/** The places every side of goes once a keep makes all of `taking`, each once: a class of both ways goes whole where one removal takes it across and another down. */
+export function goneTogether(taking: readonly TuneTaking[]): TuneRemoveSpan[] {
+  const places = new Map<
+    string,
+    { goes: TuneSide[]; property: TuneProperty; span: TuneRemoveSpan }
+  >();
+  for (const { goes, plan } of taking) {
+    for (const span of plan.spans) {
+      const key = spanKeyOf(span);
+      const had = places.get(key)?.goes ?? [];
+      places.set(key, {
+        goes: [...had, ...goes],
+        property: plan.property,
+        span,
+      });
+    }
+  }
+  return [...places.values()].flatMap(({ goes, property, span }) =>
+    spanAfter(span, property, goes) === "" ? [span] : []
+  );
+}
+
 /** An `@utility`'s head as a removal's anchor opens with it, its name kept. */
 const UTILITY_HEAD = /^\s*(@utility\s+[^\s{]+)\s*\{/u;
 const CSS_COMMENT = /\/\*[\s\S]*?\*\//gu;
 
-/** The `@utility` that taking away `gone`, each a place whose every side goes, leaves with nothing in it, which Tailwind refuses to build; null for none. */
-export const emptiedUtility = (
+/** Each `@utility` that taking away `gone`, each a place whose every side goes, leaves with nothing in it, which Tailwind refuses to build, with those of them it holds: as a keep takes them away together (tune-edits.ts `placedEdits`). */
+export const emptiedUtilities = (
   gone: readonly TuneRemoveSpan[]
-): string | null => {
-  for (const { anchor, file } of gone) {
-    const [head, utility] = anchor.text.match(UTILITY_HEAD) ?? [];
-    if (!(head && utility)) {
-      continue;
-    }
-    const wipes = gone
-      .filter((one) => one.file === file && one.anchor.start === anchor.start)
-      .map(({ wipe }) => wipe)
-      .sort((a, b) => b.start - a.start);
-    let left = anchor.text;
-    for (const { end, start } of wipes) {
-      left =
-        left.slice(0, start - anchor.start) + left.slice(end - anchor.start);
-    }
-    const body = left.slice(head.length, left.lastIndexOf("}"));
-    if (body.replace(CSS_COMMENT, "").trim() === "") {
-      return utility;
-    }
+): { name: string; spans: TuneRemoveSpan[] }[] => {
+  const held = new Map<string, TuneRemoveSpan[]>();
+  for (const span of gone) {
+    const key = `${span.file}\0${span.anchor.start}`;
+    held.set(key, [...(held.get(key) ?? []), span]);
   }
-  return null;
+  return [...held.values()].flatMap((spans) => {
+    const { start, text } = spans[0]?.anchor ?? { start: 0, text: "" };
+    const [head, name] = text.match(UTILITY_HEAD) ?? [];
+    if (!(head && name)) {
+      return [];
+    }
+    const at = <T extends { end: number; start: number }>(one: T) => ({
+      start: one.start - start,
+      end: one.end - start,
+    });
+    const { edits } = placedEdits(
+      text,
+      spans.map(({ list, wipe }) => ({
+        ...at(wipe),
+        made: "",
+        ...(list
+          ? { list: { ...at(list), wipe: list.wipe && at(list.wipe) } }
+          : {}),
+      }))
+    );
+    const left = editedText(text, edits).out;
+    const body = left.slice(head.length, left.lastIndexOf("}"));
+    return body.replace(CSS_COMMENT, "").trim() === "" ? [{ name, spans }] : [];
+  });
 };
 
 /** A removal's plan as the page and panel carry it. */
