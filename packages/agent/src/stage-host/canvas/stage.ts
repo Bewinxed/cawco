@@ -132,6 +132,9 @@ import {
   type MeasurePress,
   type MeasureRepeatAsk,
   type MeasureRun,
+  MOTION_MS,
+  MOVE_QUIET_MS,
+  PLAY_MS,
 } from "@cawco/core/stage-measure";
 import {
   type CanvasQueries,
@@ -224,13 +227,8 @@ const windowRoom = (): number => document.documentElement.clientWidth;
 const windowHeight = (): number => innerHeight;
 const windowWidth = (): number => innerWidth;
 
-/** How long a reach's play may run, then its motion (design-graph moves.md). */
-const PLAY_MS = 6000;
-const MOTION_MS = 3000;
 /** A measured move's play that ran past {@link PLAY_MS}. */
 class PlayTooLong extends Error {}
-/** The quiet that ends a move: no new animation and none running for this long. */
-const QUIET_MS = 250;
 /** The rest a drawing comes to as it mounts: its own arrivals (a read-back the hub answered) have played. */
 const REST_MS = 600;
 /** The longest a sweep of the canvas's other states files waits for the page to go idle, ms: a page never idle still sweeps them. */
@@ -1028,13 +1026,13 @@ export function bootStage(
     // A measured mount needs only to start at rest: no read-back unfolds for a person there.
     await untilSettled(
       holder,
-      page.measuring ? QUIET_MS : REST_MS,
+      page.measuring ? MOVE_QUIET_MS : REST_MS,
       // A newer reach replaces this drawing: its rest is no one's to wait for.
       () => holder === drawing && latest !== serving
     );
   }
 
-  /** Waits until no animation it saw has run for {@link QUIET_MS}, at most {@link MOTION_MS}. */
+  /** Waits until no animation it saw has run for {@link MOVE_QUIET_MS}, at most {@link MOTION_MS}. */
   async function quietOf(seen: Map<Animation, number>): Promise<void> {
     const end = performance.now() + MOTION_MS;
     let quiet = performance.now();
@@ -1046,7 +1044,7 @@ export function bootStage(
         )
       ) {
         quiet = performance.now();
-      } else if (performance.now() - quiet > QUIET_MS) {
+      } else if (performance.now() - quiet > MOVE_QUIET_MS) {
         return;
       }
     }
@@ -3093,12 +3091,12 @@ export function bootStage(
     try {
       const read = await act(run, false);
       const end = performance.now() + MOTION_MS;
-      while (performance.now() - last < QUIET_MS && performance.now() < end) {
+      while (performance.now() - last < MOVE_QUIET_MS && performance.now() < end) {
         await frameTick();
       }
       return {
         length: Math.round(Math.max(0, ...read.clips.map(clipEnd), last - t0)),
-        unsettled: read.cut > 0 || performance.now() - last < QUIET_MS,
+        unsettled: read.cut > 0 || performance.now() - last < MOVE_QUIET_MS,
       };
     } finally {
       changes.disconnect();

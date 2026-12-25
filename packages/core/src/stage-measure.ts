@@ -24,6 +24,13 @@ export type MeasurePress = (typeof MEASURE_PRESSES)[number];
 export const MEASURE_SPEEDS = ["slowed", "machine"] as const;
 export type MeasureSpeed = (typeof MEASURE_SPEEDS)[number];
 
+/** How long a play may run before it is read as stuck, ms (design-graph moves.md): the design graph's own play, the report's and a measured one alike. Ours. */
+export const PLAY_MS = 6000;
+/** How long the motion a play sets off is waited on once it ends, ms: what still moves then is read as it stands, and said. Ours. */
+export const MOTION_MS = 3000;
+/** The quiet that ends a move, ms: no new animation and none running for this long. Ours. */
+export const MOVE_QUIET_MS = 250;
+
 /** The main thread's slowdown for each {@link MeasureSpeed}. */
 export const MEASURE_CPU_RATE: Record<MeasureSpeed, number> = {
   slowed: 4,
@@ -47,7 +54,7 @@ export interface MeasureAsk {
   /** How many times the move repeats for the memory counters: 1 at least, and {@link MEASURE_REPEATS} when left out. */
   repeats?: number;
   speed?: MeasureSpeed;
-  /** `type` only: the words typed, a key at a time. Its length is bounded by the stage's limit on a play (canvas stage.ts `PLAY_MS`), which refuses a press that types past it, as is `key`'s. */
+  /** `type` only: the words typed, a key at a time. Its length is bounded by the stage's limit on a play ({@link PLAY_MS}), which refuses a press that types past it, as is `key`'s. */
   text?: string;
 }
 

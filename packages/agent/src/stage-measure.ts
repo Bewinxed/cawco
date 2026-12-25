@@ -42,6 +42,8 @@ import {
   type MeasurePass,
   type MeasureRead,
   type MeasureRun,
+  MOTION_MS,
+  MOVE_QUIET_MS,
   median,
   moveOf,
   NO_VISIBLE_CHANGE,
@@ -88,10 +90,6 @@ const MEMORY_WARM = 1;
 const TRACED = 3;
 /** Untimed plays after the traced ones (stage-attribution.ts): one the CPU sampler watches, one with Chrome's invalidation tracking on. */
 const ATTRIBUTED = 2;
-/** The quiet that ends a move on the stage (canvas stage.ts `QUIET_MS`): frames are counted to the move's length past it. */
-const QUIET_MS = 250;
-/** How long the stage waits on a move's motion (canvas stage.ts `MOTION_MS`): an unsettled move is one still moving past it. */
-const MOTION_MS = 3000;
 /** How much faster the animations run in the memory repeats (CDP `Animation.setPlaybackRate`). */
 const MEMORY_RATE = 10;
 /** The inspector's group the object count's handles stand in, let go after each count. */
@@ -249,7 +247,7 @@ export async function measureMove(
     });
     const scan = await repeat(page, key, move, "scan", 0);
     const { length } = scan;
-    const settledWait = length + QUIET_MS;
+    const settledWait = length + MOVE_QUIET_MS;
     const tracedPlay = () => repeat(page, key, move, "traced", settledWait);
     // Chrome writes a compositor verdict only for an animation that begins inside the recording.
     const trace = await recorded(browser, page, TRACE_CATEGORIES, async () => {
@@ -273,7 +271,7 @@ export async function measureMove(
           page,
           TRACE_CATEGORIES,
           tracedPlay,
-          length + QUIET_MS
+          length + MOVE_QUIET_MS
         )
       : null;
     // What a repeat leaves behind does not hang on the main thread's speed: the memory pass runs at the machine's own.
@@ -413,7 +411,7 @@ function playRead(
   length: number
 ): PlayRead & { layouts: TraceEvent[]; styles: TraceEvent[] } {
   const { data, harness, thread } = context;
-  const to = from + (length + QUIET_MS) * US;
+  const to = from + (length + MOVE_QUIET_MS) * US;
   const inWindow = data.Frames.frames.filter(
     (one) => one.startTime >= from && one.startTime < to
   );
@@ -505,7 +503,7 @@ async function traceRead(trace: Buffer, length: number) {
     const { layouts, styles, ...play } = playRead(context, start.ts, length);
     plays.push(play);
     // The play's own window, its marks: what script forced and what Chrome kept off the compositor in it.
-    const end = ends[at]?.ts ?? start.ts + (length + QUIET_MS) * US;
+    const end = ends[at]?.ts ?? start.ts + (length + MOVE_QUIET_MS) * US;
     forced.push(...forcedIn(context, [...styles, ...layouts], end));
     refusedIn(context, start.ts, end, refused);
   }
