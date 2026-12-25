@@ -26,15 +26,7 @@
  * start reads what it has lost since ({@link storesLost}).
  */
 
-import {
-  lstat,
-  mkdir,
-  readdir,
-  readFile,
-  realpath,
-  rename,
-  rm,
-} from "node:fs/promises";
+import { lstat, mkdir, readdir, realpath, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { makeJoin } from "@cawco/core/effect/join";
@@ -46,7 +38,7 @@ import {
   workspaceStateDir,
   workspaceStoresFile,
 } from "@cawco/core/paths/workspace";
-import { writeStateFile } from "@cawco/core/state-file";
+import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { findProgram } from "@cawco/core/workspace-needs";
 import type {
   HostStore,
@@ -57,6 +49,8 @@ import type {
   WorkspaceStores,
 } from "@cawco/core/workspace-stores";
 import { namedAndMore } from "@cawco/providers/names";
+import { z } from "zod";
+import { namesAt } from "./byte-names";
 import { runPromiseExit } from "./daemon-runtime";
 import { askedPath } from "./host-ask";
 import { type KeptOut, keptOut } from "./kept-out";
@@ -413,18 +407,24 @@ const LINKED_FROM: Partial<Record<StoreName, readonly string[]>> = {
   yarn: ["cache"],
 };
 
-/** The file that keeps what store `name` held as workspace `id`'s view mounted it. */
+/** The file that keeps what store `name` held as workspace `id`'s view mounted it ({@link SeenSchema}). */
 const seenFileOf = (id: string, name: StoreName): string =>
-  join(storesDirOf(id), `seen-${name}`);
+  join(storesDirOf(id), `seen-${name}.json`);
 
-/** The entries of each of `store`'s {@link LINKED_FROM} dirs, as `<dir>/<name>` lines. */
+/** A store's own folder ({@link identityOf}) and what it held ({@link entriesOf}). */
+const SeenSchema = z.object({
+  entries: z.array(z.string()),
+  identity: z.string(),
+});
+
+/** The entries of each of `store`'s {@link LINKED_FROM} dirs, as `<dir>/<name>`. */
 const entriesOf = async (
   store: WorkspaceStore,
   dirs: readonly string[]
 ): Promise<string[]> => {
   const listed = await Promise.all(
     dirs.map(async (dir) =>
-      (await readdir(join(store.host, dir)).catch(() => [])).map(
+      (await namesAt(join(store.host, dir)).catch(() => [])).map(
         (entry) => `${dir}/${entry}`
       )
     )
@@ -450,13 +450,12 @@ export const noteStoresSeen = async (
       return dirs
         ? [
             (async () => {
-              const lines = [
-                await identityOf(store.host),
-                ...(await entriesOf(store, dirs)),
-              ];
               await writeStateFile(
                 seenFileOf(id, store.name),
-                `${lines.join("\n")}\n`
+                JSON.stringify({
+                  entries: await entriesOf(store, dirs),
+                  identity: await identityOf(store.host),
+                } satisfies z.infer<typeof SeenSchema>)
               );
             })(),
           ]
@@ -488,12 +487,12 @@ export const storesLost = async (
     stores.map(async (store): Promise<StoreLoss[]> => {
       const dirs = LINKED_FROM[store.name];
       const seen = dirs
-        ? await readFile(seenFileOf(id, store.name), "utf8").catch(() => "")
-        : "";
-      const [identity = "", ...entries] = seen.split("\n").filter(Boolean);
-      if (!(dirs && identity)) {
+        ? await readRecord(seenFileOf(id, store.name), SeenSchema)
+        : undefined;
+      if (!(dirs && seen?.identity)) {
         return [];
       }
+      const { entries, identity } = seen;
       const now = await identityOf(store.host);
       if (now !== identity) {
         return [{ cleared: true, gone: entries.length, store }];

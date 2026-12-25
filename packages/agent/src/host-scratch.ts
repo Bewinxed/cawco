@@ -47,7 +47,6 @@ import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import {
   type Bytes,
   bytesOf,
-  diskName,
   hashFile,
   namesIn,
   onDisk,
@@ -55,11 +54,11 @@ import {
   pathIn,
   type Stat,
   statAt,
-  textName,
 } from "./byte-names";
 import { carryFolder } from "./carry";
 import { isRemade } from "./folder-inventory";
 import { removeTree } from "./remove-tree";
+import { diskName, textName } from "./text-names";
 
 /** The host workspace id a spawn names (`SpawnPayload.hostScratch`): a workspace the hub made, of the clone kind (core workspace-id.ts); refused for anything else, so nothing else names a folder under the scratch root. */
 const hostId = (id: string): string => {
@@ -85,7 +84,7 @@ export const hostScratchReady = async (asked: string): Promise<string> => {
 const outputsDir = (id: string): Bytes =>
   bytesOf(join(workspaceScratchDir(id), OUTPUTS_DIR));
 
-/** The path a listing gave a file (byte-names.ts `textName`), as its bytes. */
+/** The path a listing gave a file (text-names.ts `textName`), as its bytes. */
 const listedBytes = (path: string): Bytes => {
   const named = diskName(path);
   return typeof named === "string" ? bytesOf(named) : named.toString("latin1");

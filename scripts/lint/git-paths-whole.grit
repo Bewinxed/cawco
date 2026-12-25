@@ -1,0 +1,25 @@
+language js
+
+// A path git answers with is read whole. A file's name may hold a line break
+// and a folder's may end in one, so names are asked for with `-z` and split at
+// NUL, and one of git's own folders through packages/core/src/git-paths.ts,
+// which asks for a word after the path. A list split at line breaks once
+// named two files of the person's for one of a delegate's, and both were
+// deleted. The repository's own scripts read its own files alone.
+or {
+  or { `[$args]`, `$_($args)` } as $hit where {
+    $args <: some or { `"--name-only"`, `"--name-status"` },
+    not { $args <: some or { `"-z"`, `"config"` } },
+    register_diagnostic(span=$hit, message="git lists paths here with no -z, so a name with a line break reads as two. Add \"-z\" and split its answer at \"\\0\".")
+  },
+  or { `[$args]`, `$_($args)` } as $hit where {
+    $args <: some `"worktree"`,
+    $args <: some `"list"`,
+    not { $args <: some `"-z"` },
+    register_diagnostic(span=$hit, message="git lists worktrees here with no -z, so a path with a line break reads as two. Add \"-z\" and split its answer at \"\\0\".")
+  },
+  or { `"--show-toplevel"`, `"--git-common-dir"` } as $hit where {
+    $filename <: not includes "packages/core/src/git-paths.ts",
+    register_diagnostic(span=$hit, message="Ask git for its own folders with TOP_ASKED or COMMON_ASKED and read the answer with gitPathOf, all from @cawco/core/git-paths: a folder whose name ends in a line break is taken for its neighbour once the answer is trimmed.")
+  }
+}

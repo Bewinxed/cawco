@@ -19,9 +19,11 @@
  * runs without its optional locks, on the folder's git directory named by
  * path, so a folder renamed aside reads as it did in its place.
  */
+
 import { readdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
+import { COMMON_ASKED, GIT_DIR_ASKED, gitPathOf } from "@cawco/core/git-paths";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { heldWords } from "@cawco/core/words/workspace-holding";
@@ -187,19 +189,19 @@ const readGit =
 
 /** The worktree at `path` as git finds it from there. */
 export const worktreeAt = async (path: string): Promise<WorktreeAt> => {
-  const ran = await runBytes(
-    safeGitArgv([
-      "rev-parse",
-      "--path-format=absolute",
-      "--git-dir",
-      "--git-common-dir",
-    ]),
-    { cwd: path, env: { ...hostEnvironment(), ...SAFE_GIT_ENV } }
+  const [own, shared] = await Promise.all(
+    [GIT_DIR_ASKED, COMMON_ASKED].map((asked) =>
+      runBytes(safeGitArgv(asked), {
+        cwd: path,
+        env: { ...hostEnvironment(), ...SAFE_GIT_ENV },
+      })
+    )
   );
-  const [gitDir, common] = shown(ran.stdout).split("\n");
-  if (ran.code !== 0 || !gitDir || !common || gitDir === common) {
+  const gitDir = gitPathOf(shown(own?.stdout ?? ""));
+  const common = gitPathOf(shown(shared?.stdout ?? ""));
+  if (!(gitDir && common) || gitDir === common) {
     throw new Error(
-      `${path} was not read as a worktree of a repository: ${ran.stderr.trim() || `git names ${gitDir}`}`
+      `${path} was not read as a worktree of a repository: ${own?.stderr.trim() || `git names ${gitDir}`}`
     );
   }
   return { common, dir: path, gitDir };

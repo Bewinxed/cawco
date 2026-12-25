@@ -21,7 +21,6 @@ import {
   open,
   readdir,
   readFile,
-  realpath,
   rename,
   rm,
   stat,
@@ -35,6 +34,7 @@ import { lockWhenFree, openDirLock, unlock } from "@cawco/core/flock";
 import { folderBytes } from "@cawco/core/folder-bytes";
 import type { FolderWork } from "@cawco/core/folder-work";
 import { makeFolder } from "@cawco/core/folders";
+import { COMMON_ASKED, gitPathOf } from "@cawco/core/git-paths";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { processesWithin } from "@cawco/core/live-processes";
 import {
@@ -46,6 +46,7 @@ import {
   FETCH_ORIGIN_BRANCHES,
   ownCommitsShell,
 } from "@cawco/core/own-commits";
+import { pathWords } from "@cawco/core/path-words";
 import { isSecretFileName } from "@cawco/core/paths/host-policy";
 import { workspaceScratchRoot } from "@cawco/core/paths/roots";
 import {
@@ -127,6 +128,7 @@ import {
   holdsFiles,
   nulList,
   pathIn,
+  realPathOf,
   runBytes,
   shown,
   statAt,
@@ -246,6 +248,7 @@ import { retireWorkspaceCache } from "./retired-cache";
 import { errorText } from "./session-log";
 import { keeperChildren } from "./sessiond-client";
 import { noRepositoryAt, straysIn } from "./stand-ins";
+import { isUnspoken, nameIn } from "./text-names";
 import {
   checkOutUiMocks,
   moveUiMocks,
@@ -426,12 +429,7 @@ const holdingSource = async <T>(
   repo: string,
   work: () => Promise<T>
 ): Promise<T> => {
-  const gitDir = await gitLive()(
-    repo,
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-common-dir"
-  );
+  const gitDir = gitPathOf(await gitLive()(repo, ...COMMON_ASKED));
   const fd = openDirLock(gitDir);
   try {
     await lockWhenFree(fd);
@@ -1035,9 +1033,16 @@ const mocksOnCut = (
     { branch, ...(cut ? { from: workspace.id } : {}) }
   );
 
-/** `path` at its real path, links followed; as given when it does not exist. */
-const realFolder = (path: string): Promise<string> =>
-  realpath(path).catch(() => path);
+/** `path` at its real path, links followed; as given when it does not exist. Refused where a name on the way is no UTF-8: the hub, which names it from here on, would name another folder. */
+const realFolder = async (path: string): Promise<string> => {
+  const real = await realPathOf(path).catch(() => path);
+  if (isUnspoken(real)) {
+    throw new Error(
+      `${path} leads to ${pathWords(real)}, whose name is not valid UTF-8, so it cannot have a workspace. Give it a name that is, then ask again.`
+    );
+  }
+  return real;
+};
 
 /**
  * THE ONE CHOICE OF A WORKSPACE'S KIND: the folder a session at `dir` is
@@ -2642,7 +2647,7 @@ const carryChanged = (
         ...(await copyStrays(
           tree.from,
           tree.paths.map(bytesOf),
-          join(changes, tree.under),
+          nameIn(changes, tree.under),
           linked
         ))
       );
@@ -2659,10 +2664,12 @@ const carryChanged = (
     for (const path of written) {
       const there =
         linked.has(bytesOf(path)) ||
-        left.some((one) => one.startsWith(`${path}: `)) ||
-        (await lstat(join(changes, path)).catch(unlessGone(undefined)));
+        left.some((one) => one.startsWith(`${pathWords(path)}: `)) ||
+        (await statAt(pathIn(bytesOf(changes), bytesOf(path))));
       if (!there) {
-        throw new Error(`${path}, which it changed, could not be copied`);
+        throw new Error(
+          `${pathWords(path)}, which it changed, could not be copied`
+        );
       }
     }
     await writeFile(
@@ -3512,11 +3519,11 @@ const landNow = async (
   console.info(
     `[workspace] ${workspace.id}: ${changed.length} path(s) of its change set landed in ${layer.folder}${[
       conflicts.length > 0 &&
-        `held off by ${conflicts.length} changed there too: ${conflicts.map((each) => each.path).join(", ")}`,
-      left?.length && `left there: ${left.join(", ")}`,
+        `held off by ${conflicts.length} changed there too: ${conflicts.map((each) => pathWords(each.path)).join(", ")}`,
+      left?.length && `left there: ${left.map(pathWords).join(", ")}`,
       kept && `replaced and kept in ${kept.map((one) => one.carry).join(", ")}`,
       refused?.length &&
-        `not its to write, as its sandbox refuses it what they reach: ${refused.join(", ")}`,
+        `not its to write, as its sandbox refuses it what they reach: ${refused.map(pathWords).join(", ")}`,
     ]
       .filter(Boolean)
       .map((said) => `; ${said}`)

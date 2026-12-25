@@ -2,6 +2,7 @@
  * Files cawco writes into a checkout that are not the project's: kept out of
  * git's status through the checkout's own `info/exclude`.
  */
+
 import { lstat, realpath } from "node:fs/promises";
 import {
   basename,
@@ -10,6 +11,7 @@ import {
   join,
   relative as relativePath,
 } from "node:path";
+import { gitPathOf, TOP_ASKED } from "@cawco/core/git-paths";
 import { runCaptured } from "@cawco/core/run-captured";
 import { SAFE_GIT_ENV, SAFE_GIT_FLAGS } from "@cawco/core/safe-git";
 import { writeStateFile } from "@cawco/core/state-file";
@@ -19,7 +21,7 @@ import { resolveBin, toolEnv } from "./tools";
 /** One git query in `cwd`, its trimmed stdout; undefined when git fails (not a checkout, no git). */
 export const gitIn = async (
   cwd: string,
-  args: string[]
+  args: readonly string[]
 ): Promise<string | undefined> => {
   const git = resolveBin("git");
   if (!git) {
@@ -192,10 +194,11 @@ export const excludeUiMocks = async (top: string): Promise<void> => {
  */
 export const excludeFromCheckout = async (path: string): Promise<void> => {
   const cwd = dirname(path);
-  const [top, exclude] = await Promise.all([
-    gitIn(cwd, ["rev-parse", "--show-toplevel"]),
+  const [said, exclude] = await Promise.all([
+    gitIn(cwd, TOP_ASKED),
     infoExcludeOf(cwd),
   ]);
+  const top = said && gitPathOf(said);
   if (!(top && exclude)) {
     return;
   }

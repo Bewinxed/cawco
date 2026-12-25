@@ -12,6 +12,7 @@
  */
 
 import type { ControlArgs } from "@cawco/core/control-table";
+import { gitPathOf, TOP_ASKED } from "@cawco/core/git-paths";
 import { hubRepoOfUrl } from "@cawco/core/hub-repo";
 import { shortSha } from "@cawco/core/short-id";
 import type {
@@ -32,7 +33,8 @@ export const placePush = async (
   ...[asked, projectId, dryRun]: ControlArgs<typeof CONTROL_PLACE_PUSH>
 ): Promise<PlacePush> => {
   const git = gitLive();
-  const root = await git(asked, "rev-parse", "--show-toplevel").catch(
+  const root = await git(asked, ...TOP_ASKED).then(
+    gitPathOf,
     (error: Error) => {
       throw new Error(
         `${asked} is not a git repository yet, so there is nothing to publish: ${error.message}`,

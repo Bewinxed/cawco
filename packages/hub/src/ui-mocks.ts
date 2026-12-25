@@ -108,6 +108,20 @@ const READ_MS = 60_000;
 const TRIES = 4;
 /** No ref, as `git update-ref` names one that must not be there. */
 const NO_REF = "";
+/** What git says of each file two changes met in, as `git merge-tree -z` prints it (git-merge-tree(1), "Informational messages"): how many paths it is about, each of them, its kind, its words. */
+const mergeWords = (said: readonly string[]): string => {
+  const words: string[] = [];
+  for (let at = 0; at < said.length;) {
+    const paths = Number.parseInt(said[at] ?? "", 10);
+    if (Number.isNaN(paths)) {
+      break;
+    }
+    words.push((said[at + paths + 2] ?? "").trimEnd());
+    at += paths + 3;
+  }
+  return words.join("\n");
+};
+
 /** `git merge-tree --write-tree`'s exit for a merge with conflicts (git-merge-tree(1), "EXIT STATUS"). */
 const CONFLICTED = 1;
 
@@ -421,18 +435,19 @@ export const createUiMocks = ({ call, gitRoot }: UiMocksDeps) => {
           "merge-tree",
           "--write-tree",
           "--name-only",
+          "-z",
           "--allow-unrelated-histories",
           tip,
           commit,
         ])
       : { code: 0, stderr: "", stdout: await treeOf(repo, commit) };
-    const [tree = "", ...rest] = merge.stdout.trim().split("\n");
+    const [tree = "", ...rest] = merge.stdout.split("\0");
     if (merge.code === CONFLICTED) {
-      // The files up to the empty line, then git's words on each.
+      // The files up to an empty name, then what git says of them.
       const end = rest.indexOf("");
       return {
         files: rest.slice(0, end),
-        said: rest.slice(end + 1).join("\n"),
+        said: mergeWords(rest.slice(end + 1)),
       };
     }
     if (merge.code !== 0) {

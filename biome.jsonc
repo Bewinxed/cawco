@@ -145,6 +145,12 @@
     "./scripts/lint/spawn-names-env.grit",
     // A value is quoted for a shell through shellQuote (packages/core/src/shell-quote.ts).
     "./scripts/lint/no-hand-shell-quote.grit",
+    // git's lists of paths are asked for with -z, and its own folders through
+    // packages/core/src/git-paths.ts, so a name with a line break is one name.
+    {
+      "path": "./scripts/lint/git-paths-whole.grit",
+      "includes": ["**/packages/*/src/**"],
+    },
     // A harness is a table and a facet, never a name
     // (packages/core/src/harness/traits.ts).
     "./scripts/lint/no-harness-compare.grit",

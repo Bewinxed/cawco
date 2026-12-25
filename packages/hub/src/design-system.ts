@@ -70,6 +70,7 @@ import { existsSync } from "node:fs";
 import { join, posix } from "node:path";
 import type { CommandResult } from "@cawco/core/commands/controls";
 import type { ArrivingAsk } from "@cawco/core/frames";
+import { gitPathOf, TOP_ASKED } from "@cawco/core/git-paths";
 import { DESIGN_PROPOSAL_TOOL } from "@cawco/core/permission-presentation";
 import { TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -2005,11 +2006,11 @@ export const createDesignSystem = (deps: {
     const top = await deps.run(
       actor.machineId,
       actor.cwd,
-      `${SAFE_GIT_SHELL}git rev-parse --show-toplevel`,
+      `${SAFE_GIT_SHELL}git ${TOP_ASKED.join(" ")}`,
       COMMAND_MS,
       deps.boundary(workspace.id)
     );
-    if (top.exitCode !== 0 || top.stdout.trim() !== workspace.path) {
+    if (top.exitCode !== 0 || gitPathOf(top.stdout) !== workspace.path) {
       return;
     }
     const own = await ownOf(projectId, mine.item);
@@ -2066,10 +2067,10 @@ export const createDesignSystem = (deps: {
     const top = await deps.run(
       checkout.machineId,
       checkout.path,
-      `${SAFE_GIT_SHELL}git rev-parse --show-toplevel`,
+      `${SAFE_GIT_SHELL}git ${TOP_ASKED.join(" ")}`,
       COMMAND_MS
     );
-    const root = top.stdout.trim();
+    const root = gitPathOf(top.stdout);
     if (top.exitCode !== 0 || !root) {
       return problem(409, {
         code: "design-no-repository",
