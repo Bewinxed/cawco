@@ -113,12 +113,12 @@ async function show(pages: HTMLElement): Promise<void> {
   say(words.pdfReading);
   const pdfjs: typeof PdfJs = await import(
     /* The hub's copy, at an address only known here. */ new URL(
-      "build/pdf.min.mjs",
+      "legacy/build/pdf.min.mjs",
       PDFJS
     ).href
   );
   pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-    "build/pdf.worker.min.mjs",
+    "legacy/build/pdf.worker.min.mjs",
     PDFJS
   ).href;
   const pdf = await pdfjs.getDocument({

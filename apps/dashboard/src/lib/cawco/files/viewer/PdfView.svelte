@@ -11,7 +11,9 @@
    * PDF.js reads the file in its own worker and runs nothing in it: no
    * script, form or link of the file's is drawn or followed. The character
    * maps, standard fonts, image decoders and colour profiles a PDF asks for
-   * are the hub's copy at the same version (`/api/pdfjs`).
+   * are the hub's copy at the same version (`/api/pdfjs`). Its legacy build,
+   * since the modern one calls what an iPhone on iOS 18 has not
+   * (`Map.prototype.getOrInsertComputed`) and draws every page blank there.
    */
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { hubPath } from "@cawco/hub/client";
@@ -21,8 +23,8 @@
     type PDFDocumentProxy,
     TextLayer,
     VerbosityLevel,
-  } from "pdfjs-dist";
-  import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+  } from "pdfjs-dist/legacy/build/pdf.mjs";
+  import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
   import type { Attachment } from "svelte/attachments";
   import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
@@ -54,6 +56,8 @@
   let sizes = $state.raw<{ width: number; height: number }[]>([]);
   let total = $state(0);
   let width = $state(0);
+  /** Whether any page's picture was drawn: a PDF of which none could be is said as not drawn, never shown as blank pages. */
+  let pictured = false;
   /** The page the view's middle stands in, from 1. */
   let page = $state(1);
 
@@ -123,6 +127,7 @@
       });
       stop = () => painting.cancel();
       await painting.promise;
+      pictured = true;
       if (gone) {
         return;
       }
@@ -139,8 +144,13 @@
       await layer.render();
     };
     paint().catch((error: unknown) => {
-      if (!gone) {
+      if (gone) {
+        return;
+      }
+      if (pictured) {
         console.warn("A PDF page was not drawn:", error);
+      } else {
+        onfail(error);
       }
     });
     return () => {
