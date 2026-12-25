@@ -172,10 +172,11 @@ interface ClassList {
   write: string;
 }
 
-/** A class a write puts in a list: the sides it sets, and the classes standing there it wins over by Tailwind's order alone (the ones it is written beside, and after). */
+/** A class a write puts in a list: the property and the sides of it it is for, and the classes standing there it wins over by Tailwind's order alone (the ones it is written beside, and after). */
 interface ListedClass {
   name: string;
   past: string[];
+  property: TuneProperty;
   sides: TuneSide[];
 }
 
@@ -338,6 +339,7 @@ async function checkedStep(
                 name,
                 past:
                   tw && writtenAfter(tw, name, plan.from) ? [plan.from] : [],
+                property: plan.property,
                 sides: plan.sides,
               })),
             tw,
@@ -847,13 +849,13 @@ const sameSpan = (a: Spot, b: Spot): boolean =>
  * what one class of the utility for both their sides writes (`desk:pl-space-3`
  * and `desk:pr-space-3` are `desk:px-space-3`), that one class; the rest
  * as they are. Tailwind reads each class, so a pair whose values differ,
- * or whose shorthand writes anything more, stays two. A class made of two
+ * that writes two properties, or whose shorthand writes anything more or
+ * less than the pair, stays two. A class made of two
  * keeps both their sides, so it joins with the next in turn (four margins
  * are `desk:m-space-1`).
  */
 function fewestClasses(
   tw: Tailwind | null,
-  property: TuneProperty,
   classes: ListedClass[]
 ): ListedClass[] {
   const byName = new Map<string, ListedClass>();
@@ -869,7 +871,7 @@ function fewestClasses(
         .slice(i + 1)
         .map((b) => ({
           b,
-          one: tw ? joinedClass(tw, property, a, b) : null,
+          one: tw ? joinedClass(tw, a, b) : null,
         }))
         .find((each) => each.one !== null);
       if (made?.one) {
@@ -890,16 +892,20 @@ const joinedOf = (
 ): ListedClass => ({
   name,
   past: [...new Set([...a.past, ...b.past])],
+  property: a.property,
   sides: [...new Set([...a.sides, ...b.sides])],
 });
 
-/** The one class that writes what classes `a` and `b` write together, for `property` on their sides together; null where none does. */
+/** The one class that writes what classes `a` and `b`, of one property, write together on their sides together; null where none does. */
 function joinedClass(
   tw: Tailwind,
-  property: TuneProperty,
   a: ListedClass,
   b: ListedClass
 ): ListedClass | null {
+  const { property } = a;
+  if (b.property !== property) {
+    return null;
+  }
   const sides = sidesInOrder(property, [...a.sides, ...b.sides]);
   const root = utilityRoot(property, sides);
   const wa = writtenBy(tw, a.name);
@@ -922,7 +928,7 @@ function joinedClass(
   )) {
     return null;
   }
-  // Each longhand of the two sides, as the pair writes it and as the one class does: the same value under the same conditions, and nothing more.
+  // Each longhand of the two sides, as the pair writes it and as the one class does: the same value under the same conditions, and nothing else from either.
   const longhands = sides.map((side) => longhandOf(property, side));
   const valuesAt = (list: Written[]): string[] =>
     longhands.flatMap((longhand) =>
@@ -932,10 +938,10 @@ function joinedClass(
     );
   const pair = valuesAt([...wa, ...wb]).sort();
   const single = valuesAt(wm).sort();
-  const writesMore = wm.some(
+  const writesElse = [...wa, ...wb, ...wm].some(
     (each) => !longhands.some((longhand) => reaches(each.property, longhand))
   );
-  return !writesMore &&
+  return !writesElse &&
     pair.length === longhands.length &&
     pair.join("\n") === single.join("\n")
     ? joinedOf(made, a, b)
@@ -984,12 +990,11 @@ function withWrite(writes: Checked[], one: Checked): Checked[] {
       one.listed !== null &&
       each.listed.write === one.listed.write
   );
-  const property = one.changes[0]?.told.property;
-  if (!(beside?.listed && one.listed && property)) {
+  if (!(beside?.listed && one.listed)) {
     return [...writes, one];
   }
   const { listed } = beside;
-  const classes = fewestClasses(listed.tw ?? one.listed.tw, property, [
+  const classes = fewestClasses(listed.tw ?? one.listed.tw, [
     ...listed.classes,
     ...one.listed.classes,
   ]);
