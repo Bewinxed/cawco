@@ -74,6 +74,11 @@ export const diskName = (path: string): Buffer | string =>
 export const pathIn = (dir: Bytes, name: Bytes): Bytes =>
   dir && name ? `${dir}/${name}` : dir || name;
 
+/** Whether `path` names an entry in a folder by its way down from it: no absolute path, no empty part, and none that stays or goes up. */
+export const isFromFolder = (path: Bytes): boolean =>
+  !path.includes("\0") &&
+  path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+
 /** What stands at `path`, a link as the link itself; undefined when nothing does. Any other failure throws. */
 export const statAt = (path: Bytes) =>
   lstat(onDisk(path), { bigint: true }).catch(unlessGone(undefined));

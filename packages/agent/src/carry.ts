@@ -64,6 +64,7 @@ import { workspaceCarriesDir } from "@cawco/core/paths/workspace";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
+import { z } from "zod";
 import {
   type Bytes,
   bytesOf,
@@ -186,6 +187,18 @@ export const copyStrays = async (
   }
   return left;
 };
+
+/** What the carry `carry` of a folder workspace says it deleted ({@link DeletedSchema}). */
+export const deletedFile = (carry: string): string =>
+  join(carry, "deleted.json");
+
+/** The same in a carry of a build before 2026-12-26: a path to a line, so one that holds a line break reads as others. */
+export const deletedLines = (carry: string): string =>
+  join(carry, "deleted.txt");
+
+/** Every path a folder workspace deleted, each whole, from its folder. */
+export const DeletedSchema = z.object({ deleted: z.array(z.string()) });
+export type Deleted = z.infer<typeof DeletedSchema>;
 
 /** Where a carry's part `folder` has its links ({@link copyWithLinks}). */
 export const linksOf = (folder: string): string => `${folder}.links`;

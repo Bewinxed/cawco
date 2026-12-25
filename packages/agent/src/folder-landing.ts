@@ -250,12 +250,15 @@ const namedIn = (
 };
 
 /**
- * Workspace `id`'s conflicts with F as it is now, none of them shown by a
- * landing yet: told as it is made again (carry-back.ts).
+ * What workspace `id` changes in F, and its conflicts with F as it is now,
+ * none of them shown by a landing yet: told as it is made again
+ * (carry-back.ts).
  */
-export const conflictsIn = async (id: string): Promise<WorkspaceConflict[]> => {
+export const changesNow = async (
+  id: string
+): Promise<Pick<WorkspaceChanges, "changed" | "conflicts">> => {
   const layer = await readLayer(id);
-  return layer ? (await readChanges(id, layer)).conflicts : [];
+  return layer ? await readChanges(id, layer) : { changed: [], conflicts: [] };
 };
 
 /** Workspace `id`'s change set and its conflicts with F as it is now. Read only: what a landing asks of them it asks all the same. */
