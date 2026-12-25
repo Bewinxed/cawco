@@ -189,7 +189,12 @@ export interface BoundScene {
 export function bindScene(
   api: ExcalidrawImperativeAPI,
   hold: () => CanvasHold,
-  options: { ink: CanvasInk; dark: () => boolean }
+  options: {
+    /** The agent's elements landed in the scene. */
+    arrived: () => void;
+    dark: () => boolean;
+    ink: CanvasInk;
+  }
 ): BoundScene {
   const stops: (() => void)[] = [];
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -410,6 +415,7 @@ export function bindScene(
       const arrived = agentArrivals(sceneElements, events);
       if (arrived.length > 0) {
         fadeIn(arrived);
+        options.arrived();
       }
     }
     // A stamp names who drew; it draws nothing.
@@ -548,17 +554,33 @@ const FIT_ZOOM = { min: 0.25, max: 1.5 };
 export const sceneBox = (api: ExcalidrawImperativeAPI): SceneBox | null =>
   drawingBox(api.getSceneElements());
 
+/** Whether any element of the drawing stands in the view. */
+export const sceneInView = (api: ExcalidrawImperativeAPI): boolean => {
+  const { height, scrollX, scrollY, width, zoom } = api.getAppState();
+  return api.getSceneElements().some((el) => {
+    const box = boxOf(el);
+    return (
+      box.x + box.width > -scrollX &&
+      box.x < width / zoom.value - scrollX &&
+      box.y + box.height > -scrollY &&
+      box.y < height / zoom.value - scrollY
+    );
+  });
+};
+
 /**
  * Fits the drawing to the view: its box ({@link sceneBox}, the margin round
  * it) centred, the zoom held to {@link FIT_ZOOM}; the view moves, never an
- * element. An empty canvas stays at the origin, zoom 1.
+ * element. An empty canvas stays at the origin, zoom 1. Whether it did: not
+ * with nothing drawn, nor in a frame its host shows nowhere, which has no
+ * size to fit to.
  */
-export const fitScene = (api: ExcalidrawImperativeAPI): void => {
+export const fitScene = (api: ExcalidrawImperativeAPI): boolean => {
   const box = sceneBox(api);
-  if (!box) {
-    return;
-  }
   const { width, height } = api.getAppState();
+  if (!(box && width > 0 && height > 0)) {
+    return false;
+  }
   const room = 2 * box.margin;
   const zoom = Math.min(
     FIT_ZOOM.max,
@@ -580,6 +602,7 @@ export const fitScene = (api: ExcalidrawImperativeAPI): void => {
     },
     captureUpdate: CaptureUpdateAction.NEVER,
   });
+  return true;
 };
 
 /**
