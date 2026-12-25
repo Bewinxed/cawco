@@ -591,6 +591,15 @@ export const workWords = {
     why
       ? `${name} on ${machine} was not cleared and nothing was deleted, because ${why}. It holds ${holds} (${place}). Ask again and it goes all the same: its files are saved to a carry in ~/.cawco/carries on ${machine}.`
       : `${name} on ${machine} was not cleared this time and nothing was deleted: it still holds ${holds} (${place}). Ask again in a while. If it stays, update CawCo on ${machine}.`,
+  /**
+   * Said under the failure of a work item whose workspace's copy was gone as
+   * its session was to start again (hub work-items.ts `followRow`): what it
+   * held, `holds`, as it was last read, or that no one knows.
+   */
+  copyLost: (ws: string, holds: string | undefined) =>
+    holds
+      ? `Workspace ${ws} was last seen to hold ${holds}. What its session did there since isn't known.`
+      : `What workspace ${ws} held isn't known: it wasn't read while its session worked.`,
   /** Why nothing goes on in a held workspace whose folder is no copy of its own any more, and how what it holds is saved. */
   copyBroken: (ws: string, path: string, holds: string) =>
     `Work can't go on in workspace ${ws}: ${path} is no git clone any more. It holds ${holds}. Clear it (discard_workspace with workspace: "${ws}") to save that.`,

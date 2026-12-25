@@ -8542,7 +8542,8 @@
       "conversation-gone",
       "not-written",
       "restart-lost",
-      "start-refused"
+      "start-refused",
+      "workspace-copy-broken"
     ]
   },
   "instances.model_usage_seen": {

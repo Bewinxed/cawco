@@ -47880,7 +47880,8 @@
           "conversation-gone",
           "not-written",
           "restart-lost",
-          "start-refused"
+          "start-refused",
+          "workspace-copy-broken"
         ]
       },
       "ErrorSaid": {
