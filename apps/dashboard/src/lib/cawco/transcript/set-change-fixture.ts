@@ -214,6 +214,23 @@ const NEW_SET: StartingSet = {
 /** What joins, as the approval draws it: the whole new set. */
 export const NEW_SET_TABLE: SetChangeTable = oneTable(SETUP_STANDING, NEW_SET);
 
+/** Sixty items join a set that is new: the bakery's, and the first of what Cawco-Dev has. */
+export const SIXTY_JOIN: SetChangeTable = oneTable(
+  {
+    ...SETUP_STANDING,
+    fleetCalls: () => called([...PROPOSED, ...LEAVING.slice(0, 36)]),
+  },
+  {
+    skills: [
+      ...NEW_SET.skills,
+      ...of(LEAVING.slice(0, 36), "skill").filter(
+        (name) => !NEW_SET.skills.includes(name)
+      ),
+    ],
+    servers: [...NEW_SET.servers, ...of(LEAVING.slice(0, 36), "server")],
+  }
+);
+
 /** The routine's run asking, as the hub parks it: `project_settings` with `set_starting_set`. */
 const input = {
   changes: [{ kind: "set_starting_set", startingSet: TRIMMED }],
