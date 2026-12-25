@@ -628,9 +628,14 @@ def formula_reads(formula):
 def edit_sheet(job):
     from openpyxl import load_workbook
     from openpyxl.cell.cell import MergedCell
+    from openpyxl.workbook.properties import CalcProperties
 
     edit = job["edit"]
     workbook = load_workbook(job["input"], keep_vba=job["input"].lower().endswith(".xlsm"))
+    if workbook.calculation is None:
+        # The file leaves its calculation settings out, as the format lets it, and
+        # Paper's save reads them (paper-xlsx#50): the ones their absence means.
+        workbook.calculation = CalcProperties(fullCalcOnLoad=False)
     workbook.strict_protection = True
     if edit["sheet"] not in workbook.sheetnames:
         refused("no-sheet")
