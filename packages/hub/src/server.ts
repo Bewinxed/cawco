@@ -10019,6 +10019,7 @@ export const createServer = (
     machines: () => db.machineFacts(),
     projectIds: () => db.listProjects().map((project) => project.id),
     index: db.taskIndex,
+    claims: db.taskClaims,
     heads: db.taskHeads,
     indexedHash: db.taskHash,
     dataMigrated: db.dataMigrated,

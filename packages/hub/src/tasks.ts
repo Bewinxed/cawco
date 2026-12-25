@@ -139,7 +139,7 @@ import type { TaskHead, TaskIndexRow } from "./db/task-index";
 import type { TaskInputDb, Written } from "./db/task-input";
 import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
-import { nextTurn } from "./next-turn";
+import { nextTurn, overTurns } from "./next-turn";
 import {
   blobOf,
   changeFolderFiles,
@@ -372,6 +372,13 @@ export type TaskEvent =
       projectId: string;
     };
 
+/** Tasks read for plans begun in one turn of the loop: a follow of every conversation reads thousands. */
+// @limit measured: with plans.ts `PLANS_A_TURN`, whose figures it has
+const PLANNED_A_TURN = 8;
+
+/** A task as a plan's step says it (plans.ts): its words, whether it is done, and its to-dos. */
+export type PlannedTask = Pick<TaskView, "id" | "kind" | "title" | "todos">;
+
 /** What the service needs of the hub's database. */
 export interface TaskStore {
   /**
@@ -429,6 +436,8 @@ export interface TaskStore {
     projectId: string,
     taskId: string
   ) => (ExternalComment & { entryAt: number })[];
+  /** The files that claim a task's id, by path (db `taskClaims`). */
+  readonly claims: (projectId: string, id: string) => string[];
   /**
    * The task a comment went on, written under `id`, the id its device chose
    * for it (db `task_comment_ids`): the same comment again adds nothing.
@@ -2680,17 +2689,12 @@ export const createTasks = (store: TaskStore) => {
    * (kept as it was), or one the index already holds as written (the hub's
    * own last write, so no git is asked).
    */
-  const fixFor = async (
-    projectId: string,
-    path: string,
-    content: string,
-    rows: TaskHead[] = store.heads(projectId)
-  ) => {
-    const row = rows.find((each) => each.path === path);
+  const fixFor = async (projectId: string, path: string, content: string) => {
     const hash = hashOf(content);
-    if (inArchive(path) || row?.hash === hash) {
+    if (inArchive(path) || store.indexedHash(projectId, path) === hash) {
       return;
     }
+    const row = store.heads(projectId).find((each) => each.path === path);
     return await unsettledOf(
       projectId,
       taskRead(path, content, hash),
@@ -3045,6 +3049,33 @@ export const createTasks = (store: TaskStore) => {
    */
   const indexing = makeKeyedLock();
 
+  /** Each project's catch-ups, one at a time ({@link headsNow}). */
+  const catching = makeKeyedLock();
+
+  /** The catch-up of each project that has not begun: who asks before it does shares it. */
+  const nextCatchUp = new Map<string, ReturnType<typeof catchIndexUp>>();
+
+  /**
+   * The index's heads, caught up with the files first ({@link catchIndexUp}). It
+   * lists the whole board, so whoever asks for one project at once shares
+   * one that begins after they all asked: hundreds of plans read together
+   * catch their board up once, not once each. What it answers is shared:
+   * nobody changes it.
+   */
+  const headsNow = (projectId: string) => {
+    const waiting = nextCatchUp.get(projectId);
+    if (waiting) {
+      return waiting;
+    }
+    const next = catching.run(projectId, async () => {
+      await nextTurn();
+      nextCatchUp.delete(projectId);
+      return await catchIndexUp(projectId);
+    });
+    nextCatchUp.set(projectId, next);
+    return next;
+  };
+
   /**
    * Catches the index up with the task files: re-indexes the ones whose
    * content changed since the index last saw them, and forgets rows whose
@@ -3053,7 +3084,7 @@ export const createTasks = (store: TaskStore) => {
    * the loop has its turn between any two. Answers the index's heads as they
    * stand then, and what in tasks/ could not be listed.
    */
-  const headsNow = async (projectId: string) => {
+  const catchIndexUp = async (projectId: string) => {
     const beside = await besideIndex(projectId);
     if (
       beside instanceof ElysiaStatus ||
@@ -3064,7 +3095,7 @@ export const createTasks = (store: TaskStore) => {
     return await indexing.run(projectId, () => indexUnread(projectId));
   };
 
-  /** {@link headsNow}'s work in the project's {@link indexing}. */
+  /** {@link catchIndexUp}'s work in the project's {@link indexing}. */
   const indexUnread = async (projectId: string) => {
     const beside = await besideIndex(projectId);
     if (beside instanceof ElysiaStatus) {
@@ -3119,7 +3150,7 @@ export const createTasks = (store: TaskStore) => {
     if (caught instanceof ElysiaStatus) {
       return caught;
     }
-    const { problems } = caught;
+    const problems = [...caught.problems];
     const rows = store.index(projectId);
     const claimed = new Map<string, string[]>();
     for (const row of rows) {
@@ -3173,15 +3204,13 @@ export const createTasks = (store: TaskStore) => {
         detail: `“${ref}” is not a task id; tasks are named like tsk-12.`,
       });
     }
-    const find = (rows: TaskIndexRow[]) =>
-      rows.filter((row) => row.number === number);
-    let claims = find(store.index(projectId));
+    let claims = store.claims(projectId, taskId(number));
     if (claims.length === 0) {
-      const synced = await sync(projectId);
-      if (synced instanceof ElysiaStatus) {
-        return synced;
+      const caught = await headsNow(projectId);
+      if (caught instanceof ElysiaStatus) {
+        return caught;
       }
-      claims = find(synced.rows);
+      claims = store.claims(projectId, taskId(number));
     }
     const [first] = claims;
     if (!first) {
@@ -3190,11 +3219,11 @@ export const createTasks = (store: TaskStore) => {
     if (forChange && claims.length > 1) {
       return problem(409, {
         code: "task-claimed-twice",
-        detail: `${taskId(number)} is claimed by ${claims.length} files (${claims.map((row) => row.path).join(", ")}); rename all but one before changing it.`,
+        detail: `${taskId(number)} is claimed by ${claims.length} files (${claims.join(", ")}); rename all but one before changing it.`,
       });
     }
     const place: { number: number; path: string } = {
-      path: first.path,
+      path: first,
       number,
     };
     return place;
@@ -4951,35 +4980,25 @@ export const createTasks = (store: TaskStore) => {
   /**
    * The file the task `ref` names, the project's index caught up first, as a
    * list does: the other tasks its edges name read as their files are now.
-   * Answers the index's rows with it.
    */
-  const placeSynced = async (projectId: string, ref: string) => {
+  const placeNow = async (projectId: string, ref: string) => {
     const tracker = known(projectId);
     if (tracker instanceof ElysiaStatus) {
       return tracker;
     }
-    const synced = await sync(projectId);
-    if (synced instanceof ElysiaStatus) {
-      return synced;
-    }
-    const place = await locate(projectId, ref);
-    return place instanceof ElysiaStatus
-      ? place
-      : { ...place, rows: synced.rows };
+    const caught = await headsNow(projectId);
+    return caught instanceof ElysiaStatus
+      ? caught
+      : await locate(projectId, ref);
   };
 
-  /** One task, its file read and parsed; the index catches up if the file moved. */
-  const readTask = async (projectId: string, ref: string) => {
-    const place = await placeSynced(projectId, ref);
-    if (place instanceof ElysiaStatus) {
-      return place;
-    }
-    const { path, number, rows } = place;
+  /** A task file's text as a read shows it: as it will be settled, when something in it needs putting back ({@link fixFor}). */
+  const shownText = async (projectId: string, path: string, number: number) => {
     const content = await taskText(projectId, path);
     if (content instanceof ElysiaStatus) {
       return content;
     }
-    const fix = await fixFor(projectId, path, content, rows);
+    const fix = await fixFor(projectId, path, content);
     if (fix instanceof ElysiaStatus) {
       return fix;
     }
@@ -4987,12 +5006,71 @@ export const createTasks = (store: TaskStore) => {
       // Shown as it will be settled; the file gets it back in its turn.
       queueSettle(projectId, path, number);
     }
-    return await viewNow(
-      projectId,
-      path,
-      number,
-      fix ? settledView(path, content, fix) : content
-    );
+    return fix ? settledView(path, content, fix) : content;
+  };
+
+  /** One task, its file read and parsed; the index catches up if the file moved. */
+  const readTask = async (projectId: string, ref: string) => {
+    const place = await placeNow(projectId, ref);
+    if (place instanceof ElysiaStatus) {
+      return place;
+    }
+    const { path, number } = place;
+    const content = await shownText(projectId, path, number);
+    return content instanceof ElysiaStatus
+      ? content
+      : await viewNow(projectId, path, number, content);
+  };
+
+  /** Every plan's reads, given out over the loop's turns ({@link PLANNED_A_TURN}). */
+  const plannedTurn = overTurns(PLANNED_A_TURN);
+
+  /**
+   * The tasks `refs` name as a plan's steps say them ({@link PlannedTask}),
+   * by ref, each its refusal when it does not read: the index caught up once
+   * for them all, then each task's own file. Nothing of the rest of the board
+   * is read, nor a task's attempts, waits or times: a screen that follows
+   * every conversation reads hundreds of plans at once.
+   */
+  const planned = async (projectId: string, refs: readonly string[]) => {
+    const tracker = known(projectId);
+    if (tracker instanceof ElysiaStatus) {
+      return tracker;
+    }
+    const caught = await headsNow(projectId);
+    if (caught instanceof ElysiaStatus) {
+      return caught;
+    }
+    await plannedTurn();
+    const written = await unruledStages(projectId);
+    if (written instanceof ElysiaStatus) {
+      return written;
+    }
+    const { reading } = written;
+    const stages = reading.ok ? reading.stages : undefined;
+    const asked = [...new Set(refs)];
+    const read = await eachFile(asked, async (ref) => {
+      await plannedTurn();
+      const place = await locate(projectId, ref);
+      if (place instanceof ElysiaStatus) {
+        return place;
+      }
+      const { path, number } = place;
+      const content = await shownText(projectId, path, number);
+      if (content instanceof ElysiaStatus) {
+        return content;
+      }
+      const doc = new TaskDoc(path, content);
+      const { fields, todos } = doc.read();
+      const task: PlannedTask = {
+        id: taskId(number),
+        kind: kindIn(stages, fields.stage ?? ""),
+        title: doc.title(),
+        todos,
+      };
+      return task;
+    });
+    return new Map(asked.map((ref, index) => [ref, read[index]] as const));
   };
 
   /** A comment's entry, its commit, and who hears of it ({@link comment}); `via`, one carried from an outside source. */
@@ -6906,11 +6984,12 @@ export const createTasks = (store: TaskStore) => {
     ref: string,
     actor: TaskActor
   ) => {
-    const place = await placeSynced(projectId, ref);
+    const place = await placeNow(projectId, ref);
     if (place instanceof ElysiaStatus) {
       return place;
     }
-    const { path, number, rows } = place;
+    const { path, number } = place;
+    const rows = store.index(projectId);
     const id = taskId(number);
     const waiting = new Set(
       store.waiters(projectId, id).map((row) => row.path)
@@ -7052,6 +7131,9 @@ export const createTasks = (store: TaskStore) => {
 
     /** One task, its file read and parsed; the index catches up if the file moved. */
     get: readTask,
+
+    /** Tasks as a plan's steps say them, many at once ({@link PlannedTask}). */
+    planned,
 
     /**
      * A new task filed in the project's turn as `draft` asks
