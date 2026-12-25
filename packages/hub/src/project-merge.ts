@@ -60,6 +60,8 @@ export interface MergeDeps {
   >;
   /** Says a project's folder was moved away: every machine checks its boundaries' access (server.ts `projectFolderMoved`). */
   readonly folderMoved: () => void;
+  /** The projects whose pages' shared stores changed under them: read again as a page next joins (artifacts/page-stores.ts). */
+  readonly pageStoresMoved: (projectIds: readonly string[]) => void;
   /** Says a machine's places changed: its fleet config goes again (project-placements.ts). */
   readonly placesChanged: (machineId: string, projectId: string) => void;
   /** Tells every dashboard the projects changed. */
@@ -440,6 +442,7 @@ const fold = async (
   }
   const { folder, ids, stages } = taken;
   const moved = deps.db.foldProject(dup.id, keep.id, ids);
+  deps.pageStoresMoved([dup.id, keep.id]);
   sayStageless(
     keep,
     dup,

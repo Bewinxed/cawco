@@ -22,9 +22,9 @@
  */
 import { versionOrder } from "@cawco/providers/connection/descriptor";
 import type { MirroredRef } from "@cawco/providers/provider";
-import { and, eq } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
-import { externalItems } from "./schema";
+import { externalItems, inboundEvents, sessionPulls } from "./schema";
 
 export type ItemRow = typeof externalItems.$inferSelect;
 
@@ -286,4 +286,61 @@ const takeRecord = (
     moved: written.moved,
     wrote: true,
   };
+};
+
+/**
+ * Project `dupId`'s mirror rows, those of `keepId` it folds into
+ * (db/projects.ts `foldProject`). Of an item both mirror, the kept project's
+ * row stands with whichever read of it is newer, and what names the other (a
+ * request a session opened, an event on it) names that one; a task's links
+ * are made again from its file.
+ */
+export const foldItems = (tx: Writer, dupId: string, keepId: string): void => {
+  for (const item of tx
+    .select()
+    .from(externalItems)
+    .where(eq(externalItems.projectId, dupId))
+    .all()) {
+    const kept = itemOf(tx, keepId, item);
+    if (!kept) {
+      tx.update(externalItems)
+        .set({ projectId: keepId })
+        .where(eq(externalItems.id, item.id))
+        .run();
+      continue;
+    }
+    if (item.readAt && !(kept.readAt && kept.readAt >= item.readAt)) {
+      const { externalId, title, state, stateName, author, labels } = item;
+      const { version, digest, etag, readAt, problem } = item;
+      tx.update(externalItems)
+        .set({
+          ...{ externalId, title, state, stateName, author, labels },
+          ...{ version, digest, etag, readAt, problem },
+        })
+        .where(eq(externalItems.id, kept.id))
+        .run();
+    }
+    const owners = new Set(
+      tx
+        .select({ id: sessionPulls.instanceId })
+        .from(sessionPulls)
+        .where(eq(sessionPulls.itemId, kept.id))
+        .all()
+        .map(({ id }) => id)
+    );
+    // One session that opened it owns it once.
+    tx.update(sessionPulls)
+      .set({ itemId: kept.id })
+      .where(
+        and(
+          eq(sessionPulls.itemId, item.id),
+          notInArray(sessionPulls.instanceId, [...owners])
+        )
+      )
+      .run();
+    tx.update(inboundEvents)
+      .set({ itemId: kept.id })
+      .where(eq(inboundEvents.itemId, item.id))
+      .run();
+  }
 };

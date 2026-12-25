@@ -1831,6 +1831,43 @@ const exceptionProblems = (
     return reason.trim() === "" ? [`KNOWN_UNOWNED gives ${key} no reason`] : [];
   });
 
+/** What a fold of a project would drop unsaid: a column that names a project with no `foldProject` and no entry in LEFT_IN_FOLD; or an entry there of a column the fold carries, no project's, or with no reason. */
+const foldProblems = (
+  rows: readonly OwnedRow[],
+  left: readonly { column: SQLiteColumn; reason: string }[],
+  owners: Map<string, OwnerColumn>
+): string[] => {
+  const carried = new Set(
+    rows.flatMap((row) => (row.foldProject ? [columnKey(row.column)] : []))
+  );
+  const leftKeys = new Set(left.map(({ column }) => columnKey(column)));
+  return [
+    ...left.flatMap(({ column, reason }) => {
+      const key = columnKey(column);
+      if (owners.get(key)?.kind !== "project") {
+        return [
+          `LEFT_IN_FOLD names ${key}, which the schema does not declare as naming a project`,
+        ];
+      }
+      if (carried.has(key)) {
+        return [
+          `${key} is in LEFT_IN_FOLD but its owned-rows entry has a \`foldProject\`: take it off the list`,
+        ];
+      }
+      return reason.trim() === ""
+        ? [`LEFT_IN_FOLD gives ${key} no reason`]
+        : [];
+    }),
+    ...[...owners].flatMap(([key, { kind }]) =>
+      kind === "project" && !(carried.has(key) || leftKeys.has(key))
+        ? [
+            `${key} names a project, and a merge of two projects drops its rows unsaid: give it a \`foldProject\` in db/owned-rows.ts, or add it to LEFT_IN_FOLD with why nothing of it is missed`,
+          ]
+        : []
+    ),
+  ];
+};
+
 /**
  * Every column the schema declares as naming a session, machine or project
  * (db/owner-columns.ts) is an owner's to answer for: a foreign key, a row in
@@ -1842,7 +1879,8 @@ const exceptionProblems = (
  */
 const unownedColumns = async (): Promise<string[]> => {
   // Imported here, as the schema is: they load the hub's config, which a hub in this process reads first.
-  const { KNOWN_UNOWNED, OWNED_ROWS } = await import("../src/db/owned-rows");
+  const { KNOWN_UNOWNED, LEFT_IN_FOLD, OWNED_ROWS } =
+    await import("../src/db/owned-rows");
   const schema = await import("../src/db/schema");
   const declared = Object.values(schema).flatMap((value) =>
     is(value, SQLiteTable) ? [getTableConfig(value)] : []
@@ -1897,6 +1935,7 @@ const unownedColumns = async (): Promise<string[]> => {
     ...unmarked,
     ...registryProblems(OWNED_ROWS, owners),
     ...exceptionProblems(KNOWN_UNOWNED, owners, registered),
+    ...foldProblems(OWNED_ROWS, LEFT_IN_FOLD, owners),
     ...unanswered,
   ];
 };
