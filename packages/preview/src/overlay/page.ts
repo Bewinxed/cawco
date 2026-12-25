@@ -850,6 +850,8 @@ async function ready() {
     url: location.href,
     title: document.title,
     greeted,
+    // With no key nothing typed or picked here is kept: a host whose load should have brought one loads the page again.
+    keyed: witness.vouches(),
   });
   // A page that broke as it loaded is still broken, whatever it answers.
   tellBroken();

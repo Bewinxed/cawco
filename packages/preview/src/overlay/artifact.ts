@@ -742,9 +742,9 @@ export const artifact = {
     return null;
   },
 
-  /** The person is typing `change` in, not written until they rest: kept on their device meanwhile. */
+  /** The person is typing `change` in, not written until they rest: kept on their device meanwhile, before the page's host has greeted it too, where the hub said which artifact it is. */
   typing: (change: ChoiceChange): void => {
-    if (status === "joined") {
+    if (status === "joined" || (status === "waiting" && seeded !== null)) {
       tell({ type: "typing", change });
     }
   },

@@ -39,7 +39,10 @@ const reads = (instanceId: string, page: string) => () => {
     }
     return { media: { ...held, embed: `${origin}${held.embed}` } };
   };
-  return async (): Promise<PageMedia | null> => {
+  return async (afresh: boolean): Promise<PageMedia | null> => {
+    if (afresh) {
+      origins.clear();
+    }
     const read = await hubAsk(
       hub.api
         .instances({ id: instanceId })

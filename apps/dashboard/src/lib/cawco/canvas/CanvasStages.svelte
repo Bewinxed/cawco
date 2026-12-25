@@ -32,15 +32,13 @@
   import pageBones from "#lib/components/ui/skeleton/bones/files-panel-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { theme } from "#lib/theme.svelte.js";
-  import {
-    downStatesAhead,
-    downStatesModule,
-  } from "../preview/down-states-module";
+  import { downStatesAhead } from "../preview/down-states-module";
   import { downIn } from "../preview/frame-down";
   import { previewShortcut, SHORTCUT_MESSAGE } from "../preview/wire";
   import { heardInput } from "../reload.svelte";
   import { runShellShortcut } from "../shell-shortcut";
   import CanvasGrip from "./CanvasGrip.svelte";
+  import StageDown from "./StageDown.svelte";
   import { type Handle, slotSizes, stages, startStages } from "./stage.svelte";
 
   const claim = claimPrimary();
@@ -205,16 +203,7 @@
           title="Canvas"
           bind:this={stage.frame}
         ></iframe>
-        {#if stage.down}
-          <!-- Nothing serves the canvas: every frame's down state, over its frame. -->
-          {const FrameDown = $derived((await downStatesModule()).FrameDown)}
-          <FrameDown
-            class="absolute inset-0"
-            down={stage.down.down}
-            onretry={() => stage.reload()}
-            why={stage.down.why}
-          />
-        {/if}
+        <StageDown {stage} />
       {:else if stage.unreached}
         <!-- The hub's refusal (every preview port in use, a pass not given), in its words, and Try again asks again. -->
         <div class="p-inset">

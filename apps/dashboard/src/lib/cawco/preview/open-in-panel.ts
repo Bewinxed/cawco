@@ -39,6 +39,10 @@ export const isSetupPage = (
 /** The newest press for each session's panel: one overtaken while the hub said what it names opens nothing. */
 const newest = new Map<string, symbol>();
 
+/** The newest press for session `instanceId`'s panel: another since is a later one's. */
+export const lastPress = (instanceId: string): symbol | undefined =>
+  newest.get(instanceId);
+
 /** What the panel of `instanceId` stands on for artifact `id`; null when it opens elsewhere, or the hub can't say. */
 async function pressedIn(
   instanceId: string,

@@ -38,6 +38,10 @@ export interface TypedKept {
 }
 
 let opening: Promise<IDBDatabase> | null = null;
+/** The connection is over (the browser closed it, a new version waits): the next read or write opens another. */
+const closed = (): void => {
+  opening = null;
+};
 const database = (): Promise<IDBDatabase> => {
   opening ??= new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
@@ -46,10 +50,32 @@ const database = (): Promise<IDBDatabase> => {
         .createObjectStore(DRAFTS, { keyPath: "key" })
         .createIndex("artifact", "artifact");
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onclose = closed;
+      db.onversionchange = () => {
+        db.close();
+        closed();
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      closed();
+      reject(request.error);
+    };
   });
   return opening;
+};
+/** `work` on the database, once more on a connection of its own where it fails: one that failed or was closed under it would fail every read and write after. Each of them stands however often it is made. */
+const onDatabase = async <T>(
+  work: (db: IDBDatabase) => Promise<T>
+): Promise<T> => {
+  try {
+    return await work(await database());
+  } catch {
+    closed();
+    return await work(await database());
+  }
 };
 
 /** The panes to tell, here and in this browser's other tabs, that artifact `id`'s drafts changed. */
@@ -79,31 +105,36 @@ export function onUnsent(hear: (artifact: string) => void): () => void {
   return () => hearing.delete(hear);
 }
 
+/** Everything kept of artifact `id`. */
+const keptOf = (id: string): Promise<Kept[]> =>
+  onDatabase((db) =>
+    result(
+      db.transaction(DRAFTS).objectStore(DRAFTS).index("artifact").getAll(id)
+    )
+  );
+
 /** Artifact `id`'s drafts, as last kept. */
 export async function unsentOf(id: string): Promise<UnsentDraft[]> {
   if (!stored("local", KEPT_FLAG)) {
     return [];
   }
-  const db = await database();
-  const all: Kept[] = await result(
-    db.transaction(DRAFTS).objectStore(DRAFTS).index("artifact").getAll(id)
-  );
+  const all = await keptOf(id);
   return all.flatMap(({ draft }) => draft ?? []);
 }
 
 /** A write of the drafts, resolved once it is on disk (`strict`: the browser's own word that it is flushed). */
-async function written(
+const written = (
   write: (drafts: IDBObjectStore) => Promise<void>
-): Promise<void> {
-  const db = await database();
-  const transaction = db.transaction(DRAFTS, "readwrite", {
-    durability: "strict",
+): Promise<void> =>
+  onDatabase(async (db) => {
+    const transaction = db.transaction(DRAFTS, "readwrite", {
+      durability: "strict",
+    });
+    await Promise.all([
+      done(transaction),
+      write(transaction.objectStore(DRAFTS)),
+    ]);
   });
-  await Promise.all([
-    done(transaction),
-    write(transaction.objectStore(DRAFTS)),
-  ]);
-}
 
 /** What waits of comments `pins` of artifact `id` ends: sent, held by the hub, or deleted. */
 export async function endUnsent(id: string, pins: string[]): Promise<void> {
@@ -156,43 +187,47 @@ export async function keep(found: UnsentDraft[]): Promise<void> {
 export async function typedOf(
   id: string
 ): Promise<{ key: string; typed: TypedKept }[]> {
-  const db = await database();
-  const all: Kept[] = await result(
-    db.transaction(DRAFTS).objectStore(DRAFTS).index("artifact").getAll(id)
-  );
+  const all = await keptOf(id);
   return all.flatMap(({ key, typed }) => (typed ? [{ key, typed }] : []));
 }
 
 /**
- * Typed record `key` of artifact `id` kept as it stands, or let go (null).
- * Asked and committed in one step, so the browser has it whatever becomes of
- * this page the next moment, and `relaxed`: a disk's own flush, many times a
- * key's, would hold back the keys after it, and only the machine losing power
- * needs one.
+ * Typed records of artifact `id` kept as they stand, or let go (null), each
+ * by its key, all of them or none. Asked and committed in one step, so the
+ * browser has them whatever becomes of this page the next moment, and
+ * `relaxed`: a disk's own flush, many times a key's, would hold back the keys
+ * after it, and only the machine losing power needs one.
  */
 export async function putTyped(
   id: string,
-  key: string,
-  typed: TypedKept | null
+  records: readonly (readonly [key: string, typed: TypedKept | null])[]
 ): Promise<void> {
   const db = await database();
-  const transaction = db.transaction(DRAFTS, "readwrite", {
-    durability: "relaxed",
-  });
-  const drafts = transaction.objectStore(DRAFTS);
-  if (typed) {
-    drafts.put({
-      artifact: id,
-      draft: null,
-      key,
-      taken: [],
-      typed,
-    } satisfies Kept);
-  } else {
-    drafts.delete(key);
+  try {
+    const transaction = db.transaction(DRAFTS, "readwrite", {
+      durability: "relaxed",
+    });
+    const drafts = transaction.objectStore(DRAFTS);
+    for (const [key, typed] of records) {
+      if (typed) {
+        drafts.put({
+          artifact: id,
+          draft: null,
+          key,
+          taken: [],
+          typed,
+        } satisfies Kept);
+      } else {
+        drafts.delete(key);
+      }
+    }
+    transaction.commit();
+    await done(transaction);
+  } catch (error) {
+    // Made again by its keeper, of what is typed by then: made again here, it would stand over what came after it.
+    closed();
+    throw error;
   }
-  transaction.commit();
-  await done(transaction);
 }
 
 /** Typed record `key` let go for `draft`, what of it couldn't go back: both on disk at once. The page is told after ({@link drafted}). */

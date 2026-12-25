@@ -9,16 +9,23 @@
  * the listeners are made to stand as they say (`stand`),
  * each bind refused said back to the hub, which moves that origin.
  *
- * A port an origin let go is held here a while ({@link VACANT_HOLD_MS}) by a
- * listener of no origin, so a stale address there is answered (locked, or
- * sent on: preview-stale.ts), not with the browser's connection error; any
- * origin the rows give it takes it at once.
+ * A listener is its port's, and which origin it answers for is read off the
+ * rows at each request (store.ts `portRows`), never kept: a hub just started
+ * gives a port to another origin before this server is linked to it, and a
+ * listener that still answered for the one before said the new page was
+ * closed. So a port that goes to another origin is never bound again, and no
+ * request on it is cut off.
+ *
+ * A port no origin has any more is held here a while ({@link VACANT_HOLD_MS}),
+ * so a stale address there is answered (locked, or sent on:
+ * preview-stale.ts), not with the browser's connection error.
  */
 import { errnoCode } from "@cawco/core/absent";
 import { loopbackBeside } from "@cawco/core/loopback-binds";
 import { isStreamRelayPort } from "@cawco/core/stream-relay";
 import {
   causeOf,
+  heldWhileServed,
   previewFailed,
   previewWebSocket,
   untransformed,
@@ -34,6 +41,7 @@ import { HOP } from "../preview-origin";
 import type { TailnetDoors } from "../tailnet-doors";
 import { asNamed, asReached } from "../tailnet-https";
 import type { ListenerSocket } from "./serve";
+import type { PortRows } from "./store";
 
 /** How long a port an origin let go stays held for its stale addresses: a session's pass ticket's life, the longest an `artifact_browse` url can still be entered. */
 const VACANT_HOLD_MS = SESSION_PASS_MS;
@@ -52,7 +60,6 @@ const hostsToBind = (): string[] => {
 
 /** A listener: the plain ones and their TLS twin, stopped together with their connections. */
 interface Held {
-  port: number;
   stop: () => Promise<void>;
 }
 
@@ -71,6 +78,8 @@ export interface ListenersEnv {
   letGo: (what: string, work: Effect.Effect<unknown, unknown>) => void;
   /** The lock's passes and their use (store.ts, the link). */
   passes: PassCheck["passes"];
+  /** Which origin has which port now (store.ts `portRows`). */
+  rows: () => PortRows;
   /** Origin `key` was used now (a request). */
   used: (key: string) => void;
 }
@@ -99,14 +108,12 @@ const barredPort = (port: number, mode: "port" | "host"): string | null => {
 };
 
 export const createListeners = (env: ListenersEnv) => {
-  /** Each origin's listener, by its key. */
-  const held = new Map<string, Held>();
-  /** Each port an origin let go, held by a listener of no origin, and when it is let go. */
-  const vacant = new Map<number, { held: Held; until: number }>();
+  /** Each listener on an origin's own port, by its port. */
+  const held = new Map<number, Held>();
+  /** When each of those that no origin has any more is let go. */
+  const vacant = new Map<number, number>();
   /** Host mode's one listener, and the pattern it routes by. */
   let host: { held: Held; pattern: HostPattern; text: string } | null = null;
-  /** The rows as last read: each origin's port, by key. */
-  let rows = new Map<string, number>();
 
   /** The lock on every origin's own port: its pass set on the host it was reached at. */
   const portLock: PassCheck = { domain: null, passes: env.passes };
@@ -126,6 +133,8 @@ export const createListeners = (env: ListenersEnv) => {
       request: Request,
       server: Server<ListenerSocket>
     ): Promise<Response | undefined> => {
+      // Its answer may wait on a hub still starting: cut off, the browser asks again by itself, and the load's one mark is spent (preview-access.ts `spendLoadMark`).
+      heldWhileServed(server, request);
       const key = route(request);
       if (key) {
         env.used(key);
@@ -181,7 +190,6 @@ export const createListeners = (env: ListenersEnv) => {
       })
     );
     return {
-      port,
       stop: async (): Promise<void> => {
         secure.close();
         await Promise.all(plain.map((one) => one.stop(true)));
@@ -213,44 +221,30 @@ export const createListeners = (env: ListenersEnv) => {
     return true;
   };
 
-  /** Port `port` let go by the server, for an origin to bind: stopped as it is let go. */
-  const takeVacant = (port: number): Promise<void> | undefined => {
-    const holding = vacant.get(port);
+  /** The listener on `port`, one no origin has, stopped, for host mode's to bind there. */
+  const takeVacant = async (port: number): Promise<void> => {
+    const holding = held.get(port);
     vacant.delete(port);
-    return holding?.held.stop();
+    held.delete(port);
+    await holding?.stop();
   };
 
-  /** Port `port`, which an origin served until now, held for {@link VACANT_HOLD_MS} while no origin and no other program has it. */
+  /** Port `port`, which no origin has any more, let go in {@link VACANT_HOLD_MS} unless one has it again by then. */
   const holdVacant = (port: number): void => {
-    if (vacant.has(port) || [...rows.values()].includes(port)) {
-      return;
-    }
-    if (unheld(port) !== true) {
-      return;
-    }
-    try {
-      const holding = listen(port, () => undefined, portLock);
-      const until = Date.now() + VACANT_HOLD_MS;
-      vacant.set(port, { held: holding, until });
-      env.letGo(
-        "vacant preview port let go",
-        Effect.sleep(VACANT_HOLD_MS).pipe(
-          Effect.andThen(
-            Effect.suspend(() => {
-              const stopping =
-                vacant.get(port)?.until === until
-                  ? takeVacant(port)
-                  : undefined;
-              return stopping === undefined
-                ? Effect.void
-                : Effect.promise(() => stopping);
-            })
-          )
+    const until = Date.now() + VACANT_HOLD_MS;
+    vacant.set(port, until);
+    env.letGo(
+      "vacant preview port let go",
+      Effect.sleep(VACANT_HOLD_MS).pipe(
+        Effect.andThen(
+          alone(async () => {
+            if (vacant.get(port) === until && !env.rows().byPort.has(port)) {
+              await takeVacant(port);
+            }
+          })
         )
-      );
-    } catch (thrown) {
-      previewFailed(HOP, null, `port ${port} wasn't held: ${causeOf(thrown)}`);
-    }
+      )
+    );
   };
 
   /** The origin a Host header names under `pattern`; undefined when it names none, or a port no origin holds. */
@@ -262,11 +256,10 @@ export const createListeners = (env: ListenersEnv) => {
     if (!value) {
       return;
     }
-    if (pattern.key === "session") {
-      return [...rows.keys()].find((key) => labelOf(key) === value);
-    }
-    const port = Number(value);
-    return [...rows].find(([, at]) => at === port)?.[0];
+    const { byKey, byPort } = env.rows();
+    return pattern.key === "session"
+      ? [...byKey.keys()].find((key) => labelOf(key) === value)
+      : byPort.get(Number(value));
   };
 
   /** Host mode's listener as `settings` says it: opened, moved to another pattern, or stopped; why it didn't open. */
@@ -336,20 +329,16 @@ export const createListeners = (env: ListenersEnv) => {
     }
   };
 
-  /** Origin `key` served on `port`: a refusal, the port's or the bind address's, when it doesn't open. */
-  const bind = async (
-    key: string,
-    port: number
-  ): Promise<{ held: boolean; why: string } | null> => {
-    await takeVacant(port);
+  /** A listener on `port`, answering for whichever origin has it: a refusal, the port's or the bind address's, when it doesn't open. */
+  const bind = (port: number): { held: boolean; why: string } | null => {
     const free = unheld(port);
     if (free !== true) {
       return free;
     }
     try {
       held.set(
-        key,
-        listen(port, () => key, portLock)
+        port,
+        listen(port, () => env.rows().byPort.get(port), portLock)
       );
       return null;
     } catch (thrown) {
@@ -360,31 +349,26 @@ export const createListeners = (env: ListenersEnv) => {
     }
   };
 
-  /** Each origin's listener whose row moved or went stopped, its port held vacant. */
-  const letGoMoved = async (): Promise<void> => {
-    for (const [key, listener] of held) {
-      if (rows.get(key) !== listener.port) {
-        held.delete(key);
-        await listener.stop();
-        holdVacant(listener.port);
+  /** A listener for each row that has none; the binds refused. One whose port no origin has any more is held vacant. */
+  const bindRows = (
+    { byPort }: PortRows,
+    mode: "port" | "host"
+  ): Stood["refused"] => {
+    for (const port of held.keys()) {
+      if (byPort.has(port)) {
+        vacant.delete(port);
+      } else if (!vacant.has(port)) {
+        holdVacant(port);
       }
     }
-  };
-
-  /** A listener for each row that has none; the binds refused. */
-  const bindRows = async (
-    ports: { key: string; port: number }[],
-    mode: "port" | "host"
-  ): Promise<{ key: string; port: number; held: boolean; why: string }[]> => {
-    const refused: { key: string; port: number; held: boolean; why: string }[] =
-      [];
-    for (const { key, port } of ports) {
+    const refused: Stood["refused"] = [];
+    for (const [port, key] of byPort) {
       // A row on a port no origin may have now (the mode moved) is the
       // hub's to move as it is next asked for: nothing listens there.
-      if (held.has(key) || barredPort(port, mode)) {
+      if (held.has(port) || barredPort(port, mode)) {
         continue;
       }
-      const failed = await bind(key, port);
+      const failed = bind(port);
       if (failed) {
         refused.push({ key, port, ...failed });
       }
@@ -406,29 +390,30 @@ export const createListeners = (env: ListenersEnv) => {
 
   return {
     /**
-     * Every listener as `ports` and `settings` say now: each origin's on its
-     * port, a stale one stopped (its port held vacant), host mode's opened
-     * or stopped. The binds that were refused, and host mode's refusal.
+     * Every listener as the rows and `settings` say now: one on each port an
+     * origin has, any other held vacant, host mode's opened or stopped. The
+     * binds that were refused, and host mode's refusal.
      */
-    stand: (
-      ports: { key: string; port: number }[],
-      settings: { mode: "port" | "host"; pattern: string | null }
-    ): Effect.Effect<Stood> =>
+    stand: (settings: {
+      mode: "port" | "host";
+      pattern: string | null;
+    }): Effect.Effect<Stood> =>
       alone(async () => {
         if (stopped) {
           return { refused: [], host: null };
         }
-        rows = new Map(ports.map(({ key, port }) => [key, port]));
-        await letGoMoved();
         const hostRefused = await standHost(settings);
         return {
-          refused: await bindRows(ports, settings.mode),
+          refused: bindRows(env.rows(), settings.mode),
           host: hostRefused,
         };
       }),
 
-    /** Origin `key`'s port while its listener stands. */
-    portOf: (key: string): number | undefined => held.get(key)?.port,
+    /** Origin `key`'s port while a listener stands on it. */
+    portOf: (key: string): number | undefined => {
+      const port = env.rows().byKey.get(key);
+      return port !== undefined && held.has(port) ? port : undefined;
+    },
 
     /** Host mode's pattern while its listener stands. */
     hostPattern: (): HostPattern | undefined => host?.pattern,
@@ -436,11 +421,7 @@ export const createListeners = (env: ListenersEnv) => {
     /** Every listener stopped for good, each kind, once a stand under way has ended. */
     stopAll: alone(async (): Promise<void> => {
       stopped = true;
-      const all = [
-        ...held.values(),
-        ...[...vacant.values()].map((one) => one.held),
-        ...(host ? [host.held] : []),
-      ];
+      const all = [...held.values(), ...(host ? [host.held] : [])];
       held.clear();
       vacant.clear();
       host = null;

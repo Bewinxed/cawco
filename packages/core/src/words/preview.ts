@@ -100,9 +100,10 @@ export const previewWords = {
    * Every frame's down state for each hop the proxy names (core
    * `PreviewDown`), put together by preview-down.ts `downState`. For `server`, `machine`, `workspace` and `reach` the pane
    * probes the page's origin by itself while it is on screen and loads the
-   * page once it answers (preview-frame.svelte.ts `DOWN_PROBES`), so their
-   * lines say the page loads; `closed` comes back only when its session
-   * shows it again. `machine` is the session's machine's label. The
+   * page once it answers (frame-again.svelte.ts `DOWN_PROBES`), so their
+   * lines say the page loads; `closed` is said once the page was loaded where
+   * the hub serves it now and still wasn't there, and comes back only when its
+   * session shows it again. `machine` is the session's machine's label. The
    * machine's own words for a failure stand under Show details, never in
    * the line (preview-down.ts `downState`).
    */

@@ -22,6 +22,11 @@ import {
 } from "@cawco/core/words/preview-reach";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { track } from "#lib/platform/track.js";
+import {
+  FrameAgain,
+  type FrameHop,
+  MACHINE_SILENT_MS,
+} from "../../preview/frame-again.svelte";
 import type { Down } from "../../preview/frame-down";
 import { type EmbedTurn, embedTurn, scrollerOf } from "./embed-turns.js";
 
@@ -67,7 +72,7 @@ export const DRAW_MS = 30_000;
 const PROBE_AFTER_MS = 2000;
 
 /** Calls `came` once `place` comes into its scroller's view. */
-const onceInView = (place: Element, came: () => void) => {
+export const onceInView = (place: Element, came: () => void) => {
   const comes = new IntersectionObserver(
     (entries) => {
       if (entries.some((one) => one.isIntersecting)) {
@@ -104,9 +109,11 @@ export class EmbedBoot {
   /** The wait has outlasted `--duration-loop` (DESIGN.md, The Real Wait Rule): a failure may show. */
   #slow = $state(false);
   /** Its page has said anything at all: its origin answered. */
-  #spoke = false;
+  #spoke = $state(false);
   #turn: EmbedTurn | undefined;
   #ways: PreviewWays | null = null;
+  /** Its way back by itself, from what kept its page from being served. */
+  readonly #again: FrameAgain;
 
   /** The frame it loads now: its address, on its turn, and which boot of it this is; null until its turn comes. */
   now = $state<{ at: string; boot: number } | null>(null);
@@ -189,6 +196,34 @@ export class EmbedBoot {
       return () => clearTimeout(late);
     });
 
+    this.#again = new FrameAgain({
+      awaits: () =>
+        this.seen && !(this.#spoke || this.loaded || this.#failed)
+          ? this.now
+          : null,
+      hop: () => this.#hop,
+      load: (elsewhere) => {
+        if (elsewhere) {
+          // Its view's media taken again, its address where it is served now among them.
+          dispatchEvent(
+            new CustomEvent("cawco:revision", { cancelable: true })
+          );
+        }
+        this.again();
+      },
+      origin: () => (at === null ? null : new URL(at).origin),
+      seen: () => this.seen,
+      silentMs: () => (ask.alone ? MACHINE_SILENT_MS : undefined),
+      stands: () => ask.shown(),
+    });
+
+    // Loaded again as often as it is, and still nothing of it: said as a draw that never came.
+    $effect(() => {
+      if (this.#again.silent && !this.#again.coming) {
+        this.fail(ask.late());
+      }
+    });
+
     // Loading and silent for PROBE_AFTER_MS of standing in the view: its
     // origin is probed, and one this browser doesn't reach says why in its
     // place. Off the view a frame is silent by design, so its silence there
@@ -234,7 +269,16 @@ export class EmbedBoot {
 
   /** Why it can't stand, once the grace is over: inside it the wait shows nothing of its own. */
   get fault(): EmbedFault | null {
-    return this.#slow ? this.#failed : null;
+    return this.#slow && !this.#again.coming ? this.#failed : null;
+  }
+
+  /** The hop that keeps its page from being served, which may come back; null for a fault of its own. */
+  get #hop(): FrameHop | null {
+    const failed = this.#failed;
+    if (failed?.kind === "down") {
+      return failed.down;
+    }
+    return failed?.kind === "unreached" ? "unreached" : null;
   }
 
   /** It can't stand, whether its grace is over or not. */

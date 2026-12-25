@@ -9,8 +9,10 @@
  * every origin standing. Its unit doesn't restart with the hub's.
  *
  * At its start it stands every listener the rows name before the hub is
- * reached; each time the hub's link opens it asks again, as the hub then
- * says what moved while it was away.
+ * reached; each time the hub's link opens the hub has it stand them again,
+ * and it says which origins a page stands on, which a hub just started
+ * doesn't know. That hub knows no dashboard either until each one's socket is
+ * back, so what may frame a preview is never fewer than it was.
  */
 
 import { SQLiteError } from "bun:sqlite";
@@ -40,10 +42,15 @@ import { openHubLink } from "./link";
 import { createListeners } from "./listeners";
 import { createServe, createUpstreams } from "./serve";
 import { openPreviewStore } from "./store";
-import type { HubSays } from "./wire";
+import { type HubSays, KNOCK_PATH } from "./wire";
 
 /** How often an origin's use and a pass's use are said to the hub at most, ms: a minute (hub preview.ts `USE_WRITE_MS`, preview-access.ts `TOUCH_EVERY_MS`). */
 const SAID_EVERY_MS = 60_000;
+
+/** How long before the hub's link was seen to drop a page's socket may have closed for the same reason, the hub gone, ms: all close at once, in any order. Our call. */
+const GONE_WITH_HUB_MS = 1000;
+/** How long a page whose socket went with the hub has to open it again once the hub is back, ms: past y-websocket's longest wait between two tries (2.5 s) and one that failed. Our call. */
+const BACK_WITHIN_MS = 10_000;
 
 /**
  * The process's main fiber: `program` run as the preview server's whole
@@ -156,10 +163,14 @@ const previewServer = Effect.gen(function* () {
       : []),
     `http://localhost:${LOCAL_DASHBOARD_PORT}`,
   ];
+  /** Each list before it, the last first: a page's scripts are asked for within moments of it. */
+  const parentsBefore: string[][] = [];
   /** The origins a page that shows each origin was reached at: they may frame it too. */
   const ancestors = new Map<string, Set<string>>();
   /** Each origin's open sockets. */
   const viewers = new Map<string, number>();
+  /** When the last socket of each origin with none now closed, `performance.now()`. */
+  const left = new Map<string, number>();
   /** When each origin's use and each pass's use was last said. */
   const usedSaid = new Map<string, number>();
   const touchedSaid = new Map<string, number>();
@@ -179,7 +190,10 @@ const previewServer = Effect.gen(function* () {
         letGo("preview listeners stood", stand);
         return;
       case "parents":
-        ({ parents } = said);
+        if (said.parents.some((one) => !parents.includes(one))) {
+          parentsBefore.unshift(parents);
+          parents = [...new Set([...parents, ...said.parents])];
+        }
         return;
       case "tailnet":
         if (said.serving === null) {
@@ -194,20 +208,65 @@ const previewServer = Effect.gen(function* () {
   };
   const link = yield* openHubLink(heard);
 
+  /**
+   * The hub's link opened after `dropped`, when the last one closed: the
+   * origins a page stands on are said again, and those whose socket went
+   * with the hub ({@link GONE_WITH_HUB_MS}) as well, until their pages have
+   * had time to open another.
+   */
+  const sayWatched = (dropped: number): void => {
+    for (const key of viewers.keys()) {
+      link.say({ type: "watched", key, on: true });
+    }
+    const cut = [...left].flatMap(([key, at]) =>
+      at >= dropped - GONE_WITH_HUB_MS ? [key] : []
+    );
+    left.clear();
+    if (cut.length === 0) {
+      return;
+    }
+    for (const key of cut) {
+      link.say({ type: "watched", key, on: true });
+    }
+    letGo(
+      "pages gone with the hub said",
+      Effect.sleep(BACK_WITHIN_MS).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            for (const key of cut) {
+              if (!viewers.has(key)) {
+                link.say({ type: "watched", key, on: false });
+              }
+            }
+          })
+        )
+      )
+    );
+  };
+
   const watch = (key: string): (() => void) => {
     const now = (viewers.get(key) ?? 0) + 1;
     viewers.set(key, now);
+    left.delete(key);
     if (now === 1) {
       link.say({ type: "watched", key, on: true });
     }
     return () => {
-      const left = (viewers.get(key) ?? 1) - 1;
-      if (left > 0) {
-        viewers.set(key, left);
+      const more = (viewers.get(key) ?? 1) - 1;
+      if (more > 0) {
+        viewers.set(key, more);
         return;
       }
       viewers.delete(key);
-      link.say({ type: "watched", key, on: false });
+      const at = performance.now();
+      if (link.say({ type: "watched", key, on: false })) {
+        for (const [gone, since] of left) {
+          if (since < at - GONE_WITH_HUB_MS) {
+            left.delete(gone);
+          }
+        }
+      }
+      left.set(key, at);
     };
   };
 
@@ -238,6 +297,7 @@ const previewServer = Effect.gen(function* () {
   const env = {
     letGo,
     parents: () => parents,
+    parentsBefore: () => parentsBefore,
     dashboards,
     allow: (key: string, origin: string) => {
       const held = ancestors.get(key) ?? new Set<string>();
@@ -297,6 +357,7 @@ const previewServer = Effect.gen(function* () {
       serve.answer(request, server, key, lock),
     doors,
     passes,
+    rows: store.portRows,
     used: (key) => {
       const now = Date.now();
       if (due(usedSaid, key, now)) {
@@ -308,9 +369,7 @@ const previewServer = Effect.gen(function* () {
   yield* Effect.addFinalizer(() => listeners.stopAll);
 
   /** Every listener as the rows say now, and what didn't stand said to the hub. */
-  const stand = Effect.suspend(() =>
-    listeners.stand(store.ports(), store.settings())
-  ).pipe(
+  const stand = Effect.suspend(() => listeners.stand(store.settings())).pipe(
     Effect.flatMap((stood) =>
       Effect.sync(() => {
         for (const { key, port, why } of stood.refused) {
@@ -324,18 +383,20 @@ const previewServer = Effect.gen(function* () {
     )
   );
 
-  link.onOpen(() => letGo("preview listeners stood", stand));
+  link.onOpen(sayWatched);
   yield* stand;
-  // Its own socket, which says it stands (cli service.ts `probePreview`).
+  // Its own socket, which says it stands (cli service.ts `probePreview`), and which a hub that listens knocks on.
   const own = previewServerSocket();
   yield* Effect.acquireRelease(
     Effect.promise(async () => {
       await makeFolder(dirname(own), { mode: 0o700 });
-      return await serveSoleSocket(
-        own,
-        "preview server",
-        () => new Response(null, { status: 405 })
-      );
+      return await serveSoleSocket(own, "preview server", (request) => {
+        if (new URL(request.url).pathname !== KNOCK_PATH) {
+          return new Response(null, { status: 405 });
+        }
+        link.knocked();
+        return new Response(null, { status: 204 });
+      });
     }),
     (release) => Effect.promise(release)
   );

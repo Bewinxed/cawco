@@ -25,6 +25,7 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { revealOn, revealOut } from "#lib/platform/arrives.js";
   import FrameDown from "../../preview/FrameDown.svelte";
+  import { FrameAgain } from "../../preview/frame-again.svelte";
   import { type Down, downIn } from "../../preview/frame-down";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
   import { bridge, pieceName, previewSourceHere } from "./page.svelte.js";
@@ -91,6 +92,33 @@
   let underSkeleton = false;
   /** The proxy's own page stands in its frame (`cawco:down`, frame-down.ts): nothing serves the canvas. */
   let down = $state<Down | null>(null);
+  /** Its page loaded afresh. */
+  function load() {
+    down = null;
+    loads += 1;
+    if (frame) {
+      frame.src = address;
+    }
+  }
+  /** How often its page was loaded afresh. */
+  let loads = $state(0);
+  const again = new FrameAgain({
+    awaits: () =>
+      held?.kind === "canvas" && !(shape || down)
+        ? `${loads} ${address}`
+        : null,
+    hop: () => down?.down ?? null,
+    load: (elsewhere) => {
+      if (elsewhere) {
+        // Its media taken again, its address where it is served now among them.
+        dispatchEvent(new CustomEvent("cawco:revision", { cancelable: true }));
+      }
+      load();
+    },
+    origin: () => (address === "" ? null : origin),
+    seen: () => true,
+    stands: () => shape !== null && down === null,
+  });
   $effect(() => {
     const heard = (event: MessageEvent) => {
       const failed = downIn(event, frame);
@@ -104,6 +132,7 @@
         told?.type === CANVAS_EMBED_SIZE &&
         told.width !== null
       ) {
+        down = null;
         shape = { width: told.width, height: told.height };
       }
     };
@@ -129,17 +158,12 @@
   {said}
 >
   {#if held?.kind === "canvas"}
-    {#if down}
+    {#if down && !again.coming}
       <!-- Nothing serves the canvas: every frame's down state, in its place. -->
       <FrameDown
         class="w-full"
         down={down.down}
-        onretry={() => {
-          down = null;
-          if (frame) {
-            frame.src = address;
-          }
-        }}
+        onretry={load}
         why={down.why}
       />
     {:else if !shape}
