@@ -2835,9 +2835,23 @@ const attach = (
       );
     };
 
+    /** Keeps the hub's words for refusing this machine, for an install that waits to join (CLI await-joined.ts `awaitJoined`). */
+    const keepRefusal = (message: string): void => {
+      writeMachineRefusal(message).catch((error: unknown) =>
+        runSync(
+          Effect.logError(
+            `[admission] the refusal could not be written to ${machineRefusalPath()}: ${error instanceof Error ? error.message : String(error)}`
+          )
+        )
+      );
+    };
+
     /**
      * The hub refused a frame this daemon sent and says why: logged, since a
      * `frames` envelope is never work for the supervisor. Whether it was one.
+     * Of a register, it is this machine it won't take: another CawCo on the
+     * computer joined as it, or its key is lost. It goes on asking, since the
+     * person may remove that machine and admit this one.
      */
     const refusedByHub = (envelope: MachineInbound): boolean => {
       if (envelope.verb !== "frames") {
@@ -2848,6 +2862,9 @@ const attach = (
           `hub refused a frame from this machine: ${envelope.payload.message}`
         )
       );
+      if (envelope.payload.verb === "register") {
+        keepRefusal(envelope.payload.message);
+      }
       return true;
     };
 
@@ -3040,13 +3057,7 @@ const attach = (
             `[admission] ${said.message} This machine connects again once it is given a key: add it over SSH from the hub's dashboard, or install it again.`
           )
         );
-        writeMachineRefusal(said.message).catch((error: unknown) =>
-          runSync(
-            Effect.logError(
-              `[admission] the refusal could not be written to ${machineRefusalPath()}: ${error instanceof Error ? error.message : String(error)}`
-            )
-          )
-        );
+        keepRefusal(said.message);
         return;
       }
       if (said.kind !== "admitted") {

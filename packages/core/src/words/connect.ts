@@ -40,6 +40,9 @@ export const connectWords = {
   /** An install on a computer where something already holds the port every CawCo's agent answers its sessions on: another user's CawCo, as a rule. */
   portTaken: (port: string) =>
     `Something on this computer already uses port ${port}, which CawCo needs. If another user of this computer runs CawCo, the computer has one already: use that one. If it is another program, stop it, then run this again. Nothing was installed.`,
+  /** What a machine the hub admitted before hears when its connection doesn't hold that machine's key: a second CawCo on the computer, or one that lost its key. */
+  keyNotProven: (host: string) =>
+    `${host} is in this fleet already, and this CawCo doesn't hold the key it joined with. If another user of that computer runs CawCo, that one is the machine in the fleet, and it was left as it is: a computer joins once. If the computer lost its key, as a reinstall does, remove it from Machines and admit it again, or add it again over SSH.`,
   /** Where the builds the fleet runs are chosen. */
   updatesPlace: configurePage("updates"),
   /** Its every way in: the button, the window's first title, its Needs you row ("Add machine · over SSH"). */
