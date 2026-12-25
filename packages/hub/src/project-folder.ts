@@ -2796,10 +2796,79 @@ export const moveFolderFile = async (
   return moved;
 };
 
+/** A name a file had, and the commits it had it in: from `from` back to where it took the name ({@link namesOf}). */
+interface HeldName {
+  /** The newest commit it had the name in. */
+  from: string;
+  path: string;
+  /** The commit before it took the name; none for the oldest name. */
+  since?: string;
+}
+
+/** The path a commit renamed to `rel`, out of its `diff-tree -z --name-status` records; nothing when it renamed none to it. */
+const renamedTo = (records: string, rel: string): string | undefined => {
+  const fields = records.split("\0");
+  const at = fields.findIndex(
+    (field, index) => index % 3 === 2 && field === rel
+  );
+  return at < 0 ? undefined : fields[at - 1];
+};
+
+/**
+ * Every name the file at `rel` has had, newest first: each commit that added
+ * the path is asked whether it renamed another to it. `git log --follow`
+ * would take a file that is only alike, still there under its own name, for
+ * its older self (two documents of one template are), and bring that one's
+ * text back in its place.
+ */
+const namesOf = async (root: string, rel: string) => {
+  const names: HeldName[] = [];
+  let next: HeldName | undefined = { from: "HEAD", path: rel };
+  while (next) {
+    const { from, path }: HeldName = next;
+    next = undefined;
+    const added = await git(root, [
+      "log",
+      "--diff-filter=A",
+      "--format=%H",
+      from,
+      "--",
+      path,
+    ]);
+    if (added instanceof ElysiaStatus) {
+      return added;
+    }
+    let since: string | undefined;
+    for (const sha of added.split("\n").filter(Boolean)) {
+      const renames = await git(root, [
+        "diff-tree",
+        "-r",
+        "-M",
+        "-z",
+        "--no-commit-id",
+        "--diff-filter=R",
+        "--name-status",
+        sha,
+      ]);
+      if (renames instanceof ElysiaStatus) {
+        return renames;
+      }
+      const older = renamedTo(renames, path);
+      if (older) {
+        since = `${sha}^`;
+        next = { from: since, path: older };
+        break;
+      }
+    }
+    names.push({ from, path, ...(since ? { since } : {}) });
+  }
+  return names;
+};
+
 /**
  * The commits that changed one file, newest first, following it across
- * renames; with no path, the whole folder's. A path that never existed has
- * no commits.
+ * renames ({@link namesOf}); with no path, the whole folder's. A path that
+ * never existed has no commits.
  */
 export const folderHistory = async (
   projectId: string,
@@ -2814,18 +2883,34 @@ export const folderHistory = async (
   }
   const { rel, root } = at;
   const count = Math.min(Math.max(Math.floor(limit), 1), HISTORY_LIMIT);
-  const out = await git(root, [
-    "log",
-    // One past what is answered: it says there are older commits.
-    `--max-count=${count + 1}`,
-    `--skip=${Math.max(Math.floor(skip), 0)}`,
-    "--format=%H%x1f%an%x1f%aI%x1f%s%x1e",
-    ...(rel ? ["--follow", "--", rel] : []),
-  ]);
-  if (out instanceof ElysiaStatus) {
-    return out;
+  const past = Math.max(Math.floor(skip), 0);
+  const names = rel ? await namesOf(root, rel) : [undefined];
+  if (names instanceof ElysiaStatus) {
+    return names;
   }
-  const read = out
+  const logs: string[] = [];
+  for (const name of names) {
+    const out = await git(root, [
+      "log",
+      // One past what is answered: it says there are older commits.
+      `--max-count=${past + count + 1}`,
+      "--format=%H%x1f%an%x1f%aI%x1f%s%x1e",
+      ...(name
+        ? [
+            name.from,
+            ...(name.since ? [`^${name.since}`] : []),
+            "--",
+            name.path,
+          ]
+        : []),
+    ]);
+    if (out instanceof ElysiaStatus) {
+      return out;
+    }
+    logs.push(out);
+  }
+  const read = logs
+    .join("")
     .split("\x1e")
     .map((record) => record.trim())
     .filter(Boolean)
@@ -2833,7 +2918,8 @@ export const folderHistory = async (
       const [sha = "", author = "", date = "", message = ""] =
         record.split("\x1f");
       return { sha, author, date, message };
-    });
+    })
+    .slice(past);
   const history: FolderHistory = {
     path: rel,
     commits: read.slice(0, count),
@@ -2898,32 +2984,29 @@ const copyIn = async (root: string, rel: string, sha: string) => {
   if (here) {
     return here;
   }
-  const names = await git(root, [
-    "log",
-    "--follow",
-    "--name-only",
-    "-z",
-    "--format=%x1e%H",
-    "--",
-    rel,
-  ]);
+  const names = await namesOf(root, rel);
   if (names instanceof ElysiaStatus) {
     return names;
   }
-  const then = names
-    .split("\x1e")
-    .find((record) => record.startsWith(commitSha))
-    ?.slice(commitSha.length)
-    .split("\0")
-    .map((name) => name.trim())
-    .find(Boolean);
-  return (
-    (then ? await blobAt(then) : undefined) ??
-    problem(404, {
-      code: "folder-copy-missing",
-      detail: fileHistoryWords.noCopy(rel, shortSha(commitSha)),
-    })
-  );
+  for (const older of names.slice(1)) {
+    const reached = await run(root, [
+      "merge-base",
+      "--is-ancestor",
+      commitSha,
+      older.from,
+    ]);
+    if (reached instanceof ElysiaStatus) {
+      return reached;
+    }
+    const then = reached.code === 0 ? await blobAt(older.path) : undefined;
+    if (then) {
+      return then;
+    }
+  }
+  return problem(404, {
+    code: "folder-copy-missing",
+    detail: fileHistoryWords.noCopy(rel, shortSha(commitSha)),
+  });
 };
 
 /** Blob `blob`'s bytes, as git holds them. */
