@@ -25,6 +25,8 @@ export interface BrowserAskFrame {
   origin: string;
   /** One sentence: what the person is needed for. */
   reason: string;
+  /** What the page's site is, in a few words ("Porkbun, the domain registrar"); absent on an ask put before agents said it. */
+  site?: string;
 }
 
 /**

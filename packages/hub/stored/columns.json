@@ -3341,6 +3341,9 @@
                   },
                   "reason": {
                     "type": "string"
+                  },
+                  "site": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -13804,6 +13807,9 @@
                 "type": "string"
               },
               "reason": {
+                "type": "string"
+              },
+              "site": {
                 "type": "string"
               }
             },

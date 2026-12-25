@@ -111,7 +111,7 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
     /** Puts `actor`'s browser ask to the person, and answers the words the call says; the browser's problem when it has no page to pin it to. */
     async ask(
       actor: InstanceRow,
-      input: { origin: string; reason: string },
+      input: { origin: string; reason: string; site: string },
       toolUseId?: string
     ): Promise<string | ProblemsOf<ReturnType<BrowserAsksDeps["pageOf"]>>> {
       deps.asks.oneAtATime(actor, "browser");
@@ -122,12 +122,12 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
       if (typeof targetId !== "string") {
         return targetId;
       }
-      const { origin, reason } = input;
+      const { origin, reason, site } = input;
       return deps.asks.act(
         actor,
         {
           kind: "browser",
-          browser: { artifactId, key, machineId, origin, reason },
+          browser: { artifactId, key, machineId, origin, reason, site },
           targetId,
         },
         toolUseId
@@ -237,7 +237,14 @@ const BROWSER_ASK_DEFINITION = defineTool(
       .trim()
       .min(1)
       .describe(
-        'One sentence they read: what to do and why, e.g. "Sign in to GitHub to open the release page."'
+        'One sentence for a person who comes from other work and has not followed yours: what to do, and what it lets you finish for them, e.g. "Sign in so I can publish the 0.1.18 release you asked for."'
+      ),
+    site: z
+      .string()
+      .trim()
+      .min(1)
+      .describe(
+        'What the site is, in a few words that follow "Sign in to": its name, and what it is for when they may not know it, e.g. "GitHub" or "Porkbun, the domain registrar".'
       ),
     origin: z
       .string()

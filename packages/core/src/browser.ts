@@ -461,6 +461,8 @@ export interface BrowserHandedBackFrame extends BrowserHandback {
  * {@link PASSKEY_QR_TTL_MS}.
  */
 export interface PasskeyQrFrame {
+  /** The browser ask the person took the browser over for: who asked, what the site is and why. The hub adds it; absent when nobody asked. */
+  asked?: { instanceId: string; reason: string; site?: string };
   /** The FIDO CTAP URI the QR encodes (`FIDO:/`). */
   fidoUri: string;
   instanceId?: undefined;
