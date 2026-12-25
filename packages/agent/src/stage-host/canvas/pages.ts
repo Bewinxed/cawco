@@ -161,17 +161,37 @@ function tellLaid(laidOut: StageLaid): void {
   }
 }
 
+/** Where a page is asked what stands at its foot, as shares of its width, and how far above its foot, px: past a gutter, within the panel's tools. */
+const FOOT_ACROSS = [0.1, 0.5, 0.9];
+const FOOT_UP = 24;
+/** How far down the frame's page reaches in the `down` px it is drawn in: all of it, but for a page that ends above and holds nothing at its foot (a bar fixed there), which the panel's tools stand clear of. */
+function reaches(down: number): number {
+  const doc = loaded ? frame.contentDocument : null;
+  const ends = doc?.body.getBoundingClientRect().bottom ?? 0;
+  if (!doc || ends <= 0 || ends >= down) {
+    return down;
+  }
+  const held = FOOT_ACROSS.some((share) => {
+    const at = doc.elementFromPoint(
+      share * doc.documentElement.clientWidth,
+      down - FOOT_UP
+    );
+    return at !== null && at !== doc.documentElement && at !== doc.body;
+  });
+  return held ? down : ends;
+}
+
 /**
  * Under Adapt, the frame's box as the browser laid it out for the window's
  * resize, told the graph: as wide as the window and as tall as the room
- * under the panel's head.
+ * under the panel's head, or as its page where that ends above it.
  */
 const adapted = new ResizeObserver(([entry]) => {
   const [box] = entry?.contentBoxSize ?? [];
   if (box && adapting()) {
     tellLaid({
       keeps: null,
-      tall: Math.ceil(box.blockSize),
+      tall: Math.ceil(reaches(box.blockSize)),
       scale: 1,
       whole: 1,
       width: Math.ceil(box.inlineSize),
@@ -215,7 +235,13 @@ function laid(): void {
   frame.style.transform = scale < 1 ? `scale(${scale})` : "";
   holder.style.width = `${width * scale}px`;
   holder.style.height = `${tall}px`;
-  tellLaid({ keeps: null, tall: Math.ceil(tall), scale, whole, width });
+  tellLaid({
+    keeps: null,
+    tall: Math.ceil(reaches(tall / scale) * scale),
+    scale,
+    whole,
+    width,
+  });
 }
 
 /* --- The scheme ------------------------------------------------------------ */
@@ -322,12 +348,21 @@ function hearPage(): void {
   }
   const person = personScroll((down) => tell(STAGE_SCROLLED, { down }));
   const root = page.document.documentElement;
-  // At its end a scroll goes on to the page holding it, whatever its own style does with it (body.ts FRAME_CSS).
-  root.style.setProperty("overscroll-behavior-y", "auto", "important");
+  // At its end the page's scroll, or a list's in it, goes on to the page holding it, whatever its own style does with it (body.ts FRAME_CSS).
+  const handsOn = page.document.createElement("style");
+  handsOn.textContent = "* { overscroll-behavior-y: auto !important; }";
+  page.document.head.append(handsOn);
+  // How far down it reaches follows what it holds, and is told as it changes.
+  const reached = new ResizeObserver(() => laid());
+  reached.observe(page.document.body);
   person.hear(page.document);
-  page.addEventListener("scroll", () => person.scrolled(root), {
-    passive: true,
-  });
+  // A list's scroll in it never bubbles: heard as it is captured.
+  page.document.addEventListener(
+    "scroll",
+    ({ target }) =>
+      person.scrolled(target === page.document ? root : (target as Element)),
+    { capture: true, passive: true }
+  );
   hearOuter = () =>
     person.scrolled(document.scrollingElement ?? document.documentElement);
   // A sheet the page adds later is drawn in the picked scheme too.
