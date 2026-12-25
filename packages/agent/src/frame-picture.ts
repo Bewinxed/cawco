@@ -69,8 +69,7 @@ export async function findState(
  * Stands the stage at state `key` for its picture: the stage's `pose`,
  * which mounts it and answers the room the window lacks to hold it whole at
  * its own size; the window grown by that, and the state posed again in the
- * room; then settled: its fonts loaded, every finite animation in it
- * landed. Each wait lasts until it holds or `signal` aborts (its waiter
+ * room; then settled, by the stage's own rule (its `settled`). Each wait lasts until it holds or `signal` aborts (its waiter
  * let it go: the page went quiet, or the read's asker left).
  */
 export async function poseState(

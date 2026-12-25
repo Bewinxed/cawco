@@ -191,6 +191,7 @@ import {
   type PlayFn,
   type Reader,
   type Ready,
+  SETTLE_MOST_MS,
   type Section,
   type SectionFailure,
   settledIn,
@@ -818,7 +819,12 @@ export function bootStage(
   const fitOf = new Map<string, { at: number; fit: number }>();
   let laidSaid = "";
   /** The state a picture stands the drawing at, and its forced interaction. */
-  let posed: { interaction: Interaction; key: string } | null = null;
+  let posed: {
+    /** When it last stood posed (`performance.now()`): what {@link settled} waits from. */
+    at: number;
+    interaction: Interaction;
+    key: string;
+  } | null = null;
 
   /** Whether `el` is the drawing's root: its body, or the story's own outermost element. */
   const rootOf = (el: Element) => el === drawing || el === ownRoot(drawing);
@@ -2947,8 +2953,9 @@ export function bootStage(
         return null;
       }
       await queue(() => open(target));
-      posed = { key, interaction };
+      posed = { at: 0, key, interaction };
     }
+    posed.at = performance.now();
     // Dressed in its interaction (`columnOf`), and laid out at the window as
     // it stands now: one just grown for the picture answers its resize a
     // frame later, and a drawing still scaled to the old window's room was
@@ -2958,12 +2965,19 @@ export function bootStage(
     return lacks(key);
   }
 
-  /** Whether the drawing posed at `key` is settled (page.ts `settledIn`): fonts loaded, and no finite animation running in it or a layer it opened (their open shadow roots too). */
+  /**
+   * Whether the drawing posed at `key` is settled (page.ts `settledIn`):
+   * fonts loaded, and no finite animation running in it or a layer it opened
+   * (their open shadow roots too). Past {@link SETTLE_MOST_MS} it is taken as
+   * it stands, as every read of a drawing takes it (page.ts `untilSettled`):
+   * one that sets off a motion each time another ends (a player's progress, a
+   * ticker) never settles, and its picture lands what runs.
+   */
   function settled(key: string): boolean {
     return (
       posed?.key === key &&
-      settledIn(drawing) &&
-      layersOf(drawing).every(settledIn)
+      (performance.now() - posed.at >= SETTLE_MOST_MS ||
+        [drawing, ...layersOf(drawing)].every(settledIn))
     );
   }
 
