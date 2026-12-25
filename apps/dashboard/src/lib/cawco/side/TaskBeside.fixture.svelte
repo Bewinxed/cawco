@@ -22,6 +22,7 @@
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { hub } from "#lib/platform/hub.js";
+  import { startPageWorkspace } from "../fixtures/page-workspace";
   import MessageBody from "../MessageBody.svelte";
   import { provideMarkdownFleet } from "../markdown-fleet";
   import { liveMarkdown } from "../markdown-live";
@@ -209,6 +210,8 @@
       ? Response.json(held[path])
       : Response.json({ error: "Not found." }, { status: 404 });
   }
+  // What stands beside the conversation follows its machine through the workspace's tabs, as in the app (page-workspace.ts).
+  startPageWorkspace();
   /** The page stands on the hub: what is drawn from here on reads it. */
   let stood = $state(false);
   detach(
