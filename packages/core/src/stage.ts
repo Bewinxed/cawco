@@ -1,7 +1,9 @@
 /**
  * Live components (Projects spec D29, `2026-10-16-live-components.md`): a
  * component exists once, as the project's real file, and its states file is
- * a CSF 3 story file beside it (`Who.stories.ts`). One stage per workspace's
+ * a CSF 3 story file beside it (`Who.stories.ts`), or at the same path in
+ * the folder a project keeps its mock files in outside git (ui-mocks.ts).
+ * One stage per workspace's
  * Vite root runs the project's own dev toolchain inside the workspace's
  * boundary with CawCo's plugin added (agent `stage.ts`, `stage-host/`), and
  * serves the design graph at {@link CANVAS_PATH}: every story mounted

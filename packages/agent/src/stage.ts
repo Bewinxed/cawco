@@ -160,6 +160,7 @@ import {
   StageErrorSchema,
 } from "@cawco/core/stored-shapes";
 import { secondsOf } from "@cawco/core/time";
+import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { unhandled } from "@cawco/core/unhandled";
 import {
   cutShort,
@@ -245,6 +246,7 @@ import {
   stageHostKey,
   writeStageHost,
 } from "./stage-host/build";
+import { statesFileAt } from "./stage-host/ui-mocks";
 import { installMoved, installProject, type ProjectAt } from "./stage-install";
 import { StageRefusal, WorkspaceNotHere } from "./stage-refusal";
 import {
@@ -799,9 +801,17 @@ const inTree = (tree: Tree, path: string, what: string): string => {
   return join(tree.folder, inside);
 };
 
+/** Where story file `story` (absolute, in `tree`) stands: at the name it was asked by, else at its other one (core ui-mocks.ts), under the toolchain root above it. */
+const standsAt = (tree: Tree, story: string): string => {
+  const root = upFrom(dirname(story), tree.folder).find(toolchainAt);
+  return root ? statesFileAt(root, relative(root, story)) : story;
+};
+
 /**
  * The story file a sheet names, in the tree the stage serves, absolute;
- * refused when it is no story file there. One that isn't written (yet, or
+ * refused when it is no story file there. By either of its two names (core
+ * ui-mocks.ts), and answered under the one asked: the stage's host reads it
+ * where it stands ({@link standsAt}). One that isn't written (yet, or
  * any more) is its section's problem, which the stage host keeps (kind
  * `missing`) and the canvas and the agent's read both say.
  */
@@ -834,7 +844,7 @@ const canvasFile = (tree: Tree, file: string): string => {
 
 /** A canvas opened on nothing is refused: each of `stories` (absolute) must be written first. */
 const writtenFirst = (tree: Tree, stories: string[]): void => {
-  const unwritten = stories.find((story) => !existsSync(story));
+  const unwritten = stories.find((story) => !existsSync(standsAt(tree, story)));
   if (unwritten) {
     throw new StageRefusal(
       `${relative(tree.folder, unwritten)} does not exist in ${tree.ref.path}. Write it, then call again.`
@@ -973,9 +983,15 @@ function stageFor(tree: Tree, story: string, rootOnly = false): StagePlace {
     throw new StageRefusal(sheetWords.noBun);
   }
   const kit = deps.has("@sveltejs/kit");
-  // SvelteKit narrows Vite's served files to `src/` and its own folders: a
-  // story file anywhere else would load as a 403 (the spike's LibProbe).
-  if (!rootOnly && kit && relative(join(root, "src"), story).startsWith("..")) {
+  // SvelteKit narrows Vite's served files to `src/` and its own folders, and
+  // the stage adds the mock files' (stage-host ui-mocks.ts): a story file
+  // anywhere else would load as a 403 (the spike's LibProbe).
+  const served = [join(root, "src"), join(root, UI_MOCKS_DIR)];
+  if (
+    !rootOnly &&
+    kit &&
+    served.every((one) => relative(one, story).startsWith(".."))
+  ) {
     throw new StageRefusal(
       `SvelteKit serves only ${dir}/src, so a sheet sits beside its component there; ${relative(top, story)} is outside it.`
     );
@@ -2288,7 +2304,11 @@ export async function writeSheet(
     workspaceIdKind(workspace.id) === "place"
       ? await inCloneTurn(tree.boundary.id, async () => {
           const made = await written();
-          await copyBack(workspace, tree, join(stage.root, made.file));
+          await copyBack(
+            workspace,
+            tree,
+            standsAt(tree, join(stage.root, made.file))
+          );
           return made;
         })
       : await written();

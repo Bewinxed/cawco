@@ -9,7 +9,7 @@
  * the root) holds its components: every `.svelte` and `.vue` file, and every
  * `.tsx`/`.jsx` exporting a capitalised name, routes and package trees left
  * out. A component's states are the stories of the states files whose meta
- * mounts it; what it is made of and used in comes from its imports
+ * mounts it, beside it or in the mock files' folder (core ui-mocks.ts); what it is made of and used in comes from its imports
  * (imports.ts), routes counted among its users; its props, on its card, from
  * its own declaration (props.ts).
  */
@@ -26,6 +26,7 @@ import {
   type StageToolchain,
   type Story,
 } from "@cawco/core/stage";
+import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { PACKAGE_TREES } from "../package-trees";
 import { readStoryFile } from "../stage-host/story-file";
 import {
@@ -301,6 +302,8 @@ async function readRoot(top: string, root: MapRoot): Promise<RootRead> {
     SVELTEKIT_CONFIG.test(one)
   );
   const files = sourceFiles(source);
+  // A project that keeps its mock files out of git has its states files there; a component in it is a helper of theirs.
+  files.stories.push(...sourceFiles(join(root.abs, UI_MOCKS_DIR)).stories);
   const texts = new Map(
     await Promise.all(
       [...files.components, ...files.routes, ...files.stories].map(
