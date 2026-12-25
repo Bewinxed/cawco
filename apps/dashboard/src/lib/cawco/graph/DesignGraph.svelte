@@ -1070,7 +1070,8 @@
   let loadAsked = "";
   $effect(() => {
     const file = frontFile;
-    const unread = file !== null && !review;
+    // Of the page standing now: one loaded again draws the design as it is, whose states the last page's sheet may not name.
+    const unread = file !== null && !(review && link.saidHere(file));
     const { loads } = link;
     untrack(() => {
       const inFront = `${loads}:${file}`;

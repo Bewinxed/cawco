@@ -200,13 +200,20 @@ export class PreviewReach {
   /**
    * Where the reader had gone inside this show, kept per session so a reload
    * of the tab (by hand, or by itself once idle: reload.svelte.ts) opens the
-   * preview there again. A new show (another revision) starts at its root.
+   * preview there again. A new show (another revision) starts at its root. A
+   * design graph's page has nowhere to go inside: its address is the design
+   * itself, its states files and its agent's spec, so one kept was the design
+   * as it stood then, and the graph beside it, reading today's, asked that
+   * page for states it had never heard of.
    */
   readonly keepKey = $derived.by(
     () => `cawco-preview-at:${this.#deps.instanceId()}`
   );
 
   keptAt = (): string | null => {
+    if (this.#deps.paneSubject.isSheet) {
+      return null;
+    }
     const kept = readJson(
       this.keepKey,
       z
@@ -407,7 +414,10 @@ export class PreviewReach {
   /** `at` is the page's own place on its origin (the overlay's `url`). */
   keepAt(at: URL): void {
     const place = `${at.pathname}${at.search}${at.hash}`;
-    if (!(this.paneOrigin && this.#deps.paneSubject.preview)) {
+    if (
+      !(this.paneOrigin && this.#deps.paneSubject.preview) ||
+      this.#deps.paneSubject.isSheet
+    ) {
       return;
     }
     writeJson(this.keepKey, {
