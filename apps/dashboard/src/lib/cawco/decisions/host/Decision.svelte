@@ -65,6 +65,7 @@
     pictureShares,
   } from "#lib/components/ui/option-group/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import { softKeysRise } from "#lib/platform/keyboard.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
   import RowFault from "../../RowFault.svelte";
@@ -513,8 +514,8 @@
   /** The note stands open: asked for, or holding words. */
   const noteOpen = $derived(noteAsked || note !== "" || stored !== "");
   let field = $state<HTMLTextAreaElement | null>(null);
-  /** A key opened the note: "Add a note" and the field turn at once. */
-  let noteKey = $state(false);
+  /** "Add a note" and the field turn at once: a key opened it, or a keyboard rises over it. */
+  let noteAtOnce = $state(false);
   // Other's line takes the note's place: its slot comes back folded as it first stood.
   $effect(() => {
     if (other?.open()) {
@@ -523,12 +524,20 @@
       });
     }
   });
-  /** "Add a note": its field opens, focus in it (a key's press lands at once: a click's `detail` is 0 for a key). */
+  /**
+   * "Add a note": its field opens, focus in it. The focus brings it into
+   * view, as it does Other's line: a phone's keyboard rises over a page in a
+   * frame, which is never told of it, and the browser alone knows what it
+   * covers. It reads where the field stands as it takes the focus, so under a
+   * finger the field stands whole by then: read in a fold still shut, it was
+   * left under the keyboard and its words were typed unseen. A key's press
+   * lands at once too (a click's `detail` is 0 for a key).
+   */
   async function askNote(event: MouseEvent) {
-    noteKey = event.detail === 0;
+    noteAtOnce = event.detail === 0 || softKeysRise.current;
     noteAsked = true;
     await tick();
-    field?.focus({ preventScroll: true });
+    field?.focus();
   }
   /** Focus left the field: what was typed is kept now, and an empty field folds back into "Add a note". */
   function leftNote() {
@@ -670,7 +679,7 @@
         <!-- "Add a note" and the field fold as one, the field opening over
              --duration-slow and shutting over --duration-base (The Fast Exit
              Rule), the card's height following them (motion/morph). -->
-        <Fold open={!noteOpen} still={noteKey}>
+        <Fold open={!noteOpen} still={noteAtOnce}>
           <Button
             class="mark-hang"
             disabled={!bridge()}
@@ -679,7 +688,7 @@
             variant="ghost">{words.addNote(noteFor)}</Button
           >
         </Fold>
-        <Fold open={noteOpen} still={noteKey}>
+        <Fold open={noteOpen} still={noteAtOnce}>
           <div class="flex flex-col gap-items">
             <!-- Its field has its id, as every field of a page does, and `data-cawco-unkept`: the overlay keeps a page's named fields as answers of their own (preview overlay/fields.ts `keyOf`), and the note is this card's, written through `cawco.note` alone. Named by this line. -->
             <span class="type-label text-tx-2" id={`decision-${id}-note-label`}
