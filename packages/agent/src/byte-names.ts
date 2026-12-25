@@ -59,7 +59,7 @@ const NOT_THERE: ReadonlySet<string | undefined> = new Set([
 ]);
 
 /** For a read of a path in one tree that another tree has: `none` when nothing stands there ({@link NOT_THERE}), a file or a deletion's mark in a folder's place included; any other failure stands. */
-const unlessNotThere =
+export const unlessNotThere =
   <T>(none: T) =>
   (error: unknown): T => {
     if (NOT_THERE.has(errnoCode(error))) {

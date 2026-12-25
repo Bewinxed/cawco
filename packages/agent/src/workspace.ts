@@ -167,6 +167,14 @@ import {
   putCommits,
   readCarried,
 } from "./clone-history";
+import {
+  answerFile,
+  cutShortOf,
+  keepPutBack,
+  tellPutBack,
+  wholeForArchive,
+  wholeToGoOn,
+} from "./cut-short";
 import { runPromise } from "./daemon-runtime";
 import { firstSessionOf, firstSpill } from "./first-session";
 import { placedAsMade } from "./fleet";
@@ -1538,10 +1546,14 @@ const makeFolderLayer = async (
 const filesBack = async (
   workspace: WorkspaceRef,
   carry: string
-): ReturnType<typeof putChangesBack> =>
-  (await lstat(carry).catch(unlessGone(undefined)))
-    ? await putChangesBack(workspace, carry)
-    : { conflicts: [], left: [carryGone(carry)] };
+): ReturnType<typeof putChangesBack> => {
+  if (!(await lstat(carry).catch(unlessGone(undefined)))) {
+    return { conflicts: [], left: [carryGone(carry)] };
+  }
+  const back = await putChangesBack(workspace, carry);
+  await tellPutBack(workspace.id, carry);
+  return back;
+};
 
 /**
  * The carry `folder` names for workspace `id` made again: one of this
@@ -2968,6 +2980,7 @@ const carryChanged = (
       JSON.stringify({ deleted: paths("delete") } satisfies Deleted, null, 2)
     );
     await keepSince(sinceFile(carry), layer, { changed, respelled });
+    await keepPutBack(id, carry);
     return left;
   });
 
@@ -3411,15 +3424,6 @@ const closeClone = async (
   }
 };
 
-/**
- * What the archive of workspace `id` answered, kept beside its carries from
- * before its copy goes until it is made again: a hub that ended before it
- * heard asks once more, of a copy that is gone, and is told where the
- * workspace comes back from all the same ({@link answeredBefore}).
- */
-const answerFile = (id: string): string =>
-  join(workspaceCarriesDir(), `${id}.json`);
-
 /** Where the workspace whose archive answered `answered` is made again: a clone at its HEAD, a folder's of the folder, each with its carry. */
 const cutOfAnswer = (
   answered: WorkspaceArchived | undefined
@@ -3496,6 +3500,10 @@ const closeCloneNow = async (
   const access =
     layer.made && !unread ? await accessTo(workspace, layer) : undefined;
   try {
+    const answered = access && (await closedBefore(workspace, access));
+    if (answered) {
+      return answered;
+    }
     return await readAndClose(workspace, layer, access, request, {
       goes,
       mirrors,
@@ -3508,6 +3516,51 @@ const closeCloneNow = async (
     // it already.
     await endView(request.id).catch(() => undefined);
   }
+};
+
+/**
+ * What an archive answers of a view that one before it was taking away
+ * (cut-short.ts): that one's answer, the removal finished, when nothing in
+ * the view is newer than the carry it named; held, with why, when that carry
+ * can't be read or what is missing can't be put back; nothing for a view that
+ * is whole, or is again, which is read as any.
+ */
+const closedBefore = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess
+): Promise<WorkspaceArchived | undefined> => {
+  const { layer } = access;
+  const cut = await cutShortOf(workspace.id, layer);
+  if (!cut) {
+    return;
+  }
+  const { answer, isNewer, unread } = cut;
+  if (unread === undefined && !isNewer) {
+    await removeCopy(workspace, layer);
+    console.info(
+      `[workspace] ${workspace.id}: archived; what an archive before this one had left of its ${goneFolder(layer, undefined)} is gone, and nothing in it was newer than ${answer.carry ?? "what that one read"}`
+    );
+    return answer;
+  }
+  const failed =
+    unread === undefined ? await wholeForArchive(workspace.id, layer, cut) : [];
+  const carry = answer.carry ?? "";
+  if (unread === undefined && failed.length === 0) {
+    return;
+  }
+  const changed = await changesOf(workspace.id, layer);
+  return {
+    carry: null,
+    held: await keepHeld(workspace, access, {
+      ...NOTHING_HELD,
+      also: [
+        unread === undefined
+          ? carryWords.cutShortFailed(carry, failed)
+          : carryWords.cutShortUnread(carry, unread),
+      ],
+      dirty: changed.length,
+    }),
+  };
 };
 
 /**
@@ -3845,6 +3898,7 @@ const folderLayer = async (workspace: WorkspaceRef): Promise<Layer> => {
       `workspace ${workspace.id} holds a repository, which lands by git, not by its change set`
     );
   }
+  await wholeToGoOn(workspace.id, layer);
   return layer;
 };
 

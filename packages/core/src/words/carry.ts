@@ -5,6 +5,7 @@
  * Only the view or copy goes; the folder itself is never touched by it.
  */
 
+import { namedAndMore } from "@cawco/providers/names";
 import { pathWords } from "../path-words";
 import type { IgnoredSaved } from "../workspace/controls";
 import { sizeWords } from "./workspace-holding";
@@ -98,6 +99,44 @@ export const carryWords = {
     return `It has ${count === 1 ? "one file or folder" : `${count} files and folders`} git ignores that no tool makes again too, ${sizeWords(bytes)}: ${named.join("; ")}${more > 0 ? `; and ${more} more` : ""}.`;
   },
   notSaved: "it couldn't be saved",
+  withWhy: (path: string, why: string) => `${pathWords(path)} (${why})`,
+  notFolder: (path: string) => `${pathWords(path)} is no folder there now`,
+  notSame: "it doesn't read as the carry has it",
+  /**
+   * To the delegate of a view whose archive was cut short while it deleted
+   * it, once the view is whole again: which files were missing and are back,
+   * and which of its own have an earlier version in the carry. Empty when
+   * there is nothing to say.
+   */
+  cutShortBack: ({
+    carry,
+    earlier,
+    missing,
+    unsaved,
+    unsure,
+  }: {
+    carry: string | null;
+    earlier: readonly string[];
+    missing: readonly string[];
+    unsaved: boolean;
+    unsure: readonly string[];
+  }) => {
+    const names = (paths: readonly string[]) =>
+      namedAndMore(paths.map(pathWords));
+    const said = [
+      missing.length > 0 &&
+        `${missing.length === 1 ? "One file was" : `${missing.length} files were`} missing from your folder, because CawCo was cut short as it put the folder away, and ${missing.length === 1 ? "is" : "are"} back from ${carry}: ${names(missing)}. If you had deleted ${missing.length === 1 ? "it" : "any of them"} yourself, delete ${missing.length === 1 ? "it" : "that one"} again.`,
+      earlier.length > 0 &&
+        `You changed ${names(earlier)} after that carry was written: yours ${earlier.length === 1 ? "stands" : "stand"}, and the earlier ${earlier.length === 1 ? "version is" : "versions are"} in ${carry}/changes.`,
+      unsure.length > 0 && `${carryWords.deletedUnsure(names(unsure))}.`,
+      unsaved && `What ${carry}/README.md lists as not copied is not back.`,
+    ];
+    return said.filter(Boolean).join(" ");
+  },
+  cutShortUnread: (carry: string, why: string) =>
+    `CawCo was cut short as it put this folder away, so files may be missing from it, and the carry that has them all, ${carry}, can't be read: ${why}`,
+  cutShortFailed: (carry: string, failed: readonly string[]) =>
+    `CawCo was cut short as it put this folder away, and ${failed.length === 1 ? "a file" : `${failed.length} files`} could not be put back from ${carry}: ${namedAndMore(failed)}`,
   excludedFiles: "files your own excludes kept out of git",
   ignoredFiles: "files git ignores",
   unseenFiles: "files git doesn't show in its status",

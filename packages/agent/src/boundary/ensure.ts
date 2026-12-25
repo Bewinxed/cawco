@@ -138,6 +138,7 @@ import { namedAndMore } from "@cawco/providers/names";
 import { Deferred, Effect, Fiber, Schema } from "effect";
 import { z } from "zod";
 import { ensureGateToken } from "../browser/gate";
+import { wholeToGoOn } from "../cut-short";
 import { runFork, runPromise } from "../daemon-runtime";
 import { isGitDir } from "../git-dir";
 import { openGithubDoor } from "../github-door";
@@ -354,6 +355,7 @@ const placeReady = async (ref: WorkspaceRef): Promise<void> => {
   }
   if (layer.form === "overlay") {
     await ensureView(ref.id, layer);
+    await wholeToGoOn(ref.id, layer);
     return;
   }
   const git = await lstat(join(ref.path, ".git")).catch(() => undefined);
