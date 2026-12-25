@@ -11,6 +11,7 @@ import {
   type AgyHostEvent,
   agyHostCommand,
 } from "@cawco/core/harness/agy-host-state";
+import { ownPid, signal as sendSignal } from "@cawco/core/signal-wall";
 import { unhandled } from "@cawco/core/unhandled";
 import { type AgySession, startAgyHost } from "./agy-runtime";
 import { hostFailure, hostWords } from "./host-line";
@@ -36,6 +37,10 @@ function begin(
     permissionResolved: (requestId, outcome) =>
       say({ type: "permissionResolved", requestId, outcome }),
     failed: (error) => say({ type: "failed", ...hostFailure(error) }),
+    // Once what it said last is written: its agent reads the death off the
+    // keeper's word of this process (hosted-session.ts `exit`).
+    died: (signal) =>
+      process.stdout.write("", () => sendSignal(ownPid(), signal)),
     refused: (error) => say({ type: "refused", error }),
     rejected: (uuid, error) =>
       say({ type: "rejected", uuid, error: hostWords(error) }),
