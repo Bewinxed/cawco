@@ -89,6 +89,7 @@ import {
   valueParts,
 } from "./css-source";
 import { type Built, builtWords, type Place, placeIn } from "./generated";
+import { ordersTurned } from "./order";
 import {
   type CssPipeline,
   compileServed,
@@ -2685,6 +2686,38 @@ const conditionsOf = (notes: readonly string[]): string[] => [
   ),
 ];
 
+/** Whether the project's Tailwind sorts a utility of the project's by what it declares: v4's does; v3's stands where its layer writes it. */
+const sorted = (ctx: Ctx): boolean =>
+  ctx.tw !== null && !isTailwind3(ctx.host.root);
+
+/** Whether a write that leaves a rule's body declaring something else (`changes`) moves the rule in Tailwind's order: it stands in an `@utility`'s. */
+const sortsBody = (ctx: Ctx, found: Found, changes = true): boolean =>
+  changes && UTILITY_NAME.test(found.conditions[0] ?? "") && sorted(ctx);
+
+/** Whether a source writes a class that declares other names than class `token` it goes in for, or beside it: what an `@utility` it stands in is sorted by. */
+function declaresOther(
+  { tw }: Ctx,
+  token: string,
+  source: TuneSource
+): boolean {
+  const plan = planOf(source.plan);
+  if (!(tw && plan)) {
+    return false;
+  }
+  const namesOf = (names: readonly string[]): string =>
+    names
+      .flatMap((name) => writtenBy(tw, name) ?? [])
+      .map(({ property }) => property)
+      .sort()
+      .join(" ");
+  const was = namesOf([token]);
+  return Object.keys(plan.keys).some((step) => {
+    const made = (plannedText(plan, step) ?? "").split(SPACES).filter(Boolean);
+    const stands = plan.start === plan.end ? [token] : [];
+    return namesOf([...stands, ...made]) !== was;
+  });
+}
+
 /** The class an `@apply` lists as a source ({@link heldIn} is what it is written over): every element the rule it stands in wins on moves. */
 async function appliedSource(
   part: Part,
@@ -2702,6 +2735,10 @@ async function appliedSource(
   );
   return {
     ...source,
+    sorts:
+      found.through.length > 0 &&
+      sorted(ctx) &&
+      declaresOther(ctx, setter.token, source),
     beaten: carrierBeats(part, setter, answer, source.covers.from),
     reach: applierReach(part, found),
     files: [fromRoot(ctx.host.root, found.file)],
@@ -2774,6 +2811,7 @@ async function classPlace(
     at: placeOf(ctx.host.root, hit.file, text, hit.start),
     reach: reached.reach,
     files: reached.files,
+    sorts: applied !== null && applied.through.length > 0 && sorted(ctx),
     span: classSpan(ctx, named, hit, winner.property),
   };
 }
@@ -3840,6 +3878,7 @@ function ruleSource(
       reach: sourceReach(part, setter),
       files: [fromRoot(ctx.host.root, found.file)],
       note: null,
+      sorts: sortsBody(ctx, found),
       covers,
       beaten,
       preview: {
@@ -3886,6 +3925,8 @@ function ruleSource(
     files: [fromRoot(ctx.host.root, found.file)],
     note: null,
     rebuild,
+    // A declaration beside it is one more: its value's own place declares what stood there.
+    sorts: sortsBody(ctx, found, spot.kind === "beside"),
     covers: written,
     beaten: null,
     preview: {
@@ -4895,6 +4936,8 @@ interface RemovePlace {
   at: string;
   files: string[];
   reach: TuneReachRule;
+  /** It stands in an `@utility`'s body (core `TuneRemoval.sorts`). */
+  sorts?: boolean;
   span: TuneRemoveSpan;
 }
 
@@ -5489,6 +5532,7 @@ function rulePlace(part: Part, setter: RuleSetter): RemovePlace {
     at,
     reach: ruleReach(part, found),
     files: [fromRoot(ctx.host.root, found.file)],
+    sorts: sortsBody(ctx, found),
     span: declarationSpan(
       part,
       at,
@@ -5535,6 +5579,7 @@ function removeTraced(
     covers: part.covers,
     reach: places.map((place) => place.reach),
     files: [...new Set(places.flatMap((place) => place.files))],
+    sorts: places.some((place) => place.sorts),
     plan: removePlanText({
       kind: "remove",
       property,
@@ -5932,6 +5977,18 @@ export async function traced(
     },
     resolve: host.resolve,
   };
+  if (asked.orders) {
+    const tw = await tailwindOf(host, asked);
+    const { lists } = asked.orders;
+    return {
+      root: host.root,
+      scales: {},
+      winners: [],
+      orders: tw
+        ? await ordersTurned(host.root, tw, await host.postcss(), asked.orders)
+        : lists.map(() => null),
+    };
+  }
   const ask = await askPlaced(host.root, asked, reader);
   const tw = await tailwindOf(host, ask);
   // Tailwind v3 meets a class by its config's `content`, which no compile is handed.

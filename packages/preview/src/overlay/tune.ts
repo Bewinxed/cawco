@@ -1502,6 +1502,8 @@ interface Chosen {
   ladder: Element[];
   /** By the same keys, the elements a write may move, which the page's classes can't tell ({@link MayReach}). */
   mayReach: Map<string, MayReach>;
+  /** The changes whose write moves an `@utility` in Tailwind's order that the host was asked of already, as they stood together. */
+  ordered: Set<string>;
   parts: ChosenPart[];
   /** When the reaches were found, by the page's count of mounts ({@link Mounts}): a reach found before the page mounted an element may leave it out. */
   reachedAt: number;
@@ -4711,6 +4713,7 @@ export function startTune(deps: TuneDeps) {
       id: crypto.randomUUID().slice(0, 8),
       ladder: made.ladder,
       parts,
+      ordered: new Set(),
       reaches: new Map(),
       mayReach: new Map(),
       read: made.said,
@@ -7476,11 +7479,126 @@ export function startTune(deps: TuneDeps) {
   /** The latest preview each chosen element waits to draw while its gates are read. */
   const waiting = new Map<string, Asked>();
 
+  /** Of `changes`, those whose write changes what an `@utility` declares (core `TuneSource.sorts`), each as a keep sends it. */
+  const sortingOf = (
+    one: Chosen,
+    changes: readonly TuneChange[]
+  ): { change: TuneChange; plan: string; step: string }[] =>
+    changes.flatMap((change) => {
+      const p = partAtOf(one, change);
+      const offered = isRemoveStep(change.step)
+        ? removeOfferOf(one, p, change.scope)
+        : changeOfferOf(one, p, change.scope);
+      const source = offered?.sources[change.source];
+      return offered && offered.kind !== "agent" && source?.sorts
+        ? [{ change, plan: source.plan, step: change.step }]
+        : [];
+    });
+  const sortingKey = (sorting: ReturnType<typeof sortingOf>): string =>
+    JSON.stringify(sorting.map(({ plan, step }) => [plan, step]));
+
+  /** Each distinct class list of the elements `changes` land on, and how many have it. */
+  const listsUnder = (
+    one: Chosen,
+    changes: readonly TuneChange[]
+  ): Map<string, number> => {
+    const els = new Set(
+      changes.flatMap(
+        (change) =>
+          one.gates.get(changeKeyOf(partAtOf(one, change), change))?.carries ??
+          []
+      )
+    );
+    const counts = new Map<string, number>();
+    for (const el of els) {
+      const list = [...el.classList].sort().join(" ");
+      counts.set(list, (counts.get(list) ?? 0) + 1);
+    }
+    return counts;
+  };
+
+  /** Why the host's answer on the order writes leave (`answer`, asked of `counts`' class lists) keeps them from being offered; null where they turn nothing. */
+  const turnedWhy = (
+    answer: TuneTraced | TuneRefusal,
+    counts: ReadonlyMap<string, number>
+  ): string | null => {
+    if ("code" in answer) {
+      return answer.words;
+    }
+    const { orders } = answer;
+    if (!orders) {
+      return words.unproven;
+    }
+    const turned = orders.find((each) => each !== null);
+    if (!turned) {
+      return null;
+    }
+    const alike = [...counts.values()].filter(
+      (_, at) =>
+        orders[at]?.by === turned.by && orders[at]?.over === turned.over
+    );
+    return words.turnsOrder(
+      turned.by,
+      turned.over,
+      alike.reduce((sum, count) => sum + count, 0)
+    );
+  };
+
+  /**
+   * The writes of `changes` that move an `@utility` in Tailwind's order made
+   * the agent's where that turns it past another class of an element they
+   * stand on: the element would show the other's value, or the utility's in
+   * its place, which no drawing of the step shows. Asked of the host, by the
+   * project's own Tailwind, once for the changes as they stand together;
+   * whether it made any so.
+   */
+  const ordersDemote = async (
+    one: Chosen,
+    changes: readonly TuneChange[]
+  ): Promise<boolean> => {
+    const sorting = sortingOf(one, changes);
+    const key = sortingKey(sorting);
+    if (sorting.length === 0 || !one.ask || one.ordered.has(key)) {
+      return false;
+    }
+    const those = sorting.map(({ change }) => change);
+    const counts = listsUnder(one, those);
+    const answer = await traceOf({
+      ...one.ask,
+      orders: {
+        changes: sorting.map(({ plan, step }) => ({ plan, step })),
+        lists: [...counts.keys()].map((list) => list.split(" ")),
+      },
+    });
+    one.ordered.add(key);
+    const why = turnedWhy(answer, counts);
+    if (why === null) {
+      return false;
+    }
+    for (const change of those) {
+      const gate = changeKeyOf(partAtOf(one, change), change);
+      one.gates.delete(gate);
+      one.reaches.delete(gate);
+      one.mayReach.delete(gate);
+    }
+    demote(
+      one,
+      those.map((change) => [change, why])
+    );
+    return true;
+  };
+
+      return;
+    }
   /** The newest preview `one` waits on drawn once its gates are read: a newer one asked while they are read is gated and drawn instead. */
   const gateThenDraw = async (one: Chosen): Promise<void> => {
     for (let next = waiting.get(one.id); next; next = waiting.get(one.id)) {
       const live = () => waiting.get(one.id) === next;
       await gatesOf(one, next.changes);
+      if (await ordersDemote(one, next.changes)) {
+        // The agent's now, drawn as it is asked.
+        await gatesOf(one, next.changes);
+      }
       const named = live() ? await namedOf(one, next.changes, live) : null;
       if (named && live()) {
         waiting.delete(one.id);
@@ -7513,8 +7631,6 @@ export function startTune(deps: TuneDeps) {
       held.delete(id);
       drawHeld();
       previewFailed({ id }, asked, words.noElement(id));
-      return;
-    }
     const now = standingOf(one);
     if (now && now !== one.el) {
       // Drawn anew since it was read: drawn on as it stands, and read again by itself ({@link hearTaken}).
@@ -7528,7 +7644,14 @@ export function startTune(deps: TuneDeps) {
         : sourceKey(p, change.scope, change.source);
       return p >= 0 && !one.gates.has(key);
     });
-    if (due || !(asked.named || turnedBy(one, changes).length === 0)) {
+    const sorting = sortingOf(one, changes);
+    const unordered =
+      sorting.length > 0 && !one.ordered.has(sortingKey(sorting));
+    if (
+      due ||
+      unordered ||
+      !(asked.named || turnedBy(one, changes).length === 0)
+    ) {
       // A first use, or classes that move more by their names: read in tasks of their own; the newest preview asked meanwhile is drawn after.
       const had = waiting.has(id);
       waiting.set(id, asked);
