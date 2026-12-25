@@ -256,6 +256,8 @@ export interface ArtifactsDb {
     snapshot: Uint8Array,
     changed: boolean
   ) => boolean;
+  /** Every design graph, none a held next version, the newest worked on first. */
+  readonly components: () => ArtifactRow[];
   /**
    * A new row, its preview origin minted with it (schema.ts
    * `artifacts.origin`), whatever `row` was copied from; `composer` only on
@@ -320,8 +322,6 @@ export interface ArtifactsDb {
   readonly ofMaker: (instanceId: string) => ArtifactRow[];
   /** A project's artifacts, any of its sessions', newest first. */
   readonly ofProject: (projectId: string) => ArtifactRow[];
-  /** Every design graph, none a held next version, the newest worked on first. */
-  readonly components: () => ArtifactRow[];
   /** Every decision page (kind `page`), none a held next version: what shows other artifacts as its pieces. Oldest first, by its kind. */
   readonly pages: () => ArtifactRow[];
   /** Of {@link pages}, those that may wait on the person: {@link mayWait}'s, and one to try, which waits by its Send and is not marked. */

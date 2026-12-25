@@ -91,8 +91,8 @@
   import { PaneCanvas } from "./pane-canvas.svelte";
   import { PaneClose } from "./pane-close.svelte";
   import { PaneDoc } from "./pane-doc.svelte";
-  import { PaneKeys } from "./pane-keys.svelte";
   import { PaneGraph } from "./pane-graph.svelte";
+  import { PaneKeys } from "./pane-keys.svelte";
   import { PaneLayout } from "./pane-layout.svelte";
   import { PaneMode } from "./pane-mode.svelte";
   import { PaneNotice } from "./pane-notice.svelte";

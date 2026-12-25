@@ -41,6 +41,12 @@ export class PaneTune {
       }
     });
     $effect(() => {
+      // Turned on, or its page loaded again on the design's build while it is.
+      if (this.on && deps.inGraph() && deps.paneGraph.live === "built") {
+        untrack(deps.paneGraph.goLive);
+      }
+    });
+    $effect(() => {
       const armed = this.on && this.starting === null;
       untrack(() => deps.session.setOn(armed));
     });
@@ -48,7 +54,7 @@ export class PaneTune {
 
   setOn = (on: boolean): void => {
     this.on = on;
-    if (on && this.#deps.inGraph()) {
+    if (on && this.#deps.paneGraph.live === "failed") {
       this.#deps.paneGraph.goLive();
     }
   };

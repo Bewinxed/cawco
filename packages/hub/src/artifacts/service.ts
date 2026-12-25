@@ -5807,10 +5807,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           const told = artifactToolWords.unbuildableTold(
             meta.get("unbuildable") ?? ""
           );
-          const heard = meta.get("errorsHeard") ?? [];
+          const errorsHeard = meta.get("errorsHeard") ?? [];
           meta.set(
             "errorsHeard",
-            heard.filter((key) => !key.endsWith(told))
+            errorsHeard.filter((key) => !key.endsWith(told))
           );
           meta.delete("unbuildable");
         } else {
@@ -5845,18 +5845,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
             graphBuildOf(row) === null &&
             unbuildable(row.id) === null
         );
-      const [waiting, rest] = [
-        rows.filter((row) => waitsOnPerson(row)),
-        rows.filter((row) => !waitsOnPerson(row)),
+      return [
+        ...rows.filter((row) => waitsOnPerson(row)),
+        ...rows.filter((row) => !waitsOnPerson(row)),
       ];
-      return [...waiting, ...rest];
     },
     /** Session `id`'s turn ended: each design it made or holds is built as that turn left it (stage-builds.ts), so a person who opens one next finds it so. */
     turnBuilt: (id: string): void => {
-      const own = new Map(
+      const its = new Map(
         [...db.ofInstance(id), ...db.ofMaker(id)].map((row) => [row.id, row])
       );
-      for (const row of own.values()) {
+      for (const row of its.values()) {
         if (row.kind === "component") {
           deps.ensureBuild(row.id, "its session's turn ended");
         }

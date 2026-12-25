@@ -65,7 +65,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { availableParallelism, loadavg, totalmem } from "node:os";
+import { totalmem } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { PictureCut } from "@cawco/core/artifact-picture";
 import type { BackoffPolicy } from "@cawco/core/backoff";
@@ -85,6 +85,7 @@ import {
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { heldBrowserPorts } from "@cawco/core/env-ports";
+import { machinePlace, takeSlot } from "@cawco/core/heavy-slots";
 import { OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
@@ -2667,37 +2668,105 @@ export async function buildStage(
   workspace: WorkspaceRef,
   ask: StageBuild
 ): Promise<StageBuildAnswer> {
-  const [key, run] = ask.read
-    ? [
-        `${workspace.id} ${ask.artifact} ${ask.have} read ${ask.read.join(" ")}`,
-        readNow,
-      ]
-    : [
-        `${workspace.id} ${ask.artifact}${ask.look ? " look" : ""}`,
-        buildNow,
-      ];
-  return await buildsRunning.runPromise(key, () =>
-    run(ports, workspace, ask).catch((error: unknown): StageBuildAnswer => ({
-      failed: error instanceof Error ? error.message : String(error),
-    }))
-  );
+  const failed = (error: unknown): StageBuildAnswer => ({
+    failed: error instanceof Error ? error.message : String(error),
+  });
+  const built = (asked: StageBuild) =>
+    buildsRunning.runPromise(
+      `${workspace.id} ${ask.artifact}${ask.look ? " look" : ""}`,
+      () => buildNow(ports, workspace, asked).catch(failed)
+    );
+  if (ask.read) {
+    return await buildsRunning.runPromise(
+      `${workspace.id} ${ask.artifact} ${ask.have} read ${ask.read.join(" ")}`,
+      () => readNow(ports, workspace, ask).catch(failed)
+    );
+  }
+  return ask.quiet
+    ? await inTurn(ports, workspace, ask, () => built(ask)).catch(failed)
+    : await built(ask);
 }
+
+/**
+ * A build nobody waits on (`quiet`), made by `build` in its turn of the
+ * machine's heavy-work line (core heavy-slots.ts), behind every check that
+ * came before it and ahead of those that come after. Its clone is cut and
+ * its project installed first, which takes a turn of its own: a run that
+ * held one while it waited on an install's would wait on itself where the
+ * machine has a single slot. A build a person or an agent asks for meanwhile
+ * is made at once, and this one then finds it standing. No turn within the
+ * line's longest wait is `busy`: the hub asks again.
+ */
+const inTurn = async (
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  ask: StageBuild,
+  build: () => Promise<StageBuildAnswer>
+): Promise<StageBuildAnswer> => {
+  if (!folderStands(workspace.path)) {
+    return treeGone(workspace);
+  }
+  await designAt(ports, workspace, ask);
+  const lease = await takeSlot(
+    machinePlace(),
+    `a design's build (${shortId(ask.artifact)})`,
+    { say: (line) => console.info(`[heavy-slot] ${line}`) }
+  ).catch((error: unknown) => {
+    console.info(`[stage] ${shortId(ask.artifact)} waits on: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  });
+  if (!lease) {
+    return { busy: true };
+  }
+  try {
+    return await build();
+  } finally {
+    lease.release();
+  }
+};
 
 /** Why no build is made of a design whose tree went from this machine. */
 const treeGone = (workspace: WorkspaceRef): StageBuildAnswer => ({
   gone: `${workspace.path} is not standing on this machine any more, so its design isn't built again here.`,
 });
 
+/** Whether a workspace's folder `path` is on this machine. */
+const folderStands = (path: string): boolean =>
+  statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+
+/**
+ * Where design `ask` is built: its workspace's tree, a place's stage clone
+ * cut where none stands, with its project installed; its files there; and a
+ * file of it (`at`) its toolchain is found from. A design folder is its own
+ * toolchain root, found from a file of it as its stage's is
+ * ({@link rootStage}).
+ */
+const designAt = async (
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  ask: StageBuild
+) => {
+  const tree = await treeOf(workspace, ports);
+  const pages = workspaceIdKind(workspace.id) === "design";
+  const named = ask.files.map((file) =>
+    pages ? canvasFile(tree, file) : storyPath(tree, file)
+  );
+  const [first] = named;
+  if (!first) {
+    throw new Error("A design graph names no file to build.");
+  }
+  const at = pages ? join(tree.folder, "package.json") : first;
+  await installedFor(tree, dirname(at));
+  return { at, first, named, pages, tree };
+};
+
 async function buildNow(
   ports: StagePorts,
   workspace: WorkspaceRef,
   ask: StageBuild
 ): Promise<StageBuildAnswer> {
-  if (ask.quiet && (loadavg()[0] ?? 0) > availableParallelism()) {
-    return { busy: true };
-  }
   const { path } = workspace;
-  if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
+  if (!folderStands(path)) {
     return treeGone(workspace);
   }
   const host = await stageHostKey();
@@ -2713,19 +2782,11 @@ async function buildNow(
   if (stands && reads.host === host && reads.key === ask.have) {
     return { fresh: true };
   }
-  // Its files are to be read for a build: a place's stage clone is cut where none stands.
-  const tree = await treeOf(workspace, ports);
-  const pages = workspaceIdKind(workspace.id) === "design";
-  const named = ask.files.map((file) =>
-    pages ? canvasFile(tree, file) : storyPath(tree, file)
+  const { at, first, named, pages, tree } = await designAt(
+    ports,
+    workspace,
+    ask
   );
-  const [first] = named;
-  if (!first) {
-    return { failed: "A design graph names no file to build." };
-  }
-  // A design folder is its own toolchain root, found from a file of it as its stage's is ({@link rootStage}).
-  const at = pages ? join(tree.folder, "package.json") : first;
-  await installedFor(tree, dirname(at));
   const { root, runs } = stageFor(tree, at, pages);
   if (runs.kind === "sheet" && runs.toolchain !== "vite") {
     return {
@@ -2795,10 +2856,10 @@ async function buildNow(
     )
   );
   const { built, inputs, since } = made;
-  const stage = stageNow();
-  if (ask.quiet && !upBefore && stage?.status === "live" && !stage.viewers) {
+  const after = stageNow();
+  if (ask.quiet && !upBefore && after?.status === "live" && !after.viewers) {
     // Started for this build alone: nothing keeps it, nor its workspace, standing.
-    sleep(stage);
+    sleep(after);
   }
   await keepReads(
     { workspace: workspace.id, artifact: ask.artifact },

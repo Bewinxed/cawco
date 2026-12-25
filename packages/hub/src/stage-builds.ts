@@ -185,13 +185,13 @@ export interface StageBuildsDeps {
     at: string,
     ask: StageBuildDrop
   ) => Promise<StageBuildDropped | StageCallRefused>;
+  /** Artifact `id`'s code doesn't build as its session's last work on it left it: `why`, or null once it does. */
+  failing: (id: string, why: string | null) => void;
   /** Files of a build read off its machine (agent stage.ts `stageBuildFiles`). */
   files: (
     at: string,
     ask: StageBuildFilesAsk
   ) => Promise<StageBuildFiles | StageCallRefused>;
-  /** Artifact `id`'s code doesn't build as its session's last work on it left it: `why`, or null once it does. */
-  failing: (id: string, why: string | null) => void;
   /** Artifact `id`'s graph is drawn from build `key`; `edited`, an edit has moved what that was built from as a panel stood open on it. */
   graphed: (id: string, key: string, edited: boolean) => void;
   lifetime: HubLifetimeShape;
@@ -208,7 +208,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   /** Each build asked and not answered yet, by its artifact: an ask meanwhile joins it. */
   const running = makeJoin<string, BuildRan>();
   /** The designs whose files moved while a build of them ran, which may have read them before: built once more as it ends. */
-  const again = new Set<string>();
+  const buildAgain = new Set<string>();
   /** Each look asked and not answered yet, by its artifact. */
   const looking = makeJoin<string, void>();
   /** How each design's files stood as it was last looked at, by its artifact, and when: another answer in the looks of one open is an edit made under it. */
@@ -314,7 +314,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
     rmSync(heldPath(id), { force: true });
     keepUnbuildable(id, null);
-    again.delete(id);
+    buildAgain.delete(id);
     lookedAt.delete(id);
     stoodAt.delete(id);
     failed.delete(id);
@@ -531,11 +531,11 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     built: StageBuilt
   ): Promise<BuildRan> => {
     const held = heldBuild(id);
-    const again = Object.entries(held?.built.sizes ?? {}).flatMap(
+    const readBefore = Object.entries(held?.built.sizes ?? {}).flatMap(
       ([file, own]) =>
         Object.keys(own).map((story) => fileStoryRef(file, story))
     );
-    const left = storiesUnread(built, []).filter((ref) => again.includes(ref));
+    const left = storiesUnread(built, []).filter((ref) => readBefore.includes(ref));
     const [drawn] = await Promise.all([
       left.length > 0 ? readIn(id, at, built, left) : built,
       pull(at.workspace, id, at.files, built),
@@ -562,29 +562,40 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     return ran;
   };
 
-  /** Artifact `id`'s build asked of its machine now, and what came of it: its session told where its code doesn't build any more, whatever build stands. */
-  const buildNow = async (
-    id: string,
-    why: string,
-    quiet: boolean
-  ): Promise<BuildRan> => {
-    const sheet = graphOf(id);
+  /** Artifact `id`'s build, of the files at `at`, asked of its machine: `quiet`, in the machine's line. */
+  const asked = (id: string, at: BuiltAt, quiet = false) => {
     const held = heldBuild(id);
-    if (!sheet) {
-      return { fault: null };
-    }
-    if (!(held || first.has(id))) {
-      first.add(id);
-      deps.moved(id);
-    }
-    const said = await deps.build(sheet.workspace, {
+    return deps.build(at.workspace, {
       artifact: id,
-      files: sheet.files,
+      files: at.files,
       ...(held ? { have: held.built.key } : {}),
       ...(quiet ? { quiet } : {}),
     });
+  };
+
+  /** Artifact `id`'s build asked of its machine now, and what came of it ({@link came}). */
+  const buildNow = async (id: string, why: string): Promise<BuildRan> => {
+    const sheet = graphOf(id);
+    if (!sheet) {
+      return { fault: null };
+    }
+    if (!(heldBuild(id) || first.has(id))) {
+      first.add(id);
+      deps.moved(id);
+    }
+    return await came(id, why, sheet, await asked(id, sheet));
+  };
+
+  /** What artifact `id`'s machine `said` of its build, of the files at `sheet`, kept: its session told where its code doesn't build any more, whatever build stands. */
+  const came = async (
+    id: string,
+    why: string,
+    sheet: BuiltAt,
+    said: Awaited<ReturnType<typeof asked>>,
+    quiet = false
+  ): Promise<BuildRan> => {
+    const held = heldBuild(id);
     if ("busy" in said) {
-      first.delete(id);
       return { busy: true, fault: null };
     }
     if ("refused" in said) {
@@ -630,14 +641,40 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   const ensure = async (
     id: string,
     why: string,
-    force = false,
-    quiet = false
+    force = false
   ): Promise<BuildRan> => {
     if (!force && Date.now() - (lookedAt.get(id) ?? 0) < LOOK_MS) {
       return { fault: null };
     }
+    return await joined(id, why, () => buildNow(id, why));
+  };
+
+  /**
+   * Artifact `id` built where nobody waits on it (design-backfill.ts). It
+   * may stand in its machine's line for an hour, so until its answer comes
+   * any other build of the design goes ahead of it; one under way then is
+   * newer, and is the one taken.
+   */
+  const quietly = async (id: string): Promise<BuildRan> => {
+    const why = "it had no build to open on";
+    const sheet = graphOf(id);
+    if (!sheet) {
+      return { fault: null };
+    }
+    const said = await asked(id, sheet, true).catch((error: unknown) => ({
+      refused: error instanceof Error ? error.message : String(error),
+    }));
+    return await joined(id, why, () => came(id, why, sheet, said, true));
+  };
+
+  /** `run` as artifact `id`'s one build under way, or the one that is; its files having moved meanwhile, one more after it. */
+  const joined = async (
+    id: string,
+    why: string,
+    run: () => Promise<BuildRan>
+  ): Promise<BuildRan> => {
     const ran = await running.runPromise(id, () =>
-      buildNow(id, why, quiet).catch((error: unknown): BuildRan => {
+      run().catch((error: unknown): BuildRan => {
         const words = error instanceof Error ? error.message : String(error);
         console.warn(`[stage-builds] ${shortId(id)} (${why}): ${words}`);
         failed.set(id, words);
@@ -645,7 +682,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         return { fault: words };
       })
     );
-    if (again.delete(id)) {
+    if (buildAgain.delete(id)) {
       deps.lifetime.fork(
         "a design built again",
         Effect.promise(() => changed(id, "its files moved as it was built"))
@@ -657,7 +694,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   /** Artifact `id`'s files have moved, or may have: its build made current as they stand now, one more made after any that was under way. */
   const changed = async (id: string, why: string): Promise<void> => {
     if (running.isRunning(id)) {
-      again.add(id);
+      buildAgain.add(id);
       return;
     }
     await ensure(id, why, true);
@@ -846,8 +883,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   return {
     changed,
     /** Artifact `id` built where nobody waits on it (design-backfill.ts). */
-    quietly: (id: string): Promise<BuildRan> =>
-      ensure(id, "it had no build to open on", true, true),
+    quietly,
     standing,
     shows,
     /** What the stylesheets of artifact `id`'s build held do to one another's drawings (core `BuiltSheets`): read by the hub alone, as it says which stories a page draws itself. */

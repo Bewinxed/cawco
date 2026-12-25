@@ -108,9 +108,19 @@ export const stageBuildLane: ControlLane<
   "stageBuildDrop" | "stageBuildFiles"
 > = (control) => `stage-build:${control.args[1].artifact}`;
 
-/** A design graph's build in its design's lane ({@link stageBuildLane}); a read of its stories, which draws them, beside it, so the next build never waits on one. */
-export const stageBuildAskLane: ControlLane<"stageBuild"> = (control) =>
-  `${control.args[1].read ? "stage-build-read" : "stage-build"}:${control.args[1].artifact}`;
+/**
+ * A design graph's build in its design's lane ({@link stageBuildLane}). A
+ * read of its stories, which draws them, and a `quiet` build, which waits
+ * its turn in the machine's line, each go beside it, so the next build never
+ * waits on one.
+ */
+export const stageBuildAskLane: ControlLane<"stageBuild"> = (control) => {
+  const [, { artifact, quiet, read }] = control.args;
+  if (read) {
+    return `stage-build-read:${artifact}`;
+  }
+  return `${quiet ? "stage-build-quiet" : "stage-build"}:${artifact}`;
+};
 
 /**
  * What one workspace's stage is asked (`what`), one after another there and
