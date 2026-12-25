@@ -3921,6 +3921,13 @@
       "when": 1798156342493,
       "tag": "0567_spend_off_the_index",
       "breakpoints": true
+    },
+    {
+      "idx": 568,
+      "version": "6",
+      "when": 1798167543085,
+      "tag": "0568_held_trigger_own",
+      "breakpoints": true
     }
   ]
 }

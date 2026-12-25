@@ -8040,7 +8040,8 @@
       "checking",
       "folder",
       "machine",
-      "session"
+      "session",
+      "stopped"
     ]
   },
   "held_triggers.comments": {
@@ -8050,6 +8051,102 @@
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
     }
+  },
+  "held_triggers.own": {
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "answers"
+          },
+          "since": {
+            "type": "number"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "since",
+          "to"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "marks"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "said"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "const": "you"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "words": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "by",
+                  "words"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "const": "act"
+                  },
+                  "line": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "by",
+                  "line",
+                  "text"
+                ]
+              }
+            ]
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "said",
+          "to"
+        ]
+      }
+    ]
   },
   "held_triggers.thing_kind": {
     "type": "string",

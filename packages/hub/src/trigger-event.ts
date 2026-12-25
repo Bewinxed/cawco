@@ -3,8 +3,9 @@
  * router is triggers.ts), with the kinds of trigger and the skill each
  * names. Below both caw.ts and triggers.ts, which each read it.
  */
-import type { InstanceRow, SendPayload } from "@cawco/core/protocol";
+import type { SendPayload } from "@cawco/core/protocol";
 import type { Thing } from "@cawco/core/triggers";
+import type { OwnSaid } from "./db/stored-types";
 
 /** What a send carries besides its words: pictures (base64) and attachments. */
 export type Carried = Pick<SendPayload, "attachments" | "images">;
@@ -35,6 +36,10 @@ export const EVENT_SKILLS = {
 /** What kind of event a send to the project's conversation is ({@link EVENT_SKILLS}). */
 export type EventKind = keyof typeof EVENT_SKILLS;
 
+/** Whether `kind`, as a held trigger's row keeps it, is an event's. */
+export const isEventKind = (kind: string): kind is EventKind =>
+  Object.hasOwn(EVENT_SKILLS, kind);
+
 /**
  * One trigger on a thing of a project: what happened, to which thing, what
  * changed, who did it, when, and its kind.
@@ -48,13 +53,6 @@ export interface TriggerEvent {
   carried?: Carried;
   /** The person's comments on its task it carries, each by when it was written, ms: held on the project, each says so on the task (core held-sends.ts). */
   comments?: number[];
-  /**
-   * How it is said to the thing's own session when its kind says it its own
-   * way (the person's marks on an artifact, folded with what is still
-   * unread there): whether the session took it. Left out, it is sent as
-   * the person's words when `who` is "you", else as the hub's word.
-   */
-  deliver?: (owner: InstanceRow) => Promise<boolean>;
   /** What changed, verbatim: the comment, the pin's text, the event as data. */
   delta: string;
   /**
@@ -65,6 +63,12 @@ export interface TriggerEvent {
   gate?: string;
   /** Its kind: the skill it names (caw.ts `EVENT_SKILLS`). */
   kind: EventKind;
+  /**
+   * How the session its thing is its own hears it, now or as it next runs,
+   * when that is not `delta`. Left out, it is sent as the person's words
+   * when `who` is "you", else as the hub's word.
+   */
+  own?: OwnSaid;
   /** The event route that delivered it: its mode wins. */
   route?: string;
   /** The routine whose run or report it is: its mode wins, and a send names it (its origin). */

@@ -46425,7 +46425,7 @@
             "type": "number"
           },
           "waits": {
-            "description": "His last Send of it is held on the project, no session having it yet (core held-sends.ts), and why; null once one has.",
+            "description": "Something he sent of it (its picks, a note, a comment) is held on the project, no session having it yet (core held-sends.ts), and why; null once one has it all.",
             "$ref": "#/components/schemas/HeldSends"
           },
           "writer": {
@@ -46514,7 +46514,7 @@
             "type": "number"
           },
           "waits": {
-            "description": "His last Send of it is held on the project, no session having it yet (core held-sends.ts), and why; null once one has.",
+            "description": "Something he sent of it (its picks, a note, a comment) is held on the project, no session having it yet (core held-sends.ts), and why; null once one has it all.",
             "$ref": "#/components/schemas/HeldSends"
           },
           "writer": {
@@ -53052,7 +53052,8 @@
           "checking",
           "folder",
           "machine",
-          "session"
+          "session",
+          "stopped"
         ]
       },
       "HomeCredential": {

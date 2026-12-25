@@ -93,6 +93,7 @@ import type {
   McpAuthMode as McpAuthModeType,
   MoveAsker as MoveAskerType,
   Origin as OriginType,
+  OwnSaid as OwnSaidType,
   PreparedContinuation as PreparedContinuationType,
   PresenceKind as PresenceKindType,
   PreviewSettingsMode as PreviewSettingsModeType,
@@ -917,6 +918,44 @@ const OriginShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const OriginSchema: z.ZodLazy<z.ZodType<OriginType>> = OriginShape;
 export type OriginOutput = z.output<typeof OriginShape>;
+
+const PersonsSendShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        by: z.literal("you"),
+        note: z.string().optional(),
+        words: z.string(),
+      }),
+      z.object({ by: z.literal("act"), line: z.string(), text: z.string() }),
+    ]),
+    "PersonsSend",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export type PersonsSendOutput = z.output<typeof PersonsSendShape>;
+
+const OwnSaidShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.literal("answers"),
+        since: z.number(),
+        to: z.string(),
+      }),
+      z.object({ kind: z.literal("marks") }),
+      z.object({
+        kind: z.literal("said"),
+        said: PersonsSendShape.unwrap(),
+        to: z.string(),
+      }),
+    ]),
+    "OwnSaid",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export const OwnSaidSchema: z.ZodLazy<z.ZodType<OwnSaidType>> = OwnSaidShape;
+export type OwnSaidOutput = z.output<typeof OwnSaidShape>;
 
 const ContinuationSourceShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

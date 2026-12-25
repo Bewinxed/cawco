@@ -7,7 +7,9 @@ import type { InstanceStatus } from "@cawco/core/protocol";
  * work item (its parent's id), a session's stop at its limit (its id), a
  * machine's facts, its status or its inventory (the machine's id), a former
  * id, a continuation job; and, for no collection, a session that gained a
- * process (`process_up`, its id), which the publish hands its owed sends.
+ * process (`process_up`, its id), which the publish hands its owed sends,
+ * and one whose status moved (`status`, its id), whose held sends the
+ * trigger router looks at again (triggers.ts `statusMoved`).
  */
 export type BoardChangeKind =
   | "session"
@@ -20,7 +22,8 @@ export type BoardChangeKind =
   | "continuation"
   | ViewChangeKind
   | ToolChangeKind
-  | "process_up";
+  | "process_up"
+  | "status";
 
 /**
  * What a write moved in a session's MCP tool list (delegation-mcp.ts
@@ -393,6 +396,15 @@ const LOGGED: readonly Logged[] = [
     kind: "process_up",
     columns: ["status"],
     enters: ["running", "starting"] satisfies InstanceStatus[],
+  },
+  // What waits for a session to run, or can't any more: its status moved,
+  // whichever path wrote it, or its row went.
+  {
+    name: "status",
+    table: "instances",
+    key: "id",
+    kind: "status",
+    columns: ["status"],
   },
   {
     name: "continuations",

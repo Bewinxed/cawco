@@ -2796,6 +2796,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     marked,
     personMarked,
     retry,
+    untakenMarks,
   } = createMarks({
     get addressOf() {
       return addressOf;
@@ -8537,6 +8538,29 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         throw new Error(`${labelOf(row)}: its Send told no one.`);
       }
       return came;
+    },
+
+    /**
+     * Session `instanceId`'s status moved: running, it is told what the
+     * person sent on its artifacts that no session took (their answers,
+     * {@link answersUntaken}; their marks, marks.ts `untakenMarks`), which
+     * no project holds. What a project holds goes to it the same way
+     * (triggers.ts `statusMoved`).
+     */
+    statusMoved: (instanceId: string): void => {
+      if (untaken.size + untakenMarks.size === 0) {
+        return;
+      }
+      if (deps.instance(instanceId)?.status !== "running") {
+        return;
+      }
+      for (const row of db.ofInstance(instanceId)) {
+        if (untakenMarks.has(row.id)) {
+          marked(row.id);
+        } else if (untaken.has(row.id)) {
+          answersNow(row.id);
+        }
+      }
     },
 
     /**

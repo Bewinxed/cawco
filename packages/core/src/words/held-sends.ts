@@ -16,6 +16,7 @@ const GOES: Record<HoldCause, string> = {
   folder: "It goes once the project has a folder to work in.",
   machine: "It goes once a machine is online.",
   session: "It goes once a session can take it.",
+  stopped: "It goes once its session runs again.",
 };
 
 /** When a held send goes, or what stops the session that would take it. */

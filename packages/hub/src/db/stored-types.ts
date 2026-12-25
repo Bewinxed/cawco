@@ -942,6 +942,30 @@ export type RemovedAccountWhy = "removed" | "joined";
  */
 export type StrandedWhy = "removed" | "signed-out" | "codex-signed-out";
 
+/**
+ * The person's words or act sent straight to one session (not through its
+ * project's conversation): their words, the whole of the message, with
+ * CawCo's `note` to the agent beside them in its reminder; or their act,
+ * CawCo's notice of it on the `act` origin (core `ACT_ORIGIN`) with the
+ * `line` the person reads of it.
+ */
+export type PersonsSend =
+  | { by: "you"; note?: string; words: string }
+  | { by: "act"; line: string; text: string };
+
+/**
+ * How the session a thing is its own hears a trigger on it (hub
+ * trigger-event.ts `TriggerEvent.own`; schema `held_triggers.own`): the
+ * person's marks on an artifact, folded with what is still unread there
+ * (`marks`); their answers on a page, which `to`, the session that asked,
+ * reads from `since` (`answers`); their words or act as `to` is told them
+ * (`said`).
+ */
+export type OwnSaid =
+  | { kind: "answers"; since: number; to: string }
+  | { kind: "marks" }
+  | { kind: "said"; said: PersonsSend; to: string };
+
 /** Where a tool call stands (schema `tool_call_keys.state`). */
 export type ToolCallKeyState = "running" | "answered" | "interrupted";
 

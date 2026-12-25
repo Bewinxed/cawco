@@ -14,6 +14,7 @@ import {
   heldTriggers,
   projectTriggerSettings,
 } from "./schema";
+import type { OwnSaid } from "./stored-types";
 
 export type HeldTriggerRow = typeof heldTriggers.$inferSelect;
 
@@ -27,10 +28,14 @@ export interface HeldTrigger {
   carried?: Carried;
   /** Why it waits; a delegate's report held for Caw says none. */
   cause?: HoldCause;
+  /** What refused it, in the hub's sentence (cause `session`). */
+  causeWhy?: string;
   /** The person's comments on its task it carries, each by when it was written, ms. */
   comments?: number[];
   delta: string;
   kind: string;
+  /** How its thing's own session hears it. */
+  own?: OwnSaid;
   thing: Thing & { name: string };
   what: string;
   who: string;
@@ -191,6 +196,8 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
         at: held.at,
         comments: held.comments ?? null,
         cause: held.cause ?? null,
+        causeWhy: held.causeWhy ?? null,
+        own: held.own ?? null,
       })
       .run();
   },

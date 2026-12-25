@@ -358,7 +358,6 @@ import {
 import { boardOf } from "./artifacts/access";
 import { createDesignFiles } from "./artifacts/design-files";
 import { createArtifactDocs } from "./artifacts/docs";
-import { pageWaitsOf } from "./artifacts/facts";
 import { createArtifactLane } from "./artifacts/lane";
 import { artifactPictures, artifactSend } from "./artifacts/page-posts";
 import { PageStores } from "./artifacts/page-stores";
@@ -398,13 +397,7 @@ import {
 import { TEMPLATE_SKILLS } from "./bundled-skills";
 import { createCallKeys } from "./call-keys";
 import { capabilityCalls } from "./capability-calls";
-import {
-  type Caw,
-  cawRoutes,
-  createCaw,
-  type PersonsSend,
-  stagePlaceRef,
-} from "./caw";
+import { type Caw, cawRoutes, createCaw, stagePlaceRef } from "./caw";
 import { cawAskRoutes, createCawAsk } from "./caw-ask";
 import { createCawFreeWay, createCawRunsOn } from "./caw-runs-on";
 import { stallOffer } from "./chatgpt-offer";
@@ -469,6 +462,7 @@ import type {
   AttemptAsk,
   ContinuationAsker,
   ContinueRequest,
+  PersonsSend,
   StoredSendRefusal,
 } from "./db/stored-types";
 import { tagStoredSend } from "./db/tag-markers";
@@ -2143,6 +2137,7 @@ export const createServer = (
     artifactsTo,
     decisionsChanged,
     deliverArtifactMarks,
+    marksHeard,
     discardAsked,
     discarded,
     handArtifactUp,
@@ -5361,6 +5356,12 @@ export const createServer = (
     row: (id) => db.artifacts.get(id),
     shown: () => artifacts.builtShown(),
   });
+  /** Session's send `uuid` has the person's Send of `artifact`: a setup page's is the approval of the delegate types that session writes from it (caw.ts `setupSent`). */
+  const setupRead = (artifact: ArtifactRow, uuid: string): void => {
+    if (artifact.projectId && isSetupPage(artifact)) {
+      caw.setupSent(artifact.projectId, uuid);
+    }
+  };
   const artifacts: Artifacts = createArtifacts({
     decides: {
       routed: (asker, row, page) => settling.routed(asker, row, page),
@@ -5417,6 +5418,15 @@ export const createServer = (
           what: to.route.what,
           delta: to.route.text,
           who: "you",
+          ...(artifact.instanceId
+            ? {
+                own: {
+                  kind: "answers",
+                  since: responses.since,
+                  to: artifact.instanceId,
+                },
+              }
+            : {}),
         });
         if (routed.to === "lost" || routed.to === "kept") {
           return problem(409, { code: "page-unheard", detail: routed.why });
@@ -5426,10 +5436,8 @@ export const createServer = (
             ? { held: routed.cause }
             : { by: routed.instanceId };
       }
-      // A setup page sent is the approval of the delegate types the
-      // session that reads its send writes from it (caw.ts `setupSent`).
-      if (artifact.projectId && isSetupPage(artifact) && send) {
-        caw.setupSent(artifact.projectId, send);
+      if (send) {
+        setupRead(artifact, send);
       }
       return heard;
     },
@@ -8421,6 +8429,16 @@ export const createServer = (
     followers: {
       viewsHear: (changes) => viewsThread.hear(changes),
       followSessions: (ids) => workItems.followSessions(ids),
+      // What waited for a session to run, or can't now (triggers.ts, artifacts/service.ts).
+      statusesMoved: (ids) => {
+        for (const id of ids) {
+          const looked = triggersPort.now()?.statusMoved(id);
+          if (looked) {
+            detach(looked, "held sends as a session moved");
+          }
+          artifacts.statusMoved(id);
+        }
+      },
       processesUp: (ids) => {
         for (const id of ids) {
           processUp(id);
@@ -10510,6 +10528,19 @@ export const createServer = (
         },
         { kind: "event", id: said.name }
       ),
+    hearAnswers: async (session, artifactId, since) => {
+      const artifact = db.artifacts.get(artifactId);
+      if (!artifact) {
+        return false;
+      }
+      const told = await signalResponses(session, artifact, { since });
+      if (!told.ok) {
+        return false;
+      }
+      setupRead(artifact, told.send);
+      return true;
+    },
+    hearMarks: marksHeard,
     idle: (instanceId) => {
       const [row] = db.getInstancesByIds([instanceId]);
       const state = row ? followupState(row) : undefined;
@@ -11036,7 +11067,7 @@ export const createServer = (
         meta: {
           revisedAt: meta.get("revisedAt") ?? null,
           sentAt: meta.get("sentAt") ?? null,
-          waits: pageWaitsOf(doc),
+          waits: meta.get("waits") ?? null,
           sentText: meta.get("sentText") ?? null,
         },
       };
@@ -11367,7 +11398,6 @@ export const createServer = (
   const taskApproval = createTaskApproval({
     db: db.taskInput,
     route: (projectId, event) => triggers.route(projectId, event),
-    sendYours,
     tasks,
   });
   tasks.listen(taskApproval.taskChanged);

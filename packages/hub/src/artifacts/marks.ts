@@ -248,6 +248,8 @@ export const createMarks = (ctx: MarksContext) => {
   const bursts = new Map<string, { first: number; timer: HubTimer }>();
   const held = heldPictures(deps.root);
   const delivering = new Set<string>();
+  /** The artifacts whose last delivery of the person's marks no one took: tried again as their session next runs (artifacts/service.ts `statusMoved`). */
+  const untakenMarks = new Set<string>();
   const marked = (id: string, quiet = MARKS_QUIET_MS) => {
     const now = Date.now();
     const burst = bursts.get(id);
@@ -657,9 +659,13 @@ export const createMarks = (ctx: MarksContext) => {
       outcome,
     });
     if (!outcome.ok) {
+      if (owed.length > 0) {
+        untakenMarks.add(id);
+      }
       ctx.notSent(id, owed, outcome.reason);
       return outcome;
     }
+    untakenMarks.delete(id);
     if (note && owed.length > 0) {
       docs.transact(id, "hub", (live) => {
         const meta = docMeta(live);
@@ -807,5 +813,6 @@ export const createMarks = (ctx: MarksContext) => {
     marked,
     personMarked,
     retry,
+    untakenMarks,
   };
 };

@@ -13,6 +13,7 @@ import type {
   ContinuationReadOptions,
 } from "@cawco/core/continuation-read";
 import { CONTROL_READ_CONTINUATION } from "@cawco/core/continuation-read";
+import { detach } from "@cawco/core/detach";
 import { lookUntil } from "@cawco/core/effect/poll";
 import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
 import {
@@ -145,6 +146,7 @@ export type ContinuationsContext = Pick<
   | "summarizerOf"
   | "summaryMoveFailed"
   | "transcripts"
+  | "triggers"
   | "turnWaiters"
   | "unansweredError"
   | "unlocatedWords"
@@ -1501,6 +1503,11 @@ export const createContinuations = (ctx: ContinuationsContext) => {
         kind: "hub",
         why: `it was continued in ${shortId(to)}`,
       });
+    }
+    // It ran before the source named it: what was held for the source is its now.
+    const told = ctx.triggers?.statusMoved(to);
+    if (told) {
+      detach(told, "held sends as a session went on in another");
     }
   };
 
