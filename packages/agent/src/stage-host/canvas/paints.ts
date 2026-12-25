@@ -2,8 +2,8 @@
  * The token that gives each value of a drawing, for the alignment guides
  * (guides.ts): the colours of its words, fills and borders (core
  * layout-guides.ts `PaintRead`), its paddings and its gaps. Which
- * declaration gives a value is asked of the browser's own cascade (the
- * overlay's tune-cascade.ts), and that declaration's custom property is
+ * declaration gives a value is asked of the browser's own cascade
+ * (cascade.ts), and that declaration's custom property is
  * followed to a token: `background: var(--row-fill)` with `--row-fill:
  * var(--color-ui)` is `--color-ui`.
  */
@@ -13,10 +13,10 @@ import { isA, styleOf } from "@cawco/core/realm";
 import {
   type Candidate,
   candidatesOf,
-  declaredOf,
   namesOf,
+  valueWon,
   winnersBatch,
-} from "@cawco/preview/overlay/tune-cascade";
+} from "./cascade";
 import { seeThrough } from "./ground";
 
 /** The custom properties a value names, in its order. */
@@ -68,7 +68,7 @@ class Declared {
         won.set(el, null);
         return [{ candidates, el, names, won }];
       }
-      won.set(el, textOf(el, names, inline ? "inline" : (only ?? null)));
+      won.set(el, valueWon(el, names, inline ? "inline" : (only ?? null)));
       return [];
     });
     if (contested.length === 0) {
@@ -76,7 +76,7 @@ class Declared {
     }
     for (const [at, { winner }] of winnersBatch(contested).entries()) {
       const ask = contested[at];
-      ask?.won.set(ask.el, textOf(ask.el, ask.names, winner));
+      ask?.won.set(ask.el, valueWon(ask.el, ask.names, winner));
     }
   }
 
@@ -113,16 +113,6 @@ class Declared {
     }
     return one;
   }
-}
-
-/** The value `won` declares for `el`; null where nothing does. */
-function textOf(
-  el: Element,
-  names: readonly string[],
-  won: Candidate | "inline" | null
-): string | null {
-  const said = declaredOf(el, names, won);
-  return said.kind === "default" ? null : said.text.trim();
 }
 
 /** `property`'s own map in `maps`, made as it is first asked. */
