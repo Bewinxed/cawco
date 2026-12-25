@@ -13,6 +13,7 @@ import {
   PACKS_PATH,
   type PageError,
   type PartUse,
+  STAGE_BOUNDARY,
   type StyleDelta,
   unkeyedPath,
 } from "@cawco/core/stage";
@@ -97,37 +98,54 @@ export const elementsUnread = (
   return of > ELEMENTS_READ ? { of, read: ELEMENTS_READ } : null;
 };
 
+/** Whether a component's file is the project's own: no package's, nor the stage's ({@link STAGE_BOUNDARY}). */
+const projects = (file: string): boolean =>
+  file !== STAGE_BOUNDARY && !file.includes("/node_modules/");
+
 /**
- * The components whose elements a frame drew, each once: Svelte's dev
- * stack gives each element's own file and, up its parents, where each
- * component is called; elsewhere each element's stamp gives its file.
+ * The project's components whose elements a frame drew, each once: Svelte's
+ * dev stack gives each element's own file and, up its parents, where each
+ * component is called; elsewhere each element's stamp gives its file. A
+ * package's component (a kit's headless part) is no part of its own: the
+ * project's component that wraps it is.
  */
 export function partsOf(body: Element, root: string): PartUse[] {
   const parts = new Map<string, PartUse>();
   const add = (file: string, name: string, at: string | null) => {
+    if (!projects(file)) {
+      return;
+    }
     const key = fromRoot(file, root);
     const had = parts.get(key);
     if (!had || (had.at === null && at)) {
       parts.set(key, { file: key, name, at });
     }
   };
-  for (const el of elementsOf(body)) {
-    const meta = el.__svelte_meta;
-    if (meta?.loc) {
-      // Files up the stack: the element's own, then each call's.
-      let { file } = meta.loc;
-      for (let call = meta.parent; call; call = call.parent) {
-        if (call.type !== "component") {
-          continue;
-        }
+  /** The files up an element's stack: its own (`from`), then each call's. */
+  const addCalls = (from: string, inside: SvelteCall | null | undefined) => {
+    let file = from;
+    for (let call = inside; call; call = call.parent) {
+      // One called in the element's own file holds it as its children: that file is not what it draws.
+      if (call.type !== "component" || call.file === file) {
+        continue;
+      }
+      if (projects(call.file)) {
         add(
           file,
           call.componentTag ?? nameOfFile(file),
           `${fromRoot(call.file, root)}:${call.line}:${call.column + 1}`
         );
-        ({ file } = call);
+      } else {
+        add(file, nameOfFile(file), null);
       }
-      add(file, nameOfFile(file), null);
+      ({ file } = call);
+    }
+    add(file, nameOfFile(file), null);
+  };
+  for (const el of elementsOf(body)) {
+    const meta = el.__svelte_meta;
+    if (meta?.loc) {
+      addCalls(meta.loc.file, meta.parent);
       continue;
     }
     const stamp = el.getAttribute("data-insp-path")?.match(STAMPED);

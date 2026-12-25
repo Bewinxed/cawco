@@ -105,6 +105,7 @@ import {
   type SheetRead,
   type SheetWeight,
   type SheetWrite,
+  STAGE_BOUNDARY,
   STORIES_PATH,
   STORY_FILE,
   type StageError,
@@ -1512,7 +1513,7 @@ async function svelteBoundary(dev: boolean): Promise<string> {
   try {
     return compiler.compile(SVELTE_BOUNDARY, {
       dev,
-      filename: "cawco-boundary.svelte",
+      filename: STAGE_BOUNDARY,
       generate: "client",
     }).js.code;
   } catch {
