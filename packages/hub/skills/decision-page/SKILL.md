@@ -36,7 +36,7 @@ Every Decision names its `kind`, the 9th argument, then `since`, `doubt`, `stopp
 
 `artifact_create` and `artifact_update` answer where each card went: to the person, to a member in Decision rules that settles it (Caw, the advisor, common practice, an agent they added), or to you. A member that can't be reached sends the card to the person, and the line says why. On a card that is yours, call `settle({ card: "<page>#<card>", option, why, sources })`: the pick is kept as yours, and the person can pick again. Wait on the card (`waitsOn: "<page>#<card>"` on a plan step or task) and build once it settles.
 
-A card's pick enters three ways: the person's own press, `settle` by Decision rules, and `record_pick` from his own words.
+A card's pick enters three ways: the person's own press, `settle` by the member Decision rules name, and `record_pick` from his own words.
 
 ## His words elsewhere answer a card
 
