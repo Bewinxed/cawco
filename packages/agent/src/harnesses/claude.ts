@@ -4524,6 +4524,7 @@ class ClaudeSession implements HarnessSession {
           description: task.description,
           output,
           pid: row.pid,
+          since: row.since,
           started: row.started,
           taskId,
         },

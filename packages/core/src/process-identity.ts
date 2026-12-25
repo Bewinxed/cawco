@@ -1176,6 +1176,13 @@ export interface ProcessLineage {
   pgid: number;
   pid: number;
   ppid: number;
+  /**
+   * What names its start to every process here, whichever time zone each was
+   * started in and however the clock is set meanwhile: with the pid, this
+   * process and no other. On Linux the boot it runs in and its start in ticks
+   * since then; on macOS the second it started, as the kernel keeps it.
+   */
+  since: string;
   /** Its start, as `ps -o lstart=` prints it on both systems. */
   started: string;
   /** Its start, in epoch seconds. */
@@ -1193,6 +1200,7 @@ export interface ProcessLineage {
 export async function processLineage(): Promise<ProcessLineage[]> {
   if (process.platform === "linux") {
     const boot = (await linuxBootSeconds()) ?? 0;
+    const thisBoot = (await bootId()) ?? "";
     const rows = await Promise.all(
       (await linuxPids()).map(
         async (pid): Promise<ProcessLineage | undefined> => {
@@ -1205,6 +1213,7 @@ export async function processLineage(): Promise<ProcessLineage[]> {
             pid,
             ppid: Number(fields[1]),
             pgid: Number(fields[2]),
+            since: `${thisBoot}:${fields[19]}`,
             started: lstart(startSeconds),
             startSeconds,
           };
@@ -1217,6 +1226,7 @@ export async function processLineage(): Promise<ProcessLineage[]> {
     pid: info.pid,
     ppid: info.ppid,
     pgid: info.pgid,
+    since: String(info.startSeconds),
     started: lstart(info.startSeconds),
     startSeconds: info.startSeconds,
   }));

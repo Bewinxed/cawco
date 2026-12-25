@@ -738,6 +738,8 @@ export interface InstancesDb {
   ) => number;
   /** A cancelled move's held row leaves the board, while no spawn has taken it on. True when it went. */
   readonly dropMovingInstance: (id: string) => boolean;
+  /** Each session of the machine whose end was asked and confirmed ({@link confirmInstanceEnd}), and that was not started since. */
+  readonly endedIdsOn: (machineId: string) => string[];
   /** Persist the decision before its reconciler may send anything. */
   readonly endInstance: (
     id: string,
@@ -1765,6 +1767,20 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .select({ id: instances.id })
         .from(instances)
         .where(eq(instances.machineId, machineId))
+        .all()
+        .map((row) => row.id),
+    endedIdsOn: (machineId) =>
+      db
+        .select({ id: instances.id })
+        .from(instances)
+        .where(
+          and(
+            eq(instances.machineId, machineId),
+            inArray(instances.status, ["stopped", "discarded"]),
+            isNotNull(instances.endIntent),
+            isNotNull(instances.endConfirmedAt)
+          )
+        )
         .all()
         .map((row) => row.id),
     ownedByIds: (machineId, ids) =>

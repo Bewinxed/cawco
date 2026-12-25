@@ -39,10 +39,9 @@ import { KEEPER_HARNESSES } from "@cawco/core/harness/traits";
 import { isOneOf } from "@cawco/core/one-of";
 import { lastOutput, OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import { sessionJobsDir } from "@cawco/core/paths/cawco";
-import { processLineage } from "@cawco/core/process-identity";
+import { commandLine, processLineage } from "@cawco/core/process-identity";
 import type { EndedTask } from "@cawco/core/session/controls";
 import type { WorkKept } from "@cawco/core/session-messages";
-import { startOf } from "@cawco/core/sessiond";
 import {
   isDamagedRecord,
   readRecord,
@@ -68,6 +67,7 @@ const JobSchema = z.object({
   /** The session told of it and that ends it; the new one, once a continuation goes on as it. */
   session: z.string(),
   pid: z.number(),
+  /** Its start (core process-identity.ts `ProcessLineage.since`): the agent that reads this may run in another time zone than the one that wrote it. */
   started: z.string(),
   /** The background task its session knows it as; none for what a command left behind, whose end is told to nobody. */
   task: z
@@ -119,6 +119,18 @@ const tailOf = async (file: string): Promise<string> => {
 export const endsOutright = ({ endsTasks, goesOn }: Takes): boolean =>
   endsTasks.length > 0 || goesOn.some((one) => "taskId" in one);
 
+/** Each process of `left`, which a session's commands left behind, as the session is told it ended: by its pid and its command line, read while it runs. */
+export const leftAsEnded = (
+  left: readonly { pid: number }[]
+): Promise<EndedTask[]> =>
+  Promise.all(
+    left.map(async ({ pid }) => ({
+      description: (await commandLine(pid)) ?? "its command could not be read",
+      taskId: `pid ${pid}`,
+      type: "process",
+    }))
+  );
+
 export class KeptJobs {
   readonly #keepers: KeeperPool;
   /** CawCo's word to a session, on the wire or owed it (session.ts `#sayToSession`). */
@@ -159,13 +171,13 @@ export class KeptJobs {
    */
   async takes(instanceId: string, session: HarnessSession): Promise<Takes> {
     if (!isOneOf(KEEPER_HARNESSES, session.harness)) {
-      return { endsTasks: [], goesOn: [] };
+      return { endsLeft: [], endsTasks: [], goesOn: [] };
     }
     const holder = await this.#keepers.holding(
       procIdFor(session.harness, instanceId)
     );
     if (!holder) {
-      return { endsTasks: [], goesOn: [] };
+      return { endsLeft: [], endsTasks: [], goesOn: [] };
     }
     const held = session.heldForLater().flatMap((hold) => hold.ids);
     const [commands, orphans] = await Promise.all([
@@ -177,7 +189,10 @@ export class KeptJobs {
       (row) => !commands.some((command) => command.pid === row.pgid)
     );
     const goesOn: Leaving[] = holder.client.keeps
-      ? [...commands, ...left.map(({ pid, started }) => ({ pid, started }))]
+      ? [
+          ...commands,
+          ...left.map(({ pid, since, started }) => ({ pid, since, started })),
+        ]
       : [];
     const on = new Set(
       goesOn.flatMap((one) => ("taskId" in one ? [one.taskId] : []))
@@ -188,9 +203,13 @@ export class KeptJobs {
       ...(holder.client.keeps ? [] : left.map(({ pid }) => String(pid))),
     ];
     return {
+      endsLeft: holder.client.keeps ? [] : await leftAsEnded(left),
       endsTasks,
       goesOn,
       holder,
+      ...(session.shellMark === undefined
+        ? {}
+        : { shellMark: session.shellMark }),
       ...(ending.length > 0
         ? { ends: waitingWords([{ reason: "command", ids: ending }]) }
         : {}),
@@ -201,6 +220,8 @@ export class KeptJobs {
    * What `takes` says can go on is held for itself from now, as `to`'s, and
    * its background tasks are told to `to` at its next start (`how`): all of
    * it, or this throws and none is. Its session's process may be ended after.
+   * Answers all that goes on, with what a command let go of since `takes`
+   * was read ({@link #holdLate}).
    */
   async keep(
     instanceId: string,
@@ -210,7 +231,7 @@ export class KeptJobs {
       to,
       workspace,
     }: { how: WorkKept["how"]; to: string; workspace?: string }
-  ): Promise<void> {
+  ): Promise<readonly Leaving[]> {
     await this.#read;
     // What went on without an earlier process of it goes with it.
     if (to !== instanceId) {
@@ -230,6 +251,7 @@ export class KeptJobs {
     }
     const before = to === instanceId ? new Set(this.#jobs.keys()) : undefined;
     await this.#hold(takes, to);
+    const late = await this.#holdLate(takes, to);
     const commands = await Promise.all(
       this.#of(to).flatMap(([procId, { pid, task }]) =>
         task && !before?.has(procId)
@@ -249,6 +271,36 @@ export class KeptJobs {
         kept: { commands, how },
       });
     }
+    return [...takes.goesOn, ...late];
+  }
+
+  /**
+   * What the commands of `takes` left behind between its reading and their
+   * hold (a daemon one of them started, its launcher gone), held too. One
+   * look finds it all where the keeper has cgroups: what they start from
+   * their hold on is in their own. What can't be held ends with the process,
+   * as it did, and is said.
+   */
+  async #holdLate(takes: Takes, to: string): Promise<readonly Leaving[]> {
+    const { holder, shellMark } = takes;
+    if (!holder || takes.goesOn.length === 0) {
+      return [];
+    }
+    const held = new Set(
+      takes.goesOn.map(({ pid, since }) => `${pid}@${since}`)
+    );
+    try {
+      const goesOn = (await leftRoots(holder, shellMark))
+        .filter(({ pid, since }) => !held.has(`${pid}@${since}`))
+        .map(({ pid, since, started }) => ({ pid, since, started }));
+      await this.#hold({ endsLeft: [], endsTasks: [], goesOn, holder }, to);
+      return goesOn;
+    } catch (error) {
+      console.warn(
+        `[agent] ${to}: what its commands left behind as they were held could not be held with them, and ends with its process: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return [];
+    }
   }
 
   /** What `takes` says can go on, written down and held by its keeper for `to`. */
@@ -261,7 +313,7 @@ export class KeptJobs {
       job: {
         session: to,
         pid: one.pid,
-        started: startOf(one.started),
+        started: one.since,
         ...("taskId" in one
           ? {
               task: {
@@ -325,6 +377,19 @@ export class KeptJobs {
     return ended.flat();
   }
 
+  /**
+   * What the sessions `ended` left running ends: each was stopped, and its
+   * end confirmed, while no agent that knew of these ran here (a rollback to
+   * a build from before them), so nothing had ended it. Answers those that
+   * had any.
+   */
+  async endStopped(ended: readonly string[]): Promise<string[]> {
+    await this.#read;
+    const left = ended.filter((session) => this.#of(session).length > 0);
+    await Promise.all(left.map((session) => this.end(session)));
+    return left;
+  }
+
   /** The sessions that went on as `session`: what they left running in its workspace is its own, under their names. */
   formerOf(session: string): readonly string[] {
     return this.#former.get(session) ?? [];
@@ -378,7 +443,7 @@ export class KeptJobs {
       return;
     }
     const running = new Map(
-      (await processLineage()).map((row) => [row.pid, startOf(row.started)])
+      (await processLineage()).map((row) => [row.pid, row.since])
     );
     const over: string[] = [];
     for (const [procId, job] of this.#jobs) {

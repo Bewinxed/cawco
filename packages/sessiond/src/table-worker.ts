@@ -23,7 +23,7 @@ self.onmessage = async (event: MessageEvent<TableAsk>) => {
   let answer: TableAnswer;
   try {
     const rows: TreeRow[] = (await processLineage()).map(
-      ({ pid, ppid, pgid, started }) => ({ pid, ppid, pgid, started })
+      ({ pid, ppid, pgid, since }) => ({ pid, ppid, pgid, started: since })
     );
     answer = {
       rows: event.data.marked ? await Promise.all(rows.map(markedRow)) : rows,

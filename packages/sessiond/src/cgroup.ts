@@ -644,11 +644,11 @@ export const joinGroup = async (path: string, pid: number): Promise<void> => {
   }
 };
 
-/** Removes a child's group; false while anything is still in it. */
+/** Removes a child's group, or finds it gone; false while anything is still in it. */
 export const removeGroup = (path: string): Promise<boolean> =>
   rmdir(path).then(
     () => true,
-    () => false
+    (error: NodeJS.ErrnoException) => error.code === "ENOENT"
   );
 
 /** The limit a reading's counter belongs to. */

@@ -44,6 +44,7 @@ import type { SendPayload, SpawnPayload } from "@cawco/core/protocol";
 import {
   type CarrySessionOutcome,
   type CarrySessionRequest,
+  type EndedTask,
   type MoveEnded,
   unknownControlWords,
 } from "@cawco/core/session/controls";
@@ -302,22 +303,29 @@ export interface RunningCommand {
   description: string;
   output: string;
   pid: number;
+  /** Its start as its keeper is told it (core process-identity.ts `ProcessLineage.since`). */
+  since: string;
   started: string;
   taskId: string;
 }
 
 /** What goes on without its session's process: a command, or what one left behind. */
-export type Leaving = RunningCommand | { pid: number; started: string };
+export type Leaving =
+  RunningCommand | { pid: number; since: string; started: string };
 
 /** What ending a session's process now takes with it (kept-jobs.ts `takes`). */
 export interface Takes {
   /** What it left running that can't go on without it, in words; undefined when nothing. */
   ends?: string;
-  /** Of that, the background tasks, by id: what its session is told ended. */
+  /** Of that, the processes its commands left behind, as its session is told each ended. */
+  endsLeft: readonly EndedTask[];
+  /** And the background tasks, by id: what its session is told ended. */
   endsTasks: string[];
   goesOn: readonly Leaving[];
   /** Its process, as the keeper holds it. */
   holder?: HeldProc;
+  /** The session's own mark on what its shells start ({@link HarnessSession.shellMark}). */
+  shellMark?: string;
 }
 
 /** One live session, owned by a harness. */

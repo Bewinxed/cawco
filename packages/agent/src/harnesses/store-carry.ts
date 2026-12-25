@@ -337,10 +337,14 @@ export class StoreCarry implements SessionCarry {
     if ("state" in takes) {
       return takes;
     }
-    if (takes.endsTasks.length > 0) {
-      ended.set(instanceId, await running.endedForMove(takes.endsTasks));
+    if (takes.endsTasks.length + takes.endsLeft.length > 0) {
+      const { tasks } =
+        takes.endsTasks.length > 0
+          ? await running.endedForMove(takes.endsTasks)
+          : { tasks: [] };
+      ended.set(instanceId, { tasks: [...tasks, ...takes.endsLeft] });
       console.info(
-        `[carry] ${instanceId}: its process ends with ${takes.endsTasks.length} background task(s) that can't go on without it, which the session is told of on the new account`
+        `[carry] ${instanceId}: its process ends with ${takes.endsTasks.length} background task(s) and ${takes.endsLeft.length} process(es) its commands left behind that can't go on without it, which the session is told of on the new account`
       );
     }
     if (this.#host.queued(instanceId)) {
