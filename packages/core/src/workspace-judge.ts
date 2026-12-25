@@ -1360,11 +1360,8 @@ export interface InstructionsAt {
    * The paths a tool call names: a nested harness reads the instruction
    * files of each folder down to each as the call runs
    * ({@link InstructionFiles.nested}). Absent at a launch, a turn and a
-   * compaction, when a nested harness also reads one with no tool call to
-   * judge it by: Claude Code loads the `CLAUDE.md` of each folder down to a
-   * file a message names with `@` (probe 2026-12-25, 2.1.337). Every
-   * folder the delegate may have put a link in is judged then
-   * ({@link foldersWritten}).
+   * compaction, when every folder the delegate may have put a link in is
+   * judged for a nested harness ({@link foldersWritten}).
    */
   readonly reading?: readonly string[];
   /** What is refused, as the refusal begins: `this turn`, a tool's name. */

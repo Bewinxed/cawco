@@ -1622,7 +1622,7 @@ function pastedText(text: string): {
   // A picture's line names it for the session alone: the picture shows as itself.
   const { typed, files = [] } = attachedFiles(
     withoutPictureLines(
-      texts.length ? text.replace(PASTED_TEXT, "").trimEnd() : text
+      texts.length ? text.replace(PASTED_TEXT, "").trim() : text
     )
   );
   const attachments = [...texts, ...files];
