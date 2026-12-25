@@ -74,6 +74,7 @@
     links,
     down,
     where = "head",
+    groups,
     onlinked,
   }: {
     /** The linked rows (null until read): the one this link lands as. */
@@ -85,11 +86,17 @@
     down: string | null;
     /** Where it stands: the section's header ("head"), or an empty group's action, named by its group. */
     where?: string;
+    /** The empty groups on the page whose action it is too (null until its list is read). */
+    groups: readonly string[] | null;
     /** The hub's answer to the ask: the link under way. */
     onlinked: (link: MarketplaceLink) => void;
   } = $props();
 
-  const seat = new PopoverSeat(parked, () => where);
+  const seat = new PopoverSeat(
+    parked,
+    () => where,
+    () => groups
+  );
   const held = draft.value;
 
   let sending = $state(false);

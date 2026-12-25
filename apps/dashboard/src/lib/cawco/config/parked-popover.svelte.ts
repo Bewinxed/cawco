@@ -3,8 +3,8 @@
  * Outlives Its Surface Rule): ×, Esc or a press outside put it away into
  * the row its ask made, which carries it back; a reload opens it again as
  * it was (`draft`). It may stand in the section's header ("head") and in
- * an empty group's action, named by its group: one put away opens in the
- * header's when its own is gone.
+ * an empty group's action, named by its group: once the page has said which
+ * of those it holds, the header takes one whose own is not among them.
  */
 import { onMount } from "svelte";
 import type { z } from "zod";
@@ -30,8 +30,6 @@ export const rowOf = (name: string): HTMLElement | null =>
 
 export class ParkedPopover<S extends Held> {
   readonly draft: TabDraft<S>;
-  /** The popovers mounted on the page, by where. */
-  readonly mounted = $state<Record<string, number>>({});
   /** The row it is reopened from, which it opens beside and closes into. */
   fromRow = $state<HTMLElement | null>(null);
 
@@ -68,33 +66,50 @@ export class ParkedPopover<S extends Held> {
 export class PopoverSeat<S extends Held> {
   readonly #parked: ParkedPopover<S>;
   readonly #where: () => string;
+  readonly #groups: () => readonly string[] | null;
   surface = $state<HTMLElement | null>(null);
-  /** The page's seats are counted (`mounted`): until then the header's would open for a place still mounting. */
-  #counted = $state(false);
-  /** It stands open here: where it was opened, or in the header when that place is gone. */
+  /** Mounted: the server, which draws it shut, never read the tab's draft. */
+  #mounted = $state(false);
+  /**
+   * It stands open here: where it was opened, or in the header when the
+   * page holds no such place. While the page has yet to say (`groups` null)
+   * it stands nowhere, and then opens once, in its place.
+   */
   readonly open = $derived.by(() => {
     const held = this.#parked.draft.value;
     const where = this.#where();
+    const groups = this.#groups();
     return (
-      this.#counted &&
+      this.#mounted &&
       held.open &&
       (held.at === where ||
-        (where === "head" && (this.#parked.mounted[held.at] ?? 0) === 0))
+        (where === "head" && groups !== null && !groups.includes(held.at)))
     );
   });
 
-  constructor(parked: ParkedPopover<S>, where: () => string) {
+  /**
+   * `groups`: the empty groups on the page whose action it is too, null
+   * until the page knows (its list is still being read).
+   */
+  constructor(
+    parked: ParkedPopover<S>,
+    where: () => string,
+    groups: () => readonly string[] | null
+  ) {
     this.#parked = parked;
     this.#where = where;
+    this.#groups = groups;
     onMount(() => {
-      const at = where();
-      parked.mounted[at] = (parked.mounted[at] ?? 0) + 1;
       const leave = parked.seated();
-      this.#counted = true;
-      return () => {
-        parked.mounted[at] = (parked.mounted[at] ?? 1) - 1;
-        leave();
-      };
+      this.#mounted = true;
+      return leave;
+    });
+    // Taken by the header, it is the header's from then on: a list read at
+    // last, or a group emptied again, does not move it while it stands open.
+    $effect.pre(() => {
+      if (this.open) {
+        parked.draft.value.at = where();
+      }
     });
     // Opened again while its flight still runs (its trigger, or the row's
     // Open): it turns back from where it is drawn.

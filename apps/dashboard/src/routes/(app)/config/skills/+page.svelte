@@ -105,6 +105,20 @@
   /** Links with no row yet: under way, or refused and not let go. */
   const links = $derived(fleet?.links ?? []);
   const plugins = $derived(fleet?.config.plugins ?? []);
+  /** The empty group Fetch skill is the action of, by the popover's name for it. */
+  const fetchGroups = $derived(skills.length === 0 ? ["empty"] : []);
+  /** The empty groups Link marketplace is the action of: the marketplaces, and the plugins with none to browse. */
+  const linkGroups = $derived([
+    ...(marketplaces.length + links.length === 0 ? ["empty"] : []),
+    ...(plugins.length === 0 && marketplaces.length === 0 ? ["plugins"] : []),
+  ]);
+  /** The page's groups are settled: the list is read, or could not be and it shows none. */
+  const groupsOf = (groups: string[]): string[] | null => {
+    if (fleet) {
+      return groups;
+    }
+    return store.fleet.error === null ? null : [];
+  };
   const machines = $derived(orderMachines(boardStore.machines));
   const hubBroken = $derived(
     hubFaults(
@@ -554,6 +568,7 @@
 {#snippet linkMarketplace(where: string)}
   <LinkMarketplacePopover
     down={hubDown()}
+    groups={groupsOf(linkGroups)}
     links={fleet ? links : null}
     marketplaces={fleet ? marketplaces : null}
     onlinked={(link) => {
@@ -569,6 +584,7 @@
   {#snippet actions(down, primary)}
     <FetchSkillPopover
       {down}
+      groups={groupsOf(fetchGroups)}
       {primary}
       onasking={(name) => store.asking(`skill:${name}`)}
       onsaved={fetchedSkill}
@@ -629,7 +645,7 @@
 
   <div data-slot="group" class="flex flex-col gap-items">
     <SectionHeader hue={HUE} icon={IconBolt} label={words.skills} />
-    {#if skills.length === 0}
+    {#if fetchGroups.includes("empty")}
       <!-- Each empty group's one action starts what fills it, by hand
            (DESIGN.md, The Empty Starts Work Rule): the same Fetch skill and
            Link marketplace the page offers above, or browsing a linked
@@ -638,6 +654,7 @@
         {#snippet more(look)}
           <FetchSkillPopover
             down={hubDown()}
+            groups={groupsOf(fetchGroups)}
             primary={look.primary}
             onasking={(name) => store.asking(`skill:${name}`)}
             onsaved={fetchedSkill}
@@ -772,7 +789,7 @@
   </div>
 
   <EditorSection hue={HUE} icon={IconShop} label={words.marketplaces}>
-    {#if marketplaces.length + links.length === 0}
+    {#if linkGroups.includes("empty")}
       <EmptyState
         icon={IconShop}
         line={words.noMarketplaces}
@@ -924,7 +941,7 @@
         title="No plugins yet"
       >
         {#snippet more()}
-          {#if !first}
+          {#if linkGroups.includes("plugins")}
             {@render linkMarketplace("plugins")}
           {/if}
         {/snippet}
