@@ -11,8 +11,8 @@
   redraw. Links and images in the Mermaid are off, so a page reaches no
   network. "Open as canvas" makes it a canvas in the panel, offered only on
   a decision page (its overlay names the artifact) and only for the types
-  @excalidraw/mermaid-to-excalidraw 2.2.2 draws as elements (flowchart,
-  sequence, class, state, ER); it draws any other as a picture. The view
+  @excalidraw/mermaid-to-excalidraw draws as elements (flowchart,
+  sequence, class, state, ER, Gantt, quadrant, timeline); it draws any other as a picture. The view
   library's Diagram is this one (a view, an agent's block in its reply).
 
   A Diagram given a size (views-library `DIAGRAM_SIZES`: its agent's pick,
