@@ -1418,6 +1418,19 @@ export const instructionRead = (policy: Policy, file: string): boolean =>
   judge(policy, file, "read").ok ||
   personLeads(policy, { file, theirs: true });
 
+/**
+ * What to do about `link`, a link on the way to an instruction file that is
+ * held ({@link HeldInstructions.links}). One to a file beside it is turned
+ * around, so every name still leads to the one text: the harnesses that hold
+ * nothing read theirs through a link.
+ */
+const unlinked = (link: string): string => {
+  const to = resolveReal(link);
+  return to !== link && dirname(to) === dirname(link)
+    ? `Make ${basename(link)} the file, and ${basename(to)} a link to it.`
+    : "Put the file or folder itself there.";
+};
+
 /** What {@link judgeInstructions} judges. */
 export interface InstructionsAt {
   /** The session's folder: its harness reads instruction files from the clone's root down to it. */
@@ -1480,7 +1493,7 @@ export const judgeInstructions = (
     return link === undefined
       ? ALLOWED
       : refused(
-          `cawco: blocked ${at.refusing} because ${link} is a symlink on the path to a read-only ${at.harness} instruction file. Replace the symlink with the file it points to.`
+          `cawco: ${at.refusing} was refused: Antigravity takes its instructions only from files themselves, and ${link} is a link. ${unlinked(link)}`
         );
   }
   const what =
@@ -1557,9 +1570,11 @@ export interface HeldInstructions {
   /** Each instruction file and include the workspace writes, at its real path, there or not. */
   readonly files: readonly string[];
   /**
-   * Each link in a dir the workspace writes on the way to one of them: a
-   * bind holds what a link leads to, never the link, so a command could put
-   * another in its place ({@link judgeInstructions} refuses a launch and a
+   * Each link in a dir the workspace writes on the way to one of them. It
+   * cannot be held: a bind mount lands on what a link leads to, never on the
+   * link, and to hold the folder it stands in would keep every command from
+   * making or removing a file there. So a command could put another in its
+   * place ({@link judgeInstructions} refuses a launch and a
    * turn while there is one).
    */
   readonly links: readonly string[];
