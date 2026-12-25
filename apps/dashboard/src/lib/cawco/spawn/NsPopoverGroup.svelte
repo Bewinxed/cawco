@@ -169,9 +169,6 @@
 
 {@render children()}
 {#if !outer}
-  <!-- The kit's Root (root-open): a member open as the page mounts (a
-       sign-in a reload brought back open) registers after the Root is made,
-       and bits-ui's own would never draw it. -->
   <PopoverRoot
     onOpenChange={(value) => {
       if (!value) {

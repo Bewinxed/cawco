@@ -37,9 +37,8 @@
    * transcript mounted, 22-30ms of a 121-151ms task at 4x CPU when it read
    * the window's size (sidebar-lab settle, a hidden pane's build). Until then
    * the handle stands alone, with the attributes the closed trigger gives
-   * it; a press opens the sheet, which the kit's Root opens as it opens
-   * from a click whenever it mounts open (root-open). The open moves the
-   * focus into the sheet, and its close hands it to the trigger then built.
+   * it; a press builds the sheet open. The open moves the focus into the
+   * sheet, and its close hands it to the trigger then built.
    */
   let built = $state(false);
   $effect.pre(() => {

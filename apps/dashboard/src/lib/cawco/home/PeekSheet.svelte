@@ -29,8 +29,7 @@
   });
 
   // The sheet is made the first time a peek opens, and kept from then on so
-  // it slides out as it closes; the kit's Root opens a sheet made already
-  // open as a click would (root-open).
+  // it slides out as it closes.
   let opened = $state(false);
   $effect(() => {
     if (peek.open) {
