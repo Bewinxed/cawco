@@ -779,7 +779,13 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       db.fleetWatch.hitsOf(cause).map((hit) => hit.instanceId)
     );
     const opened = db.fleetWatch.openHit(
-      { ...cause, signal: kind, tool: seen.tool, identity: seen.identity },
+      {
+        ...cause,
+        signal: kind,
+        tool: seen.tool,
+        // A repeat's holds a whole answer: kept as far as a brief quotes it.
+        identity: clip(seen.identity, SAID_LIMIT),
+      },
       { instanceId: row.id, harness: row.harness ?? "unknown", line }
     );
     episode.hit = { cause, id: opened.hit.id };
@@ -1813,7 +1819,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
   /**
    * `repeat`: the same call answered the same way, in a row; calls of one
-   * batch count once. A result that only acknowledges its call (core
+   * batch count once. Its cause is the call and its answer
+   * ({@link repeatIdentity}), or the error when it failed, so `error` on it
+   * is the same cause. A result that only acknowledges its call (core
    * `acknowledgesOnly`: a browser's key press, its hover) says nothing of
    * what changed, so it counts toward no row and ends the one before it.
    */
@@ -1843,14 +1851,28 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       watch.evidence.set("repeat", evidence);
       watch.seen.set("repeat", {
         tool: call.tool,
-        identity: identityOf(id, call, evidence.result),
+        identity: evidence.error
+          ? identityOf(id, call, evidence.result)
+          : repeatIdentity(id, call, evidence.result),
         fleet: call.cawco,
       });
       openSignal(id, watch, "repeat", signalLine("repeat", call.tool));
     }
   };
 
-  /** What a call's answer is known by: a CawCo tool's by the refusal it was sent, any other's by its first clause; {@link NAMELESS} when it says nothing. */
+  /**
+   * What a repeat that did not fail is known by: the call and its whole
+   * answer, as {@link countRepeat} counts it, the session's own folder left
+   * out of both. An answer's first words name no cause: `Found 3 files`
+   * opens every search's, a command's banner whatever comes under it.
+   */
+  const repeatIdentity = (id: string, call: Pending, text: string): string => {
+    const said = `call ${stable(call.asked)} answer ${text}`;
+    const cwd = rowOf(id)?.cwd;
+    return (cwd ? said.replaceAll(cwd, ".") : said).replace(SPACE, " ");
+  };
+
+  /** What a failed call's error is known by: a CawCo tool's by the refusal it was sent, any other's by its first clause; {@link NAMELESS} when it says nothing. */
   const identityOf = (id: string, call: Pending, text: string): string => {
     if (text === CODE_MODE_UNSAID) {
       return NAMELESS;
