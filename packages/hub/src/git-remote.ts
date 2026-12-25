@@ -44,7 +44,12 @@ import { z } from "zod";
 import { HUB_DEBUG } from "./config";
 import { hidden } from "./hidden";
 import type { HubLifetimeShape } from "./lifetime";
-import { dropLocks, holdsHistory } from "./own-repository";
+import {
+  dropCutPush,
+  dropLocks,
+  holdsHistory,
+  whileItLives,
+} from "./own-repository";
 
 export interface GitRemoteDeps {
   /** The machine or session an `Authorization` header proves, else undefined. */
@@ -111,17 +116,18 @@ const heldChild = <T extends Subprocess>(spawn: () => T) =>
     })
   );
 
-/** `argv` run to its end; fails with git's stderr when it exits non-zero. */
+/** `argv` run to its end; fails with git's stderr when it exits non-zero. One that moves a ref of the served repository `moves` holds a share of it ({@link whileItLives}). */
 const run = Effect.fnUntraced(function* (
-  argv: string[]
+  argv: string[],
+  moves?: string
 ): Effect.fn.Return<void, GitFailed, Scope.Scope> {
-  const child = yield* heldChild(() =>
+  const start = (...share: number[]) =>
     Bun.spawn(argv, {
       env: gitEnv(),
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "pipe",
-    })
+      stdio: ["ignore", "ignore", "pipe", ...share],
+    });
+  const child = yield* heldChild(() =>
+    moves === undefined ? start() : whileItLives(moves, start)
   );
   const [code, stderr] = yield* Effect.promise(() =>
     Promise.all([child.exited, new Response(child.stderr).text()])
@@ -182,7 +188,7 @@ const settleHead = Effect.fnUntraced(function* (
     branches.find((ref) => ref === "refs/heads/master") ??
     branches.sort()[0];
   if (head) {
-    yield* run(["git", "-C", repo, "symbolic-ref", "HEAD", head]);
+    yield* run(["git", "-C", repo, "symbolic-ref", "HEAD", head], repo);
   }
 });
 
@@ -288,10 +294,13 @@ const LFS_BATCH = z.object({
 export const gitRemoteRoutes = (deps: GitRemoteDeps) => {
   /** Repositories being made now, so two first requests make one. */
   const making = makeJoin<string, string, GitFailed>();
+  /** Repositories no push that began under an earlier hub holds a lock in any more. */
+  const cleared = new Set<string>();
 
   /**
    * `key`'s bare repository, made on first use with `http.receivepack` on,
-   * or finished where a hub that died left its making cut.
+   * or finished where a hub that died left its making cut; the locks of a
+   * push cut with an earlier hub are taken out on its first use.
    * One of mock files is made by the first push alone, so that a repository
    * whose git keeps its own has none and every read is told so. Undefined
    * for a project the hub does not have, or one not there to read. The
@@ -317,6 +326,13 @@ export const gitRemoteRoutes = (deps: GitRemoteDeps) => {
         yield* Effect.promise(() => dropLocks(path));
         yield* run(["git", "init", "--quiet", "--bare", path]);
         yield* run(["git", "-C", path, "config", RECEIVES, "true"]);
+      }
+      // Looked at again on the next use while an earlier hub's push still runs.
+      if (
+        !cleared.has(path) &&
+        (yield* Effect.promise(() => dropCutPush(path)))
+      ) {
+        cleared.add(path);
       }
       return path;
     });
@@ -393,12 +409,13 @@ export const gitRemoteRoutes = (deps: GitRemoteDeps) => {
         detail: "This repository has no mock files on the hub.\n",
       });
     }
-    const child = Bun.spawn(["git", "http-backend"], {
-      env: cgiEnv(request, key, service, user),
-      stdin: request.body ?? "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+    const start = (...share: number[]) =>
+      Bun.spawn(["git", "http-backend"], {
+        env: cgiEnv(request, key, service, user),
+        stdio: [request.body ?? "ignore", "pipe", "pipe", ...share],
+      });
+    const child =
+      service === "git-receive-pack" ? whileItLives(repo, start) : start();
     const stderr = newTail();
     const decoder = new TextDecoder();
     // The backend held by a fiber of the lifetime, which takes it in this

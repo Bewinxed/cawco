@@ -5,7 +5,8 @@
  * someone else, in another workspace or on the host; a file's lock is the
  * same lock wherever it is opened, and the kernel frees it when its holder
  * ends, a SIGKILL included. Users: the fleet's browsers (agent
- * browser/), and a workspace's lock (agent workspace.ts).
+ * browser/), a workspace's lock (agent workspace.ts), and the git of a push to
+ * a repository the hub serves (hub own-repository.ts).
  */
 import { dlopen, FFIType } from "bun:ffi";
 import { closeSync, constants, openSync } from "node:fs";
@@ -13,6 +14,8 @@ import { until } from "./until";
 
 /** `LOCK_EX | LOCK_NB` (2 | 4, the same on Linux and macOS): take it now or not at all. */
 const LOCK_EX_NOW = 6;
+/** `LOCK_SH | LOCK_NB` (1 | 4, the same on both). */
+const LOCK_SH_NOW = 5;
 const LOCK_UN = 8;
 /**
  * O_CLOEXEC, which node:fs does not name (Linux's 0o2000000, macOS's
@@ -57,6 +60,17 @@ export const openDirLock = (path: string): number =>
 /** Takes `fd`'s file's lock now, or answers false: another holds it. */
 export const tryLock = (fd: number): boolean =>
   loadLibc().flock(fd, LOCK_EX_NOW) === 0;
+
+/**
+ * Takes a share of `fd`'s file's lock now, beside any other share, or answers
+ * false: one holds it alone. A child given `fd` as one of its own (a spawn's
+ * `stdio`) keeps the share, and so does every process it starts, until the
+ * last of them ends: closed here once the child has it (`closeSync`, never
+ * {@link unlock}, which lets it go for them all), the share stands for just
+ * as long as they live.
+ */
+export const tryShare = (fd: number): boolean =>
+  loadLibc().flock(fd, LOCK_SH_NOW) === 0;
 
 /** How often a wait for a lock another process holds looks again. */
 const LOCK_POLL_MS = 100;

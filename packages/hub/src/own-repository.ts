@@ -14,10 +14,12 @@
  * One that holds history is past its making whatever it lacks, damaged some
  * other way, and is never made again ({@link holdsHistory}).
  */
+import { closeSync } from "node:fs";
 import { lstat, open, readdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { constants, inflateSync } from "node:zlib";
 import { unlessGone } from "@cawco/core/absent";
+import { openDirLock, tryLock, tryShare, unlock } from "@cawco/core/flock";
 
 const LOCK = ".lock";
 /** A folder of loose objects: the first two hex digits of their ids. */
@@ -108,11 +110,15 @@ export const holdsHistory = async (gitDir: string): Promise<boolean> => {
   return false;
 };
 
-/** Every lock standing at `gitDir` and on its refs. */
+/**
+ * What a git that moves refs holds: every lock at `gitDir` and on its refs,
+ * and the new packed-refs it writes under that file's lock, which git makes
+ * only where none stands (refs/packed-backend.c).
+ */
 const locksIn = async (gitDir: string): Promise<string[]> => {
   const [top, refs] = await Promise.all([namesIn(gitDir), refFiles(gitDir)]);
-  return [...top.map((name) => join(gitDir, name)), ...refs].filter((path) =>
-    path.endsWith(LOCK)
+  return [...top.map((name) => join(gitDir, name)), ...refs].filter(
+    (path) => path.endsWith(LOCK) || basename(path) === "packed-refs.new"
   );
 };
 
@@ -145,5 +151,45 @@ export const dropDeadRefLocks = async (gitDir: string): Promise<void> => {
     ) {
       await rm(path, { force: true });
     }
+  }
+};
+
+/**
+ * `spawn` starts a git that writes to the served repository at `gitDir`, with
+ * the descriptor it is given among the child's own (`stdio`): a share of the
+ * folder's lock, which that git and all it starts hold until the last of them
+ * ends, the maintenance a push leaves running included, whatever becomes of
+ * the hub.
+ */
+export const whileItLives = <T>(
+  gitDir: string,
+  spawn: (share: number) => T
+): T => {
+  const fd = openDirLock(gitDir);
+  try {
+    tryShare(fd);
+    return spawn(fd);
+  } finally {
+    closeSync(fd);
+  }
+};
+
+/**
+ * Takes out the ref locks a push to the served repository at `gitDir` left
+ * when it died with an earlier hub, each of which refuses every later push
+ * to its branch. Answers false, having touched nothing, while a git that
+ * began one still lives ({@link whileItLives}): what it holds is its own.
+ */
+export const dropCutPush = async (gitDir: string): Promise<boolean> => {
+  const fd = openDirLock(gitDir);
+  if (!tryLock(fd)) {
+    closeSync(fd);
+    return false;
+  }
+  try {
+    await dropDeadRefLocks(gitDir);
+    return true;
+  } finally {
+    unlock(fd);
   }
 };
