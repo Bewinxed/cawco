@@ -154,9 +154,11 @@ async function repeat(
   key: string,
   move: MeasureMove,
   pass: MeasurePass,
-  wait: number
+  wait: number,
+  /** The main thread's slowdown as it runs (core `MeasureRepeatAsk.rate`). */
+  rate: number
 ): Promise<Exclude<MeasureRun, { refused: string }>> {
-  const run = await page.evaluate(measureNow, { key, move, pass, wait });
+  const run = await page.evaluate(measureNow, { key, move, pass, rate, wait });
   if (!run) {
     throw new Refused({
       message:
@@ -242,13 +244,13 @@ export async function measureMove(
     deliver(page, step)
   );
   try {
-    await cdp.send("Emulation.setCPUThrottlingRate", {
-      rate: MEASURE_CPU_RATE[speed],
-    });
-    const scan = await repeat(page, key, move, "scan", 0);
+    const slowed = MEASURE_CPU_RATE[speed];
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: slowed });
+    let rate = slowed;
+    const scan = await repeat(page, key, move, "scan", 0, rate);
     const { length } = scan;
     const settledWait = length + MOVE_QUIET_MS;
-    const tracedPlay = () => repeat(page, key, move, "traced", settledWait);
+    const tracedPlay = () => repeat(page, key, move, "traced", settledWait, rate);
     // Chrome writes a compositor verdict only for an animation that begins inside the recording.
     const trace = await recorded(browser, page, TRACE_CATEGORIES, async () => {
       for (let at = 0; at < TRACED; at += 1) {
@@ -275,7 +277,8 @@ export async function measureMove(
         )
       : null;
     // What a repeat leaves behind does not hang on the main thread's speed: the memory pass runs at the machine's own.
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    rate = 1;
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate });
     const causes = attributing
       ? await writesBehind(browser, page, TRACE_CATEGORIES, tracedPlay)
       : new Map<string, { at: string; what: string }>();
@@ -288,7 +291,14 @@ export async function measureMove(
     const memoryWait = Math.round(length / MEMORY_RATE);
     /** One repeat and its counted point: a collection, then the counters. */
     const counted = async (): Promise<Counters> => {
-      const run = await repeat(page, key, move, "repeat", memoryWait);
+      const run = await repeat(
+        page,
+        key,
+        move,
+        "repeat",
+        memoryWait,
+        rate
+      );
       if (run.edits !== scan.edits) {
         throw new Refused({ message: words.changed });
       }
