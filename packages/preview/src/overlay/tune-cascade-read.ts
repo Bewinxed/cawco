@@ -41,8 +41,11 @@ import {
   type Entry,
   flatParent,
   type Installed,
+  keepMarks,
   keepStandIns,
   keysOn,
+  letMarks,
+  type Marks,
   probeHostOf,
   type ReadFor,
   type Root,
@@ -57,7 +60,6 @@ import {
   inheritsLonghand,
   LONGHANDS,
   logicalNamesOf,
-  markOf,
   offOf,
   physicalOf,
   probeOf,
@@ -731,6 +733,12 @@ class Reader {
     return none();
   }
 
+  /** Whether `at` carries the marks its probes answer by: its own, or, for `<html>` and `<body>`, their stand-ins'. */
+  private standsMarked(at: Element): boolean {
+    const installed = this.installed(at);
+    return !installed || probeHostOf(at) !== at || installed.marks.has(at);
+  }
+
   /** The rule that sets a probe's name on `at`, as the walk settles it: none, or why it can't be read (a condition left undecided there, a rule standing on an element Tune leaves unmarked, an important `revert-layer`). */
   private ruleStep(
     at: Element,
@@ -743,7 +751,10 @@ class Reader {
       return { unseen: doubt };
     }
     if (!this.marks.get(at)?.unmarked) {
-      return this.settledAt(at, probe);
+      // With no marks on it no probe answers there: what it reads as set by nothing was never asked.
+      return this.standsMarked(at)
+        ? this.settledAt(at, probe)
+        : { unseen: "its marks came off as it was read" };
     }
     return this.standsBySelector(at, names, longhand)
       ? {
@@ -1046,26 +1057,38 @@ function mark(
   return { chains, marks, unmark: markAt(env, marks) };
 }
 
+/** An element a read marked, the install whose marks it carries, and the marks, given back once the read is over. */
+interface Marked {
+  el: Element;
+  installed: Installed;
+  marks: Marks;
+}
+
 /**
  * Marks each element of `marks` with its own root's keys in its build's
  * generation, its value the marking's: not `<html>` and `<body>`, whose
- * values go on their stand-ins (put back in place first), not one WebKit's
- * rule leaves unmarked, and not a pinned container, which keeps its marks
- * and has only their value brought up to date. What unmarks them.
+ * values go on their stand-ins (put back in place first), and not one
+ * WebKit's rule leaves unmarked. Those another read marked are shared with
+ * it (tune-cascade.ts `keepMarks`). What unmarks them; `marked` takes each
+ * as it is marked.
  */
 function markAt(
   env: ReadEnv,
   marks: ReadonlyMap<Element, Marking>,
   which: (marking: Marking) => boolean = () => true,
-  marked: [Element, string][] = []
+  marked: Marked[] = []
 ): () => void {
   const docs = new Set<Document>();
   for (const [at, marking] of marks) {
     const doc = at.ownerDocument;
     if (at === doc.documentElement || at === doc.body) {
       docs.add(doc);
-    } else if (which(marking)) {
-      markOne(env.installedOf(rootOf(at)), at, marking, marked);
+    } else if (which(marking) && !marking.unmarked) {
+      const installed = env.installedOf(rootOf(at));
+      if (installed) {
+        const kept = keepMarks(installed, at, marking.value);
+        marked.push({ el: at, installed, marks: kept });
+      }
     }
   }
   for (const doc of docs) {
@@ -1081,38 +1104,10 @@ function markAt(
     }
   }
   return () => {
-    for (const [at, name] of marked) {
-      at.removeAttribute(name);
+    for (const { el, installed, marks: kept } of marked) {
+      letMarks(installed, el, kept);
     }
   };
-}
-
-/** One element marked with its root's keys, each mark put in `marked`; a pinned container's kept marks brought to the marking's value instead. */
-function markOne(
-  installed: Installed | null,
-  at: Element,
-  marking: Marking,
-  marked: [Element, string][]
-): void {
-  if (!installed || marking.unmarked) {
-    return;
-  }
-  const pinned = installed.pinned.get(at);
-  if (pinned) {
-    if (pinned.value !== marking.value) {
-      for (const name of pinned.names) {
-        at.setAttribute(name, marking.value);
-      }
-      pinned.value = marking.value;
-    }
-    return;
-  }
-  const { generation, keys } = installed.built;
-  for (const key of keysOn(at, keys)) {
-    const name = markOf(key, generation);
-    at.setAttribute(name, marking.value);
-    marked.push([at, name]);
-  }
 }
 
 /**
@@ -1457,17 +1452,16 @@ export function* unmarkedSteps(
  * context menu's 109 rows, chains of about 20, mark 79 to 89 elements for
  * every 32 rows), and each mark costs its restyle (0.4 ms in WebKit), so a
  * batch marks only the elements no batch before it held, and they stand
- * until the gate lets the hold go ({@link releaseHold}). Each is held as a
- * pinned container is (tune-cascade.ts `Installed.pinned`): a read
- * meanwhile marks around it and never takes its marks off. A rebuild of
- * its root's sheets lets the pinned go, and a batch after it marks that
- * element again.
+ * until the gate lets the hold go ({@link releaseHold}). A read meanwhile
+ * shares them (tune-cascade.ts `keepMarks`), and leaves them as it ends. A
+ * rebuild of its root's sheets makes other marks, and a batch after it
+ * marks that element again.
  */
 export interface MarkHold {
-  /** Each element held, with its marking and the install whose marks it carries. */
+  /** Each element held, with its marking, the install whose marks it carries, and those; none for one looked at that takes none. */
   readonly held: Map<
     Element,
-    { installed: Installed; marking: Marking; names: string[] }
+    { installed: Installed; marking: Marking; marks: Marks | null }
   >;
 }
 
@@ -1477,12 +1471,7 @@ export const newHold = (): MarkHold => ({ held: new Map() });
 /** Whether the hold's marks stand on `el` now, put there under its root's install as it stands, or it was looked at under it and takes none. */
 const inHold = (env: ReadEnv, hold: MarkHold, el: Element): boolean => {
   const one = hold.held.get(el);
-  return (
-    one !== undefined &&
-    one.installed === env.installedOf(rootOf(el)) &&
-    (one.names.length === 0 ||
-      one.installed.pinned.get(el)?.names === one.names)
-  );
+  return one !== undefined && one.installed === env.installedOf(rootOf(el));
 };
 
 /**
@@ -1522,23 +1511,20 @@ function markHeld(
   hold: MarkHold
 ): Map<Element, Marking> {
   const fresh = marksOf(env, [els.filter((el) => !inHold(env, hold, el))]);
-  const marked: [Element, string][] = [];
+  const marked: Marked[] = [];
   markAt(env, fresh, () => true, marked);
-  const names = new Map<Element, string[]>();
-  for (const [el, name] of marked) {
-    names.set(el, [...(names.get(el) ?? []), name]);
-  }
+  const byEl = new Map(marked.map((one) => [one.el, one.marks]));
   for (const [el, marking] of fresh) {
     const installed = env.installedOf(rootOf(el));
-    const those = names.get(el);
-    // One another read pinned keeps its marks as theirs, and is looked at again each time.
-    if (!installed || (!those && installed.pinned.has(el))) {
+    if (!installed) {
       continue;
     }
-    if (those) {
-      installed.pinned.set(el, { names: those, value: marking.value });
+    // Held under an install since rebuilt: its marks given back, these its own now.
+    const had = hold.held.get(el);
+    if (had?.marks) {
+      letMarks(had.installed, el, had.marks);
     }
-    hold.held.set(el, { installed, marking, names: those ?? [] });
+    hold.held.set(el, { installed, marking, marks: byEl.get(el) ?? null });
   }
   return fresh;
 }
@@ -1560,22 +1546,19 @@ function heldMarks(
   return marks;
 }
 
-/** A gate's hold let go, `room` elements a turn: each one's marks taken off where they are still the hold's, the restyle that leaves paid in the `turn` after them. */
+/** A gate's hold let go, `room` elements a turn: its need of each one's marks over, the restyle of those that come off paid in the `turn` after them. */
 export async function releaseHold(
   hold: MarkHold,
   room: number,
   turn: () => Promise<void>
 ): Promise<void> {
-  const all = [...hold.held].filter(([, { names }]) => names.length > 0);
+  const all = [...hold.held].flatMap(([el, { installed, marks }]) =>
+    marks ? [{ el, installed, marks }] : []
+  );
   hold.held.clear();
   for (let at = 0; at < all.length; at += Math.max(1, room)) {
-    for (const [el, { installed, names }] of all.slice(at, at + room)) {
-      if (installed.pinned.get(el)?.names === names) {
-        installed.pinned.delete(el);
-        for (const name of names) {
-          el.removeAttribute(name);
-        }
-      }
+    for (const { el, installed, marks } of all.slice(at, at + room)) {
+      letMarks(installed, el, marks);
     }
     await turn();
   }
