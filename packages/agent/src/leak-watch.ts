@@ -22,7 +22,8 @@
  *   its main process, alone, to a scope of its own ({@link isLeft}). A browser's
  *   crash handler, which Chromium starts orphaned and which ends with its
  *   browser, is one only once no process of its browser's install runs
- *   ({@link browsersHandlers}).
+ *   ({@link browsersHandlers}); a container's network helper, only once the
+ *   process it serves has ended ({@link networkHelpers}).
  *
  * What a child started: on Linux, where the keeper gives each child a cgroup
  * of its own (sessiond cgroup.ts), every process in that cgroup, a
@@ -398,6 +399,47 @@ const browsersHandlers = async (
   );
 };
 
+/** The process whose network namespace pasta serves, in its command line. */
+const PASTA_SERVES =
+  /\bpasta(?:\.avx2)?\s.*--netns[ =]\/proc\/(\d+)\/ns\/net\b/u;
+
+/**
+ * The network helpers among `left` whose container still runs: podman and
+ * buildah start `pasta --netns /proc/<pid>/ns/net` for a rootless container
+ * or a build's step. It puts itself in the background as it starts, so its
+ * parent is gone from its first instant, and it exits when that namespace
+ * does (pasta(1), `--no-netns-quit`). One still standing after the process
+ * it names has ended is a leftover.
+ */
+const networkHelpers = async (
+  left: readonly ProcessLineage[],
+  rows: ReadonlyMap<number, ProcessLineage>
+): Promise<Set<number>> => {
+  const served = await Promise.all(
+    left.map(async (row) => {
+      const pid = PASTA_SERVES.exec((await commandLine(row.pid)) ?? "")?.[1];
+      return pid && rows.has(Number(pid)) ? [row.pid] : [];
+    })
+  );
+  return new Set(served.flat());
+};
+
+/** The processes of `left` that started without a parent and end by themselves with what they serve, which still runs. */
+const helpersAtWork = async (
+  left: readonly ProcessLineage[],
+  members: ReadonlyMap<number, ProcessLineage>,
+  rows: ReadonlyMap<number, ProcessLineage>
+): Promise<Set<number>> => {
+  if (left.length === 0) {
+    return new Set();
+  }
+  const [handlers, networks] = await Promise.all([
+    browsersHandlers(members),
+    networkHelpers(left, rows),
+  ]);
+  return new Set([...handlers, ...networks]);
+};
+
 /** Who adopts what child `root`'s processes leave behind, outside any sandbox of its own: the kernel hands an orphan to a process above it, so one above `root`, or init. */
 const adoptersOf = (
   root: number,
@@ -467,13 +509,12 @@ const leftovers = async (
       isLeft(row, members, adopters, rows) &&
       !watching.told.has(keyOf(row))
   );
-  const browsing =
-    orphans.length > 0 ? await browsersHandlers(members) : new Set<number>();
+  const serving = await helpersAtWork(orphans, members, rows);
   const due: ProcessLineage[] = [];
   for (const row of orphans) {
     const key = keyOf(row);
-    // Its grace starts over once its browser has ended.
-    if (browsing.has(row.pid)) {
+    // Its grace starts over once what it serves has ended.
+    if (serving.has(row.pid)) {
       watching.left.delete(key);
       continue;
     }
@@ -745,11 +786,10 @@ export const leftRoots = async (
   );
   const left = orphansIn(child.pid, [...members.keys()], rows);
   const pids = new Set(left.map((row) => row.pid));
-  const browsing =
-    left.length > 0 ? await browsersHandlers(members) : new Set<number>();
+  const serving = await helpersAtWork(left, members, rows);
   const roots = left.filter(
     (row) =>
-      !(pids.has(row.ppid) || browsing.has(row.pid)) &&
+      !(pids.has(row.ppid) || serving.has(row.pid)) &&
       (row.pgid === row.pid || !pids.has(row.pgid))
   );
   const own = await Promise.all(
