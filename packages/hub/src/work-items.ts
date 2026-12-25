@@ -2547,24 +2547,8 @@ export const createWorkItems = ({
       return;
     }
     if (row.status === "error") {
-      const why = row.lastError ?? SESSION_FAILED_UNSAID;
-      sessionFailed(
-        row,
-        row.lastErrorKind === "workspace-copy-broken"
-          ? `${why}\n\n${copyLostWords(item)}`
-          : why
-      );
+      sessionFailed(row, row.lastError ?? SESSION_FAILED_UNSAID);
     }
-  };
-
-  /** What `item`'s workspace, its copy gone, was last read to hold: as it was held, or was last put away. */
-  const copyLostWords = (item: WorkItemRow): string => {
-    const [workspace] = db.workspacesNamed(item.workspaceId);
-    const holding = workspace?.holding ?? workspace?.putAway?.holding;
-    return workWords.copyLost(
-      shortId(item.workspaceId),
-      holding ? holdingWords(holding) : undefined
-    );
   };
 
   const followSessions = (only?: ReadonlySet<string>): void => {
@@ -7258,6 +7242,21 @@ export const createWorkItems = ({
         }
         return await handIn(workspace, inputs, row);
       });
+    },
+
+    /** What the workspace of session `instanceId`'s item, its copy gone, was last read to hold: as it was held, or was last put away. Undefined for a session with no item. */
+    copyLost(instanceId: string): string | undefined {
+      const [row] = db.getInstancesByIds([instanceId]);
+      const item = row ? itemOf(row) : undefined;
+      if (!item) {
+        return;
+      }
+      const [workspace] = db.workspacesNamed(item.workspaceId);
+      const holding = workspace?.holding ?? workspace?.putAway?.holding;
+      return workWords.copyLost(
+        shortId(item.workspaceId),
+        holding ? holdingWords(holding) : undefined
+      );
     },
 
     /** {@link sessionFailed}: a restart cut its turn and nothing can resume it. */

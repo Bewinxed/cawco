@@ -24,24 +24,29 @@ import { CONVERSATION_GONE, FORK_POINT_UNKEPT } from "./words/session-ends";
  * - `not-written` — a file its start needs could not be written on its
  *   machine: a full disk, or a folder that takes no write (agent
  *   disk-full.ts `startUnwritten`). Nothing of the session is at fault, so
- *   all it was sent waits for its next start;
- * - `workspace-copy-broken` — the copy its workspace works in is gone from
- *   its machine, or is no copy of its own any more (agent boundary/ensure.ts
- *   `refuseGone`). What was in it is lost with it, so its work item says what
- *   the workspace was last known to hold.
- * A failure no producer typed has none.
+ *   all it was sent waits for its next start.
+ * A failure no producer typed has none. The hub stores it on the session's
+ * row, and a rollback leaves out a whole row with a value the build before
+ * can't read (hub db/undone-trial.ts): a kind added here would keep the
+ * session itself out. What need not outlast the failure is a
+ * {@link FailureKind} alone.
  */
 export type LastErrorKind =
-  | "conversation-gone"
-  | "not-written"
-  | "restart-lost"
-  | "start-refused"
-  | "workspace-copy-broken";
+  "conversation-gone" | "not-written" | "restart-lost" | "start-refused";
 
-/** An error that carries its {@link LastErrorKind} from where it is made to the row it fails. */
+/**
+ * What a machine says a failure was: a {@link LastErrorKind}, or
+ * `workspace-copy-broken`, the copy the session's workspace works in gone from
+ * its machine or no copy of its own any more (agent boundary/ensure.ts
+ * `refuseGone`). The hub says what that workspace held with the failure as it
+ * hears it, and stores no kind of it.
+ */
+export type FailureKind = LastErrorKind | "workspace-copy-broken";
+
+/** An error that carries its {@link FailureKind} from where it is made to the hub that files it. */
 export class KindedError extends Error {
-  readonly lastErrorKind: LastErrorKind;
-  constructor(lastErrorKind: LastErrorKind, message: string) {
+  readonly lastErrorKind: FailureKind;
+  constructor(lastErrorKind: FailureKind, message: string) {
     super(message);
     this.name = "KindedError";
     this.lastErrorKind = lastErrorKind;
@@ -72,15 +77,14 @@ const LAST_ERROR_KINDS: readonly LastErrorKind[] = [
   "not-written",
   "restart-lost",
   "start-refused",
-  "workspace-copy-broken",
 ];
 
 /** `value` as a {@link LastErrorKind}, when it is one. */
 export const asLastErrorKind = (value: unknown): LastErrorKind | undefined =>
   LAST_ERROR_KINDS.find((kind) => kind === value);
 
-/** The {@link LastErrorKind} an error carries, when its maker typed it. */
-export const lastErrorKindOf = (error: unknown): LastErrorKind | undefined =>
+/** The {@link FailureKind} an error carries, when its maker typed it. */
+export const lastErrorKindOf = (error: unknown): FailureKind | undefined =>
   error instanceof KindedError ? error.lastErrorKind : undefined;
 
 /**

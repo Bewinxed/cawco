@@ -8542,8 +8542,7 @@
       "conversation-gone",
       "not-written",
       "restart-lost",
-      "start-refused",
-      "workspace-copy-broken"
+      "start-refused"
     ]
   },
   "instances.model_usage_seen": {
@@ -15761,7 +15760,6 @@
       "resting",
       "signin",
       "starting",
-      "stopping",
       "update"
     ]
   },

@@ -57,7 +57,7 @@ import type {
   Verb,
   WorkItemSummary,
 } from "./protocol";
-import type { LastErrorKind } from "./relaunch";
+import type { FailureKind } from "./relaunch";
 import type {
   ModeAsk,
   NeutralMessage,
@@ -630,7 +630,7 @@ interface ErrorFrame {
   /** Hub-originated routing failures (e.g. target machine offline). */
   kind: "error";
   /** A failed session's typed kind, when what failed typed it (core `KindedError`); `message` is its words. */
-  lastErrorKind?: LastErrorKind;
+  lastErrorKind?: FailureKind;
   message: string;
   /** A start that found no permission mode to start its session on: the page asks for one (core `ModeAsk`); `message` is never shown where this is read. */
   modeAsk?: ModeAsk;

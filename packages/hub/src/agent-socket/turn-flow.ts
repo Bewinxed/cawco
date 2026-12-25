@@ -828,9 +828,15 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
       if (ctx.holdSignedOut(process.id)) {
         return "continue";
       }
+      // Said here, as the failure is filed: its kind is the machine's word
+      // alone and is not kept (core relaunch.ts `FailureKind`).
+      const lost =
+        agentFrame.lastErrorKind === "workspace-copy-broken"
+          ? ctx.workItems.copyLost(message.instanceId)
+          : undefined;
       ctx.processFailed(
         message.instanceId,
-        why,
+        lost ? `${why}\n\n${lost}` : why,
         asLastErrorKind(agentFrame.lastErrorKind)
       );
     }

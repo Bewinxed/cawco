@@ -5805,6 +5805,50 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/InstanceRowLastErrorKind`.
+    public enum InstanceRowLastErrorKind: OpenEnum {
+        case conversationGone
+        case notWritten
+        case restartLost
+        case startRefused
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "conversation-gone": self = .conversationGone
+            case "not-written": self = .notWritten
+            case "restart-lost": self = .restartLost
+            case "start-refused": self = .startRefused
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .conversationGone: "conversation-gone"
+            case .notWritten: "not-written"
+            case .restartLost: "restart-lost"
+            case .startRefused: "start-refused"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.conversationGone, .notWritten, .restartLost, .startRefused]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/InstanceRowLaunchDir`.
     public enum InstanceRowLaunchDir: OpenEnum {
         case known

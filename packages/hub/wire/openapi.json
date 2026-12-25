@@ -54898,7 +54898,7 @@
             "type": "string"
           },
           "lastErrorKind": {
-            "$ref": "#/components/schemas/ErrorFrameLastErrorKind",
+            "$ref": "#/components/schemas/InstanceRowLastErrorKind",
             "description": "What `lastError` was, typed where it was found; null when no producer\ntyped it. What every decision about the row reads, `relaunchOf` first."
           },
           "lastRequestAt": {
@@ -55137,6 +55137,15 @@
           "medium",
           "none",
           "xhigh"
+        ]
+      },
+      "InstanceRowLastErrorKind": {
+        "type": "string",
+        "enum": [
+          "conversation-gone",
+          "not-written",
+          "restart-lost",
+          "start-refused"
         ]
       },
       "InstanceRowLaunchDir": {
@@ -101174,7 +101183,7 @@
               "type": "string"
             },
             "lastErrorKind": {
-              "$ref": "#/components/schemas/ErrorFrameLastErrorKind"
+              "$ref": "#/components/schemas/InstanceRowLastErrorKind"
             },
             "lastRequestAt": {
               "type": "string"
@@ -101482,7 +101491,7 @@
             "type": "string"
           },
           "lastErrorKind": {
-            "$ref": "#/components/schemas/ErrorFrameLastErrorKind"
+            "$ref": "#/components/schemas/InstanceRowLastErrorKind"
           },
           "lastRequestAt": {
             "type": "string"
@@ -133343,7 +133352,7 @@
             "type": "string"
           },
           "lastErrorKind": {
-            "$ref": "#/components/schemas/ErrorFrameLastErrorKind"
+            "$ref": "#/components/schemas/InstanceRowLastErrorKind"
           },
           "lastRequestAt": {
             "type": "string"

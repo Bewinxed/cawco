@@ -592,8 +592,8 @@ export const workWords = {
       ? `${name} on ${machine} was not cleared and nothing was deleted, because ${why}. It holds ${holds} (${place}). Ask again and it goes all the same: its files are saved to a carry in ~/.cawco/carries on ${machine}.`
       : `${name} on ${machine} was not cleared this time and nothing was deleted: it still holds ${holds} (${place}). Ask again in a while. If it stays, update CawCo on ${machine}.`,
   /**
-   * Said under the failure of a work item whose workspace's copy was gone as
-   * its session was to start again (hub work-items.ts `followRow`): what it
+   * Said under the failure of a delegate whose workspace's copy was gone as
+   * its session was to start again (hub work-items.ts `copyLost`): what it
    * held, `holds`, as it was last read, or that no one knows.
    */
   copyLost: (ws: string, holds: string | undefined) =>
