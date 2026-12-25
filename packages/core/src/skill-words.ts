@@ -4,8 +4,9 @@
  * harness's delivery hands the model each one with a marker after it that
  * tells the agent to load that skill now ({@link withSkillMarkers}); what
  * reads the harness's transcript back drops the markers. Only the person
- * names a skill so ({@link personWords}): `/run` in another session's words,
- * or in CawCo's, is text (a folder, a route).
+ * names a skill so, and a routine's own prompt, an order to its run ({@link
+ * personWords}): `/run` in another session's words, or in CawCo's, is text
+ * (a folder, a route).
  *
  * A name is a whole word: at the start of the text or after whitespace, or
  * after opening punctuation that follows either (`"/clean-copy"`

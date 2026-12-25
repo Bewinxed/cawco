@@ -516,6 +516,9 @@ const stopContract = (
 const contractOf = (routine: Pick<RoutineRow, "stop">, runId: string): string =>
   `## Your answer\n\nThis is run ${runId} of a routine. When you are done, call finish_item. Its headline is this run's output, read by the hub: ${ANSWERS}\n\n${stopContract(routine, runId, true)}`;
 
+/** A conversation run's lines of its routine's own prompt. */
+const promptSaid = (prompt: string): string => `Its prompt:\n\n${prompt}`;
+
 /** What the project's conversation is told about a run's output, after the routine's prompt. */
 const leadContract = (
   routine: Pick<RoutineRow, "stop">,
@@ -933,7 +936,9 @@ export const createRoutines = ({
       name: `the routine ${linkOf(routine)}`,
     },
     what: `The routine ${linkOf(routine)} fired its ${slotLabel(run.slot, zoneOf(routine))} run${run.attempt > 1 ? ` (attempt ${run.attempt}: the last one failed)` : ""}, run ${run.id}.`,
-    delta: `Its prompt:\n\n${prompt}${input ? `\n\n${input}` : ""}\n\n${leadContract(routine, run.id)}`,
+    delta: `${promptSaid(prompt)}${input ? `\n\n${input}` : ""}\n\n${leadContract(routine, run.id)}`,
+    // The routine's own prompt is an order to the run: a skill it names loads.
+    personSaid: [promptSaid(prompt)],
     who: "the routine's schedule",
   });
 

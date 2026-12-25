@@ -686,6 +686,22 @@ const answeredOf = (
     ? []
     : task.comments.filter((comment) => comment.at >= since);
 
+/** The brief's section of what each of a routine's runs does, `prompt`. */
+const eachRunDoes = (prompt: string): string =>
+  `## What each run does\n\n${prompt}`;
+
+/**
+ * What names a skill in a run's brief: the routine's own prompt, which is an
+ * order to the run whoever wrote it last, and the person's comments. The
+ * hub's own prompt for a run names none.
+ */
+const runSaid = (task: TaskView, run: RunStart): string[] => [
+  ...(run.prompt === undefined && task.description
+    ? [eachRunDoes(task.description)]
+    : []),
+  ...commentsSaid(answeredOf(task, run)),
+];
+
 /**
  * A routine's run's brief (§5.5): the run and its task, what each run does
  * (the task's description, or the hub's own prompt), the run's input, the
@@ -701,7 +717,7 @@ const runBrief = (
   const answered = answeredOf(task, run);
   const before = [
     `${run.lead} This brief is its task, ${taskLink(project.id, task.id, task.title)} of the project ${project.name}, as its file stands, then this run's input.`,
-    `## What each run does\n\n${run.prompt ?? task.description}`,
+    eachRunDoes(run.prompt ?? task.description),
     ...(run.input ? [run.input] : []),
   ];
   const after = [...(known ? [known] : []), run.contract];
@@ -1527,7 +1543,7 @@ export const createDispatcher = ({
           type,
         }),
         prompt: runBrief(project, task, run, known),
-        personSaid: commentsSaid(answeredOf(task, run)),
+        personSaid: runSaid(task, run),
         cwd: place.cwd,
         machineId: place.machineId,
         placeWhy: place.why,
