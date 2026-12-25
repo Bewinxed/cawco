@@ -22,7 +22,7 @@
  *    owed (db `projectFoldsOwed`).
  * 5. What is owed is done ({@link settleFolded}): its connections' pollers
  *    follow the kept project (connections.ts `projectFolded`), its folder is
- *    trashed (project-trash.ts, marked folded), its mock files move.
+ *    trashed (project-trash.ts, marked folded).
  *
  * A duplicate that could not be read whole or whose tasks did not move is
  * left as it is, said in the log, and tried again at the next start: only an
@@ -67,8 +67,6 @@ export interface MergeDeps {
   /** Tells every dashboard the projects changed. */
   readonly projectsChanged: () => void;
   readonly tasks: Pick<Tasks, "adopt" | "stages">;
-  /** A duplicate's mock files are the kept project's now (ui-mocks.ts `folded`). */
-  readonly uiMocksFolded: (from: string, into: string) => Promise<void>;
 }
 
 const log = (line: string): void => console.log(`[project-merge] ${line}`);
@@ -308,9 +306,9 @@ const copyOthers = async (
 
 /**
  * What a fold owes once its rows moved: the kept project's connections'
- * pollers follow it, the duplicate's folder goes to the trash, its mock
- * files are the kept project's; then the fold is through. Each step finds
- * what an earlier try did done. The folder's refusal.
+ * pollers follow it and the duplicate's folder goes to the trash; then the
+ * fold is through. Each step finds what an earlier try did done. The
+ * folder's refusal.
  */
 const settleFolded = async (
   deps: MergeDeps,
@@ -336,7 +334,6 @@ const settleFolded = async (
     }
     deps.folderMoved();
   }
-  await deps.uiMocksFolded(fromId, intoId);
   deps.db.projectMerges.settled(fromId);
 };
 
@@ -468,7 +465,7 @@ const fold = async (
 const settled = async (deps: MergeDeps, owed: FoldOwedRow): Promise<void> => {
   const unsettled = (why: string) =>
     log(
-      `${owed.fromName} (${owed.fromId}) is folded into ${owed.intoId}, and its folder or mock files are still to move: ${why}. The next start tries again.`
+      `${owed.fromName} (${owed.fromId}) is folded into ${owed.intoId}, and its folder is still to move: ${why}. The next start tries again.`
     );
   try {
     const refused = await settleFolded(deps, owed);

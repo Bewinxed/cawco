@@ -21,12 +21,10 @@ import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { pictureName, pictureNamed } from "@cawco/core/attachments";
 import { dataUrlBytes } from "@cawco/core/captures";
-import { readRange } from "@cawco/core/file-range";
 import type { InstanceRow, SessionAttachment } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import { cutShort } from "@cawco/core/words/helpers";
 import { reachWords } from "@cawco/core/words/reach";
-import { workWords } from "@cawco/core/words/work";
 import { firstNames } from "@cawco/providers/names";
 import { ElysiaStatus, problem } from "elysia";
 import type { HandedArtifactFile } from "./artifacts/deps";
@@ -37,14 +35,7 @@ import { byHandle } from "./handles";
 import { mediaBytes, mediaFilePath, storedFilePath } from "./media";
 import { folderFileRaw, listFolder } from "./project-folder";
 import { type AnyProblem, isProblem } from "./refusal";
-
-/** A file on the hub's disk a handed input is read from, range by range, as it is sent: an item's asset. */
-export interface HandedOnDisk {
-  /** Its real path. */
-  real: string;
-  /** Its bytes as it was resolved. */
-  size: number;
-}
+import type { HandedOnDisk } from "./send-held";
 
 /**
  * One file the hub writes into `inputs/`: its name there, what it was handed
@@ -60,35 +51,6 @@ export interface HandedFile {
   /** Where it lands under `inputs/`: a file name, or an item's asset's path in its project's folder. */
   name: string;
 }
-
-/** A handed file's bytes once made for its reader: in hand, or on the hub's disk. */
-export type HandedBytes = Buffer | HandedOnDisk;
-
-/** How many bytes `bytes` holds. */
-export const handedSize = (bytes: HandedBytes): number =>
-  Buffer.isBuffer(bytes) ? bytes.length : bytes.size;
-
-/**
- * `length` bytes of `bytes` from `at`, read off the disk only now, as they
- * are sent (core `readRange`); a throw in words when the file ends short of
- * them, having shrunk since it was resolved.
- */
-export const handedRange = async (
-  bytes: HandedBytes,
-  at: number,
-  length: number
-): Promise<Buffer> => {
-  if (Buffer.isBuffer(bytes)) {
-    return bytes.subarray(at, at + length);
-  }
-  const range = await readRange(bytes.real, at, length);
-  if (range.length < length) {
-    throw new Error(
-      workWords.inputChanged(bytes.real, bytes.size, at + range.length)
-    );
-  }
-  return range;
-};
 
 /** What the resolver reads through, each the hub's own. */
 export interface HandedInputDeps {

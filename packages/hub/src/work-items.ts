@@ -111,6 +111,7 @@ import { harnessWords } from "@cawco/core/words/harness";
 import { pauseClock } from "@cawco/core/words/machine-pause";
 import { stepWaitWords } from "@cawco/core/words/step-waits";
 import { plainOf } from "@cawco/core/words/triggers";
+import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import { workWords } from "@cawco/core/words/work";
 import { workPlaceWords } from "@cawco/core/words/work-place";
 import { holdingWords } from "@cawco/core/words/workspace-holding";
@@ -172,13 +173,7 @@ import type {
 } from "./db/stored-types";
 import type { designOnBase, designSection } from "./design-system";
 import { type HeldInput, handedInputs } from "./handed-input";
-import {
-  type HandedBytes,
-  type HandedFile,
-  type HandedInputs,
-  handedRange,
-  handedSize,
-} from "./handed-inputs";
+import type { HandedFile, HandedInputs } from "./handed-inputs";
 import { byId } from "./handles";
 import type { ReportingSession } from "./hub-shapes";
 import { HOLD_ORDER, type ItemHold, itemHold } from "./item-holds";
@@ -213,10 +208,17 @@ import { recordsProjectOf } from "./records-project";
 import type { ProblemsOf } from "./refusal";
 import { chatPointer, chatPointerRefusal } from "./report-pointer";
 import { fits } from "./runs-on";
+import {
+  type HeldFile,
+  handedSize,
+  OWNER_ONLY_MODE,
+  sendHeld,
+} from "./send-held";
 import { sessionWord } from "./session-word";
 import type { Todo } from "./task-file";
 import type { Tasks } from "./tasks";
 import { type Carried, PROJECT_ORIGIN } from "./trigger-event";
+import { createUiMocks } from "./ui-mocks";
 import { unwatchedMode } from "./unwatched-mode";
 import { LIVE, type Parent } from "./work-item-state";
 import {
@@ -489,7 +491,7 @@ const heldFor = async (files: HandedFile[], receiver: HandedReceiver) => {
           : file.bytes,
     }))
   );
-  const held: { bytes: HandedBytes; name: string; size: number }[] = [];
+  const held: HeldFile[] = [];
   for (const { name, bytes } of made) {
     if (bytes instanceof ElysiaStatus) {
       return bytes;
@@ -505,9 +507,6 @@ const CLOSED = /[.\s]+$/u;
 /** What a delegation's inputs are told in `words`, closed by one full stop. */
 const inputsLine = (words: string): string =>
   `inputs: ${words.replace(CLOSED, "")}.`;
-
-/** What the hub writes is its reader's to read and write. */
-const OWNER_ONLY_MODE = 0o600;
 
 /**
  * Why a clean `delegate` can't go as asked: what it names would bring
@@ -4451,24 +4450,10 @@ export const createWorkItems = ({
     machineId: string,
     place: InputsPlace,
     inputs: Inputs,
-    held: { bytes: HandedBytes; name: string; size: number }[],
+    held: HeldFile[],
     clear: () => Promise<unknown>
   ) => {
-    for (const batch of inputBatches(held)) {
-      const pieces: InputPiece[] = [];
-      for (const { file, at, length, last } of batch) {
-        pieces.push({
-          name: file.name,
-          mode: OWNER_ONLY_MODE,
-          at,
-          last,
-          content: (await handedRange(file.bytes, at, length)).toString(
-            "base64"
-          ),
-        });
-      }
-      await call(machineId, CONTROL_INPUTS_WRITE, [place, pieces]);
-    }
+    await sendHeld(call, machineId, place, held);
     if (inputs.paths.length === 0) {
       return;
     }
@@ -4859,6 +4844,25 @@ export const createWorkItems = ({
     return readied;
   };
 
+  /** A new workspace moved to `source`'s head, and to the commit the request names, with that work's story files; one cut from neither gets its project's newest. The problem that stopped it. */
+  const movedTo = async (
+    workspace: WorkspaceRow,
+    projectId: string | null,
+    source: WorkspaceRow | undefined,
+    { detachAt }: Pick<WorkItemRequest, "detachAt">
+  ) => {
+    if (!(source || detachAt)) {
+      await workspaces.giveMocks(workspace, projectId);
+      return;
+    }
+    const uncut =
+      source && (await workspaces.cutFrom(workspace, source, projectId));
+    return (
+      uncut ??
+      (detachAt && (await workspaces.detachNew(workspace, detachAt, projectId)))
+    );
+  };
+
   /**
    * A new workspace for a fresh item, cut on `machineId` from the request's
    * folder (the parent's by default, or `source`'s repository), moved to
@@ -4897,17 +4901,9 @@ export const createWorkItems = ({
     if (workspace instanceof ElysiaStatus) {
       return workspace;
     }
-    if (source) {
-      const cut = await workspaces.cutFrom(workspace, source);
-      if (cut) {
-        return cut;
-      }
-    }
-    if (request.detachAt) {
-      const unmoved = await workspaces.detachNew(workspace, request.detachAt);
-      if (unmoved) {
-        return unmoved;
-      }
+    const unmoved = await movedTo(workspace, projectId, source, request);
+    if (unmoved) {
+      return unmoved;
     }
     if (projectId) {
       // The machine placed the project's rows in the clone as it cut it.
@@ -5757,6 +5753,7 @@ export const createWorkItems = ({
       )
     );
 
+  const uiMocks = createUiMocks({ call, command, db });
   const workspaces = createWorkspaces({
     ...forWorkspaces,
     call,
@@ -5770,6 +5767,7 @@ export const createWorkItems = ({
     mayReopen,
     notPaused,
     online,
+    uiMocks,
   });
   const landingRun = createLandingRun({
     ...forLandings,
@@ -5783,6 +5781,7 @@ export const createWorkItems = ({
     finish,
     heldForGroup,
     lifetime,
+    uiMocks,
     workspaces,
   });
 
@@ -5863,19 +5862,13 @@ export const createWorkItems = ({
         `git in workspace ${shortId(workspace.id)} on ${machineName(db, workspace.machineId)} said: ${(read.stderr || read.stdout).trim() || `exit ${read.exitCode}`}`
       );
     }
-    if (counts.some((count) => count > 0)) {
-      return true;
-    }
-    // Its mock files, which no commit and no status names.
-    await forLandings.uiMocks.save(workspace.machineId, {
-      id: workspace.id,
-      path: workspace.path,
-      projectId: item.projectId,
-    });
-    return await forLandings.uiMocks.unlanded(item.projectId, workspace.id, {
-      branch: workspace.base,
-      itemId: item.id,
-    });
+    // Story files that wait for their pull request are no work since.
+    return (
+      counts.some((count) => count > 0) ||
+      (workspaces.mocksTree(workspace) !== undefined &&
+        (item.lands === "main" || workspaces.merged(item)) &&
+        (await workspaces.mocksChanged(workspace)).length > 0)
+    );
   };
 
   /**
@@ -6067,6 +6060,36 @@ export const createWorkItems = ({
       request: Omit<WorkItemRequest, "parentInstanceId" | "workspace" | "fork">,
       parent: Parent
     ) => start({ ...request, parentInstanceId: parent.id }, parent),
+
+    /** Story files between the projects' folders and the trees they are worked on in (ui-mocks.ts). */
+    uiMocks,
+    /** A pull request merged: what waited for it in its work's workspace goes (workspaces.ts `pullMerged`). */
+    pullMerged: workspaces.pullMerged,
+    /** Workspace `id` given its project's story files when it has none or changed none (workspaces.ts `giveMocks`). */
+    giveMocks: async (id: string): Promise<void> => {
+      const [workspace] = db.workspacesNamed(id);
+      if (workspace?.state === "active") {
+        await workspaces.giveMocks(workspace);
+      }
+    },
+    /** What whoever judges workspace `id`'s work reads of the story files it changed; empty for none. */
+    judgedMocks: async (id: string): Promise<string> => {
+      const [workspace] = db.workspacesNamed(id);
+      return uiMocksWords.judged(
+        workspace ? await workspaces.mocksChanged(workspace) : []
+      );
+    },
+    /** The story files of workspace `of` as they stand, given to `judge`'s item's workspace for another round on them. */
+    handMocks: async (
+      judge: Pick<WorkItemRow, "projectId" | "workspaceId">,
+      of: string
+    ) => {
+      const [workspace] = db.workspacesNamed(judge.workspaceId);
+      return (
+        workspace &&
+        (await workspaces.handMocks(workspace, of, judge.projectId))
+      );
+    },
 
     /** What an item's session has spent since the item began (its budget's dollars). */
     spentBy: (item: WorkItemRow): number => usedBy(item).usd,

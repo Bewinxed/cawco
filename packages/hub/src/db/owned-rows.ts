@@ -652,7 +652,7 @@ export const OWNED_ROWS = [
   // A move of its folder under way, and the state its pages share.
   { column: folderMoves.projectId, foldProject: "custom" },
   { column: pageStoreUpdates.projectId, foldProject: "custom" },
-  // An earlier fold into it, not through yet: its mock files go on with it.
+  // An earlier fold into it, not through yet.
   { column: projectFoldsOwed.intoId, foldProject: "move" },
 ] as const satisfies readonly OwnedRow[];
 

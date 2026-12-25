@@ -10,6 +10,7 @@ import { peekSendSignal, RELAUNCH_SUBTYPES } from "./wire-reads";
 
 export type SessionSignalsContext = Pick<
   HubContext,
+  | "checkoutMocks"
   | "connectAsks"
   | "db"
   | "effortUnasked"
@@ -124,6 +125,7 @@ export const sessionSignalStagesOf = (ctx: SessionSignalsContext) => {
           ctx.resumeCutTurn(instanceId);
           // It may hold a server the person signed in to only from now.
           ctx.connectAsks.launched(instanceId);
+          ctx.checkoutMocks.started(instanceId);
         }
       }
       return "continue";

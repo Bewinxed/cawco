@@ -41,7 +41,17 @@ import type {
   MirrorState,
   SourceEvent,
 } from "@cawco/providers/provider";
-import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { z } from "zod";
 import { type ItemRow, mirrorRefOf, takeRevision } from "./external-items";
@@ -342,6 +352,11 @@ export interface IntakeDb {
   readonly heldOutsiders: () => InboundEventRow[];
   /** One mirror row by its id, as it stands now. */
   readonly item: (id: string) => ItemRow | undefined;
+  /** Whether a pull request of project `projectId` at `url`, or from `branch`, was heard merged since `since`. */
+  readonly merged: (
+    projectId: string,
+    pull: { branch: string; since: Date; url: string | null }
+  ) => boolean;
   /**
    * What the tracker sync read or wrote of a project's issues itself (an
    * issue it read to reconcile, opened, or changed): each revision through
@@ -373,6 +388,21 @@ export const intakeDb = (db: BunSQLiteDatabase): IntakeDb => ({
       )
       .orderBy(asc(inboundEvents.receivedAt))
       .all(),
+  merged: (projectId, { branch, since, url }) =>
+    db
+      .select({ id: inboundEvents.id })
+      .from(inboundEvents)
+      .where(
+        and(
+          eq(inboundEvents.projectId, projectId),
+          eq(inboundEvents.kind, "pr.merged"),
+          gte(inboundEvents.receivedAt, since),
+          url
+            ? sql`${inboundEvents.payload} ->> '$.url' = ${url}`
+            : sql`${inboundEvents.payload} ->> '$.branch' = ${branch}`
+        )
+      )
+      .get() !== undefined,
   item: (id) =>
     db.select().from(externalItems).where(eq(externalItems.id, id)).get(),
   unprocessed: (projectId) =>

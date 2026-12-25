@@ -7,22 +7,14 @@
  * first parents), so two unrelated repositories in one project never share
  * a `main`. The root is the key because every clone of a repository, on any
  * machine, has it, and two unrelated repositories never do.
- *
- * Beside them, a repository whose git keeps none of its mock files has them
- * in one of their own (ui-mocks.ts), `/git/<projectId>.<root>.ui-mocks.git`,
- * always by its root: whether the hub holds the code's or not (an outside
- * remote's it never does), every clone names it the same.
  */
 
 /** A root commit: a sha1 or sha256 object name. */
 const ROOT = "[0-9a-f]{40}|[0-9a-f]{64}";
 
-/** What the segment of the repository that holds mock files ends in, before `.git`. */
-const UI_MOCKS_SUFFIX = ".ui-mocks";
-
-/** A repository's segment of a `/git/` path: `<projectId>.git`, `<projectId>.<root>.git`, or that one's mock files at `<projectId>.<root>.ui-mocks.git`. */
+/** A repository's segment of a `/git/` path: `<projectId>.git` or `<projectId>.<root>.git`. */
 const SEGMENT = new RegExp(
-  `^([A-Za-z0-9][A-Za-z0-9_-]{0,127})(?:\\.(${ROOT})(\\.ui-mocks)?)?\\.git$`,
+  `^([A-Za-z0-9][A-Za-z0-9_-]{0,127})(?:\\.(${ROOT}))?\\.git$`,
   "u"
 );
 
@@ -32,40 +24,20 @@ export interface HubRepoKey {
   readonly root?: string;
 }
 
-/** The repository of the mock files of one of a project's source repositories, by that one's root commit. */
-export interface UiMocksRepoKey extends HubRepoKey {
-  readonly root: string;
-  readonly uiMocks: true;
-}
-
-/** Any repository the hub serves. */
-export type ServedRepoKey = HubRepoKey | UiMocksRepoKey;
-
-/** The repository of the mock files of project `projectId`'s source repository at root commit `root`. */
-export const uiMocksRepo = (
-  projectId: string,
-  root: string
-): UiMocksRepoKey => ({ projectId, root, uiMocks: true });
-
 /** The path segment of `key`'s repository, which is also its bare repository's folder name. */
-export const hubRepoSegment = (key: ServedRepoKey): string =>
-  key.root
-    ? `${key.projectId}.${key.root}${"uiMocks" in key ? UI_MOCKS_SUFFIX : ""}.git`
-    : `${key.projectId}.git`;
+export const hubRepoSegment = ({ projectId, root }: HubRepoKey): string =>
+  root ? `${projectId}.${root}.git` : `${projectId}.git`;
 
 /** The repository a path segment names, or undefined for one that names none. */
 export const parseHubRepoSegment = (
   segment: string
-): ServedRepoKey | undefined => {
+): HubRepoKey | undefined => {
   const match = SEGMENT.exec(segment);
   if (!match) {
     return;
   }
-  const [, projectId = "", root, uiMocks] = match;
-  if (!root) {
-    return { projectId };
-  }
-  return uiMocks ? uiMocksRepo(projectId, root) : { projectId, root };
+  const [, projectId = "", root] = match;
+  return root ? { projectId, root } : { projectId };
 };
 
 /**

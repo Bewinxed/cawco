@@ -183,12 +183,6 @@ import {
   RELAY_STOP,
 } from "@cawco/core/stream-relay";
 import { secondsOf } from "@cawco/core/time";
-import {
-  CONTROL_UI_MOCKS_MERGE,
-  CONTROL_UI_MOCKS_SAVE,
-  CONTROL_UI_MOCKS_STEP,
-  CONTROL_UI_MOCKS_TAKE,
-} from "@cawco/core/ui-mocks";
 import { unhandled } from "@cawco/core/unhandled";
 import { announcingParts, clientLine } from "@cawco/core/wire";
 import {
@@ -475,12 +469,6 @@ import {
   onToolsMoved,
   probeTools,
 } from "./tools";
-import {
-  mergeUiMocks,
-  saveUiMocks,
-  stepUiMocks,
-  takeUiMocks,
-} from "./ui-mocks";
 import { fetchOpenCodeGoLimits } from "./usage/opencode-go";
 import { UsageScans } from "./usage/scans";
 import {
@@ -3760,24 +3748,6 @@ const startDaemon = (rediscover = false) =>
     supervisor.declareControl(
       CONTROL_WORKSPACE_PUT_AWAY,
       (asked) => closingStages(asked, putAwayWorkspace),
-      workspaceLane
-    );
-    // A project's mock files (ui-mocks.ts), a workspace's in its lane: saved
-    // to the hub, merged for a landing, and a checkout's kept in step.
-    supervisor.declareControl(
-      CONTROL_UI_MOCKS_SAVE,
-      saveUiMocks,
-      workspaceLane
-    );
-    supervisor.declareControl(
-      CONTROL_UI_MOCKS_MERGE,
-      mergeUiMocks,
-      workspaceLane
-    );
-    supervisor.declareControl(CONTROL_UI_MOCKS_STEP, stepUiMocks);
-    supervisor.declareControl(
-      CONTROL_UI_MOCKS_TAKE,
-      takeUiMocks,
       workspaceLane
     );
     // A workspace whose items have all ended: what their sessions left

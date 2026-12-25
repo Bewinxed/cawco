@@ -102,6 +102,7 @@ import { shortId, shortSha } from "@cawco/core/short-id";
 import { STAGE_CLONE_GIT_MS, STAGE_COPY_LIMIT } from "@cawco/core/stage";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { UI_MOCKS } from "@cawco/core/ui-mocks";
+import { UI_MOCKS_RECORD } from "@cawco/core/ui-mocks-record";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { stageCloneId } from "@cawco/core/workspace-policy";
 import { type FSWatcher, watch } from "chokidar";
@@ -1429,39 +1430,44 @@ const sameEntry = async (a: string, b: string): Promise<boolean> => {
 };
 
 /**
- * The paths stage clone `id` at `clone` changed against its HEAD that stand
- * exactly as in its checkout: copies of the person's own work, which the
+ * The paths stage clone `id` at `clone` changed against its HEAD, and, where
+ * the hub gave its checkout story files (`mocks`), which git ignores
+ * ({@link ignoredMocks}), those of them, that stand exactly
+ * as in its checkout: copies of the person's own work, which the
  * checkout still holds, so a retirement passes over them (workspace.ts
  * `holding`'s `skip`). What differs from the checkout (a write the stage made
- * that never reached it) still counts as held; a mock file made in
- * it that the checkout lacks, which git ignores, is named too (`lacked`). None for a clone with
- * no record, nor for a copy of a folder, which is read against the folder
+ * that never reached it) still counts as held. None for a clone with no
+ * record, nor for a copy of a folder, which is read against the folder
  * itself (layer.ts `workOf`).
  */
 export const sameAsCheckout = async (
   id: string,
   clone: string
-): Promise<{ lacked: string[]; same: string[] }> => {
+): Promise<{ mocks: boolean; same: string[] }> => {
   const kept = await keptOf(id);
   if (kept?.kind !== "clone") {
-    return { lacked: [], same: [] };
+    return { mocks: false, same: [] };
   }
+  const given = await lstat(join(kept.repo, UI_MOCKS_RECORD)).catch(
+    unlessGone(undefined)
+  );
   const [{ paths }, mocks] = await Promise.all([
     statusOf(clone),
-    ignoredMocks(clone),
+    given ? ignoredMocks(clone) : Promise.resolve<string[]>([]),
   ]);
-  const standing = async (path: string): Promise<boolean> =>
-    await sameEntry(join(kept.repo, path), join(clone, path));
-  // One the mirror brought is the checkout's, whatever became of it since.
+  // A story file the mirror brought is the checkout's, whatever became of it since.
   const mirrored = new Set(kept.mirrored);
-  const own = mocks.filter((path) => !mirrored.has(path));
-  const [same, there] = await Promise.all([
-    Promise.all(paths.map(standing)),
-    Promise.all(own.map(standing)),
-  ]);
+  const same = await Promise.all(
+    [...paths, ...mocks].map(async (path) =>
+      (mirrored.has(path) && mocks.includes(path)) ||
+      (await sameEntry(join(kept.repo, path), join(clone, path)))
+        ? path
+        : undefined
+    )
+  );
   return {
-    lacked: own.filter((_, at) => !there[at]),
-    same: paths.filter((_, at) => same[at]),
+    mocks: given !== undefined,
+    same: same.filter((path): path is string => path !== undefined),
   };
 };
 

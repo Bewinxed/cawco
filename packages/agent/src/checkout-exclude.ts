@@ -3,7 +3,7 @@
  * git's status through the checkout's own `info/exclude`.
  */
 
-import { lstat, realpath } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import {
   basename,
   dirname,
@@ -15,7 +15,6 @@ import { gitPathOf, TOP_ASKED } from "@cawco/core/git-paths";
 import { runCaptured } from "@cawco/core/run-captured";
 import { SAFE_GIT_ENV, SAFE_GIT_FLAGS } from "@cawco/core/safe-git";
 import { writeStateFile } from "@cawco/core/state-file";
-import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { resolveBin, toolEnv } from "./tools";
 
 /** One git query in `cwd`, its trimmed stdout; undefined when git fails (not a checkout, no git). */
@@ -136,50 +135,6 @@ export const mergeExclude = async (
   if (lacked.length > 0) {
     const lead = now === "" || now.endsWith("\n") ? "" : "\n";
     await writeStateFile(exclude, `${now}${lead}${lacked.join("\n")}\n`);
-  }
-};
-
-/** What git passes over in a checkout with mock files: every toolchain root's folder of them, and the file {@link SEARCHED} is written in. */
-const MOCK_LINES = [`**/${UI_MOCKS_DIR}/`, "/.rgignore"];
-
-/** The first line of a `.rgignore` CawCo wrote. */
-const SEARCHED_BY =
-  "# CawCo: a search finds the mock files, which git passes over.";
-
-/**
- * What a search in the checkout reads: ripgrep, which the harnesses' search
- * tools run, skips what git ignores and every hidden folder, and takes its
- * own `.rgignore` over both. Of `.cawco`, the mock files alone come back.
- */
-const SEARCHED = `${SEARCHED_BY}\n!.cawco/\n**/.cawco/*\n!**/${UI_MOCKS_DIR}/\n`;
-
-/**
- * The checkout at `top` made ready for mock files (core ui-mocks.ts): git
- * passes them over, whatever the project's own `.gitignore` says of
- * `.cawco`, and a search finds them ({@link SEARCHED}). A `.rgignore` of the
- * project's or its author's own is left as it is.
- */
-export const excludeUiMocks = async (top: string): Promise<void> => {
-  const exclude = await excludeFileOf(top);
-  const current = await Bun.file(exclude)
-    .text()
-    .catch(() => "");
-  const has = new Set(current.split("\n"));
-  const lacked = MOCK_LINES.filter((line) => !has.has(line));
-  if (lacked.length > 0) {
-    const lead = current === "" || current.endsWith("\n") ? "" : "\n";
-    await writeStateFile(exclude, `${current}${lead}${lacked.join("\n")}\n`);
-  }
-  const file = join(top, ".rgignore");
-  const there = await lstat(file).catch(() => undefined);
-  if (
-    there &&
-    !(there.isFile() && (await Bun.file(file).text()).startsWith(SEARCHED_BY))
-  ) {
-    return;
-  }
-  if (!(there && (await Bun.file(file).text()) === SEARCHED)) {
-    await writeStateFile(file, SEARCHED);
   }
 };
 

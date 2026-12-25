@@ -158,9 +158,9 @@ const TRAILING_SLASH = /\/$/u;
 
 /**
  * CawCo's folder in a toolchain root below the clone's: a stage's host
- * there, and its project's mock files, which their own save holds the
- * workspace for (agent ui-mocks.ts). The `.rgignore` that has a search find
- * those is CawCo's too (agent checkout-exclude.ts `excludeUiMocks`).
+ * there, and its project's story files, which hold the workspace by what it
+ * changed of them (agent workspace.ts `mocksIn`). The `.rgignore` that has a
+ * search find those is CawCo's too (hub ui-mocks.ts `placing`).
  */
 const CAWCO_BELOW = /(?:^|\/)\.cawco(?:\/|$)|^\.rgignore$/u;
 

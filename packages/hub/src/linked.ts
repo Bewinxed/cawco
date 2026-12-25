@@ -72,7 +72,7 @@ import {
   originRef,
   type RunOn,
 } from "./landed-diff";
-import { landingBranch } from "./landing-run";
+import { landingBranch } from "./workspaces";
 
 export interface LinkedDeps {
   /** What made changed for item `item`: every page is told (`made.changed`). */

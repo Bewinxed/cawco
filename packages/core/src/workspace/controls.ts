@@ -776,9 +776,9 @@ export interface WorkspaceArchive {
    * work of this clone's own, and a HEAD they reach is cut again nowhere.
    */
   landed?: string[];
+  /** Its project's folder on the hub keeps story files (hub ui-mocks.ts `kept`): those the clone changed hold it. Left out, none are read, and what stands in `.cawco/ui-mocks` is the project's own (agent ignored-files.ts). */
+  mocks?: boolean;
   path?: string;
-  /** The project its items are in now, whose hub repository its mock files go to first (ui-mocks.ts); left out, the one it was cut in. */
-  projectId?: string;
   skip?: string[];
   unlanded: WorkspaceUnlanded;
 }

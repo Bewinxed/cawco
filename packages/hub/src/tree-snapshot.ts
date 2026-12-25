@@ -1,8 +1,8 @@
 /**
  * A worker's clone as a check reads it, inside the clone's boundary, git the
  * safe way (core safe-git.ts): the commit it sits on and its whole working
- * tree (tracked and untracked, .gitignore kept, and the project's mock files,
- * which it ignores: core ui-mocks.ts) as a temporary index writes it, so the worker's own index is never touched. What the tree adds on top
+ * tree (tracked and untracked, .gitignore kept) as a temporary index writes
+ * it, so the worker's own index is never touched. What the tree adds on top
  * of a commit goes to the verifier as one binary patch, written in a new
  * folder under the clone's `TMPDIR` (its scratch dir, the same path on the
  * host, where a verifier's inputs are read from). The design check
@@ -12,7 +12,6 @@
 
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
-import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { lastLines } from "@cawco/core/words/helpers";
 import type { Run } from "./design-system";
 
@@ -27,13 +26,13 @@ export interface CloneAt {
 export interface TreeSnapshot {
   /** The commit it sits on. */
   head: string;
-  /** What its mock files changed, said for whoever judges it (ui-mocks-moments.ts `changeWords`); empty when nothing. */
+  /** The words on the story files it changed, which no patch has (work-items.ts `judgedMocks`); empty for none. */
   mocks: string;
   /** The patch of what the tree adds to `head`, on the worker's machine; null when the tree is the commit's. */
   patch: string | null;
   /** What `after` printed after the three lines, as lines. */
   rest: string[];
-  /** The whole working tree as a git tree. */
+  /** The whole working tree as a git tree, or, with story files changed, a name for it with them. */
   tree: string;
 }
 
@@ -48,10 +47,6 @@ const TREE_OF = [
   'cp -p "$(git rev-parse --git-path index)" "$idx"',
   'export GIT_INDEX_FILE="$idx"',
   "git add -A",
-  "code=$(git write-tree)",
-  // In the tree, so a change to one alone is another tree; in no patch: a
-  // workspace cut from this one has them (agent workspace.ts `workspaceAt`).
-  `git ls-files -z --others -- ':(glob)**/${UI_MOCKS_DIR}/**' | git --literal-pathspecs add --force --pathspec-from-file=- --pathspec-file-nul 2>/dev/null`,
   "tree=$(git write-tree)",
   "head=$(git rev-parse HEAD)",
 ];
@@ -85,7 +80,8 @@ export const commandIn = async (
 /**
  * The clone's working tree: its commit, its tree, and, against `against`
  * (its own commit when left out), a binary patch named `patchName` when the
- * tree differs from it. `after`, a shell line run after, prints more, read
+ * tree differs from it. `mocks` says what it changed of its story files,
+ * which git ignores. `after`, a shell line run after, prints more, read
  * back as {@link TreeSnapshot} `rest`.
  */
 export const snapshotTree = async (
@@ -98,23 +94,22 @@ export const snapshotTree = async (
     mocks: (workspaceId: string) => Promise<string>;
   }
 ): Promise<TreeSnapshot> => {
-  // Saved first: what is cut from the clone has them from the hub.
-  const mocks = await options.mocks(clone.id);
   const against = options.against ? shellQuote(options.against) : '"$head"';
   const script = [
     ...TREE_OF,
     `base=${against}`,
-    `out=""; if [ "$code" != "$(git rev-parse "$base^{tree}")" ]; then out="$(mktemp -d)/${patchName}"; git diff --binary "$base" "$code" > "$out"; fi`,
+    `out=""; if [ "$tree" != "$(git rev-parse "$base^{tree}")" ]; then out="$(mktemp -d)/${patchName}"; git diff --binary "$base" "$tree" > "$out"; fi`,
     'printf \'%s\\n%s\\n%s\\n\' "$head" "$tree" "$out"',
     ...(options.after ? [options.after] : []),
   ].join("\n");
   const [head = "", tree = "", patch = "", ...rest] = (
     await commandIn(run, clone, script)
   ).split("\n");
+  const mocks = await options.mocks(clone.id);
   return {
     head: head.trim(),
     mocks,
-    tree: tree.trim(),
+    tree: mocks ? Bun.SHA1.hash(`${tree}${mocks}`, "hex") : tree.trim(),
     patch: patch.trim() || null,
     rest,
   };

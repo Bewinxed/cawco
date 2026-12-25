@@ -17,19 +17,24 @@ import { GIT_LOCALE } from "@cawco/core/safe-git";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { ProposedFile } from "./db/stored-types";
 
+// @limit external: git-merge-file(1): "The exit value of this program is negative on error, and the number of conflicts otherwise (truncated to 127 if there are more than that many conflicts)"
+const MERGE_FAILED = 128;
+
 /** What the proposal writes now, or the first file it no longer applies to. */
 export type Applies =
   { writes: { content: string; path: string }[] } | { stale: string };
 
 /**
- * `now` with what `proposed` changed from `base` merged in (git merge-file);
- * undefined when the two changes overlap.
+ * `now` with what `proposed` changed from `base` merged in (git merge-file):
+ * `clean`, or the text with both versions of each overlap between markers
+ * that name each side as `labels` does.
  */
-export const mergeThree = async (
+export const mergeMarked = async (
   now: string,
   base: string,
-  proposed: string
-): Promise<string | undefined> => {
+  proposed: string,
+  labels: { now: string; proposed: string }
+): Promise<{ clean: boolean; text: string }> => {
   const dir = await mkdtemp(join(tmpdir(), "cawco-proposal-"));
   try {
     const [ours, theirs, from] = ["now", "proposed", "base"].map((name) =>
@@ -40,24 +45,53 @@ export const mergeThree = async (
       writeStateFile(theirs, proposed),
       writeStateFile(from, base),
     ]);
-    const child = Bun.spawn(["git", "merge-file", "-p", ours, from, theirs], {
-      env: {
-        PATH: process.env.PATH ?? "",
-        ...GIT_LOCALE,
-        GIT_CONFIG_NOSYSTEM: "1",
-        GIT_CONFIG_GLOBAL: devNull,
-      },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [merged, code] = await Promise.all([
+    const sides = [labels.now, "base", labels.proposed];
+    const child = Bun.spawn(
+      [
+        "git",
+        "merge-file",
+        "-p",
+        ...sides.flatMap((side) => ["-L", side]),
+        ours,
+        from,
+        theirs,
+      ],
+      {
+        env: {
+          PATH: process.env.PATH ?? "",
+          ...GIT_LOCALE,
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_GLOBAL: devNull,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      }
+    );
+    const [text, said, code] = await Promise.all([
       new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
       child.exited,
     ]);
-    return code === 0 ? merged : undefined;
+    if (code >= MERGE_FAILED) {
+      throw new Error(`git merge-file: ${said.trim() || `exit ${code}`}`);
+    }
+    return { clean: code === 0, text };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+};
+
+/** {@link mergeMarked}'s text; undefined when the two changes overlap. */
+export const mergeThree = async (
+  now: string,
+  base: string,
+  proposed: string
+): Promise<string | undefined> => {
+  const { clean, text } = await mergeMarked(now, base, proposed, {
+    now: "now",
+    proposed: "proposed",
+  });
+  return clean ? text : undefined;
 };
 
 /**

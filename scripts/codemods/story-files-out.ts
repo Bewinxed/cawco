@@ -2,17 +2,20 @@
  * Takes the dashboard's story files out of git (tsk-792): every states file,
  * and every helper, picture and page only states files use, from beside
  * their components to `apps/dashboard/.cawco/ui-mocks` (core ui-mocks.ts),
- * which git ignores and the hub keeps. What goes is worked out from what the
+ * which git ignores and the project's folder on the hub keeps. What goes is worked out from what the
  * files name of each other (lib/story-files.ts), and each file that goes
  * names what stays through `#lib/`.
  *
  *   bun scripts/codemods/story-files-out.ts --dry     prints the plan
  *   bun scripts/codemods/story-files-out.ts           does it, in the working
- *     tree: the commit is the caller's, and holds deletions alone
+ *     tree of a workspace: the commit is the caller's, and holds deletions
+ *     alone. Its landing puts the files in the project's folder, as any
+ *     workspace's new ones, once the folder has a place for them: make
+ *     `ui-mocks/<host>/<owner>/<repository>` in it first (hub ui-mocks.ts)
  *   bun scripts/codemods/story-files-out.ts --carry   for a workspace that
  *     was open when the move landed on origin/main: its own story edits go
  *     to the folder, and its branch onto origin/main
- *     (lib/story-files-carry.ts), before a rebase or in one that stopped
+ *     (lib/story-files-carry.ts), before any rebase onto the move
  *
  * What moves is linted and formatted as the check asks: an import that now
  * reads `#lib/…` sorts elsewhere.
@@ -56,7 +59,7 @@ if (more.length > 0 || (mode && mode !== "--dry" && mode !== "--carry")) {
   throw new Error("Usage: story-files-out.ts [--dry | --carry]");
 }
 if (mode === "--carry") {
-  await carry();
+  carry();
 } else {
   const plan = planOf({
     files: repoFiles().filter((file) => !isMockFile(file)),
@@ -65,6 +68,8 @@ if (mode === "--carry") {
   said(plan);
   if (mode !== "--dry" && plan.moves.size > 0) {
     take(plan);
-    console.log(`Moved to ${movedTo("apps/dashboard/src/…")}`);
+    console.log(
+      `Moved to ${movedTo("apps/dashboard/src/…")}. Before this lands, make sure the project's folder on the hub has ui-mocks/<host>/<owner>/<repository>: with none, nothing takes them.`
+    );
   }
 }

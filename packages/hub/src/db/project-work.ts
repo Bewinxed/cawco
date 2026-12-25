@@ -574,6 +574,7 @@ export interface WorkRowsDb {
         | "cutFromWorkspace"
         | "headBranch"
         | "landingHeard"
+        | "mocksCommit"
         | "headCarry"
         | "headCommit"
         | "headUnread"

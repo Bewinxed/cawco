@@ -28,6 +28,8 @@ import {
 } from "@cawco/core/stage";
 import { WorkspaceCheckoutSchema } from "@cawco/core/stored-shapes";
 import { MINUTE_MS } from "@cawco/core/time";
+import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
+import type { MockChange } from "@cawco/core/ui-mocks-record";
 import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import { workWords } from "@cawco/core/words/work";
@@ -116,7 +118,7 @@ import {
 } from "./put-away";
 import { isProblem } from "./refusal";
 import { createSettleTries } from "./settle-tries";
-import type { UiMocks } from "./ui-mocks";
+import type { MocksTree, UiMocks } from "./ui-mocks";
 import { LIVE } from "./work-item-state";
 
 /**
@@ -419,8 +421,12 @@ export const refOf = (workspace: WorkspaceRow): WorkspaceRef => {
 /** Runs of whitespace between the counts a git read prints. */
 export const SPACES = /\s+/u;
 
+/** The branch an item that lands `branch` or `pr` is pushed to: `cawco/tsk-12`. */
+export const landingBranch = (item: Pick<WorkItemRow, "id" | "taskId">) =>
+  `cawco/${landingKey(item)}`;
+
 /** What an item's branch and its assets folder are named by: its task, else its own short id. */
-export const landingKey = (item: Pick<WorkItemRow, "id" | "taskId">): string =>
+const landingKey = (item: Pick<WorkItemRow, "id" | "taskId">): string =>
   item.taskId ?? shortId(item.id);
 
 /**
@@ -600,8 +606,6 @@ export interface WorkspacesHub {
     workspaceId: string,
     words: { headline: string; toSession: string; toPerson: string }
   ) => void;
-  /** The hub's copy of each project's mock files: a landing's cut short is finished before its workspace goes (ui-mocks.ts). */
-  readonly uiMocks: Pick<UiMocks, "finish" | "unfinished">;
   /** That word's notice in Needs you gone, its workspace settled: `instanceId` the session it was told on. */
   readonly untellOfHousekeeping: (instanceId: string) => void;
   /**
@@ -667,6 +671,8 @@ export interface WorkspacesDeps extends WorkspacesHub {
     headline?: string,
     outputs?: string[]
   ) => void;
+  /** Story files between a project's folder and the trees they are worked on in (ui-mocks.ts). */
+  readonly uiMocks: UiMocks;
 }
 
 export const createWorkspaces = ({
@@ -1191,52 +1197,145 @@ export const createWorkspaces = ({
         : error;
     }
   };
-  /** The project a workspace's work is for, by its latest item. */
-  const latestProject = (workspace: WorkspaceRow): string | null =>
-    db.workItemsIn(workspace.id)[0]?.projectId ?? null;
   /**
-   * A landing of `workspace` that stopped between its code and its mock
-   * files finished before it closes (ui-mocks.ts `finish`): its files are
-   * the only word on which of them go with that code. One that can't be, or
-   * that met another's, holds it, the session that started its work told as
-   * its housekeeping fails ({@link settleFailed}); one the person or a session
-   * `asked` to be cleared goes, the files on the hub all the same, and its
-   * landing is finished once it is made again. One never made, or whose project is
-   * deleted, landed nothing.
+   * Workspace `workspace` as its story files are read (ui-mocks.ts), for the
+   * project its work is for, its latest item's; undefined for one with no
+   * clone of its own that work lands from, or whose project keeps none.
    */
-  const mocksJoined = async (
+  const mocksTree = (
     workspace: WorkspaceRow,
-    unlanded: Parameters<typeof closedOn>[1],
-    asked: boolean
+    projectId: string | null = db.workItemsIn(workspace.id)[0]?.projectId ??
+      null
+  ): MocksTree | undefined =>
+    workspaceOf(workspace).kind === "clone" && uiMocks.kept(projectId)
+      ? {
+          machineId: workspace.machineId,
+          path: workspace.path,
+          place: refOf(workspace),
+          projectId,
+        }
+      : undefined;
+  /** The story files workspace `workspace` changed. */
+  const mocksChanged = async (
+    workspace: WorkspaceRow,
+    projectId?: string | null
+  ): Promise<MockChange[]> => {
+    const tree = mocksTree(workspace, projectId);
+    return tree ? await uiMocks.changed(tree) : [];
+  };
+  /**
+   * Workspace `workspace` given its project's story files: the newest, or
+   * those of `commit`. One that could not be is said in the log and goes on
+   * without; a design opened in it asks again (server.ts `stage`).
+   */
+  const giveMocks = async (
+    workspace: WorkspaceRow,
+    projectId?: string | null,
+    commit?: string | null
   ): Promise<void> => {
-    const projectId = latestProject(workspace);
-    if (
-      unlanded === "unmade" ||
-      unlanded === "drop" ||
-      !(projectId && (await uiMocks.unfinished(projectId, workspace.id)))
-    ) {
-      return;
+    const tree = mocksTree(workspace, projectId);
+    if (tree) {
+      await uiMocks
+        .give(tree, commit ?? undefined)
+        .catch((error: unknown) =>
+          console.warn(
+            `[workspaces] ${workspace.id}: it has no story files of its project: ${error instanceof Error ? error.message : String(error)}`
+          )
+        );
+    }
+  };
+  /** Workspace `to` given the story files `source`, open in its turn, holds as they stand there; the newest when that has none. */
+  const copyMocks = async (
+    to: WorkspaceRow,
+    source: WorkspaceRow,
+    projectId: string | null
+  ): Promise<void> => {
+    const tree = mocksTree(to, projectId);
+    const from = mocksTree(source, projectId);
+    if (tree && !(from && (await uiMocks.copy(tree, from)))) {
+      await uiMocks.give(tree);
+    }
+  };
+  /** Whether the pull request of `item`'s branch was heard merged since the hub last pushed it. */
+  const merged = (item: WorkItemRow): boolean =>
+    item.projectId !== null &&
+    (item.lands === "pr" || item.lands === "branch") &&
+    item.landedAt !== null &&
+    db.intake.merged(item.projectId, {
+      branch: landingBranch(item),
+      since: item.landedAt,
+      url: item.prUrl,
+    });
+  /**
+   * The story files of a workspace whose latest item's work is over: taken
+   * once its pull request is merged, else only where its project's folder
+   * has every one already, a take a stopped hub cut short. Where one
+   * overlaps another's the workspace holds both, and whoever its session reports to is
+   * told. Whether its clone holds them no more. A failure is said in the
+   * log: what the clone holds keeps it.
+   */
+  const takeMocks = async (workspace: WorkspaceRow): Promise<boolean> => {
+    const [item] = db.workItemsIn(workspace.id);
+    const tree = mocksTree(workspace);
+    if (!(item && tree)) {
+      return false;
     }
     try {
-      const met = await uiMocks.finish(workspace, projectId, (cmd, timeoutMs) =>
-        command(
-          workspace.machineId,
-          workspace.path,
-          `${SAFE_GIT_SHELL}${cmd}`,
-          timeoutMs,
-          refOf(workspace)
-        )
-      );
-      if (met) {
-        throw new Error(uiMocksWords.conflict(met.files, met.said, true));
-      }
-    } catch (error) {
-      if (!asked) {
-        throw new Error(
-          `${uiMocksWords.joining}: ${error instanceof Error ? error.message : String(error)}`,
-          { cause: error }
+      const taken = await uiMocks.take(tree, item, !merged(item));
+      const [row] = db.getInstancesByIds([item.instanceId]);
+      if (taken && "both" in taken && taken.fresh && row) {
+        report(
+          row,
+          uiMocksWords.overlapMerged(
+            item.prUrl ?? landingBranch(item),
+            taken.both
+          ),
+          false,
+          true
         );
       }
+      return taken !== undefined && "changed" in taken;
+    } catch (error) {
+      console.warn(
+        `[workspaces] ${workspace.id}: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return false;
+    }
+  };
+  /** The pull request at `url`, from `branch`, merged in project `projectId`: the story files that waited in its work's workspace are taken, and the workspace is settled again. */
+  const pullMerged = (
+    projectId: string,
+    { branch, url }: { branch: string | null; url: string }
+  ): void => {
+    if (!uiMocks.kept(projectId)) {
+      return;
+    }
+    const waiting = db
+      .projectWorkItems(projectId)
+      .filter((item) => item.prUrl === url || landingBranch(item) === branch)
+      .map((item) => item.workspaceId);
+    for (const id of new Set(waiting)) {
+      lifetime.fork(
+        `story files of ${url}`,
+        Effect.promise(() =>
+          inWorkspaceTurn(id, async () => {
+            const [now] = db.workspacesNamed(id);
+            return (
+              now !== undefined &&
+              now.state !== "archived" &&
+              (await takeMocks(now))
+            );
+          })
+        ).pipe(
+          Effect.tap((taken) =>
+            Effect.sync(() => {
+              if (taken) {
+                resettleSoon(id);
+              }
+            })
+          )
+        )
+      );
     }
   };
   /**
@@ -1296,14 +1395,13 @@ export const createWorkspaces = ({
   ): Omit<WorkspaceArchive, "knowing" | "unlanded"> => {
     const landed = landedFrom(workspace.id);
     const { left: declared } = db.workspaceOutputs(workspace.id);
-    const projectId = latestProject(workspace);
     return {
       ...refOf(workspace),
-      ...(projectId ? { projectId } : {}),
       base: workspace.base,
       skip,
       ...(landed.length > 0 ? { landed } : {}),
       ...(declared.length > 0 ? { declared } : {}),
+      ...(mocksTree(workspace) ? { mocks: true } : {}),
     };
   };
   /**
@@ -1786,6 +1884,17 @@ export const createWorkspaces = ({
     heldNotice(workspace, work);
     return inHold;
   };
+  /** {@link putAwayOn}, a take of its story files a stopped hub cut short finished where the clone is held by it ({@link takeMocks}). */
+  const putAwayWithMocks = async (
+    ...asked: Parameters<typeof putAwayOn>
+  ): ReturnType<typeof putAwayOn> => {
+    const [workspace] = asked;
+    const put = await putAwayOn(...asked);
+    return put.held?.excluded?.some((path) => path.includes(UI_MOCKS_DIR)) &&
+      (await takeMocks(workspace))
+      ? await putAwayOn(...asked)
+      : put;
+  };
   /**
    * A workspace closed on its machine ({@link CONTROL_WORKSPACE_ARCHIVE}):
    * its boundary killed first and never started, then what it holds that is
@@ -1799,8 +1908,7 @@ export const createWorkspaces = ({
    * one refuses), and it is cut again with that. One that could not be stays
    * held, saying why (core `WorkspaceHolding.notBack`), unless `ifBack` is
    * false: whoever asked was told so and asked again. `skip`, its
-   * items' handed-over outputs; `asked`, by the person or a session. The commits its
-   * `from` cuts landed are not its own ({@link landedFrom}). Archived, its
+   * items' handed-over outputs. The commits its `from` cuts landed are not its own ({@link landedFrom}). Archived, its
    * places go with it and its row says so, with the carry and where its
    * clone's HEAD was ({@link recut} cuts it again there); holding work and
    * kept, its row is held with what it holds, its clone and
@@ -1811,17 +1919,22 @@ export const createWorkspaces = ({
     workspace: WorkspaceRow,
     unlanded: WorkspaceUnlanded | "carry",
     skip: string[] = [],
-    {
-      asked = false,
-      by,
-      ifBack = true,
-    }: { asked?: boolean; by?: string; ifBack?: boolean } = {}
+    { by, ifBack = true }: { by?: string; ifBack?: boolean } = {}
   ) => {
     const kept = await keepScratchOutputs(workspace);
     if (kept instanceof ElysiaStatus) {
       return kept;
     }
-    await mocksJoined(workspace, unlanded, asked);
+    const [latest] = db.workItemsIn(workspace.id);
+    if (
+      unlanded !== "unmade" &&
+      latest &&
+      mocksTree(workspace) &&
+      merged(latest)
+    ) {
+      // Merged work's story files go before anything else becomes of them.
+      await takeMocks(workspace);
+    }
     return await filedAway(workspace, unlanded, { by, ifBack, skip });
   };
   /** `closed` with its starter told what `putAway` says its machine did not: what is missing, or, when an `earlier` close saved it, where it is. */
@@ -1858,7 +1971,7 @@ export const createWorkspaces = ({
       skip,
     }: { by?: string; goesOn?: boolean; ifBack: boolean; skip: string[] }
   ): Promise<ArchivedWorkspace> => {
-    const { known, left, short, ...answer } = await putAwayOn(
+    const { known, left, short, ...answer } = await putAwayWithMocks(
       workspace,
       unlanded,
       { ifBack, skip }
@@ -3250,8 +3363,8 @@ export const createWorkspaces = ({
   };
   /**
    * Workspace `id` read again, off the caller's step and in its turn, now
-   * that commits it held are on its base branch through a workspace cut from
-   * it (landing-run.ts `vouchLanded`): held, it is closed again with those left out
+   * that commits it held are on its base branch, through a workspace cut from
+   * it (landing-run.ts `vouchLanded`) or its pull request ({@link pullMerged}): held, it is closed again with those left out
    * ({@link landedFrom}), and retires when they were all it held; active, its
    * settle reads it the same way. A held one that something still holds
    * ({@link holdsOf}: an artifact showing what it serves among them) is not
@@ -3276,14 +3389,14 @@ export const createWorkspaces = ({
       const hold = held?.words;
       if (hold) {
         console.log(
-          `[workspaces] ${now.id} on ${machineName(db, now.machineId)}: its commits landed through the workspace cut from it, and it stays held: ${hold}`
+          `[workspaces] ${now.id} on ${machineName(db, now.machineId)}: its work is on its base now, and it stays held: ${hold}`
         );
         return;
       }
       const closed = await closeWorkspace(now, "keep", handedOver(now));
       if (closed instanceof ElysiaStatus) {
         console.warn(
-          `[workspaces] ${now.id} on ${machineName(db, now.machineId)}: its commits landed through the workspace cut from it, and it was not closed: ${closed.response.detail}`
+          `[workspaces] ${now.id} on ${machineName(db, now.machineId)}: its work is on its base now, and it was not closed: ${closed.response.detail}`
         );
         return;
       }
@@ -3291,7 +3404,7 @@ export const createWorkspaces = ({
         return;
       }
       console.log(
-        `[workspaces] ${now.id} on ${machineName(db, now.machineId)}: retired, its commits landed through the workspace cut from it and nothing else of it anywhere but on its remote`
+        `[workspaces] ${now.id} on ${machineName(db, now.machineId)}: retired, its work on its base now and nothing else of it anywhere but on its remote`
       );
     };
     lifetime.fork(
@@ -3532,7 +3645,6 @@ export const createWorkspaces = ({
       clears ? "carry" : "keep",
       skip,
       {
-        asked: clears,
         by,
         ifBack: !(clears && toldForGood.delete(forGoodKey(by, workspace))),
       }
@@ -3916,6 +4028,8 @@ export const createWorkspaces = ({
       onCut?.();
       workspaceChanged?.(again);
       console.log(recutLine(workspace, head));
+      // Those its record named; one its carry brought back has them.
+      await giveMocks(again, projectId, again.mocksCommit);
       return again;
     };
     /** Whether this call's start is the run: one that joins a cut under way hears it after. */
@@ -4482,7 +4596,7 @@ export const createWorkspaces = ({
         detail: `Workspace ${shortId(source.id)} has no branch to cut from: ${member.kind === "hostFolder" ? "it is a host-scope delegate's folder, not a clone" : `it worked on the folder ${source.repoRoot}, which is no git repository`}. Delegate without from.`,
       });
     }
-    // A retired one comes back for its branch to be read ({@link bundleOf}).
+    // A retired one comes back for its branch to be read ({@link opened}).
     if (source.state === "archived" && !recuttable(source)) {
       return problem(409, {
         code: "workspace-from-no-branch",
@@ -4525,13 +4639,12 @@ export const createWorkspaces = ({
     }
   };
   /**
-   * A workspace's HEAD, or the commit `ask` names, and its commits past its
-   * base, bundled inside its boundary ({@link CONTROL_WORKSPACE_BUNDLE}). A held one's boundary,
-   * started for that, is closed again however the bundle went, and the
+   * Workspace `id` read by `work` in its turn. A held one's boundary,
+   * started for that, is closed again however the read went, and the
    * workspace stays held. A retired one is cut again for it ({@link recut}),
    * and retires again by itself.
    */
-  const bundleOf = (id: string, ask: WorkspaceBundleAsk) =>
+  const opened = <T>(id: string, work: (source: WorkspaceRow) => Promise<T>) =>
     inWorkspaceTurn(id, async () => {
       // As it stands in its turn: a settle before it may have closed it.
       const ready = await readyIn(id);
@@ -4548,11 +4661,7 @@ export const createWorkspaces = ({
         });
       }
       try {
-        return await call(source.machineId, CONTROL_WORKSPACE_BUNDLE, [
-          refOf(source),
-          source.base,
-          ask,
-        ]);
+        return await work(source);
       } finally {
         await closeRead(id);
         if (cut) {
@@ -4560,6 +4669,15 @@ export const createWorkspaces = ({
         }
       }
     });
+  /** The story files of workspace `sourceId` as they stand, given to `to`, whose session judges that work again. */
+  const handMocks = async (
+    to: WorkspaceRow,
+    sourceId: string,
+    projectId: string | null
+  ) =>
+    uiMocks.kept(projectId)
+      ? await opened(sourceId, (source) => copyMocks(to, source, projectId))
+      : undefined;
   /**
    * THE ONE WAY A COMMIT GOES FROM ONE CLONE TO ANOTHER: workspace
    * `sourceId`'s HEAD, or `commit` of it wherever its HEAD is by now, checked
@@ -4571,11 +4689,14 @@ export const createWorkspaces = ({
    * of the commit's tracked files, which the agent runs on its host with the
    * new workspace's boundary closed (agent workspace.ts `workspaceAt`), so a
    * commit that changes a path the boundary keeps has it written there and
-   * none is dropped. Answers the commit, or why the source could not be read.
+   * none is dropped. The source's story files, which git ignores and no
+   * commit has, come in the same opening of it ({@link copyMocks}). Answers
+   * the commit, or why the source could not be read.
    */
   const carryInto = async (
     workspace: WorkspaceRow,
     sourceId: string,
+    projectId: string | null,
     commit?: string
   ) => {
     const asked = commit ? shellQuote(commit) : undefined;
@@ -4592,10 +4713,22 @@ export const createWorkspaces = ({
       );
     }
     const [has = "", held] = read.stdout.trim().split("\n");
+    const ask: WorkspaceBundleAsk = { has, ...(commit ? { commit } : {}) };
     const made =
-      commit && held
+      commit && held && !uiMocks.kept(projectId)
         ? { head: commit, bundle: null }
-        : await bundleOf(sourceId, { has, ...(commit ? { commit } : {}) });
+        : await opened(sourceId, async (source) => {
+            const bundled =
+              commit && held
+                ? { head: commit, bundle: null }
+                : await call(source.machineId, CONTROL_WORKSPACE_BUNDLE, [
+                    refOf(source),
+                    source.base,
+                    ask,
+                  ]);
+            await copyMocks(workspace, source, projectId);
+            return bundled;
+          });
     if (made instanceof ElysiaStatus) {
       return made;
     }
@@ -4613,7 +4746,11 @@ export const createWorkspaces = ({
    * and set there, still tracking the default branch. A move that fails
    * archives the new workspace, unworked, and throws why.
    */
-  const cutFrom = async (workspace: WorkspaceRow, source: WorkspaceRow) => {
+  const cutFrom = async (
+    workspace: WorkspaceRow,
+    source: WorkspaceRow,
+    projectId: string | null
+  ) => {
     /** The workspace archived, unworked, and why it was not cut from `source`. */
     const unmade = async (why: string) => {
       const closed = await closeWorkspace(workspace, "unmade");
@@ -4624,7 +4761,7 @@ export const createWorkspaces = ({
       return `Workspace ${shortId(workspace.id)} could not be cut from workspace ${shortId(source.id)}, so it was archived: ${why}${left}`;
     };
     try {
-      const head = await carryInto(workspace, source.id);
+      const head = await carryInto(workspace, source.id, projectId);
       if (head instanceof ElysiaStatus) {
         return problem(head.status, {
           code: SOURCE_UNREAD,
@@ -4673,7 +4810,8 @@ export const createWorkspaces = ({
    */
   const detachNew = async (
     workspace: WorkspaceRow,
-    at: { commit: string; workspace: string }
+    at: { commit: string; workspace: string },
+    projectId: string | null
   ) => {
     const unmoved = async (why: string) => {
       const closed = await closeWorkspace(workspace, "unmade");
@@ -4684,7 +4822,12 @@ export const createWorkspaces = ({
       return `Workspace ${shortId(workspace.id)} could not be moved to ${shortSha(at.commit)} of workspace ${shortId(at.workspace)}, so it was archived: ${why}${left}`;
     };
     try {
-      const moved = await carryInto(workspace, at.workspace, at.commit);
+      const moved = await carryInto(
+        workspace,
+        at.workspace,
+        projectId,
+        at.commit
+      );
       if (moved instanceof ElysiaStatus) {
         return problem(moved.status, {
           code: SOURCE_UNREAD,
@@ -4715,6 +4858,12 @@ export const createWorkspaces = ({
     gettingStores,
     openWorkspace,
     detachNew,
+    handMocks,
+    giveMocks,
+    merged,
+    mocksChanged,
+    mocksTree,
+    pullMerged,
     closeGateClones,
     goOnIn,
     namedWorkspace,

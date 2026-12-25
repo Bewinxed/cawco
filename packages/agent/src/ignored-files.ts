@@ -9,6 +9,8 @@
  * What a tool makes again is folder-inventory.ts's one list, a session's own
  * folder's too. What CawCo put in the clone goes with it, and so does a secret
  * file that is still the copy made of the checkout's (secret-files.ts).
+ * Story files outside git (`.cawco/ui-mocks`) are kept here as any other file
+ * for a project whose folder on the hub has none.
  *
  * In the carry:
  * - `ignored/`: each entry at its path in the clone. Its folder is this user's
@@ -36,6 +38,7 @@ import {
 import { dirname, join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { readRecord } from "@cawco/core/state-file";
+import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { cloneWritten, isCawcoBelow } from "@cawco/core/workspace-policy";
 import { z } from "zod";
 import {
@@ -87,6 +90,9 @@ export const ignoredRecord = (
 
 const TRAILING_SLASH = /\/$/u;
 
+/** A folder by the name of story files outside git (core ui-mocks.ts), what is in it, and the one it stands in: nobody's but the project's while the hub keeps it none. */
+const STORIES = /(?:^|\/)\.cawco(?:$|\/ui-mocks(?:$|\/))/u;
+
 /**
  * Of `listed`, the paths git ignores in the clone at `clone`, those that are
  * kept, each folder whole unless something in it goes; `excluded` are carried
@@ -97,8 +103,14 @@ export const ignoredIn = async (
   listed: readonly Bytes[],
   {
     excluded,
+    keeps,
     placed,
-  }: { excluded: readonly Bytes[]; placed: Placed | undefined }
+  }: {
+    excluded: readonly Bytes[];
+    /** Whether the hub keeps its project's story files (core `WorkspaceArchive` `mocks`): those the clone changed are in `excluded`, and the rest come from there. */
+    keeps: boolean;
+    placed: Placed | undefined;
+  }
 ): Promise<IgnoredTop[]> => {
   const top = bytesOf(clone);
   const written = cloneWritten(clone).map(bytesOf);
@@ -107,6 +119,11 @@ export const ignoredIn = async (
   );
   const carried = new Set(excluded);
   const goes = async (path: Bytes, found: Stat): Promise<boolean> => {
+    if (!keeps && STORIES.test(shown(path))) {
+      return found.isDirectory()
+        ? !(await holdsFiles(pathIn(top, path)))
+        : !shown(path).includes(`${UI_MOCKS_DIR}/`);
+    }
     if (
       isCawcoBelow(shown(path)) ||
       rows.has(path) ||

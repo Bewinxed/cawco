@@ -44,7 +44,7 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { devNull } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { QUIET_MS } from "@cawco/core/bounded";
@@ -1850,8 +1850,8 @@ export const readFolderBytes = async (
 // @limit external: git names an object by its SHA-1 or, in a sha256 repository, its SHA-256 (https://git-scm.com/docs/hash-function-transition)
 const SHA256_ID = 64;
 
-/** Git's name for a file of `content`, in the repository whose objects are named as `like` is: a commit or a blob of it. */
-export const blobOf = (content: string, like: string): string =>
+/** Git's name for a file of `content`, in the repository whose objects are named as `like` is: a commit or a blob of it; by SHA-1 with none. */
+export const blobOf = (content: string | Uint8Array, like = ""): string =>
   new Bun.CryptoHasher(like.length === SHA256_ID ? "sha256" : "sha1")
     .update(`blob ${Buffer.byteLength(content)}\0`)
     .update(content)
@@ -1911,6 +1911,76 @@ export const readFolderFileAt = async (
   }
   readAt.set(key, content);
   return content;
+};
+
+/** The text git keeps as `blob` in a project's folder, a file as some commit there had it; undefined when its history has none. */
+export const folderBlob = async (projectId: string, blob: string) => {
+  const root = await forReading(projectId);
+  if (root instanceof ElysiaStatus) {
+    return root;
+  }
+  if (!COMMIT_SHA.test(blob)) {
+    return;
+  }
+  const shown = await run(root, ["cat-file", "blob", blob]);
+  if (shown instanceof ElysiaStatus) {
+    return shown;
+  }
+  return shown.code === 0 ? shown.stdout : undefined;
+};
+
+/**
+ * Every file under folder `rawDir` as commit `sha` held it, or as the newest
+ * commit that changed one there left it (`sha` absent), by path from it, and
+ * that commit; no file where the commit holds none there, or is not in this
+ * folder's history. Read as one `git archive`, no turn taken: a commit
+ * never changes.
+ */
+export const folderTreeAt = async (
+  projectId: string,
+  rawDir: string,
+  sha?: string
+) => {
+  const at = await inFolder(projectId, rawDir);
+  if (at instanceof ElysiaStatus) {
+    return at;
+  }
+  const { rel, root } = at;
+  const newest =
+    sha ?? (await git(root, ["log", "-1", "--format=%H", "--", rel]));
+  if (newest instanceof ElysiaStatus) {
+    return newest;
+  }
+  const commit = newest.trim();
+  const files = new Map<string, Uint8Array>();
+  const tree = `${commit}:${rel}`;
+  const has = await run(root, ["cat-file", "-e", tree]);
+  if (has instanceof ElysiaStatus) {
+    return has;
+  }
+  if (!COMMIT_SHA.test(commit) || has.code !== 0) {
+    return { commit, files };
+  }
+  const tar = join(tmpdir(), `cawco-folder-${crypto.randomUUID()}.tar`);
+  try {
+    const packed = await git(root, [
+      "archive",
+      "--format=tar",
+      "-o",
+      tar,
+      tree,
+    ]);
+    if (packed instanceof ElysiaStatus) {
+      return packed;
+    }
+    const held = await new Bun.Archive(await Bun.file(tar).bytes()).files();
+    for (const [path, file] of held) {
+      files.set(path, await file.bytes());
+    }
+  } finally {
+    await rm(tar, { force: true });
+  }
+  return { commit, files };
 };
 
 export interface FolderWriteOptions {

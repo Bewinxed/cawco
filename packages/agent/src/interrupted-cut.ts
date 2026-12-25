@@ -351,8 +351,8 @@ const notCheckedOut = async (
     }
   };
   await walk("");
-  // The mock files a cut puts there are the hub's (ui-mocks.ts), and no
-  // session has run in it to write another.
+  // Story files a cut again put there are its carry's, which keeps them, and
+  // no session has run in it to write another.
   const others = untracked.filter((entry) => !isCawcoBelow(entry));
   const strays =
     others.length > 0

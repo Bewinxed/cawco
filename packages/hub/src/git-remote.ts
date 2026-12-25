@@ -26,9 +26,9 @@ import { unlessGone } from "@cawco/core/absent";
 import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
 import {
+  type HubRepoKey,
   hubRepoSegment,
   parseHubRepoSegment,
-  type ServedRepoKey,
 } from "@cawco/core/hub-repo";
 import { OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
@@ -73,7 +73,7 @@ const REALM = 'Basic realm="CawCo"';
 const ACTION_EXPIRES_S = 3600;
 
 /** The bare repository of `key` under `root`. */
-export const bareRepoPath = (root: string, key: ServedRepoKey): string =>
+export const bareRepoPath = (root: string, key: HubRepoKey): string =>
   join(root, hubRepoSegment(key));
 
 /** What a bare repository's making sets last. */
@@ -301,25 +301,14 @@ export const gitRemoteRoutes = (deps: GitRemoteDeps) => {
    * `key`'s bare repository, made on first use with `http.receivepack` on,
    * or finished where a hub that died left its making cut; the locks of a
    * push cut with an earlier hub are taken out on its first use.
-   * One of mock files is made by the first push alone, so that a repository
-   * whose git keeps its own has none and every read is told so. Undefined
-   * for a project the hub does not have, or one not there to read. The
-   * promise edge of its making.
+   * Undefined for a project the hub does not have. The promise edge of its
+   * making.
    */
-  const repository = (
-    key: ServedRepoKey,
-    pushes: boolean
-  ): Promise<string | undefined> | undefined => {
+  const repository = (key: HubRepoKey): Promise<string> | undefined => {
     if (!deps.projectExists(key.projectId)) {
       return undefined;
     }
     const path = bareRepoPath(deps.root, key);
-    if ("uiMocks" in key && !pushes) {
-      return stat(join(path, "HEAD")).then(
-        () => path,
-        () => undefined
-      );
-    }
     const make = Effect.gen(function* () {
       if (!(yield* Effect.promise(() => isMade(path)))) {
         yield* Effect.promise(() => makeFolder(deps.root));
@@ -346,7 +335,7 @@ export const gitRemoteRoutes = (deps: GitRemoteDeps) => {
   /** The environment `git http-backend` reads (git-http-backend(1), "ENVIRONMENT"). */
   const cgiEnv = (
     request: Request,
-    key: ServedRepoKey,
+    key: HubRepoKey,
     service: string,
     user: string
   ): Record<string, string> => {
@@ -385,15 +374,11 @@ export const gitRemoteRoutes = (deps: GitRemoteDeps) => {
    */
   const backend = async (
     request: Request,
-    key: ServedRepoKey,
+    key: HubRepoKey,
     service: string,
     user: string
   ): Promise<Response> => {
-    const made = repository(
-      key,
-      service === "git-receive-pack" ||
-        new URL(request.url).searchParams.get("service") === "git-receive-pack"
-    );
+    const made = repository(key);
     if (!made) {
       return problemResponse({
         status: 404,
@@ -402,13 +387,6 @@ export const gitRemoteRoutes = (deps: GitRemoteDeps) => {
       });
     }
     const repo = await made;
-    if (!repo) {
-      return problemResponse({
-        status: 404,
-        code: "not-repository",
-        detail: "This repository has no mock files on the hub.\n",
-      });
-    }
     const start = (...share: number[]) =>
       Bun.spawn(["git", "http-backend"], {
         env: cgiEnv(request, key, service, user),

@@ -8,6 +8,7 @@ import { knowsNotControl } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId, shortSha } from "@cawco/core/short-id";
 import { hubParentOf } from "@cawco/core/triggers";
+import { mockChangeLines } from "@cawco/core/ui-mocks-record";
 import type { WaitWords } from "@cawco/core/words/delegate-waits";
 import { folderConflictWords } from "@cawco/core/words/folder-conflict";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
@@ -56,7 +57,7 @@ import {
   takeFolderFiles,
 } from "./project-folder";
 import { isProblem } from "./refusal";
-import type { LandingMocks, UiMocks, UiMocksConflict } from "./ui-mocks";
+import type { MocksTaken } from "./ui-mocks";
 import { LIVE } from "./work-item-state";
 import type { Workspaces, WorkspacesDeps } from "./workspaces";
 import {
@@ -64,7 +65,7 @@ import {
   FIND_LISTED,
   isFolderOverlay,
   isHostFolder,
-  landingKey,
+  landingBranch,
   OutputsWait,
   outputsFolder,
   refOf,
@@ -88,9 +89,6 @@ const DIFFSTAT_LINES = 40;
 const COMMIT_ID = /^[0-9a-f]{40}([0-9a-f]{24})?$/u;
 /** A git tree's name, as `git rev-parse <commit>^{tree}` prints it. */
 const TREE_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
-/** The branch an item that lands `branch` or `pr` is pushed to: `cawco/tsk-12`. */
-export const landingBranch = (item: Pick<WorkItemRow, "id" | "taskId">) =>
-  `cawco/${landingKey(item)}`;
 /**
  * The shell that says of each output whether it is missing, a link, or a
  * file of some size. A folder is said file by file, so a link inside it is
@@ -281,8 +279,8 @@ type Landed =
   | {
       kind: "done";
       line: string;
-      /** What its mock files changed, as git's diffstat has it; none when it changed none, or none landed. */
-      mocks?: string;
+      /** The story files it changed, as a list names them (ui-mocks.ts `changed`); none when it changed none. */
+      mocks?: string[];
       /** Its machine's answer that `line` says, for a folder's (core `WorkspaceLanded`). */
       answer?: string;
       /** What it put where, when it pushed (the item's `landed`). */
@@ -499,8 +497,6 @@ export interface LandingsHub {
     projectId: string,
     taskId: string
   ) => string | undefined;
-  /** The hub's copy of each project's mock files, which land with the commits they were made for (ui-mocks.ts). */
-  readonly uiMocks: UiMocks;
   /** The write door: a landing's pull or merge request goes through it (writes.ts). */
   readonly writes: Pick<Writes, "post">;
 }
@@ -508,7 +504,7 @@ export interface LandingsHub {
 interface LandingRunDeps
   extends
     LandingsHub,
-    Pick<WorkspacesDeps, "call" | "command" | "db" | "lifetime"> {
+    Pick<WorkspacesDeps, "call" | "command" | "db" | "lifetime" | "uiMocks"> {
   readonly closeTurn: (item: WorkItemRow, turnOver: boolean) => void;
   readonly finish: (
     item: WorkItemRow,
@@ -648,10 +644,10 @@ export const createLandingRun = ({
     if (commits.exitCode !== 0) {
       return `\n\nCommits:${fenced(`git could not list them: ${failedWith(commits)}`)}`;
     }
-    // In no commit, so no diffstat of the commits names them.
+    // In no commit, so no diffstat names them.
     const mocks =
-      landing.kind === "done" && landing.mocks
-        ? `\n\n${uiMocksWords.changed}:${fenced(landing.mocks)}`
+      landing.kind === "done" && landing.mocks?.length
+        ? `\n\n${uiMocksWords.changed}:${fenced(landing.mocks.join("\n"))}`
         : "";
     if (!commits.stdout.trim()) {
       return `\n\nCommits:${fenced("(none)")}\n\nDiffstat:${fenced("(no changes)")}${mocks}`;
@@ -792,10 +788,25 @@ export const createLandingRun = ({
     const stepped: string[] = [];
     landingAt(item, "turn");
     const before = await headOf(workspace, item);
-    const mocks = mocksOf(workspace, item);
+    const run = runIn(workspace, item);
+    const tree = workspaces.mocksTree(workspace, item.projectId);
+    let taken: MocksTaken | undefined;
     const outcome = await land(base, {
-      run: runIn(workspace, item),
-      mocks,
+      run,
+      mocks: tree && {
+        check: async () => {
+          const met = await uiMocks.look({
+            ...tree,
+            run: (cmd) => run(cmd, undefined, true),
+          });
+          return met && "both" in met
+            ? uiMocksWords.overlap(met.both, false)
+            : undefined;
+        },
+        take: async () => {
+          taken = await takeMocks(workspace, item);
+        },
+      },
       logsUrl: sessionUrl(item.instanceId),
       turn: turnOf(item),
       onStepOut: (words) => {
@@ -813,24 +824,19 @@ export const createLandingRun = ({
     switch (outcome.kind) {
       case "stopped":
         return stoppedLanding(item);
-      case "landed": {
+      case "landed":
         await tellKeptBoth(workspace, item, outcome);
-        const landed: WorkLanding = { sha: outcome.sha, onto: outcome.onto };
-        if (outcome.mocks) {
-          // Its commits stay landed, whatever its session goes on to do.
-          update(item.id, { landed });
-          return mocksMet(outcome.mocks, true);
-        }
-        return await withMocks(mocks, base, {
+        return withMocks(item, taken, {
           kind: "done",
-          landed,
+          landed: { sha: outcome.sha, onto: outcome.onto },
           line: landedLine(base, outcome, stepped),
         });
-      }
       case "mocks":
-        return mocksMet(outcome, false);
+        return { kind: "retry", text: outcome.text };
       case "nothing":
-        return await landMocksAlone(mocks, base, {
+        // Every commit is there: its story files alone changed, or a try
+        // before this one ended between the push and them.
+        return withMocks(item, await takeMocks(workspace, item), {
           kind: "done",
           line: `Nothing to land: ${base} already holds every commit in this workspace.`,
         });
@@ -859,46 +865,35 @@ export const createLandingRun = ({
         };
     }
   };
-  /** The mock files of `item`'s landing (ui-mocks.ts). */
-  const mocksOf = (workspace: WorkspaceRow, item: WorkItemRow): LandingMocks =>
-    uiMocks.landing(workspace, item.projectId, runIn(workspace, item), item.id);
-  /** Mock files two landings changed, back to the session with both versions in them; `code`, its commits landed all the same. */
-  const mocksMet = (
-    { files, said }: UiMocksConflict,
-    code: boolean
-  ): Landed => ({
-    kind: "retry",
-    text: uiMocksWords.conflict(files, said, code),
-  });
-  /** `done` with what became of the landing's mock files: said, and their diffstat. */
-  const withMocks = async (
-    mocks: LandingMocks,
-    base: string,
-    done: Extract<Landed, { kind: "done" }>
-  ): Promise<Landed> => {
-    const { changed, joined, kept } = await mocks.report();
-    const words = [
-      ...(joined ? [uiMocksWords.landed(base)] : []),
-      ...(kept ? [uiMocksWords.kept(kept)] : []),
-    ];
-    return {
-      ...done,
-      line: [done.line, ...words].join(" "),
-      ...(changed ? { mocks: changed } : {}),
-    };
+  /** The story files of `workspace`, whose commits are on its base, taken into its project's folder (ui-mocks.ts `take`), whatever stops the item from here. */
+  const takeMocks = async (
+    workspace: WorkspaceRow,
+    item: WorkItemRow
+  ): Promise<MocksTaken | undefined> => {
+    const tree = workspaces.mocksTree(workspace, item.projectId);
+    const run = runIn(workspace, item);
+    return (
+      tree &&
+      (await uiMocks.take(
+        { ...tree, run: (cmd) => run(cmd, undefined, false, true) },
+        item
+      ))
+    );
   };
-  /**
-   * The mock files of a workspace whose every commit is on the branch: a
-   * change to them alone, one whose commits an earlier try landed, or one
-   * whose pull request merged and met another's. They join it now.
-   */
-  const landMocksAlone = async (
-    mocks: LandingMocks,
-    base: string,
+  /** `done`, its commits on the base, with the story files taken after them; back to the session where they were not. */
+  const withMocks = (
+    item: WorkItemRow,
+    taken: MocksTaken | undefined,
     done: Extract<Landed, { kind: "done" }>
-  ): Promise<Landed> => {
-    const met = await mocks.settle();
-    return met ? mocksMet(met, true) : await withMocks(mocks, base, done);
+  ): Landed => {
+    if (taken === undefined || "changed" in taken) {
+      return taken ? { ...done, mocks: taken.changed } : done;
+    }
+    if (done.landed) {
+      // Its commits stay landed, whatever its session goes on to do.
+      update(item.id, landedFields(done));
+    }
+    return { kind: "retry", text: uiMocksWords.overlap(taken.both, true) };
   };
   /**
    * The report of an item that just ended through `finish_item`, to its parent;
@@ -989,10 +984,15 @@ export const createLandingRun = ({
   ): Promise<Landed> => {
     const { base } = workspace;
     const branch = landingBranch(item);
-    if (await uiMocks.metOnMerge(item.projectId, item.id)) {
-      return await landMocksAlone(mocksOf(workspace, item), base, {
+    if (
+      workspaces.mocksTree(workspace, item.projectId) &&
+      workspaces.merged(item) &&
+      (await headOf(workspace, item))?.commit === item.landedSha
+    ) {
+      // Nothing to push: its story files alone were left to go.
+      return withMocks(item, await takeMocks(workspace, item), {
         kind: "done",
-        line: uiMocksWords.merged(item.prUrl ?? branch),
+        line: `${item.prUrl ?? branch} is merged already.`,
       });
     }
     const pushed = await pushBranch(base, branch, {
@@ -1014,11 +1014,15 @@ export const createLandingRun = ({
         item.lands,
         machineName(db, workspace.machineId)
       );
+      // No commit of its own, so its story files have none to wait for.
       return pushed.kind === "nothing" && landing.kind === "done"
-        ? await landMocksAlone(mocksOf(workspace, item), base, landing)
+        ? withMocks(item, await takeMocks(workspace, item), landing)
         : landing;
     }
-    const mocks = await waitingMocks(workspace, item);
+    const mocks = mockChangeLines(
+      await workspaces.mocksChanged(workspace, item.projectId)
+    );
+    const waits = mocks.length > 0 ? ` ${uiMocksWords.waits(base)}` : "";
     const at = `${branch} at ${shortSha(pushed.sha)}`;
     const landed: WorkLanding = {
       sha: pushed.sha,
@@ -1029,30 +1033,14 @@ export const createLandingRun = ({
       return {
         kind: "done",
         landed,
-        line: `Pushed to branch ${at} on origin; ${base} is untouched.${mocks}`,
+        mocks,
+        line: `Pushed to branch ${at} on origin; ${base} is untouched.${waits}`,
       };
     }
     const opened = await pullRequestFor(workspace, item, summary, at, landed);
     return opened.kind === "done"
-      ? { ...opened, line: `${opened.line}${mocks}` }
+      ? { ...opened, mocks, line: `${opened.line}${waits}` }
       : opened;
-  };
-  /** An item's mock files, saved to wait for its branch or pull request; what its report says of them, or nothing when it has none. */
-  const waitingMocks = async (
-    workspace: WorkspaceRow,
-    item: WorkItemRow
-  ): Promise<string> => {
-    const kept = await uiMocks.save(workspace.machineId, {
-      id: workspace.id,
-      path: workspace.path,
-      projectId: item.projectId,
-    });
-    if (kept) {
-      return ` ${uiMocksWords.kept(kept)}`;
-    }
-    return (await uiMocks.waits(item.projectId, workspace.id, item.id))
-      ? ` ${uiMocksWords.waits(workspace.base)}`
-      : "";
   };
   /**
    * Opens the pull or merge request for an item's pushed branch, or finds
@@ -1128,31 +1116,34 @@ export const createLandingRun = ({
    * Lands a finished item the way it lands: on its base
    * ({@link landOnBase}), on a branch, through a pull request, or not at all.
    */
-  const landFinished = (
+  const landFinished = async (
     workspace: WorkspaceRow,
     item: WorkItemRow,
     submission: WorkItemSubmission
   ): Promise<Landed> => {
     switch (item.lands) {
       case "none":
-        return Promise.resolve({
+        return {
           kind: "done",
+          mocks: mockChangeLines(
+            await workspaces.mocksChanged(workspace, item.projectId)
+          ),
           line:
             db.workItemOutputs(item.id).length > 0
               ? "Nothing pushed: this item lands none, and its outputs are what it hands in."
               : "Nothing pushed: this item lands none.",
-        });
+        };
       case "branch":
       case "pr":
       case "main":
         // A folder lands by its change set into the folder itself; a
         // repository by git, on its base or a branch of its own.
         if (isFolderOverlay(workspace)) {
-          return landFolder(workspace, submission.replace ?? []);
+          return await landFolder(workspace, submission.replace ?? []);
         }
         return item.lands === "main"
-          ? landOnBase(workspace, item)
-          : landOnBranch(workspace, item, submission.summary);
+          ? await landOnBase(workspace, item)
+          : await landOnBranch(workspace, item, submission.summary);
     }
   };
   /**
@@ -1575,7 +1566,7 @@ export const createLandingRun = ({
     owesMade(item) &&
     collected.ok &&
     collected.paths.length === 0 &&
-    !(landing.wrote || landing.mocks) &&
+    !(landing.wrote || (landing.mocks?.length && item.lands !== "none")) &&
     !madeAnything(item);
   /**
    * A landing that went or was refused, to the item's end: its outputs

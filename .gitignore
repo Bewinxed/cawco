@@ -45,7 +45,7 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 .fast-check/
 # CawCo's own folder at each Vite root here: a stage's host, bundled there (agent
 # stage.ts HOST_DIR, `.cawco/stage/`), and the mock files the hub keeps (core
-# ui-mocks.ts, `.cawco/ui-mocks/`). The daemon excludes both through
+# ui-mocks.ts, `.cawco/ui-mocks/`). CawCo excludes both through
 # .git/info/exclude; a checkout it never opened does not.
 .cawco/
 

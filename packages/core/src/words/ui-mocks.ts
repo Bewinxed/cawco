@@ -1,61 +1,56 @@
 /**
- * What CawCo says of a project's mock files (core ui-mocks.ts): what holds a
- * workspace for them, and what a delegate reads when two changes meet.
+ * What CawCo says of a project's story files outside its git (core
+ * ui-mocks.ts): what a landing hears when two changes meet, what a report
+ * and whoever judges the work read.
  */
+import { type MockChange, mockChangeLines } from "../ui-mocks-record";
 
-import { namedAndMore } from "@cawco/providers/names";
+/** Lines for an agent, one each. */
+const listed = (lines: readonly string[]): string =>
+  lines.map((line) => `- ${line}`).join("\n");
 
-const count = (files: number): string =>
-  `${files} mock ${files === 1 ? "file" : "files"}`;
-
-/** Files named one a line, for an agent. */
-const listed = (files: readonly string[]): string =>
-  files.map((file) => `- ${file}`).join("\n");
+/** The files that hold both versions of a change, for an agent. */
+const both = (files: readonly string[]): string =>
+  `${listed(files)}\n\nEach holds both versions where they overlap, between \`<<<<<<< landed\` and \`>>>>>>> yours\`. Leave what is right in each`;
 
 export const uiMocksWords = {
-  /** To whoever judges a workspace's work, after how to read its commits. */
-  judged: (from: string, to: string) =>
-    `The project's mock files (\`.cawco/ui-mocks\`) are in no commit of the code and git ignores them. They stand in your clone as the work has them; read what it changed of them with \`git diff ${from} ${to}\`.`,
-  /** What holds a workspace, among what else it holds ("2 changed files, mock files not on the hub yet: …"). */
-  notOnHub: (why: string) => `mock files not on the hub yet: ${why}`,
-  /** Why, for a machine whose git cannot merge them. */
-  oldGit: (has: string, needs: string) =>
-    `this machine's git is ${has}, and saving them takes ${needs} or later. Update git there`,
-  /** Why, for a session in no project: the hub has no repository for them. */
-  noProject: (files: readonly string[]) =>
-    `it is in no project, so the hub has no place for ${namedAndMore(files)}`,
-  /** Why, for a stage's clone of a checkout. */
-  checkoutLacks: (files: readonly string[]) =>
-    `its checkout lacks ${namedAndMore(files)}`,
-  /** Why, while nothing answers at the hub. */
-  hubAway: "the hub did not answer",
-  /** Why, for a push the hub did not take. */
-  unpushed: (said: string) => `the hub did not take them: ${said}`,
-  /** Why, for a clone git could not read them in. */
-  unread: (said: string) => `they could not be read: ${said}`,
-  /** To the delegate whose landing met another's. `code`: whether its code landed all the same. */
-  conflict: (files: readonly string[], said: string, code: boolean) =>
-    `${code ? "Your code is landed. Your mock files are not" : "Not landed"}: these mock files were changed by you and by work that landed since.\n${listed(files)}\n\nEach text file holds both versions between \`<<<<<<< landed\` and \`>>>>>>> yours\`. For one git could not mark (a picture, or a file one side deleted), it says what it left:\n\`\`\`\`\n${said.trim()}\n\`\`\`\`\nKeep what is right in each, then call finish_item again.`,
-  /** To a session in a checkout of its own or the person's, once its commit moved. */
-  conflictHere: (files: readonly string[]) =>
-    `These mock files were changed here and by work that landed since:\n${listed(files)}\n\nEach text file holds both versions between \`<<<<<<< landed\` and \`>>>>>>> yours\`. Keep what is right in each.`,
-  /** To the session whose pull request merged, whose mock files met another's on the way. */
-  conflictMerged: (url: string, files: readonly string[]) =>
-    `${url} is merged. Its mock files are not on the branch: these were changed by work that landed since.\n${listed(files)}\n\nCall finish_item again: the hub puts both versions in your files, for you to keep what is right in each.`,
-  /** The report's line on mock files that joined their branch's line. */
-  landed: (branch: string) => `Its mock files are on ${branch}.`,
-  /** The landing's line for a pull request that merged before its mock files could. */
-  merged: (request: string) => `${request} is merged already.`,
-  /** The report's line on mock files that wait for their pull request or branch. */
-  waits: (branch: string) =>
-    `Its mock files are saved, and join ${branch} when this work does.`,
-  /** The report's line on mock files their machine could not save. */
-  kept: (why: string) =>
-    `Its mock files did not land: ${why}. The workspace is held with them.`,
-  /** The report's heading over what its mock files changed. */
-  changed: "Mock files",
-  /** A restart cut a landing between its code and its mock files, and the workspace waits for them. */
-  joining: "its code landed and its mock files have not joined it yet",
-  /** The log's line on a tree given them. */
-  placed: (files: number) => `${count(files)} put in place`,
+  /** To the session whose story files changed the same lines as landed work's; `code`: whether its code is on the base all the same. */
+  overlap: (files: readonly string[], code: boolean) =>
+    `${code ? "Your code is landed. Your story files are not" : "Not landed"}: these were changed by you and by work that landed since.\n${both(files)}, then call finish_item again.`,
+  /** The same, in a checkout nobody lands from. */
+  overlapHere: (files: readonly string[]) =>
+    `These story files were changed here and by work that landed since:\n${both(files)}: they are kept once this folder's code is on its base branch with nothing uncommitted.`,
+  /** To whoever hears of a merged pull request's work. */
+  overlapMerged: (url: string, files: readonly string[]) =>
+    `${url} is merged, and its story files are not in the project's folder: they were changed by work that landed since.\n${both(files)}. Its workspace is held with them: a handoff to its session to do that and call finish_item again keeps them.`,
+  /** On a file's line: one side deleted it and the other changed it. */
+  overDeletion:
+    "deleted on one side and changed on the other: the changed file stands",
+  /** On a file's line: no text, and both sides changed it. */
+  overOther:
+    "landed work changed it too, and it is no text: this one stands, the other is in the project folder's history",
+  /** One file of the project's folder written at two places of a tree. */
+  twice: (one: string, other: string) =>
+    `${one} and ${other} are one story file in two places: keep one`,
+  /** Why the folder does not take them. */
+  unkept: (why: string) =>
+    `the project's folder did not take its story files: ${why}`,
+  /** The report's line on files that wait for their branch or pull request. */
+  waits: (base: string) =>
+    `Its story files stay in its workspace, and are kept once ${base} has this work.`,
+  /** The report's heading over them. */
+  changed: "Story files",
+  /** To whoever judges a workspace's work, after how to read its commits; empty for one that changed none. Says each file's content by git's name for it, so it is another text once one changes. */
+  judged: (changes: readonly MockChange[]) =>
+    changes.length > 0
+      ? `\n\nThe work also changed story files. Git ignores \`.cawco/ui-mocks\`, so they are in no commit and no patch, and stand in your clone as the work has them:\n${listed(
+          mockChangeLines(changes).map((line, at) => {
+            const { now, was } = changes[at] ?? {};
+            return `${line} (${[was && `made from ${was}`, now && `now ${now}`].filter(Boolean).join(", ")})`;
+          })
+        )}\n\n\`git cat-file blob <what it was made from>\` prints that version.`
+      : "",
+  /** A states file written at both its places, as a canvas is made on it. */
+  bothPlaces: (beside: string, mock: string) =>
+    `${beside} and ${mock} are one states file in two places. Remove one, then call again.`,
 };

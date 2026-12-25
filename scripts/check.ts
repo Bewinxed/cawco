@@ -4,8 +4,8 @@
  *
  *   bun run check                 what changed since the branch left
  *                                 origin/main (committed, staged, unstaged
- *                                 and untracked; a mock file against the
- *                                 commit of theirs it was made from,
+ *                                 and untracked; a mock file against what
+ *                                 the tree was given,
  *                                 lib/mocks-changed.ts), and every file that
  *                                 imports it
  *   bun run check --base <ref>    the same against another base
@@ -236,7 +236,7 @@ const changed = ALL
             : undefined
         ),
         ...lines(await git("ls-files", "--others", "--exclude-standard")),
-        ...(await mocksChanged()),
+        ...mocksChanged(),
       ]),
     ];
 const everything =
