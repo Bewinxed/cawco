@@ -150,8 +150,8 @@ const SERVICE_TIMEOUT_MS = 120_000;
 const TRIAL_WINDOW_S = timerMs(UPDATE_TRIAL_MS) / 1000;
 /**
  * THE HOLD: how long the build must stay up to be confirmed, one minute with
- * no part of it (the hub, the dashboard, this machine's agent) going down or
- * starting again. The hub's silence, where the hub is another machine's,
+ * no part of it (the hub, the dashboard, this machine's agent, its session
+ * keeper) going down or starting again. The hub's silence, where the hub is another machine's,
  * pauses it. WHAT A BUILD THAT DOESN'T STAY UP COMES TO:
  *
  * - One restart costs no update, however late it comes. The minute begins
@@ -1132,11 +1132,12 @@ const PART: Record<keyof Starts, string> = {
   agent: "this machine's agent",
   dashboard: "the dashboard",
   hub: "the hub",
+  keeper: "the process that keeps this machine's sessions running",
 };
 
-/** The part that started again between two healthy answers, when one did: both say when it started, and not the same moment. */
+/** The part that started again between two healthy answers, when one did: both say which start of it runs, and not the same one. The keeper is named before the agent, which its service manager restarts with it. */
 const startedAgain = (was: Starts, now: Starts): keyof Starts | undefined =>
-  (["hub", "agent", "dashboard"] as const).find(
+  (["hub", "keeper", "agent", "dashboard"] as const).find(
     (part) =>
       was[part] !== undefined &&
       now[part] !== undefined &&
