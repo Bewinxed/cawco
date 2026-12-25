@@ -12,6 +12,7 @@ import {
 } from "@cawco/core/reference-href";
 
 import { witness } from "./witness";
+import { watchWriting } from "./writing";
 
 /** A page's stored picks, by the choice each answers. */
 export type State = Record<string, ChoiceEntry>;
@@ -24,6 +25,9 @@ export type SentListener = (
 
 /** Hears why a write of the person's was refused, and the choice it was of (none where the hub refused all the page wrote). */
 export type RefusedListener = (reason: string, choice?: string) => void;
+
+/** What is being typed: a note, or a value. */
+type Typing = { note: string } | { value: unknown };
 
 /** What a write is refused with where the page is no artifact, or keeps no doc. */
 export const NO_ARTIFACT = "This page has no artifact to keep its state in.";
@@ -39,8 +43,8 @@ declare global {
       /** His answer to card `choice` in his own words, with no pick (its Other line). */
       words: (choice: string, text: string) => Promise<void>;
       set: (key: string, value: unknown) => Promise<void>;
-      /** The person is typing `value` in, not `set` until they rest: kept on their device meanwhile, so none of it is lost if the page goes. */
-      typing: (key: string, value: unknown) => void;
+      /** What the person is typing under `key`, a note of its choice's or a value, not kept by `note` or `set` until they rest: on their device meanwhile, so none of it is lost if the page goes. */
+      typing: (key: string, typed: Typing) => void;
       /** The person's Send: the session hears it has new responses to read; `text` is kept with them; `control` names what was pressed (core `SEND_CONTROLS`). */
       send: (text?: string, control?: string) => Promise<void>;
       on: {
@@ -138,8 +142,8 @@ export function standBridge(deps: BridgeDeps): Window["cawco"]["choose"] {
         change({ choice, pageHash: pageHash(), words: text }),
       set: (key: string, value: unknown) =>
         change({ choice: key, pageHash: pageHash(), value }),
-      typing: (key: string, value: unknown) =>
-        deps.typing({ choice: key, pageHash: pageHash(), value }),
+      typing: (key: string, typed: Typing) =>
+        deps.typing({ choice: key, pageHash: pageHash(), ...typed }),
       send: (text = "", control?: string) => deps.send(text.trim(), control),
       on: deps.on,
       pickPlace: async () => {
@@ -153,7 +157,11 @@ export function standBridge(deps: BridgeDeps): Window["cawco"]["choose"] {
         await change({ choice: "place", pageHash: pageHash(), value: picked });
         return picked;
       },
-      root: witness.root,
+      root: (host: Element) => {
+        const root = witness.root(host);
+        watchWriting(root);
+        return root;
+      },
       near: (id: string) => deps.near(String(id)),
       open: async (id: string) => {
         const refused = await ask("cawco/open-artifact", { artifact: id });

@@ -31,7 +31,11 @@
  */
 
 import { bytesToBase64 } from "@cawco/core/base64";
-import { type ChoiceEntry, changedEntry } from "@cawco/core/choices";
+import {
+  type ChoiceChange,
+  type ChoiceEntry,
+  changedEntry,
+} from "@cawco/core/choices";
 import {
   honourDeletions,
   indexEntries,
@@ -177,10 +181,16 @@ const shown: ShownDocument = {
  * The hub told whether the page is shown, as the socket's awareness state
  * (`shown`): y-websocket sends it as the socket opens and again on each
  * change, and the hub names a shown main view to place the marks (hub
- * artifacts sync.ts `electPlacer`).
+ * artifacts sync.ts `electPlacer`); and whether the person is writing in a
+ * field of it (`writing`), which holds back the Send the page makes by
+ * itself (hub artifacts service `sendAnswered`).
  */
 const tellShown = (on: WebsocketProvider) =>
-  on.awareness.setLocalStateField("shown", shown.visibilityState === "visible");
+  on.awareness.setLocalState({
+    shown: shown.visibilityState === "visible",
+    writing: writing && shown.visibilityState === "visible",
+  });
+let writing = false;
 
 // ---- The doc ---------------------------------------------------------------
 
@@ -905,7 +915,23 @@ const send = async (
   }
 };
 
-/** The page is hidden, and may never be shown again: what was typed is written now, not once typing rests. */
+/** The longest what is typed waits to be written, ms, however steadily it is typed: past every pause the page itself keeps a field after (its longest 700 ms), and for a field gone before its own came. Our call. */
+const WRITES_WITHIN_MS = 2000;
+/** What was typed waits to be written. */
+let waits = false;
+/** Field `field` typed in: on the device now, and the hub's within {@link WRITES_WITHIN_MS}, whatever becomes of the field. */
+const typed = (field: string, patch: Parameters<typeof keeping.typed>[1]) => {
+  keeping.typed(field, patch);
+  if (!waits) {
+    waits = true;
+    setTimeout(() => {
+      waits = false;
+      writeTyped();
+    }, WRITES_WITHIN_MS);
+  }
+};
+
+/** What was typed is written now: it has waited long enough, or the page is hidden, and may never be shown again. */
 const writeTyped = () => {
   const at = performance.now();
   const state = doc.getMap<ChoiceEntry>("state");
@@ -921,6 +947,21 @@ const writeTyped = () => {
       }
     }, RETURNED);
     askHub();
+  }
+};
+
+/** A field the page says is being typed in: kept on the device where the person's own press lets it be written so. */
+const heardTyping = (change: ChoiceChange) => {
+  const { choice } = change;
+  const before = doc.getMap<ChoiceEntry>("state").get(choice);
+  const after = changedEntry(before, change, "");
+  if (!credited(credits, choice, before, after, performance.now(), true)) {
+    return;
+  }
+  if ("note" in change) {
+    typed(choice, { note: change.note });
+  } else if ("value" in change) {
+    typed(choice, { value: change.value });
   }
 };
 
@@ -949,19 +990,15 @@ const said = (message: ToWorker) => {
       ({ seq } = message);
       write(message.ops);
       return;
-    case "typing": {
-      const { choice, ...change } = message.change;
-      const before = doc.getMap<ChoiceEntry>("state").get(choice);
-      const at = performance.now();
-      const after = changedEntry(before, message.change, "");
-      if (
-        "value" in change &&
-        credited(credits, choice, before, after, at, true)
-      ) {
-        keeping.typed(choice, { value: change.value });
+    case "typing":
+      heardTyping(message.change);
+      return;
+    case "writing":
+      ({ writing } = message);
+      if (provider) {
+        tellShown(provider);
       }
       return;
-    }
     case "fields":
       keeping.fields(message.fields);
       return;
@@ -1035,10 +1072,7 @@ const heardPress = (json: string) => {
     // None where a script had a hand in it (credit.ts `Typed`).
     const text = credits.typed.get(key)?.[one.field];
     if (typeof text === "string") {
-      keeping.typed(
-        key,
-        one.field === "note" ? { note: text } : { words: text }
-      );
+      typed(key, one.field === "note" ? { note: text } : { words: text });
     }
   }
 };

@@ -4850,6 +4850,7 @@ export const createServer = (
   const artifactDocs = createArtifactDocs({
     db: db.artifacts,
     lifetime,
+    wroteLast: (id) => artifacts.wroteLast(id),
     // What waits on the person in it may have moved: Needs you reads it
     // again when its item or notice reads otherwise (lane.ts).
     // The person's own change: what of it the session hasn't heard goes once quiet.

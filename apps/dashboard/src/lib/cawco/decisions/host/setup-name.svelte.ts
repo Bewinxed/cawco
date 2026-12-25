@@ -13,7 +13,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** The name as typed: drawn at once, kept once typing rests. `kept` says the name to go back to where the page won't keep it, which it says. */
 export function renameTo(next: string, kept: () => string): void {
   setupName.now = next;
-  bridge()?.typing?.("name", next.trim());
+  bridge()?.typing?.("name", { value: next.trim() });
   clearTimeout(timer);
   timer = setTimeout(
     () =>

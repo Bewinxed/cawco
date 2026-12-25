@@ -4,7 +4,7 @@
  * page's store at `/__cawco/store/<scope>` ({@link storeSocket}); and the
  * person's send of their picks beside it at `/__cawco/artifact/<id>/send`,
  * and the page's pictures of their marks at `…/pictures`. Sync, and of
- * awareness only whether a main view's page is shown ({@link readShown}):
+ * awareness only whether a main view's page is shown and written in ({@link readPresence}):
  * no awareness is relayed, and auth and awareness queries are ignored. A client
  * keeps its socket fresh with its own resync (`resyncInterval`), and the
  * hub with its {@link BEAT}, which a hidden tab's throttled timers can't
@@ -368,31 +368,36 @@ const electPlacer = (docs: ArtifactDocs, artifactId: string) => {
   docs.transact(artifactId, "hub", (doc) => setMeta(doc, "placer", first.id));
 };
 
+/** What a page says of itself beside its doc: whether it is shown (its `visibilityState`), and whether the person writes in a field of it. */
+interface Presence {
+  shown?: boolean;
+  writing?: boolean;
+}
+
 /**
- * Whether a main view's page is shown, as an awareness message from its
- * socket says (y-websocket sends its own state on joining and on each
- * change: overlay doc-worker.ts sets `shown` from the page's
- * `visibilityState`); undefined when it says nothing of it. Read with
- * y-protocols' own decoder of an awareness update.
+ * A page's {@link Presence}, as an awareness message from its
+ * socket says it (y-websocket sends its own state on joining and on each
+ * change: overlay doc-worker.ts `tellShown`); undefined for any other
+ * message. Read with y-protocols' own decoder of an awareness update.
  */
-const readShown = (message: Buffer): boolean | undefined => {
+const readPresence = (message: Buffer): Presence | undefined => {
   const decoder = createDecoder(new Uint8Array(message));
   if (readVarUint(decoder) !== MESSAGE_AWARENESS) {
     return;
   }
-  let shown: boolean | undefined;
+  const said: Presence = {};
   modifyAwarenessUpdate(readVarUint8Array(decoder), (state: unknown) => {
-    if (
-      typeof state === "object" &&
-      state !== null &&
-      "shown" in state &&
-      typeof state.shown === "boolean"
-    ) {
-      ({ shown } = state);
+    if (typeof state === "object" && state !== null) {
+      if ("shown" in state && typeof state.shown === "boolean") {
+        said.shown = state.shown;
+      }
+      if ("writing" in state && typeof state.writing === "boolean") {
+        said.writing = state.writing;
+      }
     }
     return state;
   });
-  return shown;
+  return said;
 };
 
 /**
@@ -569,11 +574,15 @@ export const artifactSocket = (docs: ArtifactDocs) => ({
     }
     const { artifactId, origin } = socket.data;
     const view = origin?.client.placer;
-    const shown = view ? readShown(message) : undefined;
-    if (view && shown !== undefined) {
-      if (shown !== view.shown) {
-        view.shown = shown;
+    const said = view ? readPresence(message) : undefined;
+    if (origin && view && said) {
+      if (said.shown !== undefined && said.shown !== view.shown) {
+        view.shown = said.shown;
         electPlacer(docs, artifactId);
+      }
+      // An agent's browser holds nothing of the person's back.
+      if (said.writing !== undefined && !origin.client.agent) {
+        docs.wrote(artifactId, origin.client, said.writing);
       }
       return;
     }

@@ -135,6 +135,7 @@
   for (const note of document.querySelectorAll("[data-dp-note]")) {
     note.addEventListener("input", () => {
       const id = note.dataset.dpNote;
+      bridge.typing(id, { note: note.value });
       clearTimeout(timers[id]);
       timers[id] = setTimeout(() => {
         if ((picks[id]?.note ?? "") !== note.value) {
