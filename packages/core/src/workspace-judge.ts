@@ -938,6 +938,62 @@ const against = (
     : bases.map((base) => `${base}/${expanded}`);
 };
 
+/** What a harness's file tools may take a written path for, besides the path as written and the file a `file://` URL names. */
+interface Reading {
+  /** The path it takes `path` for, before it is placed. */
+  readonly taken: (path: string) => string;
+  /** The names it tries for a placed path. */
+  readonly tried: (placed: string) => readonly string[];
+}
+
+/** pi 1.5.2's own rules (its utils/paths.js `normalizePath`, tools/path-utils.js `resolveReadPath`). */
+const PI_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu;
+const PI_MERIDIEM = / (AM|PM)\./giu;
+const PI_PREFIX = /^@/u;
+const piReading: Reading = {
+  taken: (path) => path.replace(PI_SPACES, " ").replace(PI_PREFIX, ""),
+  tried: (placed) => {
+    const decomposed = placed.normalize("NFD");
+    return [
+      placed,
+      placed.replace(PI_MERIDIEM, "\u202F$1."),
+      decomposed,
+      placed.replaceAll("'", "\u2019"),
+      decomposed.replaceAll("'", "\u2019"),
+    ];
+  },
+};
+
+/** The harnesses whose file tools read a path by rules of their own; any other takes it as written. */
+const READINGS: Partial<Record<HarnessKind, Reading>> = { pi: piReading };
+
+const fileNamed = (path: string): string =>
+  path.startsWith("file://") ? fileURLToPath(path) : path;
+
+/**
+ * Every path a file tool of `harness` may open for `path`, from `bases`. Each
+ * is judged whether or not anything is there now, since a command may make it
+ * a link before the tool looks.
+ */
+const placedFor = (
+  harness: HarnessKind,
+  path: string,
+  bases: readonly string[],
+  home: string
+): string[] => {
+  const reading = READINGS[harness];
+  const taken = [path, fileNamed(path)];
+  if (reading) {
+    taken.push(fileNamed(reading.taken(path)));
+  }
+  const placed = taken.flatMap((one) => against(one, bases, home));
+  return [
+    ...new Set(
+      reading ? placed.flatMap((one) => [...reading.tried(one)]) : placed
+    ),
+  ];
+};
+
 interface Target {
   readonly access: Access;
   readonly path: string;
@@ -975,10 +1031,12 @@ const targets = (policy: Policy, call: Call): Target[] => {
       )
     );
   }
-  const base =
+  const placed = (path: string): string[] =>
+    placedFor(call.harness, path, [call.cwd], policy.home);
+  const searched =
     typeof input.path === "string" && input.path !== ""
-      ? against(input.path, [call.cwd], policy.home)[0]
-      : call.cwd;
+      ? placed(input.path)
+      : [call.cwd];
   return fields.flatMap((field) => {
     const value = input[field.key];
     if (typeof value !== "string" || value === "") {
@@ -998,12 +1056,14 @@ const targets = (policy: Policy, call: Call): Target[] => {
       );
     }
     if (field.glob) {
-      return against(globRoot(value), [base], policy.home).map((resolved) => ({
-        path: resolved,
-        access: field.access,
-      }));
+      return against(globRoot(value), searched, policy.home).map(
+        (resolved) => ({
+          path: resolved,
+          access: field.access,
+        })
+      );
     }
-    return against(value, [call.cwd], policy.home).map((resolved) => ({
+    return placed(value).map((resolved) => ({
       path: resolved,
       access: field.access,
     }));
