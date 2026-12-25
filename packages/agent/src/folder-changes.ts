@@ -11,6 +11,9 @@
  * which writes nothing there, as `gitChanges` runs it (session.ts): in a
  * workspace's clone inside its boundary, whose config and hooks are the
  * workspace's to write; in a person's own folder on the host.
+ *
+ * A project's mock files, which its git ignores, are among the change
+ * (ui-mocks.ts), each against the commit of theirs it was made from.
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -24,11 +27,13 @@ import type {
   FolderPatch,
 } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { Effect } from "effect";
 import { runPromise } from "./daemon-runtime";
 import { folderWorkOf } from "./folder-work";
 import { OutputOverflow, runHubCommand } from "./hub-command";
 import { fromPromise } from "./rejected";
+import { type UiMocksHere, uiMocksHere } from "./ui-mocks";
 import { cloneHolding } from "./workspace-records";
 
 /** git's own exit code for "not a git repository". */
@@ -182,7 +187,8 @@ async function innerRepos(git: Git): Promise<{
 const changeCommand = (
   root: string,
   base: string,
-  repos: readonly string[]
+  repos: readonly string[],
+  mocks: UiMocksHere | undefined
 ): string => {
   const paths = [".", ...repos.map((path) => `:(exclude,literal)${path}`)].map(
     shellQuote
@@ -194,8 +200,50 @@ const changeCommand = (
     'cp -p "$(git rev-parse --path-format=absolute --git-path index)" "$index" 2>/dev/null || rm -f "$index"',
     'export GIT_INDEX_FILE="$index"',
     `git add --intent-to-add --ignore-errors -- ${paths.join(" ")} >/dev/null 2>&1`,
-    `git diff --raw --numstat --patch -z --find-renames --full-index --no-abbrev --unified=3 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv --no-relative --submodule=short --src-prefix=a/ --dst-prefix=b/ ${shellQuote(base)} --`,
+    `base=${shellQuote(base)}`,
+    ...(mocks ? withMocks(mocks) : []),
+    `git diff --raw --numstat --patch -z --find-renames --full-index --no-abbrev --unified=3 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv --no-relative --submodule=short --src-prefix=a/ --dst-prefix=b/ "$base" --`,
   ].join("\n");
+};
+
+/** The mock files on disk told to the index `$index`, as the untracked files are. */
+const mocksAdded = ({ folders }: UiMocksHere): string =>
+  `git --literal-pathspecs ls-files -z --others -- ${folders.map(shellQuote).join(" ")} | git --literal-pathspecs add --intent-to-add --force --ignore-errors --pathspec-from-file=- --pathspec-file-nul >/dev/null 2>&1`;
+
+/** {@link changeCommand}'s lines for a folder with mock files: they are told to the index, and `$base` is made a tree of both histories, written in a store that goes with the command. */
+const withMocks = (mocks: UiMocksHere): string[] => [
+  "objects=$(git rev-parse --path-format=absolute --git-path objects) || exit",
+  `store=$(mktemp -d "\${TMPDIR:-/tmp}/cawco-store.XXXXXX") || exit`,
+  'trap \'rm -rf "$index" "$store"\' EXIT',
+  'export GIT_OBJECT_DIRECTORY="$store" GIT_ALTERNATE_OBJECT_DIRECTORIES="$objects"',
+  mocksAdded(mocks),
+  ...(mocks.base
+    ? [
+        `base=$(export GIT_INDEX_FILE="$store/base"; git read-tree "$base" && git ls-tree -r -z ${mocks.base} | git update-index -z --index-info && git write-tree) || exit`,
+      ]
+    : []),
+];
+
+/** The mock files the folder at `root` changed, by path. */
+const mocksChanged = async (
+  shell: Awaited<ReturnType<typeof shellIn>>,
+  root: string
+): Promise<string[]> => {
+  const mocks = await uiMocksHere(root);
+  if (!mocks) {
+    return [];
+  }
+  const read = await shell(
+    [
+      `cd ${shellQuote(root)} || exit`,
+      `index=$(mktemp "\${TMPDIR:-/tmp}/cawco-index.XXXXXX") || exit`,
+      "trap 'rm -f \"$index\"' EXIT",
+      'rm -f "$index"; export GIT_INDEX_FILE="$index"',
+      mocksAdded(mocks),
+      `git diff --name-only -z --no-ext-diff --no-relative ${mocks.base ?? EMPTY_TREE} --`,
+    ].join("\n")
+  );
+  return read.exitCode === 0 ? fields(read.stdout) : [];
 };
 
 /** One entry of `git diff --raw -z`: the file's mode and object now, what happened to it, and its paths. */
@@ -313,7 +361,7 @@ export async function folderPatch(dir: string): Promise<FolderPatch> {
   let out: string;
   try {
     const read = await shell(
-      changeCommand(root, base, inner.repos),
+      changeCommand(root, base, inner.repos, await uiMocksHere(root)),
       PATCH_LIMIT
     );
     if (read.exitCode !== 0) {
@@ -351,7 +399,13 @@ export async function folderChanged(dir: string): Promise<boolean | null> {
     return true;
   }
   const { exitCode, untracked } = await innerRepos(git);
-  return tracked.exitCode === 0 && exitCode === 0 ? untracked.length > 0 : null;
+  if (tracked.exitCode !== 0 || exitCode !== 0) {
+    return null;
+  }
+  return (
+    untracked.length > 0 ||
+    (await mocksChanged(await shellIn(dir), range.root)).length > 0
+  );
 }
 
 /** `CONTROL_FOLDER_FILES`: the files folder `dir` changed against its base, by path. */
@@ -376,7 +430,11 @@ export async function folderFiles(dir: string): Promise<FolderFiles> {
     repo: true,
     root: range.root,
     origin: origin.exitCode === 0 ? origin.stdout.trim() || null : null,
-    files: [...fields(tracked.stdout), ...untracked],
+    files: [
+      ...fields(tracked.stdout),
+      ...untracked,
+      ...(await mocksChanged(await shellIn(dir), range.root)),
+    ],
   };
 }
 
@@ -437,7 +495,11 @@ export async function folderFileSides(
     throw new Error(`git rev-parse --show-toplevel exited ${top.exitCode}`);
   }
   const root = top.stdout.trim();
-  const shown = await git(`show ${shellQuote(`${base}:${from ?? path}`)}`);
+  // A mock file's other side is in the history of theirs.
+  const at = path.includes(`${UI_MOCKS_DIR}/`)
+    ? ((await uiMocksHere(root))?.base ?? base)
+    : base;
+  const shown = await git(`show ${shellQuote(`${at}:${from ?? path}`)}`);
   const before = shown.exitCode === 0 ? shown.stdout : "";
   const after = await bytesAt(join(root, path));
   if (after && isBinary(after)) {
