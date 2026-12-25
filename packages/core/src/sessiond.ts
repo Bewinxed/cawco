@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readlinkSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { makeFolderSync } from "./folders";
 import type { ChildLimit } from "./harness";
 import { darwinSocketRoot, workspaceScratchRoot } from "./paths/roots";
 import type { BuildInfo, SessionLimits } from "./protocol";
@@ -498,13 +499,18 @@ export const sessiondEndpoint = (): string => {
 
 /**
  * macOS: sessiond's dir `~/.cawco` by its short name
- * (`c-<home hash>` in the socket root, paths/roots.ts `darwinSocketRoot`;
- * socket-root.ts `shortLink`), made or made again first. Every derivation of
- * the endpoint passes here, so after a restart clears `/private/tmp`
- * whichever side starts first makes the name again.
+ * (`c-<home hash>` in the socket root, `root`, paths/roots.ts
+ * `darwinSocketRoot`; socket-root.ts `shortLink`), made or made again first.
+ * Every derivation of the endpoint passes here, so after a restart clears
+ * `/private/tmp` whichever side starts first makes the name again. The dir is
+ * made before its name: on a new HOME nobody has made it yet, and nothing can
+ * be made through a link to a dir that is not there.
  */
-const sessiondLinkDir = (): string =>
-  shortLink(sessiondLinkName(), sessiondHomeDir());
+const sessiondLinkDir = (root?: string): string => {
+  const dir = sessiondHomeDir();
+  makeFolderSync(dir);
+  return shortLink(sessiondLinkName(), dir, root);
+};
 
 /**
  * macOS: the short name `endpoint` lies through made again, when it is this
@@ -514,11 +520,7 @@ const sessiondLinkDir = (): string =>
  */
 export const makeSessiondLink = (endpoint: string): void => {
   if (sessiondHomePath(endpoint) !== endpoint) {
-    shortLink(
-      sessiondLinkName(),
-      sessiondHomeDir(),
-      dirname(dirname(endpoint))
-    );
+    sessiondLinkDir(dirname(dirname(endpoint)));
   }
 };
 
