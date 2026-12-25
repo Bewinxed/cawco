@@ -47,6 +47,7 @@
   import { detach } from "@cawco/core/detach";
   import { askedOn } from "@cawco/core/element-asks";
   import { questionsOf } from "@cawco/core/question";
+  import { plainReferences } from "@cawco/core/reference-faces";
   import type {
     PermissionResult,
     UserQuestion,
@@ -100,6 +101,7 @@
   import { dur, staggered } from "#lib/platform/motion/curves.svelte.js";
   import { plays } from "#lib/platform/motion/style-ran.js";
   import { track } from "#lib/platform/track.js";
+  import AskedWords from "../AskedWords.svelte";
   import { keepAskDraft, questionDrafts } from "../ask-drafts.svelte";
   import { sessionProjectName } from "../home/home-state.svelte";
   import Markdown from "../Markdown.svelte";
@@ -1101,7 +1103,7 @@
               class="min-w-0 type-body text-tx max-w-measure wrap-anywhere text-pretty"
               id="{claimId}-q{qi}"
             >
-              {q.question}
+              <AskedWords text={q.question} />
             </p>
             {#if questions.length > 1}
               <span
@@ -1167,7 +1169,7 @@
                options' place, the question's one tab stop. -->
             <Input
               data-open-answer
-              aria-label={askWords.yourAnswerTo(q.question)}
+              aria-label={askWords.yourAnswerTo(plainReferences(q.question))}
               class="mt-items"
               disabled={!answerable}
               oninput={(event) => writeOther(q, event.currentTarget.value)}
@@ -1230,7 +1232,7 @@
                step under the choices. -->
               <Input
                 data-other
-                aria-label={askWords.yourAnswerTo(q.question)}
+                aria-label={askWords.yourAnswerTo(plainReferences(q.question))}
                 class="mt-items"
                 disabled={!answerable}
                 oninput={(event) => writeOther(q, event.currentTarget.value)}

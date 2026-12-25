@@ -16,6 +16,7 @@
  * the card's ground goes with it as far as the top of the bar it leaves,
  * where the fold takes it on (`handFold`).
  */
+
 import type { ChoiceEntry } from "@cawco/core/choices";
 import type { CanvasPiece, PreviewPiece } from "@cawco/core/option-pieces";
 import {
@@ -26,6 +27,7 @@ import {
   parkedId,
 } from "@cawco/core/parked";
 import { questionsOf } from "@cawco/core/question";
+import { plainReferences } from "@cawco/core/reference-faces";
 import type { PermissionResult } from "@cawco/core/session-messages";
 import { type Snippet, tick, untrack } from "svelte";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
@@ -127,12 +129,16 @@ export const askIdOf = (ask: ComposerAsk): string =>
 /** What an ask asks, in one line: its bar's words while it is minimized. */
 export const askSummaryOf = (ask: ComposerAsk): string => {
   if (ask.kind === "parked") {
-    return ask.item.kind === "directions"
-      ? ask.item.ask
-      : ask.item.card.question;
+    return plainReferences(
+      ask.item.kind === "directions" ? ask.item.ask : ask.item.card.question
+    );
   }
   const [first] = questionsOf(ask.request.toolName, ask.request.input) ?? [];
-  return first?.question || first?.header || ask.request.presentation.summary;
+  return (
+    plainReferences(first?.question ?? "") ||
+    first?.header ||
+    ask.request.presentation.summary
+  );
 };
 
 /** A question has something to read before its answer: its context (Prompt `reads`). */

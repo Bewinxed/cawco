@@ -7,7 +7,9 @@
  * open_items). Each row is one question: a page of four cards is four
  * rows, each opening at its card.
  */
+
 import type { ArtifactStop } from "@cawco/core/artifact-needs";
+import { plainReferences } from "@cawco/core/reference-faces";
 import type {
   SessionQuestion,
   SessionQuestionKind,
@@ -64,7 +66,7 @@ export const waitingRows = (
   const asked = (question: SessionQuestion): WaitingRow => ({
     key: `${question.artifact.id}/${question.key}`,
     kind: question.kind,
-    words: question.words,
+    words: plainReferences(question.words),
     from: question.session,
     artifact: question.artifact,
     stop: question.stop,
@@ -73,7 +75,7 @@ export const waitingRows = (
     ...asks.map((ask): WaitingRow => ({
       key: `ask/${ask.requestId}`,
       kind: ask.kind,
-      words: ask.summary,
+      words: plainReferences(ask.summary),
       from: ask.from,
       requestId: ask.requestId,
     })),

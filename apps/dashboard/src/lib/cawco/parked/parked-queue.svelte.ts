@@ -109,7 +109,7 @@ export class ParkedQueue {
   );
   /** Every delegate it parks the picks of has been read since they were named. */
   readonly othersRead = $derived.by(() =>
-    (this.#input.others?.() ?? []).every((id) => parkedStore.settled(id))
+    (this.#input.others?.() ?? []).every((id) => parkedStore.tried(id))
   );
   /** The artifact whose doc the pane holds, and its choices as the doc says them now. */
   held = $state<{

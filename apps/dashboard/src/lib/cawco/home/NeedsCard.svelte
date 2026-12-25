@@ -46,6 +46,7 @@
   import { offerWords } from "@cawco/core/words/offers";
   import { outsiderWords } from "@cawco/core/words/outsiders";
   import { pairingWords } from "@cawco/core/words/pairing";
+  import { APPROVE, DENY, REMOVE } from "@cawco/core/words/permission-lines";
   import { tailnetWords } from "@cawco/core/words/tailnet";
   import { workPlaceWords } from "@cawco/core/words/work-place";
   import RelayJourney from "#lib/cawco/relay/RelayJourney.svelte";
@@ -777,7 +778,7 @@
               variant="neutral"
             >
               <IconClose />
-              <span>Deny</span>
+              <span>{DENY}</span>
             </Button>
             <Button
               data-approve
@@ -792,7 +793,7 @@
               variant="neutral"
             >
               <IconTick />
-              <span>Approve</span>
+              <span>{APPROVE}</span>
             </Button>
           {:else}
             <Button
@@ -804,7 +805,7 @@
               variant="neutral"
             >
               <IconCheck />
-              <span>Remove</span>
+              <span>{REMOVE}</span>
             </Button>
           {/if}
         </div>

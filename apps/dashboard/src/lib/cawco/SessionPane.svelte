@@ -127,6 +127,7 @@
   import { sendFailureNotice } from "./stores/ledger.svelte";
   import { offersStore } from "./stores/offers.svelte";
   import { openAsksStore } from "./stores/open-asks.svelte";
+  import { parkedStore } from "./stores/parked.svelte";
   import { plansStore } from "./stores/plans.svelte";
   import {
     loadMcpServers,
@@ -1691,6 +1692,16 @@
     const row = boardStore.instanceIndex.byId.get(id);
     return row ? instanceTitle(row) : id;
   };
+  /** Whose pick it is, by name: the delegate that asks it, in its own panel or handed up into this one; null for this conversation's own. */
+  const pickedFrom = (
+    holder: string,
+    { askedBy }: ParkedItem
+  ): string | null => {
+    if (askedBy !== viewId && boardStore.instanceIndex.byId.has(askedBy)) {
+      return titleOf(askedBy);
+    }
+    return holder === viewId ? null : titleOf(holder);
+  };
   /**
    * Every ask the composer grows into, in the order it takes them: first
    * its parked permissions and questions, its delegates' too, each holding
@@ -1712,7 +1723,7 @@
         id,
         row: null,
         item,
-        from: holder === viewId ? null : titleOf(holder),
+        from: pickedFrom(holder, item),
         order,
         at: Date.parse(item.askedAt),
       }))
@@ -1843,8 +1854,20 @@
   /** The stay whose arrival is over: what waited as it began was known, and was folded where it folds. */
   let settled = $state.raw<Stay | null>(null);
   const arrived = $derived(stay !== null && settled === stay);
-  /** What waits on the person here has been known. */
-  const asksKnown = $derived(asksRead || settled?.view === viewId);
+  /** The conversation whose waiting asks this pane has known. */
+  let knownOf = $state<string | null>(null);
+  $effect(() => {
+    if (asksRead) {
+      knownOf = viewId;
+    }
+  });
+  /**
+   * What waits on the person here has been known. It stays so while a list is
+   * read again or a delegate's is read for the first time, in front or not:
+   * unknown for the length of a read, the ask left its composer and came
+   * back, its bar taken down while it was still being built.
+   */
+  const asksKnown = $derived(asksRead || knownOf === viewId);
   /** The page the server drew it on is still arriving. */
   const opening = $derived(servedWaits?.viewId === viewId && !asksKnown);
   /** Ask `one` stands folded as one that waited before the person came: on a phone, until this stay's arrival is over, unless they brought it up. */
@@ -1933,9 +1956,8 @@
       wanted = null;
       return;
     }
-    const read =
-      item.instanceId === viewId ? parkedQueue.ownRead : parkedQueue.othersRead;
-    if (read) {
+    // Its list is in, and no read of it that may bring the pick is out.
+    if (parkedStore.settled(item.instanceId)) {
       wanted = null;
       detach(
         openArtifactIn(item.instanceId, item.artifactId, item.stop),

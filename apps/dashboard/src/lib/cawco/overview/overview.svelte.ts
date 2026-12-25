@@ -21,6 +21,7 @@ import {
   saidLast,
 } from "@cawco/core/overview";
 import {
+  actionAskedOf,
   askedOf,
   type OverviewAsk,
   pickAskedOf,
@@ -113,7 +114,7 @@ const taskAsks = $derived(
   )
 );
 
-/** What `conversation` has open with the person: the composer's own gathering. */
+/** What `conversation` has open with the person: the composer's own gathering. A task's review and a proposed action wait beside it (`apart`): no composer holds them. */
 const asksOf = (conversation: string): OverviewAsk[] =>
   openAsksStore
     .of(conversation)
@@ -137,7 +138,7 @@ const records: OverviewRecords = {
   },
   plan: plansStore.planOf,
   started: (session) => startedBy.get(session) ?? [],
-  tasks: () => taskAsks,
+  apart: () => [...taskAsks, ...needsStore.actions.map(actionAskedOf)],
 };
 
 const projectOf = (id: string): OverviewProject => ({

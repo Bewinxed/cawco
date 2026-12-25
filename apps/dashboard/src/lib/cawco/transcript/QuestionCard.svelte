@@ -16,6 +16,7 @@
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { refold } from "#lib/platform/motion/fold.svelte.js";
   import { depart, land } from "#lib/platform/motion/share.svelte.js";
+  import AskedWords from "../AskedWords.svelte";
   /**
    * An answered (or dismissed) `AskUserQuestion` as it settled in the transcript
    * history — the same `.hitl` anatomy as the live prompt, but read-only: the
@@ -290,7 +291,7 @@
       data-slot="lede"
       class="rail-hang type-body text-tx mb-items max-w-measure"
     >
-      {q.question}
+      <AskedWords text={q.question} />
     </p>
     <!-- The settled record is the live card's anatomy, inert: the same kit
          option chips (ui/chip), so a pick looks picked, not flagged, and the

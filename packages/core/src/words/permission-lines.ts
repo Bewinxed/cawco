@@ -88,12 +88,18 @@ export const standingGrantLine = (
 export const isPlanAsk = (toolName: string): boolean =>
   toolName === "ExitPlanMode";
 
+/** A permission's yes, and a proposed action's. */
+export const APPROVE = "Approve";
+
 /** A permission's yes, on every surface that asks it: a plan put to the person goes ahead. */
 export const approveWord = (toolName: string): string =>
-  isPlanAsk(toolName) ? askWords.goAhead : "Approve";
+  isPlanAsk(toolName) ? askWords.goAhead : APPROVE;
 
-/** A permission's no, and a browser ask's. */
+/** A permission's no, a browser ask's and a proposed action's. */
 export const DENY = "Deny";
+
+/** Puts away an approved action that failed, or whose outcome is unknown, once it is read. */
+export const REMOVE = "Remove";
 
 /** The button that gives a standing grant, under {@link standingGrantLine}. */
 export const ALWAYS_ALLOW = "Always allow";

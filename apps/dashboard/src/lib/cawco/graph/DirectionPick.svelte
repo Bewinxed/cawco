@@ -52,6 +52,7 @@
     OptionName,
     OptionShown,
   } from "#lib/components/ui/option-group/index.js";
+  import AskedWords from "../AskedWords.svelte";
 
   import {
     type AnswerHeard,
@@ -136,11 +137,15 @@
   );
 </script>
 
+{#snippet asking()}
+  <AskedWords text={question} />
+{/snippet}
+
 {#if enlarged}
   <OptionCard
     data-slot="direction-pick"
     foot={decideFoot}
-    {question}
+    question={question ? asking : undefined}
     readonly
     count={1}
     value={picked ? [picked] : []}
@@ -162,7 +167,7 @@
     open={openWhole && !still
       ? { label: commonWords.openNamed(artifact.title), open: openWhole }
       : undefined}
-    {question}
+    question={question ? asking : undefined}
   >
     {#snippet within()}
       {@render drawing(answering, onpick && !still ? heard : undefined)}
@@ -177,7 +182,7 @@
     ondecide={acts && onopen && onpick && !still && first
       ? () => onopen(first)
       : undefined}
-    {question}
+    question={question ? asking : undefined}
     readonly={still || !onpick}
     widest={widestDrawn(directions, drawn)}
     bind:value={

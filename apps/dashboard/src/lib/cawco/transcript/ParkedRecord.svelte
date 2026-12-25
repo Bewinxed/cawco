@@ -23,6 +23,7 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { crossIn } from "#lib/platform/arrives.js";
+  import AskedWords from "../AskedWords.svelte";
   import { parkedHere } from "../parked/parked-queue.svelte";
   import type { Message } from "../types";
   import ToolGroup from "./ToolGroup.svelte";
@@ -145,7 +146,9 @@
       class="rail-hang mb-items max-w-measure text-tx type-body"
       data-slot="lede"
     >
-      {item.kind === "directions" ? item.ask : item.card.question}
+      <AskedWords
+        text={item.kind === "directions" ? item.ask : item.card.question}
+      />
     </p>
     {#if picked.length > 0}
       <div

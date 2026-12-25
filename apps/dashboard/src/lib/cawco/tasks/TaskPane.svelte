@@ -1,6 +1,7 @@
 <script lang="ts">
   import { DECIDED_FIELD, decidedOf } from "@cawco/core/decisions";
   import { detach } from "@cawco/core/detach";
+  import { plainReferences } from "@cawco/core/reference-faces";
   import { commonWords } from "@cawco/core/words/common";
   import { waitWords } from "@cawco/core/words/waits";
   /**
@@ -495,7 +496,7 @@
         <p data-slot="decided" class="m-0 type-meta text-tx-2">
           Decided on <a class="text-accent" href={decided.href}
             >{decided.question
-              ? `${decided.page} › ${decided.question}`
+              ? `${decided.page} › ${plainReferences(decided.question)}`
               : decided.page}</a
           >
         </p>

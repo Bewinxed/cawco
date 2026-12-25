@@ -55,6 +55,10 @@ scripts/lint/fixtures/design/planted-one-primary.svelte:59:25 house/one-primary
 scripts/lint/fixtures/design/planted-one-primary.svelte:62:24 house/one-primary
 scripts/lint/fixtures/design/planted-one-primary.svelte:64:24 house/one-primary
 scripts/lint/fixtures/design/planted-one-primary.svelte:68:23 house/one-primary
+scripts/lint/fixtures/design/planted-question-words.svelte:23:5 house/question-words
+scripts/lint/fixtures/design/planted-question-words.svelte:24:5 house/question-words
+scripts/lint/fixtures/design/planted-question-words.svelte:25:11 house/question-words
+scripts/lint/fixtures/design/planted-question-words.svelte:30:13 house/question-words
 scripts/lint/fixtures/design/planted-render-dom.svelte:12:18 house/no-render-dom-read
 scripts/lint/fixtures/design/planted-render-dom.svelte:13:25 house/no-render-dom-read
 scripts/lint/fixtures/design/planted-render-dom.svelte:21:24 house/no-render-dom-read
