@@ -1,11 +1,11 @@
 /**
- * `bun run typecheck:coverage`: every TypeScript file of the repository,
- * its mock files among them, belongs to exactly one project that `bun run
- * check` checks. A file no project includes is never type-checked; a file
- * two projects include is checked under two sets of settings, and passing
- * one says nothing of the other. And the root tsconfig.json, which the type
- * check builds, references every one of those projects: `golar tsc -b` says
- * nothing of a project it is not led to.
+ * `bun run typecheck:coverage`: every TypeScript and Svelte file of the
+ * repository, its mock files among them, belongs to exactly one project
+ * that `bun run check` checks. A file no project includes is never
+ * type-checked; a file two projects include is checked under two sets of
+ * settings, and passing one says nothing of the other. And the root
+ * tsconfig.json, which the type check builds, references every one of those
+ * projects: `golar tsc -b` says nothing of a project it is not led to.
  *
  * The projects are the repository's tracked `tsconfig*.json` files, each
  * read as `tsc` reads it (its `include`, `exclude` and `files`, through
@@ -38,6 +38,13 @@ const projects = (await tracked("tsconfig*.json", "**/tsconfig*.json")).filter(
   (path) => path !== SOLUTION && !SHARED.some((config) => path.endsWith(config))
 );
 
+/** `.svelte` files as Golar's Svelte plugin (golar.config.ts) adds them to a project's files. */
+const SVELTE: ts.FileExtensionInfo = {
+  extension: ".svelte",
+  isMixedContent: true,
+  scriptKind: ts.ScriptKind.Deferred,
+};
+
 const parse = (project: string): ts.ParsedCommandLine => {
   const parsed = ts.getParsedCommandLineOfConfigFile(
     join(ROOT, project),
@@ -49,7 +56,10 @@ const parse = (project: string): ts.ParsedCommandLine => {
           `${project}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`
         );
       },
-    }
+    },
+    undefined,
+    undefined,
+    [SVELTE]
   );
   if (!parsed) {
     throw new Error(`${project} did not parse`);
@@ -72,7 +82,7 @@ const referenced = new Set(
 );
 const unreferenced = projects.filter((project) => !referenced.has(project));
 
-const sources = repoFiles(["*.ts", "*.tsx", "*.mts", "*.cts"]);
+const sources = repoFiles(["*.ts", "*.tsx", "*.mts", "*.cts", "*.svelte"]);
 const unowned = sources.filter((path) => !owners.has(path));
 const shared = sources.filter((path) => (owners.get(path)?.length ?? 0) > 1);
 
@@ -91,5 +101,5 @@ if (unowned.length > 0 || shared.length > 0 || unreferenced.length > 0) {
   process.exit(1);
 }
 console.log(
-  `typecheck coverage: ${sources.length} TypeScript files, each in one of ${projects.length} projects`
+  `typecheck coverage: ${sources.length} TypeScript and Svelte files, each in one of ${projects.length} projects`
 );

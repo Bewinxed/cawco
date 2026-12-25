@@ -8,7 +8,6 @@ switch.
 
 ```sh
 python3 -m http.server -d design-previews/project-options 8080   # any static server on this folder
-bun design-previews/project-options/capture/capture.ts            # remake parts.js, house.css, fonts/
 bun design-previews/project-options/capture/shots.ts              # remake captures/ and its manifest.json
 ```
 
@@ -28,21 +27,19 @@ bun design-previews/project-options/capture/shots.ts              # remake captu
 - `preview.css`: what stands round the parts, and the scroll edge effect
   every bar, dock and pinned head uses (DESIGN.md, No bar ground), built
   once on a scroll timeline.
-- `parts.js`, `house.css`, `fonts/`: written by `capture/capture.ts`, which
-  mounts `capture/Stage.svelte` on the dashboard's dev server: every part
-  built from the dashboard's own components (`capture/kit.js`: BarGlass,
+- `parts.js`, `house.css`, `fonts/`: every part as it drew in October 2026,
+  kept as it stands: the bar's glass has changed since, and nothing remakes
+  them. Each was built from the dashboard's own components (BarGlass,
   Button, Alert, Checkbox, the Select trigger, the chip and dock-shell
   recipes, OsMark, TaskRing, Markdown, EmptyState, Suggestions (its `row`
   look, added for S2: the chips on one sideways line, the next peeking),
-  the house icons) and its token utilities. Generated; never edited by hand.
+  the house icons) and its token utilities.
   Caw's column says only what the product writes: the live thread hero's
   title (ThreadPane, "What’s next for {projectName}?").
-- `data/`: his records, word for word. `tasks.json`: the 63 task records
-  (tasks.tgz). `starters.json`: the hub's starters for Cawco-Dev's board
-  (`project_starters`). `ask.json`: the one ask the hub has recorded in
-  Cawco-Dev, Caw's question of 16 Oct in his "Routine · Memory curator"
-  thread (`thread_messages.question`, read from a read-only copy of the
-  hub's database).
+- What they say is his records, word for word: the 63 task records, the
+  hub's starters for Cawco-Dev's board (`project_starters`), and the one ask
+  the hub had recorded in Cawco-Dev, Caw's question of 16 Oct in his
+  "Routine · Memory curator" thread (`thread_messages.question`).
 - `shell/`: the Shell's rail and glass group, and the phone's sidebar toggle
   and Caw tab, cut from the live captures. The desk rail is the window
   capture's crisp rail with the room a 900px window adds between its list
@@ -54,7 +51,7 @@ bun design-previews/project-options/capture/shots.ts              # remake captu
 - `caw/`: this round's poses (below). `captures/`: one picture per option
   per pick at the widths it shows at, DPR 1, and `manifest.json`.
 
-Sizes the token source has no token for yet stand in `capture/stage.css`:
+Sizes the token source has no token for stand in `house.css`:
 D2's 300px column, D1's 224px column, the 480px pane, the 400px column, the
 420px phone sheet, the 120px hero, D1's 1100px fit. A size that is picked
 becomes a token in `design/tokens` before it ships.

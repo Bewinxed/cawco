@@ -30,6 +30,7 @@
     { "path": "./packages/preview" },
     { "path": "./packages/providers" },
     { "path": "./packages/sessiond" },
+    { "path": "./scripts/lint/fixtures" },
     { "path": "./scripts/lint/fixtures/biome" },
     { "path": "./scripts" },
     { "path": "./site" },

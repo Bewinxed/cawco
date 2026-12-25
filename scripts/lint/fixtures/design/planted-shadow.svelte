@@ -25,7 +25,4 @@
 
 <div class="edge-flow shadow-none lift-layer ring-1"></div>
 <div style:--seam-line="-1px 0 0 var(--color-ui)"></div>
-<div
-  style:--swatch-on="0 0 0 2px var(--ground), 0 0 0 var(--spacing-inside)
-  var(--c)"
-></div>
+<div style:--swatch-on="0 0 0 var(--spacing-inside) var(--c)"></div>

@@ -1,7 +1,7 @@
 /**
  * The tablet comments preview: the two options for a compact Comments
  * panel on a tablet (report 80d6af29), each drawn from the dashboard's real
- * parts (parts.js, captured by capture/capture.ts) on its own stylesheet
+ * parts (parts.js, captured on 2026-10-25) on its own stylesheet
  * (house.css), with the two real comments on the comment-sizing preview
  * (pins.json, read from the hub) over that page in the well.
  *

@@ -7,7 +7,7 @@
     "allowImportingTsExtensions": true,
     "types": ["bun"]
   },
-  "include": ["*.ts", "scripts/**/*.ts", "vite/**/*.ts"],
+  "include": ["*.ts", "scripts/**/*.ts", "scripts/**/*.svelte", "vite/**/*.ts"],
   // The production server's own project (tsconfig.server.json).
   "exclude": ["serve.ts", "public-origin.ts", "inherited-relay.ts"],
   "references": [

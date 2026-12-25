@@ -8,7 +8,7 @@
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import { browser } from "$app/env";
 
-  const swap = new ListSwap<never>();
+  const swap = new ListSwap();
   const radius = numberOf("--radius-lg");
   const exit = $derived(dur("--dur-exit"));
   const guarded = browser ? numberOf("--space-5") : 0;

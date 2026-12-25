@@ -29,7 +29,7 @@
       css: (t) => `inline-size: ${t * width}px`,
     };
   };
-  const stays = () => ({ duration: ms });
+  const stays = (_node: Element) => ({ duration: ms });
   const [send, receive] = crossfade({ duration: ms });
 </script>
 
