@@ -273,6 +273,8 @@ const config = {
         "scripts/hooks/delegate-nudge.ts",
         // Run on build-box by artifacts/srt-eval/run-mac-checks.sh:192 and artifacts/srt-eval/mac-boundary-check.sh:23.
         "artifacts/srt-eval/home-toolchains.ts",
+        // Run by `bun run check`: scripts/check.ts.
+        "scripts/codex-passed-check.ts",
         // Run by hand on each Codex version bump: packages/core/src/tools.ts `CODEX_VERSION`.
         "scripts/codex-protocol.ts",
         "scripts/codex-check.ts",

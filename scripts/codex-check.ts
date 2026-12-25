@@ -27,7 +27,9 @@
  *   a picture in the clone (C-v); a subagent's shell and edits are held the
  *   same (C-j). It needs namespaces; `--without-boundary` skips it, said.
  *
- * Exits non-zero when any scenario fails.
+ * Exits non-zero when any scenario fails. Each scenario's pass is recorded
+ * with its release (scripts/lib/codex-passed.ts), which `bun run check` holds
+ * to the pinned one (scripts/codex-passed-check.ts); commit the record.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -43,34 +45,46 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { readWithin } from "../packages/core/src/bounded";
+import { darwinSocketRoot } from "../packages/core/src/paths/roots";
 import { type Pid, signalGroup, spawnedPid } from "../packages/core/src/signal";
 import { CODEX_VERSION } from "../packages/core/src/tools";
 import { systemProgram } from "../packages/core/src/workspace-needs";
+import { type CodexScenario, recordPassed } from "./lib/codex-passed";
 
 const AIMOCK_VERSION = "1.48.0";
 const WITHOUT_BOUNDARY = process.argv.includes("--without-boundary");
 
-// The adapter's paths read the process's home as it started: the check runs
-// itself again with a scratch HOME, so every home, store and record the
-// adapter writes lands there and the machine's are never touched.
+// The adapter's paths read the process's home and folders as it started: the
+// check runs itself again with scratch ones, so every home, store, record and
+// socket the adapter makes lands there and the machine's are never touched.
+// No variable of a CawCo running here goes with it: one names that CawCo's
+// hub, keeper or database.
 const SCRATCH = "CODEX_CHECK_SCRATCH";
 if (!process.env[SCRATCH]) {
-  const made = mkdtempSync(
-    join(process.env.TMPDIR ?? tmpdir(), "codex-check-")
-  );
+  const temporary = process.env.TMPDIR ?? tmpdir();
+  const made = mkdtempSync(join(temporary, "codex-check-"));
+  // Its sockets', named short, as a socket's path holds about 100 bytes.
+  const runtime = mkdtempSync(join(temporary, "cx-"));
   const homeDir = join(made, "home");
   mkdirSync(homeDir, { recursive: true });
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith("CAWCO_"))
+  );
   const again = spawnSync(process.execPath, process.argv.slice(1), {
     stdio: "inherit",
     env: {
-      ...process.env,
+      ...inherited,
       [SCRATCH]: made,
       HOME: homeDir,
-      XDG_DATA_HOME: join(homeDir, ".local/share"),
+      XDG_CACHE_HOME: join(homeDir, ".cache"),
       XDG_CONFIG_HOME: join(homeDir, ".config"),
+      XDG_DATA_HOME: join(homeDir, ".local/share"),
+      XDG_RUNTIME_DIR: runtime,
+      XDG_STATE_HOME: join(homeDir, ".local/state"),
     },
   });
   rmSync(made, { recursive: true, force: true });
+  rmSync(runtime, { recursive: true, force: true });
   process.exit(again.status ?? 1);
 }
 const scratch = process.env[SCRATCH];
@@ -333,6 +347,11 @@ process.on("exit", () => {
   for (const pid of [...groups]) {
     endGroup(pid);
   }
+  // On macOS the scratch HOME's sockets have a folder of their own under
+  // /private/tmp (core paths/roots.ts), never the account's CawCo's.
+  if (process.platform === "darwin") {
+    rmSync(darwinSocketRoot(), { recursive: true, force: true });
+  }
 });
 
 /** A held app-server, as the keeper holds a session's: its stdio kept while clients come and go. */
@@ -378,13 +397,13 @@ const holdAppServer = (env: Record<string, string>) => {
 
 interface Outcome {
   detail: string;
-  name: string;
+  name: CodexScenario;
   ok: boolean;
 }
 const outcomes: Outcome[] = [];
 /** How long one scenario may take: a turn of the scripted model takes well under a second. */
 const SCENARIO_MS = 60_000;
-const scenario = async (name: string, body: () => Promise<string>) => {
+const scenario = async (name: CodexScenario, body: () => Promise<string>) => {
   try {
     const read = await readWithin(SCENARIO_MS, body);
     if (read.kind === "unanswered") {
@@ -633,6 +652,13 @@ for (const { name, ok, detail } of outcomes) {
   console.log(`${ok ? "pass" : "FAIL"} ${name}: ${detail}`);
 }
 const failed = outcomes.filter((one) => !one.ok);
+// A release named by hand (`CODEX_BIN`) is not known to be the pinned one.
+if (!process.env.CODEX_BIN) {
+  recordPassed(
+    CODEX_VERSION,
+    outcomes.filter((one) => !(one.name === "boundary" && WITHOUT_BOUNDARY))
+  );
+}
 console.log(
   failed.length === 0
     ? `codex-check: Codex ${CODEX_VERSION} passes`

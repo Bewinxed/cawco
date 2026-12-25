@@ -213,7 +213,7 @@ const optionsOf = (
 };
 
 /** A field as {@link askedForm} takes it: its schema, and whether and when it must be answered. */
-export interface FormField {
+interface FormField {
   readonly key: string;
   readonly required: boolean;
   readonly schema: FieldSchema;
