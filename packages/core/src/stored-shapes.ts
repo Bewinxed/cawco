@@ -7892,6 +7892,67 @@ const TranscriptWindowShape = /* @__PURE__ */ builtOnUse(() =>
 export const TranscriptWindowSchema = TranscriptWindowShape;
 export type TranscriptWindowOutput = z.output<typeof TranscriptWindowShape>;
 
+const UiMocksReadyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      commit: z.string(),
+      kind: z.literal("ready"),
+      line: z.string().nullable(),
+      root: z.string(),
+      tip: z.string().nullable(),
+    }),
+    "UiMocksReady",
+    "packages/core/src/ui-mocks.ts"
+  )
+);
+export type UiMocksReadyOutput = z.output<typeof UiMocksReadyShape>;
+
+const UiMocksMergedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        files: z.array(z.string()),
+        kind: z.literal("conflict"),
+        said: z.string(),
+      }),
+      z.object({ kind: z.literal("kept"), why: z.string() }),
+      z.object({ kind: z.literal("none") }),
+      UiMocksReadyShape.unwrap(),
+    ]),
+    "UiMocksMerged",
+    "packages/core/src/ui-mocks.ts"
+  )
+);
+export const UiMocksMergedSchema = UiMocksMergedShape;
+export type UiMocksMergedOutput = z.output<typeof UiMocksMergedShape>;
+
+const UiMocksSavedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ kind: z.literal("kept"), why: z.string() }),
+      z.object({ kind: z.literal("none") }),
+      z.object({ kind: z.literal("saved") }),
+    ]),
+    "UiMocksSaved",
+    "packages/core/src/ui-mocks.ts"
+  )
+);
+export const UiMocksSavedSchema = UiMocksSavedShape;
+export type UiMocksSavedOutput = z.output<typeof UiMocksSavedShape>;
+
+const UiMocksSteppedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      landed: z.object({ branch: z.string(), code: z.string() }).nullable(),
+      merged: UiMocksMergedShape.unwrap(),
+    }),
+    "UiMocksStepped",
+    "packages/core/src/ui-mocks.ts"
+  )
+);
+export const UiMocksSteppedSchema = UiMocksSteppedShape;
+export type UiMocksSteppedOutput = z.output<typeof UiMocksSteppedShape>;
+
 const UpdateReportShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({

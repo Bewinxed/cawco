@@ -1433,27 +1433,36 @@ const sameEntry = async (a: string, b: string): Promise<boolean> => {
  * exactly as in its checkout: copies of the person's own work, which the
  * checkout still holds, so a retirement passes over them (workspace.ts
  * `holding`'s `skip`). What differs from the checkout (a write the stage made
- * that never reached it) still counts as held. None for a clone with no
- * record, nor for a copy of a folder, which is read against the folder
+ * that never reached it) still counts as held; a mock file made in
+ * it that the checkout lacks, which git ignores, is named too (`lacked`). None for a clone with
+ * no record, nor for a copy of a folder, which is read against the folder
  * itself (layer.ts `changesOf`).
  */
 export const sameAsCheckout = async (
   id: string,
   clone: string
-): Promise<string[]> => {
+): Promise<{ lacked: string[]; same: string[] }> => {
   const kept = await keptOf(id);
   if (kept?.kind !== "clone") {
-    return [];
+    return { lacked: [], same: [] };
   }
-  const { paths } = await statusOf(clone);
-  const same = await Promise.all(
-    paths.map(async (path) =>
-      (await sameEntry(join(kept.repo, path), join(clone, path)))
-        ? path
-        : undefined
-    )
-  );
-  return same.filter((path): path is string => path !== undefined);
+  const [{ paths }, mocks] = await Promise.all([
+    statusOf(clone),
+    ignoredMocks(clone),
+  ]);
+  const standing = async (path: string): Promise<boolean> =>
+    await sameEntry(join(kept.repo, path), join(clone, path));
+  // One the mirror brought is the checkout's, whatever became of it since.
+  const mirrored = new Set(kept.mirrored);
+  const own = mocks.filter((path) => !mirrored.has(path));
+  const [same, there] = await Promise.all([
+    Promise.all(paths.map(standing)),
+    Promise.all(own.map(standing)),
+  ]);
+  return {
+    lacked: own.filter((_, at) => !there[at]),
+    same: paths.filter((_, at) => same[at]),
+  };
 };
 
 /**

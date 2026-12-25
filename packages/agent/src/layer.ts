@@ -104,6 +104,7 @@ import { shortId } from "@cawco/core/short-id";
 import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { PolicySchema, WorkspaceKindSchema } from "@cawco/core/stored-shapes";
+import { UI_MOCKS } from "@cawco/core/ui-mocks";
 import type {
   ChangedPath,
   WorkspaceKind,
@@ -283,6 +284,9 @@ const layerSync = (id: string): Layer | undefined => {
   }
 };
 
+/** CawCo's own folder in a toolchain root. */
+const CAWCO_FOLDER_NAME = ".cawco";
+
 /**
  * What a stage clone's copy of a folder in no repository
  * (stage-clone.ts `copyCut`) leaves out, by name at any depth, and never
@@ -293,7 +297,7 @@ const layerSync = (id: string): Layer | undefined => {
  * any repository's store inside the folder too (stage-clone.ts `LEFT_OUT`).
  */
 export const REMADE_IN_COPY: ReadonlySet<string> = new Set([
-  ".cawco",
+  CAWCO_FOLDER_NAME,
   "node_modules",
   ".svelte-kit",
   ".astro",
@@ -304,9 +308,15 @@ export const REMADE_IN_COPY: ReadonlySet<string> = new Set([
   ".vite",
 ]);
 
-/** Whether path `rel` lies in what a copy of a folder leaves out ({@link REMADE_IN_COPY}). */
+/** Whether path `rel` lies in what a copy of a folder leaves out ({@link REMADE_IN_COPY}): of CawCo's own folder, all but the mock files, which are the author's. */
 const remadeInCopy = (rel: string): boolean =>
-  rel.split("/").some((part) => REMADE_IN_COPY.has(part));
+  rel.split("/").some((part, at, parts) => {
+    if (part !== CAWCO_FOLDER_NAME) {
+      return REMADE_IN_COPY.has(part);
+    }
+    const inside = parts[at + 1];
+    return inside !== undefined && inside !== UI_MOCKS;
+  });
 
 /** Whether workspace `id` is a Linux view of its folder (read from its record, synchronously). */
 export const overlaySync = (id: string): boolean =>

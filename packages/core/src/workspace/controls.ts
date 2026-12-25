@@ -744,6 +744,8 @@ export interface WorkspaceArchive {
    */
   landed?: string[];
   path?: string;
+  /** The project its items are in now, whose hub repository its mock files go to first (ui-mocks.ts); left out, the one it was cut in. */
+  projectId?: string;
   skip?: string[];
   unlanded: WorkspaceUnlanded;
 }
