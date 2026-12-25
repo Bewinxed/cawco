@@ -35,15 +35,13 @@ import {
   UI_MOCKS_AUTHOR,
   UI_MOCKS_DIR,
 } from "@cawco/core/ui-mocks";
+import { uiMocksAtRef } from "@cawco/core/ui-mocks-tree";
 
 /** `git merge-tree --write-tree`, a merge that needs no working tree, came with git 2.38 (Documentation/RelNotes/2.38.0). */
 export const MERGES_FROM = [2, 38] as const;
 
 /** What the script exits with when a file it was about to write changed since it was read: run again, it reads it. */
 export const WRITTEN_MEANWHILE = 3;
-
-/** The ref that names what tree `id`'s folders last stood at. */
-export const atRef = (id: string): string => `refs/cawco/ui-mocks/at/${id}`;
 
 const sideRef = (side: "landed" | "yours", id: string): string =>
   `refs/cawco/ui-mocks/${side}/${id}`;
@@ -230,15 +228,27 @@ const GIVEN = [
  * or given it ({@link GIVEN}). The outcome is in `$made`, committed on both;
  * two changes to the same lines are placed with both in the file, committed
  * too, so neither side is ever only there.
+ *
+ * A tree that stands on a commit no line has shares no history with one: a
+ * workspace that was open when its project's mock files left git, whose own
+ * were recorded so as they stood there (scripts/codemods/story-files-out.ts
+ * `--carry`). What it stands on is what both came from, and the two are
+ * merged from it (`onto_base`).
  */
 const MERGE = [
+  // `$theirs` and `$ours`, the two sides to merge: as they are, or each again on the one commit both came from.
+  "onto_base() {",
+  '  theirs=$1; ours=$at; asked m merge-base "$1" "$at" > "$d/base"; if [ "$no" = 0 ]; then return 0; fi',
+  `  b=$(m log -1 --format=%H --invert-grep --grep='^${SNAPSHOT_OF}: ' "$at"); if [ -z "$b" ]; then return 0; fi`,
+  '  theirs=$(m commit-tree "$1^{tree}" -p "$b" -m "$1, from $b"); ours=$(m commit-tree "$at^{tree}" -p "$b" -m "$at, from $b")',
+  "}",
   "merge() {",
   // `$own` as {@link SNAPSHOT} left it.
   '  if [ -z "$own" ]; then given "$1"; return 0; fi',
   '  made=$at; if [ -z "$1" ]; then return 0; fi',
   '  asked m merge-base --is-ancestor "$1" "$at"; if [ "$no" = 0 ]; then return 0; fi',
   '  asked m merge-base --is-ancestor "$at" "$1"; if [ "$no" = 0 ]; then given "$1"; return 0; fi',
-  `  m update-ref refs/heads/${LANDED} "$1"; m update-ref refs/heads/${YOURS} "$at"`,
+  `  onto_base "$1"; m update-ref refs/heads/${LANDED} "$theirs"; m update-ref refs/heads/${YOURS} "$ours"`,
   // Its exit is 1 for two changes that met.
   `  asked m merge-tree --write-tree --name-only --allow-unrelated-histories ${LANDED} ${YOURS} > "$d/merged"; met=$no`,
   '  commit "$(head -n 1 "$d/merged")" "The mock files, with what landed since" "$at" "$1"',
@@ -307,7 +317,7 @@ const steps = (run: UiMocksRun): string[] => {
 export const uiMocksScript = (run: UiMocksRun): string =>
   [
     `id=${shellQuote(run.id)}`,
-    `at_ref=${shellQuote(atRef(run.id))}`,
+    `at_ref=${shellQuote(uiMocksAtRef(run.id))}`,
     `landed_ref=${shellQuote(sideRef("landed", run.id))}`,
     `yours_ref=${shellQuote(sideRef("yours", run.id))}`,
     ...PRELUDE,

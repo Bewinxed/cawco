@@ -33,7 +33,12 @@ import { runPromise } from "./daemon-runtime";
 import { folderWorkOf } from "./folder-work";
 import { OutputOverflow, runHubCommand } from "./hub-command";
 import { fromPromise } from "./rejected";
-import { type UiMocksHere, uiMocksHere } from "./ui-mocks";
+import {
+  type UiMocksHere,
+  uiMocksAdded,
+  uiMocksChanged,
+  uiMocksHere,
+} from "./ui-mocks";
 import { cloneHolding } from "./workspace-records";
 
 /** git's own exit code for "not a git repository". */
@@ -206,45 +211,19 @@ const changeCommand = (
   ].join("\n");
 };
 
-/** The mock files on disk told to the index `$index`, as the untracked files are. */
-const mocksAdded = ({ folders }: UiMocksHere): string =>
-  `git --literal-pathspecs ls-files -z --others -- ${folders.map(shellQuote).join(" ")} | git --literal-pathspecs add --intent-to-add --force --ignore-errors --pathspec-from-file=- --pathspec-file-nul >/dev/null 2>&1`;
-
 /** {@link changeCommand}'s lines for a folder with mock files: they are told to the index, and `$base` is made a tree of both histories, written in a store that goes with the command. */
 const withMocks = (mocks: UiMocksHere): string[] => [
   "objects=$(git rev-parse --path-format=absolute --git-path objects) || exit",
   `store=$(mktemp -d "\${TMPDIR:-/tmp}/cawco-store.XXXXXX") || exit`,
   'trap \'rm -rf "$index" "$store"\' EXIT',
   'export GIT_OBJECT_DIRECTORY="$store" GIT_ALTERNATE_OBJECT_DIRECTORIES="$objects"',
-  mocksAdded(mocks),
+  uiMocksAdded(mocks),
   ...(mocks.base
     ? [
         `base=$(export GIT_INDEX_FILE="$store/base"; git read-tree "$base" && git ls-tree -r -z ${mocks.base} | git update-index -z --index-info && git write-tree) || exit`,
       ]
     : []),
 ];
-
-/** The mock files the folder at `root` changed, by path. */
-const mocksChanged = async (
-  shell: Awaited<ReturnType<typeof shellIn>>,
-  root: string
-): Promise<string[]> => {
-  const mocks = await uiMocksHere(root);
-  if (!mocks) {
-    return [];
-  }
-  const read = await shell(
-    [
-      `cd ${shellQuote(root)} || exit`,
-      `index=$(mktemp "\${TMPDIR:-/tmp}/cawco-index.XXXXXX") || exit`,
-      "trap 'rm -f \"$index\"' EXIT",
-      'rm -f "$index"; export GIT_INDEX_FILE="$index"',
-      mocksAdded(mocks),
-      `git diff --name-only -z --no-ext-diff --no-relative ${mocks.base ?? EMPTY_TREE} --`,
-    ].join("\n")
-  );
-  return read.exitCode === 0 ? fields(read.stdout) : [];
-};
 
 /** One entry of `git diff --raw -z`: the file's mode and object now, what happened to it, and its paths. */
 const RAW = /^:\d{6} (\d{6}) [0-9a-f]+ ([0-9a-f]+) ([A-Z])\d*$/u;
@@ -404,7 +383,7 @@ export async function folderChanged(dir: string): Promise<boolean | null> {
   }
   return (
     untracked.length > 0 ||
-    (await mocksChanged(await shellIn(dir), range.root)).length > 0
+    (await uiMocksChanged(range.root, await shellIn(dir))).length > 0
   );
 }
 
@@ -433,7 +412,7 @@ export async function folderFiles(dir: string): Promise<FolderFiles> {
     files: [
       ...fields(tracked.stdout),
       ...untracked,
-      ...(await mocksChanged(await shellIn(dir), range.root)),
+      ...(await uiMocksChanged(range.root, await shellIn(dir))),
     ],
   };
 }
@@ -465,6 +444,10 @@ export const folderWork = (
             return { dir, work: none ? NO_WORK : null };
           }
           const { against, root } = range;
+          const asked = new Set(files);
+          const mocks = (await uiMocksChanged(root, await shellIn(dir))).filter(
+            (file) => asked.size === 0 || asked.has(file)
+          );
           const work = await folderWorkOf(
             async (args) => {
               const ran = await git(args.map(shellQuote).join(" "));
@@ -473,7 +456,7 @@ export const folderWork = (
               }
               return ran.stdout;
             },
-            { against, files, root }
+            { against, files, mocks, root }
           );
           return { dir, work };
           // A folder that is gone, or that git can't read: said as unread.

@@ -25,14 +25,12 @@
  * at what git ignores there and one request to the hub, and nothing of it is
  * written.
  */
-import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { readWithin } from "@cawco/core/bounded";
 import { type UiMocksRepoKey, uiMocksRepo } from "@cawco/core/hub-repo";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
-import { machineId } from "@cawco/core/machine-id";
 import { recordedPool } from "@cawco/core/object-pool";
 import { lastOutput } from "@cawco/core/output-tail";
 import { runLive } from "@cawco/core/run-captured";
@@ -42,6 +40,7 @@ import {
   SAFE_GIT_SHELL,
 } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
+import { shellQuote } from "@cawco/core/shell-quote";
 import { secondsOf } from "@cawco/core/time";
 import {
   SNAPSHOT_OF,
@@ -55,10 +54,10 @@ import {
   type UiMocksTree,
   uiMocksSnapshot,
 } from "@cawco/core/ui-mocks";
+import { checkoutId, uiMocksAtRef } from "@cawco/core/ui-mocks-tree";
 import { gitWaitWords } from "@cawco/core/words/git-waits";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
-import { placeIdOf } from "@cawco/core/workspace-id";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import { Effect, Schema } from "effect";
 import { bytesOf, holdsFiles } from "./byte-names";
@@ -72,7 +71,6 @@ import { fetchIntoPool, hostGitVersion, poolGitEnv } from "./object-pool";
 import { fromPromise } from "./rejected";
 import { repoTop } from "./repo-top";
 import {
-  atRef,
   MERGES_FROM,
   readOutcome,
   type UiMocksOutcome,
@@ -247,7 +245,7 @@ const looked = async (
 ): Promise<{ at: string | undefined; folders: string[] } | undefined> => {
   const [folders, at] = await Promise.all([
     foldersIn(path, git),
-    git(["rev-parse", "--quiet", "--verify", atRef(id)], NO),
+    git(["rev-parse", "--quiet", "--verify", uiMocksAtRef(id)], NO),
   ]);
   return folders.length > 0 || at ? { at, folders } : undefined;
 };
@@ -698,14 +696,6 @@ export const mergeUiMocks = (
     return mergedOf(outcome, key, tip);
   });
 
-/** The id a checkout that is no workspace keeps its snapshots under: its place on this machine. */
-const checkoutId = (top: string): string =>
-  placeIdOf(
-    createHash("sha256")
-      .update(`ui-mocks\0${machineId()}\0${top}`)
-      .digest("hex")
-  );
-
 /** The branch of `origin` a checkout's code goes to: its branch's upstream, else the remote's default one. */
 const branchOf = async (git: Reader): Promise<string | undefined> => {
   const named = await Promise.all([
@@ -765,7 +755,7 @@ export const uiMocksHere = async (
 ): Promise<UiMocksHere | undefined> => {
   const clone = await cloneHolding(top);
   const git = await readerOf(top);
-  const found = await looked(top, clone?.id ?? checkoutId(top), git);
+  const found = await looked(top, clone?.id ?? (await checkoutId(top)), git);
   if (!found) {
     return;
   }
@@ -781,6 +771,38 @@ export const uiMocksHere = async (
       ])
     : undefined;
   return { base: base || null, folders: found.folders };
+};
+
+/** The mock files on disk told to the index `$GIT_INDEX_FILE` names, as git's own untracked files are for a diff of them. */
+export const uiMocksAdded = ({ folders }: UiMocksHere): string =>
+  `git --literal-pathspecs ls-files -z --others -- ${folders.map(shellQuote).join(" ")} | git --literal-pathspecs add --intent-to-add --force --ignore-errors --pathspec-from-file=- --pathspec-file-nul >/dev/null 2>&1`;
+
+/**
+ * The mock files the checkout at `top` changed since the line's it was given
+ * ({@link UiMocksHere}), by path from its root: git's status says nothing of
+ * them, being ignored. `run` runs a script of git's wherever the tree may be
+ * read; none are said where that failed.
+ */
+export const uiMocksChanged = async (
+  top: string,
+  run: (script: string) => Promise<{ exitCode: number; stdout: string }>
+): Promise<string[]> => {
+  const mocks = await uiMocksHere(top);
+  if (!mocks) {
+    return [];
+  }
+  const { exitCode, stdout } = await run(
+    [
+      `cd ${shellQuote(top)} || exit`,
+      `index=$(mktemp "\${TMPDIR:-/tmp}/cawco-index.XXXXXX") || exit`,
+      "trap 'rm -f \"$index\"' EXIT",
+      'rm -f "$index"; export GIT_INDEX_FILE="$index"',
+      uiMocksAdded(mocks),
+      `base=${mocks.base ?? "$(git hash-object -t tree /dev/null)"}`,
+      'git diff --name-only -z --no-ext-diff --no-relative "$base" --',
+    ].join("\n")
+  );
+  return exitCode === 0 ? stdout.split("\0").filter(Boolean) : [];
 };
 
 /**
@@ -809,7 +831,11 @@ export const stepUiMocks = async ({
   if (!(branch && head)) {
     return nothing;
   }
-  const tree: UiMocksTree = { id: checkoutId(top), path: top, projectId };
+  const tree: UiMocksTree = {
+    id: await checkoutId(top),
+    path: top,
+    projectId,
+  };
   const here = await mergeUiMocks(tree, { branch, onto: head, place: true });
   if (here.kind !== "ready") {
     return { landed: null, merged: here };

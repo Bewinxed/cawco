@@ -163,6 +163,7 @@ import {
   canvasPath,
   type DecisionMedia,
   type DesignQuery,
+  type DesignRoot,
   designOf,
   directionKey,
   distinctDirections,
@@ -177,6 +178,7 @@ import {
 import { measureAskRefusal } from "@cawco/core/stage-measure-faults";
 import type { TuneAsk, TuneTold } from "@cawco/core/stage-tune";
 import { DAY_MS } from "@cawco/core/time";
+import { otherStatesName } from "@cawco/core/ui-mocks";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { commentsFull } from "@cawco/core/words/comment-lines";
 import { decidesWords } from "@cawco/core/words/decides";
@@ -317,6 +319,21 @@ import { createVersions } from "./versions";
 import { warned } from "./warned";
 
 /** `statements` merged into `existing` (decision-program.ts `mergeProgram`), or its refusal; what lang-core could not merge (it throws) is refused, nothing changed. */
+/** Each states file (from the place's root) by both its names (core ui-mocks.ts): another folder may stand on the other side of its project's move. */
+const bothStatesNames = (
+  roots: readonly DesignRoot[],
+  files: readonly string[]
+): string[] =>
+  files.flatMap((file) => {
+    const [dir] = roots
+      .map((root) => (root.dir === "." ? "" : `${root.dir}/`))
+      .filter((one) => file.startsWith(one))
+      .sort((a, b) => b.length - a.length);
+    return dir === undefined
+      ? file
+      : [file, `${dir}${otherStatesName(file.slice(dir.length))}`];
+  });
+
 const merging = (existing: string, statements: string) => {
   try {
     return mergeProgram(existing, statements);
@@ -7421,7 +7438,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       }
       const unlanded = await deps.unlandedOn(place, [
         card.file,
-        ...(card.statesFiles ?? []),
+        ...bothStatesNames(map.roots, card.statesFiles ?? []),
       ]);
       const answer: DesignMapSaid = unlanded ? { ...map, unlanded } : map;
       return answer;

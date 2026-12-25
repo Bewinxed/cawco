@@ -39,6 +39,9 @@ async function writtenAt(
 
 /**
  * The work of the repository at `root`, `files` of it alone where named.
+ * `mocks`: the mock files it changed, which git ignores (ui-mocks.ts
+ * `uiMocksChanged`): no commit of the code has them, so each is uncommitted
+ * until its landing.
  * `against`: the branch it will land on, as its clone holds it
  * (`origin/main`); null where it stands on none, so none of its commits can
  * be told from it and only what is uncommitted is read.
@@ -48,8 +51,14 @@ export async function folderWorkOf(
   {
     against,
     files = [],
+    mocks = [],
     root,
-  }: { against: string | null; files?: readonly string[]; root: string }
+  }: {
+    against: string | null;
+    files?: readonly string[];
+    mocks?: readonly string[];
+    root: string;
+  }
 ): Promise<FolderWork> {
   const only = files.map((file) => `:(top,literal)${file}`);
   const [log, tracked, untracked, origin] = await Promise.all([
@@ -100,7 +109,7 @@ export async function folderWorkOf(
       commits.at(-1)?.files.push(line);
     }
   }
-  const dirty = [...linesOf(tracked), ...linesOf(untracked)];
+  const dirty = [...linesOf(tracked), ...linesOf(untracked), ...mocks];
   return {
     commits,
     dirty: { at: await writtenAt(root, dirty), files: dirty },
