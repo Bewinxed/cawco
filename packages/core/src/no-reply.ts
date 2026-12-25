@@ -50,12 +50,10 @@ export const NO_REPLY_OWED: Readonly<Record<ReplyOwed, string>> = {
  *   agent-loop.js: `hasMoreToolCalls = !executedToolBatch.terminate;`, where
  *   a batch terminates when "finalizedCalls.every((finalized) =>
  *   finalized.result.terminate === true)".
- * - OpenCode 2.0.29 has no such primitive: its runner continues after any
- *   step that called a tool, `needsContinuation:BLe(u.values(),(ge)=>
- *   !ge.providerExecuted&&(ge.called||ge.settled))`, and no plugin hook
+ * - OpenCode 2.6.7 has no such primitive: its runner continues after any
+ *   step that called a tool, and no plugin hook
  *   (opencode.ai/v2/docs/build/plugins/server) ends the loop short of
- *   interrupting the session. The same at v2.2.5
- *   (anomalyco/opencode/packages/core/src/session/runner/publish-llm-event.ts:
+ *   interrupting the session (anomalyco/opencode/packages/core/src/session/runner/publish-llm-event.ts:
  *   `needsContinuation: Iterable.some(tools.values(), (tool) =>
  *   !tool.providerExecuted && (tool.called || tool.settled))`). So the
  *   tool's words there ask for no text after the call (hub

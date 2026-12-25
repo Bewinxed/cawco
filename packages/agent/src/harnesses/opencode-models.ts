@@ -1,6 +1,6 @@
 /**
  * THE MODEL CATALOG EVERY OPENCODE SERVER CAWCO STARTS RUNS ON, held by the
- * agent: OpenCode's models.dev catalog (`<source>/api.json`), fetched here
+ * agent: OpenCode's models.dev catalog ({@link CATALOG_PATH}), fetched here
  * and written to one file each server is launched on (`OPENCODE_MODELS_PATH`,
  * with the server's own fetch off), so a server runs exactly the catalog
  * CawCo read and nothing older.
@@ -50,11 +50,25 @@ import { fromPromise } from "../rejected";
 const OPENCODE_MODELS_SOURCE =
   process.env.OPENCODE_MODELS_URL || "https://models.opencode.ai";
 
+/**
+ * The catalog as OpenCode 2.6.7 itself asks for it
+ * (packages/core/src/models-dev.ts `catalogPath`): models.dev's second
+ * version, every kind of model OpenCode keeps, and the lists of what a
+ * ChatGPT sign-in may use, which it would otherwise guess from model names. A
+ * catalog in the first version (`/api.json`) "behaves as v1 did": one API
+ * for each model, and none of those.
+ */
+const CATALOG_PATH =
+  "/experimental/v2.0/api.json?type=chat,decision,image,video,realtime,embedding,transcription,speech&include=openai-codex,openai-chatgpt";
+
+/** What a mirror (`OPENCODE_MODELS_URL`) that serves only the first version is asked for, as OpenCode asks it. */
+const MIRROR_PATH = "/api.json";
+
 /** How often the held catalog is read again: OpenCode's own refresh period (2.0.28's `ModelsDev` ttl, five minutes). */
 const REFRESH_MS = 5 * 60_000;
 
 /**
- * One read's limit. Ours: OpenCode's own is 10 s, which the 5.6 MB catalog
+ * One read's limit. Ours: OpenCode's own is 10 s, which a 5.6 MB catalog
  * missed on build-box several times a day (its log, 2026-10-13/14); a minute
  * outlasts a slow link without holding a session's start for long.
  */
@@ -131,11 +145,17 @@ class OpencodeModels {
   /** One read of the source: unchanged (`304`), or the new copy written. */
   async #readOnce(): Promise<void> {
     const read = await readWithin(FETCH_TIMEOUT_MS, async (signal) => {
-      const response = await fetch(`${OPENCODE_MODELS_SOURCE}/api.json`, {
-        headers:
-          this.#etag && this.#catalog ? { "if-none-match": this.#etag } : {},
-        signal,
-      });
+      const ask = (path: string): Promise<Response> =>
+        fetch(`${OPENCODE_MODELS_SOURCE}${path}`, {
+          headers:
+            this.#etag && this.#catalog ? { "if-none-match": this.#etag } : {},
+          signal,
+        });
+      const asked = await ask(CATALOG_PATH);
+      const response =
+        asked.status === 404 && process.env.OPENCODE_MODELS_URL
+          ? await ask(MIRROR_PATH)
+          : asked;
       return {
         response,
         text: response.status === 304 ? "" : await response.text(),
@@ -180,7 +200,7 @@ class OpencodeModels {
           Effect.retryOrElse(backoffSchedule(CATALOG_READS), (last, tried) =>
             Effect.fail(
               new Error(
-                `OpenCode's model catalog could not be read from ${OPENCODE_MODELS_SOURCE}/api.json (${said(last)}, ${tried.tries} tries)`
+                `OpenCode's model catalog could not be read from ${OPENCODE_MODELS_SOURCE} (${said(last)}, ${tried.tries} tries)`
               )
             )
           )

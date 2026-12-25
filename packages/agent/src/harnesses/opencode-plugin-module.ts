@@ -32,9 +32,10 @@
  *   name, input and status on the program, `metadata.toolCalls`, never what
  *   it returned). A program that throws still ends `completed`, with
  *   `metadata.error` (observed on 2.0.28), so its calls are written the same
- *   way. A nested call carries the program's own call id, so a program's
- *   calls are kept by tool name in the order they started, each matched to
- *   its answer by the very input object OpenCode hands both hooks.
+ *   way. A nested call has a call id of its own (2.3.1, anomalyco/opencode
+ *   #64324), and no hook names the program that made it, so the calls of one
+ *   step's programs are kept together and each program takes its own at its
+ *   end, by the tool and input of each row it lists (`takeCalls`).
  * - `ctx.tool.transform`: in a workspace's clone the `shell` that runs every command through the workspace's executor,
  *   inside its boundary, in place of the built-in (2.0's id for the shell
  *   tool is `shell`, settled #2). Each call is asked first as the built-in
@@ -62,7 +63,7 @@
  *   its open items, word for word, read from the hub's `open_items` tool
  *   with the session's credential, as synthetic input that starts no turn
  *   (`listOpenItems`), as Claude Code's SessionStart hook on `compact` and
- *   pi's `compaction_end` list theirs. OpenCode 2.0.29 has no
+ *   pi's `compaction_end` list theirs. OpenCode 2 has no
  *   `experimental.session.compacting` hook (1.x's); its 2.0 hook on the
  *   summary request, `ctx.session.hook("compaction")`, would hand the
  *   records to the summary model to reword, where this lists them as they
@@ -93,6 +94,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { CODE_MODE_TOOL } from "@cawco/core/ask-tools";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import type { FleetMcpConfig } from "@cawco/core/fleet";
@@ -435,7 +437,7 @@ const judgeIn = async (
 };
 
 // Refuses a bounded session's model request, by throwing, while an
-// AGENTS.md OpenCode reads from the clone's root down to `directory` leads
+// AGENTS.md or CLAUDE.md OpenCode reads from the clone's root down to `directory` leads
 // out of what workspace `id` reads: OpenCode rereads one that changes, into
 // the turn's next request (the probe's `oc-midturn-watch`), with no tool
 // call between for the judge to refuse.
@@ -455,18 +457,19 @@ const judgeInstructionsIn = async (
   }
 };
 
-// OpenCode's own cut of a tool output too long to hand the model, as 2.0.29
-// runs it (ToolOutput `truncate`: its default 2000 lines and 51200 bytes,
-// the lines that fit kept, then "[showing lines 1-N of M; full output saved
-// to <file>]"), done here for a workspace session's call so the full output
-// is saved in the session's own folder: the server's tool-output dir holds
-// every session's, by call id alone, and no workspace reads it. OpenCode cuts
-// only after every `execute.after` hook has run, and leaves alone a result
-// whose metadata names `truncated` ("if(D.metadata?.truncated!==void 0)
-// return D"), so the result this answers is never cut again.
-// @limit external: OpenCode's own cut of a tool's output, 2000 lines or 51,200 bytes, which this reproduces for a workspace session's call (OpenCode's tool truncation, packages/opencode/src/tool/truncation.ts)
+// OpenCode's own cut of a tool output too long to hand the model, as 2.6.7
+// runs it (packages/core/src/tool-output.ts `truncate`: its default 2000
+// lines and 51200 bytes, the start and the end kept, each up to half of
+// both, and "[lines A-B of N cut (…); full output saved to <file>]" between
+// them), done here for a workspace session's call so the full output is saved
+// in the session's own folder: the server's tool-output dir holds every
+// session's, and no workspace reads it. OpenCode cuts only after every
+// `execute.after` hook has run, and leaves alone a result whose metadata
+// names `truncated` ("if (result.metadata?.truncated !== undefined) return
+// result"), so the result this answers is never cut again.
+// @limit external: OpenCode's own cut of a tool's output, 2000 lines or 51,200 bytes, which this reproduces for a workspace session's call (packages/core/src/tool-output.ts MAX_LINES)
 const OUTPUT_LINES = 2000;
-// @limit external: OpenCode's own cut of a tool's output, 2000 lines or 51,200 bytes, which this reproduces for a workspace session's call (OpenCode's tool truncation, packages/opencode/src/tool/truncation.ts)
+// @limit external: OpenCode's own cut of a tool's output, 2000 lines or 51,200 bytes, which this reproduces for a workspace session's call (packages/core/src/tool-output.ts MAX_BYTES)
 const OUTPUT_BYTES = 51_200;
 
 /** What a tool call answers. */
@@ -498,58 +501,124 @@ const spillFolder = (id: string, instanceId: string): string | undefined => {
   return existsSync(folder) ? folder : undefined;
 };
 
-/** The lines of `text` that fit OpenCode's cut, and every line it has. */
-const keptLines = (lines: string[]): string[] => {
-  const kept: string[] = [];
-  let bytes = 0;
-  for (const line of lines.slice(0, OUTPUT_LINES)) {
-    const size = Buffer.byteLength(line, "utf-8") + (kept.length > 0 ? 1 : 0);
-    if (bytes + size > OUTPUT_BYTES) {
-      break;
+/** Each end of a cut output keeps up to half of both limits. */
+const END_LINES = OUTPUT_LINES / 2;
+const END_BYTES = OUTPUT_BYTES / 2;
+const LINE_BREAK = 10;
+/** A line break that ends a text. */
+const LAST_BREAK = /\r?\n$/u;
+
+/** Whether the byte at `index` goes on with a UTF-8 character begun before it. */
+const midCharacter = (bytes: Buffer, index: number): boolean =>
+  index < bytes.length && Math.floor(bytes[index] / 64) === 2;
+
+/** Where the kept start ends: after its lines, or at its bytes' last line break; inside a line only when that would drop more than half of it. */
+const startEnd = (bytes: Buffer): number => {
+  let end = 0;
+  for (let line = 0; line < END_LINES; line += 1) {
+    const next = bytes.indexOf(LINE_BREAK, end);
+    if (next === -1 || next >= END_BYTES) {
+      const lineEnd = bytes.lastIndexOf(LINE_BREAK, END_BYTES - 1) + 1;
+      if (lineEnd > END_BYTES / 2) {
+        return lineEnd;
+      }
+      let cut = Math.min(END_BYTES, bytes.length);
+      while (midCharacter(bytes, cut)) {
+        cut -= 1;
+      }
+      return cut;
     }
-    kept.push(line);
-    bytes += size;
+    end = next + 1;
   }
-  return kept;
+  return end;
 };
 
-/** `content` cut after `kept` lines' worth of text, with `hint` where the cut falls. */
-const cutContent = (
-  content: readonly ContentBlock[],
-  kept: string[],
-  hint: string
-): ContentBlock[] => {
-  const cut: ContentBlock[] = [];
-  let left = kept.join("\n").length;
-  let joined = false;
-  let hinted = false;
+/** Where the kept end starts, by the same rule from the other side. */
+const endStart = (bytes: Buffer): number => {
+  const from = Math.max(0, bytes.length - END_BYTES);
+  let start = bytes.length - (bytes.at(-1) === LINE_BREAK ? 1 : 0);
+  for (let line = 0; line < END_LINES; line += 1) {
+    const previous = start > 0 ? bytes.lastIndexOf(LINE_BREAK, start - 1) : -1;
+    if (previous < from - 1) {
+      if (from === 0 || bytes[from - 1] === LINE_BREAK) {
+        return from;
+      }
+      const lineStart = bytes.indexOf(LINE_BREAK, from) + 1;
+      if (
+        lineStart > 0 &&
+        lineStart < bytes.length &&
+        lineStart - from < (bytes.length - from) / 2
+      ) {
+        return lineStart;
+      }
+      let cut = from;
+      while (midCharacter(bytes, cut)) {
+        cut += 1;
+      }
+      return cut;
+    }
+    start = previous;
+  }
+  return start + 1;
+};
+
+/** How many lines `text` has, an empty one after a last line break not counted. */
+const linesIn = (text: string): number =>
+  text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+
+const sizeWords = (bytes: number): string => {
+  const kb = bytes / 1024;
+  if (kb < 1) {
+    return bytes === 1 ? "1 byte" : `${bytes} bytes`;
+  }
+  return kb > 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.round(kb)} KB`;
+};
+
+/** `text`'s start and end as OpenCode keeps them, and between them what was cut and that `file` holds it whole. */
+const cutText = (text: string, file: string): string => {
+  const bytes = Buffer.from(text, "utf-8");
+  const headEnd = startEnd(bytes);
+  const tailStart = endStart(bytes);
+  const head = bytes.subarray(0, headEnd).toString("utf-8");
+  const tail = bytes.subarray(tailStart).toString("utf-8");
+  const total = linesIn(text);
+  const headInLine = head !== "" && !head.endsWith("\n");
+  const tailInLine =
+    tail !== "" && tailStart > 0 && bytes[tailStart - 1] !== LINE_BREAK;
+  const first = head.split("\n").length;
+  const last = total - linesIn(tail) + (tailInLine ? 1 : 0);
+  const range = first === last ? `line ${first}` : `lines ${first}-${last}`;
+  const note = `[${headInLine || tailInLine ? "part of " : ""}${range} of ${total} cut (${sizeWords(tailStart - headEnd)}); full output saved to ${file}]`;
+  return [head, note, tail]
+    .filter((part) => part !== "")
+    .map((part) => part.replace(LAST_BREAK, ""))
+    .join("\n\n");
+};
+
+/** Every text block of `content` as one text, a line break between two unless the first ends in one. */
+const joinedText = (content: readonly ContentBlock[]): string => {
+  let joined = "";
   for (const block of content) {
+    if (block.type === "text") {
+      joined +=
+        joined === "" || joined.endsWith("\n") ? block.text : `\n${block.text}`;
+    }
+  }
+  return joined;
+};
+
+/** `content` with its text blocks as the one `text`, where the first was; files keep their places. */
+const withText = (
+  content: readonly ContentBlock[],
+  text: string
+): ContentBlock[] => {
+  const first = content.findIndex((block) => block.type === "text");
+  return content.flatMap((block, index): ContentBlock[] => {
     if (block.type !== "text") {
-      cut.push(block);
-      continue;
+      return [block];
     }
-    if (joined && left > 0) {
-      left -= 1;
-    }
-    joined = true;
-    if (left >= block.text.length) {
-      cut.push(block);
-      left -= block.text.length;
-      continue;
-    }
-    if (left > 0) {
-      cut.push({ ...block, text: block.text.slice(0, left) });
-    }
-    if (!hinted) {
-      cut.push({ type: "text", text: hint });
-    }
-    left = 0;
-    hinted = true;
-  }
-  if (!hinted) {
-    cut.push({ type: "text", text: hint });
-  }
-  return cut;
+    return index === first ? [{ ...block, text }] : [];
+  });
 };
 
 // `result` cut as OpenCode cuts it, its full output saved as `name` in the
@@ -564,13 +633,9 @@ const cutInto = async (
     return result;
   }
   const content = contentOf(result);
-  const text = textOfBlocks(content);
-  const lines = text.split("\n");
-  if (text.endsWith("\n")) {
-    lines.pop();
-  }
+  const text = joinedText(content);
   if (
-    lines.length <= OUTPUT_LINES &&
+    linesIn(text) <= OUTPUT_LINES &&
     Buffer.byteLength(text, "utf-8") <= OUTPUT_BYTES
   ) {
     return { ...result, metadata: { ...result.metadata, truncated: false } };
@@ -579,13 +644,11 @@ const cutInto = async (
   if (!folder) {
     return result;
   }
-  const kept = keptLines(lines);
   const file = `${folder}/tool_${name.replace(/[^A-Za-z0-9_-]/gu, "_")}`;
   writeFileSync(file, text);
-  const hint = `[showing ${kept.length > 0 ? `lines 1-${kept.length}` : "0 lines"} of ${lines.length}; full output saved to ${file}]`;
   return {
     ...result,
-    content: cutContent(content, kept, hint),
+    content: withText(content, cutText(text, file)),
     metadata: { ...result.metadata, truncated: true, outputPath: file },
   };
 };
@@ -965,7 +1028,7 @@ let asideCount = 0;
 // call's; its end reaches the session as a message of its own carrying its
 // output (`session`: the location's ctx.session), which starts a turn when
 // none runs. Only the `shell`: an MCP server's tools are called from Code
-// Mode programs (`execute`, no tool a plugin's transform is handed, 2.0.29),
+// Mode programs (`execute`, no tool a plugin's transform is handed),
 // whose program reads each call's answer. OpenCode's own move
 // (`session.background`) tells the model "User requested that active
 // blocking work be moved to the background", which no one did, so CawCo
@@ -1036,7 +1099,12 @@ const asideShell = (base: ToolInfo, session: Context["session"]): ToolInfo => ({
               );
             });
         running.then(
-          (result) => tell(`${named} finished. Its output:\n${textOf(result)}`),
+          // One OpenCode itself moved to the background, at the timeout it
+          // was called with, still runs: OpenCode tells its end.
+          (result) =>
+            result.metadata?.status === "running"
+              ? undefined
+              : tell(`${named} finished. Its output:\n${textOf(result)}`),
           (error: unknown) => tell(`${named} failed: ${said(error)}`)
         );
       };
@@ -1150,10 +1218,15 @@ const setUpFleetPlugins = async (ctx: Context, here: Here): Promise<void> => {
   }
 };
 
-/** What a session's parentage answers: the CawCo session a session is, or a subagent of. */
-const lineageOf = (
-  ctx: Context
-): ((sessionID: string) => Promise<string | undefined>) => {
+/** What a session's parentage answers. */
+interface Lineage {
+  /** The CawCo session a session is, or a subagent of. */
+  instanceOf: (sessionID: string) => Promise<string | undefined>;
+  /** The session that started it as a subagent; undefined for one that is none. */
+  parentOf: (sessionID: string) => Promise<string | undefined>;
+}
+
+const lineageOf = (ctx: Context): Lineage => {
   // Each session's parent, as its server keeps it: a subagent's outputs are
   // the CawCo session's that started it. A session's parent never changes.
   const parents = new Map<string, string | undefined>();
@@ -1170,7 +1243,7 @@ const lineageOf = (
   };
   // The CawCo session a session is, or a subagent of: the first of its
   // lineage the agent recorded.
-  return async (sessionID) => {
+  const instanceOf = async (sessionID: string): Promise<string | undefined> => {
     const seen: string[] = [];
     for (
       let at: string | undefined = sessionID;
@@ -1184,6 +1257,7 @@ const lineageOf = (
       seen.push(at);
     }
   };
+  return { instanceOf, parentOf };
 };
 
 const wrapShells = async (ctx: Context, here: Here): Promise<void> => {
@@ -1411,7 +1485,7 @@ const transformMcp = async (ctx: Context, here: Here): Promise<void> => {
   });
 };
 
-/** One Code Mode program's calls, in the order they started. */
+/** One call a Code Mode program made. */
 interface ProgramCall {
   content?: unknown;
   input: unknown;
@@ -1419,9 +1493,11 @@ interface ProgramCall {
   structuredContent?: unknown;
   tool: string;
 }
-interface Program {
+/** The Code Mode programs of one step (one assistant message), and every call they made, in the order they started, until each program takes its own. */
+interface Step {
   calls: ProgramCall[];
-  slots: WeakMap<object, number>;
+  /** The call ids of its programs still running, oldest first. */
+  running: string[];
 }
 
 /** A shell call made in this location whose shell has yet to open. */
@@ -1469,7 +1545,8 @@ const fleetHooksOn = async (
 // Judges the call and stamps a CawCo call with its session's credential.
 const admit = async (
   here: Here,
-  event: { id: string; input: unknown; sessionID: string; tool: string }
+  state: CallState,
+  event: BeforeEvent
 ): Promise<unknown> => {
   if (here.workspace && here.bounded(event.sessionID)) {
     await judgeIn(here.workspace, event.tool, event.input, here.directory);
@@ -1483,32 +1560,46 @@ const admit = async (
       "This OpenCode session holds no CawCo session credential, so it cannot call CawCo tools."
     );
   }
-  // And the call's own id, which OpenCode's tools/call names nowhere:
-  // a machine_pause of its own machine cuts its turn once this call
-  // is answered (hub machine-pause.ts `PauseCaller`).
+  // And the id of the call the transcript answers, which OpenCode's
+  // tools/call names nowhere: a machine_pause of its own machine cuts its
+  // turn once this call is answered (hub machine-pause.ts `PauseCaller`). A
+  // program's call is answered by its program's result; of several programs
+  // running in one step, the newest.
+  const program = event.codemode
+    ? state.steps.get(stepOf(event))?.running.at(-1)
+    : undefined;
   return {
     ...(isRecord(event.input) ? event.input : {}),
-    __cawco: { credential, call: event.id },
+    __cawco: { credential, call: program ?? event.id },
   };
 };
 
 /** What the tool hooks keep between a call's two hooks. */
 interface CallState {
-  /** Each Code Mode program's calls, by session and the program's own call id (which each call it makes carries too), in the order they started. */
-  programs: Map<string, Program>;
+  /** Each call a running program made, by session and its own call id, until it is answered. */
+  nested: Map<string, ProgramCall>;
   /** What the fleet's PreToolUse hooks said of each call, by session and call id, for its result. */
   saidBefore: Map<string, string>;
   /** The `shell` calls made in this location whose shell has yet to open. */
   shells: PendingShell[];
+  /** Each step with a Code Mode program running, by session and assistant message. */
+  steps: Map<string, Step>;
 }
 
 /** The hooks' view of a call before it runs. */
 interface BeforeEvent {
-  id: string;
+  /** Made by a Code Mode program. */
+  readonly codemode: boolean;
+  readonly id: string;
   input: unknown;
+  readonly messageID: string;
   readonly sessionID: string;
   readonly tool: string;
 }
+
+/** Where a call's step is kept: its session and the assistant message that made it. */
+const stepOf = (event: { messageID: string; sessionID: string }): string =>
+  `${event.sessionID} ${event.messageID}`;
 
 const refused = (error: unknown): { content: unknown; isError: true } => ({
   content: [{ type: "text", text: said(error) }],
@@ -1523,7 +1614,7 @@ const checkCall = async (
   event: BeforeEvent,
   key: string
 ): Promise<unknown> => {
-  const stamped = await admit(here, event);
+  const stamped = await admit(here, state, event);
   // The fleet's PreToolUse hooks, on a call the judge let through: a
   // block refuses it.
   const verdict = await fleetHooksOn(
@@ -1560,28 +1651,30 @@ const beforeCall = async (
   event: BeforeEvent
 ): Promise<void> => {
   const key = `${event.sessionID} ${event.id}`;
-  const program =
-    event.tool === CODE_MODE_TOOL ? undefined : state.programs.get(key);
+  const step = state.steps.get(stepOf(event));
   // A call a program makes takes its place first: one refused here is a
   // call the program made, and answered with its refusal.
-  const slot = program
-    ? program.calls.push({
-        tool: event.tool,
-        input: withoutSecret(event.input),
-      }) - 1
-    : -1;
+  const made: ProgramCall | undefined =
+    event.codemode && step
+      ? { tool: event.tool, input: withoutSecret(event.input) }
+      : undefined;
+  if (made) {
+    step?.calls.push(made);
+  }
   try {
     event.input = await checkCall(here, state, event, key);
   } catch (error) {
-    if (program) {
-      program.calls[slot] = { ...program.calls[slot], ...refused(error) };
+    if (made) {
+      Object.assign(made, refused(error));
     }
     throw error;
   }
-  if (event.tool === CODE_MODE_TOOL) {
-    state.programs.set(key, { calls: [], slots: new WeakMap() });
-  } else if (program && isRecord(event.input)) {
-    program.slots.set(event.input, slot);
+  if (made) {
+    state.nested.set(key, made);
+  } else if (event.tool === CODE_MODE_TOOL && !event.codemode) {
+    const running = step ?? { calls: [], running: [] };
+    running.running.push(event.id);
+    state.steps.set(stepOf(event), running);
   }
   if (
     event.tool === "shell" &&
@@ -1598,8 +1691,10 @@ const beforeCall = async (
 
 /** A finished call, as the `execute.after` hook is handed it. */
 type AfterEvent = {
+  readonly codemode: boolean;
   readonly id: string;
   readonly input: unknown;
+  readonly messageID: string;
   readonly sessionID: string;
   readonly tool: string;
 } & (
@@ -1641,38 +1736,90 @@ const afterHooks = async (
   }
 };
 
-// What a Code Mode program's call answered, written onto the program's own
-// result as `metadata.calls`, or onto its slot until then.
-const recordCall = (state: CallState, event: AfterEvent, key: string): void => {
-  const program = state.programs.get(key);
-  if (!program) {
-    return;
-  }
-  if (event.tool === CODE_MODE_TOOL) {
-    state.programs.delete(key);
-    if (event.status === "completed") {
-      event.result = {
-        ...event.result,
-        metadata: { ...event.result.metadata, calls: program.calls },
-      };
+/** The rows a program's result lists, one for each call it made, in the order they started: `<server>.<tool>` and the input, long strings cut. */
+const rowsOf = (
+  metadata: ToolResult["metadata"]
+): { input: unknown; tool: string }[] =>
+  (Array.isArray(metadata?.toolCalls) ? metadata.toolCalls : []).flatMap(
+    (row: unknown) =>
+      isRecord(row) && typeof row.tool === "string"
+        ? [{ tool: row.tool.replaceAll(".", "_"), input: row.input ?? {} }]
+        : []
+  );
+
+/**
+ * The calls a program that ended made, taken out of its step's: each row's
+ * own by its tool and input, then, for a row whose input OpenCode cut short
+ * to show it, the first of that tool left. A step's one program takes them
+ * all.
+ */
+const takeCalls = (step: Step, result: ToolResult): ProgramCall[] => {
+  const rows = rowsOf(result.metadata);
+  const taken = new Map<number, ProgramCall>();
+  const take = (index: number, call: ProgramCall | undefined): void => {
+    if (call) {
+      taken.set(index, call);
+      step.calls.splice(step.calls.indexOf(call), 1);
     }
+  };
+  for (const [index, row] of rows.entries()) {
+    take(
+      index,
+      step.calls.find(
+        (call) =>
+          call.tool === row.tool &&
+          isDeepStrictEqual(call.input ?? {}, row.input)
+      )
+    );
+  }
+  for (const [index, row] of rows.entries()) {
+    if (!taken.has(index)) {
+      take(
+        index,
+        step.calls.find((call) => call.tool === row.tool)
+      );
+    }
+  }
+  return [...taken].sort(([a], [b]) => a - b).map(([, call]) => call);
+};
+
+// What a Code Mode program's call answered, kept on the call; and as a
+// program ends, its calls written onto its own result as `metadata.calls`.
+const recordCall = (state: CallState, event: AfterEvent, key: string): void => {
+  const made = state.nested.get(key);
+  if (made) {
+    state.nested.delete(key);
+    Object.assign(
+      made,
+      event.status === "completed"
+        ? {
+            content: event.result.content ?? [],
+            ...(event.result.metadata &&
+            Object.keys(event.result.metadata).length > 0
+              ? { structuredContent: event.result.metadata }
+              : {}),
+          }
+        : refused(event.error)
+    );
     return;
   }
-  const at = isRecord(event.input) ? program.slots.get(event.input) : undefined;
-  if (at === undefined) {
+  const step = state.steps.get(stepOf(event));
+  if (event.tool !== CODE_MODE_TOOL || event.codemode || !step) {
     return;
   }
-  program.calls[at] =
-    event.status === "completed"
-      ? {
-          ...program.calls[at],
-          content: event.result.content ?? [],
-          ...(event.result.metadata &&
-          Object.keys(event.result.metadata).length > 0
-            ? { structuredContent: event.result.metadata }
-            : {}),
-        }
-      : { ...program.calls[at], ...refused(event.error) };
+  if (event.status === "completed") {
+    event.result = {
+      ...event.result,
+      metadata: {
+        ...event.result.metadata,
+        calls: takeCalls(step, event.result),
+      },
+    };
+  }
+  step.running = step.running.filter((id) => id !== event.id);
+  if (step.running.length === 0) {
+    state.steps.delete(stepOf(event));
+  }
 };
 
 const afterCall = async (
@@ -1711,16 +1858,25 @@ const afterCall = async (
 const hookTools = async (
   ctx: Context,
   here: Here,
-  instanceOf: (sessionID: string) => Promise<string | undefined>
+  { instanceOf, parentOf }: Lineage
 ): Promise<void> => {
   const state: CallState = {
-    programs: new Map(),
+    nested: new Map(),
     saidBefore: new Map(),
     shells: [],
+    steps: new Map(),
   };
-  await ctx.tool.hook("execute.before", (event) =>
-    beforeCall(here, state, event)
-  );
+  await ctx.tool.hook("execute.before", async (event) => {
+    // A session's transcript follows the subagents it starts, one level down
+    // (opencode-session.ts `handleChild`): what a subagent's own did would be
+    // drawn nowhere, so it starts none, as before OpenCode 2.6.0 let it.
+    if (event.tool === "subagent" && (await parentOf(event.sessionID))) {
+      throw new Error(
+        "This session is a subagent, and a subagent starts none of its own here. Do the work in this session, or put what is left in your final answer."
+      );
+    }
+    await beforeCall(here, state, event);
+  });
   await ctx.tool.hook("execute.after", (event) =>
     afterCall(here, state, event, instanceOf)
   );
@@ -1751,11 +1907,10 @@ const plugin: Plugin.Plugin = {
   async setup(ctx) {
     const here = hereOf(ctx.location.directory);
     await setUpFleetPlugins(ctx, here);
-    const instanceOf = lineageOf(ctx);
     await wrapShells(ctx, here);
     const events = watchEvents(ctx, here.directory);
     await transformMcp(ctx, here);
-    await hookTools(ctx, here, instanceOf);
+    await hookTools(ctx, here, lineageOf(ctx));
     if (here.holding) {
       await ctx.session.hook("context", async (event) => {
         const bounded = here.bounded(event.sessionID);

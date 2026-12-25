@@ -23,28 +23,26 @@ export const piCompactsAt = (
     ? contextWindow - settings.reserveTokens
     : undefined;
 
-/** OpenCode's own floor under its default buffer (`mm=16000` beside its compaction service). */
+/** OpenCode's own floor under its default buffer (`RESERVE_MIN` in its session/compaction.ts). */
 const OPENCODE_BUFFER_FLOOR = 16_000;
 
-/** The share of the window OpenCode keeps free by default (`AR=0.15` beside it). */
+/** The share of the window OpenCode keeps free by default (`RESERVE_SHARE` there). */
 const OPENCODE_BUFFER_SHARE = 0.15;
 
 /**
- * OpenCode 2.3.0 compacts once a session's context reaches its model's
+ * OpenCode 2.6.7 compacts once a session's context reaches its model's
  * usable window (the smaller of its input and context limits when it has
  * both, else whichever it has) less its config's `compaction.buffer`: a
- * token count, or a share of the window such as "20%" (2.3.0's schema,
- * `Config.Compaction.Percent`). A buffer of the whole window or more, or
+ * token count, or a share of the window such as "20%". A buffer of the whole window or more, or
  * none, leaves the default: less 15% of it, at least 16,000 on a window of
- * 32,000 or more. Nothing when `compaction.auto` is false. Read from its
- * binary (`@opencode/cli-linux-x64` 2.3.0): `lm=(e,a)=>{let s=Gw(e);
- * if(s<=0)return Number.POSITIVE_INFINITY;let r=typeof a==="string"?
- * Math.round(s*Number.parseFloat(a)/100):a;if(r!==void 0&&r<s)return s-r;
- * return s-Math.max(Math.floor(s*AR),s>=2*mm?mm:0)}` with `Gw=(e)=>e.input&&
- * e.context?Math.min(e.input,e.context):e.input||e.context`, tested as
- * `if(Ge.reason==="auto"&&!L(Te,lm(Te.model.limit,Se.buffer),Ge.estimate))
- * return{status:"skipped"}`, its buffer and `auto` each config document's in
- * turn (`m.configure({…auto…,…buffer…})` of `y.info.compaction`).
+ * 32,000 or more. Nothing when `compaction.auto` is false. Its source:
+ * packages/core/src/session/compaction.ts `calculateCeiling` and
+ * `inputWindow`, its buffer and `auto` each config document's in turn. The
+ * limits are the location's catalog's (`GET /api/model`), which already
+ * holds what OpenCode caps them at: a Claude model above 432,000 at 432,000,
+ * so it compacts at 367,200, and GPT models at their plan's (2.6.0).
+ * Since 2.3.1 it writes the summary ahead of the point in the background and
+ * swaps it in there: the point itself is the same.
  */
 export const opencodeCompactsAt = (
   limit: { context: number; input?: number },

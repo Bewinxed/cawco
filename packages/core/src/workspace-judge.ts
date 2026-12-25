@@ -615,6 +615,8 @@ interface Field {
   /** A glob pattern: its part before the first wildcard is the path. */
   readonly glob?: boolean;
   readonly key: string;
+  /** One source or several, each a file's path or an http(s) URL, which is no file. */
+  readonly media?: boolean;
   /** OpenCode's and Codex's patch: the paths its patch text names. */
   readonly patch?: boolean;
   /**
@@ -639,8 +641,9 @@ const write = (key: string, extra: Partial<Field> = {}): Field => ({
 /**
  * Each harness's built-in file tools, by the path fields their schemas
  * document. Claude Code: code.claude.com/docs/en/tools-reference. OpenCode
- * 2.0.28: the input schemas its server sends the model (`patch` replaces
- * `edit` and `write` for `gpt-` models). pi 1.0.1: dist/core/tools/*.d.ts.
+ * 2.6.7: the input schemas its server sends the model (`patch` replaces
+ * `edit` and `write` for `gpt-` models; `generate_image` and
+ * `generate_video` are offered while a provider has a model for them). pi 1.0.1: dist/core/tools/*.d.ts.
  * agy 1.5.18: the arguments its `PreToolUse` hook is handed (`Path`,
  * absolute), each required (core harness/agy.ts `AGY_TOOLS` holds every
  * tool and its class).
@@ -675,6 +678,14 @@ const BUILT_INS: Record<HarnessKind, Record<string, readonly Field[]>> = {
     ],
     grep: [read("path", { defaultsToCwd: true })],
     patch: [write("patchText", { patch: true })],
+    // Its server reads each source and saves the result, on the host.
+    generate_image: [read("images", { media: true }), write("path")],
+    generate_video: [
+      read("start", { media: true }),
+      read("end", { media: true }),
+      read("references", { media: true }),
+      write("path"),
+    ],
   },
   pi: {
     bash: [],
@@ -833,6 +844,9 @@ const PATH_KEY = /(path|file|dir|directory|filename)$/iu;
 /** A parameter named as a URL, which a `file://` value makes a path. */
 const URL_KEY = /(url|urls|uri)$/iu;
 
+/** A source OpenCode downloads rather than reads from disk (its image tool's own `/^https?:\/\//i`). */
+const WEB_URL = /^https?:\/\//iu;
+
 const strings = (value: unknown): string[] => {
   if (typeof value === "string") {
     return value ? [value] : [];
@@ -981,6 +995,12 @@ const targets = (policy: Policy, call: Call): Target[] => {
       : call.cwd;
   return fields.flatMap((field) => {
     const value = input[field.key];
+    if (field.media) {
+      return strings(value)
+        .filter((source) => !WEB_URL.test(source))
+        .flatMap((source) => against(source, [call.cwd], policy.home))
+        .map((resolved) => ({ path: resolved, access: field.access }));
+    }
     if (typeof value !== "string" || value === "") {
       if (field.required) {
         throw new Error(`it names no ${field.key}`);
@@ -1083,9 +1103,9 @@ interface InstructionFiles {
   /**
    * It also reads them from each folder below the clone's root that a file
    * it reads lies under, mid-turn: Claude Code's nested `CLAUDE.md`, loaded
-   * when a tool reads, edits or writes a file there; OpenCode 2.3's read
-   * tool, which hands back each `AGENTS.md` from the clone's root down to
-   * the file it read.
+   * when a tool reads, edits or writes a file there; OpenCode's read tool,
+   * which hands back each `AGENTS.md` or `CLAUDE.md` from the clone's root
+   * down to the file it read.
    */
   readonly nested: boolean;
 }
@@ -1095,9 +1115,11 @@ interface InstructionFiles {
  * `CLAUDE.local.md` and `.claude/CLAUDE.md` (code.claude.com/docs/en/memory);
  * its `.claude/rules` keeps a linked rule from outside the project out on its
  * own (the probe's `cc-rules-symlink`, `cc-rules-dirlink`), as it does an
- * import. OpenCode 2.3.0: `AGENTS.md` alone (its instruction plugin's
- * `projectSource`, `targets:["AGENTS.md"]`), reread when it changes, mid-turn
- * (the probe's `oc-midturn-watch`). pi 1.5.2: the first of its candidates in
+ * import. OpenCode 2.6.7: `AGENTS.md`, and `CLAUDE.md` in a folder that has
+ * no `AGENTS.md` (packages/core/src/instruction-discovery.ts `filenames`),
+ * reread when one changes, mid-turn (the probe's `oc-midturn-watch`). Both
+ * are judged wherever they stand: a command may remove the `AGENTS.md` that
+ * kept a linked `CLAUDE.md` unread. pi 1.5.2: the first of its candidates in
  * each folder (resource-loader.js `loadContextFileFromDir`). Codex 0.169.0:
  * `AGENTS.override.md`, then `AGENTS.md`, from the repository's root down to
  * its folder. agy 1.5.18: `AGENTS.md` and `GEMINI.md`, each with its
@@ -1111,7 +1133,7 @@ const INSTRUCTIONS: Record<HarnessKind, InstructionFiles> = {
     nested: true,
     held: false,
   },
-  opencode: { names: ["AGENTS.md"], nested: true, held: false },
+  opencode: { names: ["AGENTS.md", "CLAUDE.md"], nested: true, held: false },
   pi: {
     names: [
       "AGENTS.override.md",

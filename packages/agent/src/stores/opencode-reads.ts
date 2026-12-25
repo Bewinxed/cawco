@@ -226,7 +226,7 @@ const sessionDatabases = async (): Promise<string[]> => {
 };
 
 /**
- * The sign-in OpenCode uses of each integration, as it picks it (2.3.0's own
+ * The sign-in OpenCode uses of each integration, as it picks it (2.6.7's own
  * read: `active`, then the newest). `active` is no yes or no: a sign-in it
  * imported from 1.x's `auth.json` has none, and is used all the same, so
  * asking for `active = 1` read everyone who came from 1.x as signed out.
@@ -341,7 +341,7 @@ export const opencodeReads = {
    * a session that is no fork. A fork copies its origin's messages under new
    * ids, in their order, each created when its original was
    * (packages/core/src/session/projector.ts `projectFork`,
-   * anomalyco/opencode v2.3.0), so a copy is the message of its origin
+   * anomalyco/opencode v2.6.7), so a copy is the message of its origin
    * created at that moment; several created in one are taken in order. What
    * either was sent since the fork was made is no copy. An origin since
    * deleted, or rewound past a message, no longer says that message's id.
