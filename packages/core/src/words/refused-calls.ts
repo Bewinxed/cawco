@@ -50,7 +50,18 @@ export const refusedCallWords = {
     ].join("\n");
   },
 
-  /** OpenCode's own rules refused it: it names the action (`said`), never the rule. */
+  /** What OpenCode answers a call its own rule refuses, naming the rule as its config writes it. */
+  opencodeDenied: (
+    action: string,
+    rule: { readonly action: string; readonly resource: string }
+  ): string =>
+    `Permission denied: ${action}, by the rule "${rule.action} ${rule.resource}"`,
+
+  /** What OpenCode answers a command it can't take apart (`reason`, its own word) while a deny rule stands. */
+  opencodeUnread: (action: string, reason: string): string =>
+    `Permission denied: ${action}. A deny rule stands, and this command can't be checked against it (${reason}): rewrite it without eval or other dynamic execution`,
+
+  /** OpenCode's own rules refused it: `said` names the action, and the rule where OpenCode told it (`opencodeDenied`). */
   byOpencodeRule: (said: string): string =>
     `${sentence(said)} A deny rule in OpenCode's settings or this session's covers it. ${CHANGE_THE_RULE}`,
 
