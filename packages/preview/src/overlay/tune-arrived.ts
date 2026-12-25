@@ -9,10 +9,16 @@
  *   element and none of those it takes off, or, in the rule or the
  *   element's own style it writes, what it declares there, or no longer
  *   what it takes away;
- * - the page's dev server said so ({@link ServerUpdates.brought}): an update
- *   Vite stamped after the file was written has landed, and it names the
- *   file, made the page fetch it again, or names the sheet the written rule
- *   stands in (a file other sheets `@import` is no module of its own).
+ * - for a write in a rule, the page's dev server said so
+ *   ({@link ServerUpdates.brought}): an update Vite stamped after the file was
+ *   written has landed, and it names the file, made the page fetch it again,
+ *   or names the sheet the written rule stands in (a file other sheets
+ *   `@import` is no module of its own). A sheet that landed is every
+ *   element's. A component's module that landed has run, and its elements are
+ *   drawn again after, seconds after on a starved machine, so for a class or
+ *   an element's own style that word says nothing: two correct keeps of 2,311
+ *   were put back on it at a load of 150 to 340, the element still in its old
+ *   class.
  *
  * A class is written once its rule is in the page's sheets too
  * ({@link ruled}): a build that makes its stylesheet apart from its modules
@@ -36,6 +42,42 @@ export interface Written {
   sheet: string | null;
 }
 
+const textsIn = (value: unknown): string[] | null =>
+  Array.isArray(value) && value.every((one) => typeof one === "string")
+    ? value
+    : null;
+const textOrNone = (value: unknown): value is string | null =>
+  value === null || typeof value === "string";
+
+/** What a check saved before a reload says its write puts on the page, read back; null for any other shape. */
+export function writtenFrom(value: unknown): Written | null {
+  const { classes, declares, files, rule, sheet } = (value ?? {}) as Partial<
+    Record<keyof Written, unknown>
+  >;
+  const { added, removed } = (classes ?? {}) as Record<string, unknown>;
+  const names = { added: textsIn(added), removed: textsIn(removed) };
+  const from = textsIn(files);
+  const pairs = Array.isArray(declares) ? declares.map(textsIn) : null;
+  if (!(
+    from &&
+    pairs?.every((pair) => pair?.length === 2) &&
+    textOrNone(rule) &&
+    textOrNone(sheet)
+  )) {
+    return null;
+  }
+  return {
+    classes:
+      names.added && names.removed
+        ? { added: names.added, removed: names.removed }
+        : null,
+    declares: pairs as [string, string][],
+    files: from,
+    rule,
+    sheet,
+  };
+}
+
 /** `value` as a style writes `name`'s back: what the page's own declarations are compared with. */
 const asWritten = (name: string, value: string): string => {
   const { style } = document.createElement("div");
@@ -53,6 +95,15 @@ const declaresAll = (
     ([name, value]) =>
       (style?.getPropertyValue(name) ?? "") === asWritten(name, value)
   );
+
+/** Whether an element is still given the class a write takes out, or all of those it puts there: neither, and a state of its own gives it other ones now. Always so for a write that takes none out. */
+export const givenEither = (
+  { added, removed }: NonNullable<Written["classes"]>,
+  el: Element
+): boolean =>
+  removed.length === 0 ||
+  removed.some((name) => el.classList.contains(name)) ||
+  added.every((name) => el.classList.contains(name));
 
 /** Whether the page's sheets, as `built` read them, hold a rule for every class a write adds. */
 export const ruled = ({ classes }: Written, built: Built): boolean =>
