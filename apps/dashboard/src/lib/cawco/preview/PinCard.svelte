@@ -551,9 +551,13 @@
      own title control (a press scrolls the page to it and lights its
      element), its whole name in its tooltip. Leading its row (`flush`), its
      words stand on the card's text column, its hover reaching out into the
-     card's inset. -->
+     card's inset by the padding its words keep. -->
 {#snippet title(flush: boolean)}
-  <div class={["flex min-w-0 flex-1", flush && "-ms-inset"]} data-slot="head">
+  <div
+    class={["flex min-w-0 flex-1", flush && "-ms-items"]}
+    data-slot="head"
+    style:--box-px={flush ? "var(--spacing-items)" : undefined}
+  >
     <BarGlass form="title">
       <BarItem
         data-slot="name"
