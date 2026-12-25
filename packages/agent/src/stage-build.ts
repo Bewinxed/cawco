@@ -128,7 +128,8 @@ const contentHash = async (file: string): Promise<string | undefined> => {
       .update(await readFile(file))
       .digest("hex");
   } catch {
-    return;
+    // Gone, or no file: nothing to compare.
+    
   }
 };
 
@@ -211,15 +212,15 @@ export async function keepReads(
         return [];
       }
       const file = join(folder, name);
-      const [built, here, stamp] = await Promise.all([
+      const [there, here, stamp] = await Promise.all([
         contentHash(input),
         contentHash(file),
         stampOf(file, since),
       ]);
       // One the clone alone holds was made there, never edited here.
-      return built === undefined || here === undefined
+      return there === undefined || here === undefined
         ? []
-        : [{ hash: stamp === MOVED || here !== built ? "" : built, name, stamp }];
+        : [{ hash: stamp === MOVED || here !== there ? "" : there, name, stamp }];
     })
   );
   const kept = read.flat();

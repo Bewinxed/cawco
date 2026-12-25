@@ -57,9 +57,9 @@ import {
   STAGE_RING,
   STAGE_ROOM,
   STAGE_SCROLLED,
+  STAGE_SEEK,
   STAGE_SOURCE,
   STAGE_SOURCED,
-  STAGE_SEEK,
   STAGE_TIME,
   type StageCompare,
   type StageDials,
@@ -79,9 +79,9 @@ import {
   type StageRing,
   type StageRoom,
   type StageScrolled,
+  type StageSeek,
   type StageSource,
   type StageSourced,
-  type StageSeek,
   type StageTime,
 } from "./stage-graph";
 import type { UnsentDraft } from "./unsent-words";

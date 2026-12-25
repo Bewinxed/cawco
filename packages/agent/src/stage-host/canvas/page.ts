@@ -825,12 +825,12 @@ export interface Mode {
   selected: (story: string | null) => void;
   /** A section's module loaded (or loaded again as it was edited): its stories are to be drawn. */
   shown: (section: Section) => void;
+  /** What the page draws from moved ({@link Page.sourced}): the state on show is mounted again from it, in its new document. */
+  sourced: () => Promise<void>;
   /** A file a section is drawn from was swapped in place by its framework's HMR: what it draws stays mounted. */
   swapped: (section: Section) => void;
   /** A story drawn in `body` threw after it mounted (an edit its framework applied in place, an effect): it says why in its own place until it is drawn again. */
   threw: (body: HTMLElement) => void;
-  /** What the page draws from moved ({@link Page.sourced}): the state on show is mounted again from it, in its new document. */
-  sourced: () => Promise<void>;
   /** Vite sent an update (any page's, this page's or not): what the mode lays out is laid out again. */
   updated: () => void;
 }
@@ -892,6 +892,8 @@ export interface Page {
     ready: Ready,
     into: { error?: PageError }
   ) => Mounted | undefined;
+  /** Hears each width's document its stories come to mount in: the first as it opens, and in a build one opened anew for a seeded story. */
+  onFrame: (heard: (opened: WidthFrame) => void) => void;
   /** Its width's document opened, if it isn't yet: a section's load opens it otherwise. */
   open: () => void;
   /** The args a story is written with: as `argsOf`, no dial's in them. */
@@ -900,8 +902,6 @@ export interface Page {
   quietly: (promise: Promise<unknown>) => void;
   /** The stage's own page's reader; null on every page a person uses. */
   readonly reader: Reader | null;
-  /** Hears each width's document its stories come to mount in: the first as it opens, and in a build one opened anew for a seeded story. */
-  onFrame: (heard: (opened: WidthFrame) => void) => void;
   /** Its width's document opened: what its stories load and mount in. */
   readonly ready: Promise<WidthFrame>;
   /**

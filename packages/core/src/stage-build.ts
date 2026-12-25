@@ -116,7 +116,7 @@ export interface StageBuild {
   have?: string;
   /** A view's look, which builds nothing: whether build `have` still draws the design's files as they are, or they have `moved`. */
   look?: true;
-  /** A build nobody waits on (hub design-backfill.ts): made at the machine's lowest priority and answered `busy`, nothing begun, while the machine's cores are all at work; a stage started for it sleeps again after it. */
+  /** A build nobody waits on (hub design-backfill.ts): it takes its turn in the machine's heavy-work line (heavy-slots.ts) and is made at the lowest priority, answered `busy`, nothing built, when no turn came; a stage started for it sleeps again after it. */
   quiet?: true;
   /** Asks build `have` with these of its stories (`file:Story`) read at rest: drawn now where they aren't yet ({@link storiesUnread}), and the build answered with what each read came to ({@link StageBuilt} `sizes`, `unreadable`); `fresh` where another build stands on its machine. */
   read?: string[];
@@ -136,10 +136,10 @@ export interface StageBuilt {
   key: string;
   /** How long the build took, ms. */
   ms: number;
-  /** A design folder's build: each page's document, by its file; none of states files. */
-  pages?: Record<string, string>;
   /** What a page draws its stories in itself by; none in a build kept from before it was written, whose stories stand in frames. */
   page?: BuiltForPage;
+  /** A design folder's build: each page's document, by its file; none of states files. */
+  pages?: Record<string, string>;
   /** What its stories' stylesheets do to one another's drawings in one document; none in a build kept from before it was written, whose stories share none. */
   sheets?: BuiltSheets;
   /** Each story read at rest, as its build draws it ({@link BuiltSizes}): the stories a view was asked to show, read by name after the build is answered ({@link StageBuild} `read`). A story with none is unread, or `unreadable`. */

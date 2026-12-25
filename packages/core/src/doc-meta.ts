@@ -226,6 +226,8 @@ export interface DocMeta {
   step: string;
   /** Its title, as the session last named it. */
   title: string;
+  /** Why a design graph's code no longer builds, as its session's last work on it left it, while its last build stands; gone once one is made. */
+  unbuildable: string;
   /**
    * A design graph not the person's yet, no build of it held (hub
    * artifacts/unbuilt.ts): why its last build failed, once one has, and
@@ -234,8 +236,6 @@ export interface DocMeta {
    * over.
    */
   unbuilt: { heard?: true; inline?: true; why?: string };
-  /** Why a design graph's code no longer builds, as its session's last work on it left it, while its last build stands; gone once one is made. */
-  unbuildable: string;
   /** A design graph's shapes as the views of it said them at rest, by who drew them and what they show (core stage.ts `CanvasShapes`). */
   viewShapes: CanvasShapes["said"];
   /** What the person sent of it that its project holds still, and why (core held-sends.ts); none once a session has it. */

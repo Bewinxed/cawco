@@ -98,6 +98,8 @@ export interface PageWireDeps {
   readonly instanceId: () => string;
   readonly onScreen: () => boolean;
   readonly paneDoc: PaneDoc;
+  /** What a design graph's page draws from. */
+  readonly paneGraph: PaneGraph;
   readonly paneKeys: PaneKeys;
   readonly paneMode: PaneMode;
   readonly paneNotice: PaneNotice;
@@ -109,8 +111,6 @@ export interface PageWireDeps {
   readonly pinHover: PinHover;
   readonly pinThread: PinThread;
   readonly previewFrame: PreviewFrame;
-  /** What a design graph's page draws from. */
-  readonly paneGraph: PaneGraph;
   readonly previewReach: PreviewReach;
   /** Tune on the page: the element chosen, drawn, kept and checked. */
   readonly tune: TuneSession;

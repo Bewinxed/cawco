@@ -71,14 +71,13 @@ import {
   STAGE_RING,
   STAGE_ROOM,
   STAGE_SCROLLED,
+  STAGE_SEEK,
   STAGE_SOURCE,
   STAGE_SOURCED,
-  STAGE_SEEK,
   STAGE_TIME,
   stageCompareOf,
   stageDialsOf,
   stageGuidesOf,
-  stageSourceOf,
   stageLetGoOf,
   stageLoadOf,
   stagePauseOf,
@@ -89,6 +88,7 @@ import {
   stageRingOf,
   stageRoomOf,
   stageSeekOf,
+  stageSourceOf,
 } from "@cawco/core/stage-graph";
 import {
   TUNE_CLEAR,

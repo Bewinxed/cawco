@@ -110,6 +110,8 @@ export interface ArtifactView extends ArtifactChoices {
   folderKey: string | null;
   /** The comments deleted, by id (core `goneOf`). */
   gone: ReadonlySet<string>;
+  /** The build a design graph is drawn from, and when an edit last moved it (core doc-meta.ts `graph`); null for one its stage alone draws. */
+  graph: DocMeta["graph"] | null;
   /** Why no session has his answers: the hub's own Send of them reached none (`meta.notSent`), or his Send is held on the project (core held-sends.ts); null once a session has them. */
   notSent: string | null;
   /** {@link notSent} is a Send his project holds, which a decision page's own foot says; false for one that reached no session, which no page says. */
@@ -124,8 +126,6 @@ export interface ArtifactView extends ArtifactChoices {
   seen: ReadonlySet<string>;
   /** The session that heard the last Send (`meta.sentTo`, core held-sends.ts); null when the hub kept no word of it. */
   sentTo: SentTo | null;
-  /** The build a design graph is drawn from, and when an edit last moved it (core doc-meta.ts `graph`); null for one its stage alone draws. */
-  graph: DocMeta["graph"] | null;
   /** A sheet's stage, as the hub keeps it (live components): its status and the errors in the modules the sheet imports. */
   stage: StageState | null;
   /** A component's tuned timing, every move's records (the doc's `tuned` map, core tuned.ts). */

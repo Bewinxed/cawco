@@ -59,11 +59,6 @@ import {
 } from "@cawco/core/preview/routes";
 import { sourceKeyOf, type Upstream } from "@cawco/core/preview/upstream";
 import {
-  BUILT_PATH,
-  builtFilesBase,
-  drawingAsked,
-} from "@cawco/core/stage-build";
-import {
   BUILT_PARAM,
   canvasOf,
   designOf,
@@ -71,6 +66,11 @@ import {
   CANVAS_PATH as STAGE_CANVAS_PATH,
   WIDTH_DOCUMENT_PARAM,
 } from "@cawco/core/stage";
+import {
+  BUILT_PATH,
+  builtFilesBase,
+  drawingAsked,
+} from "@cawco/core/stage-build";
 import { UNSENT_PATH, UNSENT_SCRIPT_PATH } from "@cawco/core/unsent-words";
 import { previewWords } from "@cawco/core/words/preview";
 import { DOWN_WORDS } from "@cawco/core/words/preview-down";
@@ -129,6 +129,12 @@ import { isLoadOrigin, loadOrigin } from "../db/previews";
 import { decisionHostFile, decisionHostKey } from "../decision-host";
 import { DECISION_ASSETS } from "../decision-program";
 import {
+  folderPage,
+  GRAPH_ASSETS,
+  graphHostFile,
+  graphPage,
+} from "../graph-host";
+import {
   keptKeyFor,
   keptOpened,
   lockedResponse,
@@ -155,12 +161,6 @@ import {
 import { reachOrigin } from "../preview-reach-origin";
 import type { PreviewStop } from "../preview-stops";
 import { folderPath } from "../project-folder";
-import {
-  folderPage,
-  GRAPH_ASSETS,
-  graphHostFile,
-  graphPage,
-} from "../graph-host";
 import { builtBlob, graphHeld, heldBuild } from "../stage-builds-kept";
 import { composePage, type EmbedAt } from "./document";
 import { loadKeyed, wasKeyed } from "./keyed-loads";

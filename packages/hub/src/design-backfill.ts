@@ -6,9 +6,10 @@
  * worked on since is built as its agent works (stage-builds.ts).
  *
  * One at a time, those waiting on the person first and then the newest. Each
- * is asked of its machine as `quiet`: nothing begins while the machine's
- * cores are all at work, and what does runs at its lowest priority, so
- * people's work and agents' checks go ahead of it. A workspace that retired
+ * is asked of its machine as `quiet`: it takes its turn in the machine's
+ * heavy-work line, as a check does (core heavy-slots.ts), and runs at the
+ * lowest priority. A person or an agent who wants one sooner has it built at
+ * once, ahead of the line. A workspace that retired
  * is cut again at its last version for its build, as an open of it would
  * (design-revive.ts), and retires again after.
  *
@@ -29,9 +30,8 @@ import { keepUnbuildable, unbuildable } from "./stage-builds-kept";
 
 /** How long after the hub starts the first is asked. Our call: past the hub's own start and what its machines ask of it as they come back. */
 const FIRST_MS = 5 * 60_000;
-/** How long between one and the next, and before a busy machine is asked again. Our call. */
-const NEXT_MS = 5000;
-const BUSY_MS = 60_000;
+/** How long between one and the next, so a run of designs that need nothing leaves the hub its other work. Our call. */
+const NEXT_MS = 1000;
 /** How long after a pass that left some waiting (their machine away) the next one runs. Our call. */
 const PASS_MS = 60 * 60_000;
 /** How many times a design's code is tried: a first failure may be the network's, as an install's is. */
@@ -53,11 +53,53 @@ export interface DesignBackfillDeps {
   waiting: () => ArtifactRow[];
 }
 
-/** What one design's turn came to: built or never to be (`done`), its machine away (`later`), or the machine at work (`busy`). */
+/** What one design's turn came to: built or never to be (`done`), its machine away (`later`), or no turn in its machine's line yet (`busy`). */
 type Turn = "busy" | "done" | "later";
 
 export const createDesignBackfill = (deps: DesignBackfillDeps): void => {
   const { lifetime } = deps;
+
+  /** Design `row`'s workspace, one that retired cut again: what its turn came to where it can't be, null where it stands. */
+  const standing = async (row: ArtifactRow): Promise<Turn | null> => {
+    if (!deps.retired(row)) {
+      return null;
+    }
+    const back = await deps.revive(row);
+    if (back.ok) {
+      return null;
+    }
+    if (back.down === "machine") {
+      return "later";
+    }
+    keepUnbuildable(row.id, { why: back.why ?? previewWords.goneLine });
+    return "done";
+  };
+
+  /** Design `id` built, its code tried {@link TRIES} times at most; what can't be is kept so. */
+  const built = async (id: string, tried = 1): Promise<Turn> => {
+    const ran = await deps.build(id);
+    if (ran.busy) {
+      return "busy";
+    }
+    if (ran.away) {
+      return "later";
+    }
+    if (ran.fault === null) {
+      return "done";
+    }
+    if (ran.routeless) {
+      keepUnbuildable(id, { routeless: true });
+      return "done";
+    }
+    if (tried < TRIES) {
+      return await built(id, tried + 1);
+    }
+    console.info(
+      `[design backfill] ${shortId(id)} doesn't build, so it stays as it is: ${ran.fault}`
+    );
+    keepUnbuildable(id, { why: previewWords.goneWhy.unbuildable });
+    return "done";
+  };
 
   const turnOf = async (id: string): Promise<Turn> => {
     const row = deps.row(id);
@@ -67,58 +109,27 @@ export const createDesignBackfill = (deps: DesignBackfillDeps): void => {
     if (!(row.machineId && deps.connected(row.machineId))) {
       return "later";
     }
-    if (deps.retired(row)) {
-      const back = await deps.revive(row);
-      if (!back.ok) {
-        if (back.down === "machine") {
-          return "later";
-        }
-        keepUnbuildable(id, { why: back.why ?? previewWords.goneLine });
-        return "done";
-      }
-    }
-    let why: string | null = null;
-    for (let tried = 0; tried < TRIES; tried += 1) {
-      const ran = await deps.build(id);
-      if (ran.busy) {
-        return "busy";
-      }
-      if (ran.away) {
-        return "later";
-      }
-      if (ran.fault === null) {
-        return "done";
-      }
-      if (ran.routeless) {
-        keepUnbuildable(id, { routeless: true });
-        return "done";
-      }
-      why = ran.fault;
-    }
-    console.info(
-      `[design backfill] ${shortId(id)} doesn't build, so it stays as it is: ${why}`
-    );
-    keepUnbuildable(id, { why: previewWords.goneWhy.unbuildable });
-    return "done";
+    return (await standing(row)) ?? (await built(id));
   };
 
-  /** One pass over every design waiting; whether some wait on still. */
+  /** One pass over every design waiting, the first in line read anew each time, so one that begins to wait on the person is next; whether some wait on still. */
   const pass = async (): Promise<boolean> => {
-    const waiting = deps.waiting();
-    if (waiting.length > 0) {
-      console.info(`[design backfill] ${waiting.length} design(s) to build`);
+    const many = deps.waiting().length;
+    if (many > 0) {
+      console.info(`[design backfill] ${many} design(s) to build`);
     }
-    let left = false;
-    for (const { id } of waiting) {
-      let turn = await turnOf(id);
-      while (turn === "busy") {
-        await lifetime.sleep(BUSY_MS);
-        turn = await turnOf(id);
+    const later = new Set<string>();
+    const done = new Set<string>();
+    const next = () =>
+      deps.waiting().find(({ id }) => !(later.has(id) || done.has(id)));
+    for (let row = next(); row; row = next()) {
+      const turn = await turnOf(row.id);
+      if (turn !== "busy") {
+        (turn === "later" ? later : done).add(row.id);
       }
-      left ||= turn === "later";
       await lifetime.sleep(NEXT_MS);
     }
-    return left;
+    return later.size > 0;
   };
 
   const passes = async (): Promise<void> => {
