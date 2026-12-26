@@ -27,6 +27,10 @@
  *   the values it runs with.
  * - a scan of a {@link QUEUES} index, whole, is of what is owed alone.
  *
+ * A statement prepared before the hub listens and kept (a store's own
+ * `.prepare()`, made as the store is) is asked for once, then only run: it is
+ * judged as it first runs from then on, so what only the boot ran is not.
+ *
  * A statement is known by its text with each list of
  * parameters made one (`IN (?, ?, ?)` is `IN (?)`), so a lookup of three ids
  * and one of three hundred are explained once between them; at most
@@ -107,7 +111,7 @@ export interface StatementScan {
 }
 
 export interface StatementPlans {
-  /** From now on, each statement prepared is explained once: what the hub does before it listens (its migrations, its boot) is not. */
+  /** From now on, each statement prepared or run is explained once: what the hub ran before it listened (its migrations, its boot) is not. */
   arm: () => void;
   /** Hears each scan found; those found before it are heard at once. */
   hear: (listener: (scan: StatementScan) => void) => void;
@@ -145,6 +149,8 @@ export const explainStatements = (client: Database): StatementPlans => {
   const explained = new Set<string>();
   /** The statements looked at: Bun hands the same one out again for the same text (connection.ts). */
   const looked = new WeakSet<Statement>();
+  /** The statements prepared before `arm`, each with its text: let go once armed. */
+  const early = new Map<Statement, string>();
   const listeners: ((scan: StatementScan) => void)[] = [];
   const found: StatementScan[] = [];
   let armed = false;
@@ -180,33 +186,11 @@ export const explainStatements = (client: Database): StatementPlans => {
     }
   };
 
-  /** `statement`, whose plan scans with nothing bound, judged as it first runs, on the values it is run with. */
-  const lookAsRun = (statement: Statement, sql: string): void => {
-    const own = RUNS.map((name) => [name, statement[name]] as const);
-    for (const [name, run] of own) {
-      Object.assign(statement, {
-        [name]: (...values: SQLQueryBindings[]) => {
-          for (const [each, was] of own) {
-            Object.assign(statement, { [each]: was });
-          }
-          const scan = scanOf(() => explain(sql, values), sql);
-          if (scan) {
-            tell(scan);
-          }
-          return Reflect.apply(run, statement, values);
-        },
-      });
-    }
-  };
-
-  const look = (statement: Statement, sql: string): void => {
-    if (!armed || looked.has(statement)) {
-      return;
-    }
-    looked.add(statement);
+  /** Whether the statement `sql` is still to be explained: true once for each, and for none past {@link EXPLAINED_MOST}. */
+  const first = (sql: string): boolean => {
     const key = sql.replace(PARAMETER_LIST, "(?)");
     if (explained.has(key)) {
-      return;
+      return false;
     }
     if (explained.size >= EXPLAINED_MOST) {
       if (!full) {
@@ -215,15 +199,58 @@ export const explainStatements = (client: Database): StatementPlans => {
           `[db] ${EXPLAINED_MOST} statements explained on the hub's connection; new ones go unexplained until it restarts`
         );
       }
-      return;
+      return false;
     }
     explained.add(key);
+    return true;
+  };
+
+  /** Hands `judge` the values `statement` next runs with, once, ahead of the run. */
+  const asNextRun = (
+    statement: Statement,
+    judge: (values: SQLQueryBindings[]) => void
+  ): void => {
+    const own = RUNS.map((name) => [name, statement[name]] as const);
+    for (const [name, run] of own) {
+      Object.assign(statement, {
+        [name]: (...values: SQLQueryBindings[]) => {
+          for (const [each, was] of own) {
+            Object.assign(statement, { [each]: was });
+          }
+          judge(values);
+          return Reflect.apply(run, statement, values);
+        },
+      });
+    }
+  };
+
+  /** `sql` judged on the values it is run with. */
+  const judgeWith = (sql: string, values: SQLQueryBindings[]): void => {
+    const scan = scanOf(() => explain(sql, values), sql);
+    if (scan) {
+      tell(scan);
+    }
+  };
+
+  const look = (statement: Statement, sql: string): void => {
+    if (!armed) {
+      early.set(statement, sql);
+      return;
+    }
+    if (looked.has(statement)) {
+      return;
+    }
+    looked.add(statement);
+    if (!first(sql)) {
+      return;
+    }
     const scan = scanOf(() => explain(sql), sql);
     if (!scan) {
       return;
     }
     if (statement.paramsCount > 0) {
-      lookAsRun(statement, sql);
+      // Its plan scans with nothing bound: judged on what it is run with.
+      asNextRun(statement, (values) => judgeWith(sql, values));
     } else {
       tell(scan);
     }
@@ -245,6 +272,14 @@ export const explainStatements = (client: Database): StatementPlans => {
   return {
     arm: () => {
       armed = true;
+      for (const [statement, sql] of early) {
+        asNextRun(statement, (values) => {
+          if (first(sql)) {
+            judgeWith(sql, values);
+          }
+        });
+      }
+      early.clear();
     },
     hear: (listener) => {
       listeners.push(listener);
