@@ -69,6 +69,25 @@ function filesAt(folder: string, path: string, onto: boolean): string[] {
     .sort();
 }
 
+/**
+ * Code that may name a file of `folders`, for the bundler to read it by
+ * before a plugin is handed it: the app's base, or a slash and what stands
+ * at a folder's top, or a slash and the start of a name something is put
+ * `onto`. A module of a project's own seldom does; every one of them was
+ * searched, and each address in it looked for on disk.
+ */
+const mayName = (folders: readonly string[]): RegExp => {
+  const tops = folders
+    .flatMap((folder) => readdirSync(folder))
+    .flatMap((name) => [name, encodeURI(name)])
+    .map((name) => RegExp.escape(name));
+  const named = tops.length > 0 ? `/(?:${tops.join("|")})|` : "";
+  return new RegExp(
+    `${named}/[^/\\s"'\x60]+(?:\\$\\{|["']\\s*\\+)|import\\.meta\\.env\\.BASE_URL`,
+    "u"
+  );
+};
+
 /** `path` as a file's, its escapes read; null where they don't read. */
 const plainOf = (path: string): string | null => {
   try {
@@ -102,11 +121,15 @@ export function publicFiles(base: string) {
   };
 
   return {
+    /** The build's address of the public file import `source` names (`/pic.svg`, as Vue's compiler imports a template's picture), held from now on; null for none. */
+    imported: (source: string): string | null =>
+      source.startsWith("/") ? heldAt(source.slice(1), false) : null,
     /** Every file held, by its place in the build. */
     held: held as ReadonlyMap<string, string>,
-    /** Where the project's public files are, once its config says. */
-    from(named: readonly string[]): void {
+    /** Where the project's public files are, once its config says; what code that may name one looks like ({@link mayName}). */
+    from(named: readonly string[]): RegExp {
       folders = named.filter(existsSync);
+      return mayName(folders);
     },
     /** Puts each file held into the build's output folder. */
     write(outDir: string): void {

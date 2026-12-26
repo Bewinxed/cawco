@@ -26,6 +26,8 @@ import type { Plugin } from "vite";
 const NAMES = /\?names$/u;
 const PREFIX = "\0cawco-theme-names:";
 const SUFFIX = ".js";
+/** A names module's id ({@link idOf}). */
+const NAMES_ID = /^\0cawco-theme-names:.*\.js$/u;
 
 const idOf = (file: string): string => `${PREFIX}${file}${SUFFIX}`;
 
@@ -35,32 +37,32 @@ export function themeNamesImports(): Plugin {
   return {
     name: "cawco:theme-names",
     enforce: "pre",
-    async resolveId(source, importer) {
-      if (!NAMES.test(source)) {
-        return null;
-      }
-      const sheet = await this.resolve(source.replace(NAMES, ""), importer, {
-        skipSelf: true,
-      });
-      return sheet ? idOf(sheet.id) : null;
+    resolveId: {
+      filter: { id: NAMES },
+      async handler(source, importer) {
+        const sheet = await this.resolve(source.replace(NAMES, ""), importer, {
+          skipSelf: true,
+        });
+        return sheet ? idOf(sheet.id) : null;
+      },
     },
-    async load(id) {
-      if (!(id.startsWith(PREFIX) && id.endsWith(SUFFIX))) {
-        return null;
-      }
-      const file = id.slice(PREFIX.length, -SUFFIX.length);
-      // In a build, the sheet is the module's input. In `vite dev` it is
-      // left out of the graph: watched as a file of the module, it would
-      // carry every edit of the sheet to the module again.
-      if (this.environment.mode === "build") {
-        this.addWatchFile(file);
-      }
-      const css = await readFile(file, "utf8");
-      served.set(
-        `${this.environment.name}\0${file}`,
-        JSON.stringify(themeNames(css))
-      );
-      return themeNamesModule(css);
+    load: {
+      filter: { id: NAMES_ID },
+      async handler(id) {
+        const file = id.slice(PREFIX.length, -SUFFIX.length);
+        // In a build, the sheet is the module's input. In `vite dev` it is
+        // left out of the graph: watched as a file of the module, it would
+        // carry every edit of the sheet to the module again.
+        if (this.environment.mode === "build") {
+          this.addWatchFile(file);
+        }
+        const css = await readFile(file, "utf8");
+        served.set(
+          `${this.environment.name}\0${file}`,
+          JSON.stringify(themeNames(css))
+        );
+        return themeNamesModule(css);
+      },
     },
     async hotUpdate({ file, modules, read }) {
       const was = served.get(`${this.environment.name}\0${file}`);

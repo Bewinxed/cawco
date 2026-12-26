@@ -38,6 +38,9 @@ interface SheetContext {
 }
 
 const STYLESHEET = /\.css$/u;
+/** The same by its module's id, whatever its query. */
+const STYLED = /\.css(?:\?|$)/u;
+const PACKAGED = /[\\/]node_modules[\\/]/u;
 /** A stylesheet asked for as text or an address, which no compiler reads. */
 const AS_IS = /(?:^|&)(?:raw|url)\b/u;
 const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//gu;
@@ -121,6 +124,8 @@ export function uiMocks(root: string) {
     },
     transform: {
       order: "pre" as const,
+      // Not one of a package's: the bundler asks it of nothing else.
+      filter: { id: { include: STYLED, exclude: PACKAGED } },
       async handler(this: SheetContext, code: string, id: string) {
         const [file = id, query = ""] = id.split("?");
         if (

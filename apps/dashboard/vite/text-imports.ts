@@ -15,7 +15,9 @@ import { init, parse } from "es-module-lexer";
 import MagicString from "magic-string";
 import type { Plugin } from "vite";
 
-const SCRIPT = /\.[cm]?[jt]sx?$/u;
+const SCRIPT = /\.[cm]?[jt]sx?(?:\?|$)/u;
+/** Such an import, as a module writes it: read off its text by the bundler, so a script with none is handed to no parser. */
+const TEXT_IMPORT = /\bwith\s*\{\s*type\s*:\s*["']text["']/u;
 
 /** Whether a static import's attributes are exactly `{ type: "text" }`. */
 const isText = (
@@ -29,33 +31,35 @@ export function textImports(): Plugin {
   return {
     name: "cawco:text-imports",
     enforce: "pre",
-    async transform(code, id) {
-      const file = id.split("?")[0] ?? id;
-      if (!(SCRIPT.test(file) && code.includes("with"))) {
-        return;
-      }
-      await init;
-      const [imports] = parse(code, file);
-      const out = new MagicString(code);
-      for (const one of imports) {
-        if (
-          one.type !== "static" ||
-          one.specifier === undefined ||
-          !isText(one.attributes)
-        ) {
-          continue;
+    transform: {
+      filter: { id: SCRIPT, code: TEXT_IMPORT },
+      async handler(code, id) {
+        await init;
+        const [imports] = parse(code, id.split("?")[0] ?? id);
+        const out = new MagicString(code);
+        for (const one of imports) {
+          if (
+            one.type !== "static" ||
+            one.specifier === undefined ||
+            !isText(one.attributes)
+          ) {
+            continue;
+          }
+          const joiner = one.specifier.includes("?") ? "&" : "?";
+          out.overwrite(one.start, one.end, `${one.specifier}${joiner}raw`);
+          // The attributes and the `with` before them go: Vite reads a plain import.
+          out.remove(
+            code.lastIndexOf("with", one.attributesStart),
+            one.importEnd
+          );
         }
-        const joiner = one.specifier.includes("?") ? "&" : "?";
-        out.overwrite(one.start, one.end, `${one.specifier}${joiner}raw`);
-        // The attributes and the `with` before them go: Vite reads a plain import.
-        out.remove(
-          code.lastIndexOf("with", one.attributesStart),
-          one.importEnd
-        );
-      }
-      return out.hasChanged()
-        ? { code: out.toString(), map: out.generateMap({ hires: "boundary" }) }
-        : undefined;
+        return out.hasChanged()
+          ? {
+              code: out.toString(),
+              map: out.generateMap({ hires: "boundary" }),
+            }
+          : undefined;
+      },
     },
   };
 }

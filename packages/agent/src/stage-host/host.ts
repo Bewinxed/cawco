@@ -182,7 +182,11 @@ import {
   SHEET_MODULE,
   sheetReader,
 } from "./build-sheets";
-import { compiledOnce, type ResolvedConfig } from "./compiled-once";
+import {
+  compiledOnce,
+  preprocessedWhereTaken,
+  type ResolvedConfig,
+} from "./compiled-once";
 import { answerDocgen, DOCGEN_CHILD, holdCheckers, propsOf } from "./docgen";
 import { compiledRead, frameworkOf, JSX_FILE } from "./frameworks";
 import {
@@ -2757,6 +2761,19 @@ export { module };
 `;
 }
 
+/** Code no module is: what a filter reads by until it is set. */
+const NEVER = /$./u;
+/** A package's module, or one of the stage's own. */
+const NOT_ITS_OWN = /[\\/]node_modules[\\/]|cawco:/u;
+/** One of the stage's modules as an import names it: a states file's section, a story's, or the canvas's own. */
+const STAGE_NAME = /^cawco:(?:sheet|story|stage)\//u;
+/** An import by an address from the site's root, a public file's among them: one that is a file on disk was resolved before the stage is asked. */
+const FROM_SITE = /^\/[^/]/u;
+/** A public file's module: its address in the build after it. */
+const PUBLIC_FILE = "cawco:public/";
+/** What the stage's plugin for a build serves: its modules, and a states file cut to one story. */
+const STAGE_SERVED = /^\0cawco:|[?&]cawco-story=/u;
+
 /**
  * The stage's plugin for a build: its virtual modules (the canvas's own
  * and each states file's section, as {@link cawcoStage} serves them live),
@@ -2769,6 +2786,18 @@ function builtPlugin(
 ) {
   /** Each states file's sheet, being read. */
   const sheets = new Map<string, Promise<SheetRead>>();
+  /** What the project's own modules are read for: its public files, named once its config says where they are. */
+  const publicNamed = {
+    filter: { code: NEVER as RegExp, id: { exclude: NOT_ITS_OWN } },
+    // Its scripts as their frameworks compiled them, and its stylesheets before Vite makes scripts of them.
+    handler(code: string, id: string) {
+      if (NOT_ITS_OWN.test(id)) {
+        return null;
+      }
+      const named = out.public.named(code);
+      return named === code ? null : { code: named, map: null };
+    },
+  };
   return {
     name: "cawco:stage-build",
     // After every config hook: the build is served under the artifact's address, whatever base the project names.
@@ -2777,7 +2806,7 @@ function builtPlugin(
       handler: ({ publicDir }: { publicDir?: string | false }) => {
         // Nuxt serves its layers' itself and gives its Vite none; else as the project's config and its plugins name it (SvelteKit's `static/`), Vite's default where none does.
         const own = publicDir === false ? [] : [publicDir ?? "public"];
-        out.public.from(
+        publicNamed.filter.code = out.public.from(
           nuxtOptions
             ? nuxtOptions._layers.map(({ cwd }) => join(cwd, "public"))
             : own.map((folder) => resolve(root, folder))
@@ -2797,49 +2826,58 @@ function builtPlugin(
         };
       },
     },
-    // Its scripts as their frameworks compiled them, and its stylesheets before Vite makes scripts of them.
-    transform(code: string, id: string) {
-      if (id.includes(`${sep}node_modules${sep}`) || id.includes("cawco:")) {
-        return null;
-      }
-      const named = out.public.named(code);
-      return named === code ? null : { code: named, map: null };
+    transform: publicNamed,
+    resolveId: {
+      filter: { id: [STAGE_NAME, FROM_SITE] },
+      handler(id: string) {
+        if (STAGE_NAME.test(id)) {
+          return `\0${id}`;
+        }
+        const address = out.public.imported(id);
+        return address === null ? null : `\0${PUBLIC_FILE}${address}`;
+      },
     },
-    resolveId(id: string) {
-      return [VIRTUAL, VIRTUAL_STORY, VIRTUAL_STAGE].some((one) =>
-        id.startsWith(one)
-      )
-        ? `\0${id}`
-        : null;
-    },
-    load(this: BuildContext, id: string) {
-      const modules: Modules = {
-        compile: (component) => this.load({ id: component }),
-        resolve: async (source, importer) => {
-          const file = (await this.resolve(source, importer))?.id.split("?")[0];
-          return file && existsSync(file) ? file : null;
-        },
-      };
-      if (id.startsWith(`\0${VIRTUAL_STAGE}`)) {
-        return stageModule(id.slice(VIRTUAL_STAGE.length + 1), modules, false);
-      }
-      const refused = (error: unknown): never => {
-        out.refused ??= error;
-        throw error;
-      };
-      const named = storyOfId(id);
-      if (named) {
-        return storySection(named.file, named.story, modules).catch(refused);
-      }
-      const section = sectionOfId(id);
-      if (section !== null) {
-        return builtSection(section, modules, sheets).catch(refused);
-      }
-      const [file = id, query = ""] = id.split("?");
-      const story = new URLSearchParams(query).get(STORY_QUERY);
-      return story === null
-        ? null
-        : storyOnly(file, readFileSync(file, "utf8"), story);
+    load: {
+      filter: { id: STAGE_SERVED },
+      handler(this: BuildContext, id: string) {
+        const modules: Modules = {
+          compile: (component) => this.load({ id: component }),
+          resolve: async (source, importer) => {
+            const file = (await this.resolve(source, importer))?.id.split(
+              "?"
+            )[0];
+            return file && existsSync(file) ? file : null;
+          },
+        };
+        if (id.startsWith(`\0${PUBLIC_FILE}`)) {
+          const address = id.slice(PUBLIC_FILE.length + 1);
+          return `export default ${JSON.stringify(address)};`;
+        }
+        if (id.startsWith(`\0${VIRTUAL_STAGE}`)) {
+          return stageModule(
+            id.slice(VIRTUAL_STAGE.length + 1),
+            modules,
+            false
+          );
+        }
+        const refused = (error: unknown): never => {
+          out.refused ??= error;
+          throw error;
+        };
+        const named = storyOfId(id);
+        if (named) {
+          return storySection(named.file, named.story, modules).catch(refused);
+        }
+        const section = sectionOfId(id);
+        if (section !== null) {
+          return builtSection(section, modules, sheets).catch(refused);
+        }
+        const [file = id, query = ""] = id.split("?");
+        const story = new URLSearchParams(query).get(STORY_QUERY);
+        return story === null
+          ? null
+          : storyOnly(file, readFileSync(file, "utf8"), story);
+      },
     },
     async renderStart(this: Pick<BuildContext, "emitFile">) {
       for (const [file, read] of sheets) {
@@ -6292,10 +6330,14 @@ function stamp() {
     // stand before the stage's in the merged config.
     transform: {
       order: "pre" as const,
+      filter: { id: STAMPED },
       handler: stampTransform,
     },
   };
 }
+
+/** A file whose elements are stamped: a Vue component's, or JSX's, never a part of one by a query. */
+const STAMPED = /\.(?:vue|[jt]sx)$/u;
 
 /** One module stamped by code-inspector's transform; null when it is none the stage stamps. */
 async function stampTransform(code: string, id: string) {
@@ -6330,6 +6372,7 @@ const STAMPED_FROM = new RegExp(
 
 /** A Kit stub's id: `cawco:kit/navigation`. */
 const KIT_STUB = "cawco:kit/";
+const KIT_STUB_ID = /^\0?cawco:kit\//u;
 /** `goto` and its kind on a sheet: they say so, and do nothing. */
 const SAYS = (name: string) =>
   `console.info("[cawco] ${name} on a sheet does nothing")`;
@@ -6770,13 +6813,16 @@ function cawcoStandIns() {
             }
           : {},
     },
-    resolveId(id: string) {
-      return id.startsWith(KIT_STUB) ? `\0${id}` : null;
+    resolveId: {
+      filter: { id: KIT_STUB_ID },
+      handler: (id: string) => (id.startsWith(KIT_STUB) ? `\0${id}` : null),
     },
-    load(id: string) {
-      return id.startsWith(`\0${KIT_STUB}`)
-        ? (KIT_STUBS[id.slice(KIT_STUB.length + 1)] ?? null)
-        : null;
+    load: {
+      filter: { id: KIT_STUB_ID },
+      handler: (id: string) =>
+        id.startsWith(`\0${KIT_STUB}`)
+          ? (KIT_STUBS[id.slice(KIT_STUB.length + 1)] ?? null)
+          : null,
     },
   };
 }
@@ -6786,6 +6832,7 @@ function svelteKept() {
   return {
     name: "cawco:stage-svelte-kept",
     configResolved(config: ResolvedConfig) {
+      preprocessedWhereTaken(config);
       let tools: string;
       try {
         tools = ["svelte", "@sveltejs/vite-plugin-svelte", "vite"]
