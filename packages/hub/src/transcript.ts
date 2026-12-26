@@ -1277,6 +1277,12 @@ export class TranscriptBuilder {
     return this.flush();
   }
 
+  /** The turn runs, by its agent's word and no frame: it is inside a call. */
+  runTurn(): TranscriptEvent[] {
+    this.setTail({ busy: true });
+    return this.flush();
+  }
+
   /** Ends the live tail without a frame: the process behind it is gone. */
   endTurn(): TranscriptEvent[] {
     this.setTail({ busy: false, currentTool: null });

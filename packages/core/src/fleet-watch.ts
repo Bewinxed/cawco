@@ -60,6 +60,10 @@ export const pulseAtWork = (pulse: SessionPulse): boolean =>
   (pulse.activity === "working" &&
     !DESIGNED_WAITS.has(cawcoToolOf(pulse.currentTool?.name ?? "") ?? ""));
 
+/** Whether a session's turn is inside a call, by its pulse: the one stretch of a turn that may say nothing for an hour. */
+export const pulseInCall = ({ busy, currentTool }: SessionPulse): boolean =>
+  busy && currentTool !== null;
+
 /** The longest result that may be an acknowledgement ({@link acknowledgesOnly}), in characters. */
 const ACK_LENGTH = 120;
 /** The most words an acknowledgement says beside its call's own input. */

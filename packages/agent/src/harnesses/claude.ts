@@ -4591,6 +4591,10 @@ class ClaudeSession implements HarnessSession {
       : undefined;
   }
 
+  callRunning(): ({ id: string } & RunningCall) | undefined {
+    return this.#running.newest();
+  }
+
   heldSince(): number | undefined {
     const starts = [...this.#backgroundSince.values()];
     return starts.length > 0 ? Math.min(...starts) : undefined;
