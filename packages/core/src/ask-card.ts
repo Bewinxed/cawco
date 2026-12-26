@@ -31,6 +31,10 @@ export const SHOWN = z.union([
 ]);
 export type Shown = z.infer<typeof SHOWN>;
 
+/** Whether a link in a question's words is to a clip it shows: a still is a picture there, never a link (hub parked-question.ts `shownMarkdown`). */
+export const isAskClip = (href: string): boolean => ASK_SHOWN.test(href);
+const ASK_SHOWN = /^\/api\/asks\/[^/]+\/shown\?/u;
+
 /** Whether `shown` is a picture of how something looks: a still, a clip or a design's frame. */
 const isPicture = (shown: Shown | undefined): boolean =>
   shown !== undefined &&

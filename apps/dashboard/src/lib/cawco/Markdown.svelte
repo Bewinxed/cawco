@@ -4,8 +4,10 @@
    * draws of CawCo in the words: each mention a session's reference, each
    * skill the session has its chip, a fence the console's code well, a
    * `cawco:` link its kind's element, a link to a file's path the file's
-   * chip, and a picture given by its file's path that file.
+   * chip, a picture given by its file's path that file, and a link to a clip
+   * a question shows that clip, played where it stands.
    */
+  import { isAskClip } from "@cawco/core/ask-card";
   import { inlineBlockName } from "@cawco/core/inline-blocks";
   import { renameFences } from "@cawco/core/markdown-code";
   import { outsideCode } from "@cawco/core/outside-code";
@@ -20,6 +22,8 @@
   } from "svelte-words";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { Markdown } from "#lib/components/ui/markdown/index.js";
+  import { fileAt } from "#lib/platform/hub-file.js";
+  import LateModule from "#lib/platform/LateModule.svelte";
   import { markMentions } from "./find/mention.svelte";
   import { markdownBlocksHere } from "./markdown-blocks";
   import {
@@ -196,8 +200,26 @@
      chip), or as its label alone when the dashboard knows no such kind or
      id (references.ts). A file's path is that file's chip, or the label
      alone where neither the session nor its project has the file. Every
-     other link is markdown's own anchor. -->
-{#snippet link({ href, html, text }: MarkdownLink)}
+     other link is markdown's own anchor. A clip a question shows is its
+     player. -->
+{#snippet link({ href, html, text, title }: MarkdownLink)}
+  {#if href && isAskClip(href)}
+    <LateModule load={() => import("./tasks/MediaPlayer.svelte")}>
+      {#snippet children({ default: MediaPlayer })}
+        <MediaPlayer
+          capped
+          kind="video"
+          name={title ?? text}
+          source={fileAt(href)}
+        />
+      {/snippet}
+    </LateModule>
+  {:else}
+    {@render reference(href, html, text)}
+  {/if}
+{/snippet}
+
+{#snippet reference(href: string | null, html: string, text: string)}
   {const drawn = $derived(
     (fleet()?.referenceOf ?? plainReferenceOf)(referenceIn(href ?? ""))
   )}
@@ -231,6 +253,9 @@
     image: ({ src }) => writtenPath(src) !== null,
     inlineCode: () => chips,
     link: ({ href }) =>
-      !!href && (href.startsWith("cawco:") || writtenPath(href) !== null),
+      !!href &&
+      (href.startsWith("cawco:") ||
+        isAskClip(href) ||
+        writtenPath(href) !== null),
   }}
 />

@@ -26,7 +26,7 @@ const fenced = (code: string, lang = ""): string => {
 const linkWords = (words: string): string =>
   words.replace(/\s+/gu, " ").replace(/[[\]\\]/gu, String.raw`\$&`);
 
-/** A thing shown, in markdown: a still from the hub's held copy, a clip or a design as the link that opens it, a diagram or code in its fence. */
+/** A thing shown, in markdown: a still from the hub's held copy, a clip as the link the dashboard plays in its place (Markdown.svelte), a design as the link that opens it, a diagram or code in its fence. */
 const shownMarkdown = (
   shown: Shown,
   at: { ask: string; option?: number; question: number }
@@ -39,7 +39,9 @@ const shownMarkdown = (
     return `![${linkWords(shown.alt)}](${path})`;
   }
   if ("video" in shown) {
-    return `[${linkWords(askWords.openShown(shown.alt.trim() || askWords.shownClip))}](${path})`;
+    // Its own words as the link's title: what the player calls it.
+    const name = linkWords(shown.alt.trim() || askWords.shownClip);
+    return `[${askWords.openShown(name)}](${path} "${name.replaceAll('"', String.raw`\"`)}")`;
   }
   if ("artifact" in shown) {
     return artifactLink(
