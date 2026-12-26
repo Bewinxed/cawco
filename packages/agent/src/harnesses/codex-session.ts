@@ -63,6 +63,7 @@ import {
 } from "@cawco/core/session/controls";
 import { ownSessionEnvironment } from "@cawco/core/session-env";
 import {
+  INTERRUPTED_TURN,
   MESSAGES_HELD,
   MESSAGES_READ,
   type ModelTurnUsage,
@@ -704,6 +705,8 @@ class CodexSession implements HarnessSession {
   #ended: Deferred.Deferred<void> | undefined;
   /** A `/compact` Codex was asked for and has not begun: whether it named a focus, which Codex takes none of. */
   #compactAsked: { focus: boolean } | undefined;
+  /** That `/compact`'s send, read as its turn starts: Codex answers the request before then, with no turn yet to interrupt (0.180.0). */
+  #compactSend: string | undefined;
   /** What asked for the compaction running now, or the last one; none for one Codex began itself. */
   #compacting: { focus: boolean } | undefined;
   #turnStartTokens: V2.TokenUsageBreakdown | undefined;
@@ -1501,6 +1504,10 @@ class CodexSession implements HarnessSession {
     this.#lastText = "";
     this.#turnDid = { refused: false, worked: false };
     this.#setBusy(true);
+    if (this.#compactSend !== undefined) {
+      this.#sayRead(this.#compactSend);
+      this.#compactSend = undefined;
+    }
   }
 
   /** A part of the session's own reply or thinking, as it streams. */
@@ -1878,7 +1885,9 @@ class CodexSession implements HarnessSession {
       ...refusal,
       ...(failed && info && codexFault(info) ? { providerFault: true } : {}),
       ...(context === undefined ? {} : { contextTokens: context }),
-      ...(turn.status === "interrupted" ? { stop_reason: "interrupted" } : {}),
+      ...(turn.status === "interrupted"
+        ? { stop_reason: INTERRUPTED_TURN }
+        : {}),
       // An interrupt ends what it runs ({@link interrupt}).
       wakes: {
         background:
@@ -2319,14 +2328,17 @@ class CodexSession implements HarnessSession {
       // thread alone, and `compact_prompt` is set as a thread starts (0.180.0).
       // Words after the command are said not taken with its boundary.
       this.#compactAsked = { focus: command.args !== "" };
+      this.#compactSend = message.uuid;
       this.#peer
         .request(
           "thread/compact/start",
           { threadId: thread },
           { send: { as: "kept", uuid: message.uuid } }
         )
-        .then(() => this.#sayRead(message.uuid))
-        .catch((error: unknown) => this.#ctx.rejected(message.uuid, error));
+        .catch((error: unknown) => {
+          this.#compactSend = undefined;
+          this.#ctx.rejected(message.uuid, error);
+        });
       return;
     }
     this.#unread.set(message.uuid, text);

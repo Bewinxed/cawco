@@ -178,6 +178,7 @@ import { alreadyIngested, resumeCursor } from "@cawco/core/stream";
 import { deriveTitleFromFirstMessage } from "@cawco/core/title";
 import { INSTALL_TOOL, LIST_TOOLS, type ToolStatus } from "@cawco/core/tools";
 import { saidIn } from "@cawco/core/transcript-rules";
+import { TURN_BEGIN_MS } from "@cawco/core/turn-cuts";
 import { unhandled } from "@cawco/core/unhandled";
 import { fleetRulesWords } from "@cawco/core/words/fleet-rules";
 import { folderViewWords } from "@cawco/core/words/folder-view";
@@ -625,6 +626,9 @@ const HARNESS_LISTING_MS = 10_000;
 
 /** How often a start that waits for a turn's end looks at it ({@link SessionSupervisor.#turnEnded}). */
 const TURN_END_LOOK_MS = 250;
+
+/** How often an interrupt that waits for a turn to begin looks at it ({@link SessionSupervisor.#turnBegun}): well inside a model's first answer, so no command of the turn runs. */
+const TURN_BEGIN_LOOK_MS = 20;
 
 /**
  * A listed session with its first prompt as a title
@@ -1236,6 +1240,15 @@ export class SessionSupervisor {
    * stop ends the wait: the start is dropped ({@link dispatch}).
    */
   readonly #relaunchWaits = new Map<string, Deferred.Deferred<never, Error>>();
+  /**
+   * The message that opens each session's next turn, by uuid: handed to its
+   * harness at rest, until its model answers. It opens it still while it is
+   * unread ({@link #handed}): until then no turn runs for an interrupt to cut
+   * ({@link #turnBegun}).
+   */
+  readonly #opening = new Map<string, string>();
+  /** The sessions a stop is on its way to, from its arrival until it has run ({@link dispatch}): an interrupt ahead of it waits for no turn to begin ({@link #turnBegun}). */
+  readonly #stopsComing = new Set<string>();
   /**
    * The sessions whose waiting start was a rewind when a stop ended the wait,
    * until that stop has run: the process it ends still holds the turns taken
@@ -1892,6 +1905,7 @@ export class SessionSupervisor {
         this.#relaunchWaits.get(stopping),
         "The session was stopped while its start again waited for its turn to end, so it was not started again."
       );
+      this.#stopsComing.add(stopping);
     }
     // The session's turn runs on while a start that replaces it waits for
     // the turn's end ({@link #turnEnded}): what the turn needs from here (an
@@ -1971,6 +1985,11 @@ export class SessionSupervisor {
       } finally {
         folder?.end();
         release?.();
+        if (envelope.verb === "stop") {
+          this.#stopsComing.delete(
+            envelope.instanceId ?? envelope.payload.instanceId
+          );
+        }
       }
     });
     const queue =
@@ -2468,6 +2487,52 @@ export class SessionSupervisor {
   }
 
   /**
+   * Waits until `session` has begun the turn of the message it was handed at
+   * rest ({@link #opening}), for the interrupt behind that message to cut:
+   * one that comes first cuts nothing, on any harness, and the message then
+   * runs to its end. Claude Code even reads an interrupt sent in the same
+   * instant ahead of the message (2.1.358, against a mock API: the command
+   * ran 3 times of 3, and 0 of 12 once the interrupt waited for the CLI's
+   * `started`). At once with no such message: nothing was sent, or a turn
+   * runs already, which a later message only joins. False when none has begun
+   * and a stop is on its way to the session, which ends that turn itself;
+   * throws once {@link TURN_BEGIN_MS} pass with none begun.
+   */
+  async #turnBegun(
+    instanceId: string,
+    session: HarnessSession
+  ): Promise<boolean> {
+    const opens = (): boolean => {
+      const uuid = this.#opening.get(instanceId);
+      return (
+        uuid !== undefined &&
+        this.#live.sessions.get(instanceId) === session &&
+        this.#handed.get(instanceId)?.has(uuid) === true
+      );
+    };
+    // The promise edge of the wait.
+    const waited = await runPromise(
+      lookUntil(
+        {
+          every: TURN_BEGIN_LOOK_MS,
+          until: (waits: boolean) => !waits,
+          deadlineMs: TURN_BEGIN_MS,
+        },
+        Effect.sync(() => opens() && !this.#stopsComing.has(instanceId))
+      )
+    );
+    if (waited.kind === "deadline") {
+      throw new Error(
+        harnessWords.turnNotBegun(
+          session.harness,
+          Math.round(waited.after / 1000)
+        )
+      );
+    }
+    return !opens();
+  }
+
+  /**
    * What `takes` says session `instanceId` left running goes on without its
    * process, which this agent is about to end (`how`), as `to`'s
    * (kept-jobs.ts): or this throws, and nothing of it changed.
@@ -2787,6 +2852,7 @@ export class SessionSupervisor {
    * stop.
    */
   #forgetProcess(instanceId: string): void {
+    this.#opening.delete(instanceId);
     this.#cacheCold.delete(instanceId);
     this.#failureRun.delete(instanceId);
     this.#line.delete(instanceId);
@@ -4080,6 +4146,7 @@ export class SessionSupervisor {
         this.#noteFailOpen(instanceId, message);
         this.#noteCompact(adapter.kind, holder.session, message);
         this.#noteRead(instanceId, message);
+        this.#noteAnswer(instanceId, message);
         const ping = this.#live.keepAlivePing(instanceId);
         if (
           ping &&
@@ -5210,6 +5277,32 @@ export class SessionSupervisor {
         };
   }
 
+  /** Send `uuid`, handed to the session's harness, opens its next turn when it is at rest ({@link #opening}). A keep-alive ping is no turn of the session's: what comes behind it opens one. */
+  #noteOpening(instanceId: string, uuid: string): void {
+    if (
+      !this.#live.turnRunning(instanceId) ||
+      this.#live.keepAlivePing(instanceId) !== undefined
+    ) {
+      this.#opening.set(instanceId, uuid);
+    }
+  }
+
+  /**
+   * The session's model answers, so a turn runs for an interrupt to cut, one
+   * the harness began on its own included, which the message handed at rest
+   * joins and may read much later ({@link #opening}). A keep-alive ping's
+   * answer is no such turn.
+   */
+  #noteAnswer(instanceId: string, message: NeutralMessage): void {
+    if (
+      (message.type === "assistant" || message.type === "stream_event") &&
+      !message.parent_tool_use_id &&
+      this.#live.keepAlivePing(instanceId) === undefined
+    ) {
+      this.#opening.delete(instanceId);
+    }
+  }
+
   /**
    * The sends a harness says it read are taken ({@link noteTaken}), kept
    * before the frame that says so goes on to the hub, and no longer any
@@ -5683,6 +5776,7 @@ export class SessionSupervisor {
       return;
     }
     this.#noteHanded(payload, heldAs);
+    this.#noteOpening(instanceId, payload.message.uuid);
     const { message, texts } = await withFiles(
       instanceId,
       payload.message,
@@ -5793,6 +5887,7 @@ export class SessionSupervisor {
       this.#failureRun.delete(instanceId);
       this.#noteHanded(payload);
       message = this.#carryNotes(instanceId, session, message);
+      this.#noteOpening(instanceId, message.uuid);
     }
     session.send(message, { attachments, images });
   }
@@ -6350,6 +6445,12 @@ export class SessionSupervisor {
       return this.#workInFlight(instanceId, control.args[0] === true);
     }
     const session = this.#session(instanceId);
+    if (
+      control.method === CONTROL_INTERRUPT &&
+      !(await this.#turnBegun(instanceId, session))
+    ) {
+      return undefined;
+    }
     if (control.method === CONTROL_WITHDRAW_SEND) {
       const [uuid] = control.args;
       const handed = this.#handed.get(instanceId);

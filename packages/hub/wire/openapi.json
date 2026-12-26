@@ -59853,6 +59853,7 @@
             "type": "string"
           },
           "stop_reason": {
+            "description": "Why the model stopped, in its harness's word; {@link INTERRUPTED_TURN} on a turn an interrupt cut ({@link wasInterrupted}).",
             "type": "string"
           },
           "subtype": {

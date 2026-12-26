@@ -28,8 +28,16 @@ export interface TurnCut {
   cause: string;
 }
 
-/** How long after a cut the harness's line for it can land: its abort, then its write. */
-const CUT_REACH_MS = 30_000;
+/**
+ * How long an interrupt waits on its machine for the turn of the message
+ * before it to begin (agent session.ts `#turnBegun`). Our choice: past a
+ * harness's start with its MCP servers and its rules, which the first message
+ * waits for; a harness that has begun nothing by then has stuck.
+ */
+export const TURN_BEGIN_MS = 120_000;
+
+/** How long after a cut the harness's line for it can land: the wait for the turn to begin, its abort, then its write. */
+const CUT_REACH_MS = TURN_BEGIN_MS + 30_000;
 
 /** How far a machine's clock, which a stored entry is dated by, may run behind the hub's. */
 const CUT_SKEW_MS = 5000;

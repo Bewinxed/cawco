@@ -1138,6 +1138,7 @@ export interface NeutralResultMessage {
    */
   serverStopped?: true;
   session_id?: string;
+  /** Why the model stopped, in its harness's word; {@link INTERRUPTED_TURN} on a turn an interrupt cut ({@link wasInterrupted}). */
   stop_reason?: string | null;
   subtype: string;
   /** When the harness stored what it closes on ({@link NeutralAssistantMessage.timestamp}). */
@@ -1161,6 +1162,19 @@ export interface NeutralResultMessage {
    */
   wakes?: TurnWakes;
 }
+
+/** The `stop_reason` of a turn an interrupt cut, set by its harness's adapter from the harness's own word. */
+export const INTERRUPTED_TURN = "interrupted";
+
+/**
+ * Whether an interrupt cut the turn `result` closes, as its harness says it:
+ * OpenCode by the `aborted` subtype, every other by {@link INTERRUPTED_TURN}.
+ * It does not say who asked: CawCo's own cuts of a turn read so too.
+ */
+export const wasInterrupted = (
+  result: Pick<NeutralResultMessage, "stop_reason" | "subtype">
+): boolean =>
+  result.subtype === "aborted" || result.stop_reason === INTERRUPTED_TURN;
 
 /**
  * The work a session started that will wake it later, counted as a turn

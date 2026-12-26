@@ -54,7 +54,7 @@ import type {
   SentMessage,
   SessionMessage,
 } from "@cawco/core/session-messages";
-import { SEND_STATES } from "@cawco/core/session-messages";
+import { SEND_STATES, wasInterrupted } from "@cawco/core/session-messages";
 import { shortId, shortSha } from "@cawco/core/short-id";
 import { personWords } from "@cawco/core/skill-words";
 import {
@@ -856,9 +856,28 @@ export const createSends = (ctx: SendsContext) => {
    * ends in an error result, which was handed back as a failed turn and
    * failed its item. Marked as the interrupt is sent, before that result
    * arrives. Only a turn under way is marked: an idle session's next turn
-   * is its own.
+   * is its own. One the interrupt was sent ahead of is marked as it ends
+   * ({@link interruptsAsked}).
    */
   const interruptedTurns = new Set<string>();
+
+  /**
+   * Sessions an interrupt or a stop was asked of with a turn under way or a
+   * message on its way, until the next turn's end. That turn is
+   * {@link interruptedTurns}' when its harness says it was cut (core
+   * `wasInterrupted`): the message may be read only after the interrupt was
+   * sent, and Claude Code's `init`, which each of its turns opens with, takes
+   * away a mark made before. The harness's word alone is not enough: CawCo's
+   * agent cuts turns of its own accord too (a hook that can no longer run,
+   * rules not taken, a failure repeated), and what those had read fails.
+   */
+  const interruptsAsked = new Set<string>();
+
+  /** Whether a message is on its way to the session, handed over and not read. */
+  const messageOnItsWay = (instanceId: string): boolean =>
+    ctx.db
+      .sendsIn(instanceId, ["pending"])
+      .some((send) => !(send.owedHeld || isQuietNote(send.body)));
 
   /**
    * The session's turn was cut into by an interrupt, so the error that closes
@@ -874,11 +893,13 @@ export const createSends = (ctx: SendsContext) => {
     // A compaction after a move ends at an interrupt of either of its turns.
     ctx.stopCompaction(instanceId);
     unanswered.delete(instanceId);
-    if (
-      turnsWritten.has(instanceId) ||
-      ctx.pulses.get(instanceId)?.busy === true
-    ) {
+    const underWay =
+      turnsWritten.has(instanceId) || ctx.pulses.get(instanceId)?.busy === true;
+    if (underWay) {
       interruptedTurns.add(instanceId);
+    }
+    if (underWay || messageOnItsWay(instanceId)) {
+      interruptsAsked.add(instanceId);
     }
     ctx.workItems.interrupted(instanceId, hold);
     // A turn its owner stopped is not one that waits on them: no push.
@@ -2042,6 +2063,14 @@ export const createSends = (ctx: SendsContext) => {
     frame: FramePayload & { kind: "frame" }
   ): void => {
     const neutral = frame.message;
+    if (
+      neutral.type === "result" &&
+      !frame.keepAlive &&
+      interruptsAsked.delete(instanceId) &&
+      wasInterrupted(neutral)
+    ) {
+      interruptedTurns.add(instanceId);
+    }
     // A turn its account's limit refused fails nothing it read: the session
     // reads it when it goes on — carried on at the reset or on another
     // account, or from a summary that carries its last turns verbatim. Nor
@@ -2067,7 +2096,12 @@ export const createSends = (ctx: SendsContext) => {
       return;
     }
     const waiting = unanswered.get(instanceId);
-    if (!(neutral.is_error && waiting?.size)) {
+    // An interrupt's cut fails nothing its turn read, a message read only
+    // after the interrupt was sent included.
+    if (
+      !(neutral.is_error && waiting?.size) ||
+      interruptedTurns.has(instanceId)
+    ) {
       unanswered.delete(instanceId);
       return;
     }

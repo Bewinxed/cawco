@@ -88,6 +88,7 @@ import {
   CONTROL_SUPPORTED_MODELS,
 } from "@cawco/core/session/controls";
 import {
+  INTERRUPTED_TURN,
   MESSAGES_READ,
   MESSAGES_STORED,
   type NeutralMessage,
@@ -2100,7 +2101,7 @@ class AgySession {
       ...(this.#context?.used === undefined
         ? {}
         : { contextTokens: this.#context.used }),
-      ...(stopReason === "cancelled" ? { stop_reason: "interrupted" } : {}),
+      ...(stopReason === "cancelled" ? { stop_reason: INTERRUPTED_TURN } : {}),
       wakes: this.#wakes(),
       session_id: sessionId,
     });

@@ -56,7 +56,11 @@ import type {
   SentMessage,
   SlashCommand,
 } from "@cawco/core/session-messages";
-import { MESSAGES_READ, usageByModel } from "@cawco/core/session-messages";
+import {
+  INTERRUPTED_TURN,
+  MESSAGES_READ,
+  usageByModel,
+} from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { personWords, withSkillMarkers } from "@cawco/core/skill-words";
 import { withPastedText } from "@cawco/core/transcript-rules";
@@ -1820,6 +1824,13 @@ class PiSession implements HarnessSession {
           turnUsage,
           total_cost_usd: this.#costSoFar(turnUsage),
           ...(failed ? { errors } : {}),
+          // pi ends the message its abort cut so, and the run with it.
+          ...(event.messages.some(
+            (message) =>
+              message.role === "assistant" && message.stopReason === "aborted"
+          )
+            ? { stop_reason: INTERRUPTED_TURN }
+            : {}),
           ...(failed && atProviderLimit(answer) ? { atLimit: true } : {}),
           ...(failed && atProviderLimit(answer) && answer.resetsAt !== undefined
             ? { limitResetsAt: answer.resetsAt }

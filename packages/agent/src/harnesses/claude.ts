@@ -38,6 +38,7 @@ import {
   renameSession,
   type SDKMessage,
   type SDKMessageOrigin,
+  type SDKResultMessage,
   type SDKSessionInfo,
   type SDKUserMessage,
   type Options as SdkOptions,
@@ -45,6 +46,7 @@ import {
   type SessionStoreEntry,
   type Settings,
   type SyncHookJSONOutput,
+  type TerminalReason,
   tagSession,
 } from "@anthropic-ai/claude-agent-sdk";
 import { errnoCode, isGone } from "@cawco/core/absent";
@@ -201,6 +203,7 @@ import type {
 } from "@cawco/core/session-messages";
 import {
   CONVERSATION_RESET,
+  INTERRUPTED_TURN,
   MESSAGES_HELD,
   MESSAGES_READ,
   MESSAGES_STORED,
@@ -614,6 +617,17 @@ const lifecycleFrame = (command: CommandLifecycle): NeutralMessage | null => {
   }
 };
 
+/** How Claude Code says an interrupt cut the turn a result closes: as its model wrote, or as its tools ran. */
+const CUT_SHORT: ReadonlySet<TerminalReason> = new Set([
+  "aborted_streaming",
+  "aborted_tools",
+]);
+
+const stopReasonOf = (result: SDKResultMessage): string | null =>
+  result.terminal_reason && CUT_SHORT.has(result.terminal_reason)
+    ? INTERRUPTED_TURN
+    : result.stop_reason;
+
 /**
  * The neutral frame is the SDK frame re-tagged: same fields, plus the
  * original. A command's lifecycle is the one exception: `queued` becomes the
@@ -648,6 +662,7 @@ const toNeutral = (
     return {
       ...sdk,
       raw: sdk,
+      stop_reason: stopReasonOf(sdk),
       ...(recovered
         ? { recovered: true }
         : {
@@ -1391,11 +1406,6 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
   }
   /** How many {@link hold}s stand. */
   #holds = 0;
-  #takenValue = false;
-  /** Whether the SDK took any turn. */
-  get taken(): boolean {
-    return this.#takenValue;
-  }
 
   /** Keeps every turn from the SDK until the answered call. */
   hold(): () => void {
@@ -1413,7 +1423,6 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
       this.#holds === 0 && waiting ? this.#queue.shift() : undefined;
     if (waiting && value) {
       this.#waiting = null;
-      this.#takenValue = true;
       Deferred.doneUnsafe(waiting, Exit.succeed({ done: false, value }));
     }
   }
@@ -1428,13 +1437,15 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
   }
 
   /**
-   * Takes no more turns, and keeps the CLI's stdin open: the SDK closes it
-   * once the stream {@link end}s and the run has ended ("Calling
+   * Takes no more turns, and lets go of those the SDK has not taken, which it
+   * answers by id: none of them runs. Keeps the CLI's stdin open: the SDK
+   * closes it once the stream {@link end}s and the run has ended ("Calling
    * transport.endInput() to close stdin to CLI process", sdk.mjs 0.3.302),
    * and a control request still unanswered then is never answered.
    */
-  close(): void {
+  close(): string[] {
     this.#closedValue = true;
+    return this.#queue.splice(0).flatMap(({ uuid }) => (uuid ? [uuid] : []));
   }
 
   end(): void {
@@ -1463,7 +1474,6 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
       next: () => {
         const queued = this.#holds === 0 ? this.#queue.shift() : undefined;
         if (queued) {
-          this.#takenValue = true;
           return Promise.resolve({ done: false, value: queued });
         }
         if (this.#ended) {
@@ -3891,6 +3901,8 @@ class ClaudeSession implements HarnessSession {
           ) {
             neutral.is_error = true;
             neutral.errors = [this.#boundaryFailure];
+            // CawCo's own interrupt ended it, on that failure.
+            neutral.stop_reason = null;
             this.#boundaryFailure = undefined;
           }
           this.#lastRequestAt = undefined;
@@ -4329,21 +4341,36 @@ class ClaudeSession implements HarnessSession {
     }
   }
 
+  /** Takes no more turns: what the CLI was not handed yet never reaches it, and waits for no word of it. */
+  #takeNoMore(): void {
+    for (const uuid of this.#input.close()) {
+      this.#delivered(uuid);
+      this.#unread.delete(uuid);
+    }
+  }
+
   /** Takes no more turns, and has a running one end, asks and all: false for a CLI that did not answer the interrupt. */
   async #cutTurn(): Promise<boolean> {
-    this.#input.close();
+    this.#takeNoMore();
     for (const held of this.#permissions.values()) {
       held.resolve({ behavior: "deny", message: "session stopped" });
     }
     this.#permissions.clear();
-    const cut = await this.#whileLive(
+    const cut = await this.#whileLive(async () => {
+      // An interrupt can overtake a message on its way in, as a withdrawal
+      // can ({@link #withdraw}), and would cut nothing: the message then
+      // runs to its end.
+      await Promise.all(
+        [...this.#delivery.values()].map((delivery) =>
+          runPromise(Deferred.await(delivery))
+        )
+      );
       // biome-ignore lint/suspicious/noEmptyBlockStatements: best effort — the child may already be gone
-      () => this.#handle.interrupt().catch(() => {}),
-      "own"
-    );
+      await this.#handle.interrupt().catch(() => {});
+    }, "own");
     if (cut.kind === "answered") {
-      // Handed nothing yet, so it runs no turn whose end would come.
-      if (!(this.#input.taken || this.#turn.running)) {
+      // It runs no turn whose end would come, and holds none it was handed.
+      if (!(this.#turn.running || this.#unread.size > 0)) {
         return true;
       }
       // The interrupted turn's end, waited on while the CLI shows life.
@@ -5010,7 +5037,7 @@ class ClaudeSession implements HarnessSession {
     }
     this.#hookRefusal = refusal;
     console.warn(`[claude] ${this.instanceId}: ${refusal.message}`);
-    this.#input.close();
+    this.#takeNoMore();
     const pid = await this.processId();
     await leave?.().catch((error: unknown) =>
       console.warn(
@@ -6048,7 +6075,7 @@ class ClaudeSession implements HarnessSession {
     if (pid === undefined) {
       return false;
     }
-    this.#input.close();
+    this.#takeNoMore();
     if (this.#turn.busy) {
       await this.#cutTurn();
     }

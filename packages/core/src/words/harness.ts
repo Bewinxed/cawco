@@ -17,6 +17,9 @@ export const harnessWords = {
   /** Keep-alive asked of a `harness` session mid-turn, or waiting on a question. */
   keepAliveNotIdle: (harness: HarnessKind) =>
     `Keep-alive requires an idle ${harnessName(harness)} session.`,
+  /** An interrupt behind a message whose turn a `harness` session had not begun `seconds` later. */
+  turnNotBegun: (harness: HarnessKind, seconds: number) =>
+    `${harnessName(harness)} had not started on your last message after ${seconds} s, so there was no turn to interrupt. Stop the session to keep it from running.`,
   /** A mode named that `harness` does not have (its descriptor's `permissionModes`). */
   modeNotOffered: (
     mode: string,

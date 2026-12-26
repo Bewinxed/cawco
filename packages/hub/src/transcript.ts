@@ -22,6 +22,7 @@ import {
   type SendRecord,
   type SessionMessage,
   STREAM_SO_FAR,
+  wasInterrupted,
 } from "@cawco/core/session-messages";
 import { isMoment, isRecordAt } from "@cawco/core/transcript-place";
 import {
@@ -1074,11 +1075,13 @@ export class TranscriptBuilder {
       ) {
         continue;
       }
-      // A `result.error` in the shadow of an interrupt is the receipt of a
-      // deliberate stop, not a failure: the quiet one-word line.
+      // A `result.error` its harness says an interrupt cut, or one in the
+      // shadow of an interrupt, is the receipt of a deliberate stop, not a
+      // failure: the quiet one-word line.
       if (
         block.type === "result.error" &&
-        now - this.interruptedAt <= INTERRUPT_WINDOW_MS
+        ((frame.type === "result" && wasInterrupted(frame)) ||
+          now - this.interruptedAt <= INTERRUPT_WINDOW_MS)
       ) {
         block.type = "ui.interrupted";
         block.metadata = { ...block.metadata, noteTitle: "Interrupted" };
