@@ -1601,8 +1601,8 @@
    * `max-phone:in-data-caw-open:…` (0,1,0) and the sheet covered the foot.
    * A view that fills its pane on a phone stands at `--pane-min`, a
    * border-box height the sheet's room counts toward, so that room is added
-   * to it: without it the room alone met the minimum and a decision page's
-   * frame stood 0px tall.
+   * to it: without it the room alone met the minimum and the canvas stood
+   * 0px tall.
    */
   const paneFoot = $derived([
     PANE_FOOT[reading.current ? "board" : paneView] ?? "fold-room-groups",
@@ -2451,12 +2451,12 @@
       awaiting ||
       reading.current}
     class={[
-      "group flex min-h-0 max-w-full flex-auto flex-col overflow-y-auto pt-0 view-board:overflow-hidden view-canvas:overflow-hidden view-decisions-page:overflow-hidden max-phone:shrink-0 max-phone:overflow-visible max-phone:view-board:overflow-visible max-phone:view-canvas:basis-0 max-phone:view-canvas:overflow-visible max-phone:view-decisions-page:basis-0 max-phone:view-decisions-page:overflow-visible",
+      "group flex min-h-0 max-w-full flex-auto flex-col overflow-y-auto pt-0 view-board:overflow-hidden view-canvas:overflow-hidden view-decisions-page:overflow-hidden max-phone:shrink-0 max-phone:overflow-visible max-phone:view-board:overflow-visible max-phone:view-canvas:basis-0 max-phone:view-canvas:overflow-visible",
       PANE_INSET,
       PANE_INSET_OFF,
       docked
-        ? "max-phone:view-canvas:min-h-project-pane-min-docked max-phone:view-decisions-page:min-h-project-pane-min-docked"
-        : "max-phone:view-canvas:min-h-project-pane-min max-phone:view-decisions-page:min-h-project-pane-min",
+        ? "max-phone:view-canvas:min-h-project-pane-min-docked"
+        : "max-phone:view-canvas:min-h-project-pane-min",
       fadeOn === "pane" && "kit-edge-fade-block",
       paneFoot,
     ]}
