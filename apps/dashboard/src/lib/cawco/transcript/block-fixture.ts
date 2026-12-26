@@ -17,12 +17,12 @@ import type { ChoiceEntry } from "@cawco/core/choices";
 import type { BlockPickRecord } from "@cawco/core/inline-blocks";
 import type { ArtifactSummary } from "@cawco/core/protocol";
 import { type CanvasDirection, canvasPath } from "@cawco/core/stage";
+import { fileAt } from "#lib/platform/hub-file.js";
 import { lightbox } from "../lightbox/lightbox-state.svelte";
-import {
-  type BlockPickState,
-  type BlockSources,
-  type DirectionDrawer,
-  fileAt,
+import type {
+  BlockPickState,
+  BlockSources,
+  DirectionDrawer,
 } from "../views/openui/block-media";
 
 /** A page artifact a story's conversation made: its name, its title, and where its HTML is served. */

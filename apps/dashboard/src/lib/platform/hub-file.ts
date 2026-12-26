@@ -5,7 +5,8 @@
  * file's text, the hub's refusal when a picture or a clip doesn't load.
  */
 import { hubPath } from "@cawco/hub/client";
-import type { HubAnswer } from "./hub-read";
+import { fileAnswerOf, type HubAnswer } from "./hub-read";
+import { heldFetch } from "./leaving";
 
 export interface ServedFile {
   /** The request for the file `href` names, as Eden's client hands its answer back: its bytes, as a Blob (hub-read `fileOf`), which no data reader takes. */
@@ -36,3 +37,14 @@ export function hubFile<Q extends Record<string, string | boolean>>(
     ask: () => route.get({ query }),
   };
 }
+
+/**
+ * A file served at an address the page was handed rather than built from a
+ * hub route (a message's picture, a kept page's file beside it, a story's
+ * stage), read as Eden's client would hand its answer back (hub-read
+ * `fileAnswerOf`).
+ */
+export const fileAt = (href: string): ServedFile => ({
+  href,
+  ask: async () => await fileAnswerOf(await heldFetch(href)),
+});

@@ -18,13 +18,14 @@
 <script lang="ts">
   import { programLibraryOf } from "@cawco/core/inline-blocks";
   import { onMount, tick } from "svelte";
+  import { fileAt } from "#lib/platform/hub-file.js";
   import {
     describeShots,
     loadPhotoSwipe,
     slideOf,
   } from "../../lightbox/photoswipe";
   import { watchOpeners } from "../../openers.js";
-  import { fileAt, provideBlockMedia } from "../../views/openui/block-media";
+  import { provideBlockMedia } from "../../views/openui/block-media";
   import OpenUiRenderer from "../../views/openui/OpenUiRenderer.svelte";
   import { decisionCardOf } from "./card-fault";
   import { DECISION_LIBRARY, HOST_BLOCK_LIBRARY } from "./library.js";

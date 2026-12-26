@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { ServedFile } from "#lib/platform/hub-file.js";
+  import { fileAt, type ServedFile } from "#lib/platform/hub-file.js";
   import { hubFileRead } from "#lib/platform/hub-read.js";
 
   /** Bytes from the front of a base64 payload: enough for any header read below. */
@@ -121,6 +121,8 @@
     type LightboxShot,
     lightbox,
   } from "../lightbox/lightbox-state.svelte";
+  import MediaFaultLine from "../tasks/MediaFaultLine.svelte";
+  import { type MediaFault, mediaFault } from "../tasks/media-fault";
 
   let {
     src,
@@ -169,7 +171,25 @@
 
   let image = $state<HTMLImageElement>();
   let loaded = $state<string>();
-  let failed = $state<string>();
+  /** Why what `src` names isn't shown: a new address is tried fresh. */
+  let failed = $state<{ src: string; fault: MediaFault } | null>(null);
+  const fault = $derived(failed?.src === src ? failed.fault : null);
+  const file = $derived(fileAt(src));
+  /** Its file's name, or what it is where it has none. */
+  const name = $derived(path?.split("/").at(-1) || alt);
+  /** Its element failed: loaded once more, or why it isn't shown. */
+  async function whenFailed(node: Element): Promise<void> {
+    if (!(
+      node instanceof HTMLImageElement || node instanceof HTMLMediaElement
+    )) {
+      return;
+    }
+    const of = file;
+    const found = await mediaFault(node, of, name);
+    if (found) {
+      failed = { src: of.href, fault: found };
+    }
+  }
   /**
    * An image the browser already had when this mounted (a row scrolled back
    * into view, a pane come back) is simply there: its skeleton goes before
@@ -260,7 +280,7 @@
   data-thumb={size === "thumb" || undefined}
   class="group/shot m-0 w-full max-w-full data-thumb:w-12"
 >
-  {#if video && failed !== src}
+  {#if video && !fault}
     <div
       class={wellVariants({
         flush: true,
@@ -277,9 +297,7 @@
           aria-label={alt}
           class="block max-w-full max-h-60 h-full object-contain"
           controls
-          onerror={() => {
-            failed = src;
-          }}
+          onerror={({ currentTarget }) => whenFailed(currentTarget)}
           playsinline
           preload="metadata"
           {src}
@@ -296,18 +314,25 @@
         </video>
       {/if}
     </div>
-  {:else if failed === src}
+  {:else if fault && size === "card"}
+    <MediaFaultLine
+      again={() => {
+        failed = null;
+      }}
+      {fault}
+      {name}
+      source={file}
+    />
+  {:else if fault}
+    <!-- A thumbnail has room for a word, no sentence and no press. -->
     <div
       class={wellVariants({
         class:
-          "relative flex flex-col items-start justify-center w-full h-60 text-tx-2 type-meta group-data-thumb/shot:w-12 group-data-thumb/shot:h-12",
+          "relative flex flex-col items-start justify-center w-12 h-12 text-tx-2 type-meta",
       })}
       data-slot="shot-box"
     >
       <span>{video ? "Video" : "Image"} not available</span>
-      {#if path}
-        <code data-slot="path" class="type-code wrap-anywhere">{path}</code>
-      {/if}
     </div>
   {:else}
     <button
@@ -354,9 +379,7 @@
             data-shot={size}
             decoding="async"
             height={intrinsic?.height}
-            onerror={() => {
-              failed = src;
-            }}
+            onerror={({ currentTarget }) => whenFailed(currentTarget)}
             onload={() => {
               loaded = src;
             }}
