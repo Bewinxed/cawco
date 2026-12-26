@@ -279,11 +279,6 @@ export const caughtUp = Effect.fnUntraced(function* (
   }
 });
 
-/** Ends a machine's connection now, its agent silent: a close's handshake would wait on it. */
-export const cutLine = (socket: MachineSocket): void => {
-  lineFor(socket, "machine")?.raw.terminate();
-};
-
 /** The socket closed: its queue and any half-received message go with it. */
 export const closeLine = (socket: HubSocket): void => {
   lines.get(socket.id)?.outbox.close();
