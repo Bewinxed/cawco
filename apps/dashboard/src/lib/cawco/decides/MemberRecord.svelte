@@ -30,7 +30,7 @@
 </script>
 
 {#if read.state === "failed"}
-  <RowFault again={onretry} reason={read.reason} />
+  <RowFault reads again={onretry} reason={read.reason} />
 {:else}
   <SkeletonOf
     label={waitWords.record}

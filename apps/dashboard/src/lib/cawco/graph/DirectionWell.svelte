@@ -26,7 +26,8 @@
    */
   import { graphWords } from "@cawco/core/words/graph";
   import type { Snippet } from "svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { claimPrimary } from "#lib/components/ui/button/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconAlert, IconRefresh } from "#lib/icons.js";
   import CoverState from "../preview/CoverState.svelte";
@@ -95,7 +96,8 @@
         /><span class="min-w-0 text-pretty wrap-anywhere">{drawing.why}</span>
       </p>
       {#if onretry}
-        <Button
+        <TryAgain
+          said={drawing.why}
           class="ms-icon-text"
           icon={IconRefresh}
           label={graphWords.drawAgain}

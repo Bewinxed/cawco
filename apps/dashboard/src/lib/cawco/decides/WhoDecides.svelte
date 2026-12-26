@@ -108,7 +108,7 @@
 
 {#snippet roster()}
   {#if who.read.state === "failed"}
-    <RowFault again={() => who.load()} reason={who.read.reason} />
+    <RowFault reads again={() => who.load()} reason={who.read.reason} />
   {:else}
     <!-- Each member's card waits as the roster's own grid of them, Add a
          member's cell with them. -->

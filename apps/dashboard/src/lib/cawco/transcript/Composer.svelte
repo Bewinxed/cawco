@@ -43,6 +43,7 @@
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { pictureShares } from "#lib/components/ui/option-group/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconChevronUp,
@@ -1633,10 +1634,10 @@
           {:else if sendErrorWays && sendError === sender.sendNotice}
             {@render sendErrorWays()}
           {:else if faultAgain && sendError === sender.sendNotice}
-            <Button
+            <TryAgain
+              said={sendError}
               data-fault-again
               icon={IconRefresh}
-              label={commonWords.tryAgain}
               onclick={faultAgain}
               size="sm"
               variant="ghost"

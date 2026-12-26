@@ -66,6 +66,8 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
+  import { updateNow } from "#lib/platform/reload.svelte.js";
+  import { newerBuild } from "#lib/platform/served-build.svelte.js";
   import { browser } from "$app/env";
   import {
     connectionCount,
@@ -74,8 +76,6 @@
     reconnectNow,
   } from "./hub/socket.svelte";
   import { hubBand } from "./hub-band.svelte";
-  import { updateNow } from "./reload.svelte";
-  import { newerBuild } from "./served-build.svelte";
 
   let {
     conversation,

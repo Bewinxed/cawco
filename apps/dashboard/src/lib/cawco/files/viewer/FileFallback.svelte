@@ -4,11 +4,11 @@
    * room, saying so, why, and its Download, the one way on; or, where the
    * file itself could not be read (`again`), Try again.
    */
-  import { commonWords } from "@cawco/core/words/common";
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { fileName } from "#lib/components/features/diff-language.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import EmptyState from "#lib/components/ui/empty/empty-state.svelte";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { IconDownload } from "#lib/icons.js";
   import { reveal } from "#lib/platform/arrives.js";
   import type { HubFile } from "#lib/platform/hub-file.js";
@@ -37,8 +37,8 @@
   <EmptyState line={why} scene="files" title={fileCardWords.cantShow}>
     {#snippet more(look)}
       {#if again}
-        <Button
-          label={commonWords.tryAgain}
+        <TryAgain
+          said={why}
           onclick={again}
           primary={look.primary}
           size={look.size}

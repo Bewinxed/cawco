@@ -18,7 +18,6 @@
     PAGE_TOUCHED_MESSAGE,
     PREVIEW_LOCKED_MESSAGE,
   } from "@cawco/core/preview/routes";
-  import { commonWords } from "@cawco/core/words/common";
   import { waitWords } from "@cawco/core/words/waits";
   import { Portal } from "bits-ui";
   import { onMount, untrack } from "svelte";
@@ -27,15 +26,16 @@
     AlertAction,
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { claimPrimary } from "#lib/components/ui/button/index.js";
   import { framePressed } from "#lib/components/ui/frame-press.svelte.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-panel-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
+  import { heardInput } from "#lib/platform/reload.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import { downStatesAhead } from "../preview/down-states-module";
   import { downIn } from "../preview/frame-down";
   import { previewShortcut, SHORTCUT_MESSAGE } from "../preview/wire";
-  import { heardInput } from "../reload.svelte";
   import { runShellShortcut } from "../shell-shortcut";
   import CanvasGrip from "./CanvasGrip.svelte";
   import StageDown from "./StageDown.svelte";
@@ -213,8 +213,8 @@
               ></AlertTitle
             >
             <AlertAction>
-              <Button
-                label={commonWords.tryAgain}
+              <TryAgain
+                reads
                 onclick={() => stage.again()}
                 size="sm"
                 primary={stage.id === firstRefused ? claim : undefined}

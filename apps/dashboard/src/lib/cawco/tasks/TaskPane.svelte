@@ -2,7 +2,6 @@
   import { DECIDED_FIELD, decidedOf } from "@cawco/core/decisions";
   import { detach } from "@cawco/core/detach";
   import { plainReferences } from "@cawco/core/reference-faces";
-  import { commonWords } from "@cawco/core/words/common";
   import { waitWords } from "@cawco/core/words/waits";
   /**
    * A task, whole, in the page beside what it was opened from (DESIGN.md,
@@ -47,7 +46,7 @@
   import { type Snippet, untrack } from "svelte";
   import { readDecision } from "#lib/cawco/decisions/decisions-api.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { claimPrimary } from "#lib/components/ui/button/index.js";
   import { EditTrigger } from "#lib/components/ui/edit-trigger/index.js";
   import {
     TabItem,
@@ -59,6 +58,7 @@
   import tasksPaneFactsBones from "#lib/components/ui/skeleton/bones/tasks-pane-facts.bones.json";
   import tasksPaneReviewBones from "#lib/components/ui/skeleton/bones/tasks-pane-review.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
   import { newestRead } from "#lib/platform/newest-read.js";
   import { track } from "#lib/platform/track.js";
@@ -522,12 +522,13 @@
       <Alert variant="destructive">
         <AlertDescription>
           {readProblem}
-          <Button
+          <TryAgain
+            reads
             class="mt-items"
             onclick={() => read(taskId)}
             size="sm"
-            {primary}>{commonWords.tryAgain}</Button
-          >
+            {primary}
+          />
         </AlertDescription>
       </Alert>
     {:else if reviewing}

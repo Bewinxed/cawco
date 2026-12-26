@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { commonWords } from "@cawco/core/words/common";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { waitWords } from "@cawco/core/words/waits";
   /**
@@ -12,12 +11,12 @@
   import { type Snippet, setContext, untrack } from "svelte";
   import { Virtualizer } from "virtua/svelte";
   import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import transcriptTurnsBones from "#lib/components/ui/skeleton/bones/transcript-turns.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { crossIn, rise } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { graceWhile } from "#lib/platform/grace-while.svelte.js";
@@ -829,14 +828,13 @@
         {/if}
         {faultMessage(session.olderFault)}
       </p>
-      <Button
+      <TryAgain
+        reads
         data-retry
         onclick={() => readOlderPage(session.instanceId)}
         size="sm"
         variant="neutral"
-      >
-        {commonWords.tryAgain}
-      </Button>
+      />
     {:else if older.strip === "room"}
       {@render olderRoom(older.held)}
     {/if}
@@ -1076,9 +1074,13 @@
         >
           {seek.words}
           {#if seek.unfound === "unread"}
-            <Button onclick={seek.again} pad="none" size="xs" variant="link"
-              >{commonWords.tryAgain}</Button
-            >
+            <TryAgain
+              reads
+              onclick={seek.again}
+              pad="none"
+              size="xs"
+              variant="link"
+            />
           {/if}
         </p>
       {/if}

@@ -779,6 +779,7 @@
   />
   {#if artifactsFailed}
     <RowFault
+      reads
       class="mx-inset"
       again={() => readArtifacts(instanceId)}
       data-files-failed
@@ -787,6 +788,7 @@
     />
   {:else if asked && searchFault}
     <RowFault
+      reads
       class="mx-inset"
       again={searchAgain}
       data-files-search-failed
@@ -877,6 +879,7 @@
 {#snippet attachmentsBody()}
   {#if attachmentsFailed}
     <RowFault
+      reads
       class="mx-inset"
       again={() => readAttachments(instanceId)}
       data-files-failed

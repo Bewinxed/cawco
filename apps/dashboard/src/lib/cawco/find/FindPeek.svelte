@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * A row unfolded in place (→, or ⌄ on a phone): what tells it apart from a
    * sibling with the same title before he commits. Purpose, the last report,
@@ -8,6 +7,7 @@
    * the finder's listbox, so ↑↓ walk into it and ↵ opens there.
    */
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { hiddenAt } from "./FindRow.svelte";
   import type { FindMoment, MomentAuthor } from "./find-client";
   import { age, momentParts, ownParts } from "./find-rows";
@@ -152,14 +152,15 @@
   {:else if momentsState.state === "missing"}
     <span data-slot="find-peek-label" class="text-tx-2">said</span>
     <span data-slot="value" class="min-w-0 text-tx-2"
-      >{momentsState.machine} didn't answer<Button
+      >{momentsState.machine} didn't answer<TryAgain
+        reads
         class="ms-items"
         pad="none"
         size="xs"
         variant="link"
         onclick={onretry}
-        type="button">Retry</Button
-      ></span
+        label="Retry"
+      /></span
     >
   {/if}
   {#if conversation && conversation.children.count > 0}

@@ -1918,6 +1918,7 @@
         retry={() => {
           previewReach.probe += 1;
         }}
+        reads={false}
         retrying={previewReach.probing}
         scene="preview-machine"
         secondary={{
@@ -1947,6 +1948,7 @@
         actionSize="sm"
         kind="failed"
         retry={previewFrame.retry}
+        reads={false}
         retrying={previewFrame.retrying}
         retryingLabel={sheetWords.tryingAgain}
         scene="preview-server"
@@ -1983,6 +1985,7 @@
         actionSize="sm"
         kind="failed"
         retry={previewFrame.retry}
+        reads={false}
         retrying={previewFrame.retrying}
         retryingLabel={sheetWords.tryingAgain}
         scene="preview-stalled"
@@ -2072,6 +2075,7 @@
         actionSize="sm"
         kind="failed"
         retry={previewFrame.retry}
+        reads={false}
         retrying={previewFrame.retrying}
         retryingLabel={previewWords.reloading}
         scene="preview-machine"

@@ -351,7 +351,7 @@
   data-forgotten
 >
   {#if unread !== null}
-    <RowFault again={reread} reason={unread} />
+    <RowFault reads again={reread} reason={unread} />
   {:else}
     <SkeletonOf
       label={waitWords.projects}

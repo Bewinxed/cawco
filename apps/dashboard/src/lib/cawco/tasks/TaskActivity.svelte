@@ -245,7 +245,7 @@
     />
   </div>
   {#if only === "all"}
-    <RowFault again={rereadHistory} reason={historyProblem} />
+    <RowFault reads again={rereadHistory} reason={historyProblem} />
   {/if}
   <SkeletonOf
     label={waitWords.activity}

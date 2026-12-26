@@ -4,3 +4,5 @@
  * parts that ask (a menu's surface, a popover's) read `browser` as true.
  */
 export const browser = true;
+/** The host's page is no build of the dashboard's: it asks for no newer one (platform/served-build.svelte.ts). */
+export const version = "";

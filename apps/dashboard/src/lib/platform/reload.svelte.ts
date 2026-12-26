@@ -7,9 +7,10 @@
  * reloaded page until its ✕ (updates/update-notice.svelte.ts). Its callers
  * are the update toast (updates/update-toast.svelte.ts: Update now, or the
  * idle reload) and {@link updateNow}, for a page built for
- * an older wire than the hub's (`WIRE_PROTOCOL`, hub/socket.svelte.ts
+ * an older wire than the hub's (`WIRE_PROTOCOL`, cawco/hub/socket.svelte.ts
  * `olderThanHub`): it hears and sends nothing more, and says so with Update
- * now beside it, in a conversation's connection row or the connection band. It used to reload
+ * now beside it, in a conversation's connection row or the connection band, and
+ * beside whatever it could not read or do for it (ui/try-again). It used to reload
  * by itself 30 s after the last key, under whoever was reading it, and the
  * toast it stood aside for never reached him (tsk-66).
  *
@@ -19,10 +20,10 @@
 import { detach } from "@cawco/core/detach";
 import { PERSONS_INPUT, personsInput } from "@cawco/core/preview/routes";
 import { on } from "svelte/events";
-import { leaveThePage } from "#lib/platform/leaving.js";
-import { store, stored } from "#lib/platform/storage.js";
 import { version } from "$app/env";
+import { leaveThePage } from "./leaving";
 import { newerBuild } from "./served-build.svelte";
+import { store, stored } from "./storage";
 
 /** Writes each composer's unsent words down; each resolves once they are stored. */
 const flushes = new Set<() => Promise<void>>();

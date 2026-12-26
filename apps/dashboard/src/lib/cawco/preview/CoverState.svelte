@@ -19,11 +19,10 @@
    * Try again. Where the page didn't come, it says what stands in its place,
    * with Try again where that helps.
    */
-  import { commonWords } from "@cawco/core/words/common";
   import { previewWords } from "@cawco/core/words/preview";
   import { sheetWords } from "@cawco/core/words/sheet";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
 
   let {
     waiting,
@@ -51,8 +50,8 @@
   {#if onretry && (late || waiting.still)}
     <!-- The cover takes no press; its way back does. -->
     <span class="pointer-events-auto inline-flex">
-      <Button
-        label={commonWords.tryAgain}
+      <TryAgain
+        said={waiting.line}
         onclick={onretry}
         pending={retrying}
         pendingLabel={previewWords.reloading}

@@ -27,9 +27,8 @@ import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
 import { QUIET_MS, readWithin } from "@cawco/core/bounded";
 import { detach } from "@cawco/core/detach";
 import { z } from "zod";
-import { hubWire } from "#lib/platform/hub-wire.js";
-import { heldFetch } from "#lib/platform/leaving.js";
 import { version } from "$app/env";
+import { heldFetch } from "./leaving";
 
 let newer = $state<string | null>(null);
 
@@ -63,7 +62,6 @@ export function checkServedBuild(): Promise<void> {
     .then((running) => {
       if (running !== null && running !== version) {
         newer = running;
-        hubWire.offerUpdate();
       }
     })
     .finally(() => {

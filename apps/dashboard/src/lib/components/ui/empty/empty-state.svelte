@@ -3,6 +3,7 @@
   import type { SVGAttributes } from "svelte/elements";
   import type { VariantProps } from "tailwind-variants/lite";
   import type { PrimaryClaim } from "#lib/components/ui/button/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { tv } from "#lib/utils.js";
 
   /**
@@ -215,8 +216,10 @@
       }
     | {
         kind: "offline" | "failed";
-        /** Asks again: the primary. */
+        /** Asks again: the primary, or this page's update in its place where asking can't help (ui/try-again). */
         retry: () => void;
+        /** Whether `retry` asks the hub for data again, as most do; false for one that loads a frame or opens a link again. */
+        reads?: boolean;
         /** Where to fix it, or the way back. */
         secondary?: EmptyAct;
         primary?: never;
@@ -304,6 +307,7 @@
     clear,
     cleared = "search",
     retry,
+    reads = true,
     retrying = false,
     retryingLabel = commonWords.tryingAgain,
     inline = false,
@@ -312,7 +316,7 @@
     actionWidth,
     class: className,
     ...restProps
-  }: Props & { cleared?: "search" | "filter" } = $props();
+  }: Props & { cleared?: "search" | "filter"; reads?: boolean } = $props();
 
   /** Its look by its picture and its room: a figure's, a strip's, or a section's. */
   function lookOf(): "scene" | "inline" | "lead" {
@@ -388,9 +392,10 @@
         primary={firstWay}
       />
     {:else if retry}
-      <Button
+      <TryAgain
         icon={IconRefresh}
-        label={commonWords.tryAgain}
+        {reads}
+        said={typeof line === "string" ? line : null}
         onclick={retry}
         pending={retrying}
         pendingLabel={retryingLabel}

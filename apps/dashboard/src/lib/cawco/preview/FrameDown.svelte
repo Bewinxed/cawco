@@ -111,6 +111,7 @@
       line={said.line}
       more={details}
       retry={onretry}
+      reads={false}
       {retrying}
       {retryingLabel}
       scene={SCENE[down]}

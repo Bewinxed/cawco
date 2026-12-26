@@ -59,8 +59,8 @@ import { frameSize } from "#lib/platform/frame-observer.js";
 import { hub } from "#lib/platform/hub.js";
 import { hubReached } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
+import { lastInputAt, onInput } from "#lib/platform/reload.svelte.js";
 import { store, stored } from "#lib/platform/storage.js";
-import { lastInputAt, onInput } from "./reload.svelte";
 
 /** Per tab: sessionStorage outlives a reload and is the tab's own. */
 const CLIENT_KEY = "cawco-presence-client";

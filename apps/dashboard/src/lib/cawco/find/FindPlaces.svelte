@@ -32,9 +32,9 @@
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { Virtualizer } from "virtua/svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { IconSearch } from "#lib/icons.js";
   import { frameSize, sizesToContent } from "#lib/platform/frame-observer.js";
   import { track } from "#lib/platform/track.js";
@@ -284,13 +284,14 @@
       >
         <span>{fault.words}</span>
         {#if fault.retries}
-          <Button
+          <TryAgain
+            reads
             pad="none"
             size="xs"
             variant="link"
             onclick={() => find.retry()}
-            type="button">{findInWords.retry}</Button
-          >
+            label={findInWords.retry}
+          />
         {/if}
       </p>
     {/if}

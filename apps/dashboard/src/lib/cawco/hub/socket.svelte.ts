@@ -29,10 +29,13 @@ import { shellWords } from "@cawco/core/words/shell";
 import { flushSync } from "svelte";
 import { on } from "svelte/events";
 import { WAKE_PROOF_MS, WS_RECONNECTS } from "#lib/config.js";
-import { hubWire } from "#lib/platform/hub-wire.js";
+import { hubWire } from "#lib/platform/hub-wire.svelte.js";
 import { socketProtocols } from "#lib/platform/page-key.js";
+import {
+  awaitNewerBuild,
+  newerBuild,
+} from "#lib/platform/served-build.svelte.js";
 import { mustPair, readAuth } from "../hub-auth.svelte";
-import { awaitNewerBuild, newerBuild } from "../served-build.svelte";
 import { ahead } from "../stores/clock.svelte";
 import type { FrameOf } from "./frames";
 

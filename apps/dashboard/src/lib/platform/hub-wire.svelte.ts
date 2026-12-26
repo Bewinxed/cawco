@@ -23,10 +23,9 @@ import {
   WIRE_SAID_SINCE,
 } from "@cawco/core/stream";
 import { browser } from "$app/env";
+import { newerBuild } from "./served-build.svelte";
 
-let known: number | null = null;
-/** Another build stands to be loaded in this page's place. */
-let updatable = false;
+let known = $state<number | null>(null);
 
 const saidOn = (response: Response): number | null => {
   const said = response.headers.get(HUB_WIRE_HEADER);
@@ -48,11 +47,15 @@ export const hubWire = {
   hear(wire: number): void {
     known = wire;
   },
-  /** Another build can be loaded now: this page reads no newer hub's data from here on. */
-  offerUpdate(): void {
-    updatable = true;
-  },
   /** Whether `response` is data newer than this page reads, and its update is there to press. */
   outOfDate: (response: Response): boolean =>
-    updatable && (saidOn(response) ?? 0) > WIRE_PROTOCOL,
+    newerBuild() !== null && (saidOn(response) ?? 0) > WIRE_PROTOCOL,
+  /**
+   * Whether the hub's data is refused to this page from here on
+   * ({@link outOfDate}): asking for it again can't help, and Update now does
+   * (ui/try-again). Never while the page only waits for its new build, which
+   * reads on.
+   */
+  mustUpdate: (): boolean =>
+    newerBuild() !== null && known !== null && known > WIRE_PROTOCOL,
 };

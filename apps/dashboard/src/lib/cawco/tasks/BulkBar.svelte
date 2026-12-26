@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { commonWords } from "@cawco/core/words/common";
   import type { BulkRun } from "#lib/cawco/project/project-board.svelte.js";
   /**
    * What acts on the picked tasks, floating at the page's foot while any
@@ -36,6 +35,7 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import {
     IconArchive,
     IconChevronDown,
@@ -146,9 +146,12 @@
       {/if}
     </span>
     {#if run.failed}
-      <Button onclick={onretry} size="sm" variant="neutral"
-        >{commonWords.tryAgain}</Button
-      >
+      <TryAgain
+        said={run.failed.text}
+        onclick={onretry}
+        size="sm"
+        variant="neutral"
+      />
       <Button
         aria-label="Clear the selection"
         onclick={onclear}
