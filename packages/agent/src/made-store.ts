@@ -31,7 +31,7 @@
  */
 import { existsSync } from "node:fs";
 import { copyFile, lstat, readdir, rename, rm, stat } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { LOCKFILES } from "@cawco/core/deps";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
@@ -67,8 +67,8 @@ import { forgetInstalls } from "./stage-install";
 /** The project's default branch, as its pool last fetched it. */
 const DEFAULT_BRANCH = "refs/remotes/origin/HEAD";
 
-/** The one kind a project's store holds: core made-once.ts names a file of it by its inputs' SHA-256. */
-const KIND = "svelte";
+/** A folder of a project's store, one for each kind of thing made, and a file in it, named by the SHA-256 of what it was made from (core made-once.ts). */
+const KIND = /^[a-z][a-z-]*$/u;
 const NAME = /^[0-9a-f]{64}$/u;
 
 /** How long a compile is kept: one the default branch still has is made again the next time, for a few seconds' work, and one an edit left behind goes. */
@@ -83,23 +83,25 @@ const SETTLE_MS = 10 * MINUTE_MS;
 /** The room a disk must have for a store to be made on it: the clone, its caches and the compiles take under 1 GB together. */
 const ROOM = 10 * 1024 ** 3;
 
-/** What of a commit's change a compile reads: a component, a module with runes, a states file, what installs them, and what configures them, a script outside any source folder. */
+/** What of a commit's change a compile reads whatever the config: a component, a module with runes, a states file, and what installs them. */
 const COMPILED =
-  /\.svelte(?:\.[jt]s)?$|\.stories\.[cm]?[jt]sx?$|\.patch$|(?:^|\/)package\.json$|^(?!(?:.*\/)?src\/).*\.[cm]?[jt]s$/u;
-const isCompiled = (path: string): boolean =>
-  COMPILED.test(path) ||
-  LOCKFILES.some((name) => path === name || path.endsWith(`/${name}`));
+  /\.svelte(?:\.[jt]s)?$|\.stories\.[cm]?[jt]sx?$|\.patch$|(?:^|\/)package\.json$/u;
 
-/** What a project's store was last made of. */
-const MadeSchema = z.object({ commit: z.string(), form: z.number() });
+/** What a project's store was last made of: the default branch's commit, the form of its compiles, and each file its config was made of there. */
+const MadeSchema = z.object({
+  commit: z.string(),
+  form: z.number(),
+  reads: z.array(z.string()),
+});
+type Made = z.infer<typeof MadeSchema>;
 const recordOf = (pool: string): string => join(poolMadeDir(pool), "made.json");
 
-/** How a project's designs are compiled: every component `states`, its states files, reach in `tree`, each kept under `out` (stage.ts). */
+/** How a project's designs are compiled: every component `states`, its states files, reach in `tree`, each kept under `out` (stage.ts); it answers each file their config is made of. */
 export type CompileDesigns = (
   tree: WorkspaceRef,
   states: string[],
   out: string
-) => Promise<void>;
+) => Promise<string[]>;
 
 const making = makeLock();
 /** Each pool whose making waits its turn: one more ask meanwhile is that one. */
@@ -113,26 +115,42 @@ const branchAt = (pool: string): Promise<string | undefined> =>
     () => undefined
   );
 
-/** Whether commit `to` changes nothing a compile reads since `from`; false where the pool can't say. */
-const sameCompiles = (
+/** Whether commit `to` changes nothing a compile reads since `made`; false where the pool can't say. */
+const sameCompiles = async (
   pool: string,
-  from: string,
+  { commit, reads }: Made,
   to: string
-): Promise<boolean> =>
-  git(pool, "diff", "--name-only", "--no-renames", "-z", from, to).then(
-    (changed) => !changed.split("\0").some(isCompiled),
+): Promise<boolean> => {
+  const configured = new Set(reads);
+  const isRead = (path: string): boolean =>
+    COMPILED.test(path) ||
+    configured.has(path) ||
+    LOCKFILES.some((name) => path === name || path.endsWith(`/${name}`));
+  return await git(
+    pool,
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "-z",
+    commit,
+    to
+  ).then(
+    (changed) => !changed.split("\0").some(isRead),
     () => false
   );
+};
 
-/** What `store` holds past {@link KEPT_MS}, and past {@link HELD_BYTES} from its newest down, taken away. */
+/** What is kept in the store at `store`, whatever its kind, past {@link KEPT_MS}, and past {@link HELD_BYTES} from its newest down, taken away. */
 const letOldGo = async (store: string): Promise<void> => {
-  const names = await readdir(store).catch(() => []);
+  const names = await readdir(store, { recursive: true });
   const held = await Promise.all(
-    names.map(async (name) => {
-      const path = join(store, name);
-      const { mtimeMs, size } = await stat(path);
-      return { path, mtimeMs, size };
-    })
+    names
+      .filter((name) => NAME.test(basename(name)))
+      .map(async (name) => {
+        const path = join(store, name);
+        const { mtimeMs, size } = await stat(path);
+        return { path, mtimeMs, size };
+      })
   );
   const before = Date.now() - KEPT_MS;
   let bytes = 0;
@@ -144,19 +162,24 @@ const letOldGo = async (store: string): Promise<void> => {
   }
 };
 
-/** Every compile under `made` that `store` lacks put there, whole or not at all. Read once nothing runs in the tree that made them. */
-const takenUp = async (made: string, store: string): Promise<number> => {
-  await makeFolder(store);
+/** Everything made under `out` put in `store`, by its kind, whole or not at all. Read once nothing runs in the tree that made it. */
+const takenUp = async (out: string, store: string): Promise<number> => {
   let took = 0;
-  for (const name of await readdir(made).catch(() => [])) {
-    const from = join(made, name);
-    if (!(NAME.test(name) && (await lstat(from)).isFile())) {
+  for (const kind of await readdir(out).catch(() => [])) {
+    if (!(KIND.test(kind) && (await lstat(join(out, kind))).isDirectory())) {
       continue;
     }
-    const part = join(store, `${name}.part`);
-    await copyFile(from, part);
-    await rename(part, join(store, name));
-    took += 1;
+    await makeFolder(join(store, kind));
+    for (const name of await readdir(join(out, kind))) {
+      const from = join(out, kind, name);
+      if (!(NAME.test(name) && (await lstat(from)).isFile())) {
+        continue;
+      }
+      const to = join(store, kind, name);
+      await copyFile(from, `${to}.part`);
+      await rename(`${to}.part`, to);
+      took += 1;
+    }
   }
   return took;
 };
@@ -209,19 +232,19 @@ const make = async (pool: string, compile: CompileDesigns): Promise<void> => {
   if (standing?.commit === commit) {
     return;
   }
-  const record = () =>
+  const record = (reads: string[]) =>
     writeStateFile(
       recordOf(pool),
-      `${JSON.stringify({ commit, form: COMPILE_FORM } satisfies z.infer<typeof MadeSchema>)}\n`
+      `${JSON.stringify({ commit, form: COMPILE_FORM, reads } satisfies Made)}\n`
     );
-  if (standing && (await sameCompiles(pool, standing.commit, commit))) {
-    await record();
+  if (standing && (await sameCompiles(pool, standing, commit))) {
+    await record(standing.reads);
     return;
   }
   const files = await git(pool, "ls-tree", "-r", "-z", "--name-only", commit);
   const states = files.split("\0").filter((file) => STORY_FILE.test(file));
   if (states.length === 0) {
-    await record();
+    await record([]);
     return;
   }
   const free = await freeBytes(pool);
@@ -233,7 +256,7 @@ const make = async (pool: string, compile: CompileDesigns): Promise<void> => {
   const id = derivedCloneId("made", pool);
   const tree = { id, path: expandHome(`~/.worktrees/made-${shortId(id)}`) };
   const out = join(tree.path, ".cawco", "made");
-  const store = join(poolMadeDir(pool), KIND);
+  const store = poolMadeDir(pool);
   const began = Date.now();
   // One an earlier agent's end cut short goes first.
   await clear(tree);
@@ -241,13 +264,13 @@ const make = async (pool: string, compile: CompileDesigns): Promise<void> => {
     await cut(tree, pool, commit);
     // Before the compiling, which makes again what of it the branch still has.
     await letOldGo(store);
-    await compile(tree, states, out);
+    const reads = await compile(tree, states, out);
     await closeBoundary(tree);
-    const took = await takenUp(join(out, KIND), store);
+    const took = await takenUp(out, store);
     await letOldGo(store);
-    await record();
+    await record(reads);
     console.info(
-      `[made] ${pool} at ${shortSha(commit)}: ${took} compiles more for its workspaces, of ${states.length} states files, in ${((Date.now() - began) / 1000).toFixed(1)}s`
+      `[made] ${pool} at ${shortSha(commit)}: ${took} things more made for its workspaces, of ${states.length} states files, in ${((Date.now() - began) / 1000).toFixed(1)}s`
     );
   } finally {
     await clear(tree);

@@ -3,6 +3,8 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { PackageManager } from "@cawco/core/deps";
+import { MADE_STORE_ENV } from "@cawco/core/made-once";
+import { poolMadeDir, recordedPoolSync } from "@cawco/core/object-pool";
 import { hostPlaywrightBrowsers } from "@cawco/core/paths/host-policy";
 import { xdgDataHome } from "@cawco/core/paths/roots";
 import {
@@ -206,11 +208,16 @@ export const storeAt = (id: string, name: StoreName): string | undefined =>
  *   (docs.gradle.org/current/userguide/dependency_caching.html#sec:shared-readonly-cache),
  *   and `GRADLE_USER_HOME`, the workspace's own, where it writes the rest.
  * - node-gyp's headers, in the cache home.
+ * - What this machine made of the project for all its workspaces (core
+ *   made-once.ts `MADE_STORE_ENV`): read in place, beside the object pool the
+ *   workspace borrows from, and written by the agent on the host alone
+ *   (made-store.ts).
  */
 export const workspaceStoreEnv = (id: string): Record<string, string> => {
   const own = workspaceCacheHome(id);
   const at = (name: StoreName) => storeAt(id, name);
   const cache = at("cache") ?? own;
+  const pool = recordedPoolSync(id);
   const named = (
     name: StoreName,
     variable: string,
@@ -248,6 +255,7 @@ export const workspaceStoreEnv = (id: string): Record<string, string> => {
     npm_package_config_node_gyp_devdir: join(cache, "node-gyp"),
     XDG_CACHE_HOME: cache,
     XDG_RUNTIME_DIR: workspaceRuntimeDir(id),
+    ...(pool ? { [MADE_STORE_ENV]: poolMadeDir(pool) } : {}),
     PLAYWRIGHT_BROWSERS_PATH: hostPlaywrightBrowsers(),
   };
 };
