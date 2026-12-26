@@ -2251,6 +2251,8 @@
                the text wraps at the field's full width in every state. While another draft's words
                fly in over it, it draws none
                of its own text or caret; while the wheel is up, no caret. -->
+          <!-- Its box stands a pixel past its words either side, so a chip at a
+               line's start or end keeps the ring drawn round it. -->
           <MentionField
             aria-activedescendant={recalling.recall
               ? recalling.recallActive
@@ -2261,7 +2263,7 @@
               : undefined}
             aria-expanded={menu.open || !!recalling.recall}
             aria-keyshortcuts={recallOf ? "ArrowUp" : undefined}
-            class="relative z-1 hint-fit no-scrollbar h-control-md min-h-control-md min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto fold-flat bg-transparent px-0 py-field-pad type-body text-input-floor text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-lands:animate-fade-in data-lands:anim-dur-fast before:tracking-tight before:whitespace-nowrap group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
+            class="relative z-1 hint-fit no-scrollbar h-control-md min-h-control-md min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto fold-flat bg-transparent -mx-px px-px py-field-pad type-body text-input-floor text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-lands:animate-fade-in data-lands:anim-dur-fast before:tracking-tight before:whitespace-nowrap group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
             data-cue-bottom={(swap.cueBottom && !fieldFold.folded) || undefined}
             data-cue-top={(swap.cueTop && !fieldFold.folded) || undefined}
             data-flying={swap.flight !== null ||
