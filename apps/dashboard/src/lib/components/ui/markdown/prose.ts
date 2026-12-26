@@ -18,7 +18,9 @@
  * windo / w"), where the table should keep its words and scroll. A cell
  * stands a step (`items`) from its neighbours and its rules, the first and
  * last columns flush with the words round the table, where Typography's
- * own padding (0.67em, 1em) stood off the spacing steps.
+ * own padding (0.67em, 1em) stood off the spacing steps. A column has one
+ * edge, on the side the table starts from (markdown.svelte `columns`),
+ * whichever way the words of a cell run.
  */
 export const PROSE =
-  "prose prose-sm max-w-none wrap-break-word prose-pre:overflow-x-auto fold-flat prose-pre:rounded-sm prose-pre:code-well prose-pre:text-tx prose-code:type-code prose-code:text-tx prose-code:before:content-none prose-code:after:content-none prose-chip:inline-block prose-chip:max-w-full prose-chip:rounded-xs prose-chip:recess prose-chip:px-inside prose-chip:wrap-anywhere [&_:is(td,th)_code]:wrap-break-word prose-th:p-items prose-td:p-items [&_:is(td,th):first-child]:ps-0 [&_:is(td,th):last-child]:pe-0";
+  "prose prose-sm max-w-none wrap-break-word prose-pre:overflow-x-auto fold-flat prose-pre:rounded-sm prose-pre:code-well prose-pre:text-tx prose-code:type-code prose-code:text-tx prose-code:before:content-none prose-code:after:content-none prose-chip:inline-block prose-chip:max-w-full prose-chip:rounded-xs prose-chip:recess prose-chip:px-inside prose-chip:wrap-anywhere [&_:is(td,th)_code]:wrap-break-word prose-th:p-items prose-td:p-items [&_:not([dir=rtl])>table_:is(td,th)]:text-left [&_:not([dir=rtl])>table_:is(td,th):first-child]:pl-0 [&_:not([dir=rtl])>table_:is(td,th):last-child]:pr-0 [&_[dir=rtl]>table_:is(td,th)]:text-right [&_[dir=rtl]>table_:is(td,th):first-child]:pr-0 [&_[dir=rtl]>table_:is(td,th):last-child]:pl-0";

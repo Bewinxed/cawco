@@ -98,6 +98,18 @@
    */
   const directed = (html: string): string =>
     html.replace(OPENS, '$& dir="auto"');
+  /** Tags and entities, whose letters are not the words'. */
+  const MARKUP = /<[^>]*>|&[#\w]+;/gu;
+  /** The first letter is one of a script written right to left (Unicode's bidi classes R and AL). */
+  const RIGHT_TO_LEFT =
+    /^\P{L}*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+  /**
+   * A table's columns run the way its first words do: an Arabic table's
+   * first column stands at the right. Said here since `dir="auto"` on it
+   * reads nothing of cells that say their own.
+   */
+  const columns = (html: string): string =>
+    RIGHT_TO_LEFT.test(html.replaceAll(MARKUP, "")) ? ' dir="rtl"' : "";
   /**
    * A table scrolls sideways inside the prose's width, its edge fading
    * while more of it stands past that edge (the house edge fade), so a
@@ -110,7 +122,7 @@
     a: (html: string) =>
       html.replace(ELSEWHERE, '<a target="_blank" rel="noopener noreferrer" '),
     table: (html: string) =>
-      `<div class="kit-edge-fade -mx-px overflow-x-auto fold-flat px-px">${html}</div>`,
+      `<div${columns(html)} class="kit-edge-fade -mx-px overflow-x-auto fold-flat px-px">${html}</div>`,
     p: (html: string) => directed(broken(html)),
     li: broken,
     td: (html: string) => directed(broken(html)),

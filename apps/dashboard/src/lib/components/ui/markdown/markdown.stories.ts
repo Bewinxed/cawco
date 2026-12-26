@@ -35,3 +35,23 @@ export const OneLine = {
     source: "Checks passed on `main`; the release is tagged **0.42.0**.",
   },
 };
+
+/** Arabic words: each block, and a table's columns, run from the right; an English table keeps its own way. */
+export const Arabic = {
+  args: {
+    source: [
+      "### دفتر الفواتير",
+      "",
+      "فاتورة شركة النور للتجارة رقم INV-2041 مستحقة يوم 14 يناير.",
+      "",
+      "| الفاتورة | العميل | المبلغ |",
+      "| --- | --- | ---: |",
+      "| INV-2041 | شركة النور | 12,480 ر.ق |",
+      "| INV-2042 | Maya Haddad | 960 ر.ق |",
+      "",
+      "| Invoice | Client | Amount |",
+      "| --- | --- | ---: |",
+      "| INV-2041 | شركة النور | QAR 12,480 |",
+    ].join("\n"),
+  },
+};
