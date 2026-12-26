@@ -580,20 +580,16 @@ const MIGRATIONS_TABLE = sql`
  * hub that opens one (a start, migrations:check's hub, a restore's scratch
  * copy of a forgotten project's record, restore-schema.ts).
  *
- * `journal` is the build's whole journal for every hub. Only the binary smoke
- * test's fixture (scripts/binary/smoke-runtime.ts `smoke-fixture`) passes a
- * journal short of its end, to leave a database as the build before left
- * it; the schema declares the build's last entry, so the check that every
- * declared table and column is there runs only on a journal that reaches it,
- * and no hub skips it.
+ * It applies the build's whole journal: what runs after the last migration
+ * reads tables that migration may make. A schema short of the journal's end is
+ * {@link migrateTo}'s.
  */
 export const applyMigrations = async (
   db: BunSQLiteDatabase,
   client: Database,
-  path: string,
-  journal: readonly JournalEntry[] = journalEntries()
+  path: string
 ): Promise<void> => {
-  await migrateTo(db, client, path, journal);
+  await migrateTo(db, client, path, journalEntries());
   client.run("PRAGMA foreign_keys = ON");
   for (const step of MIGRATION_STEPS) {
     if (step.at === "open") {
@@ -605,7 +601,11 @@ export const applyMigrations = async (
 /**
  * {@link applyMigrations}'s migrations alone: `journal`'s pending entries,
  * each with its `migrator` steps, and none of what runs after the last
- * migration, with foreign keys left off. A restore builds a forgotten
+ * migration, with foreign keys left off. The schema declares the build's last
+ * entry, so the check that every declared table and column is there runs only
+ * on a journal that reaches it. The binary smoke test's fixture leaves a
+ * database as the build before left it so (scripts/binary/smoke-runtime.ts
+ * `smoke-fixture`), and a restore builds a forgotten
  * project's record's schema so (restore-schema.ts): `journal` is the
  * entries the hub had applied when it was forgotten, where a step that runs
  * after the last migration reads tables that schema may not have yet.
