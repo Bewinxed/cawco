@@ -12,13 +12,18 @@
   Sized by its agent it takes that room (block-size.ts); unsized it stands
   at its own size up to the reply's measure, and in a Row it shares the
   row with the pictures beside it, never under `--picture-min` before
-  the Row wraps it onto a line of its own. A file it can't name, or one
-  that didn't load, says so in one line where it would stand.
+  the Row wraps it onto a line of its own. A file it can't name says so in
+  one line where it would stand. One that didn't load is loaded once more,
+  then says why with its way on (media-fault.ts, MediaFaultLine); where
+  nothing is pressed, an option's picture and a replaced block's, it says
+  so in one line.
 -->
 <script lang="ts">
   import { transcriptWords } from "@cawco/core/words/transcript";
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
+  import MediaFaultLine from "../../tasks/MediaFaultLine.svelte";
+  import { type MediaFault, mediaFault } from "../../tasks/media-fault";
   import { blockMediaHere, namedFile } from "./block-media";
   import { optionHere, pickHere } from "./block-pick";
   import { BLOCK_ROOM, blockSize, PICTURE_ROOM } from "./block-size";
@@ -34,26 +39,31 @@
   }> = $props();
 
   const media = blockMediaHere();
-  const { file, caption, source } = $derived(
+  const { file, name, caption, source } = $derived(
     namedFile(media, props.file, props.caption)
   );
   const src = $derived(source?.href ?? null);
   const alt = $derived(String(props.alt ?? "") || file);
   const size = $derived(blockSize(props.size));
-  /** The address that didn't load: a new one is tried fresh. */
-  let failed = $state<string | null>(null);
+  /** Why the file at `src` isn't shown: a new one is tried fresh. */
+  let failed = $state<{ src: string; fault: MediaFault } | null>(null);
+  const fault = $derived(failed?.src === src ? failed.fault : null);
   let shown = $state<HTMLImageElement>();
-  /** A picture that didn't load says so in words where it stood. */
+  /** The picture's own error event, held as an attachment: no press on it. */
   const whenFailed: Attachment<HTMLImageElement> = (node) =>
-    on(node, "error", () => {
-      failed = node.getAttribute("src");
+    on(node, "error", async () => {
+      const of = source;
+      const found = of && (await mediaFault(node, of, name));
+      if (found) {
+        failed = { src: of.href, fault: found };
+      }
     });
 
   /** The Option it shows, in a Pick: the option's open act opens it among the Pick's pictures. */
   const option = optionHere();
   const pick = pickHere();
   $effect(() => {
-    if (!(option && pick && src && failed !== src)) {
+    if (!(option && pick && src && !fault)) {
       return;
     }
     const { value } = option;
@@ -91,7 +101,7 @@
   class={["m-0 min-w-0 max-w-full", size ? BLOCK_ROOM[size] : PICTURE_ROOM]}
   data-slot="block-picture"
 >
-  {#if src && failed !== src && option}
+  {#if src && !fault && option}
     <img
       {alt}
       class="block h-auto w-full rounded-sm outline-1 -outline-offset-1 outline-image-edge"
@@ -101,7 +111,7 @@
       {src}
       {@attach whenFailed}
     />
-  {:else if src && failed !== src}
+  {:else if src && !fault}
     <button
       aria-haspopup="dialog"
       aria-label={transcriptWords.blockPictureOpen(alt)}
@@ -121,6 +131,15 @@
         {@attach whenFailed}
       />
     </button>
+  {:else if source && fault && !(option || media.still)}
+    <MediaFaultLine
+      again={() => {
+        failed = null;
+      }}
+      {fault}
+      {name}
+      {source}
+    />
   {:else}
     <p class="m-0 type-meta text-tx-2 wrap-anywhere" data-slot="media-gone">
       {src
