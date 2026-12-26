@@ -170,6 +170,7 @@ import {
   releaseHold,
   rootOf,
   type Setter,
+  slotWins,
   stands,
   unmarkedSteps,
 } from "./tune-cascade-read";
@@ -2894,6 +2895,9 @@ const refusalWords = (
   if (won.code === "beaten") {
     return words.beaten(won.by || set);
   }
+  if (won.code === "untold") {
+    return words.mayBeBeaten(won.by);
+  }
   return won.code === "band" ? words.outOfBand : words.unproven;
 };
 
@@ -3284,15 +3288,17 @@ function addedWins(
   if (utilityOf(plan.won) !== "plain") {
     return inStateOf(el, as, plan.won.declaration.entry);
   }
-  const trials = plan.won.declaration.important
-    ? reading.trials?.important
-    : reading.trials?.normal;
-  const trial = trials?.get(longhand) ?? null;
-  if (trial === null) {
+  const wins = slotWins(
+    plan.won.declaration.important
+      ? reading.trials?.important
+      : reading.trials?.normal,
+    longhand
+  );
+  if (wins === null) {
     return null;
   }
   // Beaten even at the end of the utilities, where nothing of theirs stands after it: by importance, a layer or specificity (a cell's `[&:has(…)]:pr-0`), which no place Tailwind gives the class changes.
-  if (trial !== "slot") {
+  if (!wins) {
     return false;
   }
   // Winning there, it wins where Tailwind writes it only over a class with no variant, and only where it sets the longhands moved.
@@ -3358,8 +3364,7 @@ function winsBeside(
     return false;
   }
   if (source?.preview.kind === "utilities") {
-    const trials = reading.trials?.normal;
-    return trials ? trials.get(longhand) === "slot" : null;
+    return slotWins(reading.trials?.normal, longhand);
   }
   if (source?.preview.kind === "inline") {
     return !(own?.kind === "rule" && own.declaration.important);
@@ -3522,11 +3527,11 @@ function variablesStanding(
     }
     const [first] = answer.links;
     const own = first?.setter && first.holder === el;
-    const trial = reading.trials?.normal.get(name);
-    if (own && trial === undefined) {
+    const wins = slotWins(reading.trials?.normal, name);
+    if (own && wins === null) {
       return null;
     }
-    if (!own || trial === "slot") {
+    if (!own || wins) {
       out.add(name);
     }
   }
@@ -3606,15 +3611,13 @@ function utilityWinsOn(
   const { bodies, source } = plan;
   const css = Object.values(source?.preview.css ?? {})[0] ?? "";
   if (plan.plain) {
-    const trials = IMPORTANT.test(css)
-      ? reading.trials?.important
-      : reading.trials?.normal;
-    if (trials?.get(longhand) !== "slot") {
-      return false;
-    }
-    return utilityOf(reading.owns.get(longhand) ?? null) === "variant"
+    const wins = slotWins(
+      IMPORTANT.test(css) ? reading.trials?.important : reading.trials?.normal,
+      longhand
+    );
+    return wins && utilityOf(reading.owns.get(longhand) ?? null) === "variant"
       ? null
-      : true;
+      : wins;
   }
   const applies = appliesOn(css, el);
   if (applies === false) {

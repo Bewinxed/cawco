@@ -269,8 +269,12 @@ export interface Built {
   root: Root;
   /** Entries a token decides an `@scope` for (Firefox, WebKit), by every name they declare: a read weighs their proximity. */
   scoped: Map<string, Entry[]>;
-  /** The slot's two declarations, where the root has a utilities block. */
-  slot: { important: Declaration; normal: Declaration } | null;
+  /** The slot's two declarations, and whether they stand where a class added to an element is printed (`placed`), or, in a root with no utilities layer, at the weakest place it may be ({@link WEAKEST_SLOT}). */
+  slot: {
+    important: Declaration;
+    normal: Declaration;
+    placed: boolean;
+  } | null;
   /** What `<html>` and `<body>` carried as the stand-ins' twins were chosen; null for a shadow root. */
   stand: Stand | null;
   /** Rules under `@scope` that could stand on `<html>` or `<body>`, by every name they declare: a stand-in has no twin of them. */
@@ -620,6 +624,19 @@ function itemsOf(style: CSSStyleDeclaration): Item[] {
 type Found =
   | { entry: Entry; frames: Frame[]; items: Item[]; kind: "rule" }
   | { frames: Frame[]; kind: "slot"; layer: string; sheet: string | null };
+
+/**
+ * Where the slot goes in a root with no utilities layer: before its every
+ * rule, in no layer. Tailwind v3 prints a class among rules in no layer, at
+ * a place the page can't tell; wherever that is, it wins over what it wins
+ * over from here.
+ */
+const WEAKEST_SLOT: Extract<Found, { kind: "slot" }> = {
+  frames: [],
+  kind: "slot",
+  layer: "",
+  sheet: null,
+};
 
 /** The conditions round a layer's declaration that decide whether it is declared: media and supports. */
 const declaring = (conditions: readonly string[]): string[] =>
@@ -1572,7 +1589,7 @@ class Writing {
     };
   }
 
-  /** The slot's two rules where the walk found the end of the utilities block (3.2 a.10): a trial attribute in a class's place, the same additions as every probe rule, every longhand's probe. */
+  /** The slot's two rules where the walk found the end of the utilities block (3.2 a.10), or at the {@link WEAKEST_SLOT}: a trial attribute in a class's place, the same additions as every probe rule, every longhand's probe. */
   addSlot(found: Extract<Found, { kind: "slot" }>, number: number): void {
     const place = this.placeOf(found.frames);
     const normal = normalPlace(this.ranks, found.layer);
@@ -1612,7 +1629,11 @@ class Writing {
         entry,
         kind
       );
-    const slot = { normal: made("normal"), important: made("important") };
+    const slot = {
+      important: made("important"),
+      normal: made("normal"),
+      placed: found !== WEAKEST_SLOT,
+    };
     this.slot = slot;
     this.utilities = found.sheet;
     const mark = markOf(ANY_KEY, this.generation);
@@ -2026,6 +2047,9 @@ function* finish(options: {
     stand,
     view,
   });
+  if (!walk.found.some((one) => one.kind === "slot")) {
+    writing.addSlot(WEAKEST_SLOT, walk.nextNumber());
+  }
   for (let index = 0; index < walk.found.length; index += 1) {
     if (startsStep(index)) {
       yield;
