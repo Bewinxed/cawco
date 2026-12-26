@@ -868,7 +868,7 @@ export function handoffTools(view: ToolView) {
           .array(z.string())
           .optional()
           .describe(
-            "Deliverables that are not commits, from the repository's root; copied to the project folder's assets/<item>/, as is anything it leaves in $TMPDIR/outputs/."
+            "Deliverables that are not commits: files or folders by path from the repository's root; copied to the project folder's assets/<item>/, as is anything it leaves in $TMPDIR/outputs/."
           ),
         group: groupParameter().optional(),
         owns: ownsParameter().optional(),
