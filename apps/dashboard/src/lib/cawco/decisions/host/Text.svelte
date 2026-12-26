@@ -37,6 +37,11 @@
   const role = $derived(roleOf(props.variant));
 </script>
 
-<p class={["wrap-anywhere", ROLES[role]]} data-role={role} data-slot="text">
+<p
+  class={["wrap-anywhere", ROLES[role]]}
+  data-role={role}
+  data-slot="text"
+  dir="auto"
+>
   <Words text={String(props.text ?? "")} />
 </p>

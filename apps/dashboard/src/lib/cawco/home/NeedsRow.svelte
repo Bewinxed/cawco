@@ -127,7 +127,8 @@
         ? "text-pretty wrap-anywhere"
         : "overflow-clip text-ellipsis whitespace-nowrap",
       wait === null && "group-data-peek/row:pe-peek-room",
-    ]}>{title}</span
+    ]}
+    dir="auto">{title}</span
   >
   {#if wait !== null}
     <span
@@ -139,6 +140,7 @@
   {@render end?.()}
   <span
     data-slot="want"
+    dir="auto"
     class="pointer-events-none relative col-start-2 col-end-4 row-2 line-clamp-2 line-clamp-std-2 type-body wrap-anywhere text-tx group-kind-choice/row:block group-kind-choice/row:line-clamp-undo group-kind-tailnet/row:block group-kind-tailnet/row:line-clamp-undo group-kind-watch/row:block group-kind-watch/row:line-clamp-undo"
     >{want}</span
   >

@@ -65,7 +65,11 @@
           class="grid w-full min-w-0 grid-cols-fluid-auto items-baseline gap-x-items"
           data-slot="head"
         >
-          <h3 class="m-0 type-label text-tx text-pretty" id={headlineId}>
+          <h3
+            class="m-0 type-label text-tx text-pretty"
+            dir="auto"
+            id={headlineId}
+          >
             <Link {href}>{headline}</Link>
           </h3>
           <span class="type-meta num text-tx-2" data-slot="age">{age}</span>
@@ -75,6 +79,7 @@
       <p
         class="m-0 type-body text-tx-2 text-pretty wrap-break-word"
         data-slot="context"
+        dir="auto"
       >
         {context}
       </p>

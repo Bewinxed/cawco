@@ -18,7 +18,7 @@
   class="flex min-w-0 flex-col pt-items"
   data-slot="section"
 >
-  <h2 class="type-label pb-items text-tx-2 wrap-anywhere">
+  <h2 class="type-label pb-items text-tx-2 wrap-anywhere" dir="auto">
     {String(props.title ?? "")}
   </h2>
   <div class="flex min-w-0 flex-col gap-groups">

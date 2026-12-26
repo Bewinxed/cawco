@@ -28,10 +28,11 @@
  * - It cannot run code or reach the network: no Query, Mutation, `$state`
  *   or action step, and no URL or markup in its words (a Diagram's Mermaid
  *   is Pele's to escape, its links and images off).
- * - Its words are drawn in the house's sans face, so a character that face
- *   doesn't draw (core house-faces.ts, read from the face's own files) is
- *   refused, named with its card and its string: a stand-in glyph or an
- *   emoji would show as an empty box or in a face that isn't the house's.
+ * - Its words are drawn in the house's sans face, so a sign that face
+ *   doesn't draw (core house-faces.ts `undrawn`) is refused, named with its
+ *   card and its string: a stand-in glyph or an emoji would show as an empty
+ *   box or in a face that isn't the house's. Writing in a script the face
+ *   lacks (Arabic, Japanese) passes, drawn in the reader's own font.
  *
  * The host page around it ({@link programHost}) is the hub's: the program
  * in a script tag the host bundle reads (agent `decision-host/`), served at
@@ -207,7 +208,7 @@ interface WordsAt {
   section?: string;
 }
 
-/** Why one string can't stand in the house face: the characters it lacks, where the string is, and what to write; null when it can. */
+/** Why one string can't stand in the house face: the signs it lacks, where the string is, and what to write; null when it can. */
 const glyphProblem = (
   value: string,
   prop: string,
@@ -248,7 +249,7 @@ const within = (element: ElementNode, at: WordsAt): WordsAt => {
   return at;
 };
 
-/** Its strings that hold a character the house face can't draw, each named with its card. */
+/** Its strings that hold a sign the house face can't draw, each named with its card. */
 const undrawnWords = (root: ElementNode | null): string[] => {
   const found: string[] = [];
   const look = (
@@ -637,7 +638,7 @@ interface ParsedWords {
 /**
  * `result`'s refusal with every reason, in `words` and the parser's own
  * (its unknown components are dropped, never refused), then its words
- * that reach out, hold markup, or hold a character the house face lacks;
+ * that reach out, hold markup, or hold a sign the house face lacks;
  * null when it passes.
  */
 const parsedRefusal = (

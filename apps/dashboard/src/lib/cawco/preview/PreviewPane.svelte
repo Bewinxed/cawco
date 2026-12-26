@@ -969,7 +969,8 @@
       tipPresses={pageWire.presses}
       ><span
         class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx type-label"
-        data-slot="name-lead">{artifactName}</span
+        data-slot="name-lead"
+        dir="auto">{artifactName}</span
       ></BarItem
     >
   </TitleGlass>

@@ -12,7 +12,7 @@
 </script>
 
 <Badge class="self-start" {variant}>
-  <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+  <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap" dir="auto"
     >{String(props.text ?? "")}</span
   >
 </Badge>

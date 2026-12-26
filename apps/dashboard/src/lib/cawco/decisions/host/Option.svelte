@@ -106,9 +106,11 @@
     <span
       class={[
         "type-body min-w-0 max-w-measure text-pretty text-tx wrap-anywhere row-start-(--row)",
+        "me-auto w-full justify-self-stretch",
         linked &&
           "pointer-events-none relative z-3 col-start-1 border-x-(length:--border-w) border-b-(length:--border-w) border-transparent px-inset pb-inset [&_:is(a,button)]:pointer-events-auto",
       ]}
+      dir="auto"
       id="{uid}-line"
       style:--row={at.line}><Words text={line} /></span
     >
@@ -131,8 +133,10 @@
     style="--words: {words}"
     value={id}
   >
+    <!-- The name sets the row's direction, the keycap standing on its start. -->
     <span
       class="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-items gap-y-inside justify-self-stretch"
+      dir="auto"
     >
       <!-- The keycap stands in a cell one line tall, so it is centred on the name's first line however many the name runs to. -->
       <span class="flex min-w-0 items-start gap-x-items type-label">

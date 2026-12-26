@@ -585,7 +585,8 @@
 >
   <header class="flex min-w-0" data-slot="decision-head">
     <h2
-      class="max-w-measure min-w-0 flex-1 type-title text-balance wrap-anywhere text-tx group-data-bare/card:font-medium group-data-bare/card:type-body"
+      class="me-auto max-w-measure min-w-0 flex-1 type-title text-balance wrap-anywhere text-tx group-data-bare/card:font-medium group-data-bare/card:type-body"
+      dir="auto"
     >
       <Words text={question} />
     </h2>
@@ -679,8 +680,9 @@
     {/if}
     {#if from}
       <p
-        class="max-w-measure text-pretty wrap-anywhere text-tx-2 type-meta"
+        class="me-auto w-full max-w-measure text-pretty wrap-anywhere text-tx-2 type-meta"
         data-slot="picked-from"
+        dir="auto"
       >
         {pickedFromYourLine(from)}
       </p>
@@ -731,12 +733,14 @@
            `ask-columns`). -->
       <p
         class={[
-          "max-w-measure text-pretty wrap-anywhere text-tx-2 type-body",
+          "me-auto w-full max-w-measure text-pretty wrap-anywhere text-tx-2 type-body",
           host.beside?.() && "@phone/ask:hidden",
         ]}
         data-slot="why"
+        dir="auto"
       >
-        <Words text={said} />
+        {#each said as one, at (at)}{#if one.lead}<bdi>{one.lead}</bdi
+            >{" "}{/if}<Words text={one.words} />{" "}{/each}
       </p>
     {/each}
     {#if Array.isArray(props.media) && props.media.length > 0}
