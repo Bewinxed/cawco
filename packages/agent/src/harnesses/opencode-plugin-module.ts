@@ -98,6 +98,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { CODE_MODE_TOOL } from "@cawco/core/ask-tools";
+import { QUIET_MS } from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { type FleetMcpConfig, placeKeyOf } from "@cawco/core/fleet";
 import { folderGateId } from "@cawco/core/gateway-paths";
@@ -831,13 +832,17 @@ const runShell = async (
   };
   child.stdout.on("data", take);
   child.stderr.on("data", take);
-  // Its own group (`detached`), by a pid its spawn made: core's signal wall
-  // (signal.ts) cannot be imported here, so its rule is kept by hand.
+  // Its own group (`detached`), told to end first: the executor then ends the
+  // command inside the boundary (boundary/exec.ts), which one killed outright
+  // leaves running there. Killed when it is still there after a quiet spell.
+  let kill: ReturnType<typeof setTimeout> | undefined;
   const stop = (): void => {
     const leader = spawnedPid(child);
-    if (leader !== undefined) {
-      signalGroup(leader, "SIGKILL");
+    if (leader === undefined || kill !== undefined) {
+      return;
     }
+    signalGroup(leader, "SIGTERM");
+    kill = setTimeout(() => signalGroup(leader, "SIGKILL"), QUIET_MS);
   };
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -853,6 +858,7 @@ const runShell = async (
     child.on("close", (code, signal) => resolve(code ?? signal));
   });
   clearTimeout(timer);
+  clearTimeout(kill);
   context.signal.removeEventListener("abort", stop);
   const cut =
     output.length > OUTPUT_LIMIT
@@ -1045,6 +1051,12 @@ const shellInputOf = (input: unknown): ShellInput => {
 // conversation's gate), then its command runs inside the workspace's
 // boundary; any other's runs through `host`, which asks and runs as it always
 // does on the host. No call runs without its ask.
+//
+// Each wait here is followed by a look at the call's signal. OpenCode aborts it
+// as the turn is cut, but lets the call go on, and `permission.assert` asks and
+// answers for a turn that is over all the same (2.5.1, measured): the command
+// ran, its abort told to no listener, and the next ask stood on a turn nobody
+// waits for.
 const placedShell = (
   here: Here,
   host: ToolInfo,
@@ -1053,6 +1065,7 @@ const placedShell = (
   ...host,
   async execute(call, context) {
     const holding = await here.holding(context.sessionID);
+    context.signal.throwIfAborted();
     if (!holding) {
       return await host.execute(call, context);
     }
@@ -1082,6 +1095,7 @@ const placedShell = (
           ...(input.workdir ? { workdir: input.workdir } : {}),
         },
       });
+      context.signal.throwIfAborted();
     }
     // A session's command: it shows the workspace's notice first.
     return await runShell(
