@@ -170,7 +170,8 @@
   {/if}
   {#if note}
     {#if noteLive}
-      <LiveDot class="ms-auto" />
+      <!-- At the note's size, so it centres on the note's words, not the name's. -->
+      <span class="lead-mark ms-auto type-meta"><LiveDot /></span>
     {/if}
     <span
       data-slot="note"
