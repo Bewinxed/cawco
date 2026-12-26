@@ -96,14 +96,12 @@ export const cardProps = (
 
 /**
  * One sentence of what a card says beside its options: the writer's words,
- * the product's lead to them where it has one, and the option the advice
- * recommends by its label. The lead and the label each stand apart (a
+ * and the product's lead to them where it has one. The lead stands apart (a
  * `bdi`), so the paragraph takes its direction from the writer's words and
  * the lead's colon stays with it.
  */
 export interface CardSaid {
   lead?: string;
-  option?: string;
   words: string;
 }
 
@@ -114,30 +112,22 @@ export const parkedCardReads = (card: DecisionCard): CardSaid[][] =>
 /**
  * What a card says beside its question and its options, a paragraph each:
  * what changed since the person left and what waits on the pick, then the
- * writer's reason, led by the option it recommends by its label
- * (`recommended`) where nothing else names it, and its doubt.
+ * writer's reason for the option its mark recommends, and its doubt.
  */
-export const cardReads = (
-  said: {
-    doubt?: string;
-    goesOn?: string;
-    since?: string;
-    stopped?: string;
-    why?: string;
-  },
-  recommended?: string
-): CardSaid[][] => {
+export const cardReads = (said: {
+  doubt?: string;
+  goesOn?: string;
+  since?: string;
+  stopped?: string;
+  why?: string;
+}): CardSaid[][] => {
   const led = (
     text: string | undefined,
-    lead?: string,
-    option?: string
-  ): CardSaid | undefined => (text ? { lead, option, words: text } : undefined);
+    lead?: string
+  ): CardSaid | undefined => (text ? { lead, words: text } : undefined);
   return [
     [led(said.since), led(askStanceLine(said))],
-    [
-      led(said.why, recommended && words.adviceLead, recommended),
-      led(said.doubt, words.doubtLead),
-    ],
+    [led(said.why), led(said.doubt, words.doubtLead)],
   ]
     .map((paragraph) => paragraph.filter((one) => one !== undefined))
     .filter((paragraph) => paragraph.length > 0);

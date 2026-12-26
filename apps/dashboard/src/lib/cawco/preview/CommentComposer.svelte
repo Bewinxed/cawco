@@ -26,7 +26,7 @@
   import type { Said } from "@cawco/core/comments/model";
   import { commentWords } from "@cawco/core/words/comments";
   import { previewWords } from "@cawco/core/words/preview";
-  import { type Snippet, untrack } from "svelte";
+  import { type ComponentProps, type Snippet, untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -52,8 +52,7 @@
     sendAgain = false,
     focus = false,
     optional = false,
-    keeps = false,
-    quiet = false,
+    sends = "own",
     onsubmit,
     onhold,
     beside,
@@ -84,10 +83,8 @@
     focus?: boolean;
     /** What it sends stands outside the field: nothing has to be written (Composer `optional`). */
     optional?: boolean;
-    /** What is written is kept as it is written, and nothing is sent (Composer `keeps`). */
-    keeps?: boolean;
-    /** The act of what it stands in is another's (Composer `quiet`). */
-    quiet?: boolean;
+    /** What stands at the field's end (Composer `sends`). */
+    sends?: ComponentProps<typeof Composer>["sends"];
     /** What was said: the words and what they carry, each file by the hub's reference. */
     onsubmit: (said: Said) => void;
     /** The words held to send with the others, not sent at once: Hold, or ⌥↩. */
@@ -225,8 +222,7 @@
     onmenu={() => refreshReaderSkills(to)}
     onstop={() => undefined}
     {optional}
-    {keeps}
-    {quiet}
+    {sends}
     onsubmit={(text) => onsubmit(saidIn(text))}
     paneVisible={false}
     {placeholder}

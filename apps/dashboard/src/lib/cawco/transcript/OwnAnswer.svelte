@@ -30,7 +30,7 @@
     hint = askWords.yourAnswer.hint,
     head,
     optional = false,
-    quiet = false,
+    sends = true,
     sending = false,
     to,
   }: {
@@ -50,8 +50,8 @@
     head?: Snippet;
     /** The step goes with nothing written. */
     optional?: boolean;
-    /** The card has its own button for the step. */
-    quiet?: boolean;
+    /** The step has the field's own send; not where the card has a button for it. */
+    sends?: boolean;
     sending?: boolean;
     /** Who asked, whose skills "/" names. */
     to: Reader | null;
@@ -132,7 +132,7 @@
 <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape is heard as it leaves the composer, whose field and buttons hold the focus -->
 <div
   class={[
-    "min-w-0 [&_[contenteditable]]:scroll-my-inset",
+    "min-w-0 [&_[contenteditable]]:scroll-mt-inset [&_[contenteditable]]:scroll-mb-14",
     head && "[&_[data-slot=cin]]:edge-ink-accent",
   ]}
   data-slot="own-answer"
@@ -155,7 +155,7 @@
       onsubmit={send}
       {optional}
       placeholder={{ full: hint, short: hint }}
-      {quiet}
+      sends={sends ? "own" : "none"}
       {sending}
       {to}
     />

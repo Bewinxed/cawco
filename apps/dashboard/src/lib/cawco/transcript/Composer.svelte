@@ -166,8 +166,7 @@
     action,
     flush = false,
     optional = false,
-    keeps = false,
-    quiet = false,
+    sends = "own",
     stackSwipe,
     fleet,
     find,
@@ -342,10 +341,15 @@
      * field (the comments held back), and the words are a note with it.
      */
     optional?: boolean;
-    /** What is written is kept where it stands as it is written (a card's note), and nothing is sent: a tick stands in the send glyph's place, for done. */
-    keeps?: boolean;
-    /** What it stands in has its own primary act beside it (a review's Approve, a decided page's Make tasks): its send is the kit's neutral button. */
-    quiet?: boolean;
+    /**
+     * What stands at the field's end. `own`: its send, the act here. `quiet`:
+     * its send beside another act that is the primary (a review's Approve, a
+     * decided page's Make tasks), the kit's neutral button. `done`: a tick,
+     * where what is written is kept as it is written (a card's note) and
+     * nothing is sent. `none`: nothing, where the card's own button is the
+     * same act (a question's Next); Enter is that act still.
+     */
+    sends?: "done" | "none" | "own" | "quiet";
     /** The swipe between conversations, on the composer's stack, each pile travelling with its pane: a group that swipes its panes hands it (gesture.svelte.ts `stack`). */
     stackSwipe?: Attachment<HTMLElement>;
     /**
@@ -1611,7 +1615,7 @@
   data-composer-dock
   data-keeps-draft
   data-keyboard-rides={flush ? undefined : ""}
-  data-safe-bottom
+  data-safe-bottom={flush ? undefined : ""}
   bind:this={dockEl}
   style:--dock-foot={flush ? undefined : "var(--float-foot)"}
   style:--composer-w={flush ? "100%" : undefined}
@@ -1714,15 +1718,18 @@
       ></div>
     {/if}
     <!-- The row of attachments is one block above the field, the canvas's
-         chip leading it. -->
-    <AttachmentChips
-      aside={stack.queued}
-      canvasHidden={canvas.room?.chipHidden}
-      {draft}
-      onopencanvas={() => canvas.room?.open()}
-      onremovecanvas={() => canvas.room?.remove()}
-      bind:canvasChip={canvas.canvasChip}
-    />
+         chip leading it. In a card it stands in the pill (below): over the
+         pill it was on whatever the card has there, and belonged to neither. -->
+    {#if !flush}
+      <AttachmentChips
+        aside={stack.queued}
+        canvasHidden={canvas.room?.chipHidden}
+        {draft}
+        onopencanvas={() => canvas.room?.open()}
+        onremovecanvas={() => canvas.room?.remove()}
+        bind:canvasChip={canvas.canvasChip}
+      />
+    {/if}
 
     <!-- A send that failed says so right over the field it left; the way
          back stands on the line that says what failed, after its words.
@@ -1960,6 +1967,7 @@
         data-hint-back={!!recalling.hintBack || undefined}
         data-lead={!!lead ||
           !!also ||
+          flush ||
           findDock.finding ||
           findDock.leaving === "fade" ||
           barsStand ||
@@ -2195,6 +2203,9 @@
           <div data-slot="lead" class="flex min-w-0 basis-full">
             {@render lead()}
           </div>
+        {/if}
+        {#if flush}
+          <AttachmentChips class="min-w-0 basis-full" {draft} />
         {/if}
         <!-- The pill's padding above and below the 34px field focuses it,
          the caret at the end: its touch area is the field's. -->
@@ -2438,14 +2449,13 @@
             />
           {/if}
           {@render also?.(() => sender.submit(false, "also"))}
-          {#if keeps || quiet}
-            <!-- Not the act of what it stands in: a tick that puts the composer away where nothing is sent, or a send beside the act that is (`quiet`). -->
+          {#if sends === "done" || sends === "quiet"}
             <Button
               aria-label={action}
               class="hitbox pointer-coarse:hitbox:touch-area"
-              data-slot={keeps ? "done" : "send"}
+              data-slot={sends === "done" ? "done" : "send"}
               disabled={sendOff()}
-              icon={keeps ? IconTick : IconSend}
+              icon={sends === "done" ? IconTick : IconSend}
               onclick={onaction}
               pending={sender.pending}
               shape="inset"
@@ -2453,7 +2463,7 @@
               title={action}
               variant="neutral"
             />
-          {:else}
+          {:else if sends === "own"}
             <!-- Pending from the press until the hub takes the message: the glyph
            slot turns to the kit spinner and presses are swallowed. It sends
            only what the hub has whole (`draft.unready`, submit's own rule): off

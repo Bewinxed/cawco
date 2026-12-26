@@ -5,14 +5,13 @@
   twice: `data-cawco-choice`, which the overlay's bridge picks on (a click
   on an option's `data-option` stores it, pick.ts), and `id="decision-<id>"`,
   which a pin's selector holds on to across revisions. Its head is its
-  question; right under it its options, then who decided it and its note,
-  so every choice and the note stand in the first screen however tall the
-  card's media (the owner: "if i have to scroll down to realize something is
-  there, it's a design failure"). Then the writer's advice, its why after
-  the option it recommends by name ("Recommended: Per machine. A machine
-  is…"; the owner: "i don't know what the advisor's opinion are on these
-  picks") and its doubt, over them what changed since he left and what
-  waits on the pick, and last the media the options share. An option's own media
+  question; right under it its options, the recommended one marked, then what
+  changed since he left and what waits on the pick, the writer's why for that
+  option (the owner: "i don't know what the advisor's opinion are on these
+  picks") and its doubt; then who decided it and its note, so every choice
+  and the note stand in the first screen however tall the card's media (the
+  owner: "if i have to scroll down to realize something is there, it's a
+  design failure"), and last the media the options share. An option's own media
   stays inside its option.
 
   A press picks, and the card stays open (the owner: "The done and continue
@@ -165,20 +164,15 @@
       };
     })
   );
-  /** What the writer says beside its options (`cardReads`), its advice after the option it recommends by name (the hub takes no card with more than one); in the composer the Recommended mark names it. */
+  /** What the writer says beside its options (`cardReads`), right under them: its why is of the one marked Recommended, which names it. */
   const reads = $derived(
-    cardReads(
-      {
-        doubt: textOf(props.doubt),
-        goesOn: textOf(props.goesOn),
-        since: textOf(props.since),
-        stopped: textOf(props.stopped),
-        why: textOf(props.why),
-      },
-      host.bare
-        ? undefined
-        : options.find((option) => option.recommended)?.label
-    )
+    cardReads({
+      doubt: textOf(props.doubt),
+      goesOn: textOf(props.goesOn),
+      since: textOf(props.since),
+      stopped: textOf(props.stopped),
+      why: textOf(props.why),
+    })
   );
   /** Each option's id in order: an option's keycap is its place. */
   const order = $derived(options.map((option) => option.id));
@@ -704,6 +698,22 @@
         bind:ref={pageField}
       />
     {/if}
+    {#each reads as said, place (place)}
+      <!-- In the composer at a desk's width the parked card reads its
+           reason beside a card of words (transcript/ParkedPrompt,
+           `ask-columns`). -->
+      <p
+        class={[
+          "me-auto w-full max-w-measure text-pretty wrap-anywhere text-tx-2 type-body",
+          host.beside?.() && "@phone/ask:hidden",
+        ]}
+        data-slot="why"
+        dir="auto"
+      >
+        {#each said as one, at (at)}{#if one.lead}<bdi>{one.lead}</bdi
+            >{" "}{/if}<Words text={one.words} />{" "}{/each}
+      </p>
+    {/each}
     {#if picked[id]?.settled}
       <DecidedBy settled={picked[id].settled} />
     {/if}
@@ -765,24 +775,6 @@
         </Fold>
       </div>
     {/if}
-    {#each reads as said, place (place)}
-      <!-- In the composer at a desk's width the parked card reads its
-           reason beside a card of words (transcript/ParkedPrompt,
-           `ask-columns`). -->
-      <p
-        class={[
-          "me-auto w-full max-w-measure text-pretty wrap-anywhere text-tx-2 type-body",
-          host.beside?.() && "@phone/ask:hidden",
-        ]}
-        data-slot="why"
-        dir="auto"
-      >
-        {#each said as one, at (at)}{#if one.lead}<bdi>{one.lead}</bdi
-            >{" "}{/if}{#if one.option}<bdi>{one.option}</bdi>.{" "}{/if}<Words
-            text={one.words}
-          />{" "}{/each}
-      </p>
-    {/each}
     {#if Array.isArray(props.media) && props.media.length > 0}
       <!-- Two pictures side by side where the card's body holds both at their real width (each well its pictures' pitch, `grid-cols-fit-story`), or, where neither says its width (a page that takes the room it is given), in equal columns once the body holds two at a readable width; one, three and more, or words (a Row, a Text, a Badge) beside a picture, one under another, where a story's well reaches the screen's edges on a phone (`data-bleeds`, Well.svelte). -->
       <div

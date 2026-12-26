@@ -333,6 +333,7 @@
     pinComposer,
     changeTour,
     pinThread,
+    writing: () => cardWritings.now !== null,
   });
   /** Tune (tsk-618): the element he clicks on a design graph's stage or a served preview, tuned, and kept into its source. */
   const tune = new TuneSession({
@@ -2288,8 +2289,8 @@
           entry={paneDoc.view.choices[writing.choice]}
           onover={cardWritings.over}
           post={previewFrame.post}
+          rides
           room={cardRoom}
-          sheet={paneLayout.floatSheet}
           to={{ session: instanceId }}
           {writing}
         />
@@ -2404,7 +2405,7 @@
        tools do: they step aside until it is answered. -->
   {#if !(paneSubject.isCanvas || paneSubject.isBrowser || paneSheet.inGraph || (paneQuestions.walk.docked && paneQuestions.walk.open)) && changeTour.pageFoot !== null}
     <PreviewTools
-      away={typingInPage}
+      away={typingInPage || pageCover.keys > 0}
       lift={Math.max(changeTour.pageFoot, line ? lineHeight : 0)}
       bind:height={changeTour.toolsHeight}
     >

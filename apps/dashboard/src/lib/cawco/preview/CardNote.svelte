@@ -12,8 +12,10 @@
    * field.
    *
    * It stands inside the frame's own box and is cut there, wherever the
-   * page says the field is, so no page can lay it over the dashboard; on a
-   * phone (`sheet`) it is the well's foot sheet, over the keyboard.
+   * page says the field is, so no page can lay it over the dashboard. Under
+   * a finger it stands there too, in the card the words are of, where they
+   * stay once written: the page keeps it over the keyboard (`rides`,
+   * page-cover.svelte.ts).
    */
   import {
     CARD_WRITE_ROOM,
@@ -27,6 +29,7 @@
   import { decisionsWords as words } from "@cawco/core/words/decisions";
   import { commentEntry, commentParts } from "@cawco/core/words-with-files";
   import { untrack } from "svelte";
+  import { PANE_LEVEL } from "#lib/components/ui/ladder-root/pane-level.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { pressOutside } from "../press-outside";
   import type { Reader } from "../reader-skills.svelte";
@@ -34,7 +37,6 @@
   import CommentComposer from "./CommentComposer.svelte";
   import { type HeldDraft, holdBox } from "./comment-drafts.svelte";
   import { commentAttachments, saidDraft } from "./comment-rows";
-  import PinFloat from "./PinFloat.svelte";
   import type { Room } from "./pin-place.svelte";
 
   let {
@@ -46,7 +48,7 @@
     to,
     post,
     onover,
-    sheet = false,
+    rides = false,
     room,
   }: {
     artifactId: string;
@@ -63,7 +65,8 @@
     post: (message: FrameSays) => void;
     /** It goes. */
     onover: () => void;
-    sheet?: boolean;
+    /** Its page is told what a keyboard covers and scrolls its card clear, so the field takes the focus with no pan of Safari's (platform/keyboard.svelte.ts). */
+    rides?: boolean;
     /** The well's room, px. */
     room: Room;
   } = $props();
@@ -178,10 +181,6 @@
       });
     }
   });
-
-  const label = $derived(
-    writing.field === "words" ? words.ownWordsHint : words.cardNoteHint
-  );
 </script>
 
 {#snippet composer(box: HeldDraft)}
@@ -202,7 +201,7 @@
       action={words.keepNote}
       draft={box.draft}
       focus
-      keeps
+      sends="done"
       onchange={() => changed(box)}
       onsubmit={(said) => {
         gone = true;
@@ -218,7 +217,9 @@
         over(box);
       }}
       optional
-      placeholder={label}
+      placeholder={writing.field === "words"
+        ? words.ownWordsHint
+        : words.cardNoteHint}
       sendError={refused}
       {to}
     />
@@ -226,35 +227,25 @@
 {/snippet}
 
 {#if held}
-  {const box_ = $derived(held)}
-  {#if sheet}
-    <PinFloat
-      bare
-      label={label.full}
-      mark={null}
-      {room}
-      sheet
-      slot="pin-composer"
-      bind:float
+  <div class="pointer-events-none absolute inset-0 overflow-clip fold-flat">
+    <!-- On its card's own ground (the pane's, as a page's card stands), whatever it is drawn over here: a step up from the panel's it was lighter than the options beside it. -->
+    <div
+      class={[
+        "pointer-events-auto absolute top-0 left-0 w-composer-w translate-raw-(--note-at) opacity-0 data-placed:opacity-100",
+        PANE_LEVEL,
+      ]}
+      data-keyboard-rides={rides || undefined}
+      data-placed={box ? "" : undefined}
+      data-slot="card-note"
+      bind:this={float}
+      style:--note-at={box ? `${box.x}px ${box.y}px` : "0 0"}
+      style:--composer-w={box ? `${Math.min(box.w, room.w)}px` : "100%"}
+      {@attach frameSize(
+        (node: HTMLElement) => node.offsetHeight,
+        (height) => post({ type: CARD_WRITE_ROOM, height })
+      )}
     >
-      {@render composer(box_)}
-    </PinFloat>
-  {:else}
-    <div class="pointer-events-none absolute inset-0 overflow-clip fold-flat">
-      <div
-        class="pointer-events-auto absolute top-0 left-0 w-composer-w translate-raw-(--note-at) opacity-0 data-placed:opacity-100"
-        data-placed={box ? "" : undefined}
-        data-slot="card-note"
-        bind:this={float}
-        style:--note-at={box ? `${box.x}px ${box.y}px` : "0 0"}
-        style:--composer-w={box ? `${Math.min(box.w, room.w)}px` : "100%"}
-        {@attach frameSize(
-          (node: HTMLElement) => node.offsetHeight,
-          (height) => post({ type: CARD_WRITE_ROOM, height })
-        )}
-      >
-        {@render composer(box_)}
-      </div>
+      {@render composer(held)}
     </div>
-  {/if}
+  </div>
 {/if}

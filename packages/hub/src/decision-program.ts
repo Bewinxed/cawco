@@ -315,7 +315,7 @@ const cardProblems = (
     }
     options.add(option.id);
   }
-  // The card says its advice as "Recommended: <option>. <why>": it names one option, and needs the why.
+  // The card marks the one option it recommends, and shows the why under the options.
   const recommended = card.options.filter((option) => option.recommended);
   if (recommended.length > 1) {
     problems.push(

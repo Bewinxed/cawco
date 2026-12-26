@@ -541,7 +541,7 @@
               detach(note.send(said), "leaveNote");
             }}
             placeholder={words.noteHint}
-            quiet
+            sends="quiet"
             sendAgain={note.again}
             sendError={note.refused}
             sending={note.sending}

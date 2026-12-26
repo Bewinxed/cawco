@@ -31,7 +31,10 @@
 </script>
 
 {#if writing}
-  <div class="min-h-control-md w-full" {...{ [CARD_PLACE]: field }}></div>
+  <div
+    class="min-h-control-md w-full scroll-my-groups"
+    {...{ [CARD_PLACE]: field }}
+  ></div>
 {:else if kept}
   <button
     class="flex w-full min-w-0 flex-col items-start gap-items rounded-xs text-start focus-halo"

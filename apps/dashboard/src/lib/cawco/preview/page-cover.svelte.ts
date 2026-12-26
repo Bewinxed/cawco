@@ -3,6 +3,7 @@
  */
 import { untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
+import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
 import { numberOf } from "#lib/platform/motion/curves.svelte.js";
 import { track } from "#lib/platform/track.js";
 import { theme } from "#lib/theme.svelte.js";
@@ -36,6 +37,8 @@ export interface PageCoverDeps {
   readonly previewFrame: PreviewFrame;
   /** The split's handle is being dragged across the page's frame (Split `resizing`). */
   readonly resizing: () => boolean;
+  /** A card of the page is being written on, in the composer over it (card-writing.svelte.ts). */
+  readonly writing: () => boolean;
 }
 export class PageCover {
   readonly #deps: PageCoverDeps;
@@ -46,8 +49,47 @@ export class PageCover {
    * nothing, so no pin was lifted clear of it.
    */
   sayCovered: (() => void) | null = null;
+  /** How much of the page's foot the keyboard covers while a card of it is written on, px; 0 with none. */
+  keys = $state(0);
   constructor(deps: PageCoverDeps) {
     this.#deps = deps;
+    /**
+     * The keyboard over the page while its card is written on: the composer
+     * stands in the card, so what the keyboard covers is room at the page's
+     * foot (below), and the page scrolls the card clear of it. Read again as
+     * the panel's sheet, raised to its whole room for the keyboard, comes to
+     * stand.
+     */
+    $effect(() => {
+      const frame = this.#deps.previewFrame.iframe;
+      track(softKeyboard.foot);
+      if (!(frame && softKeyboard.up && this.#deps.writing())) {
+        this.keys = 0;
+        return;
+      }
+      const read = frameObserver(null, {
+        inside: () => {
+          const px = Math.round(
+            frame.getBoundingClientRect().bottom - softKeyboard.foot
+          );
+          return () => {
+            this.keys = Math.max(0, px);
+          };
+        },
+      });
+      read.observe(frame);
+      if (!read.readInFrame()) {
+        read.readNext();
+      }
+      const slid = () => read.readNext();
+      document.addEventListener("transitionend", slid);
+      document.addEventListener("animationend", slid);
+      return () => {
+        read.disconnect();
+        document.removeEventListener("transitionend", slid);
+        document.removeEventListener("animationend", slid);
+      };
+    });
     /**
      * What the host's chrome covers of the page, told to its overlay
      * (`cawco:covered`, the page's viewport px): on a phone, the thread or the
@@ -139,7 +181,8 @@ export class PageCover {
      * since you looked among them (`cawco:foot-room`, px): from their top to
      * the page's own foot bar, or the frame's foot, and a gap, so the page
      * scrolls that much further and its last line comes clear of them, as iOS
-     * insets content under a floating bottom bar; none once they go. An app
+     * insets content under a floating bottom bar; none once they go. While a
+     * card is written on, a keyboard's cover is that room (`keys`). An app
      * on a preview takes none of it (overlay `takesRoom`). Under a
      * design it is painted in the pane's own ground: past the design's foot
      * the panel begins.
@@ -147,7 +190,8 @@ export class PageCover {
     $effect(() => {
       const graph = this.#deps.graphFoot();
       const over =
-        this.#deps.paneLayout.toolsFoot - (this.#deps.changeTour.pageFoot ?? 0);
+        Math.max(this.#deps.paneLayout.toolsFoot, this.keys) -
+        (this.#deps.changeTour.pageFoot ?? 0);
       track(theme.resolved);
       if (!(
         this.#deps.previewFrame.iframe && this.#deps.previewFrame.connected

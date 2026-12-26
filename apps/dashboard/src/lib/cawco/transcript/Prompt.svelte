@@ -823,7 +823,7 @@
     onwrite={(entry) => writeOther(q, entry)}
     optional={isAnswered(q)}
     own={draft.own(q.question)}
-    quiet={!pressAnswers}
+    sends={pressAnswers}
     sending={pendingOf("answer")}
     to={reader}
     value={others[q.question] ?? ""}
@@ -977,7 +977,7 @@
           onwrite={(entry) => writeOther(asked?.[0], entry)}
           optional
           own={draft.own(browserAsk.reason)}
-          quiet
+          sends={false}
           to={reader}
           value={others[browserAsk.reason] ?? ""}
         />

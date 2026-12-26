@@ -744,8 +744,14 @@
         sheet &&
           elevatedVariants({
             look: "sheet",
-            class: "pt-items fold-room-safe-foot",
+            class: ["fold-room-safe-foot", !bare && "pt-items"],
           }),
+        // The composer's pill is the surface where it stands alone; in the
+        // sheet the sheet is, and the pill draws none in it: two edges, one
+        // under the other, read as a box in a box.
+        sheet &&
+          bare &&
+          "[&_[data-slot=cin]]:border-clear [&_[data-slot=cin]]:bg-transparent [&_[data-slot=cin]]:shadow-none [&_[data-slot=cin]]:backdrop-filter-none",
       ]}
       data-slot="pin-body"
       bind:this={body}

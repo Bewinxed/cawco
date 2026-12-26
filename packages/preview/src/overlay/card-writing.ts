@@ -5,6 +5,7 @@
  * CardWritings.ask}). The place is read by the overlay off the house's own
  * card, never taken from the page.
  */
+import { bringIntoView } from "@cawco/core/bring-into-view";
 import {
   CARD_PLACE,
   CARD_WRITE_AT,
@@ -31,6 +32,8 @@ export interface CardWritings {
   on: (listener: CardWritingListener) => () => void;
   /** The host's composer stands `height` px tall. */
   room: (height: number) => void;
+  /** What of the page is in view changed (a keyboard rose over its foot): the field being written comes back into it. */
+  shown: () => void;
 }
 
 export const cardWritings = (deps: {
@@ -43,6 +46,8 @@ export const cardWritings = (deps: {
   let hosted = false;
   let writing: CardWriting | null = null;
   let height = 0;
+  /** The field is to be in view once its place is laid out: as it opens, as its composer grows, as the page's foot is covered. A scroll of the person's own is left as it is. */
+  let bring = false;
   /** What the host was last told of the place, so a frame that moved nothing says nothing. */
   let told = "";
   let frame = 0;
@@ -75,6 +80,10 @@ export const cardWritings = (deps: {
     const place = placeOf(writing);
     if (place && height > 0) {
       place.style.setProperty("block-size", `${height}px`);
+      if (bring && place.checkVisibility()) {
+        bring = false;
+        bringIntoView(place);
+      }
     }
     const box = boxOf(place);
     const now = JSON.stringify(box);
@@ -121,7 +130,11 @@ export const cardWritings = (deps: {
       return () => listeners.delete(listener);
     },
     room: (px) => {
+      bring ||= px !== height;
       height = px;
+    },
+    shown: () => {
+      bring = true;
     },
   };
 };

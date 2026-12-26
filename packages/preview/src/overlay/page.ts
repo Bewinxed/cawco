@@ -2956,10 +2956,6 @@ function picturesLater() {
 type HostMessage = Record<string, unknown>;
 
 /** The host's covered boxes, the viewport's px; each finite and sized, or left out. */
-/** The most room the host may keep under the page's foot, px: a floating bar's, never a page's. */
-// @limit measured: a floating host bar's height on screen, in px; a box taller than that is the host's page, not its bar
-const FOOT_ROOM_MOST = 200;
-
 function coveredOf(value: unknown): Box[] {
   return (Array.isArray(value) ? value : []).flatMap((raw) => {
     const box = raw as Partial<Record<keyof Box, unknown>> | null;
@@ -3414,10 +3410,12 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
     // What the host's chrome floats over the page's foot, px.
     "cawco:foot-room": (message) => {
       const px = typeof message.px === "number" ? message.px : 0;
+      // Never more than the window shows: a floating bar's, or a keyboard's.
       takeFootRoom(
-        Number.isFinite(px) ? Math.max(0, Math.min(px, FOOT_ROOM_MOST)) : 0,
+        Number.isFinite(px) ? Math.max(0, Math.min(px, innerHeight)) : 0,
         typeof message.ground === "string" ? message.ground : ""
       );
+      cards.shown();
     },
     // The host's split is dragged across the page's window (`resizing`), or
     // let go: what reads the page after a resize waits for the drag's end

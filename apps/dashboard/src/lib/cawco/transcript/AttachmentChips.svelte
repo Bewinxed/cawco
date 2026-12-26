@@ -29,6 +29,7 @@
 
   let {
     draft,
+    class: className,
     aside = false,
     canvasChip = $bindable(),
     canvasHidden = false,
@@ -36,6 +37,7 @@
     onremovecanvas,
   }: {
     draft: ComposerDraft;
+    class?: string;
     /** A card stands on the composer's stack over this row. The composer says it of its own: a question's answer in that card is written in a composer too, whose row stands. */
     aside?: boolean;
     /** The folded canvas's chip, which the canvas folds into and opens out of. */
@@ -161,15 +163,14 @@
        while the canvas stands, it stands in the grown shape over the field,
        above its surface; while an ask holds the composer it steps aside with
        the rest. It stands as the delegate tray's row does: its chips start
-       on the composer's edge, or in a card, whose edge may be the screen's,
-       on its inset with the words under them; a step of room above and
-       below, and it wraps
+       on the composer's edge, or in the pill of one that stands in a card, on
+       the words' edge; a step of room above and below, and it wraps
        rather than scrolls, so no clip cuts a chip's ring or its remove's
        touch area. -->
-  <Unfold
+  <Unfold class={className}
     ><div
       data-atts
-      class="flex flex-wrap gap-items pointer-events-auto group-data-flush/dock:px-inset transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 aside:opacity-0 aside:invisible aside:transition-fade-hide"
+      class="flex flex-wrap gap-items pointer-events-auto transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 aside:opacity-0 aside:invisible aside:transition-fade-hide"
       data-aside={aside || undefined}
       {...reflow()}
     >

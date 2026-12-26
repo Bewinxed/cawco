@@ -77,7 +77,7 @@
       detach(send(box, said), "sendPageNote");
     }}
     placeholder={words.noteHint}
-    quiet={act !== undefined}
+    sends={act === undefined ? "own" : "quiet"}
     sendError={refused}
     {sending}
     to={writer ? { session: writer } : { project: projectId }}
