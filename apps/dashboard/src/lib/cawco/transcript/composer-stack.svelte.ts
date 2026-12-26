@@ -23,7 +23,9 @@ import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
+import { keyed } from "#lib/platform/motion/keyed.svelte.js";
 import { holdSkipped } from "#lib/platform/motion/rest.js";
+import type { ReflowClock } from "#lib/platform/motion/rows.svelte.js";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { track } from "#lib/platform/track.js";
 import type { RowDrawn } from "../decisions/host/row-drawn";
@@ -1609,11 +1611,14 @@ export class StackPile {
  * covered as it folds: its host goes the other way on the same clock, cut
  * at the card's top.
  *
- * It is the one mover of its box's height, which has no motion of its own:
- * standing, it stands at a new height in the frame that lays the box out at
- * it, so its edge is the box's edge in every frame. A list that narrows as
- * someone types changes height at every key, 60ms apart in a fast hand, and
- * a glide long enough to read is still on its way at the next one.
+ * It is the one mover of its box's height, which has no motion of its own.
+ * Standing, the card and its box move as one piece, the box hung from the
+ * card's top edge, so the two edges are one in every frame and what isn't up
+ * yet stands behind the pill. A list whose rows travel asks for the clock of
+ * its change (`clock`) in the frame that lays it out, and the card takes the
+ * same one: rows and edge set out together from where each is drawn, on a
+ * curve that has gone most of its way before the next key of a fast hand.
+ * Any other box is stood at its new height in the frame that lays it out.
  */
 export class OpenedCard {
   /** The surface whose box stands in it, while one does. */
@@ -1628,6 +1633,8 @@ export class OpenedCard {
   folding = $state(false);
   /** A move of it is under way. */
   moving = $state(false);
+  /** The box shown in it was away and has not stood yet: from the update that shows it until the card lands with it. */
+  coming = $state(false);
   /** It stands over the pill, or is on its way up or down: from the update its surface stands in it until it is down and let go. */
   get up(): boolean {
     return this.surface !== null || this.moving || this.#to > 0;
@@ -1645,10 +1652,14 @@ export class OpenedCard {
   #from = 0;
   #to = $state(0);
   #run: Animation | null = null;
-  /** Its host's run the other way, while the card moves. */
+  /** Its host's run in it, while its words stand still under the card's move: how far its top is from the card's, px. */
   #hostRun: Animation | null = null;
-  /** How high its host's top stands over the pill's top, where its words stay while the card moves, px. */
-  #anchor = 0;
+  #hostFrom = 0;
+  #hostTo = 0;
+  /** The box it last went up for: another is one it is handed to. */
+  #stoodFor: HTMLElement | null = null;
+  /** The clock its box's rows asked for (`clock`), for the frame it starts in. */
+  #clock: ReflowClock | null = null;
 
   constructor() {
     this.down = false;
@@ -1689,6 +1700,32 @@ export class OpenedCard {
     }
   }
 
+  /**
+   * The clock a change of its box's rows runs on (motion/rows `reflow`),
+   * asked as the change's places are read, before the card is told its height
+   * in the same delivery (`sized`): both then move on it. None where the
+   * change lands: the card is in the pill, going down into it, in a hand or
+   * handed to another box, a key's action (motion/keyed), or less motion.
+   */
+  readonly clock = (): ReflowClock | null => {
+    const moves =
+      motionOk.current &&
+      !keyed.current &&
+      this.surface !== null &&
+      !this.folding &&
+      this.held === 0 &&
+      this.box === this.#stoodFor &&
+      this.at() > 0.5;
+    this.#clock = moves
+      ? {
+          duration: dur("--duration-base"),
+          easing: ease("--ease-drawer"),
+          start: Number(document.timeline.currentTime),
+        }
+      : null;
+    return this.#clock;
+  };
+
   /** How high its top is drawn now, px over the pill's top. */
   at(): number {
     return along(this.#from, this.#to, this.#run) - this.held;
@@ -1696,10 +1733,11 @@ export class OpenedCard {
 
   /**
    * To `to` px over the pill's top: out of the pill or down into it on
-   * `--duration-slow`; on its way up still and bound higher, on from where it
-   * is drawn on `--duration-base` (plan 4.4); at once from any other height,
-   * and with less motion. Resolves to whether it landed there, no move after
-   * it begun meanwhile.
+   * `--duration-slow`; on its rows' clock where they asked for one (`clock`);
+   * on its way up still and bound higher, on from where it is drawn on
+   * `--duration-base` (plan 4.4); at once from any other height, and with
+   * less motion. Resolves to whether it landed there, no move after it begun
+   * meanwhile.
    */
   go(to: number): Promise<boolean> {
     // In a hand, its new height is taken as the hand lets it go.
@@ -1713,6 +1751,7 @@ export class OpenedCard {
       return Promise.resolve(true);
     }
     if (this.held === 0 && Math.abs(to - this.#to) < 0.5) {
+      this.coming &&= this.#run !== null;
       return this.#run
         ? this.#run.finished.then(
             () => this.#to === to,
@@ -1722,36 +1761,72 @@ export class OpenedCard {
     }
     const drawn = this.at();
     const inPill = drawn < 0.5 || to < 0.5;
-    const glides = inPill || (this.#run !== null && to > drawn);
-    this.stop();
-    this.#standUp();
-    this.#from = drawn;
-    this.#to = to;
-    // Its words stand where the card lands, or, folding, where they stood.
-    const anchor = to > 0.5 ? to : this.#anchor;
-    this.#anchor = anchor;
-    el.style.translate = to > 0 ? `0 ${-to}px` : "";
-    const { host } = this;
-    if (host) {
-      host.style.translate = to > 0.5 ? "" : `0 ${-anchor}px`;
-    }
-    const ms = inPill ? dur("--duration-slow") : dur("--duration-base");
+    const now = Number(document.timeline.currentTime);
+    const clock = !inPill && this.#clock?.start === now ? this.#clock : null;
+    const glides =
+      inPill || clock !== null || (this.#run !== null && to > drawn);
+    this.#standAt(drawn, to, clock !== null);
     if (!(glides && motionOk.current) || Math.abs(to - drawn) < 0.5) {
-      this.moving = false;
+      this.#hostFrom = this.#hostTo;
+      this.coming = false;
       return Promise.resolve(true);
     }
+    return this.#setOut(
+      el,
+      inPill ? dur("--duration-slow") : dur("--duration-base"),
+      clock
+    );
+  }
+
+  /**
+   * Laid at `to`, coming from `drawn`, and where its words stand in it at
+   * either end: going up, where the card lands; folding, where they are
+   * drawn; on its rows' clock (`asOne`) they come with the card, what is left
+   * of a rise's way closing with it.
+   */
+  #standAt(drawn: number, to: number, asOne: boolean): void {
+    const folds = to < 0.5;
+    const hung = along(this.#hostFrom, this.#hostTo, this.#hostRun);
+    this.stop();
+    this.#standUp();
+    this.#hostFrom = asOne || folds ? hung : drawn - to;
+    this.#hostTo = folds ? hung - drawn : 0;
+    this.#stoodFor = folds ? null : this.box;
+    this.#from = drawn;
+    this.#to = to;
+    if (this.el) {
+      this.el.style.translate = to > 0 ? `0 ${-to}px` : "";
+    }
+    if (this.host) {
+      this.host.style.translate = folds ? `0 ${this.#hostTo}px` : "";
+    }
+  }
+
+  /** Runs to where it was laid (`#standAt`), its words with it. */
+  #setOut(
+    el: HTMLElement,
+    ms: number,
+    clock: ReflowClock | null
+  ): Promise<boolean> {
     const easing = ease("--ease-drawer");
     // CSS can't: it goes on from where it is drawn over its own full time, and what rides it reads the run's clock.
-    const run = el.animate(...travel(drawn, to, ms, easing, false));
-    // CSS can't: its words run the other way under it, on the same start.
-    const words = host?.animate(
-      [
-        { translate: `0 ${drawn - anchor}px` },
-        { translate: `0 ${to - anchor}px` },
-      ],
-      { duration: ms, easing }
-    );
-    this.#hostRun = words ?? null;
+    const run = el.animate(...travel(this.#from, this.#to, ms, easing, false));
+    if (this.host && Math.abs(this.#hostFrom - this.#hostTo) >= 0.5) {
+      // CSS can't: its words run the other way under it, on the same start.
+      this.#hostRun = this.host.animate(
+        [
+          { translate: `0 ${this.#hostFrom}px` },
+          { translate: `0 ${this.#hostTo}px` },
+        ],
+        { duration: ms, easing }
+      );
+    }
+    if (clock) {
+      run.startTime = clock.start;
+      if (this.#hostRun) {
+        this.#hostRun.startTime = clock.start;
+      }
+    }
     this.#run = run;
     this.moving = true;
     return run.finished.then(
@@ -1760,6 +1835,7 @@ export class OpenedCard {
           return false;
         }
         this.stop();
+        this.coming = false;
         return true;
       },
       () => false
@@ -1790,9 +1866,12 @@ export class OpenedCard {
   settle(): void {
     this.stop();
     this.#standUp();
+    this.coming = false;
     this.#from = 0;
     this.#to = 0;
-    this.#anchor = 0;
+    this.#hostFrom = 0;
+    this.#hostTo = 0;
+    this.#stoodFor = null;
     if (this.el) {
       this.el.style.translate = "";
     }
@@ -1809,6 +1888,8 @@ export type StraightSurface = OpenedSurface & {
 
 /** How a straight surface stands in the stack's card (ComposerStack `straight`): its kept box, and a finger's swipe down. */
 export interface StraightStand {
+  /** The clock a change of the box's rows runs on, the card's own (OpenedCard `clock`): what its list's `reflow` is given. */
+  readonly clock: () => ReflowClock | null;
   /**
    * The box, built once and kept in the stack's card for the composer's
    * life: away (`data-away`: out of the card's flow, unseen and skipped,
@@ -2414,6 +2495,9 @@ export class ComposerStack implements MenuStands {
       if (card.box !== box) {
         card.release?.();
       }
+      // Out of the skip its loops are off (`data-offscreen`), and stay so
+      // until the card lands with it: one still folding runs on.
+      card.coming ||= skip !== undefined;
       skip?.();
       skip = undefined;
       box.removeAttribute("data-away");
@@ -2466,6 +2550,7 @@ export class ComposerStack implements MenuStands {
       });
     };
     return {
+      clock: card.clock,
       get shown() {
         return shown;
       },

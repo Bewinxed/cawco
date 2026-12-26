@@ -11,7 +11,9 @@
  *   <span {@attach said(row.reason.parts, shown, { before: " “", after: "”" })}>
  *
  * The words go in after what the element holds, `before` and `after` round
- * them as text, and are taken out again when it ends. One effect writes them
+ * them as text, and are taken out as others are written in their place: a row
+ * that leaves keeps its words, as its list draws a copy of it going
+ * (motion/rows). One effect writes them
  * as plain nodes (text through `createTextNode`, never parsed as markup), so
  * a row scrolled into view builds no component, block or effect per run: a
  * fling through find's places built thousands of rows, each a component, a
@@ -66,6 +68,9 @@ function shownSecret(key: string, runs: readonly Run[]): HTMLElement {
   return span;
 }
 
+/** The nodes each element's words were last written as. */
+const drawn = new WeakMap<HTMLElement, readonly ChildNode[]>();
+
 /** Text written on either side of the words, inside the same element. */
 export interface SaidAround {
   after?: string;
@@ -99,11 +104,9 @@ export const said =
     if (around.after) {
       fragment.appendChild(document.createTextNode(around.after));
     }
-    const written = [...fragment.childNodes];
+    for (const node of drawn.get(element) ?? []) {
+      node.remove();
+    }
+    drawn.set(element, [...fragment.childNodes]);
     element.appendChild(fragment);
-    return () => {
-      for (const node of written) {
-        node.remove();
-      }
-    };
   };

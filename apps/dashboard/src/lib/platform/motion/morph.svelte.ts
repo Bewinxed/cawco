@@ -72,6 +72,7 @@ import { atRunsEnd, foldRunsIn, hearCssFolds } from "./css-folds";
 import { CURVE, dur, motionOk } from "./curves.svelte";
 import { folding, foldStarts } from "./fold.svelte";
 import { keyed } from "./keyed.svelte";
+import type { ReflowClock } from "./rows.svelte";
 import { movesNothing, outOfFlowIn, sizingChanges } from "./sizing";
 
 export interface Size {
@@ -138,6 +139,30 @@ function measure() {
       box.stop();
     }
   });
+}
+
+/** Each attached container's way to put what moves in it on its tween (`clockAround`). */
+const clocks = new WeakMap<Element, () => ReflowClock>();
+
+/**
+ * The clock a change of a list in a morphing container runs on (motion/rows
+ * `reflow`'s `clock`), asked in the frame that lays the change out: the
+ * container heard the same change as it was made and its tween waits for
+ * this frame, so both set out here together, on one curve and one length.
+ * None where the change lands: no container round `node` is attached (a
+ * popover still coming in), a key's action, or less motion.
+ */
+export function clockAround(node: Element | null): ReflowClock | null {
+  if (!motionOk.current || keyed.current) {
+    return null;
+  }
+  for (let at = node; at; at = at.parentElement) {
+    const clock = clocks.get(at);
+    if (clock) {
+      return clock();
+    }
+  }
+  return null;
 }
 
 export interface Morph {
@@ -224,13 +249,21 @@ export function morph({
         : { w, h };
     };
 
+    const pace = () => ({
+      duration: ms ?? dur("--duration-base"),
+      easing: CURVE.drawer,
+    });
     /** The tween itself. */
     const play = (frames: Keyframe[]): Animation =>
       // CSS can't: it runs between two sizes read off the page, and Firefox and Safari animate none to `auto`.
-      node.animate(frames, {
-        duration: ms ?? dur("--duration-base"),
-        easing: CURVE.drawer,
-      });
+      node.animate(frames, pace());
+    clocks.set(node, () => {
+      const start = Number(document.timeline.currentTime);
+      if (running?.startTime === null) {
+        running.startTime = start;
+      }
+      return { ...pace(), start };
+    });
 
     /**
      * A `refold` is moving something inside: the box follows it frame by
@@ -488,6 +521,7 @@ export function morph({
     foldStarts.add(foldStarted);
     const unhear = hearCssFolds({ ran: cssFoldStarted });
     return () => {
+      clocks.delete(node);
       foldStarts.delete(foldStarted);
       unhear();
       box.stop();

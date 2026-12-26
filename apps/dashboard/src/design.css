@@ -1175,11 +1175,20 @@
   /* A sheet on its way in (ui/sheet SheetFrame `data-coming-in`) starts its
      loops once it stands: each running loop is a layer of its own, and one
      made while the sheet still slid in from off screen was painted a commit
-     or more later than the sheet, its row left blank meanwhile. */
+     or more later than the sheet, its row left blank meanwhile. So does what
+     comes up in the composer's card (ComposerStack), and a row that fades
+     into a list on its own clock (motion/rows `reflow`): Mobile Safari drew
+     nothing of a loop started under either until the move ended. */
   :where([data-coming-in]) .loops,
   :where([data-coming-in]) .loops::before,
   :where([data-coming-in]) .loops::after {
     animation: none;
+  }
+  /* A wave that plays once holds where it is and goes on once it stands:
+     taken off, one that has played would play again at each open. */
+  :where([data-coming-in]) .dm-once,
+  :where([data-coming-in]) .dm-once::after {
+    animation-play-state: paused;
   }
 
   /* A swap slot that is not the one showing (a button's spinner waits there
@@ -4367,6 +4376,15 @@
   }
   :where([data-flip-out="pop"]) {
     animation-name: flip-pop-out !important;
+  }
+  /* A row the last change slid in a list on its own clock (motion/rows
+     `reflow`'s `clock`): it passes over the rows that come and go in place,
+     on the ground the list stands on, rounded as a card is, so at the top of
+     one it stays inside its corners. */
+  :where([data-flip-over]) {
+    z-index: 1;
+    border-radius: var(--radius-lg);
+    background-color: var(--ground);
   }
   :where([data-flip-held]) {
     animation-play-state: paused !important;

@@ -259,6 +259,25 @@ export function inStep(): {
 }
 
 /**
+ * A copy of what stood on the page (motion/rows, a row that left) shows each
+ * mark in it as the mark was drawn: cloned, a loop starts anew from the delay
+ * its mark mounted with, some other frame of it, and a wave that plays once
+ * from its first. Each loop is given the wall clock's place now, and a wave
+ * its end.
+ */
+export function standInStep(copy: Element): void {
+  const delay = delayAt(now());
+  for (const mark of copy.querySelectorAll<HTMLElement>(
+    '[style*="--loop-at"]'
+  )) {
+    mark.style.setProperty("--loop-at", delay);
+  }
+  for (const wave of copy.querySelectorAll<HTMLElement>(".dm-once")) {
+    wave.style.animationDelay = `-${HOUR_MS}ms`;
+  }
+}
+
+/**
  * A mark whose loop turns on after it mounted (a status glyph that starts to
  * breathe as its session goes to work), in step as `inStep` puts one that
  * mounts breathing: its `--loop-at` written on the element itself as it is

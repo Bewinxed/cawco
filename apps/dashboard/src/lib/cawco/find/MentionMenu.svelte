@@ -17,6 +17,7 @@
    * The "@" and what follows stay plain text whatever it says.
    */
   import { TryAgain } from "#lib/components/ui/try-again/index.js";
+  import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import type { StraightStand } from "../transcript/composer-stack.svelte";
   import FindRow from "./FindRow.svelte";
   import FindRowsBones from "./FindRowsBones.svelte";
@@ -59,8 +60,8 @@
     return () => clearTimeout(t);
   });
 
-  /** Its card's swipe, its own for the menu's whole life. */
-  const { swipe } = stand;
+  /** Its card's swipe, and the clock its rows and the card's edge move on, its own for the menu's whole life. */
+  const { clock, swipe } = stand;
 </script>
 
 <!-- It comes up with the stack's card and folds back into the pill with
@@ -70,7 +71,7 @@
 <!-- biome-ignore lint/a11y/noStaticElementInteractions: the mousedown handler only keeps the focus in the field; the rows are its controls -->
 <div
   data-slot="menu"
-  class="group/menu overflow-hidden fold-flat p-0"
+  class="group/menu p-0"
   data-phone={phone || undefined}
   data-side="top"
   data-state="open"
@@ -79,13 +80,17 @@
 >
   <div
     {id}
-    class="@container/find-row find-rows isolate p-rows empty:p-0"
+    class="@container/find-row find-rows isolate p-rows not-has-[>:not([inert])]:p-0"
     aria-label="Name a session or machine"
     role="listbox"
     {@attach phone ? swipe(ondismiss) : undefined}
+    {...reflow({ clock })}
   >
     {#if mention.answer.state === "unreached"}
-      <p class="m-0 px-inset py-items type-label font-normal text-tx-2">
+      <p
+        class="m-0 px-inset py-items type-label font-normal text-tx-2"
+        data-flip
+      >
         Can't reach the hub. Nothing can be named until it's back.
         <TryAgain
           reads
@@ -97,7 +102,10 @@
         />
       </p>
     {:else if mention.answer.state === "refused"}
-      <p class="m-0 px-inset py-items type-label font-normal text-tx-2">
+      <p
+        class="m-0 px-inset py-items type-label font-normal text-tx-2"
+        data-flip
+      >
         {mention.answer.detail}
       </p>
     {:else if mention.candidates.length > 0 || late}
@@ -125,7 +133,10 @@
         {/each}
       </FindRowsBones>
     {:else if mention.answer.state === "ok"}
-      <p class="m-0 px-inset py-items type-label font-normal text-tx-2">
+      <p
+        class="m-0 px-inset py-items type-label font-normal text-tx-2"
+        data-flip
+      >
         No sessions for “{mention.answer.for}”
       </p>
     {/if}

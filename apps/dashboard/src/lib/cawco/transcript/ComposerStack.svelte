@@ -187,6 +187,7 @@
         step: "up",
         class: "pointer-events-auto absolute stack-pill top-0 flex flex-col",
       })}
+      data-coming-in={stack.card.coming || undefined}
       {@attach (node: HTMLElement) => {
         stack.card.host = node;
         return () => {

@@ -43,7 +43,9 @@
     }
   }}
   onOpenChangeComplete={(open) => {
-    if (!open) {
+    if (open) {
+      float.stood();
+    } else {
       float.closed();
     }
   }}
@@ -56,6 +58,7 @@
     forceMount
     gap="none"
     height="available"
+    morphs={{ keeps: true }}
     onCloseAutoFocus={(event) => event.preventDefault()}
     onOpenAutoFocus={(event) => event.preventDefault()}
     overflow="clip"
@@ -67,7 +70,8 @@
     width="room"
   >
     <div
-      class="flex min-h-0 flex-col overflow-y-auto fold-flat"
+      class="flex min-h-0 flex-col scroll-py-inside overflow-x-hidden overflow-y-auto fold-flat"
+      data-coming-in={float.coming || undefined}
       {@attach (node: HTMLElement) => {
         float.host = node;
         return () => {
@@ -76,6 +80,7 @@
           }
         };
       }}
+      {@attach float.sized}
     ></div>
   </Popover.Content>
 </Popover.Root>
