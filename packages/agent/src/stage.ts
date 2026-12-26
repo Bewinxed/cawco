@@ -1709,7 +1709,10 @@ function sleep(stage: Stage): void {
 const HostWordSchema = z.object({
   cawco: z.string(),
   errors: z.array(StageErrorSchema).optional(),
+  files: z.array(z.string()).optional(),
   message: z.string().optional(),
+  modules: z.number().optional(),
+  ms: z.number().optional(),
   restartsOn: z.array(z.string()).optional(),
 });
 type HostWord = z.infer<typeof HostWordSchema>;
@@ -1766,6 +1769,15 @@ const heard = (stage: Stage, word: HostWord): boolean => {
   if (word.cawco === "errors") {
     stage.errors = word.errors ?? [];
     tell(stage);
+  }
+  // It is live as its server listens, and its first page is answered only once its graph is compiled: the time between is said.
+  if (word.cawco === "compiling" || word.cawco === "compiled") {
+    const page = `the page of ${(word.files ?? []).join(", ")}`;
+    console.info(
+      word.cawco === "compiling"
+        ? `[stage] ${shortId(stage.workspace.id)} ${stage.dir}: compiling ${page}; it is answered once that is done`
+        : `[stage] ${shortId(stage.workspace.id)} ${stage.dir}: compiled ${page}, ${word.modules} modules, in ${((word.ms ?? 0) / 1000).toFixed(1)} s`
+    );
   }
   return false;
 };

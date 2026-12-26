@@ -2405,6 +2405,9 @@ async function widthClosure(
   );
 }
 
+/** How long a page may compile unsaid: one whose graph is compiled already takes well under it. */
+const SAID_MS = 1000;
+
 /** A canvas page's graph, its runtime's, and its width's documents' ({@link widthGraphs}), at the key the page is served at. */
 async function canvasPageGraph(
   dev: DevServer,
@@ -2414,8 +2417,21 @@ async function canvasPageGraph(
 ): Promise<{ key: string; urls: string[] }> {
   const runtime =
     by === "stage" ? CANVAS_READER_RUNTIME : CANVAS_RUNTIME_MODULE;
-  const frames = await widthClosure(dev, entry, loaded);
-  const urls = await settledClosureOf(dev, [], [entry, runtime]);
+  // Nothing is answered until all of it is compiled, 20 s for a whole conversation in a new workspace: said as it begins and ends, so the log names the wait.
+  const began = performance.now();
+  const slow = setTimeout(() => say("compiling", { files: loaded }), SAID_MS);
+  let frames: GraphModule[];
+  let urls: string[];
+  try {
+    frames = await widthClosure(dev, entry, loaded);
+    urls = await settledClosureOf(dev, [], [entry, runtime]);
+  } finally {
+    clearTimeout(slow);
+  }
+  const ms = Math.round(performance.now() - began);
+  if (ms >= SAID_MS) {
+    say("compiled", { files: loaded, modules: frames.length, ms });
+  }
   // One key for the page's tags and its graph's list, read once its graph has settled.
   const key = generationOf(dev);
   if (widthGraphs?.key !== key) {
