@@ -132,6 +132,7 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { startedInOf } from "@cawco/core/protocol";
 import {
   markdownLink,
+  routineLink,
   sessionLink,
   taskLink,
   todoLink,
@@ -150,6 +151,7 @@ import { unhandled } from "@cawco/core/unhandled";
 import type { StageKind, TaskMover } from "@cawco/core/views";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { judgedWords } from "@cawco/core/words/judged";
+import { triggerWords } from "@cawco/core/words/triggers";
 import { workWords } from "@cawco/core/words/work";
 import { workPlaceWords } from "@cawco/core/words/work-place";
 import type { HeldForPlace } from "@cawco/core/work-place";
@@ -196,6 +198,7 @@ import {
 import { isLive, type Parent, routineParent } from "./work-item-state";
 import type {
   CloneRef,
+  HubStart,
   WorkItemRequest,
   WorkItemStart,
   WorkItems,
@@ -1538,8 +1541,14 @@ export const createDispatcher = ({
       return problem(409, { code: "dispatch-guidance-first", detail: guide });
     }
     const { parentInstanceId: _parent, ...own } = request;
+    const notice = triggerWords.attempt(
+      taskLink(project.id, task.id, task.title),
+      origin === "you"
+    );
     const started = await atStep("start", () =>
-      isHubParent(parent.id) ? startForHub(own, parent) : start(request)
+      isHubParent(parent.id)
+        ? startForHub({ ...own, notice }, parent)
+        : start(request)
     );
     tasks.heldMoved(project.id, task.id);
     return started;
@@ -1603,7 +1612,11 @@ export const createDispatcher = ({
     const files = new CarriedFiles();
     const prompt = runBrief(project, task, run, known, files);
     const { carried } = files;
-    const request: Omit<WorkItemRequest, "parentInstanceId"> = {
+    const request: HubStart = {
+      notice: triggerWords.run(
+        routineLink(run.parent.id, run.parent.name),
+        taskLink(project.id, task.id, task.title)
+      ),
       ...runRequest(project.id, task, run, {
         lands: run.orchestrator ? "none" : landsOf(project, task, type),
         type,

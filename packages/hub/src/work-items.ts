@@ -582,8 +582,8 @@ export interface WorkItemRequest extends DelegateCall {
    * Why the hub started it, one line with its thing's link: a hub-started
    * item's brief opens with it as CawCo's notice, drawn under its words
    * with the links' labels kept, in place of a hand-off from its parent,
-   * which is no session (a fresh session for a trigger, triggers.ts). Set by
-   * the hub alone.
+   * which is no session. Every start of the hub's says it ({@link
+   * HubStart}), and no other.
    */
   notice?: string;
   /**
@@ -657,6 +657,12 @@ export interface QueuedDelegate {
   /** Held: its kept call does not read, so it never starts (db/project-work.ts `QueuedWorkItemRow`). */
   unreadable: boolean;
 }
+
+/** A start the hub makes itself: never from a session's words or conversation, and always saying why it was made. */
+export type HubStart = Omit<
+  WorkItemRequest,
+  "fork" | "notice" | "parentInstanceId" | "workspace"
+> & { notice: string };
 
 /**
  * What a handoff's inputs did before its message went
@@ -6171,10 +6177,8 @@ export const createWorkItems = ({
      * last one (`reuse`). It reports to no session, the project's conversation
      * included: its owner reads how it ended from {@link WorkItemDeps.itemEnded}.
      */
-    startForHub: (
-      request: Omit<WorkItemRequest, "parentInstanceId" | "workspace" | "fork">,
-      parent: Parent
-    ) => start({ ...request, parentInstanceId: parent.id }, parent),
+    startForHub: (request: HubStart, parent: Parent) =>
+      start({ ...request, parentInstanceId: parent.id }, parent),
 
     /** Story files between the projects' folders and the trees they are worked on in (ui-mocks.ts). */
     uiMocks,

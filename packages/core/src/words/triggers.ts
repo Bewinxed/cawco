@@ -118,6 +118,16 @@ const WHERE_IT_GOES =
 export const triggerWords = {
   /** What happened, and who did it when the line does not say: the notice a fresh session's brief opens with. */
   headline: headlineOf,
+  /** Who started an attempt no session did, and at which task (`task`, its link): the notice its brief opens with. */
+  attempt: (task: string, person: boolean) =>
+    person
+      ? `Started from the board, for ${task}.`
+      : `CawCo started this attempt, for ${task}.`,
+  /** The routine whose run this is, and the task it does, each its link: the notice the run's brief opens with. */
+  run: (routine: string, task: string) =>
+    `The routine ${routine} started this run, for ${task}.`,
+  /** Whose work a check the hub starts reads, by its link: the notice the reviewer's brief opens with. */
+  check: (work: string) => `CawCo started this check, of ${work}.`,
   /**
    * A fresh session's title, where its trigger names none of its own: its
    * thing's name, a link's label in its place, and what happened to it

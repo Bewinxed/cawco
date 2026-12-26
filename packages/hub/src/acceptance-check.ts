@@ -47,12 +47,14 @@
  */
 
 import type { Member } from "@cawco/core/decides";
+import { sessionLink } from "@cawco/core/references";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortSha } from "@cawco/core/short-id";
 import { isHubParent } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { judgedWords } from "@cawco/core/words/judged";
+import { triggerWords } from "@cawco/core/words/triggers";
 import { ElysiaStatus } from "elysia";
 import type { DbShape } from "./db";
 import type { AcceptanceCheckRow } from "./db/acceptance-checks";
@@ -77,7 +79,7 @@ import {
   type TreeSnapshot,
 } from "./tree-snapshot";
 import { isLive, type Parent, verifierParent } from "./work-item-state";
-import type { WorkItemRequest, WorkItems } from "./work-items";
+import type { HubStart, WorkItems } from "./work-items";
 
 /** What a reviewer's brief opens with. */
 const REVIEWER_BRIEF = "You are the acceptance check";
@@ -138,10 +140,7 @@ export interface AcceptanceCheckDeps {
     holdWords: (itemId: string, words: string | null) => void;
     judgedMocks: WorkItems["judgedMocks"];
     startForHub: (
-      request: Omit<
-        WorkItemRequest,
-        "parentInstanceId" | "workspace" | "fork" | "reuse"
-      >,
+      request: Omit<HubStart, "reuse">,
       parent: Parent
     ) => ReturnType<WorkItems["startForHub"]>;
     stopForHub: (itemId: string, why: string) => void;
@@ -436,6 +435,7 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
       const begun = await workItems.startForHub(
         {
           title: "Acceptance check",
+          notice: triggerWords.check(sessionLink(item.instanceId, item.title)),
           prompt: briefOf(item, subject, submission, at),
           lands: "none",
           cwd: workspace.path,
