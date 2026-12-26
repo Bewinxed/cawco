@@ -79,6 +79,7 @@ import { WorkspaceArchivedSchema } from "@cawco/core/stored-shapes";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { UI_MOCKS_RECORD } from "@cawco/core/ui-mocks-record";
 import { carryWords } from "@cawco/core/words/carry";
+import { foundWords } from "@cawco/core/words/found-folder";
 import { cutShort } from "@cawco/core/words/helpers";
 import { workWords } from "@cawco/core/words/work";
 import { heldWords, holdingWords } from "@cawco/core/words/workspace-holding";
@@ -318,6 +319,7 @@ import { keeperChildren } from "./sessiond-client";
 import { noRepositoryAt, straysIn } from "./stand-ins";
 import { isUnspoken } from "./text-names";
 import { mocksChanged } from "./ui-mocks";
+import { otherAt, ownerAt } from "./whose-folder";
 import { cloneHolding, workspaceRefs } from "./workspace-records";
 
 const SYMREF = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
@@ -939,7 +941,13 @@ const clearUnmarked = async (id: string): Promise<void> => {
   );
 };
 
-/** What the folder at `path` holds, in words. */
+/** The refusal to make workspace `ref` where something that isn't its own stands. */
+const inTheWay = async (ref: WorkspaceRef): Promise<Error> =>
+  new Error(
+    foundWords.inTheWay(ref.path, await ownerAt(ref), await heldAt(ref.path))
+  );
+
+/** What stands at `path`, in words. */
 const heldAt = async (path: string): Promise<string> => {
   try {
     const names = await entriesAt(path);
@@ -958,8 +966,8 @@ const heldAt = async (path: string): Promise<string> => {
  * `create.json` every cut writes first, all a build before the mark wrote)
  * and the folder holds nothing but what that cut writes
  * ({@link ownCutProblem}): one cut short, or one whole whose answer never
- * reached the hub. Anything else refuses the cut, naming what is there and
- * how to clear it, and is left as it is.
+ * reached the hub. Anything else refuses the cut, saying whose it is where
+ * a record here does, and is left as it is.
  */
 const clearOwnCut = async (
   id: string,
@@ -972,17 +980,17 @@ const clearOwnCut = async (
   }
   const again = at ? " again" : "";
   const mark = await cutMark(id).catch(() => undefined);
-  const refusal =
-    mark?.path === path || (await createdAt(id)) === path
-      ? await ownCutProblem(
-          mark?.path === path ? mark : { path, source, at },
-          await recordedPool(id).catch(() => undefined)
-        )
-      : `this machine's agent has no record of cutting workspace ${id} there, and it holds ${await heldAt(path)}`;
-  if (refusal) {
-    throw new Error(
-      `workspace ${id} cannot be cut${again} at ${path}: ${refusal}, so it is left as it is. Move it away or delete it (rm -rf ${shellQuote(path)}), then ask again.`
-    );
+  const isRecorded = mark?.path === path || (await createdAt(id)) === path;
+  // Another's comes first: a clean clone of the same repository would read as this one's cut.
+  if (!isRecorded || (await otherAt({ id, path }))) {
+    throw await inTheWay({ id, path });
+  }
+  const problem = await ownCutProblem(
+    mark?.path === path ? mark : { path, source, at },
+    await recordedPool(id).catch(() => undefined)
+  );
+  if (problem) {
+    throw new Error(foundWords.ownInTheWay(path, problem));
   }
   await archiveWorkspace({
     id,
@@ -1025,9 +1033,7 @@ const clearStaleLayer = async (
     process.platform !== "linux" &&
     (await lstat(path).catch(() => undefined))
   ) {
-    throw new Error(
-      `workspace ${id} cannot be made${again ? " again" : ""} at ${path}: this machine's agent has no record of making it there, so it is left as it is. Move it away or delete it (rm -rf ${shellQuote(path)}), then ask again.`
-    );
+    throw await inTheWay({ id, path });
   }
 };
 

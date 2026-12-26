@@ -108,7 +108,7 @@ export const folderMoveWords = {
       ? "Also moves the folder one agent works in, with its unsaved work."
       : `Also moves the ${n.toLocaleString("en")} folders agents work in, with their unsaved work.`,
   /** What to do about a folder standing where an agent's own goes. */
-  ownTaken: "Move or delete it there, then try again.",
+  ownTaken: "Move it away there, then try again.",
   inner: (name: string) =>
     `Also moves ${name}, a project whose folder is inside this one.`,
   outer: (name: string) =>

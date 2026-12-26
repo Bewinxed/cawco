@@ -637,7 +637,7 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     }
     if (strangers.length > 0) {
       console.warn(
-        `[accounts] ${ctx.machineName(machineId)} holds the stores of ${strangers.length} account${strangers.length === 1 ? "" : "s"} this hub has never heard of, so they are left alone: another hub may own them. Remove the folders on that machine if nothing uses them. They are named by account id, the only name they have: ${strangers.join(", ")}.`
+        `[accounts] ${ctx.machineName(machineId)} holds the stores of ${strangers.length} account${strangers.length === 1 ? "" : "s"} this hub has never heard of, so they are left alone: another hub may own them. They are named by account id, the only name they have: ${strangers.join(", ")}.`
       );
     }
     return removed;

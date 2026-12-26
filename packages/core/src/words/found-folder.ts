@@ -1,6 +1,40 @@
 /** Files found where a workspace's clone had been, which nobody can account for: moved whole to a folder of their own (agent found-folder.ts). */
 
+/** Whose a folder is that stands where a workspace's clone goes, by its machine's records (agent whose-folder.ts). */
+export type FolderOwner =
+  | { id: string; isAtWork: boolean; kind: "workspace" }
+  | { kind: "place" | "session" };
+
+/** Another workspace's clone, and whether it is at work there. By its whole id: two that share a path share the start of theirs. */
+const cloneOf = (id: string, isAtWork: boolean): string =>
+  `the clone of workspace ${id}${isAtWork ? ", and work goes on in it" : ""}`;
+
 export const foundWords = {
+  /**
+   * Why a workspace is not made at `path`, where something stands already:
+   * whose it is, when that is known, and the way out. Never to delete it:
+   * nobody here can say that nothing is lost with it.
+   */
+  inTheWay: (path: string, owner: FolderOwner | undefined, holds: string) => {
+    switch (owner?.kind) {
+      case "workspace":
+        return `its folder goes at ${path}, which is ${cloneOf(owner.id, owner.isAtWork)}. Both have that one path, so this one can't be made while the other is there.`;
+      case "session":
+        return `its folder goes at ${path}, which is the folder another session works in, so it can't be made while that one is there.`;
+      case "place":
+        return `its folder goes at ${path}, which is a folder sessions were started in. Move that away, then try again.`;
+      case undefined:
+        return `its folder goes at ${path}, where something stands already: ${holds}. Whose that is isn't known, so it was left alone. Move it away, then try again.`;
+    }
+  },
+  /** The same for what an earlier try of the workspace's own made there, which holds more than that by now: `why`. */
+  ownInTheWay: (path: string, why: string) =>
+    `its folder goes at ${path}, where an earlier try of it stands: ${why}. That may be nowhere else, so it was left alone. Move it away, then try again.`,
+  /** Neither made there nor cleared: a record that would say whose the folder is doesn't read. */
+  ownerUnread: (path: string, why: string) =>
+    `whose the folder at ${path} is can't be read, so it was left alone: ${why}`,
+  /** Why it stays: it is another workspace's. */
+  otherClone: (id: string) => `it is ${cloneOf(id, false)}`,
   /** What stood there when it was no folder. */
   link: (to: string) => `a link to ${to}`,
   file: "a file",
@@ -33,7 +67,7 @@ export const foundWords = {
       "",
       `\`folder\` stood at ${from}, where workspace ${id} had its clone: ${holds}. Whose that is isn't known, so it was moved here whole on ${time}.`,
       "",
-      "Take what you need from it, or delete this folder. Nothing else deletes it.",
+      "Nothing deletes it here.",
       ...(pool
         ? [
             "",
@@ -44,7 +78,7 @@ export const foundWords = {
     ].join("\n"),
   /** The notice to the session that started the workspace's work, `title` its latest item's; `at` the folder with the README. */
   notice: (told: Told) =>
-    `Files stood at ${told.from} on ${told.machine}, where workspace ${told.ws} of “${told.title}” had its clone: ${told.holds}. Whose they are isn't known, so they were moved whole to ${told.at}. Take what is needed from there, or delete that folder. Nothing else deletes it.`,
+    `Files stood at ${told.from} on ${told.machine}, where workspace ${told.ws} of “${told.title}” had its clone: ${told.holds}. Whose they are isn't known, so they were moved whole to ${told.at}. Nothing deletes them there.`,
   /** The same for the person, in Needs you: it stands until they have opened that session or written to it, or the folder is gone. */
   yours: (told: Told) =>
     `The files are in ${told.at} on ${told.machine} now: ${told.holds}. They stood at ${told.from}, where “${told.title}” had worked. Nothing deletes them there.`,
