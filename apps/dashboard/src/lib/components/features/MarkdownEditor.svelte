@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { commonWords } from "@cawco/core/words/common";
   /**
    * The WYSIWYG editor behind every markdown card. Milkdown's Crepe: you edit
    * the rendered document — headings look like headings, bold is bold, code
@@ -22,7 +21,8 @@
   import "#lib/vendor-css/crepe.css";
   import { detach } from "@cawco/core/detach";
   import { onMount } from "svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { claimPrimary } from "#lib/components/ui/button/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { crossIn } from "#lib/platform/arrives.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -143,7 +143,7 @@
     in:crossIn
   >
     <p>The editor did not load: {failed}</p>
-    <Button onclick={load} size="sm" {primary}>{commonWords.tryAgain}</Button>
+    <TryAgain said={failed} onclick={load} size="sm" {primary} />
   </div>
 {/if}
 <section

@@ -101,14 +101,23 @@
   });
 
   let library = $state.raw<ChangesLibrary>();
+  /** Why the library didn't load: the tab's fault, which its boundary shows (SessionSide). */
+  let unloaded = $state.raw<{ error: unknown }>();
   onMount(() => {
-    changesLibrary().then((loaded) => {
-      library = loaded;
-    });
+    changesLibrary()
+      .then((loaded) => {
+        library = loaded;
+      })
+      .catch((error: unknown) => {
+        unloaded = { error };
+      });
   });
-  const review = $derived(
-    library && new ChangesReview(() => instanceId, library)
-  );
+  const review = $derived.by(() => {
+    if (unloaded) {
+      throw unloaded.error;
+    }
+    return library && new ChangesReview(() => instanceId, library);
+  });
   const read = $derived(changesOf(instanceId));
   const change = $derived(read?.change);
   const against = $derived(change?.repo === true ? change.against : null);

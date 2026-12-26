@@ -251,15 +251,18 @@ const TYPES: Record<string, string | undefined> = {
 const ACCEPTS_BROTLI = /(br|brotli)/iu;
 
 /**
- * The client trees of earlier builds still on disk, newest first: every
- * earlier release's under the runtime directory (nothing prunes them), or in
+ * The client trees of earlier builds still on disk, newest first: those of
+ * the releases under the runtime directory, where an update keeps the one it
+ * replaced and removes the rest (core binary-installation.ts `prune`), or in
  * a checkout the one build the last publish replaced (`.build-old`,
  * scripts/publish-build.ts). A page from an earlier build asks for that
  * build's hashed assets: an open tab loading a chunk or stylesheet late, a
  * page restored from the browser's cache. Answered with a 404 they leave it
  * half loaded; a stylesheet that 404s left the update notice unstyled. A
  * hashed name is its content, so a file found under that name in any of
- * them is the file the page asked for.
+ * them is the file the page asked for. A page two updates behind finds only
+ * the files both builds share, and is offered its update (the dashboard's
+ * ui/try-again).
  *
  * Listed on each miss, never once at startup. In a checkout the publish
  * swaps `build/` under this running process, which still renders its own
