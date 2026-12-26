@@ -1456,7 +1456,7 @@
     onclick={() => of.fold.raise()}
     style:--asked-wait="{motionOk.current ? of.fold.foldLeft : 0}ms"
     type="button"
-    bind:this={of.fold.chip}
+    {@attach of.fold.keepChip}
   >
     <span
       aria-hidden="true"
