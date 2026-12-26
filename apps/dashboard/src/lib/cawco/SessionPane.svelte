@@ -58,6 +58,7 @@
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
+  import { drawsServed } from "#lib/platform/served-root/served-root.js";
   import { track } from "#lib/platform/track.js";
   import { browser } from "$app/env";
   import { goto } from "$app/navigation";
@@ -807,11 +808,11 @@
    */
   const openedAtRecord = untrack(() => page.url.searchParams.has("at"));
   /**
-   * The rows on screen are the server's first screen (`seeded`): the
-   * transcript stands them in, painted at its tail from the server's HTML on,
-   * until its list has landed and is drawn in their place (Transcript's
-   * `firstScreen`). No placeholder stands over them. A load opened at a
-   * record lands elsewhere, under the placeholder.
+   * The rows in hand are the server's first screen (`seeded`): the
+   * transcript made on the server's markup stands them in, painted at its
+   * tail from the server's HTML on, until its list has landed and is drawn
+   * in their place (Transcript's `firstScreen`). No placeholder stands over
+   * them. A load opened at a record lands elsewhere, under the placeholder.
    */
   const firstScreen = $derived(seeded !== null && !openedAtRecord);
 
@@ -966,9 +967,12 @@
    * frames. A transcript that goes reports false as it goes, so the reveal
    * is always the mounted instance's own, never one it inherited. On the
    * server, where no transcript reports, a first screen counts as drawn: the
-   * transcript stands it in from its first render.
+   * transcript stands it in from its first render, and so it does on the
+   * server's markup in the browser, where that transcript is mounted. No
+   * other stands one in (Transcript `servedHere`).
    */
-  let shown = $state(untrack(() => firstScreen));
+  const drawnHere = drawsServed();
+  let shown = $state(untrack(() => drawnHere && mounted && firstScreen));
 
   /**
    * The skeleton, as a function of what stands in the area: in the place of

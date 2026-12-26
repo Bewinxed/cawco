@@ -242,12 +242,8 @@ function restore(): void {
   }
   // The tree kept here may not hold the URL's tab yet (the server put it in
   // the cookie's): following the URL puts it back, asked nothing when the
-  // server named it. The URL is the one on its way if one is (the server's
-  // landing, `serve`): the bar may not show it yet.
-  const meant = unwritten.at(-1)?.url;
-  workspace.followUrl(
-    meant ? new URL(meant, location.href).href : location.href
-  );
+  // server named it.
+  workspace.followAddress();
   for (const id of workspace.openIds) {
     askName(id);
   }
@@ -440,6 +436,11 @@ export function contextOf(sessionId: string): SessionContext | null {
  * waiting on a frame when the page was hidden, which no frame will come for.
  */
 const unwritten: { url: string; mode: "push" | "replace" }[] = [];
+
+/** The page's address: the last one on its way to the bar, else the bar's. */
+function address(): URL {
+  return new URL(unwritten.at(-1)?.url ?? location.href, location.href);
+}
 
 function writeUrls(): void {
   for (const { url, mode } of unwritten.splice(0)) {
@@ -736,6 +737,18 @@ export const workspace = {
   },
 
   /**
+   * The page's own address into the store (`followUrl`), as the page comes
+   * up: the server's landing (`serve`) has its address still on its way
+   * then, and the bar names the board. Followed there, it took the landed
+   * conversation out of the front, and its group down with the pane the
+   * server drew in it, and both were built again. History's moves and real
+   * navigations are the bar's.
+   */
+  followAddress(): void {
+    this.followUrl(address().href);
+  },
+
+  /**
    * Re-address a tab without moving it. A conversation opened by its session
    * id — an old link, a message from the phone — lives at its instance's
    * address once the instance list names one, the same address every link in
@@ -1015,14 +1028,13 @@ export function startWorkspace(): () => void {
     if (!document.hidden) {
       return;
     }
-    const screen =
-      unwritten.at(-1)?.url ?? `${location.pathname}${location.search}`;
+    const { pathname, search } = address();
     writeUrls();
     // The Home Screen app keeps the screen in front for its next launch
     // (prefs.ts `APP_SCREEN_PREF`): going to the background is the last
     // moment iOS lets it run before it may close it, with no pagehide.
     if ((navigator as Navigator & { standalone?: boolean }).standalone) {
-      keepPrefs({ [APP_SCREEN_PREF]: screen });
+      keepPrefs({ [APP_SCREEN_PREF]: `${pathname}${search}` });
     }
   });
   return () => {
