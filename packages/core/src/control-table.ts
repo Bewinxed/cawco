@@ -223,6 +223,7 @@ import type {
   WorkspaceFirstSession,
   WorkspaceFolders,
   WorkspaceLanded,
+  WorkspaceLandingState,
   WorkspaceRef,
   WorkspaceSaved,
   WorkspaceWorkEnd,
@@ -646,6 +647,7 @@ interface ControlTable {
     ],
     WorkspaceLanded
   >;
+  workspaceLanding: Entry<[ref: WorkspaceRef], WorkspaceLandingState>;
   workspaceOrigin: Unread<[ref: WorkspaceRef]>;
   workspaceOutputs: Entry<[ref: WorkspaceRef], OutputsListed>;
   workspacePutAway: Entry<[asked: WorkspaceArchive], WorkspaceArchived>;

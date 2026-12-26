@@ -401,6 +401,7 @@ import {
   WorkspaceCheckoutSchema,
   WorkspaceCommitSchema,
   WorkspaceLandedSchema,
+  WorkspaceLandingStateSchema,
   WorkspaceRefSchema,
   WorkspaceSavedSchema,
 } from "./stored-shapes";
@@ -446,6 +447,7 @@ import type {
   WorkspaceCommit,
   WorkspaceFolders,
   WorkspaceLanded,
+  WorkspaceLandingState,
   WorkspaceRef,
   WorkspaceSaved,
 } from "./workspace/controls";
@@ -484,6 +486,7 @@ import {
   CONTROL_WORKSPACE_DISCARD,
   CONTROL_WORKSPACE_FOLDERS,
   CONTROL_WORKSPACE_LAND,
+  CONTROL_WORKSPACE_LANDING,
   CONTROL_WORKSPACE_ORIGIN,
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_PUT_AWAY,
@@ -756,6 +759,9 @@ const CONTROLS = {
   [CONTROL_PLACE_PUSH]: reply<PlacePush>(PlacePushSchema),
   [CONTROL_WORKSPACE_CHANGES]: reply<WorkspaceChanges>(WorkspaceChangesSchema),
   [CONTROL_WORKSPACE_LAND]: reply<WorkspaceLanded>(WorkspaceLandedSchema),
+  [CONTROL_WORKSPACE_LANDING]: reply<WorkspaceLandingState>(
+    WorkspaceLandingStateSchema
+  ),
   [CONTROL_WORKSPACE_BOUNDARY]: z.number(),
   [CONTROL_WORKSPACE_ARCHIVE]: reply<WorkspaceArchived>(
     WorkspaceArchivedSchema

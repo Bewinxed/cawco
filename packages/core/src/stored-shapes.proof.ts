@@ -1053,6 +1053,7 @@ import type {
   WorkspaceHoldingOutput,
   WorkspaceKindOutput,
   WorkspaceLandedOutput,
+  WorkspaceLandingStateOutput,
   WorkspaceRefOutput,
   WorkspaceSavedOutput,
   WorkspaceToolOutput,
@@ -1130,6 +1131,7 @@ import type {
   WorkspaceHolding as WorkspaceHoldingType,
   WorkspaceKind as WorkspaceKindType,
   WorkspaceLanded as WorkspaceLandedType,
+  WorkspaceLandingState as WorkspaceLandingStateType,
   WorkspaceRef as WorkspaceRefType,
   WorkspaceSaved as WorkspaceSavedType,
 } from "./workspace/controls";
@@ -1671,6 +1673,7 @@ prove<
     Same<WorkspaceCommitOutput, WorkspaceCommitType>,
     Same<ReplacedKeptOutput, ReplacedKeptType>,
     Same<WorkspaceLandedOutput, WorkspaceLandedType>,
+    Same<WorkspaceLandingStateOutput, WorkspaceLandingStateType>,
     Same<WorkspaceSavedOutput, WorkspaceSavedType>,
   ]
 >();
