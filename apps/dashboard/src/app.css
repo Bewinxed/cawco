@@ -96,9 +96,9 @@
      window (`100dvh`), with no script in its place or size: where the
      viewport takes `interactive-widget=resizes-content` (app.html) a
      software keyboard shrinks the layout viewport, and the sheet's foot and
-     its cap ride up with the keyboard as it moves; where it does not (iOS
-     before 27.3) the keyboard covers the screen's foot and WebKit pans to
-     the focused field. A place written from `visualViewport` landed after
+     its cap ride up with the keyboard as it moves; on an iPhone or iPad,
+     which is asked for `resizes-visual`, the keyboard covers the screen's
+     foot and WebKit pans to the focused field. A place written from `visualViewport` landed after
      the keyboard had moved, 500 to 900ms on an iPhone, in two steps as its
      suggestion row came (New Session, the owner's recording, 2026-12-11).
      Held by both insets, as tall as its content (or its cap, `height="cap"`),

@@ -1665,8 +1665,8 @@
        place or size: a software keyboard is the platform's to make room
        for. Where the viewport takes `interactive-widget=resizes-content`
        (app.html) the keyboard shrinks the layout viewport and `100dvh` with
-       it, so the composer rides up with the keyboard as it moves; where it
-       does not (iOS before 27.3) the keyboard covers the screen's foot:
+       it, so the composer rides up with the keyboard as it moves; on an
+       iPhone or iPad (`resizes-visual` there) the keyboard covers the screen's foot:
        the boxes on its foot holding the focused field rise by what it
        covers, measured against this box's foot as the keyboard starts and
        eased on its curve, and those that ride it by themselves take the
