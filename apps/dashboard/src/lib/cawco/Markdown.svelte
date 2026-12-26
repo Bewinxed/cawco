@@ -9,7 +9,7 @@
   import { inlineBlockName } from "@cawco/core/inline-blocks";
   import { renameFences } from "@cawco/core/markdown-code";
   import { outsideCode } from "@cawco/core/outside-code";
-  import { referenceHref } from "@cawco/core/references";
+  import { linkBareSessions, referenceHref } from "@cawco/core/references";
   import { namesIn, skillWords } from "@cawco/core/skill-words";
   import type { ComponentProps } from "svelte";
   import type {
@@ -99,9 +99,10 @@
    */
   function marked(words: string): string {
     const blocks = Block && blocksAt !== undefined ? named(words) : words;
-    // An agent's reply with no "@" holds no mention: drawn as written, with
-    // no walk of its lines on every chunk.
-    if (!(said || blocks.includes("@"))) {
+    // An agent's reply with no "@" holds no mention, and one with no
+    // session link standing bare none to draw: drawn as written, with no
+    // walk of its lines on every chunk.
+    if (!(said || blocks.includes("@") || blocks.includes("cawco:session/"))) {
       return blocks;
     }
     const known = skills().keys();
@@ -109,7 +110,9 @@
       ? skillWords(personSaid ? namesIn(personSaid, known) : known)
       : null;
     return outsideCode(blocks, (run) =>
-      markMentions(run, said, (between) => markSkills(between, names))
+      markMentions(run, said, (between) =>
+        markSkills(linkBareSessions(between), names)
+      )
     );
   }
 
@@ -190,7 +193,7 @@
     (fleet()?.referenceOf ?? plainReferenceOf)(referenceIn(href ?? ""))
   )}
   {#if drawn.draw === "element"}
-    <drawn.element id={drawn.id} kind={drawn.kind} label={text} />
+    <drawn.element at={drawn.at} id={drawn.id} kind={drawn.kind} label={text} />
   {:else}
     {@html html}
   {/if}

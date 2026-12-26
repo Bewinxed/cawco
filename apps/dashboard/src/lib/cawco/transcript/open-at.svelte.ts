@@ -27,6 +27,26 @@ import type { Row } from "./rows";
 /** The address's parameter naming a word the record matched on, once per word. */
 export const MATCH = "match";
 
+/**
+ * `href`, a conversation's, opened at `moment` when there is one: a record's
+ * id or a time (`?at=`, above), the words `terms`
+ * that matched brought into view there ({@link MATCH}).
+ */
+export function atMoment(
+  href: string,
+  moment: string | undefined,
+  terms: readonly string[] = []
+): string {
+  if (!moment) {
+    return href;
+  }
+  const query = new URLSearchParams({ at: moment });
+  for (const term of terms) {
+    query.append(MATCH, term);
+  }
+  return `${href}?${query}`;
+}
+
 /** A record to open at, and the words to bring into view in it: none, its place alone. */
 export interface OpenAsk {
   at: string;

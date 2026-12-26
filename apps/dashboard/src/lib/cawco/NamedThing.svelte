@@ -12,7 +12,7 @@
 </script>
 
 {#if drawn.draw === "element"}
-  <drawn.element id={drawn.id} kind={drawn.kind} {label} />
+  <drawn.element at={drawn.at} id={drawn.id} kind={drawn.kind} {label} />
 {:else}
   <span class="text-tx">{label}</span>
 {/if}

@@ -32,7 +32,9 @@ import { isOneOf } from "./one-of";
  * machine and a workspace each by its own id. A commit and a file by the
  * place they are in and their own name (`<place>/<sha>`, `<place>/<path>`:
  * the place any handle a tool resolves to one, hub places.ts, as a work
- * item's id; the path the rest, slashes and all).
+ * item's id; the path the rest, slashes and all). A session's may end
+ * `?at=<moment>`: the moment it opens at ({@link SESSION_LINK_PATTERN}),
+ * no part of its id.
  */
 export const REFERENCE_KINDS = [
   "session",
@@ -64,6 +66,21 @@ const DESTINATION_SYNTAX = /[()]/gu;
 /** A reference's destination: `cawco:<kind>/<id>`, the id escaped as a link's destination takes it. */
 export const referenceHref = (kind: ReferenceKind, id: string): string =>
   `${SCHEME}${kind}/${encodeURI(id).replace(DESTINATION_SYNTAX, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+
+/** The commit trailer that links a landed commit to the session that made it (hub landing.ts). */
+export const SESSION_TRAILER = "Agent-Logs-Url";
+
+/**
+ * A session's link, in either form a commit's {@link SESSION_TRAILER} holds:
+ * CawCo's own (`cawco:session/<id>?at=…`) and the dashboard address landings
+ * wrote before it (`https://<hub>/session/<id>?at=…`). Group 2 is the id,
+ * group 4 the moment. It reads alike as a JavaScript pattern and as
+ * `sed -E`'s, which the merge driver runs (kept-both.ts): every reader of a
+ * link goes by this one.
+ */
+export const SESSION_LINK_PATTERN = String.raw`^(cawco:session/|https?://[^ ]*/session/)([^/?]+)(\?at=([^& ]*))?`;
+/** {@link SESSION_LINK_PATTERN} with nothing after it. */
+const SESSION_LINK = new RegExp(`${SESSION_LINK_PATTERN}$`, "u");
 
 /** A reference's markdown: `[label](cawco:<kind>/<id>)`. */
 const referenceLink = (
@@ -252,20 +269,46 @@ export function taskReference(
   return parts ? { project: parts[0] ?? "", task: parts[1] ?? "" } : null;
 }
 
+/** The session a link names, and the moment it opens at when it says one. */
+export interface SessionLinked {
+  at?: string;
+  id: string;
+}
+
+/** What `destination` names by {@link SESSION_LINK_PATTERN}; null when it is no session's link. */
+function sessionAt(destination: string): SessionLinked | null {
+  const match = SESSION_LINK.exec(destination);
+  if (!match?.[2]) {
+    return null;
+  }
+  try {
+    const at = match[4] ? decodeURIComponent(match[4]) : undefined;
+    return { id: decodeURI(match[2]), ...(at ? { at } : {}) };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The kind and id a destination names, when it is a `cawco:` URL;
  * null for any other destination. The kind is returned as written: whether
- * it is one the reader knows is the reader's to say.
+ * it is one the reader knows is the reader's to say. A session's moment
+ * comes apart from its id, as `at`.
  */
 export function parseReference(
   href: string
-): { id: string; kind: string } | null {
+): { at?: string; id: string; kind: string } | null {
   const match = REFERENCE.exec(href);
   if (!match) {
     return null;
   }
+  const kind = match[1] ?? "";
+  if (kind === "session") {
+    const linked = sessionAt(href);
+    return linked && { kind, ...linked };
+  }
   try {
-    return { kind: match[1], id: decodeURI(match[2]) };
+    return { kind, id: decodeURI(match[2] ?? "") };
   } catch {
     return null;
   }
@@ -274,15 +317,43 @@ export function parseReference(
 /** A whole text that is one reference: its markdown `[label](cawco:…)`, or its destination bare. */
 const WHOLE_LINK = /^\[(?:\\.|[^\\\]\n])*\]\((cawco:[^()\s]+)\)$/u;
 
+/** The destination `text` is when the whole of it is one link: a markdown `cawco:` link's, else the words. */
+const destinationOf = (text: string): string => {
+  const trimmed = text.trim();
+  return WHOLE_LINK.exec(trimmed)?.[1] ?? trimmed;
+};
+
 /**
  * The kind and id `text` names when the whole of it is one reference
  * (pasted from a message or a tool result as a tool argument): its
  * markdown link or its destination bare. Null for any other text.
  */
-export function referenceIn(text: string): { id: string; kind: string } | null {
-  const trimmed = text.trim();
-  return parseReference(WHOLE_LINK.exec(trimmed)?.[1] ?? trimmed);
+export function referenceIn(
+  text: string
+): { at?: string; id: string; kind: string } | null {
+  return parseReference(destinationOf(text));
 }
+
+/**
+ * The session and moment `text` names when the whole of it is one link to a
+ * session, in either form ({@link SESSION_LINK_PATTERN}); null for any other
+ * text.
+ */
+export function sessionLinkIn(text: string): SessionLinked | null {
+  return sessionAt(destinationOf(text));
+}
+
+/**
+ * A session's CawCo link standing bare in written words, as a person pastes
+ * it from a commit: at a line's start or after a space, its trailing
+ * punctuation left out, and not inside another link's label.
+ */
+const BARE_SESSION =
+  /(?<=^|\s)cawco:session\/[^\s<>()[\]`]*[^\s<>()[\]`.,;:!?'"*_~](?![^[\]\n]*\]\()/gmu;
+
+/** `words` with each bare session link written as a link, so it draws as a session link does. */
+export const linkBareSessions = (words: string): string =>
+  words.replace(BARE_SESSION, (href) => markdownLink(href, href));
 
 /**
  * The part of a reference's id a handle names a thing by (hub handles.ts):

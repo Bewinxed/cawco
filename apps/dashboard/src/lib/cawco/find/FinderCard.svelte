@@ -38,7 +38,7 @@
   import { barGlass } from "../bar-glass.svelte";
 
   import { conversationHref, routineHref } from "../links";
-  import { MATCH } from "../transcript/open-at.svelte";
+  import { atMoment } from "../transcript/open-at.svelte";
   import Finder from "./Finder.svelte";
   import type { FindMoment, FindResult, WaitingItem } from "./find-client";
   import { momentTerms } from "./find-rows";
@@ -72,16 +72,8 @@
     }
   });
 
-  const at = (href: string, moment: FindMoment | null) => {
-    if (!moment) {
-      return href;
-    }
-    const query = new URLSearchParams({ at: moment.docId });
-    for (const term of momentTerms(moment)) {
-      query.append(MATCH, term);
-    }
-    return `${href}?${query}`;
-  };
+  const at = (href: string, moment: FindMoment | null) =>
+    atMoment(href, moment?.docId, moment ? momentTerms(moment) : []);
 
   const sessionHref = (id: string, machineId?: string) =>
     conversationHref(
@@ -99,14 +91,18 @@
     moment: FindMoment | null
   ): string | null {
     switch (result.kind) {
-      case "conversation":
-        return at(
-          sessionHref(
-            result.instanceId ?? result.sessionId ?? result.id,
-            result.machine.id
-          ),
-          moment
+      case "conversation": {
+        const href = sessionHref(
+          result.instanceId ?? result.sessionId ?? result.id,
+          result.machine.id
         );
+        // The session a pasted link names opens at the link's moment.
+        const { linked } = finder;
+        return linked &&
+          (linked.id === result.id || linked.id === result.instanceId)
+          ? atMoment(href, linked.at)
+          : at(href, moment);
+      }
       case "task":
         return result.project
           ? taskHref(result.project.id, result.taskId)

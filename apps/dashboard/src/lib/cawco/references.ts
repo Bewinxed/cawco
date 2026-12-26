@@ -54,6 +54,7 @@ import { sessionNamed } from "./session-names.svelte";
 import { sessionAgentMark } from "./session-status";
 import { boardStore } from "./stores/board.svelte";
 import ThingReference from "./ThingReference.svelte";
+import { atMoment } from "./transcript/open-at.svelte";
 
 interface ReferenceElement {
   /** What draws it. */
@@ -72,7 +73,9 @@ interface ReferenceElement {
   follow: (
     id: string,
     here?: string,
-    beside?: string | null
+    beside?: string | null,
+    /** A session link's moment, where it opens. */
+    at?: string
   ) => Promise<string | null>;
 }
 
@@ -140,8 +143,8 @@ const REFERENCE_ELEMENTS: Record<ReferenceKind, ReferenceElement> = {
       title: null,
     }),
     // Its chip's panel stands in the dashboard: from a page, its conversation opens.
-    follow: async (id) => {
-      await goto(conversationHref(id, boardStore.instanceIndex));
+    follow: async (id, _here, _beside, at) => {
+      await goto(atMoment(conversationHref(id, boardStore.instanceIndex), at));
       return null;
     },
     // Read when drawn, not when this module loads: the element's own
@@ -262,6 +265,7 @@ export function referenceOf(href: string): Drawn {
     ? {
         draw: "element",
         element: found.entry.element,
+        at: found.at,
         id: found.id,
         kind: reference.kind,
       }
@@ -269,14 +273,16 @@ export function referenceOf(href: string): Drawn {
 }
 
 /** The entry and the id the dashboard holds a `cawco:` destination by; null when it holds none by it. */
-function held(href: string): { entry: ReferenceElement; id: string } | null {
+function held(
+  href: string
+): { entry: ReferenceElement; id: string; at?: string } | null {
   const reference = parseReference(href);
   if (!(reference && isKind(reference.kind))) {
     return null;
   }
   const entry = REFERENCE_ELEMENTS[reference.kind];
   const id = entry.find(reference.id);
-  return id ? { entry, id } : null;
+  return id ? { entry, id, at: reference.at } : null;
 }
 
 /**
@@ -303,7 +309,7 @@ export function followReference(
 ): Promise<string | null> {
   const found = held(href);
   return found
-    ? found.entry.follow(found.id, here, beside)
+    ? found.entry.follow(found.id, here, beside, found.at)
     : Promise.resolve(
         "It was not opened: the hub holds nothing by that link now."
       );

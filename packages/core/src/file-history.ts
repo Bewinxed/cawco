@@ -18,7 +18,7 @@ export const REPOSITORY = "repository";
 
 /** Who made a copy. */
 export type FileToucher =
-  /** A CawCo session: its commit carries its `Agent-Logs-Url` trailer (hub landing.ts). */
+  /** A CawCo session: its commit carries its `Agent-Logs-Url` trailer (hub landing.ts). `url` is the session's link. */
   | {
       instanceId: string;
       kind: "session";

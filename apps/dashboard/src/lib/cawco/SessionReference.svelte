@@ -17,7 +17,7 @@
    * it (references.ts `find`, session-names.svelte.ts). The written label
    * goes unused: a session is drawn by its title as it stands now.
    */
-  let { id }: { id: string; label?: string } = $props();
+  let { id, at }: { id: string; at?: string; label?: string } = $props();
 
   const panelId = $props.id();
   const title = $derived(sessionLabel(id));
@@ -40,4 +40,4 @@
   type="button"
   words={title}
   bind:ref={panel.chip}
-/><SessionChipPanel {id} {panel} {panelId} {title} />
+/><SessionChipPanel {at} {id} {panel} {panelId} {title} />

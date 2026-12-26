@@ -48,7 +48,9 @@
  *
  * Every commit either landing puts on origin carries one `Agent-Logs-Url`
  * trailer, the link to the session that made it at the moment it was made
- * ({@link LandingDeps.logsUrl}, {@link stampCommand}): the key GitHub's Copilot coding agent writes ("the
+ * ({@link stampCommand}): CawCo's own `cawco:session/…` link, which names
+ * no machine or network, as a commit leaves the person's machines. The key
+ * is the one GitHub's Copilot coding agent writes ("the
  * agent's commits link back to the agent session logs by including an
  * `Agent-Logs-Url` trailer in the commit message",
  * github.blog/changelog/2026-03-20-trace-any-copilot-coding-agent-commit-to-its-session-logs).
@@ -66,6 +68,7 @@ import {
 } from "@cawco/core/kept-both";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { outputTail } from "@cawco/core/output-tail";
+import { referenceHref, SESSION_TRAILER } from "@cawco/core/references";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortSha } from "@cawco/core/short-id";
 import { MINUTE_MS } from "@cawco/core/time";
@@ -136,13 +139,13 @@ interface Busy {
 }
 
 export interface LandingDeps {
+  /**
+   * The session whose commits these are, linked on each by its
+   * `Agent-Logs-Url` trailer ({@link stampCommand}).
+   */
+  instanceId: string;
   /** The hub's lifetime: a push or fetch tried again waits on its clock ({@link triedOnFault}). */
   lifetime: HubLifetimeShape;
-  /**
-   * The link to the session whose commits these are (its dashboard page),
-   * stamped on each as its `Agent-Logs-Url` trailer ({@link stampCommand}).
-   */
-  logsUrl: string;
   /** The workspace's story files: `check`, the words on what keeps them from going, before the push; `take`, once the commits are on the branch. */
   mocks?: {
     check: () => Promise<string | undefined>;
@@ -488,13 +491,10 @@ export const statusCommand = (skip: string[] = []): string =>
       : ` -- . ${skip.map((path) => shellQuote(`:(exclude,literal)${path}`)).join(" ")}`
   } && { ${NOT_OPENED} 2>/dev/null || :; }; }`;
 
-/** The trailer that links a landed commit to the session that made it. */
-const LOGS_TRAILER = "Agent-Logs-Url";
-
 /**
  * The shell `git rebase --exec` runs after each commit it makes: HEAD's
  * message through `git interpret-trailers --if-exists replace` with
- * `Agent-Logs-Url: <url>?at=<HEAD's author date>`, its session's link at the
+ * `Agent-Logs-Url: cawco:session/<id>?at=<HEAD's author date>`, its session's link at the
  * moment the commit was made, and HEAD amended only when that changed it.
  * The date is git's strict ISO 8601 (`%aI`) with its `+` written `%2B`, as
  * a query string reads `+` as a space; the dashboard opens the session at
@@ -507,8 +507,8 @@ const LOGS_TRAILER = "Agent-Logs-Url";
  * Every other trailer stays where it was. The amend is the commit's message
  * alone: author, tree and parents kept.
  */
-const stampCommand = (url: string): string =>
-  `m=$(git log -1 --format=%B) && t=$(git log -1 --format=%aI | sed 's/+/%2B/') && s=$(printf '%s\\n' "$m" | git interpret-trailers --if-exists replace --trailer ${shellQuote(`${LOGS_TRAILER}: ${url}?at=`)}"$t") && { test "$m" = "$s" || printf '%s\\n' "$s" | git commit --amend --no-verify --allow-empty --cleanup=whitespace --quiet --file=-; }`;
+const stampCommand = (instanceId: string): string =>
+  `m=$(git log -1 --format=%B) && t=$(git log -1 --format=%aI | sed 's/+/%2B/') && s=$(printf '%s\\n' "$m" | git interpret-trailers --if-exists replace --trailer ${shellQuote(`${SESSION_TRAILER}: ${referenceHref("session", instanceId)}?at=`)}"$t") && { test "$m" = "$s" || printf '%s\\n' "$s" | git commit --amend --no-verify --allow-empty --cleanup=whitespace --quiet --file=-; }`;
 
 /**
  * What a landing's report names as its commits (landing-run.ts
@@ -621,14 +621,14 @@ const KEEP_BOTH = keepBothConfig()
  */
 const stampedRebase = (
   upstream: string,
-  url: string,
+  instanceId: string,
   keepBase = false
 ): string =>
   [
     `w=$(mktemp -d "\${TMPDIR:-/tmp}/cawco-rebase.XXXXXX") || exit 1`,
     `trap 'git worktree remove --force "$w" >/dev/null 2>&1 || { rm -rf "$w"; git worktree prune; }' EXIT`,
     `git worktree add --quiet --no-checkout --detach "$w" HEAD || exit 1`,
-    `( cd "$w" && export GIT_LFS_SKIP_SMUDGE=1 && s=$(git rev-parse --path-format=absolute --git-path info/sparse-checkout) && mkdir -p "\${s%/*}" && printf '${ROOT_FILES_ONLY}' > "$s" && git ${SPARSE} read-tree -mu HEAD && ${keepBothAttributesCommand()} && { git ${SPARSE} ${KEEP_BOTH} rebase${keepBase ? " --keep-base --rebase-merges" : ""} --exec ${shellQuote(`${keptBothCommand()} && ${stampCommand(url)}`)} ${shellQuote(upstream)} || { files=$(git diff --name-only --diff-filter=U); git rebase --abort; if [ -n "$files" ]; then printf '${CONFLICT_MARK}\\n%s\\n' "$files"; fi; exit 1; }; } && printf '${HEAD_MARK}\\n%s\\n' "$(git rev-parse HEAD)" )`,
+    `( cd "$w" && export GIT_LFS_SKIP_SMUDGE=1 && s=$(git rev-parse --path-format=absolute --git-path info/sparse-checkout) && mkdir -p "\${s%/*}" && printf '${ROOT_FILES_ONLY}' > "$s" && git ${SPARSE} read-tree -mu HEAD && ${keepBothAttributesCommand()} && { git ${SPARSE} ${KEEP_BOTH} rebase${keepBase ? " --keep-base --rebase-merges" : ""} --exec ${shellQuote(`${keptBothCommand()} && ${stampCommand(instanceId)}`)} ${shellQuote(upstream)} || { files=$(git diff --name-only --diff-filter=U); git rebase --abort; if [ -n "$files" ]; then printf '${CONFLICT_MARK}\\n%s\\n' "$files"; fi; exit 1; }; } && printf '${HEAD_MARK}\\n%s\\n' "$(git rev-parse HEAD)" )`,
   ].join("\n");
 
 /** The commit {@link stampedRebase}'s output names, after its {@link HEAD_MARK}; undefined when it names none. */
@@ -662,7 +662,7 @@ export type Rebased =
 async function landedRebase(
   run: LandingDeps["run"],
   upstream: string,
-  url: string,
+  instanceId: string,
   keepBase: boolean,
   noWait: boolean
 ): Promise<Rebased> {
@@ -671,7 +671,7 @@ async function landedRebase(
     return refusal("read", before);
   }
   const rebase = await run(
-    stampedRebase(upstream, url, keepBase),
+    stampedRebase(upstream, instanceId, keepBase),
     LOCAL_MS,
     noWait
   );
@@ -809,7 +809,7 @@ async function onBase(
   const rebased = await landedRebase(
     deps.run,
     `origin/${base}`,
-    deps.logsUrl,
+    deps.instanceId,
     false,
     inTurn
   );
@@ -1159,7 +1159,7 @@ export function pushBranch(
   branch: string,
   deps: Pick<
     LandingDeps,
-    "lifetime" | "logsUrl" | "run" | "skip" | "stopped"
+    "instanceId" | "lifetime" | "run" | "skip" | "stopped"
   > & {
     last: string | undefined;
   }
@@ -1197,7 +1197,7 @@ async function pushOwnBranch(
   const stamped = await landedRebase(
     run,
     `origin/${base}`,
-    deps.logsUrl,
+    deps.instanceId,
     true,
     false
   );

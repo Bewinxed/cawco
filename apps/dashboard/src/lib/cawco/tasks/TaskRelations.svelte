@@ -170,7 +170,12 @@
     >
       <span class="flex-auto min-w-0 overflow-clip text-ellipsis type-label">
         {#if drawn?.draw === "element"}
-          <drawn.element id={drawn.id} kind={drawn.kind} label={one.label} />
+          <drawn.element
+            at={drawn.at}
+            id={drawn.id}
+            kind={drawn.kind}
+            label={one.label}
+          />
         {:else if one.href.startsWith("http")}
           <a class="text-tx" href={one.href} rel="noreferrer" target="_blank"
             >{one.label}</a
@@ -361,6 +366,7 @@
       <span class="pt-inside min-w-0 type-label">
         {#if drawn.draw === "element"}
           <drawn.element
+            at={drawn.at}
             id={drawn.id}
             kind={drawn.kind}
             label={task.foundInNamed.label}
