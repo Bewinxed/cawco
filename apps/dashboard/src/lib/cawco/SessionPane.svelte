@@ -215,7 +215,7 @@
     composerBindings,
     servedBindings,
   } from "./workspace/composer-dock.svelte";
-  import { paneDrawn, settleWhile } from "./workspace/dock.svelte";
+  import { settleWhile } from "./workspace/dock.svelte";
   import { layoutPolicy } from "./workspace/layout-policy.svelte";
   import { workspaceOnScreen } from "./workspace/on-screen";
   import { workspace } from "./workspace/workspace.svelte";
@@ -1003,14 +1003,12 @@
     () => viewId,
     () => veiled && mounted
   );
-  // Drawn: its group lifts the bones it stood over a slot drawn before the
-  // pane was built (PaneLeaf).
-  $effect(() => {
-    if (veiled) {
-      return;
-    }
-    return paneDrawn(viewId);
-  });
+  /**
+   * The wait keeps its grace in the server's pane and in a docked one. A
+   * group's pane built for a tab just chosen stands its bones from its first
+   * frame: they are all that says which conversation is in front.
+   */
+  const grace = $derived(drawnHere || !!docked);
 
   /**
    * A named state leaving under the one arriving: out of the flow where it
@@ -2658,7 +2656,7 @@
              once they are drawn; over history still on its way, the
              skeleton alone, drawn only where it can be seen: a tab put away
              waiting for its history draws none (`drawn`). -->
-        <TranscriptWaiting drawn={visible || mounted} loading={veiled}>
+        <TranscriptWaiting drawn={visible || mounted} {grace} loading={veiled}>
           {#if mounted}
             <div class="flex h-full min-h-0 flex-auto flex-col">
               <RegionBoundary
@@ -2793,7 +2791,7 @@
     <!-- No session in the store yet: the same placeholder the transcript
          area shows, so the two loading moments look like one, drawn only
          where it can be seen, as there (`drawn`). -->
-    <TranscriptWaiting drawn={visible} />
+    <TranscriptWaiting drawn={visible} {grace} />
   {/if}
   <!-- The move's wait: the whole pane until the session starts, then over
        its transcript until that has drawn, fading from over it (design

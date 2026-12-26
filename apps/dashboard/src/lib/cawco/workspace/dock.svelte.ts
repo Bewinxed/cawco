@@ -75,19 +75,12 @@ export const paneFronts = new SvelteMap<string, PaneFront>();
 export const settling = new SvelteSet<string>();
 
 /**
- * The conversations whose pane has drawn what it holds: its rows, a state in
- * their place, or, where the pane failed, its fault. Written by the pane
- * ({@link paneDrawn}). Until then a slot drawn for it stands the transcript's
- * bones over it (PaneLeaf), so neither a finger nor the settle after it
- * uncovers a blank pane.
+ * The conversations whose pane stands in the page, drawing its rows or its
+ * own wait for them. Written by `PaneHost`, which builds it. Until then a
+ * slot sliding in stands the transcript's bones in its place (PaneLeaf), so
+ * neither a finger nor the settle after it uncovers a blank pane.
  */
-export const drawnPanes = new SvelteSet<string>();
-
-/** `id`'s pane has drawn what it holds, until the release it returns. */
-export function paneDrawn(id: string): () => void {
-  drawnPanes.add(id);
-  return () => drawnPanes.delete(id);
-}
+export const builtPanes = new SvelteSet<string>();
 
 /** Holds `id` in `settling` for as long as `veiled()` says its pane is still drawing. */
 export function settleWhile(id: () => string, veiled: () => boolean): void {
