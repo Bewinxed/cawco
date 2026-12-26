@@ -1,1 +1,0 @@
-CREATE INDEX `instances_turn_open` ON `instances` (`turn_open_at`) WHERE "instances"."turn_open_at" is not null;

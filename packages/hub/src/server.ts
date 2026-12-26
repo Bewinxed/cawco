@@ -15054,7 +15054,7 @@ export const createServer = (
 
       new Elysia().use([accountSigninRoutes(ctx), accountHomeLoginRoutes(ctx)]),
     ]),
-    usageRoutes(ctx),
+    usageRoutes(ctx, viewsThread),
   ]);
 
   // ── The agent socket ────────────────────────────────────────────────────

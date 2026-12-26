@@ -148,8 +148,11 @@ export const capabilityCallsDb = (
           sql`${capabilityCalls.instanceId} <> ''`
         )
       )
+      // Found by when each was last called: `+` keeps SQLite off the key's
+      // own order (sqlite.org/optoverview.html, "The unary + operator"), by
+      // which it walked every call kept.
       .groupBy(
-        capabilityCalls.instanceId,
+        sql`+${capabilityCalls.instanceId}`,
         capabilityCalls.kind,
         capabilityCalls.name
       )

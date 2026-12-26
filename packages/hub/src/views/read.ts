@@ -4,7 +4,7 @@
  * writers and a writer does not block readers", sqlite.org/wal.html), as the
  * preview server reads it (preview-server/store.ts). Every reader reads the
  * whole table once, as the thread starts, then by key what the change log
- * names (views/changes.ts).
+ * names (views/changes.ts); the usage summary is summed as it is asked for.
  */
 import { Database } from "bun:sqlite";
 import { and, asc, eq, ne } from "drizzle-orm";
@@ -14,6 +14,7 @@ import { findDb } from "../db/find";
 import { inArray } from "../db/in-array";
 import { keptInstances } from "../db/instances";
 import { agents, instances, projectPlaces, projects } from "../db/schema";
+import { usageSummaryOf } from "../db/usage-summary";
 
 /** How long a read waits out the hub's write lock, ms: a checkpoint's. Our call, as the preview server's. */
 const BUSY_MS = 2000;
@@ -78,6 +79,7 @@ export const openViewsDb = (path: string) => {
 
   return {
     find: findDb(db),
+    usageSummary: usageSummaryOf(db),
     /** Every machine, or these ids'. */
     machines: (ids?: readonly string[]): ViewMachine[] =>
       db
