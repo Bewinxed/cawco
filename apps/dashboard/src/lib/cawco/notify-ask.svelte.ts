@@ -1,7 +1,8 @@
 /**
  * The notifications ask: a toast that comes up as the dashboard loads in a
  * browser that never answered it (person.svelte.ts `askStands`), on any page
- * of the app, before anything needs the person. The hub shows an alert on a
+ * of the app, before anything needs the person, and stands aside while a
+ * panel is open beside it. The hub shows an alert on a
  * computer's tab only once its browser allows notifications (hub
  * notifications.ts `deskTab`); else it goes to the phone.
  *
@@ -27,6 +28,7 @@ import {
   person,
   skipHere,
 } from "./person.svelte";
+import { panelsUp } from "./side/panels-up.svelte";
 
 /** The toast's one id: every change puts it again in place. */
 const NOTIFY_ASK = "cawco-notify-ask";
@@ -34,7 +36,8 @@ const NOTIFY_ASK = "cawco-notify-ask";
 /** Puts the ask up while it stands, changes it as it changes, and takes it down once answered; returns its stop. */
 export function startNotifyAsk(): () => void {
   return $effect.root(() => {
-    const stands = $derived(askStands());
+    // Its toast would stand over what is pressed in an open panel: it waits until that shuts.
+    const stands = $derived(askStands() && !panelsUp());
     const ask = $derived(person.asked ?? deskAsks());
     const refusal = $derived(person.asked ? person.refusal : null);
     /** Allow was pressed and the browser has not answered. */
