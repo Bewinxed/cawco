@@ -57,6 +57,7 @@ import {
 } from "@cawco/core/paths/workspace";
 import { commandLine, processLineage } from "@cawco/core/process-identity";
 import {
+  ORIGIN_AS_SET,
   repositoryConfigProblem,
   SAFE_GIT_ENV,
   SAFE_GIT_FLAGS,
@@ -886,11 +887,7 @@ const clearUnmarked = async (id: string): Promise<void> => {
     keep(held);
     return;
   }
-  const origin = await hostGit(path, [
-    "config",
-    "--get",
-    "remote.origin.url",
-  ]).catch(() => undefined);
+  const origin = await hostGit(path, [...ORIGIN_AS_SET]).catch(() => undefined);
   const source = origin?.exitCode === 0 ? origin.text().trim() : "";
   if (!source) {
     keep("its .git names no origin to hold its work");

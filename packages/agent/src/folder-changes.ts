@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import type { FolderWork, FolderWorkRead } from "@cawco/core/folder-work";
 import { gitPathOf, TOP_ASKED } from "@cawco/core/git-paths";
-import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
+import { ORIGIN_AS_SET, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type {
   FolderChangedFile,
   FolderFileSides,
@@ -414,8 +414,7 @@ export async function folderFiles(dir: string): Promise<FolderFiles> {
   if (tracked.exitCode !== 0 || exitCode !== 0) {
     return { repo: "unread", exitCode: tracked.exitCode || exitCode };
   }
-  // As it is written: a workspace's git rewrites the address it fetches from, so its clone would read as another repository than a checkout of the same one.
-  const origin = await git("config --get remote.origin.url");
+  const origin = await git(ORIGIN_AS_SET.join(" "));
   return {
     repo: true,
     root: range.root,
