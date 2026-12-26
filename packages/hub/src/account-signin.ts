@@ -125,20 +125,12 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
   const machineProviders = new Map<string, MachineProviderLists>();
 
   /**
-   * Each machine's accounts whose Codex home there holds a Codex sign-in,
-   * as its last beat said (agent harnesses/codex-home.ts
-   * `codexSignedInAccounts`). Live: a machine says it again at every
-   * register.
-   */
-  const codexAccountsOn = new Map<string, ReadonlySet<string>>();
-
-  /**
    * Codex sign-outs a person asked for while a Codex session on the account
    * still ran on the machine, by machine: the account counts as signed out
    * for Codex there at once ({@link codexBeat} keeps it out), and its Codex
    * home is signed out once no Codex session there runs on it (account-carry.ts
    * `leaveCodexHomes`), as an account's own sign-out waits for its sessions
-   * (`leaveAccounts`). Live, like {@link codexAccountsOn}.
+   * (`leaveAccounts`). Held in memory alone.
    */
   const codexLeaves = new Map<string, Set<string>>();
 
@@ -175,22 +167,19 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     );
 
   /**
-   * A machine's beat on the accounts whose Codex home holds a sign-in there:
-   * kept, but for one whose sign-out waits ({@link codexLeaves}). Whether
-   * that changed what the hub holds.
+   * A machine's beat on the accounts whose Codex home holds a sign-in there
+   * (agent harnesses/codex-home.ts `codexSignedInAccounts`): kept in place
+   * of all it said before, but for one whose sign-out waits ({@link
+   * codexLeaves}). Whether that changed what the hub holds.
    */
-  const codexBeat = (machineId: string, accountIds: readonly string[]) => {
-    const was = codexAccountsOn.get(machineId);
-    const now = new Set(
+  const codexBeat = (
+    machineId: string,
+    accountIds: readonly string[]
+  ): boolean =>
+    ctx.db.setCodexAccounts(
+      machineId,
       accountIds.filter((id) => !codexLeaving(id, machineId))
     );
-    codexAccountsOn.set(machineId, now);
-    return !(
-      was &&
-      was.size === now.size &&
-      [...now].every((id) => was.has(id))
-    );
-  };
 
   /**
    * What a machine's answer to a Codex sign-in or sign-out just settled,
@@ -202,14 +191,14 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     machineId: string,
     signedIn: boolean
   ): void => {
-    const now = new Set(codexAccountsOn.get(machineId));
+    const now = new Set(ctx.db.codexAccountsOn().get(machineId));
     if (signedIn) {
       keepCodexLeave(accountId, machineId, false);
       now.add(accountId);
     } else {
       now.delete(accountId);
     }
-    codexAccountsOn.set(machineId, now);
+    ctx.db.setCodexAccounts(machineId, now);
   };
 
   /**
@@ -224,8 +213,8 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     accountId: string,
     waitOn: readonly string[]
   ): Promise<void> => {
-    for (const [machineId, ids] of codexAccountsOn) {
-      if (!ids.has(accountId)) {
+    for (const [machineId, ids] of ctx.db.codexAccountsOn()) {
+      if (!ids.includes(accountId)) {
         continue;
       }
       if (waitOn.includes(machineId)) {
@@ -249,8 +238,8 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
    * one row per account and machine whose Codex home holds a sign-in.
    */
   const codexSignins = (): { accountId: string; machineId: string }[] =>
-    [...codexAccountsOn].flatMap(([machineId, ids]) =>
-      [...ids].map((accountId) => ({ accountId, machineId }))
+    [...ctx.db.codexAccountsOn()].flatMap(([machineId, ids]) =>
+      ids.map((accountId) => ({ accountId, machineId }))
     );
 
   /**
@@ -269,12 +258,12 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     harnessSignins(harness, ctx.db.accounts.signins(), apartSignins());
 
   /**
-   * Whether the hub knows yet who `machineId` is signed in as for `harness`:
-   * the accounts' own sign-ins are stored, and Codex's are the machine's to
-   * say ({@link codexAccountsOn}), so none is no sign-out before it has.
+   * Whether the hub knows who `machineId` is signed in as for `harness`:
+   * Codex's sign-ins are the machine's to say, so for one that never has
+   * (db `codexAccountsOn`), none is no sign-out.
    */
   const signinsHeard = (harness: string, machineId: string): boolean =>
-    !signsInApart(harness) || codexAccountsOn.has(machineId);
+    !signsInApart(harness) || ctx.db.codexAccountsOn().has(machineId);
 
   /** Every provider any machine knows, one entry each, the first machine's word on it. */
   const knownProviders = (): ProviderInfo[] => {
@@ -949,7 +938,6 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
 
   return {
     undoRemovedSignin,
-    codexAccountsOn,
     codexBeat,
     codexLeaving,
     codexSignins,

@@ -2139,7 +2139,6 @@ export const createServer = (
     accountOf,
     adoptHomeCredentials,
     awayWords,
-    codexAccountsOn,
     codexBeat,
     codexLeaving,
     codexSignins,
@@ -4127,14 +4126,15 @@ export const createServer = (
   /**
    * Why `harness`, which runs on `machineId`, has no sign-in there to start
    * on (account-signin.ts `unsignedHarness`); undefined when it has one, and
-   * where the machine refuses its CLI or has not reported it, each its own
-   * refusal.
+   * where the machine refuses its CLI, or has yet to say whether it runs it
+   * or who is signed in to it, each its own refusal.
    */
   const signedOutHarness = (
     machineId: string,
     harness: HarnessKind
   ): string | undefined =>
     harnessReportOf(machineId, harness) &&
+    signinsHeard(harness, machineId) &&
     refusedHarness(machineId, harness) === undefined
       ? unsignedHarness(machineId, harness)
       : undefined;
@@ -8193,7 +8193,6 @@ export const createServer = (
     machineCredentials.forget(former);
     forgetMachineRuntime(former);
     homeStamps.delete(former);
-    codexAccountsOn.delete(former);
     ruleEngine.reload();
     ruleEngine.forgetFacts();
     console.info(

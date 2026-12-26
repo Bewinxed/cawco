@@ -1088,6 +1088,12 @@
       "version"
     ]
   },
+  "agents.codex_accounts": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
   "agents.fleet": {
     "type": "object",
     "properties": {

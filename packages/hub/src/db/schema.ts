@@ -478,6 +478,14 @@ export const agents = sqliteTable("agents", {
    * agent has said one to a hub that keeps it.
    */
   binaryUpdate: storedJson(BinaryUpdateStateSchema)("binary_update"),
+  /**
+   * The accounts whose Codex home on the machine holds a Codex sign-in, by
+   * id, as the machine last said them (hub account-signin.ts `codexBeat`).
+   * Here and not in {@link accountSignins}: that row is the account's own
+   * sign-in there, which an OpenAI account has beside this one. Null until
+   * the machine has said them once; empty when it said none.
+   */
+  codexAccounts: storedJson(z.array(z.string()))("codex_accounts"),
   lastSeenAt: timestamp("last_seen_at"),
   createdAt: stampedNow("created_at"),
 });

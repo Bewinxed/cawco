@@ -28,6 +28,7 @@ import {
   noHarnessSigninRefusal,
   place as placeAccount,
   signedInForWords,
+  unreportedHarnessRefusal,
 } from "./placement";
 
 export type LaunchAccountsContext = Pick<
@@ -39,6 +40,7 @@ export type LaunchAccountsContext = Pick<
   | "refusedHarness"
   | "resolvedModel"
   | "signinsFor"
+  | "signinsHeard"
 >;
 
 export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
@@ -396,6 +398,16 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
       // read that union closed. The session's surface says the machine's
       // block, with its fix, in place of the start (dashboard HarnessBlock).
       return { refusal: refused };
+    }
+    // Nobody is known signed out for it before the machine has said who is
+    // signed in.
+    if (!ctx.signinsHeard(row.harness, machineId)) {
+      return {
+        refusal: unreportedHarnessRefusal(
+          ctx.machineName(machineId),
+          row.harness
+        ),
+      };
     }
     // The machine's own Claude login is moving into an account and has not
     // yet: a session that runs on it runs on it until it lands.
