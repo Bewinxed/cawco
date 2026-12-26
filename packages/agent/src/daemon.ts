@@ -258,7 +258,7 @@ import {
   latestBinaryUpdate,
 } from "./binary-update";
 import { rearmHooks, settleGonePlaces } from "./boundary/control";
-import { checkBoundaryHost } from "./boundary/decisions";
+import { checkBoundaryHost, sayWorkspaceNeeds } from "./boundary/decisions";
 import { liveWorkItems } from "./boundary/holding";
 import { hostWorkspaceNeeds, onViewMoved } from "./boundary/host-needs";
 import { accountsChangedHere, watchQuietBoundaries } from "./boundary/looks";
@@ -2052,6 +2052,24 @@ const attach = (
       () => supervisor.instanceIds,
       keepReport
     );
+    // The machine's capabilities read again and sent; what it can hold of a
+    // delegate's workspace is logged where that has changed.
+    const reportCapabilities = (): void => {
+      readPart("the machine's capabilities", probeMachineCapabilities)
+        .then((machineCapabilities) => {
+          if (!machineCapabilities) {
+            return;
+          }
+          const workspace = machineCapabilities.items.find(
+            (item) => item.id === "workspace"
+          );
+          if (workspace) {
+            sayWorkspaceNeeds(workspace);
+          }
+          beat({ machineCapabilities });
+        })
+        .catch(() => undefined);
+    };
     // The machine's network changed (an interface's address came or went):
     // its capabilities read again, so the public address its router maps it
     // to (STUN, browser/relay-reach.ts) follows the network it is on, and a
@@ -2085,13 +2103,7 @@ const attach = (
           )
         );
       }
-      readPart("the machine's capabilities", probeMachineCapabilities)
-        .then((machineCapabilities) => {
-          if (machineCapabilities) {
-            beat({ machineCapabilities });
-          }
-        })
-        .catch(() => undefined);
+      reportCapabilities();
     }, NETWORK_CHECK_MS);
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
@@ -2236,15 +2248,6 @@ const attach = (
     // A need's probe the capabilities did not wait on (tools.ts
     // `needUnmet`) answered otherwise than what was known: the install
     // advice they carry is read again and sent.
-    const reportCapabilities = (): void => {
-      readPart("the machine's capabilities", probeMachineCapabilities)
-        .then((machineCapabilities) => {
-          if (machineCapabilities) {
-            beat({ machineCapabilities });
-          }
-        })
-        .catch(() => undefined);
-    };
     const stopNeedsWatch = onNeedsAnswered(reportCapabilities);
     // A view tried again answered otherwise (boundary/host-needs.ts), at a
     // delegate's start or an explicit probe: the machine's row follows.
