@@ -1,7 +1,15 @@
 #!/bin/bash
 # A scratch CawCo stack on the realistic fixture database, never the live hub.
 # Runs on Linux and macOS (bash 3.2, BSD date).
-# Usage: scratch-stack.sh <checkout> <scratch dir> <dashboard port> [host]
+# Usage: scratch-stack.sh build <checkout> <commit> <scratch dir>
+#        <scratch dir>/trees/<commit>.sh serve <commit> <scratch dir> <dashboard port> [host]
+#   build: <commit> of <checkout> in a copy of its own (<scratch dir>/trees/
+#   <commit>), installed and its dashboard built, this script copied beside it;
+#   it prints the line that serves it. Uncommitted work is a commit too:
+#   `git stash create` names one and leaves the tree as it is.
+#   serve: that copy, and nothing else: it builds nothing, and refuses a commit
+#   no build made. So no edit, rebase or rebuild in a checkout reaches a stack
+#   someone is testing, and one put to sleep comes back as the same commit.
 #   SCRATCH_MACHINE_TURNS=<n>: a machine joins the hub (scratch-machine.ts),
 #   the real agent holding one conversation of <n> turns, which the newest
 #   fixture session is pointed at, so it opens; the fixture's own sessions sit
@@ -15,19 +23,43 @@
 #   sets of conversations alike, with a permission, questions, picks and an
 #   away note waiting on their composers (scratch-asks.ts), to answer on a
 #   phone or a desk; started again, the stack holds them all unanswered.
-#   <checkout>: a clone at the commit to serve, with `bun install` run; its
-#   dashboard is built where its build is missing or older than a source it is
-#   built from, and served as built otherwise. The hub listens on <port>+1 on
-#   127.0.0.1; the dashboard (vite preview of the build) on <port> at <host>
-#   (default 0.0.0.0, so the tailnet and a Simulator reach it). Ctrl-C, or a
+#   The hub listens on <port>+1 on 127.0.0.1; the dashboard (vite preview of
+#   the build) on <port> at <host> (default 0.0.0.0, so the tailnet and a
+#   Simulator reach it). Ctrl-C, or a
 #   TERM to this script, stops both, and every process any run of <scratch
 #   dir> started; a start first ends what an earlier run left running.
 set -euo pipefail
-repo=$(cd "$1" && pwd) dir=$2 port=$3 host=${4:-0.0.0.0}
+build() {
+  local checkout commit dir tree
+  checkout=$(cd "$1" && pwd)
+  commit=$(git -C "$checkout" rev-parse --verify --short=12 "$2^{commit}")
+  mkdir -p "$3/trees"
+  dir=$(cd "$3" && pwd) tree=$dir/trees/$commit
+  if [ ! -e "$tree/.scratch-built" ]; then
+    rm -rf "$tree"
+    git init -q "$tree"
+    # By its id: a commit no branch names (`git stash create`) is fetched too.
+    git -C "$tree" fetch -q --depth 1 --upload-pack="git -c uploadpack.allowAnySHA1InWant=true upload-pack" \
+      "$checkout" "$(git -C "$checkout" rev-parse "$commit")"
+    git -C "$tree" checkout -q --detach FETCH_HEAD
+    (cd "$tree" && bun install --frozen-lockfile && cd apps/dashboard && bun run build)
+    touch "$tree/.scratch-built"
+  fi
+  cp "$0" "$tree.sh"
+  echo "serve it: bash $tree.sh serve $commit $dir <port> [host]"
+}
+if [ "${1:-}" = build ]; then
+  build "$2" "$3" "$4"
+  exit
+fi
+[ "${1:-}" = serve ] || { sed -n '4,5p' "$0" >&2; exit 2; }
+commit=$2 dir=$3 port=$4 host=${5:-0.0.0.0}
+repo=$dir/trees/$commit
+[ -e "$repo/.scratch-built" ] || { echo "No build of $commit in $dir. Make one: scratch-stack.sh build <checkout> $commit $dir" >&2; exit 1; }
 hub_port=$((port + 1))
 [ -z "${SCRATCH_ASKS:-}" ] || : "${SCRATCH_MACHINE_TURNS:?SCRATCH_ASKS puts its conversations on the scratch machine}"
 mkdir -p "$dir/home"
-dir=$(cd "$dir" && pwd)
+dir=$(cd "$dir" && pwd) repo=$(cd "$repo" && pwd)
 # Each process starts from an empty environment: a session's own (its
 # CAWCO_HUB_URL and credential, XDG_DATA_HOME and XDG_CONFIG_HOME) would point
 # the scratch hub at the machine's real data and config. SCRATCH_STACK_DIR
@@ -52,7 +84,7 @@ first= hub_pid= preview_server_pid= machine_pid= asks_pid= preview_pid=
 # stack's is left. The machine ends everything its agent started (its
 # sessiond, a workspace's view, a served preview) before it exits
 # (scratch-machine.ts `sweep`), so the wait holds until they are gone. One
-# already gone (the preview ends when its build is replaced) is no error:
+# already gone is no error:
 # under `set -e` it ended this at the first, the hub and the machine running.
 # The preview runs in a process group of its own (`set -m`): bunx starts vite
 # under a node of its own, which a signal to bunx alone left running.
@@ -99,30 +131,9 @@ preview_server() {
       CAWCO_HUB_PORT=$hub_port CAWCO_PREVIEW_PORTS=$((port + 200))-$((port + 250)) CAWCO_DASHBOARD_PORT=$port HOST=127.0.0.1 \
       bun src/cli.ts preview >> "$dir/preview-server.log" 2>&1
 }
-# Whether a source the dashboard is built from is newer than its build, or
-# there is none. The hub runs from source: beside an older build it may speak
-# a newer wire (core stream.ts `WIRE_PROTOCOL`), and every page then says it
-# has stopped updating. A rebase or a pull writes each file it changes.
-outdated() {
-  [ ! -e build/index.js ] ||
-    [ -n "$(find src static scripts vite.config.ts package.json ../../packages/*/src ../../packages/*/package.json ../../bun.lock -type f -newer build/index.js -print -quit)" ]
-}
-# The dashboard's build served, made first where it is out of date. A
-# preview's `serve` has a minute to answer on its port, which a build
-# outlasts, so a page that loads itself again holds the port meanwhile: a 200,
-# since a preview whose page answers an error is not taken for one.
+# The dashboard's build, served as the copy holds it.
 dashboard() {
   cd "$repo/apps/dashboard"
-  if outdated; then
-    "${clean[@]}" bun -e 'Bun.serve({
-      hostname: process.argv[2], port: Number(process.argv[1]),
-      fetch: () => new Response("<!doctype html><meta http-equiv=refresh content=5><title>Building</title><p>Building the dashboard. This page opens it once it stands.</p>",
-        { headers: { "content-type": "text/html" } }) })' "$port" "$host" &
-    local meanwhile=$!
-    "${clean[@]}" bun run build >> "$dir/build.log" 2>&1
-    kill "$meanwhile"
-    wait "$meanwhile" 2>/dev/null || true
-  fi
   exec "${clean[@]}" CAWCO_DEV_HUB_URL=http://127.0.0.1:$hub_port bunx vite preview --port "$port" --strictPort --host "$host"
 }
 # Started ahead of the hub, which it needs only once a page is opened: a page
