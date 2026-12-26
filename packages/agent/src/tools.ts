@@ -1770,12 +1770,15 @@ export interface ToolGate {
 }
 
 /**
- * The version each binary that runs said ({@link runnable}), by its
- * {@link binStamp}, until the tools move ({@link toolsMoved}): a shim stays
- * the same file while an install changes what it runs.
+ * The version each tool's binary that runs said ({@link runnable}), by the
+ * tool and the binary's {@link binStamp}, until the tools move ({@link
+ * toolsMoved}): a shim stays the same file while an install changes what it
+ * runs. The tool is in the key since one file can be several tools: every
+ * shim of mise is a link to mise itself, which answers by the name it was
+ * started as.
  */
 const gateReads = new Map<string, string>();
-/** The reads of {@link gateReads} running now, by stamp: a second ask joins the first. */
+/** The reads of {@link gateReads} running now, by the same key: a second ask joins the first. */
 const gateReading = makeJoin<string, string | undefined>();
 /**
  * How many times the tools moved ({@link toolsMoved}): a read begun before
@@ -1809,15 +1812,16 @@ export const toolGate = async (spec: ToolSpec): Promise<ToolGate> => {
     };
   }
   const program = await binStamp(run.bin);
+  const read = `${spec.id}:${program ?? run.bin}`;
   const generation = gateGeneration;
   const version =
-    (program && gateReads.get(program)) ??
-    (await gateReading.runPromise(`${generation}:${program ?? run.bin}`, () =>
+    gateReads.get(read) ??
+    (await gateReading.runPromise(`${generation}:${read}`, () =>
       probeVersion(spec, path)
     ));
   // None is not kept: the next start asks again.
   if (program && version && generation === gateGeneration) {
-    gateReads.set(program, version);
+    gateReads.set(read, version);
   }
   sawTool(spec.id, version ?? "unsaid");
   if (toolRuns(spec, version)) {
