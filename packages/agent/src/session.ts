@@ -6657,9 +6657,11 @@ export class SessionSupervisor {
       return null;
     }
     const later = session.heldForLater();
-    const why = leaves
-      ? (await this.#kept.takes(instanceId, session)).ends
-      : later.length > 0 && waitingWords(later);
+    // Nothing of a server's session goes on without that server's hold of it.
+    const why =
+      leaves && traitsOf(session.harness).custody === "keeper"
+        ? (await this.#kept.takes(instanceId, session)).ends
+        : later.length > 0 && waitingWords(later);
     return why ? { why, since: session.heldSince() ?? null } : null;
   }
 

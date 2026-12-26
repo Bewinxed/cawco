@@ -19,6 +19,7 @@ import {
   CONTROL_CARRY_SESSIONS,
   CONTROL_GET_SESSION_INFO,
   CONTROL_SLEEP,
+  CONTROL_WORK_IN_FLIGHT,
 } from "@cawco/core/session/controls";
 import type { WorkKept } from "@cawco/core/session-messages";
 import { noticeWords } from "@cawco/core/words/notices";
@@ -85,6 +86,57 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
   };
 
   /**
+   * Those of `rows` whose move, which ends their process, waits for work of
+   * theirs (core `CONTROL_WORK_IN_FLIGHT`): the ones no conversation is carried
+   * for, as a carry answers for its own. `work` says for which: all they left
+   * running, or what can't go on without the process. One whose machine
+   * doesn't say stays where it is.
+   */
+  const heldByWork = async (
+    machineId: string,
+    rows: readonly { harness: HarnessKind; id: string }[],
+    work: Exclude<HeldWork, "ends">
+  ): Promise<Map<string, Kept>> => {
+    const looks = await Promise.all(
+      rows
+        .filter((row) => !traitsOf(row.harness).accountStore)
+        .map(async (row): Promise<[string, Kept] | undefined> => {
+          const answer = await ctx.machineCalls.callAgent(
+            machineId,
+            CONTROL_WORK_IN_FLIGHT,
+            [work === "runs-on"],
+            row.harness,
+            row.id
+          );
+          switch (answer.kind) {
+            case "unanswered":
+              return [
+                row.id,
+                { running: false, why: ctx.awayWords(machineId, answer) },
+              ];
+            case "answered": {
+              // Refused: no process of it there, so nothing it holds.
+              const held = answer.value.ok ? answer.value.result : undefined;
+              return held
+                ? [
+                    row.id,
+                    {
+                      later: held.why,
+                      running: true,
+                      why: `${held.why}, which ends when the session changes its account`,
+                    },
+                  ]
+                : undefined;
+            }
+            default:
+              throw unreachable(answer);
+          }
+        })
+    );
+    return new Map(looks.filter((look) => look !== undefined));
+  };
+
+  /**
    * Puts `rows`, all on `machineId`, on `accountId` (null: on none). Where
    * each account keeps its own store of conversations (descriptor
    * `accountStore`: Claude Code, Antigravity), each one's machine carries it there first
@@ -111,7 +163,8 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
    *   what can't go on: that ends with the move, and the session is told.
    *
    * A row with no conversation yet, or of a harness
-   * that reads it on any account, has nothing to carry. Answers the rows that moved,
+   * that reads it on any account, has nothing to carry, and its machine is
+   * asked for the work alone ({@link heldByWork}). Answers the rows that moved,
    * what each move ended, and why each other did not.
    */
   const moveRowsToAccount = async (
@@ -144,7 +197,12 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
           ]
         : []
     );
-    const outcomes = await askCarry(machineId, requests);
+    const [outcomes, waiting] = await Promise.all([
+      askCarry(machineId, requests),
+      stop && work !== "ends"
+        ? heldByWork(machineId, rows, work)
+        : new Map<string, Kept>(),
+    ]);
     // Each caller says what became of a row left where it was, and what
     // happens next: only it knows.
     const kept = new Map<string, Kept>();
@@ -154,7 +212,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
       const outcome = outcomes.get(row.id);
       const why = requests.some((one) => one.instanceId === row.id)
         ? keptBecause(machineId, row.harness, outcome)
-        : undefined;
+        : waiting.get(row.id);
       if (why) {
         kept.set(row.id, why);
         continue;
