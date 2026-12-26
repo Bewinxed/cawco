@@ -168,7 +168,6 @@ import {
   classAs,
   classOf,
   cssOfMany,
-  hasTailwind,
   overridden,
   ownVariablesIn,
   PLAIN,
@@ -997,7 +996,7 @@ function ruleSetter(
   if (sheetBuilt) {
     throw builtRefused(ctx, file, sheetBuilt, pin);
   }
-  if (set.classes.length > 0 && !ctx.tw && hasTailwind(ctx.host.root)) {
+  if (set.classes.length > 0 && !ctx.tw && isTailwindServed(ctx.asked)) {
     throw new Refused(refusalOf("no-tailwind", words.noTailwind, ["pin"], pin));
   }
   // A reset a package's sheet brings in (Tailwind's preflight through `@import "tailwindcss"`): no one's to edit.
@@ -2471,7 +2470,7 @@ function bodyReach(
     return { kind: "rule" };
   }
   const { ctx, setter, winner } = part;
-  const v3 = isTailwind3(ctx.host.root);
+  const v3 = ctx.tw !== null && isTailwind3(ctx.host.root);
   const { variable } = setter.link;
   const taken: TuneTaken = {
     ...bodyTakenBy(
@@ -5939,7 +5938,11 @@ function tailwindEntries(root: string): string[] {
   return marked.length === 1 ? marked : [];
 }
 
-/** The project's Tailwind, from the sheet that holds the page's utilities or a winner's sheet. */
+/** Whether Tailwind styles the page asked of, by what the page serves: its utilities in their layer, or the variables its classes are built on (`--tw-*`, which v3's base declares on every element). A stylesheet of the project's or an install above it says nothing of this page: a package in plain CSS beside one that uses Tailwind. */
+const isTailwindServed = ({ declared, utilities }: TuneAsk): boolean =>
+  utilities !== null || declared.some((name) => name.startsWith("--tw-"));
+
+/** The Tailwind the page is styled by, from the sheet that holds its utilities or a winner's sheet; null where none styles it. */
 async function tailwindOf(
   host: TuneHost,
   ask: TuneAsk
@@ -5956,11 +5959,11 @@ async function tailwindOf(
     const file = sheet ? sheetFile(host.root, sheet) : null;
     return file ? [file] : [];
   });
-  // Where no file the page names loads Tailwind (a bundler's chunks: Next; the Tailwind CLI's output a page with no build links), the project's one stylesheet that does.
-  return (
-    (await tailwindIn(host.root, named)) ??
-    (await tailwindIn(host.root, tailwindEntries(host.root)))
-  );
+  const tw = await tailwindIn(host.root, named);
+  // Where Tailwind styles it and no file it names loads it (a bundler's chunks: Next; the Tailwind CLI's output a page with no build links), the project's one stylesheet that does.
+  return tw || !isTailwindServed(ask)
+    ? tw
+    : await tailwindIn(host.root, tailwindEntries(host.root));
 }
 
 /** The project's Tailwind from the first of `files` that loads it with a theme; null where none does. */

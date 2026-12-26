@@ -763,18 +763,6 @@ function tailwindVite(root: string): string | null {
   }
 }
 
-/** Whether the project has a Tailwind of its own, loaded or not. */
-export function hasTailwind(root: string): boolean {
-  try {
-    createRequire(join(root, "package.json")).resolve(
-      "tailwindcss/package.json"
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** The design systems loaded, by stylesheet: each read once until a stylesheet changes. */
 const loaded = new Map<string, Promise<Tailwind | null>>();
 
