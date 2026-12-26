@@ -1,10 +1,15 @@
 /**
  * A design graph's build as the daemon keeps it (core stage-build.ts), in
- * two places. The build itself, what its stage wrote (stage-host host.ts
- * `buildCanvas`) read back and keyed by content, stands in the stage's own
- * `.cawco/stage/builds/<artifact>/` and goes with that folder. What it was
- * built from ({@link BuildReads}) stands in the state folder of the
- * workspace or place it was made in, and outlives a place's stage clone:
+ * two places. Its files, as its stage wrote them (stage-host host.ts
+ * `buildCanvas`), stand in the stage's own `.cawco/stage/builds/<artifact>/`
+ * and go with that folder. The project's own code runs there and may write
+ * them, so each is read as the tree's own (own-tree.ts), and is a build's
+ * only while it holds what the record says ({@link ownFile}).
+ *
+ * The record ({@link BuildRecord}), what the build is, keyed by content, and
+ * what it was built from ({@link BuildReads}) stand in the state folder of
+ * the workspace or place it was made in, where nothing of the project's
+ * writes. What it was built from outlives a place's stage clone:
  * each file it read, by its place in the folder the session works in, with
  * its content's hash and its stamp, and the stage host that made it.
  *
@@ -15,15 +20,8 @@
  */
 
 import { createHash } from "node:crypto";
-import {
-  lstat,
-  readdir,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { lstat, readdir, readFile, rm, stat } from "node:fs/promises";
+import { basename, dirname, join, relative } from "node:path";
 import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { workspaceStateDir } from "@cawco/core/paths/workspace";
@@ -37,16 +35,56 @@ import {
   storiesSteady,
 } from "@cawco/core/stage-build";
 import { writeStateFile } from "@cawco/core/state-file";
+import { stageBuildWords } from "@cawco/core/words/stage-build";
+import type { WorkspaceRef } from "@cawco/core/workspace/controls";
+import { namedAndMore } from "@cawco/providers/names";
 import { z } from "zod";
+import { delegateTree, readLayer } from "./layer";
+import { clearOwn, inItsFolder, NotOwn, readOwn } from "./own-tree";
 import type { StoryRead } from "./stage-render";
 
-/** A build's folder under its toolchain root (host.ts `BUILDS_DIR`). */
-export const buildFolderOf = (root: string, artifact: string): string =>
-  join(root, ".cawco/stage/builds", artifact);
+/** Where artifact `artifact`'s build is made: for the workspace or place `workspace`, at the toolchain root `root` in the tree of `boundary`, which its stage runs in. */
+export interface BuildPlace {
+  artifact: string;
+  boundary: WorkspaceRef;
+  root: string;
+  workspace: string;
+}
 
-/** What the daemon keeps beside a build's files: the build as the hub keeps it. */
+/** A build's folder under its toolchain root (host.ts `BUILDS_DIR`), and its files in it. */
+const BUILDS = ".cawco/stage/builds";
+const OUT = "out";
+
+/** A build's folder as the tree has it that its stage writes: the tree's root on this machine, and the way from there. */
+interface BuildFolder {
+  /** Whether that is a view's own layer: what goes from there with the view still up, the view may show still. */
+  isLayer: boolean;
+  path: string;
+  root: string;
+}
+
+/** Where the build of `place` stands: in its boundary's folder, or, where that is a view of a person's folder, in the view's own layer (layer.ts `delegateTree`), never in that person's. */
+const folderOf = async ({
+  artifact,
+  boundary,
+  root,
+}: BuildPlace): Promise<BuildFolder | undefined> => {
+  const path = join(relative(boundary.path, root), BUILDS, artifact);
+  const layer = await readLayer(boundary.id);
+  if (layer?.form !== "overlay") {
+    return { isLayer: false, path, root: boundary.path };
+  }
+  const tree = delegateTree(layer, path);
+  return tree && { isLayer: true, ...tree };
+};
+
+/** The most one file of a build may hold. Our call: past any a design draws, and read whole. */
+const FILE_MOST_MB = 64;
+
+/** What the daemon keeps of a build: the build as the hub keeps it, and the folder its files stand in ({@link stampOfOut}). */
 interface BuildRecord {
   built: StageBuilt;
+  out: string;
 }
 
 const RecordSchema = z.object({
@@ -57,6 +95,7 @@ const RecordSchema = z.object({
       "key" in value &&
       "stories" in value
   ),
+  out: z.string(),
 });
 
 /** What build `key` was built from: its states files (from the toolchain root), the stage host that made it (stage-host build.ts `stageHostKey`), and each file of the project's it read, from the folder the session works in. */
@@ -97,18 +136,34 @@ export async function buildReads(
 /** Each record's writes one after another, by its path: a read's, which adds to the record it finds, never puts an older build back over a new one's. */
 const recordWrites = makeKeyedLock<string>();
 
-const recordPath = (root: string, artifact: string): string =>
-  join(buildFolderOf(root, artifact), "record.json");
+const recordPath = ({ artifact, workspace }: BuildPlace): string =>
+  join(workspaceStateDir(workspace), "design-builds", `${artifact}.built.json`);
 
-/** The record of artifact `artifact`'s build at toolchain root `root`; null where none is kept or it doesn't read. */
+/** Which folder the files of the build in `folder` stand in: another once its tree is cut again. Undefined for none. */
+const stampOfOut = async (
+  folder: BuildFolder | undefined
+): Promise<string | undefined> => {
+  const found =
+    folder &&
+    (await inItsFolder(
+      folder.root,
+      join(folder.path, OUT),
+      false,
+      (over, entry) => over.stat(entry)
+    ).catch(() => undefined));
+  return found?.isDirectory() ? `${found.ino}:${found.birthtimeNs}` : undefined;
+};
+
+/** The record of the build at `place`; null where none is kept, it doesn't read, or its files went with their tree. */
 export async function buildRecord(
-  root: string,
-  artifact: string
+  place: BuildPlace
 ): Promise<BuildRecord | null> {
   try {
-    return RecordSchema.parse(
-      JSON.parse(await readFile(recordPath(root, artifact), "utf8"))
+    const record = RecordSchema.parse(
+      JSON.parse(await readFile(recordPath(place), "utf8"))
     );
+    const out = await stampOfOut(await folderOf(place));
+    return record.out === out ? record : null;
   } catch {
     return null;
   }
@@ -408,15 +463,14 @@ const steadyKept = (
  * entry names every story's file, so it is in the whole build's key alone.
  */
 export async function keepBuild(
-  root: string,
-  artifact: string,
+  place: BuildPlace,
   host: string,
   output: CanvasBuildOutput,
   ms: number,
   /** The build this one takes the place of: a story whose key didn't move keeps its size, and what is known of it. */
   before: StageBuilt | undefined
 ): Promise<StageBuilt> {
-  const hashed = await hashedFiles(root, artifact, output.files);
+  const hashed = await hashedFiles(place, output.files);
   const contentOf = (names: string[]): string[] =>
     names.map((name) => `${name} ${hashed[name]?.hash ?? ""}`);
   const ground = hashOf(host, ...contentOf(output.shared));
@@ -451,19 +505,18 @@ export async function keepBuild(
     stories,
     widths: output.widths,
   };
-  await keepRecord(root, artifact, built);
+  await keepRecord(place, built);
   return built;
 }
 
 /** A design folder's build its stage answered (`output`), kept as {@link keepBuild} keeps states files': no story is in it. */
 export async function keepPages(
-  root: string,
-  artifact: string,
+  place: BuildPlace,
   host: string,
   output: PagesBuildOutput,
   ms: number
 ): Promise<StageBuilt> {
-  const hashed = await hashedFiles(root, artifact, output.files);
+  const hashed = await hashedFiles(place, output.files);
   const built: StageBuilt = {
     at: Date.now(),
     document: "",
@@ -477,73 +530,133 @@ export async function keepPages(
     pages: output.pages,
     stories: {},
   };
-  await keepRecord(root, artifact, built);
+  await keepRecord(place, built);
   return built;
 }
 
-/** Each of `files` the build of `artifact` wrote, with its content's hash and size. */
+/** What file `name` of the build in `folder` holds, read as its tree's own. Throws a NotOwn for one that leads elsewhere or holds too much, and for a name that is none in it. */
+const fileIn = async (
+  { path, root }: BuildFolder,
+  name: string
+): Promise<Buffer | undefined> =>
+  (await readOwn(root, join(path, OUT, name), FILE_MOST_MB * 1024 * 1024))
+    ?.bytes;
+
+const sha256 = (bytes: Buffer): string =>
+  createHash("sha256").update(bytes).digest("hex");
+
+/** Each of `files`, which its stage says it wrote, with its content's hash and size. One that can't be read as the build's own keeps the build from being one. */
 const hashedFiles = async (
-  root: string,
-  artifact: string,
+  place: BuildPlace,
   files: string[]
 ): Promise<StageBuilt["files"]> => {
-  const out = join(buildFolderOf(root, artifact), "out");
+  const folder = await folderOf(place);
   return Object.fromEntries(
     await Promise.all(
       files.map(async (name) => {
-        const bytes = await readFile(join(out, name));
-        return [
-          name,
-          {
-            hash: createHash("sha256").update(bytes).digest("hex"),
-            size: bytes.length,
-          },
-        ] as const;
+        // It names them from where the project's own code runs.
+        if (name.split("/").includes("..")) {
+          throw new Error(stageBuildWords.outside(name));
+        }
+        const bytes = await (folder && fileIn(folder, name))?.catch(
+          (error: unknown) => {
+            throw error instanceof NotOwn
+              ? new Error(
+                  error.why === "large"
+                    ? stageBuildWords.large(name, FILE_MOST_MB)
+                    : stageBuildWords.unread(name, error.reason),
+                  { cause: error }
+                )
+              : error;
+          }
+        );
+        if (!bytes) {
+          throw new Error(stageBuildWords.none(name));
+        }
+        return [name, { hash: sha256(bytes), size: bytes.length }] as const;
       })
     )
   );
 };
 
-/** `built` kept beside its files as artifact `artifact`'s build at `root`. */
-const keepRecord = (
-  root: string,
-  artifact: string,
-  built: StageBuilt
-): Promise<void> => {
-  const path = recordPath(root, artifact);
-  return recordWrites.run(path, () =>
-    writeFile(path, JSON.stringify({ built } satisfies BuildRecord))
-  );
+/** `built` kept as the build at `place`. */
+const keepRecord = (place: BuildPlace, built: StageBuilt): Promise<void> => {
+  const path = recordPath(place);
+  return recordWrites.run(path, async () => {
+    const out = await stampOfOut(await folderOf(place));
+    if (out === undefined) {
+      throw new Error(stageBuildWords.gone);
+    }
+    await makeFolder(dirname(path));
+    await writeStateFile(
+      path,
+      JSON.stringify({ built, out } satisfies BuildRecord)
+    );
+  });
 };
 
-/** Files `names` of the build at `root` whose key is `key`, each base64; none of a build that moved on, nor of a name outside its output. */
+/** File `name` of the build in `folder`, one of its record's `files`, while it holds what that says; undefined for any other, and for one that was changed since. */
+const ownFile = async (
+  folder: BuildFolder,
+  files: StageBuilt["files"],
+  name: string
+): Promise<Buffer | undefined> => {
+  if (!Object.hasOwn(files, name)) {
+    return;
+  }
+  const bytes = await fileIn(folder, name).catch(() => undefined);
+  return bytes && sha256(bytes) === files[name]?.hash ? bytes : undefined;
+};
+
+/** Files `names` of the build at `place` whose key is `key`, each base64; none of a build that moved on, nor of a name its record hasn't. One that isn't as it was built is not given, and the build is made anew when it is asked for again. */
 export async function builtFiles(
-  root: string,
-  artifact: string,
+  place: BuildPlace,
   key: string,
   names: string[]
 ): Promise<Record<string, string>> {
-  const record = await buildRecord(root, artifact);
-  if (record?.built.key !== key) {
+  const record = await buildRecord(place);
+  const folder = await folderOf(place);
+  if (!folder || record?.built.key !== key) {
     return {};
   }
-  const out = join(buildFolderOf(root, artifact), "out");
+  const { files } = record.built;
   const read = await Promise.all(
-    names.map(async (name) => {
-      const file = resolve(out, name);
-      const inside = relative(out, file);
-      if (
-        !record.built.files[name] ||
-        inside.startsWith(`..${sep}`) ||
-        inside === ".."
-      ) {
-        return [];
-      }
-      return [[name, (await readFile(file)).toString("base64")] as const];
-    })
+    names
+      .filter((name) => Object.hasOwn(files, name))
+      .map(async (name) => ({
+        bytes: await ownFile(folder, files, name),
+        name,
+      }))
   );
-  return Object.fromEntries(read.flat());
+  const other = read.filter(({ bytes }) => !bytes).map(({ name }) => name);
+  if (other.length > 0) {
+    console.warn(
+      `[stage] ${namedAndMore(other)} of the build of ${place.artifact} is not as it was built, so it is not used and the build is made again`
+    );
+    await dropRecord(place);
+  }
+  return Object.fromEntries(
+    read.flatMap(({ bytes, name }) =>
+      bytes ? [[name, bytes.toString("base64")] as const] : []
+    )
+  );
 }
+
+/** What a page of the build at `place`, whose record's files are `files`, is served by the name `name` under the build's address: undefined for all but what its record names, as it was built. */
+export const builtServer = (
+  place: BuildPlace,
+  files: StageBuilt["files"]
+): ((name: string) => Promise<Response | undefined>) => {
+  const folder = folderOf(place);
+  return async (name) => {
+    const at = await folder;
+    const bytes = at && (await ownFile(at, files, name));
+    return (
+      bytes &&
+      new Response(bytes, { headers: { "content-type": Bun.file(name).type } })
+    );
+  };
+};
 
 /** A build's folder name, as the stage takes one (host.ts `BUILD_NAME`): an artifact's id, nothing that leaves the builds folder. */
 const BUILD_NAME = /^[\w-]{1,64}$/u;
@@ -559,38 +672,39 @@ export async function dropReads(
   }
 }
 
-/** Artifact `artifact`'s build at toolchain root `root` removed, its record with it; whether one stood. */
-export async function dropBuild(
-  root: string,
-  artifact: string
-): Promise<boolean> {
-  if (!BUILD_NAME.test(artifact)) {
+const dropRecord = (place: BuildPlace): Promise<void> => {
+  const path = recordPath(place);
+  return recordWrites.run(path, () => rm(path, { force: true }));
+};
+
+/** The build at `place` removed, its record first; whether one stood. In a view its files go with that. */
+export async function dropBuild(place: BuildPlace): Promise<boolean> {
+  if (!BUILD_NAME.test(place.artifact)) {
     return false;
   }
-  const folder = buildFolderOf(root, artifact);
-  const stood = await stat(folder).then(
-    () => true,
-    () => false
-  );
-  await rm(folder, { recursive: true, force: true });
+  const folder = await folderOf(place);
+  const stood = (await stampOfOut(folder)) !== undefined;
+  await dropRecord(place);
+  if (folder && !folder.isLayer) {
+    await clearOwn(folder.root, folder.path);
+  }
   return stood;
 }
 
-/** Build `key` of `artifact`'s record as `now` has it from what it was, kept: the build as the hub keeps it from now on; null where another build took its place meanwhile. */
+/** Build `key`'s record at `place` as `now` has it from what it was, kept: the build as the hub keeps it from now on; null where another build took its place meanwhile. */
 const amended = (
-  root: string,
-  artifact: string,
+  place: BuildPlace,
   key: string,
   now: (built: StageBuilt) => StageBuilt
 ): Promise<StageBuilt | null> => {
-  const path = recordPath(root, artifact);
+  const path = recordPath(place);
   return recordWrites.run(path, async () => {
-    const record = await buildRecord(root, artifact);
+    const record = await buildRecord(place);
     if (record?.built.key !== key) {
       return null;
     }
     const built = now(record.built);
-    await writeFile(
+    await writeStateFile(
       path,
       JSON.stringify({ ...record, built } satisfies BuildRecord)
     );
@@ -598,14 +712,13 @@ const amended = (
   });
 };
 
-/** Build `key` of `artifact` with what the read of `stories` (`file:Story`) came to, each one's size, what it threw, or neither ({@link amended}). */
+/** Build `key` at `place` with what the read of `stories` (`file:Story`) came to, each one's size, what it threw, or neither ({@link amended}). */
 export const keepRead = (
-  root: string,
-  artifact: string,
+  place: BuildPlace,
   key: string,
   stories: readonly { file: string; read: StoryRead | null; story: string }[]
 ): Promise<StageBuilt | null> =>
-  amended(root, artifact, key, (built) => {
+  amended(place, key, (built) => {
     const sizes: BuiltSizes = structuredClone(built.sizes ?? {});
     const unreadable = new Set(built.unreadable);
     const threw = new Map(Object.entries(built.threw ?? {}));
@@ -629,36 +742,32 @@ export const keepRead = (
     };
   });
 
-/** Build `key` of `artifact` with which of its stories were `found` steady ({@link amended}). */
+/** Build `key` at `place` with which of its stories were `found` steady ({@link amended}). */
 export const keepSteady = (
-  root: string,
-  artifact: string,
+  place: BuildPlace,
   key: string,
   found: NonNullable<StageBuilt["steady"]>
 ): Promise<StageBuilt | null> =>
-  amended(root, artifact, key, (built) => ({
+  amended(place, key, (built) => ({
     ...built,
     steady: { ...built.steady, ...found },
   }));
 
-/** Whether build `key` of `artifact` is still the one kept, asked as often as its asker likes: its record is read again only once it was written. */
+/** Whether build `key` at `place` is still the one kept, asked as often as its asker likes: its record is read again only once it was written. */
 export const buildStands = (
-  root: string,
-  artifact: string,
+  place: BuildPlace,
   key: string
 ): (() => Promise<boolean>) => {
   let read = Number.NaN;
   let stands = Promise.resolve(false);
   return async () => {
-    const written = await stat(recordPath(root, artifact)).then(
+    const written = await stat(recordPath(place)).then(
       ({ mtimeMs }) => mtimeMs,
       () => 0
     );
     if (written !== read) {
       read = written;
-      stands = buildRecord(root, artifact).then(
-        (record) => record?.built.key === key
-      );
+      stands = buildRecord(place).then((record) => record?.built.key === key);
     }
     return await stands;
   };

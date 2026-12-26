@@ -237,11 +237,12 @@ import { fromPromise } from "./rejected";
 import { serverRequest } from "./server-dial";
 import { waitedOn } from "./spare-turns";
 import {
-  buildFolderOf,
+  type BuildPlace,
   buildReads,
   buildRecord,
   buildStands,
   builtFiles,
+  builtServer,
   dropBuild,
   dropFailure,
   dropReads,
@@ -3171,7 +3172,8 @@ async function buildNow(
   const { at, named, pages, tree } = await designAt(ports, workspace, ask);
   const place = hostPlaceOf(tree, at, pages);
   const { root } = place;
-  const kept = await buildRecord(root, ask.artifact);
+  const own = buildPlaceOf(tree, root, ask.artifact);
+  const kept = await buildRecord(own);
   if (kept && standing === kept.built.key) {
     return { built: kept.built };
   }
@@ -3199,20 +3201,13 @@ async function buildNow(
           if (pages) {
             const { ms, output } = await asked(PagesBuildOutputSchema);
             return {
-              built: await keepPages(root, ask.artifact, host, output, ms),
+              built: await keepPages(own, host, output, ms),
               inputs: output.inputs,
             };
           }
           const { ms, output } = await asked(CanvasBuildOutputSchema);
           return {
-            built: await keepBuild(
-              root,
-              ask.artifact,
-              host,
-              output,
-              ms,
-              kept?.built
-            ),
+            built: await keepBuild(own, host, output, ms, kept?.built),
             inputs: output.inputs,
           };
         },
@@ -3265,7 +3260,8 @@ async function readNow(
     return treeGone(workspace);
   }
   const { root } = stageFor(tree, storyPath(tree, first));
-  const record = await buildRecord(root, ask.artifact);
+  const stands = buildPlaceOf(tree, root, ask.artifact);
+  const record = await buildRecord(stands);
   if (!record || record.built.key !== ask.have) {
     return { fresh: true };
   }
@@ -3292,13 +3288,12 @@ async function readNow(
     {
       base: builtFilesBase(ask.artifact),
       document: built.document,
-      out: join(buildFolderOf(root, ask.artifact), "out"),
+      serves: builtServer(stands, built.files),
     },
     unread
   );
   const kept = await keepRead(
-    root,
-    ask.artifact,
+    stands,
     built.key,
     unread.map(({ file, story }) => ({
       file,
@@ -3328,7 +3323,8 @@ async function steadyNow(
     return treeGone(workspace);
   }
   const { root } = stageFor(tree, storyPath(tree, first));
-  const record = await buildRecord(root, ask.artifact);
+  const stands = buildPlaceOf(tree, root, ask.artifact);
+  const record = await buildRecord(stands);
   if (!record || record.built.key !== ask.have) {
     return { fresh: true };
   }
@@ -3343,18 +3339,18 @@ async function steadyNow(
     artifact: ask.artifact,
     canvas,
     key,
-    out: join(buildFolderOf(root, ask.artifact), "out"),
+    serves: builtServer(stands, record.built.files),
   };
-  const stands = buildStands(root, ask.artifact, key);
+  const isWanted = buildStands(stands, key);
   const found = await steadyOf(build, asked, {
     asked: !ask.quiet,
     known: storiesSteady(steady),
-    wanted: stands,
+    wanted: isWanted,
   });
-  if (!found && (await stands())) {
+  if (!found && (await isWanted())) {
     return { busy: true };
   }
-  const kept = found && (await keepSteady(root, ask.artifact, key, found));
+  const kept = found && (await keepSteady(stands, key, found));
   return kept ? { built: kept } : { fresh: true };
 }
 
@@ -3371,7 +3367,11 @@ export async function stageBuildFiles(
   }
   const root = buildRootOf(tree, first);
   return {
-    files: await builtFiles(root, ask.artifact, ask.key, ask.names),
+    files: await builtFiles(
+      buildPlaceOf(tree, root, ask.artifact),
+      ask.key,
+      ask.names
+    ),
   };
 }
 
@@ -3394,7 +3394,7 @@ export async function dropStageBuild(
   }
   try {
     const root = buildRootOf(tree, first);
-    return { dropped: await dropBuild(root, ask.artifact) };
+    return { dropped: await dropBuild(buildPlaceOf(tree, root, ask.artifact)) };
   } catch (error) {
     if (error instanceof StageRefusal) {
       return { dropped: false };
@@ -3402,6 +3402,13 @@ export async function dropStageBuild(
     throw error;
   }
 }
+
+/** Where artifact `artifact`'s build at toolchain root `root` of `tree` is made (stage-build.ts). */
+const buildPlaceOf = (
+  { boundary, ref }: Tree,
+  root: string,
+  artifact: string
+): BuildPlace => ({ artifact, boundary, root, workspace: ref.id });
 
 /** The toolchain root whose stage builds file `file` (from `tree`'s folder): a design folder's is the folder itself. */
 const buildRootOf = (tree: Tree, file: string): string =>

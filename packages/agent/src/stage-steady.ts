@@ -24,7 +24,6 @@
  * {@link MET_MOST} times.
  */
 
-import { relative, resolve } from "node:path";
 import {
   buildGraphCanvas,
   canvasPage,
@@ -113,12 +112,13 @@ const apartSaid = (place: string, own: Seen, now: Seen): string => {
   return `${said(now)}, where it draws ${said(own)} alone`;
 };
 
-/** A build whose stories are walked between: whose it is, what its graph is drawn from, and the folder its files were written to. */
+/** A build whose stories are walked between: whose it is, and what its graph is drawn from. */
 export interface BuildToWalk {
   artifact: string;
   canvas: BuiltCanvas;
   key: string;
-  out: string;
+  /** Its files, by name (stage-build.ts `builtServer`). */
+  serves: (name: string) => Promise<Response | undefined>;
 }
 
 let canvasBuilt: Promise<Map<string, Blob>> | undefined;
@@ -236,17 +236,11 @@ class BuildPages {
       const file = await canvasFile(pathname.slice(GRAPH_ASSETS.length));
       return file ? new Response(file) : none();
     }
-    const { artifact, canvas, key, out } = this.#build;
+    const { artifact, canvas, key, serves } = this.#build;
     const base = builtFilesBase(artifact);
     if (pathname.startsWith(base)) {
-      const file = resolve(
-        out,
-        decodeURIComponent(pathname.slice(base.length))
-      );
-      const read = Bun.file(file);
-      return relative(out, file).startsWith("..") || !(await read.exists())
-        ? none()
-        : new Response(read);
+      const name = decodeURIComponent(pathname.slice(base.length));
+      return (await serves(name)) ?? none();
     }
     if (pathname !== CANVAS_PATH) {
       return none();

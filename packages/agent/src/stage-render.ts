@@ -43,7 +43,6 @@
  * is the host's, and the browser dials it directly.
  */
 
-import { relative, resolve } from "node:path";
 import { type Bounded, Gone, readWhileLive } from "@cawco/core/bounded";
 import { lookUntil } from "@cawco/core/effect/poll";
 import type { LayoutBox } from "@cawco/core/layout-guides";
@@ -1324,11 +1323,11 @@ const MEASURE_MS = 20_000;
 /** How long a story's size must stand unchanged before it is taken. Our call: past a crop that follows an element arriving a frame later. */
 const STILL_MS = 400;
 
-/** Where a build is measured from: its page, the folder its files were written to, and the address they are named under (core `builtFilesBase`). */
+/** Where a build is measured from: its page, its files by name (stage-build.ts `builtServer`), and the address they are named under (core `builtFilesBase`). */
 export interface BuildToMeasure {
   base: string;
   document: string;
-  out: string;
+  serves: (name: string) => Promise<Response | undefined>;
 }
 
 /** What a story came to as it was read: its size, or what it threw. */
@@ -1367,7 +1366,6 @@ export async function measureBuilt(
     { viewport: { width: 1600, height: 1000 } },
     sandbox
   );
-  const out = resolve(build.out);
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -1379,13 +1377,11 @@ export async function measureBuilt(
         });
       }
       const file = pathname.startsWith(build.base)
-        ? resolve(out, decodeURIComponent(pathname.slice(build.base.length)))
-        : null;
-      const inside = file ? relative(out, file) : "..";
-      const read = Bun.file(file ?? "");
-      return inside.startsWith("..") || !(await read.exists())
-        ? new Response("Not found", { status: 404 })
-        : new Response(read);
+        ? await build.serves(
+            decodeURIComponent(pathname.slice(build.base.length))
+          )
+        : undefined;
+      return file ?? new Response("Not found", { status: 404 });
     },
   });
   try {
