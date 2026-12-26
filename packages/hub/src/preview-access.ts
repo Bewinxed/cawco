@@ -27,7 +27,11 @@
  *   {@link PASS_MS} from its entry, absolute, unless its device is unpaired
  *   or the person revokes it (`DELETE /api/preview-pass`), which locks every
  *   frame at its next request. Every request to a name needs a live one,
- *   WebSocket upgrades too, but the dashboard's ping and the entry itself.
+ *   WebSocket upgrades too, but the dashboard's ping and the entry itself;
+ *   and a socket or a stream of events closes as the one it was opened on
+ *   ends (preview-server/standing.ts).
+ * - **Own pages.** With a live pass too, a request a page makes is answered
+ *   to the pages of that origin alone ({@link strangersRequest}).
  * - **Nothing told.** Without a pass, a name no session holds answers a
  *   stranger exactly as a held one does, and a port's origin is the locked
  *   page as well (preview.ts `atTheLock`), so the
@@ -37,13 +41,15 @@
  *   own kind ({@link mintSessionTicket}), signed apart from the person's so
  *   neither opens as the other: bound to the session, naming the origins
  *   that artifact needs (its own, and each embed its page shows), good for
- *   {@link SESSION_PASS_MS} and once; its address loaded again opens for the
- *   browser that holds a live pass, and for no other. Its entry, on one of
+ *   {@link SESSION_PASS_MS} and once; its address loaded again sets nothing,
+ *   and leads on for a browser that holds a live pass for that origin,
+ *   whichever ticket or person gave it, and for no other. Its entry, on one of
  *   those names, sets that session's own cookie ({@link sessionPassCookie}), beside the
  *   person's and never in its place, so sessions sharing a project's browser
  *   each keep theirs. The row keeps the session, and a row per origin of
  *   its scope (`preview_pass_origins`); the pass lapses with its ticket's
- *   end, absolute, and goes with its session (preview-passes.ts `revoke`). A request on a name outside its scope is
+ *   end, absolute, and goes with its session, with its artifact, and with the
+ *   grant it was read by (preview-passes.ts `revoke`). A request on a name outside its scope is
  *   answered as one with no pass, so it learns nothing of other names.
  * - **A picture's pass.** A picture the hub draws of an artifact itself has
  *   a ticket of its own kind ({@link mintPictureTicket}), which enters
