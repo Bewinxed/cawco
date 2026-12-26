@@ -75,7 +75,11 @@ export const dropStartedWith = async (
   const names = await readdir(startedDir()).catch(unlessGone([]));
   await Promise.all(
     names
-      .filter((name) => !carried(name.slice(0, -EXT.length)))
+      .filter(
+        (name) =>
+          // One being written now is no record yet (state-file.ts).
+          name.endsWith(EXT) && !carried(name.slice(0, -EXT.length))
+      )
       .map((name) => rm(join(startedDir(), name), { force: true }))
   );
 };
