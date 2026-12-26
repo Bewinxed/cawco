@@ -120,7 +120,7 @@
 
 {#snippet naming()}
   {#if tail === null}
-    <span class="min-w-0 flex-auto truncate">{name}</span>
+    <span class="min-w-0 flex-auto truncate" dir="auto">{name}</span>
   {:else}
     <span class="flex min-w-0 flex-auto whitespace-nowrap"
       >{#if nameHead}<span class="min-w-0 truncate">{nameHead}</span>{/if}<span

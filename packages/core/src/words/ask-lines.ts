@@ -97,7 +97,7 @@ export const recommendedWords = (recommended: {
   why?: string;
 }): string =>
   [
-    decisionsWords.adviceLead(recommended.option),
+    `${decisionsWords.adviceLead} ${recommended.option}.`,
     recommended.why,
     recommended.doubt ? `${decisionsWords.doubtLead} ${recommended.doubt}` : "",
   ]
