@@ -1075,8 +1075,8 @@ const importedFiles = async (file: string): Promise<string[]> =>
     one.file ? [one.file] : []
   );
 
-/** What the stage makes in the project's folder: its pre-bundled packages ({@link CACHE_DIR}), its builds. */
-const STAGE_MADE = join(root, ".cawco") + sep;
+/** What the stage makes in the project's folder: its pre-bundled packages ({@link CACHE_DIR}), its builds. The project's own mock files stand beside it (core ui-mocks.ts), and a design is drawn from them. */
+const STAGE_MADE = join(root, ".cawco", "stage") + sep;
 
 /** A file of the project's own: inside the toolchain root, not a package, pre-bundled or not, nor anything else the stage makes there. */
 const ownFile = (file: string): boolean =>
@@ -2952,19 +2952,21 @@ function builtPlugin(
             out.inputs.add(file);
           }
         }
-        // Its pages are answered by the hub itself, never as files of the build.
+        // Its pages are answered by the hub itself, never as files of the build. They are written all the same, and go once the build has ended ({@link buildCanvas}): a plugin of the project's may open each page Vite wrote.
+        const files = { ...bundle };
         for (const [fileName, output] of Object.entries(bundle)) {
           for (const kind of ["canvas", "page"] as const) {
             if (output.type === "asset" && fileName.endsWith(pages[kind])) {
               out.documents[kind] = String(output.source);
-              delete bundle[fileName];
+              out.written.push(fileName);
+              delete files[fileName];
             }
           }
         }
         for (const [file, reference] of out.sheets) {
           out.sheets.set(file, this.getFileName(reference));
         }
-        Object.assign(out.bundle, bundle);
+        Object.assign(out.bundle, files);
       },
     },
   };
@@ -2994,6 +2996,8 @@ interface BuiltRead {
   refused?: unknown;
   /** The file of each states file's sheet: as it is written, by its reference; once the build ends, by its name. */
   sheets: Map<string, string>;
+  /** Its pages' files, from its folder: written for the project's plugins alone. */
+  written: string[];
 }
 
 /** The files `from` needs as it loads: itself, every chunk it imports statically (`later`: and those it may import later on), and their sheets and assets. */
@@ -3282,6 +3286,7 @@ async function buildCanvas(
     inputs: new Set(),
     public: publicFiles(ask.base),
     sheets: new Map(),
+    written: [],
   };
   const sheets = noSheets();
   await vite
@@ -3343,6 +3348,9 @@ async function buildCanvas(
     .catch((error: unknown) => {
       throw out.refused ?? error;
     });
+  for (const page of out.written) {
+    rmSync(join(outDir, page), { force: true });
+  }
   out.public.write(outDir);
   for (const [place, file] of out.public.held) {
     out.inputs.add(file);

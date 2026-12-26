@@ -23,7 +23,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { workspaceStateDir } from "@cawco/core/paths/workspace";
@@ -202,7 +202,7 @@ const writeReads = (
 
 /** A package's file, or one a tool made: no edit of a session's. */
 const NOT_EDITED =
-  /(?:^|\/)(?:node_modules|\.astro|\.cawco|\.nuxt|\.svelte-kit)\//u;
+  /(?:^|\/)(?:node_modules|\.astro|\.cawco\/stage|\.nuxt|\.svelte-kit)\//u;
 
 /**
  * What build `built` read (`inputs`, absolute, in the tree `tree` its stage
@@ -286,7 +286,6 @@ export const dropFailure = (
 /** What tools and git keep in a project: nothing written there mends a design. */
 const NOT_WRITTEN = new Set([
   ".astro",
-  ".cawco",
   ".git",
   ".nuxt",
   ".svelte-kit",
@@ -296,7 +295,14 @@ const NOT_WRITTEN = new Set([
 /** Whether anything under `dir` was written, made, moved or deleted since `since` (ms since the epoch), but in what tools keep there. By each entry's change time, which a copy that keeps a file's own time moves too; a folder's is moved by what comes and goes in it. */
 const writtenSince = async (dir: string, since: number): Promise<boolean> => {
   const entries = await readdir(dir, { withFileTypes: true });
-  const own = entries.filter((one) => !NOT_WRITTEN.has(one.name));
+  // The project's mock files stand in CawCo's own folder, beside what the stage makes there.
+  const own = entries.filter(
+    ({ name }) =>
+      !(
+        NOT_WRITTEN.has(name) ||
+        (name === "stage" && basename(dir) === ".cawco")
+      )
+  );
   const files = own.filter((one) => !one.isDirectory());
   const times = await Promise.all(
     [dir, ...files.map((one) => join(dir, one.name))].map((path) =>

@@ -286,8 +286,43 @@ const readInstalled = async (id: string): Promise<Record<string, string>> =>
   (await readRecord(recordOf(id), RecordSchema).catch(() => undefined)) ?? {};
 
 /** Forgets every install of workspace `id`: a stage clone cut again has none. */
-export const forgetInstalls = (id: string): Promise<void> =>
-  rm(recordOf(id), { force: true });
+export const forgetInstalls = async (id: string): Promise<void> => {
+  await Promise.all(
+    [recordOf(id), failuresOf(id)].map((path) => rm(path, { force: true }))
+  );
+};
+
+/** Where a workspace keeps each folder's install that failed, by folder from its root: from which inputs, in which words, and how often in a row. */
+const FAILURES = "stage-install-failed.json";
+const FailuresSchema = z.record(
+  z.string(),
+  z.object({ inputs: z.string(), times: z.number(), why: z.string() })
+);
+type InstallFailures = z.infer<typeof FailuresSchema>;
+const failuresOf = (id: string) => join(workspaceStateDir(id), FAILURES);
+const readFailures = async (id: string): Promise<InstallFailures> =>
+  (await readRecord(failuresOf(id), FailuresSchema).catch(() => undefined)) ??
+  {};
+
+/** How often an install fails in the same words from the same files before no build that nobody waits on runs it again: the first time may be the network's. Ours. */
+const SAME_FAILURES = 2;
+
+/** Folder `key`'s install from `inputs` in workspace `id` failed for `why`, or (null) didn't. */
+const keepFailed = async (
+  id: string,
+  { inputs, key }: { inputs: string; key: string },
+  why: string | null
+): Promise<void> => {
+  const { [key]: was, ...rest } = await readFailures(id);
+  if (why === null && !was) {
+    return;
+  }
+  const same = was?.inputs === inputs && was.why === why;
+  await writeStateFile(
+    failuresOf(id),
+    `${JSON.stringify(why === null ? rest : { ...rest, [key]: { inputs, times: same ? was.times + 1 : 1, why } })}\n`
+  );
+};
 
 /** The folder `install` of the project at `at` is kept by in {@link RECORD}. */
 const keyOf = (at: ProjectAt, install: Install): string =>
@@ -411,6 +446,14 @@ const runInstall = async (
   { install, command, key, inputs }: Awaited<ReturnType<typeof lookAt>>
 ): Promise<string | undefined> => {
   const where = shown(at, install.dir);
+  const { id } = at.boundary;
+  if (at.quiet) {
+    // Nobody waits on it, and nothing it installs from has moved: it would fail so again. A person's or an agent's ask runs it whatever.
+    const failed = (await readFailures(id))[key];
+    if (failed?.inputs === inputs && failed.times >= SAME_FAILURES) {
+      throw new Error(failed.why);
+    }
+  }
   const result = await runHubCommand(
     install.dir,
     `${at.quiet ? BACKGROUND_SHELL : ""}command -v ${install.manager} >/dev/null 2>&1 || { echo '${NO_MANAGER}'; exit 127; }\n${command} || exit\n${INSTALLED.map((name) => `[ -e ${name} ]`).join(" || ")} || echo '${NOTHING_INSTALLED}'`,
@@ -431,10 +474,11 @@ const runInstall = async (
       LAST_LINES,
       "\n"
     );
-    throw new Error(
-      `${where} did not install: \`${command}\` (${install.named}) exited ${result.exitCode}:\n${last}`
-    );
+    const why = `${where} did not install: \`${command}\` (${install.named}) exited ${result.exitCode}:\n${last}`;
+    await keepFailed(id, { inputs, key }, why);
+    throw new Error(why);
   }
+  await keepFailed(id, { inputs, key }, null);
   // A plain install wrote its lockfile just now: what it named goes into the
   // host's stores too.
   if (at.design) {

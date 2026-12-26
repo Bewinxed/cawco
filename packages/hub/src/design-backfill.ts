@@ -18,7 +18,7 @@
  * (design-revive.ts), and retires again after.
  *
  * What came of one that can't be built is kept ({@link unbuildable}): its
- * code doesn't build any more, tried three times, or its version never comes
+ * code doesn't build any more, as its machine says, or its version never comes
  * back. It is not tried again, by this nor by a view of it, which says so
  * instead; its agent working on it builds it as any other. One whose
  * workspace was refused its cut, whose project didn't install or whose stage
@@ -77,8 +77,8 @@ export const createDesignBackfill = (deps: DesignBackfillDeps): void => {
   /** How often each design failed so far, and when it last did. */
   const failures = new Map<string, { at: number; count: number }>();
 
-  /** Design `id` failed for `why`: tried again {@link FAILED_MS} on, until its {@link TRIES}th failure, when `given` is run with it. */
-  const failedFor = (id: string, why: string, given?: () => void): Turn => {
+  /** Design `id` failed for `why`: tried again {@link FAILED_MS} on, until its {@link TRIES}th failure. */
+  const failedFor = (id: string, why: string): Turn => {
     const count = (failures.get(id)?.count ?? 0) + 1;
     failures.set(id, { at: Date.now(), count });
     if (count < TRIES) {
@@ -87,7 +87,6 @@ export const createDesignBackfill = (deps: DesignBackfillDeps): void => {
     console.info(
       `[design backfill] ${shortId(id)} isn't built, so it stays as it is: ${why}`
     );
-    given?.();
     return "done";
   };
 
@@ -118,7 +117,7 @@ export const createDesignBackfill = (deps: DesignBackfillDeps): void => {
     }
   };
 
-  /** Design `id` built; one that failed is tried again ({@link failedFor}), then kept as what can't be where its code is why. */
+  /** Design `id` built; one whose code is why it isn't is kept as what can't be, any other that failed is tried again ({@link failedFor}). */
   const built = async (id: string, waited: boolean): Promise<Turn> => {
     const ran = await deps.build(id, waited);
     if (ran.busy) {
@@ -130,11 +129,15 @@ export const createDesignBackfill = (deps: DesignBackfillDeps): void => {
     if (ran.fault === null) {
       return "done";
     }
-    return failedFor(id, ran.fault, () => {
-      if (!ran.unstarted) {
-        keepUnbuildable(id, { why: previewWords.goneWhy.unbuildable });
-      }
-    });
+    if (ran.unstarted) {
+      return failedFor(id, ran.fault);
+    }
+    // Its machine says its code is why: built again it fails so again. Counted to three over an hour, in a hub that starts again before the hour is out, a hundred of them were built anew at each start.
+    console.info(
+      `[design backfill] ${shortId(id)}'s code doesn't build, so it stays as it is: ${ran.fault}`
+    );
+    keepUnbuildable(id, { why: previewWords.goneWhy.unbuildable });
+    return "done";
   };
 
   /** Whether design `row` can be asked now: its machine is here, and it didn't just fail. */
