@@ -45,6 +45,7 @@ export interface OlderPagesHost {
     readonly list: VirtualizerHandle | undefined;
     readonly listing: HTMLElement | undefined;
     readonly pinBottom: () => void;
+    readonly sayWhere: () => void;
     readonly tailTop: (node: HTMLElement) => number;
     readonly scroller: HTMLElement | undefined;
     readonly headStrip: HTMLElement | undefined;
@@ -502,7 +503,7 @@ export class OlderPages {
       // browser's own scroll event, a frame later, it drew the rows of where
       // the view had stood, and the reader's screen stood empty for a frame.
       if (moved) {
-        scroller?.dispatchEvent(new Event("scroll"));
+        this.#host.pin.sayWhere();
       }
       flushSync();
       if (!(this.#host.landed && scroller) || this.#host.jumper.jumping) {
