@@ -81,7 +81,12 @@ import {
 } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { shellQuote } from "@cawco/core/shell-quote";
-import { SocketHeld, serveSoleSocket } from "@cawco/core/sole-socket";
+import {
+  ANSWERS_CODEX_HOOK,
+  ANSWERS_HEADER,
+  SocketHeld,
+  serveSoleSocket,
+} from "@cawco/core/sole-socket";
 import { writeStateFile } from "@cawco/core/state-file";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
@@ -1911,12 +1916,17 @@ const answerCredential = async (request: Request): Promise<Response> => {
  * at its path fails here ({@link SocketHeld}), before it touches a session's
  * or a workspace's socket in the same folder. Any other reason it cannot be
  * served (a path too long) costs git its credential alone, and is said.
+ *
+ * A Codex session's hook asks it which build's agent is here
+ * ({@link ANSWERS_CODEX_HOOK}).
  */
 export const serveHubCredential = Effect.acquireRelease(
   fromPromise(async () => {
     const path = hubCredentialSocket();
     await socketPlace(path, "the agent's credential socket");
-    return await serveSoleSocket(path, "agent", answerCredential);
+    return await serveSoleSocket(path, "agent", answerCredential, {
+      [ANSWERS_HEADER]: ANSWERS_CODEX_HOOK,
+    });
   }),
   (letGo) =>
     fromPromise(letGo).pipe(

@@ -33,6 +33,9 @@ Codex ends what a command leaves running behind it, so a job started with \`&\`,
     const it = count === 1 ? "it" : "them";
     return `${leakWords.leftStill(count, named, more, where)} Codex doesn't keep ${it}: most of what a command leaves behind it ends within 80 seconds, and it never lists the rest. If you need ${it}, run ${count === 1 ? "that command" : "each command"} again as the \`exec_command\` itself, with \`tty: true\` and no \`&\`, \`nohup\` or \`disown\`: it returns a \`session_id\`, keeps running after your turn, and \`write_stdin\` reads it. If not, end ${it}.`;
   },
+  /** A call refused as an update is undone: the version that is back checks no Codex call, and `what` might have refused this one. */
+  callUnchecked: (what: "commands" | "hooks") =>
+    `cawco: this call did not run. CawCo went back to an earlier version while you worked, and that version can't check the call against ${what === "commands" ? "the person's Codex rules" : "the fleet's hooks"}. End your turn now and say what is left to do. The session then starts again on that version, and calls run there.`,
   /** Why a session's process was ended and started again: its next one runs commands. */
   noBoundary:
     "this workspace's boundary had stopped, and Codex could run no command in the next one without starting again",

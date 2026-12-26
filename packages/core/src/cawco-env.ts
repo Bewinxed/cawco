@@ -183,6 +183,15 @@ export const CAWCO_ENV = {
    */
   codexDenied: "CAWCO_CODEX_DENIED",
   /**
+   * What one Codex session's hook goes by where the agent it finds is of a
+   * build that answers no such hook, set beside {@link CAWCO_ENV.codexHook}
+   * and read by the hook alone, in perl (agent harnesses/codex-hook.ts): the
+   * socket on which the machine's agent says who it is, packed as the hook's
+   * own, and the tools the session is denied, by Codex's names, with commas.
+   */
+  codexAgent: "CAWCO_CODEX_AGENT",
+  codexRefused: "CAWCO_CODEX_REFUSED",
+  /**
    * One agy session's command environment, set on its `agy acp` process: the
    * shell lines that turn agy's own environment back into the one every
    * command of the session runs in (agent harnesses/agy-launch.ts

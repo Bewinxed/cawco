@@ -80,6 +80,7 @@ import {
   personWords,
   withSkillMarkers,
 } from "@cawco/core/skill-words";
+import { ANSWERS_CODEX_HOOK } from "@cawco/core/sole-socket";
 import type { StandingGrant } from "@cawco/core/standing-grants";
 import { MINUTE_MS } from "@cawco/core/time";
 import { withPastedText } from "@cawco/core/transcript-rules";
@@ -3044,7 +3045,7 @@ export const spawnCodex = async (
         // The port its thread's config names, for the agent that takes it
         // back ({@link movedGateway}).
         [CAWCO_ENV.mcpPort]: String(mcpGatewayPort()),
-        ...startedMcpEnv(fleet),
+        ...startedMcpEnv(fleet, ANSWERS_CODEX_HOOK),
         ...hookEnv,
       }),
     }
@@ -3140,29 +3141,35 @@ export const adoptCodex = async (
   const hook = heldTo && new CodexHook(hookPlaceOf(spec, ctx), heldTo);
   // First, so a call that waits on it goes on.
   await hook?.serve(ctx.instanceId);
-  const [thread, movedFrom, mcp] = await Promise.all([
-    heldThread(held),
-    movedGateway(held.pid),
-    StartedMcp.takenBack(() => fleetOf(spec, ctx), held.pid),
-  ]);
-  const session = new CodexSession(
-    held.client,
-    ctx,
-    held,
-    {
-      accountId: spec.accountDir?.accountId,
-      mode: codexModeOf(spec),
-      model: spec.model,
-    },
-    mcp,
-    hook,
-    {
-      head: options.head,
-      heardTo: options.afterSeq ?? options.head,
-      turnOpen: options.turnOpen,
-      ...(movedFrom ? { movedFrom } : {}),
-    }
-  );
-  await session.takeBack(thread);
-  return session;
+  try {
+    const [thread, movedFrom, mcp] = await Promise.all([
+      heldThread(held),
+      movedGateway(held.pid),
+      StartedMcp.takenBack(() => fleetOf(spec, ctx), held.pid),
+    ]);
+    const session = new CodexSession(
+      held.client,
+      ctx,
+      held,
+      {
+        accountId: spec.accountDir?.accountId,
+        mode: codexModeOf(spec),
+        model: spec.model,
+      },
+      mcp,
+      hook,
+      {
+        head: options.head,
+        heardTo: options.afterSeq ?? options.head,
+        turnOpen: options.turnOpen,
+        ...(movedFrom ? { movedFrom } : {}),
+      }
+    );
+    await session.takeBack(thread);
+    return session;
+  } catch (error) {
+    // The hub has the session taken back again, by a hook of its own.
+    await hook?.close();
+    throw error;
+  }
 };

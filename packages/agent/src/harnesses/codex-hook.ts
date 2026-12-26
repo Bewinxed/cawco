@@ -22,6 +22,17 @@
  * and its turn runs on, so an event with no agent there waits for the next
  * one, as Codex's own asks do. Before a call, a hook that fails in any way
  * refuses it, by its own exit and by Codex's `onFailure: "block"`.
+ *
+ * The agent there next may be of a build from before this hook, as an update
+ * is undone: 0.1.21 and earlier answer none. The machine's agent says who it
+ * is on a socket of its own from its start, and by that the hook knows one
+ * (core sole-socket.ts `ANSWERS_CODEX_HOOK`). It waits no more then, and the event
+ * goes on with no fleet hook run, as in a session of that build. Before a
+ * call it holds what it can by itself: a tool denied to the session is
+ * refused, and so is a call the person's Codex rules or the fleet's hooks
+ * could have refused, with words that say why. That build starts the session
+ * again as it rests, on a process with no such hook (started-mcp.ts
+ * `startedMcpEnv`).
  */
 
 import { createHash } from "node:crypto";
@@ -36,14 +47,17 @@ import {
   hookToolInputBack,
 } from "@cawco/core/hooks";
 import { isRecord } from "@cawco/core/is-record";
+import { fleetHarnessSetFile, fleetPlacesDir } from "@cawco/core/paths/fleet";
 import { harnessRecordsDir } from "@cawco/core/paths/harnesses";
-import { agyJudgeSocket } from "@cawco/core/paths/hub";
+import { agyJudgeSocket, hubCredentialSocket } from "@cawco/core/paths/hub";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { ANSWERS_CODEX_HOOK, ANSWERS_HEADER } from "@cawco/core/sole-socket";
 import { writeStateFile } from "@cawco/core/state-file";
+import { codexWords } from "@cawco/core/words/codex";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import { Deferred, Effect, Exit, Schema, Scope } from "effect";
-import { perl } from "../boundary/hook-judge";
+import { perl, perlQuote } from "../boundary/hook-judge";
 import { JUDGE_ANSWER_END_PERL } from "../boundary/protocol";
 import { runPromise } from "../daemon-runtime";
 import { hooksNow, type RulesTaken } from "../fleet-harness-set";
@@ -51,7 +65,7 @@ import { runFleetHooks } from "../fleet-hook-run";
 import type { Rejected } from "../rejected";
 import { socketPlace } from "../tool-door";
 import type { JsonValue } from "./codex-protocol/json.gen";
-import type { CodexRuling } from "./codex-rules";
+import { type CodexRuling, HOLDS_BACK, SYSTEM_RULES } from "./codex-rules";
 import { startedWith } from "./command-env";
 import {
   type HookSocketError,
@@ -76,24 +90,80 @@ const hookSocket = (instanceId: string): string =>
 const HOOK_TIMEOUT_S = 86_400;
 
 /** How long the hook waits before it looks for its agent again, in seconds. */
-// @limit measured: an agent restart takes seconds, and a look costs one connect
+// @limit measured: an agent restart takes seconds, and a look costs two connects
 const AGENT_LOOK_S = 0.25;
+
+/** Codex's shell, by the name its hooks give it. */
+const SHELL_TOOLS: readonly string[] = CODEX.tools.shell;
+
+/** What a file of the fleet's rules says that a hook of it may refuse a call by; a damaged one, which doesn't end as JSON does, may too. */
+const CALL_HOOKS = String.raw`"PreToolUse"|\A(?!.*\}\s*\z)`;
 
 /**
  * The script. Its answer is the agent's: `{}` or JSON as Codex reads one on
  * stdout, or a refusal. A refusal before a call exits 2 with its words on
  * stderr, which Codex blocks the call on; on any other event a hook that
  * could not ask exits 1, which changes nothing.
+ *
+ * A call's own input is in what Codex hands the hook, and an MCP tool's may
+ * use any key, so an event is before a call, and of a tool, wherever it says
+ * so: a call can only make itself refused by that, never let through.
  */
-const HOOK_SOURCE = `#!perl -T
+const hookSource = (): string => `#!perl -T
 # CawCo: the hook of every Codex session it starts (agent codex-hook.ts). Do
 # not edit: CawCo writes it again. It hands each of Codex's hook events to the
 # session's agent, which its app-server names in ${CAWCO_ENV.codexHook}, and says what it answered.
 $call = do { local $/; <STDIN> };
+sub before {
+  return !defined $call || $call !~ /"hook_event_name"/ || $call =~ /"hook_event_name"\\s*:\\s*"PreToolUse"/;
+}
 sub fail {
-  my $before = !defined $call || $call !~ /"hook_event_name"\\s*:\\s*"(?!PreToolUse")/;
-  print STDERR "cawco: $_[0]", ($before ? ", so this call did not run" : ""), ".\\n";
-  exit($before ? 2 : 1);
+  print STDERR "cawco: $_[0]", (before() ? ", so this call did not run" : ""), ".\\n";
+  exit(before() ? 2 : 1);
+}
+sub refuse { print STDERR $_[0], "\\n"; exit 2; }
+# Whether the machine's agent, named in ${CAWCO_ENV.codexAgent}, is up and of a build
+# that answers no hook of Codex's: it says who it is without saying that.
+sub unserved {
+  my ($at) = (defined $ENV{${CAWCO_ENV.codexAgent}} ? $ENV{${CAWCO_ENV.codexAgent}} : '') =~ /\\A([0-9a-f]+)\\z/ or return 0;
+  socket(HERE, 1, 1, 0) and connect(HERE, pack('H*', $at)) or return 0;
+  select((select(HERE), $| = 1)[0]);
+  print HERE "GET / HTTP/1.1\\r\\nHost: cawco\\r\\nConnection: close\\r\\n\\r\\n" or return 0;
+  my ($head, $who) = split /\\r\\n\\r\\n/, do { local $/; my $said = <HERE>; defined $said ? $said : '' }, 2;
+  close HERE;
+  return defined $who && $head =~ /\\AHTTP\\/1\\.1 200 / && $who =~ /'s agent, process [0-9]+, /
+    && $head !~ /^${ANSWERS_HEADER}:.*${ANSWERS_CODEX_HOOK}/mi;
+}
+# Whether the file $_[0] says $_[1]. One that is there and can't be read may.
+sub says {
+  my ($file, $what) = @_;
+  open(my $from, '<', $file) or return -e $file;
+  my $said = do { local $/; <$from> };
+  return !defined $said || $said =~ /$what/s;
+}
+# Whether a file in the folder $_[0] whose name ends as $_[1] says $_[2].
+sub one_says {
+  my ($folder, $end, $what) = @_;
+  opendir(my $in, $folder) or return -e $folder;
+  for my $name (readdir $in) { return 1 if $name =~ /\\Q$end\\E\\z/ and says("$folder/$name", $what); }
+  return 0;
+}
+sub of_tool { return $call =~ /"tool_name"\\s*:\\s*"\\Q$_[0]\\E"/; }
+# What an event comes to that no agent answers: a call that is refused by
+# itself, or by what may refuse it, does not run, and all else goes on.
+sub alone {
+  exit 0 unless before();
+  for my $tool (split /,/, defined $ENV{${CAWCO_ENV.codexRefused}} ? $ENV{${CAWCO_ENV.codexRefused}} : '') {
+    refuse("${deniedToolWords.refused("$tool")}") if of_tool($tool);
+  }
+  my $home = defined $ENV{CODEX_HOME} ? $ENV{CODEX_HOME} : '';
+  refuse(${perlQuote(codexWords.callUnchecked("commands"))})
+    if grep { of_tool($_) } ${SHELL_TOOLS.map(perlQuote).join(", ")}
+    and grep { one_says($_, '.rules', ${perlQuote(HOLDS_BACK.source)}) } "$home/rules", ${perlQuote(SYSTEM_RULES)};
+  refuse(${perlQuote(codexWords.callUnchecked("hooks"))})
+    if says(${perlQuote(fleetHarnessSetFile())}, ${perlQuote(CALL_HOOKS)})
+    or one_says(${perlQuote(fleetPlacesDir())}, '.json', ${perlQuote(CALL_HOOKS)});
+  exit 0;
 }
 $SIG{__DIE__} = sub { fail("the hook failed (@_)") };
 $codex = getppid;
@@ -115,9 +185,10 @@ while (1) {
   close AGENT;
   # Codex, or its shell, is gone: nothing waits for an answer.
   exit 1 if getppid != $codex;
+  alone() if unserved();
   select(undef, undef, undef, ${AGENT_LOOK_S});
 }
-if ($answer =~ s/\\Arefuse\\n//) { print STDERR $answer, "\\n"; exit 2; }
+refuse($answer) if $answer =~ s/\\Arefuse\\n//;
 # Words a login shell's profile printed first would make it no JSON, so an
 # answer that says nothing is left unsaid.
 exit 0 if $answer eq '{}';
@@ -193,21 +264,30 @@ const decodeHeld = Schema.decodeUnknownSync(
   Schema.fromJsonString(CodexHeldSchema)
 );
 
+/** The tools a session `held` so is refused, by the names Codex's hook gives them. */
+const refusedTools = ({ denied }: CodexHeld): readonly string[] =>
+  deniedToolsBy(CODEX.deniedTools, denied).tools;
+
+/** `socket`'s address, as the hook's environment names it. */
+const addressOf = (socket: string): Promise<string> =>
+  runPromise(hookSocketAddress(socket).pipe(Effect.mapError(notServed)));
+
 /**
  * What session `instanceId`'s app-server is started with for its hook: the
- * socket its agent answers on, and what the session is `held` to, for the
- * agent that takes it back ({@link startedHeld}); the script on disk first.
+ * socket its agent answers on, what the session is `held` to, for the
+ * agent that takes it back ({@link startedHeld}), and what the hook goes by
+ * where that agent answers none; the script on disk first.
  */
 export const codexHookEnv = async (
   instanceId: string,
   held: CodexHeld
 ): Promise<Record<string, string>> => {
-  await writeStateFile(hookScript(), HOOK_SOURCE);
+  await writeStateFile(hookScript(), hookSource());
   return {
-    [CAWCO_ENV.codexHook]: await runPromise(
-      hookSocketAddress(hookSocket(instanceId)).pipe(Effect.mapError(notServed))
-    ),
+    [CAWCO_ENV.codexHook]: await addressOf(hookSocket(instanceId)),
     [CAWCO_ENV.codexDenied]: JSON.stringify(held satisfies CodexHeld),
+    [CAWCO_ENV.codexAgent]: await addressOf(hubCredentialSocket()),
+    [CAWCO_ENV.codexRefused]: refusedTools(held).join(","),
   };
 };
 
@@ -244,9 +324,6 @@ type HookInput = typeof HookInput.Type;
 const decodeInput = Schema.decodeUnknownSync(Schema.fromJsonString(HookInput));
 
 const isEvent = (name: string): name is CodexHookEvent => name in EVENT_KEYS;
-
-/** Codex's shell, by the name its hooks give it. */
-const SHELL_TOOLS: readonly string[] = CODEX.tools.shell;
 
 /** The hook's words for a refused call or prompt, as its script reads them. */
 const refuse = (reason: string): string => `refuse\n${reason}`;
@@ -307,6 +384,9 @@ export interface HeldCommands {
   readonly refused: (command: RuledCommand) => void;
 }
 
+/** Why an event is answered nothing: the agent that has the session next is asked it again. */
+const LET_GO = new Error("this agent let the session go");
+
 /** One session's hook, answered for as long as this agent holds the session. */
 export class CodexHook {
   readonly #place: CodexHookPlace;
@@ -324,7 +404,7 @@ export class CodexHook {
     this.#place = place;
     const instead = deniedInsteadBy(CODEX.deniedTools, held.useInstead);
     this.#refused = new Map(
-      deniedToolsBy(CODEX.deniedTools, held.denied).tools.map((tool) => [
+      refusedTools(held).map((tool) => [
         tool,
         instead[tool]
           ? deniedToolWords.refusedInstead(tool, instead[tool])
@@ -355,9 +435,10 @@ export class CodexHook {
     );
   }
 
-  /** This agent holds the session no more: its hook's events wait for the next that does. */
+  /** This agent holds the session no more: its hook's events wait for the next that does, one that waits here for the session too. */
   async close(): Promise<void> {
     this.#abort.abort();
+    Deferred.doneUnsafe(this.#held, Exit.die(LET_GO));
     // The promise edge of the socket's close.
     await runPromise(Scope.close(this.#scope, Exit.void));
   }
@@ -393,7 +474,7 @@ export class CodexHook {
     if (this.#abort.signal.aborted) {
       // Its fleet hooks were ended before they answered: the agent that has
       // the session next runs them.
-      throw new Error("this agent let the session go");
+      throw LET_GO;
     }
     if (event === "UserPromptSubmit" && verdict.block) {
       this.#promptRefused(input.prompt ?? "", verdict.block);
