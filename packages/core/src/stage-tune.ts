@@ -502,6 +502,8 @@ export interface TuneTakingRule extends TuneTakenAt {
  * a utility's variants, so the page has it as rules of their own.
  */
 export interface TuneTaken {
+  /** The selectors and group rules round the declaration written in the body it stands in, as {@link TuneTakenAt.within}; absent where it stands in the rule itself, copied whole (a generated file's). */
+  body?: string[];
   rules: TuneTakingRule[];
   /** A style that lists it couldn't be read (Sass's, Less's): other rules may have it. */
   unread: boolean;
@@ -510,6 +512,7 @@ export interface TuneTaken {
 const BENEATH = optional(nullable(tuple([string(), string()])));
 // Typed by hand: inferred through the source it stands in, the schema nests past what the type checker follows.
 const TAKEN: GenericSchema<TuneTaken> = object({
+  body: optional(array(string())),
   rules: array(
     object({
       beneath: BENEATH,

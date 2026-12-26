@@ -7,7 +7,11 @@
  * on.
  */
 
-import { sameCondition, wholeSelector } from "@cawco/core/css-compare";
+import {
+  COLOR_MIX_POLYFILL,
+  sameCondition,
+  wholeSelector,
+} from "@cawco/core/css-compare";
 import type {
   TuneTaken,
   TuneTakenAt,
@@ -42,9 +46,11 @@ interface Round {
 
 /** A rule's selectors, outermost first. */
 const chainOf = (entry: Entry): string[] => [...entry.nested, entry.selector];
-/** Group rules as compared, their layers left out. */
+/** Group rules as compared, their layers and what Tailwind's build wraps a value in left out. */
 const groupsIn = (conditions: readonly string[]): string[] =>
-  conditions.filter((one) => !LAYER.test(one)).map(sameCondition);
+  conditions
+    .filter((one) => !LAYER.test(one) && one !== COLOR_MIX_POLYFILL)
+    .map(sameCondition);
 const groupsOf = (entry: Entry): string[] => groupsIn(entry.conditions);
 
 /**
@@ -232,25 +238,12 @@ function peeled(one: Round, at: TuneTakenAt): Round | null {
 }
 
 /** What `at` says stands round a body. */
-const roundOf = ({ within }: TuneTakenAt): Round => {
+const roundOf = ({ within }: Pick<TuneTakenAt, "within">): Round => {
   const isGroup = (one: string) => one.startsWith("@");
   return {
     groups: groupsIn(within.filter(isGroup)),
     under: nestedIn(within.filter((one) => !isGroup(one))),
   };
-};
-
-/** What every one of `lists` begins with, how many. */
-const sharedStart = (
-  lists: readonly (readonly string[] | string)[]
-): number => {
-  const [first = ""] = lists;
-  for (let at = 0; at < first.length; at += 1) {
-    if (lists.some((each) => each[at] !== first[at])) {
-      return at;
-    }
-  }
-  return first.length;
 };
 
 /** The one written, as a copy of the body: where it stands, and what says so; null where it is none of those named. */
@@ -274,53 +267,28 @@ function ownCopy(
 }
 
 /**
- * What stands round `own` in the body, and whether that is all known. Read
- * off the copy it is, where the body is taken there under no variant, or
- * off its own rule where it is no copy. Else a variant's frames stand round
- * it too (`desk:card`, `@apply desk:card`): what stands round the fullest
- * one like it that a class under none has (`likes`) and that is all round
- * this one, or, with none on the page, what is past what every rule of its
- * class has.
+ * What stands round `own` in the body: read off its own rule where it is no
+ * copy, or off the copy where the body is taken there under no variant.
+ * Else a variant's frames stand round it too (`desk:card`, `@apply
+ * desk:card`), and what is the body's among them is as the host found it
+ * there (core `TuneTaken.body`); null where the page's rule hasn't that.
  */
 function bodyOf(
-  built: Built,
   own: Declaration,
   copy: ReturnType<typeof ownCopy>,
-  likes: readonly Round[]
-): { body: Round; known: boolean } {
+  { body: written }: TuneTaken
+): Round | null {
   if (!copy) {
     const [, ...nested] = chainOf(own.entry);
-    return {
-      body: { groups: groupsOf(own.entry), under: nestedIn(nested) },
-      known: true,
-    };
+    return { groups: groupsOf(own.entry), under: nestedIn(nested) };
   }
   const { at, round, token } = copy;
   const body = peeled(round, at) ?? round;
   if (at.plain && !token?.includes(":")) {
-    return { body, known: true };
+    return body;
   }
-  const [fullest] = likes
-    .filter((one) => pastBody(body, one) !== null)
-    .sort(
-      (a, b) =>
-        b.groups.length - a.groups.length || b.under.length - a.under.length
-    );
-  if (fullest) {
-    return { body: fullest, known: true };
-  }
-  const rounds = [...new Set(built.declarations.map(({ entry }) => entry))]
-    .map((entry) => writtenFor(entry, "name" in at ? String(at.name) : ""))
-    .flatMap((one) => (one && one.token === token ? [one.round] : []));
-  const groups = sharedStart(rounds.map((one) => one.groups));
-  const under = sharedStart(rounds.map((one) => one.under));
-  return {
-    body: {
-      groups: body.groups.slice(groups),
-      under: `${ITSELF}${body.under.slice(under)}`,
-    },
-    known: false,
-  };
+  const said = written ? roundOf({ within: written }) : null;
+  return said && pastBody(body, said) ? said : null;
 }
 
 /** A declaration a write in a body moves, and what its block has of the value besides (core `TuneTakenAt.beneath`). */
@@ -348,22 +316,13 @@ export function bodiesOf(
   const value = comparedValue(own.value);
   const same = named.filter((one) => comparedValue(one.value) === value);
   const copy = ownCopy(own, taken);
-  const [utility] = taken.utilities;
-  const { body, known } = bodyOf(
-    built,
-    own,
-    copy,
-    same.flatMap((one) => {
-      const written =
-        utility?.within.length === 0
-          ? writtenFor(one.entry, utility.name)
-          : null;
-      return written && !written.token.includes(":") ? [written.round] : [];
-    })
-  );
+  const body = bodyOf(own, copy, taken);
   const found = new Map<Declaration, Body>([
     [own, { beneath: copy?.at.beneath, declaration: own }],
   ]);
+  if (!body) {
+    return { all: [...found.values()], unsure: true };
+  }
   let unsure = taken.unread;
   const take = (
     placed: ReturnType<typeof placedIn>,
@@ -391,10 +350,7 @@ export function bodiesOf(
     for (const [token, likes] of byToken) {
       // The written one's own class, or rule, has it at one place: its own.
       if (!likes.some(({ declaration }) => declaration === own)) {
-        take(
-          placedIn(likes, body, at, known && at.plain && !token.includes(":")),
-          at
-        );
+        take(placedIn(likes, body, at, at.plain && !token.includes(":")), at);
       }
     }
   }
@@ -404,7 +360,7 @@ export function bodiesOf(
       return round ? [{ declaration, round }] : [];
     });
     if (!likes.some(({ declaration }) => declaration === own)) {
-      take(placedIn(likes, body, rule, known && rule.plain), rule);
+      take(placedIn(likes, body, rule, rule.plain), rule);
     }
     unsure ||=
       !named.some(({ entry }) => roundIn(entry, rule)) &&

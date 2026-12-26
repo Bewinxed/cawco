@@ -64,6 +64,7 @@ import {
   type TuneSource,
   type TuneStamp,
   type TuneStepName,
+  type TuneTaken,
   type TuneTakesAsk,
   type TuneTexts,
   type TuneTraced,
@@ -124,6 +125,7 @@ import {
 import {
   type Beneath,
   isProjectUtility,
+  pastClass,
   type UtilitySetter,
 } from "./setter/utility";
 import type { Open } from "./setter/walk";
@@ -2446,8 +2448,13 @@ function classNamed(
 
 const UTILITY_NAME = /^@utility\s+(\S+)/u;
 
-/** The rule a write stands in the body of: a project utility, by name, or a plain rule, by its selector. */
-type BodyOf = { selector: string } | { utility: string };
+/** The rule a write stands in the body of: a project utility, or a plain rule, by the classes its selector names; and the rules round the declaration there, the plain rule's own first. */
+interface BodyOf {
+  chain: readonly string[];
+  groups: readonly string[];
+  names: readonly string[];
+  utility: boolean;
+}
 
 /**
  * The reach of a write in a rule's body: what the page's rule wins on, and
@@ -2455,61 +2462,68 @@ type BodyOf = { selector: string } | { utility: string };
  * its variants, as Tailwind v3 makes them of any class it finds in a layer,
  * and any class's to what applies it.
  */
-function bodyReach(part: Part, written: BodyOf): TuneReachRule {
-  const names =
-    "utility" in written ? [written.utility] : classesIn(written.selector);
-  if (names.length === 0) {
+function bodyReach(
+  part: Part,
+  { chain, groups, names, utility }: BodyOf
+): TuneReachRule {
+  const [name] = names;
+  if (name === undefined) {
     return { kind: "rule" };
   }
   const { ctx, setter, winner } = part;
   const v3 = isTailwind3(ctx.host.root);
   const { variable } = setter.link;
-  const taken = bodyTakenBy(
-    {
-      applied: ctx.applied,
-      css: ctx.css,
-      read: (file) => ctx.reader.read(file),
-      tw: ctx.tw,
-      v3,
-    },
-    names,
-    variable
-      ? [variable]
-      : winner.sides.map((side) => longhandOf(winner.property, side))
-  );
-  return "utility" in written || v3
+  const taken: TuneTaken = {
+    ...bodyTakenBy(
+      {
+        applied: ctx.applied,
+        css: ctx.css,
+        read: (file) => ctx.reader.read(file),
+        tw: ctx.tw,
+        v3,
+      },
+      names,
+      variable
+        ? [variable]
+        : winner.sides.map((side) => longhandOf(winner.property, side))
+    ),
+    body: [...groups, ...pastClass(chain, name)],
+  };
+  return utility || v3
     ? { kind: "rule", taken }
     : {
         kind: "rule",
         // A plain rule's own class is no utility: another rule of that class is another rule.
         taken: {
           ...taken,
-          utilities: taken.utilities.filter(
-            ({ name }) => !names.includes(name)
-          ),
+          utilities: taken.utilities.filter((one) => !names.includes(one.name)),
         },
       };
 }
 
 /** The reach of a write in rule `found`'s body. */
 const ruleReach = (part: Part, found: Found): TuneReachRule => {
-  const utility = found.conditions[0]?.match(UTILITY_NAME)?.[1];
-  return bodyReach(
-    part,
-    utility ? { utility } : { selector: found.rule.selector }
-  );
+  const { chain, conditions, rule } = found;
+  const utility = conditions[0]?.match(UTILITY_NAME)?.[1];
+  return bodyReach(part, {
+    chain,
+    groups: utility ? conditions.slice(1) : conditions,
+    names: utility ? [utility] : classesIn(rule.selector),
+    utility: utility !== undefined,
+  });
 };
 
 /** The reach of a write in an `@apply`: the body of the last utility it was reached through, or, reached through none, the rule the page names (`body { @apply text-tx; }`). */
 const applierReach = (part: Part, found: AppliedSetter): TuneReachRule => {
   const utility = found.through.at(-1);
   const { set } = part.setter.link;
-  return bodyReach(
-    part,
-    utility
-      ? { utility }
-      : { selector: set.kind === "rule" ? set.selector : "" }
-  );
+  return bodyReach(part, {
+    ...found.place,
+    names: utility
+      ? [utility]
+      : classesIn(set.kind === "rule" ? set.selector : ""),
+    utility: utility !== undefined,
+  });
 };
 
 /** A project utility's setter as the rule the trace edits in place. */

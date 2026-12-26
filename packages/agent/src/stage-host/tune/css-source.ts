@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+  COLOR_MIX_POLYFILL,
   sameCondition,
   sameConditions,
   sameSelector,
@@ -83,7 +84,9 @@ export async function projectPostcss(root: string): Promise<CssParse> {
 export interface Found {
   /** Whether the file sets the rule apart from the rule before or after it by a blank line, as a rule written beside it is. */
   apart: boolean;
-  /** The group rules round it, outermost first, as written (`@media (width >= 900px)`). */
+  /** Its style rules' selectors, outermost first, as compared; those in an `@utility`'s body alone. */
+  chain: string[];
+  /** The group rules round it, outermost first, as compared, an `@utility`'s own prelude the first of what stands in one. */
   conditions: string[];
   /** The whole declaration's span. */
   declaration: { end: number; start: number };
@@ -340,13 +343,6 @@ export const declarationIn = (
 ): Found | null =>
   declarationsIn(parse, file, fileText, text, offset, asked).at(-1) ?? null;
 
-/**
- * The group rule Tailwind's build wraps a `color-mix()` value in, after a
- * fallback (its polyfill, tailwindcss `lib.mjs`): the page has it, no file
- * and no class's print (`candidatesToCss`) ever does.
- */
-export const COLOR_MIX_POLYFILL =
-  "@supports (color: color-mix(in lab, red, red))";
 const LAYER = /^@layer\b/u;
 
 /** How the group rules one is `written` under fit those the page `named`: 0 the same, 1 where each has one the other hasn't (its build wrote it otherwise, a `@custom-media`'s name), 2 where only one has (an import's own condition, which no file it imports says; the value of another width). */
@@ -420,9 +416,7 @@ export function declarationsIn(
   const blocks = new Set(gives.map(({ node }) => node.parent));
   return [...blocks].flatMap((block) => {
     const one = winsIn(gives.filter(({ node }) => node.parent === block));
-    return one
-      ? [foundAt(file, fileText, offset, one.node, one.conditions)]
-      : [];
+    return one ? [foundAt(file, fileText, offset, one.node, one)] : [];
   });
 }
 
@@ -576,15 +570,15 @@ const writtenAt = (decl: CssNode, offset: number): Written => {
 
 /**
  * Declaration `decl` of file `file` (parsed from its text at `offset`, a
- * style block's) as found: its spans in the file, its rule's, its group
- * rules (`conditions`, as compared) and its layout.
+ * style block's) as found: its spans in the file, its rule's, the rules
+ * round it (as compared) and its layout.
  */
 export function foundAt(
   file: string,
   fileText: string,
   offset: number,
   decl: CssNode,
-  conditions: string[]
+  { chain, conditions }: Pick<Found, "chain" | "conditions">
 ): Found {
   const { name, start, value } = writtenAt(decl, offset);
   const rule = blockRound(fileText, decl, offset);
@@ -602,6 +596,7 @@ export function foundAt(
     ),
     rule: { ...rule, selector: selectorAt(decl.parent) ?? "" },
     nests: nestsAt(fileText, offset, decl),
+    chain,
     conditions,
     ...layoutOf(fileText, rule, start),
   };

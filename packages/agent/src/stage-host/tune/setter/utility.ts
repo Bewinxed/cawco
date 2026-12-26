@@ -20,6 +20,7 @@
 
 import { statSync } from "node:fs";
 import {
+  COLOR_MIX_POLYFILL,
   sameCondition,
   sameSelector,
   wholeSelector,
@@ -28,7 +29,6 @@ import { utilityName } from "@cawco/core/tailwind-class";
 import { Effect } from "effect";
 import {
   blockRound,
-  COLOR_MIX_POLYFILL,
   type CssParse,
   type Found,
   foundAt,
@@ -119,6 +119,8 @@ export type UtilitySetter =
       block: { end: number; start: number };
       file: string;
       kind: "applied";
+      /** The rules round the declaration in the body it was reached through last; its rule's own, where through none. */
+      place: Pick<Placed, "chain" | "groups">;
       through: string[];
       /** What its block gives beside it. */
       under: Beneath[];
@@ -465,17 +467,17 @@ export const printsWinner = (
 ): boolean =>
   winnerIn(printed(tw, parse, candidate) ?? [], winner, longhand) !== "none";
 
-/** A place made relative to the own rule of `name`, a utility's class, as its body writes it: its class made `&`, and a bare `&` left out. */
+/** A chain of style rules past class `name`'s own, as its body writes them: the class made `&`, and a bare `&` left out. */
+export function pastClass(chain: readonly string[], name: string): string[] {
+  const [head, ...rest] = chain;
+  const own = head && (classAs(head, name, "&") ?? head);
+  return own === undefined || own === "&" ? rest : [own, ...rest];
+}
+
+/** A place made relative to the own rule of `name`, a utility's class ({@link pastClass}). */
 const relativeTo =
   (name: string) =>
-  (one: Placed): Placed => {
-    const [head, ...rest] = one.chain;
-    const own = head && (classAs(head, name, "&") ?? head);
-    return {
-      ...one,
-      chain: own === undefined || own === "&" ? rest : [own, ...rest],
-    };
-  };
+  (one: Placed): Placed => ({ ...one, chain: pastClass(one.chain, name) });
 
 interface Ask {
   entry: string;
@@ -787,6 +789,7 @@ function appliedSetter(
       beside: heldBeside(body, one),
       block: one.at.block,
       file,
+      place: { chain: target.chain, groups: target.groups },
       through,
       under: beneathOf(body, one, target, one.at.block),
       within: one.at.groups,
@@ -812,9 +815,9 @@ function declarationSetter(
   one: Extract<Candidate, { kind: "declaration" }>,
   through: string[]
 ): Omit<Extract<UtilitySetter, { kind: "declaration" }>, "under"> {
-  const found = foundAt(file, text, 0, one.node, [
-    `@utility ${utility}`,
-    ...one.groups,
-  ]);
+  const found = foundAt(file, text, 0, one.node, {
+    chain: one.chain,
+    conditions: [`@utility ${utility}`, ...one.groups],
+  });
   return { kind: "declaration", file, found, through };
 }
