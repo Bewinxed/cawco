@@ -12,7 +12,7 @@
  * anything reads its store; from then on nothing reads the old place.
  */
 import { lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { cp, lstat, open, readdir, rename, rm } from "node:fs/promises";
+import { cp, lstat, readdir, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { lookUntil } from "@cawco/core/effect/poll";
@@ -42,6 +42,7 @@ import {
 import { writeStateFileSync } from "@cawco/core/state-file";
 import { Effect, Schema } from "effect";
 import { fromPromise, type Rejected } from "./rejected";
+import { flush, flushTree } from "./relocate";
 
 /** The database an OpenCode 2.0 data home holds: what makes a home a store. */
 const DATABASE = join("opencode", "opencode.db");
@@ -196,29 +197,6 @@ const endServersOn = Effect.fnUntraced(function* (
     }
   }
 });
-
-/** Flushes `path` (a file or a folder) to the disk. */
-const flush = async (path: string): Promise<void> => {
-  const handle = await open(path, "r");
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-};
-
-/** Flushes every file and folder in `dir`, the folders after what is in them, and `dir` last; links are left as they are. */
-const flushTree = async (dir: string): Promise<void> => {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      await flushTree(path);
-    } else if (entry.isFile()) {
-      await flush(path);
-    }
-  }
-  await flush(dir);
-};
 
 /**
  * `from` moved to `to`: copied whole into the staging dir, flushed to the

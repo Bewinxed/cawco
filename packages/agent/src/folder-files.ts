@@ -3,12 +3,12 @@
  * (harness.ts `FolderCarry`): the job's scratch dir for it, and a file or
  * folder filed at its new place, never over anything standing there.
  */
-import { cp, lstat, readdir, rename } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { errnoCode, unlessGone } from "@cawco/core/absent";
+import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
-import { removeTree } from "./remove-tree";
+import { endMove, relocate } from "./relocate";
 
 /** A move's scratch dir for the conversations it carries, on this machine. */
 export const carryDir = (jobId: string): string =>
@@ -18,25 +18,16 @@ export const carryDir = (jobId: string): string =>
 export const stands = async (path: string): Promise<boolean> =>
   !!(await lstat(path).catch(() => undefined));
 
-/** `from` filed at `to`, its folder made; something standing at `to` is never replaced. */
+/** `from` filed at `to`, its folder made; something else standing at `to` is never replaced. */
 export const fileAt = async (from: string, to: string): Promise<void> => {
+  if (await endMove(from, to)) {
+    return;
+  }
   if (await stands(to)) {
     throw new Error(`${to} is there already, so ${from} stays where it is.`);
   }
   await makeFolder(dirname(to));
-  try {
-    await rename(from, to);
-  } catch (error) {
-    if (errnoCode(error) !== "EXDEV") {
-      throw error;
-    }
-    await cp(from, to, {
-      recursive: true,
-      preserveTimestamps: true,
-      verbatimSymlinks: true,
-    });
-    await removeTree(from);
-  }
+  await relocate(from, to);
 };
 
 /**

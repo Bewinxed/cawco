@@ -30,7 +30,7 @@ import {
 import type { Effect } from "effect";
 import { runPromise } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
-import { relocate } from "./relocate";
+import { endMove, relocate, sameFolder } from "./relocate";
 
 /** Claude Code names every session by a UUID; a name that starts with one is that session's. */
 const SESSION_ID =
@@ -146,15 +146,19 @@ const indexConfigDir = async (configDir: string): Promise<SessionIndex> => {
 };
 
 /**
- * Moves `from` to `to`. A folder both have is merged entry by entry; a file
- * both have keeps the newer under its name and the older beside it as
- * `<name>.superseded-<ms>`, so nothing either held is lost.
+ * Moves `from` to `to`. What `to` holds already, whole, as a move cut short
+ * leaves it, only goes from `from`. A folder both have is merged entry by
+ * entry; a file both have keeps the newer under its name and the older beside
+ * it as `<name>.superseded-<ms>`, so nothing either held is lost.
  */
 const moveEntry = async (from: string, to: string): Promise<void> => {
   const there = await lstat(to).catch(() => undefined);
   if (!there) {
     await makeFolder(dirname(to));
     await relocate(from, to);
+    return;
+  }
+  if (await endMove(from, to)) {
     return;
   }
   const here = await lstat(from);
@@ -213,16 +217,24 @@ export const carryRefusal = async (
     : `${into} is not on this machine: its account was never signed in here`;
 };
 
-/** The dirs the sessions in `requests` may be in, each indexed once. */
+/** The dirs the sessions in `requests` may be in, each indexed once: one by two names, the person's own leading into an account's, is one. */
 const indexAll = async (
   requests: readonly CarryRequest[]
 ): Promise<Map<string, SessionIndex>> => {
-  const dirs = new Set(claudeConfigDirs().map((dir) => resolve(dir)));
-  for (const request of requests) {
-    dirs.add(resolve(sessionConfigDir(request)));
+  const named = new Set(
+    [...claudeConfigDirs(), ...requests.map(sessionConfigDir)].map((dir) =>
+      resolve(dir)
+    )
+  );
+  const dirs: string[] = [];
+  for (const dir of named) {
+    const known = await Promise.all(dirs.map((one) => sameFolder(one, dir)));
+    if (!known.includes(true)) {
+      dirs.push(dir);
+    }
   }
   const indexed = await Promise.all(
-    [...dirs].map(async (dir) => [dir, await indexConfigDir(dir)] as const)
+    dirs.map(async (dir) => [dir, await indexConfigDir(dir)] as const)
   );
   return new Map(indexed);
 };
@@ -295,8 +307,8 @@ const carryNow = async (
     };
     try {
       for (const [dir, index] of indexes) {
-        const entries = dir === into ? undefined : index.get(request.sessionId);
-        if (!entries?.length) {
+        const entries = index.get(request.sessionId);
+        if (!entries?.length || (await sameFolder(dir, into))) {
           continue;
         }
         await carryOne(dir, into, request.sessionId, entries);
@@ -376,7 +388,7 @@ export const retireConfigDir = async (
 ): Promise<number> => {
   const from = resolve(dir);
   const target = resolve(into);
-  if (from === target) {
+  if (await sameFolder(from, target)) {
     return 0;
   }
   const index = await indexConfigDir(from);

@@ -1,13 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  lstat,
-  readdir,
-  readlink,
-  rename,
-  rm,
-  rmdir,
-  symlink,
-} from "node:fs/promises";
+import { lstat, readdir, readlink, rm, rmdir, symlink } from "node:fs/promises";
 import { platform, userInfo } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { query, type SlashCommand } from "@anthropic-ai/claude-agent-sdk";
@@ -52,6 +44,7 @@ import { removeLaunchFile, writeLaunchSettings } from "./claude-launch-files";
 import { retireConfigDir } from "./claude-sessions";
 import { ClaudeRefused, claudeToStart } from "./claude-version";
 import { runPromise } from "./daemon-runtime";
+import { stands } from "./folder-files";
 import {
   keychainLockState,
   type LockUnread,
@@ -59,6 +52,7 @@ import {
 } from "./login-keychain";
 import { probeStarted } from "./probe-count";
 import { fromPromise, type Rejected } from "./rejected";
+import { endMove, relocate, sameFolder } from "./relocate";
 
 /**
  * An account's Claude Code on this machine: its config dir, which holds its
@@ -1029,19 +1023,6 @@ export const dropDanglingUserLayerLinks = async (): Promise<string[]> => {
   return dropped.flat();
 };
 
-/** Two files with the same bytes; never two dirs. */
-const sameFile = async (a: string, b: string): Promise<boolean> => {
-  const [one, two] = await Promise.all([lstat(a), lstat(b)]);
-  return (
-    one.isFile() &&
-    two.isFile() &&
-    one.size === two.size &&
-    Buffer.from(await Bun.file(a).arrayBuffer()).equals(
-      Buffer.from(await Bun.file(b).arrayBuffer())
-    )
-  );
-};
-
 /**
  * The link being made now at each config-dir path, as a promise that never
  * rejects. A link is a look then a change (lstat, then move and symlink), and
@@ -1065,10 +1046,9 @@ const onePathAtATime = (
  * Makes `path`, a dir in an account's config dir, a symlink to `target`, the
  * user's one copy in {@link claudeHome}, made there if it is not yet. What
  * the account's dir already holds of its own there is moved into the copy
- * entry by entry first: one the copy already has with the same bytes goes,
- * one with other bytes is kept beside it as `<base>.account-<id8><ext>`, so
- * neither is lost. A file where the dir should be is left alone and said in
- * the log. One call at a time per path ({@link onePathAtATime}).
+ * entry by entry first ({@link movedInto}). A file where the dir should be is
+ * left alone and said in the log. One call at a time per path
+ * ({@link onePathAtATime}).
  */
 const shareDir = (
   path: string,
@@ -1077,6 +1057,37 @@ const shareDir = (
   account: string
 ): Promise<void> =>
   onePathAtATime(path, () => shareDirNow(path, target, account));
+
+/**
+ * Every entry of `dir`, in account `account`, moved into the user's one copy
+ * `target`, which may be on another disk ({@link relocate}). One the copy
+ * has already goes; one the copy has otherwise is kept beside it as
+ * `<base>.account-<id8><ext>`, the next as `-2`, so neither is lost.
+ */
+const movedInto = async (
+  dir: string,
+  target: string,
+  account: string
+): Promise<void> => {
+  for (const name of await readdir(dir)) {
+    const from = join(dir, name);
+    const ext = extname(name);
+    const beside = `${basename(name, ext)}.account-${shortId(account)}`;
+    for (let kept = 0; ; kept += 1) {
+      const to = join(
+        target,
+        kept === 0 ? name : `${beside}${kept > 1 ? `-${kept}` : ""}${ext}`
+      );
+      if (await endMove(from, to)) {
+        break;
+      }
+      if (!(await stands(to))) {
+        await relocate(from, to);
+        break;
+      }
+    }
+  }
+};
 
 const shareDirNow = async (
   path: string,
@@ -1092,23 +1103,13 @@ const shareDirNow = async (
     return;
   }
   await makeFolder(target);
+  if (await sameFolder(path, target)) {
+    // The user's copy itself: their own dir leads into this account's.
+    return;
+  }
   if (there) {
-    const id8 = shortId(account);
-    for (const name of await readdir(path)) {
-      const from = join(path, name);
-      const into = join(target, name);
-      if (!(await lstat(into).catch(() => undefined))) {
-        await rename(from, into);
-      } else if (await sameFile(from, into)) {
-        await rm(from, { force: true });
-      } else {
-        const ext = extname(name);
-        await rename(
-          from,
-          join(target, `${basename(name, ext)}.account-${id8}${ext}`)
-        );
-      }
-    }
+    // Two accounts' entries of one name go in one after the other.
+    await onePathAtATime(target, () => movedInto(path, target, account));
     await rmdir(path);
     console.info(`[accounts] ${path}'s own entries moved into ${target}`);
   }
