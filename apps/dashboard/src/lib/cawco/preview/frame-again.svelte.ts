@@ -21,6 +21,10 @@
  *
  * `gone`, whose version can't be cut again, and `error` and `crashed`, whose
  * server answers and whose page is what is broken, come back by no load.
+ *
+ * A server down for good is loaded for again and again, each load starting
+ * it once more: what its frame said of it stands meanwhile
+ * ({@link FrameAgain.down}), until the page does or a person presses.
  */
 import { type BackoffPolicy, backoffStep } from "@cawco/core/backoff";
 import type { PreviewDown } from "@cawco/core/preview/protocol";
@@ -28,6 +32,7 @@ import { previewHeld, probePreview } from "@cawco/core/preview/reach";
 import { untrack } from "svelte";
 import { track } from "#lib/platform/track.js";
 import { pageVisible } from "../page-visible.svelte";
+import type { Down } from "./frame-down";
 
 /**
  * A down page's origin, probed again while the frame is on screen: from 2 s,
@@ -61,6 +66,9 @@ const unasked = (): Promise<null> => Promise.resolve(null);
 /** What keeps a frame's page from standing there. */
 export type FrameHop = PreviewDown | "silent" | "unreached";
 
+/** The proxy's word on a hop that didn't answer, or what the frame found itself. */
+export type Kept = Down | { down: "silent" | "unreached" };
+
 const POLICY: Record<FrameHop, BackoffPolicy | null> = {
   server: DOWN_PROBES,
   machine: DOWN_PROBES,
@@ -84,7 +92,7 @@ export interface FrameAgainDeps {
   /** The load its frame waits on a first word of, another each time it loads; null once its page spoke, or with no frame of it to be seen. */
   readonly awaits: () => unknown;
   /** What keeps the page from standing now; null while nothing does. */
-  readonly hop: () => FrameHop | null;
+  readonly hop: () => Kept | null;
   /** Loads the page again; `elsewhere`, where the hub says it is served now. */
   readonly load: (elsewhere: boolean) => void;
   /** The origin its frame loads from; null while it has none. */
@@ -117,8 +125,24 @@ export class FrameAgain {
   silent = $state(false);
 
   readonly #hop = $derived.by(
-    (): FrameHop | null => this.#deps.hop() ?? (this.silent ? "silent" : null)
+    (): FrameHop | null =>
+      this.#deps.hop()?.down ?? (this.silent ? "silent" : null)
   );
+
+  /** The load on its way, or the last one, is made here, with no press; the page standing, a press and another page end it. */
+  byItself = $state(false);
+
+  /** What the proxy last said of a server that is down, while its page is loaded for again by itself. */
+  #server = $state.raw<Down | null>(null);
+
+  /** The hop its frame draws as down: what the proxy's page names now, or a server still down as far as anyone knows, its page loading again by itself. */
+  readonly down = $derived.by((): Down | null => {
+    if (this.#hop === null || this.coming) {
+      return this.byItself && !this.#deps.stands() ? this.#server : null;
+    }
+    const kept = this.#deps.hop();
+    return kept && "why" in kept ? kept : null;
+  });
 
   /** What the next try waits; null while nothing keeps the page, or what does comes back by no load. */
   readonly #next = $derived.by(() => {
@@ -129,6 +153,10 @@ export class FrameAgain {
 
   constructor(deps: FrameAgainDeps) {
     this.#deps = deps;
+    $effect.pre(() => {
+      const { down } = this;
+      this.#server = down?.down === "server" ? down : null;
+    });
     $effect(() => {
       const awaited = deps.awaits();
       untrack(() => {
@@ -166,6 +194,7 @@ export class FrameAgain {
         }
         this.#tries += 1;
         if (answers) {
+          this.byItself = true;
           deps.load(hop === "closed");
         } else {
           this.#probe += 1;
@@ -200,7 +229,13 @@ export class FrameAgain {
     $effect(() => {
       if (deps.stands()) {
         this.#tries = 0;
+        this.byItself = false;
       }
     });
+  }
+
+  /** A press, or another page: the load it makes is on its way like a first one. */
+  afresh(): void {
+    this.byItself = false;
   }
 }

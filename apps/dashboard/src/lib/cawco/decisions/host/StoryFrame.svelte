@@ -305,9 +305,7 @@
   style:block-size={tall}
   style:inline-size={across === null ? undefined : `${across}px`}
 >
-  {#if boot.fault}
-    <EmbedFault {name} fault={boot.fault} onretry={() => boot.again()} />
-  {:else}
+  {#if !boot.stopped}
     {#each frames as one (one.boot)}
       {const shown = $derived(one.boot === drawn?.boot)}
       <!-- It loads the moment its turn starts (embed-turns.ts), never lazily: a lazy frame below the view stayed blank while it held one of the page's few boot places until its boot ran out, and every frame after it waited. -->
@@ -364,5 +362,11 @@
         {/if}
       </div>
     {/if}
+  {/if}
+  {#if boot.fault}
+    <!-- Over the frame too: a server still down stands while its page loads again. -->
+    <div class="absolute inset-0 ground-here">
+      <EmbedFault {name} fault={boot.fault} onretry={() => boot.again()} />
+    </div>
   {/if}
 </div>

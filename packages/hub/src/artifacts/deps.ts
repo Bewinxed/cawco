@@ -193,6 +193,8 @@ export interface ArtifactServiceDeps {
     why: string,
     view?: BuildView
   ) => Promise<BuildStanding>;
+  /** Design graph `id`'s first build made for an open of it to come, its workspace brought back for it (server.ts `builtForOpen`): settled once it is built or can't be. */
+  builtForOpen: (id: string) => Promise<void>;
   /** What a decision page's media says of design graph `id`'s build (stage-builds.ts `media`); none for anything the hub builds nothing of. */
   builtMedia: (id: string) => MediaBuild | undefined;
   /** What the stylesheets of design graph `id`'s build do to one another's drawings (stage-builds.ts `sheets`); none where no build that says it is held. */
@@ -767,7 +769,7 @@ export interface ArtifactServiceDeps {
    */
   stranded: (instance: InstanceRow) => boolean;
   /** The same as a turn of its session ended, let go: built only where that moved one of its files, or it has none (stage-builds.ts `turned`). */
-  turnedBuild: (id: string) => void;
+  turnedBuild: (id: string, wanted: boolean) => void;
   /** Why the hub knows artifact `row` can't be shown now (preview-unavailable.ts); null while nothing stands in the way. */
   unavailable: (row: ArtifactRow | undefined) => PreviewUnavailable | null;
   /**

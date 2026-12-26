@@ -24,7 +24,7 @@ import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { track } from "#lib/platform/track.js";
 import {
   FrameAgain,
-  type FrameHop,
+  type Kept,
   MACHINE_SILENT_MS,
 } from "../../preview/frame-again.svelte";
 import type { Down } from "../../preview/frame-down";
@@ -117,6 +117,8 @@ export class EmbedBoot {
 
   /** The frame it loads now: its address, on its turn, and which boot of it this is; null until its turn comes. */
   now = $state<{ at: string; boot: number } | null>(null);
+  /** The address it last booted at: another is another page's. */
+  #asked: string | null = null;
   /** Which boot this is: each new address and each Try again is one, whether its turn has come or not. */
   boot = $state(0);
   /** The frame of this boot has loaded its document. */
@@ -135,6 +137,10 @@ export class EmbedBoot {
     $effect(() => {
       const address = at;
       const fault = why;
+      if (address !== this.#asked) {
+        this.#asked = address;
+        this.#again.afresh();
+      }
       track(this.#attempt);
       this.now = null;
       this.loaded = false;
@@ -201,7 +207,7 @@ export class EmbedBoot {
         this.seen && !(this.#spoke || this.loaded || this.#failed)
           ? this.now
           : null,
-      hop: () => this.#hop,
+      hop: () => this.#kept,
       load: (elsewhere) => {
         if (elsewhere) {
           // Its view's media taken again, its address where it is served now among them.
@@ -209,7 +215,7 @@ export class EmbedBoot {
             new CustomEvent("cawco:revision", { cancelable: true })
           );
         }
-        this.again();
+        this.#attempt += 1;
       },
       origin: () => (at === null ? null : new URL(at).origin),
       seen: () => this.seen,
@@ -267,18 +273,32 @@ export class EmbedBoot {
     return this.seen && this.loaded;
   }
 
-  /** Why it can't stand, once the grace is over: inside it the wait shows nothing of its own. */
-  get fault(): EmbedFault | null {
+  /** Why this boot can't stand, once the grace is over: inside it the wait shows nothing of its own. */
+  get #over(): EmbedFault | null {
     return this.#slow && !this.#again.coming ? this.#failed : null;
   }
 
-  /** The hop that keeps its page from being served, which may come back; null for a fault of its own. */
-  get #hop(): FrameHop | null {
+  /** This boot is over, and its frame with it: what is wrong stands in its place. */
+  get stopped(): boolean {
+    return this.#over !== null;
+  }
+
+  /** What is wrong, drawn over its place: this boot's fault, or a server still down as its page boots again by itself. */
+  get fault(): EmbedFault | null {
+    if (this.#over) {
+      return this.#over;
+    }
+    const { byItself, down } = this.#again;
+    return byItself && down ? { kind: "down", ...down } : null;
+  }
+
+  /** What keeps its page from being served, which may come back; null for a fault of its own. */
+  get #kept(): Kept | null {
     const failed = this.#failed;
     if (failed?.kind === "down") {
-      return failed.down;
+      return failed;
     }
-    return failed?.kind === "unreached" ? "unreached" : null;
+    return failed?.kind === "unreached" ? { down: "unreached" } : null;
   }
 
   /** It can't stand, whether its grace is over or not. */
@@ -288,6 +308,7 @@ export class EmbedBoot {
 
   /** Try again. */
   again(): void {
+    this.#again.afresh();
     this.#attempt += 1;
   }
 

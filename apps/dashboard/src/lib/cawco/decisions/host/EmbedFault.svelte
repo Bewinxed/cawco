@@ -28,9 +28,8 @@
 {#if fault.kind === "down"}
   <FrameDown
     class="size-full rounded-xs overflow-y-auto fold-room-0"
-    down={fault.down}
+    hop={fault}
     {onretry}
-    why={fault.why}
   />
 {:else}
   <div

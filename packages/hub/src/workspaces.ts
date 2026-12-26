@@ -75,6 +75,7 @@ import {
   type WorkspaceUnlanded,
   type WorkspaceWorkEnd,
 } from "@cawco/core/workspace/controls";
+import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { namedAndMore } from "@cawco/providers/names";
 import { Deferred, Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
@@ -568,19 +569,25 @@ export interface SettledOn {
  * hands it to createWorkItems as one `forWorkspaces`, passed on whole.
  */
 /**
- * Why a design whose workspace went can't come back as it is opened
- * (workspaces.ts `revive`): `origin` no longer holds the commit it retired
- * on (`commit`, the branch that held it); it was discarded; it retired with
- * no head the hub can place (`unrecorded`); its machine is away
- * (`offline`, which passes once the machine answers); or its cut again
- * failed for another reason, `why` its machine's words.
+ * Why a design whose workspace went never comes back: `origin` no longer
+ * holds the commit it retired on (`commit`, the branch that held it); it was
+ * discarded; it retired with no head the hub can place (`unrecorded`); or
+ * what it was put away with is missing (`failed`, `why` in words).
  */
-export type GoneWhy =
+export type LostWhy =
   | { kind: "commit"; branch: string }
   | { kind: "discarded" }
   | { kind: "unrecorded" }
-  | { kind: "offline" }
   | { kind: "failed"; why: string };
+
+/**
+ * Why a design whose workspace went can't come back as it is opened
+ * (workspaces.ts `revive`): never ({@link LostWhy}), or not now, and asked
+ * again it may: its machine is away (`offline`), or cutting it again was
+ * refused (`refused`, `why` in its machine's words).
+ */
+export type GoneWhy =
+  LostWhy | { kind: "offline" } | { kind: "refused"; why: string };
 
 /**
  * What opening a design whose workspace went did (workspaces.ts `revive`):
@@ -2301,14 +2308,16 @@ export const createWorkspaces = ({
    * machine says the stage runs, the stage holds it (`stageRuns`).
    */
   const REVIVE_START_MS = STAGE_CLONE_MS + STAGE_READY_MS;
-  /** Each workspace cut again for an open, by when ({@link revive}): held {@link REVIVE_START_MS} for the open's stage. */
+  /** Each workspace an open came back to, by when ({@link revive}): held {@link REVIVE_START_MS} for the open's stage. */
   const revivedAt = new Map<string, number>();
+  /** The workspaces designs are being built in, by how many ({@link whileBuilt}). */
+  const builtIn = new Map<string, number>();
   /**
    * THE ONE READ OF WHAT A WORKSPACE SERVES THAT HOLDS IT, in words, or
    * nothing: a stage running in it (`stageRuns`: a preview's server or a
    * sheet in use, which sleeps half an hour after its last use), an open
-   * that just cut it again starting its stage ({@link revivedAt}), or a
-   * preview being made from it. No artifact holds it (the owner's pick on
+   * that just cut it again starting its stage ({@link revivedAt}), a design
+   * of it being built ({@link whileBuilt}), or a preview being made from it. No artifact holds it (the owner's pick on
    * 2026-11-22, "Comes back when you open it"): four rules that guessed
    * when the person was done with a design (a look, a seen mark, an act
    * since its put, its row standing) each closed one he was using, or kept
@@ -2325,7 +2334,36 @@ export const createWorkspaces = ({
       }
       revivedAt.delete(workspace.id);
     }
+    if (builtIn.has(workspace.id)) {
+      return "a design of it is being built";
+    }
     return treeHold(workspace.id, workspace.machineId);
+  };
+  /**
+   * `work`, a design's build in workspace `id`, which stays for as long as it
+   * runs: a build nobody waits on may stand an hour in its machine's line
+   * (agent stage.ts `inTurn`). Settled again as the last one ends, so one cut
+   * again for its build alone goes at once.
+   */
+  const whileBuilt = async <T>(
+    id: string,
+    work: () => Promise<T>
+  ): Promise<T> => {
+    builtIn.set(id, (builtIn.get(id) ?? 0) + 1);
+    try {
+      return await work();
+    } finally {
+      const left = (builtIn.get(id) ?? 1) - 1;
+      if (left > 0) {
+        builtIn.set(id, left);
+      } else {
+        builtIn.delete(id);
+        // A place and a design folder are no workspace of the hub's to settle.
+        if (workspaceIdKindOf(id) === "clone") {
+          settleSoon(id);
+        }
+      }
+    }
   };
   /** What tree `key` (a workspace, or a place over a folder) on `machineId` serves that holds it, in words, or nothing ({@link servedHold}). */
   const treeHold = (key: string, machineId: string): string | undefined => {
@@ -2972,9 +3010,10 @@ export const createWorkspaces = ({
    * ({@link CONTROL_WORKSPACE_CLONES}) cleared in its turn ({@link
    * clearLeft}), its row as it is: an archive deletes the clone whole, so
    * whatever stands at its path was written since, and would stand in the way
-   * of a cut again. One being cut again is left to that cut; one that stays,
-   * for a while, less and less often (settle-tries.ts), its reason logged
-   * once.
+   * of a cut again. One being cut again is left to that cut; one a stage runs
+   * in, cut again for an open by a hub that ended before it heard so, until
+   * that stage sleeps; one that stays, for a while, less and less often
+   * (settle-tries.ts), its reason logged once.
    */
   const closeLeftClones = async (
     machineId: string,
@@ -2986,6 +3025,7 @@ export const createWorkspaces = ({
       if (
         workspaceTurns.isBusy(left.id) ||
         recutting.has(left.id) ||
+        stageRuns(left.id, machineId) ||
         leftLooks.waits(left.id)
       ) {
         continue;
@@ -4090,25 +4130,39 @@ export const createWorkspaces = ({
    * ({@link cutUnread}). A machine whose agent is from before 2026-12-26
    * refuses a folder workspace's carry before it runs anything, and so is
    * the cut, until it is updated: a view without the files the delegate had
-   * changed is not the workspace.
+   * changed is not the workspace. A cut its agent's own end cut short is
+   * asked once more: the agent that answers for it is back, and clears what
+   * that one left before it cuts (agent workspace.ts `clearUnfinished`).
    */
   const recutOn = async (
     machineId: string,
     args: Parameters<typeof cutOn>[1]
   ) => {
     const [, , , , at] = args;
-    const checkout = await cutOn(machineId, args).catch((error: unknown) => {
+    const cut = () => cutOn(machineId, args);
+    const again = (error: unknown) => {
       if (
-        at &&
-        !("commit" in at) &&
-        refusesArguments(error, CONTROL_WORKSPACE_CREATE)
+        error instanceof MachineProblem &&
+        error.message === AGENT_RESTARTED_MID_REQUEST
       ) {
-        throw new Error(
-          workWords.olderAgentKeeps(machineName(db, machineId), at.carry)
-        );
+        return cut();
       }
       throw error;
-    });
+    };
+    const checkout = await cut()
+      .catch(again)
+      .catch((error: unknown) => {
+        if (
+          at &&
+          !("commit" in at) &&
+          refusesArguments(error, CONTROL_WORKSPACE_CREATE)
+        ) {
+          throw new Error(
+            workWords.olderAgentKeeps(machineName(db, machineId), at.carry)
+          );
+        }
+        throw error;
+      });
     return "unread" in checkout ? cutUnread(checkout.unread) : checkout;
   };
   type NotCut =
@@ -4320,6 +4374,9 @@ export const createWorkspaces = ({
         return checkout;
       }
       await requireRemade(workspace, checkout, head);
+      // Those its record named, before the row says it is back: what it
+      // serves may be one of them. One its carry brought back has them.
+      await giveMocks(workspace, projectId, workspace.mocksCommit);
       const again =
         db.updateWorkspace(
           workspace.id,
@@ -4328,8 +4385,6 @@ export const createWorkspaces = ({
       onCut?.();
       workspaceChanged?.(again);
       console.log(recutLine(workspace, head));
-      // Those its record named; one its carry brought back has them.
-      await giveMocks(again, projectId, again.mocksCommit);
       return again;
     };
     /** Whether this call's start is the run: one that joins a cut under way hears it after. */
@@ -4397,7 +4452,7 @@ export const createWorkspaces = ({
    * alone is on its row), or retired with no head the hub can place (one before heads were
    * kept, or one kept unread).
    */
-  const goneWhyOf = (workspace: WorkspaceRow): GoneWhy => {
+  const goneWhyOf = (workspace: WorkspaceRow): LostWhy => {
     const missing =
       workspace.putAway?.lost && missingOf(workspace, workspace.putAway);
     if (missing) {
@@ -4435,7 +4490,7 @@ export const createWorkspaces = ({
    * then fails is the open's to say. Read by every surface before it frames
    * such a preview (hub preview-unavailable.ts).
    */
-  const wontComeBack = (id: string): GoneWhy | null => {
+  const wontComeBack = (id: string): LostWhy | null => {
     const [named] = db.workspacesNamed(id);
     if (!named) {
       return { kind: "unrecorded" };
@@ -4454,17 +4509,17 @@ export const createWorkspaces = ({
   const cutFailed = (workspace: WorkspaceRow, error: unknown): GoneWhy => {
     if (error instanceof MachineProblem) {
       const { problem: said } = error;
-      if (said.status === 503) {
+      if (said.status === 503 || error.message === MACHINE_DISCONNECTED) {
         return { kind: "offline" };
       }
       const head = headOf(workspace);
       if (said.response.code === CUT_COMMIT_GONE && head) {
         return { kind: "commit", branch: head.branch };
       }
-      return { kind: "failed", why: said.response.detail };
+      return { kind: "refused", why: said.response.detail };
     }
     return {
-      kind: "failed",
+      kind: "refused",
       why: error instanceof Error ? error.message : String(error),
     };
   };
@@ -4479,10 +4534,9 @@ export const createWorkspaces = ({
       if (cut instanceof ElysiaStatus) {
         return {
           kind: "gone",
-          why: { kind: "failed", why: cut.response.detail },
+          why: { kind: "refused", why: cut.response.detail },
         };
       }
-      revivedAt.set(cut.id, Date.now());
       console.log(
         `[workspaces] ${cut.id}: cut again for a design being opened from it`
       );
@@ -4506,6 +4560,8 @@ export const createWorkspaces = ({
    * to a finished delegate makes; then held {@link REVIVE_START_MS} while
    * the open starts its stage, which holds it from then until it sleeps
    * (`stageRuns`), and it retires again by the same rule as any workspace.
+   * `toBuild`: for a design's build alone, which holds it itself
+   * ({@link whileBuilt}).
    * A workspace whose work landed through a later one cut from it, with no
    * head of its own, is opened in that later one ({@link openedIn}, `moved`:
    * its caller moves the artifact's source there). The owner's pick on
@@ -4513,14 +4569,14 @@ export const createWorkspaces = ({
    * workspace is on its machine (active, held, or cut again now), or why it
    * can't come back ({@link GoneWhy}).
    */
-  const revive = async (id: string): Promise<Revived> => {
+  const revive = async (id: string, toBuild = false): Promise<Revived> => {
     const [named] = db.workspacesNamed(id);
     if (!named) {
       return { kind: "gone", why: { kind: "unrecorded" } };
     }
     const target = openedIn(named);
     const moved = target.id === named.id ? {} : { moved: true as const };
-    return await inWorkspaceTurn(target.id, async (): Promise<Revived> => {
+    const back = async (): Promise<Revived> => {
       let now: Awaited<ReturnType<typeof asItStands>>;
       try {
         now = await asItStands(target.id);
@@ -4530,7 +4586,7 @@ export const createWorkspaces = ({
       if (now instanceof ElysiaStatus) {
         return {
           kind: "gone",
-          why: { kind: "failed", why: now.response.detail },
+          why: { kind: "refused", why: now.response.detail },
         };
       }
       if (!now) {
@@ -4543,6 +4599,14 @@ export const createWorkspaces = ({
         return { kind: "gone", why: goneWhyOf(now) };
       }
       return await cutForDesign(now, moved);
+    };
+    return await inWorkspaceTurn(target.id, async (): Promise<Revived> => {
+      const came = await back();
+      // Whoever's cut it was: this open's stage has yet to start too.
+      if (came.kind === "here" && !toBuild) {
+        revivedAt.set(came.workspace.id, Date.now());
+      }
+      return came;
     });
   };
   /** Whether `workspace` is made again before a send reaches its session: it is retired, a turn may be retiring it, or what stands of it is checked first ({@link unseen}). */
@@ -5198,6 +5262,7 @@ export const createWorkspaces = ({
     heldWork,
     unlandedOf,
     revive,
+    whileBuilt,
     openedIn,
     wontComeBack,
     settleOn,

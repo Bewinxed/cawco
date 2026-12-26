@@ -36,7 +36,6 @@ import { waitArtifact } from "@cawco/core/wait-targets";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { wroteLinesOf } from "@cawco/core/words/comment-lines";
 import { noticeWords } from "@cawco/core/words/notices";
-import { previewWords } from "@cawco/core/words/preview";
 import { workWords } from "@cawco/core/words/work";
 import {
   CONTROL_REPO_ROOT,
@@ -53,7 +52,7 @@ import { stagePlaceRef } from "./caw";
 import { ARTIFACTS_ROOT } from "./config";
 import type { ArtifactRow } from "./db/artifacts";
 import type { SentMessageRow } from "./db/sends";
-import { goneDownOf } from "./design-revive";
+import { lostWords } from "./design-revive";
 import type { HubContext } from "./hub-context";
 import { ARTIFACT_ERRORS_ORIGIN, ARTIFACT_HANDED_ORIGIN } from "./hub-words";
 import type { HubTimer } from "./lifetime";
@@ -1033,7 +1032,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
    * 2026-11-26 only his open did, and the rest sent the retired clone's
    * path to its machine, which answered "No vite.config … above …", so
    * design-system board 683a4a42 read as dark and was made again by hand.
-   * Its words when it can't come back ({@link goneDownOf}).
+   * Its words when it can't come back.
    */
   const stageRevived = async (at: StageAt) => {
     const retired =
@@ -1051,17 +1050,30 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       const here: { at: StageAt } = { at: revived.workspace.id };
       return here;
     }
-    const gone = goneDownOf(revived.why);
-    const named = shortId(retired.id);
-    return gone.down === "machine"
-      ? awayProblem(
+    const { why } = revived;
+    const retiredWords = `The workspace ${shortId(retired.id)} it was made in retired`;
+    switch (why.kind) {
+      case "offline":
+        return awayProblem(
           retired.machineId,
-          `The workspace ${named} it was made in retired, and its machine isn't connected to the hub to build it again, so its stage can't run.`
-        )
-      : problem(409, {
-          code: "stage-workspace-gone",
-          detail: `The workspace ${named} it was made in retired and can't be built again, so its stage can't run. ${gone.why ?? previewWords.goneLine}`,
+          `${retiredWords}, and its machine isn't connected to the hub to build it again, so its stage can't run.`
+        );
+      case "refused":
+        return problem(502, {
+          code: "stage-said-no",
+          detail: `${retiredWords}, and building it again failed, so its stage can't run now: ${why.why}`,
         });
+      case "commit":
+      case "discarded":
+      case "failed":
+      case "unrecorded":
+        return problem(409, {
+          code: "stage-workspace-gone",
+          detail: `${retiredWords} and can't be built again, so its stage can't run. ${lostWords(why)}`,
+        });
+      default:
+        return why satisfies never;
+    }
   };
   /**
    * The folder tree `at` stands for now, with its machine, a workspace that

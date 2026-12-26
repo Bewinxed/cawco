@@ -879,28 +879,41 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
    * a server still compiling.
    */
   const reviving = makeJoin<string, RevivedAnswer>();
-  /** Since when each origin {@link reviving} holds has been cut again. */
-  const revivedSince = new Map<string, number>();
+  /** Since when a page of each origin is held for the hub to make ready what it is served from: its workspace cut again, its design's first build. */
+  const heldSince = new Map<string, number>();
+  /** `work`, which a page of origin `key` is held for ({@link heldSince}). */
+  const holding = async <T>(
+    key: string,
+    work: () => Promise<T>
+  ): Promise<T> => {
+    const since = heldSince.get(key) ?? Date.now();
+    heldSince.set(key, since);
+    try {
+      return await work();
+    } finally {
+      heldSince.delete(key);
+    }
+  };
   /** The workspace machine origin `key` is served from, which its machine said is gone, cut again by the hub (wire.ts `REVIVE_PATH`), or why it can't be. */
   const revive = (key: string): Promise<RevivedAnswer> =>
-    reviving.runPromise(key, () => {
-      revivedSince.set(key, Date.now());
-      return env.link.hub["__cawco-preview"]
-        .revive({ key })
-        .post()
-        .then((sent): RevivedAnswer => {
-          const said = answered(sent);
-          return succeeded(said)
-            ? dataOf(said)
-            : { ok: false, down: "gone", why: null };
-        })
-        .catch((error: unknown): RevivedAnswer => ({
-          ok: false,
-          down: "machine",
-          why: `the hub didn't answer: ${causeOf(error)}`,
-        }))
-        .finally(() => revivedSince.delete(key));
-    });
+    reviving.runPromise(key, () =>
+      holding(key, () =>
+        env.link.hub["__cawco-preview"]
+          .revive({ key })
+          .post()
+          .then((sent): RevivedAnswer => {
+            const said = answered(sent);
+            return succeeded(said)
+              ? dataOf(said)
+              : { ok: false, down: "gone", why: null };
+          })
+          .catch((error: unknown): RevivedAnswer => ({
+            ok: false,
+            down: "machine",
+            why: `the hub didn't answer: ${causeOf(error)}`,
+          }))
+      )
+    );
 
   /**
    * A hub-owned path on origin `key` relayed to the hub as the browser sent
@@ -1872,13 +1885,28 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     });
   }
 
+  /** Design `id`'s build looked at by the hub for a view on origin `key`, its first made where it has none (wire.ts `BUILT_CURRENT_PATH`): settled once that is done or can't be. */
+  const lookedAt = async (id: string, key: string): Promise<void> => {
+    try {
+      await env.link.hub["__cawco-preview"].built({ id }).post({ stories: [] });
+    } catch (error) {
+      previewFailed(
+        HOP,
+        key,
+        `the hub didn't look at ${id}'s build: ${causeOf(error)}`
+      );
+    }
+  };
+
   /**
    * Design `row`'s graph at its canvas's own address, drawn from the build
    * the hub holds (graph-host.ts): no machine is asked for any of it, so it
    * opens whatever became of its stage, its workspace or its machine. A
    * look at whether an edit has moved it since goes on behind the answer.
+   * A design with no such build is held for its first, which the hub makes
+   * now (server.ts `builtForOpen`): one wait, then the drawing.
    * Null where the page asks for the live stage (core `LIVE_PARAM`), and for
-   * a design with no such build, whose stage draws it.
+   * a design no build comes of, whose stage draws it, or says why it can't.
    */
   async function graphFrom(
     row: MachineRow,
@@ -1894,7 +1922,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return null;
     }
     const { files } = canvasOf(`${url.pathname}${url.search}`);
-    const graph = graphHeld(row.id, files);
+    let graph = graphHeld(row.id, files);
+    if (!graph) {
+      await holding(key, () => lookedAt(row.id, key));
+      graph = graphHeld(row.id, files);
+    }
     if (!graph) {
       return null;
     }
@@ -1915,19 +1947,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     }
     env.letGo(
       "a design's build looked at",
-      Effect.promise(async () => {
-        try {
-          await env.link.hub["__cawco-preview"]
-            .built({ id: row.id })
-            .post({ stories: [] });
-        } catch (error) {
-          previewFailed(
-            HOP,
-            key,
-            `the hub didn't look at ${row.id}'s build: ${causeOf(error)}`
-          );
-        }
-      })
+      Effect.promise(() => lookedAt(row.id, key))
     );
     const ticket = writeTicketOf(row.id, ticketed);
     const keyed = await withKeyedOverlay(
@@ -2446,8 +2466,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     const url = new URL(request.url);
     const { pathname } = url;
     if (pathname === PREVIEW_PING_PATH) {
-      // Its workspace cut again for an open: the page is held meanwhile.
-      const since = revivedSince.get(key);
+      const since = heldSince.get(key);
       return since === undefined
         ? pingOrigin(key)
         : ping(String(Date.now() - since));

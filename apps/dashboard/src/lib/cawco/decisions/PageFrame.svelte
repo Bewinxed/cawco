@@ -365,7 +365,7 @@
   /** Its way back by itself, from a page nothing served. */
   const again = new FrameAgain({
     awaits: () => (src === null || spoke ? null : `${tries} ${src}`),
-    hop: () => down?.down ?? null,
+    hop: () => down,
     load: () => {
       tries += 1;
     },
@@ -438,6 +438,10 @@
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
   });
+  $effect(() => {
+    track(shownPage);
+    again.afresh();
+  });
 </script>
 
 {#if problem}
@@ -454,38 +458,41 @@
       {title}
     />
   </div>
-{:else if down && !again.coming}
-  <!-- Nothing serves the page: every frame's down state, in its place. -->
-  <FrameDown
-    class="flex-auto"
-    down={down.down}
-    onretry={() => {
-      tries += 1;
-    }}
-    why={down.why}
-  />
 {:else}
   <!-- The frame's bones until the page has loaded, the frame mounted under
-       them from the moment its address is known. -->
-  <SkeletonOf
-    label={waitWords.decisionPage}
-    bones={pageBones}
-    class="flex-auto"
-    column
-    fill
-    loading={!loaded || again.coming}
-    mounted
-    place="decisions:page-frame"
-  >
-    {#if src}
-      <LoneFrame
-        class="block min-h-0 w-full flex-auto"
-        onload={hello}
-        place={{ headed: true, inset: { bottom: insetBottom } }}
-        {src}
-        title="Decision page: {title}"
-        bind:frame
+       them from the moment its address is known; nothing serving it, every
+       frame's down state stands over it. -->
+  <div class="relative flex min-h-0 flex-auto flex-col">
+    <SkeletonOf
+      label={waitWords.decisionPage}
+      bones={pageBones}
+      class="flex-auto"
+      column
+      fill
+      loading={!(again.down || (loaded && !again.coming))}
+      mounted
+      place="decisions:page-frame"
+    >
+      {#if src}
+        <LoneFrame
+          class="block min-h-0 w-full flex-auto"
+          onload={hello}
+          place={{ headed: true, inset: { bottom: insetBottom } }}
+          {src}
+          title="Decision page: {title}"
+          bind:frame
+        />
+      {/if}
+    </SkeletonOf>
+    {#if again.down}
+      <FrameDown
+        class="absolute inset-0"
+        hop={again.down}
+        onretry={() => {
+          again.afresh();
+          tries += 1;
+        }}
       />
     {/if}
-  </SkeletonOf>
+  </div>
 {/if}

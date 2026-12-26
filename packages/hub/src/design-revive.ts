@@ -22,7 +22,7 @@ import { servedOf, sheetOf } from "./artifacts/served";
 import type { Artifacts } from "./artifacts/service";
 import type { ArtifactRow } from "./db/artifacts";
 import type { RevivedAnswer } from "./preview-server/wire";
-import type { GoneWhy, Workspaces } from "./workspaces";
+import type { GoneWhy, LostWhy, Workspaces } from "./workspaces";
 
 /** What a revive reads of the hub. */
 export interface DesignReviveDeps {
@@ -32,63 +32,70 @@ export interface DesignReviveDeps {
   revive: Workspaces["revive"];
 }
 
-/**
- * The down state of a design that can't come back, by why: `machine` while
- * its machine is away, whose cover says so and loads the frame again once
- * it answers (the owner's word on 2026-11-22: "If its machine is off, it
- * waits for the machine"); `gone` with the reason's line for the rest. The
- * proxy's page after an open (design-revive's answer) and the hub's read
- * before any (preview-unavailable.ts) say it alike.
- */
-export const goneDownOf = (
-  why: GoneWhy
-): { down: "gone" | "machine"; why: string | null } => {
+/** Why a design never comes back, in the words its view says it by. */
+export const lostWords = (why: LostWhy): string => {
   switch (why.kind) {
-    case "offline":
-      return { down: "machine", why: null };
     case "commit":
-      return { down: "gone", why: previewWords.goneWhy.commit(why.branch) };
+      return previewWords.goneWhy.commit(why.branch);
     case "discarded":
-      return { down: "gone", why: previewWords.goneWhy.discarded };
+      return previewWords.goneWhy.discarded;
     case "unrecorded":
-      return { down: "gone", why: previewWords.goneWhy.unrecorded };
+      return previewWords.goneWhy.unrecorded;
     case "failed":
-      return { down: "gone", why: previewWords.goneWhy.failed(why.why) };
+      return previewWords.goneWhy.failed(why.why);
     default:
       return why satisfies never;
   }
 };
 
-/** The proxy's page for a design that can't come back ({@link goneDownOf}). */
-const goneAnswer = (why: GoneWhy): RevivedAnswer => ({
-  ok: false,
-  ...goneDownOf(why),
-});
+/**
+ * What opening a design whose workspace went answers where it isn't back, by
+ * why: `machine` while its machine is away, whose cover says so and loads the
+ * frame again once it answers (the owner's word on 2026-11-22: "If its
+ * machine is off, it waits for the machine"); `server` where cutting it again
+ * was refused, as a server that didn't start is said, with Try again; `gone`
+ * for a version that never comes back.
+ */
+const goneDownOf = (why: GoneWhy): Exclude<RevivedAnswer, { ok: true }> => {
+  switch (why.kind) {
+    case "offline":
+      return { ok: false, down: "machine", why: null };
+    case "refused":
+      return { ok: false, down: "server", why: why.why };
+    case "commit":
+    case "discarded":
+    case "failed":
+    case "unrecorded":
+      return { ok: false, down: "gone", why: lostWords(why) };
+    default:
+      return why satisfies never;
+  }
+};
 
 export const createDesignRevive =
   (deps: DesignReviveDeps) =>
-  /** Artifact `row`'s workspace, which its machine said is gone, back on its machine, or why it can't be. */
-  async (row: ArtifactRow): Promise<RevivedAnswer> => {
+  /** Artifact `row`'s workspace, which its machine said is gone, back on its machine, or why it can't be; `toBuild`, for its build alone (workspaces.ts `revive`). */
+  async (row: ArtifactRow, toBuild = false): Promise<RevivedAnswer> => {
     const design = designOf(row);
     if (design) {
       const why = await deps.design(design.tree, design.files);
       return why === undefined
         ? { ok: true }
-        : goneAnswer({ kind: "failed", why });
+        : goneDownOf({ kind: "refused", why });
     }
     const workspace = sheetOf(row)?.workspace ?? servedOf(row)?.workspace;
     if (!workspace) {
       return { ok: false, down: "gone", why: null };
     }
-    const revived = await deps.revive(workspace);
+    const revived = await deps.revive(workspace, toBuild);
     if (revived.kind === "gone") {
-      return goneAnswer(revived.why);
+      return goneDownOf(revived.why);
     }
     if (revived.moved) {
       const moved = await deps.moveServed(row.id, revived.workspace);
       if (moved instanceof ElysiaStatus) {
-        return goneAnswer({
-          kind: "failed",
+        return goneDownOf({
+          kind: "refused",
           why: String(moved.response.detail),
         });
       }

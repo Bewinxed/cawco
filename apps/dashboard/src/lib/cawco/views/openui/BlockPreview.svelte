@@ -268,13 +268,18 @@
   const again = new FrameAgain({
     // It loads as it nears the view: one out of it says nothing by design.
     awaits: () => (inView && !spoke ? served : null),
-    hop: () => down?.down ?? null,
+    hop: () => down,
     load: () => {
       loads += 1;
     },
     origin: () => served?.origin ?? null,
     seen: () => true,
     stands: () => stands,
+  });
+
+  $effect(() => {
+    track(pageId);
+    again.afresh();
   });
 
   const keyed = new KeyedLoad();
@@ -370,7 +375,7 @@
         bones={pageBones}
         class="absolute inset-0"
         fill
-        loading={!(loaded || down) || again.coming}
+        loading={!(again.down || (loaded && !again.coming))}
         mounted
         place="files:block-preview"
       >
@@ -385,15 +390,15 @@
           />
         {/if}
       </SkeletonOf>
-      {#if down && !again.coming}
+      {#if again.down}
         <!-- Nothing serves the page: every frame's down state, over its frame. -->
         <FrameDown
           class="absolute inset-0"
-          down={down.down}
+          hop={again.down}
           onretry={() => {
+            again.afresh();
             loads += 1;
           }}
-          why={down.why}
         />
       {/if}
     </div>

@@ -320,6 +320,7 @@ import { noRepositoryAt, straysIn } from "./stand-ins";
 import { isUnspoken } from "./text-names";
 import { mocksChanged } from "./ui-mocks";
 import { otherAt, ownerAt } from "./whose-folder";
+import { cutting, isBeingCut } from "./workspace-cuts";
 import { cloneHolding, workspaceRefs } from "./workspace-records";
 
 const SYMREF = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
@@ -825,6 +826,9 @@ export const poolHeldClones = async (): Promise<void> => {
         if (archiving.has(ref.id)) {
           return "an archive is closing it";
         }
+        if (isBeingCut(ref.id)) {
+          return "it is being cut";
+        }
         if (isStarting(ref.id) || closeUnderWay(ref.id)) {
           return "its boundary is starting or closing";
         }
@@ -1092,14 +1096,23 @@ const storesReady = async (id: string, waiting: () => void): Promise<void> => {
  * files it had changed ({@link FolderRemake}), refused when its folder is a
  * repository now: a clone could take none of them.
  */
-export const createWorkspace = async (
-  {
-    gettingStores,
-    placeRows,
-  }: {
-    gettingStores: (id: string) => void;
-    placeRows: (cwd: string, projectId: string) => Promise<void>;
-  },
+export const createWorkspace = (
+  making: Making,
+  ...asked: ControlArgs<typeof CONTROL_WORKSPACE_CREATE>
+): Promise<WorkspaceCheckout> => {
+  const [, id] = asked;
+  return cutting(id, () => createNow(making, ...asked));
+};
+
+/** What a create asks of the daemon it runs in. */
+interface Making {
+  gettingStores: (id: string) => void;
+  placeRows: (cwd: string, projectId: string) => Promise<void>;
+}
+
+/** {@link createWorkspace}'s cut, which whatever reads the workspace waits for (workspace-cuts.ts). */
+const createNow = async (
+  { gettingStores, placeRows }: Making,
   ...[dir, id, projectId, account, at, first]: ControlArgs<
     typeof CONTROL_WORKSPACE_CREATE
   >

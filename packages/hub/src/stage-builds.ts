@@ -16,7 +16,9 @@
  *
  * A build is asked of the artifact's machine ({@link StageBuilds.changed})
  * as its agent works on it: when the artifact is made, changed or read, when
- * a decision page showing it goes out, and as a turn of its session's ends.
+ * a decision page showing it goes out, and as a turn of its session's ends,
+ * then in its machine's line where it neither waits on the person nor stands
+ * on a screen ({@link StageBuilds.later}).
  * A person's view only looks ({@link StageBuilds.look}), as it opens and
  * every {@link LOOK_MS} while it stays open: the machine says how the files
  * the build held was built from stand, waking nothing, and an edit made
@@ -260,6 +262,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   /** How often each artifact's build was asked again since anyone last asked it ({@link tryAgain}), and those whose next ask waits. */
   const tries = new Map<string, number>();
   const retrying = new Set<string>();
+  /** The designs built where nobody waits on them, from when their files may have moved until that build is made ({@link later}); `viewed`, a view of one has it built at once instead. */
+  const owed = new Map<string, { viewed: boolean }>();
 
   /** The design graph `row` names whose stories other views draw from its build: a project's states files, never a design folder's pages, which only its own graph shows. */
   const builtSheet = (row: ArtifactRow | undefined) => {
@@ -646,7 +650,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     why: string,
     sheet: BuiltAt,
     said: Awaited<ReturnType<typeof asked>>,
-    quiet = false
+    told = true
   ): Promise<BuildRan> => {
     const held = heldBuild(id);
     if ("busy" in said) {
@@ -658,11 +662,11 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       if (at !== "away") {
         console.warn(`[stage-builds] ${shortId(id)} (${why}): ${words}`);
       }
-      // Its session hears of its own code alone, and one nobody is at work on tells no one: its next view says so.
-      if (at === "code" && held && !quiet) {
+      // Its session hears of its own code alone, and one nobody is at work on (`told` false) tells no one: its next view says so.
+      if (at === "code" && held && told) {
         deps.failing(id, words);
       }
-      if (at === "unstarted" && !quiet) {
+      if (at === "unstarted" && told) {
         tryAgain(id);
       }
       // The build held stands, as the owner picked.
@@ -701,23 +705,27 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   };
 
   /**
-   * Artifact `id` built where nobody waits on it (design-backfill.ts). It
+   * Artifact `id` built where nobody waits on it, its session `told` where
+   * its code doesn't build. It
    * may stand in its machine's line for an hour, so until its answer comes
    * any other build of the design goes ahead of it; one under way then is
    * newer, and is the one taken.
    */
-  const quietly = async (id: string): Promise<BuildRan> => {
-    const why = "it had no build to open on";
+  const quietly = async (
+    id: string,
+    why: string,
+    { edited = false, told }: { edited?: boolean; told: boolean }
+  ): Promise<BuildRan> => {
     const sheet = graphOf(id);
     if (!sheet) {
       return { fault: null };
     }
-    const said = await asked(id, sheet, { quiet: true }).catch(
+    const said = await asked(id, sheet, { edited, quiet: true }).catch(
       (error: unknown) => ({
         refused: error instanceof Error ? error.message : String(error),
       })
     );
-    return await joined(id, why, () => came(id, why, sheet, said, true));
+    return await joined(id, why, () => came(id, why, sheet, said, told));
   };
 
   /** `run` as artifact `id`'s one build under way, or the one that is; its files having moved meanwhile, one more after it. */
@@ -758,26 +766,57 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     await ensure(id, why, true);
   };
 
+  /** Of {@link owed}, those whose files may have moved since the build under way was asked. */
+  const owedAgain = new Set<string>();
+  /** Artifact `id`'s files may have moved, and nobody waits on it: built in its machine's line, once however often that is said before it begins. */
+  const later = async (
+    id: string,
+    why: string,
+    edited: boolean
+  ): Promise<void> => {
+    owedAgain.add(id);
+    if (owed.has(id)) {
+      return;
+    }
+    owed.set(id, { viewed: false });
+    while (owedAgain.delete(id)) {
+      const { busy } = await quietly(id, why, { edited, told: true });
+      if (busy) {
+        owedAgain.add(id);
+      }
+    }
+    owed.delete(id);
+  };
+
   /**
    * Artifact `id`'s session ended a turn: built where that moved one of its
    * files, or it has no build its graph is drawn from; one whose code failed
    * is tried again once something was written where its session works. Never
    * for a newer CawCo alone: a build of an older one draws as it did, and the first turn
    * after an update built every design its session ever made (2026-12-26:
-   * twenty at once).
+   * twenty at once). `wanted`, by the person or a screen: at once, else
+   * where nobody waits on it ({@link later}).
    */
-  const turned = async (id: string, why: string): Promise<void> => {
+  const turned = async (
+    id: string,
+    why: string,
+    wanted: boolean
+  ): Promise<void> => {
     const sheet = graphOf(id);
     if (!sheet) {
       return;
     }
     tries.delete(id);
+    // One held that this CawCo's canvas can't draw is made anew, edited or not.
+    const edited = !heldBuild(id) || graphBuildOf(sheet.row) !== null;
+    if (!wanted) {
+      await later(id, why, edited);
+      return;
+    }
     if (running.isRunning(id)) {
       buildAgain.add(id);
       return;
     }
-    // One held that this CawCo's canvas can't draw is made anew, edited or not.
-    const edited = !heldBuild(id) || graphBuildOf(sheet.row) !== null;
     await joined(id, why, () => buildNow(id, why, edited));
   };
 
@@ -806,7 +845,9 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
    * differing from the last's: it is built, and its panel is told
    * ({@link StageBuildsDeps.graphed}). Files found moved as the view opens
    * are left: the design is seen as its agent left it, and opening one
-   * compiles nothing. One with no build yet is asked its first.
+   * compiles nothing, but for one whose build is {@link owed}: it is made
+   * now, and takes the held one's place as it comes. One with no build yet
+   * is asked its first.
    */
   const look = async (
     id: string,
@@ -816,11 +857,19 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     const held = heldBuild(id);
     const files = graphOf(id);
     if (!held || (files && graphBuildOf(files.row) === null)) {
-      // None its graph is drawn from, so its stage draws it: built beside that. One whose code doesn't build is its agent's to mend: no view of it tries again.
+      // None its graph is drawn from, so its stage draws it: built beside that. One whose code doesn't build is its agent's to mend: no view of it tries again; one its machine or workspace wasn't there for is, once they are ({@link reachable}).
       if (!failed.has(id) && unbuildable(id) === null) {
         await ensure(id, why, force);
       }
       return;
+    }
+    const waiting = owed.get(id);
+    if (waiting?.viewed === false) {
+      waiting.viewed = true;
+      deps.lifetime.fork(
+        "a design built for its view",
+        Effect.promise(() => changed(id, why))
+      );
     }
     if (!force && Date.now() - (lookedAt.get(id) ?? 0) < LOOK_MS) {
       return;
@@ -982,11 +1031,30 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
   });
 
+  /** Artifacts `ids`' machine or workspace came or went (server.ts `previewsMoved`): each whose first build met neither is asked it again by its next view ({@link look}), the person who opened it among them. */
+  const reachable = (ids: Iterable<string>): void => {
+    for (const id of ids) {
+      if (failed.get(id)?.at === "away") {
+        failed.delete(id);
+      }
+    }
+  };
+
   return {
     changed,
     turned,
-    /** Artifact `id` built where nobody waits on it (design-backfill.ts). */
-    quietly,
+    reachable,
+    /** Artifact `id`'s first build made for whoever opened it, unless its code is known not to build: that is its agent's to mend. */
+    first: async (id: string): Promise<void> => {
+      if (failed.get(id)?.at !== "code") {
+        await ensure(id, "it was opened", true);
+      }
+    },
+    /** Artifact `id`, which holds no build to open on, built in its turn of the pass over such designs (design-backfill.ts): `waited`, at once, else where nobody waits on it. */
+    held: (id: string, waited: boolean): Promise<BuildRan> => {
+      const why = "it had no build to open on";
+      return waited ? ensure(id, why, true) : quietly(id, why, { told: false });
+    },
     standing,
     shows,
     /** What the stylesheets of artifact `id`'s build held do to one another's drawings (core `BuiltSheets`): read by the hub alone, as it says which stories a page draws itself. */

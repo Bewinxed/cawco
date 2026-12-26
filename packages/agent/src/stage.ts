@@ -214,6 +214,7 @@ import { excludeFromCheckout } from "./checkout-exclude";
 import { letGo, runFork, runPromise, runSync } from "./daemon-runtime";
 import { readDesignMap } from "./design-map";
 import { runHubCommand } from "./hub-command";
+import { cutMark } from "./interrupted-cut";
 import { type MemoryNow, memoryNow } from "./machine-room";
 import { type CompileDesigns, keepMade, wantMade } from "./made-store";
 import {
@@ -283,6 +284,7 @@ import {
   type ViteServer,
 } from "./stage-render";
 import { userBun } from "./user-bun";
+import { cutEnded, isBeingCut } from "./workspace-cuts";
 import { keepPlace, workspaceRefs } from "./workspace-records";
 
 /** The package each framework a sheet mounts is installed as. */
@@ -562,8 +564,13 @@ const treeOf = async (
  * a place's in its stage clone, stage-clone.ts `installStage`), before the
  * stage reads what is installed. A stage running on that root installs on
  * its own wake instead, and starts again on what it installed ({@link wake}).
+ * `quiet`: for a build nobody waits on.
  */
-const installedFor = async (tree: Tree, from: string): Promise<void> => {
+const installedFor = async (
+  tree: Tree,
+  from: string,
+  quiet = false
+): Promise<void> => {
   const root = upFrom(from, tree.folder).find(toolchainAt);
   if (!root) {
     return;
@@ -579,10 +586,11 @@ const installedFor = async (tree: Tree, from: string): Promise<void> => {
     from: root,
     shownAs: tree.ref.path,
     design,
+    quiet,
   });
   switch (workspaceIdKind(tree.ref.id)) {
     case "place":
-      await installStage(tree.ref, tree, root);
+      await installStage(tree.ref, tree, root, quiet);
       return;
     // A design folder's `node_modules` only this makes, as a place's clone's.
     case "design":
@@ -2900,22 +2908,19 @@ export async function buildStage(
     );
   }
   return ask.quiet
-    ? await inTurn(ports, workspace, ask, () => built(ask)).catch(failed)
+    ? await inTurn(workspace, ask, () => built(ask)).catch(failed)
     : await built(ask);
 }
 
 /**
  * A build nobody waits on (`quiet`), made by `build` in its turn of the
  * machine's heavy-work line (core heavy-slots.ts), behind every check that
- * came before it and ahead of those that come after. Its clone is cut and
- * its project installed first, which takes a turn of its own: a run that
- * held one while it waited on an install's would wait on itself where the
- * machine has a single slot. A build a person or an agent asks for meanwhile
+ * came before it and ahead of those that come after, its project's install
+ * with it. A build a person or an agent asks for meanwhile
  * is made at once, and this one then finds it standing. No turn within the
  * line's longest wait is `busy`: the hub asks again.
  */
 const inTurn = async (
-  ports: StagePorts,
   workspace: WorkspaceRef,
   ask: StageBuild,
   build: () => Promise<StageBuildAnswer>
@@ -2923,7 +2928,9 @@ const inTurn = async (
   if (!folderStands(workspace.path)) {
     return treeGone(workspace);
   }
-  await designAt(ports, workspace, ask);
+  if ((await stoodNow(workspace, ask)).current) {
+    return { fresh: true };
+  }
   const lease = await takeSlot(
     machinePlace(),
     `a design's build (${shortId(ask.artifact)})`,
@@ -3009,7 +3016,7 @@ const designAt = async (
     throw new Error("A design graph names no file to build.");
   }
   const at = pages ? join(tree.folder, "package.json") : first;
-  await installedFor(tree, dirname(at));
+  await installedFor(tree, dirname(at), ask.quiet);
   return { at, named, pages, tree };
 };
 
@@ -3040,6 +3047,33 @@ const buildAt = async <T>(
   return schema.parse(built);
 };
 
+/** How the files design `ask` was last built from here stand now ({@link readsMoved}), none said where it never was; `current`: the build the hub holds is of them as they are, and does for this ask. */
+const stoodNow = async (workspace: WorkspaceRef, ask: StageBuild) => {
+  const host = await stageHostKey();
+  const reads = await buildReads(workspace.id, ask.artifact);
+  const moved =
+    reads &&
+    (await readsMoved(
+      workspace.id,
+      ask.artifact,
+      workspace.path,
+      reads,
+      ask.files
+    ));
+  // A turn that moved none of its files leaves it as it was built, by whichever host.
+  const stands =
+    reads !== null &&
+    moved === null &&
+    (reads.host === host || ask.edited === true);
+  return {
+    current: stands && reads.key === ask.have,
+    host,
+    moved,
+    /** The key of the build made here of them as they are. */
+    standing: stands ? reads.key : null,
+  };
+};
+
 async function buildNow(
   ports: StagePorts,
   workspace: WorkspaceRef,
@@ -3049,21 +3083,12 @@ async function buildNow(
   if (!folderStands(path)) {
     return treeGone(workspace);
   }
-  const host = await stageHostKey();
-  const reads = await buildReads(workspace.id, ask.artifact);
-  const moved =
-    reads &&
-    (await readsMoved(workspace.id, ask.artifact, path, reads, ask.files));
+  const { current, host, moved, standing } = await stoodNow(workspace, ask);
   if (ask.look) {
     // With no word of what the hub's build read, nothing here says an edit moved it: its agent's next turn builds it.
     return moved === null ? { fresh: true } : { moved };
   }
-  // A turn that moved none of its files leaves it as it was built, by whichever host.
-  const stands =
-    reads !== null &&
-    moved === null &&
-    (reads.host === host || ask.edited === true);
-  if (stands && reads.key === ask.have) {
+  if (current) {
     return { fresh: true };
   }
   const broken = ask.edited
@@ -3078,7 +3103,7 @@ async function buildNow(
   const place = hostPlaceOf(tree, at, pages);
   const { root } = place;
   const kept = await buildRecord(root, ask.artifact);
-  if (stands && kept?.built.key === reads.key) {
+  if (kept && standing === kept.built.key) {
     return { built: kept.built };
   }
   // A stage up on this root installs its project itself, and starts again on it.
@@ -3533,8 +3558,28 @@ export async function wakeSource(
     await wake(known, "a preview's request", navigation);
     return;
   }
-  const tree = await treeOf(await sourceWorkspace(source.workspace), ports);
-  if (source.stage && workspaceIdKind(source.workspace) === "design") {
+  const { workspace } = source;
+  const ref = await sourceWorkspace(workspace);
+  try {
+    await startSource(await treeOf(ref, ports), source);
+  } catch (error) {
+    // Put away as it started: what it says of the folder is of one half gone.
+    if (closing.has(workspace) || !folderStands(ref.path)) {
+      throw new WorkspaceNotHere(
+        `Workspace ${workspace} was put away as its stage started.`,
+        { cause: error }
+      );
+    }
+    throw error;
+  }
+}
+
+/** What serves preview source `source` started in `tree`, and waited on ({@link wakeSource}). */
+async function startSource(
+  tree: Tree,
+  source: Extract<PreviewSource, { port: number }>
+): Promise<void> {
+  if (source.stage && workspaceIdKind(tree.ref.id) === "design") {
     await rootStage(tree, tree.folder, "a preview's request");
   } else if (source.stage) {
     await storyStage(
@@ -3551,12 +3596,20 @@ export async function wakeSource(
   }
 }
 
-/** Workspace `workspace`'s record on this machine; {@link WorkspaceNotHere} when it has none. */
-async function sourceWorkspace(
-  workspace: string
-): Promise<Awaited<ReturnType<typeof workspaceRefs>>[number]> {
+/**
+ * Workspace `workspace` on this machine, whole: one being cut is waited for
+ * (workspace-cuts.ts). {@link WorkspaceNotHere} when it has no record, when
+ * it is being put away ({@link closing}), or when an agent's end cut its cut
+ * short (interrupted-cut.ts), which its next cut makes whole.
+ */
+async function sourceWorkspace(workspace: string): Promise<WorkspaceRef> {
+  await cutEnded(workspace);
   const ref = (await workspaceRefs()).find((one) => one.id === workspace);
-  if (!ref) {
+  if (
+    !ref ||
+    closing.has(workspace) ||
+    (await cutMark(workspace).catch(() => undefined))
+  ) {
     throw new WorkspaceNotHere(`No workspace ${workspace} is on this machine.`);
   }
   return ref;
@@ -3564,13 +3617,17 @@ async function sourceWorkspace(
 
 /**
  * Whether the stage a preview source names could be woken here, short of
- * waking it: known to this daemon, or its workspace on this machine to
- * start it in. {@link WorkspaceNotHere} when neither is; nothing for a
+ * waking it: known to this daemon, or its workspace on this machine, or
+ * being cut here, to start it in. {@link WorkspaceNotHere} when neither is; nothing for a
  * source no stage serves (agent preview.ts `pinged`).
  */
 export async function sourceWakes(source: PreviewSource): Promise<void> {
   const key = keyOf(source);
-  if (!(key && "port" in source && source.workspace) || stages.has(key)) {
+  if (
+    !(key && "port" in source && source.workspace) ||
+    stages.has(key) ||
+    isBeingCut(source.workspace)
+  ) {
     return;
   }
   await sourceWorkspace(source.workspace);

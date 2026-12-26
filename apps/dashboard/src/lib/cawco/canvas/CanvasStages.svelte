@@ -203,7 +203,6 @@
           title="Canvas"
           bind:this={stage.frame}
         ></iframe>
-        <StageDown {stage} />
       {:else if stage.unreached}
         <!-- The hub's refusal (every preview port in use, a pass not given), in its words, and Try again asks again. -->
         <div class="p-inset">
@@ -235,6 +234,10 @@
             place="files:canvas-cover"
           />
         </div>
+      {/if}
+      {#if stage.src}
+        <!-- Over that wait: a server still down stands while its page loads again. -->
+        <StageDown {stage} />
       {/if}
       {#if stage.at === "composer" && stage.grab && stage.grabValue}
         {#each HANDLES as handle (handle)}

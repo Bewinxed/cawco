@@ -140,9 +140,12 @@ export const stageLane =
   (control) =>
     `stage-${what}:${control.args[0].id}`;
 
+/** The lane of workspace `id`'s cut and its end. */
+export const workspaceLaneOf = (id: string): string => `workspace:${id}`;
+
 /** A late create must finish before its discard; different workspace ids do not queue together. */
 export const workspaceCreateLane: ControlLane<"workspaceCreate"> = (control) =>
-  `workspace:${control.args[1]}`;
+  workspaceLaneOf(control.args[1]);
 
 /** A workspace's other controls, in its create's lane, by the workspace its first argument names. */
 export const workspaceLane: ControlLane<
@@ -157,4 +160,4 @@ export const workspaceLane: ControlLane<
   | "workspaceWorkEnd"
   | "workspaceBundle"
   | "workspaceAt"
-> = (control) => `workspace:${control.args[0].id}`;
+> = (control) => workspaceLaneOf(control.args[0].id);

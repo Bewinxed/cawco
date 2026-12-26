@@ -371,7 +371,7 @@ import { createArtifactLane } from "./artifacts/lane";
 import { artifactPictures, artifactSend } from "./artifacts/page-posts";
 import { PageStores } from "./artifacts/page-stores";
 import { artifactRoutes } from "./artifacts/routes";
-import { sheetOf } from "./artifacts/served";
+import { graphBuildOf, sheetOf } from "./artifacts/served";
 import { type Artifacts, createArtifacts } from "./artifacts/service";
 import type { SendHeard } from "./artifacts/shapes";
 import { compactStoredLogs } from "./artifacts/stored-logs";
@@ -860,6 +860,7 @@ import {
 } from "./ssh-door";
 import { createSshTunnels } from "./ssh-tunnels";
 import { createStageBuilds } from "./stage-builds";
+import { unbuildable } from "./stage-builds-kept";
 import { templateOf } from "./stages";
 import { createStartHolds } from "./start-holds";
 import { createStartModelMoves } from "./start-model-moves";
@@ -5439,10 +5440,10 @@ export const createServer = (
   const stageBuilds = createStageBuilds({
     // A look never brings a retired workspace back: its last build stands, as for a machine away.
     build: async (at, ask) => {
-      const staged = await onStandingStage(at, STAGE_BUILD, (ref) => [
-        ref,
-        ask,
-      ]);
+      const asked = () => onStandingStage(at, STAGE_BUILD, (ref) => [ref, ask]);
+      const staged = await (ask.look
+        ? asked()
+        : workItems.whileBuilt(at, asked));
       if (staged === "gone") {
         return { refused: "Its workspace retired." };
       }
@@ -5483,6 +5484,8 @@ export const createServer = (
           publishPreview(instanceId, "open", target);
         }
       }
+      // As does each tab of its own.
+      artifactSessions.moved({ kind: "shown" });
     },
     lifetime,
     // Its build moved: the decision pages showing it take their media again.
@@ -5826,12 +5829,15 @@ export const createServer = (
         Effect.promise(() => stageBuilds.changed(id, why))
       );
     },
-    turnedBuild: (id) => {
+    turnedBuild: (id, wanted) => {
       lifetime.fork(
         "a turn's designs built",
-        Effect.promise(() => stageBuilds.turned(id, "its session's turn ended"))
+        Effect.promise(() =>
+          stageBuilds.turned(id, "its session's turn ended", wanted)
+        )
       );
     },
+    builtForOpen: (id) => builtForOpen(id),
     builtMedia: (id) => stageBuilds.media(id),
     builtSheets: (id) => stageBuilds.sheets(id),
     buildStanding: (id, why, view) => stageBuilds.standing(id, why, view),
@@ -6524,6 +6530,7 @@ export const createServer = (
     artifacts.versionsMoved(
       [...moved].flatMap((id) => db.artifacts.get(id) ?? [])
     );
+    stageBuilds.reachable(moved);
     artifacts.designsAsked(moved);
   };
   /** What machine `machineId` serves (its previews and folder previews), told again ({@link previewsMoved}): it came, went, or its pause moved. */
@@ -6556,7 +6563,7 @@ export const createServer = (
   /** A design opened after its workspace went, brought back (design-revive.ts). */
   const reviveServed = createDesignRevive({
     moveServed: (id, to) => artifacts.moveServed(id, to),
-    revive: (id) => workItems.revive(id),
+    revive: (id, toBuild) => workItems.revive(id, toBuild),
     // A design folder's tree recorded on the hub's machine again, its stage started there.
     design: async (tree, files) => {
       const staged = await onStage(tree, STAGE_DESIGN, (ref) => [
@@ -6568,22 +6575,67 @@ export const createServer = (
         : undefined;
     },
   });
-  // The designs the hub holds no graph of yet, built behind everything else.
+  /** Whether the workspace design `row` is built in retired. */
+  const designRetired = (row: ArtifactRow): boolean => {
+    const workspace = sheetOf(row)?.workspace;
+    return (
+      workspace !== undefined &&
+      workspaceIdKindOf(workspace) === "clone" &&
+      db.workspacesNamed(workspace)[0]?.state === "archived"
+    );
+  };
+  /** Each design's first build an open waits on ({@link builtForOpen}): one, however many opened it. */
+  const firstBuilds = makeJoin<string, void>();
+  /**
+   * Design `id` built for whoever opens it, or is about to, where the hub
+   * holds no graph of it: at once, its workspace brought back for as long as
+   * that takes. Settled once it is built or can't be; its stage draws it
+   * then, its workspace held for that as for any open's (workspaces.ts
+   * `revive`).
+   */
+  const builtForOpen = async (id: string): Promise<void> => {
+    const row = db.artifacts.get(id);
+    const workspace = row && sheetOf(row)?.workspace;
+    if (!workspace || graphBuildOf(row) !== null || unbuildable(id) !== null) {
+      return;
+    }
+    await firstBuilds.runPromise(id, () =>
+      workItems.whileBuilt(workspace, async () => {
+        const back = designRetired(row) ? await reviveServed(row, true) : null;
+        if (back?.ok === false) {
+          return;
+        }
+        await stageBuilds.first(id);
+        if (
+          graphBuildOf(row) === null &&
+          workspaceIdKindOf(workspace) === "clone"
+        ) {
+          await workItems.revive(workspace);
+        }
+      })
+    );
+  };
+  // The designs the hub holds no graph of yet, built before anyone opens them.
   createDesignBackfill({
-    build: (id) => stageBuilds.quietly(id),
+    build: (id, waited) => stageBuilds.held(id, waited),
     connected: (machineId) => !!registry.agent(machineId),
-    lifetime,
-    retired: (row) => {
+    inUse: (row) => {
       const workspace = sheetOf(row)?.workspace;
       return (
         workspace !== undefined &&
-        workspaceIdKindOf(workspace) === "clone" &&
-        db.workspacesNamed(workspace)[0]?.state === "archived"
+        row.machineId !== null &&
+        machineStages.hold(workspace, row.machineId) !== undefined
       );
     },
-    revive: (row) => reviveServed(row),
+    lifetime,
+    retired: designRetired,
+    revive: (row) => reviveServed(row, true),
     row: (id) => db.artifacts.get(id),
     waiting: () => artifacts.unbuiltDesigns(),
+    while: (row, work) => {
+      const workspace = sheetOf(row)?.workspace;
+      return workspace ? workItems.whileBuilt(workspace, work) : work();
+    },
   });
   // Every way an artifact row goes ends its own origin.
   db.onArtifactsGone((gone) => {
@@ -16377,7 +16429,10 @@ export const createServer = (
               origin === null ? undefined : db.artifacts.byOrigin(origin);
             return row && servedByMachine(row) ? reviveServed(row) : undefined;
           },
-          built: (id, stories) => stageBuilds.current(id, stories),
+          built: async (id, stories) => {
+            await builtForOpen(id);
+            await stageBuilds.current(id, stories);
+          },
           serving: previewService.serving,
           unreachable: (key, upstream) =>
             previewService.unreachable(key, upstream),

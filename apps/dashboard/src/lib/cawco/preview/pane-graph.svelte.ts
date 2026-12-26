@@ -8,7 +8,8 @@
  * the panel stands open, which the stage draws as it is saved. Either way
  * the drawing that stands is seen and used until the next one takes its
  * place (core stage-graph.ts `STAGE_SOURCE`). A design with no such build
- * has its stage alone, and is live from the first.
+ * is built as it is opened, and its page waits for that; one no build comes
+ * of has its stage alone, and is live from the first.
  */
 import {
   STAGE_SOURCE,
@@ -19,6 +20,8 @@ import { untrack } from "svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
 
 export interface PaneGraphDeps {
+  /** The page on show said it is ready. */
+  readonly connected: () => boolean;
   /** The build its graph is drawn from as the artifact's doc says it now, and when an edit last moved it (core doc-meta.ts `graph`); null before the doc is read. */
   readonly graph: () => { build: string; editedAt?: number } | null;
   readonly paneSubject: PaneSubject;
@@ -34,7 +37,7 @@ export class PaneGraph {
   /** Where the page loaded now stands with its live stage; a page loaded again starts on its build. */
   #live = $state<Live>("built");
 
-  /** The build the show on screen opened on, held for as long as it stands: one made later finds its panel on the live stage, and leaves it there. */
+  /** The build the show on screen opened on, held for as long as it stands: one made once its page stands finds it on the live stage, and leaves it there. */
   #opened: { build: string | null; show: string } | null = null;
 
   /** {@link #opened}, of the show on screen; null for one with none. */
@@ -43,7 +46,11 @@ export class PaneGraph {
     if (!preview || preview.opening) {
       return null;
     }
-    if (this.#opened?.show !== preview.show) {
+    // One with no build is held for its first (hub serve.ts `graphFrom`), and its page stands on that.
+    if (
+      this.#opened?.show !== preview.show ||
+      (this.#opened.build === null && !this.#deps.connected())
+    ) {
       this.#opened = { build: preview.graph ?? null, show: preview.show };
     }
     return this.#opened.build;
