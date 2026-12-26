@@ -27,6 +27,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { CODEX_VERSION } from "../packages/core/src/tools";
+import { installInto } from "./lib/scratch-install";
 
 const ROOT = join(import.meta.dir, "..");
 const OUT = join(ROOT, "packages/agent/src/harnesses/codex-protocol");
@@ -55,18 +56,7 @@ const codexBin = (into: string): string => {
   if (named) {
     return named;
   }
-  run(
-    "npm",
-    [
-      "install",
-      "--no-save",
-      "--prefix",
-      into,
-      `@openai/codex@${CODEX_VERSION}`,
-    ],
-    process.env
-  );
-  return join(into, "node_modules/.bin/codex");
+  return join(installInto(into, [`@openai/codex@${CODEX_VERSION}`]), "codex");
 };
 
 const folderOf = (file: string, generated: string): Folder => {
