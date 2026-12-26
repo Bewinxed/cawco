@@ -268,7 +268,7 @@ export const UNDELIVERED: Message = {
   timestamp: minutesAgo(2),
   state: "failed",
   metadata: {
-    sendFailed: `nimbus-build-02 went offline before ${sessionLink(SESSIONS.asking, "this session")} read it.`,
+    sendFailed: "The session was stopped before it read this.",
   },
 };
 

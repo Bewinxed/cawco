@@ -3433,6 +3433,8 @@
   --spacing-mark-gap: var(--mark-gap);
   /* components/ui/button/button.svelte: from a control's edge to its mark's box (the mark box's room and edge, less what the mark overhangs its cap-wide cell) */
   --spacing-mark-hang: calc(var(--mark-gap) + (1cap - var(--mark-size)) / 2);
+  /* The same for a box led by its words: they start on its row's edge (Button `margin`). */
+  --spacing-mark-hang-words: calc(var(--mark-gap) + var(--mark-optical));
   /* components/ui/button/button.svelte: a row's start padding inside its edge, so its mark stands where a field's does over it (`inset` from the box) */
   --spacing-field-mark: calc(var(--inset) - var(--border-w));
   /* components/ui/button/button.svelte: the same at a row's end, so its last mark ends where a field's own button does (`items` from the box) */
