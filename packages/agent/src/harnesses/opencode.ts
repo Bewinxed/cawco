@@ -192,6 +192,7 @@ import {
   HarnessRecoveryRefused,
   noCarry,
   ReattachFailed,
+  ReattachSilent,
   SessionAddressRefused,
 } from "../harness";
 import type { HarnessCli } from "../harness-cli";
@@ -315,6 +316,7 @@ import {
   splitModel,
   turnWasOpen,
 } from "./opencode-session";
+import { type Press, StopPresses } from "./opencode-silence";
 import { opensTurn, toTranscript } from "./opencode-transcript";
 import { signalOfExit, stderrSaid } from "./process-exit";
 import { sessionOpened } from "./session-opened";
@@ -687,6 +689,9 @@ const CONFIG_LOOK_MS = 250;
  * ends holds that session, and once held a whole machine's custody.
  */
 const RECOVERY_BUDGET_MS = 120_000;
+
+/** How many questions in a row a server that stands still has left unanswered before it is ended. Ours: a computer's sleep cuts one or two short, never four one after another. */
+const SILENT_QUESTIONS = 4;
 /**
  * A reattach's tries: from 1 s, doubling to 30 s, for
  * {@link RECOVERY_BUDGET_MS}. The longest wait is our call: a server that
@@ -2801,6 +2806,8 @@ class OpencodeHarness implements Harness<"opencode"> {
    * Counted in {@link #handOver} alone.
    */
   readonly #handing = new Map<string, number>();
+  /** The stop of a conversation that isn't done, with a person's presses for it, by OpenCode's id of it. It goes once the stop is done, or the session goes on: started again, or sent something. */
+  readonly #presses = new Map<string, StopPresses>();
   readonly #pendingSessionAddresses = new Map<
     string,
     import("@cawco/core/protocol").SessionAddress
@@ -3396,6 +3403,7 @@ class OpencodeHarness implements Harness<"opencode"> {
    */
   async #tendServers(): Promise<boolean> {
     await this.#endDeadServers();
+    await this.#endSilentServers();
     if (Date.now() >= this.#straysDue) {
       await this.#adoptStrays();
     }
@@ -3647,7 +3655,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     const key = `${identity.epoch}/${identity.procId}/${identity.startedAt}`;
     let activity = this.#activities.get(key);
     if (!activity) {
-      activity = new OpencodeActivity(key);
+      activity = new OpencodeActivity(key, identity.pid);
       this.#activities.set(key, activity);
     }
     return activity;
@@ -3983,6 +3991,8 @@ class OpencodeHarness implements Harness<"opencode"> {
     forTurn: boolean,
     send: () => Promise<A>
   ): Promise<A> {
+    // What is sent to it takes a stop asked before back.
+    this.#presses.delete(session.sessionId ?? "");
     const sessionId = await this.#prepareDispatch(session, forTurn);
     this.#handing.set(sessionId, (this.#handing.get(sessionId) ?? 0) + 1);
     try {
@@ -6042,7 +6052,8 @@ class OpencodeHarness implements Harness<"opencode"> {
       const session = this.#sessions.get(instanceId);
       if (session) {
         session.serverEnded(signalOfExit(end), why);
-        if (session.leftWork) {
+        // One being stopped is told nothing: a word would start it again.
+        if (session.leftWork && !this.#presses.has(session.sessionId ?? "")) {
           detach(this.#tellEndedWithServer(session), "tellEndedWithServer");
         }
       } else {
@@ -6597,6 +6608,8 @@ class OpencodeHarness implements Harness<"opencode"> {
             "which sessions run"
           );
           heard = true;
+          // It answers: the presses on its silence are over.
+          this.#presses.set(sessionKey, new StopPresses());
           if (sessionKey in running) {
             answerOf(
               await askOpencode((options) =>
@@ -6620,7 +6633,10 @@ class OpencodeHarness implements Harness<"opencode"> {
         console.warn(
           `[opencode] ${identity.procId}/${identity.pid}: the end of ${sessionKey} there: ${why}`
         );
-        return heard && Exit.isSuccess(ended)
+        if (!heard) {
+          return await this.#stopOnSilent(sessionKey, identity);
+        }
+        return Exit.isSuccess(ended)
           ? stopRefusedWords.turnRuns(OPENCODE_SPEC.name)
           : stopRefusedWords.unread(OPENCODE_SPEC.name);
       })
@@ -6628,6 +6644,90 @@ class OpencodeHarness implements Harness<"opencode"> {
     const refused = refusals.find((refusal) => refusal !== undefined);
     if (refused !== undefined) {
       throw new Error(refused);
+    }
+  }
+
+  /**
+   * What becomes of the stop of `sessionKey` on `identity`, which didn't
+   * answer it: undefined once that server is ended, else why it isn't, in the
+   * row's words. A person's press ends one that stands still. One that runs
+   * may answer yet, and work of the others on it with it: that takes a press
+   * that answers those words ({@link StopPresses}). The hub's own next tries
+   * press nothing.
+   */
+  async #stopOnSilent(
+    sessionKey: string,
+    identity: ServerIdentity
+  ): Promise<string | undefined> {
+    const presses = this.#presses.get(sessionKey);
+    const { name } = OPENCODE_SPEC;
+    const { silence } = this.#activity(identity);
+    if (!(silence && presses?.any)) {
+      return stopRefusedWords.unread(name);
+    }
+    if (silence.standing === "disk") {
+      return stopRefusedWords.onDisk(name);
+    }
+    if (silence.standing === "busy" && !presses.answered) {
+      presses.said();
+      return stopRefusedWords.silent(name);
+    }
+    await this.#endSilent(identity, "a person stopped a session on it");
+    return undefined;
+  }
+
+  /**
+   * Ends a server that answers nobody. Its sessions go the way of one that
+   * crashed ({@link #serverEnded}): a cut turn is handed back, each is told
+   * what ended with it, and what they were sent goes to the next server.
+   */
+  async #endSilent(identity: ServerIdentity, why: string): Promise<void> {
+    const slot = this.#slotOfGeneration(identity);
+    const { silence } = this.#activity(identity);
+    if (!(slot && silence)) {
+      return;
+    }
+    console.warn(
+      `[opencode] ${identity.procId}/${identity.pid}: it left ${silence.asked} question(s) in a row unanswered for ${Math.round(silence.forMs / 1000)} s (${silence.standing}); ended, as ${why}`
+    );
+    await slot.owner.kill(identity);
+    await this.#endDeadServers();
+  }
+
+  /** Ends each server that can hold `sessionKey` and stands still, answering nobody ({@link #endSilent}): whether it ended one. */
+  async #endStanding(sessionKey: string | undefined): Promise<boolean> {
+    let ended = false;
+    for (const identity of sessionKey
+      ? await this.#serversOf(sessionKey)
+      : []) {
+      const { silence } = this.#activity(identity);
+      if (silence?.standing === "still" && silence.asked >= SILENT_QUESTIONS) {
+        await this.#endSilent(identity, "it stands still");
+        ended = true;
+      }
+    }
+    return ended;
+  }
+
+  /** Every server that has stood still and answered nobody for as long as a reattach waits on one, ended ({@link #endSilent}); any other silent one asked again. One that runs is left alone: it may only be slow. */
+  async #endSilentServers(): Promise<void> {
+    for (const identity of this.#generations()) {
+      const activity = this.#activity(identity);
+      const { silence } = activity;
+      if (!silence || isV1(identity)) {
+        continue;
+      }
+      if (
+        silence.standing === "still" &&
+        silence.asked >= SILENT_QUESTIONS &&
+        silence.forMs >= RECOVERY_BUDGET_MS
+      ) {
+        await this.#endSilent(identity, "it stands still").catch(
+          (error: unknown) => console.warn(`[opencode] ${errorText(error)}`)
+        );
+      } else {
+        detach(activity.sample(this.#clientForGeneration(identity)), "sample");
+      }
     }
   }
 
@@ -6659,6 +6759,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     forget,
     instanceId,
     key,
+    press,
     sharedElsewhere,
   }: ServerStopRequest): Promise<ServerStop> {
     if (!directory) {
@@ -6673,7 +6774,8 @@ class OpencodeHarness implements Harness<"opencode"> {
         directory,
         instanceId,
         shared ? [...claimed, key] : claimed,
-        forget
+        forget,
+        press
       );
       return {
         ended: {
@@ -6706,7 +6808,8 @@ class OpencodeHarness implements Harness<"opencode"> {
     dir: string,
     instanceId?: string,
     claimed: readonly string[] = [],
-    forget = false
+    forget = false,
+    press?: Press
   ): Promise<void> {
     if (
       claimed.includes(sessionKey) ||
@@ -6729,8 +6832,14 @@ class OpencodeHarness implements Harness<"opencode"> {
       return;
     }
     const servers = await this.#serversOf(sessionKey, instanceId);
+    const presses = this.#presses.get(sessionKey) ?? new StopPresses();
+    this.#presses.set(sessionKey, presses);
+    if (press) {
+      presses.press(press);
+    }
     // Its turn is over on each before anything it holds goes.
     await this.#endTurn(sessionKey, servers);
+    this.#presses.delete(sessionKey);
     const held = instanceId ? this.#sessions.get(instanceId) : undefined;
     if (held?.sessionId === sessionKey) {
       await held.dispose();
@@ -6930,33 +7039,57 @@ class OpencodeHarness implements Harness<"opencode"> {
         )
       )
     );
-    // The promise edge of the reattach's tries.
-    return await runPromise(
-      once.pipe(
-        Effect.retryOrElse(
-          retries,
-          (error, tried): Effect.Effect<never, Rejected | ReattachFailed> =>
-            final(error)
-              ? Effect.fail(error)
-              : Effect.gen({ self: this }, function* () {
-                  yield* fromPromise(() => this.#decideFailed(spec)).pipe(
-                    Effect.ignore
-                  );
-                  yield* Effect.logWarning(
-                    `[opencode] recovery ${ctx.instanceId} gave up after ${tried.tries} tries in ${Math.round(tried.failingMs / 1000)} s, past its ${RECOVERY_BUDGET_MS / 1000} s: ${errorText(error.cause)}`
-                  );
+    const tries = once.pipe(
+      Effect.retryOrElse(
+        retries,
+        (error, tried): Effect.Effect<never, Rejected | ReattachFailed> =>
+          final(error)
+            ? Effect.fail(error)
+            : Effect.gen({ self: this }, function* () {
+                yield* fromPromise(() => this.#decideFailed(spec)).pipe(
+                  Effect.ignore
+                );
+                yield* Effect.logWarning(
+                  `[opencode] recovery ${ctx.instanceId} gave up after ${tried.tries} tries in ${Math.round(tried.failingMs / 1000)} s, past its ${RECOVERY_BUDGET_MS / 1000} s: ${errorText(error.cause)}`
+                );
+                if (error.cause instanceof ReattachUnanswered) {
                   return yield* Effect.fail(
-                    new ReattachFailed(
-                      error.cause instanceof ReattachUnanswered
-                        ? `${contactWords.reattachSilent(RECOVERY_BUDGET_MS / 1000)} (${errorText(error.cause)}). ${contactWords.reattachSilentNext}`
-                        : `CawCo couldn't take this session back after a restart: OpenCode didn't answer within ${RECOVERY_BUDGET_MS / 1000} s (${errorText(error.cause)}). Start it again.`,
+                    new ReattachSilent(
+                      `${contactWords.reattachSilent(RECOVERY_BUDGET_MS / 1000)} (${errorText(error.cause)}). ${contactWords.reattachSilentNext}`,
                       { cause: error.cause }
                     )
                   );
-                })
-        )
+                }
+                return yield* Effect.fail(
+                  new ReattachFailed(
+                    `CawCo couldn't take this session back after a restart: OpenCode didn't answer within ${RECOVERY_BUDGET_MS / 1000} s (${errorText(error.cause)}). Start it again.`,
+                    { cause: error.cause }
+                  )
+                );
+              })
       )
     );
+    try {
+      // The promise edge of the reattach's tries.
+      return await runPromise(tries);
+    } catch (thrown) {
+      if (!(asThrown(thrown) instanceof ReattachSilent)) {
+        throw thrown;
+      }
+      if (await this.#endStanding(spec.resume?.sessionKey)) {
+        // The server that answered nobody is gone, and the next one is asked.
+        return await runPromise(tries);
+      }
+      ctx.frame({
+        type: "system",
+        subtype: "provider_stalled",
+        uuid: crypto.randomUUID(),
+        session_id: spec.resume?.sessionKey,
+        content:
+          "OpenCode's server isn't answering, so this session didn't start. What was sent here waits for its next start.",
+      });
+      throw thrown;
+    }
   }
 
   /** A reattach that ended failed is decided in every generation it was looked for in. */
@@ -7823,6 +7956,8 @@ class OpencodeHarness implements Harness<"opencode"> {
       }
       session.rebindClient(this.#clientForGeneration(owner));
       this.#sessions.set(ctx.instanceId, session);
+      // Started again, whatever stop was asked of it before.
+      this.#presses.delete(sessionId);
       this.#activity(owner).bind(sessionId, ctx.instanceId);
       if (owner.procId !== slot.owner.active?.procId) {
         this.#handoffIdle().catch(console.warn);

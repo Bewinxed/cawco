@@ -118,6 +118,12 @@ export class ReattachFailed extends Schema.TaggedError<ReattachFailed>()(
     super(refusal(message, options));
   }
 }
+/**
+ * A {@link ReattachFailed} whose server answered nobody for the whole budget:
+ * nothing was refused. Its session is settled as unavailable, a start of it
+ * too, so what it was sent waits for its next start and isn't failed.
+ */
+export class ReattachSilent extends ReattachFailed {}
 /** A refusal is final for its launch attempt, including recovery attempts. */
 export class SessionAddressRefused extends Schema.TaggedError<SessionAddressRefused>()(
   "SessionAddressRefused",
@@ -689,6 +695,8 @@ export interface ServerStopRequest {
   instanceId: string;
   /** The conversation it holds, when it named one. */
   key: string | null | undefined;
+  /** A person's press of Stop, by its request, and when it reached this machine, ms; undefined for the hub's own next try. */
+  press: { at: number; id: string } | undefined;
   /** Whether another of the supervisor's own rows holds conversation `key`. */
   sharedElsewhere: (key: string) => boolean;
 }

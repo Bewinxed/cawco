@@ -4205,7 +4205,7 @@ export class OpencodeSession implements HarnessSession {
       uuid: crypto.randomUUID(),
       session_id: this.sessionId ?? undefined,
       content:
-        "OpenCode's server isn't answering. What was sent here waits, and goes on once it answers.",
+        "OpenCode's server isn't answering. What was sent here waits, and goes on once it answers. If it doesn't, stop the session: that restarts the server.",
     });
   }
 
@@ -5351,9 +5351,15 @@ export class OpencodeSession implements HarnessSession {
   }
 
   async interrupt(): Promise<void> {
-    await this.#client.session.interrupt({
-      sessionID: this.#opencodeSessionId(),
-    });
+    answerOf(
+      await askOpencode((options) =>
+        this.#client.session.interrupt(
+          { sessionID: this.#opencodeSessionId() },
+          options
+        )
+      ),
+      "the end of its turn"
+    );
   }
 
   /**

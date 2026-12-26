@@ -27,6 +27,7 @@ import {
   readOpencode,
   unreachable,
 } from "./opencode-client";
+import { ServerSilence, type Silence } from "./opencode-silence";
 
 /**
  * A session's activity as its generation's server last said it. `failed` is
@@ -93,9 +94,16 @@ export class OpencodeActivity {
   /** Ends the next report, once one is due. */
   #timer: (() => void) | undefined;
   #stopped = false;
+  readonly #silence: ServerSilence;
 
-  constructor(generation: string) {
+  constructor(generation: string, pid: number) {
     this.#generation = generation;
+    this.#silence = new ServerSilence(pid);
+  }
+
+  /** How long the server has left every question unanswered; undefined while it answers. */
+  get silence(): Silence | undefined {
+    return this.#silence.now;
   }
 
   #session(id: string): SessionObservation {
@@ -168,6 +176,7 @@ export class OpencodeActivity {
     this.#issued += 1;
     const read = this.#issued;
     this.#pending = (async (): Promise<Reading> => {
+      const question = await this.#silence.asking();
       try {
         const active = await readOpencode((options) =>
           client.session.active(options)
@@ -181,6 +190,7 @@ export class OpencodeActivity {
               running: new Set(Object.keys(active.value)),
             };
           case "unanswered":
+            await this.#silence.unanswered(question);
             return {
               read,
               sampledAt: Date.now(),
@@ -222,6 +232,7 @@ export class OpencodeActivity {
       return;
     }
     this.#unansweredSince = undefined;
+    this.#silence.answered();
     this.#latest = reading;
     if (reading.kind === "unreachable") {
       return;

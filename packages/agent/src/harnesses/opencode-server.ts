@@ -1283,27 +1283,7 @@ export class OpencodeServerOwner {
    * keeper starts every child detached) and which holds its MCP servers.
    */
   async #end(identity: ServerIdentity, why: string): Promise<void> {
-    const held = await this.#matches(identity);
-    const client = held ? await this.#keeperOf(identity.epoch) : undefined;
-    const present = () =>
-      held ? this.#matches(identity) : serverRuns(identity);
-    const send = async (sig: NodeJS.Signals): Promise<void> => {
-      if (client) {
-        await client.signal(identity.procId, sig);
-        return;
-      }
-      // Its pid only while the process is still the one recorded: one that
-      // has ended, or whose pid is another's now, leaves nothing to signal.
-      const pid = await identifiedPid({
-        pid: identity.pid,
-        procStart: identity.startedAt,
-      });
-      if (pid === undefined) {
-        return;
-      }
-      signalGroup(pid, sig);
-      signalPid(pid, sig);
-    };
+    const { held, present, send } = await this.#reach(identity);
     if (this.active?.procId === identity.procId || !(await present())) {
       return;
     }
@@ -1327,6 +1307,57 @@ export class OpencodeServerOwner {
           ),
       })
     );
+  }
+
+  /**
+   * Ends a generation that answers nobody, the active one too, outright: its
+   * own way out runs on the loop that doesn't answer. Its record goes as any
+   * server's that has died. Fails while the kernel holds it.
+   */
+  async kill(identity: ServerIdentity): Promise<void> {
+    const { present, send } = await this.#reach(identity);
+    await send("SIGKILL");
+    const gone = await runPromise(
+      lookUntil(
+        { ...KILL_GRACE, until: (there: boolean) => !there },
+        fromPromise(present)
+      )
+    );
+    if (gone.kind === "deadline") {
+      throw new Error(
+        `OpenCode server ${identity.procId}/${identity.pid} is still there after SIGKILL.`
+      );
+    }
+  }
+
+  /** How a generation is signalled, and whether it is still there: through the keeper that holds it, else directly. */
+  async #reach(identity: ServerIdentity): Promise<{
+    held: boolean;
+    present: () => Promise<boolean>;
+    send: (sig: NodeJS.Signals) => Promise<void>;
+  }> {
+    const held = await this.#matches(identity);
+    const client = held ? await this.#keeperOf(identity.epoch) : undefined;
+    const present = () =>
+      held ? this.#matches(identity) : serverRuns(identity);
+    const send = async (sig: NodeJS.Signals): Promise<void> => {
+      if (client) {
+        await client.signal(identity.procId, sig);
+        return;
+      }
+      // Its pid only while the process is still the one recorded: one that
+      // has ended, or whose pid is another's now, leaves nothing to signal.
+      const pid = await identifiedPid({
+        pid: identity.pid,
+        procStart: identity.startedAt,
+      });
+      if (pid === undefined) {
+        return;
+      }
+      signalGroup(pid, sig);
+      signalPid(pid, sig);
+    };
+    return { held, present, send };
   }
 }
 

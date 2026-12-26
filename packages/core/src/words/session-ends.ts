@@ -78,6 +78,12 @@ export const stopRefusedWords = {
   turnRuns: (harness: string) => `${harness} is still running its turn.`,
   /** Its server can't be asked. */
   unread: (harness: string) => `${harness} isn't answering.`,
+  /** Its server doesn't answer, though it runs: a person's next Stop ends it. */
+  silent: (harness: string) =>
+    `${harness} isn't answering. Stop it again to restart its server: the other sessions on it go on from the next one.`,
+  /** Its server waits in the kernel, where no signal ends it. */
+  onDisk: (harness: string) =>
+    `${harness} is waiting on a disk that doesn't answer, and can't be ended until it does.`,
   /** It never named its conversation, and its folder has one running that no session claims. */
   unclaimed: (harness: string) =>
     `${harness} is still running something in its folder.`,

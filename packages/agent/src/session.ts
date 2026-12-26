@@ -272,7 +272,9 @@ import {
   isKeeperHarness,
   isServerHarness,
   ReattachFailed,
+  ReattachSilent,
   runControl,
+  type ServerStopRequest,
   SessionAddressRefused,
 } from "./harness";
 import {
@@ -1142,6 +1144,8 @@ export class SessionSupervisor {
   readonly #shells = new Map<string, Map<string, string>>();
   /** Each session's command trees, recorded as they start, ended when its harness process dies (left-running.ts). */
   readonly #leftRunning = createLeftRunning();
+  /** When each press of Stop still waiting its turn reached here, ms, by its request. */
+  readonly #pressed = new Map<string, number>();
   /** What sessions left running that goes on without their process (kept-jobs.ts). */
   readonly #kept: KeptJobs;
   readonly #generations = new Map<string, string>();
@@ -1251,8 +1255,8 @@ export class SessionSupervisor {
    * ({@link #turnBegun}).
    */
   readonly #opening = new Map<string, string>();
-  /** The sessions a stop is on its way to, from its arrival until it has run ({@link dispatch}): an interrupt ahead of it waits for no turn to begin ({@link #turnBegun}). */
-  readonly #stopsComing = new Set<string>();
+  /** How many stops are on their way to each session, from their arrival until each has run ({@link dispatch}): an interrupt ahead of one waits for no turn to begin ({@link #turnBegun}). Counted, as a person presses Stop again while the last one still runs. */
+  readonly #stopsComing = new Map<string, number>();
   /**
    * The sessions whose waiting start was a rewind when a stop ended the wait,
    * until that stop has run: the process it ends still holds the turns taken
@@ -1898,6 +1902,11 @@ export class SessionSupervisor {
     // answer: the attach lets go, and the stop behind it ends the child.
     if (envelope.verb === "stop") {
       const stopping = envelope.instanceId ?? envelope.payload.instanceId;
+      const { requestId: press } = envelope.payload;
+      // The hub sends a press again while it waits for its answer (session-lifecycle.ts `sendStop`): it was pressed when it first came.
+      if (press !== undefined && !this.#pressed.has(press)) {
+        this.#pressed.set(press, Date.now());
+      }
       this.#attaching
         .get(stopping)
         ?.abort(new Error("The session was stopped before it was attached."));
@@ -1909,7 +1918,10 @@ export class SessionSupervisor {
         this.#relaunchWaits.get(stopping),
         "The session was stopped while its start again waited for its turn to end, so it was not started again."
       );
-      this.#stopsComing.add(stopping);
+      this.#stopsComing.set(
+        stopping,
+        (this.#stopsComing.get(stopping) ?? 0) + 1
+      );
     }
     // The session's turn runs on while a start that replaces it waits for
     // the turn's end ({@link #turnEnded}): what the turn needs from here (an
@@ -1990,9 +2002,7 @@ export class SessionSupervisor {
         folder?.end();
         release?.();
         if (envelope.verb === "stop") {
-          this.#stopsComing.delete(
-            envelope.instanceId ?? envelope.payload.instanceId
-          );
+          this.#stopRan(envelope.instanceId ?? envelope.payload.instanceId);
         }
       }
     });
@@ -2010,6 +2020,16 @@ export class SessionSupervisor {
       );
     }
     return queue;
+  }
+
+  /** One of the stops on their way to session `instanceId` has run ({@link #stopsComing}). */
+  #stopRan(instanceId: string): void {
+    const left = (this.#stopsComing.get(instanceId) ?? 1) - 1;
+    if (left > 0) {
+      this.#stopsComing.set(instanceId, left);
+    } else {
+      this.#stopsComing.delete(instanceId);
+    }
   }
 
   /** The sessions running right now — what `register` reconciles the hub against. */
@@ -3799,11 +3819,20 @@ export class SessionSupervisor {
       // it, or stayed out of reach past its budget) is settled as
       // unavailable: the hub owes its sends at once, and its next start is a
       // start of its own. A start that ends so falls through and fails once,
-      // below.
-      if (error instanceof ReattachFailed && payload.reattachOnly === true) {
+      // below, but for one whose server answered nobody: that refused nothing,
+      // and what it was sent is owed too.
+      if (
+        error instanceof ReattachSilent ||
+        (error instanceof ReattachFailed && payload.reattachOnly === true)
+      ) {
         this.#failures.set(instanceId, error.message);
         warn(`custody ${instanceId} settled unattached: ${error.message}`);
-        this.#recoveryUnavailable(payload, error.message);
+        this.sink({
+          kind: "recovery_unavailable",
+          instanceId,
+          processGeneration: payload.processGeneration,
+          reason: error.message,
+        });
         if (ack) {
           this.sink({
             kind: "control_result",
@@ -6030,6 +6059,7 @@ export class SessionSupervisor {
     goesOnAs,
   }: StopPayload): Promise<void> {
     const stopStartedAt = Date.now();
+    const press = this.#pressOf(requestId);
     const processGeneration =
       namedGeneration ?? this.#generations.get(instanceId);
     // A stop is a decision about the session: the hub fails what it was sent
@@ -6051,6 +6081,7 @@ export class SessionSupervisor {
           forget: forget === true,
           instanceId,
           key: sessionId ?? session?.sessionId,
+          press,
           sharedElsewhere: (key) =>
             [...this.#live.sessions].some(
               ([id, held]) =>
@@ -6560,6 +6591,16 @@ export class SessionSupervisor {
       ? (await this.#kept.takes(instanceId, session)).ends
       : later.length > 0 && waitingWords(later);
     return why ? { why, since: session.heldSince() ?? null } : null;
+  }
+
+  /** The press of Stop that asked `requestId`, by when it reached here and not when its turn came: one pressed while another stop of the session ran waited behind it. */
+  #pressOf(requestId: string | undefined): ServerStopRequest["press"] {
+    if (requestId === undefined) {
+      return;
+    }
+    const at = this.#pressed.get(requestId) ?? Date.now();
+    this.#pressed.delete(requestId);
+    return { at, id: requestId };
   }
 
   #session(instanceId: string): HarnessSession {
