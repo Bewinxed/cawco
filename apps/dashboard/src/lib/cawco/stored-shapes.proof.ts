@@ -38,8 +38,8 @@ import type {
   ListedBrowser as ListedBrowserType,
   PasskeyRelayCapability as PasskeyRelayCapabilityType,
 } from "@cawco/core/browser";
+import type { CommentAttachment as CommentAttachmentType } from "@cawco/core/comments/attachment";
 import type {
-  CommentAttachment as CommentAttachmentType,
   Said as SaidType,
   ThreadEntry as ThreadEntryType,
 } from "@cawco/core/comments/model";

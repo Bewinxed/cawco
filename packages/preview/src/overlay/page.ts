@@ -26,8 +26,8 @@ import {
   type RereadView,
   stableSelector,
 } from "@cawco/core/comments/anchor";
+import type { CommentAttachment } from "@cawco/core/comments/attachment";
 import {
-  type CommentAttachment,
   type CommentTarget,
   deletePin,
   type MarkPicture,

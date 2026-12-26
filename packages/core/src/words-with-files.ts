@@ -8,7 +8,7 @@
  * again ({@link commentParts}).
  */
 
-import type { CommentAttachment } from "./comments/model";
+import type { CommentAttachment } from "./comments/attachment";
 import { markdownLink } from "./references";
 
 const KIND_WORDS: Record<CommentAttachment["kind"], string> = {

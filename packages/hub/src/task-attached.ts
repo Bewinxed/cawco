@@ -6,7 +6,7 @@
  */
 import { existsSync } from "node:fs";
 import { fileHash } from "@cawco/core/attachments";
-import type { CommentAttachment } from "@cawco/core/comments/model";
+import type { CommentAttachment } from "@cawco/core/comments/attachment";
 import { attachedIn } from "@cawco/core/words-with-files";
 import { ElysiaStatus, problem } from "elysia";
 import { storedFilePath } from "./media";
