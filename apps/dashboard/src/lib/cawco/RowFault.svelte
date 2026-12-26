@@ -28,6 +28,7 @@
    * `command`: the way out as a command to run, drawn apart from the reason
    * in its own well with Copy (`copyLabel` names it), whole and wrapped,
    * so it is read and copied as it is, never followed by a sentence's stop.
+   * The well stands straight under the reason, and the actions under it.
    *
    * It unfolds and folds on its own `{#if}` (ui/collapsible `Unfold`): mounted
    * already holding a fault (a list row arriving), it stands still and the
@@ -138,6 +139,51 @@
   }
 </script>
 
+{#snippet actions()}
+  {#if details || again || goTo}
+    <!-- One cluster at the trailing edge, beside the reason or on the line under it, so Show details and Retry never part and every row's stand in the same place. -->
+    <span data-slot="actions" class="ms-auto flex flex-none gap-items">
+      {#if details}
+        <Button
+          data-details
+          aria-controls={detailsId}
+          aria-expanded={shown}
+          label={shown ? shellWords.hideDetails : shellWords.showDetails}
+          onclick={() => {
+            shown = !shown;
+          }}
+          size="xs"
+          variant="ghost"
+        />
+      {/if}
+      {#if again}
+        <TryAgain
+          {reads}
+          said={`${said} ${details ?? ""}`}
+          data-again
+          icon={againIcon}
+          label={againLabel}
+          onclick={tryAgain}
+          pending={trying}
+          pendingLabel={againPending}
+          size="xs"
+          variant="ghost"
+        />
+      {/if}
+      {#if goTo}
+        <Button
+          data-go-to
+          href={goTo.href}
+          icon={goTo.icon}
+          label={goTo.label}
+          size="xs"
+          variant="ghost"
+        />
+      {/if}
+    </span>
+  {/if}
+{/snippet}
+
 {#if said || children}
   <Unfold class={className} {inline}
     ><div
@@ -162,49 +208,8 @@
           >
             {said}
           </p>
-          {#if details || again || goTo}
-            <!-- One cluster at the trailing edge, beside the reason or on the line under it, so Show details and Retry never part and every row's stand in the same place. -->
-            <span data-slot="actions" class="ms-auto flex flex-none gap-items">
-              {#if details}
-                <Button
-                  data-details
-                  aria-controls={detailsId}
-                  aria-expanded={shown}
-                  label={shown
-                    ? shellWords.hideDetails
-                    : shellWords.showDetails}
-                  onclick={() => {
-                    shown = !shown;
-                  }}
-                  size="xs"
-                  variant="ghost"
-                />
-              {/if}
-              {#if again}
-                <TryAgain
-                  {reads}
-                  said={`${said} ${details ?? ""}`}
-                  data-again
-                  icon={againIcon}
-                  label={againLabel}
-                  onclick={tryAgain}
-                  pending={trying}
-                  pendingLabel={againPending}
-                  size="xs"
-                  variant="ghost"
-                />
-              {/if}
-              {#if goTo}
-                <Button
-                  data-go-to
-                  href={goTo.href}
-                  icon={goTo.icon}
-                  label={goTo.label}
-                  size="xs"
-                  variant="ghost"
-                />
-              {/if}
-            </span>
+          {#if !command}
+            {@render actions()}
           {/if}
         </div>
         {#if command}
@@ -227,6 +232,10 @@
               text={command}
               variant="ghost">Copy</CopyButton
             >
+          </div>
+          <!-- Under the command, so nothing stands between it and the sentence that points at it. -->
+          <div class="flex ps-fault-indent pe-fault-end pb-inside">
+            {@render actions()}
           </div>
         {/if}
         {#if details && shown}
