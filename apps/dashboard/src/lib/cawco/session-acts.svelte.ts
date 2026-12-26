@@ -6,7 +6,7 @@
  *
  * - `pending`: the word for what is on its way ("Archiving…"), set at the ask
  *   and cleared on the answer, never on the hope. A stop has none: the hub's
- *   `stopping` status says it, on every client (SessionRow);
+ *   `stopping` status says it, on every client ({@link isStopping});
  * - `fault`: why it did not go, with the way on (RowFault under the row).
  *
  * Nothing here throws: a failure is the fault on the row.
@@ -14,9 +14,10 @@
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import { SvelteMap } from "svelte/reactivity";
 import { failureWords as messageOf } from "#lib/platform/hub-read.js";
+import { STOP_REFUSED_LABEL } from "./activity";
 import { answeredOr } from "./hub/control";
 import { instanceForSession } from "./links";
-import { boardStore } from "./stores/board.svelte";
+import { boardStore, isStale } from "./stores/board.svelte";
 import { machineControl } from "./stores/machines";
 import { renameInstance, stopSession } from "./stores/row-acts.svelte";
 
@@ -33,9 +34,25 @@ export interface SessionAct {
 
 const acts = new SvelteMap<string, SessionAct>();
 
-/** What is said on `id`'s rows now. */
+/**
+ * What is said on `id`'s rows now. A stop its machine refused is the hub's to
+ * say, on every client and after a reload (core `InstanceRow.stopRefusal`),
+ * over what this page's own ask came to.
+ */
 export function sessionAct(id: string): SessionAct | undefined {
-  return acts.get(id);
+  const act = acts.get(id);
+  const row = boardStore.instanceIndex.byId.get(id);
+  // A machine away says nothing now: its last word on the stop is not current.
+  const refused = row && !isStale(row) ? row.stopRefusal : undefined;
+  return refused
+    ? {
+        ...act,
+        fault: {
+          reason: `${STOP_REFUSED_LABEL}. ${refused}`,
+          again: () => stopOnRow(id),
+        },
+      }
+    : act;
 }
 
 function put(id: string, change: Partial<SessionAct>): void {

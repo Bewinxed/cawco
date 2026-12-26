@@ -56,7 +56,7 @@
     ACTIVITY_LABEL,
     SLEEPING_LABEL,
     STOPPED_LABEL,
-    STOPPING_LABEL,
+    stopLabel,
     UNKNOWN_HINT,
     UNKNOWN_LABEL,
   } from "./activity";
@@ -165,8 +165,9 @@
     if (failed) {
       return "Failed";
     }
-    if (row?.status === "stopping") {
-      return STOPPING_LABEL;
+    const stop = stopLabel(row);
+    if (stop) {
+      return stop;
     }
     if (row?.status === "stopped") {
       return STOPPED_LABEL;

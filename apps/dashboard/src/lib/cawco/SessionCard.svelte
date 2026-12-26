@@ -15,7 +15,7 @@
    */
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
-  import { STOPPING_LABEL } from "./activity";
+  import { isStopping, STOPPING_LABEL } from "./activity";
   import { cawState } from "./session-mark";
   import {
     type NamedSession,
@@ -59,7 +59,7 @@
       return "away";
     }
     // Asked to end, its machine yet to confirm the process gone.
-    if (row?.status === "stopping") {
+    if (isStopping(row)) {
       return "stopping";
     }
     // Needs you only on the conversation he talks to: a delegate's asks

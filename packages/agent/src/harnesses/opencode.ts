@@ -6035,10 +6035,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     const reading = await this.unclaimedRunners(directory, claimed);
     if (reading.count > 0) {
       return {
-        waiting: {
-          message: "End intent is waiting for unclaimed server runners.",
-          endReason: `waiting: ${reading.count} unclaimed runner(s) in ${directory}`,
-        },
+        waiting: stopRefusedWords.unclaimed(OPENCODE_SPEC.name),
       };
     }
     return {

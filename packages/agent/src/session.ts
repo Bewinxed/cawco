@@ -189,6 +189,7 @@ import {
 } from "@cawco/core/words/harness-lines";
 import { lastLines } from "@cawco/core/words/helpers";
 import { restartHoldWords } from "@cawco/core/words/restart-hold";
+import { stopRefusedWords } from "@cawco/core/words/session-ends";
 import { processLimitSentence } from "@cawco/core/words/sessiond";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { turnWords } from "@cawco/core/words/turns";
@@ -5794,14 +5795,13 @@ export class SessionSupervisor {
                 held.sessionKey === key
             ),
         });
-        if (stopped.waiting) {
+        if (stopped.waiting !== undefined) {
           this.sink({
             kind: "error",
             verb: "stop",
             instanceId,
             processGeneration,
-            message: stopped.waiting.message,
-            endReason: stopped.waiting.endReason,
+            message: stopped.waiting,
           });
           if (requestId) {
             this.sink({
@@ -5809,7 +5809,7 @@ export class SessionSupervisor {
               instanceId,
               requestId,
               ok: false,
-              error: stopped.waiting.message,
+              error: stopped.waiting,
             });
           }
           return;
@@ -5905,7 +5905,7 @@ export class SessionSupervisor {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       warn(
-        `[agent] stop session=${instanceId} request=${requestId ?? "none"} outcome=failed elapsedMs=${Date.now() - stopStartedAt}`
+        `[agent] stop session=${instanceId} request=${requestId ?? "none"} outcome=failed elapsedMs=${Date.now() - stopStartedAt}: ${message}`
       );
       if (requestId) {
         this.sink({
@@ -5915,15 +5915,15 @@ export class SessionSupervisor {
           ok: false,
           error: message,
         });
-      } else {
-        this.sink({
-          kind: "error",
-          instanceId,
-          processGeneration,
-          verb: "stop",
-          message,
-        });
       }
+      // Whoever asked, or nobody: the session's row says why, on every client.
+      this.sink({
+        kind: "error",
+        instanceId,
+        processGeneration,
+        verb: "stop",
+        message,
+      });
     } finally {
       this.#rewindsStopped.delete(instanceId);
     }
@@ -6544,9 +6544,10 @@ function endHeld(instanceId: string, pid?: number): Promise<boolean> {
           )
         );
         if (gone.kind === "deadline") {
-          throw new Error(
+          warn(
             `sessiond process ${child.pid} for ${instanceId} did not exit after its stop`
           );
+          throw new Error(stopRefusedWords.processRuns);
         }
       })
     );

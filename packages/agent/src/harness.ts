@@ -690,7 +690,7 @@ export type ServerStop =
   | {
       ended?: undefined;
       sharedConversation?: undefined;
-      waiting: { endReason: string; message: string };
+      waiting: string;
     };
 
 /** A subagent's start or end, as one neutral frame says it. */
