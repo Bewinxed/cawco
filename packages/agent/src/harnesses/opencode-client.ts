@@ -33,7 +33,12 @@ import { secondsOf } from "@cawco/core/time";
 import { type ToolSpec, toolSpec } from "@cawco/core/tools";
 import { unhandled } from "@cawco/core/unhandled";
 import { pluginNotLoadedSentence } from "@cawco/core/words/opencode-waits";
-import { ClientError, OpenCode, type OpenCodeClient } from "@opencode/client";
+import {
+  ClientError,
+  OpenCode,
+  type OpenCodeClient,
+  type PluginListOutput,
+} from "@opencode/client";
 import { Effect, Schedule } from "effect";
 import { asThrown, fromPromise } from "../rejected";
 import { toolBinary } from "../tools";
@@ -365,6 +370,23 @@ export const assertPluginLoaded = (
   // The promise edge of pluginLoaded.
   runAbortable(pluginLoaded(client, directory, life), signal);
 
+/** CawCo's plugin in a location's plugin list; undefined when it is not there. */
+const oursIn = ({ data }: PluginListOutput) =>
+  data.find(({ id }) => id === CAWCO_PLUGIN_ID);
+
+/** Why CawCo's plugin does not run at `directory` now, by its server's own list; undefined while it does. */
+export const pluginGone = async (
+  client: OpencodeClient,
+  directory: string,
+  options: { signal: AbortSignal }
+): Promise<string | undefined> => {
+  const ours = oursIn(await client.plugin.list(at(directory), options));
+  if (ours?.state.status === "active") {
+    return;
+  }
+  return ours?.state.error ?? "OpenCode lists it no longer";
+};
+
 /** How long a location's plugin list is let rest between two reads while CawCo's plugin is not in it yet. Ours: its load takes ~0.2 s. */
 const PLUGIN_LOOK_MS = 250;
 
@@ -404,9 +426,7 @@ const pluginLoaded = Effect.fnUntraced(function* (
   const looked = (alive: () => void) =>
     lookWhile(alive).pipe(
       Effect.flatMap((listed) => {
-        const ours = listed.data.find(
-          (plugin) => plugin.id === CAWCO_PLUGIN_ID
-        );
+        const ours = oursIn(listed);
         if (ours?.state.status === "active") {
           return Effect.succeed(true);
         }

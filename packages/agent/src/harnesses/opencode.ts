@@ -250,6 +250,7 @@ import {
   opencodeBinary,
   opencodeClient,
   opencodeSlashCommands,
+  pluginGone,
   type ServerLife,
   sessionIdOf,
   unreachable,
@@ -337,6 +338,9 @@ const SERVER_LOST_LOOK = { every: 200, deadlineMs: 15_000 } as const;
 /** What became of a server's process, in words said after its name. */
 const serverEndWords = (end: ProcessExit): string =>
   harnessWords.serverEnded(signalOfExit(end), end.code, stderrSaid(end.stderr));
+
+/** How long a location's plugin list is let rest between two reads when one failed. Ours: a server on this machine answers in milliseconds, or is ending. */
+const GATE_LOOK_MS = 250;
 
 /** How long the 1.x cutover waits before it asks a 1.x server still running to retire again. Ours. */
 const V1_RETIRE_LOOK_MS = 5000;
@@ -5323,6 +5327,10 @@ class OpencodeHarness implements Harness<"opencode"> {
                   identity.procId
                 ) {
                   detach(this.#reconcile(session), "reconcile");
+                  detach(
+                    this.#lookAtGate(session.directory, identity),
+                    "lookAtGate"
+                  );
                 }
               }
             }
@@ -5457,8 +5465,106 @@ class OpencodeHarness implements Harness<"opencode"> {
     return looked.kind === "found" && looked.value;
   }
 
+  /** The sessions of a workspace that run in `directory` on server `identity`. */
+  #boundedIn(
+    directory: string | undefined,
+    identity: ServerIdentity
+  ): OpencodeSession[] {
+    return this.#sessionsIn(directory, identity).filter(
+      ({ bounded }) => bounded
+    );
+  }
+
+  /**
+   * THE GATE HOLDS WHILE A SESSION RUNS, AS IT DOES WHEN ONE STARTS
+   * ({@link assertPluginLoaded}). OpenCode says that a location's plugins
+   * changed, never which (`plugin.updated`), once the change is whole: until
+   * then its list is the one before, and calls wait (2.6.7, its
+   * core/src/plugin.ts `activate`). Each time, the list is read, and every
+   * session of a workspace there ends unless CawCo's plugin runs
+   * ({@link OpencodeSession.unguarded}). A person's session goes on.
+   */
+  async #holdGate(
+    directory: string | undefined,
+    identity: ServerIdentity
+  ): Promise<void> {
+    const held = () => this.#boundedIn(directory, identity).length > 0;
+    if (directory === undefined || !held()) {
+      return;
+    }
+    const client = this.#clientForGeneration(identity);
+    const why = await runAbortable(
+      fromPromise((signal) => pluginGone(client, directory, { signal })).pipe(
+        Effect.tapError((error) =>
+          Effect.logWarning(
+            `[opencode] ${directory}: whether CawCo's plugin runs there was not read, asked again: ${errorText(error)}`
+          )
+        ),
+        Effect.retry(
+          Schedule.spaced(GATE_LOOK_MS).pipe(Schedule.while(() => held()))
+        )
+      ),
+      this.#lifetimeSignal()
+    );
+    if (why !== undefined) {
+      await this.#endUnguarded(directory, identity, why);
+    }
+  }
+
+  /**
+   * {@link #holdGate} for what the feed said while it was down, which is not
+   * said again. The location may be loading for all this knows, so its
+   * plugin is waited for as a start waits. A server that ended meanwhile ends
+   * its sessions itself ({@link #serverEnded}).
+   */
+  async #lookAtGate(
+    directory: string,
+    identity: ServerIdentity
+  ): Promise<void> {
+    if (this.#boundedIn(directory, identity).length === 0) {
+      return;
+    }
+    const client = this.#clientForGeneration(identity);
+    try {
+      await assertPluginLoaded(
+        client,
+        directory,
+        this.#lifeOf(client),
+        this.#lifetimeSignal()
+      );
+    } catch (error) {
+      if (this.#pumpConnected.has(identity.procId)) {
+        await this.#endUnguarded(directory, identity, errorText(error));
+      }
+    }
+  }
+
+  async #endUnguarded(
+    directory: string,
+    identity: ServerIdentity,
+    why: string
+  ): Promise<void> {
+    console.warn(
+      `[opencode] ${directory}: CawCo's plugin runs there no longer: ${why}`
+    );
+    await Promise.all(
+      this.#boundedIn(directory, identity).map((session) =>
+        session.unguarded(
+          why,
+          [...this.#children].flatMap(([child, { parent }]) =>
+            parent === session ? [child] : []
+          )
+        )
+      )
+    );
+  }
+
   /** One event of a generation, to the session or subagent it is of, and to the generation's activity. */
   #route(event: V2Event, identity: ServerIdentity): void {
+    if (event.type === "plugin.updated") {
+      detach(this.#holdGate(event.location?.directory, identity), "holdGate");
+      return;
+    }
     if (event.type === "session.created") {
       const { parentID } = event.data;
       if (parentID) {
@@ -6663,8 +6769,36 @@ class OpencodeHarness implements Harness<"opencode"> {
       what: string,
       read: (options: { signal: AbortSignal }) => Promise<T>
     ): Promise<T> => answerOf(await askOpencode(read), what);
+    // OpenCode records a move at once when nothing of the session runs or its
+    // old folder is gone (`session.move`, @opencode/client 2.6.7). One under
+    // way takes it at its next step (`steer`) or its next turn (`queue`).
+    const toItsFolder = async (
+      { id, location }: SessionInfo,
+      delivery: "queue" | "steer"
+    ): Promise<void> => {
+      const was = location.directory;
+      if (realFolder(was) === realFolder(ctx.cwd)) {
+        return;
+      }
+      await ask(`the move of session ${id} to ${ctx.cwd}`, (options) =>
+        client.session.move(
+          { sessionID: id, directory: ctx.cwd, delivery },
+          options
+        )
+      );
+      console.info(`[opencode] session ${id} moved from ${was} to ${ctx.cwd}`);
+    };
     if (existing) {
       sessionId = existing.session.id;
+      // A workspace's session works in its workspace alone.
+      if (ctx.workspace !== undefined) {
+        await toItsFolder(existing.session, "steer").catch((error: unknown) =>
+          // It runs nothing until its next start, which moves it.
+          console.warn(
+            `[opencode] ${ctx.instanceId}: not moved to its workspace: ${errorText(error)}`
+          )
+        );
+      }
       applied = {
         ...(existing.session.model
           ? { model: JSON.stringify(existing.session.model) }
@@ -6736,25 +6870,8 @@ class OpencodeHarness implements Harness<"opencode"> {
       }
       sessionId = sessionKey;
       // Its project's folder was pointed elsewhere (Locate folder, hub
-      // project-locate.ts): the session goes on in the folder it runs in
-      // now. OpenCode records the move at once when the old folder is gone
-      // and nothing runs (`session.move`, @opencode/client 2.3.0), and
-      // otherwise queues it for the session's next turn.
-      const was = found.value.location.directory;
-      const now = await realpath(ctx.cwd).catch(() => ctx.cwd);
-      if ((await realpath(was).catch(() => was)) !== now) {
-        await ask(
-          `the move of session ${sessionKey} to ${ctx.cwd}`,
-          (options) =>
-            client.session.move(
-              { sessionID: sessionKey, directory: ctx.cwd, delivery: "queue" },
-              options
-            )
-        );
-        console.info(
-          `[opencode] session ${sessionKey} moved from ${was} to ${ctx.cwd}`
-        );
-      }
+      // project-locate.ts): the session goes on in the folder it runs in now.
+      await toItsFolder(found.value, "queue");
     } else {
       // Its permission set is put before its first turn, whole, with what it
       // needs then (a fenced session's fence reads the location's MCP servers).
