@@ -104,6 +104,7 @@ import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { UI_MOCKS, UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { UI_MOCKS_RECORD } from "@cawco/core/ui-mocks-record";
 import { secretWords } from "@cawco/core/words/secret-files";
+import { stageWriteWords } from "@cawco/core/words/stage-write";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { stageCloneId } from "@cawco/core/workspace-policy";
 import { type FSWatcher, watch } from "chokidar";
@@ -127,6 +128,7 @@ import {
   clearOwn,
   listOwn,
   NotOwn,
+  type NotOwnWhy,
   type OwnEntry,
   putOwn,
   readOwn,
@@ -1600,10 +1602,11 @@ export const sameAsCheckout = async (
 };
 
 /** The most bytes a file has that a stage writes: one that people write by hand. */
-const SOURCE_MOST = 16 * 1024 * 1024;
+const SOURCE_MOST_MB = 16;
+const SOURCE_MOST = SOURCE_MOST_MB * 1024 * 1024;
 
 /** What the file at `file` (absolute) in the clone says, as a file of the clone's own (own-tree.ts); undefined where none is. */
-export const saysIn = async (
+const saysIn = async (
   clone: StageClone,
   file: string
 ): Promise<Buffer | undefined> => {
@@ -1644,7 +1647,7 @@ const untuned = async (
     CONFIG_FILE.test(own) ||
     !(isStates || COMPONENT_FILE.test(own))
   ) {
-    return "Tune changes only a component, its styles or its states file. Change this one by hand";
+    return stageWriteWords.notTuned(path);
   }
   if (own !== path || (await keptOf(clone.boundary.id))?.kind === "copy") {
     return;
@@ -1656,7 +1659,7 @@ const untuned = async (
     "--",
     path,
   ]);
-  return listed === "" ? "git does not track it" : undefined;
+  return listed === "" ? stageWriteWords.untracked(path) : undefined;
 };
 
 /** The file `path` of the clone as the checkout of place `place` has it again, after a write there that was refused: else the stage would draw what is nowhere else. */
@@ -1690,17 +1693,17 @@ export const copyBack = async (
   files: readonly { at: string; was?: Buffer | undefined }[],
   { isTuned }: { isTuned: boolean }
 ): Promise<void> => {
-  const refuse = async (path: string, why: string): Promise<never> => {
+  const refuse = async (why: string): Promise<never> => {
     for (const { at } of files) {
       await undone(place, clone, relative(clone.folder, at));
     }
-    throw new StageRefusal(`${path} was not changed in ${place.path}: ${why}.`);
+    throw new StageRefusal(why);
   };
   const moved: { path: string; says: Buffer }[] = [];
   for (const { at, was } of files) {
     const path = relative(clone.folder, at);
     const says = await saysIn(clone, at).catch((error: unknown) =>
-      refuse(path, unwritten(error))
+      refuse(unwritten(path, error))
     );
     if (says && !was?.equals(says)) {
       moved.push({ path, says });
@@ -1708,41 +1711,75 @@ export const copyBack = async (
   }
   for (const { path } of moved) {
     const why = isSessions(place.path, path)
-      ? isTuned && (await untuned(place, clone, path).catch(unasked))
-      : "no session writes there";
+      ? isTuned && (await untuned(place, clone, path).catch(unasked(path)))
+      : stageWriteWords.held(path);
     if (why) {
-      await refuse(path, why);
+      await refuse(why);
     }
   }
   for (const { path, says } of moved) {
     const why = await writeOwn(place.path, path, {
       bytes: says,
       isFlushed: true,
-    }).then(() => undefined, unwritten);
+    }).then(
+      () => undefined,
+      (error: unknown) => unwritten(path, error)
+    );
     if (why) {
-      await refuse(path, why);
+      await refuse(why);
     }
   }
 };
 
-/** Why nothing is kept where git doesn't say whether it tracks the file. */
-const unasked = (error: unknown): string => {
-  console.warn(
-    `[stage] ${error instanceof Error ? error.message : String(error)}`
-  );
-  return "git didn't say whether it tracks the file. Try again";
+/** Why nothing is kept in the file `path` where git doesn't say whether it tracks it. */
+const unasked =
+  (path: string) =>
+  (error: unknown): string => {
+    console.warn(
+      `[stage] ${error instanceof Error ? error.message : String(error)}`
+    );
+    return stageWriteWords.gitSilent(path);
+  };
+
+/** What a person reads of each reason a file is not read or written for. */
+const UNWRITTEN: Record<NotOwnWhy, (path: string) => string> = {
+  busy: stageWriteWords.changing,
+  changed: stageWriteWords.changing,
+  folder: stageWriteWords.noFile,
+  gone: stageWriteWords.gone,
+  kind: stageWriteWords.noFile,
+  large: (path) => stageWriteWords.large(path, SOURCE_MOST_MB),
+  link: stageWriteWords.linked,
+  names: stageWriteWords.hardLinked,
+  stands: stageWriteWords.noFile,
 };
 
-/** Why a file of a checkout was not written, in words; any other failure is thrown. */
-const unwritten = (error: unknown): string => {
-  if (error instanceof NotOwn) {
-    return error.reason;
-  }
+/** Why the file `path` of a checkout or its clone was not read or written, as a person reads it; any other failure is thrown. */
+const unwritten = (path: string, error: unknown): string => {
   if (errnoCode(error) === "ENOENT") {
-    return "there is no such file";
+    return stageWriteWords.gone(path);
   }
-  throw error;
+  if (!(error instanceof NotOwn)) {
+    throw error;
+  }
+  return UNWRITTEN[error.why](path);
 };
+
+/** What each of `files` (absolute) in the clone says before a write ({@link copyBack}); one that can't be read is refused before anything is written. */
+export const saidBefore = (
+  clone: StageClone,
+  files: readonly string[]
+): Promise<{ at: string; was: Buffer | undefined }[]> =>
+  Promise.all(
+    files.map(async (at) => ({
+      at,
+      was: await saysIn(clone, at).catch((error: unknown) => {
+        throw new StageRefusal(unwritten(relative(clone.folder, at), error), {
+          cause: error,
+        });
+      }),
+    }))
+  );
 
 /*
  * A pin: a copy of a folder preview this machine made each time its author

@@ -261,8 +261,8 @@ import {
   installStage,
   isStageClone,
   pinsHeld,
+  saidBefore,
   sameAsCheckout,
-  saysIn,
   stageCloneOf,
   standingCloneOf,
 } from "./stage-clone";
@@ -2563,10 +2563,9 @@ export async function writeSheet(
     workspaceIdKind(workspace.id) === "place"
       ? await inCloneTurn(tree.boundary.id, async () => {
           // The one that changed is the one it wrote, whatever it answers.
-          const before = await Promise.all(
-            stories
-              .map((story) => standsAt(tree, story))
-              .map(async (at) => ({ at, was: await saysIn(tree, at) }))
+          const before = await saidBefore(
+            tree,
+            stories.map((story) => standsAt(tree, story))
           );
           const made = await written();
           await copyBack(workspace, tree, before, { isTuned: false });
