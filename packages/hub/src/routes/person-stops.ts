@@ -10,12 +10,18 @@
 
 import { Elysia, problem, t } from "elysia";
 import type { HubContext } from "../hub-context";
+import { keptRefusal } from "./kept-sends";
 
 export const personStopRoutes = ({
+  awaySends,
   db,
+  hubAuth,
   interruptByPerson,
   stopByPerson,
-}: Pick<HubContext, "db" | "interruptByPerson" | "stopByPerson">) =>
+}: Pick<
+  HubContext,
+  "awaySends" | "db" | "hubAuth" | "interruptByPerson" | "stopByPerson"
+>) =>
   new Elysia()
     // The session ends, or with `discard` goes with its transcript and its
     // folder: 204 once its machine confirmed, 202 while the sessions it
@@ -23,13 +29,19 @@ export const personStopRoutes = ({
     .post(
       "/api/instances/:id/stop",
       { body: t.Object({ discard: t.Optional(t.Boolean()) }) },
-      async ({ params, body, status }) => {
+      async ({ params, body, request, status }) => {
         const [row] = db.getInstancesByIds([params.id]);
         if (!row) {
           return problem(404, {
             code: "no-session",
             detail: "No session with that id on this hub.",
           });
+        }
+        const refused = body.discard
+          ? keptRefusal({ awaySends, hubAuth }, request, { instanceId: row.id })
+          : undefined;
+        if (refused) {
+          return refused;
         }
         const receipt = await stopByPerson({
           discard: body.discard === true,

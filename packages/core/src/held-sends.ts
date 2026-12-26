@@ -52,7 +52,7 @@ export type SendTaken = { held: true } | { to: SentTo };
 export interface HeldSends {
   at: string;
   cause: HoldCause;
-  /** What kept the session that would have read it from starting, in the hub's sentence, which says what to do (cause `session` alone). */
+  /** When it goes, in the hub's sentence: what kept the session that would have read it from starting, which says what to do (cause `session`), or its session's own machine by name (cause `machine`, hub away-sends.ts). */
   why?: string;
 }
 

@@ -13,6 +13,7 @@ import { placeOut } from "../project-out";
 import { placesChanged } from "../project-placements";
 import { schemaRefusal } from "../refusal";
 import { LANDS } from "../tasks";
+import { keptRefusal } from "./kept-sends";
 
 /** The projects, each with its cap: the routes answer it, and the admin tools list them directly. */
 export const projectsListed = ({
@@ -34,10 +35,12 @@ const LINE = t.Optional(t.String({ minLength: 1 }));
 
 export const projectRoutes = ({
   askerOf,
+  awaySends,
   caps,
   db,
   deletedProjects,
   forgottenProjects,
+  hubAuth,
   newProject,
   presenceSaid,
   previewListeners,
@@ -53,10 +56,12 @@ export const projectRoutes = ({
 }: Pick<
   HubContext,
   | "askerOf"
+  | "awaySends"
   | "caps"
   | "db"
   | "deletedProjects"
   | "forgottenProjects"
+  | "hubAuth"
   | "newProject"
   | "presenceSaid"
   | "previewListeners"
@@ -286,6 +291,15 @@ export const projectRoutes = ({
       async ({ params, body, request }) => {
         const fromDisk = body?.fromDisk === true;
         const head = `${projectTrashWords.deleteLine(params.id)} ${askerOf(request)} fromDisk=${fromDisk}`;
+        const refused = keptRefusal({ awaySends, hubAuth }, request, {
+          projectId: params.id,
+        });
+        if (refused) {
+          console.log(
+            `${head} outcome=refused status=${refused.status}: ${refused.response.detail}`
+          );
+          return refused;
+        }
         const machines =
           db.project(params.id)?.places.map((place) => place.machineId) ?? [];
         const deleted = await deletedProjects.delete(params.id, { fromDisk });

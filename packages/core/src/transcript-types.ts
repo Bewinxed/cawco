@@ -162,6 +162,8 @@ export interface BlockMetadata {
   ruleName?: string;
   /** Why a send did not go: its record's reason. */
   sendFailed?: string;
+  /** The hub itself holds a waiting send, so it can be taken back or edited: its record's {@link import("./session-messages").SendRecord.kept}. */
+  sendKept?: true;
   /** No permission mode to wake its session on: its record's ask ({@link ModeAsk}). */
   sendModeAsk?: ModeAsk;
   /** What refused it, when the hub did: its record's refusal. */
@@ -386,6 +388,14 @@ export type TranscriptPageBranch = TranscriptBranch & {
  * @socketFrame fromHub
  */
 export interface TranscriptPage {
+  /**
+   * Newest page only, asked for with `kept`: the conversation could not be
+   * read, as its machine is away, and the page holds what the hub keeps for
+   * it alone, the person's messages that wait and those that ended unsent
+   * since the session last read one. `reconnectingMs`: how long the hub still
+   * reads that machine as on its way back, 0 once it reads offline.
+   */
+  away?: { machineId: string; reconnectingMs: number };
   /** The main transcript's blocks on this page, oldest first. */
   blocks: TranscriptBlock[];
   /** The branches whose Task call is on this page, each with its blocks. */

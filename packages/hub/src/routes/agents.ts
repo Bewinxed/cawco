@@ -7,6 +7,7 @@ import { hidden } from "../hidden";
 import type { HubContext } from "../hub-context";
 import { awayProblem, silentProblem } from "../machine-answers";
 import type { MachineReadsContext } from "../machine-reads";
+import { keptRefusal } from "./kept-sends";
 
 export const agentListRoutes = ({
   board,
@@ -29,23 +30,27 @@ export const agentListRoutes = ({
     });
 
 export const agentMediaRoutes = ({
+  awaySends,
   contact,
   db,
   forgetInstances,
   hubAuth,
   machineCredentials,
   machineFault,
+  machineRemoved,
   readMachineMedia,
   registry,
   sshTunnels,
 }: Pick<
   HubContext,
+  | "awaySends"
   | "contact"
   | "db"
   | "forgetInstances"
   | "hubAuth"
   | "machineCredentials"
   | "machineFault"
+  | "machineRemoved"
   | "readMachineMedia"
   | "registry"
   | "sshTunnels"
@@ -94,7 +99,7 @@ export const agentMediaRoutes = ({
     // One never listed (admitted, or added over SSH, whose agent never
     // proved its key) has no row, and what the hub holds for it goes all
     // the same: its key, its held connection, its SSH connection.
-    .delete("/api/agents/:machineId", ({ params }) => {
+    .delete("/api/agents/:machineId", ({ params, request }) => {
       const row = db.machineFactsOf(params.machineId);
       if (!row) {
         if (!(
@@ -116,6 +121,13 @@ export const agentMediaRoutes = ({
           detail: `${row.hostname} is online. Stop its agent first, then remove it.`,
         });
       }
+      const refused = keptRefusal({ awaySends, hubAuth }, request, {
+        machineId: params.machineId,
+      });
+      if (refused) {
+        return refused;
+      }
+      machineRemoved(params.machineId);
       const gone = db.deleteMachine(params.machineId);
       forgetInstances(gone.instanceIds);
       contact.forget(params.machineId);

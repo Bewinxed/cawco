@@ -31,6 +31,7 @@ import {
 import { PermissionResultSchema } from "@cawco/core/stored-shapes";
 import { unshownAskMessage } from "@cawco/core/words/ask-lines";
 import { turnCutWords } from "@cawco/core/words/cuts";
+import { awaySendWords } from "@cawco/core/words/held-sends";
 import { pictureWords } from "@cawco/core/words/pictures";
 import { turnWords } from "@cawco/core/words/turns";
 import {
@@ -192,6 +193,7 @@ export type RelayControlContext = Pick<
   | "answeredFrom"
   | "answeringPermissions"
   | "releaseTurns"
+  | "awaySends"
   | "byIdNow"
   | "claimAccount"
   | "cutTurn"
@@ -205,6 +207,7 @@ export type RelayControlContext = Pick<
   | "installArgs"
   | "lifetime"
   | "installAsk"
+  | "keepPrompt"
   | "machineFault"
   | "moves"
   | "stoppedByPerson"
@@ -223,7 +226,10 @@ export type RelayControlContext = Pick<
   | "silentWords"
   | "streams"
 > &
-  Pick<ReturnType<typeof createSends>, "commandAwayWords" | "deliverSend"> &
+  Pick<
+    ReturnType<typeof createSends>,
+    "commandAwayWords" | "deliverSend" | "givenThere"
+  > &
   Pick<ReturnType<typeof createSettingPicks>, "keepPick" | "processTakes">;
 
 export const createRelayControl = (ctx: RelayControlContext) => {
@@ -337,6 +343,13 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     if (ctx.answeringPermissions.has(requestId)) {
       throw new Error("That request is already being answered.");
     }
+    // Its process is on a machine that is away: the hub keeps the prompt as
+    // its own ask and takes the answer now, which waits for that machine as
+    // the person's words do and is given to the prompt if it still stands
+    // there (asks.ts `arrived`).
+    if (!ctx.registry.agent(parked.machineId) && ctx.keepPrompt(parked)) {
+      return await answerPendingPermission(instanceId, requestId, answer, from);
+    }
     const receipt: { answer: AskAnswer; outcome?: "answered" | "cancelled" } = {
       answer: { ...from, behavior: result.behavior },
     };
@@ -426,6 +439,39 @@ export const createRelayControl = (ctx: RelayControlContext) => {
       // may have left its chat meanwhile.
       ctx.releaseTurns();
     }
+  };
+
+  /**
+   * The person's answer to a prompt, kept while its machine was away, given
+   * to the process that holds that prompt still (asks.ts `arrived`): its
+   * message is let go once the process has it, and goes as a message when it
+   * did not take it.
+   */
+  const answerStanding = (
+    ask: ArrivingAsk,
+    { result, send }: { result: PermissionResult; send: string }
+  ): void => {
+    const requestId = ask.requestId ?? "";
+    ctx.givenThere(
+      send,
+      Effect.tryPromise(async () => {
+        const told = await ctx.machineCalls.callAgent(
+          ask.machineId,
+          RESOLVE_PERMISSION,
+          [requestId, result],
+          undefined,
+          ask.instanceId
+        );
+        const took = told.kind === "answered" && told.value.ok;
+        if (took) {
+          ctx.hubAsks.given(requestId);
+        }
+        console.log(
+          `[hub] answer kept for ${ask.instanceId ?? "none"}'s prompt ${requestId}: ${took ? "given to it, as it still stood" : "not taken, so it goes as a message"}`
+        );
+        return took;
+      })
+    );
   };
 
   /** A prompt a grant answers, allowed at its process with `result` (asks.ts `arrived`); said in the log either way. */
@@ -811,6 +857,23 @@ export const createRelayControl = (ctx: RelayControlContext) => {
       const rows = ctx.db
         .sessionOwnership(message.machineId)
         .filter((row) => row.sessionId === deleted);
+      // An agent's browser is asked nothing, so what the person wrote there
+      // and still waits keeps the session from it.
+      const waiting = ctx.answeredFrom(dashboard)
+        ? 0
+        : rows.reduce(
+            (count, row) => count + ctx.awaySends.kept({ instanceId: row.id }),
+            0
+          );
+      if (waiting > 0) {
+        refuseControl(
+          message,
+          dashboard,
+          replyAsFrame,
+          awaySendWords.refusedToAgents(waiting)
+        );
+        return true;
+      }
       // The person purges the session: an agent's find no longer answers
       // with it.
       ctx.db.find.purge(message.machineId, [deleted]);
@@ -1003,6 +1066,7 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     relaySend,
     answerPendingPermission,
     allowGranted,
+    answerStanding,
     interruptByPerson,
     withdrawPrompt,
     withdrawUnshown,

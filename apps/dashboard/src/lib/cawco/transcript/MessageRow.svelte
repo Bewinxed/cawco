@@ -87,6 +87,7 @@
     type SendRecovery,
   } from "./send-recovery.svelte";
   import Thinking from "./Thinking.svelte";
+  import { queuedUntilBack } from "./waiting-send.svelte";
 
   const primary = claimPrimary();
 
@@ -399,14 +400,15 @@
       return retrying ? SENDING : "not sent";
     }
     if (waiting) {
-      const here = sessionsStore.session(message.instanceId);
-      if (!traitsOf(here?.harness).queuesSends) {
-        return "sent";
-      }
       if (lifted) {
         return "queued, editing it below";
       }
-      return "queued";
+      const away = queuedUntilBack(message);
+      if (away) {
+        return away;
+      }
+      const here = sessionsStore.session(message.instanceId);
+      return traitsOf(here?.harness).queuesSends ? "queued" : "sent";
     }
   });
 

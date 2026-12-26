@@ -2,24 +2,28 @@ import { CONTROL_GET_SESSION_INFO } from "@cawco/core/session/controls";
 import { Elysia, problem } from "elysia";
 import type { HubContext } from "../hub-context";
 import { unansweredIn } from "../machine-answers";
-
 import { unreachable } from "../unreachable";
+import { keptRefusal } from "./kept-sends";
 
 export const instanceDeleteRoutes = ({
+  awaySends,
   db,
   endSession,
   forgetInstances,
   heldSessions,
+  hubAuth,
   inCustody,
   machineCustody,
   moves,
   machineCalls: { readStoppable },
 }: Pick<
   HubContext,
+  | "awaySends"
   | "db"
   | "endSession"
   | "forgetInstances"
   | "heldSessions"
+  | "hubAuth"
   | "inCustody"
   | "machineCalls"
   | "machineCustody"
@@ -100,6 +104,12 @@ export const instanceDeleteRoutes = ({
               "This session has a transcript. Delete the transcript instead.",
           });
         }
+      }
+      const refused = keptRefusal({ awaySends, hubAuth }, request, {
+        instanceId: row.id,
+      });
+      if (refused) {
+        return refused;
       }
       endSession(row.id, "delete", { kind: "person" });
       forgetInstances([row.id]);

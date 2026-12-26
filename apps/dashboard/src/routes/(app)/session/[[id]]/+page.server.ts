@@ -102,9 +102,11 @@ const readPane = async (
       readWithin(FIRST_SCREEN_WAIT_MS, (signal) =>
         hubAsk(
           hub.api.instances({ id: viewId }).transcript.get({
-            query: through
-              ? { limit: String(FIRST_SCREEN_PAGE), through }
-              : { limit: String(FIRST_SCREEN_PAGE) },
+            query: {
+              limit: String(FIRST_SCREEN_PAGE),
+              kept: "1",
+              ...(through ? { through } : {}),
+            },
             fetch: { signal },
           })
         )

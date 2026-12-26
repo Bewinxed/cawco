@@ -929,6 +929,13 @@ const PersonsSendShape = /* @__PURE__ */ builtOnUse(() =>
       z.object({
         by: z.literal("you"),
         note: z.string().optional(),
+        onTask: z
+          .object({
+            comments: z.array(z.number()),
+            projectId: z.string(),
+            taskId: z.string(),
+          })
+          .optional(),
         personSaid: z.array(z.string()).optional(),
         words: z.string(),
       }),

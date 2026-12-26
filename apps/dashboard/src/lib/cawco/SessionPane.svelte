@@ -2169,9 +2169,9 @@
       // An ask alone has a composer only while the ask stands: it is the card.
       (asking || !askAlone) &&
       // A transcript that could not be read leaves the conversation as
-      // writable as it was; only a machine that is offline cannot be written
-      // to, and a send needs a machine to go to.
-      (!fault || (fault.reason !== "offline" && !!machineId))
+      // writable as it was, its machine offline too: the hub keeps what is
+      // sent until that machine is back. A send needs a machine to go to.
+      (!fault || !!machineId)
   );
 
   /**

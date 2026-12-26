@@ -28,6 +28,7 @@
   import type { Message } from "../types";
   import ReasonLine from "./ReasonLine.svelte";
   import type { HarnessNote } from "./rows";
+  import { queuedUntilBack } from "./waiting-send.svelte";
 
   let {
     message,
@@ -127,7 +128,10 @@
     if (message?.state === "failed") {
       return "not sent";
     }
-    return message?.state === "pending" ? "waiting for the agent" : "read";
+    if (message?.state !== "pending") {
+      return "read";
+    }
+    return queuedUntilBack(message) ?? "waiting for the agent";
   });
   let opening = $state(false);
   let openFailed = $state<string | null>(null);

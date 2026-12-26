@@ -156,7 +156,7 @@ export type ContinuationsContext = Pick<
   | "workItems"
 > &
   Pick<ReturnType<typeof createContextReads>, "summariserRun"> &
-  Pick<ReturnType<typeof createSends>, "deliverSend"> &
+  Pick<ReturnType<typeof createSends>, "carryYours" | "deliverSend"> &
   Pick<ReturnType<typeof createSpawns>, "spawnFromHub">;
 
 export const createContinuations = (ctx: ContinuationsContext) => {
@@ -1051,6 +1051,10 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     console.warn(
       `[continuation] ${row.prepared.source.title}'s new session ${shortId(row.targetInstanceId)} is removed: nothing of ${row.prepared.source.title} moved to it, and it goes on where it was.`
     );
+    const [source] = ctx.db.getInstancesByIds([row.sourceInstanceId]);
+    if (source) {
+      ctx.carryYours(target.id, source);
+    }
     ctx.lifecycle.oweEndSession(target.id, "delete");
     ctx.forgetPending(target.id, UNREAD.stopped);
   };

@@ -214,6 +214,12 @@ export interface ArtifactServiceDeps {
     /** The cards of page `artifactId` the hub sent to a member other than the person (the ledger's, settling.ts): theirs to settle, never parked in the person's composer. */
     routedOff: (artifactId: string) => ReadonlySet<string>;
   };
+  /** The person deleted a comment of artifact `id` while it waited for `instanceId`'s machine: taken back; the comments that waited beside it and stand, owed again (away-sends.ts `deleted`). */
+  deletedWaiting: (
+    instanceId: string,
+    id: string,
+    standing: ReadonlySet<string>
+  ) => string[];
   /**
    * Delivers the person's marks on `artifact` to `instance`, the session
    * that holds it, waking it as their own words do; a trigger on the

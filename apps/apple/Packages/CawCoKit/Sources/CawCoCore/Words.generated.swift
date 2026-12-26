@@ -1339,6 +1339,12 @@ public enum Words {
 
         public static let removeFromQueue = "Remove from queue"
 
+        /// An answer that still waits: it is taken back, and its question stands again.
+        public static let changeAnswer = "Change answer"
+
+        /// An answer that ended unsent, before why.
+        public static let answerNotSent = "Couldn't send that answer."
+
         /// A failed send's way back, at rest in its well.
         public static let retrySend = "Retry"
 

@@ -1968,6 +1968,13 @@ const NeutralUserMessageShape = /* @__PURE__ */ builtOnUse(() =>
         ]),
         harnessNote: HarnessNoteShape.unwrap().optional(),
       }),
+      onTask: z
+        .object({
+          comments: z.array(z.number()),
+          projectId: z.string(),
+          taskId: z.string(),
+        })
+        .optional(),
       origin: NeutralOriginShape.unwrap().optional(),
       parent_tool_use_id: z.string().nullable().optional(),
       personSaid: z.array(z.string()).optional(),

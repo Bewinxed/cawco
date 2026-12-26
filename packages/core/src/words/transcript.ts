@@ -113,6 +113,10 @@ export const transcriptWords = {
   /** A queued message's way back, at rest in its well. */
   editInPlace: "Edit in place",
   removeFromQueue: "Remove from queue",
+  /** An answer that still waits: it is taken back, and its question stands again. */
+  changeAnswer: "Change answer",
+  /** An answer that ended unsent, before why. */
+  answerNotSent: "Couldn't send that answer.",
   /** A failed send's way back, at rest in its well. */
   retrySend: "Retry",
   editFailed: "Edit",

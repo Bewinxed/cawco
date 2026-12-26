@@ -108,6 +108,16 @@ export interface AsksDb {
   /** Every open row that does not read as an ask (migration 0408's `record_unread`), oldest first. */
   readonly openUnread: () => UnreadAsk[];
   /**
+   * An answered ask whose answer the person took back, withdrawn with its
+   * answer gone; the ask as it was asked. Undefined when it is not answered,
+   * or its answer started something.
+   */
+  readonly takeBack: (
+    id: string,
+    at: number,
+    why: string
+  ) => AskRecord | undefined;
+  /**
    * The answered asks whose answer started something that has not ended,
    * `instanceId`'s alone when given, oldest first. A row that does not read
    * as an ask is none.
@@ -486,6 +496,20 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
           .filter(seen)
           .map((ask) => put({ ...ask, lapsed: { at } }))
       ),
+    takeBack: (id, at, why) =>
+      db.transaction(() => {
+        const row = read(id);
+        const ask = row && recordOf(row);
+        if (ask?.state !== "answered" || ask.carried) {
+          return;
+        }
+        const { answer: _answer, used: _used, ...asked } = ask;
+        return put({
+          ...asked,
+          state: "withdrawn",
+          withdrawn: { at, by: "hub", why },
+        });
+      }),
     unroute: (id) => {
       const row = read(id);
       const ask = row && recordOf(row);

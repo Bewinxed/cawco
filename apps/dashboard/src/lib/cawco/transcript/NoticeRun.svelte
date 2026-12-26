@@ -14,13 +14,20 @@
    * in order, each by its line with its text under it. What the reader
    * opened is kept per session by the row (`disclosureAt`), so a row the
    * list builds again comes back open. A notice the session has not read
-   * yet stands at the queued presence, as a waiting send does.
+   * yet stands at the queued presence, as a waiting send does; the person's
+   * answer that waits for its session's machine names it, with the way to
+   * change it, and one that ended unsent says why.
    */
+  import { transcriptWords } from "@cawco/core/words/transcript";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { IconChevronRight as IconChevron, IconInfo } from "#lib/icons.js";
   import MessageBody from "../MessageBody.svelte";
+  import { removeSend } from "../stores/commands.svelte";
+  import { commandRecord } from "../stores/ledger.svelte";
   import { disclosureAt } from "./disclosure.svelte";
   import type { Row } from "./rows";
+  import { queuedUntilBack } from "./waiting-send.svelte";
 
   let { row }: { row: Extract<Row, { kind: "notices" }> } = $props();
 
@@ -28,6 +35,20 @@
   const line = $derived(newest?.metadata?.noteTitle ?? noticeWords.fallback);
   const more = $derived(row.messages.length - 1);
   const waiting = $derived(newest?.state === "pending");
+  /** What an answer of the person's waits for while its session's machine is away. */
+  const until = $derived(queuedUntilBack(newest));
+  /** Why it ended unsent. */
+  const unsent = $derived(
+    newest?.state === "failed" ? newest.metadata?.sendFailed : undefined
+  );
+  /** The take-back on its way, by its command: the question stands over the composer again once it lands (hub asks.ts `takenBack`). */
+  let takingId = $state<string | null>(null);
+  const taking = $derived(takingId ? commandRecord(takingId) : null);
+  function takeBack(): void {
+    if (newest) {
+      takingId = removeSend(newest);
+    }
+  }
   const disclosed = $derived(
     disclosureAt(row.messages[0]?.instanceId ?? "", row.key)
   );
@@ -81,6 +102,37 @@
     >
     <span class="h-px flex-1 min-w-0 bg-ui-2"></span>
   </button>
+  {#if until}
+    <!-- Under its line, where a phone's width leaves the answer its own. -->
+    <div
+      data-slot="until"
+      class="flex flex-wrap items-center justify-center gap-x-items type-meta text-tx-2"
+    >
+      <span>{until}</span>
+      {#if newest?.metadata?.sendKept}
+        <Button
+          data-slot="action"
+          label={transcriptWords.changeAnswer}
+          onclick={takeBack}
+          pending={!!taking && taking.stage !== "failed"}
+          pendingLabel="Taking it back…"
+          size="xs"
+          variant="ghost"
+        />
+      {/if}
+    </div>
+  {/if}
+  {#if unsent || taking?.stage === "failed"}
+    <p
+      data-slot="reason"
+      class="m-0 text-center text-pretty type-meta text-danger"
+      role="status"
+    >
+      {unsent
+        ? `${transcriptWords.answerNotSent} ${unsent}`
+        : (taking?.reason ?? "")}
+    </p>
+  {/if}
   {#if open}
     <!-- What the agent read, at the text column where a brief opens: one
          notice's text, or every notice of the run in order, each by its

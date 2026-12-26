@@ -136,22 +136,20 @@ export function recoveryOf(
         ],
       };
     }
+    // Refused by a hub from before one kept the person's messages for an
+    // offline machine: sent again, it waits there or goes.
     case "machine-away": {
       const machine = machineOf(refusal.machineId);
       const back =
         boardStore.machines.find((one) => one.machineId === refusal.machineId)
           ?.status === "online";
-      return back
-        ? {
-            line: `${machine} is connected again.`,
-            holds: false,
-            actions: [],
-          }
-        : {
-            line: `${machine} isn't connected. The message is kept here; send it again once ${machine} is back.`,
-            holds: true,
-            actions: [],
-          };
+      return {
+        line: back
+          ? `${machine} is connected again.`
+          : `${machine} is offline. Sent again, it goes once ${machine} is back.`,
+        holds: false,
+        actions: [],
+      };
     }
     case "item-superseded":
       return {

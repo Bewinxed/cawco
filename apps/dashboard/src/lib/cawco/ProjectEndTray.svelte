@@ -38,6 +38,7 @@
   import StopParked from "./StopParked.svelte";
   import StopTray from "./StopTray.svelte";
   import { stopWork } from "./stop-work.svelte";
+  import { keptSends } from "./stores/machines";
   import { projectRunning } from "./stores/projects.svelte";
 
   let {
@@ -82,11 +83,14 @@
     const mine = latest;
     reading = true;
     unread = null;
-    projectRunning(asked.id)
-      .then((running) => {
+    Promise.all([
+      projectRunning(asked.id),
+      end === "delete" ? keptSends("project", asked.id) : 0,
+    ])
+      .then(([running, waiting]) => {
         if (mine === latest) {
           reading = false;
-          stopWork.askEnd(end, asked, at, running);
+          stopWork.askEnd(end, asked, at, running, waiting);
           endHost.close();
         }
       })

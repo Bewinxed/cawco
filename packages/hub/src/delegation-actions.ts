@@ -705,6 +705,8 @@ const HOLD_WORDS: Record<Exclude<SendWait, "paused">, string> = {
   agent:
     "Its machine's agent is restarting, so the message is queued at the hub and goes to the session when the agent is back; it fails if the agent is not back within a minute.",
   hub: "The hub has just started and the session's machine has not reconnected yet, so the message is queued at the hub and goes to the session when it does; it fails if the machine is not back within a minute.",
+  offline:
+    "Its machine is offline, so the message is kept at the hub and goes to the session once that machine is back.",
   behind:
     "Messages sent to it earlier are still queued at the hub, so this one is queued behind them and goes right after them.",
   resting:

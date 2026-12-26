@@ -35,6 +35,7 @@ export type TurnFlowContext = TurnEndedContext &
     HubContext,
     | "afterPausingCall"
     | "allowGranted"
+    | "answerStanding"
     | "answeredSinceCompaction"
     | "artifactSessions"
     | "askInOrder"
@@ -389,6 +390,10 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
               ctx.notifications.person().chats.includes(owner.id)
             )
           : undefined;
+      if (answered?.kind === "answered") {
+        ctx.answerStanding(ask, answered);
+        return "stop";
+      }
       if (answered) {
         ctx.lifetime.fork(
           "prompt answered",
@@ -461,6 +466,23 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
     return "continue";
   };
 
+  /** A prompt the hub parks no more was settled by its harness: answered there while its machine was away, and here since. */
+  const answeredThere = (
+    { agentFrame, message }: FrameRun,
+    parked: ReturnType<typeof ctx.pending.get>
+  ): void => {
+    const body = message.payload;
+    if (
+      !parked &&
+      message.requestId &&
+      agentFrame.outcome === "answered" &&
+      body.kind === "permission_settled" &&
+      body.processEnded !== true
+    ) {
+      ctx.hubAsks.closedThere(message.requestId);
+    }
+  };
+
   const permissionSettled = (run: FrameRun): FrameAnswer => {
     const { message, agentFrame } = run;
     const body = message.payload;
@@ -504,6 +526,7 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
           }
         );
       }
+      answeredThere(run, parked);
       return "stop";
     }
     return "continue";

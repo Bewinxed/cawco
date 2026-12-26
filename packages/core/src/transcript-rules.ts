@@ -2198,12 +2198,17 @@ const STATE_ORDER: Record<SendRecord["state"], number> = {
   cancelled: 3,
 };
 
-/** Whether `record` says something `held` has not heard yet. */
+/**
+ * Whether `record` says something `held` has not heard yet. One taken back
+ * that its session turns out to have read is read (hub sends.ts `hadAlready`).
+ */
 export const newer = (
   held: SendRecord | undefined,
   record: SendRecord
 ): boolean =>
-  held === undefined || STATE_ORDER[record.state] >= STATE_ORDER[held.state];
+  held === undefined ||
+  STATE_ORDER[record.state] >= STATE_ORDER[held.state] ||
+  (held.state === "cancelled" && record.state === "read");
 
 /**
  * Each record's rows as {@link sendRow} drew them, by the stored entry's id
@@ -2293,6 +2298,7 @@ function sendRow(
     ...row.metadata,
     ...(row.type === "user" && personSaid ? { personSaid } : {}),
     ...(record.reason ? { sendFailed: record.reason } : {}),
+    ...(state === "pending" && record.kept ? { sendKept: true as const } : {}),
     ...(record.refusal ? { sendRefusal: record.refusal } : {}),
     ...(record.modeAsk ? { sendModeAsk: record.modeAsk } : {}),
     ...(origin?.kind === "system" && origin.name === CONTINUATION_ORIGIN

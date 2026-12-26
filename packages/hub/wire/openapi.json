@@ -2349,6 +2349,16 @@
               }
             }
           },
+          "403": {
+            "description": "deleteApiAgentsByMachineId 403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deleteApiAgentsByMachineId403"
+                }
+              }
+            }
+          },
           "404": {
             "description": "deleteApiAgentsByMachineId 404",
             "content": {
@@ -14007,6 +14017,16 @@
               }
             }
           },
+          "403": {
+            "description": "deleteApiInstancesById 403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deleteApiInstancesById403"
+                }
+              }
+            }
+          },
           "404": {
             "description": "deleteApiInstancesById 404",
             "content": {
@@ -19720,6 +19740,16 @@
           "204": {
             "description": "postApiInstancesByIdStop 204"
           },
+          "403": {
+            "description": "postApiInstancesByIdStop 403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdStop403"
+                }
+              }
+            }
+          },
           "404": {
             "description": "postApiInstancesByIdStop 404",
             "content": {
@@ -19786,6 +19816,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "kept",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
             }
           }
         ],
@@ -20235,6 +20274,57 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getApiJoin422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kept-sends": {
+      "get": {
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "machine",
+                "project",
+                "session"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiKeptSends",
+        "responses": {
+          "200": {
+            "description": "getApiKeptSends 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiKeptSends200"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiKeptSends 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiKeptSends422"
                 }
               }
             }
@@ -25249,6 +25339,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/postApiProjectsByIdDiscard400"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "postApiProjectsByIdDiscard 403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdDiscard403"
                 }
               }
             }
@@ -42755,6 +42855,11 @@
             "description": "Why a send did not go: its record's reason.",
             "type": "string"
           },
+          "sendKept": {
+            "description": "The hub itself holds a waiting send, so it can be taken back or edited: its record's {@link import (\"./session-messages\").SendRecord.kept}.",
+            "const": true,
+            "type": "boolean"
+          },
           "sendModeAsk": {
             "$ref": "#/components/schemas/ModeAsk",
             "description": "No permission mode to wake its session on: its record's ask ({@link ModeAsk})."
@@ -53743,7 +53848,7 @@
             "$ref": "#/components/schemas/HoldCause"
           },
           "why": {
-            "description": "What kept the session that would have read it from starting, in the hub's sentence, which says what to do (cause `session` alone).",
+            "description": "When it goes, in the hub's sentence: what kept the session that would have read it from starting, which says what to do (cause `session`), or its session's own machine by name (cause `machine`, hub away-sends.ts).",
             "type": "string"
           }
         },
@@ -60685,6 +60790,29 @@
             "required": [
               "content",
               "role"
+            ]
+          },
+          "onTask": {
+            "description": "The person's comments on a task this is, each by when it was written\nthere (ms): while it waits, the task says so beside them (hub\naway-sends.ts). Absent on every other message.",
+            "type": "object",
+            "properties": {
+              "comments": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "taskId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "comments",
+              "projectId",
+              "taskId"
             ]
           },
           "origin": {
@@ -68631,6 +68759,11 @@
             "const": true,
             "type": "boolean"
           },
+          "kept": {
+            "description": "With `pending`: the hub itself holds it, so it can be taken back or\nedited whatever its harness queues and whether its machine is there\n(its machine offline or paused, its session's start held). Absent once\nits machine has it, and on an answer whose ask has run what it approved.",
+            "const": true,
+            "type": "boolean"
+          },
           "mode": {
             "$ref": "#/components/schemas/SendMode"
           },
@@ -74674,6 +74807,22 @@
         "description": "One page of a session's transcript, newest first. The newest page carries\nthe live state too, and the stream position it is consistent with: a client\nsubscribes with `afterSeq: seq` and applies the events after it.",
         "type": "object",
         "properties": {
+          "away": {
+            "description": "Newest page only, asked for with `kept`: the conversation could not be\nread, as its machine is away, and the page holds what the hub keeps for\nit alone, the person's messages that wait and those that ended unsent\nsince the session last read one. `reconnectingMs`: how long the hub still\nreads that machine as on its way back, 0 once it reads offline.",
+            "type": "object",
+            "properties": {
+              "machineId": {
+                "type": "string"
+              },
+              "reconnectingMs": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "machineId",
+              "reconnectingMs"
+            ]
+          },
           "blocks": {
             "description": "The main transcript's blocks on this page, oldest first.",
             "type": "array",
@@ -77652,6 +77801,42 @@
         },
         "required": [
           "sessions"
+        ]
+      },
+      "deleteApiAgentsByMachineId403": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "person-messages-wait"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              403
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "deleteApiAgentsByMachineId404": {
@@ -83275,6 +83460,42 @@
         },
         "required": [
           "ok"
+        ]
+      },
+      "deleteApiInstancesById403": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "person-messages-wait"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              403
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "deleteApiInstancesById404": {
@@ -107170,6 +107391,116 @@
           "status",
           "title",
           "type"
+        ]
+      },
+      "getApiKeptSends200": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count"
+        ]
+      },
+      "getApiKeptSends422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
         ]
       },
       "getApiListens422": {
@@ -176308,6 +176639,42 @@
           }
         ]
       },
+      "postApiInstancesByIdStop403": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "person-messages-wait"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              403
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
       "postApiInstancesByIdStop404": {
         "type": "object",
         "properties": {
@@ -188931,6 +189298,42 @@
               "type"
             ]
           }
+        ]
+      },
+      "postApiProjectsByIdDiscard403": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "person-messages-wait"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              403
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "postApiProjectsByIdDiscard404": {

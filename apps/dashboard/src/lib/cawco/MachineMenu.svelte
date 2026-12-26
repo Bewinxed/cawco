@@ -11,6 +11,7 @@
   import { startedUnderOf } from "@cawco/core/project-membership";
   import { startedInOf } from "@cawco/core/protocol";
   import { resolveSessionTitle } from "@cawco/core/title";
+  import { awaySendWords } from "@cawco/core/words/held-sends";
   import { machineWords } from "@cawco/core/words/machine";
   import type { Snippet } from "svelte";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
@@ -33,7 +34,7 @@
   import { cawOf, sessionStatus, statusWord } from "./session-status";
   import { boardStore, type Machine } from "./stores/board.svelte";
 
-  import { pauseMachine, removeMachine } from "./stores/machines";
+  import { keptSends, pauseMachine, removeMachine } from "./stores/machines";
   import UnlockKeychain from "./UnlockKeychain.svelte";
   import { updates } from "./updates/updates.svelte";
 
@@ -98,6 +99,7 @@
       row.places.some((place) => place.machineId === machineId)
     ).length;
     const sessions = sessionsOn(machineId).length;
+    const waiting = await keptSends("machine", machineId);
     const removed =
       sessions > 0
         ? `${sessions === 1 ? "Its session is" : "Its sessions are"} removed from the fleet`
@@ -105,7 +107,10 @@
     await machineAsks.ask({
       at: machineId,
       title: `Remove ${machineLabel(hostname)}?`,
-      body: `${removed}${projects ? `, and ${count(projects, "project")} ${projects === 1 ? "loses its folders" : "lose their folders"} on it; the projects stay` : ""}. Its spend history stays. If its agent starts again, it rejoins the fleet.`,
+      body: [
+        ...(waiting ? [awaySendWords.goWithIt(waiting)] : []),
+        `${removed}${projects ? `, and ${count(projects, "project")} ${projects === 1 ? "loses its folders" : "lose their folders"} on it; the projects stay` : ""}. Its spend history stays. If its agent starts again, it rejoins the fleet.`,
+      ],
       confirmLabel: "Remove machine",
       destructive: true,
       items: () => sessionsOn(machineId),

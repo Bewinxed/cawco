@@ -712,8 +712,9 @@ export const createTriggers = (deps: TriggersDeps) => {
       : undefined;
   };
 
-  /** `event` said to a session already on its thing: why it did not take it, or nothing. */
+  /** `event`, on project `projectId`'s thing, said to a session already on it: why it did not take it, or nothing. */
   const tell = async (
+    projectId: string,
     session: InstanceRow,
     event: TriggerEvent
   ): Promise<string | undefined> => {
@@ -726,7 +727,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       return;
     }
     return db.atomically(() => {
-      const why = said(session, event);
+      const why = said(projectId, session, event);
       if (why === undefined) {
         event.taken?.();
       }
@@ -734,8 +735,19 @@ export const createTriggers = (deps: TriggersDeps) => {
     });
   };
 
+  /** The comments on a task of `projectId`'s that `event` carries, as the message that says them keeps them (core `NeutralUserMessage.onTask`). */
+  const onTask = (projectId: string, { pieces, thing }: TriggerEvent) => {
+    const comments = (pieces ?? []).flatMap(({ at, kind }) =>
+      kind === "comment" ? [at] : []
+    );
+    return thing.kind === "task" && comments.length > 0
+      ? { onTask: { projectId, taskId: thing.id, comments } }
+      : {};
+  };
+
   /** `event` in the hub's own way to a session: why it did not take it, or nothing. */
   const said = (
+    projectId: string,
     session: InstanceRow,
     event: TriggerEvent
   ): string | undefined => {
@@ -755,6 +767,7 @@ export const createTriggers = (deps: TriggersDeps) => {
           words: event.delta,
           personSaid: event.personSaid ?? [],
           note: `${event.what} Follow the \`${EVENT_SKILLS[event.kind]}\` skill.`,
+          ...onTask(projectId, event),
         },
         event.carried
       );
@@ -988,7 +1001,7 @@ export const createTriggers = (deps: TriggersDeps) => {
   ): Promise<Routed | undefined> => {
     const on = freshOn(project.id, keyed);
     if (on) {
-      const why = await tell(on.session, event);
+      const why = await tell(project.id, on.session, event);
       if (why === undefined) {
         return {
           to: "fresh",
@@ -1015,7 +1028,9 @@ export const createTriggers = (deps: TriggersDeps) => {
     const live = await liveOwner(project, event);
     let { waits } = live;
     if ("owner" in live) {
-      const why = live.continued ? undefined : await tell(live.owner, event);
+      const why = live.continued
+        ? undefined
+        : await tell(project.id, live.owner, event);
       if (why === undefined) {
         if (live.continued) {
           event.taken?.();
@@ -1355,7 +1370,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     for (const session of own) {
       if (
         deafWhy(session, project, event.thing) === undefined &&
-        (await tell(session, event)) === undefined
+        (await tell(project.id, session, event)) === undefined
       ) {
         return session.id;
       }
