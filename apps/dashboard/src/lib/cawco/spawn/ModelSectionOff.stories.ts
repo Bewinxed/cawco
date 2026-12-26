@@ -39,6 +39,18 @@ export const BackToModels = {
 /** On to pi from OpenCode: pi's models. */
 export const OnToPi = { play: presses(rail("OpenCode"), rail("pi")) };
 
+/** pi with no model picked, and no account that can take one it lists: the list whole, and why under it. */
+export const NoneForPi = { play: presses(rail("pi")) };
+
+/** The same on a phone: beside Start, the short of it. */
+export const NoneForPiPhone = {
+  play: presses(rail("pi")),
+  parameters: {
+    viewport: 390,
+    crop: { selector: "[data-form-window]" },
+  },
+};
+
 /** OpenCode on a phone: the form as its bottom sheet. */
 export const NotInstalledPhone = {
   play: presses(rail("OpenCode")),

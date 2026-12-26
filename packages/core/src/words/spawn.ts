@@ -429,6 +429,9 @@ export const spawnWords = {
   held: {
     machine: "Choose a machine",
     mode: "Choose a permission mode",
+    /** No account can take the model `picked`, or, with none picked, one of the harness's own choosing. */
+    model: (picked: boolean) =>
+      picked ? "Choose another model" : "Choose a model",
     repo: "Choose a repository or paste its URL",
     uploading: "Waiting for your file to upload",
   },

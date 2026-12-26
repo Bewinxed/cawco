@@ -341,6 +341,9 @@ const machineAsked = (machineId: string, harness: string) => {
   return { host, modes, online: row?.status === "online" };
 };
 
+/** The harnesses no account of this fleet runs a model of: a start on one goes only with a model picked. */
+const UNSIGNED: ReadonlySet<string> = new Set(["pi"]);
+
 /** The mode a start asked runs in on `modes`, or why it doesn't. */
 const modeAsked = (
   named: PermissionMode | undefined,
@@ -404,6 +407,18 @@ const machineChecked = (
       fix: "accounts",
       words: "No Claude account here offers Haiku 5.5.",
     },
+    UNSIGNED.has(harness) &&
+      !start.model && {
+        about: "start",
+        fix: "accounts",
+        words: spawnWords.startModel.refused(
+          harness,
+          host,
+          [spawnWords.startModel.unaccounted("scripted/runner", 0)],
+          null,
+          null
+        ).refusal,
+      },
     !online && {
       about: "machine",
       words: spawnWords.form.machineOffline(host),
