@@ -116,13 +116,18 @@ export async function buildRecord(
 /** A stamp no file ever has: the build read it while it was being written, or it is gone. */
 const MOVED = "moved";
 
-/** A file's stamp: its inode, size and modification time; {@link MOVED} for one gone, or changed since `since` (ms since the epoch). */
+/**
+ * A file's stamp: its inode, size and times; {@link MOVED} for one gone, or
+ * changed since `since` (ms since the epoch). Its change time is the one that
+ * tells: a copy that keeps times, a checkout or a restore can date a file
+ * before the build it came in during, and none can set that one back.
+ */
 async function stampOf(file: string, since?: number): Promise<string> {
   try {
     const read = await stat(file);
-    return since !== undefined && read.mtimeMs >= since
+    return since !== undefined && Math.max(read.mtimeMs, read.ctimeMs) >= since
       ? MOVED
-      : `${read.ino}:${read.size}:${read.mtimeMs}`;
+      : `${read.ino}:${read.size}:${read.mtimeMs}:${read.ctimeMs}`;
   } catch {
     return MOVED;
   }
@@ -202,9 +207,12 @@ const NOT_EDITED =
 /**
  * What build `built` read (`inputs`, absolute, in the tree `tree` its stage
  * served from) kept for `workspace`: each file that stands in `folder`, the
- * one its session works in, as the build read it. One written since the
- * build began (`since`), or that holds something else than the build read, is
- * kept with no hash, so the next look finds it moved.
+ * one its session works in, as it stands there. `since` is from before the
+ * tree was brought in step with the folder, so one written since then may not
+ * be what the build read, and is kept as {@link MOVED}; any other is what the
+ * tree was made from. The folder's own is what is kept and looked at again:
+ * the tree's can differ from it for good (one git is told to skip, one it
+ * ignores), and no edit of a session's makes that so.
  */
 export async function keepReads(
   { workspace, artifact }: { artifact: string; workspace: string },
@@ -219,21 +227,13 @@ export async function keepReads(
         return [];
       }
       const file = join(folder, name);
-      const [there, here, stamp] = await Promise.all([
-        contentHash(input),
-        contentHash(file),
-        stampOf(file, since),
-      ]);
+      // Stamped before it is read: one written in between has another stamp by the next look.
+      const stamp = await stampOf(file, since);
+      const hash = await contentHash(file);
       // One the clone alone holds was made there, never edited here.
-      return there === undefined || here === undefined
+      return hash === undefined
         ? []
-        : [
-            {
-              hash: stamp === MOVED || here !== there ? "" : there,
-              name,
-              stamp,
-            },
-          ];
+        : [{ hash: stamp === MOVED ? "" : hash, name, stamp }];
     })
   );
   const kept = read.flat();

@@ -3072,6 +3072,8 @@ async function buildNow(
   if (broken !== null) {
     return { failed: broken, inCode: true };
   }
+  // From before its tree is brought in step: a file written after may not be what the build reads.
+  const since = Date.now();
   const { at, named, pages, tree } = await designAt(ports, workspace, ask);
   const place = hostPlaceOf(tree, at, pages);
   const { root } = place;
@@ -3086,9 +3088,9 @@ async function buildNow(
   }
   await ensureBoundary(tree.boundary);
   wantMade(tree.boundary.id, compileDesigns);
-  /** The build as its process answers it by `schema`, and when it began. */
+  /** The build as its process answers it by `schema`, and how long it took. */
   const asked = async <T>(schema: z.ZodType<T>) => {
-    const since = Date.now();
+    const began = Date.now();
     const output = await buildAt(
       place,
       {
@@ -3099,22 +3101,20 @@ async function buildNow(
       schema,
       ask.quiet
     );
-    return { ms: Date.now() - since, output, since };
+    return { ms: Date.now() - began, output };
   };
-  const began = Date.now();
   const made = await runPromise(
     buildRoom.withPermits(1)(
       Effect.tryPromise({
         try: async () => {
           if (pages) {
-            const { ms, output, since } = await asked(PagesBuildOutputSchema);
+            const { ms, output } = await asked(PagesBuildOutputSchema);
             return {
               built: await keepPages(root, ask.artifact, host, output, ms),
               inputs: output.inputs,
-              since,
             };
           }
-          const { ms, output, since } = await asked(CanvasBuildOutputSchema);
+          const { ms, output } = await asked(CanvasBuildOutputSchema);
           return {
             built: await keepBuild(
               root,
@@ -3125,7 +3125,6 @@ async function buildNow(
               kept?.built
             ),
             inputs: output.inputs,
-            since,
           };
         },
         catch: (error) =>
@@ -3136,13 +3135,13 @@ async function buildNow(
     if (error instanceof DesignUnbuilt) {
       await keepFailure(workspace.id, ask.artifact, {
         files: ask.files,
-        since: began,
+        since,
         why: error.message,
       });
     }
     throw error;
   });
-  const { built, inputs, since } = made;
+  const { built, inputs } = made;
   await dropFailure(workspace.id, ask.artifact);
   await keepReads(
     { workspace: workspace.id, artifact: ask.artifact },
