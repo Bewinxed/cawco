@@ -68,6 +68,7 @@ import {
   whileOpen,
 } from "./byte-names";
 import { carryFolder, copyWithLinks, flushedWhole } from "./carry";
+import { asItself, givenMode, openedWay, whileRead } from "./closed-entries";
 import {
   basedOn,
   type ChangeSet,
@@ -139,8 +140,13 @@ const versionOf = async (path: string | undefined): Promise<ChangeVersion> => {
   if (bytes > VERSION_TEXT_LIMIT) {
     return { kind: "large", bytes };
   }
-  const read = await readFile(diskName(path));
-  return read.includes(0)
+  const read = await readFile(diskName(path)).catch((error: unknown) => {
+    if (errnoCode(error) !== "EACCES") {
+      throw error;
+    }
+  });
+  // One of the folder's that its owner has closed: what it is, not what it says.
+  return read === undefined || read.includes(0)
     ? { kind: "binary", bytes }
     : { kind: "text", text: read.toString("utf8") };
 };
@@ -171,7 +177,7 @@ const contentStamp = async (layer: Layer, rel: string): Promise<string> => {
   if (!from || stamp === "gone" || stamp === "folder") {
     return stamp;
   }
-  const info = await lstat(diskName(from));
+  const info = asItself(from, await lstat(diskName(from), { bigint: true }));
   return createHash("sha256")
     .update(`${info.mode}\0`)
     .update(
@@ -373,7 +379,12 @@ export const changesNow = async (
 };
 
 /** Workspace `id`'s change set and its conflicts with F as it is now. Read only: what a landing asks of them it asks all the same. */
-export const readChanges = async (
+export const readChanges = (
+  id: string,
+  layer: Layer
+): Promise<WorkspaceChanges> => whileRead(id, () => changesRead(id, layer));
+
+const changesRead = async (
   id: string,
   layer: Layer
 ): Promise<WorkspaceChanges> => {
@@ -550,6 +561,7 @@ const opened = async (
   )) {
     if ((await entryIn(folder, path))?.isDirectory()) {
       await chmod(diskName(nameIn(folder, path)), mode);
+      await givenMode(nameIn(folder, path));
       modes[path] = mode;
     }
   }
@@ -685,7 +697,8 @@ const put = async (
   const { layer } = landing;
   const from = delegateFile(layer, rel) ?? "";
   const target = nameIn(layer.folder, rel);
-  const info = await lstat(diskName(from));
+  const info = asItself(from, await lstat(diskName(from), { bigint: true }));
+  const mode = Number(info.mode % 0o1_0000n);
   await makeUnder(landing, folderOf(rel));
   await inOwnFolder(landing, rel);
   const staging = diskName(
@@ -699,11 +712,8 @@ const put = async (
       if (info.isSymbolicLink()) {
         await symlink(diskName(await targetAt(from)), staging);
       } else {
-        await writeFile(staging, await readFile(diskName(from)), {
-          mode: info.mode,
-        });
-        // biome-ignore lint/suspicious/noBitwiseOperators: chmod(2) takes the permission bits
-        await chmod(staging, info.mode & 0o7777);
+        await writeFile(staging, await readFile(diskName(from)), { mode });
+        await chmod(staging, mode);
         await utimes(staging, info.atime, info.mtime);
       }
       await look(landing, rel, stands);
@@ -1024,7 +1034,15 @@ const answered = async (
  * each step is whole, and what F already has is no change. `heard` is the
  * last answer the hub has ({@link heardBy}).
  */
-export const landChanges = async (
+export const landChanges = (
+  id: string,
+  found: Layer,
+  replace: readonly string[],
+  heard: string | null
+): Promise<WorkspaceLanded> =>
+  whileRead(id, () => landRead(id, found, replace, heard));
+
+const landRead = async (
   id: string,
   found: Layer,
   replace: readonly string[],
@@ -1125,6 +1143,9 @@ export const landChanges = async (
     },
     wrote,
   });
+  for (const { change } of steps) {
+    await openedWay(id, folder, folderOf(change.path), true);
+  }
   let met: string | undefined;
   let stopped: { error: unknown } | undefined;
   try {

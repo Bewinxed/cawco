@@ -111,6 +111,14 @@ export const seenFoldersPath = (): string =>
   join(cawcoDataDir(), "seen-folders.json");
 
 /**
+ * When each entry of a folder workspace, or of the folder it is of, was
+ * changed last, by its path, where the time it has says otherwise (agent
+ * closed-entries.ts).
+ */
+export const ownTimesPath = (): string =>
+  join(cawcoDataDir(), "own-times.json");
+
+/**
  * Each tool CawCo installed on this machine, by tool id: where the copy it
  * put on is, with which method, which version and when (agent tools.ts
  * `recordInstall`). What says a copy is CawCo's own (core `ToolCopy`), so

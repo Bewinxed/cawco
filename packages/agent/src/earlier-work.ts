@@ -42,6 +42,7 @@ import {
   unsettledCarries,
 } from "./carry";
 import { everyName, laid, looseLeft, type Saved, savedIn } from "./carry-back";
+import { ownPermissions } from "./closed-entries";
 import { attributesOf } from "./file-attributes";
 import { changesNow } from "./folder-landing";
 import type { Marks } from "./folder-marks";
@@ -352,20 +353,24 @@ const marksLacked = async (
   /** Whether the folder at `path`, `now`, has permissions nobody has given it since. */
   const isAsLeft = async (path: Bytes, now: Stat): Promise<boolean> => {
     const theirs = await statAt(pathIn(folder, path));
+    const has = ownPermissions(pathIn(top, path), now);
     if (theirs) {
       const had = begun[textOf(path)];
-      return permissionsOf(theirs) === had && permissionsOf(now) === had;
+      return (
+        ownPermissions(pathIn(folder, path), theirs) === had && has === had
+      );
     }
     const kept = await inPart(earlier, part, path);
-    return [MADE_ANEW, kept && permissionsOf(kept)].includes(
-      permissionsOf(now)
-    );
+    return [MADE_ANEW, kept && permissionsOf(kept)].includes(has);
   };
   for (const [path, mode] of marks?.modes ?? []) {
     const now = isPut(path) ? undefined : await statAt(pathIn(top, path));
     if (isPut(path)) {
       lacked.modes.push([path, mode]);
-    } else if (now?.isDirectory() && permissionsOf(now) !== mode) {
+    } else if (
+      now?.isDirectory() &&
+      ownPermissions(pathIn(top, path), now) !== mode
+    ) {
       if (await isAsLeft(path, now)) {
         lacked.modes.push([path, mode]);
       } else {
