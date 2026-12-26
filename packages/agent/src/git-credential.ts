@@ -2,9 +2,9 @@
  * How a session's git reaches the hub's git remote (hub git-remote.ts): git
  * asks a credential helper (git-credential(1)) and gets the session's own
  * `instanceId:sessionCredential`, which the remote takes as HTTP Basic. The
- * helper is this build's `cawco git-credential`, reading both from the
- * session's environment, where every harness already puts them for
- * `cawco tool`.
+ * helper is this build's `cawco git-credential`, which reads both as `cawco
+ * tool` does, where every harness tells its session's commands
+ * (session-credential.ts).
  *
  * The config is env-only (`GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/
  * `GIT_CONFIG_VALUE_n`, appended after any the environment already carries),

@@ -112,6 +112,7 @@ import { type McpGate, throughMcpGate } from "../mcp-gate";
 import { MCP_CONNECT_MS } from "../mcp-status";
 import { procIdFor } from "../proc-id";
 import { sessionCredentialOf } from "../redaction";
+import { startedCredential } from "../session-credential";
 import { acknowledgeSessionCredential } from "../session-identity";
 import {
   KeeperRefused,
@@ -178,7 +179,7 @@ import {
   type EarlierAnswer,
 } from "./codex-rpc";
 import { codexRuling } from "./codex-rules";
-import { commandEnv, movedGateway, startedCredential } from "./command-env";
+import { commandEnv, movedGateway } from "./command-env";
 import { credentialControls } from "./credential-controls";
 import { refusedCallLine } from "./refused-call";
 import { sessionMemory } from "./session-memory";
@@ -2861,7 +2862,7 @@ class CodexSession implements HarnessSession {
 
   /**
    * The credential a session taken back was launched with, which its
-   * app-server holds for its commands ({@link startedCredential}) and in its
+   * app-server names to its commands ({@link startedCredential}) and in its
    * thread's config: proved to the hub again, which refuses one it revoked.
    */
   async #verifyCredential(): Promise<{ credential: string }> {

@@ -1,8 +1,8 @@
 /**
- * No session credential leaves this machine. A session's shell carries its
- * own credential (`cawco tool` needs it), so a model that prints its
- * environment puts the value in its tool output, and from there in every
- * frame about it. Everything the agent sends the hub goes through
+ * No session credential leaves this machine. A session's tools read its
+ * credential from a file of its own (session-credential.ts); should the value
+ * reach a tool's output all the same, it would be in every frame about it.
+ * Everything the agent sends the hub goes through
  * {@link outbound} (`daemon.ts` `send`, the one socket exit: live frames,
  * control results with history and catalog reads, resume replays,
  * heartbeats), and every value this agent installed or verified that may
@@ -22,7 +22,9 @@
  * names each it revokes as it does. Never on a guess or a timer alone.
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { isGone } from "@cawco/core/absent";
 import type { MachineSend } from "@cawco/core/envelopes";
 import { makeFolderSync } from "@cawco/core/folders";
 import {
@@ -31,12 +33,17 @@ import {
   jsonSizeEstimate,
   textPieces,
 } from "@cawco/core/json-stream";
-import { redactionStoreDir, redactionStoreFile } from "@cawco/core/paths/cawco";
+import {
+  isRedactionStoreName,
+  redactionStoreDir,
+  redactionStoreFile,
+} from "@cawco/core/paths/cawco";
 import { writeStateFileSync } from "@cawco/core/state-file";
 import { WIRE_PART_CHARS } from "@cawco/core/wire";
 import { z } from "zod";
 import { delegationHubUrl } from "./delegation";
 import { gauge } from "./memory";
+import { dropLeftCredentials, dropRevokedCredentials } from "./private-files";
 
 const REDACTED = "[cawco credential]";
 
@@ -49,6 +56,8 @@ const storeFile = (): string =>
  * built again.
  */
 let known: { file: string; values: Set<string>; version: number } | undefined;
+/** Whether this agent's store was there and did not read: it is written anew from what the agent learns, without what it held ({@link sweepLeftCredentials}). */
+let lostStore = false;
 /** Each live session's own credential, for the stream carry. */
 const bySession = new Map<string, string>();
 gauge("redaction.sessions", () => bySession.size);
@@ -60,8 +69,9 @@ const loaded = (): Set<string> => {
     let values: Set<string>;
     try {
       values = new Set(JSON.parse(readFileSync(file, "utf8")));
-    } catch {
+    } catch (error) {
       values = new Set();
+      lostStore ||= !isGone(error);
     }
     known = { file, values, version: 0 };
   }
@@ -132,11 +142,68 @@ export const forgetRevoked = (hashes: readonly string[]): number => {
     }
   }
   saveStore(values);
+  dropRevokedCredentials(new Set(gone));
   console.info(
     `[redaction] ${gone.length} credential(s) the hub revoked left the store; ${values.size} still held`
   );
   return gone.length;
 };
+
+/**
+ * Takes away the credential files an earlier agent left (private-files.ts
+ * `dropLeftCredentials`), once this one has taken back what runs: a store
+ * holds every credential that may still grant, from before its session is
+ * told of it, so one in no store grants nothing. Every hub's store counts, as
+ * agents of several share the files' folder; with one that can't be read, or
+ * that this agent found so as it started, nothing goes.
+ */
+export const sweepLeftCredentials = (): void => {
+  let granting: Set<string>;
+  try {
+    granting = new Set([...loaded(), ...storesNow().flatMap(heldIn)]);
+    if (lostStore) {
+      throw new Error("this agent's own did not read as it started");
+    }
+  } catch (error) {
+    console.warn(
+      `[redaction] what an earlier agent left of its sessions' credentials stays, as a store could not be read: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return;
+  }
+  const gone = dropLeftCredentials(granting);
+  if (gone > 0) {
+    console.info(
+      `[redaction] ${gone} credential file(s) of sessions that ended are gone`
+    );
+  }
+};
+
+/** `read`, or `none` where what it reads is not there; any other failure is thrown. */
+const unlessGone = <T>(none: T, read: () => T): T => {
+  try {
+    return read();
+  } catch (error) {
+    if (isGone(error)) {
+      return none;
+    }
+    throw error;
+  }
+};
+
+/** Every hub's store on this machine, by path; none when their folder is not there. */
+const storesNow = (): string[] =>
+  unlessGone<string[]>([], () => readdirSync(redactionStoreDir()))
+    .filter(isRedactionStoreName)
+    .map((name) => join(redactionStoreDir(), name));
+
+/** The credentials in the store at `path`; none in one that went since it was listed. */
+const heldIn = (path: string): string[] =>
+  unlessGone<string[]>([], () =>
+    StoredCredentials.parse(JSON.parse(readFileSync(path, "utf8")))
+  );
+
+/** A store's file: its credentials. */
+const StoredCredentials = z.array(z.string());
 
 /**
  * The store as one pattern, and its longest value: rebuilt when the store

@@ -14,7 +14,7 @@
  * of its folder again ({@link refreshFolder}).
  *
  * The session is `--session <id>`, else `CAWCO_INSTANCE_ID`. A call acts as
- * that session only with its credential, `CAWCO_SESSION_CREDENTIAL`, sent as
+ * that session only with its credential (session-credential.ts), sent as
  * the MCP server's own `Authorization: Bearer` header is: the hub takes no
  * call on a session's name alone.
  */
@@ -34,12 +34,7 @@ import {
   refusalText,
   unwrap,
 } from "@cawco/hub/client";
-
-/** Where the CLI reads the session it acts as, and that session's credential: every session's shell has both. */
-const TOOL_ENV = {
-  instance: CAWCO_ENV.instanceId,
-  credential: CAWCO_ENV.sessionCredential,
-} as const;
+import { sessionCredential } from "./session-credential";
 
 class ToolError extends Error {}
 
@@ -92,10 +87,10 @@ export const refreshFolder = async (): Promise<string> => {
 };
 
 const credentialHeader = (): Record<string, string> => {
-  const credential = process.env[TOOL_ENV.credential]?.trim();
+  const credential = sessionCredential();
   if (!credential) {
     throw new ToolError(
-      `a tool call acts as a session only with its credential: set ${TOOL_ENV.credential}`
+      `a tool call acts as a session only with its credential, in the file ${CAWCO_ENV.sessionCredentialFile} names: run it from a session's shell`
     );
   }
   return { Authorization: `Bearer ${credential}` };
@@ -103,10 +98,10 @@ const credentialHeader = (): Record<string, string> => {
 
 /** The session the CLI acts as. */
 export const sessionOf = (flag: string | undefined): string => {
-  const id = flag ?? process.env[TOOL_ENV.instance];
+  const id = flag ?? process.env[CAWCO_ENV.instanceId];
   if (!id?.trim()) {
     throw new ToolError(
-      `name the session to act as: --session <id>, or ${TOOL_ENV.instance}`
+      `name the session to act as: --session <id>, or ${CAWCO_ENV.instanceId}`
     );
   }
   return id.trim();

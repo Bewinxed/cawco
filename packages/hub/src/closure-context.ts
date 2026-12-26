@@ -110,6 +110,7 @@ import type {
 } from "@cawco/core/transcript-types";
 import type { UsageSpend } from "@cawco/core/usage/types";
 import type { JevTrouble } from "@cawco/core/words/jev";
+import type { RelaunchFor } from "@cawco/core/words/relaunch";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { problem } from "elysia";
 import type { AccountProber } from "./accounts";
@@ -1157,7 +1158,7 @@ export interface ClosureContext {
   relaunchAtRest: (
     machineId: string,
     instanceId: string,
-    why: "boundary" | "compact" | "gateway",
+    why: RelaunchFor,
     second?: boolean
   ) => Promise<void>;
   relaunchOnAccount: (

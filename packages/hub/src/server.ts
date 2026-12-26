@@ -97,6 +97,7 @@ import {
   COMPACT_RELAUNCH,
   CONTROL_FORGET_CREDENTIALS,
   CONTROL_REFRESH_CAWCO_TOOLS,
+  type CREDENTIAL_RELAUNCH,
   INSTALL_SESSION_CREDENTIAL,
   isQuietNote,
   LIVE_CREDENTIAL_ENROLLMENT_REFUSAL,
@@ -13619,7 +13620,8 @@ export const createServer = (
    * process that never held the history before it; or its process names
    * another MCP gateway port than its agent serves on, or fixed its fleet
    * servers before they changed ({@link GATEWAY_RELAUNCH}), so it reaches
-   * them as they are. Relaunched on its
+   * them as they are; or it was started before its credential had a file
+   * ({@link CREDENTIAL_RELAUNCH}), so its tools read it there. Relaunched on its
    * conversation, account and config dir — the at-limit move's path. Only
    * between turns: one mid-turn, or with a send or an ask outstanding, is
    * left to its next turn's end, which says so again. A send that follows the

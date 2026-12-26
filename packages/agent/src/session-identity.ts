@@ -1,6 +1,6 @@
 import { hubClient, refusalText, unwrap } from "@cawco/hub/client";
 import { delegationHubUrl } from "./delegation";
-import { hubAnswer } from "./hub-away";
+import { HubUnanswered, hubAnswer } from "./hub-away";
 
 /**
  * The hub refused the credential an ACK carried (HTTP 401): it does not know
@@ -42,4 +42,29 @@ export const acknowledgeSessionCredential = async (
       ? new CredentialUnknown(said)
       : new Error(said);
   });
+};
+
+/**
+ * {@link acknowledgeSessionCredential} for the credential a running session is
+ * given in place of the one it has: refused by the hub, it throws, and the
+ * session goes on with the old one. With no answer from the hub in all that
+ * time the session goes on with the new one, which the hub takes whichever
+ * came of the ACK: it knows a credential from its minting (hub
+ * session-identity.ts `resolve`), and one it took the ACK of has revoked the
+ * old. The hub sees by its own record whether the ACK came, and mints the
+ * next when it didn't (hub server.ts `installSessionIdentity`).
+ */
+export const acknowledgeReplacement = async (
+  credential: string
+): Promise<void> => {
+  try {
+    await acknowledgeSessionCredential(credential);
+  } catch (error) {
+    if (!(error instanceof HubUnanswered)) {
+      throw error;
+    }
+    console.warn(
+      `[agent] ${error.message} The session goes on with the new credential.`
+    );
+  }
 };

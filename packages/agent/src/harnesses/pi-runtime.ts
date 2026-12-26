@@ -13,7 +13,7 @@ import {
   providerFault,
 } from "@cawco/core/accounts";
 import type { RestartHold } from "@cawco/core/binary-updates";
-import { CAWCO_ENV } from "@cawco/core/cawco-env";
+import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import type { StartingSet } from "@cawco/core/delegate-types";
 import { deniedToolsOn, inStartingSet } from "@cawco/core/delegate-types";
 import {
@@ -48,7 +48,7 @@ import {
   CONTROL_SUPPORTED_COMMANDS,
   CONTROL_SUPPORTED_MODELS,
 } from "@cawco/core/session/controls";
-import { sessionEnvironment } from "@cawco/core/session-env";
+import { ownSessionEnvironment } from "@cawco/core/session-env";
 import type {
   ModelTurnUsage,
   SentMessage,
@@ -123,7 +123,10 @@ import type {
 import { cannot } from "../harness";
 import { skillText } from "../launch-skills";
 import type { McpGate } from "../mcp-gate";
-import { acknowledgeSessionCredential } from "../session-identity";
+import {
+  acknowledgeReplacement,
+  acknowledgeSessionCredential,
+} from "../session-identity";
 import { piCompactsAt } from "./compaction-points";
 import { credentialControls } from "./credential-controls";
 import { accountRuntime } from "./pi-accounts";
@@ -324,7 +327,7 @@ class PiShells {
 
 /**
  * pi's bash, in place of its built-in: every shell gets this host's
- * environment as a session gets it (core `sessionEnvironment`), never the
+ * environment as the session's own (core `ownSessionEnvironment`), never the
  * embedded pi's package dir this host runs on or the gateway port it was
  * told. In a workspace, each command runs inside its boundary. Each runs
  * through `shells`, which a send moves to the background.
@@ -338,7 +341,7 @@ const sessionBash = (
   const bash = createBashToolDefinition(cwd, {
     spawnHook: (context) => ({
       ...context,
-      env: sessionEnvironment(context.env),
+      env: ownSessionEnvironment(context.env),
     }),
     operations: {
       exec: shells.exec(
@@ -915,6 +918,7 @@ class FleetHooks {
     }
     return await runFleetHooks("pi", now.hooks, event, match, input, {
       ...this.#place,
+      env: ownSessionEnvironment(process.env),
       sessionId: context.sessionManager.getSessionId(),
     });
   }
@@ -2098,21 +2102,40 @@ class PiSession implements HarnessSession {
     this.#ctx.rejected(uuid, error);
   }
 
+  /** The session's tools send `credential` from their next call on. */
+  #useCredential(credential: string): void {
+    this.#credential.value = credential;
+    // For a host started on the old way (session-credential.ts). Goes in 0.1.23.
+    if (readEnv(CAWCO_ENV.sessionCredential)) {
+      process.env[CAWCO_ENV.sessionCredential] = credential;
+    }
+  }
+
   /** The credential the hub granted this session, installed: its tools and its shells act as it. */
   async #installCredential(
-    credential: string
+    credential: string,
+    initial: boolean
   ): Promise<SessionCredentialInstall> {
     await this.#session.waitForIdle();
-    this.#credential.value = credential;
-    // This host runs one session: its shells act as that session.
-    process.env[CAWCO_ENV.sessionCredential] = credential;
+    const before = this.#credential.value;
+    this.#useCredential(credential);
     // The ACK is authenticated by the credential itself (the hub refuses
     // one it does not know), and the hub minted it in this session's own
     // spawn: the proof its tools will be taken as this session. No
     // `list_sessions` first: it read the whole fleet twice inside the hub
     // under 5 s timeouts, and a machine restoring twenty sessions at once
     // timed its own gates out (2026-10-09).
-    await acknowledgeSessionCredential(credential);
+    try {
+      await (initial
+        ? acknowledgeSessionCredential(credential)
+        : acknowledgeReplacement(credential));
+    } catch (error) {
+      // Not taken: the session goes on with the one it had.
+      if (before !== undefined) {
+        this.#useCredential(before);
+      }
+      throw error;
+    }
     return {
       installed: true,
       harness: "pi",
@@ -2139,7 +2162,7 @@ class PiSession implements HarnessSession {
    */
   readonly controls: SessionControls<"pi"> = {
     ...credentialControls(
-      (credential) => this.#installCredential(credential),
+      (credential, initial) => this.#installCredential(credential, initial),
       () => this.#verifyCredential()
     ),
     [CONTROL_REFRESH_CAWCO_TOOLS]: async () => {

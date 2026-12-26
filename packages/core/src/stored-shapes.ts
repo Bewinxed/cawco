@@ -6104,6 +6104,7 @@ const RegisterAckPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       sessions: z.array(CarrySessionRequestShape.unwrap()).optional(),
       sshForward: z.literal(true).optional(),
       tailnetHttps: TailnetServingShape.unwrap().optional(),
+      takesCredentialRelaunch: z.literal(true).optional(),
       turnsOpen: z.array(z.string()).optional(),
       unknownAccounts: z.array(z.string()).optional(),
     }),

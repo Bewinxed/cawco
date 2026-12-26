@@ -220,7 +220,7 @@ done`;
  *   command's ({@link runnerText}).
  */
 const BARE_START = [
-  `delete @ENV{"${CAWCO_ENV.instanceId}", "${CAWCO_ENV.sessionCredential}", "${CAWCO_ENV.hubUrl}", grep { /^GIT_CONFIG_/ } keys %ENV};`,
+  `delete @ENV{"${CAWCO_ENV.instanceId}", "${CAWCO_ENV.sessionCredentialFile}", "${CAWCO_ENV.sessionCredential}", "${CAWCO_ENV.hubUrl}", grep { /^GIT_CONFIG_/ } keys %ENV};`,
   `if ($^O eq "linux") { ${subreaper("cawco: this machine keeps no process under its runner, so the boundary did not start")} }`,
   'exec { $ARGV[0] } @ARGV or die "cawco: the boundary\'s runner could not run: $!";',
 ].join(" ");

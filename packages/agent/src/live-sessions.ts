@@ -10,6 +10,8 @@ import { gaugeTables } from "./memory";
 export interface LiveHost {
   /** Whether a reattach has claimed the session's child and is deciding or attaching it. */
   adopting: (instanceId: string) => boolean;
+  /** A session's process has ended, or is being ended, whatever its harness says of it. Never for a detach, which leaves it running. */
+  ended: (instanceId: string) => void;
   /** What the supervisor holds of a process that is gone, forgotten as the session is dropped. */
   forget: (instanceId: string) => void;
   /** A frame to the hub. */
@@ -357,10 +359,14 @@ export class LiveSessions {
       this.#forget(instanceId);
       return how.listedWhile().then(() => {
         this.#table.delete(instanceId);
+        this.#host.ended(instanceId);
       });
     }
     this.#table.delete(instanceId);
     this.#forget(instanceId);
+    if (how.why !== "detached") {
+      this.#host.ended(instanceId);
+    }
     if ("ended" in how) {
       this.stopsHere(how.ended);
     }

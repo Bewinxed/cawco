@@ -163,6 +163,13 @@ export interface HarnessContext {
    * boundary reaches no runtime.
    */
   readonly containerEnv?: Readonly<Record<string, string>>;
+  /**
+   * What the session's commands are told of `credential`, the session's own,
+   * written where they read it (session-credential.ts `credentialEnv`).
+   * Absent in a harness's own host process, whose agent told it as it
+   * started it.
+   */
+  readonly credentialEnv?: (credential: string) => Record<string, string>;
   /** The resolved working directory (after worktree / bootstrap). */
   readonly cwd: string;
   /**
@@ -387,6 +394,12 @@ export interface HarnessSession {
   interrupt: () => Promise<void>;
   /** Its process loaded pi's extensions as it started, and keeps them (started-with.ts). */
   readonly loadsExtensions?: true;
+  /**
+   * Has the session's next shells read its credential from its file, on a
+   * harness that tells each shell anew: one started on the old way
+   * (session-credential.ts) then needs no new process. Goes in 0.1.23.
+   */
+  readonly nameCredentialFile?: () => void;
   /**
    * The supervisor stopped this session for failing the same way again and
    * again ({@link import("@cawco/core/session-messages").REPEATED_FAILURE}), in `words`: kept

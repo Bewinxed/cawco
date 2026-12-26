@@ -45,7 +45,7 @@ export interface HookPlace {
   /** The workspace's boundary, when the session runs in one: each hook runs inside it, through its shell `prefix`. */
   boundary?: { readonly prefix: string };
   cwd: string;
-  /** What each hook's environment is made of: the host's, with the `CAWCO_*` a session's tools read, unless the harness says. */
+  /** What each hook's environment is made of: CawCo's own process's as a session is started with it (core `sessionEnvironment`), unless the harness says. */
   env?: Readonly<Record<string, string | undefined>>;
   /** The session's abort: a hook still running when it fires is ended. */
   signal?: AbortSignal;

@@ -5,7 +5,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { shortId } from "../short-id";
 import { shortLink } from "../socket-root";
-import { darwinSocketRoot, workspaceScratchRoot } from "./roots";
+import {
+  CREDENTIALS_DIR_NAME,
+  darwinSocketRoot,
+  READ_ONLY_DIR_NAME,
+  workspaceScratchRoot,
+} from "./roots";
 
 /**
  * The machine's heavy-work slots and their queue (heavy-slots.ts): the one
@@ -163,7 +168,7 @@ export const scratchSocketProblem = (id: string): string | undefined =>
  * #446).
  */
 export const workspaceReadOnlyDir = (id: string): string =>
-  join(workspaceStateDir(id), "ro");
+  join(workspaceStateDir(id), READ_ONLY_DIR_NAME);
 
 /**
  * The temp root of every Claude Code CLI a workspace's sessions run
@@ -176,6 +181,20 @@ export const workspaceReadOnlyDir = (id: string): string =>
  */
 export const workspaceClaudeTmpDir = (id: string): string =>
   join(workspaceReadOnlyDir(id), "claude-tmp");
+
+/** A credential file's name in its own folder. */
+export const CREDENTIAL_FILE_NAME = "credential";
+
+/**
+ * Where the credential files of workspace `id`'s sessions are: in
+ * {@link workspaceReadOnlyDir}, written on the host alone, and never listed
+ * (folders.ts `folderMode`). Made with it before a boundary starts (agent
+ * boundary/package-managers.ts `makeDirs`). Neither folder is removed, renamed
+ * or made anew while anything of the workspace runs: both go with its state
+ * dir, as the workspace ends for good.
+ */
+export const workspaceCredentialsDir = (id: string): string =>
+  join(workspaceReadOnlyDir(id), CREDENTIALS_DIR_NAME);
 
 /** The short name of workspace `id`'s scratch dir on macOS ({@link shortLink}). */
 const scratchLinkName = (id: string): string => `t-${shortId(id)}`;

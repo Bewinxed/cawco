@@ -100,10 +100,17 @@ export const CAWCO_ENV = {
   /** Where the hub's SQLite file lives, overriding the default data dir. */
   dbPath: "CAWCO_DB_PATH",
   /**
-   * The session a shell belongs to, and its own credential: set in every
-   * session's shell, so `cawco tool` there acts as that session and no other.
+   * The session a shell belongs to, and the file its credential is read from
+   * (agent session-credential.ts): set in every session's shell, so `cawco
+   * tool` there acts as that session and no other.
    */
   instanceId: "CAWCO_INSTANCE_ID",
+  sessionCredentialFile: "CAWCO_SESSION_CREDENTIAL_FILE",
+  /**
+   * What stands in the file's place for a session started as builds up to
+   * 0.1.21 start one (agent session-credential.ts). Goes in 0.1.23.
+   */
+  sessionCredential: "CAWCO_SESSION_CREDENTIAL",
   /**
    * Set by the agent on each stage's host and preview server it starts in a
    * workspace's boundary (agent stage.ts `start`), its value the stage's key,
@@ -113,7 +120,6 @@ export const CAWCO_ENV = {
    * environments.
    */
   stageServer: "CAWCO_STAGE_SERVER",
-  sessionCredential: "CAWCO_SESSION_CREDENTIAL",
   /**
    * Inside a workspace's boundary, which reaches none of the owner's
    * machines: the unix socket of the agent's door to the hub's two tool

@@ -162,9 +162,13 @@ export const throughHubAway = (
   );
 };
 
+/** No try of {@link hubAnswer}'s was answered: whether the hub took what was asked is not known. */
+export class HubUnanswered extends Error {}
+
 /**
  * The hub's answer to `url` ({@link throughHubAway}), each try bounded by
- * `tryMs`; throws `what` with the last reason the hub was away. Only for
+ * `tryMs`; throws {@link HubUnanswered}, `what` with the last reason the hub
+ * was away. Only for
  * requests the hub takes twice as once (an ACK of what it holds answers
  * `installed`; a read), so the hub's own failure ({@link isHubFault}) is
  * tried again within the same bound too: a session's credential installed
@@ -191,7 +195,7 @@ export const hubAnswer = async (
     (status) => isHubAway(status) || isHubFault(status)
   );
   if ("away" in answer) {
-    throw new Error(
+    throw new HubUnanswered(
       `${what}: the hub gave no answer but its being away or its own failure within ${HUB_AWAY_BOUND_MS / 1000} s (last: ${answer.away}).`
     );
   }

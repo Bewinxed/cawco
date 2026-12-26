@@ -177,7 +177,11 @@ opens the conversation, and its MCP servers' dirs, `mcp/<server>`, where agy
 writes the schemas its model is told to read).
 
 **CawCo MCP and fleet MCP.** The session reaches CawCo's tools with its own
-credential (`HarnessContext.sessionCredential`), kept off argv. Every
+credential (`HarnessContext.sessionCredential`), kept off argv. Its
+commands' own tools (`cawco tool`, git's credential helper) read that
+credential from a file of the session's, which their environment names (agent
+`session-credential.ts`; every adapter hands it on with `command-env.ts`
+`identityEnv`). Every
 session has an MCP gate (`HarnessContext.mcpGate`; agent `mcp-gate.ts`,
 `mcp-host.ts` `gateTarget`): its workspace's, else its own, opened by the
 session's own gate token, which the gate refuses from the moment the

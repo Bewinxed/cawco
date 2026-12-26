@@ -26,9 +26,11 @@
  *   starts another turn, whose `Stop` hooks are told `stop_hook_active`, as
  *   Claude Code tells them.
  */
+
 import { AGY_DENIED_TOOLS } from "@cawco/core/harness/agy";
 import type { HookEvent } from "@cawco/core/hooks";
 import { hookToolCall, hookToolInputBack } from "@cawco/core/hooks";
+import { ownSessionEnvironment } from "@cawco/core/session-env";
 import { Option, Schema } from "effect";
 import { hooksNow } from "../fleet-harness-set";
 import { runFleetHooks } from "../fleet-hook-run";
@@ -159,6 +161,7 @@ export class AgyFleetHooks {
     }
     return await runFleetHooks("agy", now.hooks, event, match, input, {
       cwd: this.#cwd,
+      env: ownSessionEnvironment(process.env),
       signal: this.#abort.signal,
       sessionId: this.#sessionId() ?? "",
       ...(this.#boundary ? { boundary: this.#boundary } : {}),

@@ -107,7 +107,7 @@ import {
   hookToolCall,
   hookToolInputBack,
 } from "@cawco/core/hooks";
-import { SESSION_CAWCO_ENV } from "@cawco/core/session-env";
+import { SESSION_WIRING } from "@cawco/core/session-env";
 import { shortId } from "@cawco/core/short-id";
 import { signalGroup, spawnedPid } from "@cawco/core/signal";
 import { planModeWords } from "@cawco/core/words/plan-mode";
@@ -750,20 +750,22 @@ const sessionEnv = (sessionID: string): Record<string, string> => {
         ...held.containerEnv,
         ...(held.tmp ? { TMPDIR: held.tmp } : {}),
         ...(held.instanceId ? { [CAWCO_ENV.instanceId]: held.instanceId } : {}),
-        ...(held.credential
-          ? { [CAWCO_ENV.sessionCredential]: held.credential }
-          : {}),
+        ...(held.credentialEnv ??
+          (held.credential
+            ? { [CAWCO_ENV.sessionCredential]: held.credential }
+            : {})),
       }
     : {};
 };
 // What every shell and local MCP server gets: the machine's own data dir, no
-// password, and none of CawCo's wiring but what the session's own tools read.
+// password, none of CawCo's wiring but what the session's own tools read, and
+// no word on who the session is, which `sessionEnv` says over it.
 const cleanEnv = (
   env: Record<string, string | undefined>
 ): Record<string, string | undefined> => {
   Reflect.deleteProperty(env, "OPENCODE_SERVER_PASSWORD");
   for (const name of Object.keys(env)) {
-    if (name.startsWith("CAWCO_") && !SESSION_CAWCO_ENV.includes(name)) {
+    if (name.startsWith("CAWCO_") && !SESSION_WIRING.includes(name)) {
       Reflect.deleteProperty(env, name);
     }
   }
