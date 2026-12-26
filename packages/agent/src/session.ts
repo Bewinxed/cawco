@@ -43,7 +43,7 @@ import {
   CONTROL_PAUSE_FOR_MOVE,
   type PausedForMove,
 } from "@cawco/core/folder-move";
-import { makeFolder } from "@cawco/core/folders";
+import { makeFolder, rootScratch } from "@cawco/core/folders";
 import type {
   AsleepFrame,
   CatalogMovedFrame,
@@ -3696,6 +3696,9 @@ export class SessionSupervisor {
       !boundary && spec.hostScratch
         ? await hostScratchReady(spec.hostScratch)
         : undefined;
+    // Its own scratch dir, where what it was handed landed, when it has one
+    // (inputs.ts `inputsHome`): opened again with the session.
+    rootScratch(sessionScratchDir(spec.instanceId));
     // A runtime it reaches with no door: it is told once, as it launches.
     const untracked = containersUntrackedWords(doors?.untracked ?? [], shut);
     if (untracked && !recovery) {

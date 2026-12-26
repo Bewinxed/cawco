@@ -401,6 +401,9 @@ const ensure = async (ref: WorkspaceRef): Promise<Boundary> => {
   // Its door to the project's browser (browser/gate.ts), minted once and
   // kept in its state dir for the workspace's life.
   await ensureGateToken(ref.id);
+  // Its scratch dir, one that stood before included: opened here for a
+  // boundary already running as for one about to start (folders.ts).
+  await makeFolder(scratchOf(ref.id));
   // Asked before the keeper is: the endpoint only ever moves on to this
   // build's keeper, so a keeper dialled after "not owed" is this build's.
   const owed = await ownKeeperOwed();

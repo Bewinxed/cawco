@@ -45,6 +45,10 @@
  * Any other folder (a clone, `~/.worktrees`, a person's project folder,
  * `~/.claude`) is the person's: it gets the mode its caller names, less the
  * umask's bits, as it always did.
+ *
+ * Each scratch dir also gets a project marker of its own as it is made or next
+ * made sure of ({@link rootScratch}), so a package manager run anywhere in it
+ * stops there.
  */
 
 import {
@@ -53,14 +57,17 @@ import {
   type Dirent,
   fchmodSync,
   fstatSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
   statSync,
+  unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { access } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { errnoCode } from "./absent";
 import {
   cawcoConfigDir,
@@ -84,6 +91,31 @@ const WORKING = 0o755;
 /** How deep below a root {@link keepFoldersPrivate} looks: as deep as {@link folderMode} names a mode of its own (a scratch dir, `~/.cawco/tmp/<id8>`). */
 // @limit measured: as deep as folderMode names a mode of its own (a scratch dir is two below its root)
 const KEPT_DEPTH = 2;
+
+/**
+ * What makes a scratch dir the project of a package manager run in it: each
+ * takes the nearest folder above that has its marker, and with none in a
+ * scratch dir that is the person's home. On 2026-12-26 an install run there
+ * removed 879 of a person's packages.
+ *  - `package.json`: npm (`loadLocalPrefix`, @npmcli/config), pnpm, Yarn 1
+ *    and `bun install` stop at the nearest one. `dependencies` is there for
+ *    `bunx`, which passes over a package.json with no `name`, `workspaces` or
+ *    dependency key (`find_project`, bun src/install/PackageManager.rs). No
+ *    `type`, so Node, Bun and TypeScript read the files beside it as they
+ *    would with none.
+ *  - `pnpm-workspace.yaml`, empty: pnpm 10 takes the folder of the nearest
+ *    one above as the project whatever package.json is nearer, and keeps its
+ *    own settings in one, so a person's home can well have it.
+ *  - `yarn.lock`: Yarn 2 and later take the project above, and refuse the
+ *    install, until the folder has one of its own. Its header lets `bun` read
+ *    it without an error.
+ * `package.json` last: a folder that has one is taken as done.
+ */
+const SCRATCH_MARKERS = [
+  ["pnpm-workspace.yaml", ""],
+  ["yarn.lock", "# yarn lockfile v1\n"],
+  ["package.json", `{\n  "private": true,\n  "dependencies": {}\n}\n`],
+] as const;
 
 /**
  * The roots of CawCo's own folders on this machine:
@@ -192,10 +224,54 @@ const makeOne = (at: string, asked: number | undefined): void => {
 };
 
 /**
+ * `text` at `path` where nothing is, placed by a hard link, so it is there
+ * whole or not at all, and nothing at that name, a link included, is replaced
+ * or written through: a session writes the folder.
+ */
+const placeNew = (path: string, text: string): void => {
+  // A name of its own, so one left by a cut-off write blocks no later one.
+  const temporary = `${path}.cawco-${crypto.randomUUID()}`;
+  writeFileSync(temporary, text, { flag: "wx", flush: true });
+  try {
+    linkSync(temporary, path);
+  } catch (error) {
+    if (errnoCode(error) !== "EEXIST") {
+      throw error;
+    }
+  } finally {
+    unlinkSync(temporary);
+  }
+};
+
+/**
+ * The scratch dir that is or holds `path` given its {@link SCRATCH_MARKERS},
+ * when it is there and has no package.json: one of its own is kept, with no
+ * marker added beside it, and a deleted one comes back.
+ */
+export const rootScratch = (path: string): void => {
+  const root = workspaceScratchRoot();
+  const [name] = relative(root, resolve(path)).split(sep);
+  if (!name || name === "..") {
+    return;
+  }
+  const dir = join(root, name);
+  if (
+    !lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() ||
+    lstatSync(join(dir, "package.json"), { throwIfNoEntry: false })
+  ) {
+    return;
+  }
+  for (const [file, text] of SCRATCH_MARKERS) {
+    placeNew(join(dir, file), text);
+  }
+};
+
+/**
  * Folder `path` made with every missing folder above it, each with its own
  * mode ({@link folderMode}; `options.mode` for one that is not CawCo's), as
  * `mkdir -p` makes them; nothing when it is there. Fails as `mkdir` does
- * when something that is not a folder stands in the way.
+ * when something that is not a folder stands in the way. In a scratch dir,
+ * that dir has its project markers after ({@link rootScratch}).
  */
 export const makeFolderSync = (
   path: string,
@@ -204,8 +280,14 @@ export const makeFolderSync = (
   const target = resolve(path);
   if (options.exclusive) {
     makeOne(target, options.mode);
-    return;
+  } else {
+    makeMissing(target, options.mode);
   }
+  rootScratch(target);
+};
+
+/** `target` made with every missing folder above it. */
+const makeMissing = (target: string, mode: number | undefined): void => {
   const missing: string[] = [];
   for (let at = target; ; at = dirname(at)) {
     const found = statSync(at, { throwIfNoEntry: false });
@@ -223,7 +305,7 @@ export const makeFolderSync = (
   }
   for (const at of missing.reverse()) {
     try {
-      makeOne(at, options.mode);
+      makeOne(at, mode);
     } catch (error) {
       // Made by another process between the look and the make: it is there.
       if (errnoCode(error) !== "EEXIST") {
