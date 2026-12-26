@@ -5178,15 +5178,8 @@ export const createServer = (
   const machineStages = createMachineStages({
     connected: (machineId) => !!registry.agent(machineId),
     lifetime,
-    stated: (machineId, trees) => {
-      if (trees === "all") {
-        detach(artifacts.stagesOverOn(machineId), "stages over");
-        return;
-      }
-      for (const tree of trees) {
-        artifacts.stagesOver(tree);
-      }
-    },
+    settle: (tree) => artifacts.stagesOver(tree),
+    trees: db.stageTrees,
   });
   /**
    * Whether a session is over for good: discarded, stranded, or refused any
@@ -5853,7 +5846,7 @@ export const createServer = (
     },
     stopServed: async (machineId, { port, workspace }) => {
       // It ends and says nothing more: forgotten here now, so it holds its tree no longer.
-      machineStages.forget(workspace, port);
+      machineStages.forgetServer(workspace, port);
       const asked = await callAgent(machineId, STAGE_SERVE_STOP, [
         workspace,
         port,
@@ -9723,11 +9716,8 @@ export const createServer = (
       launchesOn: nextLaunchOn,
       workspaceChanged: (workspace) => {
         // Archived or held, nothing runs in it: a stage it had is over.
-        if (
-          workspace.state !== "active" &&
-          machineStages.forget(workspace.id)
-        ) {
-          artifacts.stagesOver(workspace.id);
+        if (workspace.state !== "active") {
+          machineStages.forget(workspace.id);
         }
         // Whether what it serves can be shown moves with it.
         previewsOfWorkspaceMoved(workspace);

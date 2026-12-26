@@ -60,16 +60,16 @@ export const machineReportStagesOf = (ctx: MachineReportsContext) => {
     // A workspace's stage changed: each of its sheets keeps the state.
     if (body.kind === "stage") {
       const frame = body;
-      ctx.artifacts.staged(message.machineId, frame);
       ctx.stageHeard(message.machineId, frame);
+      ctx.artifacts.staged(message.machineId, frame);
       return "stop";
     }
     // Every stage it holds, as it registers: any other of its is over.
     if (body.kind === "stages") {
+      ctx.machineStages.heardAll(message.machineId, body.stages);
       for (const frame of body.stages) {
         ctx.artifacts.staged(message.machineId, frame);
       }
-      ctx.machineStages.heardAll(message.machineId, body.stages);
       return "stop";
     }
     return "continue";

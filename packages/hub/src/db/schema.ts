@@ -2226,6 +2226,21 @@ export const stagePlaces = sqliteTable("stage_places", {
   createdAt: stampedNow("created_at"),
 });
 
+/**
+ * The workspaces, places and designs an artifact's doc may say a stage runs
+ * in (`meta.stage`), each with its machine: written as the machine says one
+ * does, before any doc is, and gone once the machine has stated its stages
+ * and each doc there reads what it holds (machine-stages.ts). So a hub that
+ * starts knows which docs its machines' next words may prove wrong, and reads
+ * no other.
+ */
+export const stageTrees = sqliteTable("stage_trees", {
+  /** A workspace's, a place's or a design's id (core workspace-id.ts). Not a reference: a place and a design have no row. */
+  id: text("id").primaryKey(),
+  /** Not a reference: a machine's trees go with it in `deleteMachine`. */
+  machineId: machineColumn("machine_id").notNull(),
+});
+
 /** A work item's life. Only `starting` and `running` take messages. */
 export type WorkItemState = import("@cawco/core/work-items").WorkItemState;
 
