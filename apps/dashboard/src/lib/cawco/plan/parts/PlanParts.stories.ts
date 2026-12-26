@@ -225,6 +225,13 @@ export const Agents = {
             href: session(5),
           },
           {
+            agent: "opencode",
+            name: "OpenCode",
+            state: "needs",
+            question: QUESTION,
+            href: `${session(2)}0`,
+          },
+          {
             agent: "codex",
             name: "Codex",
             state: "idle",
@@ -258,6 +265,70 @@ export const Agents = {
       },
     ],
   },
+};
+
+const CONVERSATIONS = [
+  {
+    about: "Move sign-ins into each machine's keychain and off the disk",
+    agent: "claude",
+    name: "Claude Code",
+    state: "working",
+    doing: "Moving the Linux tokens onto Secret Service",
+    href: session(1),
+  },
+  {
+    about: "Approve a new machine from the phone",
+    agent: "opencode",
+    name: "OpenCode",
+    state: "needs",
+    question: QUESTION,
+    href: session(2),
+  },
+  {
+    about: "Check a Linux machine with no desktop",
+    agent: "codex",
+    name: "Codex",
+    state: "idle",
+    movedAt: now - 41 * MINUTE,
+    href: session(3),
+  },
+  {
+    about: "Pause a machine until a set time",
+    agent: "claude",
+    name: "Claude Code",
+    state: "failed",
+    doing:
+      "The update restarted build-box and the session could not be resumed",
+    href: session(5),
+  },
+  {
+    about: "Put an idle session's folder away on Linux",
+    agent: "claude",
+    name: "Claude Code",
+    state: "away",
+    machine: NIMBUS,
+    href: session(6),
+  },
+  {
+    about: "List what a machine may do before it is approved",
+    agent: "pi",
+    name: "Pi",
+    state: "away",
+    doing: "Stopped by you",
+    href: session(7),
+  },
+];
+
+/** My conversations on a phone, a line each, and what needs me under its own. */
+export const Conversations = {
+  args: {
+    conversations: CONVERSATIONS.map((one) => ({ ...one, compact: true })),
+  },
+};
+
+/** The same conversations, each saying who is on it and what it does. */
+export const ConversationsInFull = {
+  args: { conversations: CONVERSATIONS },
 };
 
 /** A question at its task, one that stands apart from it, and a long one. */

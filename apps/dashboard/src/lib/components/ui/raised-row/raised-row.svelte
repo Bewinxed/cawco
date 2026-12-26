@@ -4,7 +4,9 @@
    * at its end: a control a step up among rows that lie flat, so what leads
    * on is told from what is only said. It leads to an address, as a link, or
    * does what its press says. It says its own width to what it holds
-   * (`@container/raised-row`), and stands as wide as its room.
+   * (`@container/raised-row`), and stands as wide as its room. Its edge takes
+   * its width off its padding, so its words stand on the lines of what is
+   * round it.
    */
   import type { Snippet } from "svelte";
   import { IconChevronRight } from "#lib/icons.js";
@@ -21,7 +23,7 @@
   } = $props();
 
   const LOOK =
-    "@container/raised-row control press-tint focus-inset flex w-full items-start gap-items rounded-sm px-items py-inside text-start type-body text-tx no-underline";
+    "@container/raised-row control press-tint focus-inset flex w-full items-start gap-items rounded-sm control-row-room text-start type-body text-tx no-underline";
 </script>
 
 {#snippet row()}

@@ -34,15 +34,18 @@
   import PlanWaits from "./PlanWaits.svelte";
 
   let {
+    conversations,
     factsUnder = false,
     finished,
-    lines,
+    lines = [],
   }: {
+    /** Agents' rows on the list's own edge, between two lines of text, as a list of conversations has them. */
+    conversations?: ComponentProps<typeof PlanAgent>[];
     /** The facts stand under the name, as in a narrow list. */
     factsUnder?: boolean;
     /** The step that is finished in front of the person. */
     finished?: string;
-    lines: PlanPartsLine[];
+    lines?: PlanPartsLine[];
   } = $props();
 
   providePlaces({
@@ -71,6 +74,16 @@
 </script>
 
 <Elevated look="panel">
+  {#if conversations}
+    <div class="flex flex-col gap-inside type-body text-tx">
+      <p class="m-0 px-items">Moving every account's sign-in off the disk.</p>
+      {#each conversations as one (one.href)}
+        <PlanAgent {...one} />
+      {/each}
+      <PlanAsk onopen={() => undefined} question="Which machine goes first?" />
+      <p class="m-0 px-items">The old screen goes once these are done.</p>
+    </div>
+  {/if}
   <ul class="flex flex-col gap-items">
     {#each lines as line (line.step)}
       {const stands = $derived(line.step === finished ? "done" : line.stands)}

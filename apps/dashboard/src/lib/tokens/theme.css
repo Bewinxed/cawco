@@ -2686,6 +2686,14 @@
   --control-on-layer: transparent;
 }
 
+/* A control as wide as a row (ui/raised-row): a row's room from its outer
+   edge, its own edge's width taken off, so its words stand on the lines of
+   the flat rows round it. */
+@utility control-row-room {
+  padding: calc(var(--spacing-inside) - var(--box-edge))
+    calc(var(--spacing-items) - var(--box-edge));
+}
+
 /* Open, it draws no layer: its words and chevron say it is open. */
 @utility control-open-clear {
   --control-open: transparent;
