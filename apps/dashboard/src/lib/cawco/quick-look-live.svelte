@@ -2,9 +2,8 @@
   /**
    * A quick look at a session from its row in the sidebar, in the real Shell
    * (shell-screen.svelte) over its own fleet (quick-look-fixture.ts): the
-   * pointer resting on the row, so its card stands beside it, or at the
-   * window's right (SessionHover). Every row answers a real pointer as it
-   * does in the app.
+   * pointer resting on the row, so its card stands beside it
+   * (SessionHover). Every row answers a real pointer as it does in the app.
    */
   import type { Attachment } from "svelte/attachments";
   import ShellScreen from "./fixtures/shell-screen.svelte";

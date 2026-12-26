@@ -23,16 +23,13 @@
    * An open menu, a row's own or any other, has the pointer: the card
    * leaves as one opens, and none opens until it has closed.
    *
-   * A card taller than two thirds of the window stands at the window's right
-   * instead, clear of the rail, and scrolls past the window's height. That is
-   * settled before the pointer is in it: from then on it stays where it is.
-   * Out there it waits while the pointer is on its way to it.
+   * However tall, it stands beside its row: pulled up as far as it needs to
+   * stand inside the window, and scrolling past the window's height.
    *
    * The card renders where it opens, in the top layer (ui/top-layer): the
    * rail isolates its stacking (Sidebar),
    * so a card drawn there out of it would paint under the panes.
    */
-  import { frameSize } from "#lib/platform/frame-observer.js";
   import { opensDetails } from "./details-key";
   import HoverPanel from "./HoverPanel.svelte";
   import SessionCard from "./SessionCard.svelte";
@@ -129,29 +126,6 @@
   };
   const panel = () => card?.closest<HTMLElement>("[data-side]") ?? null;
 
-  /** The session whose card stands at the window's right, being too tall for its row's side, and where that starts. */
-  let aside = $state.raw<{ id: string; x: number } | null>(null);
-  const isAside = $derived(aside !== null && aside.id === openId);
-  /** The most of the window's height a card beside its row takes. */
-  const TALLEST = 2 / 3;
-  /** How long a card at the window's right waits for a pointer that has stopped short of it. */
-  const CROSSING = 1000;
-  const fitsBeside = frameSize(
-    (node: HTMLElement) => node.offsetHeight > window.innerHeight * TALLEST,
-    (tall: boolean) => {
-      const box = panel();
-      const settled =
-        box?.matches(":hover") ||
-        card?.querySelector("[data-session-card] :focus-visible");
-      if (tall && box && openId && !settled) {
-        aside = {
-          id: openId,
-          x: document.documentElement.clientWidth - box.offsetWidth - 8,
-        };
-      }
-    }
-  );
-
   /** The row the open card stands beside. */
   let anchor: HTMLElement | null = null;
 
@@ -177,7 +151,6 @@
     clearTimeout(dwell);
     clearTimeout(closing);
     openId = null;
-    aside = null;
     anchor = null;
     gliding = false;
     byKey = false;
@@ -199,7 +172,7 @@
     if (answering()) {
       return;
     }
-    closing = setTimeout(close, isAside ? CROSSING : CLOSE_AFTER);
+    closing = setTimeout(close, CLOSE_AFTER);
   }
   /**
    * The pointer left the card. When the card drew in from under a pointer
@@ -238,25 +211,11 @@
     document.addEventListener("pointerdown", presses);
     return () => document.removeEventListener("pointerdown", presses);
   });
-  // At the window's right: on its way there the pointer keeps it.
-  $effect(() => {
-    if (!isAside) {
-      return;
-    }
-    const moves = (event: PointerEvent) => {
-      if (!inIt(event)) {
-        release();
-      }
-    };
-    document.addEventListener("pointermove", moves, { passive: true });
-    return () => document.removeEventListener("pointermove", moves);
-  });
-
   /** Where the pointer was last heard over the rail. */
   let was = { x: 0, y: 0 };
   /** The pointer moves on a line that meets the card beside its row. */
   function headsIn({ clientX: x, clientY: y }: PointerEvent): boolean {
-    const box = isAside ? null : panel()?.getBoundingClientRect();
+    const box = panel()?.getBoundingClientRect();
     if (!box || x <= was.x) {
       return false;
     }
@@ -293,7 +252,7 @@
     prefetch(id);
     // On the way to the card the pointer crosses other rows: one takes the
     // card only once it is rested on.
-    if (openId && !(isAside || heads)) {
+    if (openId && !heads) {
       open(row, id);
     } else {
       rest(() => open(row, id));
@@ -475,7 +434,6 @@
     }}
     role="presentation"
     {@attach holds}
-    {@attach fitsBeside}
   >
     <SessionCard {id} />
   </div>
@@ -485,26 +443,12 @@
   aria-label={name}
   children={look}
   {gliding}
-  key={isAside ? null : openId}
+  key={openId}
   onclose={close}
   onpointerenter={hold}
   onpointerleave={left}
   role="dialog"
   side="right"
   style="--x: {place.x}px; --y: {place.y}px; --origin: {place.origin}px; --room: var(--spacing-session-card-room)"
-  watch={isAside ? null : openId}
-/>
-<!-- Too tall to stand beside its row: at the window's right. -->
-<HoverPanel
-  aria-label={name}
-  children={look}
-  key={isAside ? openId : null}
-  onclose={close}
-  onpointerenter={hold}
-  onpointerleave={left}
-  role="dialog"
-  side="right"
-  style="--x: {aside?.x ??
-    0}px; --y: var(--spacing-session-card-aside); --origin: 0px; --room: var(--spacing-session-card-aside-room)"
-  watch={isAside ? openId : null}
+  watch={openId}
 />

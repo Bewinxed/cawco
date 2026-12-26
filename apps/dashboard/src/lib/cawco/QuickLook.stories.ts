@@ -1,8 +1,8 @@
 /**
  * A quick look at a session from its row in the sidebar (Component Story
- * Format 3, live components), in the real Shell: the card beside the row, or
- * at the window's right when it is too tall to stand there. Each story rests
- * the pointer on the session in one state; every other row answers it too.
+ * Format 3, live components), in the real Shell: the card beside the row.
+ * Each story rests the pointer on the session in one state; every other row
+ * answers it too.
  */
 import { standHub } from "#lib/cawco/hub/hub-fixture.js";
 import type { LookedAt } from "./quick-look-fixture";
@@ -34,7 +34,7 @@ export default {
 /** Four things wait for me in one session. */
 export const Several = { beforeEach: at("several") };
 
-/** The last thing it said is too long to stand beside its row. */
+/** The last thing it said is taller than the window: its card scrolls beside its row. */
 export const TooTall = {
   beforeEach: at("tall"),
   parameters: { viewport: 900 },
