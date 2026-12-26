@@ -6,6 +6,7 @@
  * a message sent under it, and settle nothing.
  */
 import { tick, untrack } from "svelte";
+import type { Attachment } from "svelte/attachments";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 
 /** What of its card on the stack a bar reads. */
@@ -31,6 +32,21 @@ export interface CardBarParts {
 export class CardBar {
   /** Its button in the pill. */
   chip = $state<HTMLButtonElement>();
+  /**
+   * On that button. Never `bind:this={of.fold.chip}`: Svelte reads such a
+   * path again as it takes the element down, to know where to write its null,
+   * and with it all the bar was handed (Composer `bar`), its words among them.
+   * A bar goes because its question has gone, so they were asked of no
+   * question, and what that threw took the whole composer down.
+   */
+  readonly keepChip: Attachment<HTMLButtonElement> = (node) => {
+    this.chip = node;
+    return () => {
+      if (this.chip === node) {
+        this.chip = undefined;
+      }
+    };
+  };
   readonly #parts: CardBarParts;
   /** The last fold was a hand's, which brought the card down to the bar's place itself. */
   #byHand: boolean;
