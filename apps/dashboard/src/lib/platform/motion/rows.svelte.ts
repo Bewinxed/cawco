@@ -389,10 +389,7 @@ const framesOf = (animation: Animation): Keyframe[] =>
  * cancelled. `distance`: it moves rows (an edge, a width, a box's size, a
  * row's uncovering), that many px, so it takes the batch's pace.
  */
-export function heldToTravel(
-  animation: Animation,
-  distance?: number
-): Animation {
+function heldToTravel(animation: Animation, distance?: number): Animation {
   animation.pause();
   atTravel((at, pace) => {
     if (animation.playState !== "paused") {

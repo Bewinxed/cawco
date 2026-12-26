@@ -66,19 +66,12 @@
  * no mutation announces: while a refold runs the container starts no tween
  * of its own and follows it frame by frame, and either starting cancels the
  * tween in flight, so the two never fight over the box's height.
- *
- * `rows`: what changes inside is a `reflow`'s rows (a run's steps opening
- * a result under one, motion/branch), so the container's edge moves with
- * them: at their batch's pace (motion/rows `atTravel`), from the frame it
- * starts on, held at its drawn size until then. What sits under the container moves with its edge, and
- * the rows inside are never cut by it.
  */
 
 import { atRunsEnd, foldRunsIn, hearCssFolds } from "./css-folds";
-import { CURVE, dur, ease, motionOk } from "./curves.svelte";
+import { CURVE, dur, motionOk } from "./curves.svelte";
 import { folding, foldStarts } from "./fold.svelte";
 import { keyed } from "./keyed.svelte";
-import { heldToTravel } from "./rows.svelte";
 import { movesNothing, outOfFlowIn, sizingChanges } from "./sizing";
 
 export interface Size {
@@ -178,7 +171,6 @@ export interface Morph {
    * (anchored.svelte.ts `holdLayerOf`).
    */
   placed?: (node: HTMLElement, size: Size | null) => void;
-  rows?: boolean;
   width?: boolean;
 }
 
@@ -187,7 +179,6 @@ export function morph({
   width = false,
   ms,
   on = [],
-  rows = false,
   placed,
 }: Morph = {}) {
   return (node: HTMLElement) => {
@@ -216,18 +207,12 @@ export function morph({
     let release: (() => void) | undefined;
 
     /**
-     * Its laid-out size, to the subpixel. Following rows: they stand at
-     * fractional places, and a box rounded to whole pixels cut the last of
-     * them by the difference while it slid. Otherwise its border box as
-     * laid out, a transform on it (a popover's entrance scale) left out: a
-     * tween that ended on a whole pixel let the box settle to its fraction
-     * a frame after it landed (a popover's 150px tween, then 149.56px).
+     * Its laid-out size, to the subpixel: its border box as laid out, a
+     * transform on it (a popover's entrance scale) left out. A tween that
+     * ended on a whole pixel let the box settle to its fraction a frame
+     * after it landed (a popover's 150px tween, then 149.56px).
      */
     const sizeNow = (): Size => {
-      if (rows) {
-        const box = node.getBoundingClientRect();
-        return { w: box.width, h: box.height };
-      }
       const style = getComputedStyle(node);
       const w = Number.parseFloat(style.width);
       const h = Number.parseFloat(style.height);
@@ -239,18 +224,13 @@ export function morph({
         : { w, h };
     };
 
-    /**
-     * The tween itself: its own curve, or the rows' (`rows`), at their
-     * batch's pace over the `distance` its edge moves.
-     */
-    const play = (frames: Keyframe[], distance: number): Animation => {
-      const timing = rows
-        ? { duration: dur("--duration-slow"), easing: ease("--ease-in-out") }
-        : { duration: ms ?? dur("--duration-base"), easing: CURVE.drawer };
+    /** The tween itself. */
+    const play = (frames: Keyframe[]): Animation =>
       // CSS can't: it runs between two sizes read off the page, and Firefox and Safari animate none to `auto`.
-      const tween = node.animate(frames, timing);
-      return rows ? heldToTravel(tween, distance) : tween;
-    };
+      node.animate(frames, {
+        duration: ms ?? dur("--duration-base"),
+        easing: CURVE.drawer,
+      });
 
     /**
      * A `refold` is moving something inside: the box follows it frame by
@@ -440,7 +420,7 @@ export function morph({
         // Its layer's box held at the end size, so the box inside it is free
         // to pass through every size.
         placed?.(node, to);
-        running = carried ?? begin(play(frames, moves(from, to)));
+        running = carried ?? begin(play(frames));
         bound = to;
         release = () => {
           for (const { child } of children) {
