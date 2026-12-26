@@ -67,9 +67,22 @@ const marksOf = (servers: Servers): Marks =>
     Object.entries(servers).map(([name, config]) => [name, configMark(config)])
   );
 
-/** The variable that names `servers` in the environment of the process started with them. */
-export const startedMcpEnv = (servers: Servers): Record<string, string> => ({
-  [CAWCO_ENV.startedMcp]: [...marksOf(servers)]
+/**
+ * The variable that names `servers` in the environment of the process started
+ * with them. `needs` is what the process needs of its agent that 0.1.21 and
+ * earlier don't give it, named as CawCo's own server, which is none of the
+ * fleet's ({@link startedMcpAt}). An agent of theirs that takes the process
+ * back, as an update is undone, reads a server the fleet doesn't have, and
+ * so starts the session again at rest, on a process of its own.
+ */
+export const startedMcpEnv = (
+  servers: Servers,
+  needs?: string
+): Record<string, string> => ({
+  [CAWCO_ENV.startedMcp]: [
+    ...marksOf(servers),
+    ...(needs ? [[MCP_SERVER_NAME, needs]] : []),
+  ]
     .map(([name, mark]) => `${name}=${mark}`)
     .join(","),
 });
@@ -87,6 +100,7 @@ const startedMcpOf = async (pid: number): Promise<Marks | undefined> => {
             const [name = "", mark = ""] = entry.split("=");
             return [name, mark];
           })
+          .filter(([name]) => name !== MCP_SERVER_NAME)
       );
 };
 

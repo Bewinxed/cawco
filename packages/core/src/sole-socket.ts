@@ -28,6 +28,19 @@ import { ownSocketsBy } from "./paths/hub";
 import { cawcoDataDir } from "./paths/roots";
 import { runtimeVersion } from "./runtime";
 
+/**
+ * What the agent says as it says who it is, in {@link ANSWERS_HEADER}: that
+ * it answers the hook of each Codex session it holds. A process outlives its
+ * agent, and the build that takes it back may be an earlier one, as an
+ * update is undone. 0.1.21 and earlier answer no such hook, and say who they
+ * are without this, by which the hook knows not to wait for them (agent
+ * harnesses/codex-hook.ts). So every later build says it.
+ */
+export const ANSWERS_CODEX_HOOK = "codex-hook";
+
+/** The header a holder says in what else it answers. */
+export const ANSWERS_HEADER = "x-cawco-answers";
+
 /** Another process listens on the socket at `path`: its message names that process, as it says itself (`holder`). */
 export class SocketHeld extends Error {
   constructor(path: string, who: string, holder: string | undefined) {
@@ -66,13 +79,14 @@ const clearDead = async (path: string, who: string): Promise<void> => {
  * Serves the unix socket at `path` (0600; its folder is there already) as
  * the one process that does, or throws {@link SocketHeld}. `who` is what
  * this process is, as a person reads it ("agent"). A `GET` is answered with
- * who holds the socket, any other request by `answer`. Answers what lets it
- * go.
+ * who holds the socket, under `headers` where it says more of itself, any
+ * other request by `answer`. Answers what lets it go.
  */
 export const serveSoleSocket = async (
   path: string,
   who: string,
-  answer: (request: Request) => Response | Promise<Response>
+  answer: (request: Request) => Response | Promise<Response>,
+  headers: Readonly<Record<string, string>> = {}
 ): Promise<() => Promise<void>> => {
   const holder = `CawCo ${runtimeVersion}'s ${who}, process ${process.pid}, data folder ${cawcoDataDir()}\n`;
   const bind = (): ReturnType<typeof Bun.serve> | undefined => {
@@ -80,7 +94,9 @@ export const serveSoleSocket = async (
       return Bun.serve({
         unix: path,
         fetch: (request) =>
-          request.method === "GET" ? new Response(holder) : answer(request),
+          request.method === "GET"
+            ? new Response(holder, { headers })
+            : answer(request),
       });
     } catch (error) {
       if (errnoCode(error) === "EADDRINUSE") {

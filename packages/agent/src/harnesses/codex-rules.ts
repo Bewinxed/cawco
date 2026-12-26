@@ -38,7 +38,7 @@ import type { Ran } from "./command-words";
 export const OWN_RULES = "yours-";
 
 /** Codex's rules for every person of a machine (its config/src/loader `system_config_toml_file`). */
-const SYSTEM_RULES = "/etc/codex/rules";
+export const SYSTEM_RULES = "/etc/codex/rules";
 
 /** One rule that forbids a command or asks about it. */
 interface CodexRule {
@@ -78,7 +78,7 @@ const rulesFiles = (home: string): readonly string[] =>
   );
 
 /** A file that says no such thing holds no rule this is about. */
-const HOLDS_BACK = /forbidden|prompt/u;
+export const HOLDS_BACK = /forbidden|prompt/u;
 const INDENTED = /^(?=.*\S)/gmu;
 const MARK = "CAWCO_RULES";
 
