@@ -63,6 +63,7 @@ export type NumberToken =
   | "--spacing-control-lg"
   | "--spacing-control-md"
   | "--spacing-control-sm"
+  | "--spacing-first-room"
   | "--spacing-glass-item"
   | "--spacing-groups"
   | "--spacing-inside"

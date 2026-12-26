@@ -16,7 +16,8 @@ import { carry } from "#lib/platform/motion/share.svelte.js";
 import { noteChange } from "../repeated-keys";
 import type { SessionState } from "../stores/sessions.svelte";
 import type { Ticket } from "./arrivals.svelte";
-import { TURN_HOLD_MS } from "./kept-place.svelte";
+import { type FirstOffset, takeFirstOffset } from "./first-offset";
+import { type Landing, TURN_HOLD_MS } from "./kept-place.svelte";
 import type { Row } from "./rows";
 import { rowsBox } from "./rows-box";
 import type { FootRead } from "./send-slides.svelte";
@@ -80,6 +81,7 @@ export interface ScrollPinHost {
     readonly holdTurn: () => void;
     readonly putInTurn: () => void;
     readerMoved: number;
+    resume: Landing | null;
   };
   readonly landed: boolean;
   readonly landing: {
@@ -119,6 +121,8 @@ export interface ScrollPinHost {
     readonly riding: boolean;
     readonly slideFoot: (read: FootRead | null, scrolled: number) => void;
   };
+  /** The server's first screen stands in for the list, in this scroller. */
+  readonly standsIn: boolean;
   readonly visible: boolean;
   readonly whole: {
     readonly keepWhole: () => boolean;
@@ -266,6 +270,44 @@ export class ScrollPin {
    */
   touchScroll: boolean;
 
+  /** A finger is down on the scroller. */
+  finger = $state(false);
+
+  /**
+   * The finger down landed before the list was made: virtua never heard it,
+   * and takes a finger that rests for a scroll that has (its scroll end,
+   * which writes what it held). Nothing is put in front until it lifts.
+   */
+  unheard = $state(false);
+
+  /** The first screen's scroller as the reader left it before the page was live (first-offset.ts), until the landing has read it. */
+  #first: FirstOffset | undefined;
+
+  /**
+   * The reader has scrolled the first screen: it stands where nothing of the
+   * page's put it. Asked once, as the list lands.
+   */
+  readonly readerScrolledFirst = (): boolean => {
+    const first = this.#first;
+    this.#first = undefined;
+    first?.release();
+    return (
+      first !== undefined &&
+      this.scroller !== undefined &&
+      Math.abs(this.scroller.scrollTop - first.at) > TAIL_SLACK
+    );
+  };
+
+  /**
+   * The scroller says where it stands, once, as the list lands in it: it was
+   * put there before the page was live, with no scroll for the page to hear.
+   * What keeps a box's scroll by its events (workspace/dock.svelte.ts) knew
+   * nothing of it, and a conversation moved into a split stood at its top.
+   */
+  readonly sayWhere = (): void => {
+    this.scroller?.dispatchEvent(new Event("scroll"));
+  };
+
   /** The timer that ends `inputOn` once the input has ended. */
   inputOff: ReturnType<typeof setTimeout> | undefined;
 
@@ -281,6 +323,10 @@ export class ScrollPin {
     this.inputOff = setTimeout(() => {
       this.inputOn = false;
       this.inputOff = undefined;
+      // The tail the first screen's reader left alone (`pinBottom`).
+      if (!this.#host.shown && this.pinned()) {
+        this.pinNext();
+      }
     }, FLING_MS);
   }
 
@@ -293,11 +339,17 @@ export class ScrollPin {
       this.inputEnds();
     };
     const touch = (): void => {
+      if (!this.finger) {
+        this.finger = true;
+        this.unheard = this.list === undefined;
+      }
       this.fingerInput = true;
       this.inputBegins();
     };
     const lift = (event: TouchEvent): void => {
       if (event.touches.length === 0) {
+        this.finger = false;
+        this.unheard = false;
         this.inputEnds();
       }
     };
@@ -329,6 +381,15 @@ export class ScrollPin {
         this.inputEnds();
       }
     };
+    // What the reader did before the page was live goes on as theirs.
+    this.#first = takeFirstOffset(node);
+    if (this.#first?.fingers) {
+      untrack(touch);
+    } else if (this.#first?.theirs) {
+      this.fingerInput = this.#first.touched;
+      this.inputBegins();
+      this.inputEnds();
+    }
     node.addEventListener("wheel", wheel, options);
     node.addEventListener("touchstart", touch, options);
     node.addEventListener("touchmove", touch, options);
@@ -426,8 +487,10 @@ export class ScrollPin {
     // it measures the rows the store's read brings in — untagged, and at a
     // cold load on a phone one of them left 5,400px of tail under the
     // landing, read as the reader scrolling up, and the transcript opened
-    // stranded there with the follow let go.
-    if (!this.#host.shown) {
+    // stranded there with the follow let go. The server's first screen is
+    // the reader's to scroll, in this same scroller, and the list lands
+    // where they are.
+    if (!(this.#host.shown || this.#host.standsIn)) {
       return;
     }
     // Wherever the view now is, and whoever moved it: near the first rows
@@ -472,6 +535,9 @@ export class ScrollPin {
       this.touchScroll = true;
     }
     this.#host.keeper.readerMoved += 1;
+    if (!this.#host.shown) {
+      this.#host.keeper.resume = null;
+    }
     this.#host.keeper.holdUntil = 0;
     this.#host.keeper.keptPlace = this.#host.keeper.placeAt(this.lastTop);
     this.stopFollow();
@@ -853,6 +919,11 @@ export class ScrollPin {
    */
   pinBottom(tail: Tail | null = this.readTail()): void {
     if (!(this.scroller && tail) || this.#host.slides.holding) {
+      return;
+    }
+    // A finger on the first screen, or just off it: its scroll may be on its
+    // way, held back by the page's own start, and a write would end it.
+    if (!this.#host.shown && this.inputOn) {
       return;
     }
     const { bottom, was, view } = tail;

@@ -19,9 +19,6 @@ import type { Tail } from "./scroll-pin.svelte";
 
 export interface ListLandingHost {
   readonly active: boolean;
-  readonly firstScroll: {
-    readonly moving: boolean;
-  };
   readonly keeper: {
     readonly anchorIndex: () => number;
     readonly holdPlace: () => void;
@@ -36,6 +33,7 @@ export interface ListLandingHost {
     readonly admitAll: boolean;
   };
   readonly older: {
+    readonly keepRoom: () => void;
     readonly paged: () => SessionState | null;
   };
   readonly onlanded?: () => void;
@@ -47,8 +45,10 @@ export interface ListLandingHost {
     readonly listing: HTMLElement | undefined;
     readonly parkedRoom: HTMLElement | undefined;
     readonly pinBottom: (tail?: Tail | null) => void;
+    readonly readerScrolledFirst: () => boolean;
     readonly readTail: () => Tail | null;
     readonly restsWherePut: () => void;
+    readonly sayWhere: () => void;
     readonly scroller: HTMLElement | undefined;
   };
   readonly rowBuild: {
@@ -69,6 +69,8 @@ export interface ListLandingHost {
   };
   readonly session: SessionState;
   shown: boolean;
+  /** The server's first screen stands in for the list, in its scroller. */
+  readonly standsIn: boolean;
 }
 
 /** Where the rows of `container` in `view` stand, top to bottom; null while one of them is hidden awaiting its size. */
@@ -90,13 +92,27 @@ function drawnIn(container: HTMLElement, view: DOMRect): DOMRect[] | null {
 const abut = (boxes: readonly DOMRect[]): boolean =>
   boxes.every((box, i) => i === 0 || box.top <= boxes[i - 1].bottom + 1);
 
-/** Whether the rows in view stand at `now` where they stood at `was`. */
-const standStill = (
-  was: readonly DOMRect[],
-  now: readonly DOMRect[]
-): boolean =>
-  was.length === now.length &&
-  now.every((box, i) => box.top === was[i].top && box.height === was[i].height);
+/** The rows in view as a frame found them, and where the scroller stood then. */
+interface Stood {
+  boxes: readonly DOMRect[];
+  scrolled: number;
+}
+
+/** Whether the rows in view stand at `now` where they stood at `was`, but for what the reader has scrolled them. */
+const standStill = (was: Stood, now: Stood): boolean =>
+  was.boxes.length === now.boxes.length &&
+  now.boxes.every(
+    (box, i) =>
+      Math.abs(box.top + now.scrolled - (was.boxes[i].top + was.scrolled)) <
+        0.5 && box.height === was.boxes[i].height
+  );
+
+/** What takes the keyboard's focus in `within`, in order. */
+const focusable = (within: Element): HTMLElement[] => [
+  ...within.querySelectorAll<HTMLElement>(
+    'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])'
+  ),
+];
 
 export class ListLanding {
   readonly #host: ListLandingHost;
@@ -165,7 +181,12 @@ export class ListLanding {
           }
         : null;
     this.#host.keeper.resume = null;
+    const refocus = this.#focusInFirst();
+    this.#host.older.keepRoom();
     this.#host.shown = true;
+    if (refocus) {
+      detach(tick().then(refocus), "tick");
+    }
     if (sought !== null) {
       this.#host.seek.arrived(sought, index);
     }
@@ -175,6 +196,28 @@ export class ListLanding {
       this.#host.keeper.holdPlace();
       this.#host.pin.restsWherePut();
     }
+  }
+
+  /**
+   * The keyboard's focus stays where it is as the first screen goes: the same
+   * control of the same row, in the list, takes it, and nothing scrolls. What
+   * gives it there; null with none in the first screen.
+   */
+  #focusInFirst(): (() => void) | null {
+    const held = document.activeElement;
+    const row = held?.closest<HTMLElement>("[data-served-row]");
+    const key = row?.dataset.servedRow;
+    if (!(row && key && held instanceof HTMLElement)) {
+      return null;
+    }
+    const at = focusable(row).indexOf(held);
+    return () => {
+      const drawn = this.#host.pin.listing?.querySelector(
+        `[data-row="${CSS.escape(key)}"]`
+      );
+      const next = drawn && at >= 0 ? focusable(drawn)[at] : undefined;
+      next?.focus({ preventScroll: true });
+    };
   }
 
   /**
@@ -203,11 +246,21 @@ export class ListLanding {
       // and put back on every measurement that follows (`onresize`) until the
       // list is drawn, focused or not (`pinned`).
       this.#host.landed = true;
-      if (this.#host.keeper.anchorIndex() >= 0) {
+      // The first screen scrolled before the list was made: the list lands
+      // where the reader is, in the scroller they are in, and nothing is
+      // written.
+      if (this.#host.pin.readerScrolledFirst()) {
+        this.#host.keeper.resume = null;
+        this.#host.pin.atBottom = false;
+        this.#host.pin.restsWherePut();
+      } else if (this.#host.keeper.anchorIndex() >= 0) {
         this.#host.keeper.restore();
       } else {
         this.#host.pin.atBottom = true;
         this.#host.pin.pinBottom();
+      }
+      if (this.#host.standsIn) {
+        this.#host.pin.sayWhere();
       }
       this.settle();
       return;
@@ -312,8 +365,8 @@ export class ListLanding {
      * frame later — any change to the rows in between starts the wait again —
      * so the frame that shows the rows is never the frame that moved them.
      * Meanwhile a cold load's rows stand on screen as the server drew them
-     * (`servedRows`), and go in that frame, never while the reader scrolls
-     * them (FirstScroll `moving`). It waits for the newest page and for
+     * (`servedFirst`), and go in that frame, in the scroller they share, so
+     * a reader scrolling them scrolls on. It waits for the newest page and for
      * nothing older — with one exception, the reader's own place (below).
      * What arrives after the reveal — a read again, an older page in front —
      * keeps the rows on screen measured and in place: see `frontOnly` and the
@@ -338,7 +391,6 @@ export class ListLanding {
       if (
         this.#host.shown ||
         reading ||
-        this.#host.firstScroll.moving ||
         !(this.#host.landed && this.#host.mounted.admitAll && node && container)
       ) {
         return;
@@ -373,9 +425,18 @@ export class ListLanding {
           return null;
         }
         const end = this.#host.pin.parkedRoom?.getBoundingClientRect().top;
+        // A reader who has scrolled up into the room before the first row
+        // sees the list from that row down, or none of it yet: no row is
+        // waited for there. Waited for, the list was never drawn, and they
+        // stood before the room's bones for good.
+        const from = Math.max(
+          view.top,
+          Math.min(view.bottom, container.getBoundingClientRect().top)
+        );
         if (
           node.scrollTop > 0 &&
-          (boxes[0]?.top ?? end ?? view.bottom) > view.top + 1
+          (boxes[0]?.top ?? Math.min(end ?? view.bottom, view.bottom)) >
+            from + 1
         ) {
           return null;
         }
@@ -383,7 +444,7 @@ export class ListLanding {
       };
       /**
        * THE LIST IS DRAWN WHERE THE SERVER'S ROWS STAND. A cold load's rows
-       * stand in the server's first screen (Transcript `servedRows`) until
+       * stand in the server's first screen (Transcript `servedFirst`) until
        * the list takes their place in one frame, so that frame must find
        * each row the server drew in view at the very place the list has
        * it. Measured is not enough: virtua sizes a row it has not drawn by
@@ -400,13 +461,13 @@ export class ListLanding {
        * apart (`ready`).
        */
       const standsAsServed = (): boolean => {
-        const served = node.parentElement?.querySelector<HTMLElement>(
-          ':scope > [data-slot="first-screen"]'
+        const served = node.querySelector<HTMLElement>(
+          '[data-slot="first-screen"]'
         );
         if (!served) {
           return true;
         }
-        const view = served.getBoundingClientRect();
+        const view = node.getBoundingClientRect();
         for (const row of served.querySelectorAll<HTMLElement>(
           "[data-served-row]"
         )) {
@@ -427,7 +488,7 @@ export class ListLanding {
         return true;
       };
       /** Where the last frame found the list's rows in view, not where the server's stand; null with none. */
-      let stood: DOMRect[] | null = null;
+      let stood: Stood | null = null;
       // Measured in the next frame's callbacks, never in the task that
       // changed the rows (a tab switch landing a pane among them): reading
       // the rows there lays the page out mid-task. The callbacks run before
@@ -449,8 +510,8 @@ export class ListLanding {
           return false;
         }
         const last = stood;
-        stood = boxes;
-        if (standsAsServed() || (last !== null && standStill(last, boxes))) {
+        stood = { boxes, scrolled: node.scrollTop };
+        if (standsAsServed() || (last !== null && standStill(last, stood))) {
           return true;
         }
         wait();

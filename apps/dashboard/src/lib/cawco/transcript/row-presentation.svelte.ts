@@ -17,6 +17,7 @@ import { repeatedKey, reportRepeat } from "../repeated-keys";
 import type { SessionState } from "../stores/sessions.svelte";
 import { callId } from "./arrival-ledger.svelte";
 import type { Handoff, Ticket } from "./arrivals.svelte";
+import { rowHolding } from "./open-at.svelte";
 import { type Built, NO_ROWS } from "./row-build.svelte";
 import { called, type Fold, type Row, rowSaid } from "./rows";
 
@@ -105,6 +106,10 @@ export interface RowPresentationHost {
   readonly rowBuild: {
     readonly built: Built;
   };
+  readonly seen: {
+    /** The rows before the first screen's may come in front of it. */
+    readonly older: boolean;
+  };
   readonly session: SessionState;
   readonly slides: {
     readonly noteFold: (key: string) => void;
@@ -167,6 +172,38 @@ export class RowPresentation {
   /** The build the rows were last drawn from (`presentation`). */
   drawnFrom: Built | null = null;
 
+  /**
+   * THE LIST BEGINS WITH THE FIRST SCREEN'S ROWS. The block of the row a cold
+   * load's first screen begins with at the reader's place, or null (Transcript
+   * `servedFirst`): the rows before it are drawn once the list stands where
+   * the first screen did, in front, as a page read is (`seen.older`). Drawn
+   * from the start, hidden, they stood above the view at an estimate, and
+   * virtua scrolled for each one it measured (three writes on every such
+   * load, 187, 39 and 119px): in the scroller the reader is in, each would
+   * move what they see.
+   */
+  #begins = $state<string | null>(null);
+
+  /** How many rows stood before the first one drawn, in the drawing before this. */
+  #waited = 0;
+
+  /** The first screen begins with the row holding `block`. */
+  beginAt(block: string): void {
+    this.#begins = block;
+  }
+
+  /** The rows before the first one drawn wait to come in front: how many of `rows`. */
+  #waiting(rows: Row[]): number {
+    return this.#begins === null || this.#host.seen.older
+      ? 0
+      : Math.max(0, rowHolding(rows, this.#begins));
+  }
+
+  /** Rows wait to come in front (`beginAt`): the room stands for them. */
+  readonly waits = $derived.by(
+    () => this.#waiting(this.#host.rowBuild.built.rows) > 0
+  );
+
   // What it reads of the rows' messages (a send's state, a call's id) is the
   // build's to depend on (`session.rev`): untracked, it is invalidated by a
   // new build and a fold ending alone, not by every row it reads.
@@ -185,10 +222,16 @@ export class RowPresentation {
     const from = this.#host.rowBuild.built;
     const shifted = from.shifted && from !== this.drawnFrom;
     this.drawnFrom = from;
-    const { rows: next, ended, settled } = from;
+    const { rows, ended, settled } = from;
+    const wait = this.#waiting(rows);
+    const came = wait < this.#waited;
+    this.#waited = wait;
     return untrack(() => ({
-      ...this.withLeaving(next, settled, ended),
-      shifted,
+      ...(wait > 0
+        ? this.withLeaving(rows.slice(wait), settled.slice(wait), ended)
+        : this.withLeaving(rows, settled, ended)),
+      waiting: rows.slice(0, wait),
+      shifted: shifted || came,
     }));
   });
 

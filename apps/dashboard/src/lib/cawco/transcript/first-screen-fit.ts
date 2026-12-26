@@ -3,7 +3,7 @@
  * from it, the block at the view's top and how far into it (`keptPlace`).
  * One record for every way back to it: a reload, whose server reads the
  * newest page back through the place and draws the first screen there
- * (Transcript `servedPlace`), and a pane made again in the page (KeptPlace
+ * (Transcript `servedAs`), and a pane made again in the page (KeptPlace
  * `resume`). Kept by every transcript, whichever drew it, at each rest and
  * as it hides (KeptPlace `keepWhere`). The tail is kept as no entry: a
  * conversation left at its tail has its entry taken away, so it is never

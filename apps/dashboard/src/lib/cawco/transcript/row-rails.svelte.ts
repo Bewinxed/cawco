@@ -97,6 +97,8 @@ export interface RowRailsHost {
     readonly presentation: {
       readonly leaving: ReadonlySet<string>;
       readonly settled: Row[];
+      /** The rows waiting to come in front of the first one drawn. */
+      readonly waiting: Row[];
     };
     readonly renderedRows: Row[];
   };
@@ -135,11 +137,19 @@ export class RowRails {
    */
   readonly continued = $derived.by((): Keys => {
     const rowList = this.#host.rowDraw.renderedRows;
-    const { settled } = this.#host.rowDraw.presentation;
+    const { settled, waiting } = this.#host.rowDraw.presentation;
     return untrack(() => {
       const before = this.settledContinued(settled);
       const after = continuesAbove(rowList, settled.length);
-      return { has: (key) => before.has(key) || after.has(key) };
+      // The first row drawn, by the ones waiting to come in front of it
+      // (RowPresentation `beginAt`): drawn as it stands once they have.
+      const first =
+        waiting.length > 0
+          ? continuesAbove([...waiting, ...rowList.slice(0, 1)], waiting.length)
+          : null;
+      return {
+        has: (key) => before.has(key) || after.has(key) || !!first?.has(key),
+      };
     });
   });
 

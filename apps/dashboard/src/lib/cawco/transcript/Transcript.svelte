@@ -26,7 +26,9 @@
     drawsServed,
     replayHeld,
     servedPrefix,
+    UNWRITTEN,
   } from "#lib/platform/served-root/served-root.js";
+  import { browser } from "$app/env";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
   import { stopWords } from "../accounts/switch.svelte";
   import { askFirst, EMPTY_LINES, firstAskLabel } from "../empty-asks";
@@ -42,6 +44,7 @@
   } from "../stores/transcript-reads.svelte";
   import { provideTurnSession } from "../stores/turns.svelte";
   import { provideBlockSources } from "../views/openui/block-media";
+  import { afterPaint } from "../workspace/warm.svelte";
   import AccountMoveDivider from "./AccountMoveDivider.svelte";
   import { ArrivalLedger } from "./arrival-ledger.svelte";
   import { provideLedger, type Ticket } from "./arrivals.svelte";
@@ -54,7 +57,7 @@
   import type { StackMove } from "./composer-stack.svelte";
   import Delegate from "./Delegate.svelte";
   import { disclosureAt } from "./disclosure.svelte";
-  import { FirstScroll } from "./first-scroll.svelte";
+  import { FIRST_OFFSET_HTML } from "./first-offset";
   import {
     ConversationBlocks,
     provideInlineBlocks,
@@ -92,7 +95,7 @@
   import TranscriptBlock from "./TranscriptBlock.svelte";
   import { TYPICAL_LINES } from "./TranscriptWaiting.svelte";
   import { TranscriptFind } from "./transcript-find.svelte";
-  import { FOOT_ROOM, firstFootHeight } from "./transcript-foot";
+  import { FOOT_ROOM } from "./transcript-foot";
 
   let {
     session,
@@ -140,7 +143,7 @@
      * The rows are the server's first screen of this conversation (the
      * page a cold load was served with): stood in, painted at the tail from
      * the server's HTML on, until the list has landed and is drawn in their
-     * place (`servedRows`).
+     * place (`servedFirst`).
      */
     firstScreen?: boolean;
     /** What stands after the last row, in the list's flow (a project's setup element, SetupWell). */
@@ -308,8 +311,8 @@
     get keeper(): KeptPlace {
       return keeper;
     },
-    get firstScroll(): FirstScroll {
-      return firstScroll;
+    get seen(): { readonly older: boolean } {
+      return seen;
     },
     get older(): OlderPages {
       return older;
@@ -445,7 +448,27 @@
 
   const keeper = new KeptPlace(host);
 
-  const firstScroll = new FirstScroll(host);
+  /**
+   * What stood before the first screen comes in front of it once the list has
+   * been drawn in its place, a frame on, as a page read does: in the frame
+   * that swaps them, a browser counts every row as moved by what came above
+   * it (0.77 of layout shift, Chromium at 1440). And with no finger down that
+   * virtua never heard land (ScrollPin `unheard`): it holds its scroll for a
+   * touch it knows of.
+   */
+  let olderMay = $state(false);
+  const seen = {
+    get older(): boolean {
+      return olderMay || seek.asked > 0;
+    },
+  };
+  $effect(() => {
+    if (shown && !(pin.unheard || olderMay)) {
+      return afterPaint(() => {
+        olderMay = true;
+      });
+    }
+  });
 
   const seek = new RecordSeek(host);
 
@@ -482,59 +505,93 @@
   const region = new LiveRegion(host);
 
   /**
-   * THE SERVER'S FIRST SCREEN IS PAINTED, AND STAYS UNTIL THE LIST TAKES IT.
+   * THE SERVER'S FIRST SCREEN IS PAINTED, AND THE LIST TAKES ITS PLACE.
    *
    * A cold load's rows are the page the server read (`firstScreen`), and the
-   * server draws them, standing on the transcript's foot as the landed list
-   * stands, in a box over the list's own (the markup's `first-screen`): the
-   * newest rows are on screen from the HTML's first paint, before any script
-   * has run. The list mounts under them unpainted, lands and measures (the
-   * reveal), and is drawn in the frame they go: the same rows, in the same
-   * columns, on the same foot, so the frame that swaps them moves nothing.
-   * The list itself serves nothing (no `ssrCount`): two copies of every row
-   * in the HTML, one of them never painted, were what a long session's cold
-   * load weighed and hydrated.
+   * server draws them where the list will: in the transcript's own scroller,
+   * under the room older turns come into, on the foot. The newest rows are on
+   * screen from the HTML's first paint (first-offset.ts puts the scroller
+   * there), and the reader scrolls them as they will the list. The list is
+   * made unpainted in the same place, at those rows and their heights
+   * (`beginAt`, ServedSizes), and is drawn in the frame they go: under a
+   * finger or its momentum too, since the scroller stays and nothing writes
+   * its scroll. The list itself serves nothing (no `ssrCount`): two copies
+   * of every row in the HTML, one of them never painted, were what a long
+   * session's cold load weighed and hydrated.
    *
-   * A landing at the tail stands in its tail (`servedRows`); a reload
-   * returning to the reader's place stands in that place (`servedPlace`):
-   * the server read the newest page back through it (+page.server.ts
-   * `through`) and draws the rows from the one at the view's top, as far
-   * into it as the reader was. A transcript opened at a record lands
-   * elsewhere, and the pane's placeholder stands over it (`onshown`).
+   * They stood in a scroller of their own over the list's, and an engine
+   * hands no momentum from one to another: the list waited for the reader's
+   * scroll to rest, and one who flicked from the first second on bounced at
+   * the end of the first screen, six flicks and more, for as long as they
+   * went on.
+   *
+   * A landing at the tail stands in its tail; a reload returning to the
+   * reader's place stands in that place: the server read the newest page back
+   * through it (+page.server.ts `through`) and draws the rows from the one at
+   * the view's top. A transcript opened at a record lands elsewhere, and the
+   * pane's placeholder stands over it (`onshown`).
    */
-  const servedRows = $derived(
-    firstScreen &&
-      keeper.standsAtTail &&
-      !shown &&
-      rowDraw.renderedRows.length > 0
-  );
+  const madeAt = untrack(() => {
+    const { resume } = keeper;
+    return firstScreen && resume && !resume.tail && "block" in resume
+      ? resume
+      : null;
+  });
+  if (madeAt) {
+    rowDraw.beginAt(madeAt.block);
+  }
   /**
-   * The place this transcript was made at. The reader's own scroll of the
-   * first screen moves the place the list lands at (KeptPlace `standAt`),
-   * never the rows the server drew.
+   * The first screen has gone from the page. The list drawn, it is hidden, and
+   * goes once no finger is down: a touch's events go to the element it landed
+   * on, and with a row of it gone from under the finger the scroller never
+   * heard the finger lift (Mobile Safari, iOS 27.3).
    */
-  const madeAt = untrack(() => keeper.resume);
-  /** The row the server drew the reader's place from, and how far into it; null with no place drawn, and once a record is sought. */
-  const servedAt = $derived.by(() => {
-    if (
-      !(firstScreen && madeAt && !madeAt.tail && "block" in madeAt) ||
-      shown ||
-      seek.asked > 0
-    ) {
+  let gone = $state(false);
+  $effect(() => {
+    if (shown && !pin.finger) {
+      gone = true;
+    }
+  });
+  /** Where the first screen stands: at the tail, at the reader's place, or nowhere. */
+  const servedAs = $derived.by((): "tail" | "place" | null => {
+    if (!firstScreen || gone || rowDraw.renderedRows.length === 0) {
       return null;
     }
-    const index = rowHolding(rowDraw.renderedRows, madeAt.block);
-    return index < 0 ? null : { index, into: madeAt.into };
+    if (keeper.standsAtTail) {
+      return "tail";
+    }
+    return madeAt &&
+      seek.asked === 0 &&
+      rowHolding(rowDraw.renderedRows, madeAt.block) >= 0
+      ? "place"
+      : null;
   });
-  const servedPlace = $derived(servedAt !== null);
   /** The rows the first screen at the reader's place draws: from the one at the view's top, a screen's worth and more. */
-  const placeRows = $derived(
-    servedAt
-      ? rowDraw.renderedRows.slice(servedAt.index, servedAt.index + PLACE_ROWS)
-      : []
-  );
+  const placeRows = $derived.by(() => {
+    if (servedAs !== "place" || !madeAt) {
+      return [];
+    }
+    const from = rowHolding(rowDraw.renderedRows, madeAt.block);
+    return rowDraw.renderedRows.slice(from, from + PLACE_ROWS);
+  });
   /** A first screen stands in for the list, at its tail or at the reader's place. */
-  const servedFirst = $derived(servedRows || servedPlace);
+  const servedFirst = $derived(servedAs !== null && !shown);
+
+  /** How tall the room before the rows stands (the markup's `older-room`). */
+  const roomHeight = $derived.by(() => {
+    if (servedFirst) {
+      return servedAs === "tail"
+        ? "flex-auto"
+        : "h-first-room supports-[-webkit-touch-callout:none]:h-older-room";
+    }
+    return older.kept === null
+      ? "supports-[-webkit-touch-callout:none]:h-older-room"
+      : "h-older-kept";
+  });
+  /** The room and a tail's first screen stand in one box of the room's length, the rows at its foot. */
+  const firstRoom = $derived(
+    servedFirst && servedAs === "tail" && older.strip === "room"
+  );
 
   /** The served rows' heights, which the list is made at (served-sizes.svelte.ts). */
   const served = new ServedSizes(
@@ -602,12 +659,17 @@
      no loop (`data-offscreen`, design.css). The room stands above the
      screen a conversation opens on, so the server draws its room and none
      of its bones (`deferred`): drawn there at every captured width, they
-     were 1.9 MB of the page's 2.6 MB. -->
+     were 1.9 MB of the page's 2.6 MB. As a cold load's first screen stands
+     (`servedFirst`), the room is what the box of both leaves above its rows
+     (`first-room`), or that whole length above the reader's place; and as
+     tall as it stood then from there on (`kept`), so the list taking the
+     first screen's place moves nothing. -->
 {#snippet olderRoom(held: number)}
   <div
     data-slot="older-room"
-    class="flex flex-col overflow-clip fold-flat supports-[-webkit-touch-callout:none]:h-older-room"
+    class={["flex flex-col overflow-clip fold-flat", roomHeight]}
     style:--older-held="{held}px"
+    style:--older-kept="{older.kept ?? 0}px"
   >
     <div class="flex min-h-0 flex-auto flex-col justify-end">
       <div class="sticky bottom-0 ground-here">{@render turnsBones()}</div>
@@ -619,7 +681,7 @@
 {/snippet}
 
 <!-- One row's content, as the list draws it and as the server's first
-     screen stands it in (`servedRows`): `ticket` is the row's arrival or fold
+     screen stands it in (`servedFirst`): `ticket` is the row's arrival or fold
      (`Row`), and `announce` whether a live row speaks (only the list's). -->
 {#snippet rowBody(row: Row, ticket: Ticket | null, announce: boolean)}
   <!-- The live row, and the answer it streamed once that has
@@ -739,14 +801,17 @@
      MountedRows `ground`): where no row is drawn yet, the reader sees turns
      coming. They run no loop (`data-offscreen`): rows cover them but for a
      moment. -->
-{#if shown}
+{#if shown || (servedFirst && older.strip === "room")}
   <div
     data-slot="bones-under"
     data-offscreen
+    data-shown={shown || undefined}
     aria-hidden="true"
-    class="absolute inset-0 px-inset flex flex-col justify-end overflow-clip fold-flat pointer-events-none"
+    class="absolute inset-0 px-inset not-data-shown:bones-lines flex flex-col justify-end overflow-clip fold-flat pointer-events-none"
   >
-    {@render turnsBones()}
+    {#if shown}
+      {@render turnsBones()}
+    {/if}
   </div>
 {/if}
 
@@ -820,167 +885,234 @@
     </div>
   {/if}
 
-  <!-- What is before the first row, while there is a page before it: the
+  <!-- The room before the rows, and the rows. With a tail's first screen in
+       it this box is the room's length, the rows at its foot: each row the
+       page's HTML brings takes its height from the room, and none already
+       there moves. -->
+  <div
+    class={[
+      firstRoom &&
+        "flex flex-col min-h-first-room supports-[-webkit-touch-callout:none]:min-h-older-room",
+    ]}
+  >
+    <!-- What is before the first row, while there is a page before it: the
        room the older rows come into (`olderRoom`), or — that page could not
        be read — why, and the way to ask for it again. A page is asked for
        well before the reader reaches the first row (OlderPages `askOlder`).
        The failed line's button stands off the first row by the line's own
        block padding. It is the list's, and drawn with it (`shown`): laid
        out and measured from the start, so virtua and the pin count it as
-       the list lands, and painted in the frame the list is. Painted before,
-       it stood in a scroller not yet at its tail, under the server's first
-       screen (`servedRows`), which has no surface of its own: on iOS the
-       room's skeleton, held to the view's foot, drew its bones through every
-       row the reader already had. -->
-  <div
-    data-shown={shown || undefined}
-    class={[
-      "relative isolate not-data-shown:invisible clears-head has-data-retry:pb-groups",
-      older.strip !== "room" && "ground-here",
-    ]}
-    style:--head-room={headRoom}
-    style:--band-room="{bandRoom.height}px"
-    bind:this={pin.headStrip}
-    {@attach older.keepPlace}
-  >
-    {#if older.strip === "fault" && session.olderFault}
-      <p data-slot="transcript-empty" class="type-meta text-tx-2 py-groups">
-        {#if session.olderFault.reason !== "offline"}
-          The turns before these couldn't be read:
-        {:else if reconnectingNow(session.olderFault)}
-          This machine is reconnecting:
-        {:else}
-          This machine is offline:
-        {/if}
-        {faultMessage(session.olderFault)}
-      </p>
-      <TryAgain
-        reads
-        data-retry
-        onclick={() => readOlderPage(session.instanceId)}
-        size="sm"
-        variant="neutral"
-      />
-    {:else if older.strip === "room"}
-      {@render olderRoom(older.held)}
-    {/if}
-  </div>
-  <!-- A reply's frame as a turn lays one out, holding nothing and taking no
+       the list lands, and painted in the frame the list is. Until then the
+       bones behind the scroller are what the reader sees there. -->
+    <div
+      data-shown={shown || undefined}
+      class={[
+        "relative isolate not-data-shown:invisible clears-head has-data-retry:pb-groups",
+        older.strip !== "room" && "ground-here",
+        firstRoom && "flex flex-auto flex-col",
+      ]}
+      style:--head-room={headRoom}
+      style:--band-room="{bandRoom.height}px"
+      bind:this={pin.headStrip}
+      {@attach older.keepPlace}
+    >
+      {#if older.strip === "fault" && session.olderFault}
+        <p data-slot="transcript-empty" class="type-meta text-tx-2 py-groups">
+          {#if session.olderFault.reason !== "offline"}
+            The turns before these couldn't be read:
+          {:else if reconnectingNow(session.olderFault)}
+            This machine is reconnecting:
+          {:else}
+            This machine is offline:
+          {/if}
+          {faultMessage(session.olderFault)}
+        </p>
+        <TryAgain
+          reads
+          data-retry
+          onclick={() => readOlderPage(session.instanceId)}
+          size="sm"
+          variant="neutral"
+        />
+      {:else if older.strip === "room"}
+        {@render olderRoom(older.held)}
+      {/if}
+    </div>
+    <!-- A reply's frame as a turn lays one out, holding nothing and taking no
        height: its width is a reply's column (REPLY_FRAME's measure, never
        past the turn), which the words and a block short of `full` stand in.
        Read beside the list's width (below), for the room the person reads
        in (presence.ts `measureRoom`). -->
-  <div
-    data-slot="reply-measure"
-    aria-hidden="true"
-    class={[REPLY_FRAME, "type-body h-0 overflow-hidden fold-flat"]}
-    {@attach measureRoom("measure", () => session.instanceId)}
-  ></div>
-  <!-- The list's width, which a `full` block takes, read off a box as wide
+    <div
+      data-slot="reply-measure"
+      aria-hidden="true"
+      class={[REPLY_FRAME, "type-body h-0 overflow-hidden fold-flat"]}
+      {@attach measureRoom("measure", () => session.instanceId)}
+    ></div>
+    <!-- The list's width, which a `full` block takes, read off a box as wide
        as the list and holding nothing (presence.ts `measureRoom`). Never
        the list's own box: virtua writes its height from inside its own
        ResizeObserver callback, which resized an observed box after its
        depth was delivered ("ResizeObserver loop completed with undelivered
        notifications", a conversation's rows mounting). -->
-  <div
-    data-slot="list-measure"
-    aria-hidden="true"
-    class="h-0"
-    {@attach measureRoom("full", () => session.instanceId)}
-  ></div>
+    <div
+      data-slot="list-measure"
+      aria-hidden="true"
+      class="h-0"
+      {@attach measureRoom("full", () => session.instanceId)}
+    ></div>
 
-  <!-- The list's own box: what the pin reads virtua's container off. The
+    <!-- The list's own box: what the pin reads virtua's container off. The
        reader's chosen message (its strip holding the keyboard's focus, its
        edit open, its sheet open) takes the selection's fill on its well
        (MessageRow, Well); under the pointer a message shows its strip
        alone. -->
-  <!-- Its rows take the pointer while the list scrolls: virtua sets
+    <!-- Its rows take the pointer while the list scrolls: virtua sets
        `pointer-events: none` on its container whenever it reads the
        scroller as scrolling (Virtualizer.svelte `isScrolling`), and this
        scroller is moved by the reader and by the tail's follow alike, so
        while a turn grew under a reader at the tail every row's link and
        button (a review card's Open and More, a message's pictures) went
        dead. Only what set itself `pointer-events-auto` answered. -->
-  <div
-    data-transcript-shown={shown || undefined}
-    data-slot="listing"
-    data-shown={shown || undefined}
-    class="relative isolate not-data-shown:invisible rows-ground [&>div]:pointer-events-auto!"
-    style:--ground-from="{whole.spare + (mounted.ground?.from ?? 0)}px"
-    style:--ground-to="{whole.spare + (mounted.ground?.to ?? 0)}px"
-    style:--ground-tail="{whole.spare + (mounted.ground?.tail ?? 0)}px"
-    style:--ground-end="{whole.spare + (mounted.ground?.end ?? 0)}px"
-    bind:this={pin.listing}
-    style:padding-top={whole.spare ? `${whole.spare}px` : undefined}
-    style:padding-bottom={older.past ? `${older.past}px` : undefined}
-    {@attach whole.wholeHeight}
-  >
-    <!-- Made once the server's rows in view have given their heights
-         (`served`): it starts at them, and lands where it stays. -->
-    {#if served.ready}
-      <Virtualizer
-        bufferSize={mounted.buffer}
-        cache={served.cache ?? keeper.cache}
-        data={rowDraw.renderedRows}
-        getKey={(r) => r.key}
-        itemProps={mounted.itemAttrs}
-        itemSize={ROW_ESTIMATE}
-        keepMounted={mounted.keepMounted}
-        onscroll={(offset) => {
-          older.noteScroll(offset);
-          older.readHeld();
-          mounted.readGround();
-          pin.onListScroll(offset);
-        }}
-        onresize={() => {
-          older.readHeld();
-          mounted.readGround();
-          pin.onresize();
-        }}
-        onscrollend={() => {
-          older.rested();
-          mounted.readGround();
-          pin.onscrollend();
-        }}
-        scrollRef={pin.scroller}
-        shift={rowDraw.presentation.shifted}
-        startMargin={older.olderRoom + whole.spare}
-        bind:this={pin.list}
-      >
-        {#snippet children(row)}
-          {#if mounted.admits(row.key)}
-            <TranscriptRow
-              continues={rails.continued.has(row.key)}
-              handoff={rowDraw.presentation.handed.get(row.key)}
-              heightOf={rowDraw.heightOfRow}
-              id={row.kind === "tools" ? undefined : row.key}
-              leaving={rowDraw.presentation.leaving.has(row.key)}
-              marked={seek.marked?.key === row.key
-                ? seek.marked.state
-                : undefined}
-              measured={rowDraw.measureRow}
-              motion={arrivals.motionOf(row)}
-              onleft={rowDraw.leaver(row.key)}
-              rowKey={row.key}
-            >
-              {#snippet children(ticket)}
-                {@render rowBody(row, ticket, active)}
-              {/snippet}
-            </TranscriptRow>
+    <!-- Where the rows stand: a cold load's first screen, and the list, laid out
+       over it unseen until it takes its place (`servedFirst`), adding nothing
+       to what the scroller scrolls meanwhile. -->
+    <div
+      class={[
+        "relative",
+        servedFirst && "overflow-y-clip fold-flat ground-here",
+      ]}
+      data-first-into={servedFirst && servedAs === "place"
+        ? madeAt?.into
+        : undefined}
+    >
+      <!-- The server's first screen (`servedAs`): its rows as the list draws
+         them, on the same columns. At the tail newest first in the page's
+         HTML, in a reversed column, so each row it brings stands above the
+         ones already there (ServedRows); in reading order, top to bottom as
+         drawn (`reading-flow: flex-visual`). At the reader's place, from the
+         row at the view's top down. The script puts the scroller where it
+         stands before a row of it is parsed (first-offset.ts). -->
+      {#if servedAs !== null}
+        <div
+          {@attach served.read}
+          data-slot="first-screen"
+          class={[
+            "isolate",
+            shown && "hidden",
+            servedAs === "tail" && "flex flex-col-reverse reading-visual",
+          ]}
+        >
+          {#if fromServer}
+            <!-- svelte-ignore hydration_html_changed -->
+            {@html browser ? UNWRITTEN : FIRST_OFFSET_HTML}
+            <!-- The server's rows, a root of their own it draws and the
+               browser keeps as they came, never building them. -->
+            <ServedRoot
+              boxClass={servedAs === "tail"
+                ? "flex flex-col-reverse reading-visual"
+                : ""}
+              component={ServedRows}
+              idPrefix={servedPrefix(`rows:${session.instanceId}`)}
+              key="rows:{session.instanceId}"
+              props={servedAs === "tail"
+                ? { rows: rowDraw.renderedRows, row: servedRow }
+                : { rows: placeRows, row: servedRow, newestFirst: false }}
+            />
+          {:else if servedAs === "tail"}
+            <!-- Drawn here, the page holding no server markup for them (a
+               navigation in the page): the same rows, built. -->
+            <ServedRows rows={rowDraw.renderedRows} row={servedRow} />
           {:else}
-            <!-- A row not built yet: a pane's built hidden, at the size virtua
+            <ServedRows newestFirst={false} rows={placeRows} row={servedRow} />
+          {/if}
+        </div>
+      {/if}
+      <div
+        data-transcript-shown={shown || undefined}
+        data-slot="listing"
+        data-shown={shown || undefined}
+        class={[
+          "isolate not-data-shown:invisible rows-ground [&>div]:pointer-events-auto!",
+          servedFirst ? "absolute inset-x-0 top-0" : "relative",
+        ]}
+        style:--ground-from="{whole.spare + (mounted.ground?.from ?? 0)}px"
+        style:--ground-to="{whole.spare + (mounted.ground?.to ?? 0)}px"
+        style:--ground-tail="{whole.spare + (mounted.ground?.tail ?? 0)}px"
+        style:--ground-end="{whole.spare + (mounted.ground?.end ?? 0)}px"
+        bind:this={pin.listing}
+        style:padding-top={whole.spare ? `${whole.spare}px` : undefined}
+        style:padding-bottom={older.past ? `${older.past}px` : undefined}
+        {@attach whole.wholeHeight}
+      >
+        <!-- Made once the server's rows in view have given their heights
+         (`served`): it starts at them, and lands where it stays. -->
+        {#if served.ready}
+          <Virtualizer
+            bufferSize={mounted.buffer}
+            cache={served.cache ?? keeper.cache}
+            data={rowDraw.renderedRows}
+            getKey={(r) => r.key}
+            itemProps={mounted.itemAttrs}
+            itemSize={ROW_ESTIMATE}
+            keepMounted={mounted.keepMounted}
+            onscroll={(offset) => {
+              older.noteScroll(offset);
+              older.readHeld();
+              mounted.readGround();
+              pin.onListScroll(offset);
+            }}
+            onresize={() => {
+              older.readHeld();
+              mounted.readGround();
+              pin.onresize();
+            }}
+            onscrollend={() => {
+              older.rested();
+              mounted.readGround();
+              pin.onscrollend();
+            }}
+            scrollRef={pin.scroller}
+            shift={rowDraw.presentation.shifted}
+            startMargin={older.olderRoom + whole.spare}
+            bind:this={pin.list}
+          >
+            {#snippet children(row)}
+              {#if mounted.admits(row.key)}
+                <TranscriptRow
+                  continues={rails.continued.has(row.key)}
+                  handoff={rowDraw.presentation.handed.get(row.key)}
+                  heightOf={rowDraw.heightOfRow}
+                  id={row.kind === "tools" ? undefined : row.key}
+                  leaving={rowDraw.presentation.leaving.has(row.key)}
+                  marked={seek.marked?.key === row.key
+                    ? seek.marked.state
+                    : undefined}
+                  measured={rowDraw.measureRow}
+                  motion={arrivals.motionOf(row)}
+                  onleft={rowDraw.leaver(row.key)}
+                  rowKey={row.key}
+                >
+                  {#snippet children(ticket)}
+                    {@render rowBody(row, ticket, active)}
+                  {/snippet}
+                </TranscriptRow>
+              {:else}
+                <!-- A row not built yet: a pane's built hidden, at the size virtua
                has for it (MountedRows `admitAll`), or the size the server's
                row stands at (`served`). -->
-            <div
-              class="h-(--row-estimate)"
-              data-unbuilt={row.key}
-              style:--row-estimate="{served.sizes.get(row.key) ??
-                ROW_ESTIMATE}px"
-            ></div>
-          {/if}
-        {/snippet}
-      </Virtualizer>
-    {/if}
+                <div
+                  class="h-(--row-estimate)"
+                  data-unbuilt={row.key}
+                  style:--row-estimate="{served.sizes.get(row.key) ??
+                    ROW_ESTIMATE}px"
+                ></div>
+              {/if}
+            {/snippet}
+          </Virtualizer>
+        {/if}
+      </div>
+    </div>
   </div>
   {#if afterRows && shown}
     <div class="isolate" data-slot="after-rows">{@render afterRows()}</div>
@@ -1012,8 +1144,12 @@
        transcript up"). -->
   <div
     aria-hidden="true"
-    class="isolate invisible h-(--parked-room) pointer-events-none"
+    class={[
+      "isolate h-(--parked-room) pointer-events-none",
+      servedFirst ? "ground-here" : "invisible",
+    ]}
     style:--parked-room="{pin.roomHeight}px"
+    data-parked-of={session.instanceId}
     bind:this={pin.parkedRoom}
   ></div>
   <!-- The foot clears the composer's standing box: the pill at one line, the
@@ -1025,18 +1161,26 @@
   <div
     data-slot="foot"
     aria-hidden="true"
-    class="isolate invisible h-(--foot-height) pointer-events-none"
+    class={[
+      "isolate h-(--foot-height) pointer-events-none",
+      servedFirst ? "ground-here" : "invisible",
+    ]}
     style:--foot-height="calc(var(--foot-room) + {dockRoom}px)"
     bind:this={whole.foot}
   >
     <!-- The pin's mark (`pinNext`): a pixel, deeper than any row of the
          list, so it reports in the round after the one a row's resize is
-         delivered in. -->
+         delivered in. A box more round the list is one more round it. -->
     <span class="block size-px"
       ><span class="block size-px"
         ><span class="block size-px"
           ><span class="block size-px"
-            ><span class="block size-px" bind:this={pin.pinMark}></span></span
+            ><span class="block size-px"
+              ><span class="block size-px"
+                ><span class="block size-px" bind:this={pin.pinMark}
+                ></span></span
+              ></span
+            ></span
           ></span
         ></span
       ></span
@@ -1133,7 +1277,7 @@
   </div>
 </div>
 
-<!-- One of the first screen's rows (`servedRows`), as the list draws it. -->
+<!-- One of the first screen's rows (`servedFirst`), as the list draws it. -->
 {#snippet servedRow(row: Row)}
   <TranscriptRow continues={rails.continued.has(row.key)}>
     {#snippet children()}
@@ -1141,102 +1285,3 @@
     {/snippet}
   </TranscriptRow>
 {/snippet}
-
-<!-- The server's first screen (`servedRows`), in the scroller's box (the
-     transcript area's, as the pane's placeholder takes it) and in its
-     geometry: the ledger's gutters and columns,
-     the rows as the list draws them, and the foot they stand on at the tail
-     (`tailTop`: the foot and the parked room over it), standing
-     on its bottom edge when they fill the view, and at its top when they
-     don't, where the list draws a short conversation. A reversed column
-     scrolls from its end, so it opens on its last row with the scroll bar
-     the list will have, if any. It goes in the frame the list is drawn.
-
-     Its foot comes first in the page's HTML, then its rows newest first,
-     each a reversed column's next child, which stands above the ones
-     already there (ServedRows). In reading order, the rows read top to
-     bottom as drawn (`reading-flow: flex-visual`). -->
-{#if servedRows}
-  <div
-    {@attach served.read}
-    {@attach firstScroll.read}
-    data-slot="first-screen"
-    class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto fold-room-0 anchor-none px-inset reading-visual tx-columns"
-  >
-    <!-- The foot's auto margin takes the room a short conversation leaves
-         under it, so its rows stand at the top, where the list draws them;
-         a first screen taller than the view has no room left, and stands on
-         its foot as the list's tail does. Held to the foot, a short one's
-         rows stood 148px lower than the list's on a phone, and moved there
-         as the list took their place. -->
-    <div
-      aria-hidden="true"
-      class="isolate mb-auto h-(--foot-height) shrink-0"
-      style:--foot-height={firstFootHeight(pin.roomHeight)}
-      data-first-foot={session.instanceId}
-    ></div>
-    <!-- No room before these rows: the turns before them are the list's
-         to bring, once it is drawn. The server's copy of the room drew a
-         skeleton of turns above rows it had already drawn, every layer of
-         it, which the list's own strip then stood in for elsewhere. The
-         head's room stands over them as it does over the list's, so a short
-         conversation's rows start where the list's will. -->
-    <div
-      class="isolate flex flex-col-reverse pt-(--head-room,0px) reading-visual"
-      style:--head-room={headRoom}
-    >
-      {#if fromServer}
-        <!-- The server's rows, a root of their own it draws and the
-             browser keeps as they came, never building them. -->
-        <ServedRoot
-          boxClass="flex flex-col-reverse reading-visual"
-          component={ServedRows}
-          idPrefix={servedPrefix(`rows:${session.instanceId}`)}
-          key="rows:{session.instanceId}"
-          props={{ rows: rowDraw.renderedRows, row: servedRow }}
-        />
-      {:else}
-        <!-- Drawn here, the page holding no server markup for them (a
-             navigation in the page): the same rows, built. -->
-        <ServedRows rows={rowDraw.renderedRows} row={servedRow} />
-      {/if}
-    </div>
-  </div>
-{/if}
-<!-- The server's first screen at the reader's place (`servedPlace`): the
-     rows from the one at the view's top, standing as far up as the reader
-     had scrolled into it, top to bottom, where the list returns to them
-     (KeptPlace `restore`). Painted as the page's HTML brings it: each row
-     comes under the ones already drawn, and none moves. It scrolls on from
-     that place, over the foot the list stands on, and the list is drawn
-     where the reader left it (FirstScroll). -->
-{#if servedAt}
-  <div
-    {@attach served.read}
-    {@attach firstScroll.read}
-    data-slot="first-screen"
-    class="absolute inset-0 isolate overflow-y-auto fold-room-0 anchor-none px-inset tx-columns"
-  >
-    <div
-      class="isolate -mt-(--place-into)"
-      style:--place-into="{servedAt.into}px"
-    >
-      {#if fromServer}
-        <ServedRoot
-          component={ServedRows}
-          idPrefix={servedPrefix(`rows:${session.instanceId}`)}
-          key="rows:{session.instanceId}"
-          props={{ rows: placeRows, row: servedRow, newestFirst: false }}
-        />
-      {:else}
-        <ServedRows newestFirst={false} rows={placeRows} row={servedRow} />
-      {/if}
-      <div
-        aria-hidden="true"
-        class="h-(--foot-height)"
-        style:--foot-height={firstFootHeight(pin.roomHeight)}
-        data-first-foot={session.instanceId}
-      ></div>
-    </div>
-  </div>
-{/if}

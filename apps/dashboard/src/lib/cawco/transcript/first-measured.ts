@@ -9,6 +9,7 @@
  * nothing here and measures for itself. No runes and no imports: the first
  * paint's script is built from this file.
  */
+import type { FirstOffset } from "./first-offset";
 
 /** The panel, its track and the tray row, and what they stand over the transcript's foot, px (stack-geometry.ts `footOf`). */
 export interface FirstFoot {
@@ -64,6 +65,8 @@ declare global {
   interface Window {
     /** What the first paint measured, for the page to start from as it hydrates (first-measure.ts). */
     cawcoFirstMeasure?: FirstMeasure;
+    /** The first screen's scroller, until the page takes it (first-offset.ts). */
+    cawcoFirstOffset?: FirstOffset;
   }
 }
 

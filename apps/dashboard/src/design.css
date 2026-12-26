@@ -1789,6 +1789,35 @@
 @utility touch-callout-none {
   -webkit-touch-callout: none;
 }
+/* The transcript's turns to come, before the page can draw their bones
+   (Transcript.svelte `bones-under`): lines of words as faint bars, a turn's
+   worth over and over, in a rule of the sheet the page has anyway. The bones
+   themselves are 1.9 MB of HTML at every width they were captured at. */
+@utility bones-lines {
+  --bone: linear-gradient(
+    var(--bone-line) calc(var(--spacing) * 2.5),
+    transparent 0
+  );
+  --bones-turn: calc(var(--spacing) * 46);
+  background-image:
+    var(--bone), var(--bone), var(--bone), var(--bone), var(--bone), var(--bone);
+  background-position:
+    0 0,
+    0 calc(var(--spacing) * 8),
+    0 calc(var(--spacing) * 14),
+    0 calc(var(--spacing) * 20),
+    0 calc(var(--spacing) * 31),
+    0 calc(var(--spacing) * 37);
+  background-size:
+    28% var(--bones-turn),
+    92% var(--bones-turn),
+    84% var(--bones-turn),
+    61% var(--bones-turn),
+    88% var(--bones-turn),
+    47% var(--bones-turn);
+  background-origin: content-box;
+  background-repeat: repeat-y;
+}
 /* The transcript's listing (Transcript.svelte): the ground under the rows
    virtua has mounted, from `--ground-from` to `--ground-to` and from
    `--ground-tail` to the list's end and down over all that follows it,
@@ -1802,10 +1831,15 @@
     content: "";
     position: absolute;
     inset-inline: 0;
-    top: var(--ground-from);
-    height: calc(var(--ground-to) - var(--ground-from));
+    /* As far up as the rows are drawn, and never moving but with them: a
+       browser counts a box whose edge moves as everything in it shifting. */
+    --ground-top: min(0px, var(--ground-from));
+    top: var(--ground-top);
+    height: calc(var(--ground-end) - var(--ground-top));
     z-index: -1;
-    background-color: var(--ground);
+    background: linear-gradient(var(--ground) 0 0) 0
+      calc(var(--ground-from) - var(--ground-top)) / 100%
+      calc(var(--ground-to) - var(--ground-from)) no-repeat;
     pointer-events: none;
   }
   @variant after {

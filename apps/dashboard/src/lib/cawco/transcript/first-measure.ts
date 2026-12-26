@@ -12,8 +12,8 @@
  *   (stack-floors.ts, theme.css `stack-held`, `--spacing-ask-room`);
  * - the tray row riding on the pile's top (stack-geometry.ts `trayLift`);
  * - what the composer stands over its transcript's foot (`footOf`): the
- *   first screen's rows stand clear above the cards, and the pane keeps the
- *   composer's rows.
+ *   first screen's rows stand clear above the cards, the transcript put at
+ *   its end again (first-offset.ts), and the pane keeps the composer's rows.
  *
  * Each is written where the page writes it, as the page writes it, with the
  * same functions the page measures with; and what was measured is left on
@@ -47,7 +47,6 @@ import {
   trayLead,
   trayLift,
 } from "./stack-geometry";
-import { firstFootHeight } from "./transcript-foot";
 
 /** What this device keeps under `key`, read as JSON; none for nothing or no storage. */
 function kept(key: string): unknown {
@@ -313,15 +312,11 @@ function writeFoot(conversation: string, foot: FirstFoot): void {
     write(body, "--composer-room", px(foot.rows));
   }
   for (const node of document.querySelectorAll<HTMLElement>(
-    `[data-first-foot="${of}"]`
-  )) {
-    write(node, "--foot-height", firstFootHeight(foot.rises));
-  }
-  for (const node of document.querySelectorAll<HTMLElement>(
     `[data-parked-of="${of}"]`
   )) {
     write(node, "--parked-room", px(foot.rises));
   }
+  window.cawcoFirstOffset?.put();
 }
 
 /** Measures every composer the server drew with cards, leaves the measure on `window`, and keeps it as the layout changes until the page takes each. */
