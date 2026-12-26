@@ -737,10 +737,25 @@ const upstreamHeaders = (request: Request, direct: boolean): Headers => {
   return headers;
 };
 
-/** What comes back to the browser: no cookie under one of the dashboard's names, and only the caching safe where it was asked (core `previewCache`). */
+/** The policy `no-referrer` where a `Referrer-Policy` names it, alone or in a list, and not the start of `no-referrer-when-downgrade`. */
+const NO_REFERRER = /\bno-referrer\b(?!-)/giu;
+
+/**
+ * What comes back to the browser: no cookie under one of the dashboard's
+ * names, and only the caching safe where it was asked (core `previewCache`).
+ * An app's `no-referrer` goes on as `same-origin`: no other origin hears more
+ * of it, and its own forms name the page they are sent from, which the lock
+ * reads (preview-access.ts `strangersRequest`; Fetch, "append a request
+ * `Origin` header": under `no-referrer` a form names none, under
+ * `same-origin` one to its own origin does).
+ */
 const downstreamHeaders = (response: Response, direct: boolean): Headers => {
   const headers = decodedHeaders(response.headers);
   cachePreview(headers, response.status, direct);
+  const policy = headers.get("referrer-policy");
+  if (policy !== null) {
+    headers.set("referrer-policy", policy.replace(NO_REFERRER, "same-origin"));
+  }
   const set = headers.getSetCookie();
   if (set.length > 0) {
     headers.delete("set-cookie");
