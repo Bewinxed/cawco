@@ -512,6 +512,8 @@ export function bindScene(
       await drawPicture();
     },
     destroy: () => {
+      // Who drew what is said before this binding goes: its timer goes with it.
+      stamp();
       for (const stop of stops.splice(0)) {
         stop();
       }
