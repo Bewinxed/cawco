@@ -9,9 +9,13 @@
  * rename keeps all three, as Time Machine's sticky exclusion "follows a
  * file or directory" (tmutil(8)). A folder made again at the old path, or
  * a copy, has another inode or birth time.
+ *
+ * Beside them, each folder of a project or a session that was a disk of its
+ * own as it was last seen or run in, the root of what was mounted there
+ * ({@link diskAway}).
  */
-import { stat } from "node:fs/promises";
-import { normalize } from "node:path";
+import { readdir, realpath, stat } from "node:fs/promises";
+import { dirname, normalize } from "node:path";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { seenFoldersPath } from "@cawco/core/paths/cawco";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
@@ -30,6 +34,8 @@ export interface SeenFolder {
 /** `seen-folders.json`: each checkout's folder by its normalised absolute path. */
 export interface SeenFolders {
   folders: Record<string, SeenFolder>;
+  /** When each folder that was a disk of its own was last seen so, ms since the epoch, by the same path. */
+  mounts?: Record<string, number>;
 }
 
 /** The identity of the folder at `path` (a link to one as that folder), or undefined when no folder stands there. */
@@ -54,9 +60,64 @@ const readSeen = async (): Promise<SeenFolders> =>
 
 const writes = makeLock();
 
+/** Whether `path`, links followed, is the root of a disk of its own: on another device than the folder it is in. */
+const isDisk = async (path: string): Promise<boolean> => {
+  const at = await realpath(path);
+  const [own, above] = await Promise.all([stat(at), stat(dirname(at))]);
+  return own.dev !== above.dev;
+};
+
+/**
+ * Whether the folder at `path` stands empty in place of a disk that was there
+ * when it was last seen: unmounted, it leaves the folder it was mounted on.
+ * Told by three things at once, so a folder somebody emptied never reads so:
+ * it was a disk's root, it is none now, and it holds nothing. A look that
+ * fails is no such word.
+ */
+export const diskAway = async (path: string): Promise<boolean> => {
+  const key = normalize(path);
+  if ((await readSeen()).mounts?.[key] === undefined) {
+    return false;
+  }
+  return await Promise.all([isDisk(key), readdir(key)]).then(
+    ([disk, held]) => !disk && held.length === 0,
+    () => false
+  );
+};
+
+/** The folder at `path` is seen, or run in, as it stands now: kept while it is a disk of its own, and no more once it is a plain folder ({@link diskAway}). */
+const noteDisk = async (file: SeenFolders, key: string): Promise<boolean> => {
+  const disk = await isDisk(key).catch(() => undefined);
+  if (disk === undefined || disk === (file.mounts?.[key] !== undefined)) {
+    return false;
+  }
+  const { [key]: _was, ...others } = file.mounts ?? {};
+  file.mounts = disk ? { ...others, [key]: Date.now() } : others;
+  return true;
+};
+
+/** A session runs in the folder at `path` ({@link noteDisk}); one that can't be kept is said, and stops nothing. */
+export const ranIn = (path: string): Promise<void> =>
+  writes
+    .run(async () => {
+      const file = await readSeen();
+      if (await noteDisk(file, normalize(path))) {
+        await writeStateFile(
+          seenFoldersPath(),
+          `${JSON.stringify(file, null, 2)}\n`
+        );
+      }
+    })
+    .catch((error: unknown) =>
+      console.warn(
+        `[seen-folders] whether ${path} is a disk of its own was not kept: ${error instanceof Error ? error.message : String(error)}`
+      )
+    );
+
 /**
  * Whether a folder stands at each of `paths`, in their order, each one
- * that does recorded as it stands now. A record that could not be written
+ * that does recorded as it stands now. The empty folder a disk left is none
+ * ({@link diskAway}). A record that could not be written
  * is said, never thrown: the answer stands either way.
  */
 export const foldersStand = async (
@@ -65,7 +126,8 @@ export const foldersStand = async (
   const seen = await Promise.all(
     paths.map(async (path) => {
       const key = normalize(path);
-      return { key, identity: await folderIdentity(key) };
+      const away = await diskAway(key);
+      return { key, identity: away ? undefined : await folderIdentity(key) };
     })
   );
   const standing = seen.filter((one) => one.identity !== undefined);
@@ -77,6 +139,7 @@ export const foldersStand = async (
         for (const { key, identity } of standing) {
           if (identity) {
             file.folders[key] = { ...identity, at };
+            await noteDisk(file, key);
           }
         }
         await writeStateFile(

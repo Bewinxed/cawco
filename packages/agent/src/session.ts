@@ -315,6 +315,7 @@ import { fromPromise, Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { arrive, holdNamed, keepAnswer, nameHeld } from "./request-record";
 import { fenced, throughFence } from "./restart";
+import { ranIn } from "./seen-folders";
 import {
   beginEnding,
   containersEndedWords,
@@ -3375,7 +3376,7 @@ export class SessionSupervisor {
       } else if (!(payload.reattachOnly || payload.ownFolder)) {
         await this.#ownFolders.visited(instanceId, cwd);
       }
-      let workdir = await workdirFor(payload, (asked) =>
+      let workdir = await folderFor(payload, (asked) =>
         this.#ownFolders.cut(instanceId, {
           cwd: asked,
           from: payload.ownFolder?.from,
@@ -6446,6 +6447,22 @@ async function workdirFor(
     throw folderGone(spawnWords.workspaceFolderGone(workspace.path));
   }
   throw folderGone(spawnWords.folderGone(workdir));
+}
+
+/** {@link workdirFor}, the folder of the session's own choosing kept as one it ran in (seen-folders.ts {@link ranIn}): what CawCo cut for it is no disk of the person's. */
+async function folderFor(
+  payload: SpawnPayload,
+  cut: (asked: string) => Promise<string | undefined>
+): Promise<string | undefined> {
+  const workdir = await workdirFor(payload, cut);
+  const cawcos =
+    payload.workspace ??
+    payload.workplace?.workspace ??
+    payload.scratchWorktree;
+  if (workdir === payload.cwd && !(payload.reattachOnly || cawcos)) {
+    await ranIn(workdir);
+  }
+  return workdir;
 }
 
 /** The harness, when it keeps its children on sessiond ({@link KeeperCustody}). */

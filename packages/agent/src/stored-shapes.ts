@@ -416,7 +416,10 @@ export type SeenFolderOutput = z.output<typeof SeenFolderShape>;
 
 const SeenFoldersShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.object({ folders: z.record(z.string(), SeenFolderShape.unwrap()) }),
+    z.object({
+      folders: z.record(z.string(), SeenFolderShape.unwrap()),
+      mounts: z.record(z.string(), z.number()).optional(),
+    }),
     "SeenFolders",
     "packages/agent/src/seen-folders.ts"
   )

@@ -63,6 +63,9 @@ export const spawnWords = {
   /** The same for a folder that is no project's: the one a session works in. `code`: the system's, for one it can't read rather than one that is gone. */
   folderGone: (path: string, code?: string) =>
     `The session's folder ${path} ${code ? `can't be read (${code})` : "is missing"}, so the session didn't start. ${KEPT} ${code ? "Once it can be read again" : "Put the folder back and"} the session goes on by itself, or continue it in a new session in another folder.`,
+  /** The same for a folder that is a disk of its own, which isn't mounted: the empty folder it was mounted on is all that stands there. */
+  diskAway: (path: string) =>
+    `The disk at ${path} isn't there, and the folder it was in is empty, so the session didn't start. ${KEPT} Connect the disk and the session goes on by itself. If the disk is gone for good and you want to work in that folder, put a file in it.`,
   /** The same for a session that works in a workspace whose copy of the files at `path` was cleared once its work was over: nobody can put that back by hand. */
   workspaceFolderGone: (path: string) =>
     `The workspace this session worked in was closed, and its folder ${path} with it, so the session didn't start. ${KEPT} Continue it in a new session in another folder.`,
