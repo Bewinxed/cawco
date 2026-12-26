@@ -22,7 +22,8 @@
  * A person's view only looks ({@link StageBuilds.look}), as it opens and
  * every {@link LOOK_MS} while it stays open: the machine says how the files
  * the build held was built from stand, waking nothing, and an edit made
- * under an open view is built then, behind it. A new build takes the place
+ * under an open view is built then, behind it, and stays to be built until a
+ * build has answered for it ({@link answeredFor}). A new build takes the place
  * of the one held only once its stories have drawn ({@link taken}): one that
  * compiles and throws is its session's to mend, and the person keeps the
  * last that drew. So nothing compiles because a
@@ -103,7 +104,7 @@ const HASH = /^[0-9a-f]{64}$/u;
 const AGAIN_MS = [30_000, 120_000, 600_000];
 /** How often a build shown on an open page is looked at: an edit reaches its Previews within this and its build. Our call: the brief's "within seconds". */
 const LOOK_MS = 2000;
-/** Looks this near one another are one open's: a view gone longer opened anew. Our call: five looks. */
+/** A look asked this soon after the last was answered is of the same open: a view gone longer opened anew. Our call: five looks. */
 const OPEN_MS = 5 * LOOK_MS;
 /** How long after stories weren't read (no browser on their machine) a look at their build asks for them again: each ask tries to start one. Our call. */
 const READ_AGAIN_MS = 60_000;
@@ -278,6 +279,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   const askedFor = new Map<string, Set<string>>();
   /** The artifacts whose first build is being made. */
   const first = new Set<string>();
+  /** The edit made under an open view of each design and not built yet, by its artifact: a new one for each, so a build asked before it was found doesn't answer for it ({@link answeredFor}). */
+  const edits = new Map<string, symbol>();
   /** How often each artifact's build was asked again since anyone last asked it ({@link tryAgain}), and those whose next ask waits. */
   const tries = new Map<string, number>();
   const retrying = new Set<string>();
@@ -416,6 +419,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     buildAgain.delete(id);
     lookedAt.delete(id);
     stoodAt.delete(id);
+    edits.delete(id);
     failed.delete(id);
     notRead.delete(id);
     askedFor.delete(id);
@@ -831,7 +835,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     if (!force && Date.now() - (lookedAt.get(id) ?? 0) < LOOK_MS) {
       return { fault: null };
     }
-    return await joined(id, why, () => buildNow(id, why));
+    return await joined(id, why, edits.get(id), () => buildNow(id, why));
   };
 
   /**
@@ -850,32 +854,55 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     if (!sheet) {
       return { fault: null };
     }
+    const edit = edits.get(id);
     const said = await asked(id, sheet, { edited, quiet: true }).catch(
       (error: unknown) => ({
         refused: error instanceof Error ? error.message : String(error),
       })
     );
-    return await joined(id, why, () =>
+    return await joined(id, why, edit, () =>
       came(id, why, sheet, said, { edited, told })
     );
   };
 
-  /** `run` as artifact `id`'s one build under way, or the one that is; its files having moved meanwhile, one more after it. */
+  /**
+   * What a build of artifact `id` came to (`ran`), asked once `edit` had been
+   * found: it is built, or its files are back as they were, or the build read
+   * it and its code doesn't build or throws, which is its agent's to mend. Any
+   * other end says nothing of it, and it stays to be built. A look never ends one:
+   * its machine answers `fresh` too where it has no word of what the build
+   * held was built from.
+   */
+  const answeredFor = (
+    id: string,
+    edit: symbol | undefined,
+    ran: BuildRan
+  ): void => {
+    const unanswered = ran.busy || ran.away || ran.unstarted;
+    if (!unanswered && edits.get(id) === edit) {
+      edits.delete(id);
+    }
+  };
+
+  /** `run` as artifact `id`'s one build under way, or the one that is; its files having moved meanwhile, one more after it. `edit`: the one that stood to be built as it was asked. */
   const joined = async (
     id: string,
     why: string,
+    edit: symbol | undefined,
     run: () => Promise<BuildRan>
   ): Promise<BuildRan> => {
-    const ran = await running.runPromise(id, () =>
-      run().catch((error: unknown): BuildRan => {
+    const ran = await running.runPromise(id, async () => {
+      const ended = await run().catch((error: unknown): BuildRan => {
         const words = error instanceof Error ? error.message : String(error);
         console.warn(`[stage-builds] ${shortId(id)} (${why}): ${words}`);
         failed.set(id, { at: "unstarted", why: words });
         tryAgain(id);
         deps.moved(id);
         return { fault: words, unstarted: true };
-      })
-    );
+      });
+      answeredFor(id, edit, ended);
+      return ended;
+    });
     if (!ran.unstarted) {
       tries.delete(id);
     }
@@ -949,17 +976,27 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       buildAgain.add(id);
       return;
     }
-    await joined(id, why, () => buildNow(id, why, edited));
+    await joined(id, why, edits.get(id), () => buildNow(id, why, edited));
   };
 
-  /** Artifact `id`'s build, which failed with nothing said of its code, asked again {@link AGAIN_MS} on, longer each time; past the last, its next edit, turn or view asks, and begins the count anew. */
-  const tryAgain = (id: string): void => {
+  /**
+   * When artifact `id`'s build that never got to its code is asked again. As
+   * it fails: {@link AGAIN_MS} on, longer each time, and past the last not by
+   * itself; its next edit, turn or page opened asks, and begins the count
+   * anew. As a view `looks` at a design with an edit still to be built: at
+   * once where no try has failed since (its machine was away, and answers
+   * now), and past the last wait that long again, for as long as one looks.
+   */
+  const tryAgain = (id: string, looks = false): void => {
     const tried = tries.get(id) ?? 0;
-    const wait = AGAIN_MS[tried];
+    const looked = tried === 0 ? 0 : AGAIN_MS.at(-1);
+    const wait = looks ? looked : AGAIN_MS[tried];
     if (wait === undefined || retrying.has(id)) {
       return;
     }
-    tries.set(id, tried + 1);
+    if (!looks) {
+      tries.set(id, tried + 1);
+    }
     retrying.add(id);
     deps.lifetime.after("a design's build tried again", wait, () => {
       retrying.delete(id);
@@ -968,6 +1005,42 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         Effect.promise(() => ensure(id, "its last build never ended", true))
       );
     });
+  };
+
+  /** The edit of artifact `id` that stands to be built ({@link edits}) built now, behind whoever found it or opened the design. */
+  const buildEdit = (id: string, why: string): void => {
+    deps.lifetime.fork(
+      "an edited design built",
+      Effect.promise(() => changed(id, why))
+    );
+  };
+
+  /**
+   * How a look at artifact `id`'s build `key`, asked at `askedAt`, found the
+   * files it was built from: `moved`, or null for as they were. Whether its
+   * view stood open since the last look is told by when it was asked: its
+   * machine may answer much later, as it cuts the clone again. Another answer than the last
+   * look's of a view that stays open is an edit made under it, built now; one
+   * still to be built, with no build under way, is asked for again
+   * ({@link tryAgain}).
+   */
+  const stood = (
+    id: string,
+    key: string,
+    moved: string | null,
+    askedAt: number
+  ): void => {
+    const how = moved ?? key;
+    const was = stoodAt.get(id);
+    stoodAt.set(id, { at: Date.now(), how });
+    const open = was !== undefined && askedAt - was.at < OPEN_MS;
+    if (open && moved !== null && was.how !== how) {
+      edits.set(id, Symbol(id));
+      deps.graphed(id, key, true);
+      buildEdit(id, "edited while it was open");
+    } else if (edits.has(id) && !running.isRunning(id)) {
+      tryAgain(id, true);
+    }
   };
 
   /**
@@ -1012,30 +1085,20 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         return;
       }
       const { key } = held.built;
+      const askedAt = Date.now();
       const said = await deps.build(sheet.workspace, {
         artifact: id,
         files: sheet.files,
         have: key,
         look: true,
       });
-      const now = Date.now();
-      lookedAt.set(id, now);
+      lookedAt.set(id, Date.now());
       if ("fresh" in said) {
         readAsked(id);
       } else if (!("moved" in said)) {
         return;
       }
-      const how = "moved" in said ? said.moved : key;
-      const was = stoodAt.get(id);
-      stoodAt.set(id, { at: now, how });
-      const open = was !== undefined && now - was.at < OPEN_MS;
-      if (open && "moved" in said && was.how !== how) {
-        deps.graphed(id, key, true);
-        deps.lifetime.fork(
-          "an edited design built",
-          Effect.promise(() => changed(id, "edited while it was open"))
-        );
-      }
+      stood(id, key, "moved" in said ? said.moved : null, askedAt);
     });
   };
 
@@ -1221,8 +1284,11 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       );
       return media(id);
     },
-    /** Artifact `id`'s build looked at as a page of it is asked for, drawing `stories`: settled once that is answered, and where it had none yet, once its first is made or can't be. */
+    /** Artifact `id`'s build looked at as a page of it is asked for, drawing `stories`: settled once that is answered, and where it had none yet, once its first is made or can't be. An edit still to be built is built now, behind it. */
     current: async (id: string, stories: readonly string[]): Promise<void> => {
+      if (edits.has(id) && !running.isRunning(id)) {
+        buildEdit(id, "opened with an edit still to be built");
+      }
       await look(id, "a page of it asked for");
       opened(id, stories);
     },
