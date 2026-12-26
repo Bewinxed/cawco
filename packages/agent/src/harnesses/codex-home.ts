@@ -364,11 +364,11 @@ export const prepareHome = (
  * `#environments`).
  *
  * Each program is written with a space after it, which Codex takes off
- * (environment_toml.rs `parse_environment_toml`). 0.1.21 and earlier keep an
- * entry whose program exists, and name a default: put back as an update is
- * undone, they had each session outside a workspace start every environment
- * here, the spares too. By the space no such file exists, so they drop these
- * and write their own.
+ * (environment_toml.rs `parse_environment_toml`). 0.1.22 and earlier keep an
+ * entry whose program exists, and up to 0.1.21 they name a default too: put
+ * back as an update is undone, those had each session outside a workspace
+ * start every environment here, the spares too. By the space no such file
+ * exists, so they drop these and write their own.
  */
 const writeEnvironments = async (
   home: string,

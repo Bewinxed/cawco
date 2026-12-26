@@ -4962,6 +4962,7 @@ export class OpencodeSession implements HarnessSession {
     return record.workspace === (this.#ctx.workspace ?? null);
   }
 
+  /** For a session on THE OLD WAY (session-credential.ts). */
   nameCredentialFile(): void {
     const sessionId = this.#opencodeSessionId();
     const held = readOpencodeCredentials()[sessionId];
@@ -4981,8 +4982,8 @@ export class OpencodeSession implements HarnessSession {
    * A session an earlier agent launched still holds its credential in the
    * store the plugin reads. Where it works stays as its start recorded it: a
    * session taken back is placed by its folder, which another workspace may
-   * hold since. Until 0.1.23 one a build before 0.1.12 started has none on
-   * record, and is given its own.
+   * hold since. One a build before 0.1.12 started has none on record, and is
+   * given its own: that goes with THE OLD WAY (session-credential.ts).
    */
   async #verifyCredential(): Promise<{ credential: string }> {
     const sessionId = this.#opencodeSessionId();

@@ -1098,8 +1098,9 @@ export interface RegisterAckPayload {
   tailnetHttps?: TailnetServing;
   /**
    * The hub relaunches a session its agent asks it to with core harness.ts
-   * `CREDENTIAL_RELAUNCH`. Absent from a hub up to 0.1.21, which would hand
-   * the ask on to the session's screens. Goes in 0.1.23.
+   * `CREDENTIAL_RELAUNCH`. Absent from a hub that doesn't know that ask, which
+   * would hand it on to the session's screens. It goes with THE OLD WAY
+   * (agent session-credential.ts).
    */
   takesCredentialRelaunch?: true;
   /**

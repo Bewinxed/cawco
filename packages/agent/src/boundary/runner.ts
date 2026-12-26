@@ -215,7 +215,8 @@ done`;
  *   look at the boundary nor its end finds it. macOS has no subreaper: there
  *   the keeper's tree mark finds it (core child-tree.ts).
  * - Nothing of the outer workspace's session, where the daemon was started
- *   from its shell: neither who it is to the hub, nor its `GIT_CONFIG_*`,
+ *   from its shell: neither who it is to the hub, on THE OLD WAY
+ *   (session-credential.ts) too, nor its `GIT_CONFIG_*`,
  *   which name its git door and which the runner would set again over every
  *   command's ({@link runnerText}).
  */

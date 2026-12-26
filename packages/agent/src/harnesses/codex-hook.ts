@@ -32,7 +32,7 @@
  * ({@link CodexHook.owesItems}).
  *
  * The agent there next may be of a build from before this hook, as an update
- * is undone: 0.1.21 and earlier answer none. The machine's agent says who it
+ * is undone: 0.1.22 and earlier answer none. The machine's agent says who it
  * is on a socket of its own from its start, and by that the hook knows one
  * (core sole-socket.ts `ANSWERS_CODEX_HOOK`). It waits no more then, and the event
  * goes on with no fleet hook run, as in a session of that build. Before a

@@ -1,7 +1,7 @@
 /**
  * Whether a build before this one may still come back to what this one
- * started: until 0.1.23, what a session's credential is handed over by
- * (session-credential.ts). Asked by the agent ({@link onTrial}) and, at each
+ * started: what decides whether a session starts on THE OLD WAY
+ * (session-credential.ts), and goes with it. Asked by the agent ({@link onTrial}) and, at each
  * command, by a workspace's executor ({@link settledTest}), by the same signs.
  *
  * Both signs are the update helper's (cli binary-apply.ts). An update's trial

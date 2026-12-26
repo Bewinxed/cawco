@@ -396,8 +396,8 @@ export interface HarnessSession {
   readonly loadsExtensions?: true;
   /**
    * Has the session's next shells read its credential from its file, on a
-   * harness that tells each shell anew: one started on the old way
-   * (session-credential.ts) then needs no new process. Goes in 0.1.23.
+   * harness that tells each shell anew: one started on THE OLD WAY
+   * (session-credential.ts) then needs no new process.
    */
   readonly nameCredentialFile?: () => void;
   /**

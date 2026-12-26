@@ -13620,10 +13620,10 @@ export const createServer = (
    * process that never held the history before it; or its process names
    * another MCP gateway port than its agent serves on, or fixed its fleet
    * servers before they changed ({@link GATEWAY_RELAUNCH}), so it reaches
-   * them as they are; or it was started before its credential had a file
-   * ({@link CREDENTIAL_RELAUNCH}), so its tools read it there. Relaunched on its
-   * conversation, account and config dir — the at-limit move's path. Only
-   * between turns: one mid-turn, or with a send or an ask outstanding, is
+   * them as they are; or it was started on THE OLD WAY, before its credential
+   * had a file (agent session-credential.ts, {@link CREDENTIAL_RELAUNCH}), so
+   * its tools read it there. Relaunched on its conversation, account and
+   * config dir — the at-limit move's path. Only between turns: one mid-turn, or with a send or an ask outstanding, is
    * left to its next turn's end, which says so again. A send that follows the
    * spawn waits behind it on the machine and reaches the new process.
    */

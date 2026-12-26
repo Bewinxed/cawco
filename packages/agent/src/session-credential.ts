@@ -17,11 +17,13 @@
  *  - Outside one it is a private file of the agent's (private-files.ts),
  *    which its user reads and no workspace does.
  *
- * THE OLD WAY, UNTIL 0.1.23. Builds up to 0.1.21 know no such file. While
- * this build is on trial one of them may come back to the sessions it
- * started, so it starts them as they do (on-trial.ts); a session on the
- * old way is moved off it at a turn's end (session.ts
- * `#askCredentialRelaunch`).
+ * THE OLD WAY is for the releases that know no such file, 0.1.22 and earlier.
+ * 0.1.23, the first that has it, keeps the old way; the next stable release
+ * after 0.1.23 takes it out. Only here does it say when: each part of it, in
+ * every package, is marked with those three words. While this build is on
+ * trial a build without the file may come back to the sessions it started, so
+ * it starts them as that one does (on-trial.ts); a session on the old way is
+ * moved off it at a turn's end (session.ts `#askCredentialRelaunch`).
  */
 import { createHmac } from "node:crypto";
 import { readFileSync, renameSync } from "node:fs";
@@ -164,8 +166,8 @@ export const replaceCredential = async <Answer>(
 
 /**
  * What `holder`'s commands are told of `credential`, the one it has: the file
- * it is in, written the first time it is asked, or what the build before
- * reads while this one is on trial. A process that was told of a file already
+ * it is in, written the first time it is asked, or, while this build is on
+ * trial, THE OLD WAY's variable. A process that was told of a file already
  * keeps it, on trial or not.
  */
 export const credentialEnv = (
@@ -183,7 +185,7 @@ export const credentialEnv = (
 
 /**
  * The credential process `pid` was started with for session `instanceId`, on
- * the old way too: where an agent that takes the process back finds it. None
+ * THE OLD WAY too: where an agent that takes the process back finds it. None
  * for a process started for any other session, nor where its file is gone or
  * can't be read.
  */
@@ -210,8 +212,8 @@ export const startedCredential = async (
 };
 
 /**
- * Which way process `pid`, a session's own, was started: `old` when its
- * environment names no file, and `unread` when that can't be read.
+ * Which way process `pid`, a session's own, was started: `old`, THE OLD WAY,
+ * when its environment names no file, and `unread` when that can't be read.
  */
 export const startedWay = async (
   pid: number

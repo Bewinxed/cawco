@@ -32,7 +32,7 @@ import { runtimeVersion } from "./runtime";
  * What the agent says as it says who it is, in {@link ANSWERS_HEADER}: that
  * it answers the hook of each Codex session it holds. A process outlives its
  * agent, and the build that takes it back may be an earlier one, as an
- * update is undone. 0.1.21 and earlier answer no such hook, and say who they
+ * update is undone. 0.1.22 and earlier answer no such hook, and say who they
  * are without this, by which the hook knows not to wait for them (agent
  * harnesses/codex-hook.ts). So every later build says it.
  */

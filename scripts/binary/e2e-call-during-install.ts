@@ -38,6 +38,7 @@ const environ = (await Bun.file(`/proc/${pid}/environ`).text())
     return env;
   }, {});
 const instanceId = environ.CAWCO_INSTANCE_ID;
+// None in a session on THE OLD WAY (agent session-credential.ts).
 const credentialFile = environ.CAWCO_SESSION_CREDENTIAL_FILE;
 const credential = credentialFile
   ? (await Bun.file(credentialFile).text()).trim()

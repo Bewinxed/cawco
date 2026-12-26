@@ -14,8 +14,7 @@ class SessionCredentialUnread extends Error {}
 export const sessionCredential = (): string | undefined => {
   const file = readEnv(CAWCO_ENV.sessionCredentialFile);
   if (!file) {
-    // A session a build up to 0.1.21 started, or one started while such a
-    // build may come back. Goes in 0.1.23.
+    // A session on THE OLD WAY (agent session-credential.ts).
     return readEnv(CAWCO_ENV.sessionCredential)?.trim() || undefined;
   }
   let held: string;

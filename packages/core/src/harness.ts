@@ -209,7 +209,8 @@ export const GATEWAY_RELAUNCH = "gateway_relaunch";
  * relaunches it onto its conversation between turns, as for {@link
  * BOUNDARY_RELAUNCH}. One that rests is left alone until it works again. It
  * never reaches a screen: a hub that doesn't know it is never sent it
- * (stream.ts `RegisterAckPayload.takesCredentialRelaunch`). Goes in 0.1.23.
+ * (stream.ts `RegisterAckPayload.takesCredentialRelaunch`). It goes with
+ * THE OLD WAY (agent session-credential.ts).
  */
 export const CREDENTIAL_RELAUNCH = "credential_relaunch";
 

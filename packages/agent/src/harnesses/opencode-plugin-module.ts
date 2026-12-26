@@ -750,6 +750,7 @@ const sessionEnv = (sessionID: string): Record<string, string> => {
         ...held.containerEnv,
         ...(held.tmp ? { TMPDIR: held.tmp } : {}),
         ...(held.instanceId ? { [CAWCO_ENV.instanceId]: held.instanceId } : {}),
+        // None in an entry on THE OLD WAY (session-credential.ts).
         ...(held.credentialEnv ??
           (held.credential
             ? { [CAWCO_ENV.sessionCredential]: held.credential }

@@ -28,8 +28,8 @@ export interface HeldCredential {
   /**
    * What the session's shells are told of the credential (agent
    * session-credential.ts `credentialEnv`), which the plugin sets in each.
-   * Absent from an entry a build up to 0.1.21 wrote; from 0.1.23 every entry
-   * has it.
+   * Absent from an entry on THE OLD WAY (session-credential.ts); once that is
+   * gone every entry has it.
    */
   credentialEnv?: Readonly<Record<string, string>>;
   instanceId: string;
