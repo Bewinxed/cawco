@@ -432,3 +432,19 @@ export function resizeIn(
   branch.sizes = sizes;
   return true;
 }
+
+/** How much of the grid's width group `leafId` has at the tree's own shares, 0 to 1: the whole where no branch round it stands side by side; null where the tree holds no such group. */
+export function widthShare(node: PaneNode, leafId: string): number | null {
+  if (node.t === "l") {
+    return node.id === leafId ? 1 : null;
+  }
+  for (const [at, kid] of node.kids.entries()) {
+    const inside = widthShare(kid, leafId);
+    if (inside !== null) {
+      return node.dir === "h"
+        ? (inside * (node.sizes[at] ?? 100 / node.kids.length)) / 100
+        : inside;
+    }
+  }
+  return null;
+}

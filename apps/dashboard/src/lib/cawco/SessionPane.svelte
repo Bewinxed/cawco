@@ -218,6 +218,7 @@
   import { settleWhile } from "./workspace/dock.svelte";
   import { layoutPolicy } from "./workspace/layout-policy.svelte";
   import { workspaceOnScreen } from "./workspace/on-screen";
+  import { widthShare } from "./workspace/tree";
   import { workspace } from "./workspace/workspace.svelte";
 
   const primary = claimPrimary();
@@ -303,14 +304,36 @@
    * ResizeObserver delivery, a pane crossing 900px swapped the split for the
    * sheet there, mounting panes observed at a depth the delivery had passed
    * ("ResizeObserver loop completed with undelivered notifications").
+   * With it the room the grid fills, read off the box round it: the grid has
+   * no box of its own on a desk.
    */
-  let laidWidth = $state(0);
+  let measured = $state.raw({ grid: Number.POSITIVE_INFINITY, width: 0 });
   const measurePane = frameSize(
-    (node: HTMLElement) => node.clientWidth,
+    (node: HTMLElement) => ({
+      grid:
+        node.closest('[data-slot="pane-grid"]')?.parentElement?.clientWidth ??
+        Number.POSITIVE_INFINITY,
+      width: node.clientWidth,
+    }),
     (value) => {
-      laidWidth = value;
+      measured = value;
     }
   );
+  /** This conversation's share of the grid's width, 0 to 1: the whole docked, and in a deck, whose groups stand one at a time. */
+  const share = $derived.by(() => {
+    const leaf = docked || layoutPolicy.deck ? null : workspace.leafOf(viewId);
+    return (leaf && widthShare(workspace.root, leaf.id)) ?? 1;
+  });
+  /**
+   * The width the layout below goes by: the pane's as measured, or its share
+   * of the grid where that is less. A split gives the share in the update
+   * that makes it, and the pane is measured at it only once it stands
+   * there: gone by that alone, the page beside kept its place down to the
+   * line, the conversation was drawn at 265px of a 589px pane, and every row
+   * wrapped again as the page went. As a split closes, the width measured:
+   * the page comes back beside the words once there is room for both.
+   */
+  const laidWidth = $derived(Math.min(measured.width, measured.grid * share));
   const phone = $derived(laidWidth > 0 && laidWidth < 900);
   /** The side surface is the bottom drawer, not the split; null until the pane is measured (layoutPolicy.sideDrawer). */
   const drawer = $derived(layoutPolicy.sideDrawer(laidWidth));
