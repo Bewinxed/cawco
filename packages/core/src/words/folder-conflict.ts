@@ -105,9 +105,9 @@ export const folderConflictWords = {
       ].join(" "),
       folderConflictWords.versions(conflicts, folder),
     ].join("\n\n"),
-  /** What a delegate reads in place of a landing: files were put back in its workspace since it last ran a command there. */
+  /** What a delegate reads in place of a landing: files were put back in its workspace, and no landing has said so yet. */
   unread: (lines: readonly string[], folder: string): string =>
-    `Not landed yet: nothing was written in ${folder}, as files were put back in your workspace and you had not been told. ${lines.join(" ")} See that they are as you want them, then call finish_item again.`,
+    `Not landed yet: nothing more was written in ${folder}, as files were put back in your workspace. ${lines.join(" ")} See that they are as you want them, then call finish_item again.`,
   /** What landed, counted: a landing can be thousands of paths, and the ones that need someone are named after it. */
   landed: (
     changed: readonly ChangedPath[],
