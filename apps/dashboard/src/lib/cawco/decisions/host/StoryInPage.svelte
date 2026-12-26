@@ -129,8 +129,8 @@
         width,
       });
     };
-    mounting().then(
-      (mounted) => {
+    mounting()
+      .then((mounted) => {
         if (gone) {
           takeDown({ el, mounted });
           return;
@@ -146,14 +146,13 @@
         fault = null;
         takeDown(was);
         el.id = `${holder?.() ?? "page"}-${storyRefOf(story).story}`;
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         el.remove();
         if (!gone) {
           fail(error);
         }
-      }
-    );
+      });
     return () => {
       gone = true;
     };

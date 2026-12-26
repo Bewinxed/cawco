@@ -139,14 +139,13 @@
     if (connectionStore.status !== "connected") {
       return;
     }
-    readFleetTrim().then(
-      (read) => {
+    readFleetTrim()
+      .then((read) => {
         fleetTrim = read.on;
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         trimRefused = message(error);
-      }
-    );
+      });
   });
   async function flipTrim(next: boolean) {
     try {

@@ -226,19 +226,18 @@
       return;
     }
     let live = true;
-    readTypeChoices(id).then(
-      (catalog) => {
+    readTypeChoices(id)
+      .then((catalog) => {
         if (live) {
           types = catalog;
           typesProblem = null;
         }
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         if (live) {
           typesProblem = words.typesUnread(failureWords(error));
         }
-      }
-    );
+      });
     return () => {
       live = false;
     };
@@ -273,19 +272,18 @@
     }
     let live = true;
     const settle = setTimeout(() => {
-      previewSchedule(expression, zone).then(
-        (answer) => {
+      previewSchedule(expression, zone)
+        .then((answer) => {
           if (live) {
             scheduleRead = { key, cron: expression, zone, preview: answer };
           }
-        },
-        (error: unknown) => {
+        })
+        .catch((error: unknown) => {
           // A hub that didn't answer read nothing: Create checks it again.
           if (live) {
             scheduleRead = unreachable(error) ? null : { key, unread: true };
           }
-        }
-      );
+        });
     }, PREVIEW_SETTLE_MS);
     return () => {
       live = false;

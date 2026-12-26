@@ -82,21 +82,20 @@
     const mine = latest;
     reading = true;
     unread = null;
-    projectRunning(asked.id).then(
-      (running) => {
+    projectRunning(asked.id)
+      .then((running) => {
         if (mine === latest) {
           reading = false;
           stopWork.askEnd(end, asked, at, running);
           endHost.close();
         }
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         if (mine === latest) {
           reading = false;
           unread = failureWords(error);
         }
-      }
-    );
+      });
   }
 
   // An end asked here: read what runs. Put away: nothing read stands.

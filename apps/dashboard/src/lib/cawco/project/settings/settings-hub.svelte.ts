@@ -255,57 +255,53 @@ export class SettingsHub {
   }
 
   #readTracker(): void {
-    readTracker(this.#project.id).then(
-      (view) => {
+    readTracker(this.#project.id)
+      .then((view) => {
         this.#tracker = { state: "read", value: view };
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         this.#tracker = { state: "failed", reason: failureWords(error) };
-      }
-    );
+      });
   }
 
   #readReview(): void {
     hubData(
       hub.api.projects({ id: this.#project.id }).review.get(),
       refusedOrUnreached
-    ).then(
-      (review) => {
+    )
+      .then((review) => {
         this.#review = { state: "read", value: review };
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         this.#review = { state: "failed", reason: failureWords(error) };
-      }
-    );
+      });
   }
 
   #readConnections(): void {
-    readConnections().then(
-      (connections) => {
+    readConnections()
+      .then((connections) => {
         this.#connections = { state: "read", value: connections };
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         this.#connections = { state: "failed", reason: failureWords(error) };
-      }
-    );
+      });
   }
 
   #readDecides(): void {
     const { id } = this.#project;
-    Promise.all([readFleet(), readProject(id)]).then(
-      ([fleet, project]) => {
+    Promise.all([readFleet(), readProject(id)])
+      .then(([fleet, project]) => {
         this.#decides = {
           state: "read",
           value: { fleet, table: project.decides, review: project.review },
         };
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         this.#decides = {
           state: "failed",
           reason: decidesWords.unread(failureWords(error)),
         };
-      }
-    );
+      });
   }
 
   /* ── What the view shows ─────────────────────────────────────────── */
@@ -555,11 +551,11 @@ export class SettingsHub {
     this.#last.set(key, () => this.send(change));
     this.#asked = { ...this.#asked, [key]: { change, ticket } };
     this.#clearRefusal(key);
-    this.#apply(change).then(
-      () => {
+    this.#apply(change)
+      .then(() => {
         this.#settle(key, ticket, null);
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         this.#settle(
           key,
           ticket,
@@ -567,8 +563,7 @@ export class SettingsHub {
             ? viewWords.tasks.outsidersRefused
             : failureWords(error)
         );
-      }
-    );
+      });
   };
 
   /** The control's last ask, sent again. */
@@ -699,16 +694,15 @@ export class SettingsHub {
     this.syncing = true;
     this.#clearRefusal("sync");
     this.#last.set("sync", () => this.sync());
-    syncTracker(this.#project.id).then(
-      (view) => {
+    syncTracker(this.#project.id)
+      .then((view) => {
         this.syncing = false;
         this.#tracker = { state: "read", value: view };
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         this.syncing = false;
         this.refused = { ...this.refused, sync: failureWords(error) };
-      }
-    );
+      });
   };
 
   /* ── Places ──────────────────────────────────────────────────────── */
@@ -957,13 +951,13 @@ export class SettingsHub {
         forecast: { state: "checking", machine: this.#machineName(machineId) },
         refused: null,
       });
-      this.#plan(flow.act, flow.placeId, machineId, path).then(
-        (facts) => {
+      this.#plan(flow.act, flow.placeId, machineId, path)
+        .then((facts) => {
           if (ask === this.#forecastFor) {
             this.#setFlow(facts);
           }
-        },
-        (error: unknown) => {
+        })
+        .catch((error: unknown) => {
           if (ask === this.#forecastFor) {
             this.#setFlow({
               forecast: {
@@ -973,8 +967,7 @@ export class SettingsHub {
               },
             });
           }
-        }
-      );
+        });
     }, SETTLE_MS);
   }
 
@@ -1105,8 +1098,8 @@ export class SettingsHub {
   }
 
   #interrupt(agentId: string): void {
-    interruptSession(agentId).then(
-      () => {
+    interruptSession(agentId)
+      .then(() => {
         const flow = this.#flow;
         if (flow) {
           this.#setFlow({
@@ -1115,9 +1108,8 @@ export class SettingsHub {
             ),
           });
         }
-      },
-      (error: unknown) => this.#refuse(error)
-    );
+      })
+      .catch((error: unknown) => this.#refuse(error));
   }
 
   #callOff(): void {
@@ -1125,12 +1117,11 @@ export class SettingsHub {
     if (this.#copyId !== null) {
       cancelMove(this.#copyId).catch((error: unknown) => this.#refuse(error));
     } else if (move?.state === "running") {
-      callOffMove(move.id).then(
-        (result) => {
+      callOffMove(move.id)
+        .then((result) => {
           this.#move = result;
-        },
-        (error: unknown) => this.#refuse(error)
-      );
+        })
+        .catch((error: unknown) => this.#refuse(error));
     }
   }
 
@@ -1139,13 +1130,12 @@ export class SettingsHub {
     if (this.#copyId !== null) {
       retryMove(this.#copyId).catch((error: unknown) => this.#refuse(error));
     } else if (move?.state === "running") {
-      retryMoveStep(move.id).then(
-        (run) => {
+      retryMoveStep(move.id)
+        .then((run) => {
           this.#move = run;
           this.#follow();
-        },
-        (error: unknown) => this.#refuse(error)
-      );
+        })
+        .catch((error: unknown) => this.#refuse(error));
     }
   }
 
@@ -1190,8 +1180,8 @@ export class SettingsHub {
           ...this.#setupConnections,
           [ask.home]: { state: "reading" },
         };
-        readConnections().then(
-          (all) => {
+        readConnections()
+          .then((all) => {
             const usable = all.filter(
               (each) =>
                 each.service.toLowerCase() === ask.home &&
@@ -1209,14 +1199,13 @@ export class SettingsHub {
                 })),
               },
             };
-          },
-          (error: unknown) => {
+          })
+          .catch((error: unknown) => {
             this.#setupConnections = {
               ...this.#setupConnections,
               [ask.home]: { state: "failed", reason: failureWords(error) },
             };
-          }
-        );
+          });
         return;
       }
       case "teams": {
@@ -1228,8 +1217,8 @@ export class SettingsHub {
           ...this.#teams,
           [ask.connection]: { state: "reading" },
         };
-        trackerTargets(ask.connection).then(
-          (answer) => {
+        trackerTargets(ask.connection)
+          .then((answer) => {
             this.#teams = {
               ...this.#teams,
               [ask.connection]: {
@@ -1240,8 +1229,8 @@ export class SettingsHub {
                 })),
               },
             };
-          },
-          (error: unknown) => {
+          })
+          .catch((error: unknown) => {
             this.#teams = {
               ...this.#teams,
               [ask.connection]: {
@@ -1249,8 +1238,7 @@ export class SettingsHub {
                 reason: failureWords(error),
               },
             };
-          }
-        );
+          });
         return;
       }
       case "projects": {
@@ -1260,8 +1248,8 @@ export class SettingsHub {
           return;
         }
         this.#projects = { ...this.#projects, [key]: { state: "reading" } };
-        githubProjects(ask.connection, ask.repo).then(
-          (read) => {
+        githubProjects(ask.connection, ask.repo)
+          .then((read) => {
             this.#projects = {
               ...this.#projects,
               [key]: {
@@ -1276,14 +1264,13 @@ export class SettingsHub {
                 },
               },
             };
-          },
-          (error: unknown) => {
+          })
+          .catch((error: unknown) => {
             this.#projects = {
               ...this.#projects,
               [key]: { state: "failed", reason: failureWords(error) },
             };
-          }
-        );
+          });
         return;
       }
     }

@@ -61,10 +61,9 @@ export class KeyedRead<K, T> {
       const timer = setTimeout(() => {
         this.#wait
           .run("read", () => read(named, controller.signal))
-          .then(
-            (value) => land({ key: id, value }),
-            (cause: unknown) =>
-              land({ key: id, error: failureWords(cause), cause })
+          .then((value) => land({ key: id, value }))
+          .catch((cause: unknown) =>
+            land({ key: id, error: failureWords(cause), cause })
           );
       }, settleMs);
       return () => {

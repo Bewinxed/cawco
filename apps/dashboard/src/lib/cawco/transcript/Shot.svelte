@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { HubFile } from "#lib/platform/hub-file.js";
-  import { hubData } from "#lib/platform/hub-read.js";
+  import { hubFileRead } from "#lib/platform/hub-read.js";
 
   /** Bytes from the front of a base64 payload: enough for any header read below. */
   const HEAD = 65_536;
@@ -101,8 +101,8 @@
   function sidecarCaptions(file: HubFile): Promise<string | null> {
     let found = sidecars.get(file.href);
     if (!found) {
-      found = hubData(file.ask())
-        .then((captions) => URL.createObjectURL(captions))
+      found = hubFileRead(file.ask())
+        .then(({ blob }) => URL.createObjectURL(blob))
         .catch(() => null);
       sidecars.set(file.href, found);
     }

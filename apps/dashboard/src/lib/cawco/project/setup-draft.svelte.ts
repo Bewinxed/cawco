@@ -31,7 +31,7 @@ import {
   storedStages,
 } from "#lib/cawco/project/setup-stage.js";
 import { hub } from "#lib/platform/hub.js";
-import { failureWords, hubAsk } from "#lib/platform/hub-read.js";
+import { failureWords, hubFileAsk } from "#lib/platform/hub-read.js";
 import { newestRead } from "#lib/platform/newest-read.js";
 
 /** The setup page, as the project's decisions list names it. */
@@ -180,7 +180,7 @@ export class SetupDraftSource {
     }
     const newest = this.#read.next();
     try {
-      const asked = await hubAsk(
+      const asked = await hubFileAsk(
         hub.api.projects({ id: projectId }).folder.raw.get({
           query: { path: PROGRAM },
         })

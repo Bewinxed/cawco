@@ -72,19 +72,18 @@ function warm(): void {
 function load(): void {
   removeEventListener("pointerdown", load, true);
   removeEventListener("keydown", load, true);
-  Promise.all([import("cuelume"), import("web-haptics")]).then(
-    ([sounds, touches]) => {
+  Promise.all([import("cuelume"), import("web-haptics")])
+    .then(([sounds, touches]) => {
       cue = sounds;
       cue.setEnabled(sound.on);
       haptics = new touches.WebHaptics();
       warm();
-    },
-    (error: unknown) => {
+    })
+    .catch((error: unknown) => {
       // Without them the composer is only quiet: nothing it does waits on a
       // cue. Told all the same: a part of the app that did not load.
       reportError(error, { about: "Sound and touch did not load" });
-    }
-  );
+    });
 }
 
 if (typeof window !== "undefined") {

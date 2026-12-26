@@ -34,6 +34,7 @@ import { type HubFile, hubFile } from "#lib/platform/hub-file.js";
 import {
   hubData,
   hubDone,
+  hubFileRead,
   refusedOrUnreached,
 } from "#lib/platform/hub-read.js";
 import type { FileSource } from "./files/viewer/file-viewer";
@@ -583,7 +584,7 @@ export const outputHref = (
  * when it refuses.
  */
 export const readOutputText = async (file: HubFile): Promise<string> =>
-  await (await hubData(file.ask(), refusedOrUnreached)).text();
+  await (await hubFileRead(file.ask(), refusedOrUnreached)).blob.text();
 
 /** A session's state on a task as a status word (working / done / failed). */
 export const attemptWord = (state: WorkItemState): string =>

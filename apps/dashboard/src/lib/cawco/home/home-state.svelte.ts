@@ -230,8 +230,8 @@ function sendLook(id: string, mark: number): void {
     const held = marks.seen.get(id);
     return held?.mark === mark ? held : undefined;
   };
-  postSeen([id], "look").then(
-    (at) => {
+  postSeen([id], "look")
+    .then((at) => {
       const held = ours();
       if (held && at !== null) {
         moveMarks((seen) => {
@@ -239,8 +239,8 @@ function sendLook(id: string, mark: number): void {
         });
       }
       settleSeen();
-    },
-    (error: unknown) => {
+    })
+    .catch((error: unknown) => {
       const held = ours();
       if (!held) {
         return;
@@ -250,8 +250,7 @@ function sendLook(id: string, mark: number): void {
       if (!unreachable(error)) {
         console.error("[cawco] marking seen failed:", error);
       }
-    }
-  );
+    });
 }
 
 /** Every look the hub did not answer, sent again: called as the hub is connected again. */

@@ -318,3 +318,4 @@ scripts/lint/fixtures/any-key.ts:12:3 house/any-key-said
 scripts/lint/fixtures/any-key.ts:13:3 house/any-key-said
 scripts/lint/fixtures/any-key.ts:14:26 house/any-key-said
 scripts/lint/fixtures/any-key.ts:16:54 house/any-key-said
+scripts/lint/fixtures/success-throw.ts:4:6 house/success-throw-heard

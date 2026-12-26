@@ -625,13 +625,13 @@ class StopWork {
     }
     this.keep();
     this.listen();
-    this.request(job, ids).then(
-      (already) => {
+    this.request(job, ids)
+      .then((already) => {
         for (const id of already) {
           this.heard(job, id, "stopped", null);
         }
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         const reason = failureWords(error);
         if (job.kind === "caw-off" && !job.off) {
           // Turning him off was refused: nothing stopped, and he is still on.
@@ -641,8 +641,7 @@ class StopWork {
         for (const id of ids) {
           this.heard(job, id, "failed", reason);
         }
-      }
-    );
+      });
   }
 
   /**
