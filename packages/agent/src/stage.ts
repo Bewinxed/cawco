@@ -614,23 +614,21 @@ const projectOf = (stage: Stage): ProjectAt => ({
  * its install, or its `node_modules` went (stage-install.ts): a place's in
  * its stage clone, cut again or brought in step with its checkout first. In a
  * folder nothing names a package manager for, a place's served command runs
- * as it is; its sheet's stage is refused.
+ * as it is; its sheet's stage is refused. Answers what to say of the install
+ * should the stage then never serve.
  */
-const installFor = async (stage: Stage): Promise<void> => {
+const installFor = async (stage: Stage): Promise<string | undefined> => {
   switch (workspaceIdKind(stage.workspace.id)) {
     case "place": {
       const clone = await stageCloneOf(stage.workspace, stage.ports);
-      await installStage(stage.workspace, clone, stage.root, {
+      return installStage(stage.workspace, clone, stage.root, {
         required: stage.runs.kind === "sheet",
       });
-      return;
     }
     case "design":
-      await installProject(projectOf(stage), true);
-      return;
+      return installProject(projectOf(stage), true);
     case "clone":
-      await installProject(projectOf(stage), false);
-      return;
+      return installProject(projectOf(stage), false);
   }
 };
 
@@ -2248,11 +2246,11 @@ const starting = Effect.fnUntraced(function* (
   // woken after its sleep has missed every edit since, and its clone may
   // have retired meanwhile (stage-clone.ts), which this cuts again. An
   // install that fails is the stage's error, in the installer's words.
-  yield* fromPromise(async () => {
+  const installSaid = yield* fromPromise(async () => {
     // A machine that can't make its workspace says so before anything of it
     // is made, in words that name the preview.
     await refuseShortOfWorkspace("preview", "walls");
-    await installFor(stage);
+    return installFor(stage);
   }).pipe(Effect.catch((error) => refusedStart(stage, error.message)));
   // Before its port is looked for: which network that is in, the boundary's
   // own or the loopback it shares (macOS, or inside another boundary), is told
@@ -2292,8 +2290,9 @@ const starting = Effect.fnUntraced(function* (
     )
   );
   if (unserved !== undefined) {
-    failedStart(stage, unserved);
-    return yield* Effect.fail(new Error(unserved));
+    const why = installSaid ? `${installSaid}\n${unserved}` : unserved;
+    failedStart(stage, why);
+    return yield* Effect.fail(new Error(why));
   }
   yield* up(stage, life);
   // Only a stage that served and then ended is started again; one that never served fails the same way again.

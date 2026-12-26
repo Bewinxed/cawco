@@ -112,6 +112,10 @@ const KEPT_DEPTH = 2;
  *  - `pnpm-workspace.yaml`, empty: pnpm 10 takes the folder of the nearest
  *    one above as the project whatever package.json is nearer, and keeps its
  *    own settings in one, so a person's home can well have it.
+ *    So a project made in a scratch dir installs nothing under pnpm 10
+ *    unless it has a file of its own; 11 and 12 pass over one that does not
+ *    list the project. `packages: ["**"]` would list every project for 10,
+ *    and make 11 and 12 fail on any broken package.json in the scratch dir.
  *  - `yarn.lock`: Yarn 2 and later take the project above, and refuse the
  *    install, until the folder has one of its own. Its header lets `bun` read
  *    it without an error.

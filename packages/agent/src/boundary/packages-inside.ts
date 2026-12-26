@@ -44,7 +44,7 @@ const ManifestSchema = z.object({
 });
 
 /** The packages the `package.json` in `dir` depends on; none where it has none, or one no tool could read. */
-const dependenciesIn = async (dir: string): Promise<string[]> => {
+export const dependenciesIn = async (dir: string): Promise<string[]> => {
   try {
     const { dependencies, devDependencies } = ManifestSchema.parse(
       JSON.parse(await readFile(join(dir, "package.json"), "utf8"))

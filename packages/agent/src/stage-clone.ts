@@ -1085,15 +1085,16 @@ const cloneNow = async (
 /**
  * The project the stage at toolchain root `root` (absolute, in the clone)
  * runs installed in place `place`'s stage clone (stage-install.ts
- * `installProject`), in the clone's turn. `required`: a sheet's stage can't
- * run uninstalled, and is refused where nothing names a package manager.
+ * `installProject`, whose answer it gives), in the clone's turn. `required`:
+ * a sheet's stage can't run uninstalled, and is refused where nothing names a
+ * package manager.
  */
 export const installStage = (
   place: WorkspaceRef,
   clone: StageClone,
   root: string,
   { quiet = false, required }: { quiet?: boolean; required: boolean }
-): Promise<void> =>
+): Promise<string | undefined> =>
   inCloneTurn(clone.boundary.id, async () => {
     const kept = await keptOf(clone.boundary.id);
     if (!kept) {
@@ -1101,7 +1102,7 @@ export const installStage = (
         `The stage for ${place.path} has no clone of its checkout to install: call again.`
       );
     }
-    await installProject(
+    return installProject(
       {
         boundary: clone.boundary,
         from: root,

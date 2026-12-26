@@ -48,10 +48,12 @@ import { STAGE_INSTALL_MS } from "@cawco/core/stage";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { unhandled } from "@cawco/core/unhandled";
 import { lastLines } from "@cawco/core/words/helpers";
+import { stageInstallWords } from "@cawco/core/words/stage-install";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { z } from "zod";
 import { ensureBoundary } from "./boundary/ensure";
 import { writeInstallSettings } from "./boundary/package-managers";
+import { dependenciesIn } from "./boundary/packages-inside";
 import { workspaceInstallSettings } from "./boundary-env";
 import { fillFromFolder } from "./host-store-fill";
 import { runHubCommand } from "./hub-command";
@@ -82,6 +84,9 @@ const LAST_LINES = 5;
 
 /** What an install leaves in its folder: `node_modules`, or Yarn Plug'n'Play's loader in its place. */
 const INSTALLED = ["node_modules", ".pnp.cjs"];
+
+/** What an install that exited 0 and left none of {@link INSTALLED} prints, for the daemon to read: only the view it ran in shows what it made. */
+const NOTHING_INSTALLED = "cawco-stage: nothing installed";
 
 /**
  * The files `install` reads, absolute, a change to any of which installs it
@@ -306,7 +311,7 @@ export const installMoved = async (at: ProjectAt): Promise<boolean> => {
 };
 
 /** Each folder looked at and installed now, by boundary: an ask meanwhile joins it. What stands installed is read inside it, so none installs again on a look the install before it has outdated. */
-const installing = makeJoin<string, void>();
+const installing = makeJoin<string, string | undefined>();
 
 /**
  * The project at `at` installed inside its boundary by its manager's frozen
@@ -314,12 +319,15 @@ const installing = makeJoin<string, void>();
  * no manager names is refused in words when `required` (a sheet in a stage
  * clone, whose `node_modules` only this makes) and left as it is otherwise.
  * Refused in words when the machine has no such manager, or the install
- * fails, with the installer's last lines.
+ * fails, with the installer's last lines. One that exits 0 and leaves nothing
+ * installed is no failure yet, since a project's own settings may put its
+ * packages elsewhere: it answers what to say of it should the stage then
+ * never serve (stage.ts `starting`).
  */
 export const installProject = async (
   at: ProjectAt,
   required: boolean
-): Promise<void> => {
+): Promise<string | undefined> => {
   const install = await installOf(at);
   if (!install) {
     if (required) {
@@ -338,7 +346,7 @@ export const installProject = async (
 const installMissing = async (
   at: ProjectAt,
   install: Install
-): Promise<void> => {
+): Promise<string | undefined> => {
   // The settings it installs by, as its manifests stand now: written before
   // they are hashed, in a boundary that runs, whose start writes them too.
   await ensureBoundary(at.boundary);
@@ -351,7 +359,7 @@ const installMissing = async (
   // files filled already does nothing.
   await fillBeforeInstall(at, look.install.dir);
   if (!look.current) {
-    await runInstall(at, look);
+    return runInstall(at, look);
   }
 };
 
@@ -379,11 +387,11 @@ const fillBeforeInstall = async (at: ProjectAt, dir: string): Promise<void> => {
 const runInstall = async (
   at: ProjectAt,
   { install, command, key, inputs }: Awaited<ReturnType<typeof lookAt>>
-): Promise<void> => {
+): Promise<string | undefined> => {
   const where = shown(at, install.dir);
   const result = await runHubCommand(
     install.dir,
-    `${at.quiet ? BACKGROUND_SHELL : ""}command -v ${install.manager} >/dev/null 2>&1 || { echo '${NO_MANAGER}'; exit 127; }\n${command}`,
+    `${at.quiet ? BACKGROUND_SHELL : ""}command -v ${install.manager} >/dev/null 2>&1 || { echo '${NO_MANAGER}'; exit 127; }\n${command} || exit\n${INSTALLED.map((name) => `[ -e ${name} ]`).join(" || ")} || echo '${NOTHING_INSTALLED}'`,
     STAGE_INSTALL_MS,
     at.boundary
   );
@@ -422,4 +430,10 @@ const runInstall = async (
   console.info(
     `[stage] ${shortId(at.boundary.id)}: ${key} installed with \`${command}\` (${install.named})`
   );
+  // Named where it ran, a place's stage clone included: there the command
+  // does again what it did. A project with no dependency has nothing to install.
+  return result.stdout.includes(NOTHING_INSTALLED) &&
+    (await dependenciesIn(install.dir)).length > 0
+    ? stageInstallWords.nothingInstalled(install.manager, install.dir, command)
+    : undefined;
 };
