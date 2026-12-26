@@ -4582,7 +4582,8 @@ function attributeSpot(
       ? joined.find(
           (one) => attributeExpression(one) === null && one.value !== true
         )
-      : named[0];
+      : // Of a JSX tag's own written twice, the last is the prop.
+        named.at(-1);
   if (!attribute) {
     return {
       at: tag.start + 1 + tagNameOf(tag).length,
@@ -5256,7 +5257,9 @@ function listOf(text: string, hit: Hit): { end: number; start: number } {
  * object's property whole (`{ "p-4": on }` left as `{ "": on }` is a key
  * Solid 1's `classList` throws on, and an identifier key left empty no
  * parser reads); a class attribute whole, where the literal is all it
- * holds. Null where the literal stands empty.
+ * holds. Null where the literal stands empty: also where the tag writes the
+ * attribute again, which counts for nothing while this one stands and gives
+ * the element its classes once it goes.
  */
 function wipeOfList(
   text: string,
@@ -5278,7 +5281,39 @@ function wipeOfList(
   }
   // A class attribute written as classes alone (`class="px-4 py-2"`): the attribute goes, with the space that parts it from the tag's others.
   const attribute = attributeAt(code, hit.literal);
-  return attribute ? attributeWipe(text, attribute) : null;
+  return attribute && !isWrittenAgain(code, attribute)
+    ? attributeWipe(text, attribute)
+    : null;
+}
+
+/** Whether the tag that writes `attribute` writes one of its name again: a browser reads an HTML tag's first and names no other, so that one is looked for in what the tag's text holds besides. */
+function isWrittenAgain(code: Code, attribute: Node): boolean {
+  const roots = code.fragment ? [code.fragment] : code.programs;
+  const tag = roots
+    .map((root) =>
+      findNode(root, (node) => attributesOf(node).includes(attribute))
+    )
+    .find((node) => node !== null);
+  if (!tag) {
+    return false;
+  }
+  const name = attributeName(attribute);
+  const attributes = attributesOf(tag);
+  if (!HTML_FILE.test(code.file)) {
+    return attributes.some(
+      (one) =>
+        one !== attribute && !one.mergesInto && attributeName(one) === name
+    );
+  }
+  const { end } = startTagOf(code, tag);
+  const besides = attributes.reduceRight(
+    (rest, one) =>
+      rest.slice(0, one.start - tag.start) + rest.slice(one.end - tag.start),
+    code.text.slice(tag.start, end)
+  );
+  return new RegExp(`\\s${RegExp.escape(name)}(?=[\\s=/>])`, "iu").test(
+    besides
+  );
 }
 
 /** The attribute whose whole value is the literal at `literal`: a template's text (`class="…"` in Svelte and Vue), a JSX or Astro string; null where it is none. */
