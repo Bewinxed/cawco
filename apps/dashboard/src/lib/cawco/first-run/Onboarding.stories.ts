@@ -25,7 +25,7 @@ export default {
 export const Phone = {};
 
 /** On a phone: another folder, picked in its sheet. */
-export const PhoneOther = { play: openOther };
+export const PhoneOther = { from: "Phone", play: openOther };
 
 /** On a desk: the first request, and the folder it runs in. */
 export const Desk = { parameters: { viewport: 1440 } };
