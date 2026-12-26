@@ -27,6 +27,7 @@ import { type EffortLevel, isEffortLevel } from "@cawco/core/harness/kinds";
 import { PI } from "@cawco/core/harness/pi";
 import type { HookEvent } from "@cawco/core/hooks";
 import { hookToolCall, hookToolInputBack } from "@cawco/core/hooks";
+import { commandIn, withoutReminders } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { conversationGone } from "@cawco/core/relaunch";
@@ -1370,9 +1371,6 @@ const storedCost = (session: AgentSession): number => {
   return cost;
 };
 
-/** A send that is pi's `/compact`, with its optional focus text. */
-const COMPACT_COMMAND = /^\/compact(?:\s+([\s\S]*))?$/u;
-
 class PiSession implements HarnessSession {
   /** It runs inside its pi host, which the agent reaches through its own session (pi-sessiond.ts). */
   attached(): void {
@@ -1987,9 +1985,9 @@ class PiSession implements HarnessSession {
       this.#keepNote(message.uuid, this.#marked(message, text));
       return;
     }
-    const compact = COMPACT_COMMAND.exec(text.trim());
-    if (compact) {
-      this.#compact(message.uuid, compact[1]?.trim() || undefined).catch(
+    const command = commandIn(text.trim());
+    if (command?.name === "compact") {
+      this.#compact(message.uuid, command.args || undefined).catch(
         (error: unknown) => this.#refused(message.uuid, error)
       );
       return;
@@ -2004,7 +2002,12 @@ class PiSession implements HarnessSession {
     const streaming = this.#session.isStreaming;
     this.#session
       .prompt(
-        withPastedText(this.#marked(message, text), extras.attachments ?? []),
+        withPastedText(
+          command && this.#runsItself(command.name)
+            ? withoutReminders(text)
+            : this.#marked(message, text),
+          extras.attachments ?? []
+        ),
         {
           images,
           ...(streaming ? { streamingBehavior: "steer" as const } : {}),
@@ -2022,6 +2025,20 @@ class PiSession implements HarnessSession {
         }
       })
       .catch((error: unknown) => this.#refused(message.uuid, error));
+  }
+
+  /**
+   * Whether pi takes `/name` for its own as it is sent it: an extension's
+   * command, a prompt template or `/skill:…`. It reads the name up to the
+   * first space and the rest as its arguments (agent-session.js `prompt`), so
+   * it is handed the sender's words alone.
+   */
+  #runsItself(name: string): boolean {
+    return (
+      name.startsWith("skill:") ||
+      this.#session.extensionRunner.getCommand(name) !== undefined ||
+      this.#session.promptTemplates.some((template) => template.name === name)
+    );
   }
 
   #moveShells(): void {

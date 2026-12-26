@@ -73,7 +73,7 @@ import type {
 } from "@cawco/core/harness/agy-host-state";
 import type { ModelInfo } from "@cawco/core/harness/kinds";
 import { type SharedMode, sharedModeNamed } from "@cawco/core/harness/modes";
-import { reminderOf } from "@cawco/core/injected";
+import { commandIn, reminderOf, withoutReminders } from "@cawco/core/injected";
 import { AGY_APP_DATA, agyOwnCarryHome } from "@cawco/core/paths/harnesses";
 import { conversationGone } from "@cawco/core/relaunch";
 import {
@@ -331,7 +331,6 @@ const textOf = (message: SentMessage, extras: TurnExtras): string => {
 const modelNamed = (model: string | undefined): string | undefined =>
   model && model !== "default" ? model : undefined;
 
-const WHITESPACE = /\s/u;
 /** What agy says of its skills' files: nothing, so each is CawCo's own word. */
 const NO_SKILLS: KnownSkills = { keys: () => [], get: () => undefined };
 
@@ -1647,16 +1646,20 @@ class AgySession {
    * `text` with each of CawCo's skills the person's words in it (`said`)
    * name marked for the agent to read (core skill-words.ts
    * `withSkillMarkers`), but an opening `/name` agy lists, which agy runs
-   * itself.
+   * itself: one that is no skill's is the sender's words alone, as what
+   * follows its name is its arguments.
    */
   async #marked(text: string, said: readonly string[]): Promise<string> {
-    const [opening = ""] = text.trimStart().split(WHITESPACE, 1);
-    const runs = this.#commands.some(({ name }) => opening === `/${name}`);
+    const opening = commandIn(text.trimStart());
+    const runs = this.#commands.find(({ name }) => opening?.name === name);
+    if (runs?.kind === "builtin") {
+      return withoutReminders(text);
+    }
     return withSkillMarkers(
       text,
       said,
       await withFleetNamed(said.join("\n"), NO_SKILLS, this.#start.spec.cwd),
-      runs
+      runs !== undefined
     );
   }
 

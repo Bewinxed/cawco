@@ -37,7 +37,7 @@ import {
 } from "@cawco/core/harness";
 import { CODEX } from "@cawco/core/harness/codex";
 import { type SharedMode, sharedModeNamed } from "@cawco/core/harness/modes";
-import { reminderOf } from "@cawco/core/injected";
+import { commandIn, reminderOf } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { outputTail } from "@cawco/core/output-tail";
@@ -410,8 +410,6 @@ const textOf = (content: SentMessage["message"]["content"]): string =>
     : content
         .flatMap((block) => (block.type === "text" ? [block.text] : []))
         .join("\n");
-
-const COMPACT_COMMAND = /^\/compact\s*$/u;
 
 /** The tokens of `now` less those of `before`, as one request's usage. */
 const spentBetween = (
@@ -2271,7 +2269,8 @@ class CodexSession implements HarnessSession {
       this.#keepNote(thread, message, text);
       return;
     }
-    if (COMPACT_COMMAND.test(text.trim())) {
+    const command = commandIn(text.trim());
+    if (command?.name === "compact" && command.args === "") {
       this.#peer
         .request(
           "thread/compact/start",

@@ -134,6 +134,7 @@ import {
   permissionModeNamed,
 } from "@cawco/core/harness/modes";
 import type { ClaudeHookHandler, HookEvent } from "@cawco/core/hooks";
+import { commandIn, withoutReminders } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { stdoutFiles } from "@cawco/core/live-processes";
@@ -3055,6 +3056,8 @@ class ClaudeSession implements HarnessSession {
    * ({@link #readAccount}).
    */
   #initialized: ReadonlySet<string> = new Set();
+  /** The commands the CLI runs itself, as its initialize answered them ({@link #readAccount}). */
+  #builtins: ReadonlySet<string> = new Set();
   /**
    * Each skill's SKILL.md the CLI names, by name: those in the model's
    * listing (`getContextUsage`'s `skillFrontmatter`), read as its skills
@@ -3481,6 +3484,11 @@ class ClaudeSession implements HarnessSession {
     try {
       const init = await this.#handle.initializationResult();
       this.#runs = init.claude_code_version ?? null;
+      this.#builtins = new Set(
+        init.commands
+          .filter((command) => command.builtin)
+          .map((command) => command.name)
+      );
       this.#initialized = new Set(
         init.commands
           .filter(
@@ -5104,6 +5112,30 @@ class ClaudeSession implements HarnessSession {
   ): ClaudeWireUserMessage {
     const names = this.#skills ?? this.#initialized;
     const { content } = wire.message;
+    const worded = (
+      change: (text: string) => string
+    ): ClaudeWireUserMessage => ({
+      ...wire,
+      message: {
+        ...wire.message,
+        content:
+          typeof content === "string"
+            ? change(content)
+            : content.map((block) =>
+                block.type === "text"
+                  ? { ...block, text: change(block.text) }
+                  : block
+              ),
+      },
+    });
+    const opening =
+      typeof content === "string"
+        ? content
+        : content.find((block) => block.type === "text")?.text;
+    // The CLI takes all that follows such a command for its arguments.
+    if (this.#builtins.has(commandIn(opening ?? "")?.name ?? "")) {
+      return worded(withoutReminders);
+    }
     if (names.size === 0 || !mayNameSkill(said)) {
       return wire;
     }
@@ -5111,22 +5143,7 @@ class ClaudeSession implements HarnessSession {
       keys: () => names.values(),
       get: (name) => this.#skillFile(name),
     };
-    const mark = (text: string): string =>
-      withSkillMarkers(text, said, files, true);
-    return {
-      ...wire,
-      message: {
-        ...wire.message,
-        content:
-          typeof content === "string"
-            ? mark(content)
-            : content.map((block) =>
-                block.type === "text"
-                  ? { ...block, text: mark(block.text) }
-                  : block
-              ),
-      },
-    };
+    return worded((text) => withSkillMarkers(text, said, files, true));
   }
 
   /**

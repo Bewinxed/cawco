@@ -915,6 +915,9 @@ const whereTheyAre = (said: PresenceSaid): string => {
   }
 };
 
+/** A slash command's name, which ends at the first white space, and what follows it. */
+const COMMAND = /^\/(\S+)(?:\s([\s\S]*))?$/u;
+
 const REMINDER_OPEN = "<system-reminder>";
 const REMINDER_CLOSE = "</system-reminder>";
 
@@ -960,6 +963,23 @@ export const withoutReminders = (text: string): string => {
     kept.push(text.slice(at, open).trimEnd());
     at = close + REMINDER_CLOSE.length;
   }
+};
+
+/**
+ * The command a send's `text` opens with: its `name`, and its `args` as the
+ * sender wrote them. What CawCo adds after a sender's words
+ * ({@link withReminder}) is no part of a command, so every adapter that
+ * takes one from a send, or hands one to a harness that runs it itself, asks
+ * here. `rest` is all that stands after the name, CawCo's words too: what a
+ * model reads.
+ */
+export const commandIn = (
+  text: string
+): { args: string; name: string; rest: string } | undefined => {
+  const [, name, rest = ""] = COMMAND.exec(text) ?? [];
+  return name === undefined
+    ? undefined
+    : { args: withoutReminders(rest).trim(), name, rest };
 };
 
 /** A message's content with `lines` in one reminder block after its last text ({@link withReminder}). */
