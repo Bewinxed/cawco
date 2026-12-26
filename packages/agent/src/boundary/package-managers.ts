@@ -5,20 +5,23 @@
  * and the clone's own hard-linked inodes copied apart.
  */
 
+import { randomBytes } from "node:crypto";
 import { constants, existsSync } from "node:fs";
 import {
-  chmod,
   copyFile,
+  type FileHandle,
   lstat,
+  open,
   readFile,
   readlink,
   rename,
   rm,
-  stat,
   symlink,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { errnoCode, unlessGone } from "@cawco/core/absent";
 import { keepFolderMode, makeFolder } from "@cawco/core/folders";
 import {
   sharedWorkspaceWrites,
@@ -45,6 +48,7 @@ import {
   workspaceMaestroHome,
   workspaceXdgDirs,
 } from "../boundary-env";
+import { type Bytes, onDisk } from "../byte-names";
 import { pnpmGlobalConfig } from "../host-stores";
 import { miseGlobalConfig, misePlugins } from "../version-managers";
 import { makeRuntimeDir, ownInScratch } from "./exec";
@@ -431,38 +435,113 @@ const linkGitConfig = async (configHome: string): Promise<void> => {
 /** How many files {@link ownInodes} copies at once. */
 const OWN_INODE_BATCH = 64;
 
-/** The files under `root` with more than one link, on its own filesystem. */
-const linkedFiles = async (root: string): Promise<string[]> => {
+/** How often {@link ownInodes} looks again after one that was no longer as it was listed. */
+const OWN_INODE_LOOKS = 3;
+
+/** The files under `root` with more than one link, on its own filesystem, each by its path from there. */
+const linkedFiles = async (root: string): Promise<Bytes[]> => {
   const listed =
-    await Bun.$`${systemProgram("find")} ${root} -xdev -type f -links +1 -print0`
+    await Bun.$`${systemProgram("find")} . -xdev -type f -links +1 -print0`
+      .cwd(root)
       .env(hostEnvironment())
       .quiet()
       .nothrow();
-  return listed.stdout.toString().split("\0").filter(Boolean);
+  return listed.stdout
+    .toString("latin1")
+    .split("\0")
+    .filter(Boolean)
+    .map((path) => path.slice("./".length));
+};
+
+/** open(2) of the folder itself, to go on from: no link, whatever its permissions (asm-generic/fcntl.h `O_PATH`). */
+const O_PATH = 0x20_00_00;
+// biome-ignore-start lint/suspicious/noBitwiseOperators: open(2) takes its flags as one bit set
+const FOLDER = O_PATH | constants.O_DIRECTORY | constants.O_NOFOLLOW;
+const SOURCE = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+const COPY =
+  constants.O_WRONLY |
+  constants.O_CREAT |
+  constants.O_EXCL |
+  constants.O_NOFOLLOW;
+// biome-ignore-end lint/suspicious/noBitwiseOperators: open(2) takes its flags as one bit set
+
+/** What an open file or folder is reached by on Linux, whatever its name leads to by now. */
+const openAs = ({ fd }: FileHandle): string => `/proc/self/fd/${fd}`;
+
+/** What the system answers where an entry is no longer what it was listed as: gone, a link, or another. */
+const MOVED: ReadonlySet<string | undefined> = new Set([
+  "ELOOP",
+  "ENOENT",
+  "ENOTDIR",
+  "ENXIO",
+]);
+
+/** `act` in the folder that `path` of the tree at `root` is in, opened from the one it is in and so on up to the root, with its last name. */
+const inItsFolder = async <T>(
+  root: string,
+  path: Bytes,
+  act: (folder: string, name: string) => Promise<T>
+): Promise<T> => {
+  const names = path.split("/");
+  const last = names.pop() ?? "";
+  let folder = await open(root, FOLDER);
+  try {
+    for (const name of names) {
+      const next = await open(onDisk(`${openAs(folder)}/${name}`), FOLDER);
+      await folder.close();
+      folder = next;
+    }
+    return await act(openAs(folder), last);
+  } finally {
+    await folder.close();
+  }
 };
 
 /**
- * A copy of `file` at `copy` with an inode of its own: on macOS an APFS
- * clone (`cp -c`, clonefile(2): "the cloned file dst shares its data blocks
- * with the src file but has its own copy of attributes"), which costs no
- * space, since Bun's `copyFile` there copies the data (`fcopyfile` with
- * `COPYFILE_DATA`); elsewhere a reflink where the filesystem has them, else
- * a copy.
+ * The file `name` of the open folder `folder` with an inode of its own: a
+ * reflink where the filesystem has them, else a copy. A session may have
+ * written the clone, so nothing here goes by a name it could know: the copy
+ * is made as a new file, by a name nobody has, and given its content and its
+ * permissions by its own handle, as the file is read by its. It takes the
+ * name while that is still the file that was read. Answers whether it was
+ * `copied`, has its `own` already, or `moved`: is another file by now.
  */
-const copyApart = async (file: string, copy: string): Promise<void> => {
-  if (process.platform === "darwin") {
-    const cloned = await Bun.$`${systemProgram("cp")} -c ${file} ${copy}`
-      .env(hostEnvironment())
-      .quiet()
-      .nothrow();
-    if (cloned.exitCode !== 0) {
-      throw new Error(
-        `${file} could not be cloned apart: ${cloned.stderr.toString().trim() || `cp exited ${cloned.exitCode}`}`
-      );
+const apart = async (
+  folder: string,
+  name: string
+): Promise<"copied" | "moved" | "own"> => {
+  const at = onDisk(`${folder}/${name}`);
+  const file = await open(at, SOURCE);
+  try {
+    const found = await file.stat();
+    if (!found.isFile()) {
+      return "moved";
     }
-    return;
+    if (found.nlink < 2) {
+      return "own";
+    }
+    const half = `${folder}/.cawco-${randomBytes(8).toString("hex")}`;
+    const copy = await open(half, COPY, 0o600);
+    try {
+      await copyFile(openAs(file), openAs(copy), constants.COPYFILE_FICLONE);
+      // Without what lets a file run with its owner's or its group's rights: its content may be a session's.
+      await copy.chmod(found.mode % 0o1000);
+      const now = await lstat(at);
+      if (now.ino !== found.ino || now.dev !== found.dev) {
+        await unlink(half);
+        return "moved";
+      }
+      await rename(half, at);
+      return "copied";
+    } catch (error) {
+      await unlink(half).catch(unlessGone(undefined));
+      throw error;
+    } finally {
+      await copy.close();
+    }
+  } finally {
+    await file.close();
   }
-  await copyFile(file, copy, constants.COPYFILE_FICLONE);
 };
 
 /**
@@ -476,22 +555,41 @@ const copyApart = async (file: string, copy: string): Promise<void> => {
  * it runs only before a boundary starts with no sandbox of the workspace
  * running (its first start, a start after a reboot, a replacement once the
  * one before is stopped), never beside an older generation still running in
- * the clone at a handover (ensure.ts `launch`). A Linux view of a folder
- * never runs it: its folder is the person's, and the overlay copies a file
- * up before any write reaches it (layer.ts). On macOS each copy is an APFS
- * clone ({@link copyApart}).
+ * the clone at a handover (ensure.ts `launch`), and on Linux alone. A view of
+ * a folder never runs it: its folder is the person's, and the overlay copies
+ * a file up before any write reaches it (layer.ts).
+ *
+ * One that is no longer the file it was listed as is passed over, and the
+ * clone is listed again; one that never stands still keeps the boundary from
+ * starting, as it may share its inode still.
  */
 export const ownInodes = async (path: string): Promise<number> => {
-  const files = await linkedFiles(path);
-  for (let at = 0; at < files.length; at += OWN_INODE_BATCH) {
-    await Promise.all(
-      files.slice(at, at + OWN_INODE_BATCH).map(async (file) => {
-        const copy = `${file}.cawco-own-inode`;
-        await copyApart(file, copy);
-        await chmod(copy, (await stat(file)).mode);
-        await rename(copy, file);
-      })
-    );
+  let copied = 0;
+  for (let left = OWN_INODE_LOOKS; left > 0; left -= 1) {
+    const files = await linkedFiles(path);
+    let hasMoved = false;
+    for (let at = 0; at < files.length; at += OWN_INODE_BATCH) {
+      const did = await Promise.all(
+        files.slice(at, at + OWN_INODE_BATCH).map((file) =>
+          inItsFolder(path, file, apart).catch((error: unknown) => {
+            if (!MOVED.has(errnoCode(error))) {
+              throw error;
+            }
+            return "moved" as const;
+          })
+        )
+      );
+      copied += did.filter((one) => one === "copied").length;
+      hasMoved ||= did.includes("moved");
+    }
+    if (!hasMoved) {
+      return copied;
+    }
   }
-  return files.length;
+  if ((await linkedFiles(path)).length === 0) {
+    return copied;
+  }
+  throw new Error(
+    `files in ${path} that share their content on disk with others changed while each was given its own`
+  );
 };
