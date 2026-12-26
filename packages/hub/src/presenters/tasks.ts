@@ -24,7 +24,7 @@ import {
 } from "@cawco/core/references";
 import type { RoutineRunView } from "@cawco/core/routine-kinds";
 import { shortId } from "@cawco/core/short-id";
-import { commentAbroad } from "@cawco/core/task-comment-files";
+import { attachedPaths, commentParts } from "@cawco/core/task-comment-files";
 import type {
   AttemptStart,
   StagesView,
@@ -370,10 +370,19 @@ const resultLines = (result: AttemptResult, now: number): string[] => [
   ...(result.check.length > 0 ? [`To check: ${result.check.join("; ")}`] : []),
 ];
 
+/** A comment written in CawCo: its words, cut short when long, and what it carries, each by the path it is read at. */
+const ownComment = (comment: TaskComment, now: number): string => {
+  const { attachments, words } = commentParts(comment.text);
+  return [
+    `- ${comment.author.name}, ${ago(comment.at, now)}:${words && ` ${excerpt(words, 600)}`}`,
+    ...attachedPaths(attachments).map((line) => `  ${line}`),
+  ].join("\n");
+};
+
 const commentLine = (comment: TaskComment, now: number): string =>
   comment.via
     ? `- ${comment.via.author.login} on ${externalItemWords.source[comment.via.source]}, ${ago(comment.at, now)}: ${excerpt(comment.text, 600)} ${comment.via.url}`
-    : `- ${comment.author.name}, ${ago(comment.at, now)}: ${excerpt(commentAbroad(comment.text), 600)}`;
+    : ownComment(comment, now);
 
 /** One external item a task links: `GitHub issue #12 “Title”, Open, by robinvale: <url>`, its record marked. */
 const linkLine = (link: ExternalRef): string => {

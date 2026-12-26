@@ -94,7 +94,7 @@ export type HeldInput = Exclude<HandedInput, string>;
 
 /** Every entry's shape, in the words a refusal shows. */
 const HANDED_SHAPES =
-  "an absolute path to a file or folder, or one of { report: id }, { artifact: id }, { pins: artifact id }, { find: ref }, { attachment: id, name or picture-<hash>.<ext>, session?: id }, { assets: item id }, { files: path or paths from its root, at: workspace, session, item or artifact }, { text, name }, { blob: base64, name }";
+  "an absolute path to a file or folder, or one of { report: id }, { artifact: id }, { pins: artifact id }, { find: ref }, { attachment: id, name, picture-<hash>.<ext> or a task comment's /api/files/<hash>, session?: id }, { assets: item id }, { files: path or paths from its root, at: workspace, session, item or artifact }, { text, name }, { blob: base64, name }";
 
 /**
  * `value` as {@link HandedInput}s, or why it is none: each entry's place
