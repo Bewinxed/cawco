@@ -142,6 +142,7 @@ import {
   type PassCheck,
   passOf,
   spendLoadMark,
+  strangersRequest,
 } from "../preview-access";
 import { type HostPattern, labelOf, originFor } from "../preview-hosts";
 import {
@@ -460,6 +461,13 @@ const fileHeaders = (
 /** The script a page's tag loads: the overlay, or, where it is only shown, a framed preview's. */
 const scriptOf = (framed: boolean): typeof FRAMED_PATH | typeof OVERLAY_PATH =>
   framed ? FRAMED_PATH : OVERLAY_PATH;
+
+/**
+ * Who a browser hands an answer from behind the lock to, on every address:
+ * this origin's own pages (Fetch, "cross-origin resource policy check"). A
+ * page a dashboard or another page frames is a navigation, which it leaves alone.
+ */
+const OWN_PAGES_READ = ["cross-origin-resource-policy", "same-origin"] as const;
 
 /** The mark a ticketed document's answer carries to {@link framedBy}, which takes it off: framed by the dashboards alone. */
 const TICKETED_HEADER = "x-cawco-ticketed";
@@ -2378,6 +2386,55 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     return serveShown(request, server, key, url, direct, lock, as);
   }
 
+  /** Whether the hub itself reaches the origin `request` names (core `PREVIEW_REACH_PATH`), for a page of this one. */
+  const reachSaid = async (request: Request): Promise<Response> => {
+    const asked = new URL(request.url).searchParams.get("origin") ?? "";
+    return Response.json({
+      ...(await reachOrigin(asked, env.hostPattern())),
+      ports: PREVIEW_PORTS_TEXT,
+      hostMode: env.hostPattern() !== undefined,
+    } satisfies HubReach & { hostMode: boolean; ports: string });
+  };
+
+  /** What the lock answers `request` with in place of origin `key`: no live pass on it, or a page of another origin's (preview-access.ts `strangersRequest`). Null for one let by, and for the dashboard's probe, any page's to ask. */
+  const stoppedAtLock = (
+    request: Request,
+    key: string | undefined,
+    lock: PassCheck
+  ): Response | null => {
+    const { pathname } = new URL(request.url);
+    if (pathname === PREVIEW_PING_PATH) {
+      return null;
+    }
+    if (!passOf(request, lock, key)) {
+      return lockedResponse();
+    }
+    const stranger = strangersRequest(request);
+    if (!stranger) {
+      return null;
+    }
+    previewFailed(
+      HOP,
+      key ?? null,
+      `refused ${stranger} to ${request.method} ${pathname}`
+    );
+    // The page that asked reads these words, and nothing else of this origin.
+    const origin = request.headers.get("origin");
+    return new Response(previewWords.ownPagesOnly, {
+      status: 403,
+      headers: {
+        "cache-control": "no-store",
+        "content-type": "text/plain; charset=utf-8",
+        ...(origin === null
+          ? {}
+          : {
+              "access-control-allow-credentials": "true",
+              "access-control-allow-origin": origin,
+            }),
+      },
+    });
+  };
+
   /** An entry, which spends a ticket and writes a pass: the hub's. Into one load's own origin it is taken in place of the clear, before its page is framed (core preview/routes.ts `readyUrl`). */
   const enters = async (
     request: Request,
@@ -2418,12 +2475,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         return await enters(request, server, key, lock);
       }
       const free = key ? await beforeLock(request, key, lock) : null;
-      if (
-        !free &&
-        pathname !== PREVIEW_PING_PATH &&
-        !passOf(request, lock, key)
-      ) {
-        return framedBy(env, lockedResponse(), env.ancestorsOf(key));
+      const stopped = free ? null : stoppedAtLock(request, key, lock);
+      if (stopped) {
+        return framedBy(env, stopped, env.ancestorsOf(key));
       }
       if (!key) {
         previewFailed(
@@ -2434,12 +2488,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         return framedBy(env, downResponse("closed", 404));
       }
       if (pathname === PREVIEW_REACH_PATH) {
-        const asked = new URL(request.url).searchParams.get("origin") ?? "";
-        return Response.json({
-          ...(await reachOrigin(asked, env.hostPattern())),
-          ports: PREVIEW_PORTS_TEXT,
-          hostMode: env.hostPattern() !== undefined,
-        } satisfies HubReach & { hostMode: boolean; ports: string });
+        return await reachSaid(request);
       }
       const answer =
         free ??
@@ -2452,6 +2501,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         await withKeyedOverlay(env, answer, { framed: false }),
         env.ancestorsOf(key)
       );
+      if (!free) {
+        framed.headers.set(...OWN_PAGES_READ);
+      }
       return compressed(
         framed,
         request.headers.get("accept-encoding"),

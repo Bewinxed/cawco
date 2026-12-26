@@ -2214,6 +2214,9 @@ public enum Words {
 
         public static let lockedLine = "This preview opens from the CawCo dashboard or app. Open it there."
 
+        /// What a request another page made is answered, for whoever reads that page's console.
+        public static let ownPagesOnly = "This preview answers its own pages only. This request came from another page."
+
         /// A preview the hub couldn't reach, and its line's end.
         public static let cantBeReached = "This preview can't be reached"
 
