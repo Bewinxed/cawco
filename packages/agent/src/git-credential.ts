@@ -26,7 +26,7 @@ import { dirname, join } from "node:path";
 import { cawcoCommand } from "@cawco/core/cawco-command";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { makeFolder } from "@cawco/core/folders";
-import { cawcoDataDir } from "@cawco/core/paths/roots";
+import { cawcoDataDir, scratchGitEnv } from "@cawco/core/paths/roots";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { writeStateFile } from "@cawco/core/state-file";
@@ -178,17 +178,19 @@ export const useHubCredentialHelper = (repo: string): void => {
 };
 
 /**
- * The env-only git config a session runs with, appended after what `base`
- * (the environment it starts from) already carries: the hub remote's
- * credential helper, and LFS lock checks off (the hub has none, and git-lfs
- * would otherwise ask on every push). Empty while this agent knows no hub.
+ * What git in a session's commands gets from its environment, over `base`
+ * (the environment it starts from): no repository looked for above its
+ * scratch dir (core paths/roots.ts `scratchGitEnv`) and, appended after the
+ * config `base` already carries, the hub remote's credential helper and LFS
+ * lock checks off (the hub has none, and git-lfs would otherwise ask on every
+ * push), both left out while this agent knows no hub.
  */
 export const sessionGitEnv = (
   base: Record<string, string | undefined> = process.env
 ): Record<string, string> => {
   const origins = hubOrigins();
   if (origins.length === 0) {
-    return {};
+    return scratchGitEnv(base);
   }
   const pairs: [string, string][] = origins.flatMap(
     (origin): [string, string][] => [
@@ -200,7 +202,7 @@ export const sessionGitEnv = (
       [`lfs.${origin}/git/.locksverify`, "false"],
     ]
   );
-  return configEnv(pairs, base);
+  return { ...scratchGitEnv(base), ...configEnv(pairs, base) };
 };
 
 /**

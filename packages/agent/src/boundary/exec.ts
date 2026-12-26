@@ -10,6 +10,7 @@ import { QUIET_MS } from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { boundedWhileLive } from "@cawco/core/effect/bounded";
 import { makeFolder } from "@cawco/core/folders";
+import { scratchGitEnv } from "@cawco/core/paths/roots";
 import {
   workspaceClaudeTmpDir,
   workspacePolicyFile,
@@ -222,6 +223,7 @@ const commandEnv = (id: string, clone: string): string[] => [
     ...workspaceManagerEnv(id, clone),
     ...workspaceMaestroEnv(id),
     ...hostCaEnv(),
+    ...scratchGitEnv(),
     // https://nodejs.org/learn/http/enterprise-network-configuration: "This
     // works with node:http and node:https (v22.21.0 or v24.5.0+) methods as
     // well as fetch() (v22.21.0 or v24.0.0+)".

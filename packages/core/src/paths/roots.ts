@@ -48,6 +48,23 @@ export const hubDataDir = (): string =>
 export const workspaceScratchRoot = (home: string = homedir()): string =>
   join(cawcoHomeDir(home), "tmp");
 
+/**
+ * What keeps git run in a scratch dir from the repository above it, a
+ * person's dotfiles in their home, for every command of a session: git does
+ * not go up into {@link workspaceScratchRoot} looking for one
+ * (`GIT_CEILING_DIRECTORIES`, git(1): it resolves symlinks in each entry, and
+ * never leaves out the current folder), so a repository in a scratch dir
+ * works as anywhere. Ahead of `base`'s own entries, as an empty entry there
+ * stops git resolving those after it.
+ */
+export const scratchGitEnv = (
+  base: Readonly<Record<string, string | undefined>> = process.env
+): Record<string, string> => {
+  const held = base.GIT_CEILING_DIRECTORIES;
+  const root = workspaceScratchRoot();
+  return { GIT_CEILING_DIRECTORIES: held ? `${root}:${held}` : root };
+};
+
 /** Whether two paths name one folder, as written or as the disk resolves them. */
 const sameFolder = (a: string, b: string): boolean => {
   if (resolve(a) === resolve(b)) {
