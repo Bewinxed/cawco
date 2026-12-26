@@ -2,9 +2,11 @@
  * WHAT A DELEGATE HAS READ BEFORE ITS WORK LANDS: which files CawCo put back
  * in its folder workspace. It may have dropped or changed some of them since,
  * and a landing takes the workspace as it stands. The words go with its next
- * command, as any notice does (boundary/tell.ts). A landing asked for before
- * that lands nothing and answers them ({@link readBefore}); the next one
- * lands. So the delegate reads them once, whichever comes first.
+ * command, as any notice does (boundary/tell.ts). That a command showed them
+ * says nothing of whether they were read: a delegate reads what its commands
+ * print once its turn's calls are over, and one of those may be the hand-in.
+ * So the first landing asked for lands nothing and answers them
+ * ({@link readBefore}), and the next one lands.
  *
  * An answer may be lost with the hub, so what one said counts as read only
  * once the hub has it. The record is in the workspace's state dir, and goes
@@ -44,17 +46,11 @@ export const tellFirst = async (id: string, line: string): Promise<void> => {
   await tell(id, line);
 };
 
-/** Those of `lines` the delegate has not read, as far as anyone knows: said by an answer the hub does not have (`heard`, the last it has), or in the notice no command has shown yet. */
-const unread = async (
-  id: string,
+/** Those of `lines` the delegate has not read, as far as anyone knows: said by no answer yet, or by one the hub does not have (`heard`, the last it has). */
+const unread = (
   lines: ReadFirst["lines"],
   heard: string | null
-): Promise<ReadFirst["lines"]> => {
-  const notice = await readFile(noticeOf(id), "utf8").catch(unlessGone(""));
-  return lines.filter(({ answer, text }) =>
-    answer === undefined ? notice.includes(text) : answer !== heard
-  );
-};
+): ReadFirst["lines"] => lines.filter(({ answer }) => answer !== heard);
 
 /** What starts each line of a notice (boundary/tell.ts). */
 const SAID_BY = /^cawco: /u;
@@ -76,7 +72,7 @@ export const readBefore = async (
 }> => {
   const { answered, lines } = await recordOf(workspaceStateDir(id));
   const before = answered && answered.id === heard ? answered.before : heard;
-  const open = await unread(id, lines, heard);
+  const open = unread(lines, heard);
   if (open.length === 0 || !sends) {
     if (lines.length > 0 && open.length === 0) {
       await note(id, { answered, lines: [] });
@@ -106,7 +102,7 @@ export const readBefore = async (
 /** What workspace `id`'s delegate was told and has not read, in its new carry `carry` too. */
 export const keepUnread = async (id: string, carry: string): Promise<void> => {
   const { lines } = await recordOf(workspaceStateDir(id));
-  const open = await unread(id, lines, null);
+  const open = unread(lines, null);
   if (open.length > 0) {
     await writeStateFile(
       recordIn(carry),
