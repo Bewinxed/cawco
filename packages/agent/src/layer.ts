@@ -2067,17 +2067,19 @@ export const markMade = async (id: string): Promise<void> => {
  * and a repository's clone). Throws, nothing removed, when a process of
  * the view will not end.
  *
- * It begins with one rename, before anything is deleted: the layer's record
- * to its mark ({@link goingFile}), or a clone, which has no record, from its
- * path. An agent that ends before it leaves the workspace whole, and one that
- * ends after it leaves what no reader takes for the workspace
- * ({@link layerOf}) and {@link finishRemoval} takes away.
+ * It begins with one rename, before anything is deleted: a copy or a clone
+ * goes from its path first, whichever it is, so what stands there once the
+ * removal is on record is someone's since; and the record becomes the mark
+ * that says so ({@link goingFile}). An agent that ends before the first
+ * leaves the workspace whole, and one that ends after leaves what no reader
+ * takes for the workspace ({@link layerOf}) and {@link finishRemoval} takes
+ * away.
  *
- * A copy (macOS) takes two steps more before that rename, for an agent of
- * 0.1.22 or before, which knows no such mark and takes a copy that stands
- * with no record for a folder of loose files. Its record says it was never
- * made, which every build clears as it starts; then the copy goes from its
- * path. With both gone, that agent answers what this archive did.
+ * A copy (macOS) takes a step more before that, for an agent of 0.1.22 or
+ * before, which knows no such mark and takes a copy that stands with no
+ * record for a folder of loose files: its record says it was never made,
+ * which every build clears as it starts. With both gone, that agent answers
+ * what this archive did.
  */
 export const removeLayer = async (id: string, layer: Layer): Promise<void> => {
   // Every Linux workspace's view, a clone's too: its layer dir holds the
@@ -2089,16 +2091,39 @@ export const removeLayer = async (id: string, layer: Layer): Promise<void> => {
     );
   }
   await stopNames(layer.names);
-  if (layer.form === "copy" && (await readLayer(id))) {
+  if (hasOwnPath(layer)) {
     const removing = removingOf(layer.path);
     await removeTree(removing);
-    await writeLayer(id, { ...layer, made: false });
+    if (await readLayer(id)) {
+      await writeLayer(id, { ...layer, made: false });
+    }
     await rename(layer.path, removing).catch(unlessGone(undefined));
   }
   await placeStreamedFile(layerFile(id), goingFile(id)).catch(
     unlessGone(undefined)
   );
   await takeAway(id, layer);
+};
+
+/** Whether `layer`'s copy is a folder of its own, and not the person's. */
+const hasOwnPath = ({ folder, form, path }: Layer): boolean =>
+  form !== "overlay" && path !== folder;
+
+/** The uppers workspace `id`'s state has with no record of what they are of: none while a removal goes on, whose mark says so. */
+export const uppersAlone = async (id: string): Promise<string[]> => {
+  if (await readRecord(goingFile(id), LayerSchema)) {
+    return [];
+  }
+  const mounts = join(layerDir(id), "mounts");
+  const names = await namesAt(mounts);
+  const uppers: string[] = [];
+  for (const name of names) {
+    const upper = join(mounts, name, "upper");
+    if (await lstat(upper).catch(unlessGone(undefined))) {
+      uppers.push(upper);
+    }
+  }
+  return uppers;
 };
 
 /** What {@link removeLayer} has left to do of workspace `id`, whose copy was at `path`, when its agent ended in it. */
@@ -2108,6 +2133,15 @@ export const finishRemoval = async (
 ): Promise<void> => {
   const going = await readRecord(goingFile(id), LayerSchema);
   if (going) {
+    // The copy went from its path before the mark was written: what stands there is someone's since.
+    if (
+      hasOwnPath(going) &&
+      (await lstat(going.path).catch(unlessGone(undefined)))
+    ) {
+      console.warn(
+        `[workspace] ${id}: ${going.path} was made again since its copy went from there, so it is left as it is`
+      );
+    }
     await takeAway(id, going);
     return;
   }
@@ -2123,11 +2157,8 @@ const removingOf = (path: string): string => `${path}.cawco-removing`;
 
 /** The files of workspace `id`'s `layer` deleted, then its mark. */
 const takeAway = async (id: string, layer: Layer): Promise<void> => {
-  if (layer.form !== "overlay" && layer.path !== layer.folder) {
-    const removing = removingOf(layer.path);
-    await removeTree(removing);
-    await rename(layer.path, removing).catch(unlessGone(undefined));
-    await removeTree(removing);
+  if (hasOwnPath(layer)) {
+    await removeTree(removingOf(layer.path));
   }
   await removeTree(layerDir(id));
   await rm(goingFile(id), { force: true });

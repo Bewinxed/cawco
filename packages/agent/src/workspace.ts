@@ -286,6 +286,7 @@ import {
   readLayer,
   removalBegun,
   removeLayer,
+  uppersAlone,
   viewArgv,
   viewPath,
   type WrittenFrom,
@@ -3757,7 +3758,15 @@ const closeCloneNow = async (
     // gone from its path, or a copy this agent's last process was deleting):
     // nothing of the folder is the workspace's, and what is left of its copy
     // and what it has here by its id go as for any close
-    // (boundary/stop.ts `removeWorkspaceDirs`).
+    // (boundary/stop.ts `removeWorkspaceDirs`). But for what a delegate wrote
+    // in a view whose record is gone: nothing says what that is of.
+    for (const upper of unread ? [] : await uppersAlone(workspace.id)) {
+      if ((await strayEntries(upper)).length > 0) {
+        throw new Error(
+          `Workspace ${workspace.id} was not archived: the record of its view of ${path} is gone, and what was written there is in ${upper}, so nothing was deleted.`
+        );
+      }
+    }
     await finishRemoval(workspace.id, path);
     await closeBoundary(workspace);
     console.info(
