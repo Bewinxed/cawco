@@ -24,7 +24,7 @@ import { runtimeSockets } from "../browser/runtime";
 import { RELAY_STEP } from "../proxy-relay";
 import { execScript } from "./exec";
 import { perl } from "./hook-judge";
-import { HOST_ENV } from "./protocol";
+import { HOST_ENV, SANDBOX_NAME_ENV } from "./protocol";
 import { generationDir, READY, refusal } from "./state";
 
 /**
@@ -140,7 +140,27 @@ const LAUNCH = [
  * still holds it open across that gap keeps its request: each executor holds
  * it until it exits (exec.ts `execScript`, fd 4). The runner cannot hold it
  * open for writing itself: macOS's profile lets nothing inside write the
- * folder it is in. A `cancel <pgid>` ends that command's group; a pgid of 0, 1 or with a
+ * folder it is in.
+ *
+ * Linux: a sandbox that dies may take a request with it before anything says
+ * who had it, so its executor hands the same request to the next one
+ * (exec.ts `followTaker`), and a request may come twice. The runner first
+ * claims it: a hard link to `$req/sandbox`, made whole or not at all, holds
+ * its sandbox's pid namespace and name (protocol.ts `SANDBOX_NAME_ENV`), and a
+ * request claimed already, or whose executor has gone, is left alone. The
+ * namespace is there until 0.1.25, for an executor that reads no name (state.ts
+ * `namespaceOf`). A runner in no sandbox of a host's is its FIFO's only one:
+ * it is handed each request once and claims none.
+ *
+ * A dying sandbox's processes are killed one by one, so this one may outlive a
+ * command cut off, or the command's shell a part of it, and read a status the
+ * command never came to: 137, or a 0. The kernel lets a pid namespace start no
+ * process from before the first of those kills (`zap_pid_ns_processes`,
+ * kernel/pid_namespace.c, calls `disable_pid_allocation` first; fork(2) then
+ * fails with ENOMEM), so a status is written only once a fork made after it was
+ * read has succeeded.
+ *
+ * A `cancel <pgid>` ends that command's group; a pgid of 0, 1 or with a
  * leading zero is never one its launch made, and a group of 0 or -1 would
  * be its own group or every process it may signal, so it is no request. The
  * group follows the signal with no `--`, a form every shell's `kill` reads
@@ -175,6 +195,8 @@ const LAUNCH = [
  * never saying why.
  */
 export const runnerText = (): string => `fifo=$1
+sandbox_name=\${${SANDBOX_NAME_ENV}:-}
+unset ${SANDBOX_NAME_ENV}
 ${RELAY_STEP}
 [ -n "\${HTTPS_PROXY:-}" ] && export YARN_HTTPS_PROXY=$HTTPS_PROXY
 [ -n "\${HTTP_PROXY:-}" ] && export YARN_HTTP_PROXY=$HTTP_PROXY
@@ -194,11 +216,15 @@ while :; do
         continue ;;
     esac
     (
-      printf '%s\\n' "$sandbox" > "$req/sandbox"
+      if [ -n "$sandbox_name" ]; then
+        claim="$req/sandbox.$sandbox_name.$BASHPID"
+        { printf '%s\\n' "$sandbox" "$sandbox_name" > "$claim" && ln "$claim" "$req/sandbox"; } 2>/dev/null || exit
+      fi
       ${shellQuote(perl())} -MPOSIX -e "$launch" ${shellQuote(systemProgram("bash"))} --norc --noprofile -c 'set -- "$1" "$CAWCO_SEARCHABLE_PATH"; unset CAWCO_SEARCHABLE_PATH; if [ -p "$1/in" ]; then exec < <(exec cat "$1/in" 2>/dev/null); trap "kill $! 2>/dev/null" EXIT; fi; . "$1/env" >/dev/null 2>&1; export PATH="$2"; eval "$CAWCO_SANDBOX_ENV"; if [ -n "\${CAWCO_GIT_PARAMETERS:-}" ]; then export GIT_CONFIG_PARAMETERS="\${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }$CAWCO_GIT_PARAMETERS"; fi; cd "$(cat "$1/cwd")" || exit 1; declare -r CAWCO_REQUEST_DIR="$1"; eval "$(cat "$1/cmd")"; status=$?; pwd -P > "$CAWCO_REQUEST_DIR/cwd-out"; exit $status' cawco "$req" > >(exec cat > "$req/out") 2> >(exec cat > "$req/err") < /dev/null &
       echo $! > "$req/pid"
       wait $!
-      echo $? > "$req/status"
+      status=$?
+      (:) && echo "$status" > "$req/status"
     ) &
   done < "$fifo"
 done`;

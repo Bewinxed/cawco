@@ -131,8 +131,8 @@ export const HOST_GONE_STATUS = 66;
 /**
  * The files the srt host writes in its working dir, a generation's dir:
  * `sandbox`, the running sandbox's pids (`OUTER INNER IDLE...`), which the
- * executor and the agent read; `namespace`, its pid namespace and outer
- * bwrap, which the executor reads (state.ts `namespaceOf`); `guarded`, its protected binds, which the
+ * executor and the agent read; `namespace`, its pid namespace, outer
+ * bwrap and name, which the executor reads (state.ts `namespaceOf`); `guarded`, its protected binds, which the
  * executor checks before every command; `restarts.json`, each restart of
  * the sandbox for a guarded path changed on the host, which the agent
  * records.
@@ -143,6 +143,15 @@ export const HOST_FILES = {
   restarts: "restarts.json",
   sandbox: "sandbox",
 } as const;
+
+/**
+ * Set on the runner by the srt host: its sandbox's name, never given to
+ * another. The kernel gives a dead sandbox's pid namespace number to the next
+ * one, so that number names none for good. The runner claims a command with it
+ * (runner.ts `runnerText`), and the executor tells the command's sandbox by it
+ * (exec.ts `followTaker`).
+ */
+export const SANDBOX_NAME_ENV = "CAWCO_SANDBOX_NAME";
 
 /**
  * The environment the agent starts the srt host with, besides srt's own:
