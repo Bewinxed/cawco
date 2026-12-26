@@ -2990,21 +2990,38 @@ interface ToolchainBuild {
 
 const TOOLCHAIN_CONFIG = /^(?:astro|nuxt)\.config\.[cm]?[jt]s$/u;
 
-/**
- * The toolchain's config in each of `folders` (a Nuxt project's layers each
- * have one), and every file of the project's it imports, for a toolchain
- * that names none: bundled by its own Vite, as Vite reads its own config's
- * (`loadConfigFromFile` answers its `dependencies`), and nothing written.
- */
-async function configRead(
-  { href, version }: ToolchainBuild["bundler"],
-  folders: string[]
-): Promise<string[]> {
-  const files = folders.flatMap((folder) =>
+/** The toolchain's config in each of `folders`: a Nuxt project's layers each have one. */
+const toolchainConfigs = (folders: string[]): string[] =>
+  folders.flatMap((folder) =>
     readdirSync(folder)
       .filter((name) => TOOLCHAIN_CONFIG.test(name))
       .map((name) => join(folder, name))
   );
+
+/** An import of the file's own project: by its place, or by a name its package.json gives it. */
+const isOwnImport = (id: string): boolean =>
+  id.startsWith(".") || id.startsWith("#") || isAbsolute(id);
+
+/** An import from a package of the project's own repository, which its lockfile names and never its content. */
+const isLinkedImport = (id: string): boolean =>
+  linkedFolder(
+    id
+      .split("/")
+      .slice(0, id.startsWith("@") ? 2 : 1)
+      .join("/")
+  ) !== null;
+
+/**
+ * Config `files` and every file they import that `follows` says to follow,
+ * for a toolchain that names none: bundled by its own Vite, as Vite reads its
+ * own config's (`loadConfigFromFile` answers its `dependencies`), and nothing
+ * written.
+ */
+async function configRead(
+  { href, version }: ToolchainBuild["bundler"],
+  files: string[],
+  follows = isOwnImport
+): Promise<string[]> {
   if (files.length === 0) {
     return [];
   }
@@ -3032,7 +3049,7 @@ async function configRead(
       [Number.parseInt(version, 10) < 8 ? "rollupOptions" : "rolldownOptions"]:
         {
           input: files,
-          external: (id: string) => !(id.startsWith(".") || isAbsolute(id)),
+          external: (id: string) => !follows(id),
         },
     },
   });
@@ -3087,7 +3104,11 @@ const BUILD_CONFIGS: Record<
       {},
       { root, cacheDir: CACHE_DIR, logLevel: "warn" }
     )({ command: "build", mode: "development" });
-    return { bundler, config, files: await configRead(bundler, [root]) };
+    return {
+      bundler,
+      config,
+      files: await configRead(bundler, toolchainConfigs([root])),
+    };
   },
   async nuxt(folder) {
     const bundler = toolchainVite();
@@ -3112,7 +3133,11 @@ const BUILD_CONFIGS: Record<
       );
     const config = await taken.promise;
     const layers = nuxt.options._layers.map(({ cwd }) => cwd);
-    return { bundler, config, files: await configRead(bundler, layers) };
+    return {
+      bundler,
+      config,
+      files: await configRead(bundler, toolchainConfigs(layers)),
+    };
   },
 };
 
@@ -3282,7 +3307,9 @@ const COMPILES_ONLY = "CAWCO_STAGE_COMPILES";
  * Nothing is drawn: a build ends as its graph is whole, and a live stage's
  * server is asked for its graph and ends. A states file that no
  * longer builds costs its own compiles, never the rest: the live graph goes
- * round it.
+ * round it. It says last each file the project's config is made of, those of
+ * the repository's own packages among them, any of which may set what a
+ * component is compiled with.
  */
 async function makeCompiles(files: string[]): Promise<void> {
   // First: SvelteKit writes what a build of it reads (the tsconfig its project extends) as its server starts.
@@ -3311,6 +3338,16 @@ async function makeCompiles(files: string[]): Promise<void> {
     }
   );
   await madeKept();
+  const configs = [
+    ...CONFIGS.map((name) => resolve(root, name)).filter(existsSync),
+    ...toolchainConfigs([root]),
+  ];
+  const reads = await configRead(
+    toolchainVite(),
+    configs,
+    (id) => isOwnImport(id) || isLinkedImport(id)
+  );
+  process.stdout.write(`\n${JSON.stringify({ reads })}\n`);
 }
 
 /** What stands in a design folder and is no part of the design: what its install, its stage and Vite make. */

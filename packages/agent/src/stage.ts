@@ -89,8 +89,7 @@ import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { heldBrowserPorts } from "@cawco/core/env-ports";
 import { machinePlace, takeSlot } from "@cawco/core/heavy-slots";
-import { MADE_OUT_ENV, MADE_STORE_ENV } from "@cawco/core/made-once";
-import { poolMadeDir, recordedPoolSync } from "@cawco/core/object-pool";
+import { MADE_OUT_ENV } from "@cawco/core/made-once";
 import { OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
@@ -974,7 +973,7 @@ type StagePlace = Omit<
 type SheetRuns = Extract<Runs, { kind: "sheet" }>;
 
 /** What the stage host's command is read off. */
-type HostPlace = Pick<Stage, "boundary" | "dir" | "port" | "root">;
+type HostPlace = Pick<Stage, "dir" | "port" | "root">;
 
 /** A preview server's place: the command it runs, known. */
 type ServedPlace = StagePlace & {
@@ -1400,18 +1399,23 @@ const hostRun = async (
   return stdout;
 };
 
+/** What a project's designs compiled say last (stage-host host.ts `makeCompiles`), after whatever its own plugins print. */
+const CompilesAnswerSchema = z.object({ reads: z.array(z.string()) });
+
 /**
  * The components a project's designs reach compiled for every workspace of
  * it (made-store.ts): in the clone the agent cut for that, each toolchain
  * root's states files by its own Vite, with nothing served (stage-host
  * host.ts `makeCompiles`). Only Svelte's compiles are kept, so a root without
- * it is passed over.
+ * it is passed over. Answers the files their configs are made of, from the
+ * clone's root.
  */
 const compileDesigns: CompileDesigns = async (ref, states, out) => {
   const tree = { ref, boundary: ref, folder: ref.path };
   const roots = Map.groupBy(states, (file) =>
     upFrom(dirname(join(ref.path, file)), ref.path).find(toolchainAt)
   );
+  const reads: string[] = [];
   for (const [root, files] of roots) {
     if (!(
       root && frameworksOf(dependencyNames(root, ref.path)).includes("svelte")
@@ -1423,13 +1427,17 @@ const compileDesigns: CompileDesigns = async (ref, states, out) => {
       { boundary: ref, from: root, shownAs: root, design: false },
       true
     );
-    await hostRun(
+    const said = await hostRun(
       hostPlaceOf(tree, first),
       { CAWCO_STAGE_COMPILES: "1", [MADE_OUT_ENV]: out },
       files.map((file) => relative(root, join(ref.path, file))),
       { before: LAST_IN_LINE, heavy: `compiling the designs of ${root}` }
     );
+    const last = said.trimEnd().split("\n").at(-1) ?? "";
+    const made = CompilesAnswerSchema.parse(JSON.parse(last));
+    reads.push(...made.reads.map((file) => relative(ref.path, file)));
   }
+  return reads;
 };
 
 /**
@@ -1814,26 +1822,22 @@ const heard = (stage: Stage, word: HostWord): boolean => {
 
 /** The stage host's command and its environment past the boundary's, for the toolchain root `at`. */
 const hostCommand = (
-  { boundary, dir, port, root }: HostPlace,
+  { dir, port, root }: HostPlace,
   runs: SheetRuns
-): [string, Record<string, string>] => {
-  const pool = recordedPoolSync(boundary.id);
-  return [
-    `exec ${shellQuote(runs.runtime)} ${HOST_FILE}`,
-    {
-      CAWCO_STAGE: "1",
-      CAWCO_STAGE_PORT: String(port),
-      // Read as it starts: an install may have brought another.
-      CAWCO_STAGE_FRAMEWORKS: frameworksOf(
-        dependencyNames(root, resolve(root, relative(dir, ".")))
-      ).join(","),
-      CAWCO_STAGE_DESIGN: runs.design ? "1" : "0",
-      CAWCO_STAGE_KIT: runs.kit ? "1" : "0",
-      CAWCO_STAGE_TOOLCHAIN: runs.toolchain,
-      ...(pool ? { [MADE_STORE_ENV]: poolMadeDir(pool) } : {}),
-    },
-  ];
-};
+): [string, Record<string, string>] => [
+  `exec ${shellQuote(runs.runtime)} ${HOST_FILE}`,
+  {
+    CAWCO_STAGE: "1",
+    CAWCO_STAGE_PORT: String(port),
+    // Read as it starts: an install may have brought another.
+    CAWCO_STAGE_FRAMEWORKS: frameworksOf(
+      dependencyNames(root, resolve(root, relative(dir, ".")))
+    ).join(","),
+    CAWCO_STAGE_DESIGN: runs.design ? "1" : "0",
+    CAWCO_STAGE_KIT: runs.kit ? "1" : "0",
+    CAWCO_STAGE_TOOLCHAIN: runs.toolchain,
+  },
+];
 
 /** The command the executor runs, and its environment past the host's: the stage host, or the preview's own command with `PORT`. */
 const commandOf = (stage: Stage): [string, Record<string, string>] => {
