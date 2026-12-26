@@ -10,9 +10,10 @@
  * (capabilities.ts), what a delegate and a boundary are refused by
  * (workspace.ts, ensure.ts), what the agent logs as it starts and what the
  * installer ends on (cli welcome.ts). The programs are looked for on every
- * read; the try's answer is kept, and made again only where someone may have
- * put the machine right: a start that was refused, or a probe a person asked
- * for. A restart of the agent tries afresh.
+ * read. A view that was made is kept until the agent restarts; a refusal is
+ * tried again wherever the machine may have been put right: at a delegate's
+ * start, at a probe a person asked for, and on the agent's own beat while it
+ * stands (daemon.ts).
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import {
@@ -80,13 +81,16 @@ const causeOf = (bwrap: string): Omit<Refused, "said"> => {
     ({ name }) => systemValue(`/proc/sys/${name.replaceAll(".", "/")}`) === "0"
   );
   if (off.length > 0) {
+    // Only CawCo's file is loaded: `sysctl --system` would set every other
+    // shipped default again over what was allowed by hand, Ubuntu's AppArmor
+    // restriction among them.
     const lines = off.map(({ name, on }) => `'${name}=${on}'`).join(" ");
     return {
       why: workspaceViewWords.usernsOff(
         bwrap,
         off.map(({ name }) => `${name}=0`).join(", ")
       ),
-      command: `printf '%s\\n' ${lines} | sudo tee /etc/sysctl.d/99-cawco-userns.conf >/dev/null && sudo sysctl --system`,
+      command: `printf '%s\\n' ${lines} | sudo tee /etc/sysctl.d/99-cawco-userns.conf >/dev/null && sudo sysctl -p /etc/sysctl.d/99-cawco-userns.conf`,
     };
   }
   // Beneath another bwrap under Ubuntu's profile: that profile goes, and

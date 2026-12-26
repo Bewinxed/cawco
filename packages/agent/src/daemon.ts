@@ -2088,6 +2088,10 @@ const attach = (
     let network = interfacesNow();
     let needs = needsNow();
     const networkWatch = setInterval(() => {
+      // A refused view is tried again each beat, so the machine's row turns by
+      // itself once the person has put it right; one that works is not tried
+      // again (boundary/host-needs.ts, which tells `onViewMoved`).
+      detach(hostWorkspaceNeeds({ again: true }), "work");
       const now = interfacesNow();
       const lacking = needsNow();
       if (now === network && lacking === needs) {
