@@ -35,6 +35,9 @@
    * a list of rows, a picture), so it takes no padding of its own.
    * `press`: the whole card is one control (a link, a button): it tints
    * under the pointer and the press, and holds still (DESIGN.md, Motion).
+   * `press: "link"`: the card is pressed through its links (`data-link`,
+   * one stretched over it), with a button above them: it tints for their
+   * presses alone, never for the button's.
    * `joins: "above"`: another surface stands on its top edge and the two
    * are one shape (the composer's pill under the card grown out of it,
    * transcript/ComposerStack), so it is open and square there.
@@ -79,6 +82,7 @@
       joins: { above: "edge-open-top rounded-t-none" },
       press: {
         true: "press-tint select-none transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui",
+        link: "select-none transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui has-link-active:bg-ui-2 light:has-link-active:inks-strong",
       },
     },
     defaultVariants: { look: "float" },

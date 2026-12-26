@@ -7,7 +7,7 @@
  * a chip read must keep its width whether or not it is shown.
  */
 import type { Attachment } from "svelte/attachments";
-import { frameSize } from "#lib/platform/frame-observer.js";
+import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
 
 /** The line as its chips stand in it, px: each chip's own width by its key, the fixed first chip's (0 without one), "+N"'s, the gap between chips, and the line's room. */
 export interface FitLine {
@@ -76,16 +76,18 @@ export function fitItems<T>(
   );
 }
 
-/** The line round `node` and its chips at their own widths, off the chips themselves (each against the line's own scale, so a popover scaling in measures true). */
+/**
+ * The line round `node` and its chips at their own widths, off the chips
+ * themselves: each one's used width, which a scale it is drawn under (a
+ * popover opening, a chip popping in) does not touch.
+ */
 function lineOf(node: HTMLElement): FitLine | undefined {
   const line = node.closest<HTMLElement>("[data-fit-line]");
-  const drawn = line?.getBoundingClientRect().width ?? 0;
-  if (!line || drawn <= 0) {
+  if (!line || line.offsetWidth <= 0) {
     return;
   }
-  const scale = line.offsetWidth / drawn;
   const widthOf = (element: Element | null) =>
-    element ? element.getBoundingClientRect().width * scale : 0;
+    element ? Number.parseFloat(getComputedStyle(element).width) || 0 : 0;
   const chips = new Map<string, number>();
   for (const chip of line.querySelectorAll<HTMLElement>("[data-fit]")) {
     chips.set(chip.dataset.fit ?? "", widthOf(chip));
@@ -103,11 +105,38 @@ function lineOf(node: HTMLElement): FitLine | undefined {
 }
 
 /**
- * Reads the line round the element it is put on, as that element's size
- * changes (frameSize: in the frame's delivery, every line's reads together):
- * on the line itself, its room; on a box that holds the chips at their own
- * widths, their words and faces.
+ * Reads the line round the element it is put on: on the line itself, or on a
+ * box in it that holds the chips at their own widths. It is read again as
+ * that element changes size, and as anything standing in it arrives or
+ * changes size (a chip new to a list read again, a face that loaded), in the
+ * frame's delivery, every line's reads together. A wrapped line of one
+ * height grows no box with its chips, so the chips themselves are heard.
  */
 export const fitLine = (
   take: (line: FitLine | undefined) => void
-): Attachment<HTMLElement> => frameSize(lineOf, take);
+): Attachment<HTMLElement> => {
+  const sized = frameSize(lineOf, take);
+  return (node) => {
+    const stopSized = sized(node);
+    let read: { line: FitLine | undefined } | null = null;
+    const held = frameObserver(
+      () => {
+        if (read) {
+          const { line } = read;
+          read = null;
+          take(line);
+        }
+      },
+      {
+        read: () => {
+          read = { line: lineOf(node) };
+        },
+      }
+    );
+    held.observeChildren(node);
+    return () => {
+      held.disconnect();
+      stopSized?.();
+    };
+  };
+};
