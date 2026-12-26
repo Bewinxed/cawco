@@ -846,7 +846,8 @@ const runShell = async (
   };
   let timedOut = false;
   const timer = setTimeout(() => {
-    timedOut = true;
+    // Not once its turn was cut: what ends it then is the cut.
+    timedOut = !context.signal.aborted;
     stop();
   }, timeout);
   context.signal.addEventListener("abort", stop, { once: true });
@@ -864,6 +865,16 @@ const runShell = async (
     output.length > OUTPUT_LIMIT
       ? `${output.slice(0, OUTPUT_LIMIT)}\n[output cut at ${OUTPUT_LIMIT} characters]`
       : output;
+  // Cut with its turn: a call that failed, as the built-in's is, with what it
+  // had printed for the model's next turn. One that had just ended by itself,
+  // or was past its own time, answers.
+  if (context.signal.aborted && !timedOut && exit !== 0) {
+    throw new Error(
+      [cut.trimEnd(), "The turn was interrupted, so this command was stopped."]
+        .filter(Boolean)
+        .join("\n\n")
+    );
+  }
   const notes =
     (timedOut ? `\n[killed after ${timeout}ms]` : "") +
     (exit === 0 ? "" : `\n[exit ${exit}]`);
