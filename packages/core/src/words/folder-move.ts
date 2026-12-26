@@ -25,12 +25,12 @@ export const blockWords = (
     case "source-gone":
       return {
         why: `${at.folder} isn't on ${at.machine}.`,
-        todo: "Use Locate folder to point this project at where it is now.",
+        todo: "Change its path in the project's settings to where it is now.",
       };
     case "source-not-folder":
       return {
         why: `${at.folder} on ${at.machine} is a file, not a folder.`,
-        todo: "Use Locate folder to point this project at its folder.",
+        todo: "Change its path in the project's settings to the folder.",
       };
     case "machine-home":
       return {
