@@ -870,6 +870,21 @@ nonisolated enum ToolPresentation {
                     secondLine: false
                 )
             ), Variant(
+                when: When(action: nil, names: ["delegate"], patch: nil, status: .error),
+                renderer: nil,
+                sentence: Sentence(
+                    label: .words("Delegate not started"),
+                    object: [Piece(from: ["title"], cut: .oneLine, text: nil, unless: nil, wrap: nil, orShortest: false)],
+                    objectMono: false,
+                    detail: [],
+                    detailMono: false,
+                    chip: nil,
+                    fact: nil,
+                    factDiff: false,
+                    favicon: nil,
+                    secondLine: false
+                )
+            ), Variant(
                 when: When(action: nil, names: ["delegate"], patch: nil, status: nil),
                 renderer: nil,
                 sentence: Sentence(

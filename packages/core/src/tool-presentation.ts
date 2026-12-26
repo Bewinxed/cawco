@@ -290,6 +290,14 @@ const MCP_KIND: ToolKind = {
     },
     // A delegate's call names the work it hands on, by the title it gave.
     {
+      when: { names: ["delegate"], status: "error" },
+      sentence: {
+        label: "Delegate not started",
+        object: { from: ["title"], as: "one-line" },
+        objectMono: false,
+      },
+    },
+    {
       when: { names: ["delegate"] },
       sentence: {
         label: "tool-name",
@@ -902,6 +910,8 @@ export interface ToolSentence {
   detailMono: boolean;
   fact?: string;
   factDiff: boolean;
+  /** It failed, and its words don't say so: a label of its own for an error ("Not sent to") does. */
+  failed: boolean;
   /** The host whose site icon stands in for the glyph. */
   faviconHost?: string;
   kind: ToolKind;
@@ -1515,6 +1525,7 @@ export function describeTool(
       ? factOf(sentence.fact, input, output, name, patch)
       : undefined,
     factDiff: sentence.factDiff ?? false,
+    failed: status === "error" && variant?.when.status !== "error",
     faviconHost: read(sentence.favicon, input),
     secondLine: sentence.secondLine ? firstLine(output) : undefined,
   };

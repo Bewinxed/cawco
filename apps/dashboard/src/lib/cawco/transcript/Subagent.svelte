@@ -3,10 +3,7 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import CollapsibleLazy from "#lib/components/ui/collapsible/collapsible-lazy.svelte";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
-  import {
-    Elevated,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronRight } from "#lib/icons.js";
@@ -30,6 +27,7 @@
   import LineWords from "./LineWords.svelte";
   import MessageRow from "./MessageRow.svelte";
   import { headline, subagentView } from "./present";
+  import Refusal from "./Refusal.svelte";
   import { branchRows, wellRuns } from "./rows";
   import Thinking from "./Thinking.svelte";
   import ToolGroup from "./ToolGroup.svelte";
@@ -76,7 +74,7 @@
     )
   );
 
-  /** Each phase as the kit's row-state badge says it: its glyph and its look. */
+  /** Each phase as the kit's row-state badge says it: its glyph and its look. A failed one is its word: its parent has read why. */
   const PHASE_GLYPH = {
     running: "working",
     done: "done",
@@ -85,7 +83,7 @@
   const PHASE_BADGE = {
     running: "live",
     done: "done",
-    failed: "fail",
+    failed: "secondary",
   } as const;
 </script>
 
@@ -188,9 +186,9 @@
     {:else if failed && branch.error}
       <p
         data-slot="now"
-        class="rail-hang mt-inside mb-0 items-box-start type-meta text-danger max-w-measure"
+        class="rail-hang mt-inside mb-0 items-box-start type-meta text-tx max-w-measure"
       >
-        {headline(branch.error)}
+        <LineWords source={headline(branch.error)} />
       </p>
     {:else if view.report}
       <p
@@ -245,14 +243,9 @@
           {/each}
 
           {#if failed && branch.error}
-            <p
-              class={elevatedVariants({
-                look: "inset",
-                class: "mt-groups type-body text-danger whitespace-pre-wrap",
-              })}
-            >
-              {branch.error}
-            </p>
+            <Elevated look="inset" class="mt-groups">
+              <Refusal prose={false} words={branch.error} />
+            </Elevated>
           {:else if view.report}
             <Elevated as="section" look="inset" class="mt-groups">
               <h4 class="type-label tracking-caps uppercase text-tx-2 mb-items">

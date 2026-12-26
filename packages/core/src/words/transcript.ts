@@ -3,6 +3,8 @@
  * an edit's controls, the send. The dashboard renders them from here.
  */
 export const transcriptWords = {
+  /** After a tool call's sentence, when it failed. */
+  callFailed: "failed",
   /** A record opened at (a find's match, a link to a moment) that is taking a while to be read back to. */
   seeking: "Going back to that moment…",
   /** The same, once the hub has read the conversation to its start and it is not there. */

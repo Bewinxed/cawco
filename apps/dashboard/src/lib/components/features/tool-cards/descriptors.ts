@@ -50,6 +50,8 @@ export interface ToolDescriptor {
   /** What came back, in one measurement. */
   fact?: string;
   factTone?: "diff";
+  /** It failed, and its sentence doesn't say so. */
+  failed: boolean;
   /** A site icon that stands in for the glyph once it loads. */
   favicon?: string;
   icon: Component;
@@ -137,6 +139,7 @@ export function describeTool(
     expanded: d.renderer,
     fact: d.fact,
     factTone: d.factDiff ? "diff" : undefined,
+    failed: d.failed,
     favicon: d.faviconHost ? faviconUrl(d.faviconHost) : undefined,
     icon: glyph(d.kind.glyph),
     label: d.label,

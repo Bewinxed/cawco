@@ -69,6 +69,7 @@
   import { BLOCK_LIBRARY } from "../views/openui/library";
   import OpenUiRenderer from "../views/openui/OpenUiRenderer.svelte";
   import { provideBlockActs } from "./block-acts.svelte";
+  import ReasonLine from "./ReasonLine.svelte";
 
   let {
     name,
@@ -365,8 +366,6 @@
     </figcaption>
   {/if}
   {#if said}
-    <p class="mt-items type-meta text-danger wrap-anywhere" role="status">
-      {said}
-    </p>
+    <ReasonLine class="mt-items" role="status" {said} />
   {/if}
 </figure>

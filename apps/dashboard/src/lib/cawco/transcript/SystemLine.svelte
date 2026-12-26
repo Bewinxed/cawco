@@ -26,6 +26,7 @@
    * nor a tool call lands here.
    */
   import type { Message } from "../types";
+  import ReasonLine from "./ReasonLine.svelte";
   import type { HarnessNote } from "./rows";
 
   let {
@@ -169,16 +170,11 @@
   >
 {/snippet}
 
-<!-- A harness note's line: its summary and how it went, the one word on
-     the line that is allowed to carry colour. -->
+<!-- A harness note's line: its summary and how it went, which its agent was told. -->
 {#snippet harnessHead(note: HarnessNote)}
   {@render noteHead(note.title)}
   {#if note.status}
-    <span
-      data-slot="hstatus"
-      class="flex-none text-tx-2 data-bad:text-danger"
-      data-bad={note.status === "failed" || undefined}>{note.status}</span
-    >
+    <span data-slot="hstatus" class="flex-none text-tx-2">{note.status}</span>
   {/if}
 {/snippet}
 
@@ -239,18 +235,14 @@
 {:else if type === "system.task"}
   <!-- A plain task's completion: the verb AND the task it reports. A bare
        "task done" with no reference to which task is a line that says nothing.
-       The verb holds body ink; only failure carries colour. WHICH task, in
+       The verb holds body ink, failed or not: its agent was told. WHICH task, in
        the same muted register as every note: ellipsized, never wrapped. -->
   <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
     <span class="inline-flex max-w-full type-label text-tx-2 rail-line">
       <span data-slot="rail-cell" class="rail-cell"
         ><IconInfo class="size-icon-16" /></span
       >
-      <span
-        class="flex-none text-tx data-bad:text-danger"
-        data-bad={message?.content === "task failed" || undefined}
-        >{message?.content}</span
-      >
+      <span class="flex-none text-tx">{message?.content}</span>
       {#if message?.metadata?.result}
         <span
           class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx-2"
@@ -334,19 +326,12 @@
       >
     </span>
     {#if message?.state === "failed" && message.metadata?.sendFailed}
-      <p
-        data-slot="reason"
-        class="mt-inside mb-0 type-meta text-danger rail-hang"
-      >
-        {message.metadata.sendFailed}
-      </p>
+      <ReasonLine
+        class="mt-inside rail-hang"
+        said={message.metadata.sendFailed}
+      />
     {:else if openFailed}
-      <p
-        data-slot="reason"
-        class="mt-inside mb-0 type-meta text-danger rail-hang"
-      >
-        {openFailed}
-      </p>
+      <ReasonLine class="mt-inside rail-hang" said={openFailed} />
     {/if}
   </div>
 {:else if moved}
