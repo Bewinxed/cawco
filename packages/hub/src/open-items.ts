@@ -48,6 +48,7 @@ import { taskLink, todoLink } from "@cawco/core/references";
 import { askStanceLine } from "@cawco/core/words/ask-lines";
 import { changingLines } from "@cawco/core/words/changing-lines";
 import { contextWords } from "@cawco/core/words/context";
+import { commentAbroad } from "@cawco/core/words-with-files";
 import { ElysiaStatus, problem } from "elysia";
 import type { QuestionAnswer } from "./artifacts/questions";
 import type { Artifacts } from "./artifacts/service";
@@ -297,7 +298,11 @@ const askLines = (
       if (given === undefined) {
         return "(no answer)";
       }
-      return Array.isArray(given) ? given.join(", ") : given;
+      return [given]
+        .flat()
+        .map(commentAbroad)
+        .join(", ")
+        .replaceAll("\n", "\n    ");
     };
     const how =
       askOutcome(ask) === "dismissed"

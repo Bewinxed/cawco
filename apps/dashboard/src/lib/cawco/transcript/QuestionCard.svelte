@@ -1,5 +1,6 @@
 <script lang="ts">
   import { QUESTION_UNSHOWN } from "@cawco/core/ask-tools";
+  import { attachedFiles } from "@cawco/core/attachments";
   import { questionsOf } from "@cawco/core/question";
   import type { UserAnswers, UserQuestion } from "@cawco/core/session-messages";
   import { decisionsWords } from "@cawco/core/words/decisions";
@@ -26,6 +27,7 @@
   import { CLI_REJECTED } from "../question";
   import type { Message } from "../types";
   import { useLedger } from "./arrivals.svelte";
+  import DocThumb from "./DocThumb.svelte";
 
   let {
     message,
@@ -234,12 +236,14 @@
     });
   });
 
-  /** A freeform answer whose text matches no listed option label. */
-  const otherText = (q: UserQuestion): string | null => {
+  /** A freeform answer whose text matches no listed option label: its words, and the files they went with (agent attachments.ts `answerWithFiles`). */
+  const otherText = (
+    q: UserQuestion
+  ): ReturnType<typeof attachedFiles> | null => {
     const picks = chosen(q.question);
     const labels = new Set(q.options.map((o) => o.label));
     const other = picks.find((p) => !labels.has(p));
-    return other ?? null;
+    return other ? attachedFiles(other) : null;
   };
 </script>
 
@@ -327,15 +331,29 @@
         {/each}
       {/if}
     </div>
-    {#if otherText(q)}
+    {const other = $derived(otherText(q))}
+    {#if other}
       <p
         class="rail-hang type-body text-tx max-w-measure flex gap-items items-baseline"
         in:crossIn
       >
         <span class="type-label uppercase tracking-caps text-tx-2 flex-none"
           >Answered</span
-        >{otherText(q)}
+        ><span class="min-w-0 whitespace-pre-line wrap-anywhere"
+          >{other.typed}</span
+        >
       </p>
+      {#if other.files}
+        <div
+          class="rail-hang flex flex-wrap items-center gap-items mt-items"
+          data-gallery
+          data-slot="chips"
+        >
+          {#each other.files as one, at (at)}
+            <DocThumb href={one.ref} name={one.name} size={one.size} />
+          {/each}
+        </div>
+      {/if}
     {/if}
   {/each}
 

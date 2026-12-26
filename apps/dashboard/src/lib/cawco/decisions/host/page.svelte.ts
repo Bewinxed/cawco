@@ -11,7 +11,7 @@ import { PICTURES_TAG, type PictureSize } from "@cawco/core/decisions-library";
 import type { DecisionMedia, SaidShape, Scheme } from "@cawco/core/stage";
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
-import { getContext } from "svelte";
+import { getContext, type Snippet } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { z } from "zod";
 import { MediaArtifactSchema } from "#lib/cawco/stored-shapes.js";
@@ -377,22 +377,16 @@ export interface DecisionHost {
     | null;
   /**
    * An answer in his own words, where the host takes one (the composer's
-   * parked card, Needs you): the card draws Other as its last option and
-   * the line it opens under the options; the host keeps what is written
-   * and sends it.
+   * parked card, Needs you): the card draws Other as its last option, which
+   * grows into the host's field where it stands.
    */
   other?: {
     /** The line stands open. */
     open: () => boolean;
     /** Other pressed: the line opens, the keys on it. */
     press: (event: MouseEvent) => void;
-    /** What is written on it. */
-    text: () => string;
-    write: (text: string) => void;
-    /** Enter sends, Esc puts the line down. */
-    keys: (event: KeyboardEvent) => void;
-    /** The line's field, for the host to focus. */
-    field: (field: HTMLInputElement | null) => void;
+    /** The field Other grows into where it stands, the option its first row: the host's own, which keeps and sends what is written. */
+    line: Snippet<[option: Snippet]>;
   };
   /** A press on an option, where nothing else stores it: the options now chosen. */
   pick?: (choice: string, options: string[]) => void;

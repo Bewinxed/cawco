@@ -27,25 +27,18 @@
    *   and Open to decide opens its page.
    *
    * Only what answering needs stands on it (tsk-521): no Dismiss and no
-   * note. Other opens a line for an answer in the person's own
-   * words, which Answer or Enter sends, kept on its artifact as his answer
-   * with no pick (parked-queue `answerInWords`); its session hears it as it
-   * hears a pick. A pick made after the line opened is the answer, and the
-   * line goes back to waiting, its words unsent.
+   * note. Other grows, where it stands, into the composer for an answer in
+   * the person's own words (OwnAnswer), which its send or Enter gives, kept
+   * on its artifact as his answer with no pick (parked-queue
+   * `answerInWords`), with its pictures and files; its session hears it as
+   * it hears a pick. A pick made after it opened is the answer, and Other
+   * goes back to waiting, its words unsent.
    *
    * Picked where it lives meanwhile, the chosen option is drawn chosen and
    * the line says where, before the composer folds back.
    */
-  import type { ChangingQuestion } from "@cawco/core/changing";
   import type { ChoiceEntry } from "@cawco/core/choices";
-  import type { CanvasPiece, PreviewPiece } from "@cawco/core/option-pieces";
-  import {
-    type ParkedCard,
-    type ParkedDirection,
-    type ParkedItem,
-    type ParkedPick,
-    parkedId,
-  } from "@cawco/core/parked";
+  import { parkedId } from "@cawco/core/parked";
   import { plainReferences } from "@cawco/core/reference-faces";
   import { askWords } from "@cawco/core/words/asks";
   import { changingWords } from "@cawco/core/words/changing";
@@ -59,14 +52,13 @@
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
   import { IconCheck } from "#lib/icons.js";
+  import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { openField } from "#lib/platform/open-field.js";
   import { track } from "#lib/platform/track.js";
-  import AnswerField from "../AnswerField.svelte";
   import AskedWords from "../AskedWords.svelte";
   import { keepAskDraft, pickDrafts } from "../ask-drafts.svelte";
   import { parkedCardReads } from "../decisions/host/card-props";
   import {
-    type AnswerHeard,
     DECISION_HOST,
     type DecisionHost,
     hearWidths,
@@ -75,15 +67,17 @@
   import DirectionPick from "../graph/DirectionPick.svelte";
   import { cardRow, sharedRow } from "../parked/card-row";
   import ParkedDecision from "../parked/ParkedDecision.svelte";
+  import { OWN_FIELD, OWN_OPTION } from "../question";
   import { sessionAgentMark } from "../session-status";
   import WorkMark from "../waiting/WorkMark.svelte";
   import AskDivider from "./AskDivider.svelte";
   import AskHeadControls from "./AskHeadControls.svelte";
+  import type { ParkedPromptProps } from "./ask-cards";
   import { askNeeds } from "./ask-needs.svelte";
-  import type { AskRun } from "./ask-run.svelte";
   import { askSize as size } from "./ask-size.svelte";
   import { focusIsLoose, stackHold } from "./composer-stack.svelte";
   import { parkedReads, rowDrawnOf } from "./grown-ask.svelte";
+  import OwnAnswer from "./OwnAnswer.svelte";
   import { askPartsOf } from "./stack-floors";
   import WorkedOn from "./WorkedOn.svelte";
 
@@ -106,42 +100,7 @@
     onminimize,
     pane = "",
     workedOn,
-  }: {
-    /** The item, as the hub listed it. */
-    item: ParkedItem;
-    /** The conversation whose composer it grew in. */
-    pane?: string;
-    /** What it asks about is being worked on, its card up all the same (core changing.ts): its head says so. */
-    workedOn?: ChangingQuestion;
-    asker?: string;
-    /** The asks waiting on its conversation, which its head walks; none outside a composer. */
-    run?: AskRun;
-    /** Whether its controls are the person's: the card stands whole in front (StackCard `up`). */
-    shown?: boolean;
-    /** Its artifact's choices as its doc holds them now: a pick or note made where it lives shows here at once. */
-    choices: Record<string, ChoiceEntry>;
-    /** It was answered where it lives while it stood here: what was picked there, said before the composer folds. */
-    elsewhere?: string | null;
-    /** A direction of the pick, drawn from its design's build (DirectionDrawing), and what hears it answer where it is the one story that does. */
-    drawing: Snippet<[ParkedPick, ParkedDirection, AnswerHeard | undefined]>;
-    /** A canvas or a live preview an option of a card shows (parked/CardPiece). */
-    piece: Snippet<[ParkedCard, CanvasPiece | PreviewPiece]>;
-    /** A direction picked, by its key: the graph's `picked`; a sentence when it was not kept. */
-    onpick: (key: string) => string | null;
-    /** A card's options picked, its note, or its dials' values under their own key: kept on its page; a sentence when it was not. */
-    onchoose: (
-      card: string,
-      change: { options: string[] } | { note: string } | { value: unknown }
-    ) => string | null;
-    /** Answered here in the person's own words, with no pick: kept on its artifact; a sentence when it was not. */
-    onwords: (words: string) => string | null;
-    /** Answered here: the composer folds back and the next comes in. */
-    onanswered: () => void;
-    /** Its design opened at full size on its graph, at a direction or as it stands, on the panel of the conversation on screen; a sentence when it was not. */
-    onopen: (key: string | null) => Promise<string | null>;
-    /** Folds it down to its bar over the composer, answering nothing. */
-    onminimize?: () => void;
-  } = $props();
+  }: ParkedPromptProps = $props();
 
   let card = $state<HTMLElement>();
   let body = $state<HTMLElement>();
@@ -202,30 +161,27 @@
 
   /** The Other chip's value: no option of the pick's. */
   const OTHER = "\u0000other";
-  /** The line for his own words stands open (Other pressed). */
+  /** Other has grown into the field for his own words. */
   const otherOpen = $derived(draft.value.otherOpen);
   /** What is written on it, kept while it is closed: opened again, it is there. */
   const own = $derived(draft.value.own);
-  let otherField = $state<HTMLInputElement | null>(null);
   /** What the pick asks, as the line's name says it. */
   const asked = $derived(
     plainReferences(item.kind === "directions" ? item.ask : item.card.question)
   );
-  /** His own words are the answer: the line is open and holds some. */
-  const ownAnswer = $derived(otherOpen && own.trim() !== "");
 
-  /** Other: the line opens for his own words, the keys on it. */
+  /** Other grows into the field for his own words, the keys in it. */
   function openOther(event: MouseEvent) {
     event.preventDefault();
     openField(
       () => {
         draft.value.otherOpen = true;
       },
-      () => otherField
+      () => card?.querySelector<HTMLElement>(OWN_FIELD)
     );
   }
 
-  /** Answered in his own words, the line's: the pick folds away and its session hears it. */
+  /** Answered in his own words, the field's: the pick folds away and its session hears it. */
   function answerInWords() {
     writing = "words";
     refused = onwords(own.trim());
@@ -234,25 +190,14 @@
     }
   }
 
-  /** Enter sends the line's words; Esc puts the line down, the keys back on Other. */
-  function otherKey(event: KeyboardEvent) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      draft.value.otherOpen = false;
-      card
-        ?.querySelector<HTMLElement>('[data-slot="other"] [data-slot="option"]')
-        ?.focus();
-      return;
-    }
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    if (ownAnswer) {
-      answerInWords();
-    }
+  /** Esc folds the field back into Other, the keys on it. */
+  function shutOther() {
+    openField(
+      () => {
+        draft.value.otherOpen = false;
+      },
+      () => card?.querySelector<HTMLElement>(OWN_OPTION)
+    );
   }
 
   /* ---- a decision card --------------------------------------------- */
@@ -286,19 +231,8 @@
       widest: () =>
         (item.kind === "card" ? sharedRow(item, sharedDrawn)?.widest : 0) ?? 0,
     },
-    // The card draws Other as its last option; the line and its words stay this card's.
-    other: {
-      open: () => otherOpen,
-      press: openOther,
-      text: () => own,
-      write: (text) => {
-        draft.value.own = text;
-      },
-      keys: otherKey,
-      field: (field) => {
-        otherField = field;
-      },
-    },
+    // The card draws Other as its last option; the field it grows into and its words stay this card's.
+    other: { line: ownField, open: () => otherOpen, press: openOther },
     picks: () => (cardEntry ? { ...choices, [cardId]: cardEntry } : choices),
     bridge: () => ({
       // Drawn bare, the card shows no note (Decision `bare`).
@@ -326,12 +260,8 @@
     },
   });
 
-  /** Answer: his own words when the line holds them; else a several-pick card's picks. */
+  /** Answer: a several-pick card's picks. His own words go by their field's send. */
   function answer() {
-    if (ownAnswer) {
-      answerInWords();
-      return;
-    }
     writing = "pick";
     refused = onchoose(cardId, { options: [...chosen] });
     if (refused === null) {
@@ -339,10 +269,12 @@
     }
   }
 
-  /** Answer stands: his own words written, or a several-pick card's picks made. */
+  /** Answer stands: a several-pick card's picks are made, and Other, whose field sends its own words, is shut. */
   const answers = $derived(
-    ownAnswer ||
-      (item.kind === "card" && !!item.card.multiple && chosen.length > 0)
+    !otherOpen &&
+      item.kind === "card" &&
+      !!item.card.multiple &&
+      chosen.length > 0
   );
   /** The card's options show more than a composer reads: its page is where they are judged. */
   const decidesElsewhere = $derived(
@@ -433,6 +365,24 @@
       : words.decisionFrom(asker);
   });
 </script>
+
+<!-- Other grown where it stands: the option its first row, the composer under it. -->
+{#snippet ownField(option: Snippet)}
+  <div class="w-full min-w-0">
+    <OwnAnswer
+      action={words.answer}
+      head={option}
+      onescape={shutOther}
+      onsubmit={answerInWords}
+      onwrite={(entry) => {
+        draft.value.own = entry;
+      }}
+      own={draft.own()}
+      to={{ session: askedBy }}
+      value={own}
+    />
+  </div>
+{/snippet}
 
 <!-- The grown shape is the surface (Composer draws it): the card is what
      stands in it, its title on top, its foot on the pill's top edge, and
@@ -563,8 +513,8 @@
   <!-- What answers the pick, in view whatever scrolls over it: Open to
        decide where its pictures are drawn small or not at all (the option
        card's own rule, DirectionPick; a pick made inside its one drawing has
-       none), giving way to Other's line, Other with the line it opens, and
-       Answer. -->
+       none), giving way to Other's field, Other with the field it grows
+       into, and Answer. -->
   {#if hasFoot}
     <div
       bind:this={foot}
@@ -604,37 +554,37 @@
           </div>
         {/if}
         {#if item.kind === "directions"}
+          {#snippet otherOption()}
+            <OptionGroupItem
+              data-own-option
+              head={otherOpen}
+              onclick={openOther}
+              value={OTHER}
+            >
+              <span
+                class="min-w-0 text-pretty wrap-anywhere"
+                data-slot="opt-label">{words.other}</span
+              >
+            </OptionGroupItem>
+          {/snippet}
           <!-- His own words in place of a pick: the question card's Other,
-               its chip and its line in one row. -->
+               its chip growing into its field. -->
           <div
-            class="flex min-h-control-md min-w-0 flex-auto items-center gap-items"
+            class="flex min-h-control-md min-w-0 flex-auto items-center"
             data-slot="other"
           >
             <OptionGroup
               aria-label={askWords.yourAnswerTo(asked)}
-              class="flex-none"
+              class={otherOpen ? "w-full" : "flex-none"}
+              {@attach morph()}
               value={otherOpen ? [OTHER] : []}
             >
-              <OptionGroupItem onclick={openOther} value={OTHER}>
-                <span
-                  class="min-w-0 text-pretty wrap-anywhere"
-                  data-slot="opt-label">{words.other}</span
-                >
-              </OptionGroupItem>
+              {#if otherOpen}
+                {@render ownField(otherOption)}
+              {:else}
+                {@render otherOption()}
+              {/if}
             </OptionGroup>
-            {#if otherOpen}
-              <AnswerField
-                class="flex-1"
-                data-other
-                oninput={(event) => {
-                  draft.value.own = event.currentTarget.value;
-                }}
-                onkeydown={otherKey}
-                question={asked}
-                value={own}
-                bind:ref={otherField}
-              />
-            {/if}
           </div>
         {/if}
         {#if answers}

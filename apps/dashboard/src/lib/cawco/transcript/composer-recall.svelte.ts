@@ -17,7 +17,7 @@ import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
 import { track } from "#lib/platform/track.js";
 import type MentionField from "../find/MentionField.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
-import type { ComposerFleet } from "./composer-fleet";
+import type { ComposerFleet } from "./composer-parts";
 import type {
   ComposerStack,
   OpenedOutline,

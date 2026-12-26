@@ -16,7 +16,7 @@ import type { PreviewFrame } from "@cawco/core/frames";
 import type { ReferenceFace } from "@cawco/core/reference-faces";
 import { createContext } from "svelte";
 import type { FolderReader } from "#lib/components/features/DirectoryPicker.svelte";
-import type { PinQuestions } from "./pin-questions";
+import type { PinQuestions } from "../transcript/ask-cards";
 import type { PageThumbnail } from "./wire";
 
 /** A session's panel as the pane holds it: the hub's frame, and what the page told the pane. */

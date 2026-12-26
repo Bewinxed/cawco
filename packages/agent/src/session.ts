@@ -215,7 +215,7 @@ import {
   Semaphore,
 } from "effect";
 import type { AgentPorts } from "./agent-ports";
-import { withFiles } from "./attachments";
+import { answerWithFiles, withFiles } from "./attachments";
 import { boundaryFor } from "./boundary/control";
 import { hookArmed, refuseGone } from "./boundary/ensure";
 import { sandboxOf } from "./boundary/sandboxes";
@@ -6311,7 +6311,8 @@ export class SessionSupervisor {
   ): Promise<unknown> {
     if (control.method === RESOLVE_PERMISSION) {
       const [askId, answer] = control.args;
-      this.#session(instanceId).resolvePermission(askId, answer);
+      const told = await answerWithFiles(instanceId, answer);
+      this.#session(instanceId).resolvePermission(askId, told);
       this.#settleAsk(instanceId, askId);
       return undefined;
     }

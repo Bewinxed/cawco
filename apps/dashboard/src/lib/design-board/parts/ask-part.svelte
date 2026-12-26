@@ -26,6 +26,7 @@
   } from "@cawco/core/parked";
   import { onMount, untrack } from "svelte";
   import { minimizedCards } from "#lib/cawco/minimized-cards.svelte.js";
+  import { OWN_FIELD } from "#lib/cawco/question.js";
   import { AskRun } from "#lib/cawco/transcript/ask-run.svelte.js";
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { ComposerDraft } from "#lib/cawco/transcript/composer-draft.svelte.js";
@@ -141,13 +142,16 @@
       }
       other.click();
       frameId = requestAnimationFrame(() => {
-        const field = node.querySelector<HTMLInputElement>("input[data-other]");
+        const field = node.querySelector<HTMLElement>(OWN_FIELD);
         if (!field) {
           return;
         }
-        field.value =
-          "On build-box, but under ~/scratch so it survives a reboot";
-        field.dispatchEvent(new Event("input", { bubbles: true }));
+        field.focus();
+        document.execCommand(
+          "insertText",
+          false,
+          "On build-box, but under ~/scratch so it survives a reboot"
+        );
       });
     };
     frameId = requestAnimationFrame(step);

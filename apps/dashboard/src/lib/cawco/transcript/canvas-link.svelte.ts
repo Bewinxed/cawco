@@ -10,7 +10,7 @@ import { untrack } from "svelte";
 import { handBack, stages } from "../canvas/stage.svelte";
 import type { CanvasRoom } from "./canvas-room.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
-import type { ComposerFleet } from "./composer-fleet";
+import type { ComposerFleet } from "./composer-parts";
 import type { ComposerStack } from "./composer-stack.svelte";
 
 /** ⌘⇧D (Ctrl+Shift+D): the canvas opens, or folds when it stands. */

@@ -4,11 +4,10 @@
   session page opened with nothing parked never draws (LateModule).
 -->
 <script lang="ts">
-  import type { ComponentProps } from "svelte";
   import LateModule from "#lib/platform/LateModule.svelte";
-  import type ParkedPrompt from "./ParkedPrompt.svelte";
+  import type { ParkedPromptProps } from "./ask-cards";
 
-  const props: ComponentProps<typeof ParkedPrompt> = $props();
+  const props: ParkedPromptProps = $props();
 </script>
 
 <LateModule load={() => import("./ParkedPrompt.svelte")}>

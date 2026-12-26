@@ -26,9 +26,11 @@
   import { IconChevronUp } from "#lib/icons.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
+  import { caretToEnd } from "#lib/platform/open-field.js";
   import { track } from "#lib/platform/track.js";
   import { written } from "#lib/platform/written.js";
   import type { RowDrawn } from "../decisions/host/row-drawn";
+  import { OWN_FIELD } from "../question";
   import {
     type ComposerStack,
     firstControl,
@@ -438,7 +440,7 @@
    * `handBack`), or from what opened it, gone with the press. Once it stands
    * whole and its parts are up it takes it, unless the person has put it
    * somewhere since: a keyboard's goes to the control it walked here with,
-   * else to the line of his own words where it stands open (the words he
+   * else to the field of his own words where it stands open (the words he
    * was writing as its asker put it in the last one's place), at their end,
    * else to its first, and after a finger or a mouse the card itself holds
    * it, so no field in it brings up a phone's keyboard.
@@ -458,12 +460,12 @@
       const first =
         keys && body
           ? (body.querySelector<HTMLElement>(`[data-walks="${walked}"]`) ??
-            body.querySelector<HTMLInputElement>("input[data-other]") ??
+            body.querySelector<HTMLElement>(OWN_FIELD) ??
             firstControl(body))
           : null;
       first?.focus({ preventScroll: true });
-      if (first instanceof HTMLInputElement) {
-        first.setSelectionRange(first.value.length, first.value.length);
+      if (first) {
+        caretToEnd(first);
       }
       if (!first || document.activeElement !== first) {
         el.focus({ preventScroll: true });

@@ -82,7 +82,7 @@
   import { CanvasLink } from "./canvas-link.svelte";
   import { CardBar } from "./card-bar.svelte";
   import type { ComposerDraft } from "./composer-draft.svelte";
-  import type { ComposerFleet } from "./composer-fleet";
+  import type { ComposerFleet } from "./composer-parts";
   import { ComposerRecall } from "./composer-recall.svelte";
   import { ComposerSend } from "./composer-send.svelte";
   import {
@@ -1604,7 +1604,6 @@
   data-slot="dock"
   data-showing={showing}
   data-find-view={find?.viewId}
-  data-asking={stack.queued || undefined}
   data-drawing={canvas.up || undefined}
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
@@ -1613,7 +1612,7 @@
   class="group/dock dock-widened stack-clear pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot not-data-flush:@container-size data-flush:relative"
   data-composer-dock
   data-keeps-draft
-  data-keyboard-rides
+  data-keyboard-rides={flush ? undefined : ""}
   data-safe-bottom
   bind:this={dockEl}
   style:--dock-foot={flush ? undefined : "var(--float-foot)"}
@@ -1719,6 +1718,7 @@
     <!-- The row of attachments is one block above the field, the canvas's
          chip leading it. -->
     <AttachmentChips
+      aside={stack.queued}
       canvasHidden={canvas.room?.chipHidden}
       {draft}
       onopencanvas={() => canvas.room?.open()}

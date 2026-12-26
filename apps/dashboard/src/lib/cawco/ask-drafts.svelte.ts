@@ -23,6 +23,7 @@ import { type ParkedItem, parkedId, parkedOver } from "@cawco/core/parked";
 import { questionsOf } from "@cawco/core/question";
 import type { UserQuestion } from "@cawco/core/session-messages";
 import { transcriptWords } from "@cawco/core/words/transcript";
+import { entryLine } from "@cawco/core/words-with-files";
 import { quote } from "@cawco/providers/quote";
 import { untrack } from "svelte";
 import { z } from "zod";
@@ -36,6 +37,7 @@ import { DraftKeeping } from "./draft-keeping";
 import type { DraftStore } from "./draft-store";
 import { openOneStore } from "./idb";
 import { KeptDrafts } from "./kept-drafts";
+import { ComposerDraft } from "./transcript/composer-draft.svelte";
 
 const QuestionDraftSchema = z.object({
   /** The answers picked or written so far, by question. */
@@ -44,7 +46,7 @@ const QuestionDraftSchema = z.object({
   current: z.number(),
   /** The question whose Other field stands open; null for none. */
   otherAt: z.number().nullable(),
-  /** The person's own words for each question, whether they are its answer now or not. */
+  /** The person's own words for each question, as the entry each is answered with (core words-with-files.ts), whether they are its answer now or not. */
   others: z.record(z.string(), z.string()),
 });
 type QuestionDraft = z.output<typeof QuestionDraftSchema>;
@@ -52,9 +54,9 @@ type QuestionDraft = z.output<typeof QuestionDraftSchema>;
 const PickDraftSchema = z.object({
   /** A several-pick card's options picked so far, by id: one pick alone is the answer, never a draft. */
   options: z.array(z.string()).default([]),
-  /** Other's line stands open. */
+  /** Other has grown into its field. */
   otherOpen: z.boolean(),
-  /** What is written on Other's line. */
+  /** What is written in it, as the entry it is answered with (core words-with-files.ts). */
   own: z.string(),
 });
 type PickDraft = z.output<typeof PickDraftSchema>;
@@ -90,7 +92,9 @@ const firstWords = ({ fields }: AskRecord): string =>
   ("answers" in fields
     ? [...Object.values(fields.others), ...Object.values(fields.answers).flat()]
     : [fields.own]
-  ).find((words) => words.trim() !== "") ?? "";
+  )
+    .map(entryLine)
+    .find(Boolean) ?? "";
 
 const kept = new KeptDrafts<AskRecord>({
   notes: "asks",
@@ -135,6 +139,14 @@ interface SentAnswer {
   taking: boolean;
 }
 
+/** The person's own words for one question of an ask, as its composer writes them. */
+export class OwnWords {
+  /** The composer's: it holds a file on its way to the hub, which the ask's draft takes once it is there. */
+  readonly draft = new ComposerDraft({ byReference: true });
+  /** What of it the ask's draft holds, or the last it was filled with (transcript/OwnAnswer). */
+  put = "";
+}
+
 /** One ask's draft in this tab, the same for every card that draws the ask. */
 class AskDraft<F extends QuestionDraft | PickDraft> {
   /** What is picked and typed; changed in place. */
@@ -146,6 +158,7 @@ class AskDraft<F extends QuestionDraft | PickDraft> {
     takeRefused: null,
     taking: false,
   });
+  readonly #own = new Map<string, OwnWords>();
   readonly #blank: string;
   readonly #store: DraftStore<F>;
   readonly #id: string;
@@ -198,6 +211,16 @@ class AskDraft<F extends QuestionDraft | PickDraft> {
 
   fill(fields: F): void {
     this.value = fields;
+  }
+
+  /** What the person writes of their own on question `asked` of it; a pick asks one, unnamed. */
+  own(asked = ""): OwnWords {
+    let words = this.#own.get(asked);
+    if (!words) {
+      words = new OwnWords();
+      this.#own.set(asked, words);
+    }
+    return words;
   }
 
   /** A card draws the ask: its draft is read back with the first, and what waits is written as the last goes. Returns the card's going. */
@@ -290,7 +313,7 @@ export function keepAskDraft(
 /** Every draft kept, any tab's; none where the browser refuses the database, which kept none. */
 const allKept = (): Promise<AskRecord[]> => kept.all().catch(() => []);
 
-/** What was in a question's card, for the question that took its place, asking `questions`: under the new words where it asks one thing, a pick only while it is still an option. */
+/** What was in a question's card, for the question that took its place, asking `questions`: under the new words where it asks one thing, a pick only while it is still an option, his own words as the answer they were. */
 const carriedFields = (
   { answers, others }: QuestionDraft,
   questions: readonly UserQuestion[]
@@ -306,7 +329,10 @@ const carriedFields = (
   const picked = Object.entries(answers).flatMap(([text, answer]) => {
     const now = asked(text);
     const labels = new Set(now?.options.map((option) => option.label));
-    const stands = [answer].flat().every((one) => labels.has(one));
+    const own = others[text]?.trim();
+    const stands = [answer]
+      .flat()
+      .every((one) => labels.has(one) || one === own);
     return now && stands ? [[now.question, answer] as const] : [];
   });
   const open = questions.findIndex((one) =>

@@ -92,6 +92,17 @@ export const commentParts = (
   return { attachments, words: lines.join("\n").trim() };
 };
 
+/** An entry on one line, for a place that holds no more: its words, then the name of each thing it carries. */
+export const entryLine = (entry: string): string => {
+  const { attachments, words } = commentParts(entry);
+  return [
+    words.replace(/\s*\n\s*/gu, " "),
+    ...attachments.map((one) => one.name),
+  ]
+    .filter(Boolean)
+    .join(", ");
+};
+
 /** What a session's reading of a comment says it carries, a line each, with the path `folder_read` takes it by (hub task-attached.ts). */
 export const attachedPaths = (
   attachments: readonly CommentAttachment[]

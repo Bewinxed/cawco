@@ -8,6 +8,7 @@
  */
 import { presentPermission } from "@cawco/core/permission-presentation";
 import { standHub } from "#lib/cawco/hub/hub-fixture.js";
+import { OWN_FIELD } from "../question";
 import type { PendingPermission } from "../stores/sessions.svelte";
 import { DECISION_CARD, TWO_DIRECTIONS } from "./parked-fixtures";
 import ParkedPromptLive, {
@@ -157,11 +158,12 @@ export const HalfWritten = {
   play: async (play: Play) => {
     await press(NEXT)(play);
     await press('[data-slot="option"]:last-of-type')(play);
-    const field = document.querySelector<HTMLInputElement>("input[data-other]");
-    if (field) {
-      field.value = "Tonight, but tell the on-call first";
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    document.querySelector<HTMLElement>(OWN_FIELD)?.focus();
+    document.execCommand(
+      "insertText",
+      false,
+      "Tonight, but tell the on-call first"
+    );
     await press(NEXT)(play);
     await press('[data-walks="previous"]')(play);
   },

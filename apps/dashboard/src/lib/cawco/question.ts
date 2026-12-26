@@ -40,6 +40,11 @@ export const questionStands = (): boolean =>
     (one) => !one.closest("[data-composer-away]")
   );
 
+/** The composer a question is answered in, in the person's own words (transcript/OwnAnswer): the field in it. */
+export const OWN_FIELD = '[data-slot="own-answer"] [contenteditable="true"]';
+
+/** The option that opens it, where a question has others: Other, standing as one of them. */
+export const OWN_OPTION = '[data-own-option]:not([data-slot="own-answer"] *)';
+
 /** Where a standing question takes the keys: its options' tab stop, or its open field. */
-export const QUESTION_KEYS =
-  '[data-slot="option-group"] [tabindex="0"], [data-open-answer]';
+export const QUESTION_KEYS = `[data-slot="option-group"] [tabindex="0"], [data-open-answer] ${OWN_FIELD}`;

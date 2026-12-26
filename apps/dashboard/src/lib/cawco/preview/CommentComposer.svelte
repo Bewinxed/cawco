@@ -57,6 +57,7 @@
     onsubmit,
     onhold,
     beside,
+    head,
     onchange,
     waits = false,
     to,
@@ -93,6 +94,8 @@
     onhold?: (said: Said) => void;
     /** What else its host does here, before the send glyph, where nothing is held (a decided page's Make tasks). */
     beside?: Snippet;
+    /** A row of its host's own in the pill, over the field, where it says what the words are for and has no `chain` (a question's Other, its option's own row). */
+    head?: Snippet;
     /** The draft's words or chips moved: the pane keeps them. */
     onchange?: () => void;
     /** The comments' link to the hub is down: what is sent waits on the device, and the hint says so. */
@@ -217,7 +220,7 @@
     onalso={(text) => onhold?.(saidIn(text))}
     {draft}
     flush
-    lead={chain.length > 0 ? lead : undefined}
+    lead={chain.length > 0 ? lead : head}
     mentionsFrom={to && "session" in to ? to.session : ""}
     onmenu={() => refreshReaderSkills(to)}
     onstop={() => undefined}

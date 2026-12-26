@@ -10,7 +10,7 @@ import { departBox } from "#lib/platform/motion/share.svelte.js";
 import type { SendExtras } from "../send-store";
 import type { CanvasRoom } from "./canvas-room.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
-import type { ComposerFleet } from "./composer-fleet";
+import type { ComposerFleet } from "./composer-parts";
 
 export interface ComposerSendParts {
   busy: () => boolean;

@@ -1,5 +1,7 @@
 <script lang="ts" module>
   import {
+    OWN_FIELD,
+    OWN_OPTION,
     QUESTION_STANDING,
     questionAnswer,
     questionStands,
@@ -44,14 +46,10 @@
 </script>
 
 <script lang="ts">
-  import type { ChangingQuestion } from "@cawco/core/changing";
   import { detach } from "@cawco/core/detach";
   import { askedOn } from "@cawco/core/element-asks";
   import { questionsOf } from "@cawco/core/question";
-  import type {
-    PermissionResult,
-    UserQuestion,
-  } from "@cawco/core/session-messages";
+  import type { UserQuestion } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
   import { changingWords } from "@cawco/core/words/changing";
   import { decisionsWords } from "@cawco/core/words/decisions";
@@ -68,8 +66,8 @@
    * The one human-in-the-loop surface, held in the composer's grown shape
    * (Composer, grown.ts): a permission gate (a measurably-symmetric Approve /
    * Deny pair, with scope-widening kept apart), a question (selectable
-   * answers, and a line for an answer of the reader's own) or a browser ask
-   * (Take over or Deny). Each settles its parked tool call by handing the
+   * answers, and Other, which grows into the composer for one of the
+   * reader's own) or a browser ask (Take over or Deny). Each settles its parked tool call by handing the
    * answer up, where it goes out as one tracked command whose stages this
    * card's wait line reads; a take-over settles it on the hub. A connect ask
    * is never one of these: it is a card in the transcript (ConnectCard).
@@ -77,7 +75,7 @@
    * The composer draws the surface: this is what stands in it, one piece
    * with it as it rises and folds.
    */
-  import { tick, untrack } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
   import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import DiffView from "#lib/components/features/DiffView.svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
@@ -98,10 +96,10 @@
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
+  import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { plays } from "#lib/platform/motion/style-ran.js";
   import { openField } from "#lib/platform/open-field.js";
   import { track } from "#lib/platform/track.js";
-  import AnswerField from "../AnswerField.svelte";
   import AskedWords from "../AskedWords.svelte";
   import {
     type AnswerPress,
@@ -119,16 +117,16 @@
   import { boardStore, isStale } from "../stores/board.svelte";
   import { takeOverBrowser } from "../stores/browsers.svelte";
   import { commandRecord } from "../stores/ledger.svelte";
-  import type { PendingPermission } from "../stores/sessions.svelte";
   import WorkMark from "../waiting/WorkMark.svelte";
   import AskDivider from "./AskDivider.svelte";
   import AskHeadControls from "./AskHeadControls.svelte";
   import AskSubject from "./AskSubject.svelte";
+  import type { PromptProps } from "./ask-cards";
   import { askNeeds } from "./ask-needs.svelte";
-  import type { AskRun } from "./ask-run.svelte";
   import { askSize as size } from "./ask-size.svelte";
   import { focusIsLoose, stackHold } from "./composer-stack.svelte";
   import { questionReads } from "./grown-ask.svelte";
+  import OwnAnswer from "./OwnAnswer.svelte";
   import { trimLeadingBlank } from "./present";
   import SetChangeTable from "./SetChangeTable.svelte";
   import { askPartsOf } from "./stack-floors";
@@ -147,43 +145,7 @@
     ontaken,
     seated = null,
     workedOn,
-  }: {
-    /** What it asks about is being worked on, its card up all the same (core changing.ts). */
-    workedOn?: ChangingQuestion;
-    /** The conversation whose composer it grew in: its project is the one the card names. */
-    pane?: string;
-    /**
-     * The card stands under the reply that asks it, in a pin's thread
-     * (shaping tsk-521), which already says who asks: no title and no
-     * padding of its own. `card`: in a session's card (SessionCard), which
-     * names the session: no title, no room of its own over it, a
-     * permission's command whole, and what is asked the one line in the
-     * label's weight, its options' names in the body's.
-     */
-    seated?: "thread" | "card" | null;
-    /**
-     * Folds the card down to its bar over the composer, answering nothing
-     * (minimized-cards.svelte.ts). Given for a question, and for any ask
-     * with others waiting; a card without it has no minimize control.
-     */
-    onminimize?: () => void;
-    request: PendingPermission;
-    /** The asks waiting on its conversation, which its head walks; none outside a composer. */
-    run?: AskRun;
-    /** Whether its controls are the person's: the card stands whole in front (StackCard `up`). */
-    shown?: boolean;
-    /** Who asks, as the conversation names its agent ("Caw" in a project's conversation). */
-    asker?: string;
-    /**
-     * Submits this card's answer and hands back the id of the command it went
-     * out as — what the wait line reads its stage from. `null` when nothing
-     * could be submitted, which leaves the line saying only what the latch and
-     * the socket already say.
-     */
-    onanswer: (result: PermissionResult) => string | null;
-    /** A browser ask taken over: where the person goes to see the browser, when it is not here (Composer `ontaken`). */
-    ontaken?: () => void;
-  } = $props();
+  }: PromptProps = $props();
 
   /**
    * A browser ask (core `BrowserAskFrame`): Take over is `takeOverBrowser`,
@@ -403,10 +365,11 @@
   async function focusQuestion(): Promise<void> {
     await tick();
     const stop = card?.querySelector<HTMLElement>(QUESTION_STANDING);
-    (stop?.matches("[data-open-answer]")
-      ? stop
-      : stop?.querySelector<HTMLElement>('[tabindex="0"]')
-    )?.focus();
+    stop
+      ?.querySelector<HTMLElement>(
+        stop.matches("[data-open-answer]") ? OWN_FIELD : '[tabindex="0"]'
+      )
+      ?.focus();
   }
 
   // The ask before this one was answered from its card: this one takes the
@@ -508,7 +471,7 @@
   /** On from a question answered: to the next, or the card's answer from the last (one left unanswered on the way comes up instead). */
   function goOn(): void {
     const q = questions?.[current];
-    if (!(answerable && q && isAnswered(q))) {
+    if (!(answerable && q && isAnswered(q)) || filesOnWay) {
       return;
     }
     if (!last) {
@@ -578,13 +541,25 @@
   };
 
   /**
-   * An answer of the reader's own, written in a field under the question's
-   * choices. It answers the question it was opened for (`otherAt`); what was written
-   * for each question is kept, so going back to it finds it there.
+   * An answer of the reader's own, written in the composer the question's
+   * Other grows into where it stands (OwnAnswer), as the entry it is sent as
+   * (core words-with-files.ts). It answers the question it was opened for
+   * (`otherAt`); what was written for each question is kept, so going back
+   * to it finds it there.
    */
   const otherAt = $derived(draft.value.otherAt);
   const others = $derived(draft.value.others);
-  let otherField = $state<HTMLInputElement | null>(null);
+  /** A file of the answer being written is not the hub's yet: the card's step waits for it, as the composer's own does. */
+  const filesOnWay = $derived.by(() => {
+    const q = asked?.[current];
+    return (
+      !!q &&
+      (otherAt === current || q.options.length === 0) &&
+      draft.own(q.question).draft.unready
+    );
+  });
+  /** Whose skills "/" names in an answer: the session that asked. */
+  const reader = $derived({ session: request.instanceId });
 
   /** Whether a question's answer is the reader's own words. */
   const otherPicked = (q: UserQuestion): boolean => {
@@ -623,45 +598,22 @@
         // Back to words already written: they are the answer again.
         writeOther(q, others[q.question] ?? "");
       },
-      () => otherField
+      () => card?.querySelector<HTMLElement>(OWN_FIELD)
     );
   }
 
-  /**
-   * The keys the field's line answers: Enter is the foot's press (on to the
-   * next question, or the card's answer), Esc puts it down and hands focus
-   * back to its question's chips. Shift+Tab out of it reaches those chips on
-   * its own: they are the tab stop before it.
-   */
-  function otherKey(event: KeyboardEvent): void {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      focusQuestion();
-      draft.value.otherAt = null;
-      return;
-    }
-    ownEnter(event);
+  /** Esc in Other's field folds it back into its option, the focus on it. */
+  function shutOther(): void {
+    openField(
+      () => {
+        draft.value.otherAt = null;
+      },
+      () => card?.querySelector<HTMLElement>(OWN_OPTION)
+    );
   }
 
-  /**
-   * Enter in a field of the reader's own words: the foot's press. A question
-   * with no options keys its open field with this alone: it has no choices
-   * for Esc to hand the focus back to.
-   */
-  function ownEnter(event: KeyboardEvent): void {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    // A browser ask's line goes with its Deny.
-    if (browserAsk) {
-      denyBrowser();
-      return;
-    }
-    goOn();
-  }
+  /** What the field's own Enter and send glyph do: the foot's press, in its words. */
+  const step = $derived(last ? askWords.answer : askWords.nextQuestion);
 
   // A permission blocks the turn that asked it, so its answer must land exactly
   // once and only when the hub can take it. An answer that is
@@ -859,6 +811,25 @@
   }
 </script>
 
+<!-- An answer of the reader's own: under `head`, the option it is the
+     answer of, whose row grew to hold it. A card the press answers has no
+     button of its own, so the composer's is its act. -->
+{#snippet ownAnswer(q: UserQuestion, head?: Snippet)}
+  <OwnAnswer
+    action={step}
+    {head}
+    onescape={head && shutOther}
+    onsubmit={goOn}
+    onwrite={(entry) => writeOther(q, entry)}
+    optional={isAnswered(q)}
+    own={draft.own(q.question)}
+    quiet={!pressAnswers}
+    sending={pendingOf("answer")}
+    to={reader}
+    value={others[q.question] ?? ""}
+  />
+{/snippet}
+
 <!-- Under the buttons, one line when the hub refused the answer sent and
      said why. A live region, so the refusal is heard. -->
 {#snippet wait()}
@@ -998,16 +969,19 @@
       </p>
       <!-- The person's own words for the agent, open under the origin:
            Deny sends them with the refusal. -->
-      <AnswerField
-        data-other
-        class="mt-items"
-        disabled={!answerable}
-        oninput={(event) => writeOther(asked?.[0], event.currentTarget.value)}
-        hint={askWords.noteFor(asker)}
-        onkeydown={ownEnter}
-        question={browserAsk.reason}
-        value={others[browserAsk.reason] ?? ""}
-      />
+      <div class="mt-items min-w-0">
+        <OwnAnswer
+          action={DENY}
+          hint={askWords.noteFor(asker)}
+          onsubmit={denyBrowser}
+          onwrite={(entry) => writeOther(asked?.[0], entry)}
+          optional
+          own={draft.own(browserAsk.reason)}
+          quiet
+          to={reader}
+          value={others[browserAsk.reason] ?? ""}
+        />
+      </div>
       <!-- What the answer reaches, before the person commits to it: the
            permission card's own line for that. -->
       <p data-slot="detail" class="mt-items type-body text-tx-2">
@@ -1199,15 +1173,9 @@
             <!-- A question with no options: its answer is the reader's own
                words, so the field "Other" opens stands open in the
                options' place, the question's one tab stop. -->
-            <AnswerField
-              data-open-answer
-              class="mt-items"
-              disabled={!answerable}
-              oninput={(event) => writeOther(q, event.currentTarget.value)}
-              onkeydown={ownEnter}
-              question={q.question}
-              value={others[q.question] ?? ""}
-            />
+            <div class="mt-items min-w-0" data-open-answer>
+              {@render ownAnswer(q)}
+            </div>
           {:else}
             <!-- The question's one tab stop. The options are the
              kit's option group (ui/option-group: a row of option chips, or
@@ -1224,6 +1192,7 @@
               layout={list ? "list" : "chips"}
               multiple={q.multiSelect}
               onenter={goOn}
+              {@attach morph()}
               {@attach turned}
               bind:value={
                 () => pressedOf(q, qi),
@@ -1248,30 +1217,29 @@
               {/each}
               <!-- The reader's own answer, written in the field it opens. -->
               {#if own < 9}
-                <OptionGroupItem
-                  digit={own + 1}
-                  onclick={(event) => pressOther(event, qi)}
-                  value={OTHER}
-                >
-                  {@render face(own + 1, "Other")}
-                </OptionGroupItem>
+                {#snippet otherOption(open: boolean)}
+                  <OptionGroupItem
+                    data-own-option
+                    head={open}
+                    digit={own + 1}
+                    onclick={(event) => pressOther(event, qi)}
+                    value={OTHER}
+                  >
+                    {@render face(own + 1, "Other")}
+                  </OptionGroupItem>
+                {/snippet}
+                {#if otherAt === qi}
+                  <div class="col-span-full min-w-0 basis-full">
+                    {@render ownAnswer(q, openOption)}
+                  </div>
+                {:else}
+                  {@render otherOption(false)}
+                {/if}
+                {#snippet openOption()}
+                  {@render otherOption(true)}
+                {/snippet}
               {/if}
             </OptionGroup>
-            {#if otherAt === qi}
-              <!-- The reader's own answer, a field under the choices it stands
-               in for, before the card's actions: the kit's field, on the
-               step under the choices. -->
-              <AnswerField
-                data-other
-                class="mt-items"
-                disabled={!answerable}
-                oninput={(event) => writeOther(q, event.currentTarget.value)}
-                onkeydown={otherKey}
-                question={q.question}
-                value={others[q.question] ?? ""}
-                bind:ref={otherField}
-              />
-            {/if}
           {/if}
         {/key}
         {#if onScreen}
@@ -1320,9 +1288,9 @@
             {primary}
             fit="prompt-wide"
             disabled={disabledOf("answer") ||
-              !(out || isAnswered(questions[current]))}
+              !(out || (isAnswered(questions[current]) && !filesOnWay))}
             failed={failedOf("answer")}
-            label={last ? "Answer" : askWords.nextQuestion}
+            label={step}
             onclick={goOn}
             pending={pendingOf("answer")}
             pendingLabel="Answering…"

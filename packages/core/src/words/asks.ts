@@ -174,6 +174,8 @@ export const askWords = {
     `Signed in to ${server}. This session was not running then, so this message started it with ${server} signed in. Search for its tools before calling one; if they are missing, call connect_ask for ${server} again: it asks nobody now, and says what this session holds.`,
   /** The record's tail, the server's name, opens the MCP page. */
   recordOnMcpPage: (server: string) => `${server} on the MCP page`,
+  /** A question's answer, sent. */
+  answer: "Answer",
   /** Several questions in one ask, answered one at a time: on to the next, and back to the one before. */
   nextQuestion: "Next",
   previousQuestion: "Back",

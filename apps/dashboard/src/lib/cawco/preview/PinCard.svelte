@@ -84,6 +84,7 @@
   import { refusals } from "../refusals.svelte";
   import { keysChecked } from "../repeated-keys";
   import AttachedGallery from "../transcript/AttachedGallery.svelte";
+  import type { PinQuestions } from "../transcript/ask-cards";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
   import { takesFiles } from "../transcript/file-drop";
   import Turn from "../turn/Turn.svelte";
@@ -91,7 +92,6 @@
   import Who from "../turn/Who.svelte";
   import CommentComposer from "./CommentComposer.svelte";
   import PinMark, { markState } from "./PinMark.svelte";
-  import type { PinQuestions } from "./pin-questions";
 
   let {
     pin,

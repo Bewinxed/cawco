@@ -1,8 +1,10 @@
 <script lang="ts">
   import { plainReferences } from "@cawco/core/reference-faces";
   /**
-   * The field a question or a pick is answered in, in the person's own
-   * words. Its name is a real label and three words: with none, Safari reads
+   * The line a decision page's card is answered on in the person's own
+   * words, where no composer of CawCo's stands over the page (the app, a
+   * phone's Decisions view); anywhere else the composer is the field
+   * (transcript/OwnAnswer, CardWords). Its name is a real label and three words: with none, Safari reads
    * the text round a field to tell whose record would fill it (SafariShared
    * formMetadataSource.js `_matchesForElement`: the page is scanned only for a
    * field with no `<label>`), found "names" and "phone" in a question, and
@@ -16,17 +18,11 @@
   import { Input } from "#lib/components/ui/input/index.js";
 
   let {
-    hint = askWords.yourAnswer.hint,
     question,
     ref = $bindable(null),
     ...rest
-  }: Pick<
-    HTMLInputAttributes,
-    "class" | "disabled" | "onblur" | "oninput" | "onkeydown" | "value"
-  > & {
-    "data-open-answer"?: boolean;
+  }: Pick<HTMLInputAttributes, "onblur" | "oninput" | "onkeydown" | "value"> & {
     "data-other"?: boolean;
-    hint?: string;
     /** What it answers, as asked. */
     question: string;
     ref?: HTMLInputElement | null;
@@ -41,7 +37,7 @@
   {id}
   data-cawco-unkept=""
   aria-describedby="{id}-asked"
-  placeholder={hint}
+  placeholder={askWords.yourAnswer.hint}
   bind:ref
   {...rest}
 />

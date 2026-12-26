@@ -13,17 +13,24 @@ import {
   type TextAttachment,
 } from "@cawco/core/attachments";
 import { heardBody, QUIET_MS, readWhileLive } from "@cawco/core/bounded";
+import { isRecord } from "@cawco/core/is-record";
 import type { SendPayload } from "@cawco/core/protocol";
-import type { SentMessage } from "@cawco/core/session-messages";
+import { isUserAnswers } from "@cawco/core/question";
+import type {
+  PermissionResult,
+  SentMessage,
+  UserAnswers,
+} from "@cawco/core/session-messages";
 import { writeStateFile } from "@cawco/core/state-file";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
+import { commentParts } from "@cawco/core/words-with-files";
 import { delegationHubUrl } from "./delegation";
 import { provenFetch } from "./hub-proof";
 
 const attachmentsDir = (): string => join(homedir(), ".cawco", "attachments");
 
-const fetchFailed = (file: FileAttachment, why: string): Error =>
+const fetchFailed = (file: Pick<FileAttachment, "name">, why: string): Error =>
   new Error(
     `Couldn't fetch the attached file ${file.name} from the hub: ${why}`
   );
@@ -34,7 +41,7 @@ const fetchFailed = (file: FileAttachment, why: string): Error =>
  */
 async function deliverFile(
   sessionId: string,
-  file: FileAttachment
+  file: Pick<FileAttachment, "mediaType" | "name" | "ref">
 ): Promise<string> {
   const path = join(attachmentsDir(), attachedFileName(sessionId, file));
   // Waited on while its bytes arrive: its head, then each chunk.
@@ -79,6 +86,46 @@ async function deliverFile(
     size: bytes.byteLength,
     mediaType: file.mediaType,
   });
+}
+
+/**
+ * The person's answer to a question a harness's own tool asked, as the tool
+ * takes it: words alone, so each picture and file they attached to an answer
+ * of their own (core words-with-files.ts) is put on this machine and named
+ * after its words. One that cannot be fetched fails the answer rather than
+ * reaching the session without it.
+ */
+export async function answerWithFiles(
+  sessionId: string,
+  result: PermissionResult
+): Promise<PermissionResult> {
+  if (!(result.behavior === "allow" && isRecord(result.updatedInput))) {
+    return result;
+  }
+  const { answers } = result.updatedInput;
+  if (!isUserAnswers(answers)) {
+    return result;
+  }
+  const said = async (entry: string): Promise<string> => {
+    const { attachments, words } = commentParts(entry);
+    if (attachments.length === 0) {
+      return entry;
+    }
+    const lines = await Promise.all(
+      attachments.map((one) => deliverFile(sessionId, one))
+    );
+    return [words, lines.join("\n")].filter(Boolean).join("\n\n");
+  };
+  const told: UserAnswers = {};
+  for (const [question, given] of Object.entries(answers)) {
+    told[question] = Array.isArray(given)
+      ? await Promise.all(given.map(said))
+      : await said(given);
+  }
+  return {
+    ...result,
+    updatedInput: { ...result.updatedInput, answers: told },
+  };
 }
 
 /**

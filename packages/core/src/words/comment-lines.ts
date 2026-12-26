@@ -32,9 +32,12 @@ export const commentsFull = (
  * `\\n/name`, which no harness takes for one (skill-words.ts).
  */
 const saidLine = (opens: string, text: string): string =>
-  `${opens}${text.replaceAll("\n", `\n${UNDER}`)}`;
+  `${opens}${underItem(text)}`;
 /** What a further line of the person's words stands under its item by. */
-const UNDER = "  ";
+export const UNDER = "  ";
+/** `text` in a list item, each further line of it under the item. */
+export const underItem = (text: string): string =>
+  text.replaceAll("\n", `\n${UNDER}`);
 
 /** What a delivery's line of the person's note opens with. */
 const NOTED = "- My note with these comments: ";

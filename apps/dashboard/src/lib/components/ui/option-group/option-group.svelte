@@ -28,9 +28,9 @@
     base: chipsVariants(),
     variants: {
       layout: {
-        chips: "",
+        chips: "content-start",
         grid: "grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--option-cell,--spacing(28))),1fr))]",
-        list: "grid grid-cols-1",
+        list: "grid grid-cols-1 content-start",
         tiles:
           "grid grid-cols-(--tiles-cols) max-phone:grid-cols-(--tiles-cols-phone)",
       },

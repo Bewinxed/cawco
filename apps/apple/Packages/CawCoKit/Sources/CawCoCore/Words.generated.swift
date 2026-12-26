@@ -1822,6 +1822,9 @@ public enum Words {
             "\(server) on the MCP page"
         }
 
+        /// A question's answer, sent.
+        public static let answer = "Answer"
+
         /// Several questions in one ask, answered one at a time: on to the next, and back to the one before.
         public static let nextQuestion = "Next"
 

@@ -30,6 +30,7 @@
 import { z } from "zod";
 import type { BrowserAskFrame, ConnectAskFrame } from "./act-asks";
 import { CARD_QUESTION, CARD_WAITS } from "./ask-card";
+import { saidWithNames } from "./attachments";
 import { canonicalJson } from "./canonical-json";
 import { ASKED_ON } from "./element-asks";
 import { everyOf } from "./every-of";
@@ -40,7 +41,9 @@ import { sessionLink } from "./references";
 import type { UserAnswers } from "./session-messages";
 import { STANDING_GRANT } from "./standing-grants";
 import { askLinkWords } from "./words/ask-link";
+import { UNDER, underItem } from "./words/comment-lines";
 import { connectAnsweredWords } from "./words/connect-lines";
+import { commentParts } from "./words-with-files";
 
 export type AskState = "open" | "answered" | "withdrawn";
 
@@ -624,7 +627,7 @@ export const askPersonSaid = ({ answer, asked }: AskRecord): string[] => {
     return by.quote ? [`“${by.quote}”`] : [];
   }
   if (result.behavior === "deny") {
-    const reason = result.message.trim();
+    const reason = commentParts(result.message).words;
     return reason && asked.kind !== "question" ? [reason] : [];
   }
   if (asked.kind !== "question") {
@@ -635,7 +638,9 @@ export const askPersonSaid = ({ answer, asked }: AskRecord): string[] => {
     return [result.answers?.[question] ?? []]
       .flat()
       .flatMap((said, at) =>
-        labels.has(said) ? [] : [`${at === 0 ? ": " : ", "}${said}`]
+        labels.has(said)
+          ? []
+          : [`${at === 0 ? ": " : ", "}${underItem(commentParts(said).words)}`]
       );
   });
 };
@@ -706,7 +711,7 @@ const answerWords = (answer: string | string[] | undefined): string => {
   return Array.isArray(answer) ? answer.join(", ") : answer;
 };
 
-/** A question's questions, each with its answer when it has one. */
+/** A question's questions, each with its answer when it has one, a list item whose further lines stand under it. */
 const questionLines = (
   questions: readonly { question: string }[],
   answers?: UserAnswers
@@ -714,7 +719,7 @@ const questionLines = (
   questions
     .map((one) =>
       answers
-        ? `- ${one.question}: ${answerWords(answers[one.question])}`
+        ? `- ${one.question}: ${underItem(answerWords(answers[one.question]))}`
         : `- ${one.question}`
     )
     .join("\n");
@@ -770,18 +775,41 @@ const OUTCOMES = everyOf<AskOutcome>()([
   "handedback",
 ]);
 
+/** Where a question ends and its answer opens, in its item's line. */
+const ASKED_END = "?: ";
+
 /**
  * The answers an answered question's message gives (`questionAnsweredText`),
- * in the order asked: each `- <question>: <answer>` line's answer.
+ * in the order asked, each on one line: each `- <question>: <answer>`
+ * item's answer, its further lines with it, and the names of what the
+ * person attached to it.
  */
-export const answersOf = (text: string): string[] =>
-  text
-    .split("\n")
-    .filter((line) => line.startsWith("- "))
-    .flatMap((line) => {
-      const at = line.lastIndexOf(": ");
-      return at < 0 ? [] : [line.slice(at + 2)];
-    });
+export const answersOf = (text: string): string[] => {
+  const items: string[] = [];
+  let open = false;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("- ")) {
+      items.push(line);
+      open = true;
+    } else if (open && line.startsWith(UNDER)) {
+      items.push(`${items.pop()}\n${line.slice(UNDER.length)}`);
+    } else {
+      open = false;
+    }
+  }
+  return items.flatMap((item) => {
+    const [first = ""] = item.split("\n");
+    const asked = first.indexOf(ASKED_END);
+    const at = asked < 0 ? first.lastIndexOf(": ") : asked + 1;
+    if (at < 0) {
+      return [];
+    }
+    const { names, words } = saidWithNames(item.slice(at + 2));
+    return [
+      [words.replace(/\s*\n\s*/gu, " "), ...names].filter(Boolean).join(", "),
+    ];
+  });
+};
 
 /**
  * The questions a dismissed question's message names (`questionAnsweredText`),

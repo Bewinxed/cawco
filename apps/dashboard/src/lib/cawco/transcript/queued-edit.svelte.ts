@@ -14,7 +14,7 @@ import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type MentionField from "../find/MentionField.svelte";
 import type { Message, Rows } from "../types";
 import type { ComposerDraft } from "./composer-draft.svelte";
-import type { ComposerFleet } from "./composer-fleet";
+import type { ComposerFleet } from "./composer-parts";
 import type { ComposerStack, OpenedSurface } from "./composer-stack.svelte";
 import { measureShape } from "./grown";
 import { opensTurn } from "./rows";

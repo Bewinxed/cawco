@@ -36,6 +36,7 @@
     value,
     digit,
     tile = "words",
+    head = false,
     disabled = false,
     class: className,
     onclick,
@@ -50,6 +51,8 @@
     digit?: number;
     /** In a `tiles` group: its name over its note, the same in the card of an option that shows its answer (`shown`, OptionShown), or a picture filling a square tile. */
     tile?: "words" | "shown" | "picture";
+    /** It has grown into the field its answer is written in, as that field's first row: its mark, its words and its digit as they were, and the field's edge round them in place of its own. */
+    head?: boolean;
   } = $props();
 
   const group = useOptionGroup();
@@ -90,6 +93,8 @@
               ? "option-cover"
               : "control-dashed-off disabled:[--control-fill:transparent] disabled:text-tx-2 steps-in p-inset",
           ]),
+    head &&
+      "w-full border-transparent bg-transparent p-0 ps-0! shadow-none [--control-layer-before:none] [&>[data-slot=option-mark]]:ms-0",
     className
   )}
   aria-checked={chosen}

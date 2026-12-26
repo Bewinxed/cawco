@@ -27,6 +27,7 @@
   import { unhandled } from "@cawco/core/unhandled";
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import { entryLine } from "@cawco/core/words-with-files";
   import { setContext } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
@@ -251,7 +252,7 @@
       return [
         ...(record.by ? [answeredWhere(record.by)] : []),
         ...(own.length > 0
-          ? [transcriptWords.blockPickOwnWords(own.join(", "))]
+          ? [transcriptWords.blockPickOwnWords(own.map(entryLine).join(", "))]
           : []),
       ].filter((line): line is string => line !== null);
     }

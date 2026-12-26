@@ -5,7 +5,7 @@
  * its machine can't read for that same refusal (the hub's
  * `harness-refused`), once rows stand where the pane would say so.
  */
-import type { ComposerFleet } from "./composer-fleet";
+import type { ComposerFleet } from "./composer-parts";
 
 export interface HarnessStartParts {
   fleet: () => ComposerFleet | undefined;

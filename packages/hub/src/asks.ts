@@ -114,9 +114,11 @@ import {
 } from "@cawco/core/words/ask-lines";
 import { changingLines } from "@cawco/core/words/changing-lines";
 import { noticeWords } from "@cawco/core/words/notices";
+import { commentParts } from "@cawco/core/words-with-files";
 import { z } from "zod";
 import { QUESTION_FIELDS, questionInput, questionRefusal } from "./ask-fields";
 import type { AskShown } from "./ask-shown";
+import { CarriedFiles } from "./carried-files";
 import type { DbShape } from "./db";
 import { defineTool, sentence } from "./mcp-tool";
 import { uuidOf } from "./named-uuid";
@@ -126,6 +128,7 @@ import type { ProjectSettings } from "./project-settings";
 import type { AnyProblem, ProblemsOf } from "./refusal";
 import type { Relay } from "./relay";
 import type { Routines } from "./routines";
+import type { Carried } from "./trigger-event";
 import type { DiscardProblem } from "./workspace-discards";
 
 /** The session tools asks give, by name: what a call is routed by (delegation-mcp.ts). */
@@ -343,7 +346,7 @@ export interface AsksDeps {
   readonly tell: (
     instanceId: string,
     text: string,
-    said: { personSaid: string[]; uuid?: string }
+    said: { carried?: Carried; personSaid: string[]; uuid?: string }
   ) => void;
   /** CawCo's own word to a session about its ask (core `ASK_TOLD_ORIGIN`), which starts its turn: `line` is what the person reads of it. */
   readonly word: (instanceId: string, text: string, line: string) => void;
@@ -551,13 +554,51 @@ const repeats = (open: AskRecord, asked: AskedQuestion): boolean => {
   return asked.questions.some((one) => words.has(plainWords(one.question)));
 };
 
+/** `ask` as its answer's message says it: what the person attached to words of their own (core words-with-files.ts) named by how the message carries it, in `files`. */
+const answeredWith = (ask: AskRecord, files: CarriedFiles): AskRecord => {
+  const { answer } = ask;
+  if (!answer) {
+    return ask;
+  }
+  const said = (entry: string): string => {
+    const { attachments, words } = commentParts(entry);
+    return attachments.length > 0 ? files.said(words, attachments) : entry;
+  };
+  const { result } = answer;
+  if (result.behavior === "deny") {
+    return {
+      ...ask,
+      answer: {
+        ...answer,
+        result: { ...result, message: said(result.message) },
+      },
+    };
+  }
+  const answers = Object.entries(result.answers ?? {}).map(
+    ([question, given]) =>
+      [question, Array.isArray(given) ? given.map(said) : said(given)] as const
+  );
+  return {
+    ...ask,
+    answer: {
+      ...answer,
+      result: { ...result, answers: Object.fromEntries(answers) },
+    },
+  };
+};
+
 export const createAsks = (deps: AsksDeps) => {
   /** The answer's message, to the session that asked now (a fold moves its row). */
-  const tellAnswered = (ask: AskRecord): void =>
-    deps.tell(ask.instanceId, askAnsweredText(ask), {
+  const tellAnswered = (ask: AskRecord): void => {
+    const files = new CarriedFiles();
+    const text = askAnsweredText(answeredWith(ask, files));
+    const { carried } = files;
+    deps.tell(ask.instanceId, text, {
+      ...(carried ? { carried } : {}),
       personSaid: askPersonSaid(ask),
       ...(isGranted(ask.asked) ? { uuid: answerSend(ask.id) } : {}),
     });
+  };
 
   /** Why `instanceId`'s asks are over; undefined while the work they belong to goes on. */
   const overWhy = (instanceId: string): string | undefined => {

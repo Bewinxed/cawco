@@ -220,6 +220,25 @@ const ATTACHED_PICTURE =
 const SAID_ATTACHED =
   /\n*^- I attached: .+(?: \(picture \d+ of this message, .+\)|, its words below in <pasted-text name=".*">|, its "Attached file" line below)$/gmu;
 
+/** The name {@link SAID_ATTACHED} says, in one line of it. */
+const SAID_NAME =
+  /^- I attached: (.+?)(?: \((?:picture \d+ of this message|[\d.]+ [KMG]?B), .+|, its words below in <pasted-text name=".*">)$/u;
+
+/** What an entry of the person's says in a message, read back: their words, and the name of each thing its lines say it carries. */
+export const saidWithNames = (
+  text: string
+): { names: string[]; words: string } => {
+  const names: string[] = [];
+  const words = text.split("\n").filter((line) => {
+    const name = SAID_NAME.exec(line)?.[1];
+    if (name) {
+      names.push(name);
+    }
+    return !name;
+  });
+  return { names, words: words.join("\n").trim() };
+};
+
 /** A user turn's words without the lines that name its pictures and files to the session: each shows as itself. */
 export const withoutPictureLines = (text: string): string => {
   const typed = text.replace(ATTACHED_PICTURE, "").replace(SAID_ATTACHED, "");

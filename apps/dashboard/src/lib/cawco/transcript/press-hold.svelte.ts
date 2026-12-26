@@ -19,7 +19,7 @@ import { FLOAT } from "#lib/components/ui/top-layer.js";
 import { felt } from "#lib/platform/feel.svelte.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import type { ComposerDraft } from "./composer-draft.svelte";
-import type { ComposerFleet } from "./composer-fleet";
+import type { ComposerFleet } from "./composer-parts";
 
 /** What answers a press on the pill itself: its own controls, and a float opened over it. */
 const ANSWERS_ITSELF = `button, a, input, ${FLOAT}`;

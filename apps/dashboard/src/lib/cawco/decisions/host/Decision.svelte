@@ -79,7 +79,6 @@
   import DecidedBy from "./DecidedBy.svelte";
   import { optionLineOf, textOf } from "./option-line";
   import {
-    type DecisionHost,
     decisionHost,
     hearWidths,
     keeps,
@@ -295,7 +294,7 @@
   /** On a page, Other pressed, and what is written on its line, kept once typing rests, as he leaves it, or on Enter. */
   let pageOtherOpen = $state(false);
   let pageWords = $state<string | null>(null);
-  let pageField: HTMLInputElement | null = null;
+  let pageField = $state<HTMLInputElement | null>(null);
   let wordsTimer: ReturnType<typeof setTimeout> | undefined;
   /** His words kept on the page now; a line he emptied is no answer any more. */
   function keepWords(): void {
@@ -317,20 +316,16 @@
     );
   }
   /**
-   * His own words in place of a pick: the composer's host keeps them itself
-   * (`other`); a page keeps them on the card's id, as its overlay keeps a
-   * pick (`cawco.words`).
+   * On a page, his own words in place of a pick, kept on the card's id as its
+   * overlay keeps a pick (`cawco.words`), on a line under the options.
    */
-  const other = $derived.by((): DecisionHost["other"] => {
-    if (host.other) {
-      return host.other;
-    }
-    if (!bridge()?.words) {
-      return undefined;
+  const pageOther = $derived.by(() => {
+    if (host.other || !bridge()?.words) {
+      return;
     }
     return {
       open: () => pageOtherOpen || writing === "words" || keptWords !== null,
-      press: (event) => {
+      press: (event: MouseEvent) => {
         event.preventDefault();
         if (writer) {
           writer.ask(id, "words");
@@ -344,12 +339,12 @@
         );
       },
       text: () => pageWords ?? keptWords ?? "",
-      write: (text) => {
+      write: (text: string) => {
         pageWords = text;
         clearTimeout(wordsTimer);
         wordsTimer = setTimeout(keepWords, TYPING_RESTS_MS);
       },
-      keys: (event) => {
+      keys: (event: KeyboardEvent) => {
         if (event.key === "Escape") {
           event.preventDefault();
           pageOtherOpen = false;
@@ -360,12 +355,10 @@
           keepWords();
         }
       },
-      field: (input) => {
-        pageField = input;
-      },
     };
   });
-  let otherField = $state<HTMLInputElement | null>(null);
+  /** Other, wherever the card stands: the composer's host keeps his words itself. */
+  const other = $derived(host.other ?? pageOther);
   // A pick on the page is the answer: his line goes back to waiting.
   $effect(() => {
     if (chosen.length > 0) {
@@ -376,10 +369,6 @@
       });
     }
   });
-  $effect(() => {
-    other?.field(otherField);
-  });
-
   /** The options picked that the card still offers (core `pickOf`'s rule: one a revision took out is no pick). */
   const chosen = $derived(
     (picked[id]?.options ?? []).filter((one) => order.includes(one))
@@ -656,33 +645,43 @@
         {@render renderNode(props.options)}
         {#if other}
           <!-- His own answer: the card's last option, its digit after the
-               writer's, opening the line under the options. Under options
+               writer's, opening the line under the options, or growing into
+               the composer's own field where it stands. Under options
                with drawings it has a row of its own: beside one, it
                stretched the row their names stand on. -->
           <div
             class={[
               "flex min-w-0 self-start",
-              (row || storyWidth > 0) && "col-span-full",
+              (row || storyWidth > 0 || host.other?.open()) && "col-span-full",
             ]}
             data-slot="option-other"
           >
-            <OptionGroupItem
-              digit={options.length < 9 ? options.length + 1 : undefined}
-              onclick={other.press}
-              value={OTHER}
-            >
-              <!-- One line, as every option's keycap and name (Option.svelte): a tile's parts stand in its rows, one under another. -->
-              <span class="flex min-w-0 items-center gap-x-items">
-                {#if options.length < 9}<Kbd
-                    aria-hidden="true"
-                    data-box
-                    look="keycap"
-                    reach="keyboard">{options.length + 1}</Kbd
-                  >{/if}<span class="min-w-0 wrap-anywhere text-pretty"
-                  >{parkedWords.other}</span
-                >
-              </span>
-            </OptionGroupItem>
+            {#snippet otherOption()}
+              <OptionGroupItem
+                digit={options.length < 9 ? options.length + 1 : undefined}
+                data-own-option
+                head={host.other?.open()}
+                onclick={other.press}
+                value={OTHER}
+              >
+                <!-- One line, as every option's keycap and name (Option.svelte): a tile's parts stand in its rows, one under another. -->
+                <span class="flex min-w-0 items-center gap-x-items">
+                  {#if options.length < 9}<Kbd
+                      aria-hidden="true"
+                      data-box
+                      look="keycap"
+                      reach="keyboard">{options.length + 1}</Kbd
+                    >{/if}<span class="min-w-0 wrap-anywhere text-pretty"
+                    >{parkedWords.other}</span
+                  >
+                </span>
+              </OptionGroupItem>
+            {/snippet}
+            {#if host.other?.open()}
+              {@render host.other.line(otherOption)}
+            {:else}
+              {@render otherOption()}
+            {/if}
           </div>
         {/if}
       </div>
@@ -694,15 +693,15 @@
         onpress={() => writer.ask(id, "words")}
         writing={writing === "words"}
       />
-    {:else if other?.open()}
+    {:else if pageOther?.open()}
       <AnswerField
         data-other
-        oninput={(event) => other.write(event.currentTarget.value)}
+        oninput={(event) => pageOther.write(event.currentTarget.value)}
         onblur={keepWords}
-        onkeydown={other.keys}
+        onkeydown={pageOther.keys}
         {question}
-        value={other.text()}
-        bind:ref={otherField}
+        value={pageOther.text()}
+        bind:ref={pageField}
       />
     {/if}
     {#if picked[id]?.settled}

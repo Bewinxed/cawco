@@ -29,12 +29,15 @@
 
   let {
     draft,
+    aside = false,
     canvasChip = $bindable(),
     canvasHidden = false,
     onopencanvas,
     onremovecanvas,
   }: {
     draft: ComposerDraft;
+    /** A card stands on the composer's stack over this row. The composer says it of its own: a question's answer in that card is written in a composer too, whose row stands. */
+    aside?: boolean;
     /** The folded canvas's chip, which the canvas folds into and opens out of. */
     canvasChip?: HTMLElement;
     /** Drawn but not shown: the canvas is flying into it. */
@@ -166,7 +169,8 @@
   <Unfold
     ><div
       data-atts
-      class="flex flex-wrap gap-items pointer-events-auto group-data-flush/dock:px-inset transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 group-data-asking/dock:opacity-0 group-data-asking/dock:invisible group-data-asking/dock:transition-fade-hide"
+      class="flex flex-wrap gap-items pointer-events-auto group-data-flush/dock:px-inset transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 aside:opacity-0 aside:invisible aside:transition-fade-hide"
+      data-aside={aside || undefined}
       {...reflow()}
     >
       {#if folded}

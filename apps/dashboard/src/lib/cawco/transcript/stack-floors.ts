@@ -60,7 +60,7 @@ const contentEnd = (node: HTMLElement): number => {
 
 /** The answers a card's answer column holds: its options, else its field. */
 const ANSWERS =
-  '[role="radio"], [role="checkbox"], input:not([type="hidden"]), textarea';
+  '[role="radio"], [role="checkbox"], input:not([type="hidden"]), textarea, [contenteditable="true"]';
 
 /** How far down `answer`'s content its first answer ends, its padding under it: the least of it a card shows. */
 const firstAnswerEnd = (answer: HTMLElement): number => {

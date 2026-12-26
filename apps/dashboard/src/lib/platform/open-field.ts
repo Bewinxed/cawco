@@ -1,3 +1,14 @@
+import { flushSync } from "svelte";
+
+/** Puts the caret after what an editable box holds: focused by script, one starts at its words' head. An input or a textarea keeps its own. */
+export function caretToEnd(field: HTMLElement): void {
+  if (field.isContentEditable) {
+    const caret = getSelection();
+    caret?.selectAllChildren(field);
+    caret?.collapseToEnd();
+  }
+}
+
 /**
  * A field a press opens has the keys as the press ends. iOS raises the
  * keyboard only for a focus made inside the tap's own event, and Svelte's
@@ -7,13 +18,15 @@
  * once it stands, takes the focus, with `options` as `focus` takes them.
  * Called from the press's own handler.
  */
-import { flushSync } from "svelte";
-
 export function openField(
   open: () => void,
   field: () => HTMLElement | null | undefined,
   options?: FocusOptions
 ): void {
   flushSync(open);
-  field()?.focus(options);
+  const opened = field();
+  opened?.focus(options);
+  if (opened) {
+    caretToEnd(opened);
+  }
 }

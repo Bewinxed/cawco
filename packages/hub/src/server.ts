@@ -3229,10 +3229,13 @@ export const createServer = (
       name,
       line,
       live,
+      carried,
       personSaid,
       uuid = crypto.randomUUID(),
       quiet = false,
     }: {
+      /** What goes with the words: the pictures and files the person attached to them. */
+      carried?: Carried;
       line?: string;
       live?: "running" | "ended";
       name: string;
@@ -3251,6 +3254,7 @@ export const createServer = (
       machineId: row.machineId,
       instanceId: row.id,
       payload: {
+        ...carried,
         instanceId: row.id,
         message: {
           type: "user",
