@@ -2095,10 +2095,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     );
 
   /**
-   * An error a story of design `row` threw where a Preview shows its build
-   * (story-errors.ts): kept with it (`meta.faults`) and owed to its agent,
-   * told once the burst is quiet as its stage's errors are. One met in a
-   * build the hub no longer holds, or kept already, is let go.
+   * An error design `row`'s build threw as it was drawn (story-errors.ts):
+   * kept with it (`meta.faults`) and owed to its agent, told once the burst
+   * is quiet as its stage's errors are; one kept already that no session has
+   * heard is offered again. One met in a build the hub no longer holds is
+   * let go.
    */
   const storyFault = (row: ArtifactRow, report: PageFaultReport): void => {
     const { build, fault } = report;
@@ -2115,12 +2116,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       row.revision,
       fault
     );
-    if (!kept) {
-      return;
+    if (kept) {
+      docs.transact(row.id, "hub", (doc) => {
+        setMeta(doc, "faults", kept);
+      });
     }
-    docs.transact(row.id, "hub", (doc) => {
-      setMeta(doc, "faults", kept);
-    });
     if (errorsOwed(row, docs.doc(row.id)).length > 0) {
       marked(row.id);
     }
@@ -7915,7 +7915,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * (`meta.faults`) for `artifact_read`, the revision it is drawn at now
      * alone, each fault once and the first 20 (core `faultsWith`). A
      * report from a page served at another revision is let go: what it met
-     * is no longer what is drawn. A design's, from a Preview of its build,
+     * is no longer what is drawn. A design's, met as its build is drawn,
      * goes to its agent ({@link storyFault}).
      */
     pageFault: (report: PageFaultReport): void => {

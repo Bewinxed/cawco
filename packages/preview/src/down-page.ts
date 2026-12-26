@@ -19,10 +19,17 @@ import {
 import { PREVIEW_PING_HEADER } from "@cawco/core/preview/reach";
 import { PREVIEW_PING_PATH } from "@cawco/core/preview/routes";
 import { GATED_PAGE_WORDS } from "@cawco/core/words/browser";
-import { commonWords } from "@cawco/core/words/common";
 import { downState } from "@cawco/core/words/preview-down";
-import { shellWords } from "@cawco/core/words/shell";
-import { escapeHtml, ownPage } from "./own-page";
+import { type DownScene, downScene } from "./down-scene";
+import { escapeHtml, failedWays, figureBox } from "./empty-page";
+import {
+  PAGE_FAILED,
+  PREVIEW_GONE,
+  PREVIEW_HUB,
+  PREVIEW_MACHINE,
+  PREVIEW_SERVER,
+} from "./figures";
+import { ownPage } from "./own-page";
 
 /**
  * The hops whose page loads again once the origin's ping says it serves: the
@@ -36,6 +43,15 @@ const COMES_BACK: ReadonlySet<PreviewDown> = new Set([
   "reach",
   "workspace",
 ]);
+
+/** Each down state's figure (down-scene.ts). */
+const FIGURE: Record<DownScene, string> = {
+  "page-failed": PAGE_FAILED,
+  "preview-gone": PREVIEW_GONE,
+  "preview-hub": PREVIEW_HUB,
+  "preview-machine": PREVIEW_MACHINE,
+  "preview-server": PREVIEW_SERVER,
+};
 
 /** The ping's asks: from 2 s, doubling to 30 s, for as long as the tab is shown, as a frame's are (dashboard frame-again.svelte.ts `DOWN_PROBES`). */
 const ASKS = { firstMs: 2000, mostMs: 30_000 } as const;
@@ -60,11 +76,11 @@ const LOADS_KEY = "cawco-down-loads";
  */
 const comesBackScript = (): string => `
 if(window.parent===window){
-  const details=document.getElementById("details");
+  const details=document.querySelector("details");
   const loads=()=>{try{const k=JSON.parse(sessionStorage.getItem("${LOADS_KEY}"));return k&&Date.now()-k.at<${LOADS_FORGOTTEN_MS}?k.n:0}catch{return 0}};
   let tries=loads(),timer=0,asking=false,serves=false;
   const load=()=>{
-    if(details&&!details.hidden)return;
+    if(details&&details.open)return;
     try{sessionStorage.setItem("${LOADS_KEY}",JSON.stringify({n:loads()+1,at:Date.now()}))}catch{return}
     location.reload();
   };
@@ -82,7 +98,7 @@ if(window.parent===window){
   };
   if(loads()<${LOADS_IN_A_ROW}){
     document.addEventListener("visibilitychange",()=>{clearTimeout(timer);timer=0;tries=loads();next()});
-    document.querySelector("[data-details]")?.addEventListener("click",()=>{if(serves)load()});
+    details?.addEventListener("toggle",()=>{if(serves)load()});
     next();
   }
 }`;
@@ -108,34 +124,27 @@ export function downPage(
   const said = why
     ? `<meta name="${PREVIEW_WHY_META}" content="${escapeHtml(why)}">`
     : "";
-  const details = why
-    ? `<button type="button" data-details aria-expanded="false" aria-controls="details">${escapeHtml(shellWords.showDetails)}</button><pre id="details" hidden>${escapeHtml(why)}</pre>`
-    : "";
   // `<` as its escape, so nothing in `why` can close the script.
   const message = JSON.stringify({
     type: "cawco:down",
     down,
     why: why ?? null,
   }).replaceAll("<", "\\u003c");
-  const toggle = JSON.stringify([
-    shellWords.showDetails,
-    shellWords.hideDetails,
-  ]).replaceAll("<", "\\u003c");
   const comesBack = request?.method === "GET" && COMES_BACK.has(down);
-  // Try again loads the page afresh; Show details opens the machine's words under the actions, its label turning to Hide details.
-  const script = `<script>document.querySelector("[data-again]").addEventListener("click",()=>{try{sessionStorage.removeItem("${LOADS_KEY}")}catch{}location.reload()});const d=document.querySelector("[data-details]");if(d){const w=${toggle},p=document.getElementById("details");d.addEventListener("click",()=>{const o=p.hidden;p.hidden=!o;d.setAttribute("aria-expanded",String(o));d.textContent=w[o?1:0]})}if(window.parent!==window)window.parent.postMessage(${message},"*")${comesBack ? comesBackScript() : ""}</script>`;
+  // Try again loads the page afresh.
+  const script = `<script>document.querySelector("[data-again]").addEventListener("click",()=>{try{sessionStorage.removeItem("${LOADS_KEY}")}catch{}location.reload()});if(window.parent!==window)window.parent.postMessage(${message},"*")${comesBack ? comesBackScript() : ""}</script>`;
   // A closed preview read in an agent's browser names the call that opens it.
   const agents =
     down === "closed"
       ? gatedLineScript("[data-slot=empty] p", GATED_PAGE_WORDS.closed)
       : "";
   return ownPage({
-    acts: `<div data-box><button type="button" data-again>${escapeHtml(commonWords.tryAgain)}</button>${details}</div>`,
-    mark: down === "gone" ? "gone" : "alert",
+    line: words,
     marked: ` data-down="${down}" role="alert"`,
     meta: `<meta name="${PREVIEW_DOWN_META}" content="${down}">${said}`,
+    picture: figureBox(FIGURE[downScene(down)]),
     scripts: `${agents}${script}`,
     title,
-    words,
+    ways: failedWays(why ? { text: why } : null),
   });
 }

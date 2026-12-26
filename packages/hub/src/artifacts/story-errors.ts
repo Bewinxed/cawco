@@ -1,19 +1,23 @@
 /**
- * An error a design's story throws where a Preview shows its build (a
- * decision page's, a reply block's): the frame reports it as its page's
- * fault (preview overlay/faults.ts), and it is told to the design's agent as
+ * An error a design's story throws where its build is drawn (the design
+ * graph in the panel, a decision page's Preview, a reply block's): the page
+ * reports it as its fault (preview overlay/faults.ts), and it is told to the design's agent as
  * its stage's own errors are (marks.ts `errorsOwed`): once a build, however
  * many Previews, reloads or viewers meet it, never one the stage has told
  * already, and only while the hub holds the build it was met in, so a frame
  * of an older build wakes nobody about code that has changed since.
  */
 
-import type { PageFault, PageFaultsKept } from "@cawco/core/page-faults";
+import {
+  heardAs,
+  type PageFault,
+  type PageFaultsKept,
+} from "@cawco/core/page-faults";
 import { type StageError, storyRefOf } from "@cawco/core/stage";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { heldBuild } from "../stage-builds-kept";
 
-/** A problem of a sheet's that a delivery tells: its stage's, or a story's thrown in a Preview (`previewed`, the key it is heard by). */
+/** A problem of a sheet's that a delivery tells: its stage's, or one its build threw as it was drawn (`previewed`, the key it is heard by). */
 export interface OwedError extends StageError {
   previewed?: string;
 }
@@ -45,8 +49,8 @@ const toldByStage = (
   staged: readonly StageError[],
   heard: ReadonlySet<string>
 ): boolean =>
-  staged.some((error) => error.message.endsWith(message)) ||
-  [...heard].some((key) => !key.startsWith(HEARD) && key.endsWith(message));
+  staged.some((error) => heardAs(error.message, message)) ||
+  [...heard].some((key) => !key.startsWith(HEARD) && heardAs(key, message));
 
 /** The errors Previews met in design `id`'s build held that its agent has not heard: each filed under its story's states file. */
 export function storyErrorsOwed(
@@ -58,7 +62,7 @@ export function storyErrorsOwed(
   const held = heldFaults(id, kept);
   return (held?.faults ?? []).filter(storyThrew).flatMap((fault) => {
     const drawn = (fault.stories ?? []).map(storyRefOf);
-    const file = drawn[0]?.file ?? "";
+    const file = drawn[0]?.file ?? fault.file ?? "";
     const previewed = `${HEARD}${held?.build}:${fault.message}`;
     return heard.has(previewed) || toldByStage(fault.message, staged, heard)
       ? []
@@ -69,7 +73,7 @@ export function storyErrorsOwed(
             frame: null,
             kind: "page" as const,
             line: null,
-            message: stageRenderWords.storyThrewPreviewed(
+            message: stageRenderWords.buildThrew(
               drawn.map(({ story }) => story),
               fault.message
             ),

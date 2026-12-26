@@ -398,8 +398,8 @@ export const graphWords = {
   mounting: (name: string) => `Loading ${name}…`,
   /** The frame a canvas page draws its stories in (stage-host canvas frame-doc.ts), as a screen reader names it. */
   drawingFrame: "Drawing",
-  /** The component threw as it rendered on the stage. */
-  mountFailed: (name: string) => `${name} failed to render`,
+  /** The component threw as it rendered on the stage: the title where it would stand. */
+  mountFailed: (name: string) => `${name} couldn't be drawn`,
   /** A Preview's story names a crop (`parameters.crop`) that nothing it draws matches, said in its Preview's place: the selectors, as written. */
   cropFoundNothing: (story: string, selectors: readonly string[]) =>
     `its story ${story} crops to ${selectors.join(", ")}, which it doesn't draw.`,
@@ -413,18 +413,23 @@ export const graphWords = {
   /** A Preview names stories no states file of its canvas holds, said in the Preview's place. */
   storiesMissing: (canvas: string, missing: readonly string[]) =>
     `${canvas} has no ${missing.length === 1 ? "story" : "stories"} named ${missing.join(", ")}.`,
-  /** A section that isn't drawn, by why (core `StageErrorKind`); the stage's details stand under Show details. */
+  /** A section that isn't drawn, by why (core `StageErrorKind`): the title where it would stand, and its row in the components' menu; the stage's details stand under Show details. */
   sectionFailed: {
-    missing: (name: string) => `${name} has no states yet.`,
-    compile: (name: string) => `${name} failed to build.`,
-    page: (name: string) => `${name} failed to load.`,
+    missing: (name: string) => `${name} has no states yet`,
+    compile: (name: string) => `${name} doesn't build`,
+    page: (name: string) => `${name} didn't load`,
   },
   /**
-   * Under a section or a story that failed, on a page the person sees: the
-   * stage's errors, a story's throw among them, reach the agent's session
-   * (hub marks.ts `errorsOwed`), and its next working save updates the stage.
+   * Under a section or a story that failed, on a page the person sees: how
+   * its agent stands to it (hub marks.ts `errorsOwed`). `told`: a session
+   * has heard it, and a save that mends it is drawn here. `owed`: none has
+   * yet. `untaken`: none takes it, and a comment goes to whoever can.
    */
-  agentTold: "The agent was notified. This updates once fixed.",
+  agent: {
+    told: "Its agent was told. This updates once it's fixed.",
+    owed: "Its agent hasn't been told yet.",
+    untaken: "No agent is on it. Comment to have it fixed.",
+  },
   /** The hub's link down: the stage keeps its last drawing. */
   stale: "Not live: the hub can't be reached. This is the last view it sent.",
 

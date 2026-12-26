@@ -7,11 +7,13 @@
  * agent's dials) are the panel's, never this page's.
  */
 
+import { EMPTY_CSS } from "@cawco/preview/empty-page";
+
 /** What the page keeps below a drawing at its own window, px (the stage's gutter at its foot; its top is the screen's, the head floating over it): a width's document at that window stands as tall as the window less it (runtime.ts `sizeFrame`). None on a page that keeps none. */
 export const WINDOW_INSET = "--cawco-window-inset";
 
 /** The page's own rules: the page, a section that didn't load, the skeleton, the rig, the stage and its rings. */
-const PAGE_CSS = `
+const PAGE_CSS = `${EMPTY_CSS}
 /* How far past its sides a drawing's ink stands before the frame cuts it, as one length: Chrome takes overflow-clip-margin
    as a bare length alone and drops a calc() (computed 0px, so every ring on a drawing's sides was cut). Registered, it
    computes the token sum to px on the frame, and the margin reads that px. */
@@ -32,34 +34,6 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
 }
 @keyframes cawco-wait { from { opacity: 0; } }
 @keyframes cawco-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-/* What failed says so where it would stand: the error formula's line, then Show details. It reads raised on the page, so its
-   details recess inside it in both schemes. */
-.cawco-section-failed, .cawco-stage-failed { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-items); inline-size: 0;
-  min-inline-size: max(100%, calc(var(--spacing) * 60)); box-sizing: border-box; padding: var(--spacing-items); background: var(--color-bg);
-  box-shadow: var(--edge-flat-shadow); border-radius: var(--radius-sm); font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); }
-.cawco-section-failed-line { margin: 0; font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-danger); text-wrap: pretty; }
-/* Who is on it, under what failed: the muted ink, a calm line beside the red one. */
-.cawco-failed-fixing { margin: 0; font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx-2); text-wrap: pretty; }
-/* Show details: the sm ghost, its words standing on the line's start (its own inset pulled back), no disclosure triangle. */
-:is(.cawco-section-failed, .cawco-stage-failed) summary { list-style: none; display: inline-flex; align-items: center; inline-size: fit-content;
-  block-size: var(--spacing-control-sm); padding-inline: var(--spacing-items); margin-inline-start: calc(var(--spacing-items) * -1); border-radius: var(--radius-sm);
-  font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); cursor: pointer; }
-:is(.cawco-section-failed, .cawco-stage-failed) summary::-webkit-details-marker { display: none; }
-/* Its details stand in the card's one track: a wide code frame scrolls inside it, never widens it. */
-:is(.cawco-section-failed, .cawco-stage-failed) details { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-inside); }
-@media (hover: hover) { :is(.cawco-section-failed, .cawco-stage-failed) summary:hover { background: var(--color-ui); } }
-:is(.cawco-section-failed, .cawco-stage-failed) :is(summary, button):focus-visible { outline: 2px solid var(--color-accent);
-  outline-offset: 2px; }
-:is(.cawco-section-failed, .cawco-stage-failed) pre { margin: var(--spacing-inside) 0 0; padding: var(--spacing-items); font: var(--font-weight-normal) var(--text-sm) / var(--leading-base) var(--font-mono);
-  font-variant-ligatures: none; color: var(--color-tx); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--color-bg-2);
-  border-radius: var(--radius-sm); }
-/* Vite's code frame: its columns line up, so it scrolls rather than wraps. */
-.cawco-section-failed pre.cawco-section-failed-frame { white-space: pre; overflow-wrap: normal; overflow-x: auto; }
-/* The place stays whole on one line: the path gives way inside (The Truncate Inside Rule), :line:column never. */
-.cawco-section-failed-place { display: flex; min-inline-size: 0; margin: 0; font: var(--font-weight-normal) var(--text-sm) / var(--leading-base) var(--font-mono); font-variant-ligatures: none;
-  color: var(--color-tx-2); white-space: nowrap; }
-.cawco-section-failed-place > span:first-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-.cawco-section-failed-place > span:last-child { flex: none; }
 /* A width's document (frame-doc.ts): a viewport as wide as its width and as tall as its screen, which the mode sizes
    (runtime.ts \`sizeFrame\`), and as big as what its drawing paints past that (layers.ts \`holdLayers\`); its document's own page drawn in it, no border of its own. */
 .cawco-width-frame { display: block; box-sizing: content-box; inline-size: max(var(--view-w, 100%), var(--drawn-w, 0px)); block-size: max(var(--view-h, 100dvh), var(--drawn-h, 0px));
@@ -107,6 +81,10 @@ html.cawco-stage-page .cawco-canvas { display: flex; flex-direction: column; ali
    window's top, under the head, and scrolls inside itself beneath it; any other drawing stands under the column's padding,
    clear of the head, its inset none: the head's room is a drawing's to keep clear only where it stands under it. */
 html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0; }
+/* What stands where a design couldn't be drawn (fault.ts) is no drawing of any width: whatever the last drawing left the column
+   (a screen's top under the head, a window's width with no gutter), it stands clear of the head inside the page's gutter. */
+html.cawco-stage-page .cawco-canvas:has(> [data-slot="empty"]) { padding: var(--stage-top) var(--spacing-groups) var(--spacing-groups); }
+.cawco-canvas > [data-slot="empty"] { inline-size: calc(100cqi - 2 * var(--spacing-groups)); }
 /* The drawing: its width's document laid out at its width and as tall as its screen, shown at its own width and as tall as it
    and the layers its story opened stand (stage.ts \`laid\`, layers.ts \`holdLayers\`): no paper stands beside a component held to
    its measure, and a popover stands whole where its kit placed it. Its height held while the next drawing mounts, so the page's
@@ -193,15 +171,6 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 .cawco-stage-waiting { display: grid; gap: var(--spacing-items); inline-size: 100%; }
 /* No drawing has laid out yet, so nothing has written \`--frame-w\`: it stands across the page until one has. */
 .cawco-stage-waiting > .cawco-stand-in-body { inline-size: min(var(--frame-w, 100%), 100%); }
-.cawco-stage-failed { justify-items: start; }
-.cawco-stage-failed-head { display: flex; align-items: center; gap: var(--spacing-items); margin: 0; font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-danger); }
-.cawco-stage-failed-head svg { inline-size: var(--spacing-icon-16); block-size: var(--spacing-icon-16); flex: none; }
-.cawco-stage-failed-message { margin: 0; max-inline-size: var(--spacing-measure); font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); overflow-wrap: anywhere; }
-/* Try again: the kit's sm outline button. */
-.cawco-stage-failed button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; block-size: var(--spacing-control-sm);
-  padding-inline: calc(var(--spacing) * 3); border: 1px solid transparent; border-radius: var(--radius-sm); background: var(--color-bg);
-  box-shadow: var(--edge-flat-shadow), var(--lift-shadow); font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); cursor: pointer; }
-@media (hover: hover) { .cawco-stage-failed button:hover { background: var(--color-ui); } }
 .cawco-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 `;
 

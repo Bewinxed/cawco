@@ -1903,6 +1903,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         ? await folderPage()
         : await graphPage(row.id, graph.canvas, {
             files,
+            key: graph.key,
             query: url.searchParams,
           });
     const headers = {

@@ -1131,13 +1131,13 @@ export const artifactErrorsNotice = (
   }: {
     /** Another session's sheet, told to its holder because its maker takes no input: that maker, and why. */
     of?: { maker: string; why: string } | undefined;
-    /** Each was thrown by a story as a Preview showed its build: the sheet compiles. */
+    /** Each was thrown as the panel or a Preview drew its build: the sheet compiles. */
     previewed?: boolean;
   } = {}
 ): string =>
   `${markerTag("artifact-errors", { id, kind, name, title })}[CawCo] ${
     previewed
-      ? `A story of the ${kind} "${name}" (artifact ${id}) threw where a Preview shows it.`
+      ? `A story of the ${kind} "${name}" (artifact ${id}) threw as its build was drawn for the person.`
       : `The ${kind} "${name}" (artifact ${id}) does not compile on its stage; the panel shows the last good render under the error.`
   } ${of ? `It is the sheet ${of.maker} made in its workspace, and ${of.maker} takes no input now (${of.why.replace(CLOSING_STOP, "")}): it is yours to fix, in a follow-up of that work. ` : ""}${
     previewed
