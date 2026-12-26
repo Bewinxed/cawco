@@ -11,7 +11,7 @@
  *    span (or, outside one, on the same line), as `does:` or as the
  *    shorthand field `{ kind, does, ask }`: the hub refuses a create without it.
  * 3. No `artifact_create(` call carries `about`: the field is `ask`.
- * 4. No markdown file of it holds a phrase src/skill-text-rules.ts bans
+ * 4. No markdown file of it holds a phrase skill-text-rules.ts bans
  *    (the design graph's old names, a verdict card, a width number, a frame
  *    per width, a pick through ask, an animated mockup, a weight budget).
  * 5. The skills that route a design (`DESIGN_GRAPH_NAMED`) name the design
@@ -21,7 +21,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { artifactCreate } from "../src/artifacts/tools";
 import { BUNDLED_SKILLS, TEMPLATE_SKILLS } from "../src/bundled-skills";
-import { skillTextProblems } from "../src/skill-text-rules";
+import { skillTextProblems } from "./skill-text-rules";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = ["packages/hub/"];

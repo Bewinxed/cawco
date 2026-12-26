@@ -1,22 +1,15 @@
 /**
- * Words no skill an agent loads may hold, each with the rule it breaks: the
+ * Words no skill CawCo ships may hold, each with the rule it breaks: the
  * design graph's routing (the `show` skill) said one way everywhere. Read by
- * both doors a skill comes in by: `bun run skills:check` over the skills
- * CawCo ships (scripts/skills-check.ts), and a fleet skill installed from a
- * folder (skills.ts `readCheckedFolder`), which is refused in these words.
+ * `bun run skills:check` (skills-check.ts) alone: a skill the person installs
+ * says what its author wrote.
  */
 
 /** One banned phrase and the rule it breaks, said to whoever wrote it. */
 interface SkillTextBan {
-  /** Set where the words are plain ones a skill on any subject may use (a figure, "over budget"): they break the rule only in a file about the design graph. */
-  graphOnly?: true;
   pattern: RegExp;
   rule: string;
 }
-
-/** What a file about the design graph names: the graph, its files or the tools that open and read it. */
-const DESIGN_GRAPH_TEXT =
-  /design graph|states? file|\.stories\.|artifact_(?:create|read|update)/iu;
 
 const SKILL_TEXT_BANS: readonly SkillTextBan[] = [
   {
@@ -32,7 +25,6 @@ const SKILL_TEXT_BANS: readonly SkillTextBan[] = [
     rule: "artifact_create has no `to`: a session's artifacts go to the session it reports to, unopened",
   },
   {
-    graphOnly: true,
     pattern: /\b(?:2529|680)\b/u,
     rule: "a width a frame is read at is one of the design graph's own (artifact_read's state.width)",
   },
@@ -51,20 +43,16 @@ const SKILL_TEXT_BANS: readonly SkillTextBan[] = [
     rule: "a pick between directions is made on the design graph with its Pick, read as artifact_read's `picked`; ask holds a fact or a one-way door",
   },
   {
-    graphOnly: true,
     pattern: /over\W{0,3}budget|250 modules/iu,
     rule: "a states file's weight is reported, never held to a budget",
   },
 ];
 
-/** Each banned phrase a skill's file holds, `text` the whole of it, as one line naming its line number and the rule it breaks. */
-export const skillTextProblems = (text: string): string[] => {
-  const aboutGraph = DESIGN_GRAPH_TEXT.test(text);
-  const bans = SKILL_TEXT_BANS.filter((ban) => aboutGraph || !ban.graphOnly);
-  return text.split("\n").flatMap((line, index) =>
-    bans.flatMap(({ pattern, rule }) => {
+/** Each banned phrase `text` holds, as one line naming its line number and the rule it breaks. */
+export const skillTextProblems = (text: string): string[] =>
+  text.split("\n").flatMap((line, index) =>
+    SKILL_TEXT_BANS.flatMap(({ pattern, rule }) => {
       const found = pattern.exec(line);
       return found ? [`line ${index + 1} says "${found[0]}": ${rule}`] : [];
     })
   );
-};
