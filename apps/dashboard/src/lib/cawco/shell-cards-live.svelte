@@ -4,6 +4,7 @@
    * real Shell (side-pane-live.svelte), from the place the story names. It is
    * opened once what it opens from is drawn, as a press or a key opens it.
    */
+  import { untrack } from "svelte";
   import SidePaneLive from "#lib/design-board/parts/side-pane-shapes/side-pane-live.svelte";
   import { barGlass, type ShellCard } from "./bar-glass.svelte";
 
@@ -32,7 +33,8 @@
         ...frame.querySelectorAll<HTMLElement>(AT[from ?? "composer"]),
       ].find((one) => one.checkVisibility());
       if (at) {
-        barGlass.show(card, from === null ? null : at);
+        // A press or a key, never an effect: `show` reads what it writes, which would have this attachment run again for its own write.
+        untrack(() => barGlass.show(card, from === null ? null : at));
       }
       return at !== undefined;
     };
