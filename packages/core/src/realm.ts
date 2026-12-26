@@ -108,16 +108,20 @@ export function* childElements(parent: ParentNode): Generator<Element> {
  * its document or a node of it keeps that whole document, every module it
  * ran with it, for as long as it is kept: each story opened on a phone held
  * the app of the one before, until Safari ended the tab (2026-12-26). A page
- * the browser puts away to come back to (`persisted`) isn't gone.
+ * the browser puts away to come back to (`persisted`) isn't gone. The window
+ * keeps `run`, and all `run` reaches, until then: whoever is done with the
+ * window sooner stops listening by the function answered.
  */
-export function whenGone(win: Window, run: () => void): void {
+export function whenGone(win: Window, run: () => void): () => void {
+  const stop = () => win.removeEventListener("pagehide", left);
   const left = (event: PageTransitionEvent) => {
     if (!event.persisted) {
-      win.removeEventListener("pagehide", left);
+      stop();
       run();
     }
   };
   win.addEventListener("pagehide", left);
+  return stop;
 }
 
 /** What `node` is drawn inside, as the browser composes it (css-scoping-1, "flattened element tree"): the slot it is given to, its parent, or its shadow root's host; null at its document's root. */
@@ -130,6 +134,23 @@ export const drawnBy = (node: Node): Element | null =>
 /** `el`'s computed style, read by its own window. */
 export const styleOf = (el: Element, pseudo?: string): CSSStyleDeclaration =>
   viewOf(el).getComputedStyle(el, pseudo);
+
+/** An observer made for one window, and what stops the wait for that window to go ({@link whenGone}). */
+interface MadeFor<Observer> {
+  observer: Observer;
+  stop: () => void;
+}
+
+/** Each of `made` disconnected and its window let go of, so nothing a watch heard with is kept once it is done. */
+function letGoOf<Key>(
+  made: Map<Key, MadeFor<MutationObserver | ResizeObserver>>
+): void {
+  for (const { observer, stop } of made.values()) {
+    observer.disconnect();
+    stop();
+  }
+  made.clear();
+}
 
 /**
  * A MutationObserver over nodes of any window, each document's watched by
@@ -145,7 +166,7 @@ export const styleOf = (el: Element, pseudo?: string): CSSStyleDeclaration =>
 export class MutationWatch {
   readonly #heard: (records: MutationRecord[]) => void;
   /** By document, never window: a frame that loads another page keeps its window's name and not its classes. */
-  readonly #made = new Map<Document, MutationObserver>();
+  readonly #made = new Map<Document, MadeFor<MutationObserver>>();
 
   constructor(heard: (records: MutationRecord[]) => void) {
     this.#heard = heard;
@@ -153,26 +174,25 @@ export class MutationWatch {
 
   #of(node: Node): MutationObserver {
     const doc = documentOf(node) ?? document;
-    let one = this.#made.get(doc);
-    if (!one) {
-      const view = viewOf(doc);
-      const { call } = view.Function.prototype;
-      one = new view.MutationObserver(call.bind(this.#heard, undefined));
-      this.#made.set(doc, one);
-      const made = one;
-      whenGone(view, () => {
-        made.disconnect();
-        this.#made.delete(doc);
-      });
+    const had = this.#made.get(doc);
+    if (had) {
+      return had.observer;
     }
-    return one;
+    const view = viewOf(doc);
+    const { call } = view.Function.prototype;
+    const observer = new view.MutationObserver(
+      call.bind(this.#heard, undefined)
+    );
+    const stop = whenGone(view, () => {
+      observer.disconnect();
+      this.#made.delete(doc);
+    });
+    this.#made.set(doc, { observer, stop });
+    return observer;
   }
 
   disconnect(): void {
-    for (const one of this.#made.values()) {
-      one.disconnect();
-    }
-    this.#made.clear();
+    letGoOf(this.#made);
   }
 
   observe(node: Node, init: MutationObserverInit): void {
@@ -180,7 +200,9 @@ export class MutationWatch {
   }
 
   takeRecords(): MutationRecord[] {
-    return [...this.#made.values()].flatMap((one) => one.takeRecords());
+    return [...this.#made.values()].flatMap(({ observer }) =>
+      observer.takeRecords()
+    );
   }
 }
 
@@ -194,7 +216,7 @@ export class MutationWatch {
  */
 export class SizeWatch {
   readonly #heard: ResizeObserverCallback;
-  readonly #made = new Map<Window, ResizeObserver>();
+  readonly #made = new Map<Window, MadeFor<ResizeObserver>>();
   /** The observer each element is watched by: an element moved to another window's document is watched again by that window's. */
   readonly #by = new WeakMap<Element, ResizeObserver>();
 
@@ -204,23 +226,21 @@ export class SizeWatch {
 
   #of(el: Element): ResizeObserver {
     const view = viewOf(el);
-    let one = this.#made.get(view);
-    if (!one) {
-      one = new view.ResizeObserver(this.#heard);
-      this.#made.set(view, one);
-      const made = one;
-      whenGone(view, () => {
-        made.disconnect();
-        this.#made.delete(view);
-      });
+    const had = this.#made.get(view);
+    if (had) {
+      return had.observer;
     }
-    return one;
+    const observer = new view.ResizeObserver(this.#heard);
+    const stop = whenGone(view, () => {
+      observer.disconnect();
+      this.#made.delete(view);
+    });
+    this.#made.set(view, { observer, stop });
+    return observer;
   }
 
   disconnect(): void {
-    for (const one of this.#made.values()) {
-      one.disconnect();
-    }
+    letGoOf(this.#made);
   }
 
   observe(el: Element, options?: ResizeObserverOptions): void {
