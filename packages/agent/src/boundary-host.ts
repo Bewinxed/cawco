@@ -99,7 +99,7 @@ import {
   hostArgsOf,
 } from "./boundary/protocol";
 import { isGitDirSync } from "./git-dir";
-import { mountedAnywhere, mountPointsOf } from "./mount-table";
+import { leftMountPoint, mountedAnywhere, mountPointsOf } from "./mount-table";
 import {
   RELAY_SOCKET_ENV,
   RELAY_SOCKET_NAME,
@@ -401,23 +401,6 @@ const relay = await startProxyRelay({
   // The hub's own preview origins, dialed from here (proxy-relay.ts).
   previews: process.env[HUB_PREVIEWS_ENV],
 });
-
-/**
- * A mount point an earlier sandbox left on the host: bwrap makes one for an
- * absent path with ensure_file(dest, 0444), and srt where it makes it itself
- * (`makeableMountPoint`, `openSync(entry, 'wx', 0o444)` at 0.0.84), an empty
- * regular file with no write bits and one link, which no checkout or writer
- * makes. srt no longer tells one apart (0.0.84 has no
- * `isStaleBwrapMountPoint`): one left at a deny path is an existing file to
- * it, bound onto itself read-only and never removed, so at a stand-in's path
- * this host replaces it ({@link makeStandIn}).
- */
-const leftMountPoint = (stat: Stats): boolean =>
-  stat.isFile() &&
-  stat.size === 0 &&
-  // biome-ignore lint/suspicious/noBitwiseOperators: a file mode's write bits, none on a mount point bwrap left
-  (stat.mode & 0o222) === 0 &&
-  stat.nlink === 1;
 
 /** The clone's directories above `path`, outermost first. */
 const above = (path: string): string[] => {
