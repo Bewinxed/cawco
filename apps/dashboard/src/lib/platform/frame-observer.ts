@@ -391,6 +391,8 @@ const readInNextDelivery = (site: Site) => {
 let deliveredAt: number | null = null;
 /** What the frame's last round delivered: a target observed now reports in this frame only if it is deeper than the shallowest of it ({@link reachable}). */
 let lastRound: readonly ResizeObserverEntry[] = [];
+/** How deep the shallowest of {@link lastRound} stands, once a target observed in its frame asks. */
+let shallowest: number | null = null;
 const frameTime = () => Number(document.timeline.currentTime ?? 0);
 const rendering = () => deliveredAt !== null && frameTime() === deliveredAt;
 
@@ -405,6 +407,7 @@ let frameDone: MessageChannel | null = null;
 const frameDrawn = () => {
   deliveredAt = null;
   lastRound = [];
+  shallowest = null;
 };
 /** A delivery came: in its frame's rendering until the frame is drawn. */
 const delivered = () => {
@@ -430,6 +433,7 @@ const delivered = () => {
 const deliver = (entries: ResizeObserverEntry[]) => {
   delivered();
   lastRound = entries;
+  shallowest = null;
   const sites = [...sitesOf(entries)];
   const asked: Site[] = [];
   if (entries.some((entry) => entry.target === document.documentElement)) {
@@ -493,30 +497,60 @@ const isSkipped = (target: Element) => {
   return false;
 };
 
-/** A frame callback is asked for that observes the page's root (`observeFor`). */
-let rootWaits = false;
+/** How deep `target` stands, as a ResizeObserver counts it. */
+const depthOf = (target: Element): number => {
+  let depth = 0;
+  for (let box: Element | null = target; box; box = box.parentElement) {
+    depth += 1;
+  }
+  return depth;
+};
+
+/**
+ * Whether `target`, observed now, reports in this frame. A frame's rounds
+ * each deliver only targets deeper than the shallowest the round before
+ * delivered (w3.org/TR/resize-observer/#gather-active-observations-h), and
+ * one that is not is held back as "ResizeObserver loop completed with
+ * undelivered notifications", its report the next frame's.
+ */
+const reachable = (target: Element): boolean => {
+  if (!rendering()) {
+    return true;
+  }
+  shallowest ??= Math.min(...lastRound.map((entry) => depthOf(entry.target)));
+  return depthOf(target) > shallowest;
+};
+
+/** Targets this frame's rounds can no longer reach, observed in the next frame's callbacks (`observeFor`). */
+const late = new Set<Element>();
 
 /**
  * Observes `target` for its holds, on the border box if any asks for it: a
  * new hold's first report comes in the next delivery. Skipped, its holds
- * wait for it to be shown. The page's root, asked for once a delivery has
- * come in this frame's rendering, is observed from the next frame's
- * callbacks: nothing is shallower, so its report could only be held back
- * as a loop (a comment's thread opening on a phone: its sheet mounts in the
+ * wait for it to be shown. One this frame's rounds can no longer reach
+ * ({@link reachable}) is observed from the next frame's callbacks: its report
+ * could only be held back as a loop. The page's root always is, nothing being
+ * shallower (a comment's thread opening on a phone: its sheet mounts in the
  * flush after the delivery that measured its room, and the reply's composer
- * in it observes the root, transcript/dock-foot `measureEnd`).
+ * in it observes the root, transcript/dock-foot `measureEnd`); so is a box
+ * beside what the round delivered (Jump opening on a phone: its head's fade
+ * mounts in that same flush, and in its own first delivery takes hold of the
+ * scroller beside it, scroll-edge/head-scrub).
  */
 const observeFor = (target: Element) => {
-  if (target === document.documentElement && rendering()) {
-    if (!rootWaits) {
-      rootWaits = true;
+  if (!reachable(target)) {
+    if (late.size === 0) {
       requestAnimationFrame(() => {
-        rootWaits = false;
-        if (holds.has(target)) {
-          observeFor(target);
+        const targets = [...late];
+        late.clear();
+        for (const one of targets) {
+          if (holds.has(one)) {
+            observeFor(one);
+          }
         }
       });
     }
+    late.add(target);
     return;
   }
   const boxes = [...(holds.get(target)?.values() ?? [])].map(
@@ -611,30 +645,6 @@ const rootHold = holdsOf(rootSite);
 export function deliverWithRoot(): void {
   rootHold.observe(document.documentElement);
 }
-
-/** How deep `target` stands, as a ResizeObserver counts it. */
-const depthOf = (target: Element): number => {
-  let depth = 0;
-  for (let box: Element | null = target; box; box = box.parentElement) {
-    depth += 1;
-  }
-  return depth;
-};
-
-/**
- * Whether `target`, observed now, reports in this frame. A frame's rounds
- * each deliver only targets deeper than the shallowest the round before
- * delivered (w3.org/TR/resize-observer/#gather-active-observations-h), and
- * one that is not is held back as "ResizeObserver loop completed with
- * undelivered notifications", its report the next frame's.
- */
-const reachable = (target: Element): boolean => {
-  if (!rendering()) {
-    return true;
-  }
-  const depth = depthOf(target);
-  return lastRound.some((entry) => depthOf(entry.target) < depth);
-};
 
 /** The scrollers that take their rows' height (`sizesToContent`), each with what it does as a row in it is observed. */
 const growing = new WeakMap<Element, () => void>();
