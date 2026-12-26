@@ -143,13 +143,13 @@ export interface SessionQuery {
   id?: string;
 }
 
-/** Whether a database holds sessions: one 2.0 is still making has no table of them yet. */
-const holdsSessions = (db: Database): boolean =>
+const hasTable = (db: Database, name: string): boolean =>
   db
-    .query(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_v2'"
-    )
-    .get() !== null;
+    .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get(name) !== null;
+
+/** Whether a database holds sessions: one 2.0 is still making has no table of them yet. */
+const holdsSessions = (db: Database): boolean => hasTable(db, "session_v2");
 
 /**
  * The root sessions in the database at `path`, `query` narrowing them, each
@@ -334,6 +334,29 @@ export const opencodeReads = {
       }
     }
     return [...seen.values()];
+  },
+
+  /**
+   * Whether anything waits in session `id`'s inbox for its next turn. A
+   * database from before OpenCode kept an inbox (2.0's first tables had
+   * none) holds nothing for it.
+   */
+  waits: async (id: string): Promise<boolean> => {
+    for (const path of opencodeDatabases()) {
+      const waits = await readDbOrFail<boolean>(
+        path,
+        false,
+        (db) =>
+          hasTable(db, "session_inbox") &&
+          db
+            .query("SELECT 1 FROM session_inbox WHERE session_id = ? LIMIT 1")
+            .get(id) !== null
+      );
+      if (waits) {
+        return true;
+      }
+    }
+    return false;
   },
 
   /**

@@ -7754,6 +7754,7 @@ const StopPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       requestId: z.string().optional(),
       sessionId: z.string().optional(),
       stopSequence: z.number().optional(),
+      unread: z.array(z.string()).optional(),
     }),
     "StopPayload",
     "packages/core/src/protocol.ts"

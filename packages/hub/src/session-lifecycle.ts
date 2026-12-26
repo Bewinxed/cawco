@@ -140,6 +140,17 @@ export const createSessionLifecycle = (ports: {
     return { claimedSessionIds };
   };
 
+  /** What stops of `row` ended unread, for a server that keeps what waits in its sessions ({@link StopPayload.unread}). */
+  const unreadIn = (row: OwnedRow): Pick<StopPayload, "unread"> => {
+    if (traitsOf(row.harness).custody !== "server") {
+      return {};
+    }
+    const unread = ports.db
+      .sendsIn(row.id, ["pending", "failed", "cancelled", "replaced"])
+      .flatMap((send) => (send.endedByStop && !send.readAt ? [send.uuid] : []));
+    return unread.length > 0 ? { unread } : {};
+  };
+
   /**
    * `row`'s stop sent to its machine, once for each request that waits on it.
    * `rows`: its machine's sessions ({@link claimedBeside}).
@@ -161,6 +172,7 @@ export const createSessionLifecycle = (ports: {
         ...(row.sessionId ? { sessionId: row.sessionId } : {}),
         cwd: row.cwd,
         ...claimedBeside(row, rows),
+        ...unreadIn(row),
         discard: row.endIntent === "discard" && row.status !== "discarded",
         ...(deletesSession(row.endIntent) ? { forget: true as const } : {}),
       });

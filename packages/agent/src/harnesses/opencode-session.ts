@@ -302,6 +302,10 @@ const randomTail = (): string =>
 const sendTail = (uuid: string): string =>
   base62(createHash("sha256").update(uuid).digest().subarray(0, 14));
 
+/** Whether `messageID` is the message, or the `/compact`, that send `uuid` became, whenever it was handed over. */
+export const isMessageOf = (messageID: string, uuid: string): boolean =>
+  messageID.endsWith(sendTail(uuid));
+
 /**
  * Whether a parked permission should be auto-allowed by the daemon itself.
  * A question always routes — the parent session, or the user, answers it.
@@ -4308,14 +4312,13 @@ export class OpencodeSession implements HarnessSession {
    * adds nothing), so the model never reads it twice.
    */
   #messageOf(uuid: string): string {
-    const tail = sendTail(uuid);
     for (const id of this.#admitted) {
-      if (id.endsWith(tail)) {
+      if (isMessageOf(id, uuid)) {
         this.#admitted.delete(id);
         return id;
       }
     }
-    return messageId(tail);
+    return messageId(sendTail(uuid));
   }
 
   send(

@@ -308,6 +308,7 @@ import {
   forgetBackground,
   type GateEvent,
   isGate,
+  isMessageOf,
   NO_SESSION,
   NO_WORKFLOW_SKILLS,
   OpencodeSession,
@@ -1604,6 +1605,19 @@ const waitingIn = async (client: OpencodeClient, sessionID: string) =>
     ),
     `what waits in the inbox of ${sessionID}`
   );
+
+/** Whether anything may wait in session `sessionID`'s inbox, read in the databases so that no server starts for a session nothing waits in. Databases that can't be read leave it to the server. */
+const mayWait = async (sessionID: string): Promise<boolean> => {
+  try {
+    return answerOf(
+      await storeRead("opencode.waits", sessionID, SESSIONS_READ_MS),
+      `whether anything waits in the inbox of ${sessionID}`
+    );
+  } catch (error) {
+    console.warn(`[opencode] ${errorText(error)}`);
+    return true;
+  }
+};
 
 /** How far session `sessionID` has got on its server: its newest message, and what waits for it. */
 const reachOf = async (
@@ -6648,6 +6662,47 @@ class OpencodeHarness implements Harness<"opencode"> {
   }
 
   /**
+   * The sends of `sessionKey` the hub says were not read as it was stopped
+   * (`unread`, by uuid), taken out of its inbox. OpenCode's interrupt leaves
+   * them there, and so does a server's end, and the next turn read them all
+   * the same, beside the same words sent again. Whatever else waits stays for
+   * that turn: a note, or words typed in OpenCode itself, which nobody says
+   * were not read. One that can't be taken out refuses the stop, and the hub's
+   * next try takes it out; where no server starts, nothing can, and the stop
+   * stands.
+   */
+  async #dropUnread(
+    sessionKey: string,
+    unread: readonly string[]
+  ): Promise<void> {
+    if (unread.length === 0 || !(await mayWait(sessionKey))) {
+      return;
+    }
+    let client: OpencodeClient;
+    try {
+      client = await this.#homeClient(sessionKey);
+    } catch (error) {
+      console.warn(
+        `[opencode] ${sessionKey}: what it was stopped before it read stays in its inbox, as no server starts: ${errorText(error)}`
+      );
+      return;
+    }
+    for (const { id } of await waitingIn(client, sessionKey)) {
+      if (unread.some((uuid) => isMessageOf(id, uuid))) {
+        answerOf(
+          await askOpencode((options) =>
+            client.session.inbox.cancel(
+              { sessionID: sessionKey, inboxID: id },
+              options
+            )
+          ),
+          `the end of message ${id} in the inbox of ${sessionKey}`
+        );
+      }
+    }
+  }
+
+  /**
    * What becomes of the stop of `sessionKey` on `identity`, which didn't
    * answer it: undefined once that server is ended, else why it isn't, in the
    * row's words. A person's press ends one that stands still. One that runs
@@ -6761,6 +6816,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     key,
     press,
     sharedElsewhere,
+    unread,
   }: ServerStopRequest): Promise<ServerStop> {
     if (!directory) {
       throw new Error(
@@ -6775,7 +6831,8 @@ class OpencodeHarness implements Harness<"opencode"> {
         instanceId,
         shared ? [...claimed, key] : claimed,
         forget,
-        press
+        press,
+        unread
       );
       return {
         ended: {
@@ -6809,7 +6866,8 @@ class OpencodeHarness implements Harness<"opencode"> {
     instanceId?: string,
     claimed: readonly string[] = [],
     forget = false,
-    press?: Press
+    press?: Press,
+    unread: readonly string[] = []
   ): Promise<void> {
     if (
       claimed.includes(sessionKey) ||
@@ -6843,6 +6901,10 @@ class OpencodeHarness implements Harness<"opencode"> {
     const held = instanceId ? this.#sessions.get(instanceId) : undefined;
     if (held?.sessionId === sessionKey) {
       await held.dispose();
+    }
+    // One forgotten is never opened again, so nothing reads what waits in it.
+    if (!forget) {
+      await this.#dropUnread(sessionKey, unread);
     }
     // The location is the remaining sessions'; released only by its last. One
     // that can't go now is asked again on its own time: the session has ended.

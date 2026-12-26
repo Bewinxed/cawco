@@ -699,6 +699,8 @@ export interface ServerStopRequest {
   press: { at: number; id: string } | undefined;
   /** Whether another of the supervisor's own rows holds conversation `key`. */
   sharedElsewhere: (key: string) => boolean;
+  /** The sends the hub says were not read as it was stopped, by uuid: none is read later. */
+  unread: readonly string[];
 }
 
 /** How a server-held stop ended: confirmed, or waiting on runners nobody claimed. */

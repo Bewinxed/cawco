@@ -72063,6 +72063,13 @@
           "stopSequence": {
             "description": "Connection-local hub order, echoed by reads begun after receipt.",
             "type": "number"
+          },
+          "unread": {
+            "description": "What stops of this session ended before it read it, by uuid (hub sends.ts\n`stopGiven`): of each the hub says that it was not read, so a harness\nwhose server keeps what waits takes these out, and nothing it was sent\npast CawCo.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

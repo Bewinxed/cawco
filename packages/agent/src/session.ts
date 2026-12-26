@@ -6057,6 +6057,7 @@ export class SessionSupervisor {
     claimedSessionIds = [],
     forget,
     goesOnAs,
+    unread = [],
   }: StopPayload): Promise<void> {
     const stopStartedAt = Date.now();
     const press = this.#pressOf(requestId);
@@ -6082,6 +6083,7 @@ export class SessionSupervisor {
           instanceId,
           key: sessionId ?? session?.sessionId,
           press,
+          unread,
           sharedElsewhere: (key) =>
             [...this.#live.sessions].some(
               ([id, held]) =>

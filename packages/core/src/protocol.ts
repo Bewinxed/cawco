@@ -791,6 +791,13 @@ export interface StopPayload {
   sessionId?: string;
   /** Connection-local hub order, echoed by reads begun after receipt. */
   stopSequence?: number;
+  /**
+   * What stops of this session ended before it read it, by uuid (hub sends.ts
+   * `stopGiven`): of each the hub says that it was not read, so a harness
+   * whose server keeps what waits takes these out, and nothing it was sent
+   * past CawCo.
+   */
+  unread?: string[];
 }
 
 /**
