@@ -871,7 +871,7 @@ import { createTrackers, trackerRoutes } from "./sync";
 import { dashboardRelay, TailnetHttps } from "./tailnet-https";
 import { createTaskApproval } from "./task-approval";
 import { criteriaOf, normaliseTaskRef } from "./task-file";
-import { createTaskInput } from "./task-input";
+import { createTaskInput, makeTaskTurns } from "./task-input";
 import { approvedRoutineCall } from "./task-tools";
 import {
   createTasks,
@@ -11270,6 +11270,7 @@ export const createServer = (
       : (memberOf(fleet, table.routes[DONE_KIND] ?? DEFAULT_ROUTES.done) ??
           BUILT_IN.you);
   };
+  const taskTurns = makeTaskTurns();
   const dispatcher = createDispatcher({
     // A brief a session wrote waits for the fleet's guidance, as a delegate's does.
     briefing: (request) => workItems.briefing(request),
@@ -11303,6 +11304,7 @@ export const createServer = (
     // Made further down: no attempt ends before the hub is up.
     acceptance: { outcome: (item) => acceptanceCheck.outcome(item) },
     tell: (instanceId, words) => workItems.tellSession(instanceId, words),
+    turns: taskTurns,
   });
   tasks.listen(dispatcher.taskChanged);
   tasks.listen(push.taskChanged);
@@ -11315,6 +11317,7 @@ export const createServer = (
     lifetime,
     route: (projectId, event) => triggers.route(projectId, event),
     tasks,
+    turns: taskTurns,
   });
   tasks.listen(taskInput.taskChanged);
   // Every dashboard showing the project reads its tasks again, whoever moved

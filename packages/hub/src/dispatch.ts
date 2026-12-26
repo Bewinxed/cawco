@@ -175,6 +175,7 @@ import { placeWithin, type RunStart, type RunStarted } from "./routine-run";
 import { fits, type PlacedMachine, runsOnValue } from "./runs-on";
 import { moveProblem, waitingStageOf } from "./stages";
 import { criteriaOf, type TaskComment } from "./task-file";
+import type { TaskTurns } from "./task-input";
 import {
   BUDGET,
   hubActor,
@@ -235,6 +236,7 @@ export interface DispatchDeps {
     | "queueTaskStart"
     | "markAttemptUnmet"
     | "setProjectDispatch"
+    | "taskInput"
     | "triggers"
     | "workItemByPrUrl"
     | "workItemTexts"
@@ -280,6 +282,8 @@ export interface DispatchDeps {
   readonly tasks: Tasks;
   /** A word from the hub to a session (work-items.ts `tellSession`): the task The agent is to mark done. */
   readonly tell: (instanceId: string, words: string) => void;
+  /** A start holds its task's turn from before its brief is written until it is recorded (task-input.ts). */
+  readonly turns: TaskTurns;
   /**
    * How a delegate type lands its work, when it says. Fleet delegate types
    * do not; a project's own (`delegates/*.md`, §5.1) will, through this.
@@ -934,6 +938,7 @@ export const createDispatcher = ({
   startForHub,
   tasks,
   tell,
+  turns,
   typeLands,
   workPlaces,
 }: DispatchDeps) => {
@@ -1380,6 +1385,26 @@ export const createDispatcher = ({
   };
 
   /**
+   * What the hub keeps for a session of the comments a new one's brief says,
+   * `said` when each was written, let go of as that brief is recorded: the
+   * ones still gathered (task-input.ts) and the ones the project holds, which
+   * that session would be told again as it runs (triggers.ts `statusMoved`).
+   */
+  const lettingGo = (
+    projectId: string,
+    taskId: string,
+    said: ReadonlySet<number>
+  ): Pick<WorkItemRequest, "briefed"> =>
+    said.size === 0
+      ? {}
+      : {
+          briefed: () => {
+            db.taskInput.letGoSaid(projectId, taskId, said);
+            db.triggers.letGoSaid(projectId, taskId, said);
+          },
+        };
+
+  /**
    * An attempt's work item started, briefed from its task: the request
    * built with the brief, a brief a session wrote held for the guidance it
    * has yet to read, then {@link DispatchDeps.start}; what stops it comes
@@ -1415,19 +1440,11 @@ export const createDispatcher = ({
       return brief;
     }
     const { personSaid, said, words } = brief;
-    const waited = [
-      ...db.triggers.heldComments(project.id, task.id).keys(),
-    ].some((written) => said.has(written));
     const request: WorkItemRequest = {
       parentInstanceId: parent.id,
       prompt: words(""),
       personSaid,
-      // What the project holds of them for the task's next session: this one
-      // reads them in its brief, and is not told them again as it runs
-      // (triggers.ts `statusMoved`).
-      ...(waited
-        ? { briefed: () => db.triggers.letGoSaid(project.id, task.id, said) }
-        : {}),
+      ...lettingGo(project.id, task.id, said),
       // The project's design system, as the attempt's clone holds it, for
       // a task that needs it (spec §5.7, "Use").
       ...(needsDesignSystem(project.template ?? null, task)
@@ -1460,7 +1477,7 @@ export const createDispatcher = ({
     const started = await atStep("start", () =>
       isHubParent(parent.id) ? startForHub(own, parent) : start(request)
     );
-    if (waited) {
+    if (said.size > 0) {
       tasks.heldMoved(project.id, task.id);
     }
     return started;
@@ -1521,26 +1538,34 @@ export const createDispatcher = ({
     if (typeof known !== "string") {
       return known;
     }
-    const started = await startForHub(
-      {
-        ...runRequest(project.id, task, run, {
-          lands: run.orchestrator ? "none" : landsOf(project, task, type),
-          type,
-        }),
-        prompt: runBrief(project, task, run, known),
-        personSaid: runSaid(task, run),
-        cwd: place.cwd,
-        machineId: place.machineId,
-        placeWhy: place.why,
-      },
-      routineParent({
-        id: run.parent.id,
-        name: run.parent.name,
-        projectId: project.id,
-        cwd: place.cwd,
-        machineId: place.machineId,
-      })
+    const said = new Set(answeredOf(task, run).map((comment) => comment.at));
+    const request: Omit<WorkItemRequest, "parentInstanceId"> = {
+      ...runRequest(project.id, task, run, {
+        lands: run.orchestrator ? "none" : landsOf(project, task, type),
+        type,
+      }),
+      prompt: runBrief(project, task, run, known),
+      personSaid: runSaid(task, run),
+      cwd: place.cwd,
+      machineId: place.machineId,
+      placeWhy: place.why,
+      ...lettingGo(project.id, task.id, said),
+    };
+    const started = await turns.run(project.id, task.id, () =>
+      startForHub(
+        request,
+        routineParent({
+          id: run.parent.id,
+          name: run.parent.name,
+          projectId: project.id,
+          cwd: place.cwd,
+          machineId: place.machineId,
+        })
+      )
     );
+    if (said.size > 0) {
+      tasks.heldMoved(project.id, task.id);
+    }
     if (started instanceof ElysiaStatus) {
       return started;
     }
@@ -1627,7 +1652,9 @@ export const createDispatcher = ({
     // From here to its work item being filed, the start holds the task.
     starting.add(key);
     try {
-      return await startHeld(project, task, reportsTo, how);
+      return await turns.run(projectId, task.id, () =>
+        startHeld(project, task, reportsTo, how)
+      );
     } finally {
       starting.delete(key);
     }
