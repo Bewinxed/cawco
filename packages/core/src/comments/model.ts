@@ -80,6 +80,7 @@ import { fnv1a } from "../fnv1a";
 import type { SendTaken, SentTo } from "../held-sends";
 import { commentsFull } from "../words/comment-lines";
 import type { Anchor, PinnedElement } from "./anchor";
+import type { CommentAttachment } from "./attachment";
 
 /**
  * The preview pane's modes, its head's segmented control (V, C, D), told to
@@ -191,25 +192,6 @@ export const SEND_CONTROL_NAMES = everyOf<SendControl>()([
 /** Whether `value` names a control that sends a page. */
 export const isSendControl = (value: unknown): value is SendControl =>
   typeof value === "string" && Object.hasOwn(SEND_CONTROLS, value);
-
-/**
- * A picture, a text or a file a person's entry carries, uploaded to the hub
- * as it was attached (`POST /api/files`) and kept by its reference: the doc
- * holds words, never bytes. A picture reaches the agent as an image block,
- * a text folded into the delivery, a file on the session's machine.
- */
-export interface CommentAttachment {
-  /** A picture's pixels, when the composer read them. */
-  height?: number;
-  kind: "image" | "text" | "file";
-  mediaType: string;
-  name: string;
-  /** The hub's reference to its bytes: `/api/files/<sha256>`. */
-  ref: string;
-  /** Its length in bytes. */
-  size: number;
-  width?: number;
-}
 
 /** A hub file reference: `/api/files/` and the bytes' sha256. */
 export const FILE_REF = /^\/api\/files\/[0-9a-f]{64}$/u;

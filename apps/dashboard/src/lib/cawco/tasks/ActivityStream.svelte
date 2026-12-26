@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { CommentAttachment } from "@cawco/core/comments/model";
+  import type { CommentAttachment } from "@cawco/core/comments/attachment";
   import type { ExternalComment } from "@cawco/core/external-items";
   import type { HeldSends } from "@cawco/core/held-sends";
 

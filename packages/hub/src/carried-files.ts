@@ -13,11 +13,11 @@ import {
   type SendAttachment,
   type TurnImage,
 } from "@cawco/core/attachments";
+import type { CommentAttachment } from "@cawco/core/comments/attachment";
 import {
   attachedLines,
   type Carried as Rides,
 } from "@cawco/core/comments/deliver";
-import type { CommentAttachment } from "@cawco/core/comments/model";
 import { storedFilePath } from "./media";
 import type { Carried } from "./trigger-event";
 

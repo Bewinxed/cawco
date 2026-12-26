@@ -32,10 +32,10 @@
  * 2027-02 on nothing is left to move.
  */
 
+import type { CommentAttachment } from "./comments/attachment";
 import {
   attachmentsProblem,
   COMMENT_LIMITS,
-  type CommentAttachment,
   entryBytes,
   goneOf,
   isObject,

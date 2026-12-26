@@ -6,7 +6,7 @@
    * the hub once, for it to open on.
    */
   import { fileHash } from "@cawco/core/attachments";
-  import type { CommentAttachment } from "@cawco/core/comments/model";
+  import type { CommentAttachment } from "@cawco/core/comments/attachment";
   import { hub } from "#lib/platform/hub.js";
   import { hubFileAsk } from "#lib/platform/hub-read.js";
   import DocThumb from "./DocThumb.svelte";

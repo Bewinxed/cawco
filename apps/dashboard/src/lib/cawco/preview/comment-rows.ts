@@ -2,12 +2,8 @@
  * The Comments rail's rows (the artifact panel's surface brief, The Comments rail): how they are
  * found, ordered and what each carries, shared by the rail and the peek.
  */
-import {
-  type CommentAttachment,
-  eachFileOnce,
-  type Pin,
-  type Said,
-} from "@cawco/core/comments/model";
+import type { CommentAttachment } from "@cawco/core/comments/attachment";
+import { eachFileOnce, type Pin, type Said } from "@cawco/core/comments/model";
 import { field, type MatchEntry, matchOf, parse } from "@cawco/core/find-match";
 import { pinName } from "@cawco/core/pin-name";
 import { newId } from "#lib/platform/id.js";

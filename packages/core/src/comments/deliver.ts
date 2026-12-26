@@ -7,8 +7,8 @@ import { type CanvasDirection, directionKey } from "../stage";
 import { chainWords, statesFileLine, wroteLine } from "../words/comment-lines";
 import { fileViewerWords } from "../words/file-viewer";
 import { type PageAnchor, wholePage } from "./anchor";
+import type { CommentAttachment } from "./attachment";
 import {
-  type CommentAttachment,
   type Pin,
   pinHeld,
   pinKnown,

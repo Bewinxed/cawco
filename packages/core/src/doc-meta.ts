@@ -7,7 +7,7 @@
  */
 import type { ArtifactDoes, ArtifactKind } from "./artifact-kinds";
 import type { Changed } from "./changed-things";
-import type { CommentAttachment } from "./comments/model";
+import type { CommentAttachment } from "./comments/attachment";
 import type { MapChange, MapDoc } from "./doc-maps";
 import type { HeldSends, SentTo } from "./held-sends";
 import type { PageFaultsKept } from "./page-faults";
