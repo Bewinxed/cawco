@@ -105,17 +105,19 @@ const questionWords = (question: CardQuestion, index: number): string => {
  * a question as the person's card says it (core ask-card.ts: what waits on
  * it, what changed since, each question with what it shows, the
  * recommendation and every option with what happens next), or a tool's name
- * and its input summary. The parent reads this off a peer message and
+ * and its input summary, under the subagent that made the call when the
+ * delegate didn't make it itself. The parent reads this off a peer message and
  * answers with the `answer_delegate` tool, so the phrasing has to carry
  * every choice it needs.
  */
 const renderDelegateAsk = ({
   input,
   requestKind,
+  subagent,
   toolName,
 }: Pick<
   ArrivingAsk["payload"],
-  "input" | "requestKind" | "toolName"
+  "input" | "requestKind" | "subagent" | "toolName"
 >): string => {
   const card =
     requestKind === "question" || toolName === ASK_USER_QUESTION
@@ -129,7 +131,8 @@ const renderDelegateAsk = ({
     return head ? `${head}\n\n${body}` : body;
   }
   const summary = JSON.stringify(input);
-  return `${toolName}${summary ? ` — ${summary}` : ""}`;
+  const asker = subagent ? `Its subagent “${subagent}” asks: ` : "";
+  return `${asker}${toolName}${summary ? ` — ${summary}` : ""}`;
 };
 
 /** How the session an ask is routed to answers it, a question or a tool's prompt. */
@@ -715,7 +718,12 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     if (
       delegate &&
       !sendAsk(delegate, controller, {
-        body: reach?.body ?? renderDelegateAsk(asked),
+        body:
+          reach?.body ??
+          renderDelegateAsk({
+            ...asked,
+            subagent: ctx.pending.get(asked.requestId)?.payload.subagent,
+          }),
         instruction:
           reach?.instruction ?? answerHow(asked.requestKind === "question"),
         requestId: asked.requestId,
