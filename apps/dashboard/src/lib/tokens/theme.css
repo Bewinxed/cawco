@@ -816,6 +816,9 @@
      ink's share, lit and unlit dots the same square told apart by ink
      alone; 20% by night (below). */
   --dot-off: 16%;
+  /* A line of words to come, before the page can draw its bones
+     (design.css `bones-lines`). */
+  --bone-line: color-mix(in oklab, var(--color-tx) 9%, transparent);
 }
 
 @theme inline {
@@ -3733,6 +3736,10 @@
   --spacing-hitl-start: calc(var(--x-glyph) - var(--x-rail) - var(--border-w));
   /* cawco/transcript/Transcript.svelte: the room iOS WebKit keeps above the transcript for older turns: some forty seconds of hard flicks one on another, a thousand turns, which a scroll at rest gives back whole (at 100,000px, fifteen flicks to the top of a conversation of 600 turns ended at its 308th and bounced there). Not past 2^19px, where a float still tells 1/32px. One length on every screen: it stands above the rows being read, and measured off the viewport it gave up 9,440px as a phone was turned, and the reader's place with it */
   --spacing-older-room: 500000px;
+  /* cawco/transcript/Transcript.svelte: that room as it stood when the list took a cold load's first screen's place, and stands from then on (OlderPages `kept`) */
+  --spacing-older-kept: var(--older-kept);
+  /* cawco/transcript/Transcript.svelte: the box a cold load's first screen and the room over it stand in, on every engine but iOS WebKit (there, the older room's length): some three phone screens over a usual first screen's rows, for a flick before the page is live, and about as much as the list stands over them once a page is read, so a desk's scroll bar keeps its size */
+  --spacing-first-room: 10000px;
   /* cawco/transcript/Transcript.svelte: the pills' dock, on the latest row's inset, else over the foot's room and a parked prompt */
   --spacing-transcript-dock-bottom: var(
     --latest-inset,

@@ -47,7 +47,9 @@ export interface OlderPagesHost {
     readonly pinBottom: () => void;
     readonly tailTop: (node: HTMLElement) => number;
     readonly scroller: HTMLElement | undefined;
+    readonly headStrip: HTMLElement | undefined;
     readonly touchScroll: boolean;
+    readonly unheard: boolean;
   };
   readonly rowBuild: {
     readonly built: { readonly before: boolean };
@@ -57,6 +59,8 @@ export interface OlderPagesHost {
   };
   readonly rowDraw: {
     readonly renderedRows: Row[];
+    /** Rows held wait to come in front of the first screen's. */
+    readonly waits: boolean;
   };
   readonly session: SessionState;
   readonly shown: boolean;
@@ -121,6 +125,7 @@ export class OlderPages {
     const { list } = this.#host.pin;
     if (
       !(list && this.#host.shown && this.#host.visible && store?.cursor) ||
+      this.#host.pin.unheard ||
       store.hydrating ||
       store.loading ||
       store.olderFault ||
@@ -329,10 +334,30 @@ export class OlderPages {
     if (this.#host.session.olderFault && !this.roomHeld) {
       return "fault";
     }
-    return this.#host.rowBuild.built.before || this.#roomStands || this.roomHeld
-      ? "room"
-      : null;
+    return this.#before || this.#roomStands || this.roomHeld ? "room" : null;
   });
+
+  /** Rows stand before the first one drawn: a page unread, or rows that wait for the first screen to go. */
+  get #before(): boolean {
+    return this.#host.rowBuild.built.before || this.#host.rowDraw.waits;
+  }
+
+  /**
+   * How tall the room stood as the list took the first screen's place, px,
+   * and stands from then on; null where no first screen stood. It was what
+   * that screen's rows left of a set length (Transcript `firstRoom`): at any
+   * other height the rows would move, or the scroll be written to keep them,
+   * under a finger that may be moving it.
+   */
+  kept = $state<number | null>(null);
+
+  /** The first screen goes: the room stays as it stands. */
+  readonly keepRoom = (): void => {
+    this.kept =
+      this.#host.pin.headStrip
+        ?.querySelector('[data-slot="older-room"]')
+        ?.getBoundingClientRect().height ?? null;
+  };
 
   /**
    * THE ROWS HELD IN FRONT STAND IN THE ROOM BEFORE THE LIST.
@@ -553,7 +578,7 @@ export class OlderPages {
     });
 
     $effect.pre(() => {
-      if (this.#host.rowBuild.built.before) {
+      if (this.#before) {
         this.#roomStands = true;
         return;
       }
@@ -579,6 +604,7 @@ export class OlderPages {
       const store = this.paged();
       if (
         !(this.#host.shown && this.#host.visible && store?.cursor) ||
+        this.#host.pin.unheard ||
         store.hydrating ||
         store.loading ||
         store.olderFault

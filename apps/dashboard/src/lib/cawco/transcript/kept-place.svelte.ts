@@ -198,7 +198,7 @@ export class KeptPlace {
    *
    * The place the reader left (first-screen-fit.ts). A reload's server
    * reads the newest page back through it and draws the first screen there
-   * (Transcript `servedPlace`), so the reload paints the place at once.
+   * (Transcript `servedAs`), so the reload paints the place at once.
    */
   resume: Landing | null;
 
@@ -267,24 +267,6 @@ export class KeptPlace {
    * owner's next value, which may be none.
    */
   landingFor: string;
-
-  /**
-   * The reader scrolled the server's first screen to `place`, or back to its
-   * tail (null), and came to rest there (FirstScroll): the list, not drawn
-   * yet, lands there. Kept for the next way back at once, as a rest on the
-   * list is. A record asked for since is where the list lands instead.
-   */
-  standAt = (place: KeptPlaceAt | null): void => {
-    if (this.#host.shown || (this.resume && "at" in this.resume)) {
-      return;
-    }
-    this.resume = place ? { tail: false, ...place } : null;
-    this.#host.pin.atBottom = place === null;
-    rememberPlace(this.landingFor, place);
-    if (place === null && this.#host.landed) {
-      this.#host.pin.pinBottom();
-    }
-  };
 
   /** The row the reader's place is at, while it is being returned to: its index, or -1. */
   anchorIndex = (): number => {
