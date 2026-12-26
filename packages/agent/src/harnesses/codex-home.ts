@@ -125,6 +125,9 @@ export interface CodexEnvironment {
   readonly program: string;
 }
 
+/** Codex's own name for the environment outside any boundary, the app-server's: a session's with no workspace. */
+export const HOST_ENVIRONMENT = "local";
+
 /** The id of workspace `workspace`'s execution environment. */
 export const environmentId = (workspace: string): string =>
   `cawco-${workspace}`;
@@ -258,11 +261,18 @@ export const prepareHome = (
 };
 
 /**
- * The home's `environments.toml`: its local environment, and an
+ * The home's `environments.toml`: its {@link HOST_ENVIRONMENT}, and an
  * environment per workspace a session of it runs in. Codex reads the file
  * once, as an app-server starts (C-a4), so every launch's file names the
  * environments of the home's other live workspaces too: one whose program
  * (its executor) is gone with its workspace is dropped.
+ *
+ * None is a default. With one named, Codex gives a thread that names no
+ * environment every one in the file, not that one alone (codex-rs
+ * exec-server/src/environment.rs `default_environment_ids`, 0.180.0), and a
+ * plain command there is refused: "environment_id is required when multiple
+ * environments are selected". So each session names its own as it starts and
+ * on every turn (codex-session.ts `#environments`).
  */
 const writeEnvironments = async (
   home: string,
@@ -294,7 +304,7 @@ const writeEnvironments = async (
   await writeStateFile(
     path,
     Bun.TOML.stringify({
-      default: "local",
+      default: "none",
       include_local: true,
       environments: [...kept.values()].map((one) => ({
         id: one.id,

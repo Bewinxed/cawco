@@ -121,6 +121,7 @@ import {
   codexEnv,
   codexToStart,
   environmentId,
+  HOST_ENVIRONMENT,
   prepareHome,
   workspaceEnvironment,
 } from "./codex-home";
@@ -801,16 +802,24 @@ class CodexSession implements HarnessSession {
   }
 
   /**
-   * The execution environment a workspace session's every turn names: its
-   * boundary's (C-a3). Named on each turn as well as at the start, so a
-   * thread resumed or forked, which takes no environment as it opens, runs
-   * its first turn in it too. None for a session with no boundary.
+   * Where a turn of the session runs its commands: its boundary's environment
+   * (C-a3), or this machine for a session with no boundary. Named as a thread
+   * starts and on its every turn: a thread resumed or forked can name none as
+   * it opens, and Codex gives one that names none nothing to run a command in
+   * (codex-home.ts `writeEnvironments`), or, in an app-server an earlier
+   * build started, every environment there is.
    */
-  #environments(): V2.TurnEnvironmentParams[] | undefined {
+  #environments(): V2.TurnEnvironmentParams[] {
     const ctx = this.#ctx;
-    return ctx.boundary && ctx.workspace
-      ? [{ environmentId: environmentId(ctx.workspace), cwd: ctx.cwd }]
-      : undefined;
+    return [
+      {
+        environmentId:
+          ctx.boundary && ctx.workspace
+            ? environmentId(ctx.workspace)
+            : HOST_ENVIRONMENT,
+        cwd: ctx.cwd,
+      },
+    ];
   }
 
   /** The handshake, then the thread: started, resumed, or forked off a stored one. */
@@ -818,7 +827,6 @@ class CodexSession implements HarnessSession {
     await this.#peer.handshake();
     const model = codexModelOf(launch.model);
     const ctx = this.#ctx;
-    const environments = this.#environments();
     const settings = {
       cwd: ctx.cwd,
       approvalPolicy: CODEX_MODES[this.#mode].approval,
@@ -847,7 +855,7 @@ class CodexSession implements HarnessSession {
     } else {
       ({ thread } = await this.#peer.request("thread/start", {
         ...settings,
-        ...(environments ? { environments } : {}),
+        environments: this.#environments(),
       }));
     }
     this.#adopted(thread);
@@ -1770,9 +1778,7 @@ class CodexSession implements HarnessSession {
               ? { model: codexModelOf(this.#model)?.id }
               : {}),
             ...(this.#effort ? { effort: this.#effort } : {}),
-            ...(this.#environments()
-              ? { environments: this.#environments() }
-              : {}),
+            environments: this.#environments(),
           },
           { send }
         );
