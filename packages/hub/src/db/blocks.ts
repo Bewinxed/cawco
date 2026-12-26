@@ -1,6 +1,7 @@
 import type { BlockPage, BlockPlace } from "@cawco/core/blocks";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { inArray } from "./in-array";
 import { projectBlocks, viewProposals } from "./schema";
 import type { Tx } from "./tx";
 

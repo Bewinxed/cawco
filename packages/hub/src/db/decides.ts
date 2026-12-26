@@ -14,19 +14,11 @@ import {
 } from "@cawco/core/decides";
 import type { DelegateType } from "@cawco/core/delegate-types";
 import { decidesWords } from "@cawco/core/words/decides";
-import {
-  and,
-  asc,
-  eq,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  ne,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { isReadonlyArrayNonEmpty } from "effect/Array";
 import type { DelegateTypesShape } from "./delegate-types";
+import { inArray } from "./in-array";
 import {
   artifacts,
   cardSettlings,
@@ -564,9 +556,8 @@ export const decidesDb = (
       };
     },
     spend: (instances, since) =>
-      instances.length === 0
-        ? 0
-        : (db
+      isReadonlyArrayNonEmpty(instances)
+        ? (db
             .select({
               total: sql<number>`coalesce(sum(${turnUsage.costUsd}), 0)`,
             })
@@ -577,6 +568,7 @@ export const decidesDb = (
                 gte(turnUsage.at, since)
               )
             )
-            .get()?.total ?? 0),
+            .get()?.total ?? 0)
+        : 0,
   };
 };

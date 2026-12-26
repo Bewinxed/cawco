@@ -1,5 +1,6 @@
-import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { inArray } from "./in-array";
 import { type ActionState, actions } from "./schema";
 
 export type ActionRow = typeof actions.$inferSelect;

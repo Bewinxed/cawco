@@ -8,16 +8,17 @@ import {
   eq,
   gt,
   gte,
-  inArray,
   isNotNull,
   isNull,
-  lt,
   or,
   type SQL,
   sql,
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { chunksOf, isReadonlyArrayNonEmpty } from "effect/Array";
 import { type ArtifactDraws, artifactDrawsDb } from "./artifact-draws";
+import { idStarts } from "./id-starts";
+import { inArray } from "./in-array";
 import {
   artifactChanges,
   artifactRetired,
@@ -731,12 +732,7 @@ export const artifactsDb = (
       db
         .select()
         .from(artifacts)
-        .where(
-          and(
-            gte(artifacts.id, idOrPrefix),
-            lt(artifacts.id, `${idOrPrefix}\uffff`)
-          )
-        )
+        .where(idStarts(artifacts.id, idOrPrefix))
         .all()
         .map(artifactOf),
     byOrigin: (origin) => {
@@ -802,20 +798,20 @@ export const artifactsDb = (
         .all()
         .map(artifactOf),
     ofInstances: (instanceIds) =>
-      instanceIds.length === 0
-        ? []
-        : db
+      isReadonlyArrayNonEmpty(instanceIds)
+        ? db
             .select()
             .from(artifacts)
             .where(
               and(
-                inArray(artifacts.instanceId, [...instanceIds]),
+                inArray(artifacts.instanceId, instanceIds),
                 isNull(artifacts.heldFor)
               )
             )
             .orderBy(desc(artifacts.createdAt))
             .all()
-            .map(artifactOf),
+            .map(artifactOf)
+        : [],
     walk: (after) =>
       db
         .select()
@@ -830,20 +826,24 @@ export const artifactsDb = (
         .limit(WALK_ROWS)
         .all()
         .map(artifactOf),
-    servedOn: (machineIds) =>
-      db
-        .select()
-        .from(artifacts)
-        .where(
-          and(
-            inArray(artifacts.machineId, [...machineIds]),
-            isNotNull(artifacts.sourceWorkspace),
-            isNull(artifacts.heldFor)
-          )
-        )
-        .orderBy(asc(artifacts.createdAt))
-        .all()
-        .map(artifactOf),
+    servedOn: (machineIds) => {
+      const machines = [...machineIds];
+      return isReadonlyArrayNonEmpty(machines)
+        ? db
+            .select()
+            .from(artifacts)
+            .where(
+              and(
+                inArray(artifacts.machineId, machines),
+                isNotNull(artifacts.sourceWorkspace),
+                isNull(artifacts.heldFor)
+              )
+            )
+            .orderBy(asc(artifacts.createdAt))
+            .all()
+            .map(artifactOf)
+        : [];
+    },
     mayWait: () =>
       db
         .select()
@@ -853,10 +853,10 @@ export const artifactsDb = (
         .all()
         .map(artifactOf),
     waitsNot: (ids) => {
-      for (let at = 0; at < ids.length; at += 500) {
+      for (const some of chunksOf(ids, 500)) {
         db.update(artifacts)
           .set({ mayWait: false })
-          .where(inArray(artifacts.id, ids.slice(at, at + 500)))
+          .where(inArray(artifacts.id, some))
           .run();
       }
     },
@@ -1160,16 +1160,14 @@ export const artifactEvents = (db: BunSQLiteDatabase): ArtifactEvents => {
     const noted = [...(goneNoted?.values() ?? [])];
     goneNoted = undefined;
     const kept = new Set<string>();
-    for (let at = 0; at < noted.length; at += 500) {
+    for (const some of chunksOf(
+      noted.map((one) => one.id),
+      500
+    )) {
       for (const row of db
         .select({ id: artifacts.id })
         .from(artifacts)
-        .where(
-          inArray(
-            artifacts.id,
-            noted.slice(at, at + 500).map((one) => one.id)
-          )
-        )
+        .where(inArray(artifacts.id, some))
         .all()) {
         kept.add(row.id);
       }

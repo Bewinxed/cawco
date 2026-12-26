@@ -1,6 +1,7 @@
 # Every finding each Biome plugin must report in its fixtures (scripts/lint/biome-plugins.ts
 # holds a run to this list): `<plugin>/<path>:<line>:<column>`, then the plugin.
 drizzle-one-door/packages/hub/src/planted.ts:2:1 drizzle-one-door
+in-array-names-some/packages/hub/src/planted.ts:2:1 in-array-names-some
 no-raw-deadline/planted.ts:8:23 no-raw-deadline
 no-raw-deadline/planted.ts:10:3 no-raw-deadline
 no-raw-deadline/planted.ts:12:22 no-raw-deadline

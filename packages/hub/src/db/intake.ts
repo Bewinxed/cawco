@@ -41,20 +41,11 @@ import type {
   MirrorState,
   SourceEvent,
 } from "@cawco/providers/provider";
-import {
-  and,
-  asc,
-  eq,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { z } from "zod";
 import { type ItemRow, mirrorRefOf, takeRevision } from "./external-items";
+import { inArray } from "./in-array";
 import type { InboundEventRow } from "./ingress";
 import { externalItems, inboundEvents } from "./schema";
 import type { InboundVia } from "./stored-types";

@@ -40,7 +40,7 @@ import { isRecord } from "@cawco/core/is-record";
  * fleet's history (157 MB of sessions, 188 MB of send bodies, 118 MB of
  * doc updates and 84 MB of delegate events on the live hub, 2026-11-19).
  */
-const LARGE: ReadonlySet<string> = new Set([
+const LARGE_TABLES = [
   "instances",
   "instance_tooling",
   "instance_conversations",
@@ -62,7 +62,12 @@ const LARGE: ReadonlySet<string> = new Set([
   "tool_call_keys",
   "inbound_events",
   "task_runs",
-]);
+] as const;
+
+/** A table whose whole read costs the hub: an empty list never reaches a read of one (in-array.ts). */
+export type LargeTable = (typeof LARGE_TABLES)[number];
+
+const LARGE: ReadonlySet<string> = new Set(LARGE_TABLES);
 
 /**
  * The partial indexes that hold a large table's rows only while something is

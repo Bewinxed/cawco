@@ -7,17 +7,9 @@
  * rows alone.
  */
 import type { FiledTask, FiledTasks } from "@cawco/core/routine-kinds";
-import {
-  and,
-  asc,
-  count,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  sql,
-} from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { inArray } from "./in-array";
 import { projectTasks, routineFindings, taskTriggers } from "./schema";
 
 export type FindingRow = typeof routineFindings.$inferSelect;

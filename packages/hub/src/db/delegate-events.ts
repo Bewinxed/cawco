@@ -9,8 +9,10 @@ import type {
   DelegateSummary,
 } from "@cawco/core/protocol";
 import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
-import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, lt, or, sql } from "drizzle-orm";
+import { isReadonlyArrayNonEmpty } from "effect/Array";
 import type { DbCore } from "./core";
+import { inArray } from "./in-array";
 import { completedTurns, delegateEvents } from "./schema";
 
 /** How many delegate events one page of `delegateEventsPage` holds at most. */
@@ -360,7 +362,7 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
     // report's body, each settled ask's tool input) stays on disk; of a
     // settled ask only how it ended, and by whom, is read.
     delegateSummaries: (parent, delegates) => {
-      if (delegates.length === 0) {
+      if (!isReadonlyArrayNonEmpty(delegates)) {
         return [];
       }
       const mine = and(
@@ -394,7 +396,7 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
         .from(delegateEvents)
         .where(
           or(
-            reportIds.length > 0
+            isReadonlyArrayNonEmpty(reportIds)
               ? inArray(delegateEvents.id, reportIds)
               : undefined,
             and(

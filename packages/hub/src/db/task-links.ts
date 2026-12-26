@@ -35,16 +35,7 @@ import {
   type ProviderId,
 } from "@cawco/providers/provider";
 import { itemOfUrl } from "@cawco/providers/registry";
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  inArray,
-  isNotNull,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import {
   type ItemPatch,
@@ -52,6 +43,7 @@ import {
   mirrorRefOf,
   writeItemById,
 } from "./external-items";
+import { inArray } from "./in-array";
 import { itemFor } from "./intake";
 import {
   externalComments,

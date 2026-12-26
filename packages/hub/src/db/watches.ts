@@ -31,19 +31,10 @@
 
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { FORGE_IDS, PROVIDER_IDS } from "@cawco/providers/provider";
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  like,
-  ne,
-  not,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, like, ne, not, type SQL, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { type Forge, forgeOf, hostnameOf, sameForge } from "../forge-hosts";
+import { inArray } from "./in-array";
 import {
   connectionProjects,
   connections,

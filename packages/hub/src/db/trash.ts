@@ -1,9 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { errnoCode } from "@cawco/core/absent";
 import type { Deleted } from "@cawco/core/fleet";
-import { and, eq, gte, inArray, lt, type SQL, sql } from "drizzle-orm";
+import { and, eq, gte, lt, type SQL, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { z } from "zod";
+import { inArray } from "./in-array";
 import {
   configTrash,
   connectionAreas,

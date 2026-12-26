@@ -22,7 +22,6 @@ import {
   count,
   desc,
   eq,
-  inArray,
   isNotNull,
   isNull,
   like,
@@ -30,6 +29,7 @@ import {
   or,
 } from "drizzle-orm";
 import type { DbCore } from "./core";
+import { inArray } from "./in-array";
 import {
   instances,
   planChanges,

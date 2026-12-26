@@ -13,11 +13,13 @@
  * otherwise be; a work item's session's and its parent's (its report); a
  * project's, machine's or task's every entry that names it.
  */
+
 import { detach } from "@cawco/core/detach";
 import { sessionKey } from "@cawco/core/find";
 import { machineLabel } from "@cawco/core/machine-names";
 import { DAY_MS } from "@cawco/core/time";
 import type { StageKind } from "@cawco/core/views";
+import { chunksOf, type NonEmptyReadonlyArray } from "effect/Array";
 import type {
   FindArtifactRow,
   FindInstanceRow,
@@ -328,7 +330,10 @@ export const createFindIndex = (deps: FindIndexDeps) => {
     }
   };
 
-  const putHubMade = (made: Map<string, string[]>, ids: string[]): void => {
+  const putHubMade = (
+    made: Map<string, string[]>,
+    ids: readonly string[]
+  ): void => {
     for (const id of ids) {
       for (const key of [
         ...(hubMadeOf.get(id) ?? []),
@@ -414,7 +419,7 @@ export const createFindIndex = (deps: FindIndexDeps) => {
   /* ---- the changes heard ---- */
 
   const heard = {
-    sessions(ids: string[]): void {
+    sessions(ids: NonEmptyReadonlyArray<string>): void {
       const fresh = new Map(db.find.instances(ids).map((row) => [row.id, row]));
       const stepsNow = db.find.planSteps(ids);
       for (const id of ids) {
@@ -428,7 +433,7 @@ export const createFindIndex = (deps: FindIndexDeps) => {
       }
       putHubMade(db.find.hubMade(ids), ids);
     },
-    workItems(ids: string[]): void {
+    workItems(ids: NonEmptyReadonlyArray<string>): void {
       const fresh = new Map(
         db.find.workItems(ids).map((item) => [item.id, item])
       );
@@ -439,7 +444,7 @@ export const createFindIndex = (deps: FindIndexDeps) => {
         putItem(id, fresh.get(id), results.get(id));
       }
     },
-    workspaces(ids: string[]): void {
+    workspaces(ids: NonEmptyReadonlyArray<string>): void {
       const fresh = db.find.workspaceBranches(ids);
       const moved = new Set(ids);
       for (const id of ids) {
@@ -456,7 +461,7 @@ export const createFindIndex = (deps: FindIndexDeps) => {
         }
       }
     },
-    artifacts(ids: string[]): void {
+    artifacts(ids: NonEmptyReadonlyArray<string>): void {
       const fresh = new Map(db.find.artifacts(ids).map((row) => [row.id, row]));
       const pages: string[] = [];
       for (const id of ids) {
@@ -468,7 +473,7 @@ export const createFindIndex = (deps: FindIndexDeps) => {
       }
       askBlocks(pages);
     },
-    tasks(projectIds: string[]): void {
+    tasks(projectIds: NonEmptyReadonlyArray<string>): void {
       const fresh = Map.groupBy(
         db.find.tasks(projectIds),
         (task) => task.projectId
@@ -477,7 +482,7 @@ export const createFindIndex = (deps: FindIndexDeps) => {
         putTasks(projectId, fresh.get(projectId) ?? []);
       }
     },
-    routines(ids: string[]): void {
+    routines(ids: NonEmptyReadonlyArray<string>): void {
       const fresh = new Map(db.find.routines(ids).map((row) => [row.id, row]));
       for (const id of ids) {
         const routine = fresh.get(id);
@@ -496,7 +501,7 @@ export const createFindIndex = (deps: FindIndexDeps) => {
       }
       everythingOwed();
     },
-    machines(ids: string[]): void {
+    machines(ids: NonEmptyReadonlyArray<string>): void {
       const fresh = new Map(
         db.machines(ids).map((row) => [row.machineId, row])
       );
@@ -516,7 +521,7 @@ export const createFindIndex = (deps: FindIndexDeps) => {
         }
       }
     },
-    purged(machineIds: string[]): void {
+    purged(machineIds: NonEmptyReadonlyArray<string>): void {
       const moved = new Set(machineIds);
       for (const key of purged) {
         if (moved.has(key.slice(0, key.indexOf(":")))) {
@@ -530,7 +535,9 @@ export const createFindIndex = (deps: FindIndexDeps) => {
         storedOwed.set(machineId, "all");
       }
     },
-  } satisfies { [Kind in keyof ViewChanges]-?: (ids: string[]) => void };
+  } satisfies {
+    [Kind in keyof ViewChanges]-?: (ids: NonEmptyReadonlyArray<string>) => void;
+  };
 
   /* ---- reading whole, as the thread starts ---- */
 
@@ -826,10 +833,9 @@ export const createFindIndex = (deps: FindIndexDeps) => {
     /** The change log named these rows: each read again by key, and what it stands in owed laying. */
     heard(changesHeard: ViewChanges): void {
       for (const kind of VIEW_KINDS) {
-        const ids = changesHeard[kind] ?? [];
         // In bounded lists: under SQLite's bound on a statement's values.
-        for (let at = 0; at < ids.length; at += KEYS_PER_READ) {
-          heard[kind](ids.slice(at, at + KEYS_PER_READ));
+        for (const ids of chunksOf(changesHeard[kind] ?? [], KEYS_PER_READ)) {
+          heard[kind](ids);
         }
       }
     },

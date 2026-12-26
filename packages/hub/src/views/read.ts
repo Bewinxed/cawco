@@ -7,9 +7,11 @@
  * names (views/changes.ts).
  */
 import { Database } from "bun:sqlite";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
+import { chunksOf, type NonEmptyReadonlyArray } from "effect/Array";
 import { openDrizzle } from "../db/connection";
 import { findDb } from "../db/find";
+import { inArray } from "../db/in-array";
 import { keptInstances } from "../db/instances";
 import { agents, instances, projectPlaces, projects } from "../db/schema";
 
@@ -56,11 +58,11 @@ const KEYS_PER_READ = 500;
 /** `read` over `keys` in bounded lists, its answers joined. */
 const inParts = <Key, Row>(
   keys: readonly Key[],
-  read: (part: Key[]) => Row[]
+  read: (part: NonEmptyReadonlyArray<Key>) => Row[]
 ): Row[] => {
   const rows: Row[] = [];
-  for (let at = 0; at < keys.length; at += KEYS_PER_READ) {
-    rows.push(...read(keys.slice(at, at + KEYS_PER_READ)));
+  for (const part of chunksOf(keys, KEYS_PER_READ)) {
+    rows.push(...read(part));
   }
   return rows;
 };
@@ -77,7 +79,7 @@ export const openViewsDb = (path: string) => {
   return {
     find: findDb(db),
     /** Every machine, or these ids'. */
-    machines: (ids?: string[]): ViewMachine[] =>
+    machines: (ids?: readonly string[]): ViewMachine[] =>
       db
         .select({
           machineId: agents.machineId,

@@ -13,7 +13,6 @@ import {
   getTableColumns,
   gt,
   gte,
-  inArray,
   isNotNull,
   isNull,
   notExists,
@@ -22,6 +21,7 @@ import {
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { alias } from "drizzle-orm/sqlite-core";
+import { inArray } from "./in-array";
 import {
   projectTasks,
   taskRuns,
@@ -70,7 +70,7 @@ export type Decide = (
 ) => RunDecision;
 
 /** The states of a run that is still going: what overlap looks for. */
-const LIVE: RoutineRunState[] = ["starting", "running"];
+const LIVE = ["starting", "running"] as const satisfies RoutineRunState[];
 
 export interface TaskTriggersDb {
   /** Its project's trigger of task `taskId`, when the task is a routine or was one. */

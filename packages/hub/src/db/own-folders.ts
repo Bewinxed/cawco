@@ -10,8 +10,9 @@ import type {
   FolderStood,
   OwnFolderPointed,
 } from "@cawco/core/workspace/controls";
-import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { inArray } from "./in-array";
 import { keptInstances } from "./instances";
 import { ownFolder } from "./own-folder";
 import type { WorkspaceRow } from "./project-work";

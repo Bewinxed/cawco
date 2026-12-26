@@ -4,12 +4,17 @@
  */
 
 import type { FleetDeniedTool } from "@cawco/core/fleet";
-import { and, eq, inArray, isNotNull, not, sql } from "drizzle-orm";
+import { and, eq, isNotNull, not, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import {
+  isReadonlyArrayNonEmpty,
+  type NonEmptyReadonlyArray,
+} from "effect/Array";
 import { type AreasDb, areasDb } from "./areas";
 import { type ArtifactEvents, artifactEvents, projectPage } from "./artifacts";
 import type { TakeChanges } from "./board-log";
 import { idList } from "./id-list";
+import { inArray } from "./in-array";
 import { walkOwned } from "./owned-rows";
 import {
   artifacts,
@@ -64,7 +69,10 @@ export const dbCore = (
    * are on its machine; one a fold handed to the survivor, which reads it as
    * its own earlier conversation, stays.
    */
-  const purgeConversations = (tx: Tx, ids: string[]): void => {
+  const purgeConversations = (
+    tx: Tx,
+    ids: NonEmptyReadonlyArray<string>
+  ): void => {
     const going = new Set(ids);
     const named = [
       ...tx
@@ -92,10 +100,10 @@ export const dbCore = (
     ].flatMap(({ machineId, sessionId }) =>
       sessionId ? [{ machineId, sessionId }] : []
     );
-    if (named.length === 0) {
+    const keys = [...new Set(named.map((one) => one.sessionId))];
+    if (!isReadonlyArrayNonEmpty(keys)) {
       return;
     }
-    const keys = [...new Set(named.map((one) => one.sessionId))];
     const held = new Set(
       [
         ...tx
@@ -130,7 +138,7 @@ export const dbCore = (
    * names it (a send, a link, the words its continuation carries, whose
    * files its machine keeps) reaches the session it went on in.
    */
-  const leaveAliases = (tx: Tx, ids: string[]): void => {
+  const leaveAliases = (tx: Tx, ids: NonEmptyReadonlyArray<string>): void => {
     for (const { id, now } of tx
       .select({ id: instances.id, now: instances.continuedInto })
       .from(instances)
@@ -163,11 +171,10 @@ export const dbCore = (
    * transaction — the one way a session leaves the hub, whether its machine
    * went with it or it never started at all.
    */
-  const dropInstances = (tx: Tx, ids: readonly string[]): void => {
-    if (ids.length === 0) {
+  const dropInstances = (tx: Tx, list: readonly string[]): void => {
+    if (!isReadonlyArrayNonEmpty(list)) {
       return;
     }
-    const list = [...ids];
     purgeConversations(tx, list);
     leaveAliases(tx, list);
     // What its plan's steps waited on (db/task-links.ts `planLinkOwner`).

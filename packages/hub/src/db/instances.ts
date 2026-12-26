@@ -38,7 +38,6 @@ import {
   eq,
   getTableColumns,
   gt,
-  inArray,
   isNotNull,
   isNull,
   ne,
@@ -47,12 +46,18 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import {
+  chunksOf,
+  isReadonlyArrayNonEmpty,
+  type NonEmptyReadonlyArray,
+} from "effect/Array";
 import { z } from "zod";
 import { nextTurn } from "../next-turn";
 import { movedOwnFolder, repositoryOf } from "../own-folder";
 import type { BoardChange } from "./board-log";
 import { freeControlled } from "./control";
 import type { DbCore } from "./core";
+import { inArray } from "./in-array";
 import { ownFolder, startedInColumn } from "./own-folder";
 import type { FoldMoved } from "./owned-rows";
 import { projectHoldingOf } from "./projects";
@@ -96,12 +101,12 @@ const ACCOUNT_DIR_HARNESSES = harnessesWith((traits) => traits.accountDir);
  * since woken from. A machine's word that the process runs promotes them to
  * `running`; `stopped` and `discarded` are decisions, never overwritten.
  */
-const MISFILED_LIVE: InstanceStatus[] = [
+const MISFILED_LIVE = [
   "starting",
   "unknown",
   "sleeping",
   "error",
-];
+] as const satisfies InstanceStatus[];
 
 /**
  * A row's promotion to a status a live process earns, on its machine's
@@ -490,7 +495,7 @@ const LISTED_STATUSES = [
   "sleeping",
   "moving",
   "stopping",
-] satisfies InstanceStatus[];
+] as const satisfies InstanceStatus[];
 
 const listedInstances = () =>
   and(
@@ -1440,7 +1445,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
   /** A machine's rows filed under one of `statuses`, owed no spawn, whose process `listed` leaves out. */
   const claimingProcesses = (
     machineId: string,
-    statuses: (typeof instances.$inferSelect.status)[],
+    statuses: NonEmptyReadonlyArray<InstanceStatus>,
     listed: string[]
   ) =>
     db
@@ -1492,8 +1497,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
     // 45 s for the 5,206 sends of one, the hub's thread held all that time
     // through its machine's register (nightly 5224, 2026-10-23).
     const keptAlive = new Set<string>();
-    for (let from = 0; from < sessions.length; from += DATED_CHUNK) {
-      const ids = sessions.slice(from, from + DATED_CHUNK);
+    for (const ids of chunksOf(sessions, DATED_CHUNK)) {
       for (const send of db
         .select({
           instanceId: sentMessages.instanceId,
@@ -1810,19 +1814,21 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         )
         .all()
         .map((row) => row.id),
-    ownedByIds: (machineId, ids) =>
-      ids.length === 0
-        ? []
-        : db
+    ownedByIds: (machineId, ids) => {
+      const named = [...new Set(ids)];
+      return isReadonlyArrayNonEmpty(named)
+        ? db
             .select(ownedColumns)
             .from(instances)
             .where(
               and(
                 eq(instances.machineId, machineId),
-                inArray(instances.id, [...new Set(ids)])
+                inArray(instances.id, named)
               )
             )
-            .all(),
+            .all()
+        : [];
+    },
     removedOn: (machineId) =>
       db
         .select(ownedColumns)
@@ -1858,18 +1864,20 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         ids.add(id);
       }
       // A removed opencode session, which the reconcile recovers.
-      for (const { id } of db
-        .select({ id: instances.id })
-        .from(instances)
-        .where(
-          and(
-            eq(instances.machineId, machineId),
-            eq(instances.machineRemoved, true),
-            inArray(instances.harness, SERVER_HARNESSES)
+      if (isReadonlyArrayNonEmpty(SERVER_HARNESSES)) {
+        for (const { id } of db
+          .select({ id: instances.id })
+          .from(instances)
+          .where(
+            and(
+              eq(instances.machineId, machineId),
+              eq(instances.machineRemoved, true),
+              inArray(instances.harness, SERVER_HARNESSES)
+            )
           )
-        )
-        .all()) {
-        ids.add(id);
+          .all()) {
+          ids.add(id);
+        }
       }
       // What an opencode stop names as claimed, besides `named`.
       for (const { id } of db
@@ -1884,21 +1892,22 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .all()) {
         ids.add(id);
       }
-      return ids.size === 0
-        ? []
-        : db
+      const found = [...ids];
+      return isReadonlyArrayNonEmpty(found)
+        ? db
             .select(ownedColumns)
             .from(instances)
             .where(
               and(
-                inArray(instances.id, [...ids]),
+                inArray(instances.id, found),
                 // By key: the machine tested on each row found, its index
                 // left out (SQLite's unary `+`), which with no statistics
                 // the planner took and read every row of the machine.
                 sql`+${instances.machineId} = ${machineId}`
               )
             )
-            .all();
+            .all()
+        : [];
     },
     endInstance: (id, intent) =>
       db.transaction(
@@ -2638,7 +2647,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
                 "starting",
                 "running",
                 "sleeping",
-              ] satisfies InstanceStatus[])
+              ])
             )
           )
           .returning({ id: instances.id })
@@ -2744,7 +2753,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
       });
     },
     markSeen: (instanceIds, at) =>
-      instanceIds.length > 0
+      isReadonlyArrayNonEmpty(instanceIds)
         ? db
             .update(instances)
             .set({ seenAt: at })
@@ -2753,7 +2762,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
             .all()
         : [],
     markDone: (instanceIds, at) => {
-      if (instanceIds.length > 0) {
+      if (isReadonlyArrayNonEmpty(instanceIds)) {
         db.update(instances)
           .set({ doneAt: at })
           .where(inArray(instances.id, instanceIds))
@@ -2986,7 +2995,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
     // and the ones whose transcript went with the process.
     settleInstances: (machineId, liveIds, heldIds, resumable, resumableAt) => {
       const alive = [...new Set([...liveIds, ...heldIds])];
-      if (resumable) {
+      if (resumable && isReadonlyArrayNonEmpty(CATALOG_PROVES_GONE_HARNESSES)) {
         // The authoritative catalog says which Claude conversations still exist.
         // A previously failed resume is checked too, without launching it again.
         // A process still running is not a conversation gone, catalogued or not.
@@ -3022,7 +3031,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
       // answer that was missing, and without this nothing ever undoes the
       // demotion: one hub restart moved every live session on a machine into
       // "not running" permanently, where the rail files it under history.
-      if (liveIds.length > 0) {
+      if (isReadonlyArrayNonEmpty(liveIds)) {
         // `updatedAt` deliberately untouched, same rule as `sweepBootStatuses`
         // below: the hub learning that a row it had misfiled is alive is the
         // hub correcting itself, not the session doing anything. Stamping it
@@ -3108,35 +3117,34 @@ export const instancesDb = (core: DbCore): InstancesDb => {
       // Attached or still being attached, the process is there: only a row
       // with neither has gone.
       const alive = [...new Set([...liveIds, ...heldIds])];
-      const promoted =
-        liveIds.length === 0
-          ? []
-          : db
-              .update(instances)
-              // `updatedAt` untouched for the same reason the status filter
-              // below omits `running`: a promotion is the hub agreeing with the
-              // beat, not the session moving. It used to be stamped here, which
-              // dated every session the beat corrected to the beat itself.
-              .set(promotedTo("running"))
-              .where(
-                and(
-                  // Found by the ids the beat names: `+` keeps SQLite off
-                  // the machine's and the status's indexes (sqlite.org/
-                  // optoverview.html, "The unary + operator"), by which it
-                  // walked every session the machine ever stopped, 7 ms a beat.
-                  sql`+${instances.machineId} = ${machineId}`,
-                  eq(instances.machineRemoved, false),
-                  inArray(instances.id, liveIds),
-                  // Note the omission of `running`: a row already at `running`
-                  // that the beat lists has not moved, and writing it anyway
-                  // would touch it every 15s, erasing the one column that says
-                  // when a session last did something.
-                  inArray(sql`+${instances.status}`, MISFILED_LIVE)
-                )
+      const promoted = isReadonlyArrayNonEmpty(liveIds)
+        ? db
+            .update(instances)
+            // `updatedAt` untouched for the same reason the status filter
+            // below omits `running`: a promotion is the hub agreeing with the
+            // beat, not the session moving. It used to be stamped here, which
+            // dated every session the beat corrected to the beat itself.
+            .set(promotedTo("running"))
+            .where(
+              and(
+                // Found by the ids the beat names: `+` keeps SQLite off
+                // the machine's and the status's indexes (sqlite.org/
+                // optoverview.html, "The unary + operator"), by which it
+                // walked every session the machine ever stopped, 7 ms a beat.
+                sql`+${instances.machineId} = ${machineId}`,
+                eq(instances.machineRemoved, false),
+                inArray(instances.id, liveIds),
+                // Note the omission of `running`: a row already at `running`
+                // that the beat lists has not moved, and writing it anyway
+                // would touch it every 15s, erasing the one column that says
+                // when a session last did something.
+                inArray(sql`+${instances.status}`, MISFILED_LIVE)
               )
-              .returning({ id: instances.id })
-              .all()
-              .map((row) => row.id);
+            )
+            .returning({ id: instances.id })
+            .all()
+            .map((row) => row.id)
+        : [];
 
       // The beat's silence, which is the half that was missing. A row claiming a
       // process the machine neither lists nor holds has no process; the only
@@ -3238,32 +3246,32 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .all()
         .map(asListed),
     listedInstancesByIds: (ids) =>
-      ids.length === 0
-        ? []
-        : db
+      isReadonlyArrayNonEmpty(ids)
+        ? db
             .select(publicColumns)
             .from(instances)
             .where(and(listedInstances(), inArray(instances.id, ids)))
             .all()
-            .map(asListed),
+            .map(asListed)
+        : [],
     listedBoardInstancesByIds: (ids) =>
-      ids.length === 0
-        ? []
-        : db
+      isReadonlyArrayNonEmpty(ids)
+        ? db
             .select(boardColumns)
             .from(instances)
             .where(and(listedInstances(), inArray(instances.id, ids)))
             .all()
-            .map(asListed),
+            .map(asListed)
+        : [],
     boardAncestors: (ids) =>
-      ids.length === 0
-        ? []
-        : db
+      isReadonlyArrayNonEmpty(ids)
+        ? db
             .select(boardColumns)
             .from(instances)
             .where(and(inArray(instances.id, ids), keptInstances()))
             .all()
-            .map(asListed),
+            .map(asListed)
+        : [],
     takeBoardChanges: () => {
       const seen = new Map<string, BoardChange>();
       for (const change of takeChanges.all()) {
@@ -3313,21 +3321,23 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .all()
         .map(asListed),
     claudeConversationsOn: (machineId) =>
-      db
-        .select({
-          id: instances.id,
-          sessionId: sql<string>`${instances.sessionId}`,
-          accountId: instances.accountId,
-        })
-        .from(instances)
-        .where(
-          and(
-            listedOn(machineId),
-            inArray(instances.harness, ACCOUNT_DIR_HARNESSES),
-            isNotNull(instances.sessionId)
-          )
-        )
-        .all(),
+      isReadonlyArrayNonEmpty(ACCOUNT_DIR_HARNESSES)
+        ? db
+            .select({
+              id: instances.id,
+              sessionId: sql<string>`${instances.sessionId}`,
+              accountId: instances.accountId,
+            })
+            .from(instances)
+            .where(
+              and(
+                listedOn(machineId),
+                inArray(instances.harness, ACCOUNT_DIR_HARNESSES),
+                isNotNull(instances.sessionId)
+              )
+            )
+            .all()
+        : [],
     runningAccountIds: () =>
       db
         .selectDistinct({ accountId: sql<string>`${instances.accountId}` })
@@ -3342,9 +3352,8 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .all()
         .map((row) => row.accountId),
     childrenOf: (parentIds) =>
-      parentIds.length === 0
-        ? []
-        : db
+      isReadonlyArrayNonEmpty(parentIds)
+        ? db
             .select({
               continuedInto: instances.continuedInto,
               parentInstanceId: sql<string>`${instances.parentInstanceId}`,
@@ -3357,11 +3366,11 @@ export const instancesDb = (core: DbCore): InstancesDb => {
                 listedInstances()
               )
             )
-            .all(),
+            .all()
+        : [],
     liveOnAccounts: (accountIds) =>
-      accountIds.length === 0
-        ? []
-        : db
+      isReadonlyArrayNonEmpty(accountIds)
+        ? db
             .select(publicColumns)
             .from(instances)
             .where(
@@ -3372,7 +3381,8 @@ export const instancesDb = (core: DbCore): InstancesDb => {
               )
             )
             .all()
-            .map(asListed),
+            .map(asListed)
+        : [],
     runningInstancesOf: (harness) =>
       db
         .select(publicColumns)
@@ -3394,7 +3404,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .all()
         .map(asListed),
     getInstancesByIds: (ids) => {
-      if (ids.length === 0) {
+      if (!isReadonlyArrayNonEmpty(ids)) {
         return [];
       }
       if (ids.length === 1) {
@@ -3429,7 +3439,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         )
         .all(),
     setInstancesProject: (ids, projectId) => {
-      if (ids.length > 0) {
+      if (isReadonlyArrayNonEmpty(ids)) {
         // Bookkeeping, never the sessions moving: `updatedAt` stays, as in
         // `patchInstance`, or a project made for an old folder read every
         // session in it as active now.

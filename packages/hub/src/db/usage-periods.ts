@@ -7,7 +7,6 @@ import {
   eq,
   gt,
   gte,
-  inArray,
   isNotNull,
   lt,
   lte,
@@ -15,6 +14,7 @@ import {
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { weightedTokens } from "../turn-weight";
+import { inArray } from "./in-array";
 import {
   turnUsage,
   usageLimitHistory,

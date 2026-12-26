@@ -1,5 +1,6 @@
-import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, isNull } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { inArray } from "./in-array";
 import { acceptanceChecks } from "./schema";
 
 export type AcceptanceCheckRow = typeof acceptanceChecks.$inferSelect;

@@ -6,9 +6,10 @@ import {
   type TriggerSetting,
   UNSET_TRIGGER_SETTING,
 } from "@cawco/core/triggers";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type { Carried } from "../trigger-event";
+import { inArray } from "./in-array";
 import {
   fleetTriggerSettings,
   heldTriggers,

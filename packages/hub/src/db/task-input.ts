@@ -3,8 +3,9 @@
  * (task-input.ts, task-approval.ts): one `task_input` row a piece, kept from before the write that puts it on
  * the task until the step that records who has it.
  */
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { inArray } from "./in-array";
 import { taskInput } from "./schema";
 
 export type TaskInputRow = typeof taskInput.$inferSelect;

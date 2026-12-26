@@ -13,8 +13,6 @@ import {
   eq,
   getTableColumns,
   gt,
-  gte,
-  inArray,
   isNotNull,
   isNull,
   lt,
@@ -26,8 +24,11 @@ import {
   sql,
 } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { chunksOf, isReadonlyArrayNonEmpty } from "effect/Array";
 import { HANDLE_MIN } from "../handles";
 import type { DbCore } from "./core";
+import { idStarts } from "./id-starts";
+import { inArray } from "./in-array";
 import {
   dataMigrations,
   instances,
@@ -74,9 +75,7 @@ const SAID_LAST_LOOK = 20;
 
 /** Whether an id column is `named`, or begins with it where it is long enough to be a handle ({@link HANDLE_MIN}); a range, so the column's index is read. */
 const idBegins = (column: SQLiteColumn, named: string): SQL | undefined =>
-  named.length < HANDLE_MIN
-    ? eq(column, named)
-    : and(gte(column, named), lt(column, `${named}\uffff`));
+  named.length < HANDLE_MIN ? eq(column, named) : idStarts(column, named);
 
 /** A send's words: its text, or its text blocks joined; pictures and other blocks left out. */
 const wordsOf = ({ message }: NeutralUserMessage): string =>
@@ -316,7 +315,7 @@ export interface SendsDb {
   /** A session's sends in these states, oldest accepted first. */
   readonly sendsIn: (
     instanceId: string,
-    states: SentMessageRow["state"][]
+    states: readonly SentMessageRow["state"][]
   ) => SentMessageRow[];
   /**
    * Every message session `from` sent session `instanceId` that reached it
@@ -503,15 +502,17 @@ export const sendsDb = (core: DbCore): SendsDb => {
         .orderBy(asc(sentMessages.acceptedAt))
         .all(),
     sendsIn: (instanceId, states) =>
-      sends()
-        .where(
-          and(
-            eq(sentMessages.instanceId, instanceId),
-            inArray(sentMessages.state, states)
-          )
-        )
-        .orderBy(asc(sentMessages.acceptedAt))
-        .all(),
+      isReadonlyArrayNonEmpty(states)
+        ? sends()
+            .where(
+              and(
+                eq(sentMessages.instanceId, instanceId),
+                inArray(sentMessages.state, states)
+              )
+            )
+            .orderBy(asc(sentMessages.acceptedAt))
+            .all()
+        : [],
     // Each once in JS: a DISTINCT in SQL walked every send's entry in
     // `sent_messages_state` for its order, where the pending sends' own
     // index reads only those.
@@ -526,7 +527,9 @@ export const sendsDb = (core: DbCore): SendsDb => {
               eq(sentMessages.owedHeld, true),
               or(
                 isNull(sentMessages.hold),
-                inArray(sentMessages.hold, [...holds])
+                isReadonlyArrayNonEmpty(holds)
+                  ? inArray(sentMessages.hold, holds)
+                  : undefined
               )
             )
           )
@@ -597,18 +600,23 @@ export const sendsDb = (core: DbCore): SendsDb => {
         )
         .returning({ id: instances.id })
         .all().length === 1,
-    turnsOpen: (of) =>
-      db
+    turnsOpen: (of) => {
+      const every = of === "every";
+      if (!(every || isReadonlyArrayNonEmpty(of))) {
+        return [];
+      }
+      return db
         .select({ id: instances.id })
         .from(instances)
         .where(
           and(
             gt(instances.turnOpenAt, 0),
-            of === "every" ? undefined : inArray(instances.id, [...of])
+            every ? undefined : inArray(instances.id, of)
           )
         )
         .all()
-        .map(({ id }) => id),
+        .map(({ id }) => id);
+    },
     closeTurn: (id) => {
       db.update(instances)
         .set({ turnOpenAt: null })
@@ -785,12 +793,11 @@ export const sendsDb = (core: DbCore): SendsDb => {
           return text ? [{ acceptedAt: sent.acceptedAt, text }] : [];
         }),
     personSaidLast: (ids) =>
-      ids.length === 0
-        ? undefined
-        : sends()
+      isReadonlyArrayNonEmpty(ids)
+        ? sends()
             .where(
               and(
-                inArray(sentMessages.instanceId, [...ids]),
+                inArray(sentMessages.instanceId, ids),
                 eq(sentMessages.originKind, "human"),
                 inArray(sentMessages.state, ["pending", "read"]),
                 isNull(sentMessages.replacedBy)
@@ -813,7 +820,8 @@ export const sendsDb = (core: DbCore): SendsDb => {
                   ]
                 : [];
             })
-            .at(0),
+            .at(0)
+        : undefined,
     latestSends: (id) => {
       const [read] = sends()
         .where(
@@ -926,8 +934,7 @@ export const sendsDb = (core: DbCore): SendsDb => {
     sendsFor: (ids) => {
       const rows: SentMessageRow[] = [];
       // A long transcript names more ids than SQLite binds in one statement.
-      for (let at = 0; at < ids.length; at += SENDS_FOR_BATCH) {
-        const batch = ids.slice(at, at + SENDS_FOR_BATCH);
+      for (const batch of chunksOf(ids, SENDS_FOR_BATCH)) {
         rows.push(
           ...sends()
             .where(

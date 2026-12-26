@@ -12,8 +12,9 @@ import {
   startsAny,
 } from "@cawco/core/delegate-types";
 import { isEffortLevel } from "@cawco/core/harness/kinds";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { inArray } from "./in-array";
 import {
   delegateTypeConnections,
   delegateTypeDenyTools,

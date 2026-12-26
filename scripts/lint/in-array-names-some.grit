@@ -1,0 +1,15 @@
+language js
+
+// A large table is never asked for the rows of an empty list. drizzle's own
+// inArray takes any list and writes an empty one as `false`, which SQLite
+// plans as a scan of the table: the hub's law control-reads-keyed
+// (packages/hub/src/db/statement-plans.ts). The hub's inArray
+// (packages/hub/src/db/in-array.ts) makes a list that may be empty a type
+// error on a large table's column.
+`import $clause from $source` as $hit where {
+  $filename <: includes "packages/hub/src/",
+  $filename <: not includes "packages/hub/src/db/in-array.ts",
+  $source <: r"[\"']drizzle-orm[\"']",
+  $clause <: contains `inArray`,
+  register_diagnostic(span=$hit, message="Take inArray from packages/hub/src/db/in-array.ts: drizzle's own reads a large table whole when its list is empty, and the hub's makes that a type error.")
+}

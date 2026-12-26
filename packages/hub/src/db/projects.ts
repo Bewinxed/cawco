@@ -17,7 +17,6 @@ import {
   desc,
   eq,
   gte,
-  inArray,
   isNotNull,
   isNull,
   ne,
@@ -39,6 +38,7 @@ import {
   foldParents,
   thingsNow,
 } from "./fold-project";
+import { inArray } from "./in-array";
 import { walkOwned } from "./owned-rows";
 import {
   areas,
