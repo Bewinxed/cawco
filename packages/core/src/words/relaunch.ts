@@ -30,6 +30,7 @@ const RELAUNCH_FOR = {
     tag: "gateway",
     onto: "onto its MCP servers and its boundary as they are now",
   },
+  // THE OLD WAY's (agent session-credential.ts).
   credential: {
     tag: "credential",
     onto: "onto the file its tools read its credential from",

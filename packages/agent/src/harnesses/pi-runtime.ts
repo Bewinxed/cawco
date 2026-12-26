@@ -2105,7 +2105,7 @@ class PiSession implements HarnessSession {
   /** The session's tools send `credential` from their next call on. */
   #useCredential(credential: string): void {
     this.#credential.value = credential;
-    // For a host started on the old way (session-credential.ts). Goes in 0.1.23.
+    // For a host started on THE OLD WAY (session-credential.ts).
     if (readEnv(CAWCO_ENV.sessionCredential)) {
       process.env[CAWCO_ENV.sessionCredential] = credential;
     }

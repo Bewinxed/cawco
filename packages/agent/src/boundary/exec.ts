@@ -431,7 +431,7 @@ ordered_path() {
 };
 
 /**
- * Until 0.1.23, for a session on the old way (session-credential.ts): once
+ * For a session on THE OLD WAY (session-credential.ts), and gone with it: once
  * this build's trial is over its commands read its credential from a file of
  * the session's own, as every other's do, which this writes on the host. Its
  * folder is named by a hash of the credential, which only its session has:
@@ -443,7 +443,7 @@ ordered_path() {
 const ownCredentialFile = (id: string, named: boolean): string => {
   const { sessionCredential, sessionCredentialFile } = CAWCO_ENV;
   const all = shellQuote(workspaceCredentialsDir(id));
-  return `# A session a build up to 0.1.21 may have started: its commands read its credential from its file.
+  return `# For a session on THE OLD WAY (agent session-credential.ts): its commands read its credential from its file.
 if [ -n "\${${sessionCredential}:-}" ] && ${settledTest(named)}; then
   own=$(printf 'cawco session credential %s' "$${sessionCredential}" | if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi 2>/dev/null)
   own=\${own%% *}

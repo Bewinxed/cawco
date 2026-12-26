@@ -69,7 +69,7 @@ const marksOf = (servers: Servers): Marks =>
 
 /**
  * The variable that names `servers` in the environment of the process started
- * with them. `needs` is what the process needs of its agent that 0.1.21 and
+ * with them. `needs` is what the process needs of its agent that 0.1.22 and
  * earlier don't give it, named as CawCo's own server, which is none of the
  * fleet's ({@link startedMcpAt}). An agent of theirs that takes the process
  * back, as an update is undone, reads a server the fleet doesn't have, and

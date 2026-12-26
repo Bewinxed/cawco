@@ -76,6 +76,7 @@ export const registerAck = (
     ...(tailnetHttps ? { tailnetHttps } : {}),
     // Or through the machine's SSH forward, the one way it reaches the hub.
     ...(sshForward ? { sshForward: true as const } : {}),
+    // THE OLD WAY's (agent session-credential.ts).
     takesCredentialRelaunch: true,
     ...(unknownAccounts ? { unknownAccounts } : {}),
     sessions,
@@ -149,6 +150,7 @@ export const keptBuild = (
 export const RELAUNCH_SUBTYPES: ReadonlyMap<string, RelaunchFor> = new Map([
   [BOUNDARY_RELAUNCH, "boundary"],
   [COMPACT_RELAUNCH, "compact"],
+  // THE OLD WAY's (agent session-credential.ts).
   [CREDENTIAL_RELAUNCH, "credential"],
   [GATEWAY_RELAUNCH, "gateway"],
 ]);

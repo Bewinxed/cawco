@@ -107,8 +107,8 @@ export const CAWCO_ENV = {
   instanceId: "CAWCO_INSTANCE_ID",
   sessionCredentialFile: "CAWCO_SESSION_CREDENTIAL_FILE",
   /**
-   * What stands in the file's place for a session started as builds up to
-   * 0.1.21 start one (agent session-credential.ts). Goes in 0.1.23.
+   * What stands in the file's place for a session on THE OLD WAY (agent
+   * session-credential.ts).
    */
   sessionCredential: "CAWCO_SESSION_CREDENTIAL",
   /**

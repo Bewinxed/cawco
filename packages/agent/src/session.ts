@@ -1123,9 +1123,9 @@ export class SessionSupervisor {
   /** What sessions left running that goes on without their process (kept-jobs.ts). */
   readonly #kept: KeptJobs;
   readonly #generations = new Map<string, string>();
-  /** Whether the hub knows {@link CREDENTIAL_RELAUNCH}: one that doesn't is never sent it. Goes in 0.1.23. */
+  /** Whether the hub knows {@link CREDENTIAL_RELAUNCH}: one that doesn't is never sent it. THE OLD WAY's (session-credential.ts). */
   #hubTakesCredentialAsk: RegisterAckPayload["takesCredentialRelaunch"];
-  /** The sessions whose process can't be read for how it was started, said once each. Goes in 0.1.23. */
+  /** The sessions whose process can't be read for how it was started, said once each. THE OLD WAY's (session-credential.ts). */
   readonly #unreadWay = new WeakSet<HarnessSession>();
   /** Whose credential file each session's commands read, for one the hub replaces while it runs. */
   readonly #credentialHolders = new Map<string, CredentialHolder>();
@@ -3151,12 +3151,12 @@ export class SessionSupervisor {
   }
 
   /**
-   * At a turn's end of a session on the old way (session-credential.ts),
+   * At a turn's end of a session on THE OLD WAY (session-credential.ts),
    * once no build that needs it can come back: asks the hub to relaunch it
    * ({@link CREDENTIAL_RELAUNCH}) when nothing runs in its process that its
    * end would take: no turn, ask, subagent or background command, and no
    * command it left behind or that runs on without it. Otherwise it is asked
-   * again at its next turn's end. Goes in 0.1.23.
+   * again at its next turn's end.
    */
   async #askCredentialRelaunch(
     instanceId: string,

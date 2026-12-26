@@ -81,7 +81,7 @@ const HANDED_SOCKETS: readonly string[] = [
 const SESSION_IDENTITY: readonly string[] = [
   CAWCO_ENV.instanceId,
   CAWCO_ENV.sessionCredentialFile,
-  // Goes in 0.1.23.
+  // THE OLD WAY's (agent session-credential.ts).
   CAWCO_ENV.sessionCredential,
 ];
 
