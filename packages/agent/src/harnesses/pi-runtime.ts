@@ -2,7 +2,6 @@
 
 import { constants, existsSync, lstatSync } from "node:fs";
 import { access, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
-import { errnoCode } from "@cawco/core/absent";
 import {
   atProviderLimit,
   credentialRefused,
@@ -66,6 +65,7 @@ import { workWords } from "@cawco/core/words/work";
 import {
   instructionRead,
   judgeCall,
+  namesNothing,
   readPolicy,
   type Verdict,
 } from "@cawco/core/workspace-judge";
@@ -354,13 +354,13 @@ const sessionBash = (
   return defineTool(bash);
 };
 
-/** Whether pi's lookup, an `lstat` in this process whose `ENOENT` alone means absent, finds something at `path`. */
+/** Whether pi's lookup, an `lstat` in this process, may find something at `path`: at a name too long to be one it stops with that error and opens nothing. */
 const foundByPi = (path: string): boolean => {
   try {
     lstatSync(path);
     return true;
   } catch (error) {
-    return errnoCode(error) !== "ENOENT";
+    return !namesNothing(error, path);
   }
 };
 
