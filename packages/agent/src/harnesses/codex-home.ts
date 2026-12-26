@@ -362,6 +362,13 @@ export const prepareHome = (
  * in every live workspace of its account and waited for each. So each session
  * names its own as it starts and on every turn (codex-session.ts
  * `#environments`).
+ *
+ * Each program is written with a space after it, which Codex takes off
+ * (environment_toml.rs `parse_environment_toml`). 0.1.21 and earlier keep an
+ * entry whose program exists, and name a default: put back as an update is
+ * undone, they had each session outside a workspace start every environment
+ * here, the spares too. By the space no such file exists, so they drop these
+ * and write their own.
  */
 const writeEnvironments = async (
   home: string,
@@ -378,11 +385,11 @@ const writeEnvironments = async (
       typeof entry.id === "string" &&
       typeof entry.program === "string" &&
       Array.isArray(entry.args) &&
-      existsSync(entry.program)
+      existsSync(entry.program.trim())
     ) {
       kept.set(entry.id, {
         id: entry.id,
-        program: entry.program,
+        program: entry.program.trim(),
         args: entry.args.map(String),
       });
     }
@@ -397,7 +404,7 @@ const writeEnvironments = async (
       include_local: true,
       environments: [...kept.values()].map((one) => ({
         id: one.id,
-        program: one.program,
+        program: `${one.program} `,
         args: [...one.args],
         initialize_timeout_sec: ENVIRONMENT_START_SEC,
       })),
