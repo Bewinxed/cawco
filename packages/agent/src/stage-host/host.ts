@@ -240,6 +240,7 @@ import {
   tuneWarmCss,
 } from "./tune/host-trace";
 import type { CssPipeline } from "./tune/pipeline";
+import { fileStamp } from "./tune/text";
 import { tracedAtPlaces } from "./tune/text-places";
 import { tuneWritten } from "./tune/write";
 import { statesFileAt, statesNamesOf, uiMocks } from "./ui-mocks";
@@ -3645,12 +3646,6 @@ function rekeyOnInvalidate(dev: DevServer): void {
  * when Vite's watcher reports the file, which Vite then lets go of itself.
  */
 const readAs = new Map<string, string>();
-
-/** A file's inode, size and modification time; null when there is none. An atomic write (a new file renamed over it) is a new inode. */
-const fileStamp = (file: string): string | null => {
-  const at = statSync(file, { throwIfNoEntry: false });
-  return at ? `${at.ino}:${at.size}:${at.mtimeMs}` : null;
-};
 
 /**
  * Takes each project file's stamp as Vite reads it ({@link readAs}): a

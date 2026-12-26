@@ -5,7 +5,7 @@
  * the first line (Vue's, Babel), so an offset of one is an offset of all;
  * and the mark, which a write puts back.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 
 const BYTE_ORDER_MARK = "﻿";
 
@@ -16,6 +16,12 @@ export const unmarked = (text: string): string =>
 /** File `file`'s text. */
 export const sourceText = (file: string): string =>
   unmarked(readFileSync(file, "utf8"));
+
+/** A file's inode, size and modification time; null when there is none. An atomic write (a new file renamed over it) is a new inode. */
+export const fileStamp = (file: string): string | null => {
+  const at = statSync(file, { throwIfNoEntry: false });
+  return at ? `${at.ino}:${at.size}:${at.mtimeMs}` : null;
+};
 
 /** `out` written as file `file`'s text, in place of `text` as it was read ({@link sourceText}); whether it was: not where the file changed since. */
 export function writeSource(file: string, text: string, out: string): boolean {

@@ -74,7 +74,7 @@ import { baseOf } from "@cawco/core/tailwind-class";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { HTML_FILE } from "@cawco/preview/html-places";
 import { Effect } from "effect";
-import { bodyTakenBy, classesIn } from "./applied";
+import { appliedUnder, bodyTakenBy, classesIn } from "./applied";
 import { callersOf } from "./callers";
 import {
   APPLY,
@@ -231,6 +231,8 @@ const refusalOf = (
 interface Ctx {
   /** Each winner's setter answers, by its chain's links (null for a link no rule sets): the class path's one source of where a class is written. */
   answers: Map<TuneWinner, (SetterAnswer | null)[]>;
+  /** What each style of the project applies as it stands now (applied.ts), read once a trace. */
+  applied: ReadonlyMap<string, string[]>;
   ask: TuneAsk;
   /** The ask as the page sent it: its places as the page named them, before any was put right or left out ({@link askPlaced}). */
   asked: TuneAsk;
@@ -2443,9 +2445,9 @@ function bodyReach(part: Part, written: BodyOf): TuneReachRule {
   const { variable } = setter.link;
   const taken = bodyTakenBy(
     {
+      applied: ctx.applied,
       css: ctx.css,
       read: (file) => ctx.reader.read(file),
-      root: ctx.host.root,
       tw: ctx.tw,
       v3,
     },
@@ -6222,6 +6224,7 @@ export async function traced(
   const pipeline = tw && !isTailwind3(host.root) ? host.pipeline() : null;
   const ctx: Ctx = {
     answers: new Map(),
+    applied: appliedUnder(host.root),
     line: null,
     ask,
     asked,

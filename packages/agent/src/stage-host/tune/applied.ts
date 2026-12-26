@@ -24,7 +24,7 @@ import {
 } from "./css-source";
 import type { StyleBlock } from "./source";
 import { reaches, type Tailwind, writtenPlainly } from "./tailwind";
-import { sourceText } from "./text";
+import { fileStamp, sourceText } from "./text";
 
 const STYLED = /\.(?:svelte|vue|astro|css|pcss|postcss|scss|less)$/u;
 const SHEET = /\.(?:css|pcss|postcss)$/u;
@@ -42,8 +42,15 @@ export const classesIn = (selector: string): string[] =>
     (one[1] ?? "").replace(ESCAPED, "$1")
   );
 
-/** The classes each file under a root applies, by the root: read whole once, then a file at a time as each changes. */
-const kept = new Map<string, Map<string, string[]>>();
+/** What a file applies, as it stood when it was read ({@link fileStamp}): null where it was gone, or isn't read yet. */
+interface Read {
+  applied: string[];
+  stamp: string | null;
+}
+
+/** Every style under a root, by the root and its file: the folders walked once, then the dev server says which come. */
+const kept = new Map<string, Map<string, Read>>();
+const UNREAD: Read = { applied: [], stamp: null };
 
 /** The utilities file `file` lists in an `@apply`; none where it is gone. */
 function appliedIn(file: string): string[] {
@@ -61,19 +68,35 @@ function appliedIn(file: string): string[] {
   );
 }
 
-/** What every style under `root` applies, by its file: read as the stage boots, so no trace reads them all. */
+/**
+ * What every style under `root` applies, by its file, as the files stand:
+ * each is read again once its stamp moved, by the file and never by the
+ * watcher's word. A file saved in two writes is told of once, at the first
+ * (Vite's chokidar drops an event within 5 ms of the one before, and a
+ * change within 50), so what is read as it is told may be an empty file.
+ * Read as the stage boots, so no trace reads them all; the stamps of the
+ * dashboard's 1,211 styles take 2 ms.
+ */
 export function appliedUnder(root: string): ReadonlyMap<string, string[]> {
   let files = kept.get(root);
   if (!files) {
-    files = new Map(
-      walkFiles(root, STYLED).map((file) => [file, appliedIn(file)])
-    );
+    files = new Map(walkFiles(root, STYLED).map((file) => [file, UNREAD]));
     kept.set(root, files);
   }
-  return files;
+  const applied = new Map<string, string[]>();
+  for (const [file, had] of files) {
+    const stamp = fileStamp(file);
+    let read = had;
+    if (stamp !== had.stamp) {
+      read = { applied: appliedIn(file), stamp };
+      files.set(file, read);
+    }
+    applied.set(file, read.applied);
+  }
+  return applied;
 }
 
-/** A style the dev server saw change, come or go: read again under each root it stands in. */
+/** A style the dev server saw come: one of each root it stands under from now on. */
 export function appliedMoved(file: string): void {
   if (!STYLED.test(file)) {
     return;
@@ -82,17 +105,18 @@ export function appliedMoved(file: string): void {
     const under = file.startsWith(`${root}${sep}`)
       ? file.slice(root.length + 1).split(sep)
       : null;
-    if (under && !under.some((name) => SKIPPED.has(name))) {
-      files.set(file, appliedIn(file));
+    if (under && !files.has(file) && !under.some((name) => SKIPPED.has(name))) {
+      files.set(file, UNREAD);
     }
   }
 }
 
 /** The project's styles as a trace reads them: its parser, its reader, its Tailwind, and whether that is v3. */
 export interface Styles {
+  /** What each style under the root applies ({@link appliedUnder}). */
+  applied: ReadonlyMap<string, string[]>;
   css: CssParse | null;
   read: (file: string) => { styles: readonly StyleBlock[]; text: string };
-  root: string;
   tw: Tailwind | null;
   v3: boolean;
 }
@@ -119,7 +143,7 @@ const applyingOfName = (
   styles: Styles,
   name: string
 ): { applying: Applying[] | null; file: string }[] =>
-  [...appliedUnder(styles.root)].flatMap(([file, applied]) =>
+  [...styles.applied].flatMap(([file, applied]) =>
     applied.some((each) => isWrittenBy(each, name))
       ? [
           {
