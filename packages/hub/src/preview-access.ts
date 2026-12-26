@@ -141,6 +141,7 @@ const REPLACED_PASS_MS = 10_000;
 /** How often a pass's last use is written, at most (hub-auth.ts writes a device's the same way). */
 const TOUCH_EVERY_MS = 60_000;
 const KEY_LABEL = "cawco preview access v1";
+const LEADING_SLASHES = /^\/+/u;
 /** Tickets older than this process are refused: the spent ones it remembers are its own. */
 const STARTED_AT = Date.now();
 
@@ -600,16 +601,22 @@ export const keptOpened = (
     : null;
 };
 
-/** `next` as a path on the request's own origin, less the load it was asked at (core `underLoad`: the app enters again at the address its last load was sent to); one that leaves it, or names the entry, is the root. */
+/**
+ * `next` as a path on the request's own origin, less the load it was asked at
+ * (core `underLoad`: the app enters again at the address its last load was
+ * sent to); one that names another origin, or the entry, is the root. It is
+ * read by the URL parser, as the browser reads it, and starts with one `/`.
+ */
 const placeOf = (url: URL, next: string): string => {
-  if (!next.startsWith("/") || next.startsWith("//") || next.includes("\\")) {
+  const at = next.startsWith("/") ? URL.parse(next, url.origin) : null;
+  if (at?.origin !== url.origin) {
     return "/";
   }
-  const at = new URL(next, url.origin);
-  if (at.origin !== url.origin || at.pathname === PREVIEW_ENTER_PATH) {
-    return "/";
-  }
-  return `${loadOf(at.pathname)?.place ?? at.pathname}${at.search}${at.hash}`;
+  const path = (loadOf(at.pathname)?.place ?? at.pathname).replace(
+    LEADING_SLASHES,
+    "/"
+  );
+  return path === PREVIEW_ENTER_PATH ? "/" : `${path}${at.search}${at.hash}`;
 };
 
 /**
