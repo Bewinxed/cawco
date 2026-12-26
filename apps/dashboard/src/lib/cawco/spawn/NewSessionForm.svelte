@@ -78,10 +78,14 @@
   import { startSession } from "./start-session.svelte";
 
   interface Notice {
+    /**
+     * Where it stands: over Start; under the model list, in the form's
+     * scroll, so it takes none of the list's room; or nowhere, where the
+     * list says it in its own place, with the same way on.
+     */
+    at: "start" | "model" | "list";
     fix?: { label: string; href: string };
     icon: Component;
-    /** The model list says it in its own place, with the same way on. */
-    inList?: boolean;
     line?: string;
     title: string;
   }
@@ -184,28 +188,33 @@
       (draft.check.pending && !draft.checked ? spawnWords.form.reading : "")
   );
   const informational = $derived(!(uncancelled || lineHold));
-  /** Beside Start: why the hub won't take it here and the page that fixes it, Auto as Bypass, Full Send. */
+  /** Why the hub won't take it here and the page that fixes it, Auto as Bypass, Full Send. */
   const notices = $derived.by(() => {
     const list: Notice[] = [];
-    const held = holdAt("notice");
+    const ofModel = holdAt("model");
+    const held = ofModel ?? holdAt("notice");
     const { refusal } = draft;
     const fix = held?.words === refusal?.words ? refusal?.fix : undefined;
+    const standsAt = (): Notice["at"] => {
+      if (held && draft.refusedInList) {
+        return "list";
+      }
+      // Step 2 of a move has no list to stand under.
+      return ofModel && !move.step ? "model" : "start";
+    };
+    const at = standsAt();
     if (fix) {
       const icon = fix === "cli-tools" ? I.IconTerminal : I.IconKey;
       list.push({
         title: held?.words ?? "",
         icon,
         fix: startFixWay(fix, draft.harness, draft.refusedOn),
-        inList: draft.refusedInList,
+        at,
       });
     } else if (held || draft.autoElsewhere) {
       const title =
         held?.words ?? spawnWords.autoElsewhere(speakerName(draft.harness));
-      list.push({
-        title,
-        icon: I.IconShield,
-        inList: held !== undefined && draft.refusedInList,
-      });
+      list.push({ title, icon: I.IconShield, at });
     }
     if (draft.fullSend) {
       const { fullSendOn, fullSendCarried } = spawnWords;
@@ -213,10 +222,18 @@
         title: draft.pickedHere ? fullSendOn : fullSendCarried,
         line: draft.fullSend,
         icon: I.IconShield,
+        at: "start",
       });
     }
     return list;
   });
+
+  /** Beside Start, what the notice under the list asks for. */
+  const modelHold = $derived(
+    notices.some((one) => one.at === "model")
+      ? spawnWords.held.model(draft.model !== "")
+      : ""
+  );
 
   // The start the form shows has started: the form leaves for its session.
   $effect(() => {
@@ -697,7 +714,7 @@
           {/if}
           <ContinueSection going={draft.continuation} onleave={onclose}>
             <div
-              class="grid gap-items motion-safe:animate-ns-sec"
+              class="grid motion-safe:animate-ns-sec"
               style:--delay={staggered(pair ? 2 : 1)}
             >
               <ModelSection
@@ -744,6 +761,7 @@
                   draft.continuation?.targetRefusal(entry) ??
                   draft.offAccount(entry)}
               />
+              {@render said("model")}
             </div>
           </ContinueSection>
         </div>
@@ -777,29 +795,14 @@
         </div></Unfold
       >
     {/if}
-    {#each notices.filter((one) => !one.inList && one.title !== failed?.error) as notice (notice.title)}
-      <Unfold class="flex-none" enters
-        ><div class="pt-items" data-slot="start-notice">
-          <A.Alert icon={notice.icon} role="status" variant="warning">
-            <A.AlertTitle>{notice.title}</A.AlertTitle>
-            {#if notice.fix}
-              <A.AlertDescription>
-                {@render fixLink(notice.fix)}
-              </A.AlertDescription>
-            {:else if notice.line}
-              <A.AlertDescription>{notice.line}</A.AlertDescription>
-            {/if}
-          </A.Alert>
-        </div></Unfold
-      >
-    {/each}
+    {@render said("start")}
     <SessionFooter
       {busy}
       busyLabel={showing?.stage || continuationStageWords.starting}
       cancellable={busy && Boolean(showing?.job)}
       disabled={draft.holds.length > 0}
       failed={uncancelled !== "" || failed !== undefined}
-      held={busy ? "" : (holdAt("foot")?.words ?? "")}
+      held={busy ? "" : (holdAt("foot")?.words ?? modelHold)}
       oncancel={cancelContinue}
       onstart={start}
       startLabel={draft.startLabel}
@@ -835,6 +838,24 @@
     <I.IconChevronLeft class="size-icon-16 w-control-md" />
     <span>{spawnWords.form.back}</span>
   </Button>
+{/snippet}
+{#snippet said(at: Notice["at"])}
+  {#each notices.filter((one) => one.at === at && one.title !== failed?.error) as notice (notice.title)}
+    <Unfold class="flex-none" enters
+      ><div class="pt-items" data-slot="start-notice">
+        <A.Alert icon={notice.icon} role="status" variant="warning">
+          <A.AlertTitle>{notice.title}</A.AlertTitle>
+          {#if notice.fix}
+            <A.AlertDescription>
+              {@render fixLink(notice.fix)}
+            </A.AlertDescription>
+          {:else if notice.line}
+            <A.AlertDescription>{notice.line}</A.AlertDescription>
+          {/if}
+        </A.Alert>
+      </div></Unfold
+    >
+  {/each}
 {/snippet}
 {#snippet anotherOne()}
   <Button onclick={another} size={busy ? "default" : "sm"} variant="neutral">

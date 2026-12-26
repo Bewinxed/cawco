@@ -37,6 +37,7 @@ import { connectionStore } from "../hub/socket.svelte";
 import { ASK_SETTLE_MS, identity, KeyedRead } from "../keyed-read.svelte";
 import { awayWords } from "../machine-wait.svelte";
 import { markColour, markHue } from "../mark";
+import { models } from "../models.svelte";
 import { fullSendCopy, permissionModesFor } from "../permission-modes";
 import {
   checkoutOf,
@@ -172,9 +173,9 @@ export const startOf = (picks: SessionDraft) => ({
 });
 
 export type Chip = "machines" | "project" | "location" | "lifetime" | "context";
-/** Why Start is held, said on the reading line, beside Start, or where shown. */
+/** Why Start is held, said on the reading line, in a notice over Start, under the model list, beside Start, or where shown. */
 export interface Hold {
-  at: "line" | "notice" | "foot" | "shown";
+  at: "line" | "notice" | "model" | "foot" | "shown";
   words: string;
 }
 
@@ -554,6 +555,13 @@ export class NewSessionDraft {
   get refusedOn(): string {
     return hostOf(this.#refused?.machineId ?? "");
   }
+  /** The hub's refusal is of the model or its account, and the list offers others. */
+  get #refusedModel(): boolean {
+    return (
+      this.refusal?.fix === "accounts" &&
+      models.forHarness(this.harness, this.machineIds).length > 0
+    );
+  }
   /** That Start makes the folder, on the machines without it. */
   get folderNote(): string {
     const { checked } = this;
@@ -834,7 +842,12 @@ export class NewSessionDraft {
       [unpicked?.at ?? "foot", unpicked?.words],
       ["shown", this.harnessHold?.words],
       ["line", this.check.error],
-      [SAID[refusal?.mode ?? refusal?.about ?? "start"], refusal?.words],
+      [
+        this.#refusedModel
+          ? "model"
+          : SAID[refusal?.mode ?? refusal?.about ?? "start"],
+        refusal?.words,
+      ],
       move.hold,
       ["shown", this.continuation?.held],
     ];
