@@ -21,7 +21,7 @@ import { Effect } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { leftBehind } from "../leak-watch";
 import { fromPromise, type Rejected } from "../rejected";
-import { commandsOf } from "./exec";
+import { marksDirsOf } from "./exec";
 import { walls } from "./outer";
 import { type Seen, seenIn } from "./place-guard";
 import {
@@ -78,7 +78,7 @@ export const agentCommandStarted = (id: string, pid: number): (() => void) =>
  * - THE AGENT'S OWN COMMANDS, the hub's landing among them, and its servers
  *   (a stage's, servers.ts `agentServers`), which a sweep
  *   never cuts: each by its request's dir, which its executor writes into its
- *   mark ({@link commandsOf}), where nothing inside writes, before it hands
+ *   mark ({@link marksDirsOf}), where nothing inside writes, before it hands
  *   the request to the runner, and which the command's launch, a request
  *   subshell's child, names as its last argument: that launch, every process
  *   below it by parent, and every process of its group launchd adopted. What
@@ -112,13 +112,12 @@ const agentWork = async (
   const requests = (
     await Promise.all(
       agent.flatMap((executor) =>
-        generations.map((generation) =>
-          readFile(
-            join(commandsOf(id, generation.gen), String(executor)),
-            "utf8"
-          ).then(
-            (text) => text.trim(),
-            () => ""
+        generations.flatMap((generation) =>
+          marksDirsOf(id, generation.gen).map((dir) =>
+            readFile(join(dir, String(executor)), "utf8").then(
+              (text) => text.trim(),
+              () => ""
+            )
           )
         )
       )

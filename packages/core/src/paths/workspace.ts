@@ -80,6 +80,17 @@ export const workspaceStateDir = (id: string): string =>
   join(workspacesDir(), id);
 
 /**
+ * Where workspace `id`'s executors and the agent meet: the marks of the
+ * commands running in each boundary generation, a folder per generation
+ * (agent boundary/exec.ts `commandsOf`), and the notice its next session
+ * command shows (boundary/state.ts `noticeOf`). Nothing inside the boundary
+ * writes it. Of the state dir outside the part a command reads
+ * ({@link workspaceReadOnlyDir}), it is the only folder an executor writes.
+ */
+export const workspaceCommandsDir = (id: string): string =>
+  join(workspaceStateDir(id), "commands");
+
+/**
  * The longest name a tool puts a unix socket at under `$TMPDIR` that a
  * workspace runs: Chromium's process singleton,
  * `org.chromium.Chromium.XXXXXX/SingletonSocket` (45 bytes with its `/`),

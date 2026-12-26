@@ -28,6 +28,7 @@ import {
   linkWorkspaceTmp,
   scratchSocketProblem,
   workspaceCacheHome,
+  workspaceCommandsDir,
   workspaceCredentialsDir,
 } from "@cawco/core/paths/workspace";
 import { hostEnvironment } from "@cawco/core/session-env";
@@ -48,7 +49,8 @@ import { gitTemplateOf, roOf, scratchOf, stateDir } from "./state";
 
 /**
  * The folders a boundary needs before it starts: its state dir, the part of
- * it a command reads (with the empty git template), its scratch dir with its
+ * it a command reads (with the empty git template), the one its executors
+ * mark their commands in (core `workspaceCommandsDir`), its scratch dir with its
  * XDG homes, Maestro's home and its cache home in it, and what every
  * workspace shares (core paths/host-policy.ts `sharedWorkspaceWrites`). Never nested in one another
  * (srt #446), but for the XDG homes, which are only the scratch dir's
@@ -87,6 +89,7 @@ export const makeDirs = async (id: string): Promise<void> => {
     [
       stateDir(id),
       roOf(id),
+      workspaceCommandsDir(id),
       workspaceCredentialsDir(id),
       gitTemplateOf(id),
       scratchOf(id),

@@ -100,7 +100,7 @@ import {
   hostArgsOf,
 } from "./boundary/protocol";
 import { isGitDirSync } from "./git-dir";
-import { mountedAnywhere, mountPointsOf, mountsIn } from "./mount-table";
+import { mountedAnywhere, mountPointsOf, mountsIn, nsOf } from "./mount-table";
 import {
   RELAY_SOCKET_ENV,
   RELAY_SOCKET_NAME,
@@ -250,6 +250,13 @@ const denies: CloneDeny[] = z
   .parse(JSON.parse(readFileSync(deniesFile, "utf8")));
 /** `<state>/sandbox`: `OUTER INNER IDLE...`, the running sandbox's pids, which the executor and the agent read. */
 const placeFile = join(process.cwd(), HOST_FILES.sandbox);
+/** `<state>/namespace`: the running sandbox's pid namespace and outer bwrap (`NAMESPACE OUTER`), which the executor tells a command's sandbox by; empty while one starts. */
+const namespaceFile = join(process.cwd(), HOST_FILES.namespace);
+/** What {@link namespaceFile} holds of the sandbox `outer` runs, of init `inner`; nothing for an init gone already, whose sandbox's exit is then read. */
+const namespaceLine = (inner: number, outer: number): string => {
+  const space = nsOf(inner, "pid");
+  return space ? `${space} ${outer}\n` : "";
+};
 /** `<state>/guarded`: the running sandbox's protected binds, which the executor checks before every command. */
 const guardedFile = join(process.cwd(), HOST_FILES.guarded);
 /**
@@ -698,6 +705,10 @@ const runnerEnv = {
 const startSandbox = async (): Promise<Sandbox | Unstarted> => {
   makePlaces();
   standIn();
+  // No sandbox is named from here until this one is: its runner may take a
+  // command first, which the executor then waits to place (exec.ts
+  // `followTaker`).
+  writeStateFileSync(namespaceFile, "");
   const protect = toProtect();
   let wrapped: string;
   try {
@@ -807,6 +818,8 @@ const startSandbox = async (): Promise<Sandbox | Unstarted> => {
           guardedFile,
           guarded.map((path) => `${mountinfoSpelling(path)}\n`).join("")
         );
+        // Before the place, so whoever reads these pids finds their namespace.
+        writeStateFileSync(namespaceFile, namespaceLine(inner, outer));
         writeStateFileSync(placeFile, `${outer} ${inner} ${idle.join(" ")}\n`);
         resolve(sandbox);
         console.log(line);
@@ -913,6 +926,7 @@ const finish = (end: { status: number } | { gone: string }): Promise<never> => {
     }
     rmSync(placeFile, { force: true });
     rmSync(guardedFile, { force: true });
+    rmSync(namespaceFile, { force: true });
     relay.close();
     rmSync(relaySocket, { force: true });
     await SandboxManager.reset();

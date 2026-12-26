@@ -14,6 +14,7 @@ import { scratchGitEnv } from "@cawco/core/paths/roots";
 import {
   CREDENTIAL_FILE_NAME,
   workspaceClaudeTmpDir,
+  workspaceCommandsDir,
   workspaceCredentialsDir,
   workspacePolicyFile,
   workspaceRuntimeDir,
@@ -53,6 +54,7 @@ import {
   gitTemplateOf,
   guardedOf,
   type Held,
+  namespaceOf,
   noticeOf,
   placeOf,
   scratchOf,
@@ -75,11 +77,22 @@ export const guardOf = (id: string, gen: string): string =>
  * workspace `id`: a file named for its pid, made before it looks at the gate,
  * removed while it waits there and as it exits ({@link execScript}), holding
  * its request's dir once it has one, written before it hands the request to
- * the runner (work.ts `agentWork`). In the generation's own dir, which nothing
- * inside the boundary writes.
+ * the runner (work.ts `agentWork`). In the generation's own folder of core
+ * `workspaceCommandsDir`, which nothing inside the boundary writes.
  */
 export const commandsOf = (id: string, gen: string): string =>
-  join(generationDir(id, gen), "commands");
+  join(workspaceCommandsDir(id), gen);
+
+/**
+ * Every folder generation `gen`'s commands are marked in, as its marks are
+ * read.
+ */
+export const marksDirsOf = (id: string, gen: string): string[] => [
+  commandsOf(id, gen),
+  // Until 0.1.25: an executor a build before 0.1.23 wrote marks in the
+  // generation's dir, and may still be running its command.
+  join(generationDir(id, gen), "commands"),
+];
 
 /** A line that names an error, as a runtime prints one it was not handed: `LinuxSandboxProfileError: …`, `error: …`. */
 const ERROR_LINE = /^(?:[A-Za-z]*Error|error)\b[^:\n]{0,40}:\s/u;
@@ -317,17 +330,27 @@ fi`;
  * Linux: which sandbox runs the command. The srt host may start a new one
  * while a command waits to be taken ({@link mountCheck}), and the runner
  * stamps each request with its sandbox's pid namespace as it takes it; the
- * request is the current sandbox's when the current init is in that
- * namespace, and was taken by one already gone when not (`gone`, which no
- * `kill -0` finds). Until a sandbox takes it, the host's being alive is what
- * counts: it runs one or exits.
+ * request is the current sandbox's when the host names that namespace
+ * ({@link namespaceOf}), and was taken by one already gone when it names
+ * another (`gone`, which no `kill -0` finds). The host names none while it
+ * starts a sandbox, whose runner may take a request before it is named, so
+ * the executor looks again. Until a sandbox takes it, the host's being alive
+ * is what counts: it runs one or exits.
  */
 const followTaker = (id: string, gen: string): string => `taker=
+namespace=${shellQuote(namespaceOf(id, gen))}
 take() {
-  local taken outer inner
+  local taken space outer inner
   read -r taken < "$req/sandbox"
-  read -r outer inner _ < ${shellQuote(placeOf(id, gen))}
-  if [ "$(readlink "/proc/\${inner:-0}/ns/pid" 2>/dev/null)" = "$taken" ]; then taker=$outer; else taker=gone; fi
+  if [ -e "$namespace" ]; then
+    read -r space outer 2>/dev/null < "$namespace"
+    [ -n "$space" ] || return 0
+    if [ "$space" = "$taken" ]; then taker=$outer; else taker=gone; fi
+  else
+    # Until 0.1.25: a host a build before 0.1.23 started names no namespace.
+    read -r outer inner _ < ${shellQuote(placeOf(id, gen))}
+    if [ "$(readlink "/proc/\${inner:-0}/ns/pid" 2>/dev/null)" = "$taken" ]; then taker=$outer; else taker=gone; fi
+  fi
 }`;
 
 /**
