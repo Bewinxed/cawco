@@ -31,6 +31,7 @@ import {
 import type { InstanceRow } from "@cawco/core/protocol";
 import { changeLink } from "@cawco/core/references";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { commentAbroad } from "@cawco/core/words-with-files";
 import { pageHash } from "@cawco/preview/proxy";
 import { ElysiaStatus, problem } from "elysia";
 import { applyPatch } from "rfc6902";
@@ -102,7 +103,8 @@ const answerOf = (
   if (!entry) {
     return { id, ...question, answer: "open", ...withdrawn };
   }
-  const note = noteText(entry.note);
+  // Its files go with the Send that carries it (notes-said.ts): here they are names.
+  const note = noteText(entry.note && commentAbroad(entry.note));
   const said = {
     at: entry.at,
     ...(current && entry.pageHash !== current

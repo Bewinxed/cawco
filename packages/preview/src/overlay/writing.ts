@@ -1,6 +1,7 @@
 /**
- * Whether the person is writing on this page: a text field of it holds
- * their caret, and they opened it, or typed in it, a moment ago. The hub holds
+ * Whether the person is writing on this page: a text field of it, or the
+ * host's composer over a card of it, holds their caret, and they opened it,
+ * or typed in it, a moment ago. The hub holds
  * back the Send a page makes by itself once its last question is answered
  * for as long as they are (hub artifacts service `sendAnswered`), so a note
  * begun after the pick is finished before the page goes. One opened and left
@@ -45,6 +46,9 @@ const left = (event: Event) => {
 export const onWriting = (listener: (writing: boolean) => void): void => {
   heard = listener;
 };
+
+/** They write in the host's composer over a card of this page (card-writing.ts), or have done: heard as a field of the page's own is. */
+export const writesOver = (now: boolean): void => say(now);
 
 /**
  * Hears the fields in `root` from now on: the page's window, and the root a

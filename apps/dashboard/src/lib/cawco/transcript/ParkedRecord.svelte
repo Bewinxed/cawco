@@ -26,6 +26,7 @@
   import AskedWords from "../AskedWords.svelte";
   import { parkedHere } from "../parked/parked-queue.svelte";
   import type { Message } from "../types";
+  import SaidWithFiles from "./SaidWithFiles.svelte";
   import ToolGroup from "./ToolGroup.svelte";
 
   let {
@@ -166,18 +167,17 @@
       </div>
     {/if}
     {#if note}
-      <p
+      <div
         class="rail-hang flex max-w-measure items-baseline gap-items text-tx type-body"
         in:crossIn
       >
         <span class="flex-none type-label tracking-caps text-tx-2 uppercase"
           >{note.label}</span
-        ><span
-          class="min-w-0 flex-auto wrap-anywhere"
-          data-slot="words"
-          dir="auto">{note.text}</span
         >
-      </p>
+        <div class="min-w-0 flex-auto" data-slot="words">
+          <SaidWithFiles entry={note.text} of={title} />
+        </div>
+      </div>
     {/if}
   </section>
 {/each}

@@ -5,7 +5,7 @@
  * in the field, with the hub's reason over it.
  */
 import type { Said } from "@cawco/core/comments/model";
-import { commentEntry } from "@cawco/core/task-comment-files";
+import { commentEntry } from "@cawco/core/words-with-files";
 import { untrack } from "svelte";
 import { failureWords, unreachable } from "#lib/platform/hub-read.js";
 import { idForWords, type SentWords } from "#lib/platform/id.js";

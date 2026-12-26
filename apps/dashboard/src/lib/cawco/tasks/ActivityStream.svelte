@@ -18,7 +18,7 @@
         at: number;
         who: string;
         text: string;
-        /** What it carries (core task-comment-files.ts). */
+        /** What it carries (core words-with-files.ts). */
         attachments: CommentAttachment[];
         /** The person's own words: what they name is its chip. */
         yours: boolean;

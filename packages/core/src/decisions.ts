@@ -45,6 +45,7 @@ import {
 } from "./option-pieces";
 import { decidesWords } from "./words/decides";
 import { decidedByLine, recordedFromLead } from "./words/decides-lines";
+import { commentAbroad } from "./words-with-files";
 
 /** One option of a card, as the page labelled it (core ask-card.ts's option, by a page's words). */
 export interface DecisionOption {
@@ -352,7 +353,7 @@ export const pickRecord = (
     : {
         by: "person",
         session: null,
-        why: entry.note || entry.from?.quote || "",
+        why: commentAbroad(entry.note ?? "") || entry.from?.quote || "",
         sources: [],
       };
 
@@ -778,7 +779,12 @@ export const logOf = (
       );
     }
     if (card.note) {
-      lines.push("", ...card.note.split("\n").map((line) => `> ${line}`));
+      lines.push(
+        "",
+        ...commentAbroad(card.note)
+          .split("\n")
+          .map((line) => `> ${line}`)
+      );
     }
     if (card.tasks.length > 0) {
       lines.push(

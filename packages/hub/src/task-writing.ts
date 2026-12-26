@@ -5,7 +5,7 @@
  * the brief of a session started on the task says some of them
  * ({@link BriefSays}).
  */
-import { commentParts } from "@cawco/core/task-comment-files";
+import { commentParts } from "@cawco/core/words-with-files";
 import { CarriedFiles } from "./carried-files";
 import type { TaskPiece } from "./db/stored-types";
 import type { Carried } from "./trigger-event";

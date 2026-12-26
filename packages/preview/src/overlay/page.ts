@@ -14,6 +14,12 @@ import {
 import { MADE_ARTIFACT_KINDS } from "@cawco/core/artifact-kinds";
 import { readWhileLive } from "@cawco/core/bounded";
 import {
+  CARD_WRITE,
+  CARD_WRITE_ROOM,
+  CARD_WRITING,
+  CARD_WRITTEN,
+} from "@cawco/core/card-writing";
+import {
   type PageAnchor,
   type PinnedElement,
   PREVIEW_SCHEMES,
@@ -119,6 +125,7 @@ import { artifact, type Link } from "./artifact";
 import { startAsks } from "./asks";
 import { here, leavePage, mark, markOf } from "./boot";
 import { NO_ARTIFACT } from "./bridge";
+import { cardWritings } from "./card-writing";
 import { type Changes, startChanges } from "./changes";
 import { startDesignMarks } from "./design-marks";
 import { greetEmbedder, tellBroken } from "./embedded";
@@ -197,7 +204,7 @@ import {
 } from "./trees";
 import { startTune } from "./tune";
 import { witness } from "./witness";
-import { onWriting, watchWriting } from "./writing";
+import { onWriting, watchWriting, writesOver } from "./writing";
 
 /** A page hash: sha256, hex. */
 const PAGE_HASH = /^[0-9a-f]{64}$/u;
@@ -903,6 +910,13 @@ function failed(
 /** What of the page's state its document shows and its script reads and writes (page-state.ts). */
 onWriting(artifact.writing);
 watchWriting(window);
+/** The page's cards, written in the host's composer. */
+const cards = cardWritings({
+  post,
+  // Its host opens nothing without the browser's own word of a press here.
+  asks: (writing) => toHost({ type: CARD_WRITE, ...writing }, true),
+  pressed: witness.acted,
+});
 const state = startPageState({
   ask: askHost,
   failed,
@@ -912,6 +926,7 @@ const state = startPageState({
   pageHash: () => pageHash,
   resolved: (of) => post("cawco:resolved", { of }),
   send: sendState,
+  writings: cards,
 });
 
 /** Whether the hub had named this page to place the marks (artifact.ts `places`) at the doc's last change to its meta. */
@@ -3105,6 +3120,7 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
       }
       takeTheme(message.theme);
       takePlace(message as FramePlace);
+      cards.able(message.writesCards === true);
       // A sheet's sections ran before the pane said hello: each one's sheet goes now.
       const onPage = (
         window as { __cawcoSheetsOnPage?: Record<string, object> }
@@ -3122,6 +3138,17 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
       );
     },
     "cawco:place": (message) => takeInset(message.inset),
+    // The host's composer over a card: how tall it stands, that they write in it, and that it has gone.
+    [CARD_WRITE_ROOM]: ({ height }) => {
+      if (typeof height === "number" && height > 0) {
+        cards.room(height);
+      }
+    },
+    [CARD_WRITING]: () => writesOver(true),
+    [CARD_WRITTEN]: () => {
+      writesOver(false);
+      cards.ended();
+    },
     // The host's floating head over the page's top, px (the artifact
     // panel's): a page takes it (`takeHeadRoom`).
     "cawco:head-room": (message) => {

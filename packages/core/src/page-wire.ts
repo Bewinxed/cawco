@@ -23,6 +23,13 @@
  * bodies are read by stage-graph.ts's readers, as they were.
  */
 
+import type {
+  CARD_WRITE,
+  CARD_WRITE_AT,
+  CARD_WRITE_ROOM,
+  CARD_WRITING,
+  CARD_WRITTEN,
+} from "./card-writing";
 import type { Pin, PreviewMode } from "./comments/model";
 import { PREVIEW_DOWNS, type PreviewDown } from "./preview/protocol";
 import { PREVIEW_LOCKED_MESSAGE } from "./preview/routes";
@@ -210,6 +217,9 @@ export interface PageSaysBodies {
   /** A held stroke snapped to the shape `id`. */
   "cawco:snap": { id: string };
   "cawco:undock": Bare;
+  /** The overlay's: the person asks to write a card's field in the host's composer, and where that field stands as it moves; each field is read by core `cardWritingOf` and the box where it is used. */
+  [CARD_WRITE]: Fields;
+  [CARD_WRITE_AT]: Fields;
   /** A view's stories can't be shown as asked, for `why`; `threw`: what one threw, in its own words, which its build's reader keeps (agent in-page/page.ts `hearShapes`). */
   [CANVAS_EMBED_FAILED]: { threw?: string; why: string };
   /** A canvas embed's shape; `margin` is a drawn canvas's, `stands` a design graph's, and `floats` whether its window places something of its stories the person meets. */
@@ -254,6 +264,8 @@ export interface FrameSaysBodies {
     artifact?: { id: string; kind: string; name: string; title?: string };
     sync?: string;
     theme: Scheme;
+    /** The host's composer writes a decision card's words, over the card (core card-writing.ts); without it a card has its own plain field. */
+    writesCards?: boolean;
   };
   /** The page's first word from its host: who it is, where its doc is synced, the theme, where it stands. */
   /** The overlay's: the canvas is held while its panel is off screen, and let go. */
@@ -279,6 +291,9 @@ export interface FrameSaysBodies {
   "cawco:unsent-pins": { drafts: UnsentDraft[] };
   /** The pane's pane is away, or back: a canvas holds its animation frames while away. */
   [CANVAS_AWAY]: { away: boolean };
+  [CARD_WRITE_ROOM]: { height: number };
+  [CARD_WRITING]: Bare;
+  [CARD_WRITTEN]: Bare;
   /** A framed page is asked its layout, told back as {@link PAGE_EMBED_LAID} as it moves. */
   [PAGE_EMBED_MEASURE]: Bare;
   [STAGE_COMPARE]: StageCompare;

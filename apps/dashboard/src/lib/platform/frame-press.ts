@@ -91,3 +91,24 @@ export async function pressedIn(
   }
   return pressedHere === last && navigator.userActivation?.isActive === true;
 }
+
+/**
+ * {@link pressedIn}, said at once: for what a frame may only ask for, where
+ * a wait would stand between the person's press and what it opens. Outside
+ * Chromium a press on the dashboard counts while the frame holds the focus.
+ */
+export const pressedInNow = (
+  frame: HTMLIFrameElement | null | undefined,
+  said: MessageEvent
+): boolean => {
+  if (!frame || said.source !== frame.contentWindow) {
+    return false;
+  }
+  if ("userActivation" in MessageEvent.prototype) {
+    const { userActivation } = said as MessageEvent & {
+      userActivation: UserActivation | null;
+    };
+    return userActivation?.isActive === true;
+  }
+  return holdsFocus(frame) && navigator.userActivation?.isActive === true;
+};

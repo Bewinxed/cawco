@@ -30,6 +30,7 @@ import {
   type State,
   standBridge,
 } from "./bridge";
+import type { CardWritingListener, CardWritings } from "./card-writing";
 import { fillFields, namedFields, trackFields } from "./fields";
 import { choiceOf, listenForPicks } from "./pick";
 import { asksIn } from "./trees";
@@ -53,6 +54,8 @@ export interface PageStateDeps {
   resolved: (of: "field" | "send") => void;
   /** The person's Send; throws why it didn't go. */
   send: (text: string, control?: string) => Promise<void>;
+  /** The page's cards written in the host's composer (card-writing.ts); none where the page is only shown. */
+  writings?: CardWritings;
 }
 
 /** The page's state shown and heard from now on. */
@@ -244,9 +247,18 @@ export function startPageState(deps: PageStateDeps): PageState {
   });
 
   const on = ((
-    event: "picks" | "sent" | "refused",
-    listener: ((current: State) => void) | SentListener | RefusedListener
+    event: "picks" | "sent" | "refused" | "writing",
+    listener:
+      | ((current: State) => void)
+      | SentListener
+      | RefusedListener
+      | CardWritingListener
   ) => {
+    if (event === "writing") {
+      return (
+        deps.writings?.on(listener as CardWritingListener) ?? (() => undefined)
+      );
+    }
     if (event === "refused") {
       const heard = listener as RefusedListener;
       refusedListeners.add(heard);
@@ -306,6 +318,7 @@ export function startPageState(deps: PageStateDeps): PageState {
           artifact.typing(now);
         }
       },
+      write: (choice, field) => deps.writings?.ask(choice, field) ?? false,
     }),
     interacting: deps.interacting,
     picks: witness.picks,

@@ -31,11 +31,19 @@
   import { typedWords } from "@cawco/core/words/typed-words";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import { artifactShown } from "#lib/cawco/artifact-api.js";
 
   import { artifactReached } from "#lib/cawco/files/reached.js";
   import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import { pageVisible } from "#lib/cawco/page-visible.svelte.js";
+  import {
+    type ArtifactDoc,
+    type ArtifactView,
+    joinArtifact,
+  } from "#lib/cawco/preview/artifact-doc.js";
+  import CardNote from "#lib/cawco/preview/CardNote.svelte";
+  import { CardWritings } from "#lib/cawco/preview/card-writing.svelte.js";
   import FrameDown from "#lib/cawco/preview/FrameDown.svelte";
   import { fleetPane } from "#lib/cawco/preview/fleet-pane.svelte.js";
   import { FrameAgain } from "#lib/cawco/preview/frame-again.svelte.js";
@@ -61,7 +69,9 @@
   import { framePressed } from "#lib/components/ui/frame-press.svelte.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { reveal } from "#lib/platform/arrives.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import { heardInput } from "#lib/platform/reload.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { theme } from "#lib/theme.svelte.js";
@@ -71,6 +81,7 @@
     name,
     title,
     card = null,
+    writer = null,
     insetBottom,
     line = $bindable(null),
   }: {
@@ -79,6 +90,8 @@
     title: string;
     /** The card it opens scrolled to. */
     card?: string | null;
+    /** The session that wrote it, whose link to the page's doc its cards' words are written on; null once it has gone, and each card keeps its own plain field. */
+    writer?: string | null;
     /** What the docked composer covers of the page's foot, px. */
     insetBottom: number;
     /** The frame's own line, which the tab draws in its docked composer: over the page's foot, the page padding for it, so it covers nothing of the page and moves none of its cards. */
@@ -245,8 +258,8 @@
     if (problem || down) {
       return null;
     }
-    if (notSent) {
-      return { message: notSent };
+    if (notSent ?? problemOn) {
+      return { message: notSent ?? problemOn ?? "" };
     }
     if (pageLink.down === null) {
       return unsent ? { message: typedWords.waiting } : null;
@@ -271,6 +284,52 @@
     fleetPane.links
   );
 
+  /**
+   * The cards' words are written in the composer over the page, on a desk: a
+   * phone's keyboard would stand over it here, so there a card has its own
+   * field.
+   */
+  const phone = new MediaQuery(PHONE_QUERY);
+  const writes = $derived(writer !== null && !phone.current);
+  /** The page's doc on the dashboard's own link, joined as the first card is written on. */
+  let doc = $state.raw<ArtifactDoc | null>(null);
+  let choices = $state.raw<ArtifactView["choices"] | null>(null);
+  let wantsDoc = $state(false);
+  $effect(() => {
+    const [session, artifact] = [writer, shownPage];
+    if (!(wantsDoc && session)) {
+      return;
+    }
+    const joined = joinArtifact(
+      session,
+      artifact,
+      (view) => {
+        ({ choices } = view);
+      },
+      () => undefined,
+      (why) => {
+        problemOn = why;
+      }
+    );
+    doc = joined;
+    return () => {
+      joined.destroy();
+      doc = null;
+      choices = null;
+    };
+  });
+  /** Why the hub wouldn't keep what was written on a card. */
+  let problemOn = $state<string | null>(null);
+  const cardWritings = new CardWritings({
+    frame: () => frame,
+    post,
+    wanted: () => {
+      wantsDoc = true;
+      problemOn = null;
+    },
+  });
+  let room = $state.raw({ foot: 0, h: 0, top: 0, w: 0 });
+
   function hello() {
     loaded = true;
     connected = false;
@@ -281,6 +340,7 @@
       sync: `/__cawco/artifact/${artifactId}`,
       headed: true,
       inset: { bottom: insetBottom },
+      writesCards: writes,
     } satisfies FrameSays);
   }
 
@@ -376,19 +436,25 @@
 
   const keyed = new KeyedLoad();
   /** The page's word on itself: that it is ready, its link, a Send of it. */
-  function heardPage(data: unknown) {
+  function heardPage(event: MessageEvent) {
+    const { data } = event;
     // Read as the panel's pane reads it: named by its `type`, each other field where it is used.
     const message = pageMessage(data);
+    if (message && cardWritings.heard(message, event)) {
+      return;
+    }
     if (message?.type === "cawco:ready") {
       if (keyed.lacks(message, place)) {
         tries += 1;
         return;
       }
       connected = true;
+      cardWritings.over();
       turnedAway = 0;
     } else if (message?.type === "cawco:sync") {
       pageLink.heard(message);
     } else if (message?.type === "cawco:press") {
+      cardWritings.leave();
       framePressed();
     } else if (message?.type === "cawco:resolved") {
       notSent = null;
@@ -433,7 +499,7 @@
       if (links.heard(event.data)) {
         return;
       }
-      heardPage(event.data);
+      heardPage(event);
     };
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
@@ -474,14 +540,45 @@
       place="decisions:page-frame"
     >
       {#if src}
-        <LoneFrame
-          class="block min-h-0 w-full flex-auto"
-          onload={hello}
-          place={{ headed: true, inset: { bottom: insetBottom } }}
-          {src}
-          title="Decision page: {title}"
-          bind:frame
-        />
+        <!-- The frame's box, which what stands over a card is placed and cut in. -->
+        <div
+          class="relative flex min-h-0 w-full flex-auto flex-col"
+          {@attach frameSize(
+            (node: HTMLElement) => ({
+              h: node.offsetHeight,
+              w: node.offsetWidth,
+            }),
+            (size) => {
+              room = { ...size, foot: insetBottom, top: 0 };
+            }
+          )}
+        >
+          <LoneFrame
+            class="block min-h-0 w-full flex-auto"
+            onload={hello}
+            place={{ headed: true, inset: { bottom: insetBottom } }}
+            {src}
+            title="Decision page: {title}"
+            bind:frame
+          />
+          {#if cardWritings.now && doc && choices}
+            {const writing = $derived(cardWritings.now)}
+            {#key `${writing.choice} ${writing.field}`}
+              <CardNote
+                bind:this={cardWritings.note}
+                {artifactId}
+                box={cardWritings.box}
+                {doc}
+                entry={choices[writing.choice]}
+                onover={cardWritings.over}
+                {post}
+                {room}
+                to={writer ? { session: writer } : null}
+                {writing}
+              />
+            {/key}
+          {/if}
+        </div>
       {/if}
     </SkeletonOf>
     {#if again.down}

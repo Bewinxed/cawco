@@ -4,6 +4,7 @@
  * changes.
  */
 
+import { CARD_WRITE, CARD_WRITE_AT } from "@cawco/core/card-writing";
 import { previewMode } from "@cawco/core/comments/model";
 import { detach } from "@cawco/core/detach";
 import { ASK_MESSAGES } from "@cawco/core/element-asks";
@@ -49,6 +50,7 @@ import { pressedIn } from "#lib/platform/frame-press.js";
 import { heardInput } from "#lib/platform/reload.svelte.js";
 import type { TuneSession } from "../graph/tune/tune-session.svelte";
 import { runShellShortcut } from "../shell-shortcut";
+import type { CardWritings } from "./card-writing.svelte";
 import type { ChangeTour } from "./change-tour.svelte";
 import type { CommentKit } from "./comment-kit.svelte";
 import { downIn } from "./frame-down";
@@ -94,6 +96,8 @@ export const isComposerMessage = (
   message: PageMessage
 ): message is ComposerMessage => COMPOSER_MESSAGES.includes(message.type);
 export interface PageWireDeps {
+  /** A decision card's words, written over its page. */
+  readonly cardWritings: CardWritings;
   readonly changeTour: ChangeTour;
   readonly commentKit: CommentKit;
   readonly instanceId: () => string;
@@ -316,6 +320,7 @@ export class PageWire {
           }
           // A page loaded again holds no comment being written.
           pinComposer.composing = null;
+          this.#deps.cardWritings.over();
           // It has heard no mode yet: it stands still until it says so.
           paneMode.heard(null);
           paneMode.setMode(paneMode.mode, paneMode.placing);
@@ -373,6 +378,10 @@ export class PageWire {
           this.heardComposer(message);
         }
         break;
+      case CARD_WRITE:
+      case CARD_WRITE_AT:
+        this.#deps.cardWritings.heard(message, event);
+        break;
       case "cawco:pin-chain":
         pinThread.heardChain(message);
         break;
@@ -403,6 +412,7 @@ export class PageWire {
         // heard from the page's own process. A thread stays: it closes by its
         // Close or Esc alone.
         pinComposer.cancelComposer();
+        this.#deps.cardWritings.leave();
         this.presses += 1;
         framePressed();
         break;

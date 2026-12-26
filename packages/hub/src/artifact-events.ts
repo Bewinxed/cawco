@@ -46,6 +46,7 @@ import { Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { ArtifactServiceDeps } from "./artifacts/deps";
 import { designFolderOf } from "./artifacts/design-folder";
+import type { NotesSaid } from "./artifacts/notes-said";
 import type { MarksDelivery, MarksOutcome, StageAt } from "./artifacts/shapes";
 import { artifactTaker, takesNoInput } from "./artifacts/taker";
 import { stagePlaceRef } from "./caw";
@@ -387,7 +388,14 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   const signalResponses = (
     instance: InstanceRow,
     artifact: ArtifactRow,
-    { since }: { since: number }
+    {
+      notes,
+      since,
+    }: {
+      /** What they wrote on it since `since`, and what that carries. */
+      notes: (since: number) => NotesSaid;
+      since: number;
+    }
   ): Promise<
     { held: boolean; ok: true; send: string } | { ok: false; reason: string }
   > =>
@@ -412,18 +420,27 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
           (one) => parseArtifactResponses(one.text)?.since ?? since
         )
       );
+      const wrote = notes(earliest);
       const notice = artifactResponsesNotice({
         id: artifact.id,
         kind: artifact.kind,
         name: artifact.name,
         title: artifact.title,
         since: earliest,
+        said: wrote.text,
       });
-      const sent = sendArtifactEvent(instance, notice, [], replaces);
+      const { attachments = [], images = [] } = wrote.carried ?? {};
+      const sent = sendArtifactEvent(
+        instance,
+        notice,
+        images,
+        replaces,
+        attachments
+      );
       if (sent instanceof ElysiaStatus) {
         // A problem the send path answers (a conversation gone) keeps no record of its own.
         const reason = sent.response.detail;
-        recordUndelivered(instance, notice, [], reason);
+        recordUndelivered(instance, notice, images, reason, attachments);
         return { ok: false, reason };
       }
       return sent && sent.state !== "failed"

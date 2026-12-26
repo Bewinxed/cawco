@@ -60,6 +60,7 @@ import type { UnlandedOnFiles } from "../unlanded-work";
 import type { StateAsk } from "./component";
 import type { MachineFiles } from "./design-files";
 import type { ArtifactDocs } from "./docs";
+import type { NotesSaid } from "./notes-said";
 import type {
   Browsed,
   CanvasScreen,
@@ -676,14 +677,15 @@ export interface ArtifactServiceDeps {
    * which reads them from `since` with `artifact_read` (core
    * `artifactResponsesNotice`), one it has not read yet for the same
    * artifact superseded, not added to, so it hears once, from the earliest
-   * `since` it was not told of; or a trigger on the page (triggers.ts), in
+   * `since` it was not told of, with what they wrote on it since then
+   * (`notes`); or a trigger on the page (triggers.ts), in
    * `to`'s words. Answers the session that heard it, or why its project
    * holds it; the problem of one no session took.
    */
   signal: (
     to: PageHearer,
     artifact: ArtifactRow,
-    responses: { since: number }
+    responses: { notes: (since: number) => NotesSaid; since: number }
   ) => Promise<
     | SendHeard
     | ReturnType<typeof problem<409, { code: "page-unheard"; detail: string }>>

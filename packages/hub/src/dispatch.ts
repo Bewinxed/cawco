@@ -138,7 +138,6 @@ import {
   todoLink,
 } from "@cawco/core/references";
 import { shortId, shortSha } from "@cawco/core/short-id";
-import { commentParts } from "@cawco/core/task-comment-files";
 import type { AttemptStart, Stage, WaitWitness } from "@cawco/core/task-views";
 import { firstLine } from "@cawco/core/tool-presentation";
 import {
@@ -154,6 +153,7 @@ import { judgedWords } from "@cawco/core/words/judged";
 import { triggerWords } from "@cawco/core/words/triggers";
 import { workWords } from "@cawco/core/words/work";
 import { workPlaceWords } from "@cawco/core/words/work-place";
+import { commentParts } from "@cawco/core/words-with-files";
 import type { HeldForPlace } from "@cawco/core/work-place";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";

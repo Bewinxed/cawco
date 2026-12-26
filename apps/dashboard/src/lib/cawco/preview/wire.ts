@@ -6,6 +6,7 @@
  * come in, and the rest of the pane works on shapes it knows.
  */
 
+import { CARD_WRITE, CARD_WRITE_AT } from "@cawco/core/card-writing";
 import { ASK_MESSAGES } from "@cawco/core/element-asks";
 import type { PageSays } from "@cawco/core/page-wire";
 import { NEAR_ARTIFACT } from "@cawco/core/preview/protocol";
@@ -588,6 +589,8 @@ const PAGE_MESSAGES = [
   "cawco:compose",
   "cawco:compose-at",
   "cawco:comment-placed",
+  CARD_WRITE,
+  CARD_WRITE_AT,
   "cawco:pin-chain",
   "cawco:peek",
   "cawco:change-stops",

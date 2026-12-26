@@ -187,6 +187,7 @@ import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { commentsFull } from "@cawco/core/words/comment-lines";
 import { decidesWords } from "@cawco/core/words/decides";
 import { elementAskWords } from "@cawco/core/words/element-asks";
+import { commentAbroad } from "@cawco/core/words-with-files";
 import { designArtifactOf, workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { pageHash } from "@cawco/preview/proxy";
 import { Effect, Option } from "effect";
@@ -279,6 +280,7 @@ import {
   sendsOnChange,
   unheardKeys,
 } from "./needs";
+import { type NotesSaid, notesSaid } from "./notes-said";
 import { pictureNamed, type ShowsReads, showsSent } from "./option-shows";
 import { answersReplaced } from "./overwrite";
 import { createPageStore } from "./page-store";
@@ -3100,7 +3102,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return unsent;
     }
     const came = tell
-      ? await deps.signal(to, row, { since: row.deliveredSeq })
+      ? await deps.signal(to, row, {
+          notes: (since) => notesOf(row, since),
+          since: row.deliveredSeq,
+        })
       : null;
     if (came instanceof ElysiaStatus) {
       return came;
@@ -3111,6 +3116,21 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     // What it answered leaves Needs you, and with it the writer's plan (core `planWaitsOf`).
     deps.needsMoved();
     return came;
+  };
+
+  /** What the person wrote on artifact `row`'s questions after seq `since`, as its Send says it (notes-said.ts). */
+  const notesOf = (row: ArtifactRow, since: number): NotesSaid => {
+    const asked = new Map(
+      choicesAsked(row).map(({ card, id }) => [id, card?.question])
+    );
+    return notesSaid(
+      stateOf(docs.doc(row.id)),
+      db.changes(row.id, { after: since, by: "person" }).map(({ key }) => key),
+      (key) => {
+        const question = asked.get(key);
+        return question ? `“${question}” (${key})` : key;
+      }
+    );
   };
 
   const pageSends = makeKeyedLock();
@@ -3934,7 +3954,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const his = standing[key];
       return artifactToolWords.answerSaid(key, {
         ...his,
-        note: noteText(his.note),
+        note: noteText(commentAbroad(his.note ?? "")),
       });
     });
     let how: "held" | "read" | "test" = owners ? "read" : "test";
@@ -9207,6 +9227,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * Caw. The same Send as {@link send}'s, whoever hears it. Answers the
      * session that heard it, or why its project holds it.
      */
+    notesOf,
     sendPage: async (id: string, route: string, to: PageHearer) => {
       const row = db.get(id);
       if (!row) {

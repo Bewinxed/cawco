@@ -24,7 +24,6 @@ import {
 } from "@cawco/core/references";
 import type { RoutineRunView } from "@cawco/core/routine-kinds";
 import { shortId } from "@cawco/core/short-id";
-import { attachedPaths, commentParts } from "@cawco/core/task-comment-files";
 import type {
   AttemptStart,
   StagesView,
@@ -37,6 +36,7 @@ import type {
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { stepWaitWords } from "@cawco/core/words/step-waits";
 import { taskLinkWords } from "@cawco/core/words/task-links";
+import { attachedPaths, commentParts } from "@cawco/core/words-with-files";
 import { derivedName } from "@cawco/providers/derived-name";
 import { slotLabel } from "../routine-schedule";
 import type { TaskComment } from "../task-file";

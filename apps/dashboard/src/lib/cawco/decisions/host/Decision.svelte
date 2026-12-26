@@ -34,7 +34,9 @@
   `--duration-slow`, shut over `--duration-base`, The Fast Exit Rule), inside the
   card's height tween; the note is kept as it is typed, and its field stays
   open while it holds words: emptied, it folds back into "Add a note" once
-  focus leaves it. Its words name what the note is for when the program
+  focus leaves it. Where the page's host has CawCo's composer, the note and
+  Other's line are written in it, over the card (CardWords, core
+  card-writing.ts). Its words name what the note is for when the program
   says (`note`). A note with no pick is the person talking to the agent
   (the owner: "Infer from the note or lack thereof, address first then
   reprompt"; the decision-page skill, steps 6-7).
@@ -72,6 +74,7 @@
   import AnswerField from "../../AnswerField.svelte";
   import RowFault from "../../RowFault.svelte";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
+  import CardWords from "./CardWords.svelte";
   import { cardReads } from "./card-props";
   import DecidedBy from "./DecidedBy.svelte";
   import { optionLineOf, textOf } from "./option-line";
@@ -326,9 +329,13 @@
       return undefined;
     }
     return {
-      open: () => pageOtherOpen || keptWords !== null,
+      open: () => pageOtherOpen || writing === "words" || keptWords !== null,
       press: (event) => {
         event.preventDefault();
+        if (writer) {
+          writer.ask(id, "words");
+          return;
+        }
         openField(
           () => {
             pageOtherOpen = true;
@@ -480,6 +487,13 @@
 
   /** The card's note; an answer in his own words keeps its words in the same slot (core `ownWordsEntry`), and those are Other's line, never the note. */
   const stored = $derived(picked[id]?.ownWords ? "" : (picked[id]?.note ?? ""));
+  /** CawCo's composer writes this card's words, over the place it keeps them; undefined where whoever shows the page has none. */
+  const writer = $derived(host.writer?.able() ? host.writer : undefined);
+  /** The field of this card it is writing now. */
+  const writing = $derived.by(() => {
+    const now = writer?.now();
+    return now?.choice === id ? now.field : null;
+  });
   /** The person's own words an agent recorded this card's pick from (`record_pick`); his own press replaces the pick and drops them. */
   const from = $derived(picked[id]?.from);
   let note = $state("");
@@ -523,7 +537,11 @@
   /** "Add a note" was pressed, and the field has not been left empty since. */
   let noteAsked = $state(false);
   /** The note stands open: asked for, or holding words. */
-  const noteOpen = $derived(noteAsked || note !== "" || stored !== "");
+  const noteOpen = $derived(
+    writer
+      ? writing === "note" || stored !== ""
+      : noteAsked || note !== "" || stored !== ""
+  );
   let field = $state<HTMLTextAreaElement | null>(null);
   /** "Add a note" and the field turn at once: a key opened it, or a keyboard rises over it. */
   let noteAtOnce = $state(false);
@@ -545,6 +563,11 @@
    * lands at once too (a click's `detail` is 0 for a key).
    */
   function askNote(event: MouseEvent) {
+    if (writer) {
+      noteAtOnce = event.detail === 0;
+      writer.ask(id, "note");
+      return;
+    }
     openField(
       () => {
         noteAtOnce = event.detail === 0 || softKeysRise.current;
@@ -664,7 +687,14 @@
         {/if}
       </div>
     </OptionGroup>
-    {#if other?.open()}
+    {#if writer && other?.open()}
+      <CardWords
+        field="words"
+        kept={keptWords ?? ""}
+        onpress={() => writer.ask(id, "words")}
+        writing={writing === "words"}
+      />
+    {:else if other?.open()}
       <AnswerField
         data-other
         oninput={(event) => other.write(event.currentTarget.value)}
@@ -709,20 +739,29 @@
             <span class="type-label text-tx-2" id={`decision-${id}-note-label`}
               >{words.noteField}</span
             >
-            <Textarea
-              bind:ref={field}
-              bind:value={note}
-              aria-labelledby={`decision-${id}-note-label`}
-              data-cawco-unkept=""
-              id={`decision-${id}-note`}
-              disabled={!bridge()}
-              onblur={leftNote}
-              oninput={typed}
-              placeholder={props.note
-                ? String(props.note)
-                : words.notePlaceholder}
-              rows={1}
-            />
+            {#if writer}
+              <CardWords
+                field="note"
+                kept={stored}
+                onpress={() => writer.ask(id, "note")}
+                writing={writing === "note"}
+              />
+            {:else}
+              <Textarea
+                bind:ref={field}
+                bind:value={note}
+                aria-labelledby={`decision-${id}-note-label`}
+                data-cawco-unkept=""
+                id={`decision-${id}-note`}
+                disabled={!bridge()}
+                onblur={leftNote}
+                oninput={typed}
+                placeholder={props.note
+                  ? String(props.note)
+                  : words.notePlaceholder}
+                rows={1}
+              />
+            {/if}
           </div>
         </Fold>
       </div>

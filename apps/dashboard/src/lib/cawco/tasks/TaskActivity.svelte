@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Said } from "@cawco/core/comments/model";
   import { detach } from "@cawco/core/detach";
-  import { commentParts } from "@cawco/core/task-comment-files";
   import { commentWords } from "@cawco/core/words/comments";
   import { waitWords } from "@cawco/core/words/waits";
+  import { commentParts } from "@cawco/core/words-with-files";
   /**
    * A task's activity: what was said about it (its `## Comments`) and what
    * happened to it (its file's history, task-history.ts), in one stream,

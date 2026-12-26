@@ -1,3 +1,4 @@
+import { commentAbroad } from "@cawco/core/words-with-files";
 import { ElysiaStatus, problem } from "elysia";
 import { PICKED_TAKEN_BACK, WITHDRAWN_RELEASED } from "./db/migration-names";
 import { answered } from "./mcp-tool";
@@ -194,7 +195,7 @@ const pickWords = (card: DecisionCard, entry: ChoiceEntry | undefined) => {
     return "open";
   }
   return entry.ownWords
-    ? `answered in his own words: ${JSON.stringify(entry.note?.trim() ?? "")}`
+    ? `answered in his own words: ${JSON.stringify(commentAbroad(entry.note ?? ""))}`
     : `picked ${entry.options.join(", ")}`;
 };
 

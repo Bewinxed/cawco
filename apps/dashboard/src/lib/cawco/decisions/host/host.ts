@@ -17,6 +17,7 @@ import { drawInHouse } from "./house-root.svelte.js";
 import {
   bridge,
   hearRefusals,
+  hearWriting,
   picks,
   sent,
   takeServed,
@@ -39,6 +40,7 @@ bridge()?.on("sent", (at, waits) => {
   sent.waits = waits;
 });
 hearRefusals();
+hearWriting();
 darkOn(document.documentElement);
 const host = document.getElementById(CARDS_HOST);
 if (host) {
