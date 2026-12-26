@@ -309,13 +309,24 @@ const rpcError = (
 /** The pids and starts of the processes this host started, for the next agent to end any left. */
 const started = new Map<number, string>();
 
-const recordStarted = (): void => {
-  makeFolderSync(hostDir());
-  writeStateFileSync(
-    startedFile(),
-    JSON.stringify([...started].map(([pid, start]) => ({ pid, start })))
-  );
+/** Writes `kept` to `file`, which the next agent alone reads: a disk that takes no write is said, and holds up nothing here. */
+const keepForNext = (file: string, what: string, kept: unknown): void => {
+  try {
+    makeFolderSync(hostDir());
+    writeStateFileSync(file, JSON.stringify(kept));
+  } catch (error) {
+    console.warn(
+      `[mcp-host] ${what} was not kept for the next agent: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
 };
+
+const recordStarted = (): void =>
+  keepForNext(
+    startedFile(),
+    "which servers run",
+    [...started].map(([pid, start]) => ({ pid, start }))
+  );
 
 /** One running server process, spoken to over its stdio, one JSON-RPC message per line. */
 class Child {
@@ -963,23 +974,14 @@ class McpHost {
    */
   readonly #dialled = new Map<string, Set<string>>();
 
-  /** Read by the next agent alone: a disk that takes no write is said, and holds up no session's end. */
   #recordDialled(): void {
-    try {
-      makeFolderSync(hostDir());
-      writeStateFileSync(
-        dialledFile(),
-        JSON.stringify(
-          Object.fromEntries(
-            [...this.#dialled].map(([location, ids]) => [location, [...ids]])
-          )
-        )
-      );
-    } catch (error) {
-      console.warn(
-        `[mcp-host] which gates each folder's sessions dial was not kept for the next agent: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
+    keepForNext(
+      dialledFile(),
+      "which gates each folder's sessions dial",
+      Object.fromEntries(
+        [...this.#dialled].map(([location, ids]) => [location, [...ids]])
+      )
+    );
   }
 
   #restoreDialled(): void {
