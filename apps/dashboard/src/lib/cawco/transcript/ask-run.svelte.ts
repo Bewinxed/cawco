@@ -14,7 +14,8 @@
  * One whose subject is being worked on (core changing.ts) stands in the run
  * and comes up only as the person goes to it (`comes`): the one in front
  * leaves it as its work starts, unless he has something in it unsent
- * (`holds`), and one he is at stays, whichever way its state turns.
+ * (`holds`), whether it came up by itself or by his press on its bar. One
+ * he goes to while it is worked on stays, also as it waits on him again.
  *
  * Put down, the whole run is: every ask in it folds to one bar
  * (minimized-cards.svelte.ts), the one they were at, and bringing any of it
@@ -60,7 +61,7 @@ export class AskRun {
   #at: {
     id: string;
     ids: readonly string[];
-    /** It is there by the person's going to it, or by what they have in it, not by waiting on them. */
+    /** Being worked on, it is there by the person's going to it as it was, or by what they have in it. One gone to while it waited is not: it leaves as its work starts. */
     kept: boolean;
   } | null;
   /** How many times the person walked. */
@@ -115,7 +116,7 @@ export class AskRun {
       return false;
     }
     minimizedCards.raise(...ids);
-    this.#at = { id, ids, kept: true };
+    this.#at = { id, ids, kept: !this.#comes(id) };
     this.#walks += 1;
     return true;
   }

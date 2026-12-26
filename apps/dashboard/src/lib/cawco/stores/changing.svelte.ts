@@ -108,7 +108,7 @@ export async function raiseChanging(one: ChangingQuestion): Promise<void> {
   }
 }
 
-/** Needs you's frame as it comes, before the store takes it: an ask no longer in it is drawn from here no more, and one new to it, folded to its bar before, is folded no more, as it comes back to be read. */
+/** Needs you's frame as it comes, before the store takes it: an ask no longer in it is drawn from here no more, and a question no longer in it, folded to its bar before, is folded no more: it is back to be read. Unfolded as it left, one with his words in it stood up by itself. */
 export function hearChanging(frame: FrameOf<"artifact.needs">): void {
   const now = frame.changing ?? [];
   const off = new Set(now.map((one) => one.question));
@@ -117,9 +117,10 @@ export function hearChanging(frame: FrameOf<"artifact.needs">): void {
       askOff(id);
     }
   }
-  const had = new Set(needsStore.changing.map((one) => one.question));
   minimizedCards.raise(
-    ...now.filter((one) => !had.has(one.question)).map(composerIdOf)
+    ...needsStore.changing
+      .filter((one) => !off.has(one.question))
+      .map(composerIdOf)
   );
 }
 
