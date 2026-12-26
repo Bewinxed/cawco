@@ -113,7 +113,6 @@ import type {
 } from "@cawco/core/session-messages";
 import type { ProcSpec } from "@cawco/core/sessiond";
 import { shortId } from "@cawco/core/short-id";
-import { isAlive, listedPid } from "@cawco/core/signal";
 import { parseRecord, writeStateFile } from "@cawco/core/state-file";
 import { ModelInfoSchema, SignInFaultSchema } from "@cawco/core/stored-shapes";
 import { HOUR_MS, secondsOf } from "@cawco/core/time";
@@ -2411,6 +2410,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       await Promise.all(
         this.#slots().map((slot) => slot.owner.liveGenerations())
       );
+      await this.#endDeadServers();
     })().catch((error: unknown) => {
       this.#recorded = null;
       throw error;
@@ -3079,7 +3079,7 @@ class OpencodeHarness implements Harness<"opencode"> {
    * starts it again.
    */
   async #tendServers(): Promise<boolean> {
-    this.#endDeadServers();
+    await this.#endDeadServers();
     if (Date.now() >= this.#straysDue) {
       await this.#adoptStrays();
     }
@@ -5505,13 +5505,21 @@ class OpencodeHarness implements Harness<"opencode"> {
     }
   }
 
-  /** On every tick of the config watcher, a server with a session on it whose process is gone and whose end no keeper said. */
-  #endDeadServers(): void {
-    const serving = new Map(
-      [...this.#sessionOwners.values()].map((owner) => [owner.procId, owner])
+  /**
+   * Every recorded server whose process is gone and whose end no keeper said,
+   * its record let go: as an agent first reads the records, and on every tick
+   * of the config watcher. After a reboot the records stand and no server
+   * does; one left on record was asked what it runs, never answered, and
+   * unknown counts as busy: the computer was kept awake for it, and no
+   * session of a living server went to sleep.
+   */
+  async #endDeadServers(): Promise<void> {
+    const dead = await Promise.all(
+      this.#slots().map((slot) => slot.owner.deadGenerations())
     );
-    for (const identity of serving.values()) {
-      if (!isAlive(listedPid(identity.pid))) {
+    for (const identity of dead.flat()) {
+      // Its keeper may have said so meanwhile.
+      if (this.#slotOfGeneration(identity)) {
         this.#serverEnded(identity, { code: null, signal: null });
       }
     }
