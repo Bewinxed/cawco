@@ -69,6 +69,7 @@
     "react-dom": "19.3.0",
     "rolldown": "1.5.1",
     "turn-server": "0.8.0",
+    "unbash": "6.0.6",
     "wayland-client": "3.0.0",
     "y-excalidraw": "2.0.12",
     "y-protocols": "1.0.7",

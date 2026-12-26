@@ -20,6 +20,16 @@ const ENDED = /[.?!]$/u;
 const sentence = (said: string): string =>
   ENDED.test(said.trim()) ? said.trim() : `${said.trim()}.`;
 
+/** As much of a command's `part` as says which one it is. */
+// @limit measured: a line of the refusal, as wide as the transcript draws one
+const LONGEST_PART = 80;
+const shortened = (part: string): string => {
+  const [line = ""] = part.trim().split("\n");
+  return line.length > LONGEST_PART || line !== part.trim()
+    ? `\`${line.slice(0, LONGEST_PART)}…\``
+    : `\`${line}\``;
+};
+
 export const refusedCallWords = {
   /** The line: `tool` as the harness names it, `what` the call's command, file or address, `why` one of the reasons below. */
   line: (
@@ -50,12 +60,24 @@ export const refusedCallWords = {
     ].join("\n");
   },
 
+  /** A rule of the person's asks before the call runs. */
+  askedByRule: ({ rule, where }: DenyRule): string =>
+    `A rule of yours asks about it first: ${rule}, in ${where}.`,
+
   /** What OpenCode answers a call its own rule refuses, naming the rule as its config writes it. */
   opencodeDenied: (
     action: string,
     rule: { readonly action: string; readonly resource: string }
   ): string =>
     `Permission denied: ${action}, by the rule "${rule.action} ${rule.resource}"`,
+
+  /** What OpenCode answers a command that may be the one its rule refuses, by a `part` nothing says before it runs. */
+  opencodeUntold: (
+    action: string,
+    rule: { readonly action: string; readonly resource: string },
+    part: string
+  ): string =>
+    `Permission denied: ${action}. ${refusedCallWords.commandUntold({ rule: `"${rule.action} ${rule.resource}"`, where: "OpenCode's settings" }, part)}`,
 
   /** What OpenCode answers a command it can't take apart (`reason`, its own word) while a deny rule stands. */
   opencodeUnread: (action: string, reason: string): string =>
@@ -64,6 +86,26 @@ export const refusedCallWords = {
   /** OpenCode's own rules refused it: `said` names the action, and the rule where OpenCode told it (`opencodeDenied`). */
   byOpencodeRule: (said: string): string =>
     `${sentence(said)} A deny rule in OpenCode's settings or this session's covers it. ${CHANGE_THE_RULE}`,
+
+  /** Where a file of Codex's rules stands. */
+  codexSource: ({
+    file,
+    whose,
+  }: {
+    readonly file: string;
+    readonly whose: "account" | "machine" | "person";
+  }): string => {
+    switch (whose) {
+      case "person":
+        return `your Codex rules (${file})`;
+      case "machine":
+        return `this machine's Codex rules (${file})`;
+      case "account":
+        return `this account's Codex rules (${file})`;
+      default:
+        return whose satisfies never;
+    }
+  },
 
   /** Where a scope of Antigravity's `/permissions` keeps its rules. */
   agyScope: (scope: "global" | "project" | "shared"): string => {
@@ -83,13 +125,21 @@ export const refusedCallWords = {
   agyRuleUnread: ({ rule, where }: DenyRule): string =>
     `CawCo can't read the rule ${rule}, in ${where}, so it holds for every call it could be about. Write it as action(target), like command(git push).`,
 
-  /** A command that can't be told before it runs (`reason`, the scanner's word), with a rule over commands standing. */
-  agyCommandUntold: ({ rule, where }: DenyRule, reason: string): string =>
-    `This command can't be checked against the rule ${rule}, in ${where}, because part of it is only known as it runs (${reason}). Write the command out plainly.`,
+  /** A command that may be the one a rule names, by a `part` of it nothing says before it runs. */
+  commandUntold: ({ rule, where }: DenyRule, part: string): string =>
+    `This command can't be checked against the rule ${rule}, in ${where}: what ${shortened(part)} comes to is only known as it runs. Write that part out in the command itself, and it can be checked.`,
+
+  /** The person's command rules couldn't be held to a command (`why`). */
+  commandUnread: (why: string): string =>
+    `Your rules for commands couldn't be checked, so this one did not run (${why}). Run it again.`,
 
   /** The file the person's Antigravity rules are in doesn't read (`why`). */
   agyRulesUnread: (why: string): string =>
     `Your Antigravity rules couldn't be read, so no call they could be about runs (${why}). Fix the file, then try again.`,
+
+  /** The person's Codex rules don't read (`why`, Codex's own words). */
+  codexRulesUnread: (why: string): string =>
+    `Your Codex rules couldn't be read, so no command runs until they can be (${why}). Fix the file, then try again.`,
 
   /** The session's mode refuses whatever isn't allowed already (Claude Code's `dontAsk`). */
   byMode: `This session's permission mode refuses anything not already allowed. Pick ${spawnWords.modes.default} to be asked.`,
@@ -97,6 +147,13 @@ export const refusedCallWords = {
   /** Claude Code's Auto mode refused it, for `said` where it says why. */
   byAuto: (said: string | undefined): string =>
     `${said ? `${sentence(said)} ` : ""}${spawnWords.modes.auto} mode never asks about this. Pick ${spawnWords.modes.default} to approve it yourself.`,
+
+  /** The model's words for a call the person said no to, where they gave none. */
+  declined: "The person declined this command. Don't run it another way.",
+
+  /** The model's words for a call whose turn ended before the person answered. */
+  turnOver:
+    "The turn ended before this command was approved, so it did not run.",
 
   /** Any other refusal, for `said` where the harness says why. */
   otherwise: (said: string | undefined): string =>

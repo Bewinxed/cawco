@@ -191,6 +191,7 @@ import {
 import {
   ASKED_BY_RULE,
   CAWCO_DENIES,
+  COMMAND_UNTOLD,
   type OpencodeRule,
   SHELL_UNREAD,
 } from "./opencode-rules";
@@ -2666,7 +2667,7 @@ export class OpencodeSession implements HarnessSession {
         OPENCODE.words.name,
         id,
         { input: this.#toolInputs.get(id), name },
-        unread
+        unread || COMMAND_UNTOLD.test(message)
           ? refusedCallWords.otherwise(message)
           : refusedCallWords.byOpencodeRule(message)
       )

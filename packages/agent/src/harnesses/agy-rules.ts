@@ -14,6 +14,10 @@
  * and addresses go to agy as well ({@link engineDenies}), which follows links
  * and reads addresses its own way.
  *
+ * A command rule is held to every command a line runs, however the line is
+ * written (command-line.ts), the one reading the other harnesses' rules are
+ * held to as well; what a rule names is Antigravity's own.
+ *
  * `allow` is read by nobody here: what a person lets their own agy do unasked
  * is no word on a CawCo mode.
  */
@@ -34,7 +38,17 @@ import { isRecord } from "@cawco/core/is-record";
 import { agyOwnHome } from "@cawco/core/paths/harnesses";
 import { unhandled } from "@cawco/core/unhandled";
 import { refusedCallWords } from "@cawco/core/words/refused-calls";
-import { scan } from "@opencode/core/shell/scan";
+import { commandsIn } from "./command-line";
+import {
+  mayBe,
+  mayBeSeveral,
+  spellingsOf,
+  startsWith,
+  unsaid,
+  unsaidIn,
+  wordsOf,
+} from "./command-match";
+import type { Ran } from "./command-words";
 
 /** Where the person set a rule. */
 type Scope = "global" | "project" | "shared";
@@ -211,102 +225,12 @@ export const engineDenies = (folders: AgyFolders): string[] => {
 
 // ------------------------------------------------------------- commands
 
-/** Programs that run the command named after their own options: each part of what follows is judged as one. */
-const RUNNERS: ReadonlySet<string> = new Set(
-  "builtin command coproc doas env exec find ionice nice nohup setsid stdbuf sudo time timeout watch xargs".split(
-    " "
-  )
-);
-/** Shells, which run the text after `-c`, or what they are handed to read. */
-const SHELLS: ReadonlySet<string> = new Set(
-  "ash bash dash ksh sh zsh".split(" ")
-);
-const RUNS_TEXT = /^-[a-z]*c[a-z]*$/u;
-/** A word whose text the shell works out by running or expanding something, a sum aside. */
-const WORKED_OUT = /\$\((?!\()|`|<\(|\{[^}]*(?:,|\.\.)[^}]*\}/u;
-/** The same, or a variable or a pattern: what a command's own name must be free of to be known. */
-const NAME_WORKED_OUT = /[$`*?[]|<\(|\{[^}]*(?:,|\.\.)[^}]*\}/u;
-const QUOTED = /'[^']*'/gu;
+/** How a command rule bears on one command: it covers it, or it may be the one, by a part nothing says before it runs. */
+type OnCommand = "covers" | "may";
 
-/** A word of a command: its text, and as it was written with what single quotes hold left out. */
-interface Word {
-  readonly raw: string;
-  readonly text: string;
-}
-
-/** What a command line runs. */
-interface Line {
-  /** Each command in it, on its own. */
-  readonly commands: (readonly Word[])[];
-  /** Why part of it can't be told before it runs, where part can't. */
-  unknown?: string;
-}
-
-const intoLine = (line: Line, command: string): void => {
-  const scanned = scan(command, "bash");
-  if (scanned.kind === "opaque") {
-    line.unknown ??= scanned.reason;
-    return;
-  }
-  for (const { rawWords, words } of scanned.commands) {
-    intoCommand(
-      line,
-      words.map((text, index) => ({
-        text,
-        raw: (rawWords[index] ?? text).replaceAll(QUOTED, ""),
-      }))
-    );
-  }
-};
-
-/** The text a shell or `eval` runs, taken apart like the line it stands in; one worked out as it runs can't be. */
-const intoText = (line: Line, words: readonly Word[]): void => {
-  if (words.some(({ raw }) => NAME_WORKED_OUT.test(raw))) {
-    line.unknown ??= "dynamic-execution";
-    return;
-  }
-  intoLine(line, words.map(({ text }) => text).join(" "));
-};
-
-const intoCommand = (line: Line, words: readonly Word[]): void => {
-  const [head, ...rest] = words;
-  if (!head) {
-    return;
-  }
-  line.commands.push(words);
-  // `[` alone is the shell's test, no pattern.
-  if (head.raw !== "[" && NAME_WORKED_OUT.test(head.raw)) {
-    line.unknown ??= "dynamic-command-name";
-    return;
-  }
-  const name = basename(head.text);
-  if (RUNNERS.has(name)) {
-    for (const index of rest.keys()) {
-      const inner = rest.slice(index);
-      line.commands.push(inner);
-      if (
-        inner[0] &&
-        (SHELLS.has(basename(inner[0].text)) || inner[0].text === "eval")
-      ) {
-        intoCommand(line, inner);
-      }
-    }
-  } else if (name === "eval") {
-    intoText(line, rest);
-  } else if (SHELLS.has(name)) {
-    const run = rest.findIndex(({ text }) => RUNS_TEXT.test(text));
-    const script = rest[run + 1];
-    if (run >= 0 && script) {
-      intoText(line, [script]);
-    } else if (rest.every(({ text }) => text.startsWith("-"))) {
-      line.unknown ??= "dynamic-execution";
-    }
-  }
-};
-
-/** A command rule's target, read: whether it covers a command, or the whole line as written. */
+/** A command rule's target, read: how it bears on a command, and whether it covers the whole line as written. */
 interface CommandRule {
-  readonly command: (words: readonly Word[]) => boolean;
+  readonly command: (ran: Ran) => OnCommand | undefined;
   readonly line: (command: string) => boolean;
 }
 
@@ -320,21 +244,32 @@ const anchored = (pattern: string): RegExp | undefined => {
   }
 };
 
-/** `tests`, one a word, on the start of a command: a word the shell works out may be any. */
+/** `tests`, one a word, on the start of a command. */
 const prefixed =
-  (tests: readonly ((text: string) => boolean)[]) =>
-  (words: readonly Word[]): boolean =>
-    tests.every((test, index) => {
-      const word = words[index];
+  (tests: readonly RegExp[]) =>
+  (ran: Ran): OnCommand | undefined => {
+    const words = wordsOf(ran);
+    if (tests.every((test, index) => test.test(words[index] ?? ""))) {
+      return words.length < tests.length ? undefined : "covers";
+    }
+    // Past a word that may be several, every word may be any.
+    let any = false;
+    return tests.every((test, index) => {
+      const word = ran[index];
+      any ||= word !== undefined && mayBeSeveral(word);
       return (
-        word !== undefined && (WORKED_OUT.test(word.raw) || test(word.text))
+        any ||
+        (word !== undefined && (unsaid(word) || test.test(words[index] ?? "")))
       );
-    });
+    })
+      ? "may"
+      : undefined;
+  };
 
 /** `command(prefix)`, `command(regex:…)` (a pattern a word, or one for the whole line) or `command(*)`; none when it does not read. */
 const commandRule = (target: string): CommandRule | undefined => {
   if (target === "*") {
-    return { command: () => true, line: () => true };
+    return { command: () => "covers", line: () => true };
   }
   if (target.startsWith(REGEX)) {
     const pattern = target.slice(REGEX.length).trim();
@@ -344,26 +279,33 @@ const commandRule = (target: string): CommandRule | undefined => {
     if (!pattern || (each.length < parts.length && !whole)) {
       return;
     }
+    const line = (command: string) => whole?.test(command.trim()) ?? false;
+    const start = each.length < parts.length ? undefined : prefixed(each);
     return {
-      command:
-        each.length < parts.length
-          ? never
-          : prefixed(each.map((part) => (text) => part.test(text))),
-      line: (command) => whole?.test(command.trim()) ?? false,
+      command: (ran) =>
+        line(wordsOf(ran).join(" ")) ? "covers" : start?.(ran),
+      line,
     };
   }
-  const scanned = scan(target, "bash");
-  const [only, ...others] = scanned.kind === "scanned" ? scanned.commands : [];
+  const [only, ...others] = commandsIn(target);
   const words =
-    only && others.length === 0
-      ? only.words
+    only && others.length === 0 && unsaidIn(only) === undefined
+      ? wordsOf(only)
       : target.split(SPACES).filter(Boolean);
-  return words.length === 0
-    ? undefined
-    : {
-        command: prefixed(words.map((word) => (text) => text === word)),
-        line: never,
-      };
+  if (words.length === 0) {
+    return;
+  }
+  const start = startsWith(words);
+  return {
+    command: (ran) => {
+      const said = wordsOf(ran);
+      if (words.every((word, index) => word === said[index])) {
+        return "covers";
+      }
+      return mayBe(ran, start) ? "may" : undefined;
+    },
+    line: never,
+  };
 };
 
 // ------------------------------------------------- files and MCP tools
@@ -437,9 +379,10 @@ const coversMcp = (target: string, { args, tool }: RuledCall): boolean => {
 /** How a rule bears on a call. */
 type Bearing =
   | { readonly kind: "covers" }
-  /** The rule can't be read, or the command can't be told (`reason`) before it runs. */
+  /** The rule can't be read. */
   | { readonly kind: "unread" }
-  | { readonly kind: "untold"; readonly reason: string };
+  /** The command may be the rule's, by `part` of it, which nothing says before it runs. */
+  | { readonly kind: "untold"; readonly part: string };
 
 const COVERS: Bearing = { kind: "covers" };
 const UNREAD: Bearing = { kind: "unread" };
@@ -449,7 +392,7 @@ interface Run {
   readonly command: string;
   /** Input to a program already running, which is no command line as often as it is one. */
   readonly input: boolean;
-  readonly line: Line;
+  readonly ran: readonly Ran[];
 }
 
 const runOf = ({ args, kind }: RuledCall): Run | undefined => {
@@ -458,23 +401,31 @@ const runOf = ({ args, kind }: RuledCall): Run | undefined => {
   if (!(input || kind === "shell") || typeof command !== "string") {
     return;
   }
-  const line: Line = { commands: [] };
-  intoLine(line, command);
-  return { command, input, line };
+  return { command, input, ran: commandsIn(command) };
 };
 
-const onCommand = (target: string, run: Run): Bearing | undefined => {
+const onCommand = (
+  target: string,
+  { command, input, ran }: Run
+): Bearing | undefined => {
   const rule = commandRule(target);
   if (!rule) {
     return UNREAD;
   }
-  const { command, input, line } = run;
-  if (rule.line(command) || line.commands.some(rule.command)) {
+  if (rule.line(command)) {
     return COVERS;
   }
-  return line.unknown === undefined || input
-    ? undefined
-    : { kind: "untold", reason: line.unknown };
+  const bearings = ran.flatMap((one) =>
+    spellingsOf(one).map((spelled) => ({
+      bears: rule.command(spelled),
+      part: unsaidIn(spelled),
+    }))
+  );
+  if (bearings.some(({ bears }) => bears === "covers")) {
+    return COVERS;
+  }
+  const may = input ? undefined : bearings.find(({ bears }) => bears === "may");
+  return may && { kind: "untold", part: may.part ?? command };
 };
 
 const onFile = (
@@ -543,11 +494,13 @@ const whyOf = (rule: AgyRule, how: Bearing): string => {
   };
   switch (how.kind) {
     case "covers":
-      return refusedCallWords.byRule([said]);
+      return rule.effect === "deny"
+        ? refusedCallWords.byRule([said])
+        : refusedCallWords.askedByRule(said);
     case "unread":
       return refusedCallWords.agyRuleUnread(said);
     case "untold":
-      return refusedCallWords.agyCommandUntold(said, how.reason);
+      return refusedCallWords.commandUntold(said, how.part);
     default:
       return unhandled("kind", how);
   }
@@ -557,8 +510,9 @@ const whyOf = (rule: AgyRule, how: Bearing): string => {
  * What the person's rules say of `call`: a denial, an ask, or nothing. A deny
  * comes before an ask, and one that covers the call before one that only
  * might: a rule that does not read stands for every call it could be about,
- * and a command that can't be told before it runs is covered by every command
- * rule. Rules that can't be read at all refuse every call they could be about.
+ * and a command part of which nothing says before it runs for every command
+ * it could be (command-line.ts). Rules that can't be read at all refuse every
+ * call they could be about.
  */
 export const agyRuling = (
   call: RuledCall,

@@ -41,6 +41,7 @@ import { reminderOf } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { outputTail } from "@cawco/core/output-tail";
+import { codexAccountHome } from "@cawco/core/paths/harnesses";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { isUserAnswers } from "@cawco/core/question";
@@ -86,6 +87,7 @@ import { pricedRequest } from "@cawco/core/usage/pricing";
 import { codexWords } from "@cawco/core/words/codex";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import { formWords } from "@cawco/core/words/form";
+import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import { workWords } from "@cawco/core/words/work";
 import { Deferred, Exit, Option, Schema } from "effect";
 import { runPromise } from "../daemon-runtime";
@@ -149,6 +151,7 @@ import {
   type CodexHookPlace,
   codexHookConfig,
   codexHookEnv,
+  type RuledCommand,
   startedHeld,
 } from "./codex-hook";
 import {
@@ -167,8 +170,10 @@ import {
   type CodexServerRequest,
   type EarlierAnswer,
 } from "./codex-rpc";
+import { codexRuling } from "./codex-rules";
 import { commandEnv, movedGateway, startedCredential } from "./command-env";
 import { credentialControls } from "./credential-controls";
+import { refusedCallLine } from "./refused-call";
 import { sessionMemory } from "./session-memory";
 import { sessionOpened } from "./session-opened";
 import { listedSkillFiles } from "./skill-files";
@@ -271,6 +276,11 @@ const CODEX_MODES: Readonly<
  * does: 0.180.0 puts some sessions' asks to its own automatic reviewer.
  */
 const REVIEWER: V2.ApprovalsReviewer = "user";
+
+/** The tool a command a rule bears on is told as, as Codex's hook and its asks name it. */
+const [RULED_TOOL] = CODEX.tools.shell;
+/** What names the ask a rule of the person's makes, ahead of the call's id. */
+const RULE_ASK = "rule-";
 
 /** The words a question tool's call is refused with: CawCo's `ask` is the one route. */
 const ASK_INSTEAD = deniedToolWords.questionInstead(
@@ -733,6 +743,15 @@ class CodexSession implements HarnessSession {
   #lineSeq = 0;
   /** The last line a frame was said under ({@link #say}). */
   #saidLine = 0;
+  /** The commands a rule of the person's asks about, waiting for their answer, by the ask's id: its answer is undefined to run it, else the words it is refused with. */
+  readonly #ruleAsks = new Map<
+    string,
+    { answer: Deferred.Deferred<string | undefined>; id: string }
+  >();
+  /** The person's answers that came ahead of their ask, by its id: a hook that waited over an agent's restart asks again a moment after the session is back. */
+  readonly #ruleAnswers = new Map<string, string | undefined>();
+  /** The commands the person let run as a rule asked, by their item: Codex's own ask about one is answered. */
+  readonly #ruleAllowed = new Set<string>();
 
   constructor(
     client: SessiondClient,
@@ -771,6 +790,18 @@ class CodexSession implements HarnessSession {
     hook?.onPromptRefused((prompt, reason) =>
       this.#promptRefused(prompt, reason)
     );
+    hook?.onRuled({
+      ask: (ruled) => this.#askRuled(ruled),
+      refused: ({ command, id, why }) =>
+        this.#emit(
+          refusedCallLine(
+            CODEX.words.name,
+            id,
+            { input: { command }, name: RULED_TOOL },
+            why
+          )
+        ),
+    });
     this.#launchCredential = ctx.sessionCredential;
     this.#askPrefix = `codex-${shortId(proc.epoch)}-${proc.pid}-`;
     this.#peer = new CodexPeer((line) => this.#write(line), {
@@ -1810,6 +1841,7 @@ class CodexSession implements HarnessSession {
 
   #turnEnded(turn: V2.Turn): void {
     this.#turn = undefined;
+    this.#dropRuleAsks();
     this.#resting = true;
     if (this.#ended) {
       Deferred.doneUnsafe(this.#ended, Exit.void);
@@ -1861,7 +1893,10 @@ class CodexSession implements HarnessSession {
     rpcId: number | string,
     params: V2.CommandExecutionRequestApprovalParams
   ): void {
-    if (CODEX_MODES[this.#mode].commands === "accept") {
+    if (
+      CODEX_MODES[this.#mode].commands === "accept" ||
+      this.#ruleAllowed.has(params.itemId)
+    ) {
       this.#peer.answer(rpcId, { decision: "accept" }).catch(() => undefined);
       return;
     }
@@ -1874,6 +1909,65 @@ class CodexSession implements HarnessSession {
       },
       toolUseId: params.itemId,
     });
+  }
+
+  /**
+   * A command one of the person's rules asks about, put to them ahead of
+   * Codex's own ask, which its reading of the line may not raise
+   * (codex-rules.ts). The hook waits on the answer: undefined to go on, else
+   * the words the model is refused with.
+   */
+  #askRuled({ command, id, why }: RuledCommand): Promise<string | undefined> {
+    if (CODEX_MODES[this.#mode].commands === "accept") {
+      return Promise.resolve(undefined);
+    }
+    const requestId = `${this.#askPrefix}${RULE_ASK}${id}`;
+    if (this.#ruleAnswers.has(requestId)) {
+      const refusal = this.#ruleAnswers.get(requestId);
+      this.#ruleAnswers.delete(requestId);
+      if (refusal === undefined) {
+        this.#ruleAllowed.add(id);
+      }
+      return Promise.resolve(refusal);
+    }
+    const answer = Deferred.makeUnsafe<string | undefined>();
+    this.#ruleAsks.set(requestId, { answer, id });
+    this.#ctx.permission({
+      requestId,
+      toolName: RULED_TOOL,
+      input: { command, description: why },
+      toolUseId: id,
+    });
+    // The promise edge of the wait for the person.
+    return runPromise(Deferred.await(answer));
+  }
+
+  /** The person's answer to {@link #askRuled}, `refusal` the words of a no; whether `requestId` was one of its asks. */
+  #answerRuled(requestId: string, refusal: string | undefined): boolean {
+    const asked = this.#ruleAsks.get(requestId);
+    if (!asked) {
+      if (!requestId.startsWith(`${this.#askPrefix}${RULE_ASK}`)) {
+        return false;
+      }
+      this.#ruleAnswers.set(requestId, refusal);
+      return true;
+    }
+    this.#ruleAsks.delete(requestId);
+    if (refusal === undefined) {
+      this.#ruleAllowed.add(asked.id);
+    }
+    Deferred.doneUnsafe(asked.answer, Exit.succeed(refusal));
+    return true;
+  }
+
+  /** The turn that ran them is over: what a rule still asked about is asked no more. */
+  #dropRuleAsks(): void {
+    for (const requestId of [...this.#ruleAsks.keys()]) {
+      this.#answerRuled(requestId, refusedCallWords.turnOver);
+      this.#ctx.permissionResolved?.(requestId, "cancelled");
+    }
+    this.#ruleAllowed.clear();
+    this.#ruleAnswers.clear();
   }
 
   /** An ask of Codex's parked with the hub, with what it can remember of it. */
@@ -2066,6 +2160,16 @@ class CodexSession implements HarnessSession {
   }
 
   resolvePermission(requestId: string, result: PermissionResult): void {
+    if (
+      this.#answerRuled(
+        requestId,
+        result.behavior === "allow"
+          ? undefined
+          : result.message || refusedCallWords.declined
+      )
+    ) {
+      return;
+    }
     const ask = this.#asks.get(requestId);
     if (!ask) {
       return;
@@ -2106,6 +2210,9 @@ class CodexSession implements HarnessSession {
    * request reads it with the refusal.
    */
   withdrawPermission(requestId: string, message: string): void {
+    if (this.#answerRuled(requestId, message)) {
+      return;
+    }
     const ask = this.#asks.get(requestId);
     if (!ask) {
       return;
@@ -2416,6 +2523,7 @@ class CodexSession implements HarnessSession {
     this.#state.exited = true;
     this.#peer.close(new Error("the session was stopped"));
     this.#place?.close();
+    this.#dropRuleAsks();
     this.#letHookGo();
     await this.#client.stdinEnd(this.#procId);
   }
@@ -2844,12 +2952,28 @@ const fleetOf = (
 const hookPlaceOf = (
   spec: SpawnPayload,
   ctx: HarnessContext
-): CodexHookPlace => ({
-  cwd: ctx.cwd,
-  clean: spec.clean === true,
-  fence: spec.fence === true,
-  ...(ctx.boundary ? { boundary: ctx.boundary } : {}),
-});
+): CodexHookPlace => {
+  const accountId = spec.accountDir?.accountId;
+  return {
+    cwd: ctx.cwd,
+    clean: spec.clean === true,
+    fence: spec.fence === true,
+    ...(ctx.boundary ? { boundary: ctx.boundary } : {}),
+    ...(accountId
+      ? {
+          // The promise edge of the hook's question.
+          ruling: (line) =>
+            runPromise(
+              codexRuling(
+                async () => (await codexToStart()).bin,
+                codexAccountHome(accountId),
+                line
+              )
+            ),
+        }
+      : {}),
+  };
+};
 
 /** A new Codex session: its home readied, its app-server started under the keeper, its thread opened. */
 export const spawnCodex = async (

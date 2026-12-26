@@ -2030,9 +2030,62 @@ const DEFAULT_RULES = Agent.Info.default(Agent.ID.make("build")).permissions
 /** OpenCode's `plan` agent: its Plan mode. */
 const PLAN_AGENT = "plan";
 
+/** A permission request, as far as it says which call raised it. */
+interface AskedBy {
+  readonly metadata?: Readonly<Record<string, unknown>>;
+  readonly resources: readonly string[];
+  readonly sessionID: string;
+  readonly source?: { readonly id: string };
+}
+
+/** The whole command line of each `shell` call running now: a request names the commands OpenCode found in it alone. */
+class ShellLines {
+  readonly #running = new Map<string, { codemode: boolean; line: string }>();
+
+  /** Kept as a call starts, behind every hook that may rewrite its command. */
+  async watch(ctx: Context): Promise<void> {
+    await ctx.tool.hook("execute.before", (event) => {
+      if (
+        event.tool === "shell" &&
+        isRecord(event.input) &&
+        typeof event.input.command === "string"
+      ) {
+        this.#running.set(`${event.sessionID} ${event.id}`, {
+          codemode: event.codemode,
+          line: event.input.command,
+        });
+      }
+    });
+    await ctx.tool.hook("execute.after", ({ id, sessionID }) => {
+      this.#running.delete(`${sessionID} ${id}`);
+    });
+  }
+
+  /** The line `asked` is about; none for a request of no `shell` call. */
+  of({ metadata, resources, sessionID, source }: AskedBy): string | undefined {
+    if (typeof metadata?.command === "string") {
+      return metadata.command;
+    }
+    const own = source && this.#running.get(`${sessionID} ${source.id}`);
+    if (own) {
+      return own.line;
+    }
+    // A program's call asks under the program's id: its lines that hold what
+    // is asked about.
+    const made = [...this.#running].flatMap(([key, { codemode, line }]) =>
+      codemode &&
+      key.startsWith(`${sessionID} `) &&
+      resources.every((resource) => line.includes(resource))
+        ? [line]
+        : []
+    );
+    return made.length > 0 ? made.join("\n") : undefined;
+  }
+}
+
 // The person's own permission rules, kept in force beside CawCo's ask for
 // every command and edit (the agent's opencode-own-rules.ts).
-const keepOwnRules = async (ctx: Context): Promise<void> => {
+const keepOwnRules = async (ctx: Context, lines: ShellLines): Promise<void> => {
   // How many of each agent's rules are OpenCode's own: the first of its list.
   // Read here because a plugin's transform runs before the configs' rules are
   // added (core/src/plugin/supervisor.ts orders `pre`, packages, `post`).
@@ -2057,7 +2110,8 @@ const keepOwnRules = async (ctx: Context): Promise<void> => {
     const own = ownVerdict(
       agent.permissions,
       defaults.get(agent.id) ?? DEFAULT_RULES,
-      event
+      event,
+      lines.of(event)
     );
     if (own?.effect === "deny") {
       event.effect = "deny";
@@ -2109,12 +2163,14 @@ const plugin: Plugin.Plugin = {
   async setup(ctx) {
     const here = hereOf(ctx.location.directory);
     // Before the fleet's plugins, whose rules are the person's too.
-    await keepOwnRules(ctx);
+    const lines = new ShellLines();
+    await keepOwnRules(ctx, lines);
     await setUpFleetPlugins(ctx, here);
     await wrapShells(ctx, here);
     const events = watchEvents(ctx, here.directory);
     await transformMcp(ctx, here);
     await hookTools(ctx, here, lineageOf(ctx));
+    await lines.watch(ctx);
     if (here.holding) {
       await ctx.session.hook("context", async (event) => {
         const bounded = here.bounded(event.sessionID);
