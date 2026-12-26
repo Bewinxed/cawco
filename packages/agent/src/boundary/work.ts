@@ -179,8 +179,10 @@ const workOf = async (
 /**
  * What a Codex session's commands run through, of the work `work`: its
  * exec-server and that one's executor (processes.ts `isExecServer`), the
- * shells above it, and what copies their streams, which share a group with
- * one of them. The commands below it lead groups of their own.
+ * shells above it, and what copies their streams, whose end is the server's
+ * too. The commands below it each lead a group of their own, and none of
+ * these does: what copies the server's output is its shell's child in the
+ * runner's group (runner.ts `runnerText`, whose launch moves the shell alone).
  */
 const execServers = (
   rows: ReadonlyMap<number, ProcessLineage>,
@@ -201,9 +203,8 @@ const execServers = (
       held.add(above);
     }
   }
-  const groups = new Set([...held].map((pid) => rows.get(pid)?.pgid));
   for (const row of rows.values()) {
-    if (held.has(row.ppid) && groups.has(row.pgid)) {
+    if (held.has(row.ppid) && row.pgid !== row.pid) {
       held.add(row.pid);
     }
   }
