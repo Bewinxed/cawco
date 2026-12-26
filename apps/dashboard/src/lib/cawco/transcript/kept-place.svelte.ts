@@ -149,6 +149,8 @@ export interface KeptPlaceHost {
   };
   readonly older: {
     readonly paged: () => SessionState | null;
+    /** The highest the view stands: at the conversation's first turn. */
+    readonly top: number;
   };
   /** What the composer stands past its rows over the foot (a card, find's places): the band ends over it. */
   readonly parkedHeight: number;
@@ -704,7 +706,8 @@ export class KeptPlace {
    * Puts the row at `index` at the view's top, `into` pixels past its top,
    * from virtua's sizes as they stand; says whether the scroller had to
    * move. Within what the scroller can reach: a place past its end — rows
-   * below it that are shorter now than when it was left — is its end.
+   * below it that are shorter now than when it was left — is its end, and one
+   * above the conversation's first turn is that turn.
    */
   scrollToRow(index: number, into: number): boolean {
     if (!(
@@ -739,7 +742,10 @@ export class KeptPlace {
     // at most.
     const target = Math.round(
       Math.min(
-        Math.max(0, start + this.#host.pin.list.getItemOffset(index) + reach),
+        Math.max(
+          this.#host.older.top,
+          start + this.#host.pin.list.getItemOffset(index) + reach
+        ),
         this.#host.pin.scroller.scrollHeight -
           this.#host.pin.scroller.clientHeight
       )

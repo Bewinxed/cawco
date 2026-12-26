@@ -602,6 +602,9 @@
         ? "flex-auto"
         : "h-first-room supports-[-webkit-touch-callout:none]:h-older-room";
     }
+    if (older.met) {
+      return "h-(--older-held)";
+    }
     return older.kept === null
       ? "supports-[-webkit-touch-callout:none]:h-older-room"
       : "h-older-kept";
@@ -692,8 +695,10 @@
      first screen's place moves nothing. It clips what it holds, so it runs to
      the scroller's edges as the rows' ground does (`ground-to-edges`): the
      bones behind the scroller stood beside these where a scrollbar takes
-     room. -->
-{#snippet olderRoom(held: number)}
+     room. Once nothing older is left to come, the bones are not seen and run
+     no loop, but keep the room its height: it is a reserve, on the rows' own
+     ground (OlderPages `strip`). -->
+{#snippet olderRoom(held: number, bones: boolean)}
   <div
     data-slot="older-room"
     class={[
@@ -704,7 +709,12 @@
     style:--older-kept="{older.kept ?? 0}px"
   >
     <div class="flex min-h-0 flex-auto flex-col justify-end">
-      <div class="sticky bottom-0 ground-to-edges">{@render turnsBones()}</div>
+      <div
+        data-offscreen={!bones || undefined}
+        class={["sticky bottom-0 ground-to-edges", !bones && "invisible"]}
+      >
+        {@render turnsBones()}
+      </div>
     </div>
     <div
       class="shrink-0 supports-[-webkit-touch-callout:none]:h-(--older-held)"
@@ -874,12 +884,30 @@
   style:--foot-room={FOOT_ROOM}
   style:--head-room={headRoom}
   style:--foot-cover="calc(var(--foot-room) + {dockRoom + pin.roomHeight}px)"
-  class="flex-auto contain-size overflow-y-auto anchor-none head-fade-scroller scroll-foot-cover focus-clears-head pt-0 fold-room-0 px-inset min-h-0 relative tx-columns"
+  class={[
+    "flex-auto contain-size anchor-none head-fade-scroller scroll-foot-cover focus-clears-head pt-0 fold-room-0 px-inset min-h-0 relative tx-columns",
+    older.stopped ? "overflow-y-hidden" : "overflow-y-auto",
+  ]}
   role="log"
   bind:this={pin.scroller}
   {@attach pin.measureView}
   {@attach pin.readerInput}
 >
+  <!-- THE BOUNCE AT THE BEGINNING SHOWS THE GROUND. A scroller that bounces
+       (iOS, a Mac) pulls what it holds down at its top, and the bones behind
+       it stood in the gap over turn 0 for as long as the bounce lasted
+       (0.4s, iPhone 17 Pro Simulator). With no page before the rows, no turn
+       is coming there: this is the ground on up from the scroller's own top,
+       as far as its height, which no bounce outreaches. Above the top there
+       is no scrolling to it. In a layer of its own (`will-change`), as the
+       engine paints a scroller's tiles from its top down. -->
+  {#if shown && older.strip !== "room"}
+    <div
+      data-slot="ground-above"
+      aria-hidden="true"
+      class="absolute inset-x-0 bottom-full h-full ground-here will-change-transform pointer-events-none"
+    ></div>
+  {/if}
   <!-- Empty is what is drawn: a conversation whose one row is folding away
        as its retry comes in is not empty for the frame between the two, and
        the empty state shown there pushed the fold 53px down. -->
@@ -967,8 +995,8 @@
           size="sm"
           variant="neutral"
         />
-      {:else if older.strip === "room"}
-        {@render olderRoom(older.held)}
+      {:else if older.strip === "room" || older.strip === "reserve"}
+        {@render olderRoom(older.held, older.strip === "room")}
       {/if}
     </div>
     <!-- A reply's frame as a turn lays one out, holding nothing and taking no
@@ -1085,6 +1113,7 @@
               older.noteScroll(offset);
               older.readHeld();
               pin.onListScroll(offset);
+              older.meetStart();
             }}
             onresize={() => {
               older.readHeld();

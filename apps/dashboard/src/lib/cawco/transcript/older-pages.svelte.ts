@@ -31,6 +31,20 @@ const UNASKED_PAGES = 1;
  */
 const COAST_MS = 0.998 / (1 - 0.998);
 
+/**
+ * How far the view may stand short of turn 0's own top and count as at it,
+ * px: the part of a pixel its scroll offset can't take.
+ */
+const START_SLACK = 1;
+
+/**
+ * Whether virtua holds rows in front of the list while a scroll moves
+ * (`held`), and the room before them is their reserve: on iOS WebKit alone,
+ * asked as the room's own height asks it (Transcript, `h-older-room`).
+ */
+const holdsRows = (): boolean =>
+  typeof CSS !== "undefined" && CSS.supports("-webkit-touch-callout", "none");
+
 /** The weight a scroll's speed takes against the ones before it. */
 const SPEED_WEIGHT = 0.5;
 
@@ -41,6 +55,7 @@ export interface OlderPagesHost {
   readonly landed: boolean;
   readonly pin: {
     readonly atBottom: boolean;
+    readonly finger: boolean;
     lastWrite: number | null;
     readonly list: VirtualizerHandle | undefined;
     readonly listing: HTMLElement | undefined;
@@ -214,6 +229,29 @@ export class OlderPages {
   /** How fast the view moves up, px/ms, smoothed over its scrolls; 0 at rest. */
   speed = 0;
 
+  /** How far up the view moved between the last two scrolls heard, px; 0 at rest. */
+  #step = 0;
+
+  /**
+   * How far up a glide takes the view by the next scroll heard, px: as far
+   * again as by the last. iOS slows a glide by 0.998 a millisecond, so one
+   * that has more than this to go still goes this far for as long as its
+   * scrolls are heard less than 346ms apart (half its speed gone): a glide
+   * dying short of turn 0 is never taken for one that reaches it. None but a
+   * finger's scroll coasts: a jump to a message is where it means to be.
+   *
+   * Never more than a view: turn 0 brought from further off passes over turns
+   * the reader has not seen. A page held up hears a scroll late, and the step
+   * to it is as long as the wait: 80 turns went by in one (iPhone 17 Pro
+   * Simulator, 200ms and more between scrolls). A glide that goes further than
+   * that by the next one goes past turn 0, onto the ground, and is stopped
+   * there.
+   */
+  get #next(): number {
+    const { list, touchScroll } = this.#host.pin;
+    return touchScroll ? Math.min(this.#step, list?.getViewportSize() ?? 0) : 0;
+  }
+
   /** Where the scroll stood when last heard, and when. */
   #last: { at: number; top: number } | null = null;
 
@@ -246,9 +284,9 @@ export class OlderPages {
    * (6.5ms in each conversation that follows its end, at each of its writes).
    */
   #letRoomGo(go: () => void): void {
-    const stood = this.strip === "room";
+    const stood = this.#roomed;
     go();
-    if (stood && this.strip !== "room") {
+    if (stood && !this.#roomed) {
       this.#stoodBefore = this.#host.pin.scroller?.scrollTop ?? null;
     }
   }
@@ -263,13 +301,14 @@ export class OlderPages {
     const at = performance.now();
     const last = this.#last;
     this.#last = { at, top };
-    if (this.strip === "room" && !this.roomHeld) {
+    if (this.#roomed && !this.roomHeld) {
       this.roomHeld = true;
     }
     if (!last || at <= last.at) {
       return;
     }
-    const now = Math.max(0, (last.top - top) / (at - last.at));
+    this.#step = Math.max(0, last.top - top);
+    const now = this.#step / (at - last.at);
     this.speed = this.speed * (1 - SPEED_WEIGHT) + now * SPEED_WEIGHT;
   }
 
@@ -282,11 +321,17 @@ export class OlderPages {
    * turn: the room goes then, where the view stands read with that write in
    * it. Let go at the first rest, the room's own write (`putBack`) came after
    * virtua's, from where the view had stood before it, and took it back:
-   * 64,948px, the reader put at the conversation's first turn.
+   * 64,948px, the reader put at the conversation's first turn. The reserve
+   * on iOS goes otherwise (`meetStart`).
    */
   rested(): void {
     this.speed = 0;
+    this.#step = 0;
     this.#last = null;
+    if (this.met) {
+      this.#endMet();
+      return;
+    }
     if (this.held === 0) {
       this.#letRoomGo(() => {
         this.roomHeld = false;
@@ -324,22 +369,166 @@ export class OlderPages {
    * as everything in view shifting (0.37 of a 1440 page where no row moved).
    * The page's frame painted, the room goes on its own, the view put back by
    * exactly its height (`keepPlace`).
+   *
+   * ON iOS IT STAYS UNTIL THE VIEW MEETS TURN 0 (`meetStart`). The rows put
+   * in front and not measured yet stand at an estimate, and as the reader
+   * scrolls up to them virtua holds what they measure to in this room
+   * (`held`), older pages or none. Gone at a rest short of turn 0, it left
+   * them nowhere to stand: the next flick stopped at the scroller's top with
+   * turns still over it. And its 500,000px taken from under words at rest
+   * were seen: on an iPhone the whole screen stood without its rows for five
+   * frames (17 Pro Simulator, iOS 27.3, at turn 33 of 300), painted a step
+   * behind the scroll.
    */
   #roomStands = $state(false);
 
   /**
-   * What the strip before the list shows (the markup): why the page before
-   * these could not be read, the room it comes into, or nothing.
+   * THE VIEW STOPS AT TURN 0, on iOS. With nothing older, the room above it is
+   * a reserve no turn comes into, and a glide went on into it for as long as
+   * the reader flicked (4.5s of it, an iPhone). So as a view meets turn 0's
+   * top, stands past it, or is past it by the next scroll heard (one more
+   * `#next`: 735px a frame on a hard flick, all of it empty), the reserve goes
+   * and turn 0 stands at the scroller's own top, where iOS bounces any
+   * scroll.
+   *
+   * What virtua holds it writes at its scroll end alone (its `scrollTo` moves
+   * the view and leaves that held), and the rows are drawn that much higher
+   * until then. So of the room there stays what is held, no more (`met`):
+   * turn 0 is then drawn at the very top, and stays there as the rows under it
+   * are measured and held. At the scroll end neither is left, and nothing on
+   * the page has moved (`#endMet`).
+   *
+   * In one step, before the frame paints, and with the scroller's overflow
+   * hidden for that one frame (`stopped`, the markup): that ends the glide,
+   * and 500,000px taken from a scroller that scrolls were painted a step
+   * behind it (`#roomStands`). This is the one place a glide is written to: to
+   * stop is what is wanted of it. Under a finger iOS puts a written scroll
+   * back, so there it waits for the finger to lift.
+   *
+   * Behind the task that asks, once virtua has drawn and written what that
+   * task changed: where the rows are drawn (`held`) and where the view
+   * stands are read as one.
    */
-  readonly strip = $derived.by((): "fault" | "room" | null => {
+  meetStart(): void {
+    // The head's room counted with the reserve's: a view near turn 0 is read
+    // on its layout (`#stopAtStart`), any other by what its last scroll said.
+    const near =
+      this.olderRoom - this.held + this.past + this.#next + START_SLACK;
+    if (
+      this.strip === "reserve" &&
+      holdsRows() &&
+      !(this.met || this.#host.pin.finger) &&
+      (this.viewTop ?? 0) <= near
+    ) {
+      queueMicrotask(this.#stopAtStart);
+    }
+  }
+
+  /** The view has met turn 0 (`meetStart`), and virtua holds rows still: the room is as tall as they are, until its scroll end. */
+  met = $state(false);
+
+  /** The scroller's overflow is hidden, for the frame the view stops in. */
+  stopped = $state(false);
+
+  /** What the strip stands past what is held, px: once the view has met turn 0, the head's room. */
+  #head = 0;
+
+  /**
+   * The highest the view stands, px: where turn 0 is as far under its top as
+   * in a scroller that begins with it. 0 but for the reserve above it.
+   */
+  get top(): number {
+    const room =
+      this.strip === "reserve"
+        ? this.#host.pin.headStrip?.querySelector('[data-slot="older-room"]')
+        : null;
+    return room
+      ? room.getBoundingClientRect().height - this.held + this.past
+      : 0;
+  }
+
+  /** The view put at `top` by this component, virtua and the pin told so at once. */
+  #putAt(scroller: HTMLElement, top: number): void {
+    scroller.scrollTop = top;
+    this.#host.pin.lastWrite = scroller.scrollTop;
+    this.#host.pin.sayWhere();
+  }
+
+  readonly #stopAtStart = (): void => {
+    flushSync();
+    this.readHeld();
+    const { finger, scroller } = this.#host.pin;
+    if (
+      !scroller ||
+      this.strip !== "reserve" ||
+      this.met ||
+      finger ||
+      !(this.#host.landed && this.#host.shown && this.#host.visible) ||
+      this.#host.jumper.jumping ||
+      scroller.scrollTop - this.top > this.#next + START_SLACK
+    ) {
+      return;
+    }
+    // The room is what is held from here on: the strip's height less its
+    // reserve is the head's.
+    this.#head = this.olderRoom - this.top - this.held + this.past;
+    this.met = true;
+    this.stopped = true;
+    this.olderRoom = this.#head + this.held;
+    flushSync();
+    this.#putAt(scroller, 0);
+    flushSync();
+    afterPaint(() => {
+      this.stopped = false;
+    });
+  };
+
+  /**
+   * The scroll has come to rest, and virtua writes what it held behind this
+   * call: the rows go down by it, the room that stood for it goes, and the
+   * view is put back where it stood, so nothing moves. virtua is told of its
+   * own write first: untold, it held the range it draws until the next
+   * scroll.
+   */
+  #endMet(): void {
+    const { scroller } = this.#host.pin;
+    const stood = scroller?.scrollTop ?? 0;
+    this.readHeld();
+    this.met = false;
+    this.roomHeld = false;
+    this.#roomStands = false;
+    queueMicrotask(() => {
+      flushSync();
+      if (scroller && scroller.scrollTop !== stood) {
+        this.#putAt(scroller, scroller.scrollTop);
+        this.#putAt(scroller, stood);
+        flushSync();
+      }
+    });
+  }
+
+  /**
+   * What the strip before the list shows (the markup): why the page before
+   * these could not be read, the room it comes into, that room as a reserve
+   * once nothing older is left to come into it, or nothing.
+   */
+  readonly strip = $derived.by((): "fault" | "reserve" | "room" | null => {
     if (this.#host.rowDraw.renderedRows.length === 0) {
       return null;
     }
     if (this.#host.session.olderFault && !this.roomHeld) {
       return "fault";
     }
-    return this.#before || this.#roomStands || this.roomHeld ? "room" : null;
+    if (this.#before) {
+      return "room";
+    }
+    return this.#roomStands || this.roomHeld ? "reserve" : null;
   });
+
+  /** The room stands, turns to come into it or none. */
+  get #roomed(): boolean {
+    return this.strip === "room" || this.strip === "reserve";
+  }
 
   /** Rows stand before the first one drawn: a page unread, or rows that wait for the first screen to go. */
   get #before(): boolean {
@@ -408,6 +597,10 @@ export class OlderPages {
     }
     if (past !== this.past) {
       this.past = past;
+    }
+    // In the flush that draws the rows, so virtua reads its start with them.
+    if (this.met) {
+      this.olderRoom = this.#head + held;
     }
   }
 
@@ -481,6 +674,7 @@ export class OlderPages {
       if (room === this.olderRoom) {
         return;
       }
+      this.#head = room - this.held;
       const shrank = this.olderRoom - room;
       const stood =
         room < this.olderRoom
@@ -586,6 +780,9 @@ export class OlderPages {
         this.#roomStands = true;
         return;
       }
+      if (holdsRows()) {
+        return;
+      }
       return afterPaint(() =>
         this.#letRoomGo(() => {
           this.#roomStands = false;
@@ -595,10 +792,19 @@ export class OlderPages {
 
     // Rows put in front or taken from it: virtua has shifted its offsets in
     // its own pre-update (its `shift`), and what it holds in front is read
-    // before the frame paints them.
+    // before the frame paints them. The page that ends the conversation can
+    // leave the view past turn 0, as a finger that lifts there does.
     $effect(() => {
       track(this.#host.rowDraw.renderedRows.length);
-      untrack(() => this.readHeld());
+      track(this.strip);
+      track(this.#host.pin.finger);
+      track(this.#host.shown && this.#host.visible);
+      untrack(() => {
+        this.readHeld();
+        // A finger can have stopped before it lifts.
+        this.#step = 0;
+        this.meetStart();
+      });
     });
 
     // What can bring the first rows near without a scroll: the list drawn, a
