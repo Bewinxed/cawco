@@ -20,8 +20,9 @@
  *    so a check that reads nothing the change changed gives the one it gave
  *    at the base, where it passed, and does not run. A rule that judges files
  *    apart is given the ones it could judge otherwise (lib/reach.ts): the
- *    changed ones for a rule that reads a file alone; what imports them too,
- *    within the dashboard, for the design rules; and what reads a type that
+ *    changed ones for a rule that reads a file alone; what imports them, and
+ *    what those import, for the design rules, which judge a file by the
+ *    others on both sides of it; and what reads a type that
  *    moved, however far up, for a rule that asks for one. A change to a
  *    rule, or to what runs it, has it judge every file, and one to this
  *    runner runs every check over everything.
@@ -89,7 +90,7 @@ import { type Check, runChecks } from "./lib/checks";
 import { diskRoomOrExit } from "./lib/disk-room";
 import { installedOrExit } from "./lib/installed";
 import { mocksChanged } from "./lib/mocks-changed";
-import { importedBy, importsAmong, retyped } from "./lib/reach";
+import { importsAmong, judgedAcross, retyped } from "./lib/reach";
 import { repoFiles } from "./lib/repo-files";
 import { besideOf, isMockFile } from "./lib/ui-mocks";
 import { packageOf } from "./lib/workspace-imports";
@@ -380,13 +381,13 @@ const DESIGNED = /^apps\/dashboard\/src\/.*\.(?:ts|svelte)$/u;
 const designed = (path: string): boolean => DESIGNED.test(besideOf(path));
 /**
  * What the design rules judge every file by: the dashboard's stylesheets (its
- * theme, its `@utility`s, its class selectors, the config app.css names) and
- * the icons' names (lint/design/icon-cut.mjs). A change to one re-judges every
- * file they read, or a token taken away leaves its classes drawing nothing
- * unseen.
+ * theme, its `@utility`s, its class selectors, the config app.css names), the
+ * icons' names (lint/design/icon-cut.mjs) and the kit trigger's chip looks
+ * (one-chip.mjs). A change to one re-judges every file they read, or a token
+ * taken away leaves its classes drawing nothing unseen.
  */
 const JUDGED_BY =
-  /^(?:apps\/dashboard\/(?:src\/.*\.css|typography\.config\.ts)|packages\/icons\/src\/index\.ts)$/u;
+  /^(?:apps\/dashboard\/(?:typography\.config\.ts|src\/(?:.*\.css|lib\/icons\.ts|lib\/components\/ui\/popover\/popover-trigger\.svelte))|packages\/icons\/src\/index\.ts)$/u;
 const rejudged = changed.some((p) => JUDGED_BY.test(besideOf(p)));
 {
   /** Golar's config, and every rule and module it loads. */
@@ -397,13 +398,13 @@ const rejudged = changed.some((p) => JUDGED_BY.test(besideOf(p)));
     everything || changes([INSTALL]) || changed.some((p) => rules.has(p));
   const lists: LintLists = {
     changed: toLint(changed),
-    // Of what a file imports they read the dashboard's own.
+    // Of the files about one they read the dashboard's own.
     design: toLint(
       new Set([
         ...changed,
-        ...(rejudged
+        ...(rejudged || !base
           ? files.filter(designed)
-          : importedBy(changed, imports, designed)),
+          : judgedAcross(base, changed, files, imports, designed)),
       ])
     ),
     types: toLint(typed),
