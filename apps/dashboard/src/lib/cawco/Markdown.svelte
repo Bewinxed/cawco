@@ -3,8 +3,8 @@
    * The app's markdown: the kit's (components/ui/markdown) with what it
    * draws of CawCo in the words: each mention a session's reference, each
    * skill the session has its chip, a fence the console's code well, a
-   * `cawco:` link its kind's element, and a link to a file's path the file's
-   * chip.
+   * `cawco:` link its kind's element, a link to a file's path the file's
+   * chip, and a picture given by its file's path that file.
    */
   import { inlineBlockName } from "@cawco/core/inline-blocks";
   import { renameFences } from "@cawco/core/markdown-code";
@@ -14,6 +14,7 @@
   import type { ComponentProps } from "svelte";
   import type {
     CodeOptions,
+    MarkdownImage,
     MarkdownInlineCode,
     MarkdownLink,
   } from "svelte-words";
@@ -37,7 +38,7 @@
     ...rest
   }: Omit<
     ComponentProps<typeof Markdown>,
-    "marks" | "code" | "inlineCode" | "link" | "when"
+    "marks" | "code" | "image" | "inlineCode" | "link" | "when"
   > & {
     /**
      * The person's own words: each `/name` of a skill the session has is
@@ -91,6 +92,14 @@
       ? href
       : referenceHref("file", `${here?.() ?? ""}/${path}`);
   }
+
+  /** The address of the picture at `path`, a file of the session it stands in; none while the hub is asked, in no session, and where there is no such file. */
+  const pictureAt = (path: string): string | undefined => {
+    const session = here?.();
+    return session === undefined
+      ? undefined
+      : fleet()?.writtenBytes(session, path)?.href;
+  };
 
   /**
    * Words as drawn, outside their code: each mention its kind's reference
@@ -199,13 +208,27 @@
   {/if}
 {/snippet}
 
+<!-- A picture given by a file's path is that file's, found as a link to it
+     is; its words alone where there is no such file. Any other is markdown's
+     own. -->
+{#snippet image({ alt, src, title }: MarkdownImage)}
+  {const file = $derived(pictureAt(writtenPath(src) ?? src))}
+  {#if file}
+    <img {alt} src={file} {title} />
+  {:else}
+    {alt}
+  {/if}
+{/snippet}
+
 <Markdown
   {...rest}
   {code}
+  {image}
   {inlineCode}
   {link}
   marks={marked}
   when={{
+    image: ({ src }) => writtenPath(src) !== null,
     inlineCode: () => chips,
     link: ({ href }) =>
       !!href && (href.startsWith("cawco:") || writtenPath(href) !== null),

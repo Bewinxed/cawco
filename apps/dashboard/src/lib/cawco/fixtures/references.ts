@@ -50,6 +50,9 @@ const SESSIONS = [
   ),
 ];
 
+/** A picture in that session's workspace, by its path there. */
+export const PICTURE = "docs/brand/logo.svg";
+
 /** The project the words' tasks are in (`cawco:task/cockpit/<id>`). */
 const PROJECT = "cockpit";
 const TASKS: Record<string, { title: string; stage: string }> = {
@@ -111,6 +114,16 @@ export const REFERENCES_HUB: RequestHandler[] = [
   ),
   http.get(at(hub.api.instances({ id: SESSION }).plan), () =>
     HttpResponse.json(PLAN)
+  ),
+  // The one file the words name by its path, in the session they stand in.
+  http.get(at(hub.api.instances({ id: SESSION })["written-file"]), () =>
+    HttpResponse.json({ kind: "tree", tree: "ws-cockpit", path: PICTURE })
+  ),
+  http.get(at(hub.api.workspaces({ id: "ws-cockpit" }).file), () =>
+    HttpResponse.text(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" rx="12" fill="#205ea6"/><circle cx="60" cy="60" r="28" fill="#fffcf0"/></svg>`,
+      { headers: { "content-type": "image/svg+xml" } }
+    )
   ),
   http.all("*/api/*", () =>
     HttpResponse.json({ error: "Not found." }, { status: 404 })

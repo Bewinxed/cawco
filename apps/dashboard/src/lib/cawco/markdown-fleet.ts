@@ -1,14 +1,17 @@
 /**
  * What markdown reads of the fleet, provided by its host: how a `cawco:`
- * reference draws (references.ts, its chips reading the live store) and the
- * skill chip a code span naming a session's skill draws as. The app's
+ * reference draws (references.ts, its chips reading the live store), the
+ * skill chip a code span naming a session's skill draws as, and the file a
+ * picture's path names. The app's
  * hosts hand in the live one (markdown-live.ts); markdown drawn with none
  * (a component on the stage, a comment card's thread) draws each reference
- * as its written label, a code span as code, and never loads the store.
+ * as its written label, a code span as code, a picture of a file as its
+ * words, and never loads the store.
  */
 import type { ReferenceKind } from "@cawco/core/references";
 import type { Component } from "svelte";
 import { getContext, setContext } from "svelte";
+import type { ServedFile } from "#lib/platform/hub-file.js";
 import type { Skill } from "./skill-chips";
 
 /** What a reference's element is given: the id `find` answered, its kind, and the link's written label. */
@@ -39,6 +42,11 @@ export interface MarkdownFleet {
   referenceOf: (href: string) => Drawn;
   /** A skill's chip. */
   SkillChip: Component<{ skill: Skill }>;
+  /** The file a path written in a session's words names, as its bytes: undefined while asked, null when there is none. */
+  writtenBytes: (
+    session: string,
+    path: string
+  ) => ServedFile | null | undefined;
 }
 
 const KEY = Symbol("markdown-fleet");

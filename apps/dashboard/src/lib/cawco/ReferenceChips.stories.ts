@@ -5,7 +5,7 @@
  */
 import { CHANGED_THINGS, type ChangedThing } from "@cawco/core/changed-things";
 import { changeLink } from "@cawco/core/references";
-import { REFERENCES_HUB } from "./fixtures/references";
+import { PICTURE, REFERENCES_HUB } from "./fixtures/references";
 import { standHub } from "./hub/hub-fixture";
 import ReferenceLine from "./ReferenceLine.fixture.svelte";
 
@@ -68,6 +68,11 @@ export const CardPinAndChange = {
     source:
       "Pick on [Which head fits the phone page](cawco:decision/art-page/head) first; your pin [the heading's second line](cawco:pin/art-page/2) is answered, and [the heading changed](cawco:change/art-page/h1) in the update.",
   },
+};
+
+/** A picture given by its path in the session's folder. */
+export const PictureByItsPath = {
+  args: { source: `The new mark is in:\n\n![Logo](${PICTURE})` },
 };
 
 /** What an update did: something added, something updated, something deleted. */
