@@ -89,7 +89,7 @@ export const commandsOf = (id: string, gen: string): string =>
  */
 export const marksDirsOf = (id: string, gen: string): string[] => [
   commandsOf(id, gen),
-  // Until 0.1.25: an executor a build before 0.1.23 wrote marks in the
+  // Until 0.1.26: an executor a build before 0.1.24 wrote marks in the
   // generation's dir, and may still be running its command.
   join(generationDir(id, gen), "commands"),
 ];
@@ -359,11 +359,11 @@ named() {
   if [ -e "$namespace" ]; then
     { read -r space outer; read -r name; } 2>/dev/null < "$namespace"
     claims=$name
-    # Until 0.1.25: a host a build before this one started gives no name, only
+    # Until 0.1.26: a host a build before this one started gives no name, only
     # the pid namespace, and its runner claims nothing.
     name=\${name:-$space}
   else
-    # Until 0.1.25: a host a build before 0.1.23 started names no namespace,
+    # Until 0.1.26: a host a build before 0.1.24 started names no namespace,
     # and leaves the sandbox before in its place while it starts the next.
     read -r outer inner _ 2>/dev/null < ${shellQuote(placeOf(id, gen))}
     if kill -0 "\${outer:-0}" 2>/dev/null; then name=$(readlink "/proc/\${inner:-0}/ns/pid" 2>/dev/null); fi
@@ -392,7 +392,7 @@ followed() {
     sent="$name $outer"
     printf '%s\\n' "$req" >&4
   elif ! streaming; then
-    # Until 0.1.25: a runner that claims nothing might run it twice, so it is
+    # Until 0.1.26: a runner that claims nothing might run it twice, so it is
     # never sent again, and one namespace number may be two sandboxes'. A
     # command the next sandbox does not start in the fleet's one quiet spell
     # went with the sandbox before.
@@ -724,7 +724,7 @@ exec 5<> "$req/opened"
 until streaming; do
   if read -r -t 1 stream <&5; then opened="$opened $stream"; else followed || cut_off; fi
 done
-# Until 0.1.25: a sandbox with no name may share its pid namespace's number with
+# Until 0.1.26: a sandbox with no name may share its pid namespace's number with
 # a later one, so its bwrap is noted now, while it runs.
 followed
 wait "$out" "$err"

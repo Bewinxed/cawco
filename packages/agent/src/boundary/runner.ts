@@ -148,7 +148,7 @@ const LAUNCH = [
  * claims it: a hard link to `$req/sandbox`, made whole or not at all, holds
  * its sandbox's pid namespace and name (protocol.ts `SANDBOX_NAME_ENV`), and a
  * request claimed already, or whose executor has gone, is left alone. The
- * namespace is there until 0.1.25, for an executor that reads no name (state.ts
+ * namespace is there until 0.1.26, for an executor that reads no name (state.ts
  * `namespaceOf`). A runner in no sandbox of a host's is its FIFO's only one:
  * it is handed each request once and claims none.
  *

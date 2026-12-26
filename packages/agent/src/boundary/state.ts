@@ -220,7 +220,7 @@ export const takeNotice = async (id: string): Promise<string | undefined> =>
   (await takeAt(noticeOf(id)))?.trim() || undefined;
 
 /**
- * Until 0.1.25: a notice a build before 0.1.23 queued in the state dir, which
+ * Until 0.1.26: a notice a build before 0.1.24 queued in the state dir, which
  * no command has shown, added to workspace `id`'s notice ({@link noticeOf}).
  */
 export const moveOldNotice = async (id: string): Promise<void> => {
@@ -277,7 +277,7 @@ export const placeOf = (id: string, gen: string): string =>
  * `/proc/<pid>/ns/pid` spells it, and its outer bwrap's pid, on one line, then
  * its name (protocol.ts `SANDBOX_NAME_ENV`) on the next; empty while the srt
  * host starts a sandbox. Written by the host before the place (protocol.ts
- * `HOST_FILES`). Until 0.1.25 the namespace stays: an executor a build before
+ * `HOST_FILES`). Until 0.1.26 the namespace stays: an executor a build before
  * this one wrote, back after a rollback, reads the first line alone.
  */
 export const namespaceOf = (id: string, gen: string): string =>
