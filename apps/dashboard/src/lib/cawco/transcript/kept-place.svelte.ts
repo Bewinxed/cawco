@@ -229,6 +229,11 @@ export class KeptPlace {
    * at the view's top for the list to be drawn by, and the conversation
    * opened empty on every reload. They are put at that row. A row further in
    * may begin under the view's top, with the ones above it to stand there.
+   *
+   * Measured from where the first row is drawn, which on iOS is above the
+   * list's own start while virtua holds rows in front (OlderPages `held`).
+   * Measured from that start, a place 139px into a reply was kept as 5,093px
+   * into it, and a reload came back to the reply's last pixel.
    */
   #inList(place: KeptPlaceAt): KeptPlaceAt {
     const { list } = this.#host.pin;
@@ -236,7 +241,10 @@ export class KeptPlace {
     return list && index >= 0
       ? {
           block: place.block,
-          into: Math.max(place.into, -list.getItemOffset(index)),
+          into: Math.max(
+            place.into,
+            list.getItemOffset(0) - list.getItemOffset(index)
+          ),
         }
       : place;
   }
