@@ -246,8 +246,8 @@
     };
     const timer = setTimeout(
       () => {
-        searchArtifacts(id, q, stop.signal).then(
-          (answer) => {
+        searchArtifacts(id, q, stop.signal)
+          .then((answer) => {
             hits = {
               q,
               ids: answer.map((hit) => hit.id),
@@ -259,14 +259,13 @@
             };
             searchFault = null;
             done();
-          },
-          (error: unknown) => {
+          })
+          .catch((error: unknown) => {
             if (!stop.signal.aborted) {
               searchFault = failureWords(error);
               done();
             }
-          }
-        );
+          });
       },
       again ? 0 : SETTLE_MS
     );

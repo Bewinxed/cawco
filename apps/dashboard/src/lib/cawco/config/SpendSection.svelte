@@ -27,14 +27,13 @@
   let refused = $state<string | undefined>(undefined);
 
   onMount(() => {
-    spendSettings().then(
-      (read) => {
+    spendSettings()
+      .then((read) => {
         ({ onCap } = read);
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         problem = spendWords.unread(failureClause(error));
-      }
-    );
+      });
   });
 
   async function choose(next: OnCap) {

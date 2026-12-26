@@ -200,18 +200,17 @@
     readFile(
       untrack(() => source),
       as
-    ).then(
-      (next) => {
+    )
+      .then((next) => {
         if (live) {
           read = next;
         }
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         if (live) {
           read = { state: "failed", unread: true, why: failureWords(error) };
         }
-      }
-    );
+      });
     return () => {
       live = false;
     };

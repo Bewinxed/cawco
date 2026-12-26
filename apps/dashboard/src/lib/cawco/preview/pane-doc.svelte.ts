@@ -402,8 +402,8 @@ export class PaneDoc {
       }
       let live = true;
       const read = () => {
-        unsentOf(id).then(
-          (drafts) => {
+        unsentOf(id)
+          .then((drafts) => {
             if (!live) {
               return;
             }
@@ -418,9 +418,8 @@ export class PaneDoc {
             ) {
               paneNotice.say(null);
             }
-          },
-          (error: unknown) => console.warn("[unsent] not read:", error)
-        );
+          })
+          .catch((error: unknown) => console.warn("[unsent] not read:", error));
       };
       read();
       const stop = onUnsent((changed) => {

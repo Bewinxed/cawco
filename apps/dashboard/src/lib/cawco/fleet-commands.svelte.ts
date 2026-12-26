@@ -27,22 +27,19 @@ export function refreshFleetCommands(project = ""): void {
     return;
   }
   askedAt.set(project, Date.now());
-  hubData(
-    hub.api.fleet.commands.get({ query: project ? { project } : {} })
-  ).then(
-    (answer) => {
+  hubData(hub.api.fleet.commands.get({ query: project ? { project } : {} }))
+    .then((answer) => {
       lists[project] = availableCommands({
         at: 0,
         skills: [],
         ...answeredCommands(answer),
       });
-    },
-    (error: unknown) => {
+    })
+    .catch((error: unknown) => {
       // The next menu opened asks again.
       askedAt.delete(project);
       console.warn("[cawco] the fleet's commands were not read:", error);
-    }
-  );
+    });
 }
 
 /** CawCo's skills and plugin commands, `project`'s among them; none until the hub first answers. */

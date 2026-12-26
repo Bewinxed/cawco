@@ -79,16 +79,15 @@
       return;
     }
     conditionsRead = true;
-    readConditions(projectId).then(
-      (read) => {
+    readConditions(projectId)
+      .then((read) => {
         conditions = read;
         conditionsFault = null;
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         conditionsRead = false;
         conditionsFault = failureWords(error);
-      }
-    );
+      });
   });
   const conditionCandidates = $derived(
     kind === "waitsOn"

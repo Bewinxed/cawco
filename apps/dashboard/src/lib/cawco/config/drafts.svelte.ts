@@ -311,10 +311,13 @@ export function keepDraft<T>(
       return;
     }
     const wanted = () => !(gone || dropped) && unsaved() === null;
-    drafts.offer(path, wanted).then(bringBack, (error: unknown) => {
-      console.warn("[drafts] the drafts other tabs left did not read", error);
-      bringBack(undefined);
-    });
+    drafts
+      .offer(path, wanted)
+      .then(bringBack)
+      .catch((error: unknown) => {
+        console.warn("[drafts] the drafts other tabs left did not read", error);
+        bringBack(undefined);
+      });
   };
   // Read back already (the usual case): the editor's first frame is the
   // draft. Otherwise it comes back as soon as the read lands.

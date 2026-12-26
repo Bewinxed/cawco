@@ -165,16 +165,16 @@ class Keeper {
     putTyped(
       this.#artifact,
       keys.map((key) => [key, this.#held.get(key) ?? null])
-    ).then(
-      () => {
+    )
+      .then(() => {
         this.#writing = null;
         this.#failing.succeeded();
         this.#say({ stand: keys.filter((key) => !this.#changed.has(key)) });
         if (this.#changed.size > 0) {
           this.#writeAll();
         }
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         this.#writing = null;
         for (const key of keys) {
           this.#changed.add(key);
@@ -185,8 +185,7 @@ class Keeper {
         if (step.kind === "wait") {
           this.#again = setTimeout(() => this.#writeAll(), step.ms);
         }
-      }
-    );
+      });
   }
 }
 

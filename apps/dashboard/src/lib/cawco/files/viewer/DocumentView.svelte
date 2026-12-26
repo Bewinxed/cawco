@@ -116,8 +116,8 @@
       // The markup view: insertions and deletions drawn, each in its
       // author's colour, with the change bars in the margin.
       showTrackedChanges: true,
-    }).then(
-      (opened) => {
+    })
+      .then((opened) => {
         if (live) {
           loaded = opened;
           doc = opened;
@@ -125,13 +125,12 @@
         } else {
           opened.destroy();
         }
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         if (live) {
           onfail(error);
         }
-      }
-    );
+      });
     return () => {
       live = false;
       doc = null;
@@ -292,18 +291,17 @@
       return;
     }
     let live = true;
-    readText().then(
-      (read) => {
+    readText()
+      .then((read) => {
         if (live && read.kind === "document") {
           ({ paragraphs } = read);
         }
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         if (live) {
           unread = failureWords(error);
         }
-      }
-    );
+      });
     return () => {
       live = false;
     };
@@ -345,8 +343,9 @@
       return;
     }
     let live = true;
-    opened.collectPageRuns(at).then(
-      (runs) => {
+    opened
+      .collectPageRuns(at)
+      .then((runs) => {
         if (!live) {
           return;
         }
@@ -366,13 +365,12 @@
           }
         }
         shown = [...found];
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         if (live) {
           onfail(error);
         }
-      }
-    );
+      });
     return () => {
       live = false;
     };

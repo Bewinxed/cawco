@@ -23,7 +23,8 @@
  * page runs, the platform-patch rule (scripts/lint/no-platform-patch.ts) over
  * the same code, the any-key rule (scripts/lint/any-key-said.ts) over the
  * files the switch check reads, the mock-import rule (scripts/lint/no-mock-import.ts)
- * over the same, each with the fixtures that prove it (scripts/lint/fixtures). The
+ * over the same, and the throw rule (scripts/lint/success-throw-heard.ts) over
+ * the dashboard's source, each with the fixtures that prove it (scripts/lint/fixtures). The
  * files are those git tracks or would track, narrowed to the list
  * file `CAWCO_CHECK_FILES` holds (one repository path a line) when it is set,
  * and to one part of the repository when `CAWCO_GOLAR_PART` names it
@@ -48,6 +49,7 @@ import { noFetchAlias } from "./scripts/lint/no-fetch-alias.ts";
 import { noMockImport } from "./scripts/lint/no-mock-import.ts";
 import { noPlatformPatch } from "./scripts/lint/no-platform-patch.ts";
 import { problemKept } from "./scripts/lint/problem-kept.ts";
+import { successThrowHeard } from "./scripts/lint/success-throw-heard.ts";
 import { switchExhaustiveness } from "./scripts/lint/switch-exhaustiveness.ts";
 
 /** Where the dashboard's files stand. */
@@ -79,6 +81,8 @@ const PLATFORM_PATCH_FIXTURES = `${LINT_FIXTURES}platform-patch.{ts,svelte}`;
 const FETCH_ALIAS_FIXTURES = `${LINT_FIXTURES}fetch-alias*.ts`;
 /** The mock files product code loads that the rule must refuse. */
 const MOCK_IMPORT_FIXTURES = `${LINT_FIXTURES}mock-import.ts`;
+/** The failure handlers beside a success handler whose throw they never hear. */
+const SUCCESS_THROW_FIXTURES = `${LINT_FIXTURES}success-throw.ts`;
 /** The keys of any value whose schema leaves unsaid whether they may be missing. */
 const ANY_KEY_FIXTURES = `${LINT_FIXTURES}any-key.ts`;
 
@@ -289,6 +293,10 @@ export default defineConfig({
       {
         files: [...globsOf(designed), EDEN_ANSWERS_FIXTURES],
         rules: [edenAnswersRead],
+      },
+      {
+        files: [...globsOf(designed), SUCCESS_THROW_FIXTURES],
+        rules: [successThrowHeard],
       },
     ],
   },

@@ -208,16 +208,32 @@ const answered = <T, E extends HubError>(
   answer: HubAnswer<T, E>
 ): answer is Answered<T> => answer.error === null;
 
-/** `call` as it ended ({@link HubAsked}). */
-export async function hubAsk<T, E extends HubError>(
-  call: Promise<HubAnswer<T, E>>
+/** Holds a call whose route answers a file out of the data readers: {@link hubFileRead} reads it. */
+type NotAFile<T> = T extends Blob ? never : unknown;
+
+/** `call` as it ended ({@link HubAsked}), an answer's body read by `body`. */
+async function endOf<T, E extends HubError>(
+  call: Promise<HubAnswer<T, E>>,
+  body: (answer: Answered<T>) => T
 ): Promise<HubAsked<T, E>> {
   const answer = await call;
-  if (answered(answer)) {
-    return { ok: true, value: bodyOf(answer) };
-  }
-  return { ok: false, refused: refusedFrom(answer) };
+  return answered(answer)
+    ? { ok: true, value: body(answer) }
+    : { ok: false, refused: refusedFrom(answer) };
 }
+
+/** A call for data as it ended ({@link HubAsked}). */
+export const hubAsk = <T, E extends HubError>(
+  call: Promise<HubAnswer<T, E>> & NotAFile<T>
+): Promise<HubAsked<T, E>> => {
+  const asked: Promise<HubAnswer<T, E>> = call;
+  return endOf(asked, bodyOf);
+};
+
+/** A call for a file as it ended ({@link HubAsked}): its bytes ({@link fileIn}). */
+export const hubFileAsk = <E extends HubError>(
+  call: Promise<HubAnswer<Blob, E>>
+): Promise<HubAsked<Blob, E>> => endOf(call, fileIn);
 
 /**
  * A setting's save, as its control says it: the hub's answer, or why it
@@ -438,23 +454,36 @@ function textValue(text: string): unknown {
 const NO_CONTENT = 204;
 
 /**
- * An answered body as Eden read it, which must be JSON: Elysia sends a
- * route's bare `true` or number as text, and Eden reads those; a body that
- * is no JSON at all (a proxy's page, an empty answer, one that says it is
- * JSON and doesn't parse: hub.ts `readable`), which Eden hands back as its
- * text, is the hub not answering at its own status ({@link noAnswer}). A
- * 204 says it has no body, and is answered as Eden reads it.
+ * An answered body as Eden read it, for a caller that asked for data: a file
+ * ({@link fileOf}) is no answer to it, whatever answered 200 (an access
+ * proxy's sign-in page, a captive network's, a server standing in for the
+ * dashboard's: any HTML page comes as a Blob), and neither is a body that is
+ * no JSON at all (an empty answer, one that says it is JSON and doesn't
+ * parse: hub.ts `readable`), which Eden hands back as its text. Each is the
+ * hub not answering, at its own status ({@link noAnswer}). Elysia sends a
+ * route's bare `true` or number as text, and Eden reads those. A 204 says it
+ * has no body, and is answered as Eden reads it.
  */
 function bodyOf<T>(answer: Answered<T>): T {
   const kind = answer.response.headers.get("content-type") ?? "";
   if (
-    typeof answer.data === "string" &&
-    answer.status !== NO_CONTENT &&
-    !JSON_TYPE.test(kind)
+    answer.data instanceof Blob ||
+    (typeof answer.data === "string" &&
+      answer.status !== NO_CONTENT &&
+      !JSON_TYPE.test(kind))
   ) {
     throw new Error(`${noAnswer(answer.status)}.`);
   }
   return answer.data;
+}
+
+/** An answered file's bytes ({@link fileOf}), for a caller that asked for a file: a body that is none is the hub not answering ({@link noAnswer}). */
+function fileIn(answer: Answered<Blob>): Blob {
+  const body: unknown = answer.data;
+  if (!(body instanceof Blob)) {
+    throw new Error(`${noAnswer(answer.status)}.`);
+  }
+  return body;
 }
 
 /**
@@ -465,10 +494,10 @@ function bodyOf<T>(answer: Answered<T>): T {
  * answered, its body ({@link bodyOf}).
  */
 export async function hubData<T, E extends HubError>(
-  call: Promise<HubAnswer<T, E>>,
+  call: Promise<HubAnswer<T, E>> & NotAFile<T>,
   refusal: Refusal<E> = hubRefusal
 ): Promise<T> {
-  const asked = await hubAsk(call);
+  const asked = await hubAsk<T, E>(call);
   if (!asked.ok) {
     throw refusal(asked.refused);
   }
@@ -490,7 +519,7 @@ export async function hubFileRead<E extends HubError>(
     throw refusal(refusedFrom(answer));
   }
   const { headers } = answer.response;
-  return { blob: bodyOf(answer), header: (name) => headers.get(name) };
+  return { blob: fileIn(answer), header: (name) => headers.get(name) };
 }
 
 /**
@@ -527,9 +556,9 @@ export async function hubReached(
  * hubFailure}); answered, its body ({@link bodyOf}).
  */
 export async function hubRead<T>(
-  call: Promise<HubAnswer<T>>
+  call: Promise<HubAnswer<T>> & NotAFile<T>
 ): Promise<HubRead<T>> {
-  const asked = await hubAsk(call);
+  const asked = await hubAsk<T, HubError>(call);
   return asked.ok ? asked : { ok: false, ...hubFailure(asked.refused) };
 }
 

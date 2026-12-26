@@ -553,8 +553,8 @@ const untilFetched = <T extends { fetching?: boolean }>(
         );
       },
     });
-    ask().then(
-      (row) => {
+    ask()
+      .then((row) => {
         answered = true;
         if (!row.fetching) {
           stop();
@@ -563,12 +563,11 @@ const untilFetched = <T extends { fetching?: boolean }>(
           stop();
           resolve(landed);
         }
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         stop();
         reject(error);
-      }
-    );
+      });
   });
 
 /**

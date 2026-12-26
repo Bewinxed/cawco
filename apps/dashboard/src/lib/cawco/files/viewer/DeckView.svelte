@@ -92,8 +92,8 @@
     PptxPresentation.load(bytes.slice(0), {
       mode: "worker",
       progressiveLayout: true,
-    }).then(
-      (loaded) => {
+    })
+      .then((loaded) => {
         if (live) {
           open = loaded;
           deck = loaded;
@@ -104,13 +104,12 @@
         } else {
           loaded.destroy();
         }
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         if (live) {
           onfail(error);
         }
-      }
-    );
+      });
     return () => {
       live = false;
       deck = null;
@@ -139,8 +138,9 @@
       window.devicePixelRatio,
       Math.sqrt(CANVAS_MOST / (drawnAt * drawnAt * ratio))
     );
-    deck.renderSlideToBitmap(slide, { width: drawnAt, dpr }).then(
-      (bitmap) => {
+    deck
+      .renderSlideToBitmap(slide, { width: drawnAt, dpr })
+      .then((bitmap) => {
         if (live) {
           drawn.width = bitmap.width;
           drawn.height = bitmap.height;
@@ -149,13 +149,12 @@
         } else {
           bitmap.close();
         }
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         if (live) {
           onfail(error);
         }
-      }
-    );
+      });
     return () => {
       live = false;
     };
@@ -171,18 +170,17 @@
       return;
     }
     let live = true;
-    readText().then(
-      (read) => {
+    readText()
+      .then((read) => {
         if (live && read.kind === "deck") {
           lines = read.slides;
         }
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         if (live) {
           linesUnread = failureWords(error);
         }
-      }
-    );
+      });
     return () => {
       live = false;
     };
