@@ -2649,7 +2649,7 @@
         </div>
         <!-- What changed since he looked, beside the view (the owner's
                  pick: "On the page only"). -->
-        <div class="flex items-end gap-items">
+        <div class="relative flex items-end gap-items">
           {@render changesTools?.()}
           {#if folded}
             {@render viewButton()}

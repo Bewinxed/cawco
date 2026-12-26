@@ -1508,21 +1508,24 @@
      its foot: older than it, or changed since he looked (ChangesTag). -->
 {#snippet changesBar()}
   {#if older}
-    <BarGlass form="group" title={sheetWords.olderWhy}>
-      <p
-        class="mark-line m-0 inline-flex items-center mark-inside px-items type-label text-tx-2"
-        data-slot="older-version"
-      >
-        <IconHistory
-          aria-hidden="true"
-          class="size-icon-16 flex-none"
-          data-box
-        />
-        <span class="whitespace-nowrap max-phone:sr-only"
-          >{sheetWords.older}</span
+    <!-- On a phone the tools' row has no room for its words: it stands over the row's end. -->
+    <div
+      class="max-phone:absolute max-phone:end-0 max-phone:bottom-full max-phone:mb-items"
+    >
+      <BarGlass form="group" title={sheetWords.olderWhy}>
+        <p
+          class="mark-line m-0 inline-flex items-center mark-inside px-items type-label text-tx-2"
+          data-slot="older-version"
         >
-      </p>
-    </BarGlass>
+          <IconHistory
+            aria-hidden="true"
+            class="size-icon-16 flex-none"
+            data-box
+          />
+          <span class="whitespace-nowrap">{sheetWords.older}</span>
+        </p>
+      </BarGlass>
+    </div>
   {/if}
   {#if changeTour.changeStops.length > 0 && !paneSubject.isCanvas}
     <ChangesTag
