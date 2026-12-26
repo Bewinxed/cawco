@@ -127,6 +127,7 @@ import type { createBrowserAsks } from "./browser-tools";
 import type { createBrowsers } from "./browsers";
 import type { Caw, createCaw } from "./caw";
 import type { CawRunsOnOf } from "./caw-runs-on";
+import type { Changing } from "./changing";
 import type { CheckoutMocks } from "./checkout-mocks";
 import type { createConnectAsks } from "./connect-asks";
 import type { createConnections } from "./connections";
@@ -452,6 +453,8 @@ export interface ClosureContext {
     row: SentMessageRow,
     change: Parameters<DbShape["updateSend"]>[1]
   ) => SentMessageRow;
+  /** The questions off the person's list while what they ask about is changed (changing.ts). */
+  changing: Changing;
   /** Story files in the checkouts sessions work in (checkout-mocks.ts). */
   checkoutMocks: CheckoutMocks;
   checkRefused: (accountId: string) => Promise<RefusalVerdict>;

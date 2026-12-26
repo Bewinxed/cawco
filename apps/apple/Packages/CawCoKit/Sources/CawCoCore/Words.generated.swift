@@ -1832,19 +1832,15 @@ public enum Words {
             "Part \(at) of \(of)"
         }
 
-        /// An ask's place among all those waiting on the conversation, in its card's head: as drawn, and read out.
+        /// An ask's place among all those its conversation's list holds, in its card's head: as drawn, and read out.
         public static func place(at: Int, of: Int) -> String {
             "\(at) of \(of)"
         }
 
-        public static func waitingAt(at: Int, of: Int) -> String {
-            "\(at) of \(of) waiting"
-        }
-
         /// To the ask on either side of it.
-        public static let previousWaiting = "Previous one waiting"
+        public static let previous = "Previous question"
 
-        public static let nextWaiting = "Next one waiting"
+        public static let next = "Next question"
 
         /// Folds an ask, and those waiting with it, to their bar on the composer.
         public static let minimize = "Minimize"

@@ -101,6 +101,8 @@ export const delegateWaitWords = {
   theController: "the session that directs it, by answer_delegate",
   /** The reader itself, of an ask routed to it, in {@link listed}. */
   theReader: "you, by answer_delegate",
+  /** What a question off the person's list waits on, in {@link listed} (hub changing.ts). */
+  theChange: "the change of what it asks the person about",
   /** What a sign-in the person made waits on, in {@link listed}: whether its session holds the tools. */
   itsMachine: "its own machine",
   personsNowLine: (delegate: string) => `${delegate}'s ask is the person's now`,

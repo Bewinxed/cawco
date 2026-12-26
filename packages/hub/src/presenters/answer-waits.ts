@@ -6,6 +6,7 @@ import { ago, quote } from "./words";
 
 /** Who an ask waits on, in words. */
 const ASKED_OF: Record<AskWait["on"], string> = {
+  change: delegateWaitWords.theChange,
   controller: delegateWaitWords.theController,
   machine: delegateWaitWords.itsMachine,
   person: delegateWaitWords.thePerson,

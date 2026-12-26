@@ -34,6 +34,7 @@ import { type BlocksDb, blocksDb } from "./blocks";
 import { boardChangeLog, hearWrites } from "./board-log";
 import { type BrowsersDb, browsersDb } from "./browsers";
 import { type CapabilityCallsDb, capabilityCallsDb } from "./capability-calls";
+import { type ChangingDb, changingDb } from "./changing";
 import { openDrizzle } from "./connection";
 import { type ConnectionsDb, connectionsDb } from "./connections";
 import { type ContinuationsDb, continuationsDb } from "./continuations";
@@ -154,6 +155,8 @@ interface HubStore {
   readonly browsers: BrowsersDb;
   /** Each session's skill, tool and MCP server calls (usage-count.ts, capability-calls.ts). */
   readonly capabilityCalls: CapabilityCallsDb;
+  /** The questions off the person's list while what they ask about is being changed (changing.ts). */
+  readonly changing: ChangingDb;
   /** Closes the connection: the hub's lifetime's last release (lifetime.ts). */
   readonly close: () => void;
   /** Connections and the projects that grant them (connections.ts). */
@@ -463,6 +466,7 @@ const make = async (path: string): Promise<DbShape> => {
     designChecks: designChecksDb(db),
     designOffers: designOffersDb(db),
     awayNotes: awayNotesDb(db),
+    changing: changingDb(db),
     trim: trimDb(db),
     triggers: triggersDb(db),
     lfsRefusals: lfsRefusalsDb(db),

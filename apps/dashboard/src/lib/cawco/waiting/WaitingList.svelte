@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { changingWords } from "@cawco/core/words/changing";
   import { waitingWords } from "@cawco/core/words/waiting";
   /**
    * What a session waits on the person for, one row per question (rows.ts):
@@ -10,7 +11,8 @@
    * to judge (Preview), a pin, a permission, a question, a sign-in, each Solar's
    * duotone tile), then the question in body over its facts in meta (the
    * artifact, and the session under this one that asked, whole: who asked
-   * is never cut). The words alone wrap, from one x, to the row's end.
+   * is never cut). One whose subject is being worked on is the same row, the
+   * mark of that in its glyph's place (WorkMark). The words alone wrap, from one x, to the row's end.
    *
    * A press opens what asks it where it asks (`onopen`): an artifact in its
    * session's panel at its card, its pin or its top; a permission or a
@@ -30,6 +32,7 @@
   } from "#lib/icons.js";
   import RowFault from "../RowFault.svelte";
   import { isAsk, type WaitingKind, type WaitingRow } from "./rows";
+  import WorkMark from "./WorkMark.svelte";
 
   let {
     rows,
@@ -61,12 +64,18 @@
 <ul data-slot="waiting-list" class="flex flex-col">
   {#each rows as row (row.key)}
     {const Glyph = $derived(KIND_GLYPH[row.kind])}
+    {const kind = $derived(
+      row.workedOn
+        ? changingWords.stateOf(row.workedOn)
+        : waitingWords.kind[row.kind]
+    )}
     {const said = $derived(facts(row))}
     <li class="relative" data-waiting-row>
       <!-- The face is the row: hover, press and focus draw on its one rounded box. -->
       <button
         class="focus-inset row-fill press-tint row-inset grid grid-cols-(--waiting-cols) items-start gap-x-items rounded-sm py-items text-start"
         data-kind={row.kind}
+        data-worked-on={row.workedOn ? "" : undefined}
         data-waiting-face
         onclick={() => onopen(row)}
         style:--waiting-cols="var(--spacing-row-compact) minmax(0, 1fr)"
@@ -74,10 +83,15 @@
       >
         <span
           class="mark-cell type-body w-row-compact text-tx-2"
-          title={waitingWords.kind[row.kind]}
+          title={kind}
           data-box
         >
-          <Glyph aria-hidden="true" class="size-icon-16" />
+          {#if row.workedOn}
+            <WorkMark state={row.workedOn.state} />
+            <span class="sr-only">{kind}</span>
+          {:else}
+            <Glyph aria-hidden="true" class="size-icon-16" />
+          {/if}
         </span>
         <span class="flex min-w-0 flex-col gap-inside">
           <span class="type-body line-clamp-3 wrap-anywhere text-tx"

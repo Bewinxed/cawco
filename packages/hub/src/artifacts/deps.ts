@@ -110,6 +110,40 @@ export interface HandedArtifactFile {
   name: string;
 }
 
+/** A question an artifact puts to the person, by its artifact and key (questions.ts), with its link. */
+export interface ArtifactQuestion {
+  artifactId: string;
+  key: string;
+  link: string;
+}
+
+/** What the artifacts read and say of the questions off the person's list while what they ask about is changed (changing.ts). */
+interface ArtifactChanging {
+  /** Puts artifact `id`'s questions off the list back on it, saying `since` first; false when none was off. */
+  again: (id: string, since: string) => boolean;
+  /**
+   * The person's comments on artifact `id` reached session `by`: the
+   * questions they are work on, its own (`own`) and `by`'s line's asks about
+   * it, leave his list. `at`: when, ms epoch, no later than their stamps.
+   */
+  commented: (
+    id: string,
+    by: string,
+    own: readonly ArtifactQuestion[],
+    at: number
+  ) => void;
+  /** The keys of artifact `id`'s own questions off the list now. */
+  keysOn: (id: string) => ReadonlySet<string>;
+  /** Something a question off the list may end with moved: looked at soon. */
+  moved: () => void;
+  /** What session `to` is told, with the person's comments on artifact `id`, of the questions that leave his list as it has them; undefined when none does. */
+  told: (
+    id: string,
+    to: string,
+    own: readonly ArtifactQuestion[]
+  ) => string | undefined;
+}
+
 export interface ArtifactServiceDeps {
   /** The notice ids the person acknowledged (hub notices.ts): Not now's among them. */
   acknowledged: () => readonly string[];
@@ -163,6 +197,8 @@ export interface ArtifactServiceDeps {
   builtMedia: (id: string) => MediaBuild | undefined;
   /** What the stylesheets of design graph `id`'s build do to one another's drawings (stage-builds.ts `sheets`); none where no build that says it is held. */
   builtSheets: (id: string) => BuiltSheets | undefined;
+  /** The questions off the person's list while what they ask about is changed. */
+  changing: ArtifactChanging;
   /** Closes session `instanceId`'s panel: it shows nothing, and every view of it hears so. */
   close: (instanceId: string) => void;
   /**

@@ -1,9 +1,9 @@
 <script lang="ts">
   /**
    * What ends an ask's title row, the same on every kind of ask: where it
-   * stands among those waiting on its conversation with the way to the ones
-   * on either side (ask-run.svelte.ts), previous, "2 of 5", next, while
-   * others wait; and its minimize, which folds them all to one bar. A
+   * stands among those of its conversation's list, those being worked on
+   * too, with the way to the ones on either side (ask-run.svelte.ts),
+   * previous, "2 of 5", next, while there are others; and its minimize, which folds them all to one bar. A
    * question of several parts counts them beside its own words, never here
    * (Prompt).
    *
@@ -75,14 +75,14 @@
     {#if ids.length > 1 && at >= 0}
       <!-- biome-ignore lint/a11y/useSemanticElements: it stands in the card's heading, which holds no fieldset -->
       <span
-        aria-label={askWords.waitingAt(at + 1, ids.length)}
+        aria-label={askWords.place(at + 1, ids.length)}
         class="flex items-center can-hover:gap-inside"
         data-slot="ask-place"
         role="group"
       >
         {@render control(
           IconChevronLeft,
-          askWords.previousWaiting,
+          askWords.previous,
           () => walk(at - 1),
           "previous",
           at === 0
@@ -94,7 +94,7 @@
         >
         {@render control(
           IconChevronRight,
-          askWords.nextWaiting,
+          askWords.next,
           () => walk(at + 1),
           "next",
           at === ids.length - 1

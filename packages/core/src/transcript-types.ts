@@ -24,7 +24,7 @@ import type {
   SlashCommand,
   UserQuestionResult,
 } from "./session-messages";
-import type { ToolStatus } from "./tool-presentation";
+import type { ToolCallStatus } from "./tool-presentation";
 
 /** What a block is: the row kind a renderer draws it as. */
 export type BlockType =
@@ -201,7 +201,7 @@ export interface BlockMetadata {
   tooling?: BlockTooling;
   toolName?: string;
   toolResult?: string;
-  toolStatus?: ToolStatus;
+  toolStatus?: ToolCallStatus;
   /** The reader's answers to an `AskUserQuestion`, normalised by the harness adapter. */
   toolUseResult?: UserQuestionResult;
   totalCost?: number;

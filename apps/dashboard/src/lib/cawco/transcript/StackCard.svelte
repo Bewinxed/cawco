@@ -438,6 +438,8 @@
    * `handBack`), or from what opened it, gone with the press. Once it stands
    * whole and its parts are up it takes it, unless the person has put it
    * somewhere since: a keyboard's goes to the control it walked here with,
+   * else to the line of his own words where it stands open (the words he
+   * was writing as its asker put it in the last one's place), at their end,
    * else to its first, and after a finger or a mouse the card itself holds
    * it, so no field in it brings up a phone's keyboard.
    */
@@ -456,9 +458,13 @@
       const first =
         keys && body
           ? (body.querySelector<HTMLElement>(`[data-walks="${walked}"]`) ??
+            body.querySelector<HTMLInputElement>("input[data-other]") ??
             firstControl(body))
           : null;
       first?.focus({ preventScroll: true });
+      if (first instanceof HTMLInputElement) {
+        first.setSelectionRange(first.value.length, first.value.length);
+      }
       if (!first || document.activeElement !== first) {
         el.focus({ preventScroll: true });
       }

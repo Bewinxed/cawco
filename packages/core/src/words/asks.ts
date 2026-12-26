@@ -179,12 +179,11 @@ export const askWords = {
   previousQuestion: "Back",
   /** Which of them the card shows, beside its words. */
   part: (at: number, of: number) => `Part ${at} of ${of}`,
-  /** An ask's place among all those waiting on the conversation, in its card's head: as drawn, and read out. */
+  /** An ask's place among all those its conversation's list holds, in its card's head: as drawn, and read out. */
   place: (at: number, of: number) => `${at} of ${of}`,
-  waitingAt: (at: number, of: number) => `${at} of ${of} waiting`,
   /** To the ask on either side of it. */
-  previousWaiting: "Previous one waiting",
-  nextWaiting: "Next one waiting",
+  previous: "Previous question",
+  next: "Next question",
   /** Folds an ask, and those waiting with it, to their bar on the composer. */
   minimize: "Minimize",
   /** The bar's name, by what it asks: brings it back up. */

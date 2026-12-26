@@ -28,6 +28,8 @@ import type { AnyProblem } from "./refusal";
  * every screen reads ({@link askEnvelope}), from its row as the hub boots.
  */
 export interface PendingShape {
+  /** The asks put away ({@link putAway}), as asked: what one said as it was last back is no news while it is changed again. */
+  readonly away: () => ParkedAsk[];
   /**
    * A relaunch or a death answers every question its process had open; an
    * ask the hub owns stays ({@link outlivesSession}).
@@ -60,6 +62,13 @@ export interface PendingShape {
    * every ask parked after it as it parks.
    */
   readonly presentWith: (present: Presenter) => void;
+  /**
+   * An ask the hub owns goes off every list while what it asks about is
+   * being changed (changing.ts): held aside, named by {@link away} alone. An
+   * answer to it is taken still, and ends it as any ({@link resolve}); it is
+   * back as it is remembered again. False for one not parked.
+   */
+  readonly putAway: (requestId: string) => boolean;
   /**
    * `outlivesHub` marks a session process's own ask, which is kept across
    * this hub's restart; one the hub raised for itself is not.
@@ -138,7 +147,7 @@ export const askEnvelope = (
 ): ArrivingAsk => {
   const where = {
     askId: ask.id,
-    raisedAt: ask.raisedAt,
+    raisedAt: ask.back?.at ?? ask.raisedAt,
     ...(ask.routedTo ? { routedTo: ask.routedTo } : {}),
     ...(ask.step ? { step: ask.step } : {}),
     ...(ask.toolUseId ? { toolUseId: ask.toolUseId } : {}),
@@ -149,7 +158,7 @@ export const askEnvelope = (
       asker,
       ask.id,
       ASK_USER_QUESTION,
-      parkedQuestion(ask.id, asked),
+      parkedQuestion(ask.id, asked, ask.back?.said),
       {
         ...where,
         requestKind: "question",
@@ -304,6 +313,8 @@ const make = (db: DbShape): PendingShape => {
         envelope.requestId ? [[envelope.requestId, envelope] as const] : []
       )
   );
+  /** The asks off every list for now ({@link PendingShape.putAway}), by request id. */
+  const aside = new Map<string, ParkedAsk>();
   const owned = ownedAsks(db);
   // A daemon replay must not resurrect a request that already left this ledger.
   const settledIds = new Set<string>();
@@ -316,11 +327,12 @@ const make = (db: DbShape): PendingShape => {
   };
   let present: Presenter | undefined;
   const resolve: PendingShape["resolve"] = (requestId, outcome, said) => {
-    const envelope = requests.get(requestId);
+    const envelope = requests.get(requestId) ?? aside.get(requestId);
     if (!envelope) {
       return false;
     }
     requests.delete(requestId);
+    aside.delete(requestId);
     parked.drop(requestId);
     settledIds.add(requestId);
     settled?.(envelope, outcome ?? "answered", said);
@@ -344,7 +356,10 @@ const make = (db: DbShape): PendingShape => {
         presenter(envelope);
         const ask = taken(envelope);
         if (ask.requestId) {
-          requests.set(ask.requestId, ask);
+          (db.changing.get(ask.requestId) ? aside : requests).set(
+            ask.requestId,
+            ask
+          );
         }
       }
     },
@@ -372,6 +387,7 @@ const make = (db: DbShape): PendingShape => {
         Date.now();
       const ask = taken(envelope);
       requests.set(requestId, ask);
+      aside.delete(requestId);
       // A process's prompt the hub now owns (asks.ts `keep`) is read back
       // from its row, no longer from the process's kept copy.
       if (outlivesHub) {
@@ -380,6 +396,29 @@ const make = (db: DbShape): PendingShape => {
         parked.drop(requestId);
       }
       moved(ask);
+      return true;
+    },
+    away: () =>
+      [...aside].map(([id, envelope]) => {
+        const ask = db.asks.get(id);
+        return ask?.back && ask.asked.kind === "question"
+          ? {
+              ...envelope,
+              payload: {
+                ...envelope.payload,
+                input: parkedQuestion(id, ask.asked),
+              },
+            }
+          : envelope;
+      }),
+    putAway: (requestId) => {
+      const envelope = requests.get(requestId);
+      if (!envelope) {
+        return false;
+      }
+      requests.delete(requestId);
+      aside.set(requestId, envelope);
+      moved(envelope);
       return true;
     },
     get: (requestId) => requests.get(requestId),

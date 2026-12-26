@@ -77,6 +77,7 @@
   import { browserHead } from "./browser-head";
   import ChangeLines from "./ChangeLines.svelte";
   import ChangesTag from "./ChangesTag.svelte";
+  import ChangingTag from "./ChangingTag.svelte";
   import type CommentRail from "./CommentRail.svelte";
   import CommentsButton from "./CommentsButton.svelte";
   import CommentsCard from "./CommentsCard.svelte";
@@ -445,6 +446,12 @@
     softKeyboard.up &&
       !!previewFrame.iframe &&
       frameIn(softKeyboard.focused) === previewFrame.iframe
+  );
+  /** The artifact on show is being worked on, its question waiting for that (pane-fleet.ts `changing`). */
+  const changing = $derived(
+    paneSubject.artifactId
+      ? (paneSubject.fleet.changing?.(paneSubject.artifactId) ?? null)
+      : null
   );
   /** The questions agents ask on the page's elements (tsk-699), drawn over its frame. */
   const paneQuestions = new PaneQuestions({
@@ -1510,7 +1517,8 @@
 {/if}
 
 <!-- What the drawing is to its agent's work now, a glass among the tools over
-     its foot: older than it, or changed since he looked (ChangesTag). -->
+     its foot: older than it, being worked on (ChangingTag), or changed since
+     he looked (ChangesTag). -->
 {#snippet changesBar()}
   {#if older}
     <!-- On a phone the tools' row has no room for its words: it stands over the row's end. -->
@@ -1531,6 +1539,9 @@
         </p>
       </BarGlass>
     </div>
+  {/if}
+  {#if changing}
+    <ChangingTag of={changing.of} onquestion={changing.showQuestion} />
   {/if}
   {#if changeTour.changeStops.length > 0 && !paneSubject.isCanvas}
     <ChangesTag

@@ -30,7 +30,6 @@
   import { planWords } from "@cawco/core/words/plan";
   import { conversationWords } from "@cawco/core/words/project-conversation";
   import { transcriptWords } from "@cawco/core/words/transcript";
-  import { waitingWords } from "@cawco/core/words/waiting";
   import { untrack } from "svelte";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
   import CawFace from "#lib/cawco/home/CawFace.svelte";
@@ -79,7 +78,7 @@
     IconSearch,
     IconServer,
   } from "#lib/icons.js";
-  import { isAsk, type WaitingRow } from "../rows";
+  import { isAsk, type WaitingRow, waitingTitle } from "../rows";
   import WaitingCard from "../WaitingCard.svelte";
   import WaitingChip from "../WaitingChip.svelte";
 
@@ -234,7 +233,7 @@
           chip: "waiting-chip",
           close: closeWaiting,
           kind: "waiting",
-          label: waitingWords.title,
+          label: waitingTitle(live),
           open: shown,
         }
       : null
@@ -274,7 +273,7 @@
       shown = !shown;
       planShown = false;
     }}
-    open={live.length}
+    rows={live}
     {shown}
   />
   <PlanRing
@@ -288,14 +287,13 @@
   />
 {/snippet}
 
-{#snippet waitingBody(up: boolean)}
+{#snippet waitingBody()}
   <WaitingCard
     onclose={() => {
       shown = false;
     }}
     {onopen}
     rows={live}
-    shown={up}
   />
 {/snippet}
 

@@ -48,6 +48,7 @@ import { notices } from "./notices.svelte";
 import { readDesk, showDeskAlert, takePersonFrame } from "./person.svelte";
 import { handlePlanMessage } from "./plan";
 import { presenceAgain } from "./presence";
+import { artifactNeedsOf } from "./served-needs";
 import { takeChangesViewed } from "./session-side/changes.svelte";
 import {
   adoptAskMachine,
@@ -66,6 +67,7 @@ import {
   patchBoardRows,
 } from "./stores/board.svelte";
 import { takeBrowsers } from "./stores/browsers.svelte";
+import { hearChanging } from "./stores/changing.svelte";
 import {
   noteCommandFailure,
   resumeKeptSends,
@@ -215,7 +217,11 @@ async function refresh(): Promise<boolean> {
   const pending = await load(hubData(hub.api.pending.get()));
   if (pending) {
     adoptPending(pending, readFrom);
-    const waiting = new Set(pending.flatMap((one) => one.requestId ?? []));
+    // One being changed is back under its id, with what he had in it.
+    const waiting = new Set([
+      ...pending.flatMap((one) => one.requestId ?? []),
+      ...(artifactNeedsOf(pending)?.changing ?? []).map((one) => one.question),
+    ]);
     detach(endStaleAskDrafts(waiting, askedAt), "end stale asks' drafts");
   }
   boardState.asksRead = true;
@@ -540,7 +546,10 @@ export function startClient(): () => void {
     onFrame("installs", takeInstallsFrame),
     onFrame("fleet_watch.notices", takeWatchNotices),
     onFrame("offers.waiting", takeWaitingOffers),
-    onFrame("artifact.needs", takeArtifactNeeds),
+    onFrame("artifact.needs", (frame) => {
+      hearChanging(frame);
+      takeArtifactNeeds(frame);
+    }),
     onFrame("hub.restart", takeHubRestart),
     onFrame("project.stop", takeProjectStop),
     onFrame("projects", takeProjects),

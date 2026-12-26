@@ -22,9 +22,11 @@ import type { Artifacts } from "./artifacts/service";
 import {
   type CloseAsked,
   createAskCloses,
+  namesAsk,
   type RecordAsked,
 } from "./ask-closes";
 import type { Asks } from "./asks";
+import { type Changing, OWN_WORK } from "./changing";
 import type { DbShape } from "./db";
 import type { ContinuationRow, ContinuationSlip } from "./db/continuations";
 import type { DelegateTypesShape } from "./db/delegate-types";
@@ -50,9 +52,10 @@ import {
   catalogOfProject,
   type ProjectDelegateTypes,
 } from "./project-delegate-types";
+import { recordsProjectOf } from "./records-project";
 import type { continueBody } from "./routes/session-bodies";
 import type { SessionItems } from "./session-items";
-import type { Tasks } from "./tasks";
+import { sessionActor, type Tasks } from "./tasks";
 import { unreachable } from "./unreachable";
 import { titleProblem } from "./work-items";
 import type { Unlanded } from "./workspaces";
@@ -61,6 +64,7 @@ import { madeWords, type WriteRefused, type Writes } from "./writes";
 /** What the session calls act through (server.ts's hub context holds each). */
 export interface SessionCallsDeps {
   readonly artifacts: Artifacts;
+  readonly changing: Pick<Changing, "until">;
   readonly cloneForContinuation: (
     sourceId: string
   ) => Promise<(() => void) | ContinuationUnplaced>;
@@ -126,8 +130,8 @@ export interface SessionCallsDeps {
     askedBy: ContinuationAsker,
     inFlight?: WorkInFlight | undefined
   ) => ContinuationRow;
-  /** The project's tasks (tasks.ts), as an overtaken question's evidence reads them. */
-  readonly tasks: Pick<Tasks, "get">;
+  /** The project's tasks (tasks.ts), as an overtaken question's evidence and what one is withdrawn until read them. */
+  readonly tasks: Pick<Tasks, "get" | "keptWait">;
   /** The write door (writes.ts): a session's `git_post` goes through it. */
   readonly writes: Writes;
 }
@@ -259,6 +263,8 @@ export const openItemsCalls = ({
  * parent's forward of its delegate's question to the person.
  */
 const askCalls = ({
+  artifacts,
+  changing,
   db,
   forwardRouted,
   hubAsks,
@@ -267,7 +273,14 @@ const askCalls = ({
   tasks,
 }: Pick<
   SessionCallsDeps,
-  "db" | "forwardRouted" | "hubAsks" | "plans" | "sessionName" | "tasks"
+  | "artifacts"
+  | "changing"
+  | "db"
+  | "forwardRouted"
+  | "hubAsks"
+  | "plans"
+  | "sessionName"
+  | "tasks"
 >) => {
   const closes = createAskCloses({
     asks: hubAsks,
@@ -296,6 +309,27 @@ const askCalls = ({
     /** `question_close` naming a question to the person (ask-closes.ts `close`). */
     closeAsked: (id: string, ask: string, closing: CloseAsked) =>
       closes.close(actorOf(id), ask, closing),
+    /** `question_close` with `until`: a question of either kind off the person's list until that ends (changing.ts `until`). */
+    closeUntil: async (id: string, question: string, until: string) => {
+      const actor = actorOf(id);
+      const asked = namesAsk(question)
+        ? closes.openIn(actor, question)
+        : artifacts.openQuestion(actor.id, question);
+      if (asked instanceof ElysiaStatus) {
+        return asked;
+      }
+      const kept =
+        until.trim() === OWN_WORK
+          ? null
+          : await tasks.keptWait(
+              recordsProjectOf(db, actor),
+              sessionActor(actor),
+              until
+            );
+      return kept instanceof ElysiaStatus
+        ? kept
+        : await changing.until(actor, asked, kept);
+    },
     /** `answer_delegate` with `forward`: the ask its delegate routed to it goes to the person (ask-routing.ts `forward`). */
     forwardAsked: (id: string, ask: string): string =>
       forwardRouted(actorOf(id), ask),

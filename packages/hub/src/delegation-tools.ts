@@ -29,6 +29,7 @@ import { NO_REPLY_OWED, NO_REPLY_TOOL } from "@cawco/core/no-reply";
 import { REACH_RIGHTS } from "@cawco/core/reach-rights";
 import { REFERENCE_GUIDANCE } from "@cawco/core/references";
 import { awayNoteWords } from "@cawco/core/words/away-note";
+import { changingLines } from "@cawco/core/words/changing-lines";
 import { kindsLine } from "@cawco/core/words/decides-lines";
 import { reachWords } from "@cawco/core/words/reach";
 import { type TypeChoice, workWords } from "@cawco/core/words/work";
@@ -521,6 +522,59 @@ const headWritten = async (
     ...(titled ? { title: titled.title } : {}),
     ...(picked ? { pick: picked.pick } : {}),
   };
+};
+
+type ArtifactUpdateAsked = z.output<z.ZodObject<typeof artifactUpdate.input>>;
+
+/** One `artifact_update` but its `since`: each part by the route its kind takes, or the first that refuses it. */
+const artifactUpdated = async (
+  actions: HandoffActions,
+  {
+    id,
+    statements,
+    ask,
+    title,
+    pick,
+    ...change
+  }: Omit<ArtifactUpdateAsked, "since">
+): Promise<Updated | AnyProblem> => {
+  const changes = Object.values(change).some((value) => value !== undefined);
+  if (statements !== undefined && changes) {
+    throw new Error(
+      "statements revises a decision page alone: pass it without html, patch, elements, delete, mermaid, args or story."
+    );
+  }
+  // A new ask, title and pick are checked and written first, so a refused one changes nothing, and a change that opens a pick finds it named.
+  const { head: named, change: moved } = pickParted(pick, change);
+  const head = await headWritten(actions, id, {
+    ask,
+    title,
+    pick: named,
+  });
+  if (head instanceof ElysiaStatus) {
+    return head;
+  }
+  if (statements !== undefined) {
+    const answer = await actions.artifacts.revise(id, statements);
+    return answer instanceof ElysiaStatus
+      ? answer
+      : { change: "statements", answer };
+  }
+  if (!changes && head) {
+    return { change: "head", answer: head };
+  }
+  // A design graph's states file, its own spec and a design folder's pages have their own route; a page's html and a folder preview's dir go by the update's.
+  const component = componentChange(change, () =>
+    actions.artifacts.isDesign(id)
+  );
+  if (component) {
+    const answer = await actions.artifacts.updateComponent(id, moved);
+    return answer instanceof ElysiaStatus
+      ? answer
+      : { change: "component", answer };
+  }
+  const answer = await actions.artifacts.update(id, change);
+  return answer instanceof ElysiaStatus ? answer : { change: "page", answer };
 };
 
 export function handoffTools(view: ToolView) {
@@ -1364,54 +1418,22 @@ export function handoffTools(view: ToolView) {
       artifactUpdate.description,
       artifactUpdate.input,
       async (
-        { id, statements, ask, title, pick, ...change },
+        { since, ...asked },
         _format,
         bound
       ): Promise<Updated | AnyProblem> => {
-        const changes = Object.values(change).some(
-          (value) => value !== undefined
-        );
-        if (statements !== undefined && changes) {
-          throw new Error(
-            "statements revises a decision page alone: pass it without html, patch, elements, delete, mermaid, args or story."
-          );
-        }
-        // A new ask, title and pick are checked and written first, so a refused one changes nothing, and a change that opens a pick finds it named.
-        const { head: named, change: moved } = pickParted(pick, change);
-        const head = await headWritten(bound.actions, id, {
-          ask,
-          title,
-          pick: named,
-        });
-        if (head instanceof ElysiaStatus) {
-          return head;
-        }
-        if (statements !== undefined) {
-          const answer = await bound.actions.artifacts.revise(id, statements);
-          return answer instanceof ElysiaStatus
-            ? answer
-            : { change: "statements", answer };
-        }
-        if (!changes && head) {
-          return { change: "head", answer: head };
-        }
-        // A design graph's states file, its own spec and a design folder's pages have their own route; a page's html and a folder preview's dir go by the update's.
-        const component = componentChange(change, () =>
-          bound.actions.artifacts.isDesign(id)
-        );
-        if (component) {
-          const answer = await bound.actions.artifacts.updateComponent(
-            id,
-            moved
-          );
-          return answer instanceof ElysiaStatus
-            ? answer
-            : { change: "component", answer };
-        }
-        const answer = await bound.actions.artifacts.update(id, change);
-        return answer instanceof ElysiaStatus
-          ? answer
-          : { change: "page", answer };
+        const { id, ...change } = asked;
+        const updated =
+          since !== undefined &&
+          Object.values(change).every((value) => value === undefined)
+            ? { change: "head" as const, answer: { id, since } }
+            : await artifactUpdated(bound.actions, asked);
+        // What changed is said once the change stands, and brings its question back.
+        const unsaid =
+          since === undefined || updated instanceof ElysiaStatus
+            ? undefined
+            : bound.actions.artifacts.askedSince(id, since);
+        return unsaid ?? updated;
       },
       artifactUpdatedWords,
       { detailed: artifactUpdatedDetailed }
@@ -1457,7 +1479,13 @@ export function handoffTools(view: ToolView) {
       questionClose.name,
       questionClose.description,
       questionClose.input,
-      async ({ evidence, ...closing }, _format, bound) => {
+      async ({ evidence, until, ...closing }, _format, bound) => {
+        if (until !== undefined) {
+          if (closing.as === "taken") {
+            throw new Error(changingLines.untilTaken);
+          }
+          return await bound.actions.closeUntil(closing.question, until);
+        }
         if (namesAsk(closing.question)) {
           return await bound.actions.closeAsked(closing.question, {
             as: closing.as,
@@ -1524,7 +1552,14 @@ export function handoffTools(view: ToolView) {
       artifactShow.name,
       artifactShow.description,
       artifactShow.input,
-      ({ id }, _format, bound) => bound.actions.artifacts.show(id),
+      async ({ id, since }, _format, bound) => {
+        const shown = await bound.actions.artifacts.show(id);
+        const unsaid =
+          since === undefined || shown instanceof ElysiaStatus
+            ? undefined
+            : bound.actions.artifacts.askedSince(id, since);
+        return unsaid ?? shown;
+      },
       artifactShownWords
     ),
     handoffTool(

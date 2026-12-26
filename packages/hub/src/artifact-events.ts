@@ -117,6 +117,7 @@ export type ArtifactEventsContext = Pick<
   HubContext,
   | "anchors"
   | "artifactLane"
+  | "changing"
   | "db"
   | "decisions"
   | "awaySends"
@@ -857,6 +858,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       ctx.lifetime.after("wait page told", WAIT_PAGE_MS, () => {
         waitPagesTelling.delete(artifactId);
         ctx.stepWaits.pageMoved(artifactId);
+        ctx.changing.moved();
         for (const project of ctx.db.listProjects()) {
           if (
             ctx.db

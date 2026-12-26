@@ -4,16 +4,23 @@
  * question, a sign-in: they hold the work still), then the questions its tree put to
  * him and he has not answered, its own first. Once he answers one it
  * leaves the list (the hub's answered state is the agent's, for
- * open_items). Each row is one question: a page of four cards is four
- * rows, each opening at its card.
+ * open_items). Last stand those whose subject is being worked on, each the
+ * row it always was, its mark saying so. Each row is one question: a page of
+ * four cards is four rows, each opening at its card.
  */
 
 import type { ArtifactStop } from "@cawco/core/artifact-needs";
+import {
+  artifactQuestionOf,
+  type ChangingQuestion,
+} from "@cawco/core/changing";
 import { plainReferences } from "@cawco/core/reference-faces";
 import type {
   SessionQuestion,
   SessionQuestionKind,
 } from "@cawco/core/session-questions";
+import { changingWords } from "@cawco/core/words/changing";
+import { waitingWords } from "@cawco/core/words/waiting";
 
 /**
  * A parked ask's kind: a permission or the agent's own question, which the
@@ -31,6 +38,8 @@ interface RowBase {
   key: string;
   /** The question as asked, the row's words. */
   words: string;
+  /** What it asks about is being worked on, and it waits on him once that is done (core changing.ts); absent on one that waits on him now. */
+  workedOn?: ChangingQuestion;
 }
 
 export type WaitingRow =
@@ -58,10 +67,68 @@ export const isAsk = (
   row: WaitingRow
 ): row is Extract<WaitingRow, { requestId: string }> => "requestId" in row;
 
-/** The rows of `questions` and `asks`: asks, then the questions still open. */
+/** What the rows are to him, as their list is titled: they need him, or, with none that does, they are being worked on, or wait where nobody works on any. */
+export const waitingTitle = (rows: readonly WaitingRow[]): string => {
+  const off = rows.flatMap((row) => row.workedOn ?? []);
+  if (off.length === 0 || off.length < rows.length) {
+    return waitingWords.title;
+  }
+  return changingWords.state(
+    off.some((one) => one.state === "working") ? "working" : "waiting"
+  );
+};
+
+/** Row `row`'s id on a composer that parks it (SessionPane `composerAsks`): an ask's own, a pick's by core `parkedId`. */
+const composerIdOfRow = (row: WaitingRow): string =>
+  isAsk(row) ? row.requestId : `parked:${row.key}`;
+
+/** `rows` as the composer's cards are walked, `order` their ids: what waits on him first, then what is worked on; one the composer parks no card of (a sign-in, a pick made in the panel) after those of its own part. */
+export const inOrder = (
+  rows: readonly WaitingRow[],
+  order: readonly string[]
+): WaitingRow[] => {
+  const place = (row: WaitingRow): number => {
+    const at = order.indexOf(composerIdOfRow(row));
+    return at < 0 ? order.length : at;
+  };
+  return rows.toSorted(
+    (a, b) => Number(!!a.workedOn) - Number(!!b.workedOn) || place(a) - place(b)
+  );
+};
+
+/** Question `one`, being worked on, as conversation `here` lists it. */
+const workedOnRow = (one: ChangingQuestion, here: string): WaitingRow => {
+  const { askedBy, of, question, words } = one;
+  const own = artifactQuestionOf(question);
+  const base = {
+    from: askedBy.id === here ? null : askedBy,
+    words: plainReferences(words),
+    workedOn: one,
+  };
+  if (!(own && of)) {
+    return {
+      ...base,
+      key: `ask/${question}`,
+      kind: "question",
+      requestId: question,
+    };
+  }
+  const card = own.key.startsWith("card:") ? own.key.slice(5) : null;
+  return {
+    ...base,
+    artifact: of,
+    key: `${own.id}/${own.key}`,
+    kind: card === null ? "judge" : "card",
+    stop: card === null ? { top: true } : { card },
+  };
+};
+
+/** The rows of conversation `here`: its asks, then the questions still open, then those being worked on. One that has just left for work stands in the other lists until they are read again: it is one row, the worked-on one. */
 export const waitingRows = (
   questions: readonly SessionQuestion[],
-  asks: readonly WaitingAsk[]
+  asks: readonly WaitingAsk[],
+  changing: readonly ChangingQuestion[] = [],
+  here = ""
 ): WaitingRow[] => {
   const asked = (question: SessionQuestion): WaitingRow => ({
     key: `${question.artifact.id}/${question.key}`,
@@ -71,7 +138,8 @@ export const waitingRows = (
     artifact: question.artifact,
     stop: question.stop,
   });
-  return [
+  const workedOn = changing.map((one) => workedOnRow(one, here));
+  const waiting = [
     ...asks.map((ask): WaitingRow => ({
       key: `ask/${ask.requestId}`,
       kind: ask.kind,
@@ -81,4 +149,6 @@ export const waitingRows = (
     })),
     ...questions.filter((one) => one.state === "open").map(asked),
   ];
+  const off = new Set(workedOn.map((row) => row.key));
+  return [...waiting.filter((row) => !off.has(row.key)), ...workedOn];
 };

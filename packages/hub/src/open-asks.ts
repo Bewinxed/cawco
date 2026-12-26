@@ -38,9 +38,11 @@ import { type AskRecord, askLink } from "@cawco/core/asks";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { sessionLink } from "@cawco/core/references";
 import { reasonLine } from "@cawco/core/words/artifact-needs";
+import { changingLines } from "@cawco/core/words/changing-lines";
 import { delegateWaitWords } from "@cawco/core/words/delegates";
 import type { AnswerWait, AskWait } from "./answer-waits";
 import { workOf } from "./answerers";
+import type { Changing } from "./changing";
 import type { DbShape } from "./db";
 import { sessionsUnder } from "./delegation-tree";
 import { boardTitle } from "./labels";
@@ -77,6 +79,8 @@ export interface WorkWait {
 export interface OpenAsksDeps {
   /** The open questions a session waits on (answer-waits.ts). */
   readonly answerWait: (instanceId: string) => AnswerWait | undefined;
+  /** The session's questions off the person's list while what they ask about is changed (changing.ts `ofAsker`). */
+  readonly changing: Changing["ofAsker"];
   readonly db: Pick<
     DbShape,
     | "artifacts"
@@ -95,7 +99,11 @@ export interface OpenAsksDeps {
 }
 
 /** A question's line: its link, request id, what it is about, and whose it is (`whose`). */
-const questionLine = (ask: AskRecord, whose: string): string => {
+const questionLine = (
+  ask: AskRecord,
+  whose: string,
+  off: { until: string | null } | undefined
+): string => {
   const { asked } = ask;
   const about =
     asked.kind === "question"
@@ -105,7 +113,8 @@ const questionLine = (ask: AskRecord, whose: string): string => {
           asked.blocks ? "blocks work" : "",
         ].filter(Boolean)
       : [];
-  return `- ${askLink(ask)} (${[ask.id, ...about, whose].join(", ")})`;
+  const said = off ? [changingLines.offList(off.until)] : [];
+  return `- ${askLink(ask)} (${[ask.id, ...about, ...said, whose].join(", ")})`;
 };
 
 export const createOpenAsks = (deps: OpenAsksDeps) => {
@@ -161,7 +170,11 @@ export const createOpenAsks = (deps: OpenAsksDeps) => {
       .filter((ask) => tree.has(ask.instanceId) || inProject(ask.instanceId))
       .map((ask): OpenAsk => ({
         at: ask.raisedAt,
-        line: questionLine(ask, whose(ask.instanceId)),
+        line: questionLine(
+          ask,
+          whose(ask.instanceId),
+          deps.changing(ask.instanceId).find((one) => one.question === ask.id)
+        ),
         ours: tree.has(ask.instanceId),
       }));
     const pages = needs.flatMap(({ need, maker }): OpenAsk[] => {
@@ -220,6 +233,9 @@ export const createOpenAsks = (deps: OpenAsksDeps) => {
     const who = (ask: AskWait): string => {
       if (ask.on === "machine") {
         return delegateWaitWords.itsMachine;
+      }
+      if (ask.on === "change") {
+        return delegateWaitWords.theChange;
       }
       if (ask.on === "person") {
         return delegateWaitWords.thePerson;

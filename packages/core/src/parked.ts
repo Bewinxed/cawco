@@ -54,9 +54,10 @@ export interface ParkedDirection {
  * he put it down without a pick or a word
  * (a pick of his after it answers it again); `taken` once the agent acted
  * on his answer or his words elsewhere; `withdrawn` when the agent took it
- * back unanswered.
+ * back unanswered; `changing` while it is off his list and what it asks
+ * about is being changed (core changing.ts), to be back as `open`.
  */
-export type ParkedState = AskState | "dismissed" | "taken";
+export type ParkedState = AskState | "changing" | "dismissed" | "taken";
 
 interface ParkedBase {
   artifact: ParkedArtifact;
@@ -72,6 +73,8 @@ interface ParkedBase {
   dismissed: { at: string; note: string } | null;
   /** Its key on its artifact, as `question_close` names it: `judge`, `card:<id>`. */
   key: string;
+  /** What changed since he last looked, on one back on his list (core doc-meta.ts `ArtifactAsked.since`): the card says it first. */
+  since?: string;
   state: ParkedState;
   /** The step of {@link askedBy}'s plan it was asked at, by id (core plan.ts `stepAt`); absent when it stands on none. */
   step?: string;
@@ -127,3 +130,7 @@ export const parkedId = (item: Pick<ParkedItem, "artifact" | "key">): string =>
 
 /** Whether `item` still waits on the person: what the composer parks. */
 export const parkedOpen = (item: ParkedItem): boolean => item.state === "open";
+
+/** Whether `item` is over for the person: not open, and not being changed, which brings it back. */
+export const parkedOver = (item: ParkedItem): boolean =>
+  !(item.state === "open" || item.state === "changing");

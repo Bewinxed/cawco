@@ -56,6 +56,7 @@ typeOverrides:
     CapPeriod: OpenEnums.CapPeriod
     CawModeInEffectFrom: OpenEnums.CawModeInEffectFrom
     CawRunningKind: OpenEnums.CawRunningKind
+    ChangingQuestionState: OpenEnums.ChangingQuestionState
     CheckMachineViewOutcome: OpenEnums.CheckMachineViewOutcome
     ClaudeLimitsErrorKind: OpenEnums.ClaudeLimitsErrorKind
     ColdMove: OpenEnums.ColdMove

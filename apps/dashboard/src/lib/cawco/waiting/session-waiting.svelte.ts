@@ -17,6 +17,7 @@
  * so the ask stands clear.
  */
 
+import type { ChangingQuestion } from "@cawco/core/changing";
 import { detach } from "@cawco/core/detach";
 import { LET_GO } from "@cawco/core/let-go";
 import type { SessionQuestion } from "@cawco/core/session-questions";
@@ -24,22 +25,35 @@ import { hub } from "#lib/platform/hub.js";
 import { failureClause, hubData } from "#lib/platform/hub-read.js";
 import { artifactOpenKey, openArtifactIn } from "../reference-open.svelte";
 import { refusals } from "../refusals.svelte";
+import { raiseKey } from "../stores/changing.svelte";
 import { needsStore } from "../stores/needs.svelte";
-import { isAsk, type WaitingAsk, type WaitingRow, waitingRows } from "./rows";
+import {
+  inOrder,
+  isAsk,
+  type WaitingAsk,
+  type WaitingRow,
+  waitingRows,
+} from "./rows";
 
 export interface SessionWaitingInput {
   /** The asks its tree's turns are parked on, as rows read them. */
   asks: () => WaitingAsk[];
+  /** The questions its tree asked whose subject is being worked on (stores/changing.svelte.ts). */
+  changing: () => readonly ChangingQuestion[];
   /** The session the pane shows. */
   instanceId: () => string;
   /** The pane is on screen and the hub holds the session's row: only then is the hub's list read. */
   onScreen: () => boolean;
+  /** The ids of what the composer parks, in the order its cards are walked: the rows stand in it too. */
+  order: () => readonly string[];
   /** The hub's list as the page's server load read it (waiting/served-waits.ts): the first read's, until the pane's own lands. */
   served?: SessionQuestion[];
   /** A parked ask's row pressed: the ask comes into view where it is answered. */
   showAsk: (row: WaitingRow & { requestId: string }) => void;
   /** A question's row pressed: whether the composer parks it and brought it up (core parked.ts), so it opens nowhere else. */
   showParked?: (row: WaitingRow) => boolean;
+  /** The row of one being worked on pressed: it comes up on the composer, or where it is answered; the list stands until it has. */
+  showWorkedOn: (one: ChangingQuestion) => void;
 }
 
 export class SessionWaiting {
@@ -50,7 +64,15 @@ export class SessionWaiting {
   /** The list stands open over the tray row. */
   shown = $state(false);
   readonly rows = $derived.by((): WaitingRow[] =>
-    waitingRows(this.questions ?? [], this.#input.asks())
+    inOrder(
+      waitingRows(
+        this.questions ?? [],
+        this.#input.asks(),
+        this.#input.changing(),
+        this.#input.instanceId()
+      ),
+      this.#input.order()
+    )
   );
   readonly #input: SessionWaitingInput;
   #reading: AbortController | null = null;
@@ -82,6 +104,10 @@ export class SessionWaiting {
 
   /** Row `row` pressed. */
   open = (row: WaitingRow): void => {
+    if (row.workedOn) {
+      this.#input.showWorkedOn(row.workedOn);
+      return;
+    }
     if (isAsk(row)) {
       this.shown = false;
       this.#input.showAsk(row);
@@ -98,8 +124,12 @@ export class SessionWaiting {
   };
 
   /** Why row `row`'s last open did not go (the Needs-you row's own record of it). */
-  faultOf = (row: WaitingRow): string | null =>
-    isAsk(row) ? null : refusals.reason(artifactOpenKey(row.artifact.id));
+  faultOf = (row: WaitingRow): string | null => {
+    if (isAsk(row)) {
+      return row.workedOn ? refusals.reason(raiseKey(row.requestId)) : null;
+    }
+    return refusals.reason(artifactOpenKey(row.artifact.id));
+  };
 
   #read(id: string): void {
     this.#reading?.abort(LET_GO);

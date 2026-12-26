@@ -36,6 +36,7 @@
    * Picked where it lives meanwhile, the chosen option is drawn chosen and
    * the line says where, before the composer folds back.
    */
+  import type { ChangingQuestion } from "@cawco/core/changing";
   import type { ChoiceEntry } from "@cawco/core/choices";
   import type { CanvasPiece, PreviewPiece } from "@cawco/core/option-pieces";
   import {
@@ -47,6 +48,7 @@
   } from "@cawco/core/parked";
   import { plainReferences } from "@cawco/core/reference-faces";
   import { askWords } from "@cawco/core/words/asks";
+  import { changingWords } from "@cawco/core/words/changing";
   import { commonWords } from "@cawco/core/words/common";
   import { parkedWords as words } from "@cawco/core/words/parked";
   import { type Snippet, setContext, tick, untrack } from "svelte";
@@ -60,6 +62,7 @@
   import { openField } from "#lib/platform/open-field.js";
   import { track } from "#lib/platform/track.js";
   import AnswerField from "../AnswerField.svelte";
+  import AskedWords from "../AskedWords.svelte";
   import { keepAskDraft, pickDrafts } from "../ask-drafts.svelte";
   import { parkedCardReads } from "../decisions/host/card-props";
   import {
@@ -73,6 +76,7 @@
   import { cardRow, sharedRow } from "../parked/card-row";
   import ParkedDecision from "../parked/ParkedDecision.svelte";
   import { sessionAgentMark } from "../session-status";
+  import WorkMark from "../waiting/WorkMark.svelte";
   import AskDivider from "./AskDivider.svelte";
   import AskHeadControls from "./AskHeadControls.svelte";
   import { askNeeds } from "./ask-needs.svelte";
@@ -81,6 +85,7 @@
   import { focusIsLoose, stackHold } from "./composer-stack.svelte";
   import { parkedReads, rowDrawnOf } from "./grown-ask.svelte";
   import { askPartsOf } from "./stack-floors";
+  import WorkedOn from "./WorkedOn.svelte";
 
   const primary = claimPrimary();
 
@@ -99,14 +104,20 @@
     onanswered,
     onopen,
     onminimize,
+    pane = "",
+    workedOn,
   }: {
     /** The item, as the hub listed it. */
     item: ParkedItem;
+    /** The conversation whose composer it grew in. */
+    pane?: string;
+    /** What it asks about is being worked on, its card up all the same (core changing.ts): its head says so. */
+    workedOn?: ChangingQuestion;
     asker?: string;
     /** The asks waiting on its conversation, which its head walks; none outside a composer. */
     run?: AskRun;
-    /** Whether what stands in the shape is up. */
-    shown?: boolean | "desk";
+    /** Whether its controls are the person's: the card stands whole in front (StackCard `up`). */
+    shown?: boolean;
     /** Its artifact's choices as its doc holds them now: a pick or note made where it lives shows here at once. */
     choices: Record<string, ChoiceEntry>;
     /** It was answered where it lives while it stood here: what was picked there, said before the composer folds. */
@@ -170,6 +181,8 @@
       : item.picked;
   });
 
+  /** What changed, on one that is back after a change: said first. */
+  const since = $derived(item.since && plainReferences(item.since));
   const itemId = $derived(parkedId(item));
   const askedBy = $derived(item.askedBy);
   /** What is typed on it and not sent, kept until the pick is over (ask-drafts.svelte.ts). */
@@ -411,11 +424,14 @@
 
   /** The asking session's mark (core parked.ts `askedBy`): its agent, playing what it is doing. */
   const askingMark = $derived(sessionAgentMark(item.askedBy));
-  const title = $derived(
-    item.kind === "directions"
+  const title = $derived.by(() => {
+    if (workedOn) {
+      return changingWords.title(workedOn);
+    }
+    return item.kind === "directions"
       ? words.pickFrom(asker)
-      : words.decisionFrom(asker)
-  );
+      : words.decisionFrom(asker);
+  });
 </script>
 
 <!-- The grown shape is the surface (Composer draws it): the card is what
@@ -428,9 +444,8 @@
      body clips at the card's edge and its chips' rings and the directions'
      cards draw whole inside that padding. -->
 <section
-  aria-label={title}
+  aria-label={plainReferences(title)}
   class="group/hitl @container/parked ask-columns relative flex stack-held-ask-room flex-col"
-  data-prompt-shown={shown === "desk" ? "desk" : shown || undefined}
   data-reads={reads || undefined}
   data-slot="hitl"
   data-parked={item.kind}
@@ -453,19 +468,26 @@
   >
     <!-- The asking session's own mark, as every ask is headed (Prompt):
          the title's words say what kind of pick it is. -->
-    <AgentMark
-      agent={askingMark.agent ?? ""}
-      class="flex-none"
-      data-slot="glyph"
-      size="dot"
-      state={askingMark.state}
-    />
+    {#if workedOn}
+      <WorkMark state={workedOn.state} />
+    {:else}
+      <AgentMark
+        agent={askingMark.agent ?? ""}
+        class="flex-none"
+        data-slot="glyph"
+        size="dot"
+        state={askingMark.state}
+      />
+    {/if}
     <span
       class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
-      data-slot="title">{title}</span
+      data-slot="title"><AskedWords text={title} /></span
     >
     <AskHeadControls id={itemId} {onminimize} {run} />
   </h2>
+  {#if workedOn}
+    <WorkedOn class="px-inset" here={pane} of={workedOn} />
+  {/if}
 
   <div
     class={[
@@ -476,6 +498,15 @@
     bind:this={body}
     data-needs="body"
   >
+    {#if since}
+      <p
+        class="mb-items max-w-measure text-pretty wrap-anywhere type-body text-tx"
+        data-slot="since"
+        dir="auto"
+      >
+        {since}
+      </p>
+    {/if}
     {#if item.kind === "directions"}
       <!-- The kit's option card: its ask heading it, each direction side by
            side with the graph's own pick (DirectionPick). -->

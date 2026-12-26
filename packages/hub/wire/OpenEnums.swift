@@ -2046,6 +2046,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/ChangingQuestionState`.
+    public enum ChangingQuestionState: OpenEnum {
+        case waiting
+        case working
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "waiting": self = .waiting
+            case "working": self = .working
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .waiting: "waiting"
+            case .working: "working"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.waiting, .working]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/CheckMachineViewOutcome`.
     public enum CheckMachineViewOutcome: OpenEnum {
         case failed
@@ -7929,6 +7967,7 @@ public enum OpenEnums {
     /// `#/components/schemas/ParkedState`.
     public enum ParkedState: OpenEnum {
         case answered
+        case changing
         case dismissed
         case open
         case taken
@@ -7939,6 +7978,7 @@ public enum OpenEnums {
         public init(rawValue: String) {
             switch rawValue {
             case "answered": self = .answered
+            case "changing": self = .changing
             case "dismissed": self = .dismissed
             case "open": self = .open
             case "taken": self = .taken
@@ -7950,6 +7990,7 @@ public enum OpenEnums {
         public var rawValue: String {
             switch self {
             case .answered: "answered"
+            case .changing: "changing"
             case .dismissed: "dismissed"
             case .open: "open"
             case .taken: "taken"
@@ -7962,7 +8003,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.answered, .dismissed, .open, .taken, .withdrawn]
+        public static let allCases: [Self] = [.answered, .changing, .dismissed, .open, .taken, .withdrawn]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

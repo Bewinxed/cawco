@@ -401,6 +401,8 @@ export const artifactTools = (
         ? body
         : await updateComponent(artifacts, instanceId, id, body);
     },
+    askedSince: (id: string, since: string) =>
+      artifacts.askedSince(instanceId, id, since),
     askUpdate: (id: string, ask: string) => {
       const body = shaped(askBody, SHAPES.update, { ask });
       return Promise.resolve(

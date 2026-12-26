@@ -8193,6 +8193,30 @@ export const asks = sqliteTable(
 );
 
 /**
+ * The questions to the person that are off their list while what they ask
+ * about is being changed (changing.ts), one row each, gone as the question
+ * comes back or ends. The question itself stays open where it is kept (its
+ * `asks` row, its artifact's doc), so a build from before this table lists
+ * it as any other.
+ */
+export const changingQuestions = sqliteTable("changing_questions", {
+  /** An ask's id (`ask_…`), or `<artifact id>#<key>` for an artifact's own question (artifacts/questions.ts `Question.key`). */
+  question: text("question").primaryKey(),
+  /** The design, page or preview being changed; null for an ask that waits on work with none. No key: an ask outlives what it asked about, and comes back when that goes. */
+  artifactId: text("artifact_id"),
+  /** The session that asked. */
+  askedBy: sessionColumn("asked_by").notNull(),
+  /** The session at work on it: the one that took the person's comments, or that withdrew the question. */
+  workedBy: sessionColumn("worked_by").notNull(),
+  /** What it waits on, as a plan step's `waitsOn` is kept (core wait-targets.ts); null: `worked_by`'s own work. */
+  until: text("until"),
+  /** What of the artifact stood as the question left (artifacts/service.ts `standing`), by which its return says whether it changed; null where nothing says. */
+  stood: text("stood"),
+  /** When it left the list, ms epoch. */
+  at: integer("at").notNull(),
+});
+
+/**
  * Pages are blocks (Projects spec §5.2): each block a project page holds, in
  * the person's arrangement. One row per block: the page it stands on, its
  * place in that page's order, its width, and whether it is hidden. A custom

@@ -17,6 +17,8 @@
  * - an ask parked under it (pending.ts): a question, an approval, a
  *   harness's prompt; with the session that directs it while its frame says
  *   `routedTo: "parent"`, else with the person;
+ * - a question of its own off the person's list while what it asks about is
+ *   changed (changing.ts), which is back by itself;
  * - a sign-in or a take-over the person did (asks.ts `acted`), off every
  *   screen while what came of it is still to come: the browser in their
  *   hands, or its machine's word on the server's tools;
@@ -31,13 +33,14 @@ import type { ArtifactNeed } from "@cawco/core/artifact-needs";
 import type { AskRecord } from "@cawco/core/asks";
 import { memberOf } from "@cawco/core/decides";
 import type { ParkedAsk } from "@cawco/core/frames";
+import type { Changing } from "./changing";
 import type { DbShape } from "./db";
 import { holds } from "./db/decides";
 import { askWhat } from "./delegate-waits";
 import { isLive } from "./work-item-state";
 
-/** Who an ask waits on: the person, the session that directs its asker, or its asker's machine. */
-type AskedOf = "controller" | "machine" | "person";
+/** Who an ask waits on: the person, the session that directs its asker, its asker's machine, or the change under way of what it asks about, which puts it to the person again. */
+type AskedOf = "change" | "controller" | "machine" | "person";
 
 /** One open ask a session waits on, with when it was asked (ms epoch; null when nothing kept it). */
 export interface AskWait {
@@ -64,6 +67,8 @@ export interface AnswerWait {
 }
 
 export interface AnswerWaitsDeps {
+  /** The session's questions off the person's list while what they ask about is changed (changing.ts `ofAsker`). */
+  readonly changing: Changing["ofAsker"];
   readonly db: Pick<
     DbShape,
     "asks" | "decides" | "delegateAsk" | "openReachAsks" | "workItem"
@@ -126,6 +131,12 @@ export const createAnswerWaits = (deps: AnswerWaitsDeps) => {
           since: ask.payload.raisedAt ?? null,
           what: askWhat(ask),
         })),
+      ...deps.changing(instanceId).map(({ at, question, words }) => ({
+        on: "change" as const,
+        requestId: question,
+        since: at,
+        what: words,
+      })),
       ...deps.db.asks.underWay(instanceId).flatMap(underWayAsk),
       ...deps.db.openReachAsks(instanceId),
     ].map((ask) => {

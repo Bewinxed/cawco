@@ -46,6 +46,7 @@ import {
 } from "@cawco/core/block-stills";
 import { type CanvasAuthor, canvasOutline } from "@cawco/core/canvas";
 import { dataUrlBytes, deskCaptures } from "@cawco/core/captures";
+import type { ChangingComment } from "@cawco/core/changing";
 import {
   type ArtifactChoices,
   type ChoiceEntry,
@@ -239,7 +240,11 @@ import {
   stageSaid,
   storyDirectionsOf,
 } from "./component";
-import type { ArtifactServiceDeps, HandedArtifactFile } from "./deps";
+import type {
+  ArtifactQuestion,
+  ArtifactServiceDeps,
+  HandedArtifactFile,
+} from "./deps";
 import type { FolderReader } from "./design-files";
 import type { DesignFile } from "./design-folder";
 import { drawnInPage } from "./drawn-in-page";
@@ -278,7 +283,7 @@ import { pictureNamed, type ShowsReads, showsSent } from "./option-shows";
 import { answersReplaced } from "./overwrite";
 import { createPageStore } from "./page-store";
 import { folderProblem, folderWeight } from "./preview-folder";
-import { CARD_KEY, type Question, stillAsked } from "./questions";
+import { CARD_KEY, commentedOn, type Question, stillAsked } from "./questions";
 import {
   graphBuildOf,
   servedOf,
@@ -1083,13 +1088,18 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * `try` its session put before him ({@link putBeforePerson}: not handed
    * up or held, its session neither ended nor moved on) that he hasn't sent
    * since its last revision ({@link sentOf}), the owner's rule of
-   * 2026-11-04 that a preview he hasn't sent is still his to judge. No
+   * 2026-11-04 that a preview he hasn't sent is still his to judge. One
+   * with a question off his list while it is changed waits on him still: it
+   * is back as the change ends (changing.ts). No
    * artifact holds its workspace: one opened after its workspace went
    * brings it back (workspaces.ts `revive`). What refuses a workspace's
    * archive or discard on purpose (`waitingOnPerson`).
    */
   const waitsOnPerson = (row: ArtifactRow): boolean => {
-    if (row.does === "try" && !sentOf(row) && putBeforePerson(row)) {
+    if (
+      (row.does === "try" && !sentOf(row) && putBeforePerson(row)) ||
+      deps.changing.keysOn(row.id).size > 0
+    ) {
       return true;
     }
     const kept = withMedia(row, factsOf(row));
@@ -2940,6 +2950,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     get sendAnswered() {
       return sendAnswered;
     },
+    questionsUnder: (row, pins) => questionsUnder(row, pins),
     store,
     takenBy: (outcome) => takenBy(outcome),
   });
@@ -3937,6 +3948,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     closesOf,
     factsKept,
     factsOf,
+    mediaCards,
     mediaOf,
     questionsFrom,
     readsOtherwise,
@@ -3951,6 +3963,39 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     holder,
     programOf,
   });
+
+  /**
+   * The questions on the person's list that comments on `pins` of `row` are
+   * work on (changing.ts): its own that each stands on (questions.ts
+   * `commentedOn`), and the card of each decision page that shows it.
+   */
+  const questionsUnder = (
+    row: ArtifactRow,
+    pins: readonly Pin[]
+  ): ArtifactQuestion[] => {
+    const openOn = (of: ArtifactRow): Question[] =>
+      asksPerson(of) && pendingFor(of)
+        ? questionsAsked(of).filter((one) => one.state === "open")
+        : [];
+    const asQuestion = (of: ArtifactRow) => (one: Question) => ({
+      artifactId: of.id,
+      key: one.key,
+      link: one.link,
+    });
+    return [
+      ...commentedOn(
+        { cards: choicesAsked(row), media: mediaCards(row) },
+        openOn(row),
+        pins
+      ).map(asQuestion(row)),
+      ...(pagesShowing().get(row.id) ?? []).flatMap((page) => {
+        const card = mediaCards(page).get(row.id);
+        return openOn(page)
+          .filter((one) => one.key === `${CARD_KEY}${card}`)
+          .map(asQuestion(page));
+      }),
+    ];
+  };
 
   /** What `row` waits on the person for now; null when nothing. */
   const pendingFor = (row: ArtifactRow): ArtifactPending | null => {
@@ -4571,14 +4616,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (pendingFor(row)) {
       waitingOn.push("person");
     }
-    // The session's move: what is handed to it, what the person sent or drew and it hasn't read, and every answer or dismissal of his it hasn't taken (question_close).
+    // The session's move: what is handed to it, what the person sent or drew and it hasn't read, every answer or dismissal of his it hasn't taken (question_close), and a question off his list while it is changed.
     if (
       !draft &&
       (handed ||
         picksAwaiting > 0 ||
         (row.kind === "canvas" && unread.length > 0) ||
         questionsAsked(row).some(
-          (one) => one.state === "answered" || one.state === "dismissed"
+          (one) =>
+            one.state === "answered" ||
+            one.state === "changing" ||
+            one.state === "dismissed"
         ))
     ) {
       waitingOn.push("session");
@@ -5278,6 +5326,18 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       : { opened: false, started: true, why };
   };
 
+  /** What `row` stands at, as one string that differs once it changed: a page's revision, a canvas's scene, a design's build and last edit, a folder's files. */
+  const standingOf = (row: ArtifactRow): string => {
+    const meta = docMeta(docs.doc(row.id));
+    const graph = meta.get("graph");
+    return JSON.stringify([
+      row.revision,
+      meta.get("sceneVersion") ?? null,
+      graph ? [graph.build, graph.editedAt ?? null] : null,
+      meta.get("folderKey") ?? null,
+    ]);
+  };
+
   /** Whether `row` is put to the person (needs.ts `asks`): not a draft, handed up or held, an option's media or gone, a pick or a judgement with its ask. */
   const putToPerson = (row: ArtifactRow): boolean => {
     const facts = withMedia(row, factsOf(row));
@@ -5317,13 +5377,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     const doc = docs.doc(row.id);
     const state = stateOf(doc);
     const asked = questionsFrom(row, doc, [], { asked: true });
-    const at = {
+    const back = getMeta(doc, "questionsBack") ?? {};
+    const stateNow = (key: string): ParkedState =>
+      asked.find((question) => question.key === key)?.state ?? "open";
+    const since = getMeta(doc, "asked")?.since;
+    const at: ParkedOn = {
       artifact: { id: row.id, name: row.name, title: row.title },
-      askedAt: row.createdAt.toISOString(),
+      askedAt: (key) => back[key] ?? row.createdAt.toISOString(),
       askedBy: asker,
+      since: (key) => (since && stateNow(key) !== "changing" ? { since } : {}),
       step: stoodOn(row, asker, getMeta(doc, "asked")?.step),
-      stateOf: (key: string): ParkedState =>
-        asked.find((question) => question.key === key)?.state ?? "open",
+      stateOf: stateNow,
     };
     if (directions.length >= 2) {
       return [parkedPick(row, directions, spec?.named, state, at)];
@@ -5346,8 +5410,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   /** What every pick of one artifact shares: the artifact, when it was put and by whom, and each question's state by its key. */
   interface ParkedOn {
     artifact: ParkedItem["artifact"];
-    askedAt: string;
+    /** When a question was put: as it was last back on his list (`meta.questionsBack`), else as the artifact was made. */
+    askedAt: (key: string) => string;
     askedBy: string;
+    /** What changed, on a question that is back: nothing of one being changed again, which that is no news of. */
+    since: (key: string) => Pick<ParkedItem, "since">;
     stateOf: (key: string) => ParkedState;
     step: Pick<ParkedItem, "step">;
   }
@@ -5413,10 +5480,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       kind: "directions",
       key: "judge",
       artifact: on.artifact,
-      askedAt: on.askedAt,
+      askedAt: on.askedAt("judge"),
       askedBy: on.askedBy,
       dismissed: dismissedOf(kept),
       words,
+      ...on.since("judge"),
       ask: row.ask,
       path: "path" in row.source ? (row.source.path ?? "") : "",
       pick: row.pick === "quick" ? "quick" : "enlarged",
@@ -5503,10 +5571,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       kind: "card",
       key: `card:${card.id}`,
       artifact: on.artifact,
-      askedAt: on.askedAt,
+      askedAt: on.askedAt(`${CARD_KEY}${card.id}`),
       askedBy: on.askedBy,
       dismissed: dismissedOf(entry),
       words: wordsOf(entry),
+      ...on.since(`${CARD_KEY}${card.id}`),
       card,
       pick: row.pick === "quick" ? "quick" : "enlarged",
       ...drawn,
@@ -6247,6 +6316,152 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           return { id: row.id, title: now.title, does: now.does, ask: now.ask };
         }),
 
+    /** Whether question `key` of artifact `id` is one to put to the person still: open, or off his list ({@link QuestionState}). */
+    asksStill: (id: string, key: string): boolean => {
+      const row = db.get(id);
+      return (
+        !!row &&
+        questionsAsked(row).some(
+          (one) =>
+            one.key === key &&
+            (one.state === "open" || one.state === "changing")
+        )
+      );
+    },
+
+    /** The open question `asked` names for session `instanceId`, as `question_close` names one: what it may take off the person's list for a while (changing.ts `until`). */
+    openQuestion: (instanceId: string, asked: string) => {
+      const instance = sessionOf(instanceId);
+      if (instance instanceof ElysiaStatus) {
+        return instance;
+      }
+      const asking = questionNamed(instance, asked);
+      if (asking instanceof ElysiaStatus) {
+        return asking;
+      }
+      const { question, row } = asking;
+      if (question.state !== "open" && question.state !== "changing") {
+        return problem(409, {
+          code: "artifact-question-closed",
+          detail: `${question.link} waits on nobody: it is ${question.state}.`,
+        });
+      }
+      const open: ArtifactQuestion = {
+        artifactId: row.id,
+        key: question.key,
+        link: question.link,
+      };
+      return open;
+    },
+
+    /** Question `key` of artifact `id` as asked; undefined when it asks no such one. */
+    questionWords: (id: string, key: string): string | undefined => {
+      const row = db.get(id);
+      return row && questionsAsked(row).find((one) => one.key === key)?.words;
+    },
+
+    /** The person's comments on artifact `id` a session heard since `since` (ms epoch), each as they last wrote there. */
+    commentsSince: (id: string, since: number): ChangingComment[] => {
+      if (!db.get(id)) {
+        return [];
+      }
+      const from = new Date(since).toISOString();
+      return [...readPins(docs.doc(id)).values()]
+        .sort((a, b) => a.number - b.number)
+        .flatMap((pin): ChangingComment[] => {
+          const last = pin.thread.findLast(
+            (entry) =>
+              entry.by === "person" &&
+              entry.sentAt !== undefined &&
+              entry.sentAt >= from
+          );
+          return last ? [{ pin: `${id}/${pin.number}`, words: last.text }] : [];
+        });
+    },
+
+    /** What artifact `id` stands at, to tell later whether it changed since ({@link changedSince}); null for one that is gone. */
+    standing: (id: string): string | null => {
+      const row = db.get(id);
+      return row ? standingOf(row) : null;
+    },
+
+    /**
+     * Whether artifact `id` changed since it stood at `stood`, as far as the
+     * hub knows: a design's files and a server's move with no word to it
+     * until the next build or look.
+     */
+    changedSince: (id: string, stood: string): boolean => {
+      const row = db.get(id);
+      return row !== null && row !== undefined && standingOf(row) !== stood;
+    },
+
+    /**
+     * Questions `keys` of artifact `id` are back on the person's list
+     * (changing.ts), raised anew now, asked at no step of its writer's plan,
+     * which may have been ticked meanwhile (needs.ts rule 2): put there by
+     * its session, `since` what it says changed, or by itself, `said` what
+     * the hub knows of that, if anything.
+     */
+    questionsBack: (
+      id: string,
+      keys: readonly string[],
+      by: { since: string } | { said: string | undefined }
+    ): void => {
+      const row = db.get(id);
+      if (!row) {
+        return;
+      }
+      const was = askOf(row, factsOf(row));
+      const at = new Date().toISOString();
+      docs.transact(id, "hub", (doc) => {
+        const meta = docMeta(doc);
+        meta.set("questionsBack", {
+          ...meta.get("questionsBack"),
+          ...Object.fromEntries(keys.map((key) => [key, at])),
+        });
+        if (was) {
+          const since = "since" in by ? by.since : by.said;
+          meta.set("asked", {
+            by: was.by,
+            at,
+            ...(since ? { since } : {}),
+            ...("since" in by ? {} : { back: true }),
+          });
+        }
+        meta.set("revisedAt", at);
+      });
+      deps.needsMoved();
+      deps.questionsMoved(id);
+    },
+
+    /**
+     * `since` of `artifact_update` or `artifact_show`: the session puts
+     * artifact `asked`'s questions to the person again with what changed,
+     * those off his list back on it (changing.ts `again`).
+     */
+    askedSince: (
+      instanceId: string,
+      asked: string,
+      since: string
+    ): AnyProblem | undefined => {
+      const instance = sessionOf(instanceId);
+      const row =
+        instance instanceof ElysiaStatus ? instance : readable(instance, asked);
+      if (row instanceof ElysiaStatus) {
+        return row;
+      }
+      if (deps.changing.again(row.id, since)) {
+        return;
+      }
+      const was = askOf(row, factsOf(row));
+      if (was) {
+        docs.transact(row.id, "hub", (doc) =>
+          setMeta(doc, "asked", { ...was, since })
+        );
+        deps.questionsMoved(row.id);
+      }
+    },
+
     /** What artifact `id` waits on the person for now; null when nothing, or no artifact. */
     pending: (id: string): ArtifactPending | null => {
       const row = db.get(id);
@@ -6284,6 +6499,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           !asked ||
           asked.by !== instanceId ||
           asked.movedAt ||
+          asked.back ||
           asked.at >= from ||
           planHolds(row.id, asked, steps) ||
           makerWorks(row, instanceId) ||
@@ -8839,6 +9055,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     /** Anyone changed artifact `id`'s doc, `by` whom: what waits on its answers moves ({@link answersMoved}). */
     answersMoved: (id: string, by: CanvasAuthor): void => {
       const row = db.get(id);
+      if (deps.changing.keysOn(id).size > 0) {
+        deps.changing.moved();
+      }
       if (row) {
         answersMoved(row, by);
       }

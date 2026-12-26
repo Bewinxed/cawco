@@ -136,11 +136,11 @@ export interface Variant {
     names?: string[];
     /** A diff body only when the call carries a patch (`toolDiff`). */
     patch?: boolean;
-    status?: ToolStatus;
+    status?: ToolCallStatus;
   };
 }
 
-export type ToolStatus = "pending" | "success" | "error";
+export type ToolCallStatus = "pending" | "success" | "error";
 
 export type ToolKindId =
   | "bash"
@@ -216,7 +216,7 @@ const FACT_SET: Record<Fact, true> = {
   "memory-doc-lines": true,
   "memory-docs": true,
 };
-const STATUS_SET: Record<ToolStatus, true> = {
+const STATUS_SET: Record<ToolCallStatus, true> = {
   pending: true,
   success: true,
   error: true,
@@ -1462,7 +1462,7 @@ function mcpServer(server: string): { label: string; host?: string } {
 function variantFor(
   kind: ToolKind,
   own: string,
-  status: ToolStatus,
+  status: ToolCallStatus,
   input: Record<string, unknown>,
   patch?: string
 ): Variant | undefined {
@@ -1485,7 +1485,7 @@ export function describeTool(
   toolName: string | undefined,
   rawInput: Record<string, unknown> | undefined,
   result: string | undefined,
-  status: ToolStatus,
+  status: ToolCallStatus,
   patch?: string,
   serverHost?: (server: string) => string | undefined
 ): ToolSentence {

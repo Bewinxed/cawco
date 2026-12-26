@@ -4061,6 +4061,53 @@
         }
       }
     },
+    "/api/asks/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiAsksById",
+        "responses": {
+          "200": {
+            "description": "getApiAsksById 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParkedAsk"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiAsksById 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiAsksById404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiAsksById 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiAsksById422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/asks/{id}/answer": {
       "post": {
         "parameters": [
@@ -40681,6 +40728,13 @@
         "description": "Hub-originated: every artifact need and notice, whole, on each change.",
         "type": "object",
         "properties": {
+          "changing": {
+            "description": "The questions off the person's list while what they ask about is being changed, the first to leave first; absent from a hub before them.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangingQuestion"
+            }
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -40710,6 +40764,13 @@
         "description": "`GET /api/artifact-needs`: the lane's artifacts as they stand.",
         "type": "object",
         "properties": {
+          "changing": {
+            "description": "The questions being changed, as the frame carries them ({@link ArtifactNeedsFrame.changing}).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangingQuestion"
+            }
+          },
           "needs": {
             "type": "array",
             "items": {
@@ -44633,6 +44694,140 @@
           "kind",
           "path",
           "sessionId"
+        ]
+      },
+      "ChangingArtifact": {
+        "description": "An artifact as a question names it.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ArtifactKind"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title"
+        ]
+      },
+      "ChangingComment": {
+        "description": "A comment of the person's being worked on.",
+        "type": "object",
+        "properties": {
+          "pin": {
+            "description": "Its pin, `<artifact>/<number>` (core references.ts `pinReference`): its chip opens its thread.",
+            "type": "string"
+          },
+          "words": {
+            "description": "What they last wrote there.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pin",
+          "words"
+        ]
+      },
+      "ChangingQuestion": {
+        "description": "One question whose subject is being changed, as every screen reads it.",
+        "type": "object",
+        "properties": {
+          "artifact": {
+            "description": "The design, page or preview being changed; null for a question that waits on work with none.",
+            "$ref": "#/components/schemas/ChangingArtifact"
+          },
+          "askedBy": {
+            "description": "The session that asked.",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ]
+          },
+          "at": {
+            "description": "When it left the list, ms epoch.",
+            "type": "number"
+          },
+          "by": {
+            "description": "The session at work on it.",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ]
+          },
+          "comments": {
+            "description": "The person's comments being worked on, the first first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangingComment"
+            }
+          },
+          "of": {
+            "description": "The artifact that puts it to him, for an artifact's own question; null for a session's ask.",
+            "$ref": "#/components/schemas/ChangingArtifact"
+          },
+          "question": {
+            "description": "An ask's id, or `<artifact id>#<key>` for an artifact's own question.",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ChangingQuestionState",
+            "description": "`working` while somebody is at work on what it waits for; `waiting` where nobody is: a time to come, another answer of the person's, a merge."
+          },
+          "until": {
+            "description": "What it waits on: a time, ms epoch, or a thing by its link; null for `by`'s own work.",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "words": {
+            "description": "The question as asked.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "askedBy",
+          "at",
+          "by",
+          "comments",
+          "question",
+          "state",
+          "words"
+        ]
+      },
+      "ChangingQuestionState": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "working"
         ]
       },
       "ChannelRelease": {
@@ -62097,6 +62292,10 @@
             "type": "object",
             "description": "What each option shows, by the option's id, as its page draws it; an option of words alone is absent."
           },
+          "since": {
+            "description": "What changed since he last looked, on one back on his list (core doc-meta.ts `ArtifactAsked.since`): the card says it first.",
+            "type": "string"
+          },
           "state": {
             "$ref": "#/components/schemas/ParkedState"
           },
@@ -62256,6 +62455,10 @@
           },
           "pickedAt": {
             "description": "When he picked it, ISO; null while none is.",
+            "type": "string"
+          },
+          "since": {
+            "description": "What changed since he last looked, on one back on his list (core doc-meta.ts `ArtifactAsked.since`): the card says it first.",
             "type": "string"
           },
           "state": {
@@ -62561,10 +62764,11 @@
         ]
       },
       "ParkedState": {
-        "description": "How an item stands with the agent: `open` while it waits on the person;\n`answered` once he did, by a pick or in his own words; `dismissed` once\nhe put it down without a pick or a word\n(a pick of his after it answers it again); `taken` once the agent acted\non his answer or his words elsewhere; `withdrawn` when the agent took it\nback unanswered.",
+        "description": "How an item stands with the agent: `open` while it waits on the person;\n`answered` once he did, by a pick or in his own words; `dismissed` once\nhe put it down without a pick or a word\n(a pick of his after it answers it again); `taken` once the agent acted\non his answer or his words elsewhere; `withdrawn` when the agent took it\nback unanswered; `changing` while it is off his list and what it asks\nabout is being changed (core changing.ts), to be back as `open`.",
         "type": "string",
         "enum": [
           "answered",
+          "changing",
           "dismissed",
           "open",
           "taken",
@@ -63182,6 +63386,11 @@
           "answer": {
             "$ref": "#/components/schemas/AskAnswer",
             "description": "What won, and where, when the ask was answered (`outcome: answered`) and the hub knows."
+          },
+          "changing": {
+            "description": "Off the person's list while what it asks about is changed (core changing.ts), nobody having answered: it is parked again as the change ends, under the same id, and what they had typed in it is kept.",
+            "const": true,
+            "type": "boolean"
           },
           "instanceId": {
             "type": "string"
@@ -96739,6 +96948,78 @@
               "type"
             ]
           }
+        ]
+      },
+      "getApiAsksById404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "ask-over"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiAsksById422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "getApiAsksByIdShown404": {

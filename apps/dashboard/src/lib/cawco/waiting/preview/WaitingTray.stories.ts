@@ -32,6 +32,30 @@ export const Phone = {
   parameters: { viewport: 390 },
 };
 
+/** One waits on him, one is being worked on (desk). */
+export const WorkedOnDesk = {
+  args: { rows: STATES.worked },
+  parameters: { viewport: 1440 },
+};
+
+/** One waits on him, one is being worked on (phone). */
+export const WorkedOnPhone = {
+  args: { rows: STATES.worked, height: 780 },
+  parameters: { viewport: 390 },
+};
+
+/** Every question is being worked on (desk). */
+export const WorkedOnAloneDesk = {
+  args: { rows: STATES.workedAlone },
+  parameters: { viewport: 1440 },
+};
+
+/** Every question is being worked on (phone). */
+export const WorkedOnAlonePhone = {
+  args: { rows: STATES.workedAlone, height: 780 },
+  parameters: { viewport: 390 },
+};
+
 /** Nothing waiting: no chip, the plan's ring alone at the row's end (desk). */
 export const NoneDesk = {
   args: { rows: STATES.none, opened: false },

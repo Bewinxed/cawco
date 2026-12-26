@@ -15,7 +15,8 @@
  * questions under the same block name and Pick id:
  * - one raised from this same reply (`block.at`): nothing, the reply read again;
  * - one answered and not dismissed: nothing, its answer is kept by the id;
- * - one open asking the same question with the same options: nothing;
+ * - one open asking the same question with the same options: nothing,
+ *   unless it is off his list while what it asks about is changed;
  * - else it is asked, in place of the open one if there is one.
  *
  * An open question whose block's newest fence no longer holds its Pick is
@@ -91,20 +92,30 @@ const pickOf = (node: ElementNode): BlockPick => {
   };
 };
 
+/** A named fence: its Picks, and the designs its Previews name. */
+interface BlockDrawn {
+  name: string;
+  picks: BlockPick[];
+  previews: string[];
+}
+
 /**
  * Every Pick the named fences of `text` hold, by block name, in the order
  * they stand; a name written twice in one text is its last fence's.
  */
-const blockPicksIn = (text: string): { name: string; picks: BlockPick[] }[] => {
-  const byName = new Map<string, BlockPick[]>();
-  for (const fence of inlineBlocksIn(text)) {
-    byName.delete(fence.name);
-    byName.set(
-      fence.name,
-      blockElementsNamed(fence.source, "Pick").map(pickOf)
-    );
+const blockPicksIn = (text: string): BlockDrawn[] => {
+  const byName = new Map<string, BlockDrawn>();
+  for (const { name, source } of inlineBlocksIn(text)) {
+    byName.delete(name);
+    byName.set(name, {
+      name,
+      picks: blockElementsNamed(source, "Pick").map(pickOf),
+      previews: blockElementsNamed(source, "Preview").flatMap(
+        ({ props }) => textOf(props.artifact) ?? []
+      ),
+    });
   }
-  return [...byName].map(([name, picks]) => ({ name, picks }));
+  return [...byName.values()];
 };
 
 /** A question as two of a Pick's compare: its card's words and pictures, and what waits on it. */
@@ -141,7 +152,14 @@ const recordOf = (ask: AskRecord): BlockPickRecord[] => {
 
 export interface BlockPicksDeps {
   readonly asks: Pick<Asks, "blockQuestion" | "withdrawOwn">;
+  /** Whether an open question is off the person's list while what it asks about is changed (changing.ts): its Pick drawn again asks it again. */
+  readonly changing: (askId: string) => boolean;
   readonly db: Pick<DbShape["asks"], "blockQuestionsOf">;
+  /** The artifact a block's Preview names, by its whole id; undefined for a name that is none's. */
+  readonly designNamed: (
+    instanceId: string,
+    name: string
+  ) => string | undefined;
   /** The session as the hub holds it now. */
   readonly instance: (instanceId: string) => InstanceRow | undefined;
   /** Says `text` to a session as the hub's quiet note, which the person reads no line of: its next turn reads it, and it starts none. */
@@ -154,7 +172,7 @@ export const createBlockPicks = (deps: BlockPicksDeps) => {
   /** One Pick of block `name` in the reply `at`, asked, kept, or refused to its session. */
   const pickDrawn = (
     instance: InstanceRow,
-    name: string,
+    { name, previews }: BlockDrawn,
     at: string,
     pick: BlockPick,
     held: AskRecord[]
@@ -186,12 +204,22 @@ export const createBlockPicks = (deps: BlockPicksDeps) => {
     const open = own.find((one) => one.state === "open");
     if (
       open?.asked.kind === "question" &&
-      questionKey(open.asked) === questionKey(asked)
+      questionKey(open.asked) === questionKey(asked) &&
+      !deps.changing(open.id)
     ) {
       return;
     }
+    const shows = previews.flatMap(
+      (one) => deps.designNamed(instance.id, one) ?? []
+    );
     try {
-      const { words } = deps.asks.blockQuestion(instance, asked, open?.id);
+      const { words } = deps.asks.blockQuestion(
+        instance,
+        asked.block && shows.length > 0
+          ? { ...asked, block: { ...asked.block, shows } }
+          : asked,
+        open?.id
+      );
       deps.note(instance.id, words);
     } catch (error) {
       deps.tell(
@@ -223,9 +251,10 @@ export const createBlockPicks = (deps: BlockPicksDeps) => {
       }
       const at = message.uuid ?? uuidOf(`block-picks\u0000${text}`);
       const held = deps.db.blockQuestionsOf(instance.id);
-      for (const { name, picks } of blocks) {
+      for (const block of blocks) {
+        const { name, picks } = block;
         for (const pick of picks) {
-          pickDrawn(instance, name, at, pick, held);
+          pickDrawn(instance, block, at, pick, held);
         }
         const kept = new Set(picks.map((pick) => pick.id));
         for (const one of held) {

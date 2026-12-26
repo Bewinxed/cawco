@@ -1521,8 +1521,10 @@
           onopen={drawn.onopen}
           onpick={drawn.onpick}
           onwords={drawn.onwords}
+          pane={surface.conversation}
           run={drawn.run}
-          shown={shown === "folds" ? false : shown}
+          shown={shown === true || shown === "desk"}
+          workedOn={drawn.workedOn}
         />
       {:else}
         <fleet.Prompt
@@ -1533,7 +1535,8 @@
           pane={surface.conversation}
           request={drawn.request}
           run={drawn.run}
-          shown={shown === "folds" ? false : shown}
+          shown={shown === true || shown === "desk"}
+          workedOn={drawn.workedOn}
         />
       {/if}
     </div>
@@ -2145,7 +2148,7 @@
                 fold: askFold,
                 label: askShowsOf(ask),
                 mark: askFace,
-                more: ask.run.ids.length - 1,
+                more: ask.run.waiting.length - 1,
                 shown: askedBar,
                 slot: "asked-chip",
                 under: stack.layer === "waiting",

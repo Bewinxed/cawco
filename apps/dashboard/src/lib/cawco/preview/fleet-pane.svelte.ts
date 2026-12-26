@@ -4,6 +4,7 @@
  * The app's layout sets it for every pane under it.
  */
 
+import { detach } from "@cawco/core/detach";
 import { askedOn } from "@cawco/core/element-asks";
 import { answeredQuestionInput } from "@cawco/core/question";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
@@ -15,6 +16,7 @@ import { followReference, referenceFace } from "../references";
 import { asksStore } from "../stores/asks.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { browsersStore } from "../stores/browsers.svelte";
+import { changingStore, raiseChanging } from "../stores/changing.svelte";
 import { submitCommand } from "../stores/commands.svelte";
 import { machineFs } from "../stores/machines";
 import { closePreview, previewsStore } from "../stores/previews.svelte";
@@ -90,6 +92,23 @@ export const fleetPane: PaneFleet = {
         },
       },
     });
+  },
+  changing: (artifactId) => {
+    const questions = changingStore.on(artifactId);
+    const of = questions.find((one) => one.state === "working") ?? questions[0];
+    if (!of) {
+      return null;
+    }
+    const asked = questions.find((one) => one.of === null);
+    return {
+      of,
+      ...(asked
+        ? {
+            showQuestion: () =>
+              detach(raiseChanging(asked), "bring the design's question up"),
+          }
+        : {}),
+    };
   },
   // A browser artifact's key is its page (core `ArtifactKind`), on the
   // session's machine: the hub's artifact-session frame reads it the same way.

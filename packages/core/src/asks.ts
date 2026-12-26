@@ -200,10 +200,16 @@ const QUESTION_ASKED = z.object({
    * The block it stands in: a Pick an agent drew in its reply (core
    * inline-blocks.ts `pickQuestion`, hub block-picks.ts), by the block's
    * name, the Pick's id, and the uuid of the reply that drew it. His press
-   * on an option answers it, as an answer anywhere else does.
+   * on an option answers it, as an answer anywhere else does. `shows`: the
+   * designs that block previews beside it, by id.
    */
   block: z
-    .object({ name: z.string(), pick: z.string(), at: z.string() })
+    .object({
+      name: z.string(),
+      pick: z.string(),
+      at: z.string(),
+      shows: z.array(z.string()).optional(),
+    })
     .optional(),
   /**
    * The artifact it asks about and each question's element on its screen
@@ -211,6 +217,8 @@ const QUESTION_ASKED = z.object({
    * preview, and answered only by the person's own press there.
    */
   on: ASKED_ON.optional(),
+  /** The asker's earlier questions this one replaced, by id: what the person had typed in one is in this one. */
+  replaces: z.array(z.string()).optional(),
   /**
    * A harness's own form (an MCP server's elicitation, a plugin's) that the
    * hub keeps: the call that asked was refused or cut, and its answers go
@@ -288,11 +296,19 @@ export const carries = (kind: AskKind): boolean =>
   kind === "approve" || kind === "connect" || kind === "browser";
 
 /**
+ * A question that was off the person's list while what it asks about was
+ * being changed (core changing.ts), back on it: when, from which he has
+ * waited on it since, and what is said first of it.
+ */
+const BACK = z.object({ at: z.number(), said: z.string() });
+
+/**
  * An ask as the hub reads it, its row's columns and its kept record
  * ({@link ASK_KEPT}) put together (hub db/asks.ts), beside the asker's id,
  * its state and when it was raised.
  */
 const ASK_RECORD = z.object({
+  back: BACK.optional(),
   /** The step of its asker's plan it was asked at, by id (core plan.ts `stepAt`), whatever its kind; none when it was at work on none. */
   step: z.string().optional(),
   /** The tool call the card is drawn at. */
@@ -356,6 +372,7 @@ const ASK_RECORD = z.object({
  * is read here from the rows of the one build that wrote it here (6850e4b335).
  */
 export const ASK_KEPT = z.object({
+  back: BACK.optional(),
   step: z.string().optional(),
   toolUseId: z.string().optional(),
   asked: z.union([

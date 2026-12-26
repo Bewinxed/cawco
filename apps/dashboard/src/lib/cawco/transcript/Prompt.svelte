@@ -44,6 +44,7 @@
 </script>
 
 <script lang="ts">
+  import type { ChangingQuestion } from "@cawco/core/changing";
   import { detach } from "@cawco/core/detach";
   import { askedOn } from "@cawco/core/element-asks";
   import { questionsOf } from "@cawco/core/question";
@@ -52,6 +53,7 @@
     UserQuestion,
   } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
+  import { changingWords } from "@cawco/core/words/changing";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { elementAskWords } from "@cawco/core/words/element-asks";
   import {
@@ -118,6 +120,7 @@
   import { takeOverBrowser } from "../stores/browsers.svelte";
   import { commandRecord } from "../stores/ledger.svelte";
   import type { PendingPermission } from "../stores/sessions.svelte";
+  import WorkMark from "../waiting/WorkMark.svelte";
   import AskDivider from "./AskDivider.svelte";
   import AskHeadControls from "./AskHeadControls.svelte";
   import AskSubject from "./AskSubject.svelte";
@@ -129,6 +132,7 @@
   import { trimLeadingBlank } from "./present";
   import SetChangeTable from "./SetChangeTable.svelte";
   import { askPartsOf } from "./stack-floors";
+  import WorkedOn from "./WorkedOn.svelte";
 
   const primary = claimPrimary();
 
@@ -142,7 +146,10 @@
     onminimize,
     ontaken,
     seated = null,
+    workedOn,
   }: {
+    /** What it asks about is being worked on, its card up all the same (core changing.ts). */
+    workedOn?: ChangingQuestion;
     /** The conversation whose composer it grew in: its project is the one the card names. */
     pane?: string;
     /**
@@ -163,8 +170,8 @@
     request: PendingPermission;
     /** The asks waiting on its conversation, which its head walks; none outside a composer. */
     run?: AskRun;
-    /** Whether what stands in the shape is up: the shape has grown to hold it; `"desk"`, everywhere but a phone's screen, which folds the question that waited to its bar (composer-stack.svelte.ts `StackShown`). */
-    shown?: boolean | "desk";
+    /** Whether its controls are the person's: the card stands whole in front (StackCard `up`). */
+    shown?: boolean;
     /** Who asks, as the conversation names its agent ("Caw" in a project's conversation). */
     asker?: string;
     /**
@@ -879,19 +886,27 @@
     ]}
   >
     <!-- The asking session's own mark, as every session is drawn: the
-         title's words say what kind of ask it is. -->
+         title's words say what kind of ask it is. One whose subject is
+         being worked on wears the mark of work under way, its title and
+         the line under it what is worked on. -->
     {#snippet head()}
-      <AgentMark
-        agent={askingMark.agent ?? ""}
-        class="flex-none"
-        data-slot="glyph"
-        size="dot"
-        state={askingMark.state}
-      />
+      {#if workedOn}
+        <WorkMark state={workedOn.state} />
+      {:else}
+        <AgentMark
+          agent={askingMark.agent ?? ""}
+          class="flex-none"
+          data-slot="glyph"
+          size="dot"
+          state={askingMark.state}
+        />
+      {/if}
       <span
         data-slot="title"
         class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
-        >{text}</span
+        ><AskedWords
+          text={workedOn ? changingWords.title(workedOn) : text}
+        /></span
       >
     {/snippet}
     <!-- What the conversation says of its connection stands in the
@@ -904,6 +919,9 @@
     </span>
     <AskHeadControls id={requestId} {onminimize} {run} />
   </h2>
+  {#if workedOn}
+    <WorkedOn class={partInset} here={pane} of={workedOn} />
+  {/if}
 {/snippet}
 
 <!-- The grown shape is the surface (Composer draws it): the card is what
@@ -917,7 +935,6 @@
      tall as the whole ask in one column, and on a desk in two columns: its
      context beside the question and its every answer (`ask-columns`). -->
 <section
-  data-prompt-shown={shown === "desk" ? "desk" : shown || undefined}
   data-reads={reads || undefined}
   data-slot="hitl"
   aria-label={cardLabel}

@@ -71,6 +71,7 @@ export interface HeadChanged {
   ask?: string;
   id: string;
   pick?: ArtifactPickAsked;
+  since?: string;
   title?: string;
 }
 
@@ -846,6 +847,9 @@ export const artifactUpdatedWords = (updated: Updated): Presented => {
         updated.answer.pick === undefined
           ? null
           : `Its pick is ${updated.answer.pick} now.`,
+        updated.answer.since === undefined
+          ? null
+          : `Its question is before the person, opening with ${quote(updated.answer.since)}.`,
       ]
         .filter((line) => line !== null)
         .join(" ");

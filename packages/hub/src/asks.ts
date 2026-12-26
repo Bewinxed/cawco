@@ -112,6 +112,7 @@ import {
   connectAskedWords,
   promptWaitsWords,
 } from "@cawco/core/words/ask-lines";
+import { changingLines } from "@cawco/core/words/changing-lines";
 import { noticeWords } from "@cawco/core/words/notices";
 import { z } from "zod";
 import { QUESTION_FIELDS, questionInput, questionRefusal } from "./ask-fields";
@@ -236,6 +237,8 @@ const askRefusal = (
 };
 
 export interface AsksDeps {
+  /** The asker's other questions off the person's list that ask about something `ask` does (changing.ts). */
+  readonly alsoOff: (ask: AskRecord) => AskRecord[];
   /** An answer's message the hub still keeps, its question settled on the machine first: it ends, saying so (sends.ts `answerClosed`). */
   readonly answerClosed: (uuid: string) => void;
   /** Whether the hub still keeps the send `uuid`, handed to no process. */
@@ -493,6 +496,27 @@ export const ASK_DEFINITION = defineTool(
   sentence
 );
 
+/** What a question's answer adds of the asker's others off his list on the same thing; nothing with none. */
+const alsoOffWords = (off: readonly AskRecord[]): string =>
+  off.length > 0
+    ? changingLines.alsoOff(
+        off.map((ask) => ({ ask: ask.id, link: askLink(ask) }))
+      )
+    : "";
+
+/** The asks a new question replaces, with those they had replaced themselves; nothing for one that replaces none. */
+const replacedBy = (
+  replaced: readonly AskRecord[]
+): Pick<AskedQuestion, "replaces"> =>
+  replaced.length > 0
+    ? {
+        replaces: replaced.flatMap(({ asked, id }) => [
+          id,
+          ...(asked.kind === "question" ? (asked.replaces ?? []) : []),
+        ]),
+      }
+    : {};
+
 /** Words as two questions compare: one form of each character, one space, one case. */
 const plainWords = (text: string): string =>
   text.normalize("NFC").replace(/\s+/gu, " ").trim().toLowerCase();
@@ -717,10 +741,15 @@ export const createAsks = (deps: AsksDeps) => {
       throw new Error(questions);
     }
     const at = deps.askedAt(actor);
+    const replaced = deps.asks
+      .openOf(actor.id)
+      .filter((one) => one.id === replaces || repeats(one, asked));
+    const replacedIds = replaced.map((one) => one.id);
     const stamped: AskedQuestion = {
       ...asked,
       questions,
       ...(asked.task === undefined && at.task ? { task: at.task } : {}),
+      ...replacedBy(replaced),
     };
     // A question on an artifact's screen is the person's alone: it is
     // drawn on the screen it asks about, and only his press answers it.
@@ -735,29 +764,27 @@ export const createAsks = (deps: AsksDeps) => {
       ...(parent ? { routedTo: "parent" as const } : {}),
       ...(toolUseId ? { toolUseId } : {}),
     };
-    const replaced = deps.asks
-      .openOf(actor.id)
-      .filter((one) => one.id === replaces || repeats(one, stamped));
     deps.asks.add(ask);
     deps.shown.hold(ask);
+    // On his screens before the ones it replaces go, so what he had typed in
+    // one of them is in it (`replaces`).
+    deps.park(askEnvelope(ask, actor));
     for (const old of replaced) {
       withdraw(old, `replaced by its asker's newer question ${ask.id}`, {
         by: "asker",
         session: actor.id,
       });
     }
-    deps.park(askEnvelope(ask, actor));
-    const replacedIds = replaced.map((one) => one.id);
     console.log(
       `[asks] ${actor.id} asks ${parent?.id ?? "the person"} a question (${ask.id}); it replaces ${replacedIds.join(", ") || "none"}`
     );
     return {
       id: ask.id,
-      words: askQuestionWords(askLink(ask), stamped, {
+      words: `${askQuestionWords(askLink(ask), stamped, {
         id: ask.id,
         replaced: replacedIds,
         routed: parent !== undefined,
-      }),
+      })}${alsoOffWords(deps.alsoOff(ask))}`,
     };
   };
 
