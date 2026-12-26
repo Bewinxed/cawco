@@ -2347,8 +2347,11 @@ class CodexSession implements HarnessSession {
   /**
    * `message`'s words to Codex, each skill the person names in them marked
    * for the agent to load ({@link #marked}): a turn of its own, or steered
-   * into the one running. The first send carries the skills the session was
-   * launched with ahead of its words.
+   * into the one running. Which of the two is Codex's to say, as it takes
+   * them (codex-rs core/src/session/turn_input.rs `start_or_steer`, 0.180.0):
+   * a turn ends there before its end is heard here, and `turn/steer` into
+   * one that has is refused. The first send carries the skills the session
+   * was launched with ahead of its words.
    */
   async #hand(
     thread: string,
@@ -2395,25 +2398,13 @@ class CodexSession implements HarnessSession {
       this.#startAgain();
       return;
     }
-    const turn = this.#turn;
-    const send = { as: "turn", uuid } as const;
-    const sent = turn
-      ? this.#peer.request(
-          "turn/steer",
-          {
-            threadId: thread,
-            expectedTurnId: turn,
-            input,
-            clientUserMessageId: uuid,
-          },
-          { send }
-        )
-      : this.#peer.request(
-          "turn/start",
-          { ...this.#turnParams(thread, input), clientUserMessageId: uuid },
-          { send }
-        );
-    sent.catch((error: unknown) => this.#refusedSend(uuid, error));
+    this.#peer
+      .request(
+        "turn/start",
+        { ...this.#turnParams(thread, input), clientUserMessageId: uuid },
+        { send: { as: "turn", uuid } }
+      )
+      .catch((error: unknown) => this.#refusedSend(uuid, error));
   }
 
   /** The skills Codex lists for the session's folder, by name, each with its file: the first of a name, of those switched on. */
