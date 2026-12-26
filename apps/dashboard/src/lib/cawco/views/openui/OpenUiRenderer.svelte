@@ -168,6 +168,7 @@
     if (loggedThrows.has(key)) {
       return;
     }
+    // @kept said once, whoever asks again: no answer is made of it
     loggedThrows.add(key);
     if (error instanceof Error) {
       console.error(`[openui] ${where} in ${label} threw:`, error);
@@ -183,6 +184,7 @@
     error: OpenUIError
   ): OpenUIError {
     logThrown(where, thrown);
+    // @kept a mark on this one error, which no answer reads
     thrownErrors.add(error);
     return error;
   }
@@ -199,24 +201,29 @@
     )
   );
 
-  let parseException: OpenUIError | null = null;
-  const result = $derived.by((): ParseResult | null => {
-    parseException = null;
+  /** The program as read, or the throw that stopped the read. */
+  interface Reading {
+    crash: OpenUIError | null;
+    result: ParseResult | null;
+  }
+  // @kept the parser holds the text it was last given: the same text reads the same
+  const reading = $derived.by((): Reading => {
     if (!response) {
-      return null;
+      return { crash: null, result: null };
     }
     try {
-      return parser.set(response, !isStreaming);
+      return { crash: null, result: parser.set(response, !isStreaming) };
     } catch (error) {
-      parseException = fromThrow("the parser", error, {
+      const crash = fromThrow("the parser", error, {
         source: "parser",
         code: "parse-exception",
         message: `Parser crashed: ${said(error)}`,
         hint: "The response may contain syntax the parser cannot handle",
       });
-      return null;
+      return { crash, result: null };
     }
   });
+  const result = $derived(reading.result);
   $effect(() => {
     onParseResult?.(result);
   });
@@ -324,11 +331,15 @@
   });
 
   // ─── Every prop evaluated, again whenever the store or a query moves ───
-  let runtimeErrors: OpenUIError[] = [];
-  const evaluated = $derived.by((): ElementNode | null => {
+  /** The program's root with its props evaluated, and what went wrong on the way. */
+  interface Evaluation {
+    errors: OpenUIError[];
+    root: ElementNode | null;
+  }
+  const evaluation = $derived.by((): Evaluation => {
     dependsOn(storeSnapshot, querySnapshot);
     if (!(result?.root || result?.rootExpression)) {
-      return result?.root ?? null;
+      return { errors: [], root: result?.root ?? null };
     }
     const errors: OpenUIError[] = [];
     try {
@@ -338,20 +349,17 @@
         store,
         errors,
       });
-      runtimeErrors = errors;
-      return root;
+      return { errors, root };
     } catch (error) {
-      runtimeErrors = [
-        ...errors,
-        fromThrow("the props' evaluation", error, {
-          source: "runtime",
-          code: "runtime-error",
-          message: `Prop evaluation failed: ${said(error)}`,
-        }),
-      ];
-      return result.root;
+      const thrown = fromThrow("the props' evaluation", error, {
+        source: "runtime",
+        code: "runtime-error",
+        message: `Prop evaluation failed: ${said(error)}`,
+      });
+      return { errors: [...errors, thrown], root: result.root };
     }
   });
+  const evaluated = $derived(evaluation.root);
 
   // ─── A component that throws: reported, and tried again with the next props ───
   /**
@@ -426,8 +434,8 @@
   // ─── Errors: the parser's, the evaluation's, the renders' and the tools' ───
   let reported = "";
   $effect(() => {
-    dependsOn(renderFailures, evaluated);
-    const parsed = result;
+    dependsOn(renderFailures, evaluation);
+    const { crash, result: parsed } = reading;
     const tools = querySnapshot.__openui_errors ?? [];
     if (isStreaming) {
       if (reported !== "") {
@@ -437,10 +445,10 @@
       return;
     }
     const errors: OpenUIError[] = [];
-    if (parseException) {
-      errors.push(parseException);
+    if (crash) {
+      errors.push(crash);
     }
-    if (response && !parsed?.meta.statementCount && !parseException) {
+    if (response && !parsed?.meta.statementCount && !crash) {
       errors.push({
         source: "parser",
         code: "parse-failed",
@@ -451,7 +459,7 @@
     for (const error of parsed?.meta.errors ?? []) {
       errors.push({ source: "parser", ...error });
     }
-    errors.push(...runtimeErrors, ...renderErrors, ...tools);
+    errors.push(...evaluation.errors, ...renderErrors, ...tools);
     renderErrors = [];
     const key = JSON.stringify(errors);
     if (key === reported) {
