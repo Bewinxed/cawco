@@ -633,6 +633,17 @@ const StoredFileShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type StoredFileOutput = z.output<typeof StoredFileShape>;
 
+const StoredImageShape = /* @__PURE__ */ builtOnUse(() =>
+  z.intersection(
+    z.object({ mediaType: z.string(), name: z.string() }),
+    z.union([
+      z.object({ data: z.string() }),
+      z.object({ blob: z.instanceof(Blob) }),
+    ])
+  )
+);
+export type StoredImageOutput = z.output<typeof StoredImageShape>;
+
 const PendingTextShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({ content: z.string(), kind: z.literal("text"), name: z.string() })
 );
@@ -642,13 +653,7 @@ const DraftRecordShape = /* @__PURE__ */ builtOnUse(() =>
   KeptRecordShape.unwrap().extend({
     canvas: DraftCanvasShape.unwrap().nullable().optional(),
     files: z.array(StoredFileShape.unwrap()).optional(),
-    images: z.array(
-      z.object({
-        blob: z.instanceof(Blob),
-        mediaType: z.string(),
-        name: z.string(),
-      })
-    ),
+    images: z.array(StoredImageShape.unwrap()),
     place: DraftPlaceShape.unwrap().nullable().optional(),
     sessionId: z.string(),
     size: z.number(),
@@ -857,7 +862,11 @@ const ImageMediaTypeShape = /* @__PURE__ */ builtOnUse(() =>
 export type ImageMediaTypeOutput = z.output<typeof ImageMediaTypeShape>;
 
 const TurnImageShape = /* @__PURE__ */ builtOnUse(() =>
-  z.object({ data: z.string(), mediaType: ImageMediaTypeShape.unwrap() })
+  z.object({
+    data: z.string(),
+    mediaType: ImageMediaTypeShape.unwrap(),
+    name: z.string().optional(),
+  })
 );
 export type TurnImageOutput = z.output<typeof TurnImageShape>;
 
@@ -960,6 +969,7 @@ const NeutralContentBlockShape = /* @__PURE__ */ builtOnUse(() =>
     }),
     z.object({
       type: z.literal("image"),
+      name: z.string().optional(),
       source: z.union([
         z.object({
           type: z.literal("base64"),

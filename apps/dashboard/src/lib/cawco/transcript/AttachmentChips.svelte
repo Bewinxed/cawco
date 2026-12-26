@@ -81,6 +81,15 @@
             }),
         }
       : undefined;
+  /** A failed file's press: its upload again, none where this browser no longer has its bytes. */
+  const retries = (
+    { blob, id, name }: PendingFile,
+    error: string
+  ): Attached["press"] =>
+    blob && {
+      label: `Couldn't upload ${name}: ${error} Try again`,
+      run: () => draft.upload(id),
+    };
   const chips = $derived<Attached[]>([
     ...draft.images.map((img, i) => ({
       key: `image:${img.name}:${i}`,
@@ -137,12 +146,7 @@
         lead,
         meta,
         failed: f.error,
-        press: f.error
-          ? {
-              label: `Couldn't upload ${f.name}: ${f.error} Try again`,
-              run: () => draft.upload(f.id),
-            }
-          : opens(f),
+        press: f.error ? retries(f, f.error) : opens(f),
         onremove: () => {
           draft.files = draft.files.filter((file) => file.id !== f.id);
         },

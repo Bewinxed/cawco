@@ -18814,6 +18814,9 @@
                             "image/webp"
                           ],
                           "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -23895,6 +23898,9 @@
                             "image/webp"
                           ],
                           "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -24247,6 +24253,9 @@
                             "image/png",
                             "image/webp"
                           ],
+                          "type": "string"
+                        },
+                        "name": {
                           "type": "string"
                         }
                       },
@@ -28114,6 +28123,9 @@
                             "image/png",
                             "image/webp"
                           ],
+                          "type": "string"
+                        },
+                        "name": {
                           "type": "string"
                         }
                       },
@@ -42917,6 +42929,9 @@
               "type": "object",
               "properties": {
                 "mediaType": {
+                  "type": "string"
+                },
+                "name": {
                   "type": "string"
                 },
                 "src": {
@@ -59419,6 +59434,10 @@
           {
             "type": "object",
             "properties": {
+              "name": {
+                "description": "The name of the file the person attached, on the hub's record of a send alone.",
+                "type": "string"
+              },
               "source": {
                 "description": "The picture as the harness takes it (`base64`), or as the hub's\ntranscript and `send` records carry it: a reference into its media\nstore (`url`), fetched when the picture is shown.",
                 "anyOf": [
@@ -76038,6 +76057,10 @@
           },
           "mediaType": {
             "$ref": "#/components/schemas/ImageMediaType"
+          },
+          "name": {
+            "description": "Its file's name, for the person's own eyes: a harness is handed the bytes and their type alone.",
+            "type": "string"
           }
         },
         "required": [

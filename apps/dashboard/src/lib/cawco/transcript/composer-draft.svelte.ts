@@ -32,16 +32,15 @@ const LARGE_PASTE = 1200;
 const TEXT_LIMIT = 1024 * 1024;
 
 /**
- * The pictures of a message that went, as a draft holds them. A picture's
- * filename does not survive the wire (`SendPayload.images` carries its
- * `mediaType` and `data` only), so they are numbered rather than given a
- * name they never had.
+ * The pictures of a message that went, as a draft holds them: each under its
+ * file's name, or numbered where it was sent by what kept none (the phone's
+ * app, a build before names were kept).
  */
 export const picturesOf = ({ images = [] }: SendExtras): PendingImage[] =>
   images.map((image, at) => ({
     mediaType: image.mediaType,
     data: image.data,
-    name: `Image ${at + 1}`,
+    name: image.name ?? `Image ${at + 1}`,
   }));
 
 /** base64 without the `data:` prefix — the wire shape images travel in. */
@@ -616,6 +615,7 @@ export class ComposerDraft {
       extras.images = this.images.map((i) => ({
         mediaType: i.mediaType,
         data: i.data,
+        name: i.name,
       }));
     }
     return extras;

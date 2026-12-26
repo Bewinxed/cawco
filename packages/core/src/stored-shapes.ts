@@ -1812,7 +1812,11 @@ export type ImageMediaTypeOutput = z.output<typeof ImageMediaTypeShape>;
 
 const TurnImageShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.object({ data: z.string(), mediaType: ImageMediaTypeShape.unwrap() }),
+    z.object({
+      data: z.string(),
+      mediaType: ImageMediaTypeShape.unwrap(),
+      name: z.string().optional(),
+    }),
     "TurnImage",
     "packages/core/src/attachments.ts"
   )
@@ -1953,6 +1957,7 @@ const NeutralContentBlockShape = /* @__PURE__ */ builtOnUse(() =>
       }),
       z.object({
         type: z.literal("image"),
+        name: z.string().optional(),
         source: z.union([
           z.object({
             type: z.literal("base64"),

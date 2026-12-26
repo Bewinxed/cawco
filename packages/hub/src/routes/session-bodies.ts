@@ -62,6 +62,7 @@ export const continueBody = t.Object({
           error: pictureWords.noProviderTakes(""),
         }),
         data: t.String(),
+        name: t.Optional(t.String()),
       })
     )
   ),

@@ -118,7 +118,7 @@ export interface BlockMetadata {
   harnessNote?: import("./session-messages").HarnessNote;
   hookName?: string;
   /** A stored transcript can name an image it no longer carries, hence the optional src. */
-  images?: Array<{ mediaType: string; src?: string }>;
+  images?: Array<{ mediaType: string; name?: string; src?: string }>;
   isRedactedThinking?: boolean;
   model?: string;
   /** Harness-injected user-role content (task notifications, reminders, compaction). */

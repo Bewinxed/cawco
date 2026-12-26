@@ -1068,8 +1068,10 @@ export async function sendPayloadOf(
   message: Message
 ): Promise<{ text: string; extras: SendExtras }> {
   const images = await Promise.all(
-    (message.metadata?.images ?? []).flatMap(({ src, mediaType }) =>
-      src && isImageMediaType(mediaType) ? [imageBytes(src, mediaType)] : []
+    (message.metadata?.images ?? []).flatMap(({ src, mediaType, name }) =>
+      src && isImageMediaType(mediaType)
+        ? [imageBytes(src, mediaType, name)]
+        : []
     )
   );
   return {
@@ -1096,17 +1098,18 @@ export async function retryFailed(message: Message): Promise<void> {
 /** A picture's bytes as a send carries them: base64, with no `data:` prefix. */
 async function imageBytes(
   src: string,
-  mediaType: ImageMediaType
+  mediaType: ImageMediaType,
+  name?: string
 ): Promise<TurnImage> {
   if (src.startsWith("data:")) {
-    return { mediaType, data: src.slice(src.indexOf(",") + 1) };
+    return { mediaType, name, data: src.slice(src.indexOf(",") + 1) };
   }
   const bytes = new Uint8Array(await (await heldFetch(src)).arrayBuffer());
   let binary = "";
   for (const byte of bytes) {
     binary += String.fromCharCode(byte);
   }
-  return { mediaType, data: btoa(binary) };
+  return { mediaType, name, data: btoa(binary) };
 }
 
 /**
@@ -1238,8 +1241,10 @@ export async function replaceQueued(
     throw new Error("This message can no longer be edited in the queue.");
   }
   const images = await Promise.all(
-    (message.metadata?.images ?? []).flatMap(({ src, mediaType }) =>
-      src && isImageMediaType(mediaType) ? [imageBytes(src, mediaType)] : []
+    (message.metadata?.images ?? []).flatMap(({ src, mediaType, name }) =>
+      src && isImageMediaType(mediaType)
+        ? [imageBytes(src, mediaType, name)]
+        : []
     )
   );
   const replacementId = newId();

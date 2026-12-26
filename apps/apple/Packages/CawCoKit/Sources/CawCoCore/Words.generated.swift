@@ -1358,7 +1358,7 @@ public enum Words {
         public static let sendEdited = "Send edited message"
 
         /// What sending one costs, before the press.
-        public static let editCost = "Sending goes back to this message and replaces everything after it in the conversation."
+        public static let editCost = "Replaces everything after it"
 
         /// Its pictures are read back from the hub first.
         public static let editReading = "Its pictures are still loading. Send once they show."

@@ -1038,14 +1038,15 @@
             {#each message.metadata.images ?? [] as img, i (`${i}:${img.src ?? img.mediaType}`)}
               {#if img.src}
                 <Shot
-                  alt="Attachment {i + 1} sent with this message"
+                  alt={img.name ?? `Attachment ${i + 1} sent with this message`}
                   size="thumb"
                   src={img.src}
                 />
               {:else}
                 <!-- A stored transcript can name an image it no longer carries. -->
                 <Badge kind="meta" variant="secondary"
-                  ><span>Image {i + 1} ({img.mediaType})</span></Badge
+                  ><span>{img.name ?? `Image ${i + 1}`} ({img.mediaType})</span
+                  ></Badge
                 >
               {/if}
             {/each}

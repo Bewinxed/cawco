@@ -458,6 +458,8 @@ export type NeutralContentBlock =
     }
   | {
       type: "image";
+      /** The name of the file the person attached, on the hub's record of a send alone. */
+      name?: string;
       /**
        * The picture as the harness takes it (`base64`), or as the hub's
        * transcript and `send` records carry it: a reference into its media

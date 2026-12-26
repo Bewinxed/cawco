@@ -221,6 +221,7 @@ import type {
   DraftPlace as DraftPlaceType,
   DraftRecord as DraftRecordType,
   StoredFile as StoredFileType,
+  StoredImage as StoredImageType,
 } from "./draft-store";
 import type { Pair as PairType } from "./fleet";
 import type {
@@ -435,6 +436,7 @@ import type {
   StopKindOutput,
   StopRowOutput,
   StoredFileOutput,
+  StoredImageOutput,
   StrategyChoiceOutput,
   SubagentFieldsOutput,
   TailnetOriginOutput,
@@ -561,6 +563,7 @@ prove<
     Same<DraftCanvasOutput, DraftCanvasType>,
     Same<PendingFileOutput, PendingFileType>,
     Same<StoredFileOutput, StoredFileType>,
+    Same<StoredImageOutput, StoredImageType>,
     Same<PendingTextOutput, PendingTextType>,
     Same<DraftRecordOutput, DraftRecordType>,
     Same<KeptStateOutput, KeptStateType>,

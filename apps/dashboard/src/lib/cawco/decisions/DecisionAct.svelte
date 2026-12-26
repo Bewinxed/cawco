@@ -8,6 +8,7 @@
     DecisionPageRead,
     DecisionPageSummary,
   } from "@cawco/core/decisions";
+  import { MediaQuery } from "svelte/reactivity";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { makeDecisionTasks, sendDecision } from "./decisions-api";
@@ -37,6 +38,10 @@
   } = $props();
 
   const claim = claimPrimary();
+
+  /** Over a page's foot, the size its own Send has there (host Decisions.svelte). */
+  const coarse = new MediaQuery("pointer: coarse");
+  const pageSize = $derived(coarse.current ? "lg" : "default");
 
   const primary = $derived(pageAct(name, shown));
 
@@ -74,6 +79,6 @@
     pending={acting || shown?.state === "making"}
     {pendingLabel}
     shape={docked ? "inset" : undefined}
-    size="composer"
+    size={docked ? "composer" : pageSize}
   />
 {/if}

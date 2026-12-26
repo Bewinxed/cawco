@@ -2512,8 +2512,9 @@ export const createSends = (ctx: SendsContext) => {
       message: {
         role: "user",
         content: [
-          ...images.map(({ mediaType, data }) => ({
+          ...images.map(({ mediaType, data, name }) => ({
             type: "image" as const,
+            ...(name ? { name } : {}),
             source: { type: "base64" as const, media_type: mediaType, data },
           })),
           ...(typeof said === "string"

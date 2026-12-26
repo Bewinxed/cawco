@@ -1158,7 +1158,7 @@ const envelopeOf = (
     if (!(data && isImageMediaType(mediaType))) {
       return;
     }
-    images.push({ mediaType, data });
+    images.push({ mediaType, data, name: block.name });
   }
   const rest = blocks.slice(at);
   const only = rest.length === 1 ? rest[0] : undefined;

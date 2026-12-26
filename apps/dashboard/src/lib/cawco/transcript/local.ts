@@ -50,8 +50,9 @@ export function localUserMessage(
                   content: attachment.content,
                 }
           ),
-          images: images?.map(({ mediaType, data }) => ({
+          images: images?.map(({ mediaType, data, name }) => ({
             mediaType,
+            name,
             src: `data:${mediaType};base64,${data}`,
           })),
         }

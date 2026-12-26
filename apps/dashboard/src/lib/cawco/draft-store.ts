@@ -26,7 +26,6 @@ import type {
   DraftCanvas,
   DraftContent,
   PendingFile,
-  PendingImage,
   PendingText,
 } from "./transcript/composer-draft.svelte";
 
@@ -63,7 +62,7 @@ export interface DraftStore<C> {
   save: (box: string, content: C, place?: DraftPlace | null) => Promise<void>;
 }
 
-/** A file as a stored draft keeps it: the hub's reference, or its bytes to upload again. */
+/** A file as a stored draft keeps it: the hub's reference, or its bytes to upload again; neither where the browser wouldn't keep them. */
 export type StoredFile = Pick<
   PendingFile,
   "as" | "height" | "name" | "mediaType" | "size" | "ref" | "width"
@@ -71,32 +70,29 @@ export type StoredFile = Pick<
   blob?: Blob;
 };
 
+/**
+ * A picture as a stored draft keeps it: base64, as the draft and a send hold
+ * it, because WebKit keeps no Blob in a private window and refused the whole
+ * record with it, words and all. Drafts stored before hold a Blob.
+ */
+export type StoredImage = { mediaType: string; name: string } & (
+  { data: string } | { blob: Blob }
+);
+
 export interface DraftRecord extends KeptRecord {
   /** The canvas the message carries; absent on a record stored before canvases. */
   canvas?: DraftCanvas | null;
   /** Absent on a record stored before files could be attached. */
   files?: StoredFile[];
-  images: { blob: Blob; mediaType: string; name: string }[];
+  images: StoredImage[];
   /** A comment's, where it stands, null for nowhere yet; absent on one from before a comment's words and its place were kept together, and on every other draft. */
   place?: DraftPlace | null;
   /** The record's key (kept-drafts.ts): the store was made for conversations' alone. */
   sessionId: string;
-  /** What the record weighs: blob bytes plus two per character. */
+  /** What the record weighs: its pictures' and files' bytes as kept, plus two per character. */
   size: number;
   text: string;
   texts: PendingText[];
-}
-
-/** base64 (the wire shape) to a Blob, once per image: the same image is re-stored on every save. */
-const blobs = new WeakMap<PendingImage, Blob>();
-function blobOf(image: PendingImage): Blob {
-  let blob = blobs.get(image);
-  if (!blob) {
-    const bytes = Uint8Array.from(atob(image.data), (c) => c.charCodeAt(0));
-    blob = new Blob([bytes], { type: image.mediaType });
-    blobs.set(image, blob);
-  }
-  return blob;
 }
 
 function base64Of(blob: Blob): Promise<string> {
@@ -136,8 +132,10 @@ const attached = (
   texts: record.texts.map(textMark),
 });
 const fileMark = ({ name, size }: StoredFile): string => `${size} ${name}`;
-const imageMark = ({ blob, name }: DraftRecord["images"][number]): string =>
-  `${blob.size} ${name}`;
+const weightOf = (image: StoredImage): number =>
+  "data" in image ? image.data.length : image.blob.size;
+const imageMark = (image: StoredImage): string =>
+  `${weightOf(image)} ${image.name}`;
 const textMark = ({ content, name }: PendingText): string =>
   `${content.length} ${name}`;
 
@@ -191,6 +189,11 @@ const drafts = new KeptDrafts<DraftRecord>({
   read: (raw) => DraftRecordSchema.optional().catch(undefined).parse(raw),
   keyOf: ({ sessionId }) => sessionId,
   under: (sessionId, record) => ({ ...record, sessionId }),
+  // The bytes of a file still on its way to the hub: a Blob, too large to keep as text.
+  lighter: (record) => ({
+    ...record,
+    files: record.files?.map(({ blob: _bytes, ...file }) => file),
+  }),
   dropped: ({ text }) => {
     const first = quote(text);
     toast.info(
@@ -202,6 +205,12 @@ const drafts = new KeptDrafts<DraftRecord>({
   },
 });
 
+/** What became of a file a reload cut short: tried again from its bytes, or attached again without them. */
+const cutShort = ({ blob }: StoredFile): string =>
+  blob
+    ? "The page reloaded before it finished."
+    : "The page reloaded before it finished. Attach it again.";
+
 /** A record as the composer holds it. */
 async function contentOf(record: DraftRecord): Promise<DraftContent> {
   return {
@@ -209,11 +218,18 @@ async function contentOf(record: DraftRecord): Promise<DraftContent> {
     // A kept picture of a type no session takes is one its composer would
     // refuse now: it is not put back.
     images: await Promise.all(
-      record.images.flatMap(({ name, mediaType, blob }) =>
-        isImageMediaType(mediaType)
-          ? [base64Of(blob).then((data) => ({ name, mediaType, data }))]
-          : []
-      )
+      record.images.flatMap((image) => {
+        const { mediaType, name } = image;
+        return isImageMediaType(mediaType)
+          ? [
+              (async () => ({
+                name,
+                mediaType,
+                data: "data" in image ? image.data : await base64Of(image.blob),
+              }))(),
+            ]
+          : [];
+      })
     ),
     texts: record.texts,
     // A file whose upload a reload cut short is one to try again.
@@ -223,7 +239,7 @@ async function contentOf(record: DraftRecord): Promise<DraftContent> {
       progress: file.ref ? 1 : 0,
       // A picture's thumb is the hub's own copy: its bytes left with the tab.
       ...(file.as === "image" && file.ref ? { preview: file.ref } : {}),
-      ...(file.ref ? {} : { error: "The page reloaded before it finished." }),
+      ...(file.ref ? {} : { error: cutShort(file) }),
     })),
     // Back as its chip: a reload opens nothing over the field by itself.
     canvas: record.canvas ? { ...record.canvas, folded: true } : null,
@@ -271,10 +287,10 @@ export function saveDraft(
   if (isEmpty(draft) && !place) {
     return drafts.write([[box, null]]);
   }
-  const images = draft.images.map((image) => ({
-    name: image.name,
-    mediaType: image.mediaType,
-    blob: blobOf(image),
+  const images = draft.images.map(({ data, mediaType, name }) => ({
+    data,
+    mediaType,
+    name,
   }));
   // The hub keeps a file it has; only one it does not have keeps its bytes here.
   const files: StoredFile[] = draft.files.map(
@@ -288,7 +304,7 @@ export function saveDraft(
     })
   );
   const size =
-    images.reduce((sum, image) => sum + image.blob.size, 0) +
+    images.reduce((sum, image) => sum + weightOf(image), 0) +
     files.reduce((sum, file) => sum + (file.blob?.size ?? 0), 0) +
     2 *
       (draft.text.length +

@@ -125,8 +125,7 @@ export const transcriptWords = {
   cancelEdit: "Cancel edit",
   sendEdited: "Send edited message",
   /** What sending one costs, before the press. */
-  editCost:
-    "Sending goes back to this message and replaces everything after it in the conversation.",
+  editCost: "Replaces everything after it",
   /** Its pictures are read back from the hub first. */
   editReading: "Its pictures are still loading. Send once they show.",
   /** Its pictures couldn't be read. */

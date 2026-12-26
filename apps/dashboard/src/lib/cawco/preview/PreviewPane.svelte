@@ -1519,14 +1519,17 @@
   {/if}
 {/snippet}
 
-<!-- A project's decision page in a phone's sheet: its act under it, where
-     it has one (decisions/DecisionFoot). -->
+<!-- A project's decision page in a phone's sheet: its act, where it has one,
+     in the page's own foot (decisions/DecisionFoot), once the page has said
+     what foot it has. -->
 {#snippet decisionFoot()}
-  {#if decisionPage && paneSubject.fleet.decisionFoot}
+  {const { pageFoot } = $derived(changeTour)}
+  {#if decisionPage && paneSubject.fleet.decisionFoot && pageFoot !== null}
     <LateModule load={paneSubject.fleet.decisionFoot}>
       {#snippet children({ default: DecisionFoot })}
         <DecisionFoot
           {...decisionPage}
+          {pageFoot}
           unsent={!!paneDoc.view &&
             unsentChoices(paneDoc.view.choices, paneDoc.view.sentAt) > 0}
         />

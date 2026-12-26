@@ -6201,6 +6201,9 @@
                 "image/heic",
                 "image/heif"
               ]
+            },
+            "name": {
+              "type": "string"
             }
           },
           "required": [
@@ -8691,6 +8694,9 @@
                 "image/heic",
                 "image/heif"
               ]
+            },
+            "name": {
+              "type": "string"
             }
           },
           "required": [
@@ -12295,6 +12301,9 @@
                 "image/heic",
                 "image/heif"
               ]
+            },
+            "name": {
+              "type": "string"
             }
           },
           "required": [
@@ -15850,6 +15859,9 @@
                           "type": "string",
                           "const": "image"
                         },
+                        "name": {
+                          "type": "string"
+                        },
                         "source": {
                           "anyOf": [
                             {
@@ -16352,6 +16364,9 @@
                     "image/heic",
                     "image/heif"
                   ]
+                },
+                "name": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -16652,6 +16667,9 @@
                                 "type": {
                                   "type": "string",
                                   "const": "image"
+                                },
+                                "name": {
+                                  "type": "string"
                                 },
                                 "source": {
                                   "anyOf": [

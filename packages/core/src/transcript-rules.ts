@@ -1539,6 +1539,7 @@ function transcriptUserImages(message: unknown): BlockMetadata["images"] {
           typeof source?.media_type === "string"
             ? source.media_type
             : "image/png",
+        ...(typeof block.name === "string" ? { name: block.name } : {}),
         src: typeof source?.url === "string" ? source.url : undefined,
       },
     ];

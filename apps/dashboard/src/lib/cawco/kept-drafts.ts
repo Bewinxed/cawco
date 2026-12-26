@@ -26,7 +26,10 @@
  * IndexedDB, because attachments are binary and large, held by the
  * browser's own quota: a write it refuses (`QuotaExceededError`) drops the
  * draft edited longest ago and is tried again, never dropping one being
- * written, and each dropped draft is named to the person. A record's key is
+ * written, and each dropped draft is named to the person. A write it refuses
+ * for anything else (WebKit keeps no Blob in a private window) is made again
+ * without what may be refused (`lighter`), so the words are never lost to
+ * what stands with them. A record's key is
  * one string, the box and the tab, so the stores made before each tab kept
  * its own hold it as they are: raising a database's version waits on every
  * tab still open on the build before.
@@ -66,6 +69,8 @@ export interface Shelf<R extends KeptRecord> {
   keyOf: (record: R) => string;
   /** What {@link words} gave, laid on the record stored under its key, or on none: the record as it should stand; undefined for a note this build no longer reads. */
   lay: (words: unknown, on: R | undefined) => R | undefined;
+  /** `record` without what a browser may refuse to keep: written so once it refused the whole. */
+  lighter?: (record: R) => R;
   /** The name its notes go by, its own among the shelves. */
   notes: string;
   open: () => Promise<IDBDatabase>;
@@ -371,33 +376,33 @@ export class KeptDrafts<R extends KeptRecord> {
    * This tab's words in each box, or null for a draft that ended, and with
    * it what it was taken from. A write the browser refuses for want of room
    * drops the oldest other draft and is tried again, until it is kept or no
-   * other is left to drop.
+   * other is left to drop; one it refuses for anything else goes again as the
+   * shelf's `lighter` leaves it.
    */
   async write(changes: readonly (readonly [box: string, R | null])[]) {
-    const { dropped, open, store } = this.#shelf;
+    const { dropped, lighter, open, store } = this.#shelf;
     // At once, before anything is waited for: the page may be going.
     const noted = changes.map(([box, record]) => this.#note(box, record));
     const db = await open();
     const inFlight = new Set(changes.map(([box]) => keyFor(box, tab())));
     const gone: R[] = [];
+    let asked = changes;
     for (;;) {
-      const { all, committed } = writing(db, store);
-      const { transaction } = all;
-      for (const [box, record] of changes) {
-        this.#put(all, box, record);
-      }
-      try {
-        await committed;
+      const refused = await this.#commit(writing(db, store), asked);
+      if (refused === null) {
         break;
-      } catch (error) {
-        const old =
-          outOfRoom(error) || outOfRoom(transaction.error)
-            ? await this.#dropOldest(inFlight)
-            : null;
-        if (!old) {
-          throw error;
-        }
+      }
+      const full = outOfRoom(refused);
+      const old = full ? await this.#dropOldest(inFlight) : null;
+      if (old) {
         gone.push(old);
+      } else if (!full && lighter && asked === changes) {
+        asked = changes.map(([box, record]) => [
+          box,
+          record && lighter(record),
+        ]);
+      } else {
+        throw refused;
       }
     }
     for (const done of noted) {
@@ -412,6 +417,27 @@ export class KeptDrafts<R extends KeptRecord> {
       if (!(old.taken || this.#shelf.bare?.(old))) {
         dropped(old);
       }
+    }
+  }
+
+  /** `changes` in one transaction: null once it is stored, else what the browser refused it with. */
+  async #commit(
+    { all, committed }: ReturnType<typeof writing>,
+    changes: readonly (readonly [box: string, R | null])[]
+  ): Promise<unknown> {
+    try {
+      for (const [box, record] of changes) {
+        this.#put(all, box, record);
+      }
+      await committed;
+      return null;
+    } catch (error) {
+      const { error: why } = all.transaction;
+      // An abort can say no reason, which is no less a refusal.
+      return (
+        (outOfRoom(why) ? why : error) ??
+        new DOMException("The browser dropped the write.", "AbortError")
+      );
     }
   }
 

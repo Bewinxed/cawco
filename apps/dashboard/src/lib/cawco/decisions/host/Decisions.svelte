@@ -360,6 +360,16 @@
             data-slot="waits"
             role="status">{notSent(waits)}</span
           >
+        {:else if spent}
+          <!-- Done is a state, told as one, in the count's place: all is answered and sent, so the count has nothing left to say. -->
+          <span
+            class="mark-line type-label flex items-center mark-inside"
+            data-box
+            data-slot="sent"
+            role="status"
+          >
+            <IconTick />{decisionsWords.sent}
+          </span>
         {:else}
           <span class="shrink-0"
             ><MorphText steady text={String(count)} /> of {ids.length} picked</span
@@ -369,39 +379,28 @@
           </span>
         {/if}
       </p>
-      <!-- Nothing to send while those answers wait: Send keeps its room, unseen, until a pick changes. -->
-      <span class={waits ? "invisible" : undefined} data-box data-slot="send">
-        {#if spent}
-          <!-- Done is a state, told as one: no button stands for what is over, and one comes back with the next change. -->
-          <p
-            class="mark-line type-label flex min-h-control-md items-center coarse:min-h-control-lg mark-inside text-tx-2"
-            data-slot="sent"
-            role="status"
-          >
-            <IconTick />{decisionsWords.sent}
-          </p>
-        {:else}
-          <Button
-            {primary}
-            aria-keyshortcuts="Meta+Enter Control+Enter"
-            data-cawco-send
-            data-send
-            disabled={!bridge()}
-            onclick={() => send("page-send")}
+      <!-- Spent, Send keeps its room, unseen, until a pick changes: nothing moves, and on a phone the page's next act stands there (DecisionFoot). -->
+      <span class={spent ? "invisible" : undefined} data-box data-slot="send">
+        <Button
+          {primary}
+          aria-keyshortcuts="Meta+Enter Control+Enter"
+          data-cawco-send
+          data-send
+          disabled={!bridge()}
+          onclick={() => send("page-send")}
+          pending={sending}
+          size={coarse.current ? "lg" : "default"}
+          ><PendingContent
+            icon={IconSend}
+            label={sendLabel}
             pending={sending}
-            size={coarse.current ? "lg" : "default"}
-            ><PendingContent
-              icon={IconSend}
-              label={sendLabel}
-              pending={sending}
-            /><KbdGroup aria-hidden="true" data-box
-              ><Kbd name={modifier} reach="keyboard" /><Kbd
-                name="↵"
-                reach="keyboard"
-              /></KbdGroup
-            ></Button
-          >
-        {/if}
+          /><KbdGroup aria-hidden="true" data-box
+            ><Kbd name={modifier} reach="keyboard" /><Kbd
+              name="↵"
+              reach="keyboard"
+            /></KbdGroup
+          ></Button
+        >
       </span>
     </div>
   </footer>

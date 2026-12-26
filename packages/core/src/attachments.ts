@@ -65,6 +65,8 @@ export type ClaudeImageMediaType = (typeof CLAUDE_IMAGE_MEDIA_TYPES)[number];
 export interface TurnImage {
   data: string;
   mediaType: ImageMediaType;
+  /** Its file's name, for the person's own eyes: a harness is handed the bytes and their type alone. */
+  name?: string;
 }
 
 /** Whether `value` is a picture's media type a turn can carry ({@link IMAGE_MEDIA_TYPES}). */
