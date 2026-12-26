@@ -70,7 +70,6 @@ import {
 } from "@cawco/core/workspace-policy";
 import { isNotThere } from "./byte-names";
 import {
-  clearOwn,
   inItsFolder,
   makeOwn,
   NotOwn,
@@ -750,7 +749,7 @@ interface Under {
   what: string;
 }
 
-/** What is no folder on the way to `path` of the tree at `root` gone, the first there is. */
+/** What is no folder on the way to `path` of the tree at `root` gone, the first there is. One a folder took the place of meanwhile is no stray, and stays. */
 const strayGone = async (root: string, path: string): Promise<void> => {
   const parts = path.split("/").slice(0, -1);
   for (const [at] of parts.entries()) {
@@ -760,7 +759,7 @@ const strayGone = async (root: string, path: string): Promise<void> => {
       return;
     }
     if (!found.isDirectory()) {
-      await clearOwn(root, over);
+      await removeOwn(root, over);
       return;
     }
   }

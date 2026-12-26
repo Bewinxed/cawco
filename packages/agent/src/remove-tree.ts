@@ -21,11 +21,13 @@
  * workspaces failed to retire with "ENOTEMPTY: directory not empty, rm
  * '~/.cawco/tmp/<id8>'" on every try, the refusal never reaching the chmod
  * below. There a file or folder Locked in the Finder, or whose access list
- * forbids its deletion, refuses too (file-locks.ts).
+ * forbids its deletion, or even that anyone looks at it, refuses too
+ * (own-locks.ts).
  */
-import { chmod, lstat, readdir, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import { chmod, lstat, open, readdir, rm, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { liftLocks } from "./file-locks";
+import { BY_PATH, liftAt, whileLifted } from "./own-locks";
 
 /**
  * What `rm` answers when a folder on the way refuses its owner: read-only,
@@ -44,14 +46,55 @@ const REFUSED: ReadonlySet<string> = new Set(
 const ownerBits = (mode: number): number => Math.floor(mode / 0o100) % 0o10;
 const permissionBits = (mode: number): number => mode % 0o1_0000;
 
+// biome-ignore lint/suspicious/noBitwiseOperators: open(2) takes its flags as one bit set
+const READ = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+
+/** The file or link at `path` with nothing that forbids its removal. One with another name goes now, and its own stay with that one: a package's file may be one with the person's store. */
+const unlocked = async (path: string): Promise<void> => {
+  const found = await lstat(path).catch(() => undefined);
+  if (!(found?.isFile() && found.nlink > 1)) {
+    liftAt(BY_PATH, path);
+    return;
+  }
+  const file = await open(path, READ);
+  try {
+    await whileLifted(file.fd, path, () => unlink(path));
+  } finally {
+    await file.close();
+  }
+};
+
 /**
  * Everything under `dir` (`dir` too) unlocked, and every folder given its
  * owner's read, write and search bits where it lacks one, each before it is
  * read, so a folder of no read is walked too. A link is never followed: only
- * the tree itself changes.
+ * the tree itself changes. One that can't be opened keeps no other from it:
+ * answers why, of the first such.
  */
-const ownerMayRemove = async (dir: string): Promise<void> => {
-  liftLocks(Buffer.from(dir));
+const ownerMayRemove = async (dir: string): Promise<unknown> => {
+  try {
+    return await openedAll(dir);
+  } catch (error) {
+    return error;
+  }
+};
+
+/** The entry at `path` of such a folder; answers why it can't be opened, when it can't. */
+const opened = async (path: string, isFolder: boolean): Promise<unknown> => {
+  if (isFolder) {
+    return await ownerMayRemove(path);
+  }
+  // Linux has no lock of a person's to take off.
+  if (process.platform === "darwin") {
+    return await unlocked(path).then(
+      () => undefined,
+      (error: unknown) => error
+    );
+  }
+};
+
+const openedAll = async (dir: string): Promise<unknown> => {
+  liftAt(BY_PATH, dir);
   const info = await lstat(dir).catch(() => undefined);
   if (!info?.isDirectory()) {
     return;
@@ -60,14 +103,13 @@ const ownerMayRemove = async (dir: string): Promise<void> => {
     const mode = permissionBits(info.mode);
     await chmod(dir, mode - ownerBits(mode) * 0o100 + 0o700);
   }
+  let first: unknown;
   for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const inner = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      await ownerMayRemove(inner);
-    } else {
-      liftLocks(Buffer.from(inner));
-    }
+    // Each of them, whatever the ones before it said.
+    const why = await opened(join(dir, entry.name), entry.isDirectory());
+    first ??= why;
   }
+  return first;
 };
 
 /** Whether `error` is `rm`'s refusal by a folder on the way ({@link REFUSED}); any other is thrown. */
@@ -96,6 +138,11 @@ export const removeTree = async (path: string): Promise<void> => {
   } catch (error) {
     refused(error);
   }
-  await ownerMayRemove(path);
-  await rm(path, { recursive: true, force: true });
+  const closed = await ownerMayRemove(path);
+  try {
+    await rm(path, { recursive: true, force: true });
+  } catch (error) {
+    // That one names what stays; `rm` the top of the tree at most.
+    throw closed ?? error;
+  }
 };

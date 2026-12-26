@@ -199,8 +199,19 @@ const aclAt = (at: Buffer): Buffer | undefined => {
   }
 };
 
+/** Whether an entry with `flags` can't be renamed or taken away for them, and its owner may take those off. */
+export const isFixed = (flags: number): boolean =>
+  hasBit(flags, UF_IMMUTABLE) || hasBit(flags, UF_APPEND);
+
+/** `flags` without those that {@link isFixed} is about. */
+export const withoutFixed = (flags: number): number =>
+  [UF_IMMUTABLE, UF_APPEND].reduce(
+    (left, bit) => (hasBit(left, bit) ? left - bit : left),
+    flags
+  );
+
 /** Whether an access list denies anybody anything: one that only allows stops nothing. */
-const denies = (acl: Buffer | undefined): boolean => {
+export const denies = (acl: Buffer | undefined): boolean => {
   for (
     let at = ACL_ENTRIES;
     acl && at + ACL_ENTRY <= acl.length;
@@ -234,7 +245,7 @@ export const locksOf = (path: Buffer): Locks | undefined => {
 
 /** Whether `locks` may stop the entry that has them from being moved or removed. */
 export const isLocked = ({ acl, flags }: Locks): boolean =>
-  hasBit(flags, UF_IMMUTABLE) || hasBit(flags, UF_APPEND) || denies(acl);
+  isFixed(flags) || denies(acl);
 
 /** Whether only the system may take `locks` off. */
 export const isSystemLocked = ({ flags }: Locks): boolean =>

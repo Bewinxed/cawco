@@ -133,6 +133,7 @@ import {
   putOwn,
   readOwn,
   readOwnLink,
+  takeOwn,
   withEntry,
   writeOwn,
 } from "./own-tree";
@@ -430,7 +431,7 @@ const mirrorOne = async (
     if (!there || there.isDirectory()) {
       return false;
     }
-    return await isDone(clone, path, clearOwn(clone, path));
+    return await isDone(clone, path, takeOwn(clone, path));
   }
   // Its change time, never its modification time: a copy that keeps times sets that one back to what it was.
   const stamp = `${source.mode} ${source.size} ${source.ino} ${source.ctimeMs}`;

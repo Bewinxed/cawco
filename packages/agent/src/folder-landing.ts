@@ -104,7 +104,7 @@ import {
   laid,
   NotOwn,
   type ReadEntry,
-  removeOwn,
+  takeHalf,
   withEntry,
 } from "./own-tree";
 import { errorText, warn } from "./session-log";
@@ -778,7 +778,7 @@ const halvesCleared = async (id: string, layer: Layer): Promise<void> => {
   for (const half of await halvesOf(id, layer)) {
     try {
       await whileOpen({
-        act: () => removeOwn(folder, half),
+        act: () => takeHalf(folder, half),
         folders: [bytesOf(nameIn(folder, folderOf(half)))],
       });
     } catch (error) {
