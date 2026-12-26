@@ -181,6 +181,12 @@ export class RunningCalls {
     }
   }
 
+  /** The main thread's newest call running. */
+  newest(): ({ id: string } & RunningCall) | undefined {
+    const found = [...this.#calls].findLast(([, call]) => call.main);
+    return found && { id: found[0], ...found[1] };
+  }
+
   /** The main thread's calls running now, oldest first. */
   main(): RunningCall[] {
     return [...this.#calls.values()].filter((call) => call.main);

@@ -343,6 +343,9 @@ export interface Takes {
 export interface HarnessSession {
   /** Called only after the supervisor has installed this handle. */
   attached: () => void;
+  /** For a process taken back: the newest call its turn runs, begun before this agent was; undefined when none runs, or its harness can't say. */
+  readonly callRunning?: () =>
+    { id: string; input: unknown; name: string } | undefined;
   /**
    * Its controls ({@link CONTROL_INTERRUPT}, …), each mapped to the runtime
    * and run through {@link runControl}: one it has no handler for is

@@ -82,7 +82,7 @@ import type { FleetSyncReport } from "@cawco/core/fleet";
 import { FLEET_DELTA, machinePlatform, mcpRunsOn } from "@cawco/core/fleet";
 import { isFleetProject } from "@cawco/core/fleet-project";
 import { maskMcpServer } from "@cawco/core/fleet-secrets";
-import { pulseAtWork } from "@cawco/core/fleet-watch";
+import { pulseAtWork, pulseInCall } from "@cawco/core/fleet-watch";
 import { CONTROL_FORGE_READ } from "@cawco/core/forge-read";
 import type {
   ArrivingAsk,
@@ -9498,6 +9498,10 @@ export const createServer = (
     cuts: (instanceId) => db.turnCuts.of(instanceId),
     deleting: (instanceId) => deletesSession(db.endIntentOf(instanceId)),
     tooling: (instanceId) => db.instanceTooling(instanceId) ?? undefined,
+    inCall: (instanceId) => {
+      const pulse = pulses.get(instanceId);
+      return pulse !== undefined && pulseInCall(pulse);
+    },
     rewinding: (instanceId) => db.rewinds.of(instanceId) !== undefined,
   });
 

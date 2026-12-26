@@ -127,6 +127,12 @@ export interface TranscriptPorts {
   /** This hub's run, the numbering {@link head} counts in (`TranscriptPage.hubRun`). */
   readonly hubRun: string;
   /**
+   * Whether the session's turn is inside a call, by its agent's newest word
+   * (core `pulseInCall`): what a transcript built while one runs starts from,
+   * as its stored file says nothing of it.
+   */
+  readonly inCall: (instanceId: string) => boolean;
+  /**
    * The hub's laws (laws.ts): a law broken while a frame folds drops what
    * is built ({@link TranscriptPorts.reset}), and while a stored transcript
    * is built fails that read (`raise`); either way it is logged by name and
@@ -191,13 +197,14 @@ interface LinePayload {
   message: NeutralMessage;
 }
 
-/** The session's process went with its turn under way and no frame that ends it ({@link TranscriptsShape.processGone}). */
-interface GonePayload {
-  kind: "gone";
+/** Whether the session's turn runs, said by no frame of it ({@link TranscriptsShape.turn}). */
+interface TurnPayload {
+  kind: "turn";
+  running: boolean;
 }
 
-/** What waits behind a read in flight: a session's frame or record, one of the hub's lines, or its process gone. */
-type Held = TranscriptPayload | LinePayload | GonePayload;
+/** What waits behind a read in flight: a session's frame or record, one of the hub's lines, or whether its turn runs. */
+type Held = TranscriptPayload | LinePayload | TurnPayload;
 
 /**
  * What a session's transcript takes of `payload` while a rewind waits for
@@ -206,12 +213,15 @@ type Held = TranscriptPayload | LinePayload | GonePayload;
  * hub's own lines stand.
  */
 const takenAway = (payload: Held): Held | undefined => {
+  if (payload.kind === "turn") {
+    return payload.running ? undefined : payload;
+  }
   if (payload.kind !== "frame") {
     return payload;
   }
   const { message } = payload;
   if (message.type === "result") {
-    return { kind: "gone" };
+    return { kind: "turn", running: false };
   }
   return message.type === "system" && message.subtype === "init"
     ? payload
@@ -229,8 +239,8 @@ const partial = (message: NeutralMessage): boolean =>
  * end, or the reply so far re-sent whole.
  */
 const endsPartials = (payload: Held): boolean => {
-  if (payload.kind === "gone") {
-    return true;
+  if (payload.kind === "turn") {
+    return !payload.running;
   }
   if (payload.kind !== "frame") {
     return false;
@@ -353,13 +363,6 @@ export interface TranscriptsShape {
     before: string | undefined,
     through?: string
   ) => Promise<TranscriptPage | HistoryFault | { gone: string }>;
-  /**
-   * The session's process is gone (killed, crashed, ended): a turn it was
-   * running ended with it, with no `result` frame to say so. Its tail stops
-   * saying busy, as its pulse, which the hub forgets with the process, does.
-   * A transcript not built is left unbuilt: one built later starts at rest.
-   */
-  readonly processGone: (instanceId: string) => void;
   /** One of the hub's own lines, `blockId`, taken back out of a built transcript. */
   readonly removeLine: (instanceId: string, blockId: string) => void;
   /**
@@ -380,6 +383,14 @@ export interface TranscriptsShape {
     machineId: string,
     moved: readonly { harness: HarnessKind; sessionId: string }[]
   ) => void;
+  /**
+   * The session's turn runs, or does not, where no frame says so: it is
+   * inside a call, by its agent's pulse, which says nothing by itself until it
+   * ends and always ends in frames; or its process is gone (killed, crashed,
+   * ended) with no `result` to end the turn. A transcript not built is left
+   * unbuilt: one built later asks {@link TranscriptPorts.inCall}.
+   */
+  readonly turn: (instanceId: string, running: boolean) => void;
 }
 
 export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
@@ -427,8 +438,10 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     entry: Entry,
     payload: Held
   ): TranscriptEvent[] => {
-    if (payload.kind === "gone") {
-      return entry.builder.endTurn();
+    if (payload.kind === "turn") {
+      return payload.running
+        ? entry.builder.runTurn()
+        : entry.builder.endTurn();
     }
     if (payload.kind === "line") {
       const { events, after } = entry.builder.applyLine(
@@ -580,6 +593,9 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
       builder.carryTooling(tooling);
     }
     builder.carryCuts(ports.cuts(instanceId));
+    if (ports.inCall(instanceId) && !ports.rewinding(instanceId)) {
+      builder.runTurn();
+    }
     const entry: Entry = {
       build: undefined,
       builder,
@@ -902,11 +918,6 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
         calls: [],
         cause,
       },
-    processGone: (instanceId) => {
-      if (entries.has(instanceId)) {
-        ingest(instanceId, { kind: "gone" });
-      }
-    },
     removeLine: (instanceId, blockId) => {
       const entry = entries.get(instanceId);
       if (entry && entry.loading === null) {
@@ -914,6 +925,11 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
       }
     },
     reread,
+    turn: (instanceId, running) => {
+      if (entries.has(instanceId)) {
+        ingest(instanceId, { kind: "turn", running });
+      }
+    },
     machineRegistered: async (machineId, instanceIds) => {
       const build = ports.build(machineId);
       // One transcript's read failing is that transcript's: the rest of the

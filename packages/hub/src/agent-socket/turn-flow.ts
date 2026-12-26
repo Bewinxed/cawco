@@ -3,10 +3,11 @@
 import type { Account } from "@cawco/core/accounts";
 import { modelNotEnabled, outOfCredit } from "@cawco/core/accounts";
 import { FULL_SEND_ANSWER } from "@cawco/core/asks";
-import { pulseAtWork } from "@cawco/core/fleet-watch";
+import { pulseAtWork, pulseInCall } from "@cawco/core/fleet-watch";
 import type { ArrivingAsk } from "@cawco/core/frames";
 import { harnessName } from "@cawco/core/harness/kinds";
 import { signsInApart } from "@cawco/core/harness/traits";
+import type { SessionPulse } from "@cawco/core/protocol";
 import { asLastErrorKind } from "@cawco/core/relaunch";
 import {
   type NeutralAssistantMessage,
@@ -82,6 +83,7 @@ export type TurnFlowContext = TurnEndedContext &
     | "settleRefusal"
     | "startModelMoves"
     | "takeCredentialTurn"
+    | "transcripts"
     | "turnInFlight"
     | "turnUnderWay"
     | "turnWaiters"
@@ -532,6 +534,22 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
     return "continue";
   };
 
+  /**
+   * A pulse that says the session's turn is inside a call now, to its
+   * transcript. Its rise alone: a pulse that says idle can pass the turn's
+   * last frames, which the agent sends joined and behind it (agent
+   * outbox.ts), and its `result` ends the turn there.
+   */
+  const calledIn = (
+    instanceId: string,
+    was: SessionPulse | undefined,
+    pulse: SessionPulse
+  ): void => {
+    if (pulseInCall(pulse) && !(was && pulseInCall(was))) {
+      ctx.transcripts.turn(instanceId, true);
+    }
+  };
+
   const pulseHeard = (run: FrameRun): FrameAnswer => {
     const { message } = run;
     const body = message.payload;
@@ -540,6 +558,7 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
       if (pulse) {
         const was = ctx.pulses.get(message.instanceId);
         ctx.pulses.set(message.instanceId, pulse);
+        calledIn(message.instanceId, was, pulse);
         if (!was || pulseAtWork(was) !== pulseAtWork(pulse)) {
           ctx.workItems.workMoved(message.instanceId);
         }

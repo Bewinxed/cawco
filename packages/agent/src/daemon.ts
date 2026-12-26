@@ -3028,6 +3028,7 @@ const attach = (
         launchAsks.connected(askHub);
         const spawns = heldSpawns.splice(0);
         takeCustody(ack, spawns);
+        supervisor.sayAtWork();
         sweepAccounts(ack);
         // The welcome read whole: the doors of sessions it no longer has go.
         sweepBrowserDoors(ack);

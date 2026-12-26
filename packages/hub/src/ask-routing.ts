@@ -266,7 +266,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       // mid-turn sent no `result`, and the tail went on saying busy over a
       // session doing nothing (a page read then drew Stop). One that outlived
       // its agent may still be in its turn, which its adoption says.
-      ctx.transcripts.processGone(instanceId);
+      ctx.transcripts.turn(instanceId, false);
       ctx.workItems.turnOver(instanceId);
     }
     // A conversation's turn ends with its process.

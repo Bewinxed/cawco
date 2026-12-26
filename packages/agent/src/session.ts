@@ -4563,6 +4563,10 @@ export class SessionSupervisor {
     holder.session = session;
     // Attached: the live child is this session's process from here, running.
     this.#live.carry(spec.instanceId, session);
+    const call = session.callRunning?.();
+    if (call) {
+      this.#live.callRunning(spec.instanceId, call);
+    }
     detach(
       this.#dateActivity(spec.instanceId, adapter, session, spec.cwd),
       "dateActivity"
@@ -4842,6 +4846,11 @@ export class SessionSupervisor {
           `${instanceId}: it ended, but the containers it started could not be read, so they were not stopped: ${errorText(error)}`
         )
       );
+  }
+
+  /** As the hub welcomes this agent: which of its sessions are at work ({@link LiveSessions.sayAtWork}). */
+  sayAtWork(): void {
+    this.#live.sayAtWork();
   }
 
   /**

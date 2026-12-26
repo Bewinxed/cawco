@@ -170,6 +170,18 @@ export class LiveSessions {
   readonly #pulseAt = new Map<string, number>();
   readonly #pulseTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+  /** `instanceId`'s turn runs a call, which its pulse names from here: one it says as it begins, or one a process taken back is in. */
+  callRunning(
+    instanceId: string,
+    { id, input, name }: { id: string; input: unknown; name: string }
+  ): void {
+    this.#pulseTool.set(instanceId, {
+      name,
+      glance: getToolGlance(ToolInput.safeParse(input).data),
+      toolId: id,
+    });
+  }
+
   /** How many subagents `instanceId` has running now. */
   subagentsRunning(instanceId: string): number {
     return this.#pulseSubagents.get(instanceId)?.size ?? 0;
@@ -271,6 +283,18 @@ export class LiveSessions {
       );
     }
   }
+  /**
+   * The pulse of every carried session that is not at rest, to a hub that has
+   * just welcomed this agent: it holds pulses in memory alone, and a turn in a
+   * long command says nothing by itself until that ends.
+   */
+  sayAtWork(): void {
+    for (const instanceId of this.sessions.keys()) {
+      if (this.#buildPulse(instanceId).activity !== "idle") {
+        this.emitPulse(instanceId, true);
+      }
+    }
+  }
   /** A carried session did something: its rest is counted from now. */
   touch(instanceId: string): void {
     if (this.sessions.has(instanceId)) {
@@ -296,11 +320,7 @@ export class LiveSessions {
         if (block.type !== "tool_use") {
           continue;
         }
-        this.#pulseTool.set(instanceId, {
-          name: block.name,
-          glance: getToolGlance(ToolInput.safeParse(block.input).data),
-          toolId: block.id,
-        });
+        this.callRunning(instanceId, block);
         this.emitPulse(instanceId, false);
         return;
       }
