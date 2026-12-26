@@ -4,6 +4,7 @@
 
 import type { SkillFile } from "@cawco/core/fleet";
 import { maskMcpServer } from "@cawco/core/fleet-secrets";
+import { traitsOf } from "@cawco/core/harness/traits";
 import type { SupportedCommands } from "@cawco/core/session-messages";
 import {
   type ListedSkill,
@@ -134,13 +135,50 @@ const fleetCommands = (
   }));
 };
 
+/**
+ * The skills session `asked` has, by the names a message gives them: those
+ * its newest `init` listed, and, for a harness that lists no plugin's or
+ * before any `init`, CawCo's own besides ({@link fleetCommands}), as the
+ * conversation's `/` menu joins the two (dashboard SessionPane `commands`).
+ * No machine is asked, so a sleeping session answers. None for no such
+ * session.
+ */
+const sessionSkills = (
+  db: FleetCallsContext["db"],
+  asked: string
+): SupportedCommands => {
+  const [row] = db.getInstancesByIds([db.instanceIdOf(asked)]);
+  if (!row) {
+    return [];
+  }
+  const own = db.instanceCommands(row.id)?.skills ?? [];
+  const fleet = fleetCommands(db, row.projectId ?? undefined);
+  const said = new Map(fleet.map((skill) => [skill.name, skill]));
+  const whole = own.length > 0 && traitsOf(row.harness).loadsPlugins;
+  return [...new Set([...own, ...(whole ? [] : said.keys())])].map((name) => ({
+    name,
+    description: said.get(name)?.description ?? "",
+    argumentHint: "",
+    kind: "skill",
+  }));
+};
+
 export const fleetRoutes = (ctx: FleetCallsContext) => {
   const { read } = fleetCalls(ctx);
-  return new Elysia()
-    .get("/api/fleet", () => read())
-    .get(
-      "/api/fleet/commands",
-      { query: t.Object({ project: t.Optional(t.String()) }) },
-      ({ query }) => fleetCommands(ctx.db, query.project)
-    );
+  return (
+    new Elysia()
+      .get("/api/fleet", () => read())
+      .get(
+        "/api/fleet/commands",
+        { query: t.Object({ project: t.Optional(t.String()) }) },
+        ({ query }) => fleetCommands(ctx.db, query.project)
+      )
+      // What `/` names in a comment, a note or a reply this session will read.
+      // The dashboard's alone, so out of the app's API document.
+      .get(
+        "/api/instances/:id/skills",
+        { detail: { hide: true } },
+        ({ params }) => sessionSkills(ctx.db, params.id)
+      )
+  );
 };

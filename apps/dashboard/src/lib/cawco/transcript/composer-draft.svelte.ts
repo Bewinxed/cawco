@@ -231,6 +231,9 @@ export class ComposerDraft {
     this.focusWanted = true;
   }
 
+  /** A file is held over what takes it into this draft (file-drop.ts): its composer draws where it will land. */
+  over = $state(false);
+
   /**
    * The composer's own attach picker, asked for from outside it (Files'
    * empty Attachments): the composer drawing this draft opens it and clears

@@ -27,7 +27,7 @@
    * from before mentions were references holds the old form).
    *
    * A skill the session has, named whole (`/name`, skill-chips.ts), is its
-   * chip (SkillChip) anywhere in the message: put in from outside (a command
+   * chip (SkillName) anywhere in the message: put in from outside (a command
    * picked from the / menu, a draft restored) or typed, once a space follows
    * it. It is sent as exactly `/name`, so the string is byte for byte what
    * was written, and a command at its start still runs as one. Every chip
@@ -42,10 +42,11 @@
    * and drop: what it handles (`defaultPrevented`) the field leaves. Any
    * other attribute and attachment given lands on the field itself.
    *
-   * The menu stands straight on the composer's pill in its stack's card
-   * (`menuStack`, ComposerStack `straight`), at the composer's width, in
-   * front of every pile, as the composer's `/` menu does: a rival opening
-   * (find's places, the canvas, the `/` menu) puts it away.
+   * The menu stands where the composer's `/` menu does (`menuStack`): in a
+   * conversation straight on the pill in its stack's card (ComposerStack
+   * `straight`), in front of every pile, a rival opening (find's places, the
+   * canvas, the `/` menu) putting it away; in a card, in the composer's
+   * float (MenuFloat).
    *
    * Keys while the menu is open: ↑↓ move, ↵ or Tab inserts, Escape leaves
    * the text plain; a whole word that matches nothing closes it.
@@ -55,9 +56,9 @@
   import { track } from "#lib/platform/track.js";
   import { cn } from "#lib/utils.js";
   import { copyChips } from "../chip-copy";
-  import type SkillChip from "../SkillChip.svelte";
+  import SkillName from "../SkillName.svelte";
   import type { Skill } from "../skill-chips";
-  import type { ComposerStack } from "../transcript/composer-stack.svelte";
+  import type { MenuStands } from "../transcript/composer-stack.svelte";
   import FindGlyph from "./FindGlyph.svelte";
   import { type RowGlyph, referenceGlyph, rowOf } from "./find-rows";
   import MentionMenu from "./MentionMenu.svelte";
@@ -105,14 +106,10 @@
     /** Whether "@" names anything here; off, an "@" is only text. */
     names?: boolean;
     /**
-     * The session's skills by name, each named whole drawn as its chip
-     * (`chip`, SkillChip: the composer's fleet hands it in, so a field with
-     * no skills loads none of it).
+     * The skills a `/name` may name here, by name, each named whole drawn
+     * as its chip (SkillName).
      */
-    skills?: {
-      chip: typeof SkillChip;
-      named: ReadonlyMap<string, Skill>;
-    } | null;
+    skills?: ReadonlyMap<string, Skill> | null;
     phone?: boolean;
     placeholder?: string;
     /** The hint in full, drawn instead of `placeholder` where the field holds it on one line (design.css `hint-fit`). */
@@ -120,8 +117,8 @@
     label?: string;
     onsubmit?: (text: string) => void;
     editor?: HTMLDivElement | null;
-    /** The composer's stack, whose card the menu stands in. */
-    menuStack: ComposerStack;
+    /** Where the composer's menus stand: its stack's card, or its float. */
+    menuStack: MenuStands;
     class?: ClassValue;
   } & Handlers &
     Omit<
@@ -272,10 +269,10 @@
   function wordsOf(text: string): Node[] {
     const out: Node[] = [];
     const known = skills;
-    const pattern = known ? skillWords(known.named.keys()) : null;
+    const pattern = known ? skillWords(known.keys()) : null;
     let from = 0;
     for (const match of known && pattern ? text.matchAll(pattern) : []) {
-      const skill = known?.named.get(match[1]);
+      const skill = known?.get(match[1]);
       const start = match.index ?? 0;
       if (!(known && skill)) {
         continue;
@@ -283,7 +280,7 @@
       if (start > from) {
         out.push(document.createTextNode(text.slice(from, start)));
       }
-      out.push(skillChip(known.chip, skill));
+      out.push(skillChip(skill));
       from = start + match[0].length;
     }
     if (from < text.length) {
@@ -293,19 +290,19 @@
   }
 
   /**
-   * A skill's chip, drawn by SkillChip and moved into the field. Its holder
+   * A skill's chip, drawn by SkillName and moved into the field. Its holder
    * keeps what Svelte leaves beside it (its block's anchor) out of the
    * message, and takes the chip back to be unmounted where it was mounted.
    */
-  function skillChip(drawn: typeof SkillChip, skill: Skill): HTMLElement {
+  function skillChip(skill: Skill): HTMLElement {
     const holder = document.createElement("span");
-    const mounted = mount(drawn, {
+    const mounted = mount(SkillName, {
       target: holder,
       props: { skill, field: true },
     });
     const chip = holder.querySelector<HTMLElement>("[data-skill-chip]");
     if (!chip) {
-      throw new Error(`SkillChip drew no chip for /${skill.name}`);
+      throw new Error(`SkillName drew no chip for /${skill.name}`);
     }
     chips.set(chip, () => {
       holder.prepend(chip);
@@ -320,7 +317,7 @@
    * also at the text's end.
    */
   function namesSkill(ends: "end" | "space"): boolean {
-    const pattern = skills ? skillWords(skills.named.keys(), ends) : null;
+    const pattern = skills ? skillWords(skills.keys(), ends) : null;
     if (!(pattern && editor)) {
       return false;
     }
@@ -793,6 +790,8 @@
     }
     if (mention.open && menuKey(event)) {
       event.preventDefault();
+      // The menu's alone, as the `/` menu's keys are (Composer `onkeydown`).
+      event.stopPropagation();
       return;
     }
     hostKeydown?.(event);

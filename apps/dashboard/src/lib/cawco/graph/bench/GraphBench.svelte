@@ -673,6 +673,7 @@
               {away}
               draft={benchDraft}
               link={`#comment-${one.number}`}
+              to={null}
               name={away ? commentWords.offPage(away) : (one.title ?? "")}
               onclose={() => undefined}
               ondelete={() => Promise.resolve()}

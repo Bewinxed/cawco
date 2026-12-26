@@ -20,7 +20,7 @@ import type {
 import type { SubagentState } from "#lib/utils/flow-types.js";
 import { browser } from "$app/env";
 import { noteChange } from "../repeated-keys";
-import { detailsOf, sameCommands } from "../slash-commands";
+import { type CommandState, detailsOf } from "../slash-commands";
 import { warmCompactionMark } from "../transcript/compaction-mark";
 import { holdsCompaction } from "../transcript/rows";
 import type { Message, Rows } from "../types";
@@ -301,6 +301,34 @@ function applyTail(target: SessionState, tail: Partial<TranscriptTail>): void {
       branch.streaming = tail.streams[branch.toolUseId] ?? "";
     }
   }
+}
+
+/** Whether two `/` menus say the same: the same names, skills and details, answered at the same time. */
+function sameCommands(a: CommandState, b: CommandState): boolean {
+  return (
+    a.at === b.at &&
+    equal(a.names, b.names) &&
+    equal(a.skills, b.skills) &&
+    sameDetails(a.detailed, b.detailed)
+  );
+}
+
+function sameDetails(
+  a: CommandState["detailed"],
+  b: CommandState["detailed"]
+): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (!(a && b) || a.size !== b.size) {
+    return false;
+  }
+  for (const [name, command] of a) {
+    if (!equal(command, b.get(name))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**

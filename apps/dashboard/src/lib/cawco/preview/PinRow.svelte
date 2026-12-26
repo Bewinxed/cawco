@@ -33,6 +33,8 @@
     IconUser,
   } from "#lib/icons.js";
   import { formatAgeShort } from "#lib/utils/time.js";
+  import { readAs } from "../find/mention.svelte";
+  import SaidWords from "../SaidWords.svelte";
   import { attachedTo, lastActivity, STRIP } from "./comment-rows";
   import PinDot from "./PinDot.svelte";
   import { aroundHit, segments, wordsOf } from "./pin-marks";
@@ -162,9 +164,10 @@
               "mt-inside line-clamp-2 text-pretty wrap-anywhere type-body",
               "text-tx",
             ]}
-            >{#each segments(wordsOf(pin, firstWords, marked), marked) as part, at (at)}{#if part.hit}<mark
-                  class="rounded-xs bg-highlight text-inherit">{part.text}</mark
-                >{:else}{part.text}{/if}{/each}</span
+            ><SaidWords
+              {marked}
+              text={wordsOf(pin, firstWords, marked)}
+            /></span
           >
         {/if}
         {#if attached.length > 0}
@@ -246,10 +249,12 @@
               >{#if back.unread}<span
                   class="me-items font-medium text-needs"
                   data-slot="new-answer">{said.newAnswer}</span
-                >{/if}{#each segments(marked.length > 0 ? aroundHit(back.text, marked) : back.text, marked) as part, at (at)}{#if part.hit}<mark
-                    class="rounded-xs bg-highlight text-inherit"
-                    >{part.text}</mark
-                  >{:else}{part.text}{/if}{/each}</span
+                >{/if}<SaidWords
+                {marked}
+                text={marked.length > 0
+                  ? aroundHit(readAs(back.text), marked)
+                  : back.text}
+              /></span
             ></span
           >
         {/if}

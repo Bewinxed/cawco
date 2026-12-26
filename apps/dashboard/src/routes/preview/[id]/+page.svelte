@@ -15,7 +15,8 @@
      beside it), Open in new tab (it is that tab), Undock (no composer
      takes a canvas back), the questions an agent's replies carry (its
      reply box answers them in words), and the faces of a page's links,
-     which a press opens from the dashboard. A browser's stream reaches only
+     which a press opens from the dashboard. What a comment names is its
+     chip, with nothing to press (markdown-names.ts). A browser's stream reaches only
      its session's panel, so a browser opens there.
 
      scripts/preview-tab-check.ts holds the route to that: none of the
@@ -31,6 +32,8 @@
   import { onDestroy, onMount, untrack } from "svelte";
   import { askOpen, openAsked } from "#lib/cawco/artifact-names.svelte.js";
   import CanvasStages from "#lib/cawco/canvas/CanvasStages.svelte";
+  import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
+  import { namedMarkdown } from "#lib/cawco/markdown-names.js";
   import Overlays from "#lib/cawco/Overlays.svelte";
   import { ArtifactSession } from "#lib/cawco/preview/artifact-session.svelte.js";
   import { downStatesModule } from "#lib/cawco/preview/down-states-module.js";
@@ -112,6 +115,7 @@
     },
   });
   setPaneFleet(session);
+  provideMarkdownFleet(() => namedMarkdown);
 
   $effect(() => {
     const wanted = id;

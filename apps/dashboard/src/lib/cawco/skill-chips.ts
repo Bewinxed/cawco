@@ -1,7 +1,7 @@
 /**
- * A skill named in a message, drawn as its chip (SkillChip): in the
- * composer while it is written (MentionField) and in the transcript once it
- * is sent (the markdown's code spans).
+ * A skill named in a message, drawn as its chip: in the composer while it
+ * is written (MentionField, SkillName) and in the transcript once it is sent
+ * (the markdown's code spans, SkillChip).
  *
  * A skill is named by `/name`, a whole word, as core skill-words.ts reads
  * it: the rule each harness's delivery marks the named skills by.

@@ -3,7 +3,7 @@
  * conversation's composer shows: the live store and its reads, a queued
  * message's lift, a harness's refusal and its relaunch, `/mcp auth`'s
  * sign-in, and the delegate tray, the ask it grows into, the away note and the
- * project offer on its stack, the minimized question's face, the recall wheel, the canvas, the skill chips
+ * project offer on its stack, the minimized question's face, the recall wheel, the canvas
  * and the suggestion chips. Every composer in the app is handed it
  * (Composer `fleet`), so each part is in its first frame. Composer imports
  * its type alone, so a comment's reply (the artifact page's comment kit, a
@@ -21,7 +21,6 @@ import {
 } from "../harness-block.svelte";
 import CawFace from "../home/CawFace.svelte";
 import { paneSaid } from "../pane-said.svelte";
-import SkillChip from "../SkillChip.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { replaceQueued } from "../stores/commands.svelte";
 import { mcpServersStore } from "../stores/mcp-servers.svelte";
@@ -62,7 +61,6 @@ export const composerFleet = {
   ProjectOffer,
   Prompt,
   RecallWheel,
-  SkillChip,
   SuggestionChips,
   forgetRelaunch,
   harnessBlockOf,

@@ -92,6 +92,7 @@
   import type { SendExtras } from "../send-store";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
   import DocThumb from "../transcript/DocThumb.svelte";
+  import { takesFiles } from "../transcript/file-drop";
   import Shot from "../transcript/Shot.svelte";
   import Turn from "../turn/Turn.svelte";
   import Well from "../turn/Well.svelte";
@@ -136,7 +137,10 @@
     away,
     questions,
     waits = false,
+    to,
   }: {
+    /** The session a reply goes to (CommentComposer `to`). */
+    to: string | null;
     /**
      * The questions an agent's replies carry (`comment_reply`'s question),
      * open, by their ask's id (core `ThreadEntry.ask`): each is drawn under
@@ -300,6 +304,13 @@
   });
   let head = $state<HTMLElement | null>(null);
   let foot = $state<HTMLDivElement | null>(null);
+  // A file let go anywhere on the card joins the reply.
+  $effect(() => {
+    const card = foot?.parentElement;
+    if (card && !unsent?.whole) {
+      return takesFiles(() => draft)(card) ?? undefined;
+    }
+  });
   /** The thread's start (its pill, name and place) and the foot alone outgrow the card (a phone's keyboard over a short well). */
   let squeezed = $state(false);
   // When the head and the foot alone outgrow the card, the thread keeps its
@@ -617,7 +628,7 @@
       {entry.text}
     </p>
   {:else}
-    <MessageBody source={entry.text} />
+    <MessageBody said={entry.by === "person"} source={entry.text} />
   {/if}
 {/snippet}
 <!-- No head band (the artifact panel's surface brief, A thread beside its
@@ -1011,6 +1022,7 @@
       {placeholder}
       sendError={problem ?? ""}
       {sending}
+      {to}
       {waits}
     />
   {/if}

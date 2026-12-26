@@ -25,12 +25,22 @@ export const commentsFull = (
 ): string =>
   `This page's comments hold ${held.toLocaleString("en-US")} of ${most.toLocaleString("en-US")} bytes, so ${what === "page" ? "they hold no more" : `the ${what} wasn't kept`}. Resolve or delete a comment, then try again.`;
 
+/**
+ * The person's own words in a delivery, as they wrote them, after `opens`:
+ * a list item, each further line of theirs indented under it. Never quoted
+ * as JSON: a skill they name on a line of its own or in quotes would read as
+ * `\\n/name`, which no harness takes for one (skill-words.ts).
+ */
+const saidLine = (opens: string, text: string): string =>
+  `${opens}${text.replaceAll("\n", `\n${UNDER}`)}`;
+/** What a further line of the person's words stands under its item by. */
+const UNDER = "  ";
+
 /** What a delivery's line of the person's note opens with. */
 const NOTED = "- My note with these comments: ";
 
 /** A delivery's line for the person's note with the comments they held and sent together. */
-export const notedLine = (text: string): string =>
-  `${NOTED}${JSON.stringify(text)}`;
+export const notedLine = (text: string): string => saidLine(NOTED, text);
 
 /** A delivery's line for what an update changed under a comment the agent didn't answer: its element, before and after. */
 export const askedAgainLine = (item: ChangedItem): string =>
@@ -39,20 +49,30 @@ export const askedAgainLine = (item: ChangedItem): string =>
 /** What a delivery's line of the person's words in a pin's thread opens with. */
 const WROTE = "- I wrote: ";
 
-/** A delivery's line for the person's words in a pin's thread: what a probe reads them by. */
-export const wroteLine = (text: string): string =>
-  `${WROTE}${JSON.stringify(text)}`;
+/** A delivery's line for the person's words in a pin's thread. */
+export const wroteLine = (text: string): string => saidLine(WROTE, text);
 
 /**
- * The lines of delivery `text` that say what the person wrote ({@link
+ * What the person wrote in delivery `text`, each item whole ({@link
  * wroteLine}, {@link notedLine}), in order: a send's `personSaid`. Whatever
  * else a delivery quotes (an element's text, a file's name) stands inside
  * a line of its own, so none of it opens as one of these.
  */
-export const wroteLinesOf = (text: string): string[] =>
-  text
-    .split("\n")
-    .filter((line) => line.startsWith(WROTE) || line.startsWith(NOTED));
+export const wroteLinesOf = (text: string): string[] => {
+  const items: string[] = [];
+  let open = false;
+  for (const line of text.split("\n")) {
+    if (line.startsWith(WROTE) || line.startsWith(NOTED)) {
+      items.push(line);
+      open = true;
+    } else if (open && line.startsWith(UNDER)) {
+      items.push(`${items.pop()}\n${line}`);
+    } else {
+      open = false;
+    }
+  }
+  return items;
+};
 
 /**
  * A delivery's opening section when the marks stand on files in another

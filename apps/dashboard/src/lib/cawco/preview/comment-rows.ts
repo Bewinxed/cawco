@@ -9,6 +9,7 @@ import {
 } from "@cawco/core/comments/model";
 import { field, type MatchEntry, matchOf, parse } from "@cawco/core/find-match";
 import { pinName } from "@cawco/core/pin-name";
+import { readAs } from "../find/mention.svelte";
 import type { PendingFile } from "../transcript/composer-draft.svelte";
 
 /** The words a pin is found by (Find's engine, core find-match): its number, its words, where it stands, and whether it is open. */
@@ -21,7 +22,7 @@ const searchEntry = (pin: Pin): MatchEntry => ({
       "transcript",
       pin.thread
         .flatMap((entry) => [
-          entry.text,
+          readAs(entry.text),
           ...(entry.attachments ?? []).map((one) => one.name),
         ])
         .join(" ")

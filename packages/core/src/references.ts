@@ -34,7 +34,7 @@ import { isOneOf } from "./one-of";
  * the place any handle a tool resolves to one, hub places.ts, as a work
  * item's id; the path the rest, slashes and all).
  */
-const REFERENCE_KINDS = [
+export const REFERENCE_KINDS = [
   "session",
   "pin",
   "change",

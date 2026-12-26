@@ -158,13 +158,15 @@
        while the canvas stands, it stands in the grown shape over the field,
        above its surface; while an ask holds the composer it steps aside with
        the rest. It stands as the delegate tray's row does: its chips start
-       on the composer's edge, a step of room above and below, and it wraps
+       on the composer's edge, or in a card, whose edge may be the screen's,
+       on its inset with the words under them; a step of room above and
+       below, and it wraps
        rather than scrolls, so no clip cuts a chip's ring or its remove's
        touch area. -->
   <Unfold
     ><div
       data-atts
-      class="flex flex-wrap gap-items pointer-events-auto transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 group-data-asking/dock:opacity-0 group-data-asking/dock:invisible group-data-asking/dock:transition-fade-hide"
+      class="flex flex-wrap gap-items pointer-events-auto group-data-flush/dock:px-inset transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 group-data-asking/dock:opacity-0 group-data-asking/dock:invisible group-data-asking/dock:transition-fade-hide"
       {...reflow()}
     >
       {#if folded}

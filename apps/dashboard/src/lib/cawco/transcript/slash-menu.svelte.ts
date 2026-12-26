@@ -101,6 +101,8 @@ export interface SlashMenuParts {
   commands: () => AvailableCommand[];
   draft: () => ComposerDraft;
   field: () => HTMLDivElement | null;
+  /** Its list's id, its own on a page with other composers: each row's starts with it. */
+  id: string;
   /** The list, which scrolls. */
   list: () => HTMLElement | null;
   mentionField: () => ReturnType<typeof MentionField> | undefined;
@@ -249,7 +251,10 @@ export class SlashMenu {
    */
   readonly domIds = $derived(
     new Map(
-      this.listed.map((entry, index) => [entry.id, `composer-entry-${index}`])
+      this.listed.map((entry, index) => [
+        entry.id,
+        `${this.#parts.id}-${index}`,
+      ])
     )
   );
   readonly activeDescendant = $derived(

@@ -9,7 +9,9 @@
   as soon as the draft holds words or an attachment (`hasContent`), so a
   picture alone sends. Attach is the `sm` ghost paperclip; paste and drop
   attach as in chat, every attachment uploaded by reference as it is
-  attached. No `/` and no `@`.
+  attached. `/` names the skills of the session that gets the comment
+  (`to`), and `@` what a message names; both menus stand in the composer's
+  float (MenuFloat).
 
   Where the words may be held (`onhold`), Hold stands before the send glyph,
   in words, and ⌥↩ (Alt+Enter) holds as ↩ sends: the comment waits, hollow
@@ -29,6 +31,10 @@
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { IconChevronDown, IconLayers } from "#lib/icons.js";
   import type { SendExtras } from "../send-store";
+  import {
+    refreshSessionSkills,
+    sessionSkills,
+  } from "../session-skills.svelte";
   import Composer from "../transcript/Composer.svelte";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
 
@@ -46,7 +52,10 @@
     onhold,
     onchange,
     waits = false,
+    to,
   }: {
+    /** The session the comment goes to: whose skills `/` offers, and never offered by `@` itself. None while no session holds the page. */
+    to: string | null;
     draft: ComposerDraft;
     /** What the send glyph does here, as its label and tooltip. */
     action: "Comment" | "Reply";
@@ -180,13 +189,18 @@
   <Composer
     {action}
     attach
-    commands={[]}
+    commands={sessionSkills(to)}
     also={onhold ? hold : undefined}
     onalso={onhold}
     {draft}
     flush
     lead={chain.length > 0 ? lead : undefined}
-    mentionsFrom={null}
+    mentionsFrom={to ?? ""}
+    onmenu={() => {
+      if (to) {
+        refreshSessionSkills(to);
+      }
+    }}
     onstop={() => undefined}
     onsubmit={(text, extras) => onsubmit(text, extras)}
     paneVisible={false}

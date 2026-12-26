@@ -62,10 +62,12 @@
   import { directionItems } from "../graph/graph-head";
   import { TuneSession } from "../graph/tune/tune-session.svelte";
   import QuestionsOnPage from "../question/QuestionsOnPage.svelte";
+  import { sessionSkills } from "../session-skills.svelte";
   import { sideExpand } from "../side/expand";
   import { HEAD_PRIORITY, type HeadItem } from "../side/head";
   import SideSurface from "../side/SideSurface.svelte";
   import TitleGlass from "../side/TitleGlass.svelte";
+  import { setSkills, skillsOf } from "../skill-chips";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
   import { browserHead } from "./browser-head";
   import ChangeLines from "./ChangeLines.svelte";
@@ -169,6 +171,9 @@
    * only once the switch has painted (`afterPaint`).
    */
   const paneId = $props.id();
+  /** The skills of the session the page's comments go to: each one named in them is drawn as its chip. */
+  const heardSkills = $derived(skillsOf(sessionSkills(instanceId)));
+  setSkills(() => heardSkills);
   const paneSubject = new PaneSubject({
     instanceId: () => instanceId,
   });
@@ -1246,6 +1251,7 @@
       placeholder={commentWords.composeHint}
       sendError={pinComposer.composing.error}
       sending={pinComposer.composing.sending}
+      to={instanceId}
       waits={paneDoc.linkDown !== null}
     />
   {/if}
@@ -1316,6 +1322,7 @@
         : null}
       {pin}
       questions={paneSubject.fleet.threadQuestions?.(pin)}
+      to={instanceId}
       waits={paneDoc.linkDown !== null}
       placing={paneMode.placing === pin.id}
       problem={pinThread.cardError}
