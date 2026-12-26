@@ -241,14 +241,28 @@
   // folder written by hand): the file is read again. Its times are whole
   // seconds, so a change in the second of the last one (a tracker's sync
   // beside you) shows the list no newer time; the frame still says it.
-  let heard = { id: "", changes: 0 };
+  // Another task's change is told by that task's name alone: one that came to
+  // wait on this one, or that it waits on, moved. The list's row for this
+  // task, read at every change, has its edges new, and the file is read again.
+  let heard: { changes: number; edges: string | null; id: string } = {
+    id: "",
+    changes: 0,
+    edges: null,
+  };
   $effect(() => {
     const id = taskId;
     const changes = tickersStore.taskChangedOf(projectId, id);
-    if (heard.id === id && heard.changes !== changes) {
+    const edges = summary
+      ? JSON.stringify([summary.waits, summary.unblocks, summary.parts])
+      : null;
+    if (
+      heard.id === id &&
+      (heard.changes !== changes ||
+        (heard.edges !== null && edges !== null && heard.edges !== edges))
+    ) {
       untrack(() => detach(read(id), "read"));
     }
-    heard = { id, changes };
+    heard = { id, changes, edges };
   });
   // The list says it changed (a move, a comment, an attempt or its result,
   // from anywhere): the file is read again.
