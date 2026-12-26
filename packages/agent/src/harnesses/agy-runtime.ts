@@ -148,6 +148,7 @@ import {
 } from "./agy-frames";
 import {
   type AgyStep,
+  cancelRow,
   compactionRows,
   compactions,
   refusedCalls,
@@ -279,6 +280,8 @@ const STEP_MESSAGE = /^step-(\d+)$/u;
 interface Turn {
   /** The conversation's last step before it began (agy-outcome.ts `lastStep`), or before it went on in a new one ({@link AgySession.#setAside}). */
   after: number;
+  /** When CawCo first sent it a cancel. */
+  cancelledAt?: number;
   /** The step of its last compaction said ({@link AgySession.#sayCompacted}); none said yet. */
   compacted?: number;
   /** Set while the `/compact` that began it compacts. */
@@ -2086,7 +2089,11 @@ class AgySession {
     const turnUsage = this.#turnUsage();
     this.#emit({
       type: "result",
-      uuid: crypto.randomUUID(),
+      // The name a transcript read back gives it (agy-history.ts).
+      uuid:
+        stopReason === "cancelled" && turn?.cancelledAt !== undefined
+          ? cancelRow(sessionId, turn.cancelledAt)
+          : crypto.randomUUID(),
       subtype: fault ? "error_during_execution" : "success",
       is_error: fault !== undefined,
       result: lastText,
@@ -2150,13 +2157,16 @@ class AgySession {
       for (const id of this.#pendingHere()) {
         this.#cancelled.add(id);
       }
-      if (this.#cancelled.size > 0) {
-        // agy writes no result of a call its cancel ends: the cancel is
-        // noted after the last step agy has made, for a transcript read
-        // back to close them there (agy-history.ts).
+      if (turn.cancelledAt === undefined) {
+        // agy writes nothing of a cancel, nor a result of a call it ends:
+        // it is noted, for a transcript read back to close the calls after
+        // the last step agy has made, and to say the turn was interrupted at
+        // its end (agy-history.ts).
+        turn.cancelledAt = Date.now();
         const cancel = {
-          at: Date.now(),
+          at: turn.cancelledAt,
           after: lastStep(this.#steps(), sessionId),
+          from: turn.after,
         };
         this.#note(sessionId, (note) => ({
           ...note,

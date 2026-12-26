@@ -55,7 +55,13 @@ const HostNoteSchema = Schema.Struct({
   title: Schema.optional(Schema.String),
   itemsAfter: Schema.optional(Schema.Number),
   cancels: Schema.optional(
-    Schema.Array(Schema.Struct({ at: Schema.Number, after: Schema.Number }))
+    Schema.Array(
+      Schema.Struct({
+        at: Schema.Number,
+        after: Schema.Number,
+        from: Schema.optional(Schema.Number),
+      })
+    )
   ),
 });
 
@@ -79,8 +85,8 @@ export interface AgyNote {
   readonly accountId?: string;
   /** Its tool calls as their live rows name them, in the order they were made. */
   readonly calls?: readonly AgyCall[];
-  /** Each time CawCo cancelled its turn: when, and the last step agy had made then. */
-  readonly cancels?: readonly { after: number; at: number }[];
+  /** Each time CawCo cancelled its turn: when, the last step agy had made then, and the last before that turn. */
+  readonly cancels?: readonly { after: number; at: number; from?: number }[];
   readonly createdAt?: number;
   readonly customTitle?: string;
   readonly cwd?: string;

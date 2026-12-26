@@ -50,6 +50,7 @@ import { Option, Schema } from "effect";
 import type { TranscriptSpan } from "../harness";
 import { withoutHookNotice } from "./agy-frames";
 import { windowOf } from "./codex-history";
+import { interruptedEntry } from "./interrupted-entry";
 
 const ToolCallSchema = Schema.Struct({
   name: Schema.String,
@@ -255,7 +256,13 @@ export const refusedCalls = (
 interface AgyCancel {
   readonly after: number;
   readonly at: number;
+  /** The last step agy had made before the turn it cut began; none on one noted before this was. */
+  readonly from?: number;
 }
+
+/** The name of the row a cancel sent `at` leaves in conversation `sessionId`: its turn's result, live and read back. */
+export const cancelRow = (sessionId: string, at: number): string =>
+  `agy-${sessionId}-cancel-${at}`;
 
 /** One stop CawCo made of the conversation (agy-notes.ts `AgyNote.stops`). */
 interface AgyStop {
@@ -679,17 +686,42 @@ export const agyEntries = (
       }
     }
   };
+  // The line of a turn a cancel cut stands at that turn's end: before the
+  // next prompt after its own, whose step agy may write only once the cancel
+  // was sent.
+  const lines = cancels.flatMap(({ at, from }) =>
+    from === undefined ? [] : [{ at, from, begun: false }]
+  );
+  const linesBefore = (index: number) => {
+    for (const line of lines.filter(({ begun }) => begun)) {
+      lines.splice(lines.indexOf(line), 1);
+      read.entries.push(
+        interruptedEntry(
+          as.sessionId,
+          cancelRow(as.sessionId, line.at),
+          new Date(line.at).toISOString()
+        )
+      );
+    }
+    for (const line of lines) {
+      line.begun = line.from < index;
+    }
+  };
   for (const step of steps) {
     const at = step.created_at ? Date.parse(step.created_at) : Number.NaN;
     if (!Number.isNaN(at)) {
       stopsUntil(at);
     }
     cancelsBefore(step.step_index);
+    if (step.type === "USER_INPUT") {
+      linesBefore(step.step_index);
+    }
     STEP_ROWS[step.type]?.(read, step, stepRow(as.sessionId, step.step_index));
     read.lastAt = step.created_at ?? read.lastAt;
   }
   stopsUntil(Number.POSITIVE_INFINITY);
   cancelsBefore(Number.POSITIVE_INFINITY);
+  linesBefore(Number.POSITIVE_INFINITY);
   return read.entries;
 };
 

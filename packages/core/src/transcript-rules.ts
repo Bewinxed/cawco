@@ -81,6 +81,7 @@ import {
   OWN_SETTINGS,
   REPEATED_FAILURE,
   REPEATED_FAILURE_LIMIT,
+  wasInterrupted,
 } from "./session-messages";
 import { shortId } from "./short-id";
 import { withoutSkillMarkers } from "./skill-words";
@@ -882,6 +883,18 @@ export function mapFrame(
       // is the common one, and it reports cost too. `total_cost_usd` is
       // cumulative, so the session overwrites rather than accumulates.
       mapping.cost = sdk.total_cost_usd;
+      // A turn an interrupt cut, however its harness ended it: Codex's and
+      // Antigravity's close as a success, OpenCode's as `aborted`.
+      if (wasInterrupted(sdk) && !sdk.failedSends?.length) {
+        mapping.blocks.push(
+          systemLine(base, "ui.interrupted", "Interrupted", {
+            noteTitle: "Interrupted",
+            totalCost: sdk.total_cost_usd,
+            numTurns: sdk.num_turns,
+          })
+        );
+        break;
+      }
       // An error that failed the sends it closed on is said on their rows,
       // which carry it live and after a reload alike (`failedSends`).
       if (sdk.subtype === "success" || sdk.failedSends?.length) {

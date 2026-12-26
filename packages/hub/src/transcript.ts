@@ -22,7 +22,6 @@ import {
   type SendRecord,
   type SessionMessage,
   STREAM_SO_FAR,
-  wasInterrupted,
 } from "@cawco/core/session-messages";
 import { isMoment, isRecordAt } from "@cawco/core/transcript-place";
 import {
@@ -1067,21 +1066,19 @@ export class TranscriptBuilder {
         continue;
       }
       // The harness said the turn was cut short — its interrupt line, just
-      // drawn — and the error result closing that turn is the line's receipt.
+      // drawn — and the result closing that turn is the line's receipt.
       if (
-        block.type === "result.error" &&
+        frame.type === "result" &&
         !mapping.agentId &&
         this.rows.at(-1)?.type === "ui.interrupted"
       ) {
         continue;
       }
-      // A `result.error` its harness says an interrupt cut, or one in the
-      // shadow of an interrupt, is the receipt of a deliberate stop, not a
-      // failure: the quiet one-word line.
+      // A `result.error` in the shadow of an interrupt is the receipt of a
+      // deliberate stop, not a failure: the quiet one-word line.
       if (
         block.type === "result.error" &&
-        ((frame.type === "result" && wasInterrupted(frame)) ||
-          now - this.interruptedAt <= INTERRUPT_WINDOW_MS)
+        now - this.interruptedAt <= INTERRUPT_WINDOW_MS
       ) {
         block.type = "ui.interrupted";
         block.metadata = { ...block.metadata, noteTitle: "Interrupted" };

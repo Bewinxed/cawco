@@ -47,6 +47,7 @@ import type {
   SlashCommand,
   StoredRun,
 } from "@cawco/core/session-messages";
+import { INTERRUPTED_TURN } from "@cawco/core/session-messages";
 import { hiddenSkill, withoutSkillMarkers } from "@cawco/core/skill-words";
 import { type ToolSpec, toolSpec } from "@cawco/core/tools";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
@@ -598,7 +599,7 @@ export function toBlocks(content: unknown): NeutralAssistantBlock[] {
 const failedTurn = (
   sessionKey: string,
   entry: { id: string; timestamp: string },
-  errorMessage: string
+  { errorMessage, stopReason }: { errorMessage: string; stopReason?: string }
 ): SessionMessage => ({
   type: "system",
   uuid: `${entry.id}:error`,
@@ -610,6 +611,7 @@ const failedTurn = (
     subtype: "error_during_execution",
     is_error: true,
     errors: [errorMessage],
+    ...(stopReason === "aborted" ? { stop_reason: INTERRUPTED_TURN } : {}),
   },
   parent_tool_use_id: null,
   parent_agent_id: null,
@@ -643,7 +645,7 @@ const assistantEntries = (
         ]
       : []),
     ...(errorMessage && !retried
-      ? [failedTurn(sessionKey, entry, errorMessage)]
+      ? [failedTurn(sessionKey, entry, { errorMessage, stopReason })]
       : []),
   ];
 };

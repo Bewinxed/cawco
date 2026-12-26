@@ -28,6 +28,7 @@ import { codexToRead, linkFleetSkills } from "./codex-home";
 import { commandEnd, toolResultOf, toolUseOf } from "./codex-items";
 import type * as V2 from "./codex-protocol/v2.gen";
 import { type CodexPeer, withAppServer } from "./codex-rpc";
+import { interruptedEntry } from "./interrupted-entry";
 
 /** The home a read runs in: the shared store and the fleet's skills, no sign-in. */
 const readerHome = (): string => join(codexStoreDir(), "reader");
@@ -410,6 +411,17 @@ const turnEntries = (
         },
         turn.completedAt === null ? undefined : turn.completedAt * 1000,
         { error: turn.error.message }
+      )
+    );
+  }
+  if (turn.status === "interrupted") {
+    entries.push(
+      interruptedEntry(
+        threadId,
+        `${turn.id}:result`,
+        turn.completedAt === null
+          ? undefined
+          : new Date(turn.completedAt * 1000).toISOString()
       )
     );
   }
