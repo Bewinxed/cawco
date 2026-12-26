@@ -1,0 +1,908 @@
+/**
+ * FILES OF A TREE THAT A SESSION WRITES, as the agent reads and writes them:
+ * a clone, a view's own layer, a place's checkout. What is reached is the
+ * tree's own entry by each name on the way, and never what a link leads to.
+ *
+ * On Linux each folder is opened from the one it is in, and the last step is
+ * made in the folder that was opened (`/proc/self/fd/<fd>/<name>`), so a
+ * folder that is another by then changes nothing: moved meanwhile, it takes
+ * the file with it, to where whoever moved it may write anyway. macOS has no
+ * such names: there one open refuses a link anywhere on its way
+ * (`O_NOFOLLOW_ANY`), and what is made, renamed or taken away in a folder is
+ * so by the handle of that folder (mkdirat(2), renameatx_np(2), symlinkat(2),
+ * unlinkat(2)). Where another folder of the tree's own is put in the place of
+ * one on the way there, what gets the name may be a file of whoever did that.
+ *
+ * An entry is made beside its place and renamed into it, so its place never
+ * holds a part of it. A file is a new one each time, with the group of the
+ * one it takes the place of; an access list or an attribute that one had is
+ * on it only where the caller sets it ({@link Says.dress}). None runs with
+ * its owner's rights, whatever the one before did, as write(2) itself takes
+ * that from a file.
+ *
+ * The root of a tree is a folder that nobody who writes in the tree can put
+ * another in the place of: a clone's or a view's own is held by its
+ * boundary's mount, a checkout's lies in a folder of the person's. Where
+ * that folder is one a session writes in as well, the root is the outer one,
+ * and the path goes on from there. No open here makes or empties a file whose
+ * handle is only looked at afterwards.
+ */
+import { dlopen, FFIType, read } from "bun:ffi";
+import { randomBytes } from "node:crypto";
+import { type BigIntStats, constants, type Dirent } from "node:fs";
+import {
+  chmod,
+  copyFile,
+  type FileHandle,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readlink,
+  realpath,
+  rename,
+  rmdir,
+  symlink,
+  unlink,
+} from "node:fs/promises";
+import { errnoCode, unlessGone } from "@cawco/core/absent";
+import { errnoName, NO_FLAG, NOREPLACE, renameExclusive } from "./rename-flags";
+import { diskName, NUL, nameBytes, nameIn, textName } from "./text-names";
+
+const isLinux = process.platform === "linux";
+
+/** open(2) on Linux: the entry itself, whatever its permissions (asm-generic/fcntl.h `O_PATH`). */
+const O_PATH = 0x20_00_00;
+/** open(2) on macOS: no link anywhere on the way (sys/fcntl.h `O_NOFOLLOW_ANY`). */
+const O_NOFOLLOW_ANY = 0x20_00_00_00;
+/** The longest a link of macOS's is (sys/syslimits.h `PATH_MAX`). */
+const PATH_MAX = 1024;
+/** A path is from the folder this process is in, or from the root (macOS's sys/fcntl.h `AT_FDCWD`). */
+const AT_FDCWD = -2;
+/** fchmodat(2) on macOS: a link itself (sys/fcntl.h `AT_SYMLINK_NOFOLLOW`). */
+const AT_SYMLINK_NOFOLLOW = 0x20;
+/** unlinkat(2) on macOS: a folder (sys/fcntl.h `AT_REMOVEDIR`). */
+const AT_REMOVEDIR = 0x80;
+
+// biome-ignore-start lint/suspicious/noBitwiseOperators: open(2) takes its flags as one bit set
+const FOLDER =
+  constants.O_DIRECTORY |
+  (isLinux ? O_PATH | constants.O_NOFOLLOW : O_NOFOLLOW_ANY);
+const OWN = isLinux ? constants.O_NOFOLLOW : O_NOFOLLOW_ANY;
+const READ = constants.O_RDONLY | constants.O_NONBLOCK | OWN;
+const WRITE = constants.O_WRONLY | constants.O_NONBLOCK | OWN;
+const NEW = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | OWN;
+// biome-ignore-end lint/suspicious/noBitwiseOperators: open(2) takes its flags as one bit set
+
+/** Why an entry is not one of the tree's that may be read or written: said to whoever asked for it. */
+const WHY = {
+  busy: "somebody keeps writing in it",
+  changed: "it changed while it was read",
+  folder: "a folder stands there",
+  gone: "it was taken away meanwhile",
+  kind: "it is no file",
+  large: "it is too large",
+  link: "it is a link, or something on the way to it is no folder",
+  names: "the file has another name elsewhere",
+  stands: "something stands there",
+};
+export type NotOwnWhy = keyof typeof WHY;
+export class NotOwn extends Error {
+  /** {@link WHY}, in words. */
+  readonly reason: string;
+  readonly why: NotOwnWhy;
+  constructor(path: string, why: NotOwnWhy) {
+    super(`${path}: ${WHY[why]}`);
+    this.reason = WHY[why];
+    this.why = why;
+  }
+}
+
+/** What the system answers of a link where none is followed, or of a file where a folder is asked for. */
+const LINKED = new Set(["ELOOP", "ENOTDIR"]);
+/** What it answers of a socket, or of a pipe nobody reads. */
+const NO_FILE = new Set(["ENXIO", "EOPNOTSUPP", "EISDIR"]);
+
+/** `error` of a call about `path` as what it says of the entry. */
+const asOwn = (path: string, error: unknown): unknown => {
+  const code = errnoCode(error) ?? "";
+  if (LINKED.has(code)) {
+    return new NotOwn(path, "link");
+  }
+  if (NO_FILE.has(code)) {
+    return new NotOwn(path, "kind");
+  }
+  return code === "EEXIST" ? new NotOwn(path, "stands") : error;
+};
+
+const unless =
+  (known: string) =>
+  (error: unknown): void => {
+    if (errnoCode(error) !== known) {
+      throw error;
+    }
+  };
+
+const noop = (): void => undefined;
+
+const NAME = FFIType.ptr;
+const openSystem = () =>
+  dlopen("libSystem.B.dylib", {
+    fclonefileat: {
+      args: [FFIType.i32, FFIType.i32, NAME, FFIType.u32] as const,
+      returns: FFIType.i32,
+    },
+    fchmodat: {
+      args: [FFIType.i32, NAME, FFIType.i32, FFIType.i32] as const,
+      returns: FFIType.i32,
+    },
+    mkdirat: {
+      args: [FFIType.i32, NAME, FFIType.i32] as const,
+      returns: FFIType.i32,
+    },
+    renameatx_np: {
+      args: [FFIType.i32, NAME, FFIType.i32, NAME, FFIType.u32] as const,
+      returns: FFIType.i32,
+    },
+    readlinkat: {
+      args: [FFIType.i32, NAME, FFIType.ptr, FFIType.u64] as const,
+      returns: FFIType.i64,
+    },
+    symlinkat: {
+      args: [NAME, FFIType.i32, NAME] as const,
+      returns: FFIType.i32,
+    },
+    unlinkat: {
+      args: [FFIType.i32, NAME, FFIType.i32] as const,
+      returns: FFIType.i32,
+    },
+    __error: { args: [] as const, returns: FFIType.ptr },
+  });
+let system: ReturnType<typeof openSystem> | undefined;
+
+/** A folder of a tree while it is open, and what is done to an entry of it, by its name there. Every name is text (text-names.ts). */
+interface Folder {
+  /** Where `entry` is, for a call that takes a path and follows no link at its end. */
+  at: (entry: string) => Buffer | string;
+  close: () => Promise<void>;
+  /** What is in it, by name and kind. */
+  entries: () => Promise<Dirent[]>;
+  /** The descriptor it is open by. */
+  fd: number;
+  /** What is in it, by name. */
+  list: () => Promise<string[]>;
+  /** The folder `entry`, made where nothing is. */
+  makeFolder: (entry: string) => Promise<void>;
+  /** `entry` of it as the entry `to` of `other`, in the place of what is. */
+  moveTo: (entry: string, other: Folder, to: string) => Promise<void>;
+  open: (entry: string, flags: number, mode?: number) => Promise<FileHandle>;
+  /** Where the link `entry` leads, as its text is. */
+  readlink: (entry: string) => Promise<string>;
+  /** The empty folder `entry` gone. */
+  removeFolder: (entry: string) => Promise<void>;
+  /** `from` called `to`: in the place of what is, or, `isNew`, only where nothing is. */
+  rename: (from: string, to: string, isNew: boolean) => Promise<void>;
+  /** The folder `entry` given the permissions `mode`, whatever it has now. */
+  setMode: (entry: string, mode: number) => Promise<void>;
+  /** What `entry` is, a link as the link itself; undefined with none. */
+  stat: (entry: string) => Promise<BigIntStats | undefined>;
+  /** `entry` made a link that leads to `target`. */
+  symlink: (target: string, entry: string) => Promise<void>;
+  /** The file or link `entry` gone. */
+  unlink: (entry: string) => Promise<void>;
+}
+
+/** What a call about `entry` came to that answered `code`, one of {@link errnoName}; undefined, it did it. */
+const settled = (code: string | undefined, entry: string): Promise<void> =>
+  code === undefined
+    ? Promise.resolve()
+    : Promise.reject(Object.assign(new Error(`${entry}: ${code}`), { code }));
+
+/** What is the same on both systems for `folder`, whose entries are under the path `way`. */
+const under = (folder: FileHandle, way: string) => {
+  const at = (entry: string) => diskName(nameIn(way, entry));
+  return {
+    at,
+    close: () => folder.close(),
+    fd: folder.fd,
+    entries: () => readdir(diskName(way), { withFileTypes: true }),
+    list: async () =>
+      (await readdir(diskName(way), { encoding: "buffer" })).map(textName),
+    open: (entry: string, flags: number, mode?: number) =>
+      open(at(entry), flags, mode),
+    stat: (entry: string) =>
+      lstat(at(entry), { bigint: true }).catch(unlessGone(undefined)),
+  };
+};
+
+const onLinux = (folder: FileHandle): Folder => {
+  const way = `/proc/self/fd/${folder.fd}`;
+  const all = under(folder, way);
+  const { at } = all;
+  return {
+    ...all,
+    makeFolder: (entry) => mkdir(at(entry)).then(noop, unless("EEXIST")),
+    moveTo: (entry, other, to) => rename(at(entry), other.at(to)),
+    readlink: async (entry) =>
+      textName(await readlink(at(entry), { encoding: "buffer" })),
+    removeFolder: (entry) => rmdir(at(entry)),
+    rename: (from, to, isNew) =>
+      isNew
+        ? settled(renameExclusive(nameIn(way, from), nameIn(way, to)), to)
+        : rename(at(from), at(to)),
+    setMode: async (entry, mode) => {
+      const inner = await open(at(entry), FOLDER);
+      try {
+        await chmod(`/proc/self/fd/${inner.fd}`, mode);
+      } finally {
+        await inner.close();
+      }
+    },
+    symlink: (target, entry) => symlink(diskName(target), at(entry)),
+    unlink: (entry) => unlink(at(entry)),
+  };
+};
+
+const onDarwin = (folder: FileHandle, path: string): Folder => {
+  system ??= openSystem();
+  const {
+    __error,
+    fchmodat,
+    mkdirat,
+    readlinkat,
+    renameatx_np,
+    symlinkat,
+    unlinkat,
+  } = system.symbols;
+  const { fd } = folder;
+  // Given to a call as the bytes themselves, which are held for as long as it runs.
+  const text = (entry: string) => Buffer.concat([nameBytes(entry), NUL]);
+  const failure = () => errnoName(read.i32(__error() ?? 0, 0));
+  const done = (code: number, entry: string) =>
+    settled(code === 0 ? undefined : failure(), entry);
+  return {
+    ...under(folder, path),
+    makeFolder: (entry) =>
+      done(mkdirat(fd, text(entry), 0o777), entry).catch(unless("EEXIST")),
+    moveTo: (entry, other, to) =>
+      done(renameatx_np(fd, text(entry), other.fd, text(to), 0), entry),
+    readlink: async (entry) => {
+      const target = Buffer.alloc(PATH_MAX);
+      const size = Number(readlinkat(fd, text(entry), target, PATH_MAX));
+      await settled(size < 0 ? failure() : undefined, entry);
+      return textName(target.subarray(0, size));
+    },
+    removeFolder: (entry) =>
+      done(unlinkat(fd, text(entry), AT_REMOVEDIR), entry),
+    rename: (from, to, isNew) =>
+      done(
+        renameatx_np(fd, text(from), fd, text(to), isNew ? NOREPLACE : 0),
+        to
+      ),
+    setMode: (entry, mode) =>
+      done(fchmodat(fd, text(entry), mode, AT_SYMLINK_NOFOLLOW), entry),
+    symlink: (target, entry) =>
+      done(symlinkat(text(target), fd, text(entry)), entry),
+    unlink: (entry) => done(unlinkat(fd, text(entry), 0), entry),
+  };
+};
+
+/** The folder that is open as `folder`, whose path is `path`. */
+const asFolder = (folder: FileHandle, path: string): Folder =>
+  isLinux ? onLinux(folder) : onDarwin(folder, path);
+
+/** `entry` of `folder` open, which is `path` of the tree. */
+const opened = (
+  folder: Folder,
+  entry: string,
+  path: string,
+  flags: number
+): Promise<FileHandle> =>
+  folder.open(entry, flags).catch((error: unknown) => {
+    throw asOwn(path, error);
+  });
+
+/** The names of `path`, in a tree: none empty, `.` or `..`. */
+const namesOf = (path: string): string[] => {
+  const names = path.split("/");
+  if (names.some((name) => name === "" || name === "." || name === "..")) {
+    throw new Error(`${path} is no path in a tree`);
+  }
+  return names;
+};
+
+/** `act` in the folder that the entry `path` of the tree at `root` is in, with its last name; `isMade`, each folder on the way that is missing is made. */
+const inItsFolder = async <T>(
+  root: string,
+  path: string,
+  isMade: boolean,
+  act: (folder: Folder, entry: string) => Promise<T>
+): Promise<T> => {
+  const names = namesOf(path);
+  const last = names.pop() ?? "";
+  let at = textName(await realpath(diskName(root), { encoding: "buffer" }));
+  let folder = asFolder(await open(diskName(at), FOLDER), at);
+  try {
+    for (const name of names) {
+      if (isMade) {
+        await folder.makeFolder(name);
+      }
+      const next = await opened(folder, name, path, FOLDER);
+      await folder.close();
+      at = nameIn(at, name);
+      folder = asFolder(next, at);
+    }
+    return await act(folder, last);
+  } finally {
+    await folder.close();
+  }
+};
+
+/**
+ * The file `path` of the tree at `root` open to read. On macOS that is one
+ * open of its whole path, which no folder on the way has to be open to list
+ * for.
+ */
+const fileOf = async (root: string, path: string): Promise<FileHandle> => {
+  if (isLinux) {
+    return await inItsFolder(root, path, false, (folder, entry) =>
+      opened(folder, entry, path, READ)
+    );
+  }
+  const at = await wholePath(root, path);
+  return await open(at, READ).catch((error: unknown) => {
+    throw asOwn(path, error);
+  });
+};
+
+/** Where `path` of the tree at `root` is, by its whole path. */
+const wholePath = async (
+  root: string,
+  path: string
+): Promise<Buffer | string> => {
+  const top = textName(await realpath(diskName(root), { encoding: "buffer" }));
+  return diskName(nameIn(top, namesOf(path).join("/")));
+};
+
+/** `act` with the regular file `path` of the tree at `root`, open to read, and what it is. Throws a {@link NotOwn} for anything else, and ENOENT for nothing. */
+const withOwn = async <T>(
+  root: string,
+  path: string,
+  act: (file: FileHandle, found: BigIntStats) => Promise<T>
+): Promise<T> => {
+  const file = await fileOf(root, path);
+  try {
+    const found = await file.stat({ bigint: true });
+    if (!found.isFile()) {
+      throw new NotOwn(path, "kind");
+    }
+    return await act(file, found);
+  } finally {
+    await file.close();
+  }
+};
+
+/** The permissions of `mode`, without what lets a file run with its owner's or its group's rights. */
+const permissions = (mode: number): number => mode % 0o1000;
+
+/** What takes a file's content, a part at a time, each after the last: another file, or whoever reads it. A part is overwritten once it is taken. */
+interface Sink {
+  writeFile: (part: Buffer) => Promise<void>;
+}
+
+/** What is at a path of a tree ({@link withEntry}): where a link leads; or a file's permissions, and its content, for another file or whoever reads it, or copied to a new file of a folder nobody else writes in. */
+export type ReadEntry =
+  | { link: string }
+  | {
+      bytes: (into: Sink) => Promise<void>;
+      copyTo: (path: string) => Promise<void>;
+      mode: number;
+    };
+
+/** How much of a file is read at once. */
+const CHUNK_BYTES = 1024 * 1024;
+
+/** The first `size` bytes of `file` written into `into`, a part at a time; whether it had them and no more. */
+const poured = async (
+  file: FileHandle,
+  size: number,
+  into: Sink
+): Promise<boolean> => {
+  const chunk = Buffer.alloc(Math.min(size + 1, CHUNK_BYTES));
+  let at = 0;
+  while (at <= size) {
+    const most = Math.min(chunk.length, size + 1 - at);
+    const { bytesRead } = await file.read(chunk, 0, most, at);
+    if (bytesRead === 0) {
+      break;
+    }
+    await into.writeFile(chunk.subarray(0, bytesRead));
+    at += bytesRead;
+  }
+  return at === size;
+};
+
+/** What `file` says from its beginning, where it is `size` bytes and no more; undefined where it isn't. */
+const wholeOf = async (
+  file: FileHandle,
+  size: number
+): Promise<Buffer | undefined> => {
+  const bytes = Buffer.alloc(size + 1);
+  let at = 0;
+  while (at <= size) {
+    const { bytesRead } = await file.read(bytes, at, size + 1 - at, at);
+    if (bytesRead === 0) {
+      break;
+    }
+    at += bytesRead;
+  }
+  return at === size ? bytes.subarray(0, size) : undefined;
+};
+
+/** A file of a tree as it was read, all of it by one handle. */
+export interface OwnFile {
+  bytes: Buffer;
+  mode: number;
+  /** How many names it has, on its whole disk. */
+  names: number;
+}
+
+/** The whole of the regular file `path` of the tree at `root`, one of `most` bytes at most; undefined where nothing is. Throws a {@link NotOwn} for anything else, and for one that changed as it was read. */
+export const readOwn = (
+  root: string,
+  path: string,
+  most: number
+): Promise<OwnFile | undefined> =>
+  withOwn(root, path, async (file, found) => {
+    if (found.size > most) {
+      throw new NotOwn(path, "large");
+    }
+    const bytes = await wholeOf(file, Number(found.size));
+    const since = await file.stat({ bigint: true });
+    if (!bytes || since.mtimeNs !== found.mtimeNs) {
+      throw new NotOwn(path, "changed");
+    }
+    return {
+      bytes,
+      mode: permissions(Number(found.mode)),
+      names: Number(found.nlink),
+    };
+  }).catch(unlessGone(undefined));
+
+/** How an entry comes to its place. */
+interface Laid {
+  /**
+   * What it is called, in its folder, until it is whole: a name on the
+   * caller's record, by which it clears what an agent that was ended left.
+   * Without one it has a name of its own ({@link HALF}), and the files that
+   * were left so in the folder go first.
+   */
+  half?: string;
+  /** It is on the disk before it has its name: for one that a person has nowhere else. */
+  isFlushed?: boolean;
+  /** Told what stands in its place just before it takes it, by the same open folder; throws where that is to stay. */
+  when?: (there: BigIntStats | undefined) => Promise<void> | void;
+}
+
+/** What a file is to say, and how it comes to: `bytes` themselves, or what writes them into the file as it is made. */
+export interface Says extends Laid {
+  bytes: Buffer | ((into: Sink) => Promise<void>);
+  /** Given the file, whole and with its permissions but not by its name yet, for what else it is to have: its times, an access list, an attribute. */
+  dress?: (file: FileHandle) => Promise<void>;
+}
+
+/** What an entry is made of: a file's content and permissions, or where a link leads, as its text is. */
+export type OwnEntry = (Says & { mode: number }) | (Laid & { link: string });
+
+/** The entry `path` of the tree at `root` as it is there: what one like it is made of, a file's content read as that one is written, and what it is. Throws a {@link NotOwn} for what is no file and no link, and ENOENT for nothing. */
+export const withEntry = async <T>(
+  root: string,
+  path: string,
+  act: (made: ReadEntry, found: BigIntStats) => Promise<T>
+): Promise<T> => {
+  const there = await lstat(await wholePath(root, path), { bigint: true });
+  if (there.isSymbolicLink()) {
+    return await act({ link: await readOwnLink(root, path) }, there);
+  }
+  return await withOwn(root, path, (file, found) => {
+    const isSame = async (isWhole: boolean): Promise<void> => {
+      const { mtimeNs, size } = await file.stat({ bigint: true });
+      if (!isWhole || mtimeNs !== found.mtimeNs || size !== found.size) {
+        throw new NotOwn(path, "changed");
+      }
+    };
+    const bytes = async (into: Sink): Promise<void> =>
+      await isSame(await poured(file, Number(found.size), into));
+    const copyTo = async (to: string): Promise<void> => {
+      await copied(file, to, bytes);
+      await isSame(true);
+    };
+    return act({ bytes, copyTo, mode: Number(found.mode) }, found);
+  });
+};
+
+/** What a disk answers that shares no blocks between two files (clonefile(2)). */
+const NO_CLONE = new Set(["ENOTSUP", "EXDEV"]);
+
+/** The open `file` copied to the new file `to`, by the same blocks where the disk can, else as `bytes` reads it. `to` is in a folder nobody else writes in. */
+const copied = async (
+  file: FileHandle,
+  to: string,
+  bytes: (into: Sink) => Promise<void>
+): Promise<void> => {
+  if (isLinux) {
+    // biome-ignore lint/suspicious/noBitwiseOperators: copyFile takes its flags as one bit set
+    const flags = constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE;
+    await copyFile(`/proc/self/fd/${file.fd}`, to, flags);
+    return;
+  }
+  system ??= openSystem();
+  const { symbols } = system;
+  const at = Buffer.concat([nameBytes(to), NUL]);
+  const code =
+    symbols.fclonefileat(file.fd, AT_FDCWD, at, 0) === 0
+      ? undefined
+      : errnoName(read.i32(symbols.__error() ?? 0, 0));
+  if (code === undefined || !NO_CLONE.has(code)) {
+    await settled(code, to);
+    return;
+  }
+  const made = await open(to, "wx", 0o600);
+  try {
+    await bytes(made);
+  } finally {
+    await made.close();
+  }
+};
+
+/** Where the link `entry` of `folder` leads, which is `path` of the tree. */
+const linkIn = async (
+  folder: Folder,
+  entry: string,
+  path: string
+): Promise<string> => {
+  try {
+    return await folder.readlink(entry);
+  } catch (error) {
+    throw errnoCode(error) === "EINVAL" ? new NotOwn(path, "changed") : error;
+  }
+};
+
+/** Where the link `path` of the tree at `root` leads, as its text is; throws ENOENT for nothing, and a {@link NotOwn} for what is no link. */
+export const readOwnLink = (root: string, path: string): Promise<string> =>
+  inItsFolder(root, path, false, (folder, entry) =>
+    linkIn(folder, entry, path)
+  );
+
+/** A name that nothing has. */
+const newName = (): string => `.cawco-${randomBytes(8).toString("hex")}`;
+const HALF = /^\.cawco-[0-9a-f]{16}$/u;
+
+/** How long ago a {@link HALF} was last touched before nobody can still be writing it: by the time no call can set, as it may have another's own by then. */
+const LEFT_MS = 5 * 60_000;
+
+/** How many names are tried where one is taken. */
+const TRIES = 5;
+
+/** The files in `folder` that an agent that was ended had not made whole gone from there, those `age` old and more. One that can't be taken away stays. */
+const leftCleared = async (folder: Folder, age: number): Promise<void> => {
+  const names = await folder.list().catch(() => []);
+  for (const entry of names.filter((name) => HALF.test(name))) {
+    const found = await folder.stat(entry);
+    if (found?.isFile() && Date.now() - Number(found.ctimeMs) >= age) {
+      await folder.unlink(entry).catch(noop);
+    }
+  }
+};
+
+/** What an agent that was ended left beside the file `path` of the tree at `root` gone, where nobody writes in that folder now. Where there is no such folder it left nothing. */
+export const clearBeside = async (
+  root: string,
+  path: string
+): Promise<void> => {
+  try {
+    await inItsFolder(root, path, false, (folder) => leftCleared(folder, 0));
+  } catch (error) {
+    if (!(error instanceof NotOwn || errnoCode(error) === "ENOENT")) {
+      throw error;
+    }
+  }
+};
+
+/** Of `mode`, the group's permissions no more than everyone's: for a file that has another group than it was given them for. */
+const groupless = (mode: number): number => {
+  const group = Math.trunc(mode / 0o10) % 0o10;
+  // biome-ignore lint/suspicious/noBitwiseOperators: permissions are bits
+  const both = group & (mode % 0o10);
+  return mode - (group - both) * 0o10;
+};
+
+/** `file`, just made, given the permissions `mode` and the group `group`; where the system doesn't give it that one, {@link groupless}. */
+const shared = async (
+  file: FileHandle,
+  mode: number,
+  group: bigint | undefined
+): Promise<void> => {
+  const { gid, uid } = await file.stat();
+  const isKept =
+    group === undefined ||
+    BigInt(gid) === group ||
+    (await file.chown(uid, Number(group)).then(
+      () => true,
+      () => false
+    ));
+  await file.chmod(isKept ? mode : groupless(mode));
+};
+
+/** `made` whole as the entry `half` of `folder`, which isn't there yet; one that can't be made whole goes again. */
+const begun = async (
+  folder: Folder,
+  half: string,
+  made: OwnEntry,
+  group: bigint | undefined
+): Promise<void> => {
+  if ("link" in made) {
+    await folder.symlink(made.link, half);
+    return;
+  }
+  const file = await folder.open(half, NEW, 0o600);
+  try {
+    if (typeof made.bytes === "function") {
+      await made.bytes(file);
+    } else {
+      await file.writeFile(made.bytes);
+    }
+    await shared(file, permissions(made.mode), group);
+    await made.dress?.(file);
+    if (made.isFlushed) {
+      await file.sync();
+    }
+  } catch (error) {
+    await folder.unlink(half).catch(noop);
+    throw error;
+  } finally {
+    await file.close();
+  }
+};
+
+/** {@link begun} by the name the caller has for it, or by one that nothing has. Answers the name. */
+const halfOf = async (
+  folder: Folder,
+  made: OwnEntry,
+  group: bigint | undefined
+): Promise<string> => {
+  if (made.half !== undefined) {
+    await folder.unlink(made.half).catch(unless("ENOENT"));
+    await begun(folder, made.half, made, group);
+    return made.half;
+  }
+  await leftCleared(folder, LEFT_MS);
+  for (let left = TRIES; ; left -= 1) {
+    const half = newName();
+    try {
+      await begun(folder, half, made, group);
+      return half;
+    } catch (error) {
+      if (errnoCode(error) !== "EEXIST" || left === 1) {
+        throw error;
+      }
+    }
+  }
+};
+
+/** The whole entry `half` of `folder` called `to`: in the place of what is, or, `isNew`, only where nothing is. */
+const named = async (
+  folder: Folder,
+  half: string,
+  to: string,
+  isNew: boolean
+): Promise<void> => {
+  try {
+    await folder.rename(half, to, isNew);
+    return;
+  } catch (error) {
+    if (!(isNew && NO_FLAG.has(errnoCode(error)))) {
+      throw error;
+    }
+  }
+  // A disk whose rename may replace: the name is taken first, by an empty file that only comes where nothing is. An agent that is ended between the two leaves that.
+  const empty = await folder.open(to, NEW, 0o600);
+  await empty.close();
+  try {
+    await folder.rename(half, to, false);
+  } catch (error) {
+    await folder.unlink(to).catch(noop);
+    throw error;
+  }
+};
+
+/** `made` as the entry `to` of `folder`, which is `path` of the tree: in the place of the file or link that is there, or, `isNew`, only where nothing is. Throws a {@link NotOwn} where a folder is. */
+const laid = async (
+  folder: Folder,
+  to: string,
+  path: string,
+  made: OwnEntry,
+  isNew = false
+): Promise<void> => {
+  try {
+    const before = isNew ? undefined : await folder.stat(to);
+    const group = before?.isFile() ? before.gid : undefined;
+    const half = await halfOf(folder, made, group);
+    try {
+      const there = await folder.stat(to);
+      if (there?.isDirectory()) {
+        throw new NotOwn(path, "folder");
+      }
+      await made.when?.(there);
+      await named(folder, half, to, isNew);
+    } catch (error) {
+      await folder.unlink(half).catch(noop);
+      throw error;
+    }
+  } catch (error) {
+    throw asOwn(path, error);
+  }
+};
+
+/**
+ * The file `path` of the tree at `root` with what it `says`, and the
+ * permissions it has. The file is there, a regular one with no other name;
+ * throws a {@link NotOwn} for anything else, and ENOENT for none.
+ */
+export const writeOwn = (
+  root: string,
+  path: string,
+  says: Says
+): Promise<void> =>
+  inItsFolder(root, path, false, async (folder, entry) => {
+    const file = await opened(folder, entry, path, WRITE);
+    try {
+      const found = await file.stat();
+      if (!found.isFile()) {
+        throw new NotOwn(path, "kind");
+      }
+      if (found.nlink !== 1) {
+        throw new NotOwn(path, found.nlink === 0 ? "gone" : "names");
+      }
+      await laid(folder, entry, path, { ...says, mode: found.mode });
+    } finally {
+      await file.close();
+    }
+  });
+
+/** The new file `path` of the tree at `root` with what it `says` and the permissions `mode`, the folders it is in made. Throws a {@link NotOwn} where something stands. */
+export const makeOwn = (
+  root: string,
+  path: string,
+  says: Says & { mode: number }
+): Promise<void> =>
+  inItsFolder(root, path, true, (folder, entry) =>
+    laid(folder, entry, path, says, true)
+  );
+
+/** `made` as the entry `path` of the tree at `root`, in the place of the file or link that is there, the folders it is in made. Throws a {@link NotOwn} where a folder is. */
+export const putOwn = (
+  root: string,
+  path: string,
+  made: OwnEntry
+): Promise<void> =>
+  inItsFolder(root, path, true, (folder, entry) =>
+    laid(folder, entry, path, made)
+  );
+
+/** The folder `entry` of `folder` open; undefined where it is there no more. */
+const entered = async (
+  folder: Folder,
+  entry: string
+): Promise<Folder | undefined> => {
+  const inner = await folder
+    .open(entry, FOLDER)
+    .catch(unlessGone<undefined>(undefined));
+  return inner && asFolder(inner, textName(Buffer.from(folder.at(entry))));
+};
+
+/** Whether the folder `entry` of `folder` went, or had gone, as one with nothing in it does. */
+const isRemoved = async (folder: Folder, entry: string): Promise<boolean> => {
+  try {
+    await folder.removeFolder(entry);
+  } catch (error) {
+    const code = errnoCode(error);
+    if (code === "ENOTEMPTY" || code === "EEXIST") {
+      return false;
+    }
+    unless("ENOENT")(error);
+  }
+  return true;
+};
+
+/**
+ * What is in `inner` gone, but for the folders that hold something: each of
+ * those is moved into `top`, and answered by the name it has there.
+ */
+const emptied = async (inner: Folder, top: Folder): Promise<string[]> => {
+  const up: string[] = [];
+  for (const entry of await inner.list().catch(unlessGone([]))) {
+    if (!(await inner.stat(entry))?.isDirectory()) {
+      await inner.unlink(entry).catch(unless("ENOENT"));
+    } else if (!(await isRemoved(inner, entry))) {
+      const name = newName();
+      const isMoved = await inner.moveTo(entry, top, name).then(
+        () => true,
+        (error: unknown) => {
+          unless("ENOENT")(error);
+          return false;
+        }
+      );
+      up.push(...(isMoved ? [name] : []));
+    }
+  }
+  return up;
+};
+
+/** How many folders in one another are taken away at most: a path has 4096 bytes, so none can name half as many. Past it somebody makes more as fast as they go. */
+const DEEPEST = 10_000;
+
+/**
+ * `entry` of `folder` gone, a folder with all that is in it. However deep it
+ * is, three folders are open at once: what holds something is moved up into
+ * `entry` itself, and emptied from there. What somebody else took away
+ * meanwhile is gone as well.
+ */
+const cleared = async (folder: Folder, entry: string): Promise<void> => {
+  if (!(await folder.stat(entry))?.isDirectory()) {
+    await folder.unlink(entry).catch(unless("ENOENT"));
+    return;
+  }
+  const top = await entered(folder, entry);
+  if (!top) {
+    return;
+  }
+  try {
+    let folders = await emptied(top, top);
+    for (let left = DEEPEST; folders.length > 0; left -= 1) {
+      if (left === 0) {
+        throw new NotOwn(entry, "busy");
+      }
+      const next: string[] = [];
+      for (const one of folders) {
+        const inner = await entered(top, one);
+        try {
+          next.push(...(inner ? await emptied(inner, top) : []));
+        } finally {
+          await inner?.close();
+        }
+        if (!(await isRemoved(top, one))) {
+          next.push(one);
+        }
+      }
+      folders = next;
+    }
+  } finally {
+    await top.close();
+  }
+  if (!(await isRemoved(folder, entry))) {
+    throw new NotOwn(entry, "busy");
+  }
+};
+
+/**
+ * What is at `path` of the tree at `root` gone, a folder with all that is in
+ * it. For a tree of CawCo's own alone: one that is stopped half way leaves
+ * folders under other names than they had. Throws a {@link NotOwn} where
+ * something on the way there is no folder, or where somebody keeps writing
+ * in it.
+ */
+export const clearOwn = async (root: string, path: string): Promise<void> => {
+  try {
+    await inItsFolder(root, path, false, cleared);
+  } catch (error) {
+    // Only of the way there: what is gone in it is no failure of the clearing's.
+    if (errnoCode(error) !== "ENOENT") {
+      throw asOwn(path, error);
+    }
+  }
+};
+
+/** What is in the folder `path` of the tree at `root`, the empty path for `root` itself: each by its name and kind, a link as a link. Throws a {@link NotOwn} where something on the way there is no folder. */
+export const listOwn = (root: string, path: string): Promise<Dirent[]> =>
+  inItsFolder(root, nameIn(path, "_"), false, (folder) => folder.entries());

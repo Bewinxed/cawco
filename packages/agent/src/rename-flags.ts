@@ -4,9 +4,10 @@
  * system's own calls (rename(2) `renameat2`; macOS's `renamex_np`).
  */
 import { dlopen, FFIType, ptr, read } from "bun:ffi";
+import { NUL, nameBytes } from "./text-names";
 
 /** What `renameat2` (Linux) and `renamex_np` (macOS) take besides two names: fail with EEXIST where something stands, or exchange the two. */
-const NOREPLACE = process.platform === "darwin" ? 4 : 1;
+export const NOREPLACE = process.platform === "darwin" ? 4 : 1;
 const EXCHANGE = 2;
 const AT_FDCWD = -100;
 
@@ -42,7 +43,11 @@ const ERRNO: Record<number, string> = {
   16: "EBUSY",
   17: "EEXIST",
   18: "EXDEV",
+  20: "ENOTDIR",
+  21: "EISDIR",
   22: "EINVAL",
+  28: "ENOSPC",
+  30: "EROFS",
   38: "ENOSYS",
   39: "ENOTEMPTY",
   45: "ENOTSUP",
@@ -51,14 +56,18 @@ const ERRNO: Record<number, string> = {
   95: "ENOTSUP",
 };
 
+/** What `errno` is called. */
+export const errnoName = (errno: number): string =>
+  ERRNO[errno] ?? `errno ${errno}`;
+
 /** One rename with `flag`: the errno's name when it fails. */
 const renameWith = (
   flag: number,
   from: string,
   to: string
 ): string | undefined => {
-  const a = Buffer.from(`${from}\0`);
-  const b = Buffer.from(`${to}\0`);
+  const a = Buffer.concat([nameBytes(from), NUL]);
+  const b = Buffer.concat([nameBytes(to), NUL]);
   let code: number;
   let errno: number;
   if (process.platform === "darwin") {
@@ -70,7 +79,7 @@ const renameWith = (
     code = linux.symbols.renameat2(AT_FDCWD, ptr(a), AT_FDCWD, ptr(b), flag);
     errno = code === 0 ? 0 : read.i32(linux.symbols.__errno_location() ?? 0, 0);
   }
-  return code === 0 ? undefined : (ERRNO[errno] ?? `errno ${errno}`);
+  return code === 0 ? undefined : errnoName(errno);
 };
 
 /** One rename that fails rather than replace what stands at `to`: the errno's name when it fails. */
