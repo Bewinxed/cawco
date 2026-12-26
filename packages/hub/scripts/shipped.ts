@@ -169,6 +169,50 @@ const repairedStable = (cwd: string): Baseline | undefined => {
   return line.includes(commit) ? { label, commit } : undefined;
 };
 
+/** A published nightly's sequence, the count its tag carries: its commit's first parents (release/steps/version.ts). */
+const sequenceOf = (nightly: Baseline): number =>
+  Number(nightly.label.slice("nightly ".length));
+
+/**
+ * What lets a repair of `stable` leave out the nightlies `ahead` of it, held
+ * here and not only said. An update goes by `sequence`, never by the version's
+ * name, so none of them takes a build whose count is not above its own. And a
+ * repair brings no migration: one numbered here would meet main's of the same
+ * number, and the next stable is compared with nightlies alone.
+ */
+const holdRepair = (
+  cwd: string,
+  stable: Baseline,
+  ahead: readonly Baseline[]
+): void => {
+  const counted = inCheckout(cwd, [
+    "rev-list",
+    "--count",
+    "--first-parent",
+    "HEAD",
+  ]);
+  const sequence = Number(counted.stdout.toString().trim());
+  const taker = ahead.find((nightly) => sequenceOf(nightly) <= sequence);
+  if (counted.exitCode !== 0 || !sequence || taker) {
+    throw new Error(
+      `This branch repairs ${stable.label}, and ${taker ? `a machine on ${taker.label} would take it, whose sequence is not above this one's ${sequence}` : "its sequence can't be read"}: it can't be released beside the nightlies it does not descend from.`
+    );
+  }
+  const migrations = inCheckout(cwd, [
+    "diff",
+    "--name-only",
+    stable.commit,
+    "HEAD",
+    "--",
+    "packages/hub/drizzle",
+  ]);
+  if (migrations.exitCode !== 0 || migrations.stdout.toString().trim()) {
+    throw new Error(
+      `This branch repairs ${stable.label} and its migrations are not that stable's: ${migrations.stdout.toString().trim() || migrations.stderr.toString().trim()}. A repair brings none.`
+    );
+  }
+};
+
 let repairSaid = false;
 
 /**
@@ -176,8 +220,8 @@ let repairSaid = false;
  * Each one's agent meets a hub built now until it updates, and it updates
  * through routes that hub must still answer.
  *
- * A repair of the newest stable ({@link repairedStable}) is held to the
- * nightlies it descends from: those are the builds its people come from. A
+ * A repair of the newest stable ({@link repairedStable}) is held to that
+ * stable and the nightlies it descends from: the builds its people come from. A
  * later one is no build it follows, and none takes it: a machine installs only
  * a build with more commits behind it than its own (release-manifest.ts
  * `sequence`) and with every migration its database holds.
@@ -198,14 +242,17 @@ export const publishedNightlies = (cwd: string): Baseline[] => {
     return nightlies;
   }
   const { ahead } = nightliesAhead(cwd, nightlies);
-  const own = nightlies.filter((nightly) => !ahead.includes(nightly));
-  if (!own.length) {
-    return nightlies;
-  }
+  // The stable itself first: it is what its people run, and the nightly it was
+  // cut with goes once five newer ones stand (publish-release.ts).
+  const own = [
+    stable,
+    ...nightlies.filter((nightly) => !ahead.includes(nightly)),
+  ];
+  holdRepair(cwd, stable, ahead);
   if (ahead.length && !repairSaid) {
     repairSaid = true;
     console.log(
-      `This branch repairs ${stable.label} (${gitShort(cwd, stable.commit)}): it is compared with ${own[0]?.label} and the older ones it descends from. NOT COMPARED with ${ahead.map(({ label }) => label).join(", ")}, because each was cut from a later main and no machine on one takes this build.`
+      `This branch repairs ${stable.label} (${gitShort(cwd, stable.commit)}): it is compared with ${own.map(({ label }) => label).join(" and ")}. NOT COMPARED with ${ahead.map(({ label }) => label).join(", ")}, because each was cut from a later main, and its sequence is above this build's, so no machine on one takes it.`
     );
   }
   return own;
