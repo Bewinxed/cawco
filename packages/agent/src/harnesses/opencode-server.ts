@@ -455,7 +455,7 @@ const strayServer = async (
 ): Promise<StrayServer | undefined> => {
   const read = await processArgs(pid);
   if (
-    !read?.argv.includes("serve") ||
+    !(read?.env && read.argv.includes("serve")) ||
     launchEnv(read.env, "HOME") !== homedir()
   ) {
     return;
@@ -477,7 +477,12 @@ const strayServer = async (
     kept ? url !== undefined : url === cawcoMcp;
   const v2 = ours(config?.mcp?.servers?.cawco?.url);
   const v1 = ours(config?.mcp?.cawco?.url);
-  const [port] = await listeningPorts(pid);
+  const ports = await listeningPorts(pid);
+  if (!ports) {
+    // Whether it listens is not known: it is looked at again.
+    return;
+  }
+  const [port] = ports;
   const known = kept && opencodeServerServes(kept.procId);
   if (!((v1 || v2) && startedAt && (known || port !== undefined))) {
     return;

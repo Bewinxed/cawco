@@ -76,7 +76,7 @@ const serversOn = async (
       continue;
     }
     const data = (await processArgs(pid))?.env
-      .find((entry) => entry.startsWith("XDG_DATA_HOME="))
+      ?.find((entry) => entry.startsWith("XDG_DATA_HOME="))
       ?.slice("XDG_DATA_HOME=".length);
     if (data === undefined || resolve(data) !== resolve(home)) {
       continue;
