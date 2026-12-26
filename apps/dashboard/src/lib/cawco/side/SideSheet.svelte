@@ -1,6 +1,5 @@
 <script lang="ts">
   import { sideWords } from "@cawco/core/words/side";
-  import { Portal } from "bits-ui";
   import { type Snippet, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
@@ -18,13 +17,17 @@
    * transcript's place kept as they were. Each card closes what it holds
    * from its own header; with nothing left the sheet goes.
    */
-  import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
+  import {
+    PHONE_HELD_QUERY,
+    PHONE_QUERY,
+  } from "#lib/hooks/is-mobile.svelte.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { restand, type Stops } from "#lib/platform/motion/drag.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land, waiting } from "#lib/platform/motion/share.svelte.js";
+  import { moveInto } from "#lib/platform/move-node.js";
   import { hold } from "#lib/platform/page-marks.js";
   import { track } from "#lib/platform/track.js";
   import { closePeeks } from "../HoverPanel.svelte";
@@ -36,6 +39,7 @@
     focusIsLoose,
   } from "../transcript/composer-stack.svelte";
   import { goesWith, hasSetOut, underWay } from "../transcript/move-clock";
+  import { slots } from "../workspace/dock.svelte";
 
   let {
     instanceId,
@@ -142,7 +146,7 @@
    *   it is clipped off the host, so the sheet stands on the composer and
    *   never floats over its empty rows. A phone has no such stop: there
    *   the sheet covers the composer.
-   * - `full`: the whole host, its floor the screen's foot.
+   * - `full`: the whole host, its floor the screen's foot (the pane's, on a desk).
    * - `tab`, while an ask is up (TAB, below).
    *
    * While an ask is up the tab stands on the ask's card, clipped as
@@ -158,10 +162,32 @@
    * `lower`, but for what is opened from a card on the composer.
    */
   const covers = new MediaQuery(PHONE_QUERY);
+  const phoneHeld = new MediaQuery(PHONE_HELD_QUERY);
+  /**
+   * What the host stands in: the whole screen on a phone; on a desk its own
+   * conversation's pane, from under the tab strip to the pane's foot, so the
+   * rail and the other panes stay in sight and in reach beside it, and it
+   * goes with the pane as a divider or the rail moves it. Asked of the
+   * conversation's slot, which changes as its tab goes to another group.
+   */
+  const ownPane = $derived(
+    covers.current || phoneHeld.current
+      ? null
+      : (slots.get(instanceId) ?? content)?.closest<HTMLElement>(
+          '[data-slot="under-strip"]'
+        )
+  );
+  /** The host goes where it stands, and what it holds with it, its page kept (`moveInto`). */
+  function standsThere(node: HTMLElement): () => void {
+    $effect(() => {
+      moveInto(ownPane ?? document.body, node);
+    });
+    return () => node.remove();
+  }
   /** The stop asked for, by the sheet's holder or a hand. */
   let asked = $state<Stop>("open");
   let viewportHeight = $state(0);
-  /** The host's height: from the safe area's top to the screen's foot. */
+  /** The host's height: from its top (the safe area's; the pane's on a desk) to the screen's foot, or the pane's. */
   let hostHeight = $state(0);
   /** The room above the composer's drawn top, from the safe area's top. */
   let aboveComposer = $state(0);
@@ -646,9 +672,10 @@
   );
   /** What had the focus in the conversation as the sheet came over it. */
   let under: HTMLElement | null = null;
-  /** `node` in the conversation the sheet stands over: its pane, the composer in it. */
+  /** `node` in the conversation the sheet stands over: its pane, the composer in it, and not the sheet. */
   const inPane = (node: Element | null): boolean =>
-    !!composerNode?.closest('[data-slot="leaf"]')?.contains(node);
+    !!composerNode?.closest('[data-slot="leaf"]')?.contains(node) &&
+    !host?.contains(node);
   /*
    * The focus goes with what stands in front, so it is never in the composer
    * out of reach under the sheet, nor on nothing: onto the sheet as it comes
@@ -727,6 +754,8 @@
     if (!(node && frame) || away) {
       return;
     }
+    // Stood in another place, it is measured there.
+    const paneBox = ownPane;
     // The lower stop's floor is the top of the composer standing over this
     // conversation — the tray row and the suggestion row on it — which is
     // its group's composer, drawn outside the pane; the open stop's is the
@@ -745,7 +774,9 @@
         getComputedStyle(node).getPropertyValue("--spacing-groups")
       );
       const insets = getComputedStyle(frame);
-      const safeTop = Number.parseFloat(insets.top);
+      const safeTop = paneBox
+        ? paneBox.getBoundingClientRect().top
+        : Number.parseFloat(insets.top);
       const safeFoot = Number.parseFloat(insets.paddingBottom);
       const paneFoot = covers.current ? safeFoot : offset;
       const drawn = composer ? drawnTop(composer) : box.bottom - paneFoot;
@@ -870,7 +901,7 @@
      WebKit walks through stale sizes for frames while a keyboard resizes the
      web view (Brave): a host held that way grew to 1106px and shrank by the
      keyboard twice in one opening, throwing the sheet down and back.
-     Its top and its foot's padding are the screen's insets, which a measure
+     Its top (on a phone) and its foot's padding are the screen's insets, which a measure
      reads off it; the sheet, laid over its whole box, stands on neither.
      What stands below the composer is clipped, and the host is no scroll
      container: with `overflow: hidden` a page in the sheet that scrolled
@@ -878,15 +909,19 @@
      236px on a phone, throwing the sheet over the whole screen while it was
      still held at the middle stop, so its grabber and its taps no longer
      matched what was drawn. -->
-<Portal
-  ><div
+<div hidden>
+  <div
     data-slot="preview-sheet-host"
-    class="fixed top-host-top pb-host-foot inset-x-0 z-(--layer-sheet) overflow-clip fold-flat pointer-events-none"
+    class={[
+      "pb-host-foot inset-x-0 z-(--layer-sheet) overflow-clip fold-flat pointer-events-none",
+      ownPane ? "absolute top-0" : "fixed top-host-top",
+    ]}
     data-stop={stop}
     style:height="{hostHeight}px"
     bind:this={host}
-  ></div></Portal
->
+    {@attach standsThere}
+  ></div>
+</div>
 {#if host && hostHeight}
   <!-- The kit's bottom sheet: it follows the finger 1:1 from the grabber and
        settles on the stop the finger was taking it to. The
