@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { harnessLabel } from "@cawco/core/harness/kinds";
   import { Button } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
@@ -101,7 +102,7 @@
               >
               {#if row.harness}
                 <span class="max-w-measure type-meta text-tx-2"
-                  >{row.harness}</span
+                  >{harnessLabel(row.harness)}</span
                 >
               {/if}
             </span>

@@ -33,10 +33,15 @@
        * one longer than the line breaks inside itself.
        * `one`: the facts hold one line, each giving way to an ellipsis
        * as room runs short.
+       * `run`: the facts read on as one line, cut once at its end with an
+       * ellipsis, so what stands first is what is read where room is short.
+       * For `facts` alone: inline, they have no gap, and each after the
+       * first is set apart by its own margin.
        */
       line: {
         wrap: "flex-wrap *:min-w-0 *:wrap-break-word",
-        one: "flex-nowrap overflow-clip *:min-w-0 *:overflow-clip *:text-ellipsis *:whitespace-nowrap",
+        one: "max-w-full flex-nowrap overflow-clip *:min-w-0 *:overflow-clip *:text-ellipsis *:whitespace-nowrap",
+        run: "inline-block max-w-full overflow-x-clip text-ellipsis whitespace-nowrap *:inline",
       },
       /** Its figures in tabular widths (DESIGN.md, The Tabular Figure Rule). */
       figures: { tabular: "num" },
@@ -89,7 +94,10 @@
   {...rest}
 >
   {#each shown as fact, index (index)}
-    <span data-slot="fact">{fact}</span>
+    <span
+      data-slot="fact"
+      class={line === "run" && index > 0 ? "ms-items" : undefined}>{fact}</span
+    >
   {/each}
   {@render children?.()}
 </svelte:element>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { FleetReportSection } from "@cawco/core/fleet";
+  import { harnessLabel } from "@cawco/core/harness/kinds";
   import { machineLabel } from "@cawco/core/machine-names";
   import { commonWords } from "@cawco/core/words/common";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -194,7 +195,7 @@
                 class="flex items-start gap-items pt-0 pb-items type-meta wrap-anywhere text-tx-2"
               >
                 <span
-                  >{harness}: {SAID[runtime.state]}{runtime.detail
+                  >{harnessLabel(harness)}: {SAID[runtime.state]}{runtime.detail
                     ? `. ${down ?? runtime.detail}`
                     : ""}</span
                 >

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { harnessName } from "@cawco/core/harness/kinds";
   import { machineLabel } from "@cawco/core/machine-names";
   import { commonWords } from "@cawco/core/words/common";
   import { fleetFaultWords } from "@cawco/core/words/fleet-faults";
@@ -268,7 +269,7 @@
                 tone="inherit"
                 facts={[
                   machineLabel(machine.hostname),
-                  group.harness,
+                  group.harness && harnessName(group.harness),
                   !online && "offline",
                 ]}
               />

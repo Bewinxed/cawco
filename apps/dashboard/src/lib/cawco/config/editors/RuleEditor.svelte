@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { HARNESSES } from "@cawco/core/harness/kinds";
+  import { HARNESSES, harnessName } from "@cawco/core/harness/kinds";
   import {
     type RuleDraft,
     type RuleMatchKind,
@@ -432,7 +432,10 @@
         onpick={(next) => narrow("harness", next)}
         options={[
           { value: "", label: "Every harness" },
-          ...HARNESSES.map((harness) => ({ value: harness, label: harness })),
+          ...HARNESSES.map((harness) => ({
+            value: harness,
+            label: harnessName(harness),
+          })),
         ]}
         value={draft.scope.harness ?? ""}
       />

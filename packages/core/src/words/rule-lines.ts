@@ -1,5 +1,6 @@
 /** A rule draft as a sentence. */
 
+import { harnessName } from "../harness/kinds";
 import type { RuleDraft } from "../rules";
 
 /** What a pattern rule watches for, as the object of {@link ruleSentence}. */
@@ -22,7 +23,7 @@ function watchedFor(rule: Partial<RuleDraft>): string {
 export function ruleSentence(rule: Partial<RuleDraft>): string {
   const narrowing: string[] = [];
   if (rule.scope?.harness) {
-    narrowing.push(`${rule.scope.harness} sessions`);
+    narrowing.push(`${harnessName(rule.scope.harness)} sessions`);
   }
   if (rule.scope?.model) {
     narrowing.push(`models matching ${rule.scope.model}`);

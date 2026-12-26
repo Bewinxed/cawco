@@ -21,6 +21,7 @@ import {
   type EffortLevel,
   HARNESSES,
   type HarnessKind,
+  harnessLabel,
 } from "@cawco/core/harness/kinds";
 import { unhandled } from "@cawco/core/unhandled";
 import { decidesWords } from "@cawco/core/words/decides";
@@ -252,7 +253,10 @@ export const problemsOf = (
     const offer = fleet.harnesses.find((one) => one.id === draft.harness);
     if (!offer || offer.machines.length === 0) {
       problems.runs = decidesWords.noMachine(
-        offer?.name ?? draft.harness ?? decidesWords.harnessLabel
+        offer?.name ??
+          (draft.harness
+            ? harnessLabel(draft.harness)
+            : decidesWords.harnessLabel)
       );
     }
   }

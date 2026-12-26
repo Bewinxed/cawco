@@ -5,7 +5,11 @@
     type StartingSet,
     startingSetProblem,
   } from "@cawco/core/delegate-types";
-  import { EFFORT_LEVELS, HARNESSES } from "@cawco/core/harness/kinds";
+  import {
+    EFFORT_LEVELS,
+    HARNESSES,
+    harnessName,
+  } from "@cawco/core/harness/kinds";
   import { delegateTypesWords as words } from "@cawco/core/words/delegate-types";
   import { untrack } from "svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
@@ -321,7 +325,7 @@
       }}
       options={HARNESSES.map((harness) => ({
         value: harness,
-        label: harness,
+        label: harnessName(harness),
         // A harness a start can run on on no machine is no choice;
         // the type's own stays, so it reads as it was saved.
         disabled: harness !== draft.harness && !runnable.includes(harness),
