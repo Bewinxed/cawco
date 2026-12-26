@@ -5,7 +5,8 @@
 #        <scratch dir>/trees/<commit>.sh serve <commit> <scratch dir> <dashboard port> [host]
 #   build: <commit> of <checkout> in a copy of its own (<scratch dir>/trees/
 #   <commit>), installed and its dashboard built, this script copied beside it;
-#   it prints the line that serves it. Uncommitted work is a commit too:
+#   it prints the line that serves it. While another run builds the same
+#   commit there, it waits for that one. Uncommitted work is a commit too:
 #   `git stash create` names one and leaves the tree as it is.
 #   serve: that copy, and nothing else: it builds nothing, and refuses a commit
 #   no build made. So no edit, rebase or rebuild in a checkout reaches a stack
@@ -35,6 +36,18 @@ build() {
   commit=$(git -C "$checkout" rev-parse --verify --short=12 "$2^{commit}")
   mkdir -p "$3/trees"
   dir=$(cd "$3" && pwd) tree=$dir/trees/$commit
+  # One build of a commit at a time: a second waits for it and takes what it
+  # made. The lock is this script's own open file, so it goes with it however
+  # it ends, and what the build starts never holds it.
+  exec 9> "$tree.lock"
+  python3 -c '
+import fcntl, sys
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    print(f"A build of {sys.argv[1]} runs in {sys.argv[2]}: waiting for it.", file=sys.stderr, flush=True)
+    fcntl.flock(9, fcntl.LOCK_EX)
+' "$commit" "$dir"
   if [ ! -e "$tree/.scratch-built" ]; then
     rm -rf "$tree"
     git init -q "$tree"
@@ -42,7 +55,7 @@ build() {
     git -C "$tree" fetch -q --depth 1 --upload-pack="git -c uploadpack.allowAnySHA1InWant=true upload-pack" \
       "$checkout" "$(git -C "$checkout" rev-parse "$commit")"
     git -C "$tree" checkout -q --detach FETCH_HEAD
-    (cd "$tree" && bun install --frozen-lockfile && cd apps/dashboard && bun run build)
+    (cd "$tree" && bun install --frozen-lockfile && cd apps/dashboard && bun run build) 9>&-
     touch "$tree/.scratch-built"
   fi
   cp "$0" "$tree.sh"
