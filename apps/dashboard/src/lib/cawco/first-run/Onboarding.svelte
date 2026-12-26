@@ -42,8 +42,10 @@
   import AgentChips from "./AgentChips.svelte";
   import AgentInstall from "./AgentInstall.svelte";
   import FolderCards from "./FolderCards.svelte";
+  import FolderSheet from "./FolderSheet.svelte";
   import Headline from "./Headline.svelte";
   import { Onboarding } from "./onboarding-flow.svelte";
+  import { OtherFolder } from "./other-folder.svelte";
   import RequestField from "./RequestField.svelte";
   import SignInStep from "./SignInStep.svelte";
   import SignInWays from "./SignInWays.svelte";
@@ -51,6 +53,7 @@
   const primary = claimPrimary();
   const words = firstRunWords;
   const flow = new Onboarding();
+  const other = new OtherFolder(flow);
   const { draft } = flow;
   const uid = $props.id();
   const titleId = `${uid}-title`;
@@ -496,8 +499,15 @@
         {#if screen === "ask" && !flow.choosing}
           <section
             class={[
-              // A phone's keyboard leaves room for the words and the act alone.
-              "@container flex-none max-desk:group-data-on-keyboard/onboarding:hidden max-desk:motion-safe:animate-first-yields",
+              "@container flex-none max-desk:motion-safe:animate-first-yields",
+              // To the page's edges and back, as its cards run past them:
+              // cut as it yields, it is cut there.
+              "max-desk:-mx-inset max-desk:px-inset",
+              // A phone's keyboard leaves room for the words and the act
+              // alone; one raised from the last card's own popover (a
+              // tablet's) leaves what the popover hangs from.
+              !other.open &&
+                "max-desk:group-data-on-keyboard/onboarding:hidden",
               // So does a code to paste or a key to type.
               asksSignIn && !signing?.approving && "max-desk:hidden",
               RESTS,
@@ -513,6 +523,7 @@
             <FolderCards
               arrives={firstRun.welcomeOwed}
               {flow}
+              {other}
               onarrived={() => {
                 if (firstRun.welcomeOwed) {
                   machineWelcomed();
@@ -583,6 +594,7 @@
   </div>
 </main>
 <ConnectWindow />
+<FolderSheet {other} />
 
 <!-- What is being read, after a moment: most reads are over before it is worth a word. -->
 {#snippet reads(what: string)}

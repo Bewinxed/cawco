@@ -25,7 +25,7 @@ import {
 } from "../harness-offer.svelte";
 import { MachineRefused } from "../hub/socket.svelte";
 import type { Machine } from "../stores/board.svelte";
-import { machineControl, machineFs } from "../stores/machines";
+import { machineControl, machineFs, saysMissing } from "../stores/machines";
 
 /** An agent on the computer, and what a start on it needs first. */
 export interface FoundAgent {
@@ -175,15 +175,18 @@ export const parentOf = (path: string): string =>
 const leafOf = (path: string): string =>
   path.split("/").filter(Boolean).at(-1) ?? path;
 
-/** The folder's entries; null where the machine says it can't be listed (gone, or not to be read), `unread` where nothing came back from it. */
+/** The folder's entries; `missing` where the machine says nothing is there, null where it says it can't list it, `unread` where nothing came back from it. */
 async function entries(
   machineId: string,
   path: string
-): Promise<FsEntry[] | "unread" | null> {
+): Promise<FsEntry[] | "missing" | "unread" | null> {
   try {
     const read = await machineFs(machineId, "list", path);
     return read.kind === "answered" ? read.value : "unread";
   } catch (cause) {
+    if (saysMissing(cause)) {
+      return "missing";
+    }
     return cause instanceof MachineRefused ? null : "unread";
   }
 }
@@ -258,8 +261,17 @@ async function checkouts(
   };
 }
 
-const listedOf = (read: FsEntry[] | "unread" | null): FsEntry[] =>
-  read === "unread" ? [] : (read ?? []);
+const listedOf = (read: Awaited<ReturnType<typeof entries>>): FsEntry[] =>
+  Array.isArray(read) ? read : [];
+
+/** Whether a start would make the folder: nothing is there yet. Null where the machine did not answer. */
+export async function isFresh(
+  machineId: string,
+  path: string
+): Promise<boolean | null> {
+  const read = await entries(machineId, path);
+  return read === "unread" ? null : read === "missing";
+}
 
 /**
  * The folders to offer on `machineId`: those its agents worked in and that
@@ -295,13 +307,11 @@ export async function foldersOn(
     return { found: found.slice(0, OFFERED), whole };
   }
   const own = `${home}/CawCo`;
-  const there = await entries(machineId, own);
-  return there === "unread"
+  const fresh = await isFresh(machineId, own);
+  return fresh === null
     ? { found, whole: false }
     : {
-        found: [
-          { name: "CawCo", path: own, ...(there ? {} : { fresh: true }) },
-        ],
+        found: [{ name: "CawCo", path: own, ...(fresh ? { fresh } : {}) }],
         whole: true,
       };
 }

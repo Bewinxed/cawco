@@ -52,6 +52,7 @@ import type { BuildInfo } from "@cawco/core/protocol";
 import {
   type CommandAck,
   type CommandEnvelope,
+  HUB_WIRE_HEADER,
   type StreamHeartbeat,
   type StreamServerMessage,
   type StreamSubscribe,
@@ -72,6 +73,7 @@ import { type RequestHandler, type WebSocketHandler, ws } from "msw";
 import { defineNetwork, InterceptorSource } from "msw/experimental";
 import { readSyncMessage, writeSyncStep1 } from "y-protocols/sync";
 import { Doc } from "yjs";
+import { HUB_UNREACHABLE_HEADER } from "#lib/platform/hub-read.js";
 import { streamHost, streamState } from "../stores/ledger.svelte";
 import { handleStreamMessage } from "../stream";
 import { readHubMessage } from "./hub-message";
@@ -508,6 +510,28 @@ function settled(reach: HubReach): Promise<void> {
 }
 
 /**
+ * `handler` answering as the hub does, with its wire on each answer
+ * (`HUB_WIRE_HEADER`): without it the page takes the answer for another
+ * server's, and says the hub didn't answer (hub-read.ts `fromHub`). An
+ * answer that says who gave it keeps its word.
+ */
+function signed(handler: RequestHandler): RequestHandler {
+  const run = handler.run.bind(handler);
+  handler.run = async (asked) => {
+    const ran = await run(asked);
+    const headers = ran?.response?.headers;
+    if (
+      headers &&
+      !(headers.has(HUB_WIRE_HEADER) || headers.has(HUB_UNREACHABLE_HEADER))
+    ) {
+      headers.set(HUB_WIRE_HEADER, String(WIRE_PROTOCOL));
+    }
+    return ran;
+  };
+  return handler;
+}
+
+/**
  * Stands the page on `story`'s hub from now on, in place of any before:
  * the network taken once for the page, the socket wired to this hub and
  * opened. A socket the hub before met another way (`reach`) is closed, so
@@ -526,7 +550,7 @@ export async function standHub(story: StoryHub): Promise<void> {
     socket,
     doc,
     ...(story.sockets ?? []),
-    ...(story.http ?? [])
+    ...(story.http ?? []).map(signed)
   );
   if (!story.wired) {
     wireHub(wiring);

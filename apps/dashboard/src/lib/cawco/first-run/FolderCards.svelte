@@ -5,6 +5,7 @@
    * Caw stands on the one picked (his ledge peek, as on New project's
    * cards), so the eye finds where the work goes; a pick moves him.
    */
+  import { bringIntoStrip } from "@cawco/core/bring-into-view";
   import { firstRunWords } from "@cawco/core/words/onboarding";
   import { RadioGroup } from "bits-ui";
   import { type Snippet, untrack } from "svelte";
@@ -12,6 +13,7 @@
   import { IconFolder } from "#lib/icons.js";
   import { dueText } from "#lib/platform/due-text.svelte.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
+  import { track } from "#lib/platform/track.js";
   import HarnessLogo from "../HarnessLogo.svelte";
   import Caw from "../home/Caw.svelte";
   import { waitSpan } from "../span";
@@ -19,14 +21,18 @@
   import { type FoundFolder, parentOf, underHome } from "./found";
   import OtherFolder from "./OtherFolder.svelte";
   import type { Onboarding } from "./onboarding-flow.svelte";
+  import type { OtherFolder as Other } from "./other-folder.svelte";
 
   let {
     flow,
+    other,
     arrives,
     onarrived,
     reading,
   }: {
     flow: Onboarding;
+    /** The last card's pick of any other folder. */
+    other: Other;
     /** The computer is welcomed now: he comes in by his enter. Else he stands there. */
     arrives: boolean;
     onarrived: () => void;
@@ -43,6 +49,17 @@
       ? flow.offered.length
       : flow.offered.findIndex((one) => one.path === flow.folder?.path)
   );
+  /** The cards' row. */
+  let row = $state<HTMLElement | null>(null);
+  // The card picked is the one on screen: a folder taken from the last card
+  // comes first, where the row stands scrolled to its end.
+  $effect(() => {
+    track([at, flow.folder?.path]);
+    const picked = row?.querySelector("[data-state=checked], [data-chosen]");
+    if (picked) {
+      bringIntoStrip(picked);
+    }
+  });
   /** Caw's side, px: his ledge line stands on the card's edge, and he shows over it by less than half of it. */
   const CAW = 72;
 
@@ -54,7 +71,7 @@
 <!-- The cards share one width, the strip's own share, so Caw's place is a
      count of them. On a phone they run past the edge and scroll. -->
 <div
-  class="relative -mx-inset overflow-x-auto overflow-y-clip fold-room-0 px-inset no-scrollbar desk:-mx-sections desk:px-sections"
+  class="relative -mx-inset overflow-x-auto overflow-y-clip fold-room-0 px-inset scroll-px-inset no-scrollbar desk:-mx-sections desk:px-sections desk:scroll-px-sections"
   style:--count={flow.offered.length + 1}
 >
   <div class="min-w-max">
@@ -82,6 +99,7 @@
         style="--rows: repeat(3, auto)"
         onValueChange={(path) => flow.pickFolder(path)}
         value={cloning ? "" : (flow.folder?.path ?? "")}
+        bind:ref={row}
       >
         {#each flow.offered as one, index (one.path)}
           <RadioGroup.Item
@@ -118,7 +136,7 @@
             >
           </RadioGroup.Item>
         {/each}
-        <OtherFolder {flow} />
+        <OtherFolder {flow} {other} />
       </RadioGroup.Root>
     {:else}
       <!-- The room of the cards to come, held by one with nothing in it, and what is being read on its name's row, from the page's own edge. -->

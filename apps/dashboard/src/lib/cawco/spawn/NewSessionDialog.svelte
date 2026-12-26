@@ -11,6 +11,7 @@
   import { Drawer, DrawerContent } from "#lib/components/ui/drawer/index.js";
   import { keysAhead } from "#lib/platform/keys-ahead.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { holdSheetFocus } from "#lib/platform/sheet-focus.js";
   import NewSessionForm from "./NewSessionForm.svelte";
   import { spawning } from "./new-session.svelte";
   import type { ContinueSource, SpawnPrefill } from "./ns-types";
@@ -131,6 +132,7 @@
     }}
     onEscapeKeydown={(event) => form?.escapeStep(event)}
     onkeydown={(event) => form?.startKeys(event)}
+    onfocusout={holdSheetFocus}
     onstood={() => stood?.()}
     onOpenAutoFocus={(event) => {
       event.preventDefault();

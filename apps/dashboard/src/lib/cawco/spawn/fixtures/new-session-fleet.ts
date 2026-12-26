@@ -189,7 +189,7 @@ const account = (
   sessionReservePct: ACCOUNT_RESERVE.sessionPct,
 });
 
-/** The folders each machine holds; any other folder is not there. */
+/** The folders each machine holds, each holding `FOLDERS_IN`; any other folder is not there. */
 const FOLDERS: Record<string, string[]> = {
   [BUILD]: ["/srv/cockpit", "/srv/northwind", "/home/robin", "~"],
   [STUDIO]: ["/srv/landing", "/Users/robin", "~", "~/code"],
@@ -207,6 +207,17 @@ const FOLDERS_IN: FsEntry[] = [
   { name: "src", kind: "dir", size: 0 },
   { name: "vendor", kind: "dir", size: 0 },
 ];
+
+/** Whether `path` is a folder there: one of the machine's, or one that stands in one of them. */
+const holds = (machineId: string, path: string): boolean => {
+  const at = path.lastIndexOf("/");
+  const folders = FOLDERS[machineId] ?? [];
+  return (
+    folders.includes(path) ||
+    (folders.includes(path.slice(0, at)) &&
+      FOLDERS_IN.some((one) => one.name === path.slice(at + 1)))
+  );
+};
 
 let seeded = false;
 
@@ -368,7 +379,7 @@ const machineChecked = (
     })
   );
   const cwd = start.cwd ?? "";
-  const listed = move || FOLDERS[machineId]?.includes(cwd);
+  const listed = move || holds(machineId, cwd);
   const unchosen = spawnWords.modeUnchosen(harness, host);
   const settled = modeAsked(
     start.permissionMode,
@@ -436,8 +447,8 @@ export const newSessionHub: StoryHub = {
     }
   },
   fs: (machineId, op, path) => {
-    if (op === "list" && FOLDERS[machineId]?.includes(path)) {
-      return FOLDERS_IN;
+    if (op === "list" && holds(machineId, path)) {
+      return FOLDERS[machineId]?.includes(path) ? FOLDERS_IN : [];
     }
     if (path.includes("unreadable")) {
       throw new Error("EACCES: permission denied");

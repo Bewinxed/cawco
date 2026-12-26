@@ -5944,8 +5944,8 @@ export class SessionSupervisor {
         kind: "control_result",
         requestId,
         ok: false,
-        // Its `ENOENT:` prefix is what New session's folder field reads a
-        // folder that isn't there by (dashboard LocationSection.svelte).
+        // Its `ENOENT:` prefix is what the dashboard reads a folder that
+        // isn't there by (stores/machines.ts `saysMissing`).
         error: message,
         refusal: {
           kind: isGone(error) ? "missing" : "unknown",

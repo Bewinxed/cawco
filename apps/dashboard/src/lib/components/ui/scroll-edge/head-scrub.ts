@@ -27,9 +27,9 @@ const lengthOf = (node: Element, name: string): number =>
  * head resizes, as a scroller put in the scope since is first scrolled (a
  * file's comes with its bytes, after its head), and as the one it follows
  * leaves the page (the file read again). The one it follows is read again as
- * it changes size: put away for another part of its surface (a sheet's step
- * takes its form's place) it has no size, or is no longer marked, and nothing
- * is under the head. A head with no scope, or a scope
+ * it changes size and as its marks do: put away for another part of its
+ * surface it has no size, or is no longer marked (a sheet's step stands over
+ * its form), and nothing is under the head. A head with no scope, or a scope
  * with no scroller yet, stays clear until one scrolls under it.
  *
  * Run on the scroller's named scroll timeline instead, each layer was a
@@ -90,9 +90,11 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
       if (scroller !== before) {
         leaving.disconnect();
         own.disconnect();
+        marks.disconnect();
         if (scroller) {
           leaving.observe(scroller);
           own.observe(scroller);
+          marks.observe(scroller, { attributeFilter: ["class"] });
         }
       }
     },
@@ -103,6 +105,8 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
       at = under();
     },
   });
+  /** The scroller followed, marked or not since. */
+  const marks = new MutationObserver(() => own.readNext());
   /** The scroller followed is gone: the head looks for the one in its place. */
   const leaving = new IntersectionObserver(() => {
     if (!scroller?.isConnected) {
@@ -141,6 +145,7 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
     cancelAnimationFrame(drawing);
     leaving.disconnect();
     own.disconnect();
+    marks.disconnect();
     sizes.disconnect();
   };
 };

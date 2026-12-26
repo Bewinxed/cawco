@@ -18,10 +18,7 @@
    */
   import { MediaQuery } from "svelte/reactivity";
   import { Popover, PopoverContent } from "#lib/components/ui/popover/index.js";
-  import {
-    PHONE_HELD_QUERY,
-    PHONE_QUERY,
-  } from "#lib/hooks/is-mobile.svelte.js";
+  import { SHEET_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import NewSessionDialog from "./NewSessionDialog.svelte";
   import NewSessionForm from "./NewSessionForm.svelte";
   import { FORM_SIZES, spawning } from "./new-session.svelte";
@@ -49,13 +46,8 @@
     onexitcontinue?: () => void;
   } = $props();
 
-  /**
-   * The sheet under the phone line, and on a phone held either way: turned
-   * on its side, a phone is no desk, and the sheet stays the sheet, with
-   * whatever its form has open (it would remount as the desk's popover,
-   * 390px tall, its open layer gone). The house's lines (hooks/is-mobile).
-   */
-  const mobile = new MediaQuery(`${PHONE_QUERY}, ${PHONE_HELD_QUERY}`);
+  /** A sheet there: as the desk's popover its form would remount 390px tall on a phone turned on its side. */
+  const mobile = new MediaQuery(SHEET_QUERY);
   let card = $state<HTMLElement | null>(null);
   let form = $state<NewSessionForm>();
   /** The rail's Start session, marked where it stands (Sidebar). */
