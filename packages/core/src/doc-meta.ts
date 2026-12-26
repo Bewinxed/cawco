@@ -128,8 +128,8 @@ export interface DocMeta {
   drawnShapes: CanvasShapes["drawn"];
   /** A served artifact's page errors the agent has been told of. */
   errorsHeard: string[];
-  /** Why no session took the errors still owed, as their last delivery was refused; gone once one hears them. */
-  errorsUntaken: string;
+  /** Why no session took the errors still owed, as their last delivery was refused; `ended`, that each session they could go to takes no more input. Gone once one hears them. */
+  errorsUntaken: { ended?: true; why: string };
   /** What a browser met drawing a page or preview at its revision now (core page-faults.ts, hub `pageFault`). */
   faults: PageFaultsKept;
   /**

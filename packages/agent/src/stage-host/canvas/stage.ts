@@ -807,7 +807,7 @@ export function bootStage(
   };
   /** The card saying why states file `file` isn't drawn brought into view, where one stands: the person picked it. */
   const showFailed = (file: string) =>
-    failedCards.get(file)?.scrollIntoView({ block: "nearest" });
+    failedCards.get(file)?.scrollIntoView({ block: "start" });
   /** How many reaches the panel has asked for, in the order they came; the last one's place: one still waiting its turn behind it is passed over. */
   let arrivals = 0;
   let latest = 0;

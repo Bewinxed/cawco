@@ -35,6 +35,8 @@ export interface CardFault {
   error: PageError;
   /** Its figure (preview figures.ts). */
   figure: string;
+  /** The states file it is of, which its agent is told where the error names no place. */
+  file: string;
   title: string;
   /** Who its agent hears it from: this page, of the build it draws; its `live` stage, by itself; null on the agent's own render, which it reads. */
   told: BuiltHere | "live" | null;
@@ -45,11 +47,14 @@ const agentLine = (
   { heard, untaken }: DesignFaultsTold,
   message: string
 ): string => {
-  const { owed, told, untaken: nobody } = graphWords.agent;
+  const { ended, owed, told } = graphWords.agent;
   if (heard.some((key) => heardAs(key, message))) {
     return told;
   }
-  return untaken ? nobody : owed;
+  if (untaken) {
+    return untaken.ended ? ended : untaken.why;
+  }
+  return owed;
 };
 
 /** The error as it was said, and where it was thrown. */
@@ -76,7 +81,7 @@ export function removeCard(card: HTMLElement): void {
 
 /** The card for `fault`, its error on its way to the design's agent. */
 export function faultCard(fault: CardFault): HTMLElement {
-  const { again, code, error, figure, title, told } = fault;
+  const { again, code, error, figure, file, title, told } = fault;
   const card = document.createElement("div");
   card.dataset.slot = EMPTY_SLOT;
   card.className = "cawco-ui";
@@ -95,7 +100,12 @@ export function faultCard(fault: CardFault): HTMLElement {
       new CustomEvent<DesignFault>(DESIGN_FAULT_EVENT, {
         detail: {
           built: told === "live" ? null : told,
-          fault: { kind: "error", source: null, ...error },
+          fault: {
+            ...error,
+            file: error.file ?? file,
+            kind: "error",
+            source: null,
+          },
         },
       })
     );

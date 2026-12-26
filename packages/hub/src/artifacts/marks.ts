@@ -662,7 +662,7 @@ export const createMarks = (ctx: MarksContext) => {
       if (owed.length > 0) {
         untakenMarks.add(id);
       }
-      errorsRefused(id, errors, outcome.reason);
+      errorsRefused(id, errors, outcome);
       ctx.notSent(id, owed, outcome.reason);
       return outcome;
     }
@@ -756,11 +756,18 @@ export const createMarks = (ctx: MarksContext) => {
       meta.delete("errorsUntaken");
     });
   };
-  /** No session took a delivery that carried these errors, `why` in words: they stay owed, and the page they stand on says so. */
-  const errorsRefused = (id: string, errors: OwedError[], why: string) => {
+  /** No session took a delivery that carried these errors: they stay owed, and the page they stand on says so. */
+  const errorsRefused = (
+    id: string,
+    errors: OwedError[],
+    { ended, reason: why }: Extract<MarksOutcome, { ok: false }>
+  ) => {
     if (errors.length > 0) {
       docs.transact(id, "hub", (live) => {
-        docMeta(live).set("errorsUntaken", why);
+        docMeta(live).set("errorsUntaken", {
+          why,
+          ...(ended ? { ended } : {}),
+        });
       });
     }
   };
