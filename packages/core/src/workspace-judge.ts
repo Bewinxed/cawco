@@ -35,6 +35,7 @@ import {
   readlinkSync,
   realpathSync,
   type Stats,
+  statfsSync,
   statSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -1523,25 +1524,210 @@ const foldersRead = (policy: Policy, path: string): string[] => {
   }
 };
 
-/** Every folder in `root`, links to folders not followed (each is judged where a harness reads through it, {@link foldersDownTo}), `.git` left out. */
-const everyFolder = (root: string): string[] => {
-  const found = [root];
+/** The first folder or file on the way to instruction file `name`, as a file system that folds case may hold it. */
+const topOf = (name: string): string => name.split("/", 1)[0].toLowerCase();
+
+/** What stands first on the way to each nested harness's instruction files ({@link topOf}). */
+const NESTED_TOPS: readonly string[] = [
+  ...new Set(
+    Object.values(INSTRUCTIONS)
+      .filter(({ nested }) => nested)
+      .flatMap(({ names }) => names.map(topOf))
+  ),
+];
+
+/** A name with a character past printable ASCII: which plain name a file system also finds it by is its own table's word (APFS folds case and accents). */
+const FOLDED = /[^ -~]/u;
+
+/**
+ * How old a folder's last change must be for the next look to keep what this one read of it.
+ * A change made just after a read may carry the same time as the one before
+ * it, and is told from it once the clock that dates both has moved on.
+ */
+// @limit external: 1 s, the coarsest time one of DATES_CHANGES keeps (ext3's, and ext4's with 128-byte inodes), and a second beside it
+const SETTLED_MS = 2000;
+
+/** How many folders {@link SeenTrees} keeps, over all its trees. */
+// @limit measured: 388 bytes of heap a folder (this repository's clone, installed: 4,264 folders, 2026-12-26), so some 100 MB at most
+const FOLDERS_KEPT = 250_000;
+
+/**
+ * Linux's file systems that date a folder's changes themselves, as statfs(2)
+ * numbers them (`linux/magic.h`; ZFS's as coreutils' stat.c has it): ext2 to
+ * ext4, btrfs, XFS, F2FS, tmpfs, bcachefs, ZFS, and overlayfs, which shows
+ * the date of the one below it.
+ */
+const DATES_CHANGES: ReadonlySet<number> = new Set([
+  0xef_53, 0x91_23_68_3e, 0x58_46_53_42, 0xf2_f5_20_10, 0x01_02_19_94,
+  0xca_45_1a_4e, 0x2f_c1_2f_c1, 0x79_4c_76_30,
+]);
+
+/** The kind of file system `dir` is on, as statfs(2) numbers it. */
+const kindAt = (dir: string): number => statfsSync(dir).type;
+
+/**
+ * Whether the file system `dir` is on dates a folder's changes itself: one
+ * of {@link DATES_CHANGES}, or on macOS, which numbers a kind as it loads it
+ * (xnu's `vfs_fsadd`), the kind of the system's own disk, APFS. Any other is
+ * taken not to: one kept by a program (FUSE) or a server says what that says.
+ */
+const datesChanges = (dir: string): boolean => {
+  try {
+    return process.platform === "darwin"
+      ? kindAt(dir) === kindAt("/")
+      : DATES_CHANGES.has(kindAt(dir));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * One folder of a tree, as it was last read. What is in a folder changes only
+ * with the folder's change time, which no call sets (`utimensat(2)` sets the
+ * other two, and moves this one), so a folder at the same path with the same
+ * device, inode and change time holds what it held, where the file system
+ * dates it ({@link datesChanges}).
+ */
+interface SeenFolder {
+  /** The folders in it by name, links not followed. */
+  readonly folders: Map<string, SeenFolder>;
+  /** It as it was when it was read, and whether that tells it from any later change ({@link datesChanges}, {@link SETTLED_MS}); none for one to read again. */
+  read?: Pick<Stats, "ctimeMs" | "dev" | "ino"> & { readonly settled: boolean };
+  /** Which of {@link NESTED_TOPS} may stand in it: every one that does, and at times one that does not. */
+  tops: readonly string[];
+}
+
+/** A folder of a workspace, and which of {@link NESTED_TOPS} may stand in it. */
+interface LookedAt {
+  readonly dir: string;
+  readonly tops: readonly string[];
+}
+
+const NO_TOPS: readonly string[] = [];
+
+const unreadFolder = (): SeenFolder => ({ folders: new Map(), tops: NO_TOPS });
+
+/** Reads what is in `folder`, at `dir`, and says whether it could; the folders in it that were there before keep what was read of them. */
+const readFolder = (folder: SeenFolder, dir: string): boolean => {
+  const before = new Map(folder.folders);
+  folder.folders.clear();
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    // A folder that can't be listed may still open a file by its name.
+    folder.tops = NESTED_TOPS;
+    return false;
+  }
+  const names = new Set(entries.map(({ name }) => name.toLowerCase()));
+  folder.tops = entries.some(({ name }) => FOLDED.test(name))
+    ? NESTED_TOPS
+    : NESTED_TOPS.filter((top) => names.has(top));
+  for (const entry of entries) {
+    if (entry.isDirectory() && entry.name !== ".git") {
+      folder.folders.set(entry.name, before.get(entry.name) ?? unreadFolder());
+    }
+  }
+  return true;
+};
+
+/** The folder that stands at `dir`, a link followed for a tree's root alone; none when it is gone, is no folder, or is closed to this process. */
+const folderAt = (dir: string, root: boolean): Stats | undefined => {
+  try {
+    const stat = root ? statSync(dir) : lstatSync(dir);
+    return stat.isDirectory() ? stat : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Brings what is known of `tree`, the folder at `root`, up to what is there
+ * now: every folder is looked at, and read again where it may have changed.
+ * Answers each of them, and whether any was read, or gone. The `last` pass of
+ * a look reads only what changed since the one before it, and every name is
+ * looked for in a folder whose change time can't tell.
+ */
+const passOver = (
+  tree: SeenFolder,
+  root: string,
+  last: boolean
+): { folders: LookedAt[]; moved: boolean } => {
+  const folders: LookedAt[] = [];
+  let moved = false;
+  /** Each file system met on the way down, by its device: whether it dates changes. */
+  const dates = new Map<number, boolean>();
+  const reached = [{ dir: root, folder: tree }];
   // A for-of over an array reaches what is pushed onto it as it runs.
-  for (const dir of found) {
-    let entries: Dirent[];
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
+  for (const { dir, folder } of reached) {
+    const now = Date.now();
+    const stat = folderAt(dir, dir === root);
+    if (!stat) {
+      folder.folders.clear();
+      folder.read = undefined;
+      moved = true;
       continue;
     }
-    for (const entry of entries) {
-      if (entry.isDirectory() && entry.name !== ".git") {
-        found.push(join(dir, entry.name));
+    const { ctimeMs, dev, ino } = stat;
+    const dated = dates.get(dev) ?? datesChanges(dir);
+    dates.set(dev, dated);
+    const was = folder.read;
+    const same = was?.ctimeMs === ctimeMs && was.ino === ino && was.dev === dev;
+    if (!(same && ((dated && was.settled) || last))) {
+      const settled = dated && ctimeMs < now - SETTLED_MS;
+      folder.read = readFolder(folder, dir)
+        ? { ctimeMs, dev, ino, settled }
+        : undefined;
+      moved = true;
+    }
+    folders.push({
+      dir,
+      tops: folder.read?.settled ? folder.tops : NESTED_TOPS,
+    });
+    for (const [name, below] of folder.folders) {
+      reached.push({ dir: join(dir, name), folder: below });
+    }
+  }
+  return { folders, moved };
+};
+
+/**
+ * The trees looked at for instruction files, each kept so its next look reads
+ * again only the folders that changed since: a look at one that did not
+ * change is one `lstat` a folder. Whoever judges the same workspace again and
+ * again holds one of these (agent instruction-looks-worker.ts).
+ */
+export class SeenTrees {
+  /** Each tree by its root's path, the one looked at last at the end, with how many folders it has. */
+  readonly #trees = new Map<string, { size: number; tree: SeenFolder }>();
+
+  /**
+   * Every folder in `root` as it is now, links to folders not followed (each
+   * is judged where a harness reads through it, {@link foldersDownTo}),
+   * `.git` left out. A look that read anything may have taken long, so all
+   * of it is looked at once more: what was put in meanwhile is seen.
+   */
+  look(root: string): readonly LookedAt[] {
+    const tree = this.#trees.get(root)?.tree ?? unreadFolder();
+    const first = passOver(tree, root, false);
+    const { folders } = first.moved ? passOver(tree, root, true) : first;
+    this.#trees.delete(root);
+    this.#trees.set(root, { size: folders.length, tree });
+    this.#letGo();
+    return folders;
+  }
+
+  /** Lets go of each tree that is gone, as a closed workspace's is, and of those looked at longest ago past {@link FOLDERS_KEPT}. */
+  #letGo(): void {
+    let kept = 0;
+    for (const [root, { size }] of [...this.#trees].reverse()) {
+      kept += size;
+      if (kept > FOLDERS_KEPT || !present(root)) {
+        this.#trees.delete(root);
       }
     }
   }
-  return found;
-};
+}
 
 /**
  * Every folder of the workspace its delegate may have put a link in: a
@@ -1549,19 +1735,26 @@ const everyFolder = (root: string): string[] => {
  * never walked; a repository's clone or a copy's, all of them, since either
  * is a tree of the workspace's own.
  */
-const foldersWritten = (policy: Policy): string[] => {
+const foldersWritten = (
+  policy: Policy,
+  trees: SeenTrees
+): readonly LookedAt[] => {
   const { allowWrite, clone, folder } = policy;
   if (folder?.form !== "overlay") {
-    return everyFolder(clone);
+    return trees.look(clone);
   }
   return [
     ...folder.mounts.flatMap(({ at, upper }) =>
       within(at, clone)
-        ? everyFolder(upper).map((dir) => join(at, dir.slice(upper.length)))
+        ? trees.look(upper).map(({ dir, tops }) => {
+            const shown = join(at, dir.slice(upper.length));
+            // The person's own folder there shows its files beside these.
+            return { dir: shown, tops: present(shown) ? NESTED_TOPS : tops };
+          })
         : []
     ),
     ...allowWrite.flatMap((root) =>
-      root !== clone && within(root, clone) ? everyFolder(root) : []
+      root !== clone && within(root, clone) ? trees.look(root) : []
     ),
   ];
 };
@@ -1788,30 +1981,39 @@ export interface InstructionsAt {
  * own takes a file the workspace does not read into the model's context.
  * A place's own folder is its person's, whose instruction files are theirs
  * to link anywhere: a place's policy alone has `protectConfig`
- * (workspace-policy.ts), and nothing is judged for it.
+ * (workspace-policy.ts), and nothing is judged for it. `trees` is what the
+ * caller's looks before this one keep ({@link SeenTrees}); none, and every
+ * folder is read.
  */
 export const judgeInstructions = (
   policy: Policy,
-  at: InstructionsAt
+  at: InstructionsAt,
+  trees = new SeenTrees()
 ): Verdict => {
   if (policy.protectConfig !== undefined) {
     return ALLOWED;
   }
   const harness = INSTRUCTIONS[at.harness];
-  const folders = new Set(foldersDownTo(policy.clone, at.cwd));
-  if (harness.nested) {
-    const below =
-      at.reading?.flatMap((path) => foldersRead(policy, path)) ??
-      foldersWritten(policy);
-    for (const dir of below) {
-      folders.add(dir);
-    }
+  /** The folders the harness reads on its way to a path, each looked at for every name. */
+  const passed = foldersDownTo(policy.clone, at.cwd);
+  let written: readonly LookedAt[] = [];
+  if (harness.nested && at.reading) {
+    passed.push(...at.reading.flatMap((path) => foldersRead(policy, path)));
+  } else if (harness.nested) {
+    written = foldersWritten(policy, trees);
   }
-  const files = [...folders].flatMap((dir) =>
-    harness.names.map((name) => {
-      const file = join(dir, name);
-      return { file, from: file, theirs: true };
-    })
+  const every = harness.names.map(topOf);
+  const folders = [
+    ...passed.map((dir): LookedAt => ({ dir, tops: every })),
+    ...written,
+  ];
+  const files = folders.flatMap(({ dir, tops }) =>
+    harness.names
+      .filter((name) => tops.includes(topOf(name)))
+      .map((name) => {
+        const file = join(dir, name);
+        return { file, from: file, theirs: true };
+      })
   );
   const unread = firstUnread(policy, harness, files, new Set());
   if (!unread) {

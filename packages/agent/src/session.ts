@@ -203,7 +203,6 @@ import {
   type OwnFolderRetired,
   type WorkspaceRef,
 } from "@cawco/core/workspace/controls";
-import { judgeInstructions, readPolicy } from "@cawco/core/workspace-judge";
 import {
   Context,
   Deferred,
@@ -283,6 +282,7 @@ import { Harnesses, type HarnessRegistry } from "./harnesses/service";
 import { hostScratchReady } from "./host-scratch";
 import { folderTurn, runHubCommand } from "./hub-command";
 import { generateImage } from "./image-generation";
+import { lookAtInstructions } from "./instruction-looks";
 import { isDirectory } from "./is-directory";
 import {
   type HeldProc,
@@ -473,26 +473,26 @@ interface Placed {
 }
 
 /**
- * Refuses `refusing` (a launch, a turn) of a bounded session, by throwing in
- * one sentence, while an instruction file its harness reads from the clone
+ * Why `refusing` (a launch, a turn) of a bounded session is refused, in one
+ * sentence, while an instruction file its harness reads from the clone
  * leads to a file the workspace does not read (core workspace-judge.ts
- * `judgeInstructions`). A session outside any boundary is not judged.
+ * `judgeInstructions`), looked at from now on (instruction-looks.ts);
+ * nothing when none does. A session outside any boundary is not judged.
  */
-const holdInstructions = (
+const instructionsRefused = async (
   placed: Placed | undefined,
   refusing: string
-): void => {
+): Promise<string | undefined> => {
   if (!(placed?.policy && placed.cwd)) {
     return;
   }
-  const verdict = judgeInstructions(readPolicy(placed.policy), {
+  const verdict = await lookAtInstructions({
+    policy: placed.policy,
     harness: placed.harness,
     cwd: placed.cwd,
     refusing,
   });
-  if (!verdict.ok) {
-    throw new Error(verdict.reason);
-  }
+  return verdict.ok ? undefined : verdict.reason;
 };
 
 /** Refuses a message to a session whose workspace was closed under it. */
@@ -3598,7 +3598,13 @@ export class SessionSupervisor {
       // A launch reads its harness's instruction files: none may lead out
       // of what the workspace reads. A reattach reads none.
       if (!spec.reattachOnly) {
-        holdInstructions(this.#placed.get(instanceId), "this launch");
+        const refusal = await instructionsRefused(
+          this.#placed.get(instanceId),
+          "this launch"
+        );
+        if (refusal) {
+          throw new Error(refusal);
+        }
       }
       launching = !spec.reattachOnly;
       const started = launching
@@ -5687,6 +5693,30 @@ export class SessionSupervisor {
       ?.takeWords?.(heldAs, message, { attachments: texts, images });
   }
 
+  /** Throws why a keep-alive ping is refused now: a cache it would not warm, a harness with none, or a session that is not idle. */
+  #refuseKeepAlive(instanceId: string, session: HarnessSession): void {
+    if (this.#cacheCold.has(instanceId)) {
+      throw new Error(
+        "Keep-alive refused: the last keep-alive missed the prompt cache; a real turn must refresh it."
+      );
+    }
+    if (traitsOf(session.harness).promptCacheMaxMs === null) {
+      throw new Error(
+        `${harnessWords.keepAliveIsFor(
+          harnessesWith((traits) => traits.promptCacheMaxMs !== null)
+        )}.`
+      );
+    }
+    if (
+      this.#live.turnRunning(instanceId) ||
+      [...this.#openAsks.values()].some(
+        (ask) => "instanceId" in ask && ask.instanceId === instanceId
+      )
+    ) {
+      throw new Error(harnessWords.keepAliveNotIdle(session.harness));
+    }
+  }
+
   async #send(payload: SendPayload): Promise<void> {
     const { instanceId, images } = payload;
     const keepAlive =
@@ -5723,13 +5753,23 @@ export class SessionSupervisor {
     }
     await this.#freshenFolder(instanceId);
     await refuseLost(this.#placed.get(instanceId));
-    // Its process may have gone while the files were fetched.
+    // A turn sends what its harness read of its instruction files, which a
+    // command may have linked out of the workspace since the last one. A
+    // quiet note starts no turn.
+    const refusal = isQuietNote(message)
+      ? undefined
+      : await instructionsRefused(this.#placed.get(instanceId), "this turn");
+    // Its process may have gone while the files were fetched or judged: the
+    // send is then the next process's, refused or not.
     if (this.#noProcessFor(payload, keepAlive)) {
       return;
     }
     const session = this.#live.sessions.get(instanceId);
     if (!session) {
       return;
+    }
+    if (refusal) {
+      throw new Error(refusal);
     }
     if (cut) {
       await this.#ownFolders.told(instanceId);
@@ -5744,26 +5784,7 @@ export class SessionSupervisor {
       return;
     }
     if (keepAlive) {
-      if (this.#cacheCold.has(instanceId)) {
-        throw new Error(
-          "Keep-alive refused: the last keep-alive missed the prompt cache; a real turn must refresh it."
-        );
-      }
-      if (traitsOf(session.harness).promptCacheMaxMs === null) {
-        throw new Error(
-          `${harnessWords.keepAliveIsFor(
-            harnessesWith((traits) => traits.promptCacheMaxMs !== null)
-          )}.`
-        );
-      }
-      if (
-        this.#live.turnRunning(instanceId) ||
-        [...this.#openAsks.values()].some(
-          (ask) => "instanceId" in ask && ask.instanceId === instanceId
-        )
-      ) {
-        throw new Error(harnessWords.keepAliveNotIdle(session.harness));
-      }
+      this.#refuseKeepAlive(instanceId, session);
       this.#live.keepAliveStarted(instanceId, message.uuid);
     } else {
       this.#live.touch(instanceId);
@@ -5773,9 +5794,6 @@ export class SessionSupervisor {
       this.#noteHanded(payload);
       message = this.#carryNotes(instanceId, session, message);
     }
-    // A turn sends what its harness read of its instruction files, which a
-    // command may have linked out of the workspace since the last one.
-    holdInstructions(this.#placed.get(instanceId), "this turn");
     session.send(message, { attachments, images });
   }
 

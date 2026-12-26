@@ -1105,7 +1105,7 @@ const cawcosExtensionsAlone = (
  * (resource-loader.js `loadContextFileFromDir`: `statSync`, then
  * `readFileSync`), at every reload of the session's resources, so this is
  * where none reaches the model; the supervisor refuses the session's turns
- * while one is there, naming it (session.ts `holdInstructions`).
+ * while one is there, naming it (session.ts `instructionsRefused`).
  */
 const boundedAgentsFiles = <File extends { path: string }>(
   files: readonly File[],

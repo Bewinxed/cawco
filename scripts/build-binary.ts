@@ -390,6 +390,7 @@ export const binaryEntries = ({ proof }: BinaryVariant): [string, string][] => {
       "transcript-worker.ts",
       "process-table-worker.ts",
       "loop-watch-worker.ts",
+      "instruction-looks-worker.ts",
       "stores-worker.ts",
       "tree-clone-worker.ts",
       "views-worker.ts",

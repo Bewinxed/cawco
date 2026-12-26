@@ -72,7 +72,7 @@ const COMPACT_TRIGGERS = "manual|auto";
  * compacts past a block only in its own remote sessions
  * (`CLAUDE_CODE_REMOTE`), which CawCo never starts. The turn then ends
  * "Prompt is too long" with no request carrying the file, and the next turn
- * is refused (agent session.ts `holdInstructions`); the project's
+ * is refused (agent session.ts `instructionsRefused`); the project's
  * `assets/tsk-528/probe`, `cc-compact-full` and `cc-compact-ptl`.
  */
 export const claudeBoundaryOptions = (boundary: Boundary | undefined) => {
