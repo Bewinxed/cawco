@@ -209,15 +209,14 @@ export async function artifactNamedNow(
 
 /**
  * Artifact `id` as a chip names it: what a pane holds, else the hub's
- * answer. Null while the hub is asked, and when it holds none by that id.
+ * answer. Undefined while the hub is asked, null when it holds none by that id.
  */
-export function artifactNamed(id: string): NamedArtifact | null {
+export function artifactNamed(id: string): NamedArtifact | null | undefined {
   const known = answered.get(id);
-  if (known !== undefined) {
-    return known;
+  if (known === undefined) {
+    ask(id);
   }
-  ask(id);
-  return null;
+  return known;
 }
 
 /** Artifact `id`'s pins and picks: its held doc, live, else the hub's last answer. */

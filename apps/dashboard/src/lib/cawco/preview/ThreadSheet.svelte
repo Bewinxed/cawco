@@ -6,7 +6,8 @@
    * map, move and dials: DesignGraph).
    * The kit's bottom sheet (ui/drawer, `hosted` in a host of its own, as
    * SideSheet's preview sheet is), with its grabber and two stops: half its
-   * room, where it opens, and the whole room. A finger on the grabber drags
+   * room, where it opens, and the whole room, where it also stands while a
+   * reply in it is typed over a keyboard. A finger on the grabber drags
    * it between them, 1:1, and it goes on to the next the way the finger was
    * going; dragged below the lower one it goes, as Close does. A tap on the
    * grabber steps it to the other stop. What it holds is as tall as the part
@@ -109,6 +110,14 @@
     }
   });
   let drawer = $state<HTMLElement | null>(null);
+  const keysRaise = Drawer.wholeOverKeys({
+    at: () => stop,
+    go: (to) => {
+      stop = to;
+    },
+    node: () => drawer,
+    whole: 1,
+  });
   /** The room the sheet last stood in. */
   let roomWas = 0;
   // It goes to the stop asked; its room changed (a keyboard's lift, the
@@ -116,7 +125,7 @@
   $effect(() => {
     const now = room;
     if (drawer && SHARES[stop] !== undefined) {
-      restand(drawer, { cut: now !== roomWas });
+      restand(drawer, { cut: now !== roomWas || keysRaise() });
     }
     roomWas = now;
   });
@@ -233,9 +242,10 @@
              stops paint at the room's edge. -->
         <div
           class={[
-            "flex h-(--sheet-shown) min-h-0 min-w-0 flex-col gap-items pt-items pb-safe-foot",
+            "flex h-(--sheet-shown) min-h-0 min-w-0 flex-col gap-items pt-items pb-safe-inset",
             !flush && "px-inset",
           ]}
+          data-safe-bottom
           data-slot="thread-sheet-body"
           style:--sheet-shown="calc(100% - {below}px)"
         >

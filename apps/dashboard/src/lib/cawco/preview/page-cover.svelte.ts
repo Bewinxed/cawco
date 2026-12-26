@@ -41,8 +41,8 @@ export class PageCover {
   readonly #deps: PageCoverDeps;
 
   /**
-   * What the sheet covers told again as it comes to rest (ThreadSheet
-   * `onmoved`): measured as it mounts it stood below the well, covering
+   * What the sheet covers told again as it comes to rest (ThreadSheet's and
+   * PinFloat's `onmoved`): measured as it mounts it stood below the well, covering
    * nothing, so no pin was lifted clear of it.
    */
   sayCovered: (() => void) | null = null;
@@ -53,8 +53,11 @@ export class PageCover {
      * (`cawco:covered`, the page's viewport px): on a phone, the thread or the
      * composer standing at the well's foot; at every width, Changed since you
      * looked floating at the foot. A pin the pane opens is brought out from
-     * under them (pins.ts `reveal`). Told again as any resizes, and as
-     * nothing once none stands. The rail's foot sheet holding its list is a
+     * under them (pins.ts `reveal`). Told again as any resizes or the page's
+     * frame does, as one moved by a transform says it stands (`sayCovered`),
+     * and as nothing once none stands. A sheet
+     * covers all the page under its top: raised on a keyboard, the keyboard
+     * stands under it. The rail's foot sheet holding its list is a
      * layer over the page that never moves it, so no pin is brought out from
      * under it; holding a thread (`threadPushed`), it is told, so that
      * thread's pin is.
@@ -84,16 +87,32 @@ export class PageCover {
       // split's drag resizes the frame on every frame and moves none of them.
       let told = "";
       const sayNow = () => {
+        // On its way between two stops it covers what it will not at rest:
+        // said then, a pin was carried off the page's top.
+        const slides = sheetCard?.closest('[data-slot="drawer-content"]');
+        if (slides && slides.getAnimations().length > 0) {
+          sized.request();
+          return;
+        }
         const framed = frame.getBoundingClientRect();
         const left = framed.left + frame.clientLeft;
         const top = framed.top + frame.clientTop;
+        // A thread's sheet at its whole room leaves none of the page to bring
+        // a pin to: the page stays as it stood, and is there as the sheet
+        // goes back down.
+        const head = this.#deps.paneLayout.headRoom ?? 0;
+        if (sheetCard && sheetCard.getBoundingClientRect().top - top <= head) {
+          return;
+        }
         const boxes = covering.map((el) => {
           const r = el.getBoundingClientRect();
+          const foot =
+            el === sheetCard ? Math.max(r.bottom, framed.bottom) : r.bottom;
           return {
             x: r.left - left,
             y: r.top - top,
             w: r.width,
-            h: r.height,
+            h: foot - r.top,
           };
         });
         const said = JSON.stringify(boxes);
@@ -107,6 +126,7 @@ export class PageCover {
       for (const el of covering) {
         sized.observe(el);
       }
+      sized.observe(frame);
       sized.request();
       this.sayCovered = sayNow;
       return () => {

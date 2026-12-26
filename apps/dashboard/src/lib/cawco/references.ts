@@ -8,9 +8,9 @@
  * What a written link draws as (`referenceOf`): a known kind naming
  * something the dashboard holds or the hub names is that kind's element,
  * given the link's written label (what it falls back to while the doc it
- * reads isn't held); a `cawco:` link of any other kind, or naming nothing
- * (or while the hub is asked), is its label alone; any other destination is
- * a link.
+ * reads isn't held); a `cawco:` link of any other kind, or naming nothing,
+ * is its label alone, and so is one whose chip would be named by more than
+ * its label while the hub is asked; any other destination is a link.
  *
  * A page of another origin that draws a reference (a decision page's words,
  * core reference-faces.ts) cannot read the store: its host says each one's
@@ -115,9 +115,15 @@ const thing = (kind: ThingKind): ReferenceElement => ({
   },
 });
 
-/** An id whose artifact part the dashboard holds or the hub names; null while it is asked, and when it names none. */
+/**
+ * An id with an artifact in it, null once the hub names none by it. While the
+ * hub is asked it stands: its chip is drawn from the first paint by the link's
+ * written label, which is its title as an agent links it. Drawn as plain words
+ * until the answer came, it grew into the chip in front of the person, and the
+ * card its line stood in grew with it.
+ */
 const ofArtifact = (id: string, artifact: string | undefined): string | null =>
-  artifact && artifactNamed(artifact) ? id : null;
+  artifact && artifactNamed(artifact) !== null ? id : null;
 
 const REFERENCE_ELEMENTS: Record<ReferenceKind, ReferenceElement> = {
   /**

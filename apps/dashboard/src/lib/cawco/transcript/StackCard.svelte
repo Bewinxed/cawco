@@ -501,7 +501,7 @@
     <div class="absolute inset-0 rounded-lg surface-flow-ring">
       <div
         aria-hidden="true"
-        class="pointer-events-none absolute inset-0 lift-layer opacity-100 data-moving:opacity-0 data-moving:transition-none motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+        class="pointer-events-none absolute inset-0 -z-1 lift-layer opacity-100 data-moving:opacity-0 data-moving:transition-none motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out"
         data-moving={entry.moving || undefined}
       ></div>
     </div>

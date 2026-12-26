@@ -24,10 +24,15 @@ export interface ViewBox {
   y: number;
 }
 
-/** The stretches of the viewport's height a disc of radius `r` at the viewport's `x` stands clear of every `covered` box in. */
-export function bandsAt(x: number, covered: ViewBox[], r: number): Band[] {
+/** The stretches of the viewport's height a disc of radius `r` at the viewport's `x` stands clear of every `covered` box in, under the `head` px the host's floating head takes of its top. */
+export function bandsAt(
+  x: number,
+  covered: ViewBox[],
+  r: number,
+  head: number
+): Band[] {
   let bands: Band[] = [
-    { top: r + CLEAR_GAP, bottom: innerHeight - r - CLEAR_GAP },
+    { top: head + r + CLEAR_GAP, bottom: innerHeight - r - CLEAR_GAP },
   ];
   for (const box of covered) {
     if (x + r + CLEAR_GAP <= box.x || x - r - CLEAR_GAP >= box.x + box.w) {

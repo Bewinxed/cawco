@@ -43,6 +43,13 @@ export const hubWire = {
     }
     return said !== null || known === null || known < WIRE_SAID_SINCE;
   },
+  /**
+   * Whether the hub's own word is on `response`. Sterner than {@link gave},
+   * which takes an answer without it on trust until the hub has been heard:
+   * for a refusal in a page's first second, which a proxy in front of a hub
+   * still starting gives too, and which asking again settles.
+   */
+  signed: (response: Response): boolean => saidOn(response) !== null,
   /** The hub's own word on its wire, as its socket opened. */
   hear(wire: number): void {
     known = wire;
