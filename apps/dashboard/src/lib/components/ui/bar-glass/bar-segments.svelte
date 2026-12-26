@@ -107,8 +107,9 @@
 
 <!-- The tabs read the choice through `value` alone: a press asks through
      `choose`, so a parent that holds its value where it stands (a design's
-     directions while comparing) keeps its segment chosen. -->
-<Tabs.Root bind:value={() => value ?? "", choose} class="contents">
+     directions while comparing) keeps its segment chosen. Its element is a
+     plain block, so the glass stands in a box (house/glass-in-box). -->
+<Tabs.Root bind:value={() => value ?? "", choose}>
   <Tabs.List aria-label={label}>
     {#snippet child({ props })}
       <BarGlass

@@ -343,7 +343,7 @@
       !(one instanceof HTMLElement) ||
       one === name ||
       one === switchPlace ||
-      (glass && one.contains(glass)) ||
+      one === glass ||
       keepWidth(one) === null
         ? []
         : rowBoxes(one).map(laidOut)
@@ -857,54 +857,48 @@
       {@render headItem(one)}
     {/each}
     {#if inGlass.length > 0 || more.length > 0 || (!items && expand?.available)}
-      <div
-        class="contents"
+      <BarGlass
+        form="group"
         {@attach (node) => {
-          glass = node.querySelector<HTMLElement>('[data-slot="tools"]');
+          glass = node;
           return () => {
             glass = null;
           };
         }}
       >
-        <BarGlass form="group">
-          {#each inGlass as one (one.key)}
-            {@render headItem(one)}
-          {/each}
-          {#if more.length > 0}
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger>
-                {#snippet child({ props })}
-                  <BarItem
-                    count={moreCount?.n}
-                    data-slot="more"
-                    icon={IconMore}
-                    label={moreCount
-                      ? `More, ${moreCount.of} ${moreCount.n} open`
-                      : "More"}
-                    {props}
-                    tip="More"
-                  />
-                {/snippet}
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Content
-                align="end"
-                aria-label="More"
-                width="regular"
-              >
-                {#each more as one, at (one.key)}
-                  {#if at > 0 && (one.group || more[at - 1]?.group)}
-                    <DropdownMenu.Separator />
-                  {/if}
-                  {@render one.menu()}
-                {/each}
-              </DropdownMenu.Content>
-            </DropdownMenu.Root>
-          {/if}
-          {#if !items && expand?.available}
-            {@render expandBar()}
-          {/if}
-        </BarGlass>
-      </div>
+        {#each inGlass as one (one.key)}
+          {@render headItem(one)}
+        {/each}
+        {#if more.length > 0}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              {#snippet child({ props })}
+                <BarItem
+                  count={moreCount?.n}
+                  data-slot="more"
+                  icon={IconMore}
+                  label={moreCount
+                    ? `More, ${moreCount.of} ${moreCount.n} open`
+                    : "More"}
+                  {props}
+                  tip="More"
+                />
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end" aria-label="More" width="regular">
+              {#each more as one, at (one.key)}
+                {#if at > 0 && (one.group || more[at - 1]?.group)}
+                  <DropdownMenu.Separator />
+                {/if}
+                {@render one.menu()}
+              {/each}
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        {/if}
+        {#if !items && expand?.available}
+          {@render expandBar()}
+        {/if}
+      </BarGlass>
     {/if}
     {#each prominent as one (one.key)}
       {@render headItem(one)}

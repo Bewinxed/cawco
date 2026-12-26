@@ -277,7 +277,7 @@
     </media-container>
   </video-player>
 {:else}
-  <audio-player class="contents" {@attach follows}>
+  <audio-player class="block" {@attach follows}>
     <!-- The row: a raised capsule its items stand concentric in, as a
          glass's do (design.css `glass-row`), each marked by where it
          stands (placeItems). The row's corner and pad replace the panel

@@ -319,3 +319,7 @@ scripts/lint/fixtures/any-key.ts:13:3 house/any-key-said
 scripts/lint/fixtures/any-key.ts:14:26 house/any-key-said
 scripts/lint/fixtures/any-key.ts:16:54 house/any-key-said
 scripts/lint/fixtures/success-throw.ts:4:6 house/success-throw-heard
+scripts/lint/fixtures/design/planted-glass-in-box.svelte:11:3 house/glass-in-box
+scripts/lint/fixtures/design/planted-glass-in-box.svelte:16:5 house/glass-in-box
+scripts/lint/fixtures/design/planted-glass-in-box.svelte:20:3 house/glass-in-box
+scripts/lint/fixtures/design/planted-glass-in-box.svelte:26:7 house/glass-in-box

@@ -8,6 +8,7 @@ import { clickStops } from "./click-stop.mjs";
 import { clipWithMove } from "./clip-move.mjs";
 import { devHooks } from "./dev-hooks.mjs";
 import { isFeatureCode } from "./feature-code.mjs";
+import { glassesInBoxes } from "./glass-in-box.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
 import { arbitraryLengths, colorShares, levelsByHand } from "./hand-rolled.mjs";
 import {
@@ -419,6 +420,7 @@ const PLACEMENT_CLASSES = PLACEMENT.filter(
 
 const FIND = {
   "house/group-not-needs-ancestor": groupNotNeedsAncestor,
+  "house/glass-in-box": glassesInBoxes,
   "house/keyed-position": keyedPositions,
   "house/icon-size": iconSizes,
   "house/icon-cut": iconCuts,
