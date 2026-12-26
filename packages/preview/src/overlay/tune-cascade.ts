@@ -2754,6 +2754,8 @@ export class Cascade {
     if (!win) {
       return null;
     }
+    // The node the layers are asked in, put in the page before its first frame here takes what is due: put in as they were asked, that task paid the page's walk of its layers for it, 13 to 16 ms in WebKit as Tune turned on in dev with 400 rows more.
+    this.outside(docOf(root));
     for (let round = 0; round < 3; round += 1) {
       // What the page left due (a save's new sheets, a menu that opened) paid in a task of its own, in WebKit its frame: a walk that began on it paid 9 to 11 ms of the page's restyle as Tune turned on with 400 rows more.
       await this.settled();
