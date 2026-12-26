@@ -1347,6 +1347,13 @@ export interface NeutralSystemMessage {
   tool_use_id?: string;
   tools?: string[];
   type: "system";
+  /**
+   * held ({@link MESSAGES_HELD}): of those, the ones the harness has not
+   * read, by the id it has each under. An agent that takes a process over has
+   * none of their words, and the hub hands them to it again
+   * (`SendPayload.heldAs`).
+   */
+  unread?: string[];
   uuid?: string;
   /**
    * held ({@link MESSAGES_HELD}): `held` is every send the harness has been

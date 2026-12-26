@@ -1,7 +1,9 @@
 /**
- * The calls a Claude Code process runs, read off the lines it writes: which of
- * them move aside for a message, what a refusal names, and the commands cut
- * with its process.
+ * The calls a Claude Code process runs, read off the lines it writes: as each
+ * comes, and out of its keeper's ring as an agent takes the process back
+ * (claude.ts `adopt`). One reader for both, so a call begun before an agent's
+ * restart is the same call after it: it moves aside for a message, a refusal
+ * names it, and a command cut with its process is told.
  */
 import { CLAUDE } from "@cawco/core/harness/claude";
 import { isRecord } from "@cawco/core/is-record";
@@ -105,11 +107,42 @@ export class RunningCalls {
     return ended;
   }
 
-  #begin(calls: readonly Record<string, unknown>[], main: boolean): void {
+  /**
+   * The calls a stored conversation stands inside, added to those known: for
+   * a process whose keeper has let go the lines they began in. `records` are
+   * its main thread's messages in order; the calls are those of its last steps
+   * that no result answers.
+   */
+  readStored(records: readonly unknown[]): void {
+    const answered = new Set<unknown>();
+    for (const record of records.toReversed()) {
+      const message = fieldOf(record, "message");
+      const results = blocksOf(message, "tool_result");
+      const calls = blocksOf(message, "tool_use");
+      // The words before the last steps: what ran before them has ended.
+      if (results.length + calls.length === 0) {
+        return;
+      }
+      for (const { tool_use_id: id } of results) {
+        answered.add(id);
+      }
+      this.#begin(
+        calls.filter(({ id }) => !answered.has(id)),
+        true,
+        true
+      );
+    }
+  }
+
+  #begin(
+    calls: readonly Record<string, unknown>[],
+    main: boolean,
+    began = false
+  ): void {
     for (const { id, input, name } of calls) {
       if (typeof id === "string" && typeof name === "string") {
         this.#calls.set(id, {
-          began: !RUN_AS_TASKS.has(name),
+          began: began || !RUN_AS_TASKS.has(name),
           input,
           main,
           name,

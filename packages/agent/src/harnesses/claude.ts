@@ -408,6 +408,7 @@ import {
 import {
   blocksOf,
   type EndedCalls,
+  type RunningCall,
   RunningCalls,
 } from "./claude-running-calls";
 import { claudeStoredRun, homeLoginAccount } from "./claude-stored-run";
@@ -2977,7 +2978,7 @@ class ClaudeSession implements HarnessSession {
    * #sayRefused}), and the commands cut with its process ({@link
    * #cutCommands}).
    */
-  readonly #running = new RunningCalls();
+  readonly #running: RunningCalls;
   /** Why Claude Code refused a call unasked, in its words, by `tool_use` id, until the call's result ({@link #sayRefused}). */
   readonly #refusedFor = new Map<string, string>();
   /** Why CawCo refused a command by the person's rules, by `tool_use` id, until the call's result ({@link #heldToRules}). */
@@ -3151,7 +3152,8 @@ class ClaudeSession implements HarnessSession {
       client: SessiondClient;
       procId: string;
       executable: string;
-      attach?: BridgeRing["attach"];
+      /** With the calls its turn runs up to where the `Query` reads on. */
+      attach?: BridgeRing["attach"] & { readonly running: RunningCalls };
     }
   ) {
     this.instanceId = instanceId;
@@ -3203,6 +3205,7 @@ class ClaudeSession implements HarnessSession {
     this.#configDir = env.CLAUDE_CONFIG_DIR;
     this.#tempRoot = tempRootOf(env);
     this.#sessiond = sessiond;
+    this.#running = sessiond.attach?.running ?? new RunningCalls();
     this.#stored = persistSession !== false;
     this.#conversationKept = conversationKept;
     this.#rewound = rewound;
@@ -5034,6 +5037,28 @@ class ClaudeSession implements HarnessSession {
     this.#launchSkills = skills;
   }
 
+  /** The sends a child taken back holds and has not taken up, by the id it has each under. */
+  leftUnread(ids: ReadonlySet<string>): void {
+    for (const id of ids) {
+      this.#unread.add(id);
+    }
+  }
+
+  takeWords(heldAs: string, message: SentMessage, extras: TurnExtras): void {
+    // Read since it was asked for, or not the person's: nothing moves for it.
+    if (!(this.#unread.has(heldAs) && byPerson(message.origin))) {
+      return;
+    }
+    if (heldAs !== message.uuid) {
+      this.#sentAs.set(message.uuid, heldAs);
+    }
+    this.#unreadWords.set(heldAs, {
+      message: this.#outgoing(message, extras),
+      send: message.uuid,
+    });
+    this.#handAgain();
+  }
+
   /** `message`, a quiet note, to the CLI, which stores it and says so of the uuid it goes under; `send` is the note's own ({@link #notes}). */
   #pushNote(message: SDKUserMessage, send: string): void {
     this.#notes.set(message.uuid ?? send, { message, send });
@@ -6150,18 +6175,23 @@ const endsTurn = (message: unknown): boolean => {
 /** How Claude Code stores an interrupt in the turn it cut (core transcript-rules.ts `INTERRUPTED`). */
 const INTERRUPTED_BY_USER = "[Request interrupted by user";
 
+/** The last of the stored conversation `sessionKey`'s own messages, in order, a subagent's left out. */
+const storedEnd = async (sessionKey: string): Promise<SessionStoreEntry[]> => {
+  const file = await claudeSessionFile(sessionKey);
+  return (file ? await transcriptEnds(file) : []).filter(
+    (entry) =>
+      (entry.type === "user" || entry.type === "assistant") &&
+      entry.isSidechain !== true
+  );
+};
+
 /**
  * Whether the stored conversation `sessionKey` stands inside a turn, by its
  * last message: one its model did not end the turn with, unless it is the
  * result of `no_reply_needed`, which ends a turn, or an interrupt's note.
  */
 const storedTurnOpen = async (sessionKey: string): Promise<boolean> => {
-  const file = await claudeSessionFile(sessionKey);
-  const said = (file ? await transcriptEnds(file) : []).filter(
-    (entry) =>
-      (entry.type === "user" || entry.type === "assistant") &&
-      entry.isSidechain !== true
-  );
+  const said = await storedEnd(sessionKey);
   const last = said.at(-1);
   if (!last) {
     return false;
@@ -6653,7 +6683,7 @@ class ClaudeHarness implements Harness<"claude"> {
    * busy as it was before the agent went away.
    *
    * The ring is read first, from {@link RING_START} through `head`, for the
-   * three things only the whole backlog can say:
+   * four things only the whole backlog can say:
    *  - the permission asks the previous host left unanswered — the turn is
    *    blocked on them, and the attached `Query` must park and answer them
    *    under the CLI's own request ids (the bridge's `prelude`);
@@ -6661,7 +6691,10 @@ class ClaudeHarness implements Harness<"claude"> {
    *    until its next turn;
    *  - every send the CLI was handed, which is told to the hub
    *    ({@link MESSAGES_HELD}, `whole`): the rest of what the agent before
-   *    this one was sent never reached the CLI.
+   *    this one was sent never reached the CLI;
+   *  - the calls its turn runs ({@link RunningCalls}), which began before the
+   *    line the `Query` reads on from: out of the stored conversation when the
+   *    ring has let their lines go.
    *
    * The `Query` then reads from `afterSeq` — the hub's own mark, so the lines
    * the CLI wrote while no agent was reading reach the hub now, exactly once
@@ -6715,6 +6748,11 @@ class ClaudeHarness implements Harness<"claude"> {
     // Every send the CLI has been handed: each command it names in a
     // lifecycle line, queued or begun.
     const handed = new Set<string>();
+    // Of those, the ones it has not taken up.
+    const unread = new Set<string>();
+    const running = new RunningCalls();
+    // The line the `Query` reads on from: it reads each later one itself.
+    const heard = options.afterSeq ?? head;
     let sessionId = spec.resume?.sessionKey ?? null;
     // `head` is the listing's, taken before every earlier row was adopted; a
     // ring that has since dropped past it ends the read rather than stalling
@@ -6723,11 +6761,19 @@ class ClaudeHarness implements Harness<"claude"> {
       const parsed = parseLine(event.data);
       readAsk(asks, parsed, event.data);
       hooks.read(event.data);
+      if (event.seq <= heard) {
+        running.read(parsed);
+      }
       if (
         parsed?.type === "command_lifecycle" &&
         typeof parsed.command_uuid === "string"
       ) {
         handed.add(parsed.command_uuid);
+        if (parsed.state === "queued") {
+          unread.add(parsed.command_uuid);
+        } else {
+          unread.delete(parsed.command_uuid);
+        }
       }
       if (typeof parsed?.session_id === "string") {
         sessionId = parsed.session_id;
@@ -6739,6 +6785,9 @@ class ClaudeHarness implements Harness<"claude"> {
     }
     const refused = await answerLeftHooks(client, procId, head, hooks.waiting);
     const { oldest } = read;
+    if (turnRunning && oldest > 1 && sessionId) {
+      running.readStored(await storedEnd(sessionId));
+    }
     const replayable =
       options.afterSeq !== undefined && options.afterSeq + 1 >= oldest;
     // What the CLI was handed is all it holds: a send the agent before this
@@ -6754,13 +6803,14 @@ class ClaudeHarness implements Harness<"claude"> {
       subtype: MESSAGES_HELD,
       held: [...handed],
       whole: replayable || oldest <= 1 || !turnRunning,
+      unread: [...unread],
       ...(sessionId ? { session_id: sessionId } : {}),
     });
     // Where the `Query` reads from: the hub's mark, else the listing's
     // `head`, or the oldest line the ring holds when it no longer holds the
     // one after that — a cursor sessiond cannot serve would end the `Query`
     // on a reset.
-    const start = Math.max(options.afterSeq ?? head, oldest - 1);
+    const start = Math.max(heard, oldest - 1);
     if (!replayable && (options.afterSeq !== undefined || start > head)) {
       ctx.frame(linesLost("Claude Code"));
     }
@@ -6794,12 +6844,14 @@ class ClaudeHarness implements Harness<"claude"> {
           afterSeq: start,
           head,
           prelude: [...asks.values()],
+          running,
         },
       }
     );
     session.sessionId = sessionId;
     session.refusedByRules(refused);
     session.owes(owedSkills(instanceId, handed));
+    session.leftUnread(unread);
     if (typeof launched === "object") {
       session.boundedBy(launched);
     }

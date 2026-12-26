@@ -2825,7 +2825,7 @@ export class SessionSupervisor {
       case "spawn":
         return this.#spawn(envelope.payload);
       case "send":
-        return this.#send(envelope.payload);
+        return this.#sendOrWords(envelope.payload);
       case "stop":
         return this.#stop(envelope.payload);
       case "control":
@@ -5054,10 +5054,13 @@ export class SessionSupervisor {
   }
 
   /** A send handed to its harness, whole as the hub sent it, until the harness reads it. */
-  #noteHanded(payload: SendPayload): void {
+  #noteHanded(payload: SendPayload, storedAs?: string): void {
     const handed =
       this.#handed.get(payload.instanceId) ?? new Map<string, HandedSend>();
-    handed.set(payload.message.uuid, { payload });
+    handed.set(payload.message.uuid, {
+      payload,
+      ...(storedAs === undefined ? {} : { storedAs }),
+    });
     this.#handed.set(payload.instanceId, handed);
   }
 
@@ -5594,6 +5597,31 @@ export class SessionSupervisor {
       error: error instanceof Error ? error.message : String(error),
     });
     this.#storeNotes(instanceId);
+  }
+
+  /** A send, or the words alone of one its process holds; `heldAs` stays here, so one handed back to the hub goes to its next process as any send. */
+  #sendOrWords({ heldAs, ...payload }: SendPayload): Promise<void> {
+    return heldAs === undefined
+      ? this.#send(payload)
+      : this.#takeWords(payload, heldAs);
+  }
+
+  /** The words of a send its process holds unread already, under `heldAs` (core `SendPayload.heldAs`): kept as any send handed here is, starting nothing. */
+  async #takeWords(payload: SendPayload, heldAs: string): Promise<void> {
+    const { images, instanceId } = payload;
+    // Taken since it was asked for, or its process is gone.
+    if (this.#handedBefore(payload) || this.#noProcessFor(payload, false)) {
+      return;
+    }
+    this.#noteHanded(payload, heldAs);
+    const { message, texts } = await withFiles(
+      instanceId,
+      payload.message,
+      payload.attachments
+    );
+    this.#live.sessions
+      .get(instanceId)
+      ?.takeWords?.(heldAs, message, { attachments: texts, images });
   }
 
   async #send(payload: SendPayload): Promise<void> {

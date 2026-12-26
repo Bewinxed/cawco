@@ -467,6 +467,16 @@ export interface HarnessSession {
   /** Its process is handed the fleet's denied tools as they change (Claude Code); every other reads them as it starts (started-with.ts). */
   readonly takesDenials?: true;
   /**
+   * A process taken over holds `message` unread, under `heldAs`: its words,
+   * which this agent never had. Starts nothing. Absent on a harness that
+   * names none unread as it is taken over.
+   */
+  readonly takeWords?: (
+    heldAs: string,
+    message: SentMessage,
+    extras: TurnExtras
+  ) => void;
+  /**
    * Take back a parked permission (WITHDRAW_PERMISSION): the hub could show
    * it to nobody, or it waits on the person, who is not on this session's
    * chat. The call is refused, the model reads `message` as why, and the turn

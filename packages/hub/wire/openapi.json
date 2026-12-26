@@ -60932,6 +60932,13 @@
               "system"
             ]
           },
+          "unread": {
+            "description": "held ({@link MESSAGES_HELD}): of those, the ones the harness has not\nread, by the id it has each under. An agent that takes a process over has\nnone of their words, and the hub hands them to it again\n(`SendPayload.heldAs`).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "uuid": {
             "type": "string"
           },
@@ -68905,6 +68912,10 @@
           },
           "from": {
             "description": "The instance a fleet-originated send claims as its caller.",
+            "type": "string"
+          },
+          "heldAs": {
+            "description": "The harness holds this send already, unread, under this id: its words\nalone go to an agent that took the process over and asked for them (core\n`NeutralSystemMessage.unread`). It starts nothing.",
             "type": "string"
           },
           "images": {
