@@ -96,11 +96,14 @@ export const cardProps = (
 
 /**
  * One sentence of what a card says beside its options: the writer's words,
- * and the product's lead to them where it has one. The lead stands apart
- * (a `bdi`), so the paragraph takes its direction from the writer's words.
+ * the product's lead to them where it has one, and the option the advice
+ * recommends by its label. The lead and the label each stand apart (a
+ * `bdi`), so the paragraph takes its direction from the writer's words and
+ * the lead's colon stays with it.
  */
 export interface CardSaid {
   lead?: string;
+  option?: string;
   words: string;
 }
 
@@ -126,12 +129,13 @@ export const cardReads = (
 ): CardSaid[][] => {
   const led = (
     text: string | undefined,
-    lead?: string
-  ): CardSaid | undefined => (text ? { lead, words: text } : undefined);
+    lead?: string,
+    option?: string
+  ): CardSaid | undefined => (text ? { lead, option, words: text } : undefined);
   return [
     [led(said.since), led(askStanceLine(said))],
     [
-      led(said.why, recommended && words.adviceLead(recommended)),
+      led(said.why, recommended && words.adviceLead, recommended),
       led(said.doubt, words.doubtLead),
     ],
   ]

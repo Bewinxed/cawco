@@ -77,8 +77,8 @@ export const decisionsWords = {
   leftOpen: "Left open",
   /** The writer's mark on the option it recommended. */
   recommended: "Recommended",
-  /** Leads the writer's advice on a live card: the option it recommends by its label, before why (the Decision's `why`). */
-  adviceLead: (label: string) => `Recommended: ${label}.`,
+  /** Leads the writer's advice on a live card, before the label of the option it recommends and then why (the Decision's `why`). */
+  adviceLead: "Recommended:",
   /** The writer's mark on the option that stands today. */
   current: "Current",
   /** The writer's mark on an option that can't be undone, or reaches beyond his machines. */

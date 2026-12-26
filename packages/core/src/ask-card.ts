@@ -195,7 +195,12 @@ export const cardQuestionRefusal = (
   return onScreen ? undefined : lookRefusal(question);
 };
 
-/** An option's line where only one stands: what happens next, and that it can't be undone. */
+/**
+ * An option's line where only one stands: what happens next, and that it
+ * can't be undone. That sentence is the product's, isolated (FSI … PDI, a
+ * `bdi` in plain text) so that after a right-to-left writer's words its stop
+ * stays with it and theirs keeps its own end.
+ */
 export const optionLine = (option: {
   description?: string;
   irreversible?: boolean;
@@ -203,7 +208,9 @@ export const optionLine = (option: {
 }): string =>
   [
     optionNext(option),
-    option.irreversible ? `${decisionsWords.irreversible}.` : undefined,
+    option.irreversible
+      ? `\u2068${decisionsWords.irreversible}.\u2069`
+      : undefined,
   ]
     .filter(Boolean)
     .join(" ");

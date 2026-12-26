@@ -740,7 +740,9 @@
         dir="auto"
       >
         {#each said as one, at (at)}{#if one.lead}<bdi>{one.lead}</bdi
-            >{" "}{/if}<Words text={one.words} />{" "}{/each}
+            >{" "}{/if}{#if one.option}<bdi>{one.option}</bdi>.{" "}{/if}<Words
+            text={one.words}
+          />{" "}{/each}
       </p>
     {/each}
     {#if Array.isArray(props.media) && props.media.length > 0}

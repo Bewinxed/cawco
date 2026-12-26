@@ -3333,10 +3333,8 @@ public enum Words {
         /// The writer's mark on the option it recommended.
         public static let recommended = "Recommended"
 
-        /// Leads the writer's advice on a live card: the option it recommends by its label, before why (the Decision's `why`).
-        public static func adviceLead(label: String) -> String {
-            "Recommended: \(label)."
-        }
+        /// Leads the writer's advice on a live card, before the label of the option it recommends and then why (the Decision's `why`).
+        public static let adviceLead = "Recommended:"
 
         /// The writer's mark on the option that stands today.
         public static let current = "Current"
