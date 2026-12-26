@@ -30,7 +30,7 @@
     takeRoot,
   } from "#lib/platform/served-root/served-root.js";
   import type { ServerTail } from "../stores/transcript-reads.svelte";
-  import { dock, paneFronts, slots } from "./dock.svelte";
+  import { builtPanes, dock, paneFronts, slots } from "./dock.svelte";
   import PaneRoot from "./PaneRoot.svelte";
   import { PANE_BOX, paneKey, paneProps, regionFailed } from "./pane-root";
   import { swipeHeld } from "./swiping.svelte";
@@ -161,6 +161,7 @@
         served: served !== null,
       });
       held.current = false;
+      builtPanes.add(id);
     };
     let task: ReturnType<typeof setTimeout> | undefined;
     let release = (): void => undefined;
@@ -181,6 +182,7 @@
       destroy() {
         clearTimeout(task);
         release();
+        builtPanes.delete(id);
         root?.destroy();
         stop();
         target.remove();

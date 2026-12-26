@@ -9,11 +9,7 @@
   With no transcript yet (no session in hand, the fleet's first snapshot
   not in), it is the bones alone. Under the Real Wait Rule, as the preview's
   cover and the comment rail wait: nothing but the pane's own surface for
-  the wait's grace (`graceWhile`, --duration-loop), then the bones. A
-  conversation switched to whose history is in hand draws its rows inside
-  the grace and builds no bones at all: built at once, they were 2,000 of
-  the 4,561 elements a switch styled (shown 1.5-1.8s at 4x CPU, 1.0-1.2s
-  without them).
+  the wait's grace (`graceWhile`, --duration-loop), then the bones.
 -->
 <script lang="ts" module>
   /**
@@ -52,9 +48,9 @@
     drawn?: boolean;
     /**
      * The bones wait out the grace first (the Real Wait Rule); false, they
-     * stand from the first frame: a pane drawn under a finger before its
-     * conversation is built (PaneLeaf), where the grace's empty surface was
-     * the blank the drag uncovered.
+     * stand from the first frame: a tab just chosen (SessionPane), or one
+     * sliding in before its conversation is built (PaneLeaf), where the
+     * grace's empty surface was the blank the drag uncovered.
      */
     grace?: boolean;
     /** The transcript, mounted from the start. */

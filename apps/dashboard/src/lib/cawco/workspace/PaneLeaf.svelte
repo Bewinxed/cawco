@@ -50,7 +50,7 @@
   import DockComposer from "./DockComposer.svelte";
   import DropPreview from "./DropPreview.svelte";
   import { paneDropTarget } from "./dnd.svelte";
-  import { drawnPanes, settling, slot } from "./dock.svelte";
+  import { builtPanes, settling, slot } from "./dock.svelte";
   import FocusRail from "./FocusRail.svelte";
   import { fullSize } from "./full-size.svelte";
   import { createSwipe } from "./gesture.svelte";
@@ -205,10 +205,11 @@
      kept, put away while another tab is in front, so a return, or a swipe
      that uncovers it, finds it as it was left and builds nothing. A tab
      never drawn is never built: nothing is built in the background for a
-     visit or a swipe that may not come. Under a finger a slot whose
+     visit or a swipe that may not come. Where the panes slide, a slot whose
      conversation was never built shows the transcript's bones, cheap to
      draw in the drag's frame, and the conversation is built once the
-     finger lets go (PaneHost), while the settle runs on the compositor. */
+     finger lets go (PaneHost), while the settle runs on the compositor.
+     Built, it draws its own wait, so one skeleton stands in a slot. */
 
   // Seeded with the showing tab so the server and the first client render
   // agree; the effect below adds each tab as it is first drawn.
@@ -603,10 +604,12 @@
               </div>
             {/if}
           {:else}
-            <!-- Drawn before its conversation has drawn (a neighbour a
-                 finger uncovers, a tab chosen for the first time): its
-                 transcript's bones, until the pane has drawn what it holds. -->
-            {#if paneId !== servedTab && shown && !drawnPanes.has(paneId)}
+            <!-- Sliding in before its conversation is built (a neighbour a
+                 finger uncovers, a tab tapped for the first time): its
+                 transcript's bones, until the pane stands and draws its own,
+                 which alone know what stands beside the transcript and under
+                 it. -->
+            {#if parks && paneId !== servedTab && shown && !builtPanes.has(paneId)}
               <div
                 class="pointer-events-none absolute inset-0 z-2 flex flex-col under-bar-float"
                 data-slot="pane-bones"
