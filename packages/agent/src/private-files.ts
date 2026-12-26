@@ -22,11 +22,17 @@ import { writeStateFileSync } from "@cawco/core/state-file";
 import { leftMountPoint, mountedAnywhere } from "./mount-table";
 import { newestOf } from "./newest-file";
 
-/** The system's codes for a place that takes no write now: no room, no share of it left, no right to. */
+/**
+ * The system's codes for a place that takes no write now: no room, no share of
+ * it left, no right to, or a file where its folder goes (EEXIST, ENOTDIR),
+ * left by a sandbox that still holds it ({@link keepPrivatePlaces}).
+ */
 const TAKES_NONE: ReadonlySet<string | undefined> = new Set([
   "EACCES",
   "EDQUOT",
+  "EEXIST",
   "ENOSPC",
+  "ENOTDIR",
   "EPERM",
   "EROFS",
 ]);
