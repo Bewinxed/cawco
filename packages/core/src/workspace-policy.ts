@@ -240,8 +240,12 @@ export const excludedPaths = (
  * refuses protected config by name (`protectConfig`), and its guard checks
  * each command (boundary/place-guard.ts `placeGuard`).
  */
-export const stageCloneId = (placeId: string): string => {
-  const hex = createHash("sha256").update(`stage\0${placeId}`).digest("hex");
+export const stageCloneId = (placeId: string): string =>
+  derivedCloneId("stage", placeId);
+
+/** The workspace id, of the clone kind, of the one tree this machine's agent keeps for `of` and use `use`: the same each time it is asked. */
+export const derivedCloneId = (use: "made" | "stage", of: string): string => {
+  const hex = createHash("sha256").update(`${use}\0${of}`).digest("hex");
   return [
     // @limit external: RFC 9562 section 4: a UUID is 8-4-4-4-12 hex digits, and this is its first group
     hex.slice(0, 8),

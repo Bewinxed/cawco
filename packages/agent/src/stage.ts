@@ -89,6 +89,8 @@ import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { heldBrowserPorts } from "@cawco/core/env-ports";
 import { machinePlace, takeSlot } from "@cawco/core/heavy-slots";
+import { MADE_OUT_ENV, MADE_STORE_ENV } from "@cawco/core/made-once";
+import { poolMadeDir, recordedPoolSync } from "@cawco/core/object-pool";
 import { OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
@@ -212,7 +214,9 @@ import { agentServerStarted } from "./boundary/servers";
 import { excludeFromCheckout } from "./checkout-exclude";
 import { letGo, runFork, runPromise, runSync } from "./daemon-runtime";
 import { readDesignMap } from "./design-map";
+import { runHubCommand } from "./hub-command";
 import { type MemoryNow, memoryNow } from "./machine-room";
+import { type CompileDesigns, keepMade, wantMade } from "./made-store";
 import {
   bridgeClosed,
   portServed,
@@ -940,6 +944,12 @@ type StagePlace = Omit<
   | "vite"
 >;
 
+/** What a sheet's stage runs. */
+type SheetRuns = Extract<Runs, { kind: "sheet" }>;
+
+/** What the stage host's command is read off. */
+type HostPlace = Pick<Stage, "boundary" | "dir" | "port" | "root">;
+
 /** A preview server's place: the command it runs, known. */
 type ServedPlace = StagePlace & {
   readonly runs: Extract<Runs, { kind: "serve" }>;
@@ -969,7 +979,17 @@ function newStage(found: StagePlace): Stage {
  * Vite, Astro or Nuxt config's dir), its runtime and port. A
  * toolchain a sheet does not run on is refused by name.
  */
-function stageFor(tree: Tree, story: string, rootOnly = false): StagePlace {
+const stageFor = (tree: Tree, story: string, rootOnly = false): StagePlace => ({
+  ...hostPlaceOf(tree, story, rootOnly),
+  ports: tree.ports,
+});
+
+/** {@link stageFor}, for a run of the stage's host that asks the agent for nothing ({@link compileDesigns}). */
+function hostPlaceOf(
+  tree: Omit<Tree, "ports">,
+  story: string,
+  rootOnly = false
+): Omit<StagePlace, "ports"> & { readonly runs: SheetRuns } {
   const top = tree.folder;
   let root: string | undefined;
   let toolchain: StageToolchain | null = null;
@@ -1044,7 +1064,6 @@ function stageFor(tree: Tree, story: string, rootOnly = false): StagePlace {
       toolchain,
     },
     port: sheetPorts(key)[0],
-    ports: tree.ports,
   };
 }
 
@@ -1129,18 +1148,21 @@ const watchStage = (
   watchCpu(
     async () => {
       const executor = stage.child ? spawnedPid(stage.child) : undefined;
-      const pids = [
+      return await cpuTimesOf([
         ...(executor === undefined ? [] : [executor]),
         ...(await stagePids(stage.boundary.id, stage.key)),
-      ];
-      return new Map(
-        await Promise.all(
-          pids.map(async (pid) => [pid, (await cpuTimeUsed(pid)) ?? 0] as const)
-        )
-      );
+      ]);
     },
     alive,
     signal
+  );
+
+/** The CPU time each of `pids` has used. */
+const cpuTimesOf = async (pids: number[]): Promise<Map<number, number>> =>
+  new Map(
+    await Promise.all(
+      pids.map(async (pid) => [pid, (await cpuTimeUsed(pid)) ?? 0] as const)
+    )
   );
 
 /**
@@ -1288,10 +1310,97 @@ const answered = <T>(
 ): Promise<T> => runPromise(answerOf(stage, path, what, shape, body));
 
 /** Writes the host into the toolchain root when it is not there as this build has it, git-excluded. */
-async function writeHost(stage: Stage): Promise<void> {
-  await writeStageHost(join(stage.root, HOST_DIR), HOST_NAME);
-  await excludeFromCheckout(join(stage.root, ".cawco"));
+async function writeHost({ root }: Pick<Stage, "root">): Promise<void> {
+  await writeStageHost(join(root, HOST_DIR), HOST_NAME);
+  await excludeFromCheckout(join(root, ".cawco"));
 }
+
+/** Puts a run nobody waits on behind all else, before the line that starts it. */
+const LAST_IN_LINE = "renice -n 19 -p $$ >/dev/null\n";
+
+/** The most a run of the stage's host may write: a build names every file it read, and what each story's sheets do to the others. */
+const HOST_OUTPUT_LIMIT = 64 * 1024 * 1024;
+
+/**
+ * The stage's host run at `place` for one piece of work, `env` saying which,
+ * in its boundary and with no server: what it wrote to its stdout, once it
+ * ended. In development mode, as a stage is. One that failed throws its last
+ * words.
+ */
+const hostRun = async (
+  place: Omit<StagePlace, "ports"> & { readonly runs: SheetRuns },
+  env: Record<string, string>,
+  args: string[],
+  { before = "", heavy }: { before?: string; heavy?: string } = {}
+): Promise<string> => {
+  await writeHost(place);
+  const [command, own] = hostCommand({ ...place, port: 0 }, place.runs);
+  const key = `${place.key}#${crypto.randomUUID()}`;
+  const exported = Object.entries({
+    ...own,
+    ...env,
+    NODE_ENV: "development",
+    // The agent's own work, found by it as a stage's is: a session's sweep leaves it, and its silence is no end while it compiles.
+    [CAWCO_ENV.stageServer]: key,
+  }).map(([name, value]) => `export ${name}=${shellQuote(value)}\n`);
+  const { exitCode, stderr, stdout } = await runHubCommand(
+    place.root,
+    `${before}${exported.join("")}${command} ${args.map(shellQuote).join(" ")}`,
+    null,
+    place.boundary,
+    {
+      heavy,
+      outputLimit: HOST_OUTPUT_LIMIT,
+      hears: (alive, signal) =>
+        watchCpu(
+          async () => cpuTimesOf(await stagePids(place.boundary.id, key)),
+          alive,
+          signal
+        ),
+    }
+  );
+  if (exitCode !== 0) {
+    throw new Error(
+      `${sheetWords.toolchains[place.runs.toolchain]} ended (exit code ${exitCode}): ${lastLines(stderr.split("\n").filter(Boolean), 3, " ")}`
+    );
+  }
+  return stdout;
+};
+
+/**
+ * The components a project's designs reach compiled for every workspace of
+ * it (made-store.ts): in the clone the agent cut for that, each toolchain
+ * root's states files by its own Vite, with nothing served (stage-host
+ * host.ts `makeCompiles`). Only Svelte's compiles are kept, so a root without
+ * it is passed over.
+ */
+const compileDesigns: CompileDesigns = async (ref, states, out) => {
+  const tree = { ref, boundary: ref, folder: ref.path };
+  const roots = Map.groupBy(states, (file) =>
+    upFrom(dirname(join(ref.path, file)), ref.path).find(toolchainAt)
+  );
+  for (const [root, files] of roots) {
+    if (
+      !(
+        root &&
+        frameworksOf(dependencyNames(root, ref.path)).includes("svelte")
+      )
+    ) {
+      continue;
+    }
+    const first = join(ref.path, files[0] ?? "");
+    await installProject(
+      { boundary: ref, from: root, shownAs: root, design: false },
+      true
+    );
+    await hostRun(
+      hostPlaceOf(tree, first),
+      { CAWCO_STAGE_COMPILES: "1", [MADE_OUT_ENV]: out },
+      files.map((file) => relative(root, join(ref.path, file))),
+      { before: LAST_IN_LINE, heavy: `compiling the designs of ${root}` }
+    );
+  }
+};
 
 /**
  * Ends a stage's life ({@link Stage.life}): its scope closed, which ends
@@ -1661,28 +1770,37 @@ const heard = (stage: Stage, word: HostWord): boolean => {
   return false;
 };
 
+/** The stage host's command and its environment past the boundary's, for the toolchain root `at`. */
+const hostCommand = (
+  { boundary, dir, port, root }: HostPlace,
+  runs: SheetRuns
+): [string, Record<string, string>] => {
+  const pool = recordedPoolSync(boundary.id);
+  return [
+    `exec ${shellQuote(runs.runtime)} ${HOST_FILE}`,
+    {
+      CAWCO_STAGE: "1",
+      CAWCO_STAGE_PORT: String(port),
+      // Read as it starts: an install may have brought another.
+      CAWCO_STAGE_FRAMEWORKS: frameworksOf(
+        dependencyNames(root, resolve(root, relative(dir, ".")))
+      ).join(","),
+      CAWCO_STAGE_DESIGN: runs.design ? "1" : "0",
+      CAWCO_STAGE_KIT: runs.kit ? "1" : "0",
+      CAWCO_STAGE_TOOLCHAIN: runs.toolchain,
+      ...(pool ? { [MADE_STORE_ENV]: poolMadeDir(pool) } : {}),
+    },
+  ];
+};
+
 /** The command the executor runs, and its environment past the host's: the stage host, or the preview's own command with `PORT`. */
-const commandOf = (stage: Stage): [string, Record<string, string>] =>
-  stage.runs.kind === "sheet"
-    ? [
-        `exec ${shellQuote(stage.runs.runtime)} ${HOST_FILE}`,
-        {
-          ...HOST_RUNTIME_ENV,
-          CAWCO_STAGE: "1",
-          CAWCO_STAGE_PORT: String(stage.port),
-          // Read as it starts: an install may have brought another.
-          CAWCO_STAGE_FRAMEWORKS: frameworksOf(
-            dependencyNames(
-              stage.root,
-              resolve(stage.root, relative(stage.dir, "."))
-            )
-          ).join(","),
-          CAWCO_STAGE_DESIGN: stage.runs.design ? "1" : "0",
-          CAWCO_STAGE_KIT: stage.runs.kit ? "1" : "0",
-          CAWCO_STAGE_TOOLCHAIN: stage.runs.toolchain,
-        },
-      ]
-    : [serveScript(stage.runs.command), { PORT: String(stage.port) }];
+const commandOf = (stage: Stage): [string, Record<string, string>] => {
+  if (stage.runs.kind === "serve") {
+    return [serveScript(stage.runs.command), { PORT: String(stage.port) }];
+  }
+  const [command, env] = hostCommand(stage, stage.runs);
+  return [command, { ...HOST_RUNTIME_ENV, ...env }];
+};
 
 /** Whether the stage's port is free within `waitMs`, asked every {@link LET_GO_POLL_MS}: a server an earlier daemon left lets go of it at its next beat. Something that holds the port and does not answer holds it. */
 const portLetGo = (stage: Stage, waitMs: number): Effect.Effect<boolean> =>
@@ -2070,6 +2188,8 @@ const starting = Effect.fnUntraced(function* (
   // only while it runs, and a port another program holds there read as free.
   const boundary = yield* fromPromise(() => ensureBoundary(stage.boundary));
   if (stage.runs.kind === "sheet") {
+    // What this one compiles for itself, the next workspace finds made.
+    wantMade(stage.boundary.id, compileDesigns);
     yield* fromPromise(() => writeHost(stage));
     if (!(yield* freePort(stage))) {
       return yield* refusedStart(
@@ -3498,7 +3618,13 @@ const endStages = (): void => {
   }
 };
 
-/** {@link endStages} as the agent's layer closes (agent-layer.ts), before the supervisor detaches. */
+/** Each project's compiles made as its default branch comes in ({@link keepMade}), and {@link endStages} as the agent's layer closes (agent-layer.ts), before the supervisor detaches. */
 export const StagesLayer = Layer.effectDiscard(
-  Effect.addFinalizer(() => Effect.sync(endStages))
+  Effect.andThen(
+    Effect.acquireRelease(
+      Effect.sync(() => keepMade(compileDesigns)),
+      (letGoOf) => Effect.sync(letGoOf)
+    ),
+    Effect.addFinalizer(() => Effect.sync(endStages))
+  )
 );

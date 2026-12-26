@@ -65,6 +65,8 @@ export class OutputOverflow extends Error {
 
 /** What a command the agent runs on its own account ({@link runHubCommand}) asks past the rest. */
 interface OwnRun {
+  /** Hears the command work where its own group doesn't show it: what it runs inside a boundary, whose processes are the runner's. Calls `alive` for each sign of life until `signal` aborts. */
+  readonly hears?: (alive: () => void, signal: AbortSignal) => void;
   /** Names a command that takes a heavy-work slot. */
   readonly heavy?: string;
   /** The most it may write, in bytes: {@link OUTPUT_LIMIT} when none is named. */
@@ -495,7 +497,7 @@ async function runCommand(
   timeoutMs: Limit,
   workspace: WorkspaceRef | null | undefined,
   named: Followed | undefined,
-  { heavy, outputLimit = OUTPUT_LIMIT }: OwnRun = {}
+  { hears, heavy, outputLimit = OUTPUT_LIMIT }: OwnRun = {}
 ): Promise<CommandResult> {
   if (named?.moves !== undefined) {
     if (!workspace) {
@@ -520,6 +522,7 @@ async function runCommand(
       cmd,
       env,
       outputLimit,
+      hears,
       timeoutMs,
       workspace,
       named,
@@ -559,6 +562,7 @@ interface Spawned {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
   readonly file: string;
+  readonly hears?: OwnRun["hears"];
   readonly named: Followed | undefined;
   readonly outputLimit: number;
   readonly timeoutMs: Limit;
@@ -573,6 +577,7 @@ const spawned = ({
   env,
   file,
   named,
+  hears,
   outputLimit,
   timeoutMs,
   workspace,
@@ -659,6 +664,7 @@ const spawned = ({
       if (leaderPid !== undefined) {
         watchTreeCpu(leaderPid, () => clock.heard(), cpuWatch.signal);
       }
+      hears?.(() => clock.heard(), cpuWatch.signal);
       const collect = (into: Buffer[]) => {
         const scan = lines((line) => clock.line(line));
         return (chunk: Buffer) => {

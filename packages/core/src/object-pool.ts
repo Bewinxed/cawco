@@ -90,6 +90,23 @@ export const recordedPool = async (id: string): Promise<string | undefined> => {
   return pool && isPoolPath(pool) ? pool : undefined;
 };
 
+/** {@link recordedPool}, read synchronously, for an environment written in one step. */
+export const recordedPoolSync = (id: string): string | undefined => {
+  const pool = readRecordSync(
+    workspaceCreateFile(id),
+    CreateRecordSchema
+  )?.pool;
+  return pool && isPoolPath(pool) ? pool : undefined;
+};
+
+/**
+ * What this machine's agent made of the project whose objects `pool` holds
+ * (agent made-store.ts), for every workspace of it: beside its objects, since
+ * a pool is the one folder every workspace of a project reads, that no
+ * workspace of another does, and that none can write.
+ */
+export const poolMadeDir = (pool: string): string => join(pool, "cawco-made");
+
 /**
  * The folder workspace `id`'s tree is a copy of, as its `create.json`
  * records it ({@link CreateRecordSchema} `copies`), read synchronously:

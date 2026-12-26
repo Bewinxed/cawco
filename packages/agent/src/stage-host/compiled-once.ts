@@ -1,5 +1,7 @@
 /**
- * Svelte's compiles kept on disk between stages (core made-once.ts). A
+ * Svelte's compiles kept on disk between stages (core made-once.ts), and
+ * those of the project's default branch for every workspace of it, which the
+ * agent on the host makes (agent made-store.ts). A
  * stage compiles a graph's every component and `.svelte.ts` module on its
  * one thread before its page can ask for one: 5.8 s of the 9.6 s a cold
  * stage took to the dashboard's SessionPane, and 3 s more of a fresh
@@ -17,6 +19,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { patchFiles } from "@cawco/core/dependency-patches";
 import { madeOnce } from "@cawco/core/made-once";
 
 /** The plugin that compiles components: alone of the two, it hands the compiler the map of what ran before it. */
@@ -93,8 +96,19 @@ const fileText = (id: string): string => {
   }
 };
 
+/** The build of the dependencies a live stage's address asks at (`?v=`), which no compile reads and every start of a new clone writes anew. */
+const BUNDLED_AT = /([?&])v=[\w.-]+&?/u;
+/** What {@link BUNDLED_AT} leaves of a query it was the end of. */
+const QUERY_END = /[?&]$/u;
+
+/** The form of a kept compile's name and content: one more with each change to what {@link kept} writes or names it by, so the agent makes a project's again. */
+export const COMPILE_FORM = 1;
+
 /** What stands for the clone's own path in a kept compile, so a clone at another path reads it as its own. */
 const CLONE = "\u0000cawco:clone\u0000";
+/** The same where Svelte writes a place for a person to read: each of its slashes with a space of no width after it, so the line may break there (svelte src/utils.js `sanitize_location`). */
+const CLONE_SAID = "\u0000cawco:clone said\u0000";
+const saidPlace = (path: string): string => path.replaceAll("/", "/\u200b");
 
 /**
  * `compile` behind the disk: its answer for a source read back where one was
@@ -106,13 +120,15 @@ function kept(
   compile: Compile,
   said: (this: Context, id: string) => string[]
 ): Compile {
-  const away = (text: string) => text.replaceAll(clone, CLONE);
+  const cloneSaid = saidPlace(clone);
+  const away = (text: string) =>
+    text.replaceAll(clone, CLONE).replaceAll(cloneSaid, CLONE_SAID);
   return async function handler(code, id) {
     const bytes = await madeOnce(
       "svelte",
       [
         ...said.call(this, id).map(away),
-        away(id),
+        away(id.replace(BUNDLED_AT, "$1").replace(QUERY_END, "")),
         code,
         // A source that writes the clone's path out is this clone's alone.
         code.includes(clone) ? clone : "",
@@ -123,7 +139,10 @@ function kept(
         )
     );
     const answer: unknown = JSON.parse(
-      Buffer.from(bytes).toString("utf8").replaceAll(CLONE, clone)
+      Buffer.from(bytes)
+        .toString("utf8")
+        .replaceAll(CLONE, clone)
+        .replaceAll(CLONE_SAID, cloneSaid)
     );
     return answer ?? undefined;
   };
@@ -157,7 +176,7 @@ export function compiledOnce(
   if (holdsFunction(own)) {
     return;
   }
-  const said = [tools, JSON.stringify(own)];
+  const said = [String(COMPILE_FORM), tools, JSON.stringify(own)];
   const git = above(root, [".git"]);
   const clone = git ? dirname(git) : root;
   const lockfile = above(root, LOCKFILES);
@@ -170,6 +189,8 @@ export function compiledOnce(
     lockfile,
     ...(config.configFile ? [config.configFile] : []),
     ...config.configFileDependencies,
+    // A lockfile names a patch and never its content, and one may be the compiler's own.
+    ...patchFiles(dirname(lockfile)),
   ]) {
     project.update(readFileSync(file)).update("\0");
   }
