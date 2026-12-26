@@ -205,7 +205,13 @@ const ShownSchema = z.record(
 const HISTORY = {
   /** What landed and its base could not take (a copy): taken from F before the change set is read again, or a later deletion of it would be no change. */
   behind: z.array(z.string()).optional(),
-  /** The paths a landing is putting in F, on record before the first is touched: the next one counts what of them went when that one was cut short. */
+  /**
+   * The paths a landing is putting in F, on record before the first is
+   * touched, and there until one ends whole: whatever stopped it, a kill, an
+   * error or a change met on the way, F may hold a part of it, and those that
+   * are not there yet are these, none where only its folders were left. The
+   * next one counts what of them went when that one was cut short.
+   */
   going: z.array(ChangedPathSchema).optional(),
   /** The files the delegate changed that F had, by path, as its last carry was written ({@link keepSince}): one that is gone from F since was deleted there. */
   had: z.array(z.string()).optional(),
