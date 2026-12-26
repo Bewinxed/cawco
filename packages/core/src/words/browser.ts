@@ -160,8 +160,9 @@ export const browserAskWords = {
 /**
  * What every agent's browser tool is told while the person holds the
  * browser privately (agent shield.ts): the gate's refusal of every
- * connection (423), and the line the project's other sessions are told (hub
- * browsers.ts). Whole, in the owner's words (ASD-STE100).
+ * connection (423). Said at the use, so it is true whenever it is read: a
+ * note sent ahead to the project's sessions stood on after Hand back. Whole,
+ * in the owner's words (ASD-STE100).
  */
 export const SHIELD_WORDS =
   "The person took over this browser in CawCo. Do not use your browser tools. Your browser tools work again when the person presses Hand back.";

@@ -11,8 +11,8 @@
  *   browser ask was pinned to in front (browser-tools.ts), else the
  *   session's own newest, control the person's; a browser ask it
  *   answers is taken off every screen; the session's
- *   panel opens on its browser artifact; every other live session of the
- *   project on that machine is told in one line.
+ *   panel opens on its browser artifact. The project's other sessions hear
+ *   of it where they use the browser: its gate refuses them in one sentence.
  * - `POST /api/browsers/:key/handback`: control taken back, the page loaded
  *   again, the gate open; the ask's session is told the page's origin once
  *   it can use the browser ({@link usable}).
@@ -78,7 +78,6 @@ import {
 } from "@cawco/core/stored-shapes";
 import { DAY_MS } from "@cawco/core/time";
 import { artifactWords } from "@cawco/core/words/artifacts";
-import { SHIELD_WORDS } from "@cawco/core/words/browser";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { answered } from "./browser-answered";
 import type { BrowserAsks } from "./browser-tools";
@@ -116,8 +115,6 @@ export interface BrowsersDeps {
   instance: (id: string) => InstanceRow | undefined;
   /** Whether the session's work item ended: its browser artifact went with it (server.ts `endBrowserOf`), and listing makes none again while it stays ended. */
   itemEnded: (instance: InstanceRow) => boolean;
-  /** The session's live peers: every session on `machineId` in `projectId` (null: in none) whose process runs; one asleep is never told. */
-  liveSessions: (machineId: string, projectId: string | null) => InstanceRow[];
   machineName: (machineId: string) => string;
   /** A credential of the fleet's stream relay, or null while it has none. */
   mint: (
@@ -128,8 +125,6 @@ export interface BrowsersDeps {
   open: (artifact: SessionArtifact) => Promise<{ ok: boolean; error?: string }>;
   /** Sends every dashboard the fleet's browsers, whole (core `BrowserListFrame`). */
   publish: (frame: BrowserListFrame) => void;
-  /** Says something to a session, as the hub. */
-  tell: (instanceId: string, text: string) => void;
   /** The gate id a session's browser door is (agent door.ts): its workspace's, else its own id. */
   workspaceOf: (instance: InstanceRow) => string | undefined;
 }
@@ -327,22 +322,6 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       );
     }
     return artifact.id;
-  };
-
-  /** Every other live session of the browser's project (or machine) told in one line, a note its next turn reads. */
-  const tellPeers = (
-    machineId: string,
-    key: BrowserKey,
-    asker: string | undefined
-  ): void => {
-    const projectId = key.startsWith("project:")
-      ? key.slice("project:".length)
-      : null;
-    for (const peer of deps.liveSessions(machineId, projectId)) {
-      if (peer.id !== asker) {
-        deps.tell(peer.id, SHIELD_WORDS);
-      }
-    }
   };
 
   /**
@@ -602,8 +581,6 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       }
       const { ask, machineId, session } = at;
       const workspaceId = session ? deps.workspaceOf(session) : undefined;
-      // Sent again (a second press, or after the daemon restarted): the peers were told.
-      const held = !!db.browsers.get(machineId, key)?.takeover;
       const row = await shield(machineId, {
         key,
         ...(workspaceId ? { workspaceId } : {}),
@@ -625,9 +602,6 @@ export const createBrowsers = (deps: BrowsersDeps) => {
         session && session.machineId === machineId
           ? await openPanel(session, key)
           : null;
-      if (!held) {
-        tellPeers(machineId, row.key, session?.id);
-      }
       return { artifactId, row };
     },
 
