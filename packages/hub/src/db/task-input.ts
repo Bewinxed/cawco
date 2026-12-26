@@ -5,10 +5,20 @@
  */
 import { and, asc, eq } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import type { BriefSays } from "../task-writing";
 import { inArray } from "./in-array";
 import { taskInput } from "./schema";
+import type { TaskPiece } from "./stored-types";
 
 export type TaskInputRow = typeof taskInput.$inferSelect;
+
+/** A row as the writing it is; undefined for an approval, which is an act. */
+export const pieceOf = ({
+  at,
+  kind,
+  text,
+}: TaskInputRow): TaskPiece | undefined =>
+  kind === "approval" ? undefined : { at: at.getTime(), kind, text };
 
 /** One piece of the person's on a task: a comment, a to-do they added, the task itself, by its title, or their approval of it, with its move. */
 export type Written = Pick<TaskInputRow, "kind" | "text"> &
@@ -21,11 +31,11 @@ export interface TaskInputDb {
   readonly landed: (ids: readonly number[]) => void;
   /** Lets go of pieces: in the step that records who has them, or once they are on no task. */
   readonly letGo: (ids: readonly number[]) => void;
-  /** Lets go of the comments on task `taskId` that a new session's brief says, `said` when each was written, ms: in the transaction that records that brief. */
+  /** Lets go of the person's writing on task `taskId` that a new session's brief says: in the transaction that records that brief. */
   readonly letGoSaid: (
     projectId: string,
     taskId: string,
-    said: ReadonlySet<number>
+    says: BriefSays
   ) => void;
   /** The pieces of `kinds` on task `taskId` owed to a session, oldest first. */
   readonly owedOn: (
@@ -55,20 +65,19 @@ export const taskInputDb = (db: BunSQLiteDatabase): TaskInputDb => ({
       .where(inArray(taskInput.id, [...ids]))
       .run();
   },
-  letGoSaid: (projectId, taskId, said) => {
-    db.delete(taskInput)
+  letGoSaid: (projectId, taskId, says) => {
+    const ids = db
+      .select()
+      .from(taskInput)
       .where(
-        and(
-          eq(taskInput.projectId, projectId),
-          eq(taskInput.taskId, taskId),
-          eq(taskInput.kind, "comment"),
-          inArray(
-            taskInput.at,
-            [...said].map((written) => new Date(written))
-          )
-        )
+        and(eq(taskInput.projectId, projectId), eq(taskInput.taskId, taskId))
       )
-      .run();
+      .all()
+      .flatMap((row) => {
+        const piece = pieceOf(row);
+        return piece && says(piece) ? [row.id] : [];
+      });
+    db.delete(taskInput).where(inArray(taskInput.id, ids)).run();
   },
   owedOn: (projectId, taskId, kinds) =>
     db

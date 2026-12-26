@@ -96,6 +96,7 @@ import { ROUTINE_ORIGIN } from "./hub-words";
 import type { HubLifetimeShape } from "./lifetime";
 import type { Caps } from "./project-caps";
 import { type AnyProblem, isProblem } from "./refusal";
+import type { TaskTurns } from "./task-turns";
 import type { Tasks } from "./tasks";
 import {
   type Carried,
@@ -207,7 +208,7 @@ const heldEvent = (held: HeldTriggerRow): TriggerEvent | undefined =>
     ? {
         at: held.at,
         ...(held.carried ? { carried: held.carried } : {}),
-        ...(held.comments ? { comments: held.comments } : {}),
+        ...(held.pieces ? { pieces: held.pieces } : {}),
         delta: held.delta,
         kind: held.kind,
         ...(held.own ? { own: held.own } : {}),
@@ -225,6 +226,8 @@ export interface TriggersDeps {
     waits: HeldSends | null,
     by?: string
   ) => void;
+  /** Whether the task's attempt has yet to get its brief (task-input.ts `TaskInputDeps.briefOwed`). */
+  readonly briefOwed: (projectId: string, taskId: string) => boolean;
   readonly caps: Pick<Caps, "quiets">;
   /** Whether the machine has yet to say if it runs the harness: its agent registers before it has read its harnesses. */
   readonly checking: (machineId: string, harness: HarnessKind) => boolean;
@@ -321,6 +324,8 @@ export interface TriggersDeps {
   readonly tasks: Pick<Tasks, "get">;
   /** What a project holds of the person's comments on task `taskId`, or why, moved (tasks.ts `heldMoved`). */
   readonly taskWaits: (projectId: string, taskId: string) => void;
+  /** Each task's turn (task-turns.ts): held as what its project holds on it goes. Taken before the project's own, never inside it. */
+  readonly turns: TaskTurns;
   /**
    * The oldest message the session has not read, a keep-alive ping aside,
    * with the hold that keeps it at the hub (null: the hub has handed it to
@@ -888,7 +893,7 @@ export const createTriggers = (deps: TriggersDeps) => {
   const sayTasks = (held: HeldTriggerRow[]): void => {
     const tasks = new Map(
       held.flatMap((one) =>
-        one.comments ? [[`${one.projectId}\0${one.thingId}`, one] as const] : []
+        one.pieces ? [[`${one.projectId}\0${one.thingId}`, one] as const] : []
       )
     );
     for (const { projectId, thingId } of tasks.values()) {
@@ -948,7 +953,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         who: event.who,
         cause,
         ...(refused ? { causeWhy: refused } : {}),
-        ...(event.comments ? { comments: event.comments } : {}),
+        ...(event.pieces ? { pieces: event.pieces } : {}),
         ...(event.own ? { own: event.own } : {}),
         ...(event.personSaid ? { personSaid: event.personSaid } : {}),
       });
@@ -959,7 +964,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     );
     if (event.thing.kind === "artifact") {
       sayWaits(event.thing.id);
-    } else if (event.comments) {
+    } else if (event.pieces) {
       deps.taskWaits(project.id, event.thing.id);
     }
     return { to: "held" as const, cause, why };
@@ -1386,9 +1391,26 @@ export const createTriggers = (deps: TriggersDeps) => {
     return rest;
   };
 
-  /** What `projectId` holds that is a session's to hear: a report held for Caw is his (ask-routing.ts). */
+  /**
+   * What `projectId` holds that is a session's to hear now: a report held for
+   * Caw is his (ask-routing.ts), and what waits on a task whose attempt has
+   * yet to get its brief waits for that, which may say it
+   * ({@link TriggersDeps.briefOwed}).
+   */
   const heldForSessions = (projectId: string): HeldTriggerRow[] =>
-    db.triggers.heldOn(projectId).filter((one) => one.kind !== HELD_REPORT);
+    db.triggers
+      .heldOn(projectId)
+      .filter(
+        (one) =>
+          one.kind !== HELD_REPORT &&
+          !(one.thingKind === "task" && deps.briefOwed(projectId, one.thingId))
+      );
+
+  /** The tasks `projectId` holds something on. */
+  const heldTasks = (projectId: string): string[] =>
+    db.triggers
+      .heldOn(projectId)
+      .flatMap((one) => (one.thingKind === "task" ? [one.thingId] : []));
 
   /** The held rows whose thing still stands, an inbound event's aside; each other is closed and let go of, its reason logged. */
   const standing = async (
@@ -1443,7 +1465,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     };
   };
 
-  /** {@link rerunHeld} in the project's turn. */
+  /** {@link rerunHeld} in the project's turn, and in that of each task it holds something on: a session starting on one lets go of what its brief says before this reads it, or starts after. */
   const rerunNow = async (projectId: string): Promise<Routed | undefined> => {
     for (const report of db.triggers.heldOn(projectId)) {
       if (report.kind === HELD_REPORT) {
@@ -1536,8 +1558,18 @@ export const createTriggers = (deps: TriggersDeps) => {
    * transaction's end: the machine's session has read it, the hub has no
    * record of it, and a second session reads it too.
    */
-  const rerunHeld = (projectId: string): Promise<Routed | undefined> =>
-    heldTurns.run(projectId, () => rerunNow(projectId));
+  const rerunHeld = async (projectId: string): Promise<Routed | undefined> => {
+    const taken = new Set(heldTasks(projectId));
+    const ran = await deps.turns.runAll(projectId, [...taken], () =>
+      heldTurns.run(projectId, async () =>
+        // Held on another task while these turns were waited for: its turn first.
+        heldTasks(projectId).every((taskId) => taken.has(taskId))
+          ? { routed: await rerunNow(projectId) }
+          : undefined
+      )
+    );
+    return ran ? ran.routed : await rerunHeld(projectId);
+  };
 
   /** Why what the project holds waits moved, no session starting for it (its Caw put to sleep, the session it is for deleted): said on each artifact it holds a send of. */
   const heldWhyMoved = async (projectId: string): Promise<void> => {

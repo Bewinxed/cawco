@@ -232,7 +232,7 @@ export const workWords = {
    * it went (hub work-items.ts `startSent`): they were held in its memory.
    */
   inputsLostToRestart:
-    "the hub restarted while its start was held, and the inputs it was to hand in went with it. Delegate it again.",
+    "the hub restarted before they were in, and they went with it. Delegate it again.",
   /**
    * Inputs that failed partway across (hub work-items.ts `handInto`): what
    * had landed was taken out again, so none is presented as delivered.

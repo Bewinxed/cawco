@@ -8268,14 +8268,6 @@
       "stopped"
     ]
   },
-  "held_triggers.comments": {
-    "type": "array",
-    "items": {
-      "type": "integer",
-      "minimum": -9007199254740991,
-      "maximum": 9007199254740991
-    }
-  },
   "held_triggers.own": {
     "anyOf": [
       {
@@ -8388,6 +8380,33 @@
     "type": "array",
     "items": {
       "type": "string"
+    }
+  },
+  "held_triggers.pieces": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "comment",
+            "task",
+            "todo"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "kind",
+        "text"
+      ]
     }
   },
   "held_triggers.thing_kind": {
