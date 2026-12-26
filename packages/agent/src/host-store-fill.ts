@@ -82,6 +82,7 @@ import {
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, normalize } from "node:path";
+import { INSTALL_SETTINGS } from "@cawco/core/deps";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { CreateRecordSchema } from "@cawco/core/object-pool";
 import {
@@ -117,8 +118,8 @@ export const FILLED_LOCKFILES: readonly string[] = Object.values(LOCKFILE);
 
 /** Each tool's config at the root that its install reads besides the lockfile and manifests. */
 const ROOT_CONFIG: Readonly<Record<FilledTool, readonly string[]>> = {
-  bun: ["package.json", "bunfig.toml", ".npmrc"],
-  pnpm: ["package.json", "pnpm-workspace.yaml", ".npmrc"],
+  bun: ["package.json", ...INSTALL_SETTINGS.bun],
+  pnpm: ["package.json", ...INSTALL_SETTINGS.pnpm],
   uv: ["pyproject.toml", "uv.toml", ".python-version"],
 };
 

@@ -14,7 +14,8 @@
  *   from it up: the `packageManager` a package.json names (Corepack's
  *   field), else the lockfile a folder holds;
  * - what it installs from (its manager's frozen install, its package.json,
- *   lockfiles and dependency patches) is hashed at each install and kept with the workspace
+ *   lockfiles and dependency patches, and the settings that lay it out, its
+ *   own and the workspace's) is hashed at each install and kept with the workspace
  *   ({@link RECORD}); a start or wake whose hash differs, or whose folder
  *   has no `node_modules`, installs first ({@link installProject}), and a
  *   live stage whose hash moves is installed and started again
@@ -34,6 +35,7 @@ import { readFile, rm, stat } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { patchFiles } from "@cawco/core/dependency-patches";
 import {
+  INSTALL_SETTINGS,
   LOCKFILES,
   PACKAGE_MANAGERS,
   type PackageManager,
@@ -49,6 +51,7 @@ import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { z } from "zod";
 import { ensureBoundary } from "./boundary/ensure";
 import { writeInstallSettings } from "./boundary/package-managers";
+import { workspaceInstallSettings } from "./boundary-env";
 import { fillFromFolder } from "./host-store-fill";
 import { runHubCommand } from "./hub-command";
 import { overlaySync } from "./layer";
@@ -79,12 +82,19 @@ const LAST_LINES = 5;
 /** What an install leaves in its folder: `node_modules`, or Yarn Plug'n'Play's loader in its place. */
 const INSTALLED = ["node_modules", ".pnp.cjs"];
 
-/** The files an install reads in its folder: a change to one installs it again. */
-const INPUTS = ["package.json", ...LOCKFILES];
-/** {@link INPUTS} and each dependency patch it applies, whose content no lockfile holds, from its folder `dir`. */
-const inputsIn = (dir: string): string[] => [
-  ...INPUTS,
-  ...patchFiles(dir).map((file) => relative(dir, file)),
+/**
+ * The files `install` reads, absolute, a change to any of which installs it
+ * again: its manifest and lockfiles, each dependency patch it applies, whose
+ * content no lockfile holds, and its manager's settings, the project's own
+ * and workspace `id`'s, which decide how `node_modules` is laid out and move
+ * no lockfile.
+ */
+const inputsIn = (id: string, { dir, manager }: Install): string[] => [
+  ...["package.json", ...LOCKFILES, ...INSTALL_SETTINGS[manager]].map((name) =>
+    join(dir, name)
+  ),
+  ...patchFiles(dir),
+  ...workspaceInstallSettings(id)[manager],
 ];
 
 /** The project a folder installs as: its folder, its manager and what named it. */
@@ -182,13 +192,20 @@ const installOf = async (at: ProjectAt): Promise<Install | null> => {
   }
 };
 
+/**
+ * pnpm's own yes to making `node_modules` again where the layout changed:
+ * pnpm 10 asks for it, and with no terminal to ask on it refuses
+ * (`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`).
+ */
+const PNPM_REMAKES = "--config.confirmModulesPurge=false";
+
 /** A manager's frozen install: the lockfile as committed, never rewritten. */
 const frozenInstall = (install: Install): string => {
   switch (install.manager) {
     case "npm":
       return "npm ci";
     case "pnpm":
-      return "pnpm install --frozen-lockfile";
+      return `pnpm install --frozen-lockfile ${PNPM_REMAKES}`;
     case "bun":
       return "bun install --frozen-lockfile";
     case "yarn":
@@ -210,7 +227,7 @@ const plainInstall = (install: Install): string => {
     case "npm":
       return "npm install";
     case "pnpm":
-      return "pnpm install";
+      return `pnpm install ${PNPM_REMAKES}`;
     case "bun":
       return "bun install";
     case "yarn":
@@ -223,27 +240,31 @@ const plainInstall = (install: Install): string => {
 /** Each folder's last hash, by the size and change time of its inputs then: a live stage's look stats them, and hashes only when one moved. */
 const hashed = new Map<string, { hash: string; stamp: string }>();
 
-/** What the install at `dir` installs from, hashed: its command, package.json, lockfiles and dependency patches. */
-const inputsOf = async (dir: string, command: string): Promise<string> => {
-  const names = inputsIn(dir);
+/** What `install` in workspace `id` installs from, hashed: its command and the files it reads ({@link inputsIn}). */
+const inputsOf = async (
+  id: string,
+  install: Install,
+  command: string
+): Promise<string> => {
+  const files = inputsIn(id, install);
   const stats = await Promise.all(
-    names.map((name) => stat(join(dir, name)).catch(() => undefined))
+    files.map((file) => stat(file).catch(() => undefined))
   );
-  const stamp = `${command}\0${stats.map((one, at) => `${names[at]} ${one ? `${one.size}:${one.mtimeMs}` : "-"}`).join(" ")}`;
-  const last = hashed.get(dir);
+  const stamp = `${command}\0${stats.map((one, at) => `${files[at]} ${one ? `${one.size}:${one.mtimeMs}` : "-"}`).join(" ")}`;
+  const last = hashed.get(install.dir);
   if (last?.stamp === stamp) {
     return last.hash;
   }
   const hash = createHash("sha256").update(command);
-  for (const name of names) {
-    const bytes = await readFile(join(dir, name)).catch(() => undefined);
-    hash.update(`\0${name}\0`);
+  for (const file of files) {
+    const bytes = await readFile(file).catch(() => undefined);
+    hash.update(`\0${relative(install.dir, file)}\0`);
     if (bytes) {
       hash.update(bytes);
     }
   }
   const digest = hash.digest("hex");
-  hashed.set(dir, { hash: digest, stamp });
+  hashed.set(install.dir, { hash: digest, stamp });
   return digest;
 };
 
@@ -260,15 +281,11 @@ const readInstalled = async (id: string): Promise<Record<string, string>> =>
 export const forgetInstalls = (id: string): Promise<void> =>
   rm(recordOf(id), { force: true });
 
-/** What a project at `at` installs, and whether its folder stands installed from the inputs it has now. */
-const lookAt = async (at: ProjectAt) => {
-  const install = await installOf(at);
-  if (!install) {
-    return null;
-  }
+/** How `install`, the project at `at`, installs, and whether its folder stands installed from the inputs it has now. */
+const lookAt = async (at: ProjectAt, install: Install) => {
   const command = at.design ? plainInstall(install) : frozenInstall(install);
   const key = relative(at.boundary.path, install.dir) || ".";
-  const inputs = await inputsOf(install.dir, command);
+  const inputs = await inputsOf(at.boundary.id, install, command);
   const current =
     (await readInstalled(at.boundary.id))[key] === inputs &&
     INSTALLED.some((name) => existsSync(join(install.dir, name)));
@@ -277,12 +294,12 @@ const lookAt = async (at: ProjectAt) => {
 
 /**
  * Whether the project at `at` no longer stands installed from what it
- * installs from: its lockfile, package.json or a dependency patch moved since its install, or
- * its `node_modules` went. False for a folder no manager names.
+ * installs from: a file it reads moved since its install ({@link inputsIn}),
+ * or its `node_modules` went. False for a folder no manager names.
  */
 export const installMoved = async (at: ProjectAt): Promise<boolean> => {
-  const look = await lookAt(at);
-  return look !== null && !look.current;
+  const install = await installOf(at);
+  return install !== null && !(await lookAt(at, install)).current;
 };
 
 /** Each install under way, by boundary and folder: a second ask joins it. */
@@ -300,8 +317,8 @@ export const installProject = async (
   at: ProjectAt,
   required: boolean
 ): Promise<void> => {
-  const look = await lookAt(at);
-  if (!look) {
+  const install = await installOf(at);
+  if (!install) {
     if (required) {
       throw new Error(
         `${shown(at, at.from)} has no lockfile (${LOCKFILES.join(", ")}) and no packageManager in a package.json up to its repository's root, so the stage can't tell which package manager installs it: commit the project's lockfile, then call again.`
@@ -309,10 +326,11 @@ export const installProject = async (
     }
     return;
   }
-  // The settings it installs by, as its manifests stand now, in a boundary
-  // that runs, whose start writes them too.
+  // The settings it installs by, as its manifests stand now: written before
+  // they are hashed, in a boundary that runs, whose start writes them too.
   await ensureBoundary(at.boundary);
   await writeInstallSettings(at.boundary);
+  const look = await lookAt(at, install);
   // Every entry its install links to on the host, whether this install runs
   // or one a session ran in the view stands already (its links made there,
   // in its own layer, when the host lacked them): the host's check of it
@@ -350,12 +368,7 @@ const fillBeforeInstall = async (at: ProjectAt, dir: string): Promise<void> => {
 
 const runInstall = async (
   at: ProjectAt,
-  {
-    install,
-    command,
-    key,
-    inputs,
-  }: NonNullable<Awaited<ReturnType<typeof lookAt>>>
+  { install, command, key, inputs }: Awaited<ReturnType<typeof lookAt>>
 ): Promise<void> => {
   const where = shown(at, install.dir);
   const result = await runHubCommand(
@@ -392,7 +405,7 @@ const runInstall = async (
   const record = await readInstalled(at.boundary.id);
   // A plain install wrote the lockfile it now stands installed from.
   const installedFrom = at.design
-    ? await inputsOf(install.dir, command)
+    ? await inputsOf(at.boundary.id, install, command)
     : inputs;
   await writeStateFile(
     recordOf(at.boundary.id),

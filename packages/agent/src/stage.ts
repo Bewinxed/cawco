@@ -22,7 +22,7 @@
  *   build of a design graph whose files moved ({@link buildStage}), or the
  *   first request a preview of it relays ({@link wakeSource}),
  *   answering `live` within {@link STAGE_READY_MS} or `error`;
- * - installs its project first when its lockfile or package.json moved past
+ * - installs its project first when what it installs from moved past
  *   its last install (stage-install.ts), and, live, is installed and started
  *   again once they move ({@link startAgain}); a failed install is its
  *   `error`, in the installer's words;
@@ -594,7 +594,7 @@ const projectOf = (stage: Stage): ProjectAt => ({
 });
 
 /**
- * A stage's project installed when its lockfile or package.json moved past
+ * A stage's project installed when what it installs from moved past
  * its install, or its `node_modules` went (stage-install.ts): a place's in
  * its stage clone, cut again or brought in step with its checkout first.
  */
@@ -1535,7 +1535,7 @@ function startAgain(stage: Stage, why: string): void {
   stage.ready = begin(stage, (life) => starting(stage, life));
 }
 
-/** {@link startAgain}'s message for a stage whose lockfile, package.json or dependency patches moved. */
+/** {@link startAgain}'s message for a stage whose project moved past its install ({@link depsMoved}). */
 const REINSTALLING =
   "its dependencies changed: installing, then starting it again";
 
