@@ -79,8 +79,8 @@
    *   conversation's 2.6 MB page, none of it seen.
    * - `column`: the skeleton's own box is a flex column that may shrink
    *   (`flex min-h-0 flex-col`), which the content takes part in as if it
-   *   stood there itself (the content's own box is `display: contents` once
-   *   it has landed), so a pane's column of parts reaches the content's
+   *   stood there itself (the content's own box is the same column once it
+   *   has landed), so a pane's column of parts reaches the content's
    *   children. Where the box stands in its parent (its share, its place)
    *   is the caller's `class`, which places it and nothing more, as on
    *   every kit part.
@@ -621,13 +621,13 @@
        arrive, and it empties as the content lands. -->
   <span class="sr-only" role="status">{loading ? label : ""}</span>
   {#if !loading || mounted}
-    <!-- The content: its own box takes no part in the layout once it has
-         landed, so its children stand in the skeleton's (`class`). While it
+    <!-- The content, in a box laid out as the skeleton's own (`column`,
+         `fill`), so its children stand as they would in that. While it
          waits mounted, it stands unseen in the bones' box. -->
     <div
       class={loading
         ? ["invisible absolute top-0 left-0 w-full", fill && "h-full"]
-        : "contents"}
+        : [column && "flex min-h-0 flex-auto flex-col", fill && "h-full"]}
       aria-hidden={loading ? "true" : undefined}
       data-skeleton-content
       {@attach !loading && handOver}

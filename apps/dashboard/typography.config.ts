@@ -24,7 +24,7 @@
  * elements). In this markdown a heading or rule is only ever followed by a
  * div that is a table's scroll wrapper (ui/markdown), which takes no top
  * margin here, or the placeholder a fence's snippet stands in (a
- * `display: contents` box around its `.not-prose` well, which the plugin
+ * block with no room of its own around its `.not-prose` well, which the plugin
  * leaves alone) — and it renders no raw HTML, so no
  * `details`, `section` or `aside` ever follows one. A fixture with each of
  * them after h2, h3, h4 and hr kept every top margin, in the transcript and

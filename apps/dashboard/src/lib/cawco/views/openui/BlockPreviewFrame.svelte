@@ -11,6 +11,7 @@
 <script lang="ts">
   import type { DiagramSize } from "@cawco/core/views-library";
   import type { Snippet } from "svelte";
+  import type { HTMLAttributes } from "svelte/elements";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { cn } from "#lib/utils.js";
   import { BLOCK_ROOM } from "./block-size";
@@ -22,7 +23,8 @@
     children,
     act,
     refused = null,
-  }: {
+    ...rest
+  }: Omit<HTMLAttributes<HTMLElement>, "children" | "class"> & {
     caption?: string;
     /** Its drawing is an option card, a frame of its own. */
     carded?: boolean;
@@ -37,6 +39,7 @@
 
 {#if carded}
   <div
+    {...rest}
     class={["relative flex min-w-0 flex-col gap-inside", BLOCK_ROOM[size]]}
     data-slot="block-preview"
   >
@@ -57,6 +60,7 @@
   <!-- mark-line: the drawing stands over its caption, in a column -->
   <!-- `data-bleeds`: on a phone a drawing wider than the frame's inside reaches the frame's edges as far as it does (Well.svelte), as a decision page's reaches the screen's: a phone's reply keeps its acts' room beside the block (the owner's pick, 2026-12-04: "Beside the block") and a drawing keeps its real size, so the frame's padding is what gives way. -->
   <figure
+    {...rest}
     class={elevatedVariants({
       look: "preview",
       class: cn(

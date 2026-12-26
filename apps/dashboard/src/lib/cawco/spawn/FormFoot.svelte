@@ -36,7 +36,15 @@
   data-ns-footer
   data-own-drag
 >
-  {@render settings?.()}
+  {#if settings}
+    <!-- In a box of their own: the form round this row draws none (it hides
+         whole while a place is chosen), and Safari 26 drops a switch's
+         ground where the row's parent has no box
+         (scripts/lint/design/glass-in-box.mjs). -->
+    <div class="flex flex-wrap items-center gap-items coarse:gap-y-groups">
+      {@render settings()}
+    </div>
+  {/if}
   <div
     data-slot="start-line"
     class="flex min-w-0 flex-1 items-center justify-end gap-items max-phone:basis-full"

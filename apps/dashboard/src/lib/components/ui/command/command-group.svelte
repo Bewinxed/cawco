@@ -16,7 +16,11 @@
 </script>
 
 <CommandPrimitive.Group
-  class={cn("overflow-hidden fold-flat text-tx", className)}
+  class={cn(
+    /* bits-ui stands the items in a box written `display: contents`, which only an important one replaces: Safari 26 dropped a row's corners at its first highlight (scripts/lint/design/glass-in-box.mjs). */
+    "overflow-hidden fold-flat text-tx [&>div]:block!",
+    className
+  )}
   data-slot="command-group"
   value={value ?? heading ?? `----${useId()}`}
   bind:ref

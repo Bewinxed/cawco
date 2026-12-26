@@ -342,7 +342,7 @@
   class="flex min-h-0 flex-1 flex-col overflow-hidden fold-flat"
 >
   <ContextMenu.Root>
-    <ContextMenu.Trigger box="none">
+    <ContextMenu.Trigger>
       <!-- One row (the peek's surface brief; The Title Bars Follow Liquid Glass
            Rule): the session's title by its project's folder in the
            project's hue, then its machine's OS mark, the machine named in

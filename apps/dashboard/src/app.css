@@ -203,7 +203,7 @@
        each node added under one (a row, find's places, the composer's dock)
        restyled every element under it, 24k elements a frame while find
        stepped. A fence or a block drawn by a snippet of the markdown's
-       stands one level down, in its `display: contents` placeholder. */
+       stands one level down, in its placeholder. */
     & .prose > :not([data-block-key], [data-words-snippet]),
     & .prose > [data-words-snippet] > :not([data-block-key]) {
       max-inline-size: var(--words-measure, none);
@@ -211,7 +211,7 @@
   }
   /* An instruction's markdown starts at its box: its first block gives back
      the gap above it. */
-  [data-slot="instruction"] [data-slot="md"] > .prose:first-child {
+  [data-slot="instruction"] .prose[data-slot="md"] {
     margin-block-start: 0;
   }
 

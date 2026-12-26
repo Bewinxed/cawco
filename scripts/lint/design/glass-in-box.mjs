@@ -3,14 +3,17 @@
 // one drawn `display: contents`.
 //
 // A glass's items take their corners, size and washes through a style query
-// on it (`glass-item:`, `@container style(--in-glass: yes)`). Safari 26.0
-// answers a style query only where the queried element's parent has a style,
-// and reads that style off the parent's renderer, which a `contents` element
-// has none of (WebKit 7622.1.22, Style::Update::elementStyle, then
-// StyleFeatureSchema::evaluate: no parent style, False). Drawn whole with
-// its parents the item is right; restyled alone, by a press, it lost every
-// `glass-item:` rule for good, and its highlight stood square-cornered in
-// the round glass. Later Safaris read a boxless parent's style too.
+// on it (`glass-item:`, `@container style(--in-glass: yes)`). Safari 26.0 to
+// 26.6 answer a style query only where the queried element's parent has a
+// style, and read that style off the parent's renderer, which a `contents`
+// element has none of (Style::Update::elementStyle, then
+// StyleFeatureSchema::evaluate: no parent style, False;
+// https://bugs.webkit.org/show_bug.cgi?id=301871, fixed in Safari 27).
+// Drawn whole with its parents the item is right; restyled alone, by a
+// press, it lost every `glass-item:` rule for good, and its highlight stood
+// square-cornered in the round glass. The surface ladder's queries fail the
+// same way (a chip's tile, a code well's ground, once each), and no rule
+// holds those: what stands directly in a box is often another file's.
 //
 // Read in a file's markup, through its blocks, the snippets it renders there
 // and a part's `child` snippet, which draws in the part's place. What a part
@@ -110,7 +113,7 @@ export function glassesInBoxes(model) {
           start: node.start,
           end: node.start + 1 + node.name.length,
           message:
-            "A bar's glass directly in an element with no box (`contents`): in Safari 26.0 its items lose the glass's corners at the first press. Take that element away (an attachment or a mark goes on the glass itself), or let it keep its box (scripts/lint/design/glass-in-box.mjs).",
+            "A bar's glass directly in an element with no box (`contents`): in Safari 26 its items lose the glass's corners at the first press. Take that element away (an attachment or a mark goes on the glass itself), or let it keep its box (scripts/lint/design/glass-in-box.mjs).",
         });
       } else {
         read(throughOf(model, node, snippets));
