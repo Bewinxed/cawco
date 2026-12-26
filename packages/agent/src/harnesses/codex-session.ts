@@ -627,6 +627,9 @@ type Resume = NonNullable<SpawnPayload["resume"]>;
 /** How Codex refuses a thread its store holds no file of (Codex 0.180.0, `thread/resume` and `thread/fork`). */
 const NO_ROLLOUT = "no rollout found";
 
+/** How Codex refuses a message while it compacts, a turn none joins (0.180.0, `turn/start`). */
+const NOT_JOINED = "ActiveTurnNotSteerable";
+
 /** `error`, or the conversation gone when that is what Codex says (core relaunch.ts `conversationGone`). */
 const goneThread = (error: unknown): never => {
   throw error instanceof Error && error.message.includes(NO_ROLLOUT)
@@ -2373,10 +2376,8 @@ class CodexSession implements HarnessSession {
     // Codex reads a skill input only from the input that starts a turn:
     // steered into a running one it is dropped (measured, Codex 0.169.0
     // against a mock API): a launch's wait for the running turn's end.
-    if (preloads.length > 0 && this.#turn) {
-      this.#ended ??= Deferred.makeUnsafe<void>();
-      // The promise edge of the wait for the running turn's end.
-      await runPromise(Deferred.await(this.#ended));
+    if (preloads.length > 0) {
+      await this.#turnOver();
     }
     const words = withPastedText(
       await this.#marked(message, text),
@@ -2398,13 +2399,30 @@ class CodexSession implements HarnessSession {
       this.#startAgain();
       return;
     }
-    this.#peer
-      .request(
+    const hand = () =>
+      this.#peer.request(
         "turn/start",
         { ...this.#turnParams(thread, input), clientUserMessageId: uuid },
         { send: { as: "turn", uuid } }
-      )
-      .catch((error: unknown) => this.#refusedSend(uuid, error));
+      );
+    try {
+      await hand();
+    } catch (error) {
+      if (!(error instanceof Error && error.message.includes(NOT_JOINED))) {
+        throw error;
+      }
+      await this.#turnOver();
+      await hand();
+    }
+  }
+
+  /** The running turn's end, if one runs. */
+  async #turnOver(): Promise<void> {
+    if (this.#turn) {
+      this.#ended ??= Deferred.makeUnsafe<void>();
+      // The promise edge of the wait for it.
+      await runPromise(Deferred.await(this.#ended));
+    }
   }
 
   /** The skills Codex lists for the session's folder, by name, each with its file: the first of a name, of those switched on. */
