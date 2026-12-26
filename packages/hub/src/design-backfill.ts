@@ -96,7 +96,10 @@ export const createDesignBackfill = (deps: DesignBackfillDeps): void => {
     console.info(
       `[design backfill] ${shortId(id)} doesn't build, so it stays as it is: ${ran.fault}`
     );
-    keepUnbuildable(id, { why: previewWords.goneWhy.unbuildable });
+    // Never for want of its install or its build's process: that says nothing of its code.
+    if (!ran.unstarted) {
+      keepUnbuildable(id, { why: previewWords.goneWhy.unbuildable });
+    }
     return "done";
   };
 

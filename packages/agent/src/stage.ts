@@ -239,8 +239,11 @@ import {
   buildRecord,
   builtFiles,
   dropBuild,
+  dropFailure,
   dropReads,
+  failureStands,
   keepBuild,
+  keepFailure,
   keepPages,
   keepRead,
   keepReads,
@@ -644,7 +647,8 @@ const stageIn = (id: string): Stage | undefined =>
  * and passing over every change that stands as in its checkout
  * (stage-clone.ts `sameAsCheckout`), so only what the checkout lacks holds
  * it. Any other workspace's stages end first, and only that workspace's:
- * nothing of it is left to serve. A request naming no workspace is refused
+ * nothing of it is left to serve. A design's build under way is waited for,
+ * as its end would cut it, and none begins meanwhile ({@link whileStanding}). A request naming no workspace is refused
  * at the door, nothing ended: every caller (hub work-items.ts `archive`,
  * workspaces.ts `discardCreate` and its sweep's re-close, project-delete.ts
  * `dropClone`)
@@ -655,25 +659,37 @@ export const closingStages = <T>(
   close: (request: WorkspaceArchive, ofCheckout?: boolean) => Promise<T>
 ): Promise<T> => {
   const { id } = request;
+  const settled = async <R>(work: () => Promise<R>): Promise<R> => {
+    closing.add(id);
+    try {
+      await Promise.allSettled(building.get(id) ?? []);
+      return await work();
+    } finally {
+      closing.delete(id);
+    }
+  };
   if (!isStageClone(id)) {
     stopStages(id);
-    return close(request);
+    return settled(() => close(request));
   }
-  return inCloneTurn(id, async () => {
-    const running = stageIn(id);
-    if (running) {
-      throw new Error(
-        `Workspace ${id} was not archived: ${stageWords(running)} runs in it (${running.status}), so nothing was deleted.`
+  // Its builds take the clone's turn themselves, so they are waited for before it.
+  return settled(() =>
+    inCloneTurn(id, async () => {
+      const running = stageIn(id);
+      if (running) {
+        throw new Error(
+          `Workspace ${id} was not archived: ${stageWords(running)} runs in it (${running.status}), so nothing was deleted.`
+        );
+      }
+      const { mocks, same } = request.path
+        ? await sameAsCheckout(id, request.path)
+        : { mocks: false, same: [] };
+      return close(
+        { ...request, mocks, skip: [...(request.skip ?? []), ...same] },
+        true
       );
-    }
-    const { mocks, same } = request.path
-      ? await sameAsCheckout(id, request.path)
-      : { mocks: false, same: [] };
-    return close(
-      { ...request, mocks, skip: [...(request.skip ?? []), ...same] },
-      true
-    );
-  });
+    })
+  );
 };
 
 /**
@@ -2805,6 +2821,9 @@ export async function warmStage(
   }
 }
 
+/** A design's build that ran and couldn't be made, in its own words: its code's fault, where any other failure came before its code was read. */
+class DesignUnbuilt extends StageRefusal {}
+
 /** Each design graph's build asked and not answered yet, by its artifact: a second ask meanwhile joins the one build. */
 const buildsRunning = makeJoin<string, StageBuildAnswer, Error>();
 
@@ -2847,8 +2866,8 @@ const CanvasBuildOutputSchema = z.object({
 /**
  * A design graph's build for the views that only show it (core
  * stage-build.ts): the build the hub holds (`have`) still standing when
- * every file it read and the host that made it are as they were
- * (stage-build.ts `readsMoved`), read in the folder its session works in
+ * every file it read and, unless only an edit is asked after (`edited`), the
+ * host that made it are as they were (stage-build.ts `readsMoved`), read in the folder its session works in
  * with no clone cut and no stage woken; a `look` ends there, saying whether
  * an edit moved one of its files; else the one this machine kept, when it stands; else built
  * now in a process of its own ({@link buildAt}), and kept.
@@ -2863,11 +2882,16 @@ export async function buildStage(
 ): Promise<StageBuildAnswer> {
   const failed = (error: unknown): StageBuildAnswer => ({
     failed: error instanceof Error ? error.message : String(error),
+    ...(error instanceof DesignUnbuilt ? { inCode: true } : {}),
   });
   const built = (asked: StageBuild) =>
     buildsRunning.runPromise(
       `${workspace.id} ${ask.artifact}${ask.look ? " look" : ""}`,
-      () => buildNow(ports, workspace, asked).catch(failed)
+      () =>
+        (asked.look
+          ? buildNow(ports, workspace, asked)
+          : whileStanding(workspace, () => buildNow(ports, workspace, asked))
+        ).catch(failed)
     );
   if (ask.read) {
     return await buildsRunning.runPromise(
@@ -2925,6 +2949,40 @@ const treeGone = (workspace: WorkspaceRef): StageBuildAnswer => ({
   gone: `${workspace.path} is not standing on this machine any more, so its design isn't built again here.`,
 });
 
+/** Each boundary's builds under way: its close waits for them ({@link closingStages}). */
+const building = new Map<string, Set<Promise<unknown>>>();
+/** The boundaries being closed for good: no build starts in one. */
+const closing = new Set<string>();
+
+/** The boundary the builds of workspace or place `id` run in: a place's in its stage clone's. */
+const buildsIn = (id: string): string =>
+  workspaceIdKind(id) === "place" ? stageCloneId(id) : id;
+
+/** `build` run in `workspace`, which is not put away under it; `gone` where it is being put away already. */
+const whileStanding = async (
+  workspace: WorkspaceRef,
+  build: () => Promise<StageBuildAnswer>
+): Promise<StageBuildAnswer> => {
+  const id = buildsIn(workspace.id);
+  if (closing.has(id)) {
+    return {
+      gone: `${workspace.path} is being put away on this machine, so its design isn't built there now.`,
+    };
+  }
+  const own = building.get(id) ?? new Set();
+  building.set(id, own);
+  const run = build();
+  own.add(run);
+  try {
+    return await run;
+  } finally {
+    own.delete(run);
+    if (own.size === 0) {
+      building.delete(id);
+    }
+  }
+};
+
 /** Whether a workspace's folder `path` is on this machine. */
 const folderStands = (path: string): boolean =>
   statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
@@ -2977,7 +3035,7 @@ const buildAt = async <T>(
   const last = said.trimEnd().split("\n").at(-1) ?? "";
   const { built, failed } = BuildAnswerSchema.parse(JSON.parse(last));
   if (failed !== undefined) {
-    throw new StageRefusal(failed);
+    throw new DesignUnbuilt(failed);
   }
   return schema.parse(built);
 };
@@ -3000,15 +3058,25 @@ async function buildNow(
     // With no word of what the hub's build read, nothing here says an edit moved it: its agent's next turn builds it.
     return moved === null ? { fresh: true } : { moved };
   }
-  const stands = reads !== null && moved === null;
-  if (stands && reads.host === host && reads.key === ask.have) {
+  // A turn that moved none of its files leaves it as it was built, by whichever host.
+  const stands =
+    reads !== null &&
+    moved === null &&
+    (reads.host === host || ask.edited === true);
+  if (stands && reads.key === ask.have) {
     return { fresh: true };
+  }
+  const broken = ask.edited
+    ? await failureStands(workspace.id, ask.artifact, path, ask.files)
+    : null;
+  if (broken !== null) {
+    return { failed: broken, inCode: true };
   }
   const { at, named, pages, tree } = await designAt(ports, workspace, ask);
   const place = hostPlaceOf(tree, at, pages);
   const { root } = place;
   const kept = await buildRecord(root, ask.artifact);
-  if (stands && reads.host === host && kept?.built.key === reads.key) {
+  if (stands && kept?.built.key === reads.key) {
     return { built: kept.built };
   }
   // A stage up on this root installs its project itself, and starts again on it.
@@ -3033,6 +3101,7 @@ async function buildNow(
     );
     return { ms: Date.now() - since, output, since };
   };
+  const began = Date.now();
   const made = await runPromise(
     buildRoom.withPermits(1)(
       Effect.tryPromise({
@@ -3063,8 +3132,18 @@ async function buildNow(
           error instanceof Error ? error : new Error(String(error)),
       })
     )
-  );
+  ).catch(async (error: unknown) => {
+    if (error instanceof DesignUnbuilt) {
+      await keepFailure(workspace.id, ask.artifact, {
+        files: ask.files,
+        since: began,
+        why: error.message,
+      });
+    }
+    throw error;
+  });
   const { built, inputs, since } = made;
+  await dropFailure(workspace.id, ask.artifact);
   await keepReads(
     { workspace: workspace.id, artifact: ask.artifact },
     { folder: path, tree: tree.folder },

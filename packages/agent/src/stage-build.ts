@@ -15,7 +15,14 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -239,6 +246,107 @@ export async function keepReads(
   });
 }
 
+/** A build its design's code kept from being made: of which states files, why, and when it began. */
+interface BuildFailure {
+  files: string[];
+  since: number;
+  why: string;
+}
+const FailureSchema: z.ZodType<BuildFailure> = z.object({
+  files: z.array(z.string()),
+  since: z.number(),
+  why: z.string(),
+});
+
+/** Where artifact `artifact`'s last failure in `workspace` is kept, until a build of it is made. */
+const failurePath = (workspace: string, artifact: string): string =>
+  join(
+    workspaceStateDir(workspace),
+    "design-builds",
+    `${artifact}.failed.json`
+  );
+
+/** Keeps `failure`, artifact `artifact`'s in `workspace`. */
+export const keepFailure = async (
+  workspace: string,
+  artifact: string,
+  failure: BuildFailure
+): Promise<void> => {
+  const path = failurePath(workspace, artifact);
+  await makeFolder(dirname(path));
+  await writeStateFile(path, JSON.stringify(failure));
+};
+
+/** Forgets artifact `artifact`'s failure in `workspace`: a build of it was made, or it is gone. */
+export const dropFailure = (
+  workspace: string,
+  artifact: string
+): Promise<void> => rm(failurePath(workspace, artifact), { force: true });
+
+/** What tools and git keep in a project: nothing written there mends a design. */
+const NOT_WRITTEN = new Set([
+  ".astro",
+  ".cawco",
+  ".git",
+  ".nuxt",
+  ".svelte-kit",
+  "node_modules",
+]);
+
+/** Whether anything under `dir` was written, made, moved or deleted since `since` (ms since the epoch), but in what tools keep there. By each entry's change time, which a copy that keeps a file's own time moves too; a folder's is moved by what comes and goes in it. */
+const writtenSince = async (dir: string, since: number): Promise<boolean> => {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const own = entries.filter((one) => !NOT_WRITTEN.has(one.name));
+  const files = own.filter((one) => !one.isDirectory());
+  const times = await Promise.all(
+    [dir, ...files.map((one) => join(dir, one.name))].map((path) =>
+      lstat(path).then(
+        (at) => at.ctimeMs,
+        () => Number.POSITIVE_INFINITY
+      )
+    )
+  );
+  if (times.some((at) => at >= since)) {
+    return true;
+  }
+  for (const one of own) {
+    if (one.isDirectory() && (await writtenSince(join(dir, one.name), since))) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * Why artifact `artifact`'s last build in `workspace` failed, where a build
+ * of `files` would fail so again: nothing was written in `folder`, the one
+ * its session works in, since it began. Anything written there may mend it,
+ * a file an import found missing among them, so it is not only what the
+ * build read that counts. Null where it is to be tried.
+ */
+export async function failureStands(
+  workspace: string,
+  artifact: string,
+  folder: string,
+  files: string[]
+): Promise<string | null> {
+  let kept: BuildFailure;
+  try {
+    kept = FailureSchema.parse(
+      JSON.parse(await readFile(failurePath(workspace, artifact), "utf8"))
+    );
+  } catch {
+    // None kept, or one that doesn't read: it is tried.
+    return null;
+  }
+  const same =
+    kept.files.length === files.length &&
+    kept.files.every((one, at) => one === files[at]);
+  return same && !(await writtenSince(folder, kept.since).catch(() => true))
+    ? kept.why
+    : null;
+}
+
 /** sha256 of `parts`, hex: the first 16 characters name a key, enough for a build's files. */
 const hashOf = (...parts: string[]): string => {
   const hash = createHash("sha256");
@@ -424,6 +532,7 @@ export async function dropReads(
 ): Promise<void> {
   if (BUILD_NAME.test(artifact)) {
     await rm(readsPath(workspace, artifact), { force: true });
+    await dropFailure(workspace, artifact);
   }
 }
 

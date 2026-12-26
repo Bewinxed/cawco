@@ -836,6 +836,7 @@ const SCHEMAS = {
     WorkspaceRef,
     object({
       artifact: text,
+      edited: optional(literal(true)),
       files: texts,
       have: optional(text),
       look: optional(literal(true)),

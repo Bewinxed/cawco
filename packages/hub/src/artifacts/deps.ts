@@ -724,6 +724,8 @@ export interface ArtifactServiceDeps {
    * once its work item ended ({@link ArtifactServiceDeps.itemEnded}).
    */
   stranded: (instance: InstanceRow) => boolean;
+  /** The same as a turn of its session ended, let go: built only where that moved one of its files, or it has none (stage-builds.ts `turned`). */
+  turnedBuild: (id: string) => void;
   /** Why the hub knows artifact `row` can't be shown now (preview-unavailable.ts); null while nothing stands in the way. */
   unavailable: (row: ArtifactRow | undefined) => PreviewUnavailable | null;
   /**

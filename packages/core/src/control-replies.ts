@@ -590,7 +590,11 @@ const StageBuildAnswerSchema: z.ZodType<StageBuildAnswer> = z.union([
   z.object({ moved: z.string() }),
   z.object({ busy: z.literal(true) }),
   z.object({ built: StageBuiltSchema }),
-  z.object({ failed: z.string(), routeless: z.literal(true).optional() }),
+  z.object({
+    failed: z.string(),
+    inCode: z.literal(true).optional(),
+    routeless: z.literal(true).optional(),
+  }),
   z.object({ gone: z.string() }),
 ]);
 
