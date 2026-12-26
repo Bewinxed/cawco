@@ -33,6 +33,7 @@ import { hostEnvironment } from "@cawco/core/session-env";
 import {
   identifiedPid,
   isAlive,
+  signal,
   signalGroup,
   spawnedPid,
 } from "@cawco/core/signal";
@@ -474,12 +475,18 @@ export class LocalHost implements BrowserHost {
     return { ...next, state: "live" };
   }
 
+  /**
+   * Its browser process asked to end, which ends its others itself: asked
+   * together, its network process went first, with every cookie of the last
+   * half minute still unwritten (Chromium commits its cookie store that
+   * often, net/extras/sqlite). Its whole group is killed when it doesn't.
+   */
   async stop(record: BrowserRecord): Promise<void> {
     const pid = record.local ? await identifiedPid(record.local) : undefined;
     if (!pid) {
       return;
     }
-    signalGroup(pid, "SIGTERM");
+    signal(pid, "SIGTERM");
     await until(() => !isAlive(pid), {
       deadline: Date.now() + STOP_MS,
       every: POLL_MS,

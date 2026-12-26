@@ -18,6 +18,7 @@ import {
   waitingWords,
 } from "@cawco/core/binary-updates";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { SignInPageMoved } from "@cawco/core/browser";
 import { CANVAS_SCREEN_CLOSE, CANVAS_SCREEN_OPEN } from "@cawco/core/canvas";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import type { CutCommand } from "@cawco/core/commands/controls";
@@ -647,6 +648,9 @@ const refusalOf = (error: unknown, message: string): ControlRefusal => {
   }
   if (error instanceof CutCommitGone) {
     return { kind: "commit-gone", message };
+  }
+  if (error instanceof SignInPageMoved) {
+    return { kind: "page-moved", landed: error.landed, message };
   }
   return {
     kind: "unknown",

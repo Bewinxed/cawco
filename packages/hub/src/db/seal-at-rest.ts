@@ -105,6 +105,12 @@ export const SECRET_COLUMNS: readonly {
     what: "cloudflare",
   },
   { table: "relays", key: "id", columns: ["secret"], what: "webhooks" },
+  {
+    table: "kept_sign_ins",
+    key: "id",
+    columns: ["carried"],
+    what: "browserSignIns",
+  },
 ];
 
 /**

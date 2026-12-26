@@ -37,6 +37,7 @@ import type {
   BrowserState as BrowserStateType,
   ListedBrowser as ListedBrowserType,
   PasskeyRelayCapability as PasskeyRelayCapabilityType,
+  SignInShare as SignInShareType,
 } from "@cawco/core/browser";
 import type {
   CommentAttachment as CommentAttachmentType,
@@ -413,6 +414,7 @@ import type {
   SessionDraftOutput,
   SessionPlanOutput,
   SessionRoleOutput,
+  SignInShareOutput,
   SpawnPrefillOutput,
   SpawnPrefsOutput,
   StageErrorKindOutput,
@@ -509,6 +511,7 @@ prove<
     Same<AccountOutput, AccountType>,
     Same<AccountFieldsOutput, AccountFieldsType>,
     Same<BrowserKeyOutput, BrowserKeyType>,
+    Same<SignInShareOutput, SignInShareType>,
     Same<BrowserAskFrameOutput, BrowserAskFrameType>,
     Same<BrowserHostKindOutput, BrowserHostKindType>,
     Same<PasskeyRelayCapabilityOutput, PasskeyRelayCapabilityType>,

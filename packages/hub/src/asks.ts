@@ -988,14 +988,16 @@ export const createAsks = (deps: AsksDeps) => {
     /**
      * The person did what the sign-in or take-over `id` asked: it leaves
      * every screen, and its session is told once {@link outcome} says what
-     * came of it. False when it was not open.
+     * came of it. A take-over's `holds` is the browser they hold for it.
+     * False when it was not open.
      */
-    acted(id: string): boolean {
+    acted(id: string, holds?: AskedBrowser["taken"]): boolean {
       return deps.atomically(() => {
         const taken = deps.asks.answer(id, {
           at: Date.now(),
           by: { via: "page", behavior: "allow" },
           result: { behavior: "allow" },
+          ...(holds ? { holds } : {}),
         });
         if (taken?.kind !== "answered") {
           return false;

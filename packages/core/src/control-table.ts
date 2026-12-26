@@ -37,9 +37,11 @@ import type {
   BrowserPageArgs,
   BrowserRow,
   BrowserShieldArgs,
+  BrowserSignInsArgs,
   BrowserStartArgs,
   BrowserViewerSession,
   BrowserViewersArgs,
+  CarriedSignIn,
   PasskeyScanArgs,
 } from "./browser";
 import type { CanvasScreenClose, CanvasScreenOpen } from "./canvas";
@@ -309,6 +311,8 @@ interface ControlTable {
   "browser.remove": Unread<[ask: BrowserKeyArgs]>;
   "browser.rows": Entry<[], BrowserFrame>;
   "browser.shield": Entry<[ask: BrowserShieldArgs], BrowserRow>;
+  "browser.signInRead": Entry<[ask: BrowserKeyArgs], CarriedSignIn>;
+  "browser.signIns": Entry<[ask: BrowserSignInsArgs], BrowserRow | null>;
   "browser.start": Entry<[ask: BrowserStartArgs], BrowserRow>;
   "browser.stop": Entry<[ask: BrowserKeyArgs], BrowserRow | null>;
   "browser.viewers": Unread<[ask: BrowserViewersArgs]>;

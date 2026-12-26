@@ -66,6 +66,7 @@ import {
   instanceStartingSet,
   instances,
   instanceTooling,
+  keptSignIns,
   lfsRefusals,
   limitCompactions,
   limitEvents,
@@ -255,6 +256,8 @@ export const OWNED_ROWS = [
   { column: instances.forkedFrom, fold: "move", carry: STAYS.record },
   { column: workItems.instanceId, fold: "move", carry: "live" },
   { column: workItems.parentInstanceId, fold: "move", carry: "live" },
+  // Whose name a sign-in the person gave stands under: the chat it goes on in.
+  { column: keptSignIns.instanceId, fold: "move", carry: "move" },
   { column: queuedWorkItems.parentInstanceId, fold: "move", carry: "live" },
   { column: queuedTaskStarts.parentInstanceId, fold: "move", carry: "live" },
   {
@@ -520,6 +523,7 @@ export const OWNED_ROWS = [
   { column: parkedAsks.machineId, rekey: "move" },
   { column: movedFromSessions.machineId, rekey: "move" },
   { column: fleetWatchNotices.machineId, rekey: "custom" },
+  { column: keptSignIns.machineId, rekey: "move" },
   { column: moves.sourceMachineId, rekey: "move" },
   { column: moves.targetMachineId, rekey: "move" },
   { column: folderMoves.sourceMachineId, rekey: "move" },

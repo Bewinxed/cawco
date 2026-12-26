@@ -61,6 +61,7 @@ import { type HubSettingsDb, hubSettingsDb } from "./hub-settings";
 import { type IngressDb, ingressDb } from "./ingress";
 import { type InstancesDb, instancesDb } from "./instances";
 import { type IntakeDb, intakeDb } from "./intake";
+import { type KeptSignInsDb, keptSignInsDb } from "./kept-sign-ins";
 import { type LfsRefusalsDb, lfsRefusalsDb } from "./lfs-refusals";
 import { type MachinesDb, machinesDb } from "./machines";
 import { type McpServersDb, mcpServersDb } from "./mcp-servers";
@@ -152,6 +153,7 @@ interface HubStore {
   readonly blocks: BlocksDb;
   /** The fleet's browsers, per machine (browsers.ts). */
   readonly browsers: BrowsersDb;
+  readonly keptSignIns: KeptSignInsDb;
   /** Each session's skill, tool and MCP server calls (usage-count.ts, capability-calls.ts). */
   readonly capabilityCalls: CapabilityCallsDb;
   /** Closes the connection: the hub's lifetime's last release (lifetime.ts). */
@@ -504,6 +506,7 @@ const make = async (path: string): Promise<DbShape> => {
     streamMarks: streamMarksDb(db),
     streamRelay: streamRelayDb(db),
     browsers: browsersDb(db),
+    keptSignIns: keptSignInsDb(db),
     actions: actionsDb(db),
 
     trash: trashDb(db),

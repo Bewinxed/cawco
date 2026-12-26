@@ -119,9 +119,16 @@ const BrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
   z.union([
     z.templateLiteral(["project:", z.string()]),
     z.templateLiteral(["machine:", z.string()]),
+    z.templateLiteral(["agent:", z.string()]),
+    z.templateLiteral(["signin:", z.string()]),
   ])
 );
 export type BrowserKeyOutput = z.output<typeof BrowserKeyShape>;
+
+const SignInShareShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["agent", "project", "everyone"])
+);
+export type SignInShareOutput = z.output<typeof SignInShareShape>;
 
 const BrowserAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
@@ -130,6 +137,9 @@ const BrowserAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
     machineId: z.string(),
     origin: z.string(),
     reason: z.string(),
+    share: z
+      .object({ share: SignInShareShape.unwrap(), why: z.string().optional() })
+      .optional(),
     site: z.string().optional(),
   })
 );

@@ -3345,6 +3345,14 @@
                       {
                         "type": "string",
                         "pattern": "^machine:[\\s\\S]{0,}$"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^agent:[\\s\\S]{0,}$"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^signin:[\\s\\S]{0,}$"
                       }
                     ]
                   },
@@ -3357,6 +3365,25 @@
                   "reason": {
                     "type": "string"
                   },
+                  "share": {
+                    "type": "object",
+                    "properties": {
+                      "share": {
+                        "type": "string",
+                        "enum": [
+                          "agent",
+                          "project",
+                          "everyone"
+                        ]
+                      },
+                      "why": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "share"
+                    ]
+                  },
                   "site": {
                     "type": "string"
                   }
@@ -3367,6 +3394,42 @@
                   "machineId",
                   "origin",
                   "reason"
+                ]
+              },
+              "taken": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^project:[\\s\\S]{0,}$"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^machine:[\\s\\S]{0,}$"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^agent:[\\s\\S]{0,}$"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^signin:[\\s\\S]{0,}$"
+                      }
+                    ]
+                  },
+                  "share": {
+                    "type": "string",
+                    "enum": [
+                      "agent",
+                      "project",
+                      "everyone"
+                    ]
+                  }
+                },
+                "required": [
+                  "key"
                 ]
               },
               "targetId": {
@@ -3527,6 +3590,43 @@
       "container",
       "local"
     ]
+  },
+  "browsers.sign_ins": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "share": {
+          "type": "string",
+          "enum": [
+            "agent",
+            "everyone"
+          ]
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "since": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "origin",
+        "share",
+        "sites",
+        "since"
+      ]
+    }
   },
   "browsers.state": {
     "type": "string",
@@ -9549,6 +9649,88 @@
       "workspace"
     ]
   },
+  "kept_sign_ins.carried": {
+    "type": "object",
+    "properties": {
+      "cookies": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      },
+      "databases": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "origin": {
+              "type": "string"
+            },
+            "snapshot": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "origin",
+            "snapshot"
+          ]
+        }
+      },
+      "storage": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "origin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "items",
+            "origin"
+          ]
+        }
+      }
+    },
+    "required": [
+      "cookies",
+      "databases",
+      "storage"
+    ]
+  },
+  "kept_sign_ins.own": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
+  "kept_sign_ins.sites": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
   "limit_compactions.kind": {
     "type": "string",
     "enum": [
@@ -13890,6 +14072,14 @@
                   {
                     "type": "string",
                     "pattern": "^machine:[\\s\\S]{0,}$"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^agent:[\\s\\S]{0,}$"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^signin:[\\s\\S]{0,}$"
                   }
                 ]
               },
@@ -13901,6 +14091,25 @@
               },
               "reason": {
                 "type": "string"
+              },
+              "share": {
+                "type": "object",
+                "properties": {
+                  "share": {
+                    "type": "string",
+                    "enum": [
+                      "agent",
+                      "project",
+                      "everyone"
+                    ]
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "share"
+                ]
               },
               "site": {
                 "type": "string"

@@ -10,6 +10,7 @@ import {
   BrowserPortsShape,
   BrowserRelayShape,
   BrowserRowShape,
+  BrowserSignInShape,
   BrowserStateSchema,
   FleetItemStateShape,
   FleetMcpConfigSchema,
@@ -23,6 +24,7 @@ import {
   ModelInfoSchema,
   OwnToolsShape,
   ScratchWorktreeShape,
+  SignInShareShape,
 } from "@cawco/core/stored-shapes";
 import { declared } from "@cawco/core/stored-types";
 import { z } from "zod";
@@ -39,6 +41,21 @@ const MachineNetworkShape = /* @__PURE__ */ builtOnUse(() =>
   )
 );
 export type MachineNetworkOutput = z.output<typeof MachineNetworkShape>;
+
+const HeldSignInShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    BrowserSignInShape.unwrap()
+      .omit({ share: true })
+      .extend({
+        origins: z.array(z.string()),
+        own: z.array(z.string()).optional(),
+        share: SignInShareShape.unwrap(),
+      }),
+    "HeldSignIn",
+    "packages/agent/src/browser/state.ts"
+  )
+);
+export type HeldSignInOutput = z.output<typeof HeldSignInShape>;
 
 const BrowserRecordShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -68,6 +85,8 @@ const BrowserRecordShape = /* @__PURE__ */ builtOnUse(() =>
           volume: z.string(),
         })
         .optional(),
+      copied: z.array(z.string()).optional(),
+      due: z.union([z.literal("all"), z.array(z.string())]).optional(),
       handBackGaveUp: z.literal(true).optional(),
       host: BrowserHostKindSchema.unwrap(),
       key: BrowserKeyShape.unwrap(),
@@ -82,10 +101,12 @@ const BrowserRecordShape = /* @__PURE__ */ builtOnUse(() =>
         })
         .optional(),
       name: z.string(),
+      over: z.literal(true).optional(),
       relay: BrowserRelayShape.unwrap().optional(),
       relayExpiresAt: z.number().optional(),
       relayKey: z.string().optional(),
       runtimeAway: z.literal(true).optional(),
+      signIns: z.array(HeldSignInShape.unwrap()).optional(),
       slot: z.number().optional(),
       state: BrowserStateSchema.unwrap(),
       takeover: BrowserRowShape.unwrap().shape.takeover,

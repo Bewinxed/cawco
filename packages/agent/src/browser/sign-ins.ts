@@ -1,7 +1,8 @@
 /**
  * A browser's sign-ins as they carry from one Chromium to another: its
- * cookies, and the localStorage of every origin its cookies name. Read and
- * written over the daemon's own DevTools connection (cdp-takeover.ts
+ * cookies, and the localStorage and IndexedDB of every origin its cookies
+ * name; all of them, or a few sites' alone ({@link Wanted}). Read, written
+ * and cleared over the daemon's own DevTools connection (cdp-takeover.ts
  * `CdpLink`), never the gate. What moves a local browser into a container
  * carries these rather than its profile dir: a profile is a Chromium
  * version's and a platform key's (a Mac's mock-keychain key is no Linux
@@ -36,9 +37,16 @@
  * at every read until that folder is mended. Each is named
  * ({@link Uncarried}), and the rest carry; whoever carries decides whether
  * it can do without it.
+ *
+ * A sign-in is a site's, and a site is a registrable domain by the public
+ * suffix list, private suffixes among them ({@link siteOf}): what a browser
+ * sends a cookie by, so a `github.io` page's is its own.
  */
 
+import type { SignInStores } from "@cawco/core/browser";
 import { lookUntil } from "@cawco/core/effect/poll";
+import { DAY_MS } from "@cawco/core/time";
+import { getDomain } from "tldts";
 import { z } from "zod";
 import { runPromise } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
@@ -56,10 +64,21 @@ const IDB_CAP_CHARS = 32 * 1024 * 1024;
 /** How long a page's script may take to read or write an origin's databases. */
 const IDB_MS = 120_000;
 
+/**
+ * How long a cookie that would end with the browser is kept once CawCo stops
+ * or fills that browser ({@link keepSessionCookies}). A person's browser
+ * drops one as they close it; CawCo's stops by itself after half an hour
+ * unused, which is no one leaving. Our call: a month at rest.
+ */
+const SESSION_KEPT_MS = 30 * DAY_MS;
+
 type Json = Record<string, unknown>;
 
 /** One cookie as `Storage.setCookies` takes it. */
-type CookieParam = Json & { name: string; value: string };
+type CookieParam = Json;
+
+/** A domain cookie's leading dot. */
+const LEADING_DOT = /^\./u;
 
 /** A store that did not carry. */
 export interface Uncarried {
@@ -71,12 +90,28 @@ export interface Uncarried {
 }
 
 /** What carries: the cookies, each origin's localStorage items, and each origin's IndexedDB as one snapshot (sign-ins-page.ts); and what couldn't be read. */
-export interface SignIns {
-  cookies: CookieParam[];
-  databases: { origin: string; snapshot: string }[];
-  storage: { items: [string, string][]; origin: string }[];
+export interface SignIns extends SignInStores {
   uncarried: Uncarried[];
 }
+
+/** Which sign-ins: those of the sites `site` names, whose storage is at `origins` beside the ones their cookies name. */
+export interface Wanted {
+  origins?: readonly string[];
+  site: (site: string) => boolean;
+}
+
+/** Every sign-in a browser has. */
+const EVERY: Wanted = { site: () => true };
+
+/** The site `host` is of, the leading dot of a cookie's domain aside: its registrable domain, or the host itself where it has none (an address, `localhost`). */
+export const siteOf = (host: string): string => {
+  const name = host.replace(LEADING_DOT, "");
+  return getDomain(name, { allowPrivateDomains: true }) ?? name;
+};
+
+/** The site origin `origin` is of ({@link siteOf}). */
+export const siteOfOrigin = (origin: string): string =>
+  siteOf(new URL(origin).hostname);
 
 /** `what` did not carry because of `error`: said in the log, and named. */
 const failed = (what: string, error: unknown): Uncarried => {
@@ -117,9 +152,6 @@ const cookiesOf = (result: Json): Cookie[] =>
 /** The scheme a cookie was set from: https for a secure one or one set over TLS. */
 const schemeOf = (cookie: Cookie): "https" | "http" =>
   cookie.secure || cookie.sourceScheme === "Secure" ? "https" : "http";
-
-/** A domain cookie's leading dot. */
-const LEADING_DOT = /^\./u;
 
 /** The origin a cookie's host stands for, its port when it was set from another. */
 const originOf = (cookie: Cookie): string => {
@@ -162,8 +194,10 @@ const blankPage = async (
   open: (origin: string) => Promise<void>;
   session: string;
 }> => {
+  // Behind the page in front, which the person may be watching.
   const { targetId } = await link.call("Target.createTarget", {
     url: "about:blank",
+    background: true,
   });
   if (typeof targetId !== "string") {
     throw new Error("The browser made no page to carry its sign-ins on.");
@@ -291,22 +325,79 @@ const storageId = (origin: string): Json => ({
   isLocalStorage: true,
 });
 
-/** Every origin `cookies` name, once each. */
-const originsOf = (cookies: Cookie[]): string[] => [
-  ...new Set(cookies.map(originOf)),
+/** Every origin `cookies` name and every one of `known` of a site `wanted` names, once each. */
+const originsOf = (cookies: Cookie[], wanted: Wanted): string[] => [
+  ...new Set([
+    ...cookies.map(originOf),
+    ...(wanted.origins ?? []).filter((one) => wanted.site(siteOfOrigin(one))),
+  ]),
 ];
 
-/** The sign-ins of the Chromium whose DevTools answer at `devtools` (`http://127.0.0.1:<port>`). */
-export const readSignIns = async (devtools: string): Promise<SignIns> => {
+/** The cookies on `link`'s Chromium of the sites `wanted` names. */
+const cookiesWanted = async (
+  link: CdpLink,
+  wanted: Wanted
+): Promise<Cookie[]> =>
+  cookiesOf(await link.call("Storage.getCookies")).filter((cookie) =>
+    wanted.site(siteOf(cookie.domain))
+  );
+
+/** The sites the Chromium at `devtools` holds a cookie of. */
+export const sitesWithCookies = async (
+  devtools: string
+): Promise<ReadonlySet<string>> => {
   const link = await CdpLink.open(devtools);
   try {
-    const cookies = cookiesOf(await link.call("Storage.getCookies"));
+    const cookies = await cookiesWanted(link, EVERY);
+    return new Set(cookies.map((cookie) => siteOf(cookie.domain)));
+  } finally {
+    link.close();
+  }
+};
+
+/** The sites `stores` holds anything of. */
+export const sitesIn = (stores: SignInStores): string[] => [
+  ...new Set([
+    ...stores.cookies.map((cookie) =>
+      siteOf(
+        String(cookie.domain ?? new URL(String(cookie.url)).hostname)
+      )
+    ),
+    ...stores.storage.map(({ origin }) => siteOfOrigin(origin)),
+    ...stores.databases.map(({ origin }) => siteOfOrigin(origin)),
+  ]),
+];
+
+/** The part of `stores` of the sites `site` names. */
+export const storesOf = (
+  stores: SignInStores,
+  site: Wanted["site"]
+): SignInStores => ({
+  cookies: stores.cookies.filter((cookie) =>
+    site(
+      siteOf(String(cookie.domain ?? new URL(String(cookie.url)).hostname))
+    )
+  ),
+  databases: stores.databases.filter(({ origin }) =>
+    site(siteOfOrigin(origin))
+  ),
+  storage: stores.storage.filter(({ origin }) => site(siteOfOrigin(origin))),
+});
+
+/** The sign-ins of the Chromium whose DevTools answer at `devtools` (`http://127.0.0.1:<port>`): every one, or those `wanted`. */
+export const readSignIns = async (
+  devtools: string,
+  wanted: Wanted = EVERY
+): Promise<SignIns> => {
+  const link = await CdpLink.open(devtools);
+  try {
+    const cookies = await cookiesWanted(link, wanted);
     const page = await blankPage(link);
     const storage: SignIns["storage"] = [];
     const databases: SignIns["databases"] = [];
     const uncarried: Uncarried[] = [];
     try {
-      for (const origin of originsOf(cookies)) {
+      for (const origin of originsOf(cookies, wanted)) {
         try {
           await page.open(origin);
         } catch (error) {
@@ -392,7 +483,7 @@ const setCookies = async (
 /** Writes `signIns` into the Chromium whose DevTools answer at `devtools`: answers each store it did not take. */
 export const writeSignIns = async (
   devtools: string,
-  signIns: SignIns
+  signIns: SignInStores
 ): Promise<Uncarried[]> => {
   const link = await CdpLink.open(devtools);
   const uncarried: Uncarried[] = [];
@@ -438,6 +529,122 @@ export const writeSignIns = async (
   }
 };
 
+/** A page of the browser, and the address it is on. */
+interface OpenPage {
+  targetId: string;
+  url: string;
+}
+
+const PageInfo = z.object({
+  targetId: z.string(),
+  type: z.literal("page"),
+  url: z.string(),
+});
+
+/** The pages open on a site `wanted` names. */
+const pagesOn = async (link: CdpLink, wanted: Wanted): Promise<OpenPage[]> => {
+  const { targetInfos } = await link.call("Target.getTargets");
+  return z
+    .array(z.unknown())
+    .parse(targetInfos)
+    .flatMap((one) => {
+      const page = PageInfo.safeParse(one).data;
+      return page &&
+        URL.canParse(page.url) &&
+        /^https?:/u.test(page.url) &&
+        wanted.site(siteOf(new URL(page.url).hostname))
+        ? [{ targetId: page.targetId, url: page.url }]
+        : [];
+    });
+};
+
+/**
+ * Clears the sign-ins `wanted` names from the Chromium at `devtools`: their
+ * cookies, and every kind of storage (service workers and caches among them)
+ * at each origin their cookies, their open pages and `wanted.origins` name,
+ * and the browser's HTTP cache, which keeps answers a site gave the signed-in
+ * person. Cookies first, so nothing loaded from then on is signed in; then
+ * each page open on those sites is left blank, so no script of one writes
+ * back what it held in memory, and its storage goes. Then `fill`, when given,
+ * writes what takes their place, and each of those pages loads its address
+ * again.
+ */
+export const clearSignIns = async (
+  devtools: string,
+  wanted: Wanted,
+  fill: () => Promise<void> = () => Promise.resolve()
+): Promise<void> => {
+  const link = await CdpLink.open(devtools);
+  try {
+    const page = await blankPage(link);
+    try {
+      const dropCookies = async (): Promise<Cookie[]> => {
+        const cookies = await cookiesWanted(link, wanted);
+        for (const { name, domain, path, partitionKey } of cookies) {
+          await link.call(
+            "Network.deleteCookies",
+            { name, domain, path, ...(partitionKey ? { partitionKey } : {}) },
+            page.session
+          );
+        }
+        return cookies;
+      };
+      const cookies = await dropCookies();
+      const open = await pagesOn(link, wanted);
+      const sessions = new Map<string, string>();
+      for (const { targetId, url } of open) {
+        const session = await link.attach(targetId);
+        sessions.set(session, url);
+        await link.call("Page.navigate", { url: "about:blank" }, session);
+      }
+      const origins = originsOf(cookies, {
+        ...wanted,
+        origins: [
+          ...(wanted.origins ?? []),
+          ...open.map(({ url }) => new URL(url).origin),
+        ],
+      });
+      for (const origin of origins) {
+        await link.call(
+          "Storage.clearDataForOrigin",
+          { origin, storageTypes: "all" },
+          page.session
+        );
+      }
+      await dropCookies();
+      await link.call("Network.clearBrowserCache", {}, page.session);
+      await fill();
+      for (const [session, url] of sessions) {
+        link.post("Page.navigate", { url }, session);
+      }
+    } finally {
+      await page.close();
+    }
+  } finally {
+    link.close();
+  }
+};
+
+/**
+ * Every cookie of the Chromium at `devtools` that would end with it given an
+ * expiry {@link SESSION_KEPT_MS} away, so a sign-in a site keeps in one
+ * outlives a stop that is CawCo's own.
+ */
+export const keepSessionCookies = async (devtools: string): Promise<void> => {
+  const link = await CdpLink.open(devtools);
+  try {
+    const expires = (Date.now() + SESSION_KEPT_MS) / 1000;
+    const cookies = (await cookiesWanted(link, EVERY))
+      .filter((cookie) => cookie.session && !cookie.partitionKeyOpaque)
+      .map((cookie) => ({ ...paramOf(cookie), expires }));
+    if (cookies.length > 0) {
+      await setCookies(link, cookies);
+    }
+  } finally {
+    link.close();
+  }
+};
+
 /** A cookie's identity: what makes it the one cookie it is. */
 const cookieKey = (cookie: Json): string =>
   [
@@ -454,7 +661,7 @@ const cookieKey = (cookie: Json): string =>
  */
 export const missingSignIns = async (
   devtools: string,
-  signIns: SignIns
+  signIns: SignInStores
 ): Promise<string[]> => {
   const held = await readSignIns(devtools);
   const cookies = new Map(

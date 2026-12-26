@@ -4,7 +4,7 @@
    * agent alone, its project, or every project. Three worded segments,
    * and under them what the picked one means, or why the agent suggests it.
    */
-  import type { SignInShare } from "@cawco/core/act-asks";
+  import type { SignInShare } from "@cawco/core/browser";
   import { signInShareWords } from "@cawco/core/words/asks";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
 

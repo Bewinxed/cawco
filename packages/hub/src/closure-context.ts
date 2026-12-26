@@ -178,6 +178,7 @@ import type {
   Unstored,
 } from "./hub-shapes";
 import type { createKeepAliveScheduler, KeepAliveRow } from "./keep-alive";
+import type { KeptSignIns } from "./kept-sign-ins";
 import type { LabelledRow } from "./labels";
 import type { Laws } from "./laws";
 import type { HubLifetimeShape } from "./lifetime";
@@ -420,6 +421,7 @@ export interface ClosureContext {
   browserAsks: ReturnType<typeof createBrowserAsks>;
   browserStream: ReturnType<typeof createBrowserStream>;
   browsers: ReturnType<typeof createBrowsers>;
+  keptSignIns: KeptSignIns;
   byIdNow: <E extends HubEnvelope<"control" | "send">>(envelope: E) => E;
   /** Whether `instanceId`'s prompt cache is warm now (keep-alive.ts `cacheState`): false when it is cold or unknown. */
   cacheWarm: (instanceId: string) => boolean;

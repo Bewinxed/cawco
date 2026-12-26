@@ -293,6 +293,20 @@ const BrowserRelay = object({
   username: text,
 });
 const KeyArgs = object({ key: BrowserKey });
+const SignInShare = picklist(["agent", "project", "everyone"]);
+const CarriedSignIn = object({
+  carried: object({
+    cookies: array(record(text, unknown())),
+    databases: array(object({ origin: text, snapshot: text })),
+    storage: array(object({ items: array(tuple([text, text])), origin: text })),
+  }),
+  id: text,
+  origin: text,
+  own: texts,
+  share: picklist(["agent", "everyone"]),
+  since: count,
+  sites: texts,
+});
 
 /**
  * Each control's arguments, as its schema: the table's, no more and no less.
@@ -888,11 +902,22 @@ const SCHEMAS = {
   ]),
   "browser.stop": tuple([KeyArgs]),
   "browser.remove": tuple([KeyArgs]),
+  "browser.signInRead": tuple([KeyArgs]),
+  "browser.signIns": tuple([
+    object({
+      drop: optional(text),
+      key: BrowserKey,
+      put: optional(CarriedSignIn),
+    }),
+  ]),
   "browser.shield": tuple([
     object({
       key: BrowserKey,
       origin: optional(text),
       requestId: optional(text),
+      signIn: optional(
+        object({ moved: optional(literal(true)), share: SignInShare })
+      ),
       targetId: optional(text),
       workspaceId: optional(text),
     }),

@@ -30,9 +30,11 @@ import {
   type BrowserPorts,
   type BrowserRelay,
   type BrowserRow,
+  type BrowserSignIn,
   type BrowserState,
   browserSlug,
   isBrowserKey,
+  type SignInShare,
 } from "@cawco/core/browser";
 import type { MediaPath } from "@cawco/core/capabilities";
 import { browserPorts } from "@cawco/core/env-ports";
@@ -117,6 +119,15 @@ export interface BrowserRecord {
     userPassword: string;
     volume: string;
   };
+  /** The origins whose storage was copied in from its project's browser, an agent's own browser's alone: what a sign-in there clears first. */
+  copied?: string[];
+  /**
+   * What of its project's sign-ins is still to be copied in, an agent's own
+   * browser's alone ({@link BrowserKey} `agent:`): `all` as it is new, or
+   * the origins signed in to on the project since it last ran (browsers.ts
+   * `bringDue`).
+   */
+  due?: "all" | string[];
   /** `failed` because its hand-back gave up (shield.ts `giveUpHandBack`), not because it did not start; cleared by any later start. */
   handBackGaveUp?: true;
   /**
@@ -139,6 +150,8 @@ export interface BrowserRecord {
     spki?: string;
   };
   name: string;
+  /** Nothing is to be found in it any more: removed with its profile as soon as its host answers (browsers.ts `removeOver`), and no agent's door leads to it meanwhile. */
+  over?: true;
   /**
    * The stream relay's credential the hub's last `browser.start` brought: a
    * wake by the gate starts with it, so a container made again keeps its
@@ -155,15 +168,59 @@ export interface BrowserRecord {
    * Its container and volume are kept.
    */
   runtimeAway?: true;
+  /** The sign-ins it holds for one agent alone or for every project (core `BrowserSignIn`), each with every origin of its sites known to hold storage here: what a take-back clears. */
+  signIns?: HeldSignIn[];
   /**
    * Its place in BROWSER_PORTS, taken as it first starts and kept until it is
-   * removed. None while it was only reserved for a session's browser tool.
+   * removed. None while it was only reserved for a session's browser tool,
+   * and none for an agent's own browser at rest, so the ones that sleep keep
+   * no ports from the others.
    */
   slot?: number;
   state: BrowserState;
   takeover: BrowserRow["takeover"];
   why?: string;
 }
+
+/**
+ * A sign-in as a browser's record keeps it: the ones it tells the hub of
+ * (core `BrowserSignIn`), and in a project's browser each one made for that
+ * project (`project`), so an older one given to every project never takes
+ * its place (sign-in-browsers.ts `putSignIn`).
+ */
+export interface HeldSignIn extends Omit<BrowserSignIn, "share"> {
+  /** Every origin of its sites known to hold storage here: where the person's page went, and where an agent's page stood since. */
+  origins: string[];
+  /** Of `sites`, those signed in to rather than passed through (core `CarriedSignIn`): a sign-in's own browser's alone, until it is carried. */
+  own?: string[];
+  share: SignInShare;
+}
+
+/** The key of agent door `id`'s own browser. */
+export const agentKey = (id: string): BrowserKey => `agent:${id}`;
+
+/** The agent door whose own browser `key` is; undefined for any other browser. */
+export const doorOf = (key: BrowserKey): string | undefined =>
+  key.startsWith("agent:") ? key.slice("agent:".length) : undefined;
+
+/** Whether `key` is a browser made for one sign-in every project gets. */
+export const isSignInKey = (key: BrowserKey): boolean =>
+  key.startsWith("signin:");
+
+/** The sites of the sign-ins `record`'s browser holds for `share`. */
+export const sitesHeld = (
+  record: Pick<BrowserRecord, "signIns"> | undefined,
+  share: HeldSignIn["share"]
+): ReadonlySet<string> =>
+  new Set(
+    (record?.signIns ?? [])
+      .filter((one) => one.share === share)
+      .flatMap((one) => one.sites)
+  );
+
+/** Whether `record` is an agent's own browser its door leads to: one that holds a sign-in of its agent's, and is not over. */
+export const leadsTo = (record: BrowserRecord | undefined): boolean =>
+  !!record && !record.over && sitesHeld(record, "agent").size > 0;
 
 /** A host's part of a browser: the container's or the local Chromium's lifecycle. */
 export interface BrowserHost {
@@ -313,6 +370,33 @@ export const forgetBrowser = async (key: BrowserKey): Promise<void> => {
   );
 };
 
+/**
+ * `key`'s record as `change` leaves it, written under its lock; undefined
+ * when it has none.
+ */
+export const changeBrowser = async (
+  key: BrowserKey,
+  change: (record: BrowserRecord) => BrowserRecord
+): Promise<BrowserRecord | undefined> => {
+  if (!(await readBrowser(key))) {
+    return;
+  }
+  return withBrowser(key, async () => {
+    const record = await readBrowser(key);
+    if (!record) {
+      return;
+    }
+    const next = change(record);
+    await writeBrowser(next);
+    return next;
+  });
+};
+
+/** `key`'s browser is over: no door leads to it from here on, and it is removed (browsers.ts `removeOver`). */
+export const endBrowser = async (key: BrowserKey): Promise<void> => {
+  await changeBrowser(key, (record) => ({ ...record, over: true }));
+};
+
 /** Every browser this machine keeps a record of. */
 export const allBrowsers = async (): Promise<BrowserRecord[]> => {
   const names = await readdir(browsersDir()).catch((): string[] => []);
@@ -322,6 +406,9 @@ export const allBrowsers = async (): Promise<BrowserRecord[]> => {
   const records = await Promise.all(keys.map(readBrowser));
   return records.filter((record): record is BrowserRecord => !!record);
 };
+
+/** This machine has no ports left for another browser: what a sign-in's own browser is refused with (sign-in-browsers.ts). */
+export class NoBrowserPlace extends Error {}
 
 /** How long a caller waits for a lock another holds before it says so. */
 const LOCK_WAIT_MS = 15 * 60_000;
@@ -459,7 +546,7 @@ export const slotted = async (
           return placed;
         }
       }
-      throw new Error(
+      throw new NoBrowserPlace(
         `Every browser port of this machine (${browserPorts(0).http}–${browserPorts(BROWSER_SLOTS - 1).door}) is taken by a browser that has run: stop and remove one first.`
       );
     }

@@ -8,7 +8,8 @@
  * boundary minted the token, `ensureBoundary`), else the session's own
  * instance id, its token minted here the same way and its project kept
  * beside it. The gate keys every door by that one record (gate.ts
- * `keyOfWorkspace`): its project's browser, else the machine's.
+ * `keyOfWorkspace`): its own browser while the person gave it a sign-in to
+ * keep to itself (sign-in-browsers.ts), its project's, else the machine's.
  *
  * The token never rides on a command line, which every local user can read:
  * chrome-devtools-mcp 1.11.0 reads its options from a JSON file named by
@@ -43,6 +44,7 @@ import {
   ensureGateToken,
   gateTokenFile,
   keyOfWorkspace,
+  leaveOwnBrowser,
 } from "./gate";
 
 /**
@@ -106,8 +108,9 @@ export const closeBrowserDoor = (instanceId: string): void => {
 const WORKSPACE_RECORDS = ["create.json", "boundary.json", "place.json"];
 
 /**
- * A session's own door let go for good, as the hub forgets the session: its
- * pages closed on every browser of the machine, then its token, config and
+ * A session's own door let go for good, as the hub forgets the session: the
+ * browser it had to itself over, with the sign-ins the person gave it alone;
+ * its pages closed on every browser of the machine, then its token, config and
  * project, and its folder once nothing else is in it. A workspace's door goes
  * with its workspace, so a folder holding a workspace's records is left.
  * Whether the folder went.
@@ -128,6 +131,7 @@ export const forgetBrowserDoor = async (
     return false;
   }
   try {
+    await leaveOwnBrowser(instanceId);
     await dropWorkspaceBrowsers(instanceId);
     await Promise.all(
       [

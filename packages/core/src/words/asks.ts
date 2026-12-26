@@ -220,4 +220,14 @@ export const signInShareWords = {
     everyone: "No agent will need to ask you again.",
   },
   suggested: (why: string) => `It asked for this: “${why}”`,
+  /** The refusal of a take-over whose page opened elsewhere in the browser of those who keep the sign-in: said before anything is typed, on the ask's card, where the pick still stands. */
+  pageMoved: (
+    asked: string,
+    landed: string | null,
+    share: "agent" | "project" | "everyone"
+  ) =>
+    `In ${share === "project" ? "this project's browser" : "a browser of its own"}, ${asked} ${landed ? `opened ${landed}` : "did not open"}, so a sign-in already started there may be lost. Take over again to sign in there${share === "project" ? "." : ", or pick This project to use the page the agent has open."}`,
+  /** The refusal of a pick its machine's agent can't keep. */
+  olderMachine: (machine: string) =>
+    `${machine} runs an older CawCo, which would leave this sign-in with the whole project. Update it, or pick This project.`,
 };

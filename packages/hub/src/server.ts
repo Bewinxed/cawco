@@ -400,11 +400,7 @@ import { answered as browserAnswered } from "./browser-answered";
 import { browserPassRoutes } from "./browser-passes";
 import { browserStreamRoutes, createBrowserStream } from "./browser-routes";
 import { createBrowserAsks } from "./browser-tools";
-import {
-  browserRoutes,
-  createBrowsers,
-  browserKeyOf as sessionBrowserKey,
-} from "./browsers";
+import { browserRoutes, createBrowsers } from "./browsers";
 import { TEMPLATE_SKILLS } from "./bundled-skills";
 import { createCallKeys } from "./call-keys";
 import { capabilityCalls } from "./capability-calls";
@@ -571,6 +567,7 @@ import {
 } from "./keep-alive";
 import { isBlockProgram, moveKeptBlocks, pageSourcePaths } from "./kept-blocks";
 import { createKeptBothTasks } from "./kept-both-tasks";
+import { createKeptSignIns } from "./kept-sign-ins";
 import { boardTitle, sessionLabel } from "./labels";
 import { createLaunchAccounts } from "./launch-accounts";
 import { createLaunches } from "./launches";
@@ -1893,6 +1890,7 @@ export const createServer = (
     toolFacts: () => toolFacts,
     toolReleases: () => toolReleases,
     browsers: () => browsers,
+    keptSignIns: () => keptSignIns,
     passkeyRelay: () => passkeyRelay,
     continuationTable: () => continuationTable,
     hubRun: () => hubRun,
@@ -3203,6 +3201,17 @@ export const createServer = (
     call: callAgent,
     db: { artifacts: db.artifacts, browsers: db.browsers },
     instance: (id) => db.getInstancesByIds([id])[0],
+    keptSignIns: () => keptSignIns,
+    // The panel that shows it follows its row's new browser, on the show it
+    // is on; a panel that shows another artifact, or none, stays as it is.
+    moved: (artifact) => {
+      if (previewTargets.get(artifact.instanceId)?.artifact.id === artifact.id) {
+        detach(
+          openPreview(artifact.instanceId, artifact, true),
+          "a panel's browser followed"
+        );
+      }
+    },
     itemEnded: (row) => itemEnded(row),
     machineName: (machineId) => machineName(machineId),
     mint: (userId, ttlMs) => streamRelay.mint(userId, ttlMs),
@@ -3217,9 +3226,33 @@ export const createServer = (
       registry.broadcast({ verb: "frames", machineId: "hub", payload: frame });
       artifactSessions.moved({ kind: "shown" });
     },
+    sessionsOf: (machineId, door) =>
+      db
+        .liveInstancesOn(machineId)
+        .filter((row) => (sessionWorkspace(row)?.id ?? row.id) === door),
     // The gate id its browser door is (agent door.ts): its workspace's,
     // else the session's own.
     workspaceOf: (row) => sessionWorkspace(row)?.id ?? row.id,
+  });
+  // The sign-ins the person gave one agent alone or every project
+  // (kept-sign-ins.ts): the hub's record of each, and each browser's part.
+  const keptSignIns = createKeptSignIns({
+    asked: (requestId) => {
+      const ask = db.asks.get(requestId);
+      return ask?.asked.kind === "browser"
+        ? { instanceId: ask.instanceId, site: ask.asked.browser.site }
+        : undefined;
+    },
+    call: callAgent,
+    connected: (machineId) => registry.agent(machineId) !== undefined,
+    db: { browsers: db.browsers, keptSignIns: db.keptSignIns },
+    instance: (id) => db.getInstancesByIds([id])[0],
+    keeps: (machineId) => browsers.keepsSignIns(machineId),
+    machineName: (machineId) => machineName(machineId),
+    publish: (frame) =>
+      registry.broadcast({ verb: "frames", machineId: "hub", payload: frame }),
+    said: (machineId, key, row) => browsers.said(machineId, key, row),
+    title: (row) => boardTitle(row),
   });
   // Passkey relay: the cascade that picks which machines scan for BLE
   // passkey adverts when a browser needs one (passkey-relay.ts).
@@ -16272,7 +16305,7 @@ export const createServer = (
             const owner = db.artifacts.get(id)?.instanceId;
             const drivers = db
               .liveInstancesOn(machineId)
-              .filter((one) => sessionBrowserKey(one) === key)
+              .filter((one) => browsers.keyOf(one) === key)
               .toSorted(
                 (a, b) =>
                   Number(b.id === owner) - Number(a.id === owner) ||
@@ -16322,7 +16355,7 @@ export const createServer = (
         projectDelegateTypesRoutes(projectTypes, (id) =>
           db.listProjects().some((project) => project.id === id)
         ),
-        browserRoutes(browsers),
+        browserRoutes(browsers, keptSignIns),
         browserStreamRoutes(browserStream),
         relayJourneyRoutes(relayJourney, relayAsker, (request, server) =>
           addressOf(server, request)
