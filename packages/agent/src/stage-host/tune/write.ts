@@ -71,9 +71,9 @@ import { lineRead, stretchSince, versionOf, writtenSince } from "./since";
 import type { Parsers } from "./source";
 import { stepCheck } from "./step-check";
 import {
+  classAs,
   reaches,
   rootSwapped,
-  scopedSelector,
   type Tailwind,
   tailwindAt,
   type Written,
@@ -1154,7 +1154,7 @@ const givenIn = (tw: Tailwind, text: string): Set<string> =>
           ({ conditions, property, selector, value }) =>
             longhandsOf(property).map((longhand) =>
               [
-                scopedSelector(selector ?? "", name),
+                classAs(selector ?? "", name, ":scope"),
                 ...conditions,
                 longhand,
                 value,

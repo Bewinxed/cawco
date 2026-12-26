@@ -38,6 +38,7 @@ import { Effect } from "effect";
 import type { CssParse } from "../css-source";
 import { type Code, type Node, offsetAt } from "../source";
 import { reaches, shorthandsOf, type Tailwind, writtenBy } from "../tailwind";
+import { variantsPlaced } from "../variants";
 import {
   appliesOn,
   excludes,
@@ -1135,8 +1136,9 @@ const walked = Effect.fnUntraced(function* (
       useTags.push({ file: use.file, start: tag.start, end: tag.end });
     }
   }
+  const parse = yield* project.postcss;
   const ctx: Context = {
-    css: yield* project.postcss,
+    css: parse && tailwind.tw ? variantsPlaced(parse, tailwind.tw) : parse,
     entry,
     jsx: project.jsx,
     listed: new Set(element.classes),
