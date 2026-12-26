@@ -301,8 +301,8 @@ export interface WorkspaceCheckout {
   repoRoot: string;
   /** A cut again from a carry holding an uncommitted diff: whether it was laid on top ({@link CarryRestored}). */
   restored?: CarryRestored;
-  /** Made again: `left` names all that did not come back, of every part a carry has by now. Absent from an agent of 0.1.20 or before. */
-  tellsAll?: true;
+  /** Made again: the notes for an older build ({@link WorkspaceArchived} `forOlder`) that no longer hold, word for word, as `left` names all that did not come back. Absent when there is none, and from an agent of 0.1.22 or before. */
+  settled?: CarryLeft[];
   /**
    * The workspace's scratch dir on its machine, its commands' `TMPDIR`
    * (`workspaceScratchDir`): where inputs for the delegate are copied.
@@ -323,8 +323,6 @@ export type CarryRestored =
 /** Something a carry holds that its workspace cut again did not get back: `what` it is, `why`, and `at`, where it is on the machine. */
 export interface CarryLeft {
   at: string;
-  /** Noted as the workspace was put away, for an older build that would make it again ({@link WorkspaceArchived} `forOlder`): ignored once a build that knows every part of a carry did ({@link WorkspaceCheckout} `tellsAll`), and told by any other. */
-  ignored?: true;
   what: string;
   why: string;
 }
@@ -798,7 +796,7 @@ export interface WorkspaceArchive {
  */
 export interface WorkspaceArchived {
   carry: string | null;
-  /** What of its carry an agent of 0.1.20 or before does not put back, and says nothing of, as the session is told that goes on there after an update is rolled back; absent when there is none. */
+  /** What of its carry an agent of 0.1.22 or before does not put back, and says nothing of, as the session is told that goes on there after an update is rolled back; absent when there is none. */
   forOlder?: CarryLeft[];
   head?: WorkspaceCut;
   held?: WorkspaceHolding;

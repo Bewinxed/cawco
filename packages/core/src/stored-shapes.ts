@@ -1160,12 +1160,7 @@ export type CarrySessionOutcomeOutput = z.output<
 
 const CarryLeftShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.object({
-      at: z.string(),
-      ignored: z.literal(true).optional(),
-      what: z.string(),
-      why: z.string(),
-    }),
+    z.object({ at: z.string(), what: z.string(), why: z.string() }),
     "CarryLeft",
     "packages/core/src/workspace/controls.ts"
   )
@@ -8189,7 +8184,7 @@ const WorkspaceCheckoutShape = /* @__PURE__ */ builtOnUse(() =>
       path: z.string(),
       repoRoot: z.string(),
       restored: CarryRestoredShape.unwrap().optional(),
-      tellsAll: z.literal(true).optional(),
+      settled: z.array(CarryLeftShape.unwrap()).optional(),
       tmp: z.string(),
     }),
     "WorkspaceCheckout",

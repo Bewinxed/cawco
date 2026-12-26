@@ -43,6 +43,7 @@ import {
   deletedIn,
   deletedLines,
   foldersIn,
+  isLoose,
   leftSome,
   marksFile,
   marksIn,
@@ -84,9 +85,12 @@ const failure = (ran: {
       .map(quote)
   ) || `exit ${ran.exitCode}`;
 
-/** The file `path` of the folder `folder` gone, with each folder it leaves empty. */
+/** The file or empty folder `path` of the folder `folder` gone, with each folder it leaves empty. */
 const takeOut = async (folder: Bytes, path: Bytes): Promise<void> => {
-  await rm(onDisk(pathIn(folder, path)), { force: true });
+  const whole = pathIn(folder, path);
+  await ((await statAt(whole))?.isDirectory()
+    ? rmdir(onDisk(whole))
+    : rm(onDisk(whole), { force: true }));
   for (let at = path; at.includes("/");) {
     at = at.slice(0, at.lastIndexOf("/"));
     const left = await namesIn(pathIn(folder, at)).catch(() => undefined);
@@ -98,7 +102,7 @@ const takeOut = async (folder: Bytes, path: Bytes): Promise<void> => {
 };
 
 /** `paths` whole, each as it can be handed to a command: the reader may have to act on every one. */
-const everyName = (paths: readonly string[]): string => {
+export const everyName = (paths: readonly string[]): string => {
   const more = paths.length - NAMED;
   const named = paths.slice(0, NAMED).map(pathWords);
   return `${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
@@ -256,9 +260,9 @@ const applyStaged = async (
     : { at: patch, what: carryWords.staged, why };
 };
 
-/** What nothing puts back of the carry `carry`: what its README says was not copied into it, which the session reads there, and each part a later build wrote. */
-const notPut = async (carry: string): Promise<CarryLeft[]> => [
-  ...((await leftSome(carry))
+/** What the README of the carry `carry` says was not copied into it, which the session reads there. */
+const notCopied = async (carry: string): Promise<CarryLeft[]> =>
+  (await leftSome(carry))
     ? [
         {
           at: readmeOf(carry),
@@ -266,13 +270,22 @@ const notPut = async (carry: string): Promise<CarryLeft[]> => [
           why: carryWords.notSaved,
         },
       ]
-    : []),
-  ...(await unknownParts(carry)).map((name) => ({
+    : [];
+
+/** Each part of the carry `carry` that a later build wrote: nothing here puts it back. */
+const laterParts = async (carry: string): Promise<CarryLeft[]> =>
+  (await unknownParts(carry)).map((name) => ({
     at: nameIn(carry, name),
     what: carryWords.unknownPart(name),
     why: carryWords.laterBuild,
-  })),
-];
+  }));
+
+/** What is said of a carry whose files lie loose in it (carry.ts `isLoose`). */
+export const looseLeft = (carry: string): CarryLeft => ({
+  at: carry,
+  what: carryWords.looseWork,
+  why: carryWords.looseWhy,
+});
 
 /** Everything of the clone's carry `carried` that is no commit put in the clone cut again of it: its uncommitted diff, what of it was staged, and what git's status did not show, as it was; `placed`, the secret files of the checkout the cut copied in. Answers what became of the diff, and what could not be put back. */
 export const putWorkBack = async (
@@ -320,7 +333,8 @@ export const putWorkBack = async (
   const unrested = await namesIn(gitFolder).catch(unlessGone<Bytes[]>([]));
   left.push(
     ...leftInGitFolder(carry, await unrestedWords(gitFolder, unrested)),
-    ...(await notPut(carry))
+    ...(await notCopied(carry)),
+    ...(await laterParts(carry))
   );
   const lost = [
     ...left,
@@ -443,6 +457,123 @@ const openedToOwn = async (
   return modes;
 };
 
+/** What a folder workspace's carry has of its work, or a part of that. */
+export interface Saved {
+  /** The folders that are its work by themselves (carry.ts `foldersIn`). */
+  alone: readonly Bytes[];
+  deleted: readonly Bytes[];
+  marks: Marks | undefined;
+  /** The files and links it wrote. */
+  part: Part;
+  respelled: readonly Respelled[];
+  /** What `part` has besides, by path, which is not put back. */
+  without: readonly Bytes[];
+}
+
+/** All the carry `carry` has, and what of it nothing puts back. */
+export const savedIn = async (
+  carry: string
+): Promise<{ left: CarryLeft[]; saved: Saved }> => {
+  const part = await partAt(changesOf(carry));
+  const [{ deleted, unsure }, left, alone, marks, respelled] =
+    await Promise.all([
+      deletedIn(carry, part.files.size + part.links.size),
+      notCopied(carry),
+      foldersIn(carry),
+      marksIn(carry),
+      respelledSince(sinceFile(carry)),
+    ]);
+  // Only a folder's carry may have its files loose: each would read as a later build's part.
+  left.push(
+    ...((await isLoose(carry)) ? [looseLeft(carry)] : await laterParts(carry))
+  );
+  if (unsure.length > 0) {
+    left.push({
+      at: deletedLines(carry),
+      what: carryWords.deletedFiles,
+      why: carryWords.deletedUnsure(everyName(unsure)),
+    });
+  }
+  return {
+    left,
+    saved: { alone, deleted, marks, part, respelled, without: [] },
+  };
+};
+
+/**
+ * `saved`, of the carry `carry`, put in the view or copy of the folder
+ * workspace `workspace`: each file it wrote as it left it, each it deleted
+ * gone. Answers the paths it put or took, and what could not be put back.
+ */
+export const laid = async (
+  workspace: WorkspaceRef,
+  carry: string,
+  { alone, deleted, marks, part, respelled, without }: Saved
+): Promise<{ left: CarryLeft[]; own: Bytes[] }> => {
+  const left: CarryLeft[] = [];
+  await ensureBoundary(workspace);
+  const folder = copyPathSync(workspace.id, workspace.path);
+  const top = bytesOf(folder);
+  const { own, strays } = await inFolder(top, [
+    ...part.files.keys(),
+    ...part.links.keys(),
+    ...deleted,
+  ]);
+  const gone = new Set(deleted);
+  if (strays.length > 0) {
+    left.push({
+      at: carry,
+      what: carryWords.changedFiles,
+      why: carryWords.notInFolder(everyName(strays.map(textOf))),
+    });
+  }
+  const stray = new Set(strays);
+  const files = [...part.files].filter(([path]) => !stray.has(path));
+  const links = new Map([...part.links].filter(([path]) => !stray.has(path)));
+  const over = await openedToOwn(
+    top,
+    foldersAbove([...own, ...alone]),
+    own.filter((path) => gone.has(path))
+  );
+  // Each goes first: a file written over one keeps that one's mode, and a
+  // folder may stand where a file was. In the sandbox, which refuses what
+  // the workspace may not write, by a way that starts in its folder.
+  const why = await inside(
+    workspace,
+    {
+      ...forPut({ ...part, links }, (path) => `./${path}`),
+      called: nulList((await calledAnew(folder, respelled)).map(bytesOf)),
+      paths: nulList(own.map((path) => `./${path}`)),
+    },
+    // A folder is called what it was before anything is put in it.
+    `[ ! -s "$from"/called ] || xargs -0 -n 2 mv -- < "$from"/called || failed=1; xargs -0 rm -rf -- < "$from"/paths || failed=1; ${PUT_FILES}`,
+    [...strays.filter((path) => part.files.has(path)), ...without].map((path) =>
+      pathIn("files", path)
+    )
+  );
+  if (why !== undefined) {
+    left.push({ at: changesOf(carry), what: carryWords.changedFiles, why });
+  }
+  // A folder that stood there keeps its own, whatever the copy gave it.
+  await putMarks(top, { attributes: [], modes: over });
+  await timesBack(files, top);
+  const closed = marks ? await putMarks(top, marks) : [];
+  // What stayed away for its way there is named already.
+  const unmarked = closed.filter(
+    ({ entry }) => !strays.some((path) => path.startsWith(`${entry}/`))
+  );
+  if (unmarked.length > 0) {
+    left.push({
+      at: marksFile(carry),
+      what: carryWords.permissions(
+        everyName(unmarked.map(({ entry }) => textOf(entry)))
+      ),
+      why: carryWords.staysClosed,
+    });
+  }
+  return { left, own };
+};
+
 /**
  * The files the folder workspace `workspace` had changed put in its new view
  * or copy of the folder, from its carry `carry` (workspace.ts
@@ -462,94 +593,17 @@ export const putChangesBack = async (
   workspace: WorkspaceRef,
   carry: string
 ): Promise<{ conflicts: WorkspaceConflict[]; left: CarryLeft[] }> => {
-  const changes = changesOf(carry);
-  const part = await partAt(changes);
-  const written = [...part.files.keys(), ...part.links.keys()];
-  const { deleted, unsure } = await deletedIn(carry, written.length);
-  const [left, alone, marks] = await Promise.all([
-    notPut(carry),
-    foldersIn(carry),
-    marksIn(carry),
-  ]);
-  if (unsure.length > 0) {
-    left.push({
-      at: deletedLines(carry),
-      what: carryWords.deletedFiles,
-      why: carryWords.deletedUnsure(everyName(unsure)),
-    });
-  }
-  const paths = [...written, ...deleted];
-  const respelled = await respelledSince(sinceFile(carry));
+  const { left, saved } = await savedIn(carry);
+  const { alone, deleted, marks, part, respelled } = saved;
+  const count = part.files.size + part.links.size + deleted.length;
   let conflicts: WorkspaceConflict[] = [];
-  if (paths.length + alone.length + respelled.length > 0) {
-    await ensureBoundary(workspace);
-    const top = bytesOf(copyPathSync(workspace.id, workspace.path));
-    const { own, strays } = await inFolder(top, paths);
-    const gone = new Set(deleted);
-    if (strays.length > 0) {
-      left.push({
-        at: carry,
-        what: carryWords.changedFiles,
-        why: carryWords.notInFolder(everyName(strays.map(textOf))),
-      });
-    }
-    const stray = new Set(strays);
-    const files = [...part.files].filter(([path]) => !stray.has(path));
-    const links = new Map([...part.links].filter(([path]) => !stray.has(path)));
-    const over = await openedToOwn(
-      top,
-      foldersAbove([...own, ...alone]),
-      own.filter((path) => gone.has(path))
-    );
-    // Each goes first: a file written over one keeps that one's mode, and a
-    // folder may stand where a file was. In the sandbox, which refuses what
-    // the workspace may not write, by a way that starts in its folder.
-    const why = await inside(
-      workspace,
-      {
-        ...forPut({ ...part, links }, (path) => `./${path}`),
-        called: nulList(
-          (
-            await calledAnew(
-              copyPathSync(workspace.id, workspace.path),
-              respelled
-            )
-          ).map(bytesOf)
-        ),
-        paths: nulList(own.map((path) => `./${path}`)),
-      },
-      // A folder is called what it was before anything is put in it.
-      `[ ! -s "$from"/called ] || xargs -0 -n 2 mv -- < "$from"/called || failed=1; xargs -0 rm -rf -- < "$from"/paths || failed=1; ${PUT_FILES}`,
-      strays
-        .filter((path) => part.files.has(path))
-        .map((path) => pathIn("files", path))
-    );
-    if (why !== undefined) {
-      left.push({ at: changes, what: carryWords.changedFiles, why });
-    }
-    // A folder that stood there keeps its own, whatever the copy gave it.
-    await putMarks(top, { attributes: [], modes: over });
-    await timesBack(files, top);
-    const closed = marks ? await putMarks(top, marks) : [];
-    // What stayed away for its way there is named already.
-    const unmarked = closed.filter(
-      ({ entry }) => !strays.some((path) => path.startsWith(`${entry}/`))
-    );
-    if (unmarked.length > 0) {
-      left.push({
-        at: marksFile(carry),
-        what: carryWords.permissions(
-          everyName(unmarked.map(({ entry }) => textOf(entry)))
-        ),
-        why: carryWords.staysClosed,
-      });
-    }
-    await readSince(workspace.id, sinceFile(carry), own.map(textOf));
+  if (count + alone.length + respelled.length > 0) {
+    const put = await laid(workspace, carry, saved);
+    left.push(...put.left);
+    const own = put.own.map(textOf);
+    await readSince(workspace.id, sinceFile(carry), own);
     const now = await changesNow(workspace.id);
-    const held = new Set([
-      ...own.map(textOf),
-      ...respelled.map(({ path }) => path),
-    ]);
+    const held = new Set([...own, ...respelled.map(({ path }) => path)]);
     // Its marks set those of a folder; a build before 2026-12-26 lists none.
     const folders = new Set(
       [...alone, ...(marks?.modes ?? []).map(([path]) => path)].map(textOf)
@@ -566,7 +620,7 @@ export const putChangesBack = async (
     ({ conflicts } = now);
   }
   console.info(
-    `[workspace] ${workspace.id}: made again with the ${paths.length} path(s) its carry ${carry} holds${conflicts.length > 0 ? `, ${conflicts.length} of them changed in its folder too` : ""}${left.length > 0 ? `, but for what stays there: ${left.map(({ what, why }) => `${what} (${why})`).join("; ")}` : ""}`
+    `[workspace] ${workspace.id}: made again with the ${count} path(s) its carry ${carry} holds${conflicts.length > 0 ? `, ${conflicts.length} of them changed in its folder too` : ""}${left.length > 0 ? `, but for what stays there: ${left.map(({ what, why }) => `${what} (${why})`).join("; ")}` : ""}`
   );
   return { conflicts, left };
 };

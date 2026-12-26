@@ -17509,10 +17509,6 @@
                 "at": {
                   "type": "string"
                 },
-                "ignored": {
-                  "type": "boolean",
-                  "const": true
-                },
                 "what": {
                   "type": "string"
                 },
@@ -17744,10 +17740,6 @@
               "properties": {
                 "at": {
                   "type": "string"
-                },
-                "ignored": {
-                  "type": "boolean",
-                  "const": true
                 },
                 "what": {
                   "type": "string"

@@ -93,13 +93,31 @@ export const carryWords = {
   oddDeleted: (named: string) =>
     `files you deleted whose names are no UTF-8 (${named})`,
   madeFolders: (named: string) => `folders you made (${named})`,
-  respelled: (named: string) => `the new spelling of folder names (${named})`,
+  /** Folders by their names before again: `path`, as the delegate spelled each, and its last name before, `was`. */
+  respelled: (folders: readonly { path: string; was: string }[]) =>
+    `your spelling of folder names (${namedAndMore(
+      folders.map(
+        ({ path, was }) =>
+          `${pathWords(path)} is called ${pathWords(was)} again`
+      )
+    )})`,
+  /** Attributes of files past their permissions, a Finder tag among them. */
+  tags: (named: string) => `the tags and attributes of ${named}`,
   untoldBack: "word of which files CawCo had put back for you",
   /** Files git ignores that came back from an earlier carry, the clone put away since by an agent that keeps none. */
   laterIgnored: (named: string) =>
     `what you changed since in files git ignores (${named})`,
   olderKeptNone:
     "an older CawCo put your workspace away and kept none of them, so each is back as it was before that",
+  /** To the delegate of a folder made again: work of an earlier carry that an older CawCo had gone on without is there again. */
+  earlierBack: (carry: string, named: string) =>
+    `An older CawCo had made your workspace again without some of your work. It is back from ${carry}: ${named}. If you dropped any of it since, drop it again.`,
+  earlierOnes: (named: string) => `earlier versions of your work (${named})`,
+  wentOnWithout:
+    "an older CawCo went on without them, and other work of that time is in the folder since",
+  looseWork: "files of your workspace, saved as they lay",
+  looseWhy:
+    "an older CawCo had lost track of what they were changed from, so none was put back",
   /** A part of a carry that a later build wrote and this one does not know. */
   unknownPart: (name: string) => `what is in ${pathWords(name)}`,
   laterBuild: "a newer CawCo saved it, and this one can't put it back",

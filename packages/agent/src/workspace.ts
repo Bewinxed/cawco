@@ -165,10 +165,11 @@ import {
   ownFilesOnly,
   partAt,
   readmeOf,
+  settleCarries,
   sinceFile,
 } from "./carry";
 import { putChangesBack, putWorkBack } from "./carry-back";
-import { leftToOlder } from "./carry-older";
+import { leftToOlder, notesForOlder, type PastOlder } from "./carry-older";
 import { poolSourceOf, prepareClone } from "./clone";
 import {
   type Carried,
@@ -187,6 +188,8 @@ import {
   wholeToGoOn,
 } from "./cut-short";
 import { runPromise } from "./daemon-runtime";
+import { putEarlierWork } from "./earlier-work";
+import { isAccess } from "./file-attributes";
 import { firstSessionOf, firstSpill } from "./first-session";
 import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
@@ -273,6 +276,7 @@ import {
   makeLayer,
   markMade,
   ownFolderSync,
+  type Respelled,
   readLayer,
   removalBegun,
   removeLayer,
@@ -1321,7 +1325,7 @@ const cutClone = async (
       tmp: workspaceScratchDir(id),
       ...back.said,
       ...(left.length > 0 ? { left } : {}),
-      ...(cut ? { tellsAll: true } : {}),
+      ...(await settledOf(id)),
     };
   } catch (error) {
     await archiveWorkspace({
@@ -1571,7 +1575,10 @@ const makeFolderLayer = async (
     await storesReady(id, gettingStores);
     const boundary = await ensureBoundary(workspace);
     const back = carry ? await filesBack(workspace, carry) : undefined;
+    const earlier = await putEarlierWork(workspace, carry);
+    const left = [...(back?.left ?? []), ...earlier];
     await markMade(id);
+    await settleCarries(id);
     await rm(answerFile(id), { force: true });
     console.info(
       `[workspace] ${id}: made of ${folder} (folder, ${layer.form}) at ${path} in ${Date.now() - layer.started} ms`
@@ -1585,8 +1592,8 @@ const makeFolderLayer = async (
       boundaryPid: boundary.pid,
       tmp: workspaceScratchDir(id),
       // Said even when nothing is left: what an agent from before this never says.
-      ...(back ? { left: back.left } : {}),
-      ...(cut ? { tellsAll: true } : {}),
+      ...(back || left.length > 0 ? { left } : {}),
+      ...(await settledOf(id)),
       ...(back?.conflicts.length ? { conflicts: back.conflicts } : {}),
     };
   } catch (error) {
@@ -1597,6 +1604,14 @@ const makeFolderLayer = async (
     } satisfies WorkspaceArchive);
     throw error;
   }
+};
+
+/** The notes for an older build that a workspace `id` made again by this one settles (carry-older.ts), as its checkout says them. */
+const settledOf = async (
+  id: string
+): Promise<Pick<WorkspaceCheckout, "settled">> => {
+  const settled = await notesForOlder(id);
+  return settled.length > 0 ? { settled } : {};
 };
 
 /** What a folder workspace's `carry` holds put in it (carry-back.ts `putChangesBack`), or that someone deleted it. */
@@ -2816,7 +2831,7 @@ const keepStanding = async (
     )) {
       return;
     }
-    const closed = await keepMarks(making, access.at(workspace.path), read);
+    const only = await keepMarks(making, access.at(workspace.path), read);
     await writeFile(
       readmeOf(making),
       await carryReadme({
@@ -2835,7 +2850,7 @@ const keepStanding = async (
     return {
       carry: kept,
       forOlder: await leftToOlder(kept, {
-        closed,
+        ...only,
         ignored: ignored.map(({ path }) => textOf(path)),
       }),
     };
@@ -2849,12 +2864,12 @@ const keepStanding = async (
   }
 };
 
-/** The permissions of what `read` marked in the clone at `clone`, and of what goes with it as it is, written into its carry `carry` (folder-marks.ts). Answers the entries that have others than the carry's patch and a checkout give, or anything past them: only this says so. */
+/** The permissions of what `read` marked in the clone at `clone`, and of what goes with it as it is, written into its carry `carry` (folder-marks.ts). Answers the entries of which only this says all ({@link OnlyMarked}). */
 const keepMarks = async (
   carry: string,
   clone: string,
   { apart, excluded, ignored, marked }: HeldApart
-): Promise<string[]> => {
+): Promise<OnlyMarked> => {
   const copied = [
     ...excluded,
     ...apart.flatMap(({ from, path }) => (from === "folder" ? [path] : [])),
@@ -2886,9 +2901,7 @@ const keepMarks = async (
       ? []
       : [path]
   );
-  return [...new Set([...others, ...attributes.map(([path]) => path)])].map(
-    textOf
-  );
+  return onlyMarked(others, attributes);
 };
 
 /** The permissions a carry's patch gives what is new, for its owner alone: a file, and one that runs or a folder. */
@@ -3008,11 +3021,11 @@ const writeCarry = async (
       ...(flagged ? { flagged } : {}),
       ...(tree.trim() ? { tree: tree.trim() } : {}),
     });
-    const closed = await keepMarks(carry, dir, read);
+    const only = await keepMarks(carry, dir, read);
     await ownFilesOnly(carry);
     return {
       forOlder: await leftToOlder(carry, {
-        closed,
+        ...only,
         ignored: read.ignored.map(({ path }) => textOf(path)),
       }),
       left,
@@ -3025,6 +3038,8 @@ interface Written {
   carry: string;
   forOlder: CarryLeft[];
   left: string[];
+  /** What a folder workspace's delegate spelled anew (layer.ts `Respelled`). */
+  respelled?: readonly Respelled[];
 }
 
 /**
@@ -3134,14 +3149,13 @@ const carryChanged = (id: string, layer: Layer): Promise<Written> =>
     const isAlone = ![...written, ...deleted].some((path) => !isUnspoken(path));
     return {
       forOlder: await leftToOlder(carry, {
-        closed: await closedInCopy(changes, marks),
+        ...(await markedInCopy(layer.folder, changes, marks)),
         deleted: deleted.filter(isUnspoken),
         folders: made.filter((path) => isAlone || isUnspoken(path)),
-        respelled: respelled.flatMap(({ isFolder, path }) =>
-          isFolder ? [path] : []
-        ),
+        respelled,
       }),
       left,
+      respelled,
     };
   });
 
@@ -3171,24 +3185,49 @@ const keepAlone = async (
   return made;
 };
 
-/** The entries of `marks` whose permissions a plain copy of the carry's part `changes` does not give, or that have anything past them. */
-const closedInCopy = async (
+/** Entries of a clone or a view of which only a carry's `marks.json` says all: `closed`, those with other permissions than what puts them back gives, or an access list; `tagged`, those with other attributes. */
+type OnlyMarked = Required<Pick<PastOlder, "closed" | "tagged">>;
+
+const onlyMarked = (
+  closed: readonly Bytes[],
+  attributes: Marks["attributes"]
+): OnlyMarked => {
+  const having = (is: (name: string) => boolean): Bytes[] =>
+    attributes.flatMap(([path, has]) =>
+      has.some(([name]) => is(name)) ? [path] : []
+    );
+  return {
+    closed: [...new Set([...closed, ...having(isAccess)])].map(textOf),
+    tagged: having((name) => !isAccess(name)).map(textOf),
+  };
+};
+
+/** {@link OnlyMarked} of `marks`, against a plain copy of the carry's part `changes` and what `folder` has itself: what stands there so is no work of the delegate's. */
+const markedInCopy = async (
+  folder: string,
   changes: string,
   { attributes, modes }: Marks
-): Promise<string[]> => {
+): Promise<OnlyMarked> => {
   const others: Bytes[] = [];
+  const isTheirs = new Set<Bytes>();
   for (const [path, mode] of modes) {
-    const copy = await statAt(pathIn(bytesOf(changes), path));
+    const [copy, theirs] = await Promise.all(
+      [changes, folder].map((dir) => statAt(pathIn(bytesOf(dir), path)))
+    );
+    const plain = copy ?? theirs;
+    const isPlain =
+      plain !== undefined && mode <= 0o777 && permissionsOf(plain) === mode;
+    if (!copy && isPlain) {
+      isTheirs.add(path);
+    }
     // One in the part for names that are no UTF-8 is named with that.
-    if (!(
-      isUnspoken(textOf(path)) ||
-      (copy && mode <= 0o777 && permissionsOf(copy) === mode)
-    )) {
+    if (!(isPlain || isUnspoken(textOf(path)))) {
       others.push(path);
     }
   }
-  return [...new Set([...others, ...attributes.map(([path]) => path)])].map(
-    textOf
+  return onlyMarked(
+    others,
+    attributes.filter(([path]) => !isTheirs.has(path))
   );
 };
 
@@ -3533,7 +3572,7 @@ const carryAway = async (
     written = await carryStrays(request.id, workspace.path);
     checkout = "folder";
   }
-  const { carry, forOlder, left } = written;
+  const { carry, forOlder, left, respelled } = written;
   const head =
     checkout === "clone"
       ? await standsAt(workspace, access, request.base)
@@ -3548,6 +3587,7 @@ const carryAway = async (
       folder: carry,
       coming: read.ignored.length > 0 ? IGNORED_DIR : undefined,
       left,
+      respelled,
     })
   );
   await flushedWhole(carry);
@@ -3621,7 +3661,7 @@ const cutOfAnswer = (
   return carry ? { carry } : undefined;
 };
 
-/** What an archive that finds no copy answers: what the one that removed it did ({@link answerFile}), when it said. A create never finished, or a project deleted for good, has nothing to come back to. */
+/** What an archive that finds no copy, or one it can't be of any work, answers: what the one that removed it did ({@link answerFile}), when it said. A create never finished, or a project deleted for good, has nothing to come back to. */
 const answeredBefore = async ({
   id,
   unlanded,
@@ -3651,7 +3691,7 @@ const noteAnswer = async (
   answered: WorkspaceArchived
 ): Promise<void> => {
   await writeStateFile(answerFile(id), JSON.stringify(answered));
-  // The cut of an agent of 0.1.20 or before notes no secrets, and offers nothing.
+  // The cut of an agent of 0.1.22 or before notes no secrets, and offers nothing.
   if (await placedSecrets(id)) {
     await markOffered(id, cutOfAnswer(answered)?.carry);
   }
@@ -3866,18 +3906,17 @@ const readAndClose = async (
     await noteAnswer(request.id, answer);
   }
   const cached = await removeCopy(workspace, layer);
-  // Its next cut starts from what this close wrote, and one let go of, or
-  // of a project deleted for good, starts nowhere: what only that one has of
-  // its ignored files is kept, but for the project's. A copy never made says
-  // nothing of the one before it.
-  if (request.unlanded === "drop") {
-    await removeKept(request.id);
-  } else if (request.unlanded !== "unmade") {
-    await dropKept(request.id, head?.carry);
-  }
   console.info(
     `[workspace] ${request.id}: archived; its ${goneFolder(layer, held.strays)}, state, scratch dir, module folder and ${cached} other cache folders of its own are gone${head ? `; it is made again at ${shortSha(head.commit)} on origin's ${head.branch}${(carry ?? head.carry) ? `, from its carry ${carry ?? head.carry}` : ""}` : ""}`
   );
+  if (!access) {
+    // One never made, or going since an archive before this one
+    // (layer.ts `removeLayer`): that one's answer stands.
+    return await answeredBefore(request);
+  }
+  // Its next cut starts from what this close wrote, and one let go of starts
+  // nowhere: what only that one has of its ignored files is kept.
+  await dropKept(request.id, head?.carry);
   return answer;
 };
 
