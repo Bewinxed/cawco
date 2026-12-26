@@ -422,6 +422,8 @@ const root = process.cwd();
 const storyAt = (file: string): string => statesFileAt(root, file);
 const port = Number(process.env.CAWCO_STAGE_PORT);
 const kit = process.env.CAWCO_STAGE_KIT === "1";
+/** The stage's own folder: this file, its caches and its builds, no part of the project ({@link ownUnwatched}, build.ts `writeStageHost`). */
+const OWN_DIR = resolve(root, ".cawco/stage");
 /**
  * The toolchain's caches, beside this file in the stage's own git-excluded
  * dir, never in `node_modules`: a place's `node_modules` (a symlink, a
@@ -435,7 +437,7 @@ const kit = process.env.CAWCO_STAGE_KIT === "1";
  * Its prebundle (`deps/`) is made again where a dependency patch changed
  * (core linked-rebundle.ts).
  */
-const CACHE_DIR = resolve(root, ".cawco/stage/cache");
+const CACHE_DIR = join(OWN_DIR, "cache");
 /** Nuxt's global CSS (`css` in its config) and source dir, once it has loaded. */
 let nuxtOptions: Nuxt["options"] | undefined;
 
@@ -2539,7 +2541,7 @@ async function serveCanvas(
  * chunk per story and shares the rest; content-hashed files under `base`, written into the stage's own
  * `.cawco/stage/builds/<name>/`, and nothing into the project.
  */
-const BUILDS_DIR = resolve(root, ".cawco/stage/builds");
+const BUILDS_DIR = join(OWN_DIR, "builds");
 
 /**
  * A toolchain's plugins that make its app and no design, left out of a
@@ -6089,6 +6091,33 @@ if (import.meta.hot) {
 }
 
 /**
+ * The stage's own folder ({@link OWN_DIR}) left out of what Vite watches: no
+ * write there is an edit of the project's. Each design built wrote a dozen
+ * files a change of which Vite took for one: a file a scan of the root had
+ * read (Tailwind 3's `content`) updates its sheet, or loads every open page
+ * anew once the sheet no longer names it, and an `.html` no module holds
+ * loads them anew in middleware mode, as Nuxt runs Vite (`handleHMRUpdate`).
+ * A project that has Vite watch nothing (`server.watch: null`) keeps it so.
+ */
+const ownUnwatched = ({
+  server: own,
+}: {
+  server?: { watch?: object | null };
+}) =>
+  own?.watch === null
+    ? {}
+    : {
+        server: {
+          watch: {
+            ignored: [
+              (path: string) =>
+                path === OWN_DIR || path.startsWith(`${OWN_DIR}${sep}`),
+            ],
+          },
+        },
+      };
+
+/**
  * The plugin: the sheet's page, its virtual module and its stories; every
  * compile error the client is sent, kept until its module compiles again
  * or no page asks for it, and told to the daemon; and Vite's launch-editor endpoint refused, which
@@ -6098,6 +6127,7 @@ if (import.meta.hot) {
 function cawcoStage() {
   return {
     name: "cawco:stage",
+    config: ownUnwatched,
     resolveId(
       this: {
         resolve: (

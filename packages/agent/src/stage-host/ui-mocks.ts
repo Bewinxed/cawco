@@ -107,9 +107,12 @@ async function writesUtilities(
  * stylesheet names it ("Use `@source` to explicitly register source paths",
  * tailwindcss.com/docs/detecting-classes-in-source-files), so the sheet that
  * writes the utilities names the folder, as the project would by hand, in
- * the text its compiler is handed. Ahead of every plugin's transform,
- * Tailwind's own `pre` one too. On Tailwind 3 a class only a mock file uses
- * is drawn once the project's `content` names the folder.
+ * the text its compiler is handed. By a glob: where a project has no such
+ * folder, Tailwind takes its bare name for a file's and walks all of
+ * `.cawco` to find it, what git ignores there too, so each file of a build
+ * the stage wrote was a source of the sheet. Ahead of every plugin's
+ * transform, Tailwind's own `pre` one too. On Tailwind 3 a class only a mock
+ * file uses is drawn once the project's `content` names the folder.
  */
 export function uiMocks(root: string) {
   const dir = join(root, UI_MOCKS_DIR);
@@ -137,7 +140,7 @@ export function uiMocks(root: string) {
           return null;
         }
         const from = relative(dirname(file), dir).split(sep).join("/");
-        return { code: `${code}\n@source "${from}";\n`, map: null };
+        return { code: `${code}\n@source "${from}/**/*";\n`, map: null };
       },
     },
   };

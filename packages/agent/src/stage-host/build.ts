@@ -372,8 +372,18 @@ async function place(path: string, bytes: Uint8Array | string): Promise<void> {
   await rename(part, path);
 }
 
+/** `text` at `path`, where it doesn't stand already. */
+async function placeOnce(path: string, text: string): Promise<void> {
+  if ((await readFile(path, "utf8").catch(() => null)) !== text) {
+    await place(path, text);
+  }
+}
+
 /** A package's manifest, by the end of its name. */
 const MANIFEST = "package.json";
+
+/** What a tool that walks a project passes by, as each folder's own `.gitignore` tells it: all of the stage's, where no git holds the project and its `info/exclude` says nothing (a copy of a folder, a design folder). */
+const PASSED_BY = "*\n";
 
 /** The host written into `folder` as `file`, with what it loads from beside it; each file only where it isn't there already. */
 export async function writeStageHost(
@@ -381,6 +391,7 @@ export async function writeStageHost(
   file: string
 ): Promise<void> {
   await makeFolder(folder);
+  await placeOnce(join(folder, ".gitignore"), PASSED_BY);
   const files = besideHost();
   // A package's manifest, which names its version, is written after its other files: one that stands as this build's says they do too.
   for (const [name, source] of files) {
@@ -403,11 +414,7 @@ export async function writeStageHost(
       await place(join(folder, name), manifest);
     }
   }
-  const text = await stageHost();
-  const path = join(folder, file);
-  if ((await readFile(path, "utf8").catch(() => null)) !== text) {
-    await place(path, text);
-  }
+  await placeOnce(join(folder, file), await stageHost());
 }
 
 let hostKey: { key: string; text: string } | undefined;
