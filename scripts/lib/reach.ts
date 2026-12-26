@@ -1,16 +1,18 @@
 /**
  * What a change reaches, for check.ts: which files each kind of rule has to
  * judge again. A rule that reads a file alone judges the files that changed;
- * one that reads across the dashboard's files judges their importers too, as
- * far up as they go; one that asks TypeScript for a type judges the importers
- * of each file whose types another file can now read otherwise (lib/shape.ts).
+ * one that reads across the dashboard's files judges each whose verdict one of
+ * those decides, whether it imports it or is imported by it
+ * ({@link judgedAcross}); one that asks TypeScript for a type judges the
+ * importers of each file whose types another file can now read otherwise
+ * (lib/shape.ts).
  */
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { textsAt } from "../../packages/hub/scripts/git-texts";
 import { ROOT } from "./repo-files";
 import { AMBIENT, EVERY, type Shape, shapeOf } from "./shape";
-import { packageOf, targetOf } from "./workspace-imports";
+import { fileAt, packageOf, targetOf } from "./workspace-imports";
 
 const CODE = /\.(?:[cm]?[jt]sx?|svelte)$/u;
 const STEM = /(?:\.d)?\.[cm]?[jt]sx?$/u;
@@ -24,6 +26,10 @@ const GENERATED = "./$types";
 /** Whether `reader`'s generated types are read off the route module at `path`. */
 const isLoadedBy = (reader: string, path: string): boolean =>
   LOADS.test(path) && `${dirname(reader)}/`.startsWith(`${dirname(path)}/`);
+
+/** The specifiers a file's text names. */
+const specifiersIn = (text: string): string[] =>
+  [...text.matchAll(SPECIFIER)].map(([, specifier]) => specifier as string);
 
 /** A path as its importers name it: without the extension an import may leave off. */
 const stemOf = (path: string): string => path.replace(STEM, "");
@@ -46,10 +52,9 @@ export const importsAmong = async (
         const text = await Bun.file(join(ROOT, file))
           .text()
           .catch(() => "");
-        const named: string[] = [];
-        for (const [, specifier] of text.matchAll(SPECIFIER)) {
-          named.push(specifier as string);
-          const target = targetOf(file, specifier as string);
+        const named = specifiersIn(text);
+        for (const specifier of named) {
+          const target = targetOf(file, specifier);
           if (target) {
             const stem = stemOf(target);
             const set = importers.get(stem) ?? new Set();
@@ -77,7 +82,7 @@ export const importsAmong = async (
 };
 
 /** `starts` and every file that imports one of them, however far up, among those `within` keeps. */
-export const importedBy = (
+const importedBy = (
   starts: Iterable<string>,
   { importersOf }: Imports,
   within: (path: string) => boolean = () => true
@@ -91,6 +96,78 @@ export const importedBy = (
     }
   }
   return reached;
+};
+
+/** A route's own options, which hold for every file under it. */
+const ROUTE = /\/\+(?:page|layout)\.ts$/u;
+/** A name a file hands on from another module. */
+const HANDS_ON = /\bexport\s*(?:\*|\{[^}]*\})[^;"']*\bfrom\b/u;
+/** A value a file exports by name: what an importer can read it as. */
+const EXPORTS_BY_NAME = /\bexport\s+(?:const|let|(?:async\s+)?function|\{)/u;
+
+/**
+ * Every file whose verdict a rule that reads other files (lint/design) may
+ * give otherwise once `changed` differ from `base`, among those `within`
+ * keeps. Such a rule judges a file by what it reads of others, in two ways:
+ *
+ * - by what the file imports, however far down: so each importer of a changed
+ *   file is judged, however far up. A route's options reach what stands under
+ *   it, which imports nothing of them;
+ * - by how its own importers read what it exports (a class list one lays on
+ *   an element, a context one provides), through any module that hands the
+ *   name on. What an importer does with a name follows from what it imports in
+ *   turn. So each file one of those judged imports is judged too, where it
+ *   exports a value by name, and so is one a changed file imported at `base`,
+ *   as its last reader may be what the change took away.
+ */
+export const judgedAcross = (
+  base: string,
+  changed: readonly string[],
+  files: readonly string[],
+  imports: Imports,
+  within: (path: string) => boolean
+): Set<string> => {
+  const present = new Set(files);
+  const before = textsAt(
+    ROOT,
+    changed.filter(within).map((path) => `${base}:${path}`)
+  );
+  const importedFrom = (path: string): string[] =>
+    [
+      ...(imports.specifiers.get(path) ?? []),
+      ...specifiersIn(before.get(`${base}:${path}`) ?? ""),
+    ].flatMap((specifier) => {
+      const target = targetOf(path, specifier);
+      const file = target && fileAt(target, present);
+      return file && within(file) ? [file] : [];
+    });
+  const under = changed
+    .filter((path) => ROUTE.test(path))
+    .map((path) => `${dirname(path)}/`);
+  const judged = importedBy(
+    [
+      ...changed,
+      ...files.filter((path) =>
+        under.some((folder) => path.startsWith(folder))
+      ),
+    ],
+    imports,
+    within
+  );
+  const read = new Set([...judged].flatMap(importedFrom));
+  // A set hands on what is added to it as it is walked.
+  for (const path of read) {
+    const text = textNow(path) ?? "";
+    if (HANDS_ON.test(text)) {
+      for (const further of importedFrom(path)) {
+        read.add(further);
+      }
+    }
+    if (EXPORTS_BY_NAME.test(text)) {
+      judged.add(path);
+    }
+  }
+  return judged;
 };
 
 const textNow = (path: string): string | undefined =>

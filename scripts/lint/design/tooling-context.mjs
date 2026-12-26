@@ -21,10 +21,9 @@
 // door: its context is its own children's.
 //
 // The rule reads every file that could import the module, so it holds
-// across files. Under `bun run check`, Golar lints the files the change
-// reaches: a change that takes a provider's last feature importer away
-// reports at the provider once its own file is linted (`bun run check
-// --all` lints every file).
+// across files. `bun run check` lints a provider whose importer changed as
+// it lints one that did itself (scripts/lib/reach.ts `judgedAcross`), so a
+// change that takes its last feature importer away reports there.
 
 import fs from "node:fs";
 import path from "node:path";
