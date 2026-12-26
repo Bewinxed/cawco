@@ -1,0 +1,23 @@
+diff --git a/src/internal/client/reactivity/batch.js b/src/internal/client/reactivity/batch.js
+index b274dd9..11c817f 100644
+--- a/src/internal/client/reactivity/batch.js
++++ b/src/internal/client/reactivity/batch.js
+@@ -1937,7 +1937,17 @@ function infinite_loop_guard() {
+ 
+ 		// Best effort: invoke the boundary nearest the most recent
+ 		// effect and hope that it's relevant to the infinite loop
+-		invoke_error_boundary(error, last_scheduled_effect);
++		var effect = last_scheduled_effect;
++		var destroyed = effect !== null && (effect.f & DESTROYED) !== 0;
++
++		invoke_error_boundary(error, effect);
++
++		// A boundary took the error and destroyed its content. The updates that causes are flushed in the
++		// passes that follow, which count as a loop of their own: otherwise each of them would be taken for the
++		// same loop, and fail the next boundary in turn. (An error from a destroyed effect is dropped rather than
++		// handled, so the loop is still running, and the next pass has to report it.) Ours until
++		// sveltejs/svelte#20044 is released.
++		if (!destroyed) flush_count = 0;
+ 	}
+ }
+ 
