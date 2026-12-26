@@ -1971,6 +1971,8 @@ interface KeptCheck {
     covers: TuneCovers;
     /** Each element the written change wins on. */
     each: KeptOn[];
+    /** Those of them the page took out as the check was made, which it holds nothing of. */
+    gone: number;
     /** A write's key among the page's failed writes ({@link failedKey}); none for a place he picked or the agent's change, which nothing puts back. */
     write?: string;
     /** What the write puts on the page (tune-arrived.ts); none for the agent's change, whose edit is its own. */
@@ -1988,9 +1990,9 @@ interface KeptCheck {
 /**
  * Why a check read none of a change's elements: none counted where the
  * keep was made, at its width ({@link reachedAt}: the check was made on
- * none); none of those found on the page; none of those found at a width
- * the change counts at now; else none in its rule's state
- * ({@link standsStill}).
+ * none; `made` counts those the page took out meanwhile too); none of those
+ * found on the page; none of those found at a width the change counts at
+ * now; else none in its rule's state ({@link standsStill}).
  */
 const unreadOf = (made: number, found: number, reached: number): TuneUnread => {
   if (made === 0) {
@@ -2219,6 +2221,7 @@ function keptCheckOf(text: string | null): KeptCheck | null {
           change,
           covers,
           each: eachOf(entry.each),
+          gone: typeof entry.gone === "number" ? entry.gone : 0,
           ...(typeof entry.write === "string" ? { write: entry.write } : {}),
           ...(written ? { written } : {}),
         }
@@ -9195,7 +9198,11 @@ export function startTune(deps: TuneDeps) {
         change,
         held: null,
         missed: 0,
-        unread: unreadOf(each.length, found.length, reached.length),
+        unread: unreadOf(
+          each.length + entry.gone,
+          found.length,
+          reached.length
+        ),
       };
     }
     const differ = yield* keptShowsSteps(check, change, reach, whole);
@@ -9855,13 +9862,13 @@ export function startTune(deps: TuneDeps) {
    * computes with every change of the keep on it as it will be written; the
    * longhands beside each step as its gate read them, else read now. As
    * steps a slicer cuts apart; an element that leaves the page meanwhile
-   * shows nothing to check.
+   * shows nothing to check, and `whole` is false for it.
    */
   const checkOfSteps = function* (
     one: Chosen,
     changes: TuneChange[],
     ask: number
-  ): Steps<{ check: KeptCheck; named: Named }> {
+  ): Steps<{ check: KeptCheck; named: Named; whole: boolean }> {
     const doubt = { why: null as string | null };
     const declared = yield* keptDeclaredSteps(one, changes, doubt);
     yield;
@@ -9877,6 +9884,7 @@ export function startTune(deps: TuneDeps) {
     }
     const lines: Lines = new Map();
     const made: KeptCheck["changes"] = [];
+    let whole = true;
     for (const [at, change] of changes.entries()) {
       yield;
       const on = checkedOn(one, change, at, named);
@@ -9893,11 +9901,19 @@ export function startTune(deps: TuneDeps) {
           els.filter((el) => !atRest.has(el))
         )),
       ]);
-      made.push(
-        yield* keptEntrySteps(one, change, changes, values, besides, lines)
+      const entry = yield* keptEntrySteps(
+        one,
+        change,
+        changes,
+        values,
+        besides,
+        lines
       );
+      whole &&= entry.gone === 0;
+      made.push(entry);
     }
     return {
+      whole,
       check: {
         at: Date.now(),
         ask,
@@ -9968,6 +9984,7 @@ export function startTune(deps: TuneDeps) {
       change,
       covers,
       each,
+      gone: values.size - each.length,
       ...(write ? { write } : {}),
       ...(written ? { written } : {}),
     };
@@ -10045,7 +10062,9 @@ export function startTune(deps: TuneDeps) {
     checking.set(ask, { by, id, release: holdDrawn(documents()) });
     const always = () => true;
     await follow(one);
+    const until = Date.now() + KEPT_SETTLE_MS;
     while (await takenAgain(one)) {
+      const { gates } = one;
       // Who each change moves, where its drawing hasn't found it yet (kept before it was drawn), and what stands beside it.
       await gatesOf(one, changes);
       await frames.settled();
@@ -10054,10 +10073,15 @@ export function startTune(deps: TuneDeps) {
         always,
         frames.settled
       );
-      if (made && one.el.isConnected) {
+      if (one.gates !== gates) {
+        // Let go while it was read, by an update that landed: with no gate to say what the changes give, the check would hold each element to what it showed before them.
+        continue;
+      }
+      if (made && one.el.isConnected && (made.whole || Date.now() > until)) {
         return made;
       }
-      // Replaced while it was read: taken again.
+      // One of them replaced while it was read (WebKit lands an update between two slices): who the changes move is found again.
+      gatesGone(one);
     }
     answerUnread(id, changes, ask, "left");
     return null;
