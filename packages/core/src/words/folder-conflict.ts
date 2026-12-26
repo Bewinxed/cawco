@@ -75,7 +75,7 @@ const alsoChanged = (
   if (gone > 0) {
     done = gone === conflicts.length ? "deleted" : "also changed or deleted";
   }
-  return `${files} you changed ${were} ${done} ${where}`;
+  return `${files} you changed ${were} ${done} by someone else ${where}`;
 };
 
 /** What of `changed` was written and what deleted, counted. */

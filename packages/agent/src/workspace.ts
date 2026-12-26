@@ -302,7 +302,7 @@ import {
   poolGitEnv,
   reclaimPools,
 } from "./object-pool";
-import { keepUnread, readBefore, tellUnread } from "./read-first";
+import { keepUnread, newsSaid, readBefore, tellUnread } from "./read-first";
 import { fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
@@ -4446,7 +4446,12 @@ const landNow = async (
       unread,
     };
   }
-  const result = await landChanges(workspace.id, layer, replace, read.heard);
+  const landed = await landChanges(workspace.id, layer, replace, read.heard);
+  const news =
+    landed.conflicts.length === 0
+      ? await newsSaid(workspace.id, landed.answer)
+      : [];
+  const result = { ...landed, ...(news.length > 0 ? { news } : {}) };
   const { changed, conflicts, kept, left, refused } = result;
   console.info(
     `[workspace] ${workspace.id}: ${changed.length} path(s) of its change set landed in ${layer.folder}${[

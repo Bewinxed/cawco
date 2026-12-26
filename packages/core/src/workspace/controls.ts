@@ -423,6 +423,8 @@ export interface WorkspaceLanded {
   kept?: ReplacedKept[];
   /** What stays of the folders the delegate deleted: someone put or changed it there since the delegate began. */
   left?: string[];
+  /** Where other versions of the workspace's files lie on its machine, in words, which its delegate was not shown: with a finished landing alone. Absent when there is none, and from an agent of before it was said here. */
+  news?: string[];
   /** How far landings have come that are not whole yet: the paths in the folder, of all they are to put there. Absent when nothing is, with a finished landing, and from an agent of before it was counted. */
   part?: LandedPart;
   /** What it left ({@link WorkspaceChanges} `refused`). */

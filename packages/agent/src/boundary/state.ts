@@ -14,8 +14,8 @@ import {
   rename,
   rm,
 } from "node:fs/promises";
-import { join } from "node:path";
-import { errnoCode, isGone } from "@cawco/core/absent";
+import { basename, join } from "node:path";
+import { errnoCode, isGone, unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import type { KeeperName } from "@cawco/core/keepers";
 import { machineEndpoint } from "@cawco/core/keepers";
@@ -28,6 +28,7 @@ import {
 } from "@cawco/core/paths/workspace";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId } from "@cawco/core/short-id";
+import { isAlive, listedPid } from "@cawco/core/signal";
 import {
   isDamagedRecord,
   readRecord,
@@ -195,7 +196,7 @@ export const addNotice = async (id: string, lines: string): Promise<void> => {
   await appendFile(noticeOf(id), lines, { mode: 0o600 });
 };
 
-/** The words of the notice at `path`, taken off it as an executor takes it, once; undefined when there is none. */
+/** The words of the notice at `path`, taken off it, once; undefined when there is none. */
 const takeAt = async (path: string): Promise<string | undefined> => {
   const taken = `${path}.${randomUUID()}`;
   try {
@@ -211,13 +212,77 @@ const takeAt = async (path: string): Promise<string | undefined> => {
   return words;
 };
 
+/** The files of workspace `id`'s notice ({@link noticeOf}) by name: what waits, and what a command took, with its process on the end. */
+const noticeFiles = async (id: string): Promise<string[]> => {
+  const own = basename(noticeOf(id));
+  const names = await readdir(workspaceCommandsDir(id)).catch(unlessGone([]));
+  return names.filter((name) => name === own || name.startsWith(`${own}.`));
+};
+
+/** The process that took a notice's file, by the file's name. */
+const TAKEN_BY = /\.(\d+)$/u;
+
+/** Whether the notice's file `name` is anyone's to show: it waits, or whoever took it has ended (exec.ts `noticed`). */
+const isLeft = (id: string, name: string): boolean => {
+  const by = Number(TAKEN_BY.exec(name)?.[1] ?? 0);
+  return name === basename(noticeOf(id)) || (by > 1 && !isAlive(listedPid(by)));
+};
+
 /**
- * Workspace `id`'s notice ({@link noticeOf}), taken once: for a session whose
- * commands no executor starts one by one (Codex's, codex-place.ts). None when
- * nothing was said.
+ * Workspace `id`'s notice as no command has shown it, taken as an executor
+ * takes it (exec.ts): `text`, for whoever says it in a command's place, and
+ * `done`, once it is said. Until then it is there under this agent's process,
+ * and the next command's to show if that ends first.
  */
-export const takeNotice = async (id: string): Promise<string | undefined> =>
-  (await takeAt(noticeOf(id)))?.trim() || undefined;
+export const noticeTaken = async (
+  id: string
+): Promise<{ done: () => Promise<void>; text: string }> => {
+  const dir = workspaceCommandsDir(id);
+  const taken: string[] = [];
+  let text = "";
+  for (const name of (await noticeFiles(id)).filter((one) => isLeft(id, one))) {
+    const to = join(dir, `${name}.${randomUUID()}.${process.pid}`);
+    const isMine = await rename(join(dir, name), to).then(
+      () => true,
+      unlessGone(false)
+    );
+    if (isMine) {
+      taken.push(to);
+      text += await readFile(to, "utf8");
+    }
+  }
+  return {
+    done: async () => {
+      for (const path of taken) {
+        await rm(path, { force: true });
+      }
+    },
+    text,
+  };
+};
+
+/**
+ * Workspace `id`'s notice ({@link noticeTaken}), taken once: for a session
+ * whose commands no executor starts one by one (Codex's, codex-place.ts). None
+ * when nothing was said.
+ */
+export const takeNotice = async (id: string): Promise<string | undefined> => {
+  const { done, text } = await noticeTaken(id);
+  await done();
+  return text.trim() || undefined;
+};
+
+/** Workspace `id`'s notice as far as no command is known to have shown it: what waits, and what a command took and has not ended with yet, or was ended with (exec.ts `noticed`). */
+export const waitingNotice = async (id: string): Promise<string> => {
+  const texts = await Promise.all(
+    (await noticeFiles(id)).map((name) =>
+      readFile(join(workspaceCommandsDir(id), name), "utf8").catch(
+        unlessGone("")
+      )
+    )
+  );
+  return texts.join("");
+};
 
 /**
  * Until 0.1.26: a notice a build before 0.1.24 queued in the state dir, which

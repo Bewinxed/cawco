@@ -640,12 +640,26 @@ if [ -n "$claude" ]; then
     command=\${command:0:\${#command}-\${#BASH_REMATCH[0]}}
   fi
 fi
-# A session's command shows what CawCo did to the work meanwhile, once.
+# A session's command shows what CawCo did to the work meanwhile, once. What it
+# shows stays, with its process on the end of the name, until the command has
+# ended: a command killed before may have reached no one, and what is there then
+# was not shown (state.ts \`waitingNotice\`). So it is the next command's to
+# show, by one rename, which only one of two gets.
 notice=${shellQuote(noticeOf(id))}
-if [ -n "$session" ] && [ -s "$notice" ] && mv "$notice" "$notice.$$" 2>/dev/null; then
-  cat "$notice.$$" >&2
-  rm -f "$notice.$$"
+shown=()
+if [ -n "$session" ]; then
+  for left in "$notice".* "$notice"; do
+    [ -s "$left" ] || continue
+    by=\${left#"$notice"}
+    by=\${by##*.}
+    case $by in *[!0-9]*) continue ;; esac
+    [ -n "$by" ] && [ "$by" != $$ ] && kill -0 "$by" 2>/dev/null && continue
+    mv "$left" "$left.$$" 2>/dev/null || continue
+    shown+=("$left.$$")
+    cat "$left.$$" >&2
+  done
 fi
+noticed() { [ \${#shown[@]} = 0 ] || rm -f "\${shown[@]}"; }
 req=$(mktemp -d ${shellQuote(held.scratch)}/.run.XXXXXX) || exit 126
 # The mark names the request before the runner hears of it: the agent tells
 # its own commands' processes inside by it.
@@ -688,6 +702,7 @@ cut_off() {
   unopened
   wait "$out" "$err" 2>/dev/null
   echo ${shellQuote(`cawco: workspace ${id}'s boundary stopped while this command ran, so it was cut off.`)} >&2
+  noticed
   discard
   exit 137
 }
@@ -739,6 +754,7 @@ status=$(cat "$req/status")
 # status of a command killed as it ends.
 [ "$status" != 137 ] || followed || cut_off
 ${guardAfter(id, held)}if [ -n "$cwd_file" ] && [ "$status" = 0 ] && [ -s "$req/cwd-out" ]; then cat "$req/cwd-out" > "$cwd_file"; fi
+noticed
 discard
 exit "$status"
 `;

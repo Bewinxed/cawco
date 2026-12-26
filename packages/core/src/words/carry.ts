@@ -6,7 +6,7 @@
  */
 
 import { namedAndMore } from "@cawco/providers/names";
-import { pathWords } from "../path-words";
+import { everyName, pathWords } from "../path-words";
 import type { IgnoredSaved } from "../workspace/controls";
 import { sizeWords } from "./workspace-holding";
 
@@ -113,14 +113,26 @@ export const carryWords = {
     `what you changed since in files git ignores (${named})`,
   olderKeptNone:
     "an older CawCo put your workspace away and kept none of them, so each is back as it was before that",
-  /** To the delegate of a folder made again: work of an earlier carry that an older CawCo had gone on without is there again; `loose`, the carries of what it changed after that, which nothing puts back ({@link carryWords.looseWork}). */
+  /** To the delegate of a folder made again: work of an earlier carry that an older CawCo had gone on without is there again, `named`, or none of it as it was put back; `loose`, the carries of what it changed after that, which nothing puts back ({@link carryWords.looseWork}). Empty with neither. */
   earlierBack: (
     carry: string,
     named: string,
     loose: readonly string[],
     list: string | undefined
-  ) =>
-    `An older CawCo had made your workspace again without some of your work. It is back from ${carry}: ${named}${allIn(list)}${loose.length > 0 ? `; only what you changed after that is not, and lies as it was then in ${loose.join(" and ")}` : ""}. If you removed or changed any of them since, do it again.`,
+  ) => {
+    if (named === "" && loose.length === 0) {
+      return "";
+    }
+    if (named === "") {
+      return `An older CawCo had made this workspace again without some of its work. What was changed after that is not back, and lies as it was then in ${loose.join(" and ")}.`;
+    }
+    const but =
+      loose.length > 0
+        ? `; only what you changed after that is not, and lies as it was then in ${loose.join(" and ")}`
+        : "";
+    const back = `It is back from ${carry}: ${named}${allIn(list)}${but}. If you removed or changed any of them since, do it again.`;
+    return `An older CawCo had made your workspace again without some of your work. ${back}`;
+  },
   earlierOnes: (named: string) => `earlier versions of your work (${named})`,
   wentOnWithout:
     "an older CawCo went on without them, and other work of that time is in the folder since",
@@ -180,7 +192,7 @@ export const carryWords = {
       missing.length > 0 &&
         `${missing.length === 1 ? "One file was" : `${missing.length} files were`} missing from your folder, because CawCo was cut short as it put the folder away, and ${missing.length === 1 ? "is" : "are"} back from ${carry}: ${named}${allIn(list)}. If you had deleted ${missing.length === 1 ? "it" : "any of them"} yourself, delete ${missing.length === 1 ? "it" : "that one"} again.`,
       earlier.length > 0 &&
-        `You changed ${names(earlier)} after that carry was written: yours ${earlier.length === 1 ? "stands" : "stand"}, and the earlier ${earlier.length === 1 ? "version is" : "versions are"} in ${carry}/changes.`,
+        `${everyName(earlier)} ${earlier.length === 1 ? "was" : "were"} changed in the workspace after CawCo had saved ${earlier.length === 1 ? "it" : "them"}: the newer ${earlier.length === 1 ? "version stands, and the one before is" : "versions stand, and the ones before are"} in ${carry}/changes.`,
       unsure.length > 0 && `${carryWords.deletedUnsure(names(unsure))}.`,
       unsaved && `What ${carry}/README.md lists as not copied is not back.`,
     ];
@@ -228,7 +240,7 @@ export const carryWords = {
     `Workspace ${ws} of “${title}” retired: its work lands none, so the files it changed${also.map((words) => `, ${words},`).join("")} were saved to the carry ${carry} on ${machine} (its README says how to take each one back). ${goneWords("Its", copy)}; the folder itself is as it was. A handoff or a follow-up to it starts a new ${copy.form === "overlay" ? "view" : "copy"} with those files.`,
   /** That notice's headline. */
   folderHeadline: (ws: string, carry: string, machine: string) =>
-    `Workspace ${ws} retired; the files it changed are in the carry ${carry} on ${machine}.`,
+    `Workspace ${ws} retired; its work is in the carry ${carry} on ${machine}.`,
   /** The end of the hub's log line for a folder workspace retired (hub workspaces.ts `closeSettled`). */
   folderGone: (copy: FolderCopy) =>
     `${goneWords("its", copy)}; the folder is untouched`,

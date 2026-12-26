@@ -1179,6 +1179,7 @@ export const createLandingRun = ({
       folder,
       kept,
       left,
+      news = [],
       part,
       refused,
       unsure,
@@ -1198,14 +1199,18 @@ export const createLandingRun = ({
       };
     }
     const rest = `${folderConflictWords.back(back, folder)}${folderConflictWords.left(left, folder)}${folderConflictWords.kept(kept, folder, machine)}${folderConflictWords.refused(refused, folder)}${folderConflictWords.unsure(unsure, folder)}`;
+    const none = rest
+      ? "Nothing landed."
+      : `Nothing to land: every change in this workspace is in ${folder}, or landed there before.`;
+    const landed =
+      changed.length > 0
+        ? folderConflictWords.landed(changed, folder, machine)
+        : none;
     return {
       kind: "done",
       answer,
       ...(changed.length > 0 ? { wrote: true as const } : {}),
-      line:
-        changed.length > 0
-          ? `${folderConflictWords.landed(changed, folder, machine)}${rest}`
-          : `${rest ? "Nothing landed." : `Nothing to land: every change in this workspace is in ${folder}, or landed there before.`}${rest}`,
+      line: `${landed}${rest}${news.map((line) => `\n${line}`).join("")}`,
     };
   };
   /** What a shell in the item's workspace printed, inside its boundary; throws `failed` with its words when it could not. */

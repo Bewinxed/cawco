@@ -55,7 +55,8 @@ import {
   readLayer,
   startedAt,
 } from "./layer";
-import { listOf, tellFirst } from "./read-first";
+import { itemsOf } from "./put-back";
+import { tellBack } from "./read-first";
 import { isUnspoken, leafOf } from "./text-names";
 
 /**
@@ -70,15 +71,15 @@ export const putEarlierWork = async (
   stayed: readonly CarryLeft[]
 ): Promise<CarryLeft[]> => {
   const left = [...stayed];
-  const back: { earlier: string; names: string[]; words: string }[] = [];
+  const back: { earlier: string; put: Put }[] = [];
   const open = (await unsettledCarries(workspace.id)).filter(
     (one) => one !== carry
   );
   for (const earlier of open.toReversed()) {
     const put = await putEarlier(workspace, earlier, carry);
     left.push(...put.left);
-    if (put.words !== "") {
-      back.push({ earlier, names: put.names, words: put.words });
+    if (put.names.length > 0) {
+      back.push({ earlier, put: put.put });
     }
   }
   const [first] = open;
@@ -97,17 +98,15 @@ export const putEarlierWork = async (
   const isLooseLeft = ({ what }: CarryLeft): boolean =>
     what === carryWords.looseWork;
   const loose = new Set(left.filter(isLooseLeft).map(({ at }) => at));
-  for (const [at, { earlier, names, words }] of back.entries()) {
-    await tellFirst(
-      workspace.id,
-      carryWords.earlierBack(
-        earlier,
-        words,
-        at === back.length - 1 ? [...loose] : [],
-        listOf(workspace.id, names)
-      ),
-      names
-    );
+  for (const [at, { earlier, put }] of back.entries()) {
+    await tellBack(workspace.id, {
+      after: "older",
+      attributes: itemsOf(put.attributes),
+      carry: earlier,
+      entries: itemsOf(put.entries),
+      loose: at === back.length - 1 ? [...loose] : [],
+      modes: itemsOf(put.modes),
+    });
   }
   return left.filter((one) => !isLooseLeft(one));
 };
@@ -115,15 +114,19 @@ export const putEarlierWork = async (
 /** One path of a carry, as the workspace and the folder stand to it: `there`, the folder has it so; `newer`, either has changed there since; `lacked`, neither. */
 type Stands = "lacked" | "newer" | "there";
 
-/** What the carry `earlier` has that the workspace lacks put in it: what stays there, what is back by path, and the `words` for it, none for nothing. */
+/** What the carry `earlier` has that the workspace lacks put in it: what stays there, and what is back, by path. */
 const putEarlier = async (
   workspace: WorkspaceRef,
   earlier: string,
   carry: string | undefined
-): Promise<{ left: CarryLeft[]; names: string[]; words: string }> => {
+): Promise<{ left: CarryLeft[]; names: string[]; put: Put }> => {
   const layer = await readLayer(workspace.id);
   if (!layer) {
-    return { left: [], names: [], words: "" };
+    return {
+      left: [],
+      names: [],
+      put: { attributes: [], entries: [], modes: [] },
+    };
   }
   const since = sinceFile(earlier);
   const wentOn =
@@ -183,7 +186,7 @@ const putEarlier = async (
     those("lacked").filter((path) => !put.has(path)),
     carryWords.wentOnWithout
   );
-  return { left, names, words: backWords(work) };
+  return { left, names, put: putIn(work) };
 };
 
 /** Every file and link `saved` wrote or deleted. */
@@ -388,10 +391,10 @@ const marksLacked = async (
   return lacked;
 };
 
-/** What of `saved` is put back by path, once: the entries themselves, and those of which only the permissions, or the attributes, are. */
-const putIn = (
-  saved: Saved
-): Record<"attributes" | "entries" | "modes", string[]> => {
+/** What is put back by path, once: the entries themselves, and those of which only the permissions, or the attributes, are. */
+type Put = Record<"attributes" | "entries" | "modes", string[]>;
+
+const putIn = (saved: Saved): Put => {
   const entries = new Set([
     ...saved.respelled.map(({ path }) => path),
     ...[...pathsOf(saved), ...saved.alone].map(textOf),
@@ -409,16 +412,6 @@ const putIn = (
 const namesIn = (saved: Saved): string[] => [
   ...new Set(Object.values(putIn(saved)).flat()),
 ];
-
-/** What of `saved` is put back, as its delegate reads it. */
-const backWords = (saved: Saved): string => {
-  const { attributes, entries, modes } = putIn(saved);
-  return [
-    ...(entries.length > 0 ? [everyName(entries)] : []),
-    ...(modes.length > 0 ? [carryWords.permissions(everyName(modes))] : []),
-    ...(attributes.length > 0 ? [carryWords.tags(everyName(attributes))] : []),
-  ].join(", and ");
-};
 
 /** Throws when workspace `id` changes more than it did `before` and `names`, just put in it from the carry `earlier`: a landing would take that for its delegate's. The carry is settled then, so the workspace is made without it when it is asked for again. */
 const requireOnly = async (

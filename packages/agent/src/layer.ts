@@ -2542,7 +2542,7 @@ const entryAt = async (path: string): Promise<Entry | undefined> => {
 };
 
 /** What the file or link at `path` says: a link's target, a file's bytes hashed; undefined for anything else, or what can't be read. */
-const contentAt = async (path: string): Promise<string | undefined> => {
+export const contentAt = async (path: string): Promise<string | undefined> => {
   try {
     const info = await lstat(diskName(path));
     if (info.isSymbolicLink()) {
@@ -2825,6 +2825,39 @@ export const delegateFile = (layer: Layer, rel: string): string | undefined => {
   const target = nameIn(layer.folder, rel);
   const mount = mountHolding(layer, target);
   return mount ? nameIn(mount.upper, wayFrom(mount.at, target)) : undefined;
+};
+
+/** Where on the host what a workspace shows at `rel` is read, the delegate's or F's; undefined where it shows nothing. */
+export const shownFile = async (
+  layer: Layer,
+  rel: string
+): Promise<string | undefined> => {
+  const target = nameIn(layer.folder, rel);
+  const mount = mountHolding(layer, target);
+  const isView = layer.form === "overlay";
+  if (isView && !mount) {
+    return;
+  }
+  const root = isView && mount ? mount.upper : layer.path;
+  const parts = (isView && mount ? wayFrom(mount.at, target) : rel).split("/");
+  let isHidden = !isView;
+  for (const [at] of parts.entries()) {
+    const way = nameIn(root, parts.slice(0, at + 1).join("/"));
+    const info = await lstat(diskName(way), { bigint: true }).catch(
+      unlessGone(undefined)
+    );
+    if (!info) {
+      return !isHidden && (await heldAt(layer.folder, rel))
+        ? target
+        : undefined;
+    }
+    const isLast = at === parts.length - 1;
+    if (isWhiteout(info) || !(isLast || info.isDirectory())) {
+      return;
+    }
+    isHidden ||= info.isDirectory() && isOpaque(way);
+  }
+  return nameIn(root, parts.join("/"));
 };
 
 /** Paths of F the delegate wrote, by the tree on the host that has them: `from`, that tree; `under`, where F has it; `paths`, each from there. */

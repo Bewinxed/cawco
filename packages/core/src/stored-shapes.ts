@@ -8312,6 +8312,7 @@ const WorkspaceLandedShape = /* @__PURE__ */ builtOnUse(() =>
       folder: z.string(),
       kept: z.array(ReplacedKeptShape.unwrap()).optional(),
       left: z.array(z.string()).optional(),
+      news: z.array(z.string()).optional(),
       part: LandedPartShape.unwrap().optional(),
       refused: z.array(z.string()).optional(),
       unread: z.array(z.string()).optional(),
