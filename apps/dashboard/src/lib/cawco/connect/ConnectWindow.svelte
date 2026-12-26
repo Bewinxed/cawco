@@ -121,8 +121,10 @@
   /**
    * Reach needs the hub's addresses and key, which change on the hub's
    * machine: read once each time the window opens, as Reach first shows (a
-   * window on an install never needs them). Reach reads them again only
-   * while the hub has no key or the read failed.
+   * window on an install never needs them). It opens on the key the page
+   * already holds (InstallsRead `sshPublicKey`), so the window is whole from
+   * its first frame. Reach reads them again only while the hub has no key or
+   * the read failed.
    */
   let joinRead = false;
   $effect(() => {
@@ -133,6 +135,7 @@
     if (step === "reach" && !joinRead) {
       joinRead = true;
       detach(connect.loadJoin(), "loadJoin");
+      detach(connect.load(), "load");
     }
   });
 

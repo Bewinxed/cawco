@@ -62,10 +62,19 @@ export class Settle {
     this.play(integrate(x, speed * 1000, ms), { ms });
   }
 
-  /** Along `path`, then `landed`. Held and let go on, it springs to the path's rest over `ms`. */
+  /**
+   * Along `path`, then `landed`. Held and let go on, it springs to the path's
+   * rest over `ms`. Called in a frame's callbacks with its start on screen
+   * already, drawn in the frame at `since` on the document's clock, it draws
+   * its first step in this one.
+   */
   play(
     path: Sample[],
-    { landed, ms }: { landed?: () => void; ms?: number } = {}
+    {
+      landed,
+      ms,
+      since,
+    }: { landed?: () => void; ms?: number; since?: number } = {}
   ): void {
     this.drop();
     this.#landed = landed;
@@ -73,8 +82,14 @@ export class Settle {
     this.#path = path;
     this.#played = 0;
     this.#steps = 0;
+    const now = Number(document.timeline.currentTime ?? performance.now());
+    if (since !== undefined) {
+      this.#last = since;
+      this.#step(now);
+      return;
+    }
     // The frame now on screen is its start: the next one moves it.
-    this.#last = Number(document.timeline.currentTime ?? performance.now());
+    this.#last = now;
     this.#draw(path[0].x);
     this.#frame = requestAnimationFrame(this.#step);
   }

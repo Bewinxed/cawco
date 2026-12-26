@@ -55190,6 +55190,10 @@
           "rev": {
             "description": "The hub's count of changes to the installs and the draft, from the\nclock at its start so a restarted hub's run past its last's: a read or\nframe older than one already taken is passed over, whichever way each\ntravelled (the socket's frames, a request's answer).",
             "type": "number"
+          },
+          "sshPublicKey": {
+            "description": "The public key the hub's SSH adds sign in with, or null when it has\nnone: whether a machine can be added over SSH at all, so a page holds it\nbefore Add machine opens.",
+            "type": "string"
           }
         },
         "required": [
@@ -55214,6 +55218,10 @@
           "rev": {
             "description": "The hub's count of changes to the installs and the draft, from the\nclock at its start so a restarted hub's run past its last's: a read or\nframe older than one already taken is passed over, whichever way each\ntravelled (the socket's frames, a request's answer).",
             "type": "number"
+          },
+          "sshPublicKey": {
+            "description": "The public key the hub's SSH adds sign in with, or null when it has\nnone: whether a machine can be added over SSH at all, so a page holds it\nbefore Add machine opens.",
+            "type": "string"
           }
         },
         "required": [

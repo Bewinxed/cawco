@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { detach } from "@cawco/core/detach";
   import type { InstallSignIn } from "@cawco/core/install";
   /**
    * Reach: the window's details for a machine not yet added, under the two
@@ -66,7 +67,7 @@
   const route = $derived(connect.tab);
   const join = $derived(connect.join);
   /** The hub has no SSH key: nothing can sign in by key, nor plant one. */
-  const noKey = $derived(join !== null && join.sshPublicKey === null);
+  const noKey = $derived(connect.known && connect.sshPublicKey === null);
 
   const SIGN_INS: { value: InstallSignIn; words: string; says?: string }[] = [
     { value: "key", words: "with the hub's key" },
@@ -86,7 +87,7 @@
   let cameFrom = $state<InstallSignIn>("key");
   const keyRows = $derived(phone.current && cameFrom !== "password" ? 1 : 2);
   const keyLines = $derived.by(() => {
-    const key = join?.sshPublicKey ?? "";
+    const key = connect.sshPublicKey ?? "";
     if (keyRows === 1) {
       return [key];
     }
@@ -295,20 +296,24 @@
   } as const;
 
   /**
-   * The window read the hub's addresses and key as it opened. While the hub
-   * has no key or no address, or that read failed, they are asked again now
-   * and then: Reach changes on its own once the hub has what is missing.
+   * The window read the hub's key and addresses as it opened. While the tab
+   * in front waits on what the hub lacks (its key; an address, or a read
+   * that failed), that is asked again now and then: Reach changes on its own
+   * once the hub has it.
    */
-  const rereads = $derived(
-    reads === "failed" || (route === "ssh" ? noKey : reads === "none")
-  );
+  const waitsOn = $derived.by((): "addresses" | "key" | null => {
+    if (route === "ssh") {
+      return noKey ? "key" : null;
+    }
+    return reads === "failed" || reads === "none" ? "addresses" : null;
+  });
   $effect(() => {
-    if (!rereads) {
+    if (!waitsOn) {
       return;
     }
-    const again = setInterval(() => {
-      connect.loadJoin().catch(() => undefined);
-    }, 3000);
+    const read = () =>
+      waitsOn === "key" ? connect.load() : connect.loadJoin();
+    const again = setInterval(() => detach(read(), "read again"), 3000);
     return () => clearInterval(again);
   });
   let rereading = $state(false);
@@ -517,10 +522,10 @@
                     ? connectWords.typeItAgain
                     : "Its password, used once"}
                 />
-              {:else if connect.fields.signIn === "by-hand" && join?.sshPublicKey}
+              {:else if connect.fields.signIn === "by-hand" && connect.sshPublicKey}
                 <div class="flex flex-col gap-inside">
                   <MonoWell
-                    copy={join.sshPublicKey}
+                    copy={connect.sshPublicKey}
                     copyLabel="Copy the hub's public key"
                     label="The hub's public key"
                     lines={keyLines}
