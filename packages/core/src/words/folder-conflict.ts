@@ -4,6 +4,7 @@
  * `conflictText`), and by a workspace made again with the files it had
  * changed (core injected.ts `CheckoutMove`).
  */
+import { namedAndMore } from "@cawco/providers/names";
 import { fenced } from "../fence";
 import { pathWords } from "../path-words";
 import { unhandled } from "../unhandled";
@@ -170,6 +171,14 @@ export const folderConflictWords = {
           `\nReplaced or deleted in ${folder}, the folder's own version of each kept on ${machine} in ${carry}/replaced:${listed(paths)}`
       )
       .join(""),
+  /** The same in a line, of a landing that stopped part way, for whoever is told that it did: some of them may stand there yet. */
+  keptOfStopped: (kept: readonly ReplacedKept[], folder: string): string => {
+    const count = new Set(kept.flatMap(({ paths }) => paths)).size;
+    const carries = namedAndMore(kept.map(({ carry }) => `${carry}/replaced`));
+    return count === 1
+      ? `The version ${folder} had of a file it was replacing or deleting is in ${carries}.`
+      : `The versions ${folder} had of ${count} files it was replacing or deleting are in ${carries}.`;
+  },
   /** A landing on a machine whose agent is from before what a landing replaces was kept. */
   olderAgent: (machine: string): string =>
     `Not landed: ${machine} runs an older CawCo, which keeps nothing of what a landing replaces. Your changes stay in your workspace. Call finish_item again once CawCo is updated there, or hand in \`blocked\` with this.`,
