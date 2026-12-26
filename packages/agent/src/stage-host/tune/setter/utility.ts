@@ -28,6 +28,7 @@ import { utilityName } from "@cawco/core/tailwind-class";
 import { Effect } from "effect";
 import {
   blockRound,
+  COLOR_MIX_POLYFILL,
   type CssParse,
   type Found,
   foundAt,
@@ -139,12 +140,6 @@ const SPACE = /\s+/gu;
 const WHITESPACE = /\s/u;
 const IMPORTANT = /\s*!important\s*$/u;
 const LAYER = /^@layer\b/u;
-/**
- * The group rule Tailwind's build wraps a `color-mix()` value in, after a
- * fallback (its polyfill, tailwindcss `lib.mjs`): the page has it, a class's
- * print (`candidatesToCss`) never does.
- */
-const COLOR_MIX_POLYFILL = "@supports (color: color-mix(in lab, red, red))";
 /** The at-rules that group style rules: what the page's `conditions` name. */
 const GROUPS = new Set([
   "media",

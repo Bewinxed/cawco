@@ -350,13 +350,56 @@ export const declarationIn = (
 ): Found | null =>
   declarationsIn(parse, file, fileText, text, offset, asked).at(-1) ?? null;
 
-/** Of `list`, those under every one of `asked`'s group rules; all of them where none is. A class an `@apply` lists brings its own group rules (`@apply md:card`), which the rule as written has none of. */
+/**
+ * The group rule Tailwind's build wraps a `color-mix()` value in, after a
+ * fallback (its polyfill, tailwindcss `lib.mjs`): the page has it, no file
+ * and no class's print (`candidatesToCss`) ever does.
+ */
+export const COLOR_MIX_POLYFILL =
+  "@supports (color: color-mix(in lab, red, red))";
+const LAYER = /^@layer\b/u;
+
+/** How the group rules one is `written` under fit those the page `named`: 0 the same, 1 where each has one the other hasn't (its build wrote it otherwise, a `@custom-media`'s name), 2 where only one has (an import's own condition, which no file it imports says; the value of another width). */
+function fitOf(written: readonly string[], named: readonly string[]): number {
+  const lacks = named.some((one) => !written.includes(one));
+  const adds = written.some((one) => !named.includes(one));
+  if (lacks === adds) {
+    return lacks ? 1 : 0;
+  }
+  return 2;
+}
+
+/** Of `list`, those `by` puts lowest. */
+function lowest(
+  list: readonly Indexed[],
+  by: (one: Indexed) => number
+): Indexed[] {
+  const least = Math.min(...list.map(by));
+  return list.filter((one) => by(one) === least);
+}
+
+/** Of a rule's declarations, those whose group rules fit the page's best ({@link fitOf}): its widths and states first, its layers among those that tie. */
 function underGroups(list: readonly Indexed[], asked: Asked): Indexed[] {
-  const conditions = sameConditions(asked.conditions);
-  const matching = list.filter((one) =>
-    conditions.every((condition) => one.conditions.includes(condition))
+  const named = sameConditions(asked.conditions).filter(
+    (one) => one !== COLOR_MIX_POLYFILL
   );
-  return matching.length > 0 ? matching : [...list];
+  const isLayer = (one: string) => LAYER.test(one);
+  const isGroup = (one: string) => !LAYER.test(one);
+  const fitting = lowest(list, ({ conditions }) =>
+    fitOf(conditions.filter(isGroup), named.filter(isGroup))
+  );
+  return lowest(fitting, ({ conditions }) =>
+    fitOf(conditions.filter(isLayer), named.filter(isLayer))
+  );
+}
+
+/** Of a rule's `@apply`s, those under no group rule the page doesn't name; all of them where none is. A class one lists brings its own group rules (`@apply md:card`), which the rule as written has none of. */
+function appliesUnder(list: readonly Indexed[], asked: Asked): Indexed[] {
+  const named = sameConditions(asked.conditions);
+  const under = list.filter(({ conditions }) =>
+    conditions.every((one) => LAYER.test(one) || named.includes(one))
+  );
+  return under.length > 0 ? under : [...list];
 }
 
 /** The declarations and `@apply`s of each rule `asked` names. */
@@ -414,7 +457,7 @@ export function appliedIn(
   asked: Asked
 ): Applied[] {
   const rule = ruleNamed(indexSheet(parse, file, text, offset), asked);
-  return underGroups(
+  return appliesUnder(
     rule.filter(({ node }) => node.prop === APPLY),
     asked
   ).map((one) => ({
