@@ -309,6 +309,7 @@ interface ControlTable {
   "browser.injectAdvert": Unread<[ask: BrowserInjectAdvertArgs]>;
   "browser.listen": Entry<[ask: BrowserListenArgs], BrowserListening>;
   "browser.page": Entry<[ask: BrowserPageArgs], BrowserAskedPage>;
+  "browser.passkeyRefuse": Unread<[ask: BrowserKeyArgs]>;
   "browser.remove": Unread<[ask: BrowserKeyArgs]>;
   "browser.rows": Entry<[], BrowserFrame>;
   "browser.shield": Entry<[ask: BrowserShieldArgs], BrowserRow>;

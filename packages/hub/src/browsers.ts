@@ -54,6 +54,7 @@
 import {
   BROWSER_HANDBACK,
   BROWSER_INJECT_ADVERT,
+  BROWSER_PASSKEY_REFUSE,
   BROWSER_REMOVE,
   BROWSER_ROWS,
   BROWSER_SHIELD,
@@ -1021,6 +1022,23 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       }
     },
 
+    /** The person closed `key`'s passkey card: its machine refuses the page's request, and says it ended. */
+    async refusePasskey(key: BrowserKey, named: string | undefined) {
+      const machineId = machineOf(key, named);
+      if (machineId instanceof ElysiaStatus) {
+        return machineId;
+      }
+      const refused = answered(
+        await deps.call(machineId, BROWSER_PASSKEY_REFUSE, [{ key }]),
+        machineId,
+        deps.machineName(machineId),
+        "end the sign-in"
+      );
+      if (refused instanceof ElysiaStatus) {
+        return refused;
+      }
+    },
+
     /** Every browser of the fleet, for Settings, the project page and every browser view. */
     list(): ListedBrowser[] {
       return db.browsers.list().map(({ signIns: _signIns, ...row }) => {
@@ -1180,6 +1198,18 @@ export const browserRoutes = (browsers: Browsers, signIns: KeptSignIns) =>
         }
         const removed: { ok: true } = { ok: true };
         return (await browsers.remove(key, body.machineId)) ?? removed;
+      }
+    )
+    .post(
+      "/api/browsers/:key/passkey-refusal",
+      { body: machineBody },
+      async ({ params, body }) => {
+        const key = keyOf(params.key);
+        if (key instanceof ElysiaStatus) {
+          return key;
+        }
+        const refused: { ok: true } = { ok: true };
+        return (await browsers.refusePasskey(key, body.machineId)) ?? refused;
       }
     )
     .post(

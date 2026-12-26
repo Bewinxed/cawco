@@ -691,6 +691,10 @@ export const PASSKEY_SCAN_START = "passkey.scanStart";
 
 /** Hub → daemon: stop BLE scanning for `key`. */
 export const PASSKEY_SCAN_STOP = "passkey.scanStop";
+
+/** Hub → daemon: the person closed the passkey card of `key`'s take-over, so its page's request is refused. */
+export const BROWSER_PASSKEY_REFUSE = "browser.passkeyRefuse";
+
 export interface PasskeyScanArgs {
   key: BrowserKey;
 }

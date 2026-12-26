@@ -28,15 +28,17 @@
   import SiteIcon from "../SiteIcon.svelte";
   import { sessionLabel } from "../session-name";
   import { sessionAgentMark } from "../session-status";
-  import { dismissPasskeyQr } from "../stores/passkey-qr.svelte";
   import { passkeyStatus } from "../stores/passkey-relay.svelte";
 
   let {
     frame,
     browserKey,
+    onclose,
   }: {
     frame: PasskeyQrFrame;
     browserKey: BrowserKey;
+    /** The person closed the card: they won't sign in, so the page's request ends. */
+    onclose: () => void;
   } = $props();
 
   /** The QR goes to the CawCo Chrome extension's content script, if one listens on this page. */
@@ -112,10 +114,6 @@
       ? IconLaptop
       : IconPhone
   );
-
-  function dismiss() {
-    dismissPasskeyQr(browserKey);
-  }
 </script>
 
 {#snippet fact(words: string)}
@@ -154,7 +152,7 @@
       <Button
         class="-me-inside self-start"
         aria-label={commonWords.close}
-        onclick={dismiss}
+        onclick={onclose}
         size="icon-xs"
         variant="ghost"><IconClose /></Button
       >

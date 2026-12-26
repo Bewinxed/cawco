@@ -2,6 +2,7 @@
   import {
     BROWSER_SCREEN,
     type ListedBrowser,
+    type PasskeyQrFrame,
     TAKEOVER_SCALE_MOST,
     type TakeoverFocus,
     type TakeoverLayout,
@@ -93,9 +94,12 @@
   import FaultDetails from "../fault/FaultDetails.svelte";
   import ShowDetails from "../fault/ShowDetails.svelte";
   import { animatedCaw } from "../home/FaultCaw.svelte";
-  import { activePasskeyQr } from "../stores/passkey-qr.svelte";
+  import {
+    activePasskeyQr,
+    dismissPasskeyQr,
+  } from "../stores/passkey-qr.svelte";
   import BrowserAddress from "./BrowserAddress.svelte";
-  import { startFromPanel } from "./browser-acts";
+  import { refusePasskeyFromPanel, startFromPanel } from "./browser-acts";
   import {
     type BrowserStream,
     cdpStream,
@@ -1540,6 +1544,12 @@
 
   /** The active passkey QR for this browser, while the person holds it. */
   const passkeyQr = $derived(mine ? activePasskeyQr(browser?.key) : null);
+
+  /** The card goes at the press; one its machine could not end is said, since the page still waits. */
+  async function closePasskey(asked: PasskeyQrFrame) {
+    dismissPasskeyQr(asked.key);
+    refusal = await refusePasskeyFromPanel(asked.key, asked.machineId);
+  }
 </script>
 
 <!-- Show keyboard, a bare symbol in a glass: held off the focus, so a press
@@ -1851,7 +1861,11 @@
     {#if passkeyQr && browser?.key}
       <!-- A passkey QR from the browser's page: a card over the stream for
            the person to scan with their phone. -->
-      <PasskeyQr frame={passkeyQr} browserKey={browser.key} />
+      <PasskeyQr
+        frame={passkeyQr}
+        browserKey={browser.key}
+        onclose={() => closePasskey(passkeyQr)}
+      />
     {/if}
   </div>
   <!-- A failure is the panel's own words, not the browser's page: it runs

@@ -955,6 +955,7 @@ const SCHEMAS = {
       sourceMachineId: text,
     }),
   ]),
+  "browser.passkeyRefuse": tuple([KeyArgs]),
   "passkey.scanStart": tuple([KeyArgs]),
   "passkey.scanStop": tuple([KeyArgs]),
 

@@ -18,7 +18,8 @@
  * while the document that asked stands in front, and every way it is over
  * ends it at one place ({@link PasskeyBridge.#end}): the phone's answer or
  * failure, the page's abort or timeout, its document gone, another page in
- * front, a newer request of the page's, the take-over over.
+ * front, a newer request of the page's, the person closing the card, the
+ * take-over over.
  *
  * The bridge opens with its take-over, before any ceremony: no ceremony is
  * seen until the extension runs. It loads the extension over DevTools
@@ -385,6 +386,13 @@ export class PasskeyBridge {
     }
   }
 
+  /** The person closed the card: the ceremony is refused, its phone's answer no longer taken. */
+  refuse(): void {
+    if (this.#ceremony) {
+      this.#refuse(this.#ceremony, "the person closed its card");
+    }
+  }
+
   close(): void {
     this.#closed = true;
     this.#reads?.();
@@ -406,11 +414,14 @@ export class PasskeyBridge {
     return true;
   }
 
-  /** Ends a ceremony whose page may no longer have it, the page told as one the person refused; one that is gone hears nothing, and Chromium lets its request go. */
-  #refuse(ceremony: Ceremony): void {
+  /** Ends a ceremony because `why`, its page told the person refused it; a page that is gone hears nothing, and Chromium lets its request go. */
+  #refuse(
+    ceremony: Ceremony,
+    why = "the page that asked is gone or no longer in front"
+  ): void {
     if (this.#end(ceremony)) {
       console.info(
-        `[passkey] the sign-in to ${ceremony.options.rpId} ended with the page that asked`
+        `[passkey] the sign-in to ${ceremony.options.rpId} was refused: ${why}`
       );
       this.#write(ceremony.requestId, { error: REFUSED }).catch(
         this.#ends.onFail

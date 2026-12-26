@@ -1352,6 +1352,11 @@ export const heardPasskeyAdvert = async (
 ): Promise<boolean> =>
   (await held.get(key)?.passkey)?.advert(serviceData) ?? false;
 
+/** The person closed `key`'s passkey card: its page hears a refusal, and every screen and scan the end. */
+export const refusePasskey = async (key: BrowserKey): Promise<void> => {
+  (await held.get(key)?.passkey)?.refuse();
+};
+
 onFrontMoved((key) => {
   held
     .get(key)

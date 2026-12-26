@@ -37,6 +37,15 @@ export const handBackFromPanel = (
 ): Promise<string | null> =>
   post(hubDone(hub.api.browsers({ key }).handback.post({ machineId })));
 
+/** The person closed the passkey card: the page's request is refused, and every screen's card goes. */
+export const refusePasskeyFromPanel = (
+  key: BrowserKey,
+  machineId: string
+): Promise<string | null> =>
+  post(
+    hubDone(hub.api.browsers({ key })["passkey-refusal"].post({ machineId }))
+  );
+
 export const startFromPanel = (
   key: BrowserKey,
   machineId: string

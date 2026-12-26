@@ -30,6 +30,7 @@ import {
   BROWSER_INJECT_ADVERT,
   BROWSER_LISTEN,
   BROWSER_PAGE,
+  BROWSER_PASSKEY_REFUSE,
   BROWSER_REMOVE,
   BROWSER_ROWS,
   BROWSER_SHIELD,
@@ -300,6 +301,7 @@ import {
   carrySignIns,
   handBackBrowser,
   heardPasskeyAdvert,
+  refusePasskey,
   replayPasskeys,
   shieldBrowser,
 } from "./browser/shield";
@@ -3900,6 +3902,11 @@ const startDaemon = (rediscover = false) =>
       }
       await passkeyInjector.inject(data);
       console.info(`[passkey] injected advert for ${key} (${data.length}B)`);
+      return true;
+    });
+
+    supervisor.declareControl(BROWSER_PASSKEY_REFUSE, async ({ key }) => {
+      await refusePasskey(key);
       return true;
     });
 

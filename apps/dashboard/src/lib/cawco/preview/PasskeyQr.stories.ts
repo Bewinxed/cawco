@@ -3,6 +3,7 @@
  * components): each state its relay reaches, sent as the hub sends it.
  */
 import type { PasskeyStatusFrame } from "@cawco/core/browser";
+import { dismissPasskeyQr } from "../stores/passkey-qr.svelte";
 import { takePasskeyStatus } from "../stores/passkey-relay.svelte";
 import PasskeyQr from "./PasskeyQr.svelte";
 import { frame, key, stand } from "./passkey-fixture";
@@ -25,6 +26,7 @@ export default {
   args: {
     browserKey: key,
     frame,
+    onclose: () => dismissPasskeyQr(key),
   },
 };
 

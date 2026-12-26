@@ -168,7 +168,7 @@ const PERSON_ACTS: readonly PersonAct[] = [
   },
   {
     method: "*",
-    path: /^\/api\/browsers\/[^/]+\/passkey-advert$/u,
+    path: /^\/api\/browsers\/[^/]+\/passkey-(?:advert|refusal)$/u,
     words: PASSKEY,
   },
   // The installer's own report of how it ended (an open route its code
