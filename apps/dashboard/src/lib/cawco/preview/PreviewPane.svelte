@@ -1817,16 +1817,20 @@
       {@render frameTags()}
       {#if tuneOver}
         <!-- Tune over a served preview: the face floats at the page's
-             end, its whole height, the page keeping its whole width under
-             it; on a phone it rises from the foot at half the room. -->
+             end, down to a step above the tools, as what rises in a design
+             graph does, the page keeping its whole width under it; on a
+             phone it rises from there at half the room. The tools' place is
+             theirs before they stand and before their height is read
+             (`--spacing-face-foot`). -->
         <div
           class={[
             floatingSurface({ motion: "pop" }),
-            "absolute z-2 flex min-h-0 flex-col overflow-hidden px-inset pt-inset fold-room-inset mb-safe-bottom",
+            "absolute z-2 flex min-h-0 flex-col overflow-hidden bottom-face-foot px-inset pt-inset fold-room-inset",
             paneLayout.railSheet
-              ? "inset-x-inset bottom-inset max-h-1/2"
-              : "end-inset top-face-top bottom-inset w-72 preview-face-top",
+              ? "inset-x-inset max-h-1/2"
+              : "end-inset top-face-top w-72 preview-face-top",
           ]}
+          style:--tools-foot="{paneLayout.toolsFoot}px"
           data-safe-bottom
           data-slot="tune-over"
         >
