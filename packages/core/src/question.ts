@@ -62,7 +62,7 @@ export function answeredQuestionInput(
 }
 
 /** What a question denied with nothing said is: the reader walked away from it. */
-export const QUESTION_DISMISSED =
+const QUESTION_DISMISSED =
   "The user dismissed the question without answering it.";
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>

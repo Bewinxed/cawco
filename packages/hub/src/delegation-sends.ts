@@ -9,8 +9,10 @@
  * delegation-mcp.ts and delegation-actions.ts type their deps from these.
  */
 
+import type { AskRecord } from "@cawco/core/asks";
 import { controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
+import type { ParkedAsk } from "@cawco/core/frames";
 import type { PermissionMode } from "@cawco/core/harness/modes";
 import type {
   ControlPayload,
@@ -69,6 +71,22 @@ export type DelegationSendsDeps = Pick<
  */
 export type SessionEmitted =
   Exclude<HubEnvelope, { verb: "send" }> | SessionSendEnvelope;
+
+/** A parent's answer as its delegate reads it: a denial with no words of its own says who denied what, by the kind of ask it was, the hub's (`owned`) or its process's (`parked`). */
+const withDenial = (
+  result: PermissionResult,
+  owned: AskRecord | undefined,
+  parked: ParkedAsk | undefined
+): PermissionResult => {
+  if (result.behavior !== "deny" || result.message) {
+    return result;
+  }
+  const asked = owned?.asked.kind ?? parked?.payload.requestKind;
+  return {
+    ...result,
+    message: asked === "question" ? answerWords.dismissed : answerWords.denied,
+  };
+};
 
 export const createDelegationSends = (deps: DelegationSendsDeps) => {
   /** The row of the session whose tool call this is, read fresh: its permission may have changed mid-call; the problem when the hub has none. */
@@ -229,7 +247,7 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
       deps.pending,
       row.id,
       requestId,
-      result,
+      withDenial(result, owned, parked),
       { via: "session", name: deps.sessionName(requester) }
     ).catch((error: unknown) => {
       throw new Error(
