@@ -50,7 +50,6 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
   statSync,
   watch,
@@ -205,7 +204,7 @@ import {
   type ResolvedConfig,
 } from "./compiled-once";
 import { answerDocgen, DOCGEN_CHILD, holdCheckers, propsOf } from "./docgen";
-import { compiledRead, frameworkOf, JSX_FILE } from "./frameworks";
+import { compiledRead, frameworkOf } from "./frameworks";
 import {
   type ImportLiteral,
   importLiterals,
@@ -223,6 +222,13 @@ import {
   REGISTRY_ADDRESS,
   releaseLinks,
 } from "./link";
+import {
+  loadedNuxt,
+  type Nuxt,
+  type NuxtKit,
+  nuxtApp,
+  nuxtConfigModule,
+} from "./nuxt-app";
 import { confirmedAsk } from "./place-confirm";
 import {
   entryOf,
@@ -231,15 +237,8 @@ import {
   packageFolder,
   projectPackageFrom,
 } from "./project-package";
-import { viteStamp } from "./stamp-plugin";
-import {
-  loadedNuxt,
-  type Nuxt,
-  type NuxtKit,
-  nuxtApp,
-  nuxtConfigModule,
-} from "./nuxt-app";
 import { publicFiles } from "./public-files";
+import { viteStamp } from "./stamp-plugin";
 import {
   codeWordOf,
   readStoryFile,
@@ -796,7 +795,7 @@ interface Modules {
 }
 
 /** A tune-only stage's resolver (bundler-resolve.ts): made once, its bundler config's aliases read at its start. */
-let bundler: Promise<BundlerResolve> | undefined;
+let tuneResolver: Promise<BundlerResolve> | undefined;
 
 /**
  * An import of `importer` (absolute) resolved as the project's own bundler
@@ -809,8 +808,8 @@ async function resolved(
   importer: string
 ): Promise<string | null> {
   if (toolchain === "tune") {
-    bundler ??= bundlerResolver(root);
-    return (await bundler)(source, importer);
+    tuneResolver ??= bundlerResolver(root);
+    return (await tuneResolver)(source, importer);
   }
   const found = await server?.environments.client.pluginContainer
     .resolveId(source, importer)
@@ -3506,6 +3505,9 @@ const BUILD_CONFIGS: Record<
       files: await configRead(bundler, toolchainConfigs(layers)),
     };
   },
+  // Its project has no toolchain a sheet runs on, so none is built ({@link serveTune}).
+  tune: () =>
+    Promise.reject(new StoryRefusal({ message: sheetWords.tuneOnly })),
 };
 
 /**
