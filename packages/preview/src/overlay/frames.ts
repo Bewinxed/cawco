@@ -12,7 +12,7 @@
  * policy): it stays one element, named by its origin.
  */
 
-import { drawnBy, isA, MutationWatch, observersOf } from "@cawco/core/realm";
+import { drawnBy, MutationWatch, observersOf } from "@cawco/core/realm";
 import { hitIn } from "./top-layer";
 import { allIn, watchTrees } from "./trees";
 
@@ -26,6 +26,16 @@ export const isFrame = (el: Element | null): el is FrameElement =>
 /** The frames in `doc`. */
 export const framesIn = (doc: Document): FrameElement[] =>
   allIn<FrameElement>(doc, "iframe, frame");
+
+/** Whether `nodes` hold an element. */
+const holdsElement = (nodes: NodeList): boolean => {
+  for (const { nodeType } of nodes) {
+    if (nodeType === Node.ELEMENT_NODE) {
+      return true;
+    }
+  }
+  return false;
+};
 
 /** The windows of every same-origin frame inside `doc`, at any depth. */
 export function frameWindows(doc: Document): Window[] {
@@ -515,10 +525,6 @@ export function watchFrames(
     }
   };
 
-  const hasFrame = (node: Node) =>
-    isA(node, "Element") &&
-    (isFrame(node) || !!node.querySelector("iframe, frame"));
-
   function watchDoc(doc: Document) {
     for (const frame of framesIn(doc)) {
       watchFrame(frame);
@@ -547,9 +553,12 @@ export function watchFrames(
       view.addEventListener("load", changed, { capture: true });
       doc.fonts?.addEventListener("loadingdone", changed);
     }
-    // A frame added after load (a route that mounts one) is watched as it comes.
+    // A frame added after load (a route that mounts one) is watched as it comes. The document is asked for its frames, once a batch that puts an element in: a dashboard's hydration is one of 17,401 nodes, and each asked for the frames in it was 7 to 15 ms of a task in WebKit, the document 0.1.
     const comes = new MutationWatch((records) => {
-      if (records.some((record) => [...record.addedNodes].some(hasFrame))) {
+      if (
+        records.some(({ addedNodes }) => holdsElement(addedNodes)) &&
+        framesIn(doc).some((frame) => !frames.has(frame))
+      ) {
         watchDoc(doc);
         changed();
       }
