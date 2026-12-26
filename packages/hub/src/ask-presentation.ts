@@ -25,6 +25,7 @@ import {
 import { questionsOf } from "@cawco/core/question";
 import type { PermissionResult } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
+import { subagentAsker } from "@cawco/core/words/permission-lines";
 import type { DbShape } from "./db";
 import type { DelegateTypesShape } from "./db/delegate-types";
 import { boardTitle } from "./labels";
@@ -137,7 +138,7 @@ export const createAskPresenter = (
    */
   const askerOf = (
     instanceId: string | undefined,
-    payload: { proposer?: unknown }
+    payload: { proposer?: unknown; subagent?: string }
   ): { asker: string; project?: string } => {
     // A delegate type proposal (type-proposals.ts) is no session's: it
     // names who proposed it and its project ("Caw · cawco").
@@ -146,7 +147,10 @@ export const createAskPresenter = (
     }
     const [row] = instanceId ? db.getInstancesByIds([instanceId]) : [];
     if (row) {
-      return sessionAsker(row);
+      const session = sessionAsker(row);
+      return payload.subagent
+        ? { ...session, asker: subagentAsker(payload.subagent, session.asker) }
+        : session;
     }
     return { asker: instanceId ? shortId(instanceId) : "A session" };
   };

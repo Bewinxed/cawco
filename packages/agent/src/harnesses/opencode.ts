@@ -239,8 +239,11 @@ import {
   assertPluginLoaded,
   at,
   CAWCO_MCP_SERVER,
+  endRun,
+  endRuns,
   errorText,
   heardFetch,
+  heldSession,
   type McpNotConnected,
   notAnswered,
   notFound,
@@ -292,6 +295,8 @@ import {
 import {
   askOpencode,
   forgetBackground,
+  type GateEvent,
+  isGate,
   NO_SESSION,
   NO_WORKFLOW_SKILLS,
   OpencodeSession,
@@ -5615,9 +5620,61 @@ class OpencodeHarness implements Harness<"opencode"> {
       }
       return;
     }
+    this.#routeSubagent(event, sid, identity);
+  }
+
+  /** The session carried here that subagent `sid` is known to work for. */
+  #starterOf(
+    sid: string,
+    identity: ServerIdentity
+  ): OpencodeSession | undefined {
+    return [...this.#sessions.values()].findLast(
+      (one) =>
+        one.started(sid) &&
+        this.#sessionOwners.get(one.instanceId)?.procId === identity.procId
+    );
+  }
+
+  /** One event of a subagent `sid`: its asks go to the session it works for, and what it does to the call that runs it. */
+  #routeSubagent(event: V2Event, sid: string, identity: ServerIdentity): void {
+    const starter = this.#starterOf(sid, identity);
+    if (isGate(event)) {
+      if (starter) {
+        starter.gate(event);
+      } else {
+        detach(this.#gateOfUnknown(event, sid, identity), "gateOfUnknown");
+      }
+      return;
+    }
+    if (
+      event.type === "session.execution.succeeded" ||
+      event.type === "session.execution.failed" ||
+      event.type === "session.execution.interrupted"
+    ) {
+      starter?.runEnded(sid);
+    }
     const child = this.#children.get(sid);
     if (child && child.identity.procId === identity.procId) {
       child.parent.handleChild(event, child.callID);
+    }
+  }
+
+  /** An ask of a session nothing here has named: a subagent from before this agent started, taken up again, which no event announces. Its server says whose it is. */
+  async #gateOfUnknown(
+    event: GateEvent,
+    sid: string,
+    identity: ServerIdentity
+  ): Promise<void> {
+    const client = this.#clientForGeneration(identity);
+    const asker = answerOf(
+      await askOpencode((options) => heldSession(client, sid, options)),
+      `whose subagent ${sid} is`
+    );
+    const starter =
+      asker?.parentID && this.#sessionForSid(asker.parentID, identity);
+    if (starter) {
+      starter.handleChildCreated(sid, asker.agent, asker.title);
+      starter.gate(event);
     }
   }
 
@@ -5792,15 +5849,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (!client) {
       return false;
     }
-    answerOf(
-      await askOpencode((options) =>
-        client.session.interrupt({ sessionID: sessionKey }, options)
-      ),
-      `the interrupt of ${sessionKey}`
-    );
-    if (sessionKey in (await active(client))) {
-      throw new Error(`OpenCode session ${sessionKey} is still running`);
-    }
+    await endRun(client, sessionKey);
     return true;
   }
 
@@ -5856,7 +5905,6 @@ class OpencodeHarness implements Harness<"opencode"> {
     };
   }
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: runner idle and last-directory-owner confirmation must remain one ordered transaction
   async endSession(
     sessionKey: string,
     dir: string,
@@ -5884,30 +5932,11 @@ class OpencodeHarness implements Harness<"opencode"> {
       }
       return;
     }
-    const active = async (server: OpencodeClient) =>
-      answerOf(
-        await askOpencode((options) => server.session.active(options)),
-        "which sessions run"
-      );
     const generations = await this.#completeGenerations();
     for (const identity of generations) {
       const client = this.#clientForGeneration(identity);
-      if (sessionKey in (await active(client))) {
-        // Interrupt only this session on its captured generation.
-        answerOf(
-          await askOpencode((options) =>
-            client.session.interrupt({ sessionID: sessionKey }, options)
-          ),
-          `the interrupt of ${sessionKey}`
-        );
-      }
-      // Positive idle receipt precedes resource release.
-      const after = await active(client);
-      if (sessionKey in after) {
-        throw new Error(
-          "This session didn't end: OpenCode still runs its turn after it was interrupted. End it again."
-        );
-      }
+      // Its runs are over before what it holds is released.
+      await endRuns(client, sessionKey);
       for (const [id, session] of this.#sessions) {
         if (id === instanceId && session.sessionId === sessionKey) {
           await session.dispose();

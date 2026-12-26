@@ -170,6 +170,7 @@ import {
   answerOf,
   assertPluginLoaded,
   at,
+  endRuns,
   errorTag,
   errorText,
   inFolder,
@@ -184,6 +185,7 @@ import {
   SEND_NOW_METADATA,
   type ServerLife,
   sessionIdOf,
+  subagentsRunning,
   waitForMcp,
 } from "./opencode-client";
 import {
@@ -956,7 +958,7 @@ interface ParkedForm {
   readonly id: string;
   /** The keys of its fields that name a page to open. */
   readonly pages: readonly string[];
-  /** The session OpenCode filed it under: this one, or none ({@link NO_SESSION}). */
+  /** The session OpenCode filed it under: this one, a subagent of its, or none ({@link NO_SESSION}). */
   readonly sessionID: string;
   /** The call it was asked in. */
   readonly toolUseId?: string;
@@ -1260,6 +1262,34 @@ const endedToolResult = (
     event.type === "session.tool.failed"
   );
 
+/** What raises or settles an ask: a tool's permission, or a form. */
+export type GateEvent = Extract<
+  V2Event,
+  {
+    type:
+      | "form.cancelled"
+      | "form.created"
+      | "form.replied"
+      | "permission.asked"
+      | "permission.replied";
+  }
+>;
+
+const GATES: ReadonlySet<string> = new Set([
+  "form.cancelled",
+  "form.created",
+  "form.replied",
+  "permission.asked",
+  "permission.replied",
+] satisfies GateEvent["type"][]);
+
+/** Whether `event` raises or settles an ask. */
+export const isGate = (event: V2Event): event is GateEvent =>
+  GATES.has(event.type);
+
+/** What a subagent is called on its asks until OpenCode has said what it was started as. */
+const SUBAGENT = "Subagent";
+
 export class OpencodeSession implements HarnessSession {
   /** Set when the agent attaches to a session its server already held (opencode.ts). */
   attached: () => void = () => undefined;
@@ -1535,6 +1565,8 @@ export class OpencodeSession implements HarnessSession {
   /** The running calls an ask was raised for: one refused that is not here was refused with nobody asked ({@link #sayRefused}). */
   readonly #askedCalls = new Set<string>();
   readonly #resolvedGates = new Set<string>();
+  /** The session each open permission ask is of, this one or a subagent's, by the ask: it is answered in that session, and ends with that session's run. */
+  readonly #askedBy = new Map<string, string>();
   /** The rule each open ask's "Always allow" saves, by its id ({@link rememberable}); an ask with none is allowed once. */
   readonly #rememberable = new Map<
     string,
@@ -2224,6 +2256,19 @@ export class OpencodeSession implements HarnessSession {
           });
         }
         break;
+      case "form.cancelled":
+      case "form.created":
+      case "form.replied":
+      case "permission.asked":
+      case "permission.replied":
+        this.gate(event);
+        break;
+    }
+  }
+
+  /** An ask of the session's, or of a subagent of its, raised or settled. */
+  gate(event: GateEvent): void {
+    switch (event.type) {
       case "permission.asked":
         detach(this.#asked(event.data), "asked");
         break;
@@ -2233,6 +2278,7 @@ export class OpencodeSession implements HarnessSession {
         }
         this.#resolvedGates.add(event.data.requestID);
         this.#rememberable.delete(event.data.requestID);
+        this.#askedBy.delete(event.data.requestID);
         this.#waitEnded(this.#parkedAsks, event.data.requestID);
         this.#ctx.permissionResolved?.(event.data.requestID);
         break;
@@ -2250,6 +2296,8 @@ export class OpencodeSession implements HarnessSession {
           event.type === "form.cancelled" ? "cancelled" : "answered"
         );
         break;
+      default:
+        unhandled("read", event);
     }
   }
 
@@ -2370,8 +2418,10 @@ export class OpencodeSession implements HarnessSession {
 
   #turnEnded(closing?: TurnClosing): void {
     this.#turnRevision += 1;
-    // What the turn waited on ends with it: OpenCode drops a turn's open asks
-    // as the turn ends, and its tool calls with it.
+    // What the turn waited on ends with it, its tool calls and its asks.
+    if (this.sessionId) {
+      this.runEnded(this.sessionId);
+    }
     this.#parkedAsks.clear();
     this.#runningTools.clear();
     this.#busyValue = false;
@@ -2710,7 +2760,13 @@ export class OpencodeSession implements HarnessSession {
     );
   }
 
-  /** A tool permission ask: the session's mode answers it, or the hub parks it, with the rule an "Always allow" saves. */
+  /** What the subagent `sessionID` is called; undefined for a session that is none of this one's. */
+  #subagentOf(sessionID: string): string | undefined {
+    const info = this.#childInfo.get(sessionID);
+    return info && (info.title || info.agent || SUBAGENT);
+  }
+
+  /** A tool permission ask, the session's or a subagent's: the session's mode answers it, or the hub parks it, with the rule an "Always allow" saves. */
   async #asked(asked: PermissionRequest): Promise<void> {
     if (asked.id.startsWith(SAVE_ASK_PREFIX)) {
       return;
@@ -2727,7 +2783,8 @@ export class OpencodeSession implements HarnessSession {
       return;
     }
     this.#seenGates.add(asked.id);
-    if (asked.source) {
+    this.#askedBy.set(asked.id, asked.sessionID);
+    if (asked.source && !this.started(asked.sessionID)) {
       this.#askedCalls.add(asked.source.id);
     }
     if (gone !== undefined) {
@@ -2756,7 +2813,16 @@ export class OpencodeSession implements HarnessSession {
       );
       return;
     }
-    this.#waitBegan(this.#parkedAsks, asked.id);
+    await this.#putToPerson(asked);
+  }
+
+  /** `asked` put to the person, by the name of the subagent it is of when it is one's. */
+  async #putToPerson(asked: PermissionRequest): Promise<void> {
+    const by = this.#subagentOf(asked.sessionID);
+    // The session's own turn waits on its own asks alone.
+    if (by === undefined) {
+      this.#waitBegan(this.#parkedAsks, asked.id);
+    }
     const resources = rememberable(asked);
     const scope = resources && (await this.#savedReach());
     // Answered while that was read: nothing waits any more.
@@ -2772,6 +2838,7 @@ export class OpencodeSession implements HarnessSession {
       input: asked.metadata ?? { resources: asked.resources },
       requestKind: "tool",
       ...(asked.source ? { toolUseId: asked.source.id } : {}),
+      ...(by === undefined ? {} : { subagent: by }),
       ...(scope
         ? { grants: resources.map((one) => savedGrant(asked, one, scope)) }
         : {}),
@@ -2862,10 +2929,14 @@ export class OpencodeSession implements HarnessSession {
       );
       detach(
         this.#replyForm(form, {
-          message: deniedToolWords.questionInstead(
-            OPENCODE.nativeTools.questions.join(", "),
-            askToolOn(OPENCODE.kind)
-          ),
+          message: this.started(form.sessionID)
+            ? deniedToolWords.questionInSubagent(
+                OPENCODE.nativeTools.questions.join(", ")
+              )
+            : deniedToolWords.questionInstead(
+                OPENCODE.nativeTools.questions.join(", "),
+                askToolOn(OPENCODE.kind)
+              ),
         }),
         "replyForm"
       );
@@ -2897,12 +2968,17 @@ export class OpencodeSession implements HarnessSession {
     questions: UserQuestion[]
   ): void {
     this.#questions.set(requestId, form);
-    this.#waitBegan(this.#parkedAsks, requestId);
+    const by = this.#subagentOf(form.sessionID);
+    // The session's own turn waits on its own asks alone.
+    if (by === undefined) {
+      this.#waitBegan(this.#parkedAsks, requestId);
+    }
     this.#ctx.permission({
       requestId,
       toolName: ASK_USER_QUESTION,
       input: { questions },
       requestKind: "question",
+      ...(by === undefined ? {} : { subagent: by }),
       ...(form.toolUseId ? { toolUseId: form.toolUseId } : {}),
     });
   }
@@ -2977,18 +3053,24 @@ export class OpencodeSession implements HarnessSession {
     };
     const read = fromPromise(() =>
       askOpencode(async (options): Promise<void> => {
+        const asking = [sessionID, ...(await this.#subagentsRunning(options))];
         if (kind === "permission") {
-          const open = await this.#client.permission.list(
-            { sessionID },
-            options
+          const open = await Promise.all(
+            asking.map((one) =>
+              this.#client.permission.list({ sessionID: one }, options)
+            )
           );
-          await Promise.all(open.map((ask) => this.#asked(ask)));
+          await Promise.all(open.flat().map((ask) => this.#asked(ask)));
         } else {
           const [own, here] = await Promise.all([
-            this.#client.session.form.list({ sessionID }, options),
+            Promise.all(
+              asking.map((one) =>
+                this.#client.session.form.list({ sessionID: one }, options)
+              )
+            ),
             this.#client.form.list(at(this.#directory), options),
           ]);
-          for (const form of own) {
+          for (const form of own.flat()) {
             this.#formAsked(form);
           }
           this.#sharedForms(
@@ -3183,7 +3265,8 @@ export class OpencodeSession implements HarnessSession {
     if (settled.outcome === "answered") {
       this.#ctx.permissionResolved?.(requestId, "answered", settled.answer);
     }
-    const sessionID = this.#opencodeSessionId();
+    const sessionID = this.#askedBy.get(requestId) ?? this.#opencodeSessionId();
+    this.#askedBy.delete(requestId);
     detach(
       withRestartHold("write", `permission:${requestId}`, () =>
         askOpencode((options) =>
@@ -3271,13 +3354,43 @@ export class OpencodeSession implements HarnessSession {
 
   // ------------------------------------------------------------- children
 
-  /** A `session.created` event named a child of this session; its agent and title for the bind. */
+  /** Session `childId` is a subagent of this one; its agent and title for the bind and its asks. */
   handleChildCreated(
     childId: string,
     agent: string | undefined,
     title: string | undefined
   ): void {
     this.#childInfo.set(childId, { agent, title });
+  }
+
+  /** Whether session `childId` is a subagent known to work for this one. */
+  started(childId: string): boolean {
+    return this.#childInfo.has(childId);
+  }
+
+  /** The run of `sessionID`, this session or a subagent of its, ended, by itself or stopped: OpenCode drops what it had asked, unsaid, and nobody is asked it any more. */
+  runEnded(sessionID: string): void {
+    for (const [requestId, by] of this.#askedBy) {
+      if (by === sessionID) {
+        this.#askedBy.delete(requestId);
+        this.#resolvedGates.add(requestId);
+        this.#rememberable.delete(requestId);
+        this.#ctx.permissionResolved?.(requestId, "cancelled");
+      }
+    }
+  }
+
+  /** The session's subagents that run now, as its server lists them, each kept as {@link started} one. */
+  async #subagentsRunning(options: { signal: AbortSignal }): Promise<string[]> {
+    const running = await subagentsRunning(
+      this.#client,
+      this.#opencodeSessionId(),
+      options
+    );
+    for (const { agent, id, title } of running) {
+      this.handleChildCreated(id, agent, title);
+    }
+    return running.map(({ id }) => id);
   }
 
   /** Links a `subagent` call to its child session; emits the branch-opening frame once. */
@@ -4930,10 +5043,14 @@ export class OpencodeSession implements HarnessSession {
     this.#parkedAsks.clear();
     this.#runningTools.clear();
     this.#clearStallTimer();
-    await this.#client.session
-      .interrupt({ sessionID: this.#opencodeSessionId() })
-      // biome-ignore lint/suspicious/noEmptyBlockStatements: stop() is tearing down regardless; the interrupt's own failure is not actionable
-      .catch(() => {});
+    // Torn down whatever its server says: an interrupt that failed is said, and stops nothing.
+    await endRuns(this.#client, this.#opencodeSessionId()).catch(
+      (error: unknown) => {
+        console.warn(
+          `[opencode] ${this.instanceId}: its turn was not interrupted as it stopped: ${errorText(error)}`
+        );
+      }
+    );
     // Stopped, it holds its credential no longer; its next start installs one.
     try {
       forgetOpencodeCredential(this.#opencodeSessionId());

@@ -14,6 +14,10 @@ export const askerLine = (
     ? `${presentation.asker} in ${presentation.project}`
     : presentation.asker;
 
+/** Who asks when a session's subagent does: the subagent by the label it was started with, and the session it works for. */
+export const subagentAsker = (subagent: string, session: string): string =>
+  `${subagent}, a subagent of ${session}`;
+
 /** How far a standing grant reaches, as its sentence ends it. */
 const grantReach: Record<GrantScope, string> = {
   restart: "until this session restarts",

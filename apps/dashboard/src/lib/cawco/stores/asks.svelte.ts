@@ -176,6 +176,7 @@ const pendingOf = (
   suggestions: frame.suggestions,
   routedTo: routedOf(frame),
   step: frame.step,
+  subagent: frame.subagent,
   toolUseId: frame.toolUseId,
   raisedAt: frame.raisedAt,
   originInstanceId: frame.originInstanceId,

@@ -72,6 +72,8 @@ export interface PendingPermission {
   routedTo?: "parent";
   /** The step of the asking session's plan it was asked at, by id (core `PermissionRequestFrame.step`). */
   step?: string;
+  /** The subagent of the session whose call it is, by its label (core `PermissionRequestFrame.subagent`). */
+  subagent?: string;
   /** The harness's own updates that save them, held whole: "Always allow" hands them back as they came. */
   suggestions?: unknown[];
   toolName: string;

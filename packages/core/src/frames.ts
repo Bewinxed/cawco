@@ -415,6 +415,8 @@ export interface PermissionRequestFrame {
   sourceFacts?: SourceFacts;
   /** The step of the asking session's plan it was asked at, by id (core plan.ts `stepAt`), stamped by the hub; absent when it was at work on none. */
   step?: string;
+  /** The subagent of the session whose call this is, by the label it was started with; absent when the call is the session's own. */
+  subagent?: string;
   /**
    * The harness's own updates that save {@link grants} (Claude's
    * `PermissionUpdate[]`), held as the provider's: passed through whole and

@@ -12,6 +12,9 @@ export const deniedToolWords = {
    */
   questionInstead: (tool: string, ask: string) =>
     `cawco: ${tool} is off in CawCo, and nothing was asked. Ask the person with ${ask} instead, with \`recommended: true\` on the option you recommend.`,
+  /** A subagent's call of its harness's question tool: it reaches nobody, and its answer goes to the session that started it. */
+  questionInSubagent: (tool: string) =>
+    `cawco: ${tool} is off in CawCo, and nothing was asked. This session is a subagent: put the question in your final answer, and the session that started you reads it.`,
   blankTool: "a denied tool needs a name",
   blankInstead: (tool: string) => `the replacement for “${tool}” is blank`,
   notDenied: (tool: string) => `the fleet does not deny “${tool}”`,

@@ -3089,6 +3089,9 @@
                 "type": "boolean",
                 "const": true
               },
+              "subagent": {
+                "type": "string"
+              },
               "step": {
                 "type": "string"
               }
@@ -3253,6 +3256,9 @@
                     }
                   ]
                 }
+              },
+              "subagent": {
+                "type": "string"
               }
             },
             "required": [
@@ -13366,6 +13372,9 @@
             ]
           },
           "step": {
+            "type": "string"
+          },
+          "subagent": {
             "type": "string"
           },
           "suggestions": {

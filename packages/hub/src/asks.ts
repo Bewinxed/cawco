@@ -385,13 +385,14 @@ const HARNESS_QUESTIONS = z
 const keptAsk = (
   envelope: ArrivingAsk
 ): AskedPermit | AskedQuestion | undefined => {
-  const { toolName, input, grants, suggestions } = envelope.payload;
+  const { toolName, input, grants, subagent, suggestions } = envelope.payload;
   if (toolName !== ASK_USER_QUESTION) {
     return {
       kind: "permit",
       tool: toolName,
       input,
       ...(grants ? { grants } : {}),
+      ...(subagent ? { subagent } : {}),
       ...(suggestions ? { suggestions } : {}),
     };
   }
@@ -412,6 +413,7 @@ const keptAsk = (
         })),
         blocks: true,
         form: true,
+        ...(subagent ? { subagent } : {}),
       }
     : undefined;
 };
@@ -450,12 +452,13 @@ const grantedResult = (
 
 /**
  * What a prompt's process is told of the ask `ask` that waits in its place
- * (core `promptWaitsWords`).
+ * (core `promptWaitsWords`); `subagent` when a subagent made the call.
  */
-const waitingWords = (ask: AskRecord): string =>
+const waitingWords = (ask: AskRecord, subagent: boolean): string =>
   promptWaitsWords(askLink(ask), {
     form: ask.asked.kind === "question",
     routed: ask.routedTo === "parent",
+    subagent,
   });
 
 /** What becomes of a harness's prompt that is no new ask ({@link Asks.arrived}): allowed now, or refused in words saying where it waits. */
@@ -1101,9 +1104,10 @@ export const createAsks = (deps: AsksDeps) => {
       prompt: ArrivingAsk,
       here: boolean
     ): ArrivedPrompt | undefined {
+      const subagent = prompt.payload.subagent !== undefined;
       const kept = deps.asks.get(prompt.requestId ?? "");
       if (kept) {
-        return { kind: "waits", words: waitingWords(kept) };
+        return { kind: "waits", words: waitingWords(kept, subagent) };
       }
       const asked = keptAsk(prompt);
       if (!asked) {
@@ -1128,13 +1132,19 @@ export const createAsks = (deps: AsksDeps) => {
       console.log(
         `[asks] ${asker.id} makes ${prompt.payload.toolName} again while ${open.id} waits: not asked twice`
       );
-      return { kind: "waits", words: waitingWords(open) };
+      return { kind: "waits", words: waitingWords(open, subagent) };
     },
 
     /** What the process of the prompt kept as `id` is told of it ({@link keep}); undefined when none is. */
     waitsWords(id: string): string | undefined {
       const ask = deps.asks.get(id);
-      return ask && waitingWords(ask);
+      return (
+        ask &&
+        waitingWords(
+          ask,
+          "subagent" in ask.asked && ask.asked.subagent !== undefined
+        )
+      );
     },
 
     /**

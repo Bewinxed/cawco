@@ -236,6 +236,8 @@ export interface HarnessContext {
     /** The harness's own updates that save {@link grants}, passed through whole (core `PermissionRequestFrame.suggestions`). */
     suggestions?: unknown[];
     requestKind?: "tool" | "question";
+    /** The subagent of the session whose call it is, by the label it was started with (core `PermissionRequestFrame.subagent`). */
+    subagent?: string;
     /** The tool call the ask gates: its `tool_use` id, which names its transcript row. */
     toolUseId?: string;
   }) => void;

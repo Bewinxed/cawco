@@ -38,6 +38,7 @@ import {
   OpenCode,
   type OpenCodeClient,
   type PluginListOutput,
+  type SessionInfo,
 } from "@opencode/client";
 import { Effect, Schedule } from "effect";
 import { asThrown, fromPromise } from "../rejected";
@@ -307,6 +308,76 @@ export const notTaken = (error: unknown): boolean =>
 export const notFound = (error: unknown): boolean =>
   (errorTag(error) ?? "").endsWith("NotFoundError") ||
   unexpectedStatus(error) === 404;
+
+/** Session `sessionID` as its server holds it; undefined for one it holds no longer. */
+export const heldSession = async (
+  client: OpencodeClient,
+  sessionID: string,
+  options: { signal: AbortSignal }
+): Promise<SessionInfo | undefined> => {
+  try {
+    return await client.session.get({ sessionID }, options);
+  } catch (error) {
+    if (notFound(error)) {
+      return;
+    }
+    throw error;
+  }
+};
+
+/** The subagents of session `sessionID` that run now. */
+export const subagentsRunning = async (
+  client: OpencodeClient,
+  sessionID: string,
+  options: { signal: AbortSignal }
+): Promise<SessionInfo[]> => {
+  const active = await client.session.active(options);
+  const held = await Promise.all(
+    Object.keys(active).map((id) => heldSession(client, id, options))
+  );
+  return held.flatMap((one) => (one?.parentID === sessionID ? [one] : []));
+};
+
+/** Interrupts what session `sessionID` runs, and waits until it has ended: OpenCode answers an interrupt before the run it cuts is over. */
+export const endRun = async (
+  client: OpencodeClient,
+  sessionID: string
+): Promise<void> => {
+  answerOf(
+    await readOpencode(async (options) => {
+      await client.session.interrupt({ sessionID }, options);
+      await client.experimental.session.wait({ sessionID }, options);
+    }),
+    `the interrupt of ${sessionID}`
+  );
+};
+
+/**
+ * Ends what session `sessionID` runs, its subagents' runs with it: what one
+ * has asked waits on an answer nobody can give any more. Theirs end first, as
+ * the end of a subagent's run wakes the session it works for (2.6.7: awake by
+ * the time the wait on the subagent is answered).
+ */
+export const endRuns = async (
+  client: OpencodeClient,
+  sessionID: string
+): Promise<void> => {
+  const subagents = answerOf(
+    await readOpencode((options) =>
+      subagentsRunning(client, sessionID, options)
+    ),
+    "which subagents run"
+  );
+  await Promise.all(subagents.map(({ id }) => endRun(client, id)));
+  // One its server doesn't hold is on another of the machine's servers.
+  const active = answerOf(
+    await readOpencode((options) => client.session.active(options)),
+    "which sessions run"
+  );
+  if (sessionID in active) {
+    await endRun(client, sessionID);
+  }
+};
 
 /** A structured session error in its words (`type status: message`), or any other object as its JSON. */
 const structuredText = (error: object): string => {

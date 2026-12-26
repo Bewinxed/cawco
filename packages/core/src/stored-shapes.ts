@@ -5352,6 +5352,7 @@ const PermissionRequestFrameShape = /* @__PURE__ */ builtOnUse(() =>
       routedTo: z.literal("parent").optional(),
       sourceFacts: SourceFactsShape.unwrap().optional(),
       step: z.string().optional(),
+      subagent: z.string().optional(),
       suggestions: z.array(z.unknown()).optional(),
       toolName: z.string(),
       toolUseId: z.string().optional(),

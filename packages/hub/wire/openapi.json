@@ -62264,6 +62264,10 @@
             "description": "The step of the asking session's plan it was asked at, by id (core plan.ts `stepAt`), stamped by the hub; absent when it was at work on none.",
             "type": "string"
           },
+          "subagent": {
+            "description": "The subagent of the session whose call this is, by the label it was started with; absent when the call is the session's own.",
+            "type": "string"
+          },
           "suggestions": {
             "description": "The harness's own updates that save {@link grants} (Claude's\n`PermissionUpdate[]`), held as the provider's: passed through whole and\nhanded back with an \"Always allow\". Absent where a word is enough\n(`PermissionResult.remember`).",
             "type": "array",
@@ -62870,6 +62874,10 @@
           },
           "step": {
             "description": "The step of the asking session's plan it was asked at, by id (core plan.ts `stepAt`), stamped by the hub; absent when it was at work on none.",
+            "type": "string"
+          },
+          "subagent": {
+            "description": "The subagent of the session whose call this is, by the label it was started with; absent when the call is the session's own.",
             "type": "string"
           },
           "suggestions": {
