@@ -25,7 +25,6 @@
  */
 
 import { relative, resolve } from "node:path";
-import { readWithin } from "@cawco/core/bounded";
 import {
   buildGraphCanvas,
   canvasPage,
@@ -33,6 +32,7 @@ import {
   GRAPH_SCRIPT,
 } from "@cawco/core/graph-canvas";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
+import { shortId } from "@cawco/core/short-id";
 import { CANVAS_PATH, storyRefOf } from "@cawco/core/stage";
 import {
   type BuiltCanvas,
@@ -48,20 +48,34 @@ import {
 } from "@cawco/core/stage-graph";
 import { Effect } from "effect";
 import type { Page } from "playwright-core";
-import { chromiumSandboxed } from "./capabilities";
 import { runPromise } from "./daemon-runtime";
-import { listensNow, reachNow, seenNow, walkClock } from "./in-page/steady";
+import {
+  listensNow,
+  reachedNow,
+  reachNow,
+  seenNow,
+  walkClock,
+} from "./in-page/steady";
 import { fromPromise } from "./rejected";
-import { closeContext, openContext } from "./stage-render";
+import { inSpareTurns, type SpareTurn } from "./spare-turns";
+import { NO_CHROMIUM } from "./stage-render";
 
-/** How long a story has to come to rest once it is asked for. Our call: a whole shell's first draw on a busy machine. */
-const REACH_MS = 30_000;
 /** How many steps are taken into each story where a build has too many to take every one. Our call. */
 const STEPS_EACH = 6;
-/** How long a story has to come to what it draws in a document of its own. Our call: past a fixture that answers late. */
-const COME_MS = 6000;
-/** How long it stays as it came: what another story left running reaches it within this. Our call. */
-const STAY_MS = 250;
+/** How far apart a page's readings are as a story is waited for. Every wait for one is so many readings, never so long by the clock: its page answers one only as it gets the processor, so a story whose page waits for that isn't taken to have failed. Our call. */
+const LOOK_MS = 125;
+/** A reading that took its page this long says the page waits for the processor: 27 ms was the longest of a page that had it, and one of two or three seconds came with every one that shared a core (2026-12-26). Our call. */
+const STARVED_MS = 1000;
+/** How many readings that long end a turn. Our call: one is a hiccup. */
+const STARVED_LOOKS = 2;
+/** How many readings a story has to come to rest in once it is asked for: 30 s of them, a whole shell's first draw. Our call. */
+const REACH_LOOKS = 240;
+/** How many readings a story has to come to what it draws in a document of its own: 6 s of them, past a fixture that answers late. Our call. */
+const COME_LOOKS = 48;
+/** How many readings on it stays as it came: what another story left running reaches it within them. Our call. */
+const STAY_LOOKS = 2;
+/** How many ticks a story read alone has to come to rest in. Our call: as long as {@link COME_LOOKS}. */
+const COME_TICKS = 6;
 /** How far apart a story's own readings are: a clock on it has ticked. */
 const TICK_MS = 1100;
 /** In how many failed steps a story is found before it is the one that is walked no more. Our call. */
@@ -120,14 +134,22 @@ const canvasFile = async (name: string): Promise<Blob | undefined> => {
   return (await canvasBuilt).get(name);
 };
 
+/** A walk's turn ends in the middle of a story: it gives way, or the machine leaves its page too little to tell anything by. What it was at is still owed. */
+class TurnOver extends Error {}
+
 /** A design graph's page as its panel opens it, asked to stand at one story after another (core stage-graph.ts `STAGE_REACH`). */
 class GraphPage {
   #asks = 0;
   readonly #page: Page;
+  /** How many of its readings took {@link STARVED_MS} or longer. */
+  #slow = 0;
   #stands: string | null = null;
 
-  constructor(page: Page) {
+  readonly #turn: SpareTurn;
+
+  constructor(page: Page, turn: SpareTurn) {
     this.#page = page;
+    this.#turn = turn;
   }
 
   /** It stands at story `ref` from now on; what kept it from it, null where it does. */
@@ -143,23 +165,40 @@ class GraphPage {
       still: true,
       to: stateOf(ref),
     };
-    const stood = await readWithin(REACH_MS, () =>
-      this.#page.evaluate(reachNow, {
-        answered: STAGE_REACHED,
-        asked: STAGE_REACH,
-        reach,
-      })
-    );
-    return stood.kind === "answered" ? stood.value : "It never came to rest.";
+    await this.#page.evaluate(reachNow, {
+      answered: STAGE_REACHED,
+      asked: STAGE_REACH,
+      reach,
+    });
+    for (let looks = 1; looks <= REACH_LOOKS; looks += 1) {
+      const failed = await this.#page.evaluate(reachedNow);
+      if (failed !== undefined) {
+        return failed;
+      }
+      await this.wait(LOOK_MS);
+    }
+    return "It never came to rest.";
   }
 
   /** What its document draws now, as a person sees it. */
   async seen(): Promise<Seen> {
     const [drawn] = this.#page.mainFrame().childFrames();
-    return (await drawn?.evaluate(seenNow)) ?? {};
+    const began = performance.now();
+    const seen = (await drawn?.evaluate(seenNow)) ?? {};
+    if (performance.now() - began >= STARVED_MS) {
+      this.#slow += 1;
+      if (this.#slow >= STARVED_LOOKS) {
+        throw new TurnOver("A walk's page waits for the processor.");
+      }
+    }
+    return seen;
   }
 
+  /** `ms` gone by, unless its turn is to give way. */
   async wait(ms: number): Promise<void> {
+    if (this.#turn.givesWay()) {
+      throw new TurnOver("A walk gives way.");
+    }
     await this.#page.waitForTimeout(ms);
   }
 }
@@ -170,24 +209,19 @@ const stateOf = (ref: string): StateRef => {
   return { file, story };
 };
 
-/** A build's graph pages in the shared Chromium, each in a browser context of its own: what a story keeps in the browser goes with it. */
+/** A build's graph pages in the browser of the turn under way ({@link BuildPages.on}), each in a browser context of its own: what a story keeps in the browser goes with it. */
 class BuildPages {
   readonly #at = Date.now();
   readonly #build: BuildToWalk;
   readonly #files: readonly string[];
-  readonly #sandbox: boolean;
   readonly #server: Bun.Server<undefined>;
   readonly #stories: readonly string[];
+  #turn: SpareTurn | null = null;
 
-  constructor(
-    build: BuildToWalk,
-    stories: readonly string[],
-    sandbox: boolean
-  ) {
+  constructor(build: BuildToWalk, stories: readonly string[]) {
     this.#build = build;
     this.#stories = stories;
     this.#files = [...new Set(stories.map((ref) => stateOf(ref).file))];
-    this.#sandbox = sandbox;
     this.#server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -229,12 +263,20 @@ class BuildPages {
     });
   }
 
+  /** Its pages open in the browser of `turn` from now on. */
+  on(turn: SpareTurn): void {
+    this.#turn = turn;
+  }
+
   /** `run` given a page that stands at nothing yet. */
   async open<T>(run: (page: GraphPage) => Promise<T>): Promise<T> {
-    const context = await openContext(
-      { viewport: { width: 1440, height: 900 } },
-      this.#sandbox
-    );
+    const turn = this.#turn;
+    if (!turn) {
+      throw new Error("A walk's page was asked for outside its turns.");
+    }
+    const context = await turn.browser.newContext({
+      viewport: { width: 1440, height: 900 },
+    });
     try {
       const page = await context.newPage();
       await page.addInitScript(walkClock, this.#at);
@@ -244,9 +286,9 @@ class BuildPages {
       }
       await page.goto(at.href);
       await page.evaluate(listensNow, LISTENING);
-      return await run(new GraphPage(page));
+      return await run(new GraphPage(page, turn));
     } finally {
-      await closeContext(context);
+      await context.close().catch(() => undefined);
     }
   }
 
@@ -261,14 +303,13 @@ class BuildPages {
       if (threw !== null) {
         return threw;
       }
-      const end = Date.now() + COME_MS;
       let last = await page.seen();
       let moving = new Set<string>();
-      for (;;) {
+      for (let ticks = 1; ; ticks += 1) {
         await page.wait(TICK_MS);
         const now = await page.seen();
         const moved = placesApart(last, now);
-        if (moved.every((one) => moving.has(one)) || Date.now() >= end) {
+        if (moved.every((one) => moving.has(one)) || ticks >= COME_TICKS) {
           return [last, now];
         }
         last = now;
@@ -306,19 +347,18 @@ class BuildPages {
     if (threw !== null) {
       return `It throws: ${threw}`;
     }
-    const end = Date.now() + COME_MS;
     let stood = 0;
-    for (;;) {
+    for (let looks = 1; ; looks += 1) {
       const now = await page.seen();
       const [place] = placesApart(seen, now, restless);
-      if (place !== undefined && Date.now() >= end) {
-        return apartSaid(place, seen, now);
-      }
-      if (place === undefined && stood > 0 && Date.now() - stood >= STAY_MS) {
+      stood = place === undefined ? stood + 1 : 0;
+      if (stood > STAY_LOOKS) {
         return null;
       }
-      stood = place === undefined ? stood || Date.now() : 0;
-      await page.wait(STAY_MS / 2);
+      if (place !== undefined && looks >= COME_LOOKS) {
+        return apartSaid(place, seen, now);
+      }
+      await page.wait(LOOK_MS);
     }
   }
 }
@@ -436,141 +476,188 @@ class Steps {
   }
 }
 
-/** Every story of `stories` read alone in build `pages`; one nothing can be told by is `found` apart. */
-async function readEach(
-  pages: BuildPages,
-  stories: readonly string[],
-  found: Record<string, StorySteady>,
-  wanted: () => Promise<boolean>
-): Promise<Map<string, Alone>> {
-  const own = new Map<string, Alone>();
-  const read = async (ref: string) => {
-    const alone = (await wanted()) && (await pages.alone(ref));
-    if (typeof alone === "string") {
-      found[ref] = { apart: alone };
-    } else if (alone) {
-      own.set(ref, alone);
-    }
-  };
-  await runPromise(
-    Effect.forEach(stories, (ref) => fromPromise(() => read(ref)), {
-      concurrency: OPEN_AT_ONCE,
-      discard: true,
-    })
-  );
-  return own;
-}
+/** What a walk goes by, kept from one of its turns to the next (spare-turns.ts). */
+class Walk {
+  readonly #found: Record<string, StorySteady> = {};
+  /** How often each story met what one well before it left. */
+  readonly #met = new Map<string, number>();
+  /** How each story draws alone. */
+  readonly #own = new Map<string, Alone>();
+  readonly #pages: BuildPages;
+  #steps: Steps | null = null;
+  readonly #stories: readonly string[];
+  readonly #wanted: () => Promise<boolean>;
 
-/** What a walk goes by: the build's pages, its steps, how each story draws alone, and whether anyone still wants to know. */
-interface Walk {
-  own: ReadonlyMap<string, Alone>;
-  pages: BuildPages;
-  steps: Steps;
-  wanted: () => Promise<boolean>;
-}
+  constructor(
+    pages: BuildPages,
+    stories: readonly string[],
+    wanted: () => Promise<boolean>
+  ) {
+    this.#pages = pages;
+    this.#stories = stories;
+    this.#wanted = wanted;
+  }
 
-/** One document, `page`, walked for {@link WALK_MS} (`on`: more steps are owed), until none is owed or `wanted`, or until a story doesn't come to what it draws alone: how, and how many stood before it there. */
-async function walkOne(
-  { own, pages, steps, wanted }: Walk,
-  page: GraphPage
-): Promise<Failed | "on" | null> {
-  const end = Date.now() + WALK_MS;
-  let from: string | null = null;
-  for (let stood = 0; await wanted(); stood += 1) {
-    const to = steps.next(from);
-    const alone = to && own.get(to);
-    if (!(to && alone)) {
-      break;
+  /** Whether each of its stories stands steady, once every turn is done. */
+  found(): Record<string, StorySteady> {
+    for (const [ref, { after, why }] of this.#steps?.apart() ?? []) {
+      this.#found[ref] = { after, apart: why };
     }
-    const why = await pages.comes(page, to, alone);
+    for (const ref of this.#own.keys()) {
+      this.#found[ref] ??= true;
+    }
+    return this.#found;
+  }
+
+  /** One turn of it on `turn`'s browser, between the stories but those `known` to follow one another; whether nothing is left to do. */
+  async go(turn: SpareTurn, known: readonly string[]): Promise<boolean> {
+    this.#pages.on(turn);
+    const goesOn = async () => !turn.givesWay() && (await this.#wanted());
+    await this.#readEach(goesOn);
+    if (this.#unread().length > 0) {
+      return false;
+    }
+    this.#steps ??= new Steps([...this.#own.keys()], known);
+    while (await goesOn()) {
+      const ended = await this.#walkOne(this.#steps, goesOn);
+      if (!ended) {
+        return true;
+      }
+      if (ended !== "on") {
+        await this.#tell(this.#steps, ended);
+      }
+    }
+    return false;
+  }
+
+  #unread(): string[] {
+    return this.#stories.filter(
+      (ref) => !(this.#own.has(ref) || this.#found[ref])
+    );
+  }
+
+  /** Every story not yet read alone read so; one nothing can be told by is found apart. */
+  async #readEach(goesOn: () => Promise<boolean>): Promise<void> {
+    const read = async (ref: string) => {
+      const alone = (await goesOn()) && (await this.#pages.alone(ref));
+      if (typeof alone === "string") {
+        this.#found[ref] = { apart: alone };
+      } else if (alone) {
+        this.#own.set(ref, alone);
+      }
+    };
+    await runPromise(
+      Effect.forEach(this.#unread(), (ref) => fromPromise(() => read(ref)), {
+        concurrency: OPEN_AT_ONCE,
+        discard: true,
+      })
+    );
+  }
+
+  /** One document walked for {@link WALK_MS} at most (`on`: more steps may be owed), until none is owed (null), or until a story doesn't come to what it draws alone: how, and how many stood before it there. */
+  #walkOne(
+    steps: Steps,
+    goesOn: () => Promise<boolean>
+  ): Promise<Failed | "on" | null> {
+    return this.#pages.open(async (page) => {
+      const end = Date.now() + WALK_MS;
+      let from: string | null = null;
+      for (let stood = 0; ; stood += 1) {
+        const to = steps.next(from);
+        const alone = to && this.#own.get(to);
+        if (!(to && alone)) {
+          return null;
+        }
+        if (Date.now() >= end || !(await goesOn())) {
+          return "on";
+        }
+        const why = await this.#pages.comes(page, to, alone);
+        if (why !== null) {
+          // Owed until it is told whose the fault is: this turn may end before.
+          return { from, stood, to, why };
+        }
+        if (from) {
+          steps.take(from, to);
+        }
+        from = to;
+      }
+    });
+  }
+
+  /** What step `ended`, which failed, says of its stories: taken once more by itself in a new document, whose the fault is. */
+  async #tell(steps: Steps, ended: Failed): Promise<void> {
+    const { from, to, why } = ended;
+    const again = await this.#failsAgain(ended);
     if (from) {
       steps.take(from, to);
     }
-    if (why !== null) {
-      return { from, stood, to, why };
+    if (from && again !== null) {
+      steps.fail(from, to, again);
+      return;
     }
-    from = to;
-    if (Date.now() >= end) {
-      return "on";
+    const met = (this.#met.get(to) ?? 0) + 1;
+    this.#met.set(to, met);
+    if (!from || met === MET_MOST) {
+      this.#found[to] = { ...(from ? { after: from } : {}), apart: why };
+      steps.drop(to);
     }
   }
-  return null;
-}
 
-/** How step `failed` fails taken by itself in a new document: null where it goes well there, or its story stood first. */
-async function failsAgain(
-  { own, pages }: Walk,
-  { from, stood, to, why }: Failed
-): Promise<string | null> {
-  const first = from && own.get(from);
-  const then = own.get(to);
-  if (!(first && then)) {
-    return null;
+  /** How a step that failed fails taken by itself in a new document: null where it goes well there, or its story stood first. */
+  async #failsAgain({ from, stood, to, why }: Failed): Promise<string | null> {
+    const first = from && this.#own.get(from);
+    const then = this.#own.get(to);
+    if (!(first && then)) {
+      return null;
+    }
+    return stood > 1
+      ? await this.#pages.open(
+          async (page) =>
+            (await this.#pages.comes(page, from, first)) ??
+            (await this.#pages.comes(page, to, then))
+        )
+      : why;
   }
-  return stood > 1
-    ? await pages.open(
-        async (page) =>
-          (await pages.comes(page, from, first)) ??
-          (await pages.comes(page, to, then))
-      )
-    : why;
 }
 
 /**
  * Whether each of `stories` (`file:Story`) of build `build` stands steady
- * ({@link StorySteady}); null where nobody `wanted` to know any more before
- * it was found. `known`: stories found so already in a build that drew them
- * from the same code, between which no step is taken.
+ * ({@link StorySteady}), found in the turns the machine has to spare
+ * (spare-turns.ts); null where it wasn't: nobody `wanted` to know any more,
+ * or no turn came. `asked`: somebody has the design open. `known`: stories
+ * found so already in a build that drew them from the same code, between
+ * which no step is taken.
  */
 export async function steadyOf(
   build: BuildToWalk,
   stories: readonly string[],
   {
+    asked,
     known,
-    sandbox = chromiumSandboxed(),
+    sandbox,
     wanted,
   }: {
+    asked: boolean;
     known: readonly string[];
-    /** Chromium's own sandbox: the daemon's rule unless the caller knows its own. */
     sandbox?: boolean;
     wanted: () => Promise<boolean>;
   }
 ): Promise<Record<string, StorySteady> | null> {
-  const pages = new BuildPages(build, stories, sandbox);
-  const found: Record<string, StorySteady> = {};
+  const pages = new BuildPages(build, stories);
   try {
-    const own = await readEach(pages, stories, found, wanted);
-    const steps = new Steps([...own.keys()], known);
-    const walk: Walk = { own, pages, steps, wanted };
-    /** How often each story met what one well before it left. */
-    const met = new Map<string, number>();
-    const next = () => pages.open((page) => walkOne(walk, page));
-    for (let ended = await next(); ended; ended = await next()) {
-      if (ended === "on") {
-        continue;
-      }
-      const { from, to, why } = ended;
-      const again = await failsAgain(walk, ended);
-      if (from && again !== null) {
-        steps.fail(from, to, again);
-        continue;
-      }
-      met.set(to, (met.get(to) ?? 0) + 1);
-      if (!from || met.get(to) === MET_MOST) {
-        found[to] = { ...(from ? { after: from } : {}), apart: why };
-        steps.drop(to);
-      }
-    }
-    if (!(await wanted())) {
-      return null;
-    }
-    for (const [ref, { after, why }] of steps.apart()) {
-      found[ref] = { after, apart: why };
-    }
-    for (const ref of own.keys()) {
-      found[ref] ??= true;
-    }
-    return found;
+    const walk = new Walk(pages, stories, wanted);
+    const done = await inSpareTurns(
+      `a design's stories walked (${shortId(build.artifact)})`,
+      { asked, missing: NO_CHROMIUM, sandbox, wanted },
+      (turn) =>
+        walk.go(turn, known).catch((error: unknown) => {
+          if (error instanceof TurnOver) {
+            return false;
+          }
+          throw error;
+        })
+    );
+    return done ? walk.found() : null;
   } finally {
     pages.stop();
   }

@@ -6,6 +6,13 @@
  */
 import type { StageReach, StageReached } from "@cawco/core/stage-graph";
 
+declare global {
+  interface Window {
+    /** What came of the state a walk last asked its page for ({@link reachNow}). */
+    __cawcoReached?: { failed: string | null } | undefined;
+  }
+}
+
 /** Run before a page's own scripts: its `Date` begins at `at`, as every page of a walk's does, so a time a story says ("4 min ago") is the same in each. It only runs on: a story may date what it says, and its app keep the newest. */
 export function walkClock(at: number): void {
   const opened = performance.now();
@@ -24,8 +31,8 @@ export function walkClock(at: number): void {
 export const listensNow = (name: string): Promise<unknown> =>
   Promise.resolve(Reflect.get(window, name)).then(() => null);
 
-/** The page asked to stand at a state (`reach`), as its panel asks it, and what kept it from it; null where it stands. */
-export async function reachNow({
+/** The page asked to stand at a state (`reach`), as its panel asks it; what comes of it is read by {@link reachedNow}. */
+export function reachNow({
   answered,
   asked,
   reach,
@@ -33,22 +40,22 @@ export async function reachNow({
   answered: string;
   asked: string;
   reach: StageReach;
-}): Promise<string | null> {
-  const { promise, resolve } = Promise.withResolvers<string | null>();
+}): void {
+  window.__cawcoReached = undefined;
   const hear = (event: Event) => {
     const { detail } = event as CustomEvent<StageReached>;
     if (detail.ask === reach.ask) {
-      resolve(detail.failed?.message ?? null);
+      removeEventListener(answered, hear);
+      window.__cawcoReached = { failed: detail.failed?.message ?? null };
     }
   };
   addEventListener(answered, hear);
   dispatchEvent(new CustomEvent(asked, { detail: reach }));
-  try {
-    return await promise;
-  } finally {
-    removeEventListener(answered, hear);
-  }
 }
+
+/** What kept the page from the state it was last asked for, null where it stands; undefined until it is known. */
+export const reachedNow = (): string | null | undefined =>
+  window.__cawcoReached?.failed;
 
 /**
  * The document a story is drawn in as a person sees it: each element that paints, by its place

@@ -113,7 +113,7 @@ export interface StageBuild {
   quiet?: true;
   /** Asks build `have` with these of its stories (`file:Story`) read at rest: drawn now where they aren't yet ({@link storiesUnread}), and the build answered with what each read came to ({@link StageBuilt} `sizes`, `threw`, `unreadable`), one that threw drawn again; `fresh` where another build stands on its machine. */
   read?: string[];
-  /** Asks build `have` which of these of its stories (`file:Story`) draw the same whichever stood before ({@link StageBuilt} `steady`), found where they aren't known: minutes on a busy machine, so nobody waits on it. With a `read` of none, which a CawCo older than 2026-12-27 answers with the build as it stands. */
+  /** Asks build `have` which of these of its stories (`file:Story`) draw the same whichever stood before ({@link StageBuilt} `steady`), found where they aren't known: minutes on a busy machine, so nobody waits on it. Done in what the machine has to spare (agent spare-turns.ts); `quiet`, for no view of the design, and so never on its battery. `busy` where no turn for it came. With a `read` of none, which a CawCo older than 2026-12-27 answers with the build as it stands. */
   steady?: string[];
 }
 

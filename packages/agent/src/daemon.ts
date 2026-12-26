@@ -454,6 +454,7 @@ import { folderStands, foldersStand, sameFolderAs } from "./seen-folders";
 import { type SessionSupervisor, Supervisor } from "./session";
 import { sessionServers } from "./session-servers";
 import { setSessionLimits } from "./sessiond-client";
+import { waitedOn } from "./spare-turns";
 import {
   buildStage,
   closingStages,
@@ -3941,22 +3942,24 @@ const startDaemon = (rediscover = false) =>
     // A design folder's stage, started or woken, its pages compiled (stage.ts `ensureDesign`).
     supervisor.declareFencedControl(
       STAGE_DESIGN,
-      (ref, look) => ensureDesign(ports, ref, look),
+      (ref, look) => waitedOn(() => ensureDesign(ports, ref, look)),
       stageLane("design")
     );
     // A canvas's first states file, and (`{ file, files }`) every states file whose report it reads; `opening` as the canvas is made.
     supervisor.declareFencedControl(
       STAGE_ENSURE,
       (ref, named) =>
-        typeof named === "string"
-          ? ensureStage(ports, ref, named)
-          : ensureStage(
-              ports,
-              ref,
-              String(named.file),
-              named.files,
-              named.opening === true
-            ),
+        waitedOn(() =>
+          typeof named === "string"
+            ? ensureStage(ports, ref, named)
+            : ensureStage(
+                ports,
+                ref,
+                String(named.file),
+                named.files,
+                named.opening === true
+              )
+        ),
       stageLane("ensure")
     );
     // A design graph built for the views that only show it, or its build said to stand (stage.ts `buildStage`); and files of that build the hub doesn't hold yet.
@@ -3998,12 +4001,12 @@ const startDaemon = (rediscover = false) =>
     // A served preview's page as its author has it, drawn on its workspace's
     // own server; let go where it runs once the hub lets it go.
     supervisor.declareFencedRead(STAGE_PICTURE, (signal, ref, ask) =>
-      drawServed(ports, ref, ask, signal)
+      waitedOn(() => drawServed(ports, ref, ask, signal))
     );
     // A preview or a page drawn as the panel draws it, for artifact_read's
     // png (artifact-picture.ts); let go where it runs once the hub lets it go.
     supervisor.declareFencedRead(ARTIFACT_PICTURE, (signal, options) =>
-      drawArtifact(options, signal)
+      waitedOn(() => drawArtifact(options, signal))
     );
     // The elements an agent asks about, looked for on the page as the panel
     // draws it (artifact-picture.ts); let go once the hub lets it go.
@@ -4016,7 +4019,7 @@ const startDaemon = (rediscover = false) =>
     // (stage-render.ts); let go where it runs once the hub lets it go, which
     // answers what it drew by then.
     supervisor.declareFencedRead(STAGE_RENDER, (signal, ref, ask) =>
-      renderStage(ports, ref, ask, signal)
+      waitedOn(() => renderStage(ports, ref, ask, signal))
     );
     // A workspace's components, read from its source (design-map), no stage started.
     supervisor.declareFencedControl(
@@ -4027,7 +4030,7 @@ const startDaemon = (rediscover = false) =>
     // A preview's server, started or woken and kept up in its workspace or place (stage.ts): the one the person is served.
     supervisor.declareFencedControl(
       STAGE_SERVE,
-      (ref, serve) => ensureServed(ports, ref, serve),
+      (ref, serve) => waitedOn(() => ensureServed(ports, ref, serve)),
       stageLane("serve")
     );
     // A preview's server no artifact is served from any more, stopped.

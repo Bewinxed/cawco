@@ -736,3 +736,28 @@ export async function takeSlot(
     leaveLine(queue, ticket);
   }
 }
+
+/** Whether a run waits in line for a slot of `place`. */
+export function slotsWaitedFor(place: SlotPlace): boolean {
+  const queue = join(place.dir, "queue");
+  makeFolderSync(queue);
+  return readdirSync(queue).some(
+    (name) => name.startsWith("ticket-") && ticketLives(join(queue, name))
+  );
+}
+
+/**
+ * A slot of `place` for `what`, work nobody waits on, taken only where one
+ * stands free now with nobody in line; null else. Its holder gives it back
+ * once {@link slotsWaitedFor}.
+ */
+export function spareSlot(place: SlotPlace, what: string): SlotLease | null {
+  makeFolderSync(place.dir);
+  if (slotsWaitedFor(place)) {
+    return null;
+  }
+  const { free, held } = lookAtSlots(place);
+  return roomIn(place, held, [])
+    ? takeFree(place, free, `${what}@${where()}`)
+    : null;
+}

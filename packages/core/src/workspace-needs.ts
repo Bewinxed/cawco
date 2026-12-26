@@ -187,6 +187,7 @@ const PROGRAMS = {
     before: "walls",
     package: "perl",
   },
+  pmset: { for: "reading whether a Mac runs off its battery", os: "darwin" },
   pnpm: { for: "asking where the host's pnpm store is" },
   pyenv: { for: "asking where the host's pyenv keeps its versions" },
   rbenv: { for: "asking where the host's rbenv keeps its versions" },

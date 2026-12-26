@@ -234,6 +234,7 @@ import {
 } from "./preview-room";
 import { fromPromise } from "./rejected";
 import { serverRequest } from "./server-dial";
+import { waitedOn } from "./spare-turns";
 import {
   buildFolderOf,
   buildReads,
@@ -2929,14 +2930,17 @@ export async function buildStage(
     return await steadyNow(ports, workspace, ask).catch(failed);
   }
   if (ask.read) {
-    return await buildsRunning.runPromise(
-      `${workspace.id} ${ask.artifact} ${ask.have} read ${ask.read.join(" ")}`,
-      () => readNow(ports, workspace, ask).catch(failed)
+    return await waitedOn(() =>
+      buildsRunning.runPromise(
+        `${workspace.id} ${ask.artifact} ${ask.have} read ${ask.read?.join(" ")}`,
+        () => readNow(ports, workspace, ask).catch(failed)
+      )
     );
   }
-  return ask.quiet
-    ? await inTurn(workspace, ask, () => built(ask)).catch(failed)
-    : await built(ask);
+  if (ask.quiet) {
+    return await inTurn(workspace, ask, () => built(ask)).catch(failed);
+  }
+  return await (ask.look ? built(ask) : waitedOn(() => built(ask)));
 }
 
 /**
@@ -3267,14 +3271,13 @@ async function readNow(
   return kept ? { built: kept } : { fresh: true };
 }
 
-/** The walks that find which stories are steady, one at a time on this machine: nobody waits on one, and each keeps a browser busy for as long as it runs. */
-const walkRoom = Semaphore.makeUnsafe(1);
-
 /**
  * The build the hub holds (`have`) answered with which of the stories it
  * asks (`steady`) draw the same whichever of them stood before (stage-steady.ts), each
- * known kept as it is and the rest found now. `fresh` where another build
- * stands here by now, or takes its place meanwhile, which ends the walk.
+ * known kept as it is and the rest found in what the machine has to spare
+ * (spare-turns.ts). `fresh` where another build stands here by now, or
+ * takes its place meanwhile, which ends the walk; `busy` where it had no
+ * turn, or runs off its battery with no view of the design open (`quiet`).
  */
 async function steadyNow(
   ports: StagePorts,
@@ -3304,16 +3307,15 @@ async function steadyNow(
     key,
     out: join(buildFolderOf(root, ask.artifact), "out"),
   };
-  const found = await runPromise(
-    walkRoom.withPermits(1)(
-      fromPromise(() =>
-        steadyOf(build, asked, {
-          known: storiesSteady(steady),
-          wanted: buildStands(root, ask.artifact, key),
-        })
-      )
-    )
-  );
+  const stands = buildStands(root, ask.artifact, key);
+  const found = await steadyOf(build, asked, {
+    asked: !ask.quiet,
+    known: storiesSteady(steady),
+    wanted: stands,
+  });
+  if (!found && (await stands())) {
+    return { busy: true };
+  }
   const kept = found && (await keepSteady(root, ask.artifact, key, found));
   return kept ? { built: kept } : { fresh: true };
 }

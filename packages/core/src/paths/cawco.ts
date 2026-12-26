@@ -86,6 +86,10 @@ export const sessionLaunchSkillsDir = (): string =>
 export const sessionJobsDir = (): string =>
   join(cawcoDataDir(), "session-jobs");
 
+/** What starts the agent's Chromium for work nobody waits on (agent `chromium.ts` `LEAST`). */
+export const leastChromiumFile = (): string =>
+  join(cawcoDataDir(), "least-chromium");
+
 /**
  * This machine's Claude Code version as its last `claude --version` answered,
  * with the binary it was read from (agent `claude-version.ts`), so an agent's

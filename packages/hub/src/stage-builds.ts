@@ -115,6 +115,9 @@ const OPEN_MS = 5 * LOOK_MS;
 /** How long after stories weren't read (no browser on their machine) a look at their build asks for them again: each ask tries to start one. Our call. */
 const READ_AGAIN_MS = 60_000;
 
+/** How long after a machine had no turn to walk a build's stories in a view of it asks again. Our call. */
+const WALK_AGAIN_MS = 10 * 60_000;
+
 /** How many bytes of files one read asks of a machine at most: base64 in one control reply. Our call, well under the wire's 512 MB. */
 const PULL_BYTES = 24 * 1024 * 1024;
 
@@ -283,8 +286,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   const notRead = new Map<string, { at: number; why: string }>();
   /** Each story (`file:Story`) a view asked to have read of each artifact's build, kept so a look asks again for one that couldn't be: a page may name one its graph does not. */
   const askedFor = new Map<string, Set<string>>();
-  /** The build of each artifact its machine was last asked to walk ({@link steadyAsked}). */
-  const walked = new Map<string, string>();
+  /** The build of each artifact its machine was last asked to walk ({@link steadyAsked}), and, where it had no turn for it, when a view may ask again. */
+  const walked = new Map<string, { again: number; key: string }>();
   /** The artifacts whose first build is being made. */
   const first = new Set<string>();
   /** The edit made under an open view of each design and not built yet, by its artifact: a new one for each, so a build asked before it was found doesn't answer for it ({@link answeredFor}). Kept beside the builds too, so one found before the hub was started again is asked for by the next look. */
@@ -654,20 +657,47 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
   };
 
+  /** Which of `stories` of artifact `id`'s build its machine, `at`, found steady (`found.steady`, `ms` after it was asked) kept with the build, where that is still the one held. */
+  const steadyFound = (
+    id: string,
+    at: BuiltAt,
+    stories: readonly string[],
+    { key, steady = {} }: StageBuilt,
+    ms: number
+  ): void => {
+    const now = heldBuild(id);
+    if (now?.built.key !== key || !deps.row(id)) {
+      return;
+    }
+    keep(id, { ...now.built, steady }, at);
+    const apart = stories.flatMap((ref) => {
+      const is = steady[ref];
+      return is && is !== true
+        ? [`${ref}${is.after ? ` after ${is.after}` : ""}: ${is.apart}`]
+        : [];
+    });
+    console.info(
+      `[stage-builds] ${shortId(id)}: ${storiesSteady(steady).length} of ${stories.length} stories follow one another in one document (known ${Math.round(ms / 1000)} s after it was asked)${apart.length > 0 ? `; apart: ${apart.join("; ")}` : ""}`
+    );
+  };
+
   /**
    * Which stories of artifact `id`'s graph draw the same whichever stood
    * before (core `StageBuilt.steady`) asked of its machine, once for each
    * build: found behind whoever looks at it, by drawing them one after
    * another, and kept with the build, so the graph opens no more documents
-   * than it needs from its next switch on. Until then, and where its machine can't
-   * tell, each seeded story is drawn in a document of its own, as ever.
+   * than it needs from its next switch on. Its machine does it in what it has
+   * to spare, and off its battery only for a design somebody has open
+   * (`viewed`). Until then, and where it can't tell, each seeded story is
+   * drawn in a document of its own, as ever.
    */
-  const steadyAsked = (id: string): void => {
+  const steadyAsked = (id: string, viewed: boolean): void => {
     const held = heldBuild(id);
     const at = held?.at;
+    const last = walked.get(id);
     if (
       !(held && at && drawsGraph(id)) ||
-      walked.get(id) === held.built.key ||
+      (last?.key === held.built.key && !(viewed && Date.now() >= last.again)) ||
       !held.built.page?.seeds.length
     ) {
       return;
@@ -677,7 +707,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     if (stories.length < 2 || stories.every((ref) => steady?.[ref])) {
       return;
     }
-    walked.set(id, key);
+    walked.set(id, { again: Number.POSITIVE_INFINITY, key });
     deps.lifetime.fork(
       "a design's stories walked",
       Effect.promise(async () => {
@@ -686,31 +716,23 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
           artifact: id,
           files: at.files,
           have: key,
+          ...(viewed ? {} : { quiet: true }),
           read: [],
           steady: stories,
         });
-        const now = heldBuild(id);
-        const found = "built" in said ? said.built.steady : undefined;
-        if (!(found && now?.built.key === key && deps.row(id))) {
-          const why = "failed" in said ? said.failed : null;
-          if (why) {
-            console.warn(
-              `[stage-builds] ${shortId(id)}'s stories not walked: ${why}`
-            );
-          }
-          return;
+        if ("busy" in said) {
+          // One that ran off its battery with no view open is asked again by the first; one too busy, by a view a while on.
+          walked.set(id, {
+            again: viewed ? Date.now() + WALK_AGAIN_MS : 0,
+            key,
+          });
+        } else if ("built" in said && said.built.steady) {
+          steadyFound(id, at, stories, said.built, Date.now() - began);
+        } else if ("failed" in said) {
+          console.warn(
+            `[stage-builds] ${shortId(id)}'s stories not walked: ${said.failed}`
+          );
         }
-        keep(id, { ...now.built, steady: found }, at);
-        const together = storiesSteady(found).length;
-        const apart = stories.flatMap((ref) => {
-          const is = found[ref];
-          return is && is !== true
-            ? [`${ref}${is.after ? ` after ${is.after}` : ""}: ${is.apart}`]
-            : [];
-        });
-        console.info(
-          `[stage-builds] ${shortId(id)}: ${together} of ${stories.length} stories follow one another in one document (${Date.now() - began} ms)${apart.length > 0 ? `; apart: ${apart.join("; ")}` : ""}`
-        );
       })
     );
   };
@@ -794,7 +816,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     notRead.delete(id);
     readAsked(id);
     if (told) {
-      steadyAsked(id);
+      steadyAsked(id, deps.shown().includes(id));
       if (!held) {
         opened(id, [...shown]);
       }
@@ -1183,7 +1205,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       lookedAt.set(id, Date.now());
       if ("fresh" in said) {
         readAsked(id);
-        steadyAsked(id);
+        steadyAsked(id, true);
       } else if (!("moved" in said)) {
         return;
       }

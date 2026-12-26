@@ -285,7 +285,7 @@ const unlessLetGo = <T>(asker: AbortSignal, work: Promise<T>) =>
   });
 
 /** The refusal a machine with no Chromium answers a read with. */
-const NO_CHROMIUM =
+export const NO_CHROMIUM =
   "This machine has no Chromium browser for the stage to draw with: install Google Chrome or Chromium (the machine's capability report names the command), then call again.";
 
 /** The canvas's address for a read: its files, the design's arg directions, the state's scheme and width, drawn as the stage's own page. Each file is read whole: what a person's graph names is the hub's to keep (core `namedKept`). */
@@ -440,7 +440,7 @@ let shared: Promise<Browser> | null = null;
 let pagesOpen = 0;
 
 /** A context of its own in the shared browser (launched first when none runs), counted open until {@link closeContext}. */
-export async function openContext(
+async function openContext(
   options: Parameters<Browser["newContext"]>[0],
   sandbox: boolean
 ): Promise<BrowserContext> {
@@ -470,7 +470,7 @@ export async function openContext(
 }
 
 /** A context closed; the shared browser closed with the last. */
-export async function closeContext(context: BrowserContext): Promise<void> {
+async function closeContext(context: BrowserContext): Promise<void> {
   pagesOpen -= 1;
   await context.close().catch(() => undefined);
   if (pagesOpen === 0 && shared) {
