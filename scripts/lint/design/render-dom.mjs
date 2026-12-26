@@ -63,6 +63,7 @@ const BROWSER_FUNCTIONS = new Set([
 const BROWSER_OBJECTS = new Set([
   "document",
   "window",
+  "location",
   "navigator",
   "localStorage",
   "sessionStorage",

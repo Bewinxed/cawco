@@ -5,7 +5,11 @@ language js
 // turns every uncaught throw into a log line: a listener's `error` event
 // with no handler of its own lands there, and the process lives on without
 // serving it.
+// The dashboard's server stands: what reaches its handler is one page's
+// render's, and every door whose `error` would leave it deaf ends it by name
+// (apps/dashboard/serve.ts, inherited-relay.ts).
 `process.$on($event, $handler)` as $hit where {
+  $filename <: not includes "apps/dashboard/serve.ts",
   $on <: or { `on`, `once`, `addListener`, `prependListener`, `prependOnceListener` },
   $event <: r"[\"'`](?:uncaughtException|unhandledRejection)[\"'`]",
   $handler <: not contains or { `process.exit($_)`, `endProcess($_, $_)` },

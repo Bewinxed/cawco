@@ -5,6 +5,7 @@ import type { IncomingMessage, Server } from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { endProcess, listenOrEnd } from "@cawco/core/listeners";
 
 const HEADER = "x-cawco-relay-token";
 
@@ -57,10 +58,7 @@ export async function listenInherited(
   const dir = join(tmpdir(), `cawco-dashboard-${process.pid}-${randomUUID()}`);
   mkdirSync(dir, { mode: 0o700 });
   const path = join(dir, "http.sock");
-  await new Promise<void>((resolve, reject) => {
-    httpServer.once("error", reject);
-    httpServer.listen(path, resolve);
-  });
+  await listenOrEnd(httpServer, path, "[cawco] the dashboard's own socket");
   chmodSync(path, 0o600);
   const tunnels = new Set<net.Socket>();
   const relay = (client: net.Socket): void => {
@@ -128,10 +126,9 @@ export async function listenInherited(
   let listening = 0;
   const listeners = fds.map((fd) => {
     const listener = net.createServer({ allowHalfOpen: true }, relay);
-    listener.on("error", (error) => {
-      httpServer.close();
-      throw error;
-    });
+    listener.on("error", (error) =>
+      endProcess(`[cawco] the dashboard's listening socket ${fd}`, error)
+    );
     listener.listen({ fd }, () => {
       listening += 1;
       if (listening === fds.length) {
