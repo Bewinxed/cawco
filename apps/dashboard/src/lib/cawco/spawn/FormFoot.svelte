@@ -34,7 +34,6 @@
 <div
   class="flex flex-none flex-wrap items-center gap-items pt-items desk:pt-inside hit-gap-x-items coarse:gap-y-groups"
   data-ns-footer
-  data-own-drag
 >
   {#if settings}
     <!-- In a box of their own: the form round this row draws none (it hides

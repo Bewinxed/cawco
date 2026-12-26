@@ -877,11 +877,7 @@
 {/snippet}
 
 {#if sheet}
-  <div
-    data-slot="location-step"
-    class="flex min-h-0 flex-1 flex-col"
-    data-own-drag
-  >
+  <div data-slot="location-step" class="flex min-h-0 flex-1 flex-col">
     <div class="flex flex-none items-center gap-items pt-sheet-room pb-items">
       {@render back?.()}
       <div class={back && "ms-auto"}>{@render sources()}</div>
