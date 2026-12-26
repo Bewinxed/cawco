@@ -9,9 +9,9 @@
  *
  * A package `binaryBundle` leaves out (`external`) is one only a compile
  * loads, by an `import()` the binary never reaches. A module of the binary
- * that imports it by a statement keeps that statement at the bundle's top,
- * and the binary dies as it starts: "Cannot find package". Such an import
- * fails here too.
+ * that imports it by a statement keeps that statement at the top of its
+ * chunk, and whatever loads that chunk fails: "Cannot find package". Such an
+ * import fails here too.
  *
  * It embeds no asset: core binary-assets.ts is given empty, so it needs no
  * `prepare`.
@@ -73,6 +73,8 @@ const VARIANTS: Record<string, BinaryVariant> = {
 };
 
 const imports = new Bun.Transpiler({ loader: "js" });
+/** The line a module opens with stays on top of its chunk (cli.ts's), where Bun runs it and its transpiler refuses it. */
+const HASHBANG = /^#!.*\n/u;
 
 /** The packages left out of the `name` binary that its scripts import by a statement, each in words. */
 async function leftAtTheTop(
@@ -85,7 +87,7 @@ async function leftAtTheTop(
       .filter((output) => output.path.endsWith(".js"))
       .map(async (output) =>
         imports
-          .scanImports(await output.text())
+          .scanImports((await output.text()).replace(HASHBANG, ""))
           .filter(
             ({ kind, path }) =>
               kind === "import-statement" &&
@@ -96,7 +98,7 @@ async function leftAtTheTop(
   );
   return [...new Set(left.flat())].map(
     (path) =>
-      `The ${name} binary can't start: it imports ${path} by a statement, and build-binary.ts leaves ${path} out (\`external\`). Load it by import() where only a compile reaches it, or take it off that list.`
+      `The ${name} binary can't load the code that imports ${path} by a statement: build-binary.ts leaves ${path} out (\`external\`). Load it by import() where only a compile reaches it, or take it off that list.`
   );
 }
 

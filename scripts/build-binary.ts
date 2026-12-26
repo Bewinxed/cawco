@@ -454,7 +454,7 @@ export const binaryBundle = (
   }
 ): Pick<
   Bun.BuildConfig,
-  "define" | "external" | "minify" | "plugins" | "sourcemap"
+  "define" | "external" | "minify" | "plugins" | "sourcemap" | "splitting"
 > => {
   const { pi, requirePi, tui } = piPackages();
   const { assetsSource } = options;
@@ -464,6 +464,11 @@ export const binaryBundle = (
     // executable embeds the source map ("linked" in a compile).
     minify: { whitespace: true, syntax: true, identifiers: false },
     sourcemap: "linked",
+    // Each import() is a chunk of its own, read when it is first reached: as
+    // one script the whole of the binary was parsed at every start, 0.75 s of
+    // a core for `cawco --help` as for the hub. Every chunk stands beside the
+    // entry (/$bunfs/root/), where `import.meta.url` stood before.
+    splitting: true,
     // cpu-features: an optional native addon of ssh2 (dockerode's
     // docker-modem loads it), built by no install here; ssh2 requires it
     // inside a try and goes on without it, and the browser runtime speaks to
