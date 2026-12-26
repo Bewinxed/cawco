@@ -552,12 +552,7 @@ import { hubHttpUrl } from "./hub-self";
 import type { AccountUse, AuthSocket, Forwarded } from "./hub-shapes";
 import { createHubTools, startInstalls } from "./hub-tools";
 import { onOurWire } from "./hub-wire";
-import {
-  BROWSER_ORIGIN,
-  FOLDER_MOVE_ORIGIN,
-  hubWordOf,
-  TASK_WAITS_ORIGIN,
-} from "./hub-words";
+import { FOLDER_MOVE_ORIGIN, hubWordOf, TASK_WAITS_ORIGIN } from "./hub-words";
 import { createInstalls } from "./installs";
 import { instanceTimes } from "./instance-out";
 import { createIntake } from "./intake";
@@ -3210,19 +3205,6 @@ export const createServer = (
     db: { artifacts: db.artifacts, browsers: db.browsers },
     instance: (id) => db.getInstancesByIds([id])[0],
     itemEnded: (row) => itemEnded(row),
-    // Live is a process its machine holds now: a session asleep is told
-    // nothing, as nothing the hub does on its own wakes one (2026-10-23: a
-    // take-over of build-box's browser woke its every sleeping session).
-    liveSessions: (machineId, projectId) =>
-      db
-        .listInstances()
-        .filter(
-          (row) =>
-            row.machineId === machineId &&
-            (row.projectId ?? null) === projectId &&
-            row.status === "running" &&
-            lifecycle.holds(machineId, row.id)
-        ),
     machineName: (machineId) => machineName(machineId),
     mint: (userId, ttlMs) => streamRelay.mint(userId, ttlMs),
     open: async (artifact) => {
@@ -3236,9 +3218,6 @@ export const createServer = (
       registry.broadcast({ verb: "frames", machineId: "hub", payload: frame });
       artifactSessions.moved({ kind: "shown" });
     },
-    // A note its next turn reads: the take-over asks nothing of it.
-    tell: (instanceId, text) =>
-      tellSession(instanceId, text, { name: BROWSER_ORIGIN, quiet: true }),
     // The gate id its browser door is (agent door.ts): its workspace's,
     // else the session's own.
     workspaceOf: (row) => sessionWorkspace(row)?.id ?? row.id,
