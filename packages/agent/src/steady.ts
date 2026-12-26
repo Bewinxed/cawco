@@ -1,0 +1,25 @@
+/** A file read whole though a session may be writing it (own-tree.ts `NotOwn` "changed"). */
+import { Effect, Schedule } from "effect";
+import { runPromise } from "./daemon-runtime";
+import { NotOwn } from "./own-tree";
+import { fromPromise } from "./rejected";
+
+/** How long a file that is being written is read again before it is said. */
+const READ_AGAIN = Schedule.spaced("50 millis").pipe(
+  Schedule.upTo({ duration: "1 second" })
+);
+
+/** Whether `error` says that a file changed as it was read. */
+export const isChanging = (error: unknown): boolean =>
+  error instanceof NotOwn && error.why === "changed";
+
+/** What `read` answers of a file whose writer may be at it: read again where it changed meanwhile ({@link READ_AGAIN}). */
+export const steady = <T>(read: () => Promise<T>): Promise<T> =>
+  runPromise(
+    fromPromise(read).pipe(
+      Effect.retry({
+        schedule: READ_AGAIN,
+        while: ({ cause }) => isChanging(cause),
+      })
+    )
+  );

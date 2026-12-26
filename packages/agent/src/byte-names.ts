@@ -9,7 +9,6 @@
 import {
   chmod,
   lstat,
-  mkdir,
   open,
   readdir,
   readlink,
@@ -19,9 +18,8 @@ import {
   unlink,
 } from "node:fs/promises";
 import { errnoCode, unlessGone } from "@cawco/core/absent";
-import { makeFolder } from "@cawco/core/folders";
 import { type Locks, liftLocks, setLocks } from "./file-locks";
-import { diskName, isUnspoken, nameBytes, textName } from "./text-names";
+import { diskName, nameBytes, textName } from "./text-names";
 
 /** A path, one character for each of its bytes (latin1): joined, split and compared as text, and the same bytes again as {@link onDisk}. A path of ASCII alone is itself. */
 export type Bytes = string;
@@ -119,12 +117,6 @@ export const targetAt = async (path: string): Promise<string> =>
 /** The real path of the text path `path`, as such text: every link on the way followed. */
 export const realPathOf = async (path: string): Promise<string> =>
   textName(await realpath(diskName(path), { encoding: "buffer" }));
-
-/** The folder at the text path `path` made with permissions `mode`, the one it is in there already. */
-export const folderMadeAt = (path: string, mode?: number): Promise<void> =>
-  isUnspoken(path)
-    ? mkdir(diskName(path), { mode })
-    : makeFolder(path, { mode });
 
 /** How much of a file is read at once. */
 const CHUNK_BYTES = 256 * 1024;

@@ -34,18 +34,8 @@
  * answer the hub never had was shown to no one, and is asked again.
  */
 import { createHash, randomBytes } from "node:crypto";
-import {
-  chmod,
-  lstat,
-  readFile,
-  rename,
-  rm,
-  rmdir,
-  symlink,
-  unlink,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
+import type { BigIntStats } from "node:fs";
+import { lstat, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { saidPath } from "@cawco/core/path-words";
@@ -61,13 +51,7 @@ import type {
 } from "@cawco/core/workspace/controls";
 import { keepWritten } from "@cawco/core/written-folders";
 import { namedAndMore } from "@cawco/providers/names";
-import {
-  bytesOf,
-  folderMadeAt,
-  namesAt,
-  targetAt,
-  whileOpen,
-} from "./byte-names";
+import { bytesOf, namesAt, whileOpen } from "./byte-names";
 import { carryFolder, copyWithLinks, flushedWhole } from "./carry";
 import {
   basedOn,
@@ -76,8 +60,8 @@ import {
   caughtUp,
   changedInFolder,
   changeSetOf,
-  delegateFile,
   delegateMode,
+  delegateTree,
   differsFromFolder,
   entryIn,
   type FolderMode,
@@ -108,7 +92,16 @@ import {
   workOf,
   writeLayer,
 } from "./layer";
+import {
+  type Folder,
+  inItsFolder,
+  laid,
+  NotOwn,
+  type ReadEntry,
+  withEntry,
+} from "./own-tree";
 import { errorText } from "./session-log";
+import { isChanging, steady } from "./steady";
 import {
   diskName,
   folderOf,
@@ -122,25 +115,58 @@ import {
 /** The most of one version of a file a conflict shows as text. */
 const VERSION_TEXT_LIMIT = 64 * 1024;
 
-/** One version of `path` as a conflict shows it: gone, a link, a folder, binary or too large, or its text. */
-const versionOf = async (path: string | undefined): Promise<ChangeVersion> => {
-  const info = path
-    ? await lstat(diskName(path), { bigint: true }).catch(() => undefined)
-    : undefined;
-  if (!(path && info) || isWhiteout(info)) {
+/** One version of a path as a conflict shows it, the entry `path` of the tree at `root`: gone, a link, a folder, binary or too large, or its text. */
+const versionOf = async (
+  tree: { path: string; root: string } | undefined
+): Promise<ChangeVersion> => {
+  const info =
+    tree &&
+    (await lstat(diskName(nameIn(tree.root, tree.path)), {
+      bigint: true,
+    }).catch(() => undefined));
+  if (!(tree && info) || isWhiteout(info)) {
     return { kind: "gone" };
-  }
-  if (info.isSymbolicLink()) {
-    return { kind: "link", target: await targetAt(path) };
   }
   if (info.isDirectory()) {
     return { kind: "folder" };
   }
   const bytes = Number(info.size);
+  if (info.isFile() && bytes > VERSION_TEXT_LIMIT) {
+    return { kind: "large", bytes };
+  }
+  try {
+    return await steady(() => withEntry(tree.root, tree.path, shownOf));
+  } catch (error) {
+    if (errnoCode(error) === "ENOENT") {
+      return { kind: "gone" };
+    }
+    if (error instanceof NotOwn) {
+      return { kind: "binary", bytes };
+    }
+    throw error;
+  }
+};
+
+/** What {@link versionOf} shows of an entry as it is read. */
+const shownOf = async (
+  made: ReadEntry,
+  { size }: { size: bigint }
+): Promise<ChangeVersion> => {
+  if ("link" in made) {
+    return { kind: "link", target: made.link };
+  }
+  const bytes = Number(size);
   if (bytes > VERSION_TEXT_LIMIT) {
     return { kind: "large", bytes };
   }
-  const read = await readFile(diskName(path));
+  const parts: Buffer[] = [];
+  await made.bytes({
+    writeFile: (part) => {
+      parts.push(Buffer.from(part));
+      return Promise.resolve();
+    },
+  });
+  const read = Buffer.concat(parts);
   return read.includes(0)
     ? { kind: "binary", bytes }
     : { kind: "text", text: read.toString("utf8") };
@@ -168,19 +194,26 @@ const treeStamp = async (folder: string, rel: string): Promise<string> => {
 /** The delegate's version of `rel` by what it is, so the same one written again is the same: its kind, mode and content. */
 const contentStamp = async (layer: Layer, rel: string): Promise<string> => {
   const stamp = await versionStamp(layer, rel);
-  const from = delegateFile(layer, rel);
+  const from = delegateTree(layer, rel);
   if (!from || stamp === "gone" || stamp === "folder") {
     return stamp;
   }
-  const info = await lstat(diskName(from));
-  return createHash("sha256")
-    .update(`${info.mode}\0`)
-    .update(
-      info.isSymbolicLink()
-        ? nameBytes(await targetAt(from))
-        : await readFile(diskName(from))
-    )
-    .digest("hex");
+  return await steady(() =>
+    withEntry(from.root, from.path, async (made, { mode }) => {
+      const hash = createHash("sha256").update(`${mode}\0`);
+      if ("link" in made) {
+        hash.update(nameBytes(made.link));
+      } else {
+        await made.bytes({
+          writeFile: (part) => {
+            hash.update(part);
+            return Promise.resolve();
+          },
+        });
+      }
+      return hash.digest("hex");
+    })
+  );
 };
 
 /** One path of a change set, with what of F it takes away. */
@@ -244,7 +277,7 @@ const conflictAt = async (
   isWritten = true
 ): Promise<Conflict> => ({
   delegate: isWritten
-    ? await versionOf(delegateFile(layer, path))
+    ? await versionOf(delegateTree(layer, path))
     : { kind: "gone" },
   isWritten,
   now: {
@@ -253,7 +286,9 @@ const conflictAt = async (
   },
   path,
   yours: await versionOf(
-    (await heldAt(layer.folder, path)) ? nameIn(layer.folder, path) : undefined
+    (await heldAt(layer.folder, path))
+      ? { path, root: layer.folder }
+      : undefined
   ),
 });
 
@@ -457,8 +492,8 @@ const saveFirst = async (
 /** A path of F that changed between the landing's scan and its touching it: the landing stops there. */
 class ChangedMeanwhile extends Error {
   readonly path: string;
-  constructor(path: string) {
-    super(`${path} changed as it was being landed`);
+  constructor(path: string, options?: ErrorOptions) {
+    super(`${path} changed as it was being landed`, options);
     this.path = path;
   }
 }
@@ -489,20 +524,36 @@ const look = async (
   rel: string,
   stamp: string
 ): Promise<void> => {
-  const info = await entryIn(folder, rel);
-  if ((info ? stampOf(info) : "gone") !== stamp) {
+  isStill(await entryIn(folder, rel), rel, stamp);
+};
+
+/** Refuses to go on where `there`, what F has at `rel`, is no longer `stamp`. */
+const isStill = (
+  there: BigIntStats | undefined,
+  rel: string,
+  stamp: string
+): void => {
+  if ((there ? stampOf(there) : "gone") !== stamp) {
     throw new ChangedMeanwhile(rel);
   }
 };
 
-/** Refuses to go on where the folder F's `rel` is in is not F's own: a link put there since leads to another. */
-const inOwnFolder = async (
-  { layer: { folder } }: Landing,
-  rel: string
-): Promise<void> => {
-  const over = folderOf(rel);
-  if (over && !(await entryIn(folder, over))?.isDirectory()) {
-    throw new ChangedMeanwhile(rel);
+/** `act` in the folder of F that its `rel` is in, opened by each name on the way (own-tree.ts), so all of it is done in one and the same. Where that is no folder of F's any more, or a folder came where a file goes, F changed meanwhile. */
+const inF = async <T>(
+  { layer: { folder } }: Pick<Landing, "layer">,
+  rel: string,
+  act: (over: Folder, entry: string) => Promise<T>
+): Promise<T> => {
+  try {
+    return await inItsFolder(folder, rel, false, act);
+  } catch (error) {
+    if (
+      errnoCode(error) === "ENOENT" ||
+      (error instanceof NotOwn && !isChanging(error))
+    ) {
+      throw new ChangedMeanwhile(rel, { cause: error });
+    }
+    throw error;
   }
 };
 
@@ -519,14 +570,19 @@ const note = async (
 
 /** The folder `rel` of F made with those above it, each it made noted: for its owner alone, as the delegate's own may be closed or read-only, and given that one's permissions last ({@link opened}). */
 const makeUnder = async (landing: Landing, rel: string): Promise<void> => {
+  // Most are there. What is written in one is so by each name on the way anyway ({@link inF}).
+  if (rel && (await entryIn(landing.layer.folder, rel))?.isDirectory()) {
+    return;
+  }
   const parts = rel ? rel.split("/") : [];
   for (const [at] of parts.entries()) {
     const path = parts.slice(0, at + 1).join("/");
-    const whole = nameIn(landing.layer.folder, path);
-    if (!(await lstat(diskName(whole)).catch(() => undefined))) {
+    if (!(await inF(landing, path, (over, entry) => over.stat(entry)))) {
       const mode = await delegateMode(landing.layer, path);
       await inFolder(landing, folderOf(path), () =>
-        folderMadeAt(whole, mode === undefined ? undefined : MADE_MODE)
+        inF(landing, path, (over, entry) =>
+          over.makeFolder(entry, mode === undefined ? undefined : MADE_MODE)
+        )
       );
       if (mode !== undefined) {
         landing.made.push({ mode, path });
@@ -539,7 +595,7 @@ const makeUnder = async (landing: Landing, rel: string): Promise<void> => {
 /** What a folder a landing makes has until its files are in it: nobody but its owner reaches it. */
 const MADE_MODE = 0o700;
 
-/** Each of `folders` in F given its permissions, the inmost first, since one may be closed to its owner too; answers each with what it has now, for {@link Layer} `modes`. */
+/** Each of `folders` in F given its permissions, besides which it keeps what else its mode says, the inmost first, since one may be closed to its owner too; answers each with what it has now, for {@link Layer} `modes`. */
 const opened = async (
   folder: string,
   folders: readonly FolderMode[]
@@ -550,7 +606,10 @@ const opened = async (
     (a, b) => depth(b) - depth(a)
   )) {
     if ((await entryIn(folder, path))?.isDirectory()) {
-      await chmod(diskName(nameIn(folder, path)), mode);
+      await inItsFolder(folder, path, false, async (over, entry) => {
+        const had = Number((await over.stat(entry))?.mode ?? 0) % 0o1_0000;
+        await over.setMode(entry, had - (had % 0o1000) + mode);
+      });
       modes[path] = mode;
     }
   }
@@ -592,9 +651,11 @@ const takeFile = async (
   rel: string,
   stamp: string
 ): Promise<void> => {
-  await look(landing, rel, stamp);
   await inFolder(landing, folderOf(rel), () =>
-    unlink(diskName(nameIn(landing.layer.folder, rel)))
+    inF(landing, rel, async (over, entry) => {
+      isStill(await over.stat(entry), rel, stamp);
+      await over.unlink(entry);
+    })
   );
   landing.gone.push(rel);
   delete landing.wrote[rel];
@@ -604,16 +665,18 @@ const takeFile = async (
 const takeFolder = async (landing: Landing, rel: string): Promise<boolean> => {
   try {
     await inFolder(landing, folderOf(rel), () =>
-      rmdir(diskName(nameIn(landing.layer.folder, rel)))
+      inF(landing, rel, async (over, entry) => {
+        if (await over.stat(entry)) {
+          await over.removeFolder(entry);
+        }
+      })
     );
   } catch (error) {
     const code = errnoCode(error);
     if (code !== undefined && STAYS.has(code)) {
       return false;
     }
-    if (code !== "ENOENT") {
-      throw error;
-    }
+    throw error;
   }
   delete landing.wrote[rel];
   return true;
@@ -663,20 +726,37 @@ const takeReplaced = async (
 /** What sets one landing's {@link stagingName}s apart from any other's. */
 const newStaging = (): string => randomBytes(4).toString("hex");
 
+/** The file `half` of the folder `folder` gone, one a landing had not finished; where no such file is there, nothing is. */
+const halfGone = async (folder: string, half: string): Promise<void> => {
+  try {
+    await inItsFolder(folder, half, false, async (over, entry) => {
+      if ((await over.stat(entry))?.isDirectory() === false) {
+        await over.unlink(entry);
+      }
+    });
+  } catch (error) {
+    if (!(error instanceof NotOwn || errnoCode(error) === "ENOENT")) {
+      throw error;
+    }
+  }
+};
+
 /** What a landing of workspace `id` cut short left in its folder of files it had not renamed into their places gone from there ({@link halvesOf}). */
 const halvesCleared = async (id: string, layer: Layer): Promise<void> => {
   for (const half of await halvesOf(id, layer)) {
-    const at = nameIn(layer.folder, half);
     await whileOpen({
-      act: () => rm(diskName(at), { force: true }),
-      folders: [bytesOf(folderOf(at))],
+      act: () => halfGone(layer.folder, half),
+      folders: [bytesOf(nameIn(layer.folder, folderOf(half)))],
     });
   }
 };
 
 /**
  * The delegate's file or link at `rel` written beside its place in F and
- * renamed over it, so F never holds half of it, its mode and time kept.
+ * renamed over it, so F never holds half of it, its permissions and times
+ * kept. It is read as the delegate's own entry and whole, since the delegate
+ * may be writing it, and takes its place only where F has there what it had
+ * (`stands`), in the very folder it was written in.
  */
 const put = async (
   landing: Landing,
@@ -684,44 +764,53 @@ const put = async (
   stands: string
 ): Promise<void> => {
   const { layer } = landing;
-  const from = delegateFile(layer, rel) ?? "";
-  const target = nameIn(layer.folder, rel);
-  const info = await lstat(diskName(from));
+  const from = delegateTree(layer, rel);
+  if (!from) {
+    throw new Error(`${rel} is in no tree of the workspace's`);
+  }
   await makeUnder(landing, folderOf(rel));
-  await inOwnFolder(landing, rel);
-  const staging = diskName(
-    nameIn(
-      folderOf(target),
-      stagingName(leafOf(target), layer.staging ?? newStaging())
-    )
-  );
-  await inFolder(landing, folderOf(rel), async () => {
-    try {
-      if (info.isSymbolicLink()) {
-        await symlink(diskName(await targetAt(from)), staging);
-      } else {
-        await writeFile(staging, await readFile(diskName(from)), {
-          mode: info.mode,
-        });
-        // biome-ignore lint/suspicious/noBitwiseOperators: chmod(2) takes the permission bits
-        await chmod(staging, info.mode & 0o7777);
-        await utimes(staging, info.atime, info.mtime);
-      }
-      await look(landing, rel, stands);
-      await inOwnFolder(landing, rel);
-      await rename(staging, diskName(target));
-    } catch (error) {
-      await rm(staging, { force: true });
-      throw error;
+  const half = stagingName(leafOf(rel), layer.staging ?? newStaging());
+  const when = (there: BigIntStats | undefined): void =>
+    isStill(there, rel, stands);
+  const lay = (): Promise<void> =>
+    inFolder(landing, folderOf(rel), () =>
+      withEntry(from.root, from.path, (made, { atime, mtime }) =>
+        inF(landing, rel, (over, entry) =>
+          laid(
+            over,
+            entry,
+            rel,
+            "link" in made
+              ? { ...made, half, when }
+              : {
+                  ...made,
+                  dress: (file) => file.utimes(atime, mtime),
+                  half,
+                  when,
+                }
+          )
+        )
+      )
+    );
+  try {
+    await steady(lay);
+  } catch (error) {
+    if (isChanging(error)) {
+      throw new Error(folderConflictWords.writing(rel), { cause: error });
     }
-  });
+    if (error instanceof NotOwn || errnoCode(error) === "ENOENT") {
+      throw new Error(folderConflictWords.other(rel), { cause: error });
+    }
+    throw error;
+  }
   await note(landing, rel);
 };
 
 /** F's entry at `rel` called that, as the delegate calls it: one rename, so what it holds is there throughout. */
 const callAnew = async (landing: Landing, rel: string): Promise<void> => {
-  await inOwnFolder(landing, rel);
   await inFolder(landing, folderOf(rel), async () => {
+    // Whether the folder it is in is F's own still.
+    await inF(landing, rel, (over, entry) => over.stat(entry));
     await calledIn(landing.layer.folder, rel);
   });
   await note(landing, rel);

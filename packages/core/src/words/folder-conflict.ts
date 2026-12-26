@@ -140,6 +140,12 @@ export const folderConflictWords = {
   /** What a delegate reads after the error that stopped its landing part way. */
   stoppedPart: (part: LandedPart, folder: string): string =>
     `${folderConflictWords.landedPart(part, folder)} Call finish_item again, and the rest goes on from there.`,
+  /** What a delegate reads of a file that something kept writing all the while it was to be landed. */
+  writing: (path: string): string =>
+    `${pathWords(path)} is being written all the time, so it can't be landed whole: stop what writes it, or keep it out of the folder's work.`,
+  /** What a delegate reads of a file of its own that was gone, or something else, by the time it was to be landed. */
+  other: (path: string): string =>
+    `${pathWords(path)} went or became something else in your workspace as it was being landed.`,
   /** What a delegate reads in place of a landing: files were put back in its workspace, and no landing has said so yet. */
   unread: (lines: readonly string[], folder: string): string =>
     `Not landed yet: nothing more was written in ${folder}, as files were put back in your workspace. ${lines.join(" ")} See that they are as you want them, then call finish_item again.`,

@@ -161,7 +161,7 @@ const openSystem = () =>
 let system: ReturnType<typeof openSystem> | undefined;
 
 /** A folder of a tree while it is open, and what is done to an entry of it, by its name there. Every name is text (text-names.ts). */
-interface Folder {
+export interface Folder {
   /** Where `entry` is, for a call that takes a path and follows no link at its end. */
   at: (entry: string) => Buffer | string;
   close: () => Promise<void>;
@@ -172,7 +172,7 @@ interface Folder {
   /** What is in it, by name. */
   list: () => Promise<string[]>;
   /** The folder `entry`, made where nothing is. */
-  makeFolder: (entry: string) => Promise<void>;
+  makeFolder: (entry: string, mode?: number) => Promise<void>;
   /** `entry` of it as the entry `to` of `other`, in the place of what is. */
   moveTo: (entry: string, other: Folder, to: string) => Promise<void>;
   open: (entry: string, flags: number, mode?: number) => Promise<FileHandle>;
@@ -221,7 +221,8 @@ const onLinux = (folder: FileHandle): Folder => {
   const { at } = all;
   return {
     ...all,
-    makeFolder: (entry) => mkdir(at(entry)).then(noop, unless("EEXIST")),
+    makeFolder: (entry, mode) =>
+      mkdir(at(entry), { mode }).then(noop, unless("EEXIST")),
     moveTo: (entry, other, to) => rename(at(entry), other.at(to)),
     readlink: async (entry) =>
       textName(await readlink(at(entry), { encoding: "buffer" })),
@@ -262,8 +263,8 @@ const onDarwin = (folder: FileHandle, path: string): Folder => {
     settled(code === 0 ? undefined : failure(), entry);
   return {
     ...under(folder, path),
-    makeFolder: (entry) =>
-      done(mkdirat(fd, text(entry), 0o777), entry).catch(unless("EEXIST")),
+    makeFolder: (entry, mode = 0o777) =>
+      done(mkdirat(fd, text(entry), mode), entry).catch(unless("EEXIST")),
     moveTo: (entry, other, to) =>
       done(renameatx_np(fd, text(entry), other.fd, text(to), 0), entry),
     readlink: async (entry) => {
@@ -312,7 +313,7 @@ const namesOf = (path: string): string[] => {
 };
 
 /** `act` in the folder that the entry `path` of the tree at `root` is in, with its last name; `isMade`, each folder on the way that is missing is made. */
-const inItsFolder = async <T>(
+export const inItsFolder = async <T>(
   root: string,
   path: string,
   isMade: boolean,
@@ -717,7 +718,7 @@ const named = async (
 };
 
 /** `made` as the entry `to` of `folder`, which is `path` of the tree: in the place of the file or link that is there, or, `isNew`, only where nothing is. Throws a {@link NotOwn} where a folder is. */
-const laid = async (
+export const laid = async (
   folder: Folder,
   to: string,
   path: string,

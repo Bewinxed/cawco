@@ -167,6 +167,7 @@ import {
 } from "./host-stores";
 import { entryId, folded, keptOut, spelled } from "./kept-out";
 import { type MountAt, mountPointsOf, mountsIn, nsOf } from "./mount-table";
+import { inItsFolder } from "./own-tree";
 import { fromPromise, type Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
 import {
@@ -2710,14 +2711,14 @@ const upperChanges = async (
   return walk;
 };
 
-/** Whether `now` and `then` are the same entry by kind, size, time and mode. */
+/** Whether `now` and `then` are the same entry by kind, size, time and permissions ({@link modeOf}). */
 const sameEntry = (now: Entry | undefined, then: Entry | undefined): boolean =>
   now !== undefined &&
   then !== undefined &&
   now.kind === then.kind &&
   now.size === then.size &&
   now.mtimeNs === then.mtimeNs &&
-  now.mode === then.mode;
+  now.mode % 0o1000 === then.mode % 0o1000;
 
 /**
  * The copy at `path` against its `base`, as changes to F's paths: each file
@@ -2850,14 +2851,23 @@ const copyChanges = async (
 const mountHolding = (layer: Layer, target: string) =>
   [...(layer.mounts ?? [])].reverse().find((each) => within(target, each.at));
 
-/** Where the delegate's version of `rel` is read on the host: the upper that holds it, or the copy. */
-export const delegateFile = (layer: Layer, rel: string): string | undefined => {
+/** The tree on the host that has the delegate's version of `rel`, the upper that holds it or the copy, and its path there. The delegate writes in it for as long as it runs. */
+export const delegateTree = (
+  layer: Layer,
+  rel: string
+): { path: string; root: string } | undefined => {
   if (layer.form !== "overlay") {
-    return nameIn(layer.path, rel);
+    return { path: rel, root: layer.path };
   }
   const target = nameIn(layer.folder, rel);
   const mount = mountHolding(layer, target);
-  return mount ? nameIn(mount.upper, wayFrom(mount.at, target)) : undefined;
+  return mount && { path: wayFrom(mount.at, target), root: mount.upper };
+};
+
+/** Where the delegate's version of `rel` is on the host ({@link delegateTree}). */
+const delegateFile = (layer: Layer, rel: string): string | undefined => {
+  const tree = delegateTree(layer, rel);
+  return tree && nameIn(tree.root, tree.path);
 };
 
 /** Where on the host what a workspace shows at `rel` is read, the delegate's or F's; undefined where it shows nothing. */
@@ -3123,9 +3133,8 @@ export const calledIn = async (tree: string, rel: string): Promise<boolean> => {
   if (name === undefined || name === leafOf(rel)) {
     return false;
   }
-  await rename(
-    diskName(nameIn(tree, nameIn(folderOf(rel), name))),
-    diskName(nameIn(tree, rel))
+  await inItsFolder(tree, rel, false, (folder, entry) =>
+    folder.rename(name, entry, false)
   );
   return true;
 };
@@ -3433,8 +3442,8 @@ export interface FolderMode {
   path: string;
 }
 
-/** The permission bits of `info`, chmod(2)'s whole range. */
-const modeOf = (info: Found): number => Number(info.mode % 0o1_0000n);
+/** The permissions of `info`. What lets a file run with its owner's rights, or a folder give its group on, is none a landing brings (own-tree.ts), so it is no change of one either. */
+const modeOf = (info: Found): number => Number(info.mode % 0o1000n);
 
 /** The permissions the delegate's own folder at `rel` has; undefined when it has none there. */
 export const delegateMode = async (
@@ -3566,8 +3575,15 @@ const isBegun = async (scan: Scan, rel: string): Promise<boolean> =>
   !scan.mounted || (await foldersTo(scan, rel)).stands !== "other";
 
 /** What a landing calls the file `name` beside its place in F until it is whole, `staging` that landing's own ({@link HISTORY.staging}). */
-export const stagingName = (name: string, staging: string): string =>
-  `.${name}.cawco-${staging}`;
+export const stagingName = (name: string, staging: string): string => {
+  const whole = `.${name}.cawco-${staging}`;
+  return nameBytes(whole).length > NAME_BYTES
+    ? `.${createHash("sha256").update(nameBytes(name)).digest("hex")}.cawco-${staging}`
+    : whole;
+};
+
+/** The longest name an entry has, in bytes (limits.h `NAME_MAX`). */
+const NAME_BYTES = 255;
 
 /** A {@link stagingName}, and the name it is of. */
 const STAGING = /^\.(?<leaf>.+)\.cawco-[0-9a-f]{8}$/su;
@@ -3761,7 +3777,7 @@ const isMadeByOlder = async (
   layer.started > 0 &&
   isSince(layer, info.birthtimeNs) &&
   // biome-ignore lint/suspicious/noBitwiseOperators: a umask takes bits off
-  modeOf(info) % 0o1000 === (0o777 & ~process.umask()) &&
+  modeOf(info) === (0o777 & ~process.umask()) &&
   (await isCutShort(id, layer, rel));
 
 /** What F's folder `rel`, `info` now, had for permissions as the delegate's view of it began ({@link foldersIn}); undefined where nothing tells. */
@@ -3772,11 +3788,11 @@ const modeThen = async (
 ): Promise<number | undefined> => {
   const noted = layer.modes?.[rel];
   if (noted !== undefined) {
-    return noted;
+    return noted % 0o1000;
   }
   if (layer.base) {
     const then = await entryAt(nameIn(layer.base, rel));
-    return then?.kind === "dir" ? then.mode : undefined;
+    return then?.kind === "dir" ? then.mode % 0o1000 : undefined;
   }
   return isSince(layer, info.ctimeNs) ? undefined : modeOf(info);
 };
@@ -4290,8 +4306,7 @@ export const differsFromFolder = async (
   if (!(mine.isFile() && there.isFile()) || mine.size !== there.size) {
     return true;
   }
-  // biome-ignore lint/suspicious/noBitwiseOperators: a mode's permission bits
-  if ((mine.mode & 0o7777) !== (there.mode & 0o7777)) {
+  if (mine.mode % 0o1000 !== there.mode % 0o1000) {
     return true;
   }
   const [a, b] = await Promise.all([readFile(from), readFile(target)]);
