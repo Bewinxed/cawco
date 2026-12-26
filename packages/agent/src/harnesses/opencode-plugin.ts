@@ -38,7 +38,11 @@ import {
 import { hostKeyFiles } from "../host-key";
 import { readJsonOrLeave, writeJson } from "../json-file";
 import { MCP_CONNECT_MS } from "../mcp-status";
-import { CAWCO_PLUGIN_ID, SEND_NOW_METADATA } from "./opencode-client";
+import {
+  CAWCO_PLUGIN_ID,
+  ENDS_COMMANDS_METADATA,
+  SEND_NOW_METADATA,
+} from "./opencode-client";
 import { opencodeCredentialFiles } from "./opencode-credentials";
 import type { PluginSettings } from "./opencode-plugin-module";
 
@@ -104,6 +108,7 @@ const pluginSettings = (): PluginSettings => ({
   pluginId: CAWCO_PLUGIN_ID,
   quietDir: OPENCODE_QUIET_DIR,
   sendNowMetadata: SEND_NOW_METADATA,
+  endsCommandsMetadata: ENDS_COMMANDS_METADATA,
   commandAsideAfterMs: COMMAND_ASIDE_AFTER_MS,
   spillsDirName: SPILLS_DIR_NAME,
   workspacePolicyName: WORKSPACE_POLICY_NAME,

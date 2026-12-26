@@ -138,6 +138,7 @@ import {
   serverNotAnnouncedSentence,
 } from "@cawco/core/words/opencode-waits";
 import { stopRefusedWords } from "@cawco/core/words/session-ends";
+import type { CommandsEnd } from "@cawco/core/words/work";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type {
   FormInfo,
@@ -257,6 +258,7 @@ import {
   type BackgroundRun,
   backgroundRuns,
   CAWCO_MCP_SERVER,
+  endCommands,
   endJobs,
   endRun,
   endRuns,
@@ -322,6 +324,7 @@ import {
   type GateEvent,
   isGate,
   isMessageOf,
+  movedAsideBy,
   NO_SESSION,
   NO_WORKFLOW_SKILLS,
   OpencodeSession,
@@ -6739,6 +6742,8 @@ class OpencodeHarness implements Harness<"opencode"> {
             );
           }
           await endRuns(client, sessionKey);
+          await this.#endLeft(identity, sessionKey, "stopped");
+          forgetBackground(sessionKey);
         };
         // The promise edge of the end, given its time.
         const ended = await runPromiseExit(
@@ -6765,6 +6770,21 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (refused !== undefined) {
       throw new Error(refused);
     }
+  }
+
+  /** The commands `sessionId` left running on `identity` ended ({@link endCommands}). */
+  async #endLeft(
+    identity: ServerIdentity,
+    sessionId: string,
+    why: CommandsEnd
+  ): Promise<void> {
+    await endCommands(
+      this.#clientForGeneration(identity),
+      await this.#serverOwner.startedAtMs(identity),
+      sessionId,
+      why,
+      movedAsideBy(sessionId, identity.procId)
+    );
   }
 
   /**
@@ -8098,6 +8118,12 @@ class OpencodeHarness implements Harness<"opencode"> {
       serverLost: () =>
         this.#serverLost(this.#sessionOwners.get(ctx.instanceId) ?? identity),
       server: () => this.#sessionOwners.get(ctx.instanceId) ?? identity,
+      endLeft: (why) =>
+        this.#endLeft(
+          this.#sessionOwners.get(ctx.instanceId) ?? identity,
+          sessionId,
+          why
+        ),
       handOver: (forTurn, send) => this.#handOver(session, forTurn, send),
     });
     this.#sessionOwners.set(ctx.instanceId, identity);

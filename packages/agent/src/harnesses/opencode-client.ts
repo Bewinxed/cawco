@@ -33,6 +33,7 @@ import { secondsOf } from "@cawco/core/time";
 import { type ToolSpec, toolSpec } from "@cawco/core/tools";
 import { unhandled } from "@cawco/core/unhandled";
 import { pluginNotLoadedSentence } from "@cawco/core/words/opencode-waits";
+import { type CommandsEnd, workWords } from "@cawco/core/words/work";
 import {
   ClientError,
   OpenCode,
@@ -107,6 +108,14 @@ export const CAWCO_PLUGIN_ID = "cawco.context";
  * aside for it, so it is read at the turn's next step (opencode-plugin-module.ts).
  */
 export const SEND_NOW_METADATA = "cawcoSendNow";
+
+/**
+ * The metadata key of the note that tells a session its commands were ended
+ * for it ({@link endCommands}): CawCo's plugin, which alone runs the ones a
+ * send moved aside, ends those as it hears the note, and tells no end of
+ * theirs (opencode-plugin-module.ts).
+ */
+export const ENDS_COMMANDS_METADATA = "cawcoEndsCommands";
 
 /** The `authorization` header a server launched on `password` takes. */
 const basicAuth = (password: string): string =>
@@ -464,6 +473,74 @@ export const endJobs = async (
   );
   const subagents = await subagentsRunning(client, sessionID, options);
   await Promise.all(subagents.map(({ id }) => endRun(client, id)));
+};
+
+/**
+ * Ends the commands session `sessionID` left running in the background, its
+ * subagents' that are at rest among them; a subagent still at work keeps its
+ * own. No end of theirs starts a turn: one note says it for all, `why`, which
+ * the session reads with its next. `aside` are the ones a send moved aside:
+ * the name the session was told each by, and OpenCode's id of it, if any.
+ * `bornMs` is the server's start ({@link backgroundRuns}). Nothing on a server
+ * that doesn't hold the session.
+ */
+export const endCommands = async (
+  client: OpencodeClient,
+  bornMs: number,
+  sessionID: string,
+  why: CommandsEnd,
+  aside: readonly { id: string; shellID: string | undefined }[]
+): Promise<void> => {
+  const { here, running, working } = answerOf(
+    await readOpencode(async (options) => {
+      if (!(await heldSession(client, sessionID, options))) {
+        return { here: [], running: [], working: [] };
+      }
+      const [runs, jobs, subagents] = await Promise.all([
+        backgroundRuns(client, bornMs, options),
+        client.experimental.job.list(
+          { descendants: true, sessionID, status: "running" },
+          options
+        ),
+        subagentsRunning(client, sessionID, options),
+      ]);
+      return { here: runs, running: jobs, working: subagents };
+    }),
+    "what it runs in the background"
+  );
+  const onServer = new Set(here.map(({ id }) => id));
+  const atWork = new Set(working.map(({ id }) => id));
+  const moved = new Set(aside.map(({ shellID }) => shellID));
+  const jobs = running.filter(
+    ({ id, sessionID: of }) =>
+      onServer.has(id) && !atWork.has(of) && !moved.has(id)
+  );
+  if (jobs.length + aside.length === 0) {
+    return;
+  }
+  answerOf(
+    await readOpencode(async (options) => {
+      await client.session.synthetic(
+        {
+          sessionID,
+          text: workWords.commandsEnded(why, [
+            ...aside.map(({ id }) => id),
+            ...jobs.map(({ id, title }) => (title ? `${id}: ${title}` : id)),
+          ]),
+          description: "Its background commands were ended",
+          metadata: { [ENDS_COMMANDS_METADATA]: true },
+          resume: false,
+        },
+        options
+      );
+      await Promise.all(
+        jobs.map(({ id }) =>
+          client.experimental.job.cancel({ id, quiet: true }, options)
+        )
+      );
+    }),
+    "the end of its background commands"
+  );
 };
 
 /**

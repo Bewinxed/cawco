@@ -75,6 +75,7 @@ import { lastErrorKindOf } from "@cawco/core/relaunch";
 import type {
   FleetMcpChange,
   FleetMcpTakeAnswer,
+  MoveEnded,
 } from "@cawco/core/session/controls";
 import {
   CONTROL_CONTEXT_USAGE,
@@ -128,7 +129,7 @@ import {
   mcpNotConnectedLine,
   SERVER_STOPPED_MID_TURN,
 } from "@cawco/core/words/session-ends";
-import { workWords } from "@cawco/core/words/work";
+import { type CommandsEnd, workWords } from "@cawco/core/words/work";
 import type {
   ExperimentalMcpAddInput,
   FormInfo,
@@ -152,7 +153,7 @@ import type {
   RunningCommand,
   SessionControls,
 } from "../harness";
-import { cannot, HeldProcessRefused } from "../harness";
+import { HeldProcessRefused } from "../harness";
 import { hostedEntry } from "../host-key";
 import { forgetLaunchSkills } from "../launch-skills";
 import { MCP_CONNECT_MS } from "../mcp-status";
@@ -178,6 +179,7 @@ import {
   answerOf,
   assertPluginLoaded,
   at,
+  endRun,
   endRuns,
   errorTag,
   errorText,
@@ -786,10 +788,16 @@ const keepBackground = (sessionId: string, jobs: ReadonlySet<string>): void => {
   backgroundJobs = next;
 };
 
+/** The commands `sessionId` left running that a send moved aside on server `procId`. */
+export const movedAsideBy = (sessionId: string, procId: string): MovedAside[] =>
+  (loadBackground().get(sessionId) ?? []).flatMap((job) => {
+    const aside = movedAsideOf(job);
+    return aside?.server === procId ? [aside] : [];
+  });
+
 /**
- * `sessionId` is deleted, or its end is one nothing reattaches: its entry
- * goes, as no process will read it again. A plain end keeps it; the
- * session's resume reads which jobs ended meanwhile.
+ * `sessionId` is deleted, or all it ran in the background was ended with it:
+ * its entry goes, and its next start looks for none of it.
  */
 export const forgetBackground = (sessionId: string): void => {
   keepBackground(sessionId, new Set());
@@ -1227,6 +1235,8 @@ export interface OpencodeSessionOptions {
   deniedRules: OpencodeRule[];
   directory: string;
   effort?: EffortLevel;
+  /** Its commands in the background ended on the server it runs on, and the session told of it for its next turn. */
+  endLeft: (why: Exclude<CommandsEnd, "stopped">) => Promise<void>;
   /** The harness's own work before a dispatch: its server up, the session on it, and busy there from now when the dispatch is `forTurn`. */
   handOver: <A>(forTurn: boolean, send: () => Promise<A>) => Promise<A>;
   /** The message ids its server's inbox holds as it opens: admitted before, and never read. */
@@ -1389,9 +1399,11 @@ export class OpencodeSession implements HarnessSession {
   attached: () => void = () => undefined;
   readonly harness = "opencode" as const;
 
-  readonly endedForMove = cannot(
-    "An OpenCode session is never carried between accounts: its conversation stays in its account's server."
-  );
+  /** Its folder moves: the commands it runs there end now, as its server would run them on, and the session reads which in the note that ends them. */
+  async endedForMove(): Promise<MoveEnded> {
+    await this.#endCommands("moved");
+    return { tasks: [] };
+  }
 
   /** Nothing of it that prints to a file of its own runs outside a turn: none goes on without its process. */
   runsOn(): Promise<RunningCommand[]> {
@@ -1401,12 +1413,14 @@ export class OpencodeSession implements HarnessSession {
   /** OpenCode tells its shell apart by no variable. */
   readonly shellMark = undefined;
 
-  /** It holds no work for later outside a turn: no background task. */
+  /** What it left running in the background, which stays on the server it runs on. */
   heldForLater(): RestartHold[] {
-    return [];
+    return this.#background.size > 0
+      ? [{ reason: "command", ids: [...this.#background].map(idOfJob) }]
+      : [];
   }
 
-  /** Nothing it holds for later, so no start of it to say. */
+  /** Not known: OpenCode's word of work left running carries no start. */
   heldSince(): number | undefined {
     return undefined;
   }
@@ -1445,7 +1459,7 @@ export class OpencodeSession implements HarnessSession {
         this.#client.session.interrupt({ sessionID: child })
       ),
     ]);
-    ended.push(...(await Promise.allSettled([this.interrupt()])));
+    ended.push(...(await Promise.allSettled([this.#cutTurn()])));
     for (const one of ended) {
       if (one.status === "rejected") {
         console.warn(
@@ -1532,6 +1546,7 @@ export class OpencodeSession implements HarnessSession {
   ) => void;
   /** The provider of the open turn's last model step: whose answer or refusal its end is. */
   #turnProvider: string | undefined;
+  readonly #endLeft: OpencodeSessionOptions["endLeft"];
   readonly #onRelease: () => void;
   readonly #isConfigGateHeld: (joinsTurn?: boolean) => boolean;
   readonly #readActivity: () => Promise<boolean>;
@@ -1591,6 +1606,8 @@ export class OpencodeSession implements HarnessSession {
    * ({@link #backgroundEnded}). Each one's end starts a turn of its own.
    */
   readonly #background = new Set<string>();
+  /** An interrupt is under way: the turn it cuts ends with none of its commands left to wake the session. */
+  #interrupting: boolean;
   /** A compaction is under way, by its message id. */
   #compacting: string | undefined;
   #busyValue = false;
@@ -1705,6 +1722,8 @@ export class OpencodeSession implements HarnessSession {
     this.#scopedInstructions = options.instructions ?? [];
     this.#registerChild = options.registerChild;
     this.#turnOutcome = options.turnOutcome;
+    this.#endLeft = options.endLeft;
+    this.#interrupting = false;
     this.#onRelease = options.onRelease;
     this.#isConfigGateHeld = options.isConfigGateHeld;
     this.#readActivity = options.readActivity;
@@ -1822,14 +1841,18 @@ export class OpencodeSession implements HarnessSession {
     };
   }
 
-  /** What this handle still owes or holds: a turn, or sends not yet admitted. */
-  holding(): string | undefined {
+  /** What this handle still owes or holds: a turn, sends not yet admitted, or work it left in the background, whose end wakes it and which its server's end would end: a sleep waits for it, as on every other harness. */
+  holding(forMove?: boolean): string | undefined {
     if (this.turnInFlight || this.#reattachedBusy || this.#recoveringTurn) {
       return "a turn is running";
     }
     if (this.#queue.length > 0 || this.#draining) {
       return "a send is waiting to be read";
     }
+    // For a move it is {@link heldForLater}'s to say.
+    return this.#background.size > 0 && !forMove
+      ? `${this.#background.size} background task(s) it started are still running`
+      : undefined;
   }
 
   /** Says the effort this session sends ({@link EFFORT_READ}), or null for the model's own default. */
@@ -2944,7 +2967,11 @@ export class OpencodeSession implements HarnessSession {
       ...(this.#compactsAt === undefined
         ? {}
         : { compactsAt: this.#compactsAt }),
-      wakes: { background: this.#background.size },
+      wakes: {
+        background: this.#interrupting
+          ? this.subagentsBehind.length
+          : this.#background.size,
+      },
     });
     this.#costBase += turnCost;
     this.#steps.clear();
@@ -3837,6 +3864,19 @@ export class OpencodeSession implements HarnessSession {
     }
   }
 
+  /**
+   * Whether a recovery handle whose turn is idle goes to sleep now ({@link
+   * sleepAfterRecovery}). Its folder on the server is let go of as it sleeps,
+   * which would end what it left running there: with any of that it stays for
+   * good, as one that never left does.
+   */
+  #recoveryOver(): boolean {
+    if (this.leftWork) {
+      this.#sleepAfterRecoveryValue = false;
+    }
+    return this.#sleepAfterRecovery && !this.#busy && this.#queue.length === 0;
+  }
+
   async #readResumedTurn(): Promise<void> {
     if (this.sessionId === null) {
       return;
@@ -3858,11 +3898,7 @@ export class OpencodeSession implements HarnessSession {
             return;
           }
         }
-        if (
-          this.#sleepAfterRecovery &&
-          !this.#busy &&
-          this.#queue.length === 0
-        ) {
+        if (this.#recoveryOver()) {
           await this.dispose();
           this.#ctx.closed?.();
           return;
@@ -4137,7 +4173,7 @@ export class OpencodeSession implements HarnessSession {
     this.#open = true;
   }
 
-  /** A recovery handle ends normally once the server says its turn is idle. */
+  /** A recovery handle ends normally once the server says its turn is idle, and nothing of it runs in the background. */
   sleepAfterRecovery(): void {
     this.#sleepAfterRecoveryValue = true;
   }
@@ -5374,7 +5410,31 @@ export class OpencodeSession implements HarnessSession {
     return this.sessionId;
   }
 
+  /** Cuts the turn, and ends every command it runs in the background, as an interrupt does on every other harness. */
   async interrupt(): Promise<void> {
+    this.#interrupting = true;
+    try {
+      await endRun(this.#client, this.#opencodeSessionId());
+      await this.#endCommands("interrupted");
+    } finally {
+      this.#interrupting = false;
+    }
+  }
+
+  /** {@link HarnessSession.endBackground}. */
+  async endBackground(): Promise<void> {
+    await this.#endCommands("finished");
+  }
+
+  async #endCommands(why: Exclude<CommandsEnd, "stopped">): Promise<void> {
+    await this.#endLeft(why);
+    for (const { job } of this.commandsBehind) {
+      this.#background.delete(job);
+    }
+    keepBackground(this.#opencodeSessionId(), this.#background);
+  }
+
+  async #cutTurn(): Promise<void> {
     answerOf(
       await askOpencode((options) =>
         this.#client.session.interrupt(
@@ -5404,7 +5464,7 @@ export class OpencodeSession implements HarnessSession {
     console.info(
       `[opencode] ${this.instanceId}: ${REFUSAL_LINES[kind]}; ending the turn on it`
     );
-    await this.interrupt();
+    await this.#cutTurn();
   }
 
   /**

@@ -149,6 +149,8 @@ export interface PluginSettings {
   commandAsideAfterMs: number;
   /** Every place the file of this agent's OpenCode sessions' credentials, by session, may be: the newest is read. */
   credentialsFiles: readonly string[];
+  /** The metadata of the note that ends a session's commands in the background. */
+  endsCommandsMetadata: string;
   /** The fleet's hooks and OpenCode plugins as the agent's last sync wrote them. */
   fleetHarnessSet: string;
   /** The fleet's MCP servers as the agent's last sync wrote them. */
@@ -1137,6 +1139,9 @@ const moveAside = (sessionID: string): void => {
     move();
   }
 };
+// Each session's commands moved aside that still run, each by what ends it
+// with nothing told of its end.
+const asideRuns = new Map<string, Set<() => void>>();
 const textOf = (result: ToolResult | undefined): string =>
   textOfBlocks(contentOf(result ?? {}));
 let asideCount = 0;
@@ -1160,17 +1165,30 @@ type ServerEvent =
   ReturnType<Context["event"]["subscribe"]> extends AsyncIterable<infer Event>
     ? Event
     : never;
+// What enters a session's inbox: a send that steers it, or the note that ends
+// what it runs in the background.
+const heardInbox = ({
+  data: { inboxID, item, sessionID },
+}: Extract<ServerEvent, { type: "session.inbox.enqueued" }>): void => {
+  if (
+    item.type === "user" &&
+    item.payload.metadata?.[settings.sendNowMetadata] === true
+  ) {
+    const unread = steersUnread.get(sessionID) ?? new Set<string>();
+    steersUnread.set(sessionID, unread.add(inboxID));
+    moveForSteers(sessionID);
+  } else if (
+    item.type === "synthetic" &&
+    item.payload.metadata?.[settings.endsCommandsMetadata] === true
+  ) {
+    for (const end of asideRuns.get(sessionID) ?? []) {
+      end();
+    }
+  }
+};
 const heardEvent = (event: ServerEvent): void => {
   if (event.type === "session.inbox.enqueued") {
-    const { inboxID, item, sessionID } = event.data;
-    if (
-      item.type === "user" &&
-      item.payload.metadata?.[settings.sendNowMetadata] === true
-    ) {
-      const unread = steersUnread.get(sessionID) ?? new Set<string>();
-      steersUnread.set(sessionID, unread.add(inboxID));
-      moveForSteers(sessionID);
-    }
+    heardInbox(event);
   } else if (
     event.type === "session.inbox.delivered" ||
     event.type === "session.inbox.cancelled"
@@ -1258,26 +1276,44 @@ const asideShell = (base: ToolInfo, session: Context["session"]): ToolInfo => ({
               : { description: input.description }),
           },
         });
-        const tell = (text: string): Promise<unknown> =>
-          session
-            .synthetic({
-              sessionID: context.sessionID,
-              text,
-              description: named,
-              metadata: { source: "cawco-shell", id },
-              resume: true,
-            })
-            .catch((error: unknown) => {
-              console.error(
-                `cawco: telling session ${context.sessionID} that ${named} ended failed: ${said(error)}`
-              );
-            });
+        const runs = asideRuns.get(context.sessionID) ?? new Set<() => void>();
+        asideRuns.set(context.sessionID, runs);
+        let ended = false;
+        const end = (): void => {
+          ended = true;
+          own.abort();
+        };
+        runs.add(end);
+        const over = (): void => {
+          runs.delete(end);
+          if (runs.size === 0) {
+            asideRuns.delete(context.sessionID);
+          }
+        };
+        const tell = async (text: string): Promise<unknown> => {
+          over();
+          return ended
+            ? undefined
+            : await session
+                .synthetic({
+                  sessionID: context.sessionID,
+                  text,
+                  description: named,
+                  metadata: { source: "cawco-shell", id },
+                  resume: true,
+                })
+                .catch((error: unknown) => {
+                  console.error(
+                    `cawco: telling session ${context.sessionID} that ${named} ended failed: ${said(error)}`
+                  );
+                });
+        };
         running.then(
           // One OpenCode itself moved to the background, at the timeout it
           // was called with, still runs: OpenCode tells its end.
           (result) =>
             result.metadata?.status === "running"
-              ? undefined
+              ? over()
               : tell(`${named} finished. Its output:\n${textOf(result)}`),
           (error: unknown) => tell(`${named} failed: ${said(error)}`)
         );

@@ -42,6 +42,9 @@ const outputsIn = (carries: readonly string[]): string =>
 /** The end of a sentence, taken off one said inside another. */
 const SENTENCE_END = /[.\s]+$/u;
 
+/** What ended a session's commands in the background for it ({@link workWords} `commandsEnded`). */
+export type CommandsEnd = "finished" | "interrupted" | "moved" | "stopped";
+
 export const workWords = {
   /**
    * The `type` parameter of delegate, start_session and task_create, read at
@@ -448,6 +451,16 @@ export const workWords = {
     how: "either" | "stopped"
   ): string =>
     `Background task ${taskId} has ended${command ? `: ${command}` : ""}. The ${harness} server it ran in stopped${how === "either" ? ", or this session has left it" : ""}. No result of it was heard before that. What it had done by then stands; look at that before you start it again.`,
+  /** What an OpenCode session is told of the background commands ended for it, with its next turn: each by its id, and its command where it is known. */
+  commandsEnded: (why: CommandsEnd, commands: readonly string[]): string => {
+    const what = {
+      finished: "Your work item's end",
+      interrupted: "The interrupt",
+      moved: "The move of your folder",
+      stopped: "The stop of this session",
+    }[why];
+    return `[CawCo] ${what} also ended what you had running in the background:\n${commands.map((command) => `- ${command}`).join("\n")}`;
+  },
   /** Why an item is blocked: its delegate type was deleted (hub work-items.ts `blockIfMissing`). */
   missingType: (name: string) =>
     `Its delegate type “${name}” was deleted, so its session isn't started again without it. Put the type back, or stop the item.`,
