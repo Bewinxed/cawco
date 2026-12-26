@@ -15,20 +15,28 @@ export type CommandItem = Extract<
   { type: "commandExecution" }
 >;
 
-/** The end of a command that ran in the background, as its transcript row's message: one Codex ended has no exit code of its own (none, or -1). */
-export const backgroundEnd = ({ command, exitCode, id }: CommandItem) => {
-  const own = typeof exitCode === "number" && exitCode >= 0;
-  const ended = exitCode === 0 ? "completed" : "failed";
-  const status = own ? ended : "stopped";
-  return {
+/** The end of a command that ended after its turn, as its transcript row's message. One Codex ended has no exit code of its own (none, or -1), and may be one an interrupt cut in the foreground, which a stored read can't tell apart. */
+export const commandEnd = ({ command, exitCode, id }: CommandItem) => {
+  const row = {
     type: "system" as const,
     subtype: "task_notification",
     task_id: id,
+  };
+  if (typeof exitCode !== "number" || exitCode < 0) {
+    return {
+      ...row,
+      status: "stopped",
+      summary: workWords.commandStopped(command),
+    };
+  }
+  const status = exitCode === 0 ? "completed" : "failed";
+  return {
+    ...row,
     status,
     summary: workWords.backgroundEnded(
       command,
       status,
-      own ? `exit code ${exitCode}` : undefined
+      `exit code ${exitCode}`
     ),
   };
 };

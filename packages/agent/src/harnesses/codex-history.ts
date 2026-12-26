@@ -25,7 +25,7 @@ import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { nativeEnv } from "../codex-native";
 import { toolPath } from "../tools";
 import { codexToStart, linkFleetSkills } from "./codex-home";
-import { backgroundEnd, toolResultOf, toolUseOf } from "./codex-items";
+import { commandEnd, toolResultOf, toolUseOf } from "./codex-items";
 import type * as V2 from "./codex-protocol/v2.gen";
 import { type CodexPeer, withAppServer } from "./codex-rpc";
 
@@ -357,7 +357,7 @@ const backgroundEntries = (
                 threadId,
                 "system",
                 `${item.id}:ended`,
-                backgroundEnd(item),
+                commandEnd(item),
                 item.completedAtMs
               ),
             ]

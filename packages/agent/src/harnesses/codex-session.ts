@@ -156,8 +156,8 @@ import {
   startedHeld,
 } from "./codex-hook";
 import {
-  backgroundEnd,
   type CommandItem,
+  commandEnd,
   toolResultOf,
   toolUseOf,
 } from "./codex-items";
@@ -1627,7 +1627,7 @@ class CodexSession implements HarnessSession {
     }
   }
 
-  /** A command of its own ended; one that ran on past its turn (`background`, or ended at rest) is its transcript's row too, the one a stored read gives it (codex-items.ts `backgroundEnd`). */
+  /** A command of its own ended; one that ran on past its turn (`background`, or ended at rest) is its transcript's row too, the one a stored read gives it (codex-items.ts `commandEnd`). */
   #commandEnded(item: CommandItem, background: boolean): void {
     const ending = this.#ending.get(item.id);
     this.#ending.delete(item.id);
@@ -1635,7 +1635,7 @@ class CodexSession implements HarnessSession {
       return;
     }
     this.#emit({
-      ...backgroundEnd(item),
+      ...commandEnd(item),
       ...(this.sessionId ? { session_id: this.sessionId } : {}),
     });
     this.#sayTerminals();
