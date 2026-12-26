@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { HubFile } from "#lib/platform/hub-file.js";
+  import type { ServedFile } from "#lib/platform/hub-file.js";
   import { hubFileRead } from "#lib/platform/hub-read.js";
 
   /** Bytes from the front of a base64 payload: enough for any header read below. */
@@ -98,7 +98,7 @@
    * none.
    */
   const sidecars = new Map<string, Promise<string | null>>();
-  function sidecarCaptions(file: HubFile): Promise<string | null> {
+  function sidecarCaptions(file: ServedFile): Promise<string | null> {
     let found = sidecars.get(file.href);
     if (!found) {
       found = hubFileRead(file.ask())
@@ -135,7 +135,7 @@
     alt: string;
     caption?: string;
     /** Where a video's sidecar `.vtt` would be served from. */
-    captions?: HubFile;
+    captions?: ServedFile;
     path?: string;
     size?: "thumb" | "card";
     /** A clip rather than a picture: played in place, with the browser's own controls. */

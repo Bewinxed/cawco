@@ -9,9 +9,9 @@
    */
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import type { HubFile } from "#lib/platform/hub-file.js";
+  import type { ServedFile } from "#lib/platform/hub-file.js";
   import MediaPlayer from "../../tasks/MediaPlayerLater.svelte";
-  import { mediaRefused } from "../../tasks/media-problem";
+  import { type MediaFault, mediaFault } from "../../tasks/media-fault";
   import { FileZoom } from "./file-zoom.svelte";
 
   let {
@@ -22,7 +22,7 @@
   }: {
     kind: "image" | "video" | "audio";
     name: string;
-    file: HubFile;
+    file: ServedFile;
     /** It isn't shown: why, and whether the file itself could not be read. */
     onfail: (why: string, unread: boolean) => void;
   } = $props();
@@ -32,11 +32,12 @@
   let room = $state(0);
   const zoom = new FileZoom(() => Math.max(4, room > 0 ? natural / room : 0));
 
-  const failed = async () => {
-    const at = file.href;
-    const refused = await mediaRefused(file, name);
-    if (at === file.href) {
-      onfail(refused ?? fileCardWords.notPlayed(kind), refused !== null);
+  const failed = ({ refused }: MediaFault) =>
+    onfail(refused ?? fileCardWords.notPlayed(kind), refused !== null);
+  const pictureFailed = async (picture: HTMLImageElement) => {
+    const fault = await mediaFault(picture, file, name);
+    if (fault) {
+      failed(fault);
     }
   };
 </script>
@@ -62,7 +63,8 @@
           natural > 0 ? "w-full max-w-file-page" : "max-w-full",
         ]}
         data-zoom-part
-        onerror={failed}
+        onerror={({ currentTarget }) =>
+          pictureFailed(currentTarget as HTMLImageElement)}
         onload={({ currentTarget }) => {
           natural = (currentTarget as HTMLImageElement).naturalWidth;
         }}

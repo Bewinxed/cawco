@@ -1,3 +1,7 @@
+/** ` (502)`: a failed answer's status, for support. A 2xx says no failure, so it is left out. */
+export const failedStatus = (status: number): string =>
+  status >= 200 && status < 300 ? "" : ` (${status})`;
+
 /**
  * What the dashboard says when a request to the hub fails: the hub refused
  * it in words that are not a reason, or never answered. Read by the
@@ -8,10 +12,11 @@
 export const hubFailureWords = {
   /**
    * The hub answered with something that is not a reason in prose (a proxy's
-   * page, an empty body), or with `status` instead of an answer. No stop: a
-   * caller's sentence carries it.
+   * page, an empty body), or with `status` instead of an answer, named where
+   * it is a failure's ({@link failedStatus}). No stop: a caller's sentence
+   * carries it.
    */
-  noAnswer: (status: number) => `The hub didn't answer (${status})`,
+  noAnswer: (status: number) => `The hub didn't answer${failedStatus(status)}`,
   /**
    * The hub refused what the page sent as unreadable: its framework could
    * not parse the request's body (Elysia's `parse` problem), whose own detail
