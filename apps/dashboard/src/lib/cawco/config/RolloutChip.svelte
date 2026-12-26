@@ -133,6 +133,8 @@
     align="end"
     class="max-w-layer-room"
     gap="items"
+    height="available"
+    overflow="scroll"
     width="widest"
   >
     {#if machines.length === 0}
