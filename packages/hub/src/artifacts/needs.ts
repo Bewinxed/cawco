@@ -36,7 +36,8 @@
  *    ({@link planHolds}). One asked with no step waiting leaves once the
  *    writer's next turn ended with no new show of it
  *    ({@link ArtifactAsked.movedAt}). That retires its open questions,
- *    never an answer he hasn't read. A writer whose work item is live
+ *    never an answer he hasn't read, nor one back by itself after a change
+ *    its writer said nothing of (rule 5). A writer whose work item is live
  *    never moves on so: its item rests on its asks until they are answered
  *    or it ends (rule 4; hub work-items.ts `onAnswer`), whatever its parent
  *    wakes it to say. Nor does one that showed an artifact another session
@@ -46,9 +47,12 @@
  *    its item changes in place.
  * 4. Its session ended: it leaves Needs you and is one notice, "<harness>
  *    ended; …".
- * 5. Not now: the person's ✕, a notice id the item carries
+ * 5. Being changed: his comments on it reached a session, or its session
+ *    withdrew it until something ends (changing.ts): each question they
+ *    are work on asks nothing until it is back, raised anew.
+ * 6. Not now: the person's ✕, a notice id the item carries
  *    (`notNow`), acknowledged; a new `raisedAt` makes it another.
- * 6. A look clears its notices; only an answer clears an open question.
+ * 7. A look clears its notices; only an answer clears an open question.
  */
 
 import {
@@ -76,8 +80,8 @@ import { isSetupPage } from "../setup";
 
 /** What an artifact's doc and row say, read once per change of either. */
 export interface ArtifactFacts {
-  /** Its questions (questions.ts `answersOf`: a page's cards, a design graph's pick between its directions), answered or taken, of those not withdrawn; null when it puts no pick to the person. */
-  answers: { answered: number; asked: number } | null;
+  /** Its questions (questions.ts `answersOf`: a page's cards, a design graph's pick between its directions), answered or taken, of those not withdrawn, and how many are off his list while it is changed; null when it puts no pick to the person. */
+  answers: { answered: number; asked: number; changing: number } | null;
   asked: ArtifactAsked | null;
   /** The latest revision's changes the person hasn't looked at. */
   changes: { count: number; revision: number } | null;
@@ -161,9 +165,10 @@ const putToPerson = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
 const asks = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
   putToPerson(row, facts) && facts.answers !== null;
 
-/** An artifact with a question open. */
+/** An artifact with a question open: one off his list while it is changed (changing.ts) is none. */
 const unanswered = (facts: ArtifactFacts): boolean =>
-  facts.answers !== null && facts.answers.answered < facts.answers.asked;
+  facts.answers !== null &&
+  facts.answers.answered + facts.answers.changing < facts.answers.asked;
 
 /** An artifact answered whole whose answers the hub could get to no session: his to send again, whatever became of its session. */
 const undelivered = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
@@ -326,7 +331,8 @@ export const planHolds = (
  * Rule 2: the writer moved on. Its plan holding the ask keeps it
  * ({@link planHolds}); one asked at a step leaves once that step is ticked
  * or removed (Projects spec §5.2); one asked at none leaves once the
- * writer's next turn ended with nothing of its plan holding it.
+ * writer's next turn ended with nothing of its plan holding it. One back by
+ * itself after a change its writer said nothing of stays.
  */
 export const movedOn = (
   id: string,
@@ -334,6 +340,7 @@ export const movedOn = (
   steps: readonly KeptStep[]
 ): boolean =>
   asked !== null &&
+  !asked.back &&
   !planHolds(id, asked, steps) &&
   (asked.step !== undefined || asked.movedAt !== undefined);
 
@@ -348,7 +355,8 @@ const reasonsOf = (
   steps: readonly KeptStep[]
 ): ArtifactReason[] => {
   // A note on a design with no pick is his one answer there.
-  const answers = facts.answers ?? { answered: 1, asked: 1 };
+  const { answered, asked } = facts.answers ?? { answered: 1, asked: 1 };
+  const answers = { answered, asked };
   if (facts.notSent && undelivered(row, facts)) {
     return [{ kind: "answers", ...answers, notSent: facts.notSent.why }];
   }
@@ -366,7 +374,7 @@ const reasonsOf = (
     asks(row, facts) &&
     unanswered(facts) &&
     !movedOn(row.id, facts.asked, steps)
-    ? [{ kind: "answers", ...facts.answers }]
+    ? [{ kind: "answers", ...answers }]
     : [];
 };
 
@@ -493,7 +501,7 @@ export const noticeOf = (
     });
     at = Math.max(at, raisedAtOf(row, facts));
   }
-  // Rule 6: a look clears these. A revision only notices when it asks nothing.
+  // Rule 7: a look clears these. A revision only notices when it asks nothing.
   const { changes } = facts;
   if (
     reasons.length === 0 &&

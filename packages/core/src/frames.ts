@@ -490,6 +490,8 @@ interface HubAskFields {
 interface PermissionSettledFrame {
   /** What won, and where, when the ask was answered (`outcome: answered`) and the hub knows. */
   answer?: AskAnswer;
+  /** Off the person's list while what it asks about is changed (core changing.ts), nobody having answered: it is parked again as the change ends, under the same id, and what they had typed in it is kept. */
+  changing?: true;
   instanceId: string;
   /** An ask is over, whoever settled it; every client removes its parked card. */
   kind: "permission_settled";

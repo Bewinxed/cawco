@@ -10,6 +10,7 @@ import type {
   ArtifactNeed,
   ArtifactNeedNotice,
 } from "@cawco/core/artifact-needs";
+import type { ChangingQuestion } from "@cawco/core/changing";
 import type { FleetWatchNotice } from "@cawco/core/fleet-watch";
 import type { WaitingOffer } from "@cawco/core/project-conversation";
 import { hub } from "#lib/platform/hub.js";
@@ -55,6 +56,8 @@ const needsState = $state<{
    */
   artifactNeeds: ArtifactNeed[];
   artifactNotices: ArtifactNeedNotice[];
+  /** The questions off the person's list while what they ask about is changed, in the same frame. */
+  changing: ChangingQuestion[];
 
   /**
    * Which of them the hub has given this page (its frame): until then each
@@ -73,6 +76,7 @@ const needsState = $state<{
   offers: [],
   artifactNeeds: [],
   artifactNotices: [],
+  changing: [],
   heard: { actions: false, watch: false, offers: false, artifacts: false },
 });
 
@@ -97,6 +101,7 @@ export function takeWaitingOffers(frame: FrameOf<"offers.waiting">): void {
 export function takeArtifactNeeds(frame: FrameOf<"artifact.needs">): void {
   needsState.artifactNeeds = frame.needs;
   needsState.artifactNotices = frame.notices;
+  needsState.changing = frame.changing ?? [];
   needsState.heard.artifacts = true;
 }
 
@@ -129,6 +134,12 @@ const artifactNotices = $derived(
   needsState.heard.artifacts
     ? needsState.artifactNotices
     : (servedArtifacts?.notices ?? needsState.artifactNotices)
+);
+
+const changing = $derived(
+  needsState.heard.artifacts
+    ? needsState.changing
+    : (servedArtifacts?.changing ?? needsState.changing)
 );
 
 export function takeQuestionsMoved(): void {
@@ -186,6 +197,10 @@ export const needsStore = {
   /** Needs you's artifacts, less the ones put away with Not now: what Needs you lists, and a session's mark reads. */
   get artifactNeedsOpen(): ArtifactNeed[] {
     return artifactNeedsOpen;
+  },
+  /** The questions off the person's list while what they ask about is changed (stores/changing.svelte.ts). */
+  get changing(): ChangingQuestion[] {
+    return changing;
   },
   /** The artifacts' notices, newest first. */
   get artifactNotices(): ArtifactNeedNotice[] {

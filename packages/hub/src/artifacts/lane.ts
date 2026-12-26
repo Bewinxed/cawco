@@ -32,6 +32,7 @@ import {
   type ArtifactNeedsRead,
   unparked,
 } from "@cawco/core/artifact-needs";
+import type { ChangingQuestion } from "@cawco/core/changing";
 import type { HubLifetimeShape, HubTimer } from "../lifetime";
 import type { SessionRead } from "./facts";
 
@@ -49,6 +50,8 @@ export interface ArtifactLaneDeps {
   artifactMoved: (id: string, last: LaneRead) => boolean;
   /** Sends the frame to every dashboard. */
   broadcast: (frame: ArtifactNeedsFrame) => void;
+  /** The questions off the person's list while what they ask about is changed (changing.ts `list`): said with every read. */
+  changing: () => ChangingQuestion[];
   /** An artifact left the lane (answered, retired, put away, its session ended): its push is over. */
   left: (artifactId: string) => void;
   lifetime: HubLifetimeShape;
@@ -75,7 +78,8 @@ export const createArtifactLane = (deps: ArtifactLaneDeps) => {
     timer = undefined;
     let next: LaneRead;
     try {
-      next = deps.read();
+      const { read, sessions } = deps.read();
+      next = { read: { ...read, changing: deps.changing() }, sessions };
     } catch (error) {
       console.warn(
         `[needs] the artifacts waiting on you were not read: ${error instanceof Error ? error.message : String(error)}`

@@ -16,7 +16,12 @@
  * `startApp`); until then a draft is held in the page alone, so a story's
  * card never opens on what was picked in it before.
  */
-import { type ParkedItem, parkedId, parkedOpen } from "@cawco/core/parked";
+
+import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
+import { detach } from "@cawco/core/detach";
+import { type ParkedItem, parkedId, parkedOver } from "@cawco/core/parked";
+import { questionsOf } from "@cawco/core/question";
+import type { UserQuestion } from "@cawco/core/session-messages";
 import { transcriptWords } from "@cawco/core/words/transcript";
 import { quote } from "@cawco/providers/quote";
 import { untrack } from "svelte";
@@ -285,8 +290,88 @@ export function keepAskDraft(
 /** Every draft kept, any tab's; none where the browser refuses the database, which kept none. */
 const allKept = (): Promise<AskRecord[]> => kept.all().catch(() => []);
 
+/** What was in a question's card, for the question that took its place, asking `questions`: under the new words where it asks one thing, a pick only while it is still an option. */
+const carriedFields = (
+  { answers, others }: QuestionDraft,
+  questions: readonly UserQuestion[]
+): QuestionDraft => {
+  const [only] = questions;
+  const byText = new Map(questions.map((one) => [one.question, one]));
+  const asked = (text: string): UserQuestion | undefined =>
+    byText.get(text) ?? (questions.length === 1 ? only : undefined);
+  const said = Object.entries(others).flatMap(([text, words]) => {
+    const now = asked(text);
+    return now && words.trim() ? [[now.question, words] as const] : [];
+  });
+  const picked = Object.entries(answers).flatMap(([text, answer]) => {
+    const now = asked(text);
+    const labels = new Set(now?.options.map((option) => option.label));
+    const stands = [answer].flat().every((one) => labels.has(one));
+    return now && stands ? [[now.question, answer] as const] : [];
+  });
+  const open = questions.findIndex((one) =>
+    said.some(([text]) => text === one.question)
+  );
+  return {
+    answers: Object.fromEntries(picked),
+    current: Math.max(0, open),
+    otherAt: open < 0 ? null : open,
+    others: Object.fromEntries(said),
+  };
+};
+
+/** The asks whose drafts are on their way to the ask that took their place: neither ended nor stale meanwhile. */
+const carrying = new Set<string>();
+
+/**
+ * Ask `id` came with `input`: what he had picked and typed in the ones it
+ * replaced (`replaces`, hub asks.ts) and not sent is in it, in this tab at
+ * once and wherever it is kept.
+ */
+export function carryAskDrafts(
+  id: string,
+  input: Record<string, unknown>
+): void {
+  const replaces = z.array(z.string()).safeParse(input.replaces).data ?? [];
+  const questions = questionsOf(ASK_USER_QUESTION, input) ?? [];
+  if (replaces.length === 0 || questions.length === 0) {
+    return;
+  }
+  for (const was of replaces) {
+    const draft = questionDrafts.of(was);
+    if (draft.hasContent) {
+      questionDrafts.of(id).fill(carriedFields(draft.keep, questions));
+    }
+    questionDrafts.end(was);
+    carrying.add(was);
+  }
+  if (!keeps) {
+    return;
+  }
+  detach(
+    allKept()
+      .then(async (records) => {
+        const theirs = records.find(
+          (one) => replaces.includes(kept.boxOf(one)) && "answers" in one.fields
+        );
+        if (theirs && "answers" in theirs.fields) {
+          const fields = carriedFields(theirs.fields, questions);
+          await kept.write([[id, { fields, key: id, updatedAt: Date.now() }]]);
+        }
+        await Promise.all(replaces.map((was) => kept.end(was)));
+      })
+      .finally(() => {
+        for (const was of replaces) {
+          carrying.delete(was);
+        }
+      }),
+    "carry an ask's draft"
+  );
+}
+
 /** Asks `ids` are over: their drafts go, every tab's. */
-export async function endAskDrafts(ids: readonly string[]): Promise<void> {
+export async function endAskDrafts(asks: readonly string[]): Promise<void> {
+  const ids = asks.filter((id) => !carrying.has(id));
   for (const id of ids) {
     questionDrafts.end(id);
     pickDrafts.end(id);
@@ -300,13 +385,15 @@ export async function endAskDrafts(ids: readonly string[]): Promise<void> {
   );
 }
 
-/** Those of `asker`'s parked picks still waiting on the person, by id; null while the hub doesn't say. */
+/** Those of `asker`'s parked picks still waiting on the person, or to be back on their list, by id; null while the hub doesn't say. */
 async function parkedNow(asker: string): Promise<Set<string> | null> {
   const read = await hubAsk(
     hub.api.instances({ id: asker }).parked.get({ query: { every: "1" } })
   );
   if (read.ok) {
-    return new Set(read.value.items.filter(parkedOpen).map(parkedId));
+    return new Set(
+      read.value.items.filter((item) => !parkedOver(item)).map(parkedId)
+    );
   }
   return read.refused.response.status === 404 ? new Set() : null;
 }
@@ -334,6 +421,6 @@ export async function endStaleAskDrafts(
   await endAskDrafts(stale.flat());
 }
 
-/** The drafts of those of `items` that no longer wait on the person, dropped. */
+/** The drafts of those of `items` that are over for the person, dropped. */
 export const endAnsweredPicks = (items: readonly ParkedItem[]): Promise<void> =>
-  endAskDrafts(items.filter((item) => !parkedOpen(item)).map(parkedId));
+  endAskDrafts(items.filter(parkedOver).map(parkedId));

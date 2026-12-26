@@ -17,6 +17,7 @@ export type TurnEndedContext = Pick<
   | "artifactLane"
   | "artifacts"
   | "atLimit"
+  | "changing"
   | "checkoutMocks"
   | "compactionTurnEnded"
   | "db"
@@ -199,6 +200,11 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
       // An approval this turn read and didn't use lapses.
       ctx.hubAsks.turnEnded(turnId);
       ctx.artifacts.turnEnded(turnId, before, endedAt);
+      // Its questions its own work kept off the person's list are back,
+      // before anything reads what it waits on; a turn its server cut goes on.
+      if (neutral.serverStopped !== true) {
+        ctx.changing.turnEnded(turnId, neutral.wakes?.background ?? 0);
+      }
       artifactLeft = unparked(ctx.artifactLane.now().needs)
         .filter(
           (need) =>

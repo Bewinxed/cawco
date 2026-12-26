@@ -33,6 +33,8 @@ export type Drawn =
     };
 
 export interface MarkdownFleet {
+  /** A comment pin's chip in the person's own words, which opens its thread; none where the store is not read: the words stand alone. */
+  CommentChip?: Component<{ comment: string; id: string }>;
   /** What a written link whose destination is `href` draws as. */
   referenceOf: (href: string) => Drawn;
   /** A skill's chip. */

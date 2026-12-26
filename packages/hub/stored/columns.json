@@ -2637,6 +2637,21 @@
   "asks.kept": {
     "type": "object",
     "properties": {
+      "back": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "said": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "said"
+        ]
+      },
       "step": {
         "type": "string"
       },
@@ -3014,6 +3029,12 @@
                   },
                   "at": {
                     "type": "string"
+                  },
+                  "shows": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [
@@ -3099,6 +3120,12 @@
                   "artifact",
                   "asks"
                 ]
+              },
+              "replaces": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               },
               "form": {
                 "type": "boolean",

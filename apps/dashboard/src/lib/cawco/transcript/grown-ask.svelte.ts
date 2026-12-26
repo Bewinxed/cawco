@@ -16,6 +16,7 @@
  * iOS. A hand folds it too, pulling the card down (ComposerStack `drawer`).
  */
 
+import type { ChangingQuestion } from "@cawco/core/changing";
 import type { ChoiceEntry } from "@cawco/core/choices";
 import type { CanvasPiece, PreviewPiece } from "@cawco/core/option-pieces";
 import {
@@ -64,6 +65,8 @@ interface AskCommon {
   onraise?: () => void;
   /** Every ask waiting with it, itself among them, and the walk between them. */
   run: AskRun;
+  /** What it asks about is being worked on, its card up all the same: its head says so (core changing.ts). */
+  workedOn?: ChangingQuestion;
 }
 
 /**
@@ -213,7 +216,7 @@ export const askDrawsOf = (ask: ComposerAsk): RowDrawn | null =>
  */
 export const askParksOf = (ask: ComposerAsk): boolean =>
   ask.kind === "parked" ||
-  ask.run.ids.length > 1 ||
+  ask.run.waiting.length > 1 ||
   !!questionsOf(ask.request.toolName, ask.request.input);
 
 /**

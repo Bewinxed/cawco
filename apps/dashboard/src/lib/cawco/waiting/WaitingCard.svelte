@@ -24,7 +24,7 @@
   import { IconClose } from "#lib/icons.js";
   import RowFault from "../RowFault.svelte";
   import { keepScroller, stackHold } from "../transcript/composer-stack.svelte";
-  import type { WaitingRow } from "./rows";
+  import { type WaitingRow, waitingTitle } from "./rows";
   import WaitingList from "./WaitingList.svelte";
 
   let {
@@ -34,7 +34,6 @@
     faultOf,
     onopen,
     onclose,
-    shown = true,
   }: {
     rows: WaitingRow[];
     /** Why the last read of the list failed; it keeps the rows it had. */
@@ -45,8 +44,6 @@
     faultOf?: (row: WaitingRow) => string | null;
     onopen: (row: WaitingRow) => void;
     onclose: () => void;
-    /** Its parts are up: the card stands whole in front. */
-    shown?: boolean;
   } = $props();
 
   const titleId = $props.id();
@@ -69,15 +66,10 @@
   );
 </script>
 
-<!-- Its parts come up as the stack's card rises (`shown`) and fade as it
-     folds, as every card's on the stack do. -->
 <section
   data-slot="waiting"
   aria-labelledby={titleId}
-  class={[
-    "flex stack-held-stack-room flex-col overflow-clip fold-flat transition-fade-slide",
-    !shown && "opacity-0 motion-safe:translate-y-2",
-  ]}
+  class="flex stack-held-stack-room flex-col overflow-clip fold-flat"
   style:--stack-h={hold?.height}
   style:--stack-floor={hold?.floorLength}
   style:--stack-fold={hold?.foldLength}
@@ -97,7 +89,7 @@
     class="flex flex-none items-center gap-items p-items ps-inset"
   >
     <h2 class="m-0 min-w-0 flex-auto truncate type-label text-tx" id={titleId}>
-      {waitingWords.title}
+      {waitingTitle(rows)}
     </h2>
     <BarGlass form="group">
       <BarItem icon={IconClose} label={commonWords.close} onclick={shut} />

@@ -8,7 +8,7 @@ import {
   describeTool as describeCore,
   faviconUrl,
   type Renderer,
-  type ToolStatus,
+  type ToolCallStatus,
 } from "@cawco/core/tool-presentation";
 import type { Component } from "svelte";
 import { rootDomain } from "#lib/cawco/mcp.js";
@@ -34,8 +34,6 @@ import {
   IconToolWrite,
   IconWindow,
 } from "#lib/icons.js";
-
-export type ToolCallStatus = ToolStatus;
 
 export interface ToolDescriptor {
   /** A short aside after the sentence: `background`, an MCP server's name. */

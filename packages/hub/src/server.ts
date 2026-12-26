@@ -412,6 +412,7 @@ import { capabilityCalls } from "./capability-calls";
 import { type Caw, cawRoutes, createCaw, stagePlaceRef } from "./caw";
 import { cawAskRoutes, createCawAsk } from "./caw-ask";
 import { createCawFreeWay, createCawRunsOn } from "./caw-runs-on";
+import { createChanging } from "./changing";
 import { stallOffer } from "./chatgpt-offer";
 import { createCheckWaits } from "./check-waits";
 import { createCheckoutMocks } from "./checkout-mocks";
@@ -639,6 +640,7 @@ import { createPasskeyRelay } from "./passkey-relay";
 import {
   type AnswerFrom,
   answerPermission,
+  askEnvelope,
   holdsTurn,
   onPermissionAnswer,
   outlivesSession,
@@ -658,7 +660,7 @@ import {
   type PlanTold,
   planChangeRoutes,
 } from "./plan-changes";
-import { createPlans, planRoutes } from "./plans";
+import { createPlans, planRoutes, waitWords } from "./plans";
 import { machinesUpdatedWords } from "./presenters/hub";
 import {
   createPreviewListeners,
@@ -1812,6 +1814,7 @@ export const createServer = (
     previewsOnMachineMoved: () => previewsOnMachineMoved,
     anchors: () => anchors,
     decisions: () => decisions,
+    changing: () => changing,
     hubAsks: () => hubAsks,
     askShown: () => askShown,
     lead: () => leadPort.now(),
@@ -2740,6 +2743,19 @@ export const createServer = (
     lifetime,
     registry,
   });
+  /** How many commands a session left running only serve, as its machine reads them; its machine away or not answering, none, so every background task counts as work. */
+  const serving = ({
+    id,
+    machineId,
+  }: Pick<InstanceRow, "id" | "machineId">): Promise<number> =>
+    callMachine(machineId, CONTROL_SESSION_SERVERS, [id]).catch(
+      (error: unknown) => {
+        console.warn(
+          `[hub] ${id}: its servers were not read, so its background work counts as work: ${error instanceof Error ? error.message : String(error)}`
+        );
+        return 0;
+      }
+    );
   // Pushes to the iOS app when something newly needs you (push.ts).
   const push = createPush({
     // Still in Needs you, and not looked at since it was raised.
@@ -2752,16 +2768,7 @@ export const createServer = (
       registry.broadcast({ verb: "frames", machineId: "hub", payload: frame }),
     lifetime,
     notifications,
-    // Its machine away or not answering: every background task counts as work.
-    serving: ({ id, machineId }) =>
-      callMachine(machineId, CONTROL_SESSION_SERVERS, [id]).catch(
-        (error: unknown) => {
-          console.warn(
-            `[notify] ${id}: its servers were not read, so its background work holds its push: ${error instanceof Error ? error.message : String(error)}`
-          );
-          return 0;
-        }
-      ),
+    serving: (row) => serving(row),
     // A task the folder does not read is none to push about.
     task: async (projectId, id) => {
       const task = await tasks.get(projectId, id);
@@ -3005,6 +3012,7 @@ export const createServer = (
     },
     asks: db.asks,
     atomically: db.atomically,
+    alsoOff: (ask) => changing.alsoOff(ask.instanceId, ask),
     ended: endedForGood,
     instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
     itemEnded: (instanceId) => {
@@ -3022,6 +3030,7 @@ export const createServer = (
     // A delegate's question reaches its parent too, which may answer it.
     park: (envelope) => parkForPerson(envelope),
     settle: (id, outcome) => {
+      changing.ended(id);
       if ("cut" in outcome) {
         pending.resolve(id, "cancelled", { closed: outcome.cut });
       } else if ("answer" in outcome) {
@@ -3107,9 +3116,68 @@ export const createServer = (
       }
     },
   });
+  /**
+   * The questions off the person's list while what they ask about is
+   * changed, and back on it as the change ends (changing.ts).
+   */
+  const changing = createChanging({
+    artifacts: () => artifacts,
+    awaitsSend: (instanceId) => awaitsSend(instanceId),
+    db,
+    ended: endedForGood,
+    lifetime,
+    line: (instance) => lineSessions(db, instance),
+    // Needs you carries them; its screens read their own lists again.
+    listMoved: (artifactId) => {
+      artifactLane.moved();
+      if (artifactId) {
+        questionsTold(artifactId);
+      }
+    },
+    park: (ask) => {
+      const [asker] = db.getInstancesByIds([ask.instanceId]);
+      if (asker) {
+        parkForPerson(askEnvelope(ask, asker));
+      }
+    },
+    putAway: (askId) => {
+      const parked = pending.get(askId);
+      if (!(parked?.instanceId && pending.putAway(askId))) {
+        return;
+      }
+      // Off every device; back, it is told as one newly asked.
+      push.onSettled(askId);
+      db.askPushes.drop(askId);
+      notifications.clear([askCollapseId(askId)], "settled");
+      tabsLetGo(parked, parked.instanceId);
+      registry.broadcast({
+        verb: "frames",
+        machineId: parked.machineId,
+        instanceId: parked.instanceId,
+        requestId: askId,
+        payload: {
+          kind: "permission_settled",
+          instanceId: parked.instanceId,
+          requestId: askId,
+          outcome: "cancelled",
+          changing: true,
+        },
+      });
+    },
+    restsOnAnswer: (instanceId) => waitsOnAnswer(instanceId) !== undefined,
+    serving: (instance) => serving(instance),
+    title: (instance) => boardTitle(instance),
+    waitStates: (projectId, handles) => tasks.waitStates(projectId, handles),
+    waitWords: (handle) => waitWords(db, handle),
+  });
   /** The Picks in a session's blocks, asked as its own questions; the words each ask answers reach it as a quiet note. */
   const blockPicks = createBlockPicks({
     asks: hubAsks,
+    changing: (askId) => db.changing.get(askId) !== undefined,
+    designNamed: (instanceId, name) => {
+      const id = artifacts.named(instanceId, name);
+      return typeof id === "string" ? id : undefined;
+    },
     db: db.asks,
     instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
     note: (instanceId, text) => tellOfAsk(instanceId, text, { quiet: true }),
@@ -4911,6 +4979,7 @@ export const createServer = (
    * down.
    */
   const artifactLane = createArtifactLane({
+    changing: () => changing.list(),
     lifetime,
     read: () => artifacts.needs(),
     sessionMoved: (id, was) => artifacts.readsOtherwise(id, was),
@@ -4928,6 +4997,7 @@ export const createServer = (
   // Each turn's word of the project's open questions to the person.
   const openAsks = createOpenAsks({
     answerWait: (instanceId) => waitsOnAnswer(instanceId),
+    changing: changing.ofAsker,
     db,
     needs: () => artifactLane.now().needs,
     parkedOn: () => pending.list().flatMap((ask) => ask.instanceId ?? []),
@@ -5547,6 +5617,7 @@ export const createServer = (
     ended: (instance) => !!takesNoInput(instance, artifactRefusal),
     finished: (instance) => overForGood(instance),
     acknowledged: () => noticesSeen.ids(),
+    changing,
     needsMoved: () => artifactLane.moved(),
     previewsMoved: (ids) => previewsMoved(ids),
     unavailable: (row) => previewUnavailable(row),
@@ -9692,6 +9763,7 @@ export const createServer = (
   };
   /** The open questions a session waits on, whoever is to answer them (answer-waits.ts). */
   const waitsOnAnswer = createAnswerWaits({
+    changing: changing.ofAsker,
     db,
     made: (instanceId) => artifacts.madeWaiting(instanceId),
     needs: () => artifactLane.now().needs,
@@ -9949,6 +10021,7 @@ export const createServer = (
         // A plan step waiting on its session ends now; its own plan's
         // waits end with it.
         stepWaitsPort.now()?.itemEnded(item);
+        changing.moved();
         designVerify.itemEnded(item);
         acceptanceCheck.itemEnded(item);
         // Its own readings go with its work (artifact_create's `reading`).
@@ -11698,12 +11771,14 @@ export const createServer = (
   });
   stepWaitsPort.fill(stepWaits);
   tasks.listen(stepWaits.taskChanged);
+  tasks.listen(changing.moved);
   // What a plan waits on the person on is Needs you's (core `planWaitsOf`): a change there is read again.
   artifactLane.listen((read) => plans.needsMoved(read.needs));
   tasks.listen(plans.taskChanged);
   // A session's open items, built from its records: what every compaction
   // and every person's Continue carries (open-items.ts).
   const openItems = createOpenItems({
+    changing: changing.ofAsker,
     db,
     plan: plans.read,
     questions: (instanceId) => artifacts.questions(instanceId),
@@ -14089,6 +14164,8 @@ export const createServer = (
   // Every wake owed since before the hub stopped is sent, and every
   // session's plan waits read and armed (step-waits.ts).
   stepWaits.start();
+  // Every question off the person's list as the hub stopped is looked at.
+  changing.start();
   // Every plan's steps, as their tasks moved while the hub was down (plans.ts).
   lifetime.fork("plans read", plans.readEvery);
   // Every stored pause armed again; one whose time came while the hub was

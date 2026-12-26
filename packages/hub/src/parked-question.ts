@@ -59,11 +59,16 @@ const shownMarkdown = (
  * first; an older row's own background; the thing itself, then each option
  * that shows one, under its label; and the recommendation with its reason.
  */
-const readFirst = (id: string, asked: AskedQuestion, at: number): string => {
+const readFirst = (
+  id: string,
+  asked: AskedQuestion,
+  at: number,
+  since: string | undefined
+): string => {
   const question = asked.questions[at];
   const { context, options, recommend, shows } = question;
   return [
-    at === 0 ? asked.since : undefined,
+    at === 0 ? since : undefined,
     context,
     shows && shownMarkdown(shows, { ask: id, question: at }),
     ...options.map((option, place) =>
@@ -78,9 +83,17 @@ const readFirst = (id: string, asked: AskedQuestion, at: number): string => {
 };
 
 /** Question `at` as it parks: the card's fields, and beside them what today's cards read of it ({@link harnessQuestion}). */
-const parkedAt = (id: string, asked: AskedQuestion, at: number) => {
+const parkedAt = (
+  id: string,
+  asked: AskedQuestion,
+  at: number,
+  since: string | undefined
+) => {
   const { context: _context, ...card }: CardQuestion = asked.questions[at];
-  const read = harnessQuestion(asked.questions[at], readFirst(id, asked, at));
+  const read = harnessQuestion(
+    asked.questions[at],
+    readFirst(id, asked, at, since)
+  );
   return {
     ...card,
     ...read,
@@ -96,12 +109,19 @@ const parkedAt = (id: string, asked: AskedQuestion, at: number) => {
  * reads it by (pending.ts `askEnvelope`): the card whole (core ask-card.ts),
  * an older row's waits and background read into `waits` and `since`, and
  * each question as today's composer card reads one too,
- * until the card's own surfaces read the card. A harness's form goes with
- * its questions alone, as its live prompt had.
+ * until the card's own surfaces read the card. One back on the person's
+ * list says so first (`back`, core asks.ts `BACK`). A harness's form goes
+ * with its questions alone, as its live prompt had.
  */
-export const parkedQuestion = (id: string, asked: AskedQuestion) => {
+export const parkedQuestion = (
+  id: string,
+  asked: AskedQuestion,
+  back?: string
+) => {
+  const saidFirst = (said: string | undefined): string | undefined =>
+    [back, said].filter(Boolean).join("\n\n") || undefined;
   const questions = asked.questions.map((_question, at) =>
-    parkedAt(id, asked, at)
+    parkedAt(id, asked, at, saidFirst(asked.since))
   );
   if (asked.form) {
     return { questions };
@@ -112,7 +132,7 @@ export const parkedQuestion = (id: string, asked: AskedQuestion) => {
     waiting: _waiting,
     ...rest
   } = asked;
-  const since = sinceOf(asked);
+  const since = saidFirst(sinceOf(asked));
   return {
     ...rest,
     questions,

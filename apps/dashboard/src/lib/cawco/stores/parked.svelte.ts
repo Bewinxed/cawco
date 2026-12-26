@@ -9,7 +9,12 @@
  * what needs the person may have moved (stores/needs `questionsMoved`).
  */
 import { detach } from "@cawco/core/detach";
-import { type ParkedItem, parkedId, parkedOpen } from "@cawco/core/parked";
+import {
+  type ParkedItem,
+  parkedId,
+  parkedOpen,
+  parkedOver,
+} from "@cawco/core/parked";
 import { untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
@@ -138,9 +143,9 @@ export const parkedStore = {
   answered: (item: ParkedItem): void => {
     answered.set(parkedId(item), null);
   },
-  /** Whether `item` still waits on the person. */
-  isOpen: (item: ParkedItem): boolean =>
-    parkedOpen(item) && !answered.has(parkedId(item)),
+  /** Whether `item` still asks something of the person, now or once what it is about has been changed (stores/changing.svelte.ts says which). */
+  asks: (item: ParkedItem): boolean =>
+    !(parkedOver(item) || answered.has(parkedId(item))),
   /** A held session's list as the hub last gave it; undefined before its first. */
   itemsOf: (instanceId: string): ParkedItem[] | undefined =>
     lists.get(instanceId),

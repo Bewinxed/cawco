@@ -902,6 +902,11 @@ export interface HandoffActions {
     ask: string,
     closing: Parameters<SessionCalls["closeAsked"]>[2]
   ) => Promise<string>;
+  /** `question_close` with `until`, whichever kind of question it names. */
+  readonly closeUntil: (
+    question: string,
+    until: string
+  ) => ReturnType<SessionCalls["closeUntil"]>;
   readonly continueSession: (input: {
     session: string;
     from?: "summary" | "asks";
@@ -1711,6 +1716,8 @@ export const handoffActions = ({
     gitPost: (ask) => calls.gitPost(instanceId, ask),
     artifacts: calls.artifacts(instanceId, signal),
     closeAsked: (ask, closing) => calls.closeAsked(instanceId, ask, closing),
+    closeUntil: (question, until) =>
+      calls.closeUntil(instanceId, question, until),
     forwardAsked: (requestId) => {
       // Only its parent grants a delegate's reach: the person isn't asked.
       const kept = reach.kept(requestId);

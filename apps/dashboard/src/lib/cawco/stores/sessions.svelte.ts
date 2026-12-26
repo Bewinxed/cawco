@@ -84,6 +84,35 @@ export interface PendingPermission {
   toolUseId?: string;
 }
 
+/** Whether an ask is its parent agent's to answer rather than the person's. */
+export const routedOf = (
+  frame: FrameOf<"permission_request">
+): "parent" | undefined =>
+  "routedTo" in frame && frame.routedTo === "parent" ? "parent" : undefined;
+
+/** An ask as a session holds it, heard at `heard`. */
+export const pendingOf = (
+  frame: FrameOf<"permission_request">,
+  heard: number
+): PendingPermission => ({
+  heard,
+  requestId: frame.requestId,
+  instanceId: frame.instanceId,
+  toolName: frame.toolName,
+  input: frame.input,
+  presentation: frame.presentation,
+  grants: frame.grants,
+  suggestions: frame.suggestions,
+  routedTo: routedOf(frame),
+  step: frame.step,
+  subagent: frame.subagent,
+  toolUseId: frame.toolUseId,
+  raisedAt: frame.raisedAt,
+  originInstanceId: frame.originInstanceId,
+  browserAsk: frame.browserAsk,
+  connectAsk: frame.connectAsk,
+});
+
 /** A permission parked anywhere in the fleet, with the context to act on it. */
 export interface BlockedRequest {
   cwd: string;

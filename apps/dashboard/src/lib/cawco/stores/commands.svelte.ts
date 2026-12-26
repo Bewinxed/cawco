@@ -69,7 +69,7 @@ import {
 import { routedToParent } from "../transcript/present";
 import { speakerName } from "../transcript/speaker";
 import type { Message } from "../types";
-import { hearSettled } from "./asks.svelte";
+import { asksStore, hearSettled } from "./asks.svelte";
 import {
   heldOf,
   instanceIndex,
@@ -77,6 +77,7 @@ import {
   pulseOf,
   takeRest,
 } from "./board.svelte";
+import { askLeft, askOff } from "./changing.svelte";
 import type { CommandRequest } from "./command-request";
 import {
   commandRecord,
@@ -99,9 +100,21 @@ export function takePermissionSettled(
   // The hub's word that the ask is over, whoever settled it: the card goes,
   // and a read already on its way cannot bring it back.
   hearSettled(frame.requestId);
-  detach(endAskDrafts([frame.requestId]), "end the ask's draft");
   const target = sessionsState.sessions[frame.instanceId];
   const parked = target?.pending.find((p) => p.requestId === frame.requestId);
+  // Off the list while what it asks about is changed, to be back under the
+  // same id: what he had in it is kept, and a card in his hands stays up.
+  if (frame.changing) {
+    const [row] = asksStore.blocked.filter(
+      (one) => one.request.requestId === frame.requestId
+    );
+    if (row) {
+      askLeft(row);
+    }
+  } else {
+    askOff(frame.requestId);
+    detach(endAskDrafts([frame.requestId]), "end the ask's draft");
+  }
   if (target && parked) {
     target.pending = target.pending.filter(
       (p) => p.requestId !== frame.requestId
@@ -111,7 +124,12 @@ export function takePermissionSettled(
   // Withdrawn, not answered: the composer folds back, and the transcript
   // says why the ask is gone. One the hub could not show anyone was never
   // parked here, and its reason is the only word of it.
-  if (target && frame.outcome === "cancelled" && (parked || frame.reason)) {
+  if (
+    target &&
+    frame.outcome === "cancelled" &&
+    !frame.changing &&
+    (parked || frame.reason)
+  ) {
     const question = parked
       ? questionsOf(parked.toolName, parked.input) !== null
       : frame.toolName === ASK_USER_QUESTION;

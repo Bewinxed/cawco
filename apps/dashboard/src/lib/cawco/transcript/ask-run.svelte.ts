@@ -1,14 +1,20 @@
 /**
- * THE RUN: every ask waiting on a conversation, of any kind (a permission,
- * a question, a pick, its delegates' too), in the one order they are taken
- * in, and the one of them its composer stands at. The card's head walks it
- * (AskPlace), "2 of 5" being that ask's place among those waiting now.
+ * THE RUN: every ask a conversation's list holds, of any kind (a permission,
+ * a question, a pick, its delegates' too), in the list's own order, and the
+ * one of them its composer stands at. The card's head walks it
+ * (AskHeadControls), "2 of 5" being that ask's place in the list now.
  *
- * The person moves it: by its previous and next, by a row of the list of
- * what waits, or by answering. The one they are at keeps the front
- * whatever arrives. Once it waits no more (answered here, settled elsewhere,
- * withdrawn), the next one after it comes up, then those before it. One
- * that left without being in front moves nothing.
+ * The person moves it: by its previous and next, by a row of the list, or
+ * by answering. The one they are at keeps the front whatever arrives, and
+ * so does the one its asker puts in its place. Once it waits no more
+ * (answered here, settled elsewhere, withdrawn), the next one after it
+ * comes up, then those before it. One that left without being in front
+ * moves nothing.
+ *
+ * One whose subject is being worked on (core changing.ts) stands in the run
+ * and comes up only as the person goes to it (`comes`): the one in front
+ * leaves it as its work starts, unless he has something in it unsent
+ * (`holds`), and one he is at stays, whichever way its state turns.
  *
  * Put down, the whole run is: every ask in it folds to one bar
  * (minimized-cards.svelte.ts), the one they were at, and bringing any of it
@@ -19,9 +25,15 @@ import { track } from "#lib/platform/track.js";
 import { minimizedCards } from "../minimized-cards.svelte";
 
 export interface AskRunParts {
+  /** Ask `id` waits on the person, so it comes up by itself; one being worked on does not. All do unless given. */
+  comes?: (id: string) => boolean;
+  /** The ask waiting that took ask `id`'s place, asked again by its asker; none with none. */
+  heir?: (id: string) => string | undefined;
+  /** The person has something in ask `id` they have not sent. */
+  holds?: (id: string) => boolean;
   /** The composer stands at the run's front: before the page knows what waits, no ask has the person yet. */
   stands: () => boolean;
-  /** The asks waiting, by id, in the order they are taken in. */
+  /** The asks, by id, in the order they are taken in. */
   waiting: () => readonly string[];
 }
 
@@ -45,12 +57,20 @@ export class AskRun {
    * {@link front} goes on from when the run changes. No state of its own, as
    * it only ever says what `front` said; a walk says so by `#walks`.
    */
-  #at: { id: string; ids: readonly string[] } | null;
+  #at: {
+    id: string;
+    ids: readonly string[];
+    /** It is there by the person's going to it, or by what they have in it, not by waiting on them. */
+    kept: boolean;
+  } | null;
   /** How many times the person walked. */
   #walks = $state(0);
 
-  /** The asks waiting, by id, in the order they are taken in. */
+  /** The asks, by id, in the order they are taken in. */
   readonly ids = $derived.by(() => this.#parts.waiting());
+
+  /** Those of {@link ids} that wait on the person: what its bar stands for. */
+  readonly waiting = $derived.by(() => this.ids.filter(this.#comes));
 
   /** The ask the composer stands at, up or as the run's bar; none with none waiting. */
   readonly front = $derived.by((): string | null => {
@@ -58,11 +78,19 @@ export class AskRun {
     const { ids } = this;
     const at = this.#at;
     const up = (id: string) => ids.includes(id) && !minimizedCards.has(id);
-    if (at && up(at.id)) {
+    if (
+      at &&
+      up(at.id) &&
+      (this.#comes(at.id) || at.kept || this.#parts.holds?.(at.id))
+    ) {
       return at.id;
     }
-    const next = at ? after(at, ids) : ids;
-    return next.find(up) ?? minimizedCards.lastOf(ids) ?? null;
+    const heir = at && this.#parts.heir?.(at.id);
+    if (heir && up(heir)) {
+      return heir;
+    }
+    const waiting = (at ? after(at, ids) : ids).filter(this.#comes);
+    return waiting.find(up) ?? minimizedCards.lastOf(waiting) ?? null;
   });
 
   constructor(parts: AskRunParts) {
@@ -71,10 +99,12 @@ export class AskRun {
     $effect(() => {
       const { front, ids } = this;
       if (front !== null && parts.stands()) {
-        this.#at = { id: front, ids };
+        this.#at = { id: front, ids, kept: !this.#comes(front) };
       }
     });
   }
+
+  readonly #comes = (id: string): boolean => this.#parts.comes?.(id) ?? true;
 
   /** Brings ask `id` up, the run with it; false when it waits no more. */
   bring(id: string): boolean {
@@ -83,16 +113,25 @@ export class AskRun {
       return false;
     }
     minimizedCards.raise(...ids);
-    this.#at = { id, ids };
+    this.#at = { id, ids, kept: true };
     this.#walks += 1;
     return true;
   }
 
-  /** Folds the run to one bar, the ask in front's: the last folded, which a reload finds it by. */
+  /** Folds the run to one bar, the ask in front's: the last folded, which a reload finds it by. One being worked on has no bar: it is left, and the bar is of those that wait. */
   fold(): void {
-    const { front, ids } = this;
-    if (front !== null) {
-      minimizedCards.fold(...ids.filter((id) => id !== front), front);
+    const { front } = this;
+    if (front === null) {
+      return;
+    }
+    const { waiting } = this;
+    minimizedCards.fold(
+      ...waiting.filter((id) => id !== front),
+      ...waiting.filter((id) => id === front)
+    );
+    if (!this.#comes(front)) {
+      this.#at = null;
+      this.#walks += 1;
     }
   }
 }

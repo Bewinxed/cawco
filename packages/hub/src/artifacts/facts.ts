@@ -147,11 +147,13 @@ export const createFacts = (ctx: FactsContext) => {
    * none. Of the row, every field but the two each doc update moves
    * (`seq`, `updatedAt`, db/artifacts.ts `append`). A page's files move
    * with a revision, whose stamp of the doc's meta follows them
-   * (service `stampMeta`).
+   * (service `stampMeta`). Which of its questions are off the person's list
+   * is the hub's own record (changing.ts).
    */
   const factsMark = (row: ArtifactRow): string => {
     const { seq: _seq, updatedAt: _updatedAt, ...written } = row;
-    return `${docs.factsStamp(row.id)}:${JSON.stringify(written)}`;
+    const changing = [...deps.changing.keysOn(row.id)].join();
+    return `${docs.factsStamp(row.id)}:${changing}:${JSON.stringify(written)}`;
   };
   /** When the agent last answered on `pin`: its newest entry, or its resolve. */
   const answeredOn = (pin: Pin): string => {
@@ -189,6 +191,8 @@ export const createFacts = (ctx: FactsContext) => {
     questionsOf({
       artifact: { id: row.id, name: row.name, title: row.title, ask: row.ask },
       ...put,
+      back: getMeta(doc, "questionsBack") ?? {},
+      changing: deps.changing.keysOn(row.id),
       cards: choicesAsked(row),
       judged: row.does === "judge" && directionsPutOf(row).length >= 2,
       media: row.kind === "page" ? mediaCards(row) : new Map(),
@@ -201,9 +205,9 @@ export const createFacts = (ctx: FactsContext) => {
   const answersFacts = (
     questions: readonly Question[]
   ): Pick<ArtifactFacts, "answers" | "firstOpen" | "judged"> => {
-    const { asked, answered, firstOpen } = answersOf(questions);
+    const { asked, answered, changing, firstOpen } = answersOf(questions);
     return {
-      answers: asked > 0 ? { asked, answered } : null,
+      answers: asked > 0 ? { asked, answered, changing } : null,
       firstOpen,
       judged: noneOpen(questions, "judge"),
     };
@@ -424,6 +428,7 @@ export const createFacts = (ctx: FactsContext) => {
     closesOf,
     factsKept,
     factsOf,
+    mediaCards,
     mediaOf,
     questionsFrom,
     readsOtherwise,

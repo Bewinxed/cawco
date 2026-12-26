@@ -20,6 +20,7 @@
  */
 
 import type { ArtifactKind } from "./artifact-kinds";
+import type { ChangingQuestion } from "./changing";
 import type { HarnessKind } from "./harness/kinds";
 import type { HoldCause } from "./held-sends";
 import { artifactWords } from "./words/artifacts";
@@ -131,6 +132,8 @@ export const unparked = (needs: readonly ArtifactNeed[]): ArtifactNeed[] =>
 
 /** Hub-originated: every artifact need and notice, whole, on each change. */
 export interface ArtifactNeedsFrame {
+  /** The questions off the person's list while what they ask about is being changed, the first to leave first; absent from a hub before them. */
+  changing?: ChangingQuestion[];
   instanceId?: undefined;
   kind: "artifact.needs";
   needs: ArtifactNeed[];
@@ -139,6 +142,8 @@ export interface ArtifactNeedsFrame {
 
 /** `GET /api/artifact-needs`: the lane's artifacts as they stand. */
 export interface ArtifactNeedsRead {
+  /** The questions being changed, as the frame carries them ({@link ArtifactNeedsFrame.changing}). */
+  changing?: ChangingQuestion[];
   needs: ArtifactNeed[];
   notices: ArtifactNeedNotice[];
 }

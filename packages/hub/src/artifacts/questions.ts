@@ -31,7 +31,10 @@
  * agent as an answer does. A question the agent closed is `taken` (it acted
  * on his answer, or on his words elsewhere) until a newer answer of his, or
  * `withdrawn` (superseded) for good; neither counts as asking him, and
- * nothing is deleted.
+ * nothing is deleted. One whose artifact is being changed is `changing`
+ * (changing.ts): it asks him nothing until it is back, an answer he gives
+ * meanwhile stands, and a pin resolved before it came back answers it no
+ * more, since that comment was work on it.
  */
 import type { ArtifactStop } from "@cawco/core/artifact-needs";
 import type { AskState } from "@cawco/core/asks";
@@ -61,8 +64,8 @@ export interface QuestionAnswer {
   said: string;
 }
 
-/** A question's state: an ask's (core asks.ts), `dismissed` once he put it down without a pick, and `taken` once the agent acted on his answer. */
-export type QuestionState = AskState | "dismissed" | "taken";
+/** A question's state: an ask's (core asks.ts), `changing` while it is off his list and its artifact is being changed, `dismissed` once he put it down without a pick, and `taken` once the agent acted on his answer. */
+export type QuestionState = AskState | "changing" | "dismissed" | "taken";
 
 export interface Question {
   answer: QuestionAnswer | null;
@@ -86,8 +89,12 @@ export interface QuestionsInput {
   artifact: { ask: string; id: string; name: string; title: string };
   /** It is put to the person: a page to pick on or a design graph to judge, its ask line set (needs.ts `asks`). */
   asked: boolean;
+  /** When each question that was off his list came back, by its key (`meta.questionsBack`): a pin resolved before then answers it no more. */
+  back: Readonly<Record<string, string>>;
   /** Its choices: a program's cards, or an HTML page's choice ids. */
   cards: readonly { card?: DecisionCard; id: string }[];
+  /** The keys of its questions off his list now (changing.ts). */
+  changing: ReadonlySet<string>;
   closes: Readonly<Record<string, QuestionClose>>;
   /** It is a design graph to judge whose two or more directions put a pick to the person, not a page of cards. */
   judged: boolean;
@@ -202,16 +209,20 @@ const judgeAnswer = (
   };
 };
 
-/** Its state: withdrawn for good; taken until a newer answer; dismissed; answered; open. */
+/** Its state: withdrawn for good; taken until a newer answer; changing until his own answer, which a pin's resolve is not; dismissed; answered; open. */
 const questionState = (
   answer: QuestionAnswer | null,
-  close: QuestionClose | null
+  close: QuestionClose | null,
+  changing: boolean
 ): QuestionState => {
   if (close?.as === "withdrawn") {
     return "withdrawn";
   }
   if (close && (!answer || answer.at <= close.at)) {
     return "taken";
+  }
+  if (changing && (!answer || answer.by === "pin")) {
+    return "changing";
   }
   if (answer?.by === "dismiss") {
     return "dismissed";
@@ -229,7 +240,10 @@ const askedOn = (input: QuestionsInput): Asked[] => {
   const onCard = Map.groupBy(
     input.pins.flatMap((pin) => {
       const card = pinCard(pin.anchor, ids, input.media);
-      return card ? [{ card, pin }] : [];
+      const back = card ? input.back[`${CARD_KEY}${card}`] : undefined;
+      return card && !(back && pin.resolvedAt && pin.resolvedAt <= back)
+        ? [{ card, pin }]
+        : [];
     }),
     (one) => one.card
   );
@@ -268,35 +282,68 @@ const askedOn = (input: QuestionsInput): Asked[] => {
 export const questionsOf = (input: QuestionsInput): Question[] =>
   (input.asked ? askedOn(input) : []).map((one) => {
     const close = input.closes[one.key] ?? null;
-    return { ...one, close, state: questionState(one.answer, close) };
+    return {
+      ...one,
+      close,
+      state: questionState(one.answer, close, input.changing.has(one.key)),
+    };
   });
 
-/** What an artifact's questions count for Needs you: those still asked (not withdrawn), those answered or taken, and the first open card. */
+/**
+ * The open questions of `questions` that comments on `pins` are work on: the
+ * card each stands on, or every one for a comment on no card.
+ */
+export const commentedOn = (
+  input: Pick<QuestionsInput, "cards" | "media">,
+  questions: readonly Question[],
+  pins: readonly Pin[]
+): Question[] => {
+  const ids = input.cards.map((one) => one.id);
+  const cards = pins.map((pin) => pinCard(pin.anchor, ids, input.media));
+  return questions.filter(
+    (one) =>
+      one.state === "open" &&
+      cards.some((card) => card === null || one.key === `${CARD_KEY}${card}`)
+  );
+};
+
+/** What an artifact's questions count for Needs you: those still asked (not withdrawn), those answered or taken, those off his list while it is changed, and the first open card. */
 export const answersOf = (
   questions: readonly Question[]
-): { answered: number; asked: number; firstOpen: string | null } => {
+): {
+  answered: number;
+  asked: number;
+  changing: number;
+  firstOpen: string | null;
+} => {
   const asked = questions.filter((one) => one.state !== "withdrawn");
   const open = asked.filter((one) => one.state === "open");
+  const changing = asked.filter((one) => one.state === "changing").length;
   const card = open.find((one) => one.kind === "card");
   return {
     asked: asked.length,
-    answered: asked.length - open.length,
+    answered: asked.length - open.length - changing,
+    changing,
     firstOpen: card?.key.slice(CARD_KEY.length) ?? null,
   };
 };
 
-/** Whether every question `questions` holds of `kind` is answered, taken or withdrawn: none open. */
+/** Whether every question `questions` holds of `kind` is answered, taken or withdrawn: none open or coming back. */
 export const noneOpen = (
   questions: readonly Question[],
   kind: Question["kind"]
 ): boolean =>
-  questions.every((one) => one.kind !== kind || one.state !== "open");
+  questions.every(
+    (one) =>
+      one.kind !== kind || !(one.state === "open" || one.state === "changing")
+  );
 
-/** What the asking session still holds of `questions`: the open ones and those answered or dismissed and not taken; one taken or withdrawn is done with. */
+/** What the asking session still holds of `questions`: the open ones, those being changed, and those answered or dismissed and not taken; one taken or withdrawn is done with. */
 export const stillAsked = (questions: readonly Question[]): Question[] =>
   questions.filter(
     (one) =>
       one.state === "open" ||
+      one.state === "changing" ||
       one.state === "answered" ||
       one.state === "dismissed"
   );

@@ -46,11 +46,13 @@ import { TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { taskLink, todoLink } from "@cawco/core/references";
 import { askStanceLine } from "@cawco/core/words/ask-lines";
+import { changingLines } from "@cawco/core/words/changing-lines";
 import { contextWords } from "@cawco/core/words/context";
 import { ElysiaStatus, problem } from "elysia";
 import type { QuestionAnswer } from "./artifacts/questions";
 import type { Artifacts } from "./artifacts/service";
 import type { AskedOf } from "./artifacts/shapes";
+import type { Changing } from "./changing";
 import type { DbShape } from "./db";
 import type { OpenAsk, WorkWait } from "./open-asks";
 import type { Plans } from "./plans";
@@ -102,6 +104,8 @@ const OPEN_ITEMS_HEADING =
 export interface OpenItemRows {
   /** Its asks: those still open (approvals and questions), then its questions answered most lately, the newest answer first. */
   asks: AskRecord[];
+  /** Its open asks off the person's list while what they ask about is changed (changing.ts), by id, each with what brings it back in words (null: the work on it). */
+  changing: ReadonlyMap<string, string | null>;
   /** Its plan: the tasks and to-dos it works on, and an attempt's task with its to-dos. */
   plan: SessionPlan | null;
   /** Every question its project holds open for the person, newest first, each naming its asker: the project's list (open-asks.ts). */
@@ -206,11 +210,13 @@ const questionLines = (
   detailed: boolean
 ): string[] => {
   const { answer } = question;
+  const open =
+    question.state === "changing" ? changingLines.offList(null) : "open";
   // @limit external: RFC 3339 section 5.6: a timestamp's first 16 characters are its date, "T" and hour and minute, YYYY-MM-DDTHH:MM
   const head =
     (question.state === "answered" || question.state === "dismissed") && answer
       ? `${question.state}${answer.by === "words" ? " " : ", "}${answerWords(answer, detailed)} (${answer.at.slice(0, 16).replace("T", " ")})`
-      : "open";
+      : open;
   return [
     `  - ${head}: ${question.link}`,
     ...(detailed && question.why ? [`    Why: ${question.why}`] : []),
@@ -266,7 +272,11 @@ const optionsLine = (options: readonly { label: string }[]): string =>
  * about, then each question with its options while open, or with his
  * answer once answered.
  */
-const askLines = (ask: AskRecord, now: number): string[] => {
+const askLines = (
+  ask: AskRecord,
+  now: number,
+  changing: OpenItemRows["changing"]
+): string[] => {
   const { asked } = ask;
   if (asked.kind !== "question") {
     return [
@@ -301,9 +311,10 @@ const askLines = (ask: AskRecord, now: number): string[] => {
     ];
   }
   const waits = askStanceLine(waitsOf(asked));
+  const off = changing.get(ask.id);
   const stance = `${asked.blocks ? "blocks work" : "work goes on"}${waits ? ` (${waits})` : ""}`;
   return [
-    `- open, ${stance}, asked ${ago(ask.raisedAt, now)}${ask.routedTo ? ", with your parent" : ""}: ${askLink(ask)} (${about})`,
+    `- open, ${stance}, asked ${ago(ask.raisedAt, now)}${ask.routedTo ? ", with your parent" : ""}${off === undefined ? "" : `, ${changingLines.offList(off)}`}: ${askLink(ask)} (${about})`,
     ...asked.questions.map(
       (one) => `  - ${one.question} Options: ${optionsLine(one.options)}`
     ),
@@ -396,7 +407,7 @@ function openItemsSection(
   if (rows.asks.length > 0) {
     parts.push(
       "### Your asks to the person (an answer arrives as a message; withdraw one that stopped applying with question_close)",
-      ...rows.asks.flatMap((ask) => askLines(ask, now))
+      ...rows.asks.flatMap((ask) => askLines(ask, now, rows.changing))
     );
   }
   const checks = rows.waits.filter((one) => one.ofCheck);
@@ -485,6 +496,8 @@ export const filingWrote = (
 };
 
 export interface OpenItemsDeps {
+  /** The session's questions off the person's list (changing.ts `ofAsker`). */
+  readonly changing: Changing["ofAsker"];
   db: Pick<DbShape, "asks" | "getInstancesByIds" | "wentOnAs" | "workItem">;
   /** A session's plan as its followers hold it (plans.ts `read`), or its refusal. */
   plan: Plans["read"];
@@ -571,6 +584,11 @@ export const createOpenItems = (deps: OpenItemsDeps) => {
     const held: OpenItemRows = {
       projectId,
       asks,
+      changing: new Map(
+        deps
+          .changing(instanceId)
+          .map(({ question, until }) => [question, until] as const)
+      ),
       projectAsks: deps.projectAsks(row),
       plan,
       questions,

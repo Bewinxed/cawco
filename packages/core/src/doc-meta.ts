@@ -23,8 +23,12 @@ import type { CanvasShapes, SheetRead, StageState } from "./stage";
  */
 export interface ArtifactAsked {
   at: string;
+  /** Back on the person's list by itself, after a change of it its writer said nothing of (hub changing.ts): it stands until it is answered, withdrawn or asked anew, whatever its writer goes on to. */
+  back?: true;
   by: string;
   movedAt?: string;
+  /** What changed since the person last looked, or how what it waited on ended, said first of a question that is back on their list (hub changing.ts). */
+  since?: string;
   step?: string;
 }
 
@@ -194,6 +198,8 @@ export interface DocMeta {
   programReach: [{ id: string; path: string } | null, string | null];
   /** A project page's last commit into the project's folder. */
   promoted: ArtifactPromotion;
+  /** When each question that was off the person's list while this was changed came back, by question key (hub changing.ts). */
+  questionsBack: Record<string, string>;
   /** The agent's closes of its questions, by question key: the hub's alone to write. */
   questionsClosed: Record<string, QuestionClose>;
   /** Made for its maker's own reading (artifact_create's `reading`): never handed up, never the person's, its name refused to any other tree, and gone when its maker's work item ends (hub artifacts service `itemEnded`). */
@@ -292,6 +298,7 @@ export const META_WRITERS = {
   programMachine: "hub",
   programReach: "hub",
   promoted: "hub",
+  questionsBack: "hub",
   questionsClosed: "hub",
   reading: "hub",
   inline: "hub",

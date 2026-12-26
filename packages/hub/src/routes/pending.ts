@@ -170,6 +170,21 @@ export const pendingRoutes = ({
         return new Blob([read.bytes]);
       }
     )
+    // One ask as it is parked, one off the person's list while what it asks
+    // about is changed among them (changing.ts): what its card draws when he
+    // opens it to answer as it stands.
+    .get("/api/asks/:id", ({ params }) => {
+      const parked: ParkedAsk | undefined =
+        pending.get(params.id) ??
+        pending.away().find((one) => one.requestId === params.id);
+      return (
+        parked ??
+        problem(404, {
+          code: "ask-over",
+          detail: "That question waits on nobody any more.",
+        })
+      );
+    })
     // The person's answer to a session's ask, from a page: answered once the
     // session has it, or with why it does not, on the request itself, so a
     // page that reads nothing more off its socket hears it too

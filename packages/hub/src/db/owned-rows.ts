@@ -30,6 +30,7 @@ import {
   browsers,
   capabilityCalls,
   cardSettlings,
+  changingQuestions,
   chosenModes,
   completedTurns,
   connectionProjects,
@@ -327,6 +328,10 @@ export const OWNED_ROWS = [
     carry: "custom",
     drop: "delete",
   },
+  // Off the person's list with the ask or the artifact it is of, and on the
+  // session that goes on with the work.
+  { column: changingQuestions.askedBy, fold: "move", carry: "move" },
+  { column: changingQuestions.workedBy, fold: "move", carry: "move" },
   { column: sessionLines.instanceId, fold: "move", carry: STAYS.told },
   // The note it wrote the person while they were away: the survivor's own
   // stands, else the one a former wrote.

@@ -14,7 +14,7 @@
    * here but the call. The picks are the pane's (parked-queue.svelte.ts), as
    * the hub keeps them, by the artifact the call's answer names.
    */
-  import type { ParkedItem } from "@cawco/core/parked";
+  import { type ParkedItem, parkedOver } from "@cawco/core/parked";
   import { parkedWords as words } from "@cawco/core/words/parked";
   import {
     chipsVariants,
@@ -52,7 +52,7 @@
   /** Each pick it put that is settled: answered, dismissed, or withdrawn. */
   const settled = $derived(
     (given ?? (artifactId ? (queue?.of(artifactId) ?? []) : [])).filter(
-      (item) => item.state !== "open"
+      parkedOver
     )
   );
 

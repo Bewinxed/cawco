@@ -70,6 +70,11 @@ export interface AsksDb {
   ) => AskAnswered | undefined;
   /** `instanceId`'s answered questions, the newest answer first, `count` at most. */
   readonly answeredOf: (instanceId: string, count: number) => AskRecord[];
+  /** Open question `id` is back on the person's list, said so (core asks.ts `BACK`); undefined when it is not open. */
+  readonly back: (
+    id: string,
+    back: NonNullable<AskRecord["back"]>
+  ) => AskRecord | undefined;
   /**
    * `instanceId`'s questions that stand in a block of its replies (core
    * asks.ts `block`), whatever their state, the oldest raised first.
@@ -310,6 +315,7 @@ const withParts = (
     asked,
     ...(kept.step === undefined ? {} : { step: kept.step }),
     ...(kept.toolUseId === undefined ? {} : { toolUseId: kept.toolUseId }),
+    ...(kept.back === undefined ? {} : { back: kept.back }),
     ...(row.routedToParent ? { routedTo: "parent" as const } : {}),
     ...(answer.value ? { answer: answer.value } : {}),
     ...(carried.value ? { carried: carried.value } : {}),
@@ -335,6 +341,7 @@ const resultKept = (
 const partsOf = (ask: AskRecord): Omit<AskKept, "asked"> => ({
   ...(ask.step === undefined ? {} : { step: ask.step }),
   ...(ask.toolUseId === undefined ? {} : { toolUseId: ask.toolUseId }),
+  ...(ask.back === undefined ? {} : { back: ask.back }),
   ...(ask.answer
     ? {
         answer: {
@@ -518,6 +525,12 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
         put(unrouted);
       }
     },
+    back: (id, back) =>
+      db.transaction(() => {
+        const row = read(id);
+        const ask = row && recordOf(row);
+        return ask?.state === "open" ? put({ ...ask, back }) : undefined;
+      }),
     blockQuestionsOf: (instanceId) =>
       readable(
         db

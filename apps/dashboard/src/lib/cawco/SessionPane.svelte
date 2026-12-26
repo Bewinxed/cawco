@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AwayNote } from "@cawco/core/away-note";
+  import { artifactQuestionOf } from "@cawco/core/changing";
   import { detach } from "@cawco/core/detach";
   import type { HarnessKind } from "@cawco/core/harness/kinds";
   import { descriptorOf } from "@cawco/core/harness/kinds";
@@ -20,7 +21,6 @@
   import { CONTINUED_IN } from "@cawco/core/words/relaunch";
   import { toolUpdateWords } from "@cawco/core/words/tool-updates";
   import { transcriptWords } from "@cawco/core/words/transcript";
-  import { waitingWords } from "@cawco/core/words/waiting";
   /**
    * One conversation, whole: the identity header, the transcript (Chat) or its
    * graph (Flow), and the floating composer, grown into any parked permission
@@ -65,6 +65,7 @@
   import { page } from "$app/state";
   import { frameSize } from "../platform/frame-observer";
   import { deadlineIn, failureWords } from "../platform/hub-read";
+  import { pickDrafts, questionDrafts } from "./ask-drafts.svelte";
   import { cleanDetail } from "./command-detail";
   import type { AnswerHeard } from "./decisions/host/page.svelte";
   import { askFirst, firstAskLabel } from "./empty-asks";
@@ -124,6 +125,12 @@
     machineConnected,
     machineName,
   } from "./stores/board.svelte";
+  import {
+    changingStore,
+    composerIdOf,
+    raiseChanging,
+    readChanging,
+  } from "./stores/changing.svelte";
   import { commandFault, submitCommand } from "./stores/commands.svelte";
   import { sendFailureNotice } from "./stores/ledger.svelte";
   import { offersStore } from "./stores/offers.svelte";
@@ -199,7 +206,7 @@
   import Transcript from "./transcript/Transcript.svelte";
   import TranscriptWaiting from "./transcript/TranscriptWaiting.svelte";
   import { setVoice } from "./turn/voice";
-  import type { WaitingAsk } from "./waiting/rows";
+  import { type WaitingAsk, waitingTitle } from "./waiting/rows";
   import { servedWaitsOf } from "./waiting/served-waits";
   import { SessionWaiting } from "./waiting/session-waiting.svelte";
   import WaitingCard from "./waiting/WaitingCard.svelte";
@@ -1480,6 +1487,10 @@
   const servedWaits = untrack(() => servedWaitsOf(viewId));
   /** Everything this conversation has open with the person, its delegates' with its own (stores/open-asks.svelte.ts). */
   const openAsks = $derived(openAsksStore.of(viewId, servedWaits?.parked));
+  /** Those of its tree being worked on (core changing.ts): out of what waits on the person, in the run the composer's cards are walked in. */
+  const asksWorkedOn = $derived(
+    openAsksStore.workedOn(viewId, servedWaits?.parked)
+  );
   /** Who a delegate's ask names: the delegate by its title. */
   const askerOf = (row: BlockedRequest): string => {
     const asker = boardStore.instanceIndex.byId.get(row.instanceId);
@@ -1504,7 +1515,7 @@
       request: PendingPermission;
     }[]
   >(
-    openAsks.flatMap((one) => {
+    [...openAsks, ...asksWorkedOn].flatMap((one) => {
       if (one.kind !== "request" || one.stands !== "composer") {
         return [];
       }
@@ -1543,20 +1554,22 @@
    * transcript, its own and its delegates'.
    */
   const waitingAsks = $derived<WaitingAsk[]>([
-    ...parked.map((row): WaitingAsk => {
-      const [first] =
-        questionsOf(row.request.toolName, row.request.input) ?? [];
-      return {
-        kind: first ? "question" : "permission",
-        requestId: row.request.requestId,
-        summary: first
-          ? first.question || first.header
-          : row.request.presentation.summary,
-        from: row.under
-          ? { id: row.under.instanceId, title: row.under.asker }
-          : null,
-      };
-    }),
+    ...parked
+      .filter((row) => !changingStore.has(row.request.requestId))
+      .map((row): WaitingAsk => {
+        const [first] =
+          questionsOf(row.request.toolName, row.request.input) ?? [];
+        return {
+          kind: first ? "question" : "permission",
+          requestId: row.request.requestId,
+          summary: first
+            ? first.question || first.header
+            : row.request.presentation.summary,
+          from: row.under
+            ? { id: row.under.instanceId, title: row.under.asker }
+            : null,
+        };
+      }),
     ...openAsks.flatMap((one): WaitingAsk[] =>
       one.kind === "request" && one.request.request.connectAsk
         ? [
@@ -1585,11 +1598,29 @@
    * row, so a conversation it holds no row for (a stored transcript, one
    * deleted) asks it for nothing: the read would only be refused.
    */
+  const changingHere = $derived(
+    changingStore.all.filter(
+      ({ askedBy }) => asksStore.conversationOf(askedBy.id) === viewId
+    )
+  );
+  // Each is read whole once this pane is on screen, so the card's next
+  // reaches it as it does any other.
+  $effect(() => {
+    if (visible && isLive) {
+      for (const one of changingHere) {
+        detach(readChanging(one), "read a question being worked on");
+      }
+    }
+  });
   const waitList = new SessionWaiting({
     served: servedWaits?.questions,
     instanceId: () => viewId,
     onScreen: () => visible && isLive,
     asks: () => waitingAsks,
+    changing: () => changingHere,
+    order: () => run.ids,
+    showWorkedOn: (one) =>
+      detach(raiseChanging(one), "bring up a question being worked on"),
     showAsk: (row) => {
       if (row.kind === "connect") {
         connectReveal.add(viewId);
@@ -1626,7 +1657,7 @@
           chip: "waiting-chip",
           close: closeWaiting,
           kind: "waiting",
-          label: waitingWords.title,
+          label: waitingTitle(waitList.rows),
           open: waitList.shown,
         }
       : null
@@ -1675,7 +1706,7 @@
   );
   /** The picks and cards the composer parks, its own and its delegates'. */
   const openPicks = $derived(
-    openAsks.flatMap((one) =>
+    [...openAsks, ...asksWorkedOn].flatMap((one) =>
       one.kind === "pick" && one.stands === "composer" ? [one] : []
     )
   );
@@ -1739,9 +1770,17 @@
    * Every ask the composer grows into, in the order it takes them: first
    * its parked permissions and questions, its delegates' too, each holding
    * an agent's turn still, oldest raised first; then the picks it and its
-   * delegates put to him, which hold no turn, oldest put to him first.
+   * delegates put to him, which hold no turn, oldest put to him first; last
+   * those being worked on, the first to leave first, as their list has them.
    */
-  const composerAsks = $derived<ComposerEntry[]>([
+  const composerAsks = $derived.by((): ComposerEntry[] => {
+    const every = everyAsk;
+    const off = asksWorkedOn.flatMap(
+      ({ id }) => every.find((one) => one.id === id) ?? []
+    );
+    return [...every.filter((one) => !off.includes(one)), ...off];
+  });
+  const everyAsk = $derived<ComposerEntry[]>([
     ...parked
       .map((row, order) => ({ row, order, at: row.request.raisedAt ?? 0 }))
       .sort((a, b) => a.at - b.at || a.order - b.order)
@@ -1769,7 +1808,15 @@
   /** The run of them, walked in the card's head: the one the composer stands at is its front (ask-run.svelte.ts). */
   const run: AskRun = new AskRun({
     stands: () => composerAsk !== null,
+    comes: (id) => !changingStore.has(id),
+    holds: (id) =>
+      questionDrafts.of(id).hasContent || pickDrafts.of(id).hasContent,
     waiting: () => composerAsks.map((one) => one.id),
+    heir: (id) =>
+      composerAsks.find((one) => {
+        const replaces = one.row?.request.input.replaces;
+        return Array.isArray(replaces) && replaces.includes(id);
+      })?.id,
   });
   /** One of them was brought up on the stay the person is on now, the conversation in front since: none that waited as they came is folded. */
   let broughtNow = $state(false);
@@ -1779,11 +1826,44 @@
     broughtNow ||= comes && here;
     return comes;
   }
+  // One pressed to be answered while it is worked on comes up once the
+  // composer holds it; one the composer never parks (an enlarged pick, made
+  // on its page) opens there, once its session's picks are read.
+  $effect(() => {
+    const { wanted: asked } = changingStore;
+    if (!asked || asksStore.conversationOf(asked.askedBy.id) !== viewId) {
+      return;
+    }
+    const id = composerIdOf(asked);
+    const own = artifactQuestionOf(asked.question);
+    if (run.ids.includes(id)) {
+      untrack(() => {
+        openWaiting(false);
+        bringUp(id);
+        changingStore.took();
+      });
+    } else if (own && parkedStore.settled(asked.askedBy.id)) {
+      untrack(() => {
+        changingStore.took();
+        detach(
+          openArtifactIn(
+            viewId,
+            own.id,
+            own.key.startsWith("card:")
+              ? { card: own.key.slice(5) }
+              : { top: true }
+          ),
+          "open a question being worked on"
+        );
+      });
+    }
+  });
   /** That ask, as the composer grows into it. */
   const firstAsk = $derived.by((): ComposerAsk | null => {
     const next = composerAsks.find((one) => one.id === run.front);
+    const workedOn = next && changingStore.of(next.id);
     if (next?.item) {
-      return parkedPick(next.item, next.from);
+      return { ...parkedPick(next.item, next.from), workedOn };
     }
     const first = next?.row;
     const askedIn = first?.under?.instanceId ?? "";
@@ -1798,6 +1878,7 @@
             ? { ontaken: () => detach(goto(rowHref(askedIn)), "goto asker") }
             : {}),
           run,
+          workedOn,
           onanswer: (result) => onanswer(first.request, first.machine, result),
         }
       : null;
@@ -1836,10 +1917,13 @@
       parkedQueue.ownRead &&
       parkedQueue.othersRead
   );
-  /** Ask `one` can fold to its bar: a pick, or a question. */
+  /** Ask `one` can fold to its bar: a pick, or a question, that waits on him. */
   const folds = (one: ComposerEntry): boolean =>
-    !!one.item ||
-    !!(one.row && questionsOf(one.row.request.toolName, one.row.request.input));
+    !changingStore.has(one.id) &&
+    (!!one.item ||
+      !!(
+        one.row && questionsOf(one.row.request.toolName, one.row.request.input)
+      ));
   /** This stay's arrival is over: what waited as it began was known, and was folded where it folds. */
   let settled = $state(false);
   const arrived = $derived(here && settled);
@@ -2433,7 +2517,7 @@
 {#snippet planRing()}
   <WaitingChip
     onopen={() => openWaiting(!waitList.shown)}
-    open={waitList.rows.length}
+    rows={waitList.rows}
     shown={waitList.shown}
   />
   {#if planProgressNow}
@@ -2448,7 +2532,7 @@
 
 <!-- The list of what waits and the plan, as their cards on the composer's
      stack draw them (`stackLayers`). -->
-{#snippet waitingBody(shown: boolean)}
+{#snippet waitingBody()}
   <WaitingCard
     again={waitList.again}
     failure={waitList.failure}
@@ -2456,7 +2540,6 @@
     onclose={() => openWaiting(false)}
     onopen={waitList.open}
     rows={waitList.rows}
-    {shown}
   />
 {/snippet}
 

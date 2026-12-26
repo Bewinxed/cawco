@@ -16,6 +16,7 @@ import type { PermissionResult } from "@cawco/core/session-messages";
 import { isHubParent, standsUnderOf } from "@cawco/core/triggers";
 import { PERMISSION_DENIED } from "@cawco/core/words/permission-lines";
 import { sessionActivity } from "../activity";
+import { carryAskDrafts } from "../ask-drafts.svelte";
 import { type FrameOf, takeFrame } from "../hub/frames";
 import { parkedAsks, servedNeeds } from "../served-needs";
 import { routedToParent } from "../transcript/present";
@@ -28,11 +29,14 @@ import {
   type RowsMoved,
   rowById,
 } from "./board.svelte";
+import { askOff } from "./changing.svelte";
 import { isSubscribed } from "./follows.svelte";
 import { needsStore } from "./needs.svelte";
 import {
   type BlockedRequest,
   type PendingPermission,
+  pendingOf,
+  routedOf,
   session,
   sessionsState,
   trackWorking,
@@ -155,35 +159,6 @@ export function adoptAskMachine(envelope: FramedAsk): void {
   }
 }
 
-/** Whether an ask is its parent agent's to answer rather than the person's. */
-const routedOf = (
-  frame: FrameOf<"permission_request">
-): "parent" | undefined =>
-  "routedTo" in frame && frame.routedTo === "parent" ? "parent" : undefined;
-
-/** An ask as a session holds it, heard at `heard`. */
-const pendingOf = (
-  frame: FrameOf<"permission_request">,
-  heard: number
-): PendingPermission => ({
-  heard,
-  requestId: frame.requestId,
-  instanceId: frame.instanceId,
-  toolName: frame.toolName,
-  input: frame.input,
-  presentation: frame.presentation,
-  grants: frame.grants,
-  suggestions: frame.suggestions,
-  routedTo: routedOf(frame),
-  step: frame.step,
-  subagent: frame.subagent,
-  toolUseId: frame.toolUseId,
-  raisedAt: frame.raisedAt,
-  originInstanceId: frame.originInstanceId,
-  browserAsk: frame.browserAsk,
-  connectAsk: frame.connectAsk,
-});
-
 /**
  * An ask the hub parked: on its session, and off any other it stood on
  * before (its session folded into the one it went on in).
@@ -192,6 +167,10 @@ export function takePermissionRequest(
   frame: FrameOf<"permission_request">
 ): void {
   const target = session(frame.instanceId);
+  // One back on the list stands by the list again; one that took another's
+  // place holds what he had in that one.
+  askOff(frame.requestId);
+  carryAskDrafts(frame.requestId, frame.input);
   // An ask is parked in one session: one the hub parked again under
   // another (its session folded into the one it went on in) leaves
   // the session it stood in.

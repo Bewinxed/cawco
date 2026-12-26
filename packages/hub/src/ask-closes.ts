@@ -13,6 +13,9 @@
  *   why (asks.ts `withdrawOwn`), as it does a sign-in or a take-over it
  *   asked for, which no other session closes: only the person's act or their
  *   decline answers one.
+ * - **Until something ends** (`question_close`'s `until`): off his list
+ *   while what it asks about is changed, and back by itself (changing.ts).
+ *   Any session of the project may, as it is lost to nobody.
  * - **Never by the worker a check judges** (answerers.ts): what its
  *   reviewer asked is settled over its head.
  * - **Overtaken** (`question_close` from another session of the project):
@@ -29,6 +32,7 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { referenceIn } from "@cawco/core/references";
 import type { StageKind } from "@cawco/core/views";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { askClosedWords } from "@cawco/core/words/ask-lines";
 import { workOf } from "./answerers";
 import { citedSaid } from "./artifacts/cite";
 import type { Asks } from "./asks";
@@ -241,6 +245,15 @@ export const createAskCloses = (deps: AskClosesDeps) => {
   };
 
   return {
+    /** The open question `id` that `actor` may take off the person's list until something ends; throws in words otherwise. */
+    openIn(actor: InstanceRow, id: string): AskRecord {
+      const { ask } = questionIn(actor, id);
+      if (ask.state !== "open") {
+        throw new Error(askClosedWords(ask));
+      }
+      return ask;
+    },
+
     /**
      * `record_pick` naming a question to the person: his words in a message
      * of his, quoted by `actor`, answer it. Answers what the tool says;

@@ -10,6 +10,7 @@
  */
 
 import type { ListedBrowser } from "@cawco/core/browser";
+import type { ChangingQuestion } from "@cawco/core/changing";
 import type { Pin } from "@cawco/core/comments/model";
 import type { PreviewFrame } from "@cawco/core/frames";
 import type { ReferenceFace } from "@cawco/core/reference-faces";
@@ -95,6 +96,16 @@ export interface PaneFleet {
    * where none is loaded (an artifact's own tab, which opens no browser).
    */
   browserView?: () => Promise<typeof import("./BrowserView.svelte")>;
+  /**
+   * Artifact `artifactId` is being worked on, a question asked of it waiting
+   * for that (core changing.ts): its state, and what brings that question up where a
+   * conversation asked it; null while it isn't. Absent where no fleet store
+   * is loaded.
+   */
+  changing?: (artifactId: string) => {
+    of: Pick<ChangingQuestion, "state" | "until">;
+    showQuestion?: () => void;
+  } | null;
   /** Closes the session's panel in this tab alone (closed-here.ts). */
   closePreview: (instanceId: string) => void;
   /**

@@ -44,7 +44,7 @@ import type { Doc } from "yjs";
 import { CarriedFiles } from "../carried-files";
 import type { ArtifactRow } from "../db/artifacts";
 import type { HubTimer } from "../lifetime";
-import type { ArtifactServiceDeps } from "./deps";
+import type { ArtifactQuestion, ArtifactServiceDeps } from "./deps";
 import { directionsOf } from "./facts";
 import { heldPictures } from "./held-pictures";
 import type { createPageStore } from "./page-store";
@@ -110,6 +110,21 @@ const COMMENTS_QUIET_MS = 3000;
  */
 const MARKS_LONGEST_MS = 60_000;
 
+/**
+ * Whether what the person wrote on `pin` that its session hasn't heard asks
+ * for work: any words of his, but a reply to an agent's question there,
+ * which answers it (service.ts `pinThreadsMoved`). His resolve alone asks
+ * for none.
+ */
+const asksWork = (pin: Pin): boolean => {
+  const [first] = unheardEntries(pin);
+  if (!first) {
+    return false;
+  }
+  const at = pin.thread.findIndex((entry) => entry.id === first.id);
+  return pin.thread[at - 1]?.ask === undefined;
+};
+
 /** The person's marks as the journal names them: each pin by number and id. */
 const marksNamed = (pins: Pin[]): string =>
   pins.length > 0
@@ -164,6 +179,11 @@ export interface MarksContext {
   docs: ArtifactServiceDeps["docs"];
   holder: (row: ArtifactRow) => InstanceRow | undefined;
   notSent: (id: string, owed: Pin[], why: string) => void;
+  /** The questions to the person that comments on `pins` of `row` are work on. */
+  questionsUnder: (
+    row: ArtifactRow,
+    pins: readonly Pin[]
+  ) => ArtifactQuestion[];
   sendAnswered: (id: string) => Promise<void>;
   store: ReturnType<typeof createPageStore>;
   /** What came of a delivery that went, as each comment it carried is stamped. */
@@ -371,6 +391,14 @@ export const createMarks = (ctx: MarksContext) => {
           detail: `The session didn't get the comment: ${outcome.reason.replace(FINAL_STOP, "")}. Ask again.`,
         });
       }
+      if ("by" in outcome) {
+        deps.changing.commented(
+          row.id,
+          outcome.by,
+          ctx.questionsUnder(row, pins),
+          Date.now()
+        );
+      }
       // The same words again, to whoever heard them this time.
       const at = new Date().toISOString();
       const taken = ctx.takenBy(outcome);
@@ -517,6 +545,45 @@ export const createMarks = (ctx: MarksContext) => {
           elsewhere: heldBy && placeElsewhere(row, heldBy),
         }
       : { by: "stage", elsewhere: undefined };
+  /** The person's note of `at` went with their comments: the next delivery carries none. */
+  const noteHeard = (
+    id: string,
+    at: NonNullable<ReturnType<typeof heldNoteOf>>["at"]
+  ) =>
+    docs.transact(id, "hub", (live) => {
+      const meta = docMeta(live);
+      if (meta.get("heldNote")?.at === at) {
+        meta.delete("heldNote");
+      }
+    });
+  /**
+   * The questions `owed` is work on, which leave the person's list as
+   * `heldBy` hears it (changing.ts): what the delivery says of them, and
+   * their leaving once it was heard.
+   */
+  const questionsWorked = (
+    row: ArtifactRow,
+    heldBy: InstanceRow | undefined,
+    owed: Pin[]
+  ): {
+    lines: string[];
+    heard: (outcome: MarksOutcome, at: number) => void;
+  } => {
+    const work = owed.filter(asksWork);
+    if (!heldBy || work.length === 0) {
+      return { heard: () => undefined, lines: [] };
+    }
+    const own = ctx.questionsUnder(row, work);
+    const told = deps.changing.told(row.id, heldBy.id, own);
+    return {
+      heard: (outcome, at) => {
+        if ("by" in outcome) {
+          deps.changing.commented(row.id, outcome.by, own, at);
+        }
+      },
+      lines: told ? [told] : [],
+    };
+  };
   /**
    * Delivers what artifact `id` owes its session as one message: every pin
    * the session hasn't heard ({@link marksOwed}), with the ink it stands
@@ -561,6 +628,7 @@ export const createMarks = (ctx: MarksContext) => {
       instance,
       owed.length + saves.length
     );
+    const worked = questionsWorked(row, instance, owed);
     const marks = [
       ...(elsewhere ? [elsewhereSection(elsewhere, row.id)] : []),
       ...(note && owed.length > 0 ? [notedLine(note.text)] : []),
@@ -573,6 +641,7 @@ export const createMarks = (ctx: MarksContext) => {
         directionsOf(row),
         elsewhere !== undefined
       ),
+      ...worked.lines,
     ];
     // A sheet's saves and compile errors go on the person's marks' own
     // channel; its errors alone are the stage's, to the sheet's maker.
@@ -598,16 +667,12 @@ export const createMarks = (ctx: MarksContext) => {
     }
     untakenMarks.delete(id);
     if (note && owed.length > 0) {
-      docs.transact(id, "hub", (live) => {
-        const meta = docMeta(live);
-        if (meta.get("heldNote")?.at === note.at) {
-          meta.delete("heldNote");
-        }
-      });
+      noteHeard(id, note.at);
     }
     const inked = owed.flatMap((pin) =>
       pin.ink && groups[pin.ink] ? [{ pin, group: groups[pin.ink] }] : []
     );
+    const heardAt = Date.now();
     stampDelivered(
       id,
       owed,
@@ -615,6 +680,7 @@ export const createMarks = (ctx: MarksContext) => {
       url,
       ctx.takenBy(outcome)
     );
+    worked.heard(outcome, heardAt);
     errorsHeard(id, errors);
     savesHeard(id, saves);
     keepInkPicture(

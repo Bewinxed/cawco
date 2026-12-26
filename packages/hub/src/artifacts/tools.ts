@@ -319,6 +319,16 @@ export const artifactCreate = {
   },
 };
 
+/** What changed since the person last had an artifact's question, as its session puts it to them again. */
+const since = z
+  .string()
+  .trim()
+  .min(1)
+  .optional()
+  .describe(
+    "It is ready for him to judge again: what changed since he last looked, in one sentence, or why it stands as it is. His question on it, off his list while you worked on his comments, is back with it."
+  );
+
 export const artifactUpdate = {
   name: "artifact_update" as const,
   description:
@@ -370,6 +380,7 @@ export const artifactUpdate = {
       .optional()
       .describe("Replaces a page's or a design folder's document, picks kept."),
     ask: ask.optional().describe("A new ask, as artifact_create's."),
+    since,
     title: title.optional().describe("A new title."),
     pick: pick.describe("Where its pick is made, as artifact_create's."),
     ...canvasFields,
@@ -584,7 +595,7 @@ export const artifactShow = {
   name: "artifact_show" as const,
   description:
     "Brings an artifact you see to the front of your panel at its newest version. Use it when a delegate handed you one the person must see, or to put one back in front of them.",
-  input: { id },
+  input: { id, since },
 };
 
 export const artifactBrowse = {
@@ -768,7 +779,7 @@ export const commentResolve = {
 export const questionClose = {
   name: "question_close" as const,
   description:
-    "Closes a question put to the person, or withdraws a sign-in or browser take-over you asked for; nothing is deleted. Use it when you acted on his answer, or when a question's work has moved on.",
+    "Closes a question put to the person, or withdraws a sign-in or browser take-over you asked for; nothing is deleted. Use it when you acted on his answer, when a question's work has moved on, or with until while work under way changes what he would judge.",
   input: {
     question: z
       .string()
@@ -786,6 +797,13 @@ export const questionClose = {
       .min(1)
       .describe(
         "taken: his words you acted on, quoted. withdrawn: what overtook it."
+      ),
+    until: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'withdrawn: off his list only until this ends, then back by itself, saying how it went: what a plan step\'s waitsOn takes (tsk-12, a session, a pull request), or "work", your own work on what it asks about.'
       ),
     evidence: z
       .string()

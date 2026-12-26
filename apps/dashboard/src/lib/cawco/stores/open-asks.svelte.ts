@@ -10,6 +10,7 @@ import type { ParkedItem } from "@cawco/core/parked";
 import { parkedId } from "@cawco/core/parked";
 import { connectSignIns } from "../transcript/connect-sign-ins.svelte";
 import { asksStore } from "./asks.svelte";
+import { changingStore, composerIdOf } from "./changing.svelte";
 import { needsStore } from "./needs.svelte";
 import { parkedStore } from "./parked.svelte";
 import type { BlockedRequest } from "./sessions.svelte";
@@ -59,19 +60,20 @@ const requestsOf = (conversation: string): OpenAsk[] => {
   );
 };
 
-/** The delegates of `conversation`, at any depth, with a pick that waits on the person. */
+/** The delegates of `conversation`, at any depth, with a pick that waits on the person, or whose subject is being worked on. */
 const picksUnder = (conversation: string): string[] => [
   ...new Set(
-    needsStore.artifactNeedsOpen
-      .map((need) => need.instanceId)
-      .filter(
-        (id) =>
-          id !== conversation && asksStore.conversationOf(id) === conversation
-      )
+    [
+      ...needsStore.artifactNeedsOpen.map((need) => need.instanceId),
+      ...changingStore.all.flatMap((one) => (one.of ? [one.askedBy.id] : [])),
+    ].filter(
+      (id) =>
+        id !== conversation && asksStore.conversationOf(id) === conversation
+    )
   ),
 ];
 
-/** The open picks of `conversation`: its own (`served`, its list as the page's server load read it, until this page's own lands), then its delegates'. */
+/** The picks of `conversation` that wait on the person or on the work he asked for: its own (`served`, its list as the page's server load read it, until this page's own lands), then its delegates'. */
 const picksOf = (
   conversation: string,
   served: ParkedItem[] | undefined
@@ -85,7 +87,7 @@ const picksOf = (
       (holder === conversation ? served : undefined) ??
       []
     )
-      .filter(parkedStore.isOpen)
+      .filter(parkedStore.asks)
       .map((item) => ({
         holder,
         id: parkedId(item),
@@ -115,11 +117,36 @@ export const openAsksStore = {
       ...requestsOf(conversation),
       ...picksOf(conversation, served),
     ]) {
-      if (!byId.has(one.id)) {
+      if (!(byId.has(one.id) || changingStore.has(one.id))) {
         byId.set(one.id, one);
       }
     }
     return [...byId.values()];
+  },
+  /** Everything of `conversation` whose subject is being worked on (stores/changing.svelte.ts), the first to leave its list first. */
+  workedOn(conversation: string, served?: ParkedItem[]): OpenAsk[] {
+    const order = changingStore.all.map(composerIdOf);
+    const held = changingStore.asks
+      .filter(
+        (row) => asksStore.conversationOf(row.instanceId) === conversation
+      )
+      .map((request): OpenAsk => ({
+        id: request.request.requestId,
+        kind: "request",
+        request,
+        stands: "composer",
+      }));
+    const byId = new Map(
+      // An ask coming back is parked again a frame before the hub lists it so.
+      [...requestsOf(conversation), ...held, ...picksOf(conversation, served)]
+        .filter((one) => changingStore.has(one.id))
+        .map((one) => [one.id, one])
+    );
+    const place = ({ id }: OpenAsk): number => {
+      const at = order.indexOf(id);
+      return at < 0 ? order.length : at;
+    };
+    return [...byId.values()].toSorted((a, b) => place(a) - place(b));
   },
   /** The delegates whose lists hold some of them: read with the conversation's own (stores/parked.svelte.ts `readParked`). */
   picksUnder,

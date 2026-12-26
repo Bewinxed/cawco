@@ -77,11 +77,14 @@
     id,
     label = "",
     answer = false,
+    comment,
   }: {
     id: string;
     label?: string;
     /** The comment a call answered, under its line: "Your comment on <page>" and its state. */
     answer?: boolean;
+    /** What the person wrote there, as the chip's words in place of what the pin stands on: a comment a question waits on (transcript/WorkedOn). */
+    comment?: string;
   } = $props();
   const here = sessionHere();
   const panelId = $props.id();
@@ -118,7 +121,7 @@
   });
   const words = $derived.by(() => {
     if (!answer) {
-      return standsOn;
+      return comment || standsOn;
     }
     return page ? `Your comment on ${page.title}` : label || "Your comment";
   });

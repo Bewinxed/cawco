@@ -7,7 +7,10 @@
  * doing (delegation-tree.ts `peek`).
  */
 
-import { describeTool, type ToolStatus } from "@cawco/core/tool-presentation";
+import {
+  describeTool,
+  type ToolCallStatus,
+} from "@cawco/core/tool-presentation";
 import type {
   TranscriptBlock,
   TranscriptPage,
@@ -17,7 +20,7 @@ import type {
 export interface Step {
   /** When the harness stored the call, ISO; absent when it gives no clock. */
   at?: string;
-  status: ToolStatus;
+  status: ToolCallStatus;
   /** The file's path, the command, the query, the URL: what the call was about. */
   target?: string;
   /** The tool in words: "Read", "Searched the web", a Bash call's description. */
