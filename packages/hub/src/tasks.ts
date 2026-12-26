@@ -378,22 +378,27 @@ export type TaskEvent =
 const WORDS_A_TURN = 8;
 
 /**
- * What a task's own file says, with the kind of its stage: enough for a
- * plan's step (plans.ts), a frontier's order (dispatch.ts) and a session's
- * open items (open-items.ts), which read many at once.
+ * What a task's own file says, with the kind of its stage and why it closed:
+ * enough for a plan's step (plans.ts), a frontier's order (dispatch.ts), a
+ * session's open items (open-items.ts) and a routine's view (routines.ts),
+ * which read many at once.
  */
 export type TaskWords = Pick<
   TaskView,
+  | "budget"
   | "checks"
+  | "closeReason"
   | "description"
   | "id"
   | "kind"
+  | "lands"
   | "number"
   | "path"
   | "rank"
   | "stage"
   | "title"
   | "todos"
+  | "type"
 > & {
   /** The file's own scalar fields (`priority`, `due`), as a list carries them. */
   fields: Partial<Record<string, string>>;
@@ -2742,12 +2747,20 @@ export const createTasks = (store: TaskStore) => {
    * (kept as it was), or one the index already holds as written (the hub's
    * own last write, so no git is asked).
    */
-  const fixFor = async (projectId: string, path: string, content: string) => {
+  const fixFor = async (
+    projectId: string,
+    path: string,
+    content: string,
+    /** The index's row of a file: what a read of many has looked up already. */
+    seen = (at: string) => store.seen(projectId, at),
+    head = (at: string) =>
+      store.heads(projectId).find((each) => each.path === at)
+  ) => {
     const hash = hashOf(content);
-    if (inArchive(path) || store.seen(projectId, path)?.hash === hash) {
+    if (inArchive(path) || seen(path)?.hash === hash) {
       return;
     }
-    const row = store.heads(projectId).find((each) => each.path === path);
+    const row = head(path);
     return await unsettledOf(
       projectId,
       taskRead(path, content, hash),
@@ -3245,7 +3258,13 @@ export const createTasks = (store: TaskStore) => {
    * which a change is refused. Two files claiming one id read as the first; a
    * change to it is refused until one is renamed.
    */
-  const locate = async (projectId: string, ref: string, forChange = false) => {
+  const locate = async (
+    projectId: string,
+    ref: string,
+    forChange = false,
+    /** The files that claim an id: what a read of many has looked up already. */
+    claimed = (id: string) => store.claims(projectId, id)
+  ) => {
     const number = taskNumber(ref);
     const another = anotherProjectRefused(projectId, ref);
     if (another) {
@@ -3257,7 +3276,7 @@ export const createTasks = (store: TaskStore) => {
         detail: `“${ref}” is not a task id; tasks are named like tsk-12.`,
       });
     }
-    let claims = store.claims(projectId, taskId(number));
+    let claims = claimed(taskId(number));
     if (claims.length === 0) {
       const caught = await headsNow(projectId);
       if (caught instanceof ElysiaStatus) {
@@ -5049,12 +5068,19 @@ export const createTasks = (store: TaskStore) => {
   };
 
   /** A task file's text as a read shows it: as it will be settled, when something in it needs putting back ({@link fixFor}). */
-  const shownText = async (projectId: string, path: string, number: number) => {
+  const shownText = async (
+    projectId: string,
+    path: string,
+    number: number,
+    /** The index's rows, where a read of many holds them all. */
+    heads?: ReadonlyMap<string, TaskHead>
+  ) => {
     const content = await taskText(projectId, path);
     if (content instanceof ElysiaStatus) {
       return content;
     }
-    const fix = await fixFor(projectId, path, content);
+    const at = heads && ((file: string) => heads.get(file));
+    const fix = await fixFor(projectId, path, content, at, at);
     if (fix instanceof ElysiaStatus) {
       return fix;
     }
@@ -5083,10 +5109,11 @@ export const createTasks = (store: TaskStore) => {
 
   /**
    * What the files of the tasks `refs` name say ({@link TaskWords}), by ref,
-   * each its refusal when it does not read: the index caught up once
-   * for them all, then each task's own file. Nothing of the rest of the board
-   * is read, nor a task's attempts, waits or times: a screen that follows
-   * every conversation reads hundreds of plans at once.
+   * each its refusal when it does not read: the index caught up and read
+   * once for them all, then each task's own file, and tasks/'s history once
+   * when one of them is closed. Nothing of a task's attempts, waits or
+   * times is read: a screen that follows every conversation reads hundreds
+   * of plans at once, and the hub is asked the same however many they are.
    */
   const wordsOf = async (projectId: string, refs: readonly string[]) => {
     const tracker = known(projectId);
@@ -5105,32 +5132,54 @@ export const createTasks = (store: TaskStore) => {
     const { reading } = written;
     const stages = reading.ok ? reading.stages : undefined;
     const asked = [...new Set(refs)];
+    const heads = new Map(caught.heads.map((head) => [head.path, head]));
+    const claims = Map.groupBy(caught.heads, (head) => head.id);
+    const claimed = (id: string) =>
+      (claims.get(id) ?? []).map((head) => head.path).sort();
+    let history: ReturnType<typeof folderFileTimes> | undefined;
     const read = await eachFile(asked, async (ref) => {
       await wordsTurn();
-      const place = await locate(projectId, ref);
+      const place = await locate(projectId, ref, false, claimed);
       if (place instanceof ElysiaStatus) {
         return place;
       }
       const { path, number } = place;
-      const content = await shownText(projectId, path, number);
+      const content = await shownText(projectId, path, number, heads);
       if (content instanceof ElysiaStatus) {
         return content;
       }
       const doc = new TaskDoc(path, content);
       const parsed = doc.read();
       const stage = parsed.fields.stage ?? "";
+      const kind = kindIn(stages, stage);
+      let closeReason: string | null = null;
+      if (kind === "done" || kind === "dropped") {
+        history ??= folderFileTimes(projectId, "tasks");
+        const folder = await history;
+        if (folder instanceof ElysiaStatus) {
+          return folder;
+        }
+        const entry = folder.times.get(path);
+        closeReason = entry
+          ? lifeOf(historyOf(entry), stages, kind).closeReason
+          : null;
+      }
       const task: TaskWords = {
+        budget: parsed.fields.budget,
         checks: parsed.fields.checks,
+        closeReason,
         description: parsed.description,
         fields: doc.extraFields(),
         id: taskId(number),
-        kind: kindIn(stages, stage),
+        kind,
+        lands: parsed.fields.lands,
         number,
         path,
         rank: parsed.fields.rank,
         stage,
         title: parsed.title ?? doc.title(),
         todos: parsed.todos,
+        type: parsed.fields.type,
       };
       return task;
     });

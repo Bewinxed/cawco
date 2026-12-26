@@ -181,6 +181,7 @@ import {
   type TaskActor,
   type Tasks,
   type TaskView,
+  type TaskWords,
   YOU_ACTOR,
 } from "./tasks";
 import type { TriggerEvent } from "./trigger-event";
@@ -334,7 +335,14 @@ export interface RoutineDeps {
   /** The project's tasks: routines are filed, read and moved here. */
   readonly tasks: () => Pick<
     Tasks,
-    "comment" | "create" | "fileFound" | "get" | "move" | "stages" | "update"
+    | "comment"
+    | "create"
+    | "fileFound"
+    | "get"
+    | "move"
+    | "stages"
+    | "update"
+    | "words"
   >;
   /** A trigger on a routine, its run or its result, to the router (triggers.ts `route`). */
   readonly toRouter: (
@@ -614,6 +622,28 @@ export const createRoutines = ({
     );
   };
   const runView = (run: RoutineRunRow): RoutineRunView => runViews([run])[0];
+  /** Many routines' runs as their readers see them ({@link runViews}), read together, by routine id. */
+  const runViewsBy = (
+    runs: ReadonlyMap<string, RoutineRunRow[]>
+  ): Map<string, RoutineRunView[]> => {
+    const all = [...runs.values()].flat();
+    const views = runViews(all);
+    return new Map(
+      Map.groupBy(
+        all.map((run, index) => ({ run, view: views[index] })),
+        ({ run }) => run.triggerId
+      )
+        .entries()
+        .map(([id, of]) => [id, of.map(({ view }) => view)])
+    );
+  };
+  /** One routine's runs, newest first, `limit` of them after `skip`. */
+  const runsOf = (
+    routineId: string,
+    limit: number,
+    skip?: number
+  ): RoutineRunRow[] =>
+    store.runs([routineId], limit, skip).get(routineId) ?? [];
   /** Sessions whose turn read a conversation run's wake that has no result yet. */
   const armed = new Set<string>();
   /** Delegate sessions doing a run: their words are kept. */
@@ -692,10 +722,10 @@ export const createRoutines = ({
     if (cap === null) {
       return undefined;
     }
-    const { usd: spent } = store.runsSince(
-      routine.id,
-      dayStart(zoneOf(routine), now)
-    );
+    const spent =
+      store
+        .runsSince([routine.id], dayStart(zoneOf(routine), now))
+        .get(routine.id)?.usd ?? 0;
     return spent >= cap
       ? `today's runs spent $${spent.toFixed(2)} of its $${cap.toFixed(2)} daily cap`
       : undefined;
@@ -870,9 +900,9 @@ export const createRoutines = ({
    * hold ({@link personWrote}).
    */
   const askedAt = (routine: RoutineRow): number | undefined => {
-    const answered = store
-      .runs(routine.id, RUNS_READ)
-      .find((run) => run.state === "ended" && run.outcome === "delivered");
+    const answered = runsOf(routine.id, RUNS_READ).find(
+      (run) => run.state === "ended" && run.outcome === "delivered"
+    );
     return answered?.verdict === "ask"
       ? answered.startedAt.getTime()
       : undefined;
@@ -1082,7 +1112,7 @@ export const createRoutines = ({
 
   /** When the routine's last review began: its newest run that started a session; none before its first. */
   const lastReview = (routine: RoutineRow): Date | undefined =>
-    store.runs(routine.id, RUNS_READ).find((each) => each.workItemId !== null)
+    runsOf(routine.id, RUNS_READ).find((each) => each.workItemId !== null)
       ?.startedAt;
 
   // --- its check ---------------------------------------------------------------------
@@ -1110,9 +1140,9 @@ export const createRoutines = ({
   ): Promise<Gate> => {
     const first =
       run.attempt > 1
-        ? store
-            .runs(routine.id, RUNS_READ)
-            .find((each) => each.slot === run.slot && each.checkInput)
+        ? runsOf(routine.id, RUNS_READ).find(
+            (each) => each.slot === run.slot && each.checkInput
+          )
         : undefined;
     if (first?.checkInput) {
       store.setRun(run.id, { checkInput: first.checkInput });
@@ -1212,7 +1242,10 @@ export const createRoutines = ({
   ): void => {
     const now = new Date();
     const kept = new Map(
-      store.checks(routine.id).map((row) => [row.machine, row])
+      (store.checks([routine.id]).get(routine.id) ?? []).map((row) => [
+        row.machine,
+        row,
+      ])
     );
     store.keepChecks(
       routine.id,
@@ -1241,9 +1274,9 @@ export const createRoutines = ({
       (slot) => checkWords.failedNote(slot, failedOn),
       failed.map((one) => checkWords.failedOn(one.machine, one.why)).join("\n")
     );
-    const failing = store
-      .checks(routine.id)
-      .some((row) => row.failing >= FAILING_SLOTS);
+    const failing = (store.checks([routine.id]).get(routine.id) ?? []).some(
+      (row) => row.failing >= FAILING_SLOTS
+    );
     if (!(beside && failing)) {
       return;
     }
@@ -1359,9 +1392,9 @@ export const createRoutines = ({
 
   /** The runs of `run`'s slot that keep what the command printed: its own, for a hub that stopped while it filed, and the attempt's before it. */
   const keepingOutputs = (routine: RoutineRow, run: RoutineRunRow) =>
-    store
-      .runs(routine.id, RUNS_READ)
-      .filter((each) => each.slot === run.slot && each.checkInput !== null);
+    runsOf(routine.id, RUNS_READ).filter(
+      (each) => each.slot === run.slot && each.checkInput !== null
+    );
 
   /** Lets go of what the slot's runs kept of the command's output: nothing files from it again. */
   const letGoOutputs = (routine: RoutineRow, run: RoutineRunRow): void => {
@@ -1752,7 +1785,7 @@ export const createRoutines = ({
     const seen = new Set<string>();
     const quietAt = store.get(routineId)?.quietAt?.getTime() ?? 0;
     let failing = 0;
-    for (const run of store.runs(routineId, RUNS_READ)) {
+    for (const run of runsOf(routineId, RUNS_READ)) {
       if (run.startedAt.getTime() < quietAt) {
         return failing;
       }
@@ -2737,7 +2770,7 @@ export const createRoutines = ({
       disabledReason: conditionWords.offTimedOut(date),
     });
     const line = conditionWords.timedOutNote(row.stop ?? row.name, date);
-    const [newest] = store.runs(row.id, 1);
+    const [newest] = runsOf(row.id, 1);
     if (updated && newest) {
       note(updated, newest, () => line, newest.reason ?? undefined);
     }
@@ -3839,44 +3872,95 @@ export const createRoutines = ({
 
   // --- what the routes read --------------------------------------------------------------
 
-  /** A routine as the routes answer it: its trigger as its task stands ({@link standingOf}), its task's words, its newest runs. */
-  const viewOf = async (kept: RoutineRow): Promise<RoutineView> => {
-    const task = kept.taskId
-      ? await tasks().get(kept.projectId, kept.taskId)
-      : undefined;
-    const read = task instanceof ElysiaStatus ? undefined : task;
-    const row = standingOf(
-      kept,
-      read ? { kind: read.kind, stage: read.stage } : "gone"
+  /**
+   * What each routine's task's file says, by routine id; a routine with no
+   * task, or one whose file does not read, is left out. One read for each
+   * project's routines together.
+   */
+  const tasksRead = async (
+    kept: readonly RoutineRow[]
+  ): Promise<Map<string, TaskWords>> => {
+    const read = new Map<string, TaskWords>();
+    await Promise.all(
+      Map.groupBy(kept, (row) => row.projectId)
+        .entries()
+        .map(async ([projectId, rows]) => {
+          const words = await tasks().words(
+            projectId,
+            rows.flatMap((row) => row.taskId ?? [])
+          );
+          if (words instanceof ElysiaStatus) {
+            return;
+          }
+          for (const row of rows) {
+            const task = row.taskId ? words.get(row.taskId) : undefined;
+            if (task && !(task instanceof ElysiaStatus)) {
+              read.set(row.id, task);
+            }
+          }
+        })
     );
-    return {
-      ...triggerView(row),
-      check: checkViewOf(row),
-      condition: conditionOfRoutine(
-        row,
-        read ? read.kind : "gone",
-        read?.closeReason ?? null
-      ),
-      ...taskWords(read),
-      dailyCapUsd: row.dailyCapUsd,
-      mode: row.mode,
-      enabled: row.enabled && !holdsOff(row.held),
-      disabledReason: row.disabledReason ?? (row.held ? row.asked : null),
-      createdBy: row.createdBy,
-      madeIn:
-        row.madeInInstance && row.madeBy
-          ? { by: row.madeBy, instanceId: row.madeInInstance }
-          : null,
-      madeWhy: row.madeWhy,
-      keep: row.keep,
-      expiresAt: ms(row.expiresAt),
-      lastSlot: ms(row.lastSlot),
-      schedule: scheduleOf(row),
-      createdAt: row.createdAt.getTime(),
-      runs: runViews(store.runs(row.id, RUNS_SHOWN)),
-      runsTotal: store.runsSince(row.id, 0).runs,
-    };
+    return read;
   };
+
+  /**
+   * Routines as the routes answer them: each one's trigger as its task stands
+   * ({@link standingOf}), its task's words, its newest runs. What they read
+   * is read once for them all, so the hub is asked the same however many
+   * there are.
+   */
+  const viewsOf = async (
+    kept: readonly RoutineRow[]
+  ): Promise<RoutineView[]> => {
+    const read = await tasksRead(kept);
+    const ids = kept.map((row) => row.id);
+    // The newest a condition reads; a view shows fewer of them.
+    const runs = store.runs(ids, RUNS_READ);
+    const shown = runViewsBy(
+      new Map(runs.entries().map(([id, of]) => [id, of.slice(0, RUNS_SHOWN)]))
+    );
+    const totals = store.runsSince(ids, 0);
+    const checkViewOf = checkViewsOf(kept);
+    return kept.map((one) => {
+      const task = read.get(one.id);
+      const row = standingOf(
+        one,
+        task ? { kind: task.kind, stage: task.stage } : "gone"
+      );
+      return {
+        ...triggerView(row),
+        check: checkViewOf(row),
+        condition: conditionOfRoutine(
+          row,
+          task ? task.kind : "gone",
+          task?.closeReason ?? null,
+          runs.get(row.id) ?? []
+        ),
+        ...taskWords(task),
+        dailyCapUsd: row.dailyCapUsd,
+        mode: row.mode,
+        enabled: row.enabled && !holdsOff(row.held),
+        disabledReason: row.disabledReason ?? (row.held ? row.asked : null),
+        createdBy: row.createdBy,
+        madeIn:
+          row.madeInInstance && row.madeBy
+            ? { by: row.madeBy, instanceId: row.madeInInstance }
+            : null,
+        madeWhy: row.madeWhy,
+        keep: row.keep,
+        expiresAt: ms(row.expiresAt),
+        lastSlot: ms(row.lastSlot),
+        schedule: scheduleOf(row),
+        createdAt: row.createdAt.getTime(),
+        runs: shown.get(row.id) ?? [],
+        runsTotal: totals.get(row.id)?.runs ?? 0,
+      };
+    });
+  };
+
+  /** One routine as the routes answer it: a list of one ({@link viewsOf}). */
+  const viewOf = async (kept: RoutineRow): Promise<RoutineView> =>
+    (await viewsOf([kept]))[0];
 
   /** What a routine's view says of its trigger, as its task stands: its ids, name and schedule, its runs ahead (none once its task ended it, whose next slot is gone). */
   const triggerView = (row: RoutineRow) => {
@@ -3899,7 +3983,7 @@ export const createRoutines = ({
   };
 
   /** What a routine's view says of its task: what each run does, its type, landing and budget. */
-  const taskWords = (read: TaskView | undefined) => ({
+  const taskWords = (read: TaskWords | undefined) => ({
     prompt: read?.description ?? "",
     delegateType: read?.type ?? null,
     lands: read?.lands ?? "none",
@@ -3910,7 +3994,9 @@ export const createRoutines = ({
   const conditionOfRoutine = (
     row: RoutineRow,
     kind: TaskView["kind"] | "gone",
-    closeReason: string | null
+    closeReason: string | null,
+    /** Its newest {@link RUNS_READ} runs. */
+    runs: readonly RoutineRunRow[]
   ): RoutineView["condition"] => {
     if (!row.stop) {
       return null;
@@ -3923,9 +4009,7 @@ export const createRoutines = ({
         asked: row.asked,
         deadline: row.deadline,
         nextSlot: row.nextSlot,
-        newest: store
-          .runs(row.id, RUNS_READ)
-          .find((run) => run.state === "ended"),
+        newest: runs.find((run) => run.state === "ended"),
       },
       kind,
       closeReason
@@ -3933,25 +4017,36 @@ export const createRoutines = ({
     return { ...view, handle: row.taskId ?? "", steps: 0, waitedBy: [] };
   };
 
-  /** A routine's check as its views carry it: its command, whether it is approved, and each machine as its last run there left it; null with none. */
-  const checkViewOf = (row: RoutineRow): RoutineCheckView | null => {
-    if (!row.command) {
-      return null;
-    }
-    const kept = new Map(store.checks(row.id).map((one) => [one.machine, one]));
-    return {
-      command: row.command,
-      approved: row.command === row.approvedCommand,
-      machines: (row.checkOn ?? []).map((machine) => {
-        const one = kept.get(machine);
-        return {
-          machine,
-          checkedAt: ms(one?.checkedAt ?? null),
-          outcome: one?.outcome ?? null,
-          said: one?.said ?? null,
-          wokeAt: ms(one?.wokeAt ?? null),
-        };
-      }),
+  /**
+   * The check of each of `rows` as its views carry it: its command, whether
+   * it is approved, and each machine as its last run there left it; null with
+   * none. What the machines left is read once for them all.
+   */
+  const checkViewsOf = (rows: readonly RoutineRow[]) => {
+    const left = store.checks(
+      rows.flatMap((row) => (row.command ? [row.id] : []))
+    );
+    return (row: RoutineRow): RoutineCheckView | null => {
+      if (!row.command) {
+        return null;
+      }
+      const kept = new Map(
+        (left.get(row.id) ?? []).map((one) => [one.machine, one])
+      );
+      return {
+        command: row.command,
+        approved: row.command === row.approvedCommand,
+        machines: (row.checkOn ?? []).map((machine) => {
+          const one = kept.get(machine);
+          return {
+            machine,
+            checkedAt: ms(one?.checkedAt ?? null),
+            outcome: one?.outcome ?? null,
+            said: one?.said ?? null,
+            wokeAt: ms(one?.wokeAt ?? null),
+          };
+        }),
+      };
     };
   };
 
@@ -3959,14 +4054,15 @@ export const createRoutines = ({
   const taskRoutineOf = (
     kept: RoutineRow,
     task: RoutineTask,
+    check: RoutineCheckView | null,
     newest: RoutineRunRow | undefined,
-    runs?: { shown: number }
+    lastRun: RoutineRunView | null
   ): TaskRoutine => {
     const row = standingOf(kept, task);
     return {
       id: row.id,
       target: row.target ?? "delegate",
-      check: checkViewOf(row),
+      check,
       schedule: scheduleOf(row),
       stop: row.stop,
       deadline: ms(row.deadline),
@@ -3984,13 +4080,7 @@ export const createRoutines = ({
             }
           : null,
       problem: row.problem,
-      lastRun: newest ? runView(newest) : null,
-      ...(runs
-        ? {
-            runs: runViews(store.runs(row.id, runs.shown)),
-            runsTotal: store.runsSince(row.id, 0).runs,
-          }
-        : {}),
+      lastRun,
     };
   };
 
@@ -4003,7 +4093,12 @@ export const createRoutines = ({
     if (routines.length === 0) {
       return new Map();
     }
-    const newest = store.newestRuns(projectId);
+    const newest = store.runs(
+      routines.map((row) => row.id),
+      1
+    );
+    const last = runViewsBy(newest);
+    const checkViewOf = checkViewsOf(routines);
     return new Map(
       routines.flatMap((row) =>
         row.taskId === null
@@ -4014,7 +4109,9 @@ export const createRoutines = ({
                 taskRoutineOf(
                   row,
                   listed.get(row.taskId) ?? "gone",
-                  newest.get(row.id)
+                  checkViewOf(row),
+                  newest.get(row.id)?.[0],
+                  last.get(row.id)?.[0] ?? null
                 ),
               ] as const,
             ]
@@ -4032,8 +4129,19 @@ export const createRoutines = ({
     if (!row?.target) {
       return;
     }
-    const [newest] = store.runs(row.id, 1);
-    return taskRoutineOf(row, task, newest, { shown: RUNS_SHOWN });
+    const newest = runsOf(row.id, RUNS_SHOWN);
+    const runs = runViews(newest);
+    return {
+      ...taskRoutineOf(
+        row,
+        task,
+        checkViewsOf([row])(row),
+        newest[0],
+        runs[0] ?? null
+      ),
+      runs,
+      runsTotal: store.runsSince([row.id], 0).get(row.id)?.runs ?? 0,
+    };
   };
 
   /** The routines, as the routes read them (a project's; `null` the Fleet project's; every one). */
@@ -4041,7 +4149,7 @@ export const createRoutines = ({
     const rows = store.list(
       projectId === undefined ? undefined : (projectId ?? FLEET_PROJECT_ID)
     );
-    return await Promise.all(rows.map(viewOf));
+    return await viewsOf(rows);
   };
 
   const get = async (id: string) => {
@@ -4054,7 +4162,7 @@ export const createRoutines = ({
     const row = routineOf(id);
     return row instanceof ElysiaStatus
       ? row
-      : { runs: runViews(store.runs(row.id, RUNS_SHOWN, skip)) };
+      : { runs: runViews(runsOf(row.id, RUNS_SHOWN, skip)) };
   };
 
   /**

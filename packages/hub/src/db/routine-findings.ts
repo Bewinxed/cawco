@@ -7,7 +7,7 @@
  * rows alone.
  */
 import type { FiledTask, FiledTasks } from "@cawco/core/routine-kinds";
-import { and, asc, count, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { inArray } from "./in-array";
 import { projectTasks, routineFindings, taskTriggers } from "./schema";
@@ -52,23 +52,25 @@ const ITS_ROUTINE = and(
   eq(taskTriggers.projectId, routineFindings.projectId)
 );
 
+/** A finding's task as the board holds it, joined; one archived or deleted has no row there. */
+const ITS_ROW = and(
+  eq(projectTasks.projectId, routineFindings.projectId),
+  eq(projectTasks.id, routineFindings.taskId)
+);
+
+/** A filed task's title: its id names one with no row on the board. */
+const TITLE = sql<string>`coalesce(${projectTasks.title}, ${routineFindings.taskId})`;
+
 export const routineFindingsDb = (db: BunSQLiteDatabase): RoutineFindingsDb => {
   const tasksOf = (runId: string, limit: number, skip: number): FiledTask[] =>
     db
       .select({
         id: routineFindings.taskId,
-        // One archived or deleted has no row on the board: its id names it.
-        title: sql<string>`coalesce(${projectTasks.title}, ${routineFindings.taskId})`,
+        title: TITLE,
       })
       .from(routineFindings)
       .innerJoin(taskTriggers, ITS_ROUTINE)
-      .leftJoin(
-        projectTasks,
-        and(
-          eq(projectTasks.projectId, routineFindings.projectId),
-          eq(projectTasks.id, routineFindings.taskId)
-        )
-      )
+      .leftJoin(projectTasks, ITS_ROW)
       .where(
         and(
           eq(routineFindings.runId, runId),
@@ -90,26 +92,55 @@ export const routineFindingsDb = (db: BunSQLiteDatabase): RoutineFindingsDb => {
             .returning({ id: routineFindings.id })
             .all()
             .map((row) => row.id),
-    filedBy: (runs, limit) =>
-      new Map(
-        db
-          .select({ runId: routineFindings.runId, total: count() })
-          .from(routineFindings)
-          .innerJoin(taskTriggers, ITS_ROUTINE)
-          .where(
-            and(
-              inArray(routineFindings.runId, [...runs]),
-              isNotNull(routineFindings.filedAt)
-            )
+    filedBy: (runs, limit) => {
+      if (runs.length === 0) {
+        // No run filed anything; `IN ()` would be read as a scan.
+        return new Map();
+      }
+      // One read for them all: each run's rows numbered and counted, then
+      // the first `limit` of each kept.
+      const numbered = db
+        .select({
+          runId: routineFindings.runId,
+          id: routineFindings.taskId,
+          title: TITLE.as("title"),
+          total:
+            sql<number>`count(*) over (partition by ${routineFindings.runId})`.as(
+              "total"
+            ),
+          n: sql<number>`row_number() over (partition by ${routineFindings.runId} order by ${routineFindings.id})`.as(
+            "n"
+          ),
+        })
+        .from(routineFindings)
+        .innerJoin(taskTriggers, ITS_ROUTINE)
+        .leftJoin(projectTasks, ITS_ROW)
+        .where(
+          and(
+            inArray(routineFindings.runId, [...runs]),
+            isNotNull(routineFindings.filedAt)
           )
-          .groupBy(routineFindings.runId)
-          .all()
-          .flatMap(({ runId, total }) =>
-            runId === null
-              ? []
-              : [[runId, { total, tasks: tasksOf(runId, limit, 0) }] as const]
-          )
-      ),
+        )
+        .as("numbered");
+      const filed = new Map<string, FiledTasks>();
+      for (const { runId, id, title, total } of db
+        .select()
+        .from(numbered)
+        // A run that filed any keeps its count however few are shown.
+        .where(lte(numbered.n, Math.max(limit, 1)))
+        .orderBy(asc(numbered.runId), asc(numbered.n))
+        .all()) {
+        if (runId === null) {
+          continue;
+        }
+        const of = filed.get(runId) ?? { total, tasks: [] };
+        if (of.tasks.length < limit) {
+          of.tasks.push({ id, title });
+        }
+        filed.set(runId, of);
+      }
+      return filed;
+    },
     landed: (ids) => {
       db.update(routineFindings)
         .set({ filedAt: new Date() })

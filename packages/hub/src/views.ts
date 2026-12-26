@@ -341,7 +341,12 @@ export const createViews = ({
     }
     const stood = await standingIn(projectId);
     const rows: ViewRoutinesOutput["rows"] = [];
-    for (const kept of db.routines.list(projectId)) {
+    const listed = db.routines.list(projectId);
+    const newest = db.routines.runs(
+      listed.map((row) => row.id),
+      runs
+    );
+    for (const kept of listed) {
       const row = stood(kept);
       const zone =
         row.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -358,7 +363,7 @@ export const createViews = ({
         nextRuns: ahead.runs,
         nextRunsCut: ahead.cut,
         lastSlot: row.lastSlot?.getTime() ?? null,
-        runs: db.routines.runs(row.id, runs).map((run) => ({
+        runs: (newest.get(row.id) ?? []).map((run) => ({
           slot: slotLabel(run.slot, zone),
           state: run.state,
           outcome: run.outcome,
@@ -380,13 +385,18 @@ export const createViews = ({
     }
     const until = Date.now();
     const since = until - days * DAY_MS;
+    const listed = db.routines.list(projectId);
+    const totals = db.routines.runsSince(
+      listed.map((row) => row.id),
+      since
+    );
     const spend: ViewSpendOutput = {
       since,
       until,
-      byRoutine: db.routines.list(projectId).map((row) => ({
+      byRoutine: listed.map((row) => ({
         routineId: row.id,
         name: row.name,
-        ...db.routines.runsSince(row.id, since),
+        ...(totals.get(row.id) ?? { runs: 0, usd: 0 }),
       })),
       byType: db.projectSpendByType(projectId, since),
     };

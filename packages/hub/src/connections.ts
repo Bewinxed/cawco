@@ -1113,9 +1113,33 @@ export const createConnections = (deps: ConnectionsDeps) => {
       : {}),
   });
 
-  const view = (r: ConnectionRow): ConnectionView => {
+  /** The sign-in a row waits on, while its link stands. */
+  const signInWays = (r: ConnectionRow): Pick<ConnectionView, "signIn"> =>
+    r.signInUrl &&
+    r.signInState &&
+    r.signInExpiresAt &&
+    r.signInExpiresAt.getTime() > Date.now()
+      ? {
+          signIn: {
+            url: r.signInUrl,
+            expiresAt: r.signInExpiresAt.getTime(),
+          },
+        }
+      : {};
+
+  /** Connections as their readers see them; what each holds and who it is granted to are read once for them all. */
+  const views = (rows: ConnectionRow[]): ConnectionView[] => {
+    const held = db.heldEach(rows);
+    const grants = db.grantsOf(rows.map((r) => r.id));
+    return rows.map((r) => viewFrom(r, held.get(r.id) ?? {}, grants));
+  };
+  const view = (r: ConnectionRow): ConnectionView => views([r])[0];
+  const viewFrom = (
+    r: ConnectionRow,
+    sealed: ConnectionHeld,
+    grants: ReturnType<typeof db.grantsOf>
+  ): ConnectionView => {
     const facts = factsOf(r);
-    const sealed = opened(r);
     const tools = listed.get(r.id);
     const app = facts.app ? appView(facts.app) : undefined;
     return {
@@ -1133,20 +1157,10 @@ export const createConnections = (deps: ConnectionsDeps) => {
       ...(r.header ? { header: r.header } : {}),
       state: r.state,
       ...(r.reason ? { reason: r.reason } : {}),
-      ...(r.signInUrl &&
-      r.signInState &&
-      r.signInExpiresAt &&
-      r.signInExpiresAt.getTime() > Date.now()
-        ? {
-            signIn: {
-              url: r.signInUrl,
-              expiresAt: r.signInExpiresAt.getTime(),
-            },
-          }
-        : {}),
+      ...signInWays(r),
       hasSecret: Boolean(sealed.key || sealed.tokens || sealed.app),
-      projects: db.projectsOf(r.id),
-      areas: db.areasOf(r.id),
+      projects: grants.projects.get(r.id) ?? [],
+      areas: grants.areas.get(r.id) ?? [],
       ...(tools ? { tools: tools.map((tool) => tool.name) } : {}),
       createdAt: r.createdAt.getTime(),
       updatedAt: r.updatedAt.getTime(),
@@ -3088,7 +3102,7 @@ export const createConnections = (deps: ConnectionsDeps) => {
     sessionTools,
     sessionToolsKey,
     callAs,
-    list: () => db.list().map(view),
+    list: () => views(db.list()),
     get: (name: string) => view(row(name)),
     create,
     update,
