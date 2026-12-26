@@ -13,6 +13,7 @@ import { readdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { GATE_PREFIX } from "@cawco/core/gateway-paths";
+import { COMMAND_ASIDE_AFTER_MS } from "@cawco/core/harness";
 import { opencodeConfigOf } from "@cawco/core/harness/opencode-wire";
 import {
   fleetHarnessSetFile,
@@ -103,6 +104,7 @@ const pluginSettings = (): PluginSettings => ({
   pluginId: CAWCO_PLUGIN_ID,
   quietDir: OPENCODE_QUIET_DIR,
   sendNowMetadata: SEND_NOW_METADATA,
+  commandAsideAfterMs: COMMAND_ASIDE_AFTER_MS,
   spillsDirName: SPILLS_DIR_NAME,
   workspacePolicyName: WORKSPACE_POLICY_NAME,
   workspaces: workspacesDir(),

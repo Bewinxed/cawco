@@ -300,6 +300,14 @@ export const movesCommands = ({
 }): boolean => fromAbove === true || byPerson(origin);
 
 /**
+ * How long a command that begins with such a send still unread runs before it
+ * moves aside for it: most have ended by then, and their result is read with
+ * the message.
+ */
+// @limit measured: Claude Code 2.1.345 can move a command 3 s after its call, and says it began then (`task_started`); the harnesses CawCo moves one on do the same
+export const COMMAND_ASIDE_AFTER_MS = 3000;
+
+/**
  * CawCo's own note to a session: a `system` send with `shouldQuery: false`
  * (a take-over's word, a plan's or a fork's note, a word its reader only
  * needs to know). It starts no turn on any harness, and wakes no session:
