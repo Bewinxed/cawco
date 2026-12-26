@@ -17,3 +17,9 @@ export const PageBeside = {};
 
 /** An app that paints itself white: by night, the head's symbols read over it. */
 export const WhitePageBeside = { args: { whitePage: true } };
+
+/** The same on a phone's sheet, whose glass stands higher and is paler by night. */
+export const WhitePageSheet = {
+  args: { whitePage: true, sheet: true },
+  parameters: { viewport: 390 },
+};

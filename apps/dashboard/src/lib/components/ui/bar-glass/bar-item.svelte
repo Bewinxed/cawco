@@ -37,7 +37,7 @@
    * buttons, MediaPlayer) takes this recipe on that element.
    */
   export const barItemVariants = tv({
-    base: "group/bar-item relative inline-flex h-glass-item min-w-glass-item flex-none select-none items-center justify-center rounded-sm glass-item:glass-at border-0 bg-transparent text-tx transition-control hitbox pointer-coarse:hitbox:touch-area glass-item:press-tint glass-item:hover:not-data-lit:not-shows-layer:bg-ui glass-item:shows-layer:not-data-lit:unhovered:bg-ui glass-item:shows-layer:not-data-lit:hover:bg-ui-2 glass-item:shows-layer:[--press-fill:var(--color-ui-3)] not-glass-item:hover:not-active:not-shows-layer:lift not-glass-item:active:edge-flat not-glass-item:shows-layer:edge-flat data-lit:bg-ui data-lit:text-accent [--mark-size:var(--spacing-icon-20)] [&>[data-slot=bar-symbol]]:size-icon-20 [&>[data-slot=bar-symbol]]:flex-none",
+    base: "group/bar-item relative inline-flex h-glass-item min-w-glass-item flex-none select-none items-center justify-center rounded-sm glass-item:glass-at border-0 bg-transparent text-tx in-data-glass-coated:text-(--ink-tx) transition-control hitbox pointer-coarse:hitbox:touch-area glass-item:press-tint glass-item:hover:not-data-lit:not-shows-layer:bg-ui glass-item:shows-layer:not-data-lit:unhovered:bg-ui glass-item:shows-layer:not-data-lit:hover:bg-ui-2 glass-item:shows-layer:[--press-fill:var(--color-ui-3)] not-glass-item:hover:not-active:not-shows-layer:lift not-glass-item:active:edge-flat not-glass-item:shows-layer:edge-flat data-lit:bg-ui data-lit:text-accent [--mark-size:var(--spacing-icon-20)] [&>[data-slot=bar-symbol]]:size-icon-20 [&>[data-slot=bar-symbol]]:flex-none",
     variants: {
       /** What it holds: a symbol, a title's words and chevron (a bar's title as a control), an action's words, or Caw's head. */
       form: {
@@ -51,8 +51,7 @@
         title: "mark-box mark-h-glass-item min-w-0 max-w-full shrink",
         /* A word action (Cancel, a count said in words): its words at the
            label's size, an even inset either side, cut at their end. */
-        words:
-          "mark-box mark-h-glass-item min-w-0 max-w-full type-label text-tx num",
+        words: "mark-box mark-h-glass-item min-w-0 max-w-full type-label num",
         /* His head in one cell, a circle a symbol's box wide whatever the
            strips' boxes (the beat's reach past it); he stands at the bar's
            end, so he gives a count of more figures than one their width,
@@ -67,11 +66,12 @@
         one: "",
         two: "h-auto min-h-glass-item py-inside not-glass-item:rounded-lg",
       },
-      /** Its symbol's ink, said of what it stands for. */
+      /** Its symbol's ink, said of what it stands for: over a page or a file (`data-glass-coated`), that ink lifted to the level its glass stands at (tokens.css `--ink-*`), as a phone's sheet stands higher than a desk's pane and its glass is paler by night. */
       tone: {
-        muted: "[&>[data-slot=bar-symbol]]:text-tx-2",
-        attn: "[&>[data-slot=bar-symbol]]:text-caution",
-        fail: "[&>[data-slot=bar-symbol]]:text-danger",
+        muted:
+          "[&>[data-slot=bar-symbol]]:text-tx-2 in-data-glass-coated:[&>[data-slot=bar-symbol]]:text-(--ink-tx-2)",
+        attn: "[&>[data-slot=bar-symbol]]:text-caution in-data-glass-coated:[&>[data-slot=bar-symbol]]:text-(--ink-caution)",
+        fail: "[&>[data-slot=bar-symbol]]:text-danger in-data-glass-coated:[&>[data-slot=bar-symbol]]:text-(--ink-danger)",
       },
       /** Its size: the bar's (`regular`), or on a phone's top bar the least the kit allows (`compact`: the extra-small control's box round the symbol's 20px, the bar keeping its touch area, `hitbox`), so the tabs beside it keep their room. */
       size: {
@@ -114,7 +114,7 @@
 
   /** A title that opens nothing (`heading`): the title form's box as plain text, with none of a control's states (HIG, Toolbars: the view title), its words 8px in, which leading a head stands them on the pane's inset. */
   const HEADING =
-    "relative m-0 [--box-px:var(--spacing-items)] mark-box mark-h-glass-item inline-flex min-h-glass-item min-w-0 max-w-full shrink items-center text-tx";
+    "relative m-0 [--box-px:var(--spacing-items)] mark-box mark-h-glass-item inline-flex min-h-glass-item min-w-0 max-w-full shrink items-center text-tx in-data-glass-coated:text-(--ink-tx)";
 </script>
 
 <script lang="ts">

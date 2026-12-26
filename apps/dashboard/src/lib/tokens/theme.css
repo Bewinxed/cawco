@@ -1252,8 +1252,9 @@
 
 /* A second coat of the same glass, for one that floats over what the house
    draws none of (an artifact's page, a file). By night one coat lets a white
-   page through to a grey its symbols' muted ink stands at 2.2 to 3.1:1 on;
-   two hold that ink at 4:1 or more, and words past 5:1. */
+   page through to a grey its symbols' muted ink stands at 2.2 to 3.1:1 on.
+   Two, with a bar's inks lifted to the glass's level (ui/bar-glass BarItem),
+   hold symbols and words at 5:1 or more, a phone's sheet's as a pane's. */
 @utility glass-coat {
   background-image: linear-gradient(var(--glass-up), var(--glass-up));
 
