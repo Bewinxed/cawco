@@ -6,9 +6,9 @@
    * error word for word under both once it is open (design/references/
    * fault-references.md, BitePal and Vocabulary).
    */
-  import { commonWords } from "@cawco/core/words/common";
   import { regionFaultWords } from "@cawco/core/words/region-fault";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import FaultDetails from "./FaultDetails.svelte";
   import ShowDetails from "./ShowDetails.svelte";
 
@@ -45,12 +45,21 @@
 
 <div class="flex w-full min-w-0 flex-col items-center">
   <div class="flex flex-col items-center gap-items">
-    <Button
-      data-lead
-      label={again ? regionFaultWords.reloadPage : commonWords.tryAgain}
-      onclick={again ? onreload : onretry}
-      primary={outline ? undefined : primary}
-    />
+    {#if again}
+      <Button
+        data-lead
+        label={regionFaultWords.reloadPage}
+        onclick={onreload}
+        primary={outline ? undefined : primary}
+      />
+    {:else}
+      <TryAgain
+        said={details}
+        data-lead
+        onclick={onretry}
+        primary={outline ? undefined : primary}
+      />
+    {/if}
     <ShowDetails controls={detailsId} bind:shown />
   </div>
   {#if shown}

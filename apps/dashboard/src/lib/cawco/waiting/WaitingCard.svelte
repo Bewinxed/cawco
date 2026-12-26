@@ -109,7 +109,7 @@
   >
     <WaitingList {faultOf} {onopen} {rows} />
     {#if failure}
-      <RowFault {again} reason={waitingWords.readFailed(failure)} />
+      <RowFault reads {again} reason={waitingWords.readFailed(failure)} />
     {/if}
   </div>
 </section>

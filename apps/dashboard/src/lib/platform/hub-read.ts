@@ -4,7 +4,7 @@ import { shellWords } from "@cawco/core/words/shell";
 import { toolWords } from "@cawco/core/words/tools";
 import { streamResponse } from "@elysia/eden/treaty2";
 import { z } from "zod";
-import { hubWire } from "./hub-wire";
+import { hubWire } from "./hub-wire.svelte";
 /**
  * A read from the hub that says how it ended: the value, or the status the
  * hub answered and its own words. Loads use it so a failed read is carried to
@@ -828,6 +828,18 @@ export function failureWords(error: unknown): string {
   }
   return error instanceof Error ? error.message : String(error);
 }
+
+/**
+ * Whether `said`, why something failed as a surface words it, is that this
+ * page is too old for the hub, whose answer or act it was ({@link bodyOf},
+ * {@link misread}; hub/socket.svelte.ts `sendToHub`), and its update is there
+ * to press: the same again fails the same.
+ */
+export const updateMends = (said: string): boolean =>
+  hubWire.mustUpdate() &&
+  [shellWords.staleRefused, hubFailureWords.otherVersion].some((words) =>
+    said.includes(words.replace(FINAL_STOP, ""))
+  );
 
 /** {@link failureWords} without its closing stop, for a sentence of the caller's that carries it. */
 export function failureClause(error: unknown): string {

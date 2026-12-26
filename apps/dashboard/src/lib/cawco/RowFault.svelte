@@ -43,6 +43,7 @@
    */
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconRefresh } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -50,6 +51,7 @@
   let {
     reason,
     again,
+    reads = false,
     goTo,
     againLabel = configureWords.tryAgain,
     againIcon = IconRefresh,
@@ -80,6 +82,8 @@
     copyLabel?: string;
     /** The way on: run the action again. */
     again?: () => unknown;
+    /** `again` asks the hub for data again, where it is mostly an act (ui/try-again says what that changes). */
+    reads?: boolean;
     /** The way on as a place to go: the page where it is put right (a server's sign-in). */
     goTo?: {
       href: string;
@@ -177,7 +181,9 @@
                 />
               {/if}
               {#if again}
-                <Button
+                <TryAgain
+                  {reads}
+                  said={`${said} ${details ?? ""}`}
                   data-again
                   icon={againIcon}
                   label={againLabel}

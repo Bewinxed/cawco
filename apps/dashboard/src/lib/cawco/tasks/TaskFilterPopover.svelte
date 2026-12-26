@@ -147,7 +147,7 @@
           ><Spinner aria-hidden="true" box="small" /><span>Finding…</span></span
         >
       {/if}
-      <RowFault again={() => find.again()} reason={find.problem} />
+      <RowFault reads again={() => find.again()} reason={find.problem} />
       <div data-slot="row" class="flex min-w-0 items-center gap-items">
         <span data-slot="name" class="w-14 flex-none type-label text-tx-2"
           >Label</span

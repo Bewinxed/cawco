@@ -20,6 +20,7 @@ import type {
 } from "@cawco/core/protocol";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
+import { checkServedBuild } from "#lib/platform/served-build.svelte.js";
 import { endStaleAskDrafts } from "./ask-drafts.svelte";
 import { readInstalls, takeInstallsFrame } from "./connect/installs.svelte";
 import {
@@ -47,7 +48,6 @@ import { notices } from "./notices.svelte";
 import { readDesk, showDeskAlert, takePersonFrame } from "./person.svelte";
 import { handlePlanMessage } from "./plan";
 import { presenceAgain } from "./presence";
-import { checkServedBuild } from "./served-build.svelte";
 import { takeChangesViewed } from "./session-side/changes.svelte";
 import {
   adoptAskMachine,

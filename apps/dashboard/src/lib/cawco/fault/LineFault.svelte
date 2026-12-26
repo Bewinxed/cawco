@@ -13,9 +13,9 @@
    * Show details opens over the pane so the pane never moves. On the shelf the
    * muted ink holds 4.40:1, so its ghost keeps the strong ink.
    */
-  import { commonWords } from "@cawco/core/words/common";
   import { regionFaultWords } from "@cawco/core/words/region-fault";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import type { FaultCaw } from "./caw";
   import FaultDetails from "./FaultDetails.svelte";
   import ShowDetails from "./ShowDetails.svelte";
@@ -79,13 +79,23 @@
         class="ms-auto flex flex-none items-center gap-inside data-strip:ms-0"
       >
         <ShowDetails controls={detailsId} quiet={!strip} size="xs" bind:shown />
-        <Button
-          data-lead
-          label={again ? regionFaultWords.reloadPage : commonWords.tryAgain}
-          onclick={again ? onreload : onretry}
-          size="xs"
-          variant="neutral"
-        />
+        {#if again}
+          <Button
+            data-lead
+            label={regionFaultWords.reloadPage}
+            onclick={onreload}
+            size="xs"
+            variant="neutral"
+          />
+        {:else}
+          <TryAgain
+            said={details}
+            data-lead
+            onclick={onretry}
+            size="xs"
+            variant="neutral"
+          />
+        {/if}
       </span>
     </div>
   </div>

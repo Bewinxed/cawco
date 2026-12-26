@@ -168,6 +168,7 @@
       </p>
     {/if}
     <RowFault
+      reads
       again={() => read(asked, end)}
       class={className}
       reason={unread}

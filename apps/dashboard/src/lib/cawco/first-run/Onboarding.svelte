@@ -24,6 +24,7 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { IconArrowUpRight, IconClose, IconTick } from "#lib/icons.js";
   import { appear, crossIn, crossOut, fades } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -184,6 +185,7 @@
     if (flow.ready && flow.held && draft.check.error) {
       return {
         label: commonWords.tryAgain,
+        reads: true,
         busy: draft.check.pending,
         run: () => flow.again(),
       };
@@ -192,6 +194,7 @@
     if (unlisted) {
       return {
         label: commonWords.tryAgain,
+        reads: true,
         busy: draft.check.pending,
         run: () => flow.again(),
       };
@@ -557,7 +560,9 @@
                     variant="neutral"
                   />
                 {/if}
-                <Button
+                <TryAgain
+                  reads={act.reads}
+                  said={null}
                   aria-describedby={flow.asksItsOwn ? `${uid}-own` : undefined}
                   class="flex-none"
                   disabled={act.off || !act.run}

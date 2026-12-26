@@ -16,7 +16,7 @@
    * sessions for …" on its one row; "Can't reach the hub" on its one row.
    * The "@" and what follows stay plain text whatever it says.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import type { StraightStand } from "../transcript/composer-stack.svelte";
@@ -94,13 +94,14 @@
         data-flip
       >
         Can't reach the hub. Nothing can be named until it's back.
-        <Button
+        <TryAgain
+          reads
           pad="none"
           size="xs"
           variant="link"
           onclick={() => mention.retry()}
-          type="button">Retry</Button
-        >
+          label="Retry"
+        />
       </p>
     {:else if mention.answer.state === "refused"}
       <p

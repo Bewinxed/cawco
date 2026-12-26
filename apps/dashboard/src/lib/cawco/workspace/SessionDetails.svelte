@@ -32,6 +32,7 @@
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MiddleClip from "#lib/components/ui/middle-clip/middle-clip.svelte";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import {
     IconChevronDown as Down,
     IconCheck,
@@ -833,11 +834,11 @@
         {failure(slot)}
       </p>
       {#if again}
-        <Button
+        <TryAgain
+          said={failure(slot)}
           data-again
           class="flex-none"
           icon={IconRefresh}
-          label={commonWords.tryAgain}
           onclick={again}
           size="xs"
           variant="ghost"

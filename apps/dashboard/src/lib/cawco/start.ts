@@ -16,6 +16,7 @@
  * kept; the drafts, the account sign-ins and the tool sign-ins came last,
  * as they loaded with the first page that drew them.
  */
+import { startReload } from "#lib/platform/reload.svelte.js";
 import { startFlows } from "./accounts/flows.svelte";
 import { startSwitch } from "./accounts/switch.svelte";
 import { startAskDrafts } from "./ask-drafts.svelte";
@@ -28,7 +29,6 @@ import { startHome } from "./home/home-state.svelte";
 import { startSocket } from "./hub/socket.svelte";
 import { startNotifyAsk } from "./notify-ask.svelte";
 import { startSettled } from "./person.svelte";
-import { startReload } from "./reload.svelte";
 import { startNewSession } from "./spawn/new-session.svelte";
 import { startParked } from "./spawn/parked.svelte";
 import { stopWork } from "./stop-work.svelte";

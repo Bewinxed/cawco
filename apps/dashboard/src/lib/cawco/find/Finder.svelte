@@ -32,6 +32,7 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import {
     IconChevronLeft as ChevronLeft,
     IconChevronRight as ChevronRight,
@@ -885,17 +886,19 @@
       {#if finder.droppedWord !== null}
         <span>{searchWords.droppedWord(finder.droppedWord)}</span>
       {/if}
-      <Button
+      <TryAgain
+        reads
         pad="none"
         size="xs"
         variant="link"
         onclick={() => finder.retry()}
-        type="button">Retry</Button
-      >
+        label="Retry"
+      />
     </div>
   {:else if item.t === "leftout"}
     <div data-flip>
       <RowFault
+        reads
         again={() => finder.relist(item.machineId)}
         data-catalog-left-out={item.machineId}
         end="var(--inset)"
@@ -1082,13 +1085,14 @@
               {finder.refused}.
             {/if}
           </p>
-          <Button
+          <TryAgain
+            reads
             pad="none"
             size="xs"
             variant="link"
             onclick={() => finder.retry()}
-            type="button">Retry</Button
-          >
+            label="Retry"
+          />
         </div>
       </div>
     {:else}

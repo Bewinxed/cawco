@@ -13,8 +13,8 @@
 
 import { detach } from "@cawco/core/detach";
 import { machineLabel } from "@cawco/core/machine-names";
+import { newerBuild } from "#lib/platform/served-build.svelte.js";
 import { notices } from "../notices.svelte";
-import { newerBuild } from "../served-build.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { type Notice, noticeFor } from "./model";
 import { watchUpdateToast } from "./update-toast.svelte";

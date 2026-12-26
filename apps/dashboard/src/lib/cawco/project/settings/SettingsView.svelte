@@ -29,6 +29,7 @@
   import projectsSettingsTasksBones from "#lib/components/ui/skeleton/bones/projects-settings-tasks.bones.json";
   import projectsSettingsWaitsBones from "#lib/components/ui/skeleton/bones/projects-settings-waits.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { IconCloudCross, IconRefresh } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
@@ -203,7 +204,8 @@
       ><span class="wrap-anywhere">{reason}</span></AlertDescription
     >
     <AlertAction>
-      <Button
+      <TryAgain
+        reads
         disabled={!record.hubReachable}
         icon={IconRefresh}
         label={words.tryAgain}

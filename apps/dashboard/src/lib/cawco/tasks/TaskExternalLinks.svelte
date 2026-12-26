@@ -44,6 +44,7 @@
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
   import tasksLinkTitleBones from "#lib/components/ui/skeleton/bones/tasks-link-title.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconArrowUpRight, IconRefresh } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -312,7 +313,8 @@
         </span>
         {#if link.problem}
           <span class="relative z-1 self-start" data-slot="link-retry">
-            <Button
+            <TryAgain
+              reads
               icon={IconRefresh}
               label={words.readAgain}
               onclick={() => retry(link)}

@@ -54,16 +54,16 @@ import { type Component, untrack } from "svelte";
 import { createSubscriber } from "svelte/reactivity";
 import { claimPrimary, primaryLook } from "#lib/components/ui/button/index.js";
 import { IconDownload } from "#lib/icons.js";
-import { toast } from "#lib/platform/toasts.js";
-import { connectionStore } from "../hub/socket.svelte";
-import { person } from "../person.svelte";
 import {
   lastInputAt,
   leaveForBuild,
   reloadedFor,
   unsavedWords,
-} from "../reload.svelte";
-import { newerBuild } from "../served-build.svelte";
+} from "#lib/platform/reload.svelte.js";
+import { newerBuild } from "#lib/platform/served-build.svelte.js";
+import { toast } from "#lib/platform/toasts.js";
+import { connectionStore } from "../hub/socket.svelte";
+import { person } from "../person.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { ahead } from "../stores/clock.svelte";
 import { type BuildRelease, releaseOf } from "./model";

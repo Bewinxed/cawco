@@ -24,9 +24,9 @@
 -->
 <script lang="ts">
   import { machineLabel } from "@cawco/core/machine-names";
-  import { commonWords } from "@cawco/core/words/common";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { rise } from "#lib/platform/arrives.js";
+  import { hubWire } from "#lib/platform/hub-wire.svelte.js";
   import { boardStore } from "../stores/board.svelte";
   import type { ReadFault } from "../stores/sessions.svelte";
   import { reconnectingNow } from "../stores/transcript-reads.svelte";
@@ -75,17 +75,14 @@
     <p class="min-w-0 text-pretty wrap-anywhere">
       Not caught up: {fault.message}.
     </p>
-    <Button onclick={onretry} pad="none" size="xs" variant="link"
-      >{commonWords.tryAgain}</Button
-    >
+    <TryAgain reads onclick={onretry} pad="none" size="xs" variant="link" />
   {:else}
     <p class="min-w-0 text-pretty wrap-anywhere">
-      Not caught up: {fault.message}. It's read again by itself.
+      Not caught up: {fault.message}.
+      {#if !hubWire.mustUpdate()}It's read again by itself.{/if}
     </p>
     <!-- The kit link: an action in the line, in the link's ink, never plain
          words beside the words it answers. -->
-    <Button onclick={onretry} pad="none" size="xs" variant="link"
-      >{commonWords.tryAgain}</Button
-    >
+    <TryAgain reads onclick={onretry} pad="none" size="xs" variant="link" />
   {/if}
 </div>

@@ -3,7 +3,7 @@
    * A usage block whose read failed: what could not be read, and Retry,
    * which runs while it reads again.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { IconRefresh } from "#lib/icons.js";
 
   let { said, read }: { said: string; read: () => Promise<void> } = $props();
@@ -23,7 +23,8 @@
   role="alert"
 >
   <p data-slot="note" class="type-meta text-tx-2">{said}</p>
-  <Button
+  <TryAgain
+    reads
     icon={IconRefresh}
     label="Retry"
     onclick={retry}

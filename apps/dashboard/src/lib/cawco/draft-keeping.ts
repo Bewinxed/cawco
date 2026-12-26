@@ -19,8 +19,8 @@
  */
 import { detach } from "@cawco/core/detach";
 import { on } from "svelte/events";
+import { keepsDrafts } from "#lib/platform/reload.svelte.js";
 import type { DraftPlace, DraftStore, OpenedDraft } from "./draft-store";
-import { keepsDrafts } from "./reload.svelte";
 import { onHere, onTaken } from "./tabs";
 
 /** At most this often a draft is written, ms. */

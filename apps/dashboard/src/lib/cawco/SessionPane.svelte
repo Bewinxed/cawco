@@ -16,7 +16,6 @@
   import { questionsOf } from "@cawco/core/question";
   import type { PermissionResult } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
-  import { commonWords } from "@cawco/core/words/common";
   import { planWords } from "@cawco/core/words/plan";
   import { CONTINUED_IN } from "@cawco/core/words/relaunch";
   import { toolUpdateWords } from "@cawco/core/words/tool-updates";
@@ -50,10 +49,11 @@
   import { MediaQuery } from "svelte/reactivity";
   import { presenceDocked } from "#lib/cawco/presence.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { claimPrimary } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { crossIn, crossOut, crossOutWith } from "#lib/platform/arrives.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
@@ -1191,7 +1191,7 @@
           ? `${fault.message}.`
           : `${fault.message}. Check the hub log if it keeps failing.`,
         fix: null,
-        retry: fault.version !== "page-old",
+        retry: true,
       };
     }
     const waits = waitsOnInstall;
@@ -2542,13 +2542,14 @@
         <Alert variant="destructive">
           <AlertDescription>
             {besideRefused}
-            <Button
+            <TryAgain
+              reads
               class="mt-items"
               onclick={() =>
                 detach(readBeside(projectId), "read the task beside")}
               size="sm"
-              {primary}>{commonWords.tryAgain}</Button
-            >
+              {primary}
+            />
           </AlertDescription>
         </Alert>
       </div>

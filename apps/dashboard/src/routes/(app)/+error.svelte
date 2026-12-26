@@ -1,9 +1,12 @@
 <script lang="ts">
   import { shellWords } from "@cawco/core/words/shell";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { hubWire } from "#lib/platform/hub-wire.svelte.js";
+  import { updateNow } from "#lib/platform/reload.svelte.js";
   /**
    * Any route that fails, or any path nothing answers, lands here inside the
-   * shell: the rail stays, and one action goes back to the sessions.
+   * shell: the rail stays, and one action goes back to the sessions, or,
+   * where the page is too old to read what the route needs, updates it.
    */
   import { page } from "$app/state";
 
@@ -23,7 +26,9 @@
     line={missing
       ? `Nothing is at ${page.url.pathname}.`
       : `${page.error?.message}`}
-    primary={{ href: "/session", label: "Go to sessions" }}
+    primary={hubWire.mustUpdate() && !missing
+      ? { label: shellWords.updateNow, onclick: updateNow }
+      : { href: "/session", label: "Go to sessions" }}
     title={missing ? shellWords.pageNotFound : shellWords.somethingWentWrong}
   />
 </div>

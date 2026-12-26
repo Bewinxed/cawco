@@ -1,6 +1,5 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
-  import { commonWords } from "@cawco/core/words/common";
   /**
    * A session's transcript drawn inside another view, in a recessed well of
    * its own: what a delegate's card opens onto in its parent's chat. The rows come from the store
@@ -13,9 +12,9 @@
    * says where the well stands with `--well-at`.
    */
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
   import CollapsibleLazy from "#lib/components/ui/collapsible/collapsible-lazy.svelte";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import MessageBody from "../MessageBody.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
@@ -179,7 +178,8 @@
         </p>
         <!-- The read that failed is the one asked for again: the newest
              page, or the older page at the cursor the session still holds. -->
-        <Button
+        <TryAgain
+          reads
           onclick={() =>
             id &&
             (branch?.readFault
@@ -187,9 +187,7 @@
               : readOlderPage(id))}
           size="sm"
           variant="neutral"
-        >
-          {commonWords.tryAgain}
-        </Button>
+        />
       {:else if shown.length === 0}
         <p
           data-slot="inline-transcript-empty"

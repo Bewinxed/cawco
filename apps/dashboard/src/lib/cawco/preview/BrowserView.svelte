@@ -58,7 +58,6 @@
    */
   import { FORMS, screenHeight } from "@cawco/core/stage";
   import { browserWords } from "@cawco/core/words/browser";
-  import { commonWords } from "@cawco/core/words/common";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -69,6 +68,7 @@
   import { screenFrameVariants } from "#lib/components/ui/screen-frame/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import {
     IsCoarsePointer,
     PHONE_HELD_QUERY,
@@ -1886,11 +1886,11 @@
         </p>
         <div class="mt-groups flex flex-col items-center gap-items">
           {#if failed.again}
-            <Button
+            <TryAgain
+              said={failed.line}
               {primary}
               data-lead
               icon={IconRefresh}
-              label={commonWords.tryAgain}
               onclick={tryAgain}
               pending={starting}
               pendingLabel={browserWords.tryingAgain}

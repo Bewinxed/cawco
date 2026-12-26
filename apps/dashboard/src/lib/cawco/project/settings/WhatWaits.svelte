@@ -128,6 +128,7 @@
 <div class="@container/deciders flex min-w-0 flex-col gap-groups">
   {#if read.unread !== null}
     <RowFault
+      reads
       again={onreread}
       againLabel={words.tryAgain}
       details={read.unread}

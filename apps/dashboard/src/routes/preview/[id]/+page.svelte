@@ -177,6 +177,7 @@
           kind="offline"
           line={previewWords.tryingAgain}
           retry={() => session.follow(id)}
+          reads={false}
           scene="preview-hub"
           title={commentWords.hubAway}
         />

@@ -2,7 +2,6 @@
   import { bucketStart } from "@cawco/core/usage/tokens";
   import type { LimitWindow, UsageHarness } from "@cawco/core/usage/types";
   import { openedAt } from "@cawco/core/usage/windows";
-  import { commonWords } from "@cawco/core/words/common";
   import { cawOf, projectsStore } from "#lib/cawco/stores/projects.svelte.js";
   /**
    * Usage: will it last, first. The Limits block
@@ -28,6 +27,7 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   import * as Select from "#lib/components/ui/select/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { IconDownload, IconRefresh } from "#lib/icons.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -245,9 +245,9 @@
           Could not reach the hub for usage data. Check that it is running, then
           try again.
         </p>
-        <Button
+        <TryAgain
+          reads
           icon={IconRefresh}
-          label={commonWords.tryAgain}
           onclick={reread}
           pending={rereading}
           pendingLabel="Retrying…"

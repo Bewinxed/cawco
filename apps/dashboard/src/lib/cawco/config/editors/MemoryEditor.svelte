@@ -730,6 +730,7 @@
                 >
               {/if}
               <RowFault
+                reads
                 again={() => openVersion(row)}
                 reason={versionProblem[row.id]}
               />

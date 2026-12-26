@@ -177,6 +177,7 @@
   import projectsEmptyBoardBones from "#lib/components/ui/skeleton/bones/projects-empty-board.bones.json";
   import viewsFrameBones from "#lib/components/ui/skeleton/bones/views-frame.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
@@ -2283,7 +2284,8 @@
               >
                 <AlertDescription>{unread}</AlertDescription>
                 <AlertAction>
-                  <Button
+                  <TryAgain
+                    reads
                     label="Retry"
                     onclick={readAgain}
                     pending={rereading}

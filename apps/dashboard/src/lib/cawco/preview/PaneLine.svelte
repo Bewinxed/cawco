@@ -12,14 +12,13 @@
    * over the page's foot (PreviewPane), the Decisions tab's in its composer,
    * which docks there (DecisionPage).
    */
-  import { commonWords } from "@cawco/core/words/common";
   import { previewWords } from "@cawco/core/words/preview";
   import {
     Alert,
     AlertAction,
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
 
   let { said }: { said: PaneLineSaid } = $props();
 </script>
@@ -30,8 +29,8 @@
   >
   {#if said.again}
     <AlertAction>
-      <Button
-        label={commonWords.tryAgain}
+      <TryAgain
+        said={said.message}
         onclick={said.again.onclick}
         pending={said.again.pending ?? false}
         pendingLabel={previewWords.reloading}

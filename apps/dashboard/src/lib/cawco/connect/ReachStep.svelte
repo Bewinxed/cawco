@@ -45,6 +45,7 @@
     OptionGroup,
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
+  import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconChevronDown } from "#lib/icons.js";
   import { crossIn, crossOut } from "#lib/platform/arrives.js";
@@ -582,9 +583,9 @@
                     {connectWords.noAddress}
                   {/if}
                 </p>
-                <Button
+                <TryAgain
+                  reads
                   class="flex-none"
-                  label={commonWords.tryAgain}
                   onclick={readAgain}
                   pending={rereading}
                   pendingLabel="Reading…"
