@@ -5,7 +5,7 @@
  * and the clone's own hard-linked inodes copied apart.
  */
 
-import { constants } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -18,7 +18,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { keepFolderMode, makeFolder } from "@cawco/core/folders";
 import {
   sharedWorkspaceWrites,
@@ -32,6 +32,8 @@ import {
   workspaceCredentialsDir,
 } from "@cawco/core/paths/workspace";
 import { hostEnvironment } from "@cawco/core/session-env";
+import { writeStateFile } from "@cawco/core/state-file";
+import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import {
   type WorkspaceStore,
@@ -39,12 +41,14 @@ import {
 } from "@cawco/core/workspace-stores";
 import {
   storeAt,
+  workspaceInstallSettings,
   workspaceMaestroHome,
   workspaceXdgDirs,
 } from "../boundary-env";
 import { pnpmGlobalConfig } from "../host-stores";
 import { miseGlobalConfig, misePlugins } from "../version-managers";
 import { makeRuntimeDir, ownInScratch } from "./exec";
+import { NEEDS_INSIDE_NAMES, packagesInside } from "./packages-inside";
 import { gitTemplateOf, roOf, scratchOf, stateDir } from "./state";
 
 /**
@@ -63,7 +67,8 @@ import { gitTemplateOf, roOf, scratchOf, stateDir } from "./state";
  * scratch dir's own, and yarn's and mise's plugins' links only into a data
  * home of its own.
  */
-export const makeDirs = async (id: string): Promise<void> => {
+export const makeDirs = async (ref: WorkspaceRef): Promise<void> => {
+  const { id } = ref;
   const tooLong = scratchSocketProblem(id);
   if (tooLong) {
     console.warn(`[workspace] ${id}: ${tooLong}`);
@@ -102,8 +107,7 @@ export const makeDirs = async (id: string): Promise<void> => {
   await makeRuntimeDir(id);
   if (!planted.includes(xdg.config)) {
     await linkGitConfig(xdg.config);
-    await writeBunConfig(xdg.config);
-    await writePnpmConfig(id, xdg.config);
+    await writeInstallSettings(ref);
   }
   const mise = workspaceStoresSync(id)?.stores.find(
     (store) => store.name === "mise"
@@ -121,19 +125,46 @@ export const makeDirs = async (id: string): Promise<void> => {
   linkWorkspaceTmp(id);
 };
 
-/** The global bunfig {@link writeBunConfig} writes: the isolated linker and bun's global virtual store. */
-const BUN_GLOBAL_STORE = `# CawCo: the isolated linker and bun's global virtual store, so this workspace's
-# installs link from the host's bun store. A project's own bunfig.toml overrides
-# either (linker = "hoisted", globalStore = false).
-[install]
+/**
+ * Workspace `ref`'s settings for bun and pnpm, by whether its packages link
+ * from the host's stores or stay inside it (packages-inside.ts
+ * `packagesInside`): one answer for the whole workspace, as the settings are.
+ * Written as its boundary starts ({@link makeDirs}), before a stage installs
+ * (stage-install.ts) and as its lockfiles change (lockfile-watch.ts), since
+ * the answer moves with its manifests. A workspace with no config home has no
+ * boundary to install in: the start that makes one writes them.
+ */
+export const writeInstallSettings = async (
+  ref: WorkspaceRef
+): Promise<void> => {
+  if (!existsSync(workspaceXdgDirs(ref.id).config)) {
+    return;
+  }
+  const inside = await packagesInside(ref);
+  await writeBunConfig(ref.id, inside);
+  await writePnpmConfig(ref.id, inside);
+};
+
+/** What the settings CawCo writes say of themselves: where the packages are now, and the rule. */
+const settingsSaid = (inside: boolean): string =>
+  `${OWN_MARK} this workspace's packages ${inside ? "are copied into it" : "link from the host's store"}. They are copied while a package.json in it
+# names ${NEEDS_INSIDE_NAMES}, or none names a dependency, and link otherwise: after that changes,
+# install again. A project's own settings override these.
+`;
+
+/** The global bunfig {@link writeBunConfig} writes: the isolated linker, and bun's global virtual store unless the packages stay inside. */
+const bunfigText = (
+  inside: boolean
+): string => `${settingsSaid(inside)}[install]
 linker = "isolated"
-globalStore = true
+globalStore = ${!inside}
 `;
 
 /**
  * Linux: `<config home>/.bunfig.toml`, the global bunfig of every bun the
  * workspace runs (its `XDG_CONFIG_HOME`, `workspaceXdgEnv`), turning on the
- * isolated linker and bun's global virtual store. The workspace's bun cache
+ * isolated linker and, unless its packages stay `inside`, bun's global
+ * virtual store. The workspace's bun cache
  * is the host's own, under its view's overlay (`BUN_INSTALL_CACHE_DIR`,
  * boundary-env.ts `workspaceStoreEnv`), and the clone is another mount, so
  * link(2) refuses across them (EXDEV: "link() does not work across
@@ -158,11 +189,14 @@ globalStore = true
  * ({@link writeOwn}); one the workspace wrote is its own to keep. On macOS bun clones files from the workspace's own
  * clone of the store: Seatbelt makes no mounts.
  */
-const writeBunConfig = async (configHome: string): Promise<void> => {
+const writeBunConfig = async (id: string, inside: boolean): Promise<void> => {
   if (process.platform !== "linux") {
     return;
   }
-  await writeOwn(join(configHome, ".bunfig.toml"), BUN_GLOBAL_STORE);
+  const [bunfig] = workspaceInstallSettings(id).bun;
+  if (await ownInScratch(id, dirname(bunfig))) {
+    await writeOwn(bunfig, bunfigText(inside));
+  }
 };
 
 /** Whether `error` is a create's EEXIST: the path is already there. */
@@ -193,14 +227,14 @@ const writeOwn = async (path: string, content: string): Promise<void> => {
   }
   const had = await readFile(path, "utf8").catch(() => "");
   if (had.startsWith(OWN_MARK) && had !== content) {
-    await writeFile(`${path}.cawco-new`, content);
-    await rename(`${path}.cawco-new`, path);
+    await writeStateFile(path, content, { inPlace: true });
   }
 };
 
 /**
  * pnpm's global config in the workspace's config home (its
- * `XDG_CONFIG_HOME`), turning pnpm's global virtual store on, with its store
+ * `XDG_CONFIG_HOME`), turning pnpm's global virtual store on unless its
+ * packages stay `inside`, with its store
  * the host's pnpm store the workspace reaches (core workspace-stores.ts:
  * under its view's overlay on Linux, its own clone on macOS). pnpm's store
  * otherwise defaults to `$XDG_DATA_HOME/pnpm/store`
@@ -235,11 +269,9 @@ const writeOwn = async (path: string, content: string): Promise<void> => {
  * of the scratch dir's own ({@link makeDirs}), over CawCo's own before
  * ({@link writeOwn}).
  */
-const writePnpmConfig = async (
-  id: string,
-  configHome: string
-): Promise<void> => {
-  const dir = join(configHome, "pnpm");
+const writePnpmConfig = async (id: string, inside: boolean): Promise<void> => {
+  const [yaml, rc] = workspaceInstallSettings(id).pnpm;
+  const dir = dirname(yaml);
   if (!(await ownInScratch(id, dir))) {
     console.warn(
       `[workspace] ${id}: ${dir} leads out of its scratch dir through a link in it, so pnpm's config was not written there`
@@ -247,10 +279,11 @@ const writePnpmConfig = async (
     return;
   }
   await makeFolder(dir);
-  const config = pnpmGlobalConfig(storeAt(id, "pnpm"));
+  const config = pnpmGlobalConfig(storeAt(id, "pnpm"), !inside);
+  const said = settingsSaid(inside);
   await Promise.all([
-    writeOwn(join(dir, "config.yaml"), config.yaml),
-    writeOwn(join(dir, "rc"), config.rc),
+    writeOwn(yaml, `${said}${config.yaml}`),
+    writeOwn(rc, `${said}${config.rc}`),
   ]);
 };
 

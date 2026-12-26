@@ -47,6 +47,8 @@ import { unhandled } from "@cawco/core/unhandled";
 import { lastLines } from "@cawco/core/words/helpers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { z } from "zod";
+import { ensureBoundary } from "./boundary/ensure";
+import { writeInstallSettings } from "./boundary/package-managers";
 import { fillFromFolder } from "./host-store-fill";
 import { runHubCommand } from "./hub-command";
 import { overlaySync } from "./layer";
@@ -307,6 +309,10 @@ export const installProject = async (
     }
     return;
   }
+  // The settings it installs by, as its manifests stand now, in a boundary
+  // that runs, whose start writes them too.
+  await ensureBoundary(at.boundary);
+  await writeInstallSettings(at.boundary);
   // Every entry its install links to on the host, whether this install runs
   // or one a session ran in the view stands already (its links made there,
   // in its own layer, when the host lacked them): the host's check of it
