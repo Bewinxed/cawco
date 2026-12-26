@@ -28,6 +28,7 @@ import {
   longhandOf,
   manualStep,
   packageOf,
+  placesIn,
   planKeyOf,
   plannedText,
   planOf,
@@ -59,10 +60,12 @@ import {
   type TuneScale,
   type TuneScope,
   type TuneSide,
+  type TuneSinceAsk,
   type TuneSource,
   type TuneStamp,
   type TuneStepName,
   type TuneTakesAsk,
+  type TuneTexts,
   type TuneTraced,
   type TuneTracedWinner,
   type TuneWhen,
@@ -91,7 +94,13 @@ import {
   sheetOrder,
   valueParts,
 } from "./css-source";
-import { type Built, builtWords, type Place, placeIn } from "./generated";
+import {
+  type Built,
+  builtWords,
+  type Place,
+  placeIn,
+  readOnDisk,
+} from "./generated";
 import { ordersTurned } from "./order";
 import {
   type CssPipeline,
@@ -125,6 +134,7 @@ import {
   givesLonghand,
   isCustomProperty,
 } from "./shorthand";
+import { elementSince, filesSince, startTagOf, versionRead } from "./since";
 import {
   attributeName,
   attributesOf,
@@ -406,6 +416,16 @@ const fromRoot = (root: string, file: string): string => relative(root, file);
 /** The stylesheet the project's Tailwind was loaded from, from the root, for a plan; null where none was. */
 const twEntry = (ctx: Ctx): string | null =>
   ctx.tw ? relative(ctx.host.root, ctx.tw.entry) : null;
+
+/** Where a plan writes, as it carries it: the file from the root, and the version of its text the plan's offsets are of. */
+const writesIn = (
+  ctx: Ctx,
+  file: string,
+  text: string
+): Pick<TunePlan, "at" | "file"> => ({
+  at: versionRead(file, text),
+  file: fromRoot(ctx.host.root, file),
+});
 
 /** `file:line` from the root. */
 const placeOf = (root: string, file: string, text: string, offset: number) =>
@@ -3684,7 +3704,7 @@ async function hitSource(
   const plan: TunePlan = {
     css: false,
     tailwind: twEntry(ctx),
-    file: fromRoot(ctx.host.root, hit.file),
+    ...writesIn(ctx, hit.file, text),
     start: span.start,
     end: span.end,
     text: text.slice(span.start, span.end),
@@ -3933,7 +3953,7 @@ function ruleSource(
       css: true,
       typed: "",
       tailwind: twEntry(ctx),
-      file: fromRoot(ctx.host.root, found.file),
+      ...writesIn(ctx, found.file, found.text),
       start: place.at,
       end: place.at,
       text: "",
@@ -3982,7 +4002,7 @@ function ruleSource(
     css: true,
     typed: "",
     tailwind: twEntry(ctx),
-    file: fromRoot(ctx.host.root, found.file),
+    ...writesIn(ctx, found.file, found.text),
     ...spotWrite(found.text, found.declaration.start, spot),
     anchor: {
       start: found.declaration.start,
@@ -4073,7 +4093,7 @@ function inlineSource(
     css: true,
     typed: "",
     tailwind: twEntry(ctx),
-    file: fromRoot(ctx.host.root, code.file),
+    ...writesIn(ctx, code.file, code.text),
     ...spotWrite(code.text, found.value.start, spot),
     anchor: {
       start: found.value.start,
@@ -4816,7 +4836,7 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
   if (passes === null) {
     linePasses(part, line);
   }
-  const anchorEnd = Math.min(tag.end, tag.start + 4000);
+  const anchor = startTagOf(code, tag);
   const { opens } = spot;
   const plan: TunePlan = {
     ...(opens
@@ -4829,15 +4849,11 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
     css: false,
     typed: lineTyped(part),
     tailwind: twEntry(ctx),
-    file: fromRoot(ctx.host.root, code.file),
+    ...writesIn(ctx, code.file, code.text),
     start: spot.at,
     end: spot.at,
     text: "",
-    anchor: {
-      start: tag.start,
-      end: anchorEnd,
-      text: code.text.slice(tag.start, anchorEnd),
-    },
+    anchor: { ...anchor, text: code.text.slice(anchor.start, anchor.end) },
     write: spot.write,
     keys,
     from: part.from || winner.value,
@@ -4962,23 +4978,17 @@ function styleSource(part: Part, code: Code, element: Node): TuneSource {
     keys[step.token] = stepCss(step);
   }
   const name = tagNameOf(element);
+  const anchor = startTagOf(code, element);
   const write = properties.map((one) => ` style:${one}="{step}"`).join("");
   const plan: TunePlan = {
     css: true,
     typed: "",
     tailwind: twEntry(ctx),
-    file: fromRoot(ctx.host.root, code.file),
+    ...writesIn(ctx, code.file, code.text),
     start: element.start + 1 + name.length,
     end: element.start + 1 + name.length,
     text: "",
-    anchor: {
-      start: element.start,
-      end: Math.min(element.end, element.start + 4000),
-      text: code.text.slice(
-        element.start,
-        Math.min(element.end, element.start + 4000)
-      ),
-    },
+    anchor: { ...anchor, text: code.text.slice(anchor.start, anchor.end) },
     write,
     keys,
     from: part.from || winner.value,
@@ -5209,7 +5219,7 @@ function classSpan(
     }
   }
   return {
-    file: fromRoot(ctx.host.root, hit.file),
+    ...writesIn(ctx, hit.file, text),
     start,
     end,
     text: text.slice(start, end),
@@ -5485,7 +5495,7 @@ function declarationSpan(
   }
   const wipe = declarationWipe(text, decl.start, end, own ? lineStart : null);
   return {
-    file: fromRoot(ctx.host.root, file),
+    ...writesIn(ctx, file, text),
     start: decl.start,
     end,
     text: text.slice(decl.start, end),
@@ -5520,10 +5530,7 @@ function inlinePlaces(
       removeRefusal(part, "computed", styleComputed(code, element, at), ["pin"])
     );
   }
-  const anchor = {
-    start: element.start,
-    end: Math.min(element.end, element.start + 4000),
-  };
+  const anchor = startTagOf(code, element);
   const reach: TuneReachRule = {
     kind: "stamp",
     stamp: setter.owner.stamp,
@@ -5574,7 +5581,7 @@ function directiveSpan(
       .join(" ");
   }
   return {
-    file: fromRoot(ctx.host.root, code.file),
+    ...writesIn(ctx, code.file, code.text),
     start: attribute.start,
     end: attribute.end,
     text: code.text.slice(attribute.start, attribute.end),
@@ -6167,6 +6174,62 @@ async function takersIn(
   );
 }
 
+/** The version of each of `files`, those a trace read and those its answer names a place in: what its places are followed from (since.ts). A package's own is no one's to edit, and one that can't be read holds no place. */
+const textsRead = (reader: Reader, files: readonly string[]): TuneTexts =>
+  Object.fromEntries(
+    [...new Set(files)].flatMap((file) => {
+      if (file.includes("/node_modules/")) {
+        return [];
+      }
+      try {
+        return [[file, versionRead(file, reader.read(file).text)]];
+      } catch {
+        return [];
+      }
+    })
+  );
+
+/** Where each place the page holds stands as the files do now (core `TuneSinceAsk`); null while one of them doesn't parse. */
+function placesSince(
+  root: string,
+  { places, texts }: TuneSinceAsk,
+  parsers: Parsers
+): NonNullable<TuneTraced["since"]> | null {
+  const files = filesSince(texts);
+  const out = places.map((stamp) => {
+    const file = fileOf(root, stamp.file);
+    const version = texts[file];
+    // One of a file no trace read, or that stands as it was read, is where it was.
+    const now =
+      version !== undefined && files.includes(file)
+        ? elementSince(file, version, stamp, parsers)
+        : { ...stamp, touched: false };
+    return now && now !== "unread"
+      ? {
+          stamp: { ...stamp, column: now.column, line: now.line },
+          touched: now.touched,
+        }
+      : now;
+  });
+  return out.includes("unread")
+    ? null
+    : {
+        files: files.flatMap((file) => {
+          const text = readOnDisk(file);
+          return text === null
+            ? []
+            : [
+                {
+                  at: lastWritten([file])?.at ?? 0,
+                  file,
+                  version: versionRead(file, text),
+                },
+              ];
+        }),
+        places: out.map((one) => (one === "unread" ? null : one)),
+      };
+}
+
 /** When the last written of `files` was, by the clock it is `now` by (core stage-tune `written`); one that is gone counts for nothing. */
 const lastWritten = (files: readonly string[]): TuneTraced["written"] => ({
   at: Math.floor(
@@ -6208,6 +6271,14 @@ export async function traced(
       orders: tw
         ? await ordersTurned(host.root, tw, await host.postcss(), asked.orders)
         : lists.map(() => null),
+    };
+  }
+  if (asked.since) {
+    return {
+      root: host.root,
+      scales: {},
+      winners: [],
+      since: placesSince(host.root, asked.since, parsers),
     };
   }
   if (asked.takes) {
@@ -6255,6 +6326,15 @@ export async function traced(
       );
       return {
         ...answer,
+        read: {
+          stamp: ask.stamp,
+          texts: textsRead(reader, [
+            ...codes.keys(),
+            ...placesIn([ask, answer]).map((one) =>
+              fileOf(host.root, one.file)
+            ),
+          ]),
+        },
         written: lastWritten([
           ...places,
           ...codes.keys(),

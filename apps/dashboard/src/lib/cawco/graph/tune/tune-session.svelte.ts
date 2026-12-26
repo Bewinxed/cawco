@@ -1005,7 +1005,9 @@ export class TuneSession {
     if (!own) {
       this.reading = null;
     }
-    if (selection) {
+    if (own && "refusal" in said) {
+      this.#loses(own, said.refusal.words);
+    } else if (selection) {
       this.#holds(selection, own, reread);
     } else if (reread === undefined) {
       // A read again that found nothing leaves the element as it was.
@@ -1015,6 +1017,23 @@ export class TuneSession {
         this.deselect();
       }
     }
+  }
+
+  /** Element `own` let go with every step that waits on it: an edit took its line away, or wrote in it, so none of them is known to be its own. */
+  #loses(own: string, why: string) {
+    const { held } = this;
+    const at = Object.keys(held).find(
+      (each) => held[each]?.selection.id === own
+    );
+    if (at === undefined) {
+      return;
+    }
+    const { [at]: _, ...rest } = held;
+    this.held = rest;
+    if (this.current === at) {
+      this.deselect();
+    }
+    this.refusal = why;
   }
 
   /** What the page read of an element held: chosen by a press; or read again, on its own account (`own`, the id it had) or as asked of the one at line `reread`, and then held as that one was, on the face where it was. */
