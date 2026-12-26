@@ -31,7 +31,7 @@ import { Effect, Option, Schema } from "effect";
 import { runFork } from "../daemon-runtime";
 import { readFleetMcpSet } from "../fleet-mcp-set";
 import { placeSets } from "../fleet-place-set";
-import { hostKey } from "../mcp-host";
+import { hostKey } from "../host-key";
 import { heldCredentials } from "../redaction";
 import { fromPromise } from "../rejected";
 import { type AgyStore, agyStoresHeld } from "./agy-store-files";
@@ -50,7 +50,7 @@ const SHORTEST = 12;
 
 /**
  * A credential CawCo mints, as a header carries it: 32 random bytes in
- * base64url (hub session-identity.ts `mint`, mcp-host.ts `hostKey`). Not
+ * base64url (hub session-identity.ts `mint`, host-key.ts `hostKey`). Not
  * the scrub's own `x`s, which a pass would otherwise write again each time.
  */
 const BEARER =

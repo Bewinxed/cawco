@@ -106,7 +106,8 @@ import {
 import { type HarnessSession, runControl } from "./harness";
 import { harnesses, harness as harnessOf } from "./harnesses";
 import { isMachineAgent } from "./machine-agent";
-import { type HostedConfig, hostedEntry, mcpHost } from "./mcp-host";
+import { hostedEntry } from "./host-key";
+import { type HostedConfig, mcpHost } from "./mcp-host";
 import { placeInstalls, syncInstalls } from "./mcp-install";
 import { resolveMcpLauncher } from "./mcp-launcher";
 import { onFleetMcpMoved } from "./mcp-status";

@@ -34,10 +34,9 @@
  *
  * The process runs outside every workspace boundary, as a harness's own
  * stdio server does, so only a harness may call it: each request carries this
- * machine's host key ({@link hostKey}), written into the fleet's set (a
- * session's gate adds it as it relays the call) and OpenCode's config, and
- * kept beside the sessions' credentials, which every boundary hides. A
- * session's shell, which carries its own CawCo credential, has no host key.
+ * machine's host key (host-key.ts), which a session's gate adds as it relays
+ * the call. A session's shell, which carries its own CawCo credential, has no
+ * host key.
  *
  * A process this host started is ended with the agent. One left by an agent
  * that died without ending it is ended when the next one starts
@@ -82,12 +81,7 @@
  * ({@link McpHost.leaveGate}).
  */
 
-import {
-  createHash,
-  createHmac,
-  randomBytes,
-  timingSafeEqual,
-} from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -122,9 +116,9 @@ import type { BrowserPorts } from "./browser/browsers";
 import { runPromise } from "./daemon-runtime";
 import { delegationMcp, harnessMcpUrl, MCP_SERVER_NAME } from "./delegation";
 import { fleetMcpAt } from "./fleet-mcp-set";
+import { carriesHostKey, hostKey } from "./host-key";
 import { GATE_TOKEN_HEADER, gatePath, type McpGate } from "./mcp-gate";
 import { MCP_CONNECT_MS } from "./mcp-status";
-import { privatePlaces, readPrivate, writePrivate } from "./private-files";
 import { sessionCredentialOf } from "./redaction";
 import { toolEnv } from "./tools";
 import { workspacePath } from "./workspace-records";
@@ -227,52 +221,6 @@ const sharedFile = (): string => join(hostDir(), "shared.json");
  */
 const keyOf = (config: HostedConfig): string =>
   createHash("sha256").update(canonicalJson(config)).digest("hex");
-
-let key: string | undefined;
-
-const HOST_KEY = "mcp-host.key";
-
-/** Every place {@link hostKey} may be kept: OpenCode's plugin reads the newest there for its workspace locations' gates. */
-export const hostKeyFiles = (): string[] => privatePlaces(HOST_KEY);
-
-/**
- * This machine's host key: what a shared server's entry carries (which a
- * session's gate relays) and OpenCode's plugin calls a gate's servers with a
- * command by, kept owner-only beside the sessions' credentials
- * (private-files.ts), hidden from every workspace boundary. Made once per
- * boot of that directory; the next fleet sync writes it into every config.
- */
-export const hostKey = (): string => {
-  if (key) {
-    return key;
-  }
-  try {
-    key = readPrivate(HOST_KEY)?.trim() || undefined;
-  } catch {
-    // Not one to read: made again below.
-  }
-  if (!key) {
-    key = randomBytes(32).toString("base64url");
-    writePrivate(HOST_KEY, key);
-  }
-  return key;
-};
-
-/** Whether `header` is `Bearer <this machine's host key>`. */
-const carriesKey = (header: string | null): boolean => {
-  const given = Buffer.from(header ?? "");
-  const wanted = Buffer.from(`Bearer ${hostKey()}`);
-  return given.length === wanted.length && timingSafeEqual(given, wanted);
-};
-
-/** A shared server's entry in a harness config: this gateway's path, with the host key. */
-export const hostedEntry = (
-  url: string
-): Extract<FleetMcpConfig, { url: string }> => ({
-  type: "http",
-  url,
-  headers: { Authorization: `Bearer ${hostKey()}` },
-});
 
 /**
  * Where a gate that is no workspace's runs its servers (a session outside
@@ -1042,7 +990,7 @@ class McpHost {
    * JSON with no session: https://modelcontextprotocol.io/specification/2025-06-18/basic/transports).
    */
   async fetch(name: string, request: Request): Promise<Response> {
-    if (!carriesKey(request.headers.get("Authorization"))) {
+    if (!carriesHostKey(request.headers.get("Authorization"))) {
       return new Response(
         "This shared MCP server answers only a harness this agent configured.",
         { status: 401 }
@@ -1074,7 +1022,7 @@ class McpHost {
       const member = this.#tokens.get(tokenName(token));
       return member?.gateId === gateId ? member : undefined;
     }
-    return carriesKey(request.headers.get("Authorization"))
+    return carriesHostKey(request.headers.get("Authorization"))
       ? "host key"
       : undefined;
   }

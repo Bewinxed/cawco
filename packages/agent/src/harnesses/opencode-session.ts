@@ -152,8 +152,8 @@ import type {
   SessionControls,
 } from "../harness";
 import { cannot, HeldProcessRefused } from "../harness";
+import { hostedEntry } from "../host-key";
 import { forgetLaunchSkills } from "../launch-skills";
-import { hostedEntry } from "../mcp-host";
 import { MCP_CONNECT_MS } from "../mcp-status";
 import { noticeMessage } from "../notices";
 import { placedMemoryIn } from "../placed-memory";

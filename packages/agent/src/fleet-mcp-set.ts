@@ -20,6 +20,7 @@ import {
 import { fleetMcpSetFile } from "@cawco/core/paths/fleet";
 import { placeSetAt } from "./fleet-place-set";
 import { readRules, rulesWhole, writeRules } from "./fleet-rules-file";
+import { hostedEntry, isHosted } from "./host-key";
 import { FleetMcpSetShape } from "./stored-shapes";
 
 export interface FleetMcpSet {
@@ -41,13 +42,33 @@ const EMPTY: FleetMcpSet = { servers: {}, signedOut: [] };
 export const mcpSetStored = () =>
   readRules(fleetMcpSetFile(), FleetMcpSetShape.unwrap().partial(), "lost");
 
+/** `servers` with each one the machine runs itself on the host key of now, which its file never holds (host-key.ts). */
+const keyed = (
+  servers: Record<string, FleetMcpConfig>
+): Record<string, FleetMcpConfig> =>
+  Object.fromEntries(
+    Object.entries(servers).map(([name, config]) => [
+      name,
+      isHosted(config) ? hostedEntry(config.url) : config,
+    ])
+  );
+
+/** `servers` as the set's file keeps them: a server the machine runs itself by its path alone. */
+const unkeyed = (
+  servers: Record<string, FleetMcpConfig>
+): Record<string, FleetMcpConfig> =>
+  Object.fromEntries(
+    Object.entries(servers).map(([name, config]) => [
+      name,
+      isHosted(config) ? { type: config.type, url: config.url } : config,
+    ])
+  );
+
 /** The set the last sync wrote; none before the first, or while one that can't be read is written again (fleet-rules-file.ts). */
 export const readFleetMcpSet = async (): Promise<FleetMcpSet> => {
   try {
-    return {
-      ...EMPTY,
-      ...(await mcpSetStored()),
-    };
+    const set = { ...EMPTY, ...(await mcpSetStored()) };
+    return { ...set, servers: keyed(set.servers) };
   } catch (error) {
     console.warn(
       `[fleet] sessions load no fleet MCP server: ${error instanceof Error ? error.message : String(error)}`
@@ -64,7 +85,7 @@ export const signedOutOf = (rows: readonly FleetMcpServer[]): string[] =>
 
 /** The set, written whole. */
 export const writeFleetMcpSet = (set: FleetMcpSet): Promise<void> =>
-  writeRules(fleetMcpSetFile(), set);
+  writeRules(fleetMcpSetFile(), { ...set, servers: unkeyed(set.servers) });
 
 /**
  * `names` apart by the set's sign-in marks: the ones a harness reads, and
