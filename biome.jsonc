@@ -265,6 +265,12 @@
       "path": "./scripts/lint/agent-promise-wraps.grit",
       "includes": ["**/packages/agent/src/**"],
     },
+    // The agent runs its effects through its own runner, which gives them
+    // its clock and its logger (packages/agent/src/daemon-runtime.ts).
+    {
+      "path": "./scripts/lint/agent-runs-own.grit",
+      "includes": ["**/packages/agent/src/**"],
+    },
   ],
   // Design mock-ups and their build scratch, not shipped code.
   // jsonl-parser is publishable and linted/formatted by oxlint/oxfmt instead.

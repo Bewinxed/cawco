@@ -41,6 +41,7 @@ import {
   type SessionInfo,
 } from "@opencode/client";
 import { Effect, Schedule } from "effect";
+import { runPromise } from "../daemon-runtime";
 import { asThrown, fromPromise } from "../rejected";
 import { toolBinary } from "../tools";
 import { runAbortable } from "./opencode-effect";
@@ -170,7 +171,7 @@ export const readOpencodeWhile = <T>(
       if (life) {
         // The server's exit, heard as the read waits: the read is Gone.
         reads.push(
-          Effect.runPromise(
+          runPromise(
             Effect.callback<never, GoneThrown>((resume, until) => {
               life(
                 {

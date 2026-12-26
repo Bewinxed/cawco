@@ -2424,7 +2424,7 @@ export class BinaryUpdater {
     const raised = this.#fence;
     this.#fence = undefined;
     if (raised) {
-      Effect.runFork(Fiber.interrupt(raised.beat));
+      runFork(Fiber.interrupt(raised.beat));
     }
     lowerFence(FENCE);
     if (raised?.hub) {

@@ -45,6 +45,7 @@ import {
   holdTimeAnimations,
   launchChromium,
 } from "./chromium";
+import { runPromise } from "./daemon-runtime";
 import {
   changedAtNow,
   documentHeight,
@@ -232,7 +233,7 @@ const whileLive = <T>(
       const browser = page.context().browser();
       const done = new AbortController();
       // The browser's end, heard as the work waits: the work is Gone.
-      const closed = Effect.runPromise(
+      const closed = runPromise(
         Effect.callback<never, Gone>((resume) => {
           const gone = (): void =>
             resume(
