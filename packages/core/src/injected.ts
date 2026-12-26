@@ -325,6 +325,8 @@ export interface FolderCut {
   base?: string;
   /** Where each thing written at its path while it was away is now, from every try to put it back. */
   beside?: string[];
+  /** Where what it held as it was cleared is saved: an older CawCo cut it again without that. */
+  carry?: string;
   /** The folder the session was started in. */
   cwd: string;
   /** For a fork, the folder its origin runs in, whose commit it was cut at. */
@@ -403,6 +405,7 @@ export const ownFolderLine = (cut: FolderCut): string => {
     back,
     base,
     beside = [],
+    carry,
     cwd,
     forkOf,
     left = [],
@@ -422,6 +425,11 @@ export const ownFolderLine = (cut: FolderCut): string => {
         ]
       : []),
     ...(back ? [folderBackLine(back)].filter(Boolean) : []),
+    ...(carry
+      ? [
+          `Your folder was put away with work in it, and an older CawCo cut it again without that work. It is saved in ${carry}, whose README says how to take each part of it back.`,
+        ]
+      : []),
     ...left.map(
       ({ at: where, names }) =>
         `The system would not let ${andList(names)} be moved back into your folder: ${names.length === 1 ? "it is" : "they are"} safe in ${where}. Tell the person.`

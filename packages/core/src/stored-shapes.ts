@@ -5101,6 +5101,7 @@ export const FolderCutShape = /* @__PURE__ */ builtOnUse(() =>
       back: FolderBackShape.unwrap().optional(),
       base: z.string().optional(),
       beside: z.array(z.string()).optional(),
+      carry: z.string().optional(),
       cwd: z.string(),
       forkOf: z.string().optional(),
       left: z.array(FolderLeftShape.unwrap()).optional(),
