@@ -2691,6 +2691,16 @@
               }
             }
           },
+          "416": {
+            "description": "getApiAgentsByMachineIdMedia 416",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiAgentsByMachineIdMedia416"
+                }
+              }
+            }
+          },
           "422": {
             "description": "getApiAgentsByMachineIdMedia 422",
             "content": {
@@ -52966,7 +52976,7 @@
         ]
       },
       "FsMedia": {
-        "description": "What an `fs media` read answers with: the file's bytes, base64, and what they are (a picture or a video).",
+        "description": "What an `fs media` read answers with: the file's bytes, whole or the range\nasked for, base64, and what they are (a picture or a video).",
         "type": "object",
         "properties": {
           "base64": {
@@ -52974,6 +52984,10 @@
           },
           "mediaType": {
             "type": "string"
+          },
+          "size": {
+            "description": "The whole file's size, where `base64` is the range asked for (none of it, where the range starts past the end); absent where it is the file whole.",
+            "type": "number"
           }
         },
         "required": [
@@ -53001,6 +53015,22 @@
           "path": {
             "description": "Absolute; or, with `root`, relative to that root on the machine.",
             "type": "string"
+          },
+          "range": {
+            "description": "`media` only: the bytes wanted, by their places, `end` among them, cut\nat the file's end. Left out, the file whole, which an agent older than\nthis field answers whatever is asked ({@link FsMedia.size}).",
+            "type": "object",
+            "properties": {
+              "end": {
+                "type": "number"
+              },
+              "start": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "end",
+              "start"
+            ]
           },
           "requestId": {
             "type": "string"
@@ -93909,6 +93939,42 @@
             "type": "number",
             "enum": [
               404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiAgentsByMachineIdMedia416": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-such-range"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              416
             ]
           },
           "title": {

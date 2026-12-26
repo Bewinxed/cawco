@@ -838,6 +838,12 @@ export interface FsPayload {
   op: "list" | "read" | "write" | "media";
   /** Absolute; or, with `root`, relative to that root on the machine. */
   path: string;
+  /**
+   * `media` only: the bytes wanted, by their places, `end` among them, cut
+   * at the file's end. Left out, the file whole, which an agent older than
+   * this field answers whatever is asked ({@link FsMedia.size}).
+   */
+  range?: { end: number; start: number };
   requestId: string;
   /**
    * Where `path` is, as the machine itself places it, so no caller has to
@@ -860,13 +866,16 @@ export interface FsPayload {
 export const MEDIA_LIMIT_BYTES = 50 * 1024 * 1024;
 
 /**
- * What an `fs media` read answers with: the file's bytes, base64, and what they are (a picture or a video).
+ * What an `fs media` read answers with: the file's bytes, whole or the range
+ * asked for, base64, and what they are (a picture or a video).
  *
  * @socketFrame fromHub
  */
 export interface FsMedia {
   base64: string;
   mediaType: string;
+  /** The whole file's size, where `base64` is the range asked for (none of it, where the range starts past the end); absent where it is the file whole. */
+  size?: number;
 }
 
 /**

@@ -1118,9 +1118,10 @@ export interface ClosureContext {
   reachCalls: ReachCalls;
   readMachineMedia: (
     machineId: string,
-    path: string
+    path: string,
+    range?: FsPayload["range"]
   ) => Promise<
-    | { bytes: Uint8Array<ArrayBuffer>; mediaType: string }
+    | { bytes: Uint8Array<ArrayBuffer>; mediaType: string; size?: number }
     | "offline"
     | "timeout"
     | { refused: string }

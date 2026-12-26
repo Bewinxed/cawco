@@ -3682,7 +3682,11 @@ export type ForgeVerdictOutput = z.output<typeof ForgeVerdictShape>;
 
 const FsMediaShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.object({ base64: z.string(), mediaType: z.string() }),
+    z.object({
+      base64: z.string(),
+      mediaType: z.string(),
+      size: z.number().optional(),
+    }),
     "FsMedia",
     "packages/core/src/protocol.ts"
   )
@@ -3696,6 +3700,7 @@ const FsPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       content: z.string().optional(),
       op: z.enum(["list", "read", "write", "media"]),
       path: z.string(),
+      range: z.object({ end: z.number(), start: z.number() }).optional(),
       requestId: z.string(),
       root: z.enum(["claude-home", "fleet-agents"]).optional(),
     }),
