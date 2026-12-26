@@ -11,7 +11,7 @@
  * dir is full or takes no write. A file is in one of them at a time, and
  * where a copy could not be taken away the newest is the one read.
  */
-import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { errnoCode, isGone } from "@cawco/core/absent";
 import { makeFolderSync } from "@cawco/core/folders";
@@ -19,6 +19,7 @@ import { sessionIdentityDirs } from "@cawco/core/paths/cawco";
 import { CREDENTIALS_DIR_NAME } from "@cawco/core/paths/roots";
 import { CREDENTIAL_FILE_NAME } from "@cawco/core/paths/workspace";
 import { writeStateFileSync } from "@cawco/core/state-file";
+import { leftMountPoint, mountedAnywhere } from "./mount-table";
 import { newestOf } from "./newest-file";
 
 /** The system's codes for a place that takes no write now: no room, no share of it left, no right to. */
@@ -37,6 +38,47 @@ export const takesNoWrite = (error: unknown): boolean =>
 /** Every place private file `name` may be, the one to use first. */
 export const privatePlaces = (name: string): string[] =>
   sessionIdentityDirs().map((dir) => join(dir, name));
+
+/**
+ * Each of {@link sessionIdentityDirs} there, as a folder, before a workspace
+ * is started: every workspace's boundary hides them, and a sandbox that hides
+ * a path nothing is at leaves an empty file there (mount-table.ts
+ * `leftMountPoint`). The one on disk is made for a runtime dir that is full,
+ * so on most machines nothing had made it, and nightly 10715's agent ended
+ * whenever a Claude session did, on a file where it read a folder. Such a
+ * file is replaced, unless a sandbox holds it: removed under one, it would
+ * take the sandbox's deny with it. One that can't be made is said, and stops
+ * nothing: the other place takes the files.
+ */
+export const keepPrivatePlaces = (): void => {
+  for (const dir of sessionIdentityDirs()) {
+    try {
+      const found = lstatSync(dir, { throwIfNoEntry: false });
+      if (found && leftMountPoint(found) && !mountedAnywhere(dir)) {
+        rmSync(dir);
+      }
+      makeFolderSync(dir, { mode: 0o700 });
+    } catch (error) {
+      console.warn(
+        `[agent] ${dir} could not be made a folder: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+};
+
+/** What the folder `dir` of a private place holds, by name; nothing when there is none, and one that can't be read is said in the log: no session's end waits on what is left to clear away. */
+export const namesIn = (dir: string): string[] => {
+  try {
+    return readdirSync(dir);
+  } catch (error) {
+    if (!isGone(error)) {
+      console.warn(
+        `[agent] ${dir} could not be read: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    return [];
+  }
+};
 
 /** Private file `name` as it was last written; none when it never was. */
 export const readPrivate = (name: string): string | undefined => {
@@ -117,20 +159,8 @@ export const processLetGo = (file: string): void => {
 };
 
 /** The credential file of each folder in `dir`; nothing when `dir` is not there. */
-const filesIn = (dir: string): string[] => {
-  try {
-    return readdirSync(dir).map((name) =>
-      join(dir, name, CREDENTIAL_FILE_NAME)
-    );
-  } catch (error) {
-    if (!isGone(error)) {
-      console.warn(
-        `[agent] ${dir} could not be read for revoked credentials: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
-    return [];
-  }
-};
+const filesIn = (dir: string): string[] =>
+  namesIn(dir).map((name) => join(dir, name, CREDENTIAL_FILE_NAME));
 
 /**
  * Removes each file of a session outside a workspace that holds none of

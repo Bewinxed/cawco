@@ -26,11 +26,15 @@
  * removeLaunchFile}, {@link removeLaunchFilesOf}) or at an agent's first look
  * at sessiond once it is gone ({@link sweepLaunchFiles}).
  */
-import { readdirSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { errnoCode } from "@cawco/core/absent";
 import { stateTemporaryTarget } from "@cawco/core/state-file";
-import { dropPrivate, privatePlaces, writePrivate } from "./private-files";
+import {
+  dropPrivate,
+  namesIn,
+  privatePlaces,
+  writePrivate,
+} from "./private-files";
 
 /** The folder launches' settings are in, in each place a private file may be. */
 const SETTINGS_DIR = "claude-settings";
@@ -86,16 +90,8 @@ export const refuseCredentialOnArgv = (
 export const removeLaunchFile = (file: string): void => dropPrivate(file);
 
 /** The files of `dir`; none for one never made. */
-const filesIn = (dir: string): string[] => {
-  try {
-    return readdirSync(dir).map((name) => join(dir, name));
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") {
-      return [];
-    }
-    throw error;
-  }
-};
+const filesIn = (dir: string): string[] =>
+  namesIn(dir).map((name) => join(dir, name));
 
 /** Removes every launch file written before `before` whose instance `stale` says so. */
 const removeWrittenBefore = (
