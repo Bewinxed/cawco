@@ -65,7 +65,7 @@ import {
 } from "./login-keychain";
 import { probeStarted } from "./probe-count";
 import { fromPromise, type Rejected } from "./rejected";
-import { endMove, relocate, sameEntry } from "./relocate";
+import { endMove, relocate, sameEntry, samePlace } from "./relocate";
 
 /**
  * An account's Claude Code on this machine: its config dir, which holds its
@@ -1111,6 +1111,18 @@ const shareDirNow = async (
 ): Promise<void> => {
   const there = await lstat(path).catch(() => undefined);
   if (there?.isSymbolicLink()) {
+    // Builds before 0.1.24 put the link in the dir's own place, where the
+    // user's dir leads into this account's: it leads to itself.
+    if (
+      (await samePlace(path, target)) &&
+      (await readlink(path).catch(() => undefined)) === target
+    ) {
+      await rm(path, { force: true });
+      await makeFolder(target);
+      console.warn(
+        `[accounts] ${path} was a link to itself, left by an earlier version, and is a folder again: what was in it is gone`
+      );
+    }
     return;
   }
   if (there && !there.isDirectory()) {
