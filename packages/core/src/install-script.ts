@@ -73,7 +73,7 @@ const joining = ({ code, hub, offer }: InstallJoin): Flavour => ({
   # Each step, for the hub that reads them.
   step() { say "$1"; }
   tell() { say "$1"; }
-  fail() { FAILED="$*"; printf 'cawco: %s\\n' "$*" >&2; exit 1; }
+  fail() { FAILED="$(reason "$*")"; printf 'cawco: %s\\n' "$FAILED" >&2; exit 1; }
 ${
   code
     ? `  # The hub hears how this ended, whichever way: the install it belongs to is waiting.
@@ -131,7 +131,7 @@ const FIRST: Flavour = {
   # A step the person waits on ($2), and one that is over before they could read it ($1 alone).
   step() { log "$1"; [ -z "\${2:-}" ] || printf '%s\\n' "$2"; }
   tell() { log "$1"; printf '%s\\n' "$1"; }
-  fail() { FAILED="$*"; log "$*"; printf 'cawco: %s\\n' "$*" >&2; exit 1; }
+  fail() { FAILED="$(reason "$*")"; log "$*"; printf 'cawco: %s\\n' "$FAILED" >&2; exit 1; }
 `,
   reportsEnd: "",
   reportsInstalled: "",
@@ -206,8 +206,9 @@ const FIRST: Flavour = {
  *
  * Everything is inside `main`, called on the last line, so a download cut short
  * runs nothing. Every check (platform, tools, service manager, lingering, the
- * signature and checksums) happens before the first file is placed; from then
- * on any failure removes what this run created, until CawCo is installed and
+ * signature and checksums) happens before the first file is placed; what is
+ * fetched stands in a folder of this run's own until then. Any failure
+ * removes what this run created, until CawCo is installed and
  * up (`binary-install` ended well). That is the end of it: what comes after,
  * the offer of an agent and the page opened (`binary-welcome`), can be
  * stopped or fail and CawCo stays. Run on a machine that already
@@ -305,6 +306,19 @@ ${flavour.channel}
   PREV_CURRENT=""
   PREV_KEEPER=""
   FAILED=""
+  # Why a step failed: what it says of itself ($1), or that the disk CawCo goes on is full, when it says so or next to
+  # nothing is free there (under 1 MB, as agent disk-full.ts has it).
+  reason() {
+    free="$(df -Pk "$ROOT" 2>/dev/null | sed -n '2s/.* \\([0-9][0-9]*\\)  *[0-9]*% .*/\\1/p')"
+    case "$1" in
+      *ENOSPC*|*EDQUOT*|*"o space left on device"*|*"isk quota exceeded"*) free=0 ;;
+    esac
+    if [ "\${free:-1024}" -lt 1024 ]; then
+      printf '%s' "${connectWords.diskFull('$(dirname "$ROOT")')}"
+    else
+      printf '%s' "$1"
+    fi
+  }
 ${flavour.says}
   # Whatever this run created is removed if it does not finish; before the
   # first file is placed there is nothing to remove. A machine that had
@@ -323,7 +337,7 @@ ${flavour.reportsEnd}    [ "$status" != 0 ] || return 0
       if [ "$SETUP_BEGAN" = 0 ]; then
         [ -z "$PREV_CURRENT" ] || ln -sfn "$PREV_CURRENT" "$ROOT/current"
         [ -z "$PREV_KEEPER" ] || ln -sfn "$PREV_KEEPER" "$ROOT/keeper"
-        [ -z "$CREATED_VERSION" ] || rm -rf "$ROOT/versions/$CREATED_VERSION"
+        [ -z "$CREATED_VERSION" ] || rm -rf "$ROOT/versions/$CREATED_VERSION" "$(dirname "$ROOT")/runtime/$CREATED_VERSION"
       fi
       [ -z "$WORK" ] || rm -rf "$WORK"
       return 0
@@ -335,16 +349,17 @@ ${flavour.reportsEnd}    [ "$status" != 0 ] || return 0
       # CawCo's data folder was this run's, with whatever its build wrote there as it was asked what it is.
       rm -rf "$(dirname "$ROOT")"
     elif [ "$CREATED_ROOT" = 1 ]; then
-      rm -rf "$ROOT"
+      rm -rf "$ROOT" "$(dirname "$ROOT")/runtime/$CREATED_VERSION"
     elif [ -n "$CREATED_VERSION" ]; then
-      rm -rf "$ROOT/versions/$CREATED_VERSION" "$ROOT/current" "$ROOT/keeper" "$ROOT/run" "$ROOT/installation.json" "$ROOT/update-state.json"
+      rm -rf "$ROOT/versions/$CREATED_VERSION" "$(dirname "$ROOT")/runtime/$CREATED_VERSION" "$ROOT/current" "$ROOT/keeper" "$ROOT/run" "$ROOT/installation.json" "$ROOT/update-state.json"
     fi
     # CawCo's command goes with the CawCo it leads to, whether this run made it or found it leading nowhere.
     case "$(readlink "$BIN_LINK" 2>/dev/null || :)" in
       */cawco/binary/current/*) [ -e "$BIN_LINK" ] || rm -f "$BIN_LINK" ;;
     esac
     [ "$LINGER_ENABLED" = 0 ] || loginctl disable-linger "$(id -un)" >/dev/null 2>&1
-    [ -z "$WORK" ] || rm -rf "$WORK"
+    # With the folders it was made in, where nothing else is in them.
+    [ -z "$WORK" ] || { rm -rf "$WORK"; rmdir "$ROOT/versions" "$ROOT" "$(dirname "$ROOT")/runtime" "$(dirname "$ROOT")" 2>/dev/null; }
 ${flavour.lastWords}  }
   trap undo EXIT
   # A signal ends the script through its exit, so what it made goes too: a shell killed by one runs no EXIT trap (dash).
@@ -524,8 +539,15 @@ ${flavour.checksChannel}
     $SUDO $INSTALL >/dev/null || fail "installing openssl failed; run: $SUDO$INSTALL, then run this again."
   fi
 
-  WORK="$(mktemp -d)"
-  download() { curl -fsSL --retry 3 --connect-timeout 15 --max-filesize "$3" "$1" -o "$2" || fail "could not download $1"; }
+  # The release is fetched and unpacked beside the place its build goes to, so the program is put there by a rename and
+  # needs its room once, on that disk. The folder is named by this run's process: what a run that was killed left goes
+  # first. A prune of the builds leaves it alone (binary-installation.ts \`sortFolders\`).
+  for left in "$ROOT"/versions/install.partial-*; do
+    [ "\${left##*-}" != "$$" ] && kill -0 "\${left##*-}" 2>/dev/null || rm -rf "$left"
+  done
+  WORK="$ROOT/versions/install.partial-$$"
+  mkdir -p "$WORK" || fail "$WORK could not be made. Nothing was installed."
+  download() { said="$(curl -fsSL --retry 3 --connect-timeout 15 --max-filesize "$3" "$1" -o "$2" 2>&1)" || fail "could not download $1. $said"; }
   GITHUB_API_HEADER="X-GitHub-Api-Version: ${GITHUB_API_VERSION}"
 
   step "finding the newest $CHANNEL release"
@@ -586,25 +608,34 @@ ${flavour.checksChannel}
   download "$BASE/$ARCHIVE" "$WORK/$ARCHIVE" "$ARCHIVE_SIZE"
   [ "$(sha256_of "$WORK/$ARCHIVE")" = "$ARCHIVE_SHA" ] || fail "the download does not match the signed checksum. Nothing was installed."
   mkdir "$WORK/extract"
-  tar -xzf "$WORK/$ARCHIVE" -C "$WORK/extract" "$TOP" || fail "the download could not be unpacked. Nothing was installed."
+  said="$(LC_ALL=C tar -xzf "$WORK/$ARCHIVE" -C "$WORK/extract" "$TOP" 2>&1)" || fail "the download could not be unpacked. Nothing was installed. $said"
   [ "$(sha256_of "$WORK/extract/$EXE")" = "$BINARY_SHA" ] || fail "the unpacked program does not match the signed checksum. Nothing was installed."
+  rm -f "$WORK/$ARCHIVE"
 
-  # Everything is checked; from here on a failure removes what this run created.
+  # Everything is checked; from here on a failure removes what this run created: CawCo's folders too, where they hold
+  # this run's own one alone. Looked at now, not before the download: another install may have ended since.
   step "installing CawCo $VERSION into $ROOT"
-  [ -d "$(dirname "$ROOT")" ] || CREATED_DATA=1
-  [ -d "$ROOT" ] || CREATED_ROOT=1
+  if [ "$(ls -A "$ROOT/versions")" = "\${WORK##*/}" ] && [ "$(ls -A "$ROOT")" = versions ]; then
+    CREATED_ROOT=1
+    [ "$(ls -A "$(dirname "$ROOT")")" != binary ] || CREATED_DATA=1
+  fi
   # A build folder this machine already had (an update fetched it) is never this run's to remove.
   [ -n "$UPGRADE_FROM" ] && [ -d "$ROOT/versions/$VERSION" ] || CREATED_VERSION="$VERSION"
-  mkdir -p "$ROOT/versions/$VERSION" "$HOME/.local/bin"
-  mv "$WORK/extract/$TOP" "$ROOT/versions/$VERSION/$TOP"
-  chmod 700 "$ROOT/versions/$VERSION/$EXE"
-  cp "$WORK/release.json" "$ROOT/versions/$VERSION/release.json"
-  printf '{"signature":"%s"}\\n' "$(cat "$WORK/release.json.sig")" > "$ROOT/versions/$VERSION/release.signature.json"
-  ln -sfn "versions/$VERSION" "$ROOT/current"
-  ln -sfn "versions/$VERSION" "$ROOT/keeper"
-  ln -sf "$ROOT/current/$EXE" "$BIN_LINK"
-  # What this build's setup takes of an installer: read from where it runs, nothing of it started yet.
-  CONTRACT="$("$ROOT/current/$EXE" build-info </dev/null 2>/dev/null | sed -n 's/.*"installer":\\([0-9]*\\).*/\\1/p' || :)"
+  {
+    mkdir -p "$ROOT/versions/$VERSION" "$HOME/.local/bin" \\
+      && mv "$WORK/extract/$TOP" "$ROOT/versions/$VERSION/$TOP" \\
+      && chmod 700 "$ROOT/versions/$VERSION/$EXE" \\
+      && cp "$WORK/release.json" "$ROOT/versions/$VERSION/release.json" \\
+      && printf '{"signature":"%s"}\\n' "$(cat "$WORK/release.json.sig")" > "$ROOT/versions/$VERSION/release.signature.json" \\
+      && ln -sfn "versions/$VERSION" "$ROOT/current" \\
+      && ln -sfn "versions/$VERSION" "$ROOT/keeper" \\
+      && ln -sf "$ROOT/current/$EXE" "$BIN_LINK"
+  } || fail "CawCo could not be put in its place, $ROOT. Nothing was installed."
+  # What this build's setup takes of an installer: read from where it runs, nothing of it started yet. This first start
+  # writes the build's own files beside it, and has no answer where the disk has no room for them; a build from before
+  # it could answer has none either, and says nothing of a disk.
+  said="$(LC_ALL=C "$ROOT/current/$EXE" build-info </dev/null 2>&1)" || [ "$(reason "$said")" = "$said" ] || fail "$said"
+  CONTRACT="$(printf '%s\\n' "$said" | sed -n 's/.*"installer":\\([0-9]*\\).*/\\1/p')"
 ${flavour.tooOld}
   ASK=""
   if [ -t 1 ] && (: </dev/tty) 2>/dev/null; then ASK=--ask; fi
