@@ -915,7 +915,6 @@ import {
   type ClientSocket,
   clientSocket,
   closeLine,
-  cutLine,
   drainLine,
   type HubSocket,
   limitLine,
@@ -3807,20 +3806,12 @@ export const createServer = (
     "own machine id"
   );
   /**
-   * Whether a machine answers now (machine-contact.ts): one gone quiet has
-   * its connection ended here, so `registry.agent` is the answer everywhere;
-   * one silent past `MACHINE_LOST_MS` with sessions on it is the one
-   * person-facing "didn't answer", Needs you's item and one push.
+   * Whether the hub has lost a machine (machine-contact.ts): the one
+   * person-facing "didn't answer", Needs you's item and one push, for a
+   * machine silent past `MACHINE_LOST_MS` with sessions on it.
    */
   const contact = createMachineContact({
     lifetime,
-    linked: (machineId) => registry.agent(machineId) !== undefined,
-    cut: (machineId) => {
-      const socket = registry.agent(machineId);
-      if (socket) {
-        cutLine(socket);
-      }
-    },
     name: machineName,
     lost: (machineId, since) => {
       push.machineLost({
@@ -7769,20 +7760,12 @@ export const createServer = (
   /**
    * Word from a machine as its socket takes it (machine-contact.ts): a frame
    * before the socket's inbox works it, or its agent's ping. Only the
-   * machine's registered connection speaks for it; on the one a quiet machine
-   * is held on, a word says whether it is back, and it connects again.
+   * machine's registered connection speaks for it.
    */
-  const wordFrom = (
-    ws: MachineSocket & { close: (code: number, reason: string) => unknown }
-  ): void => {
+  const wordFrom = (ws: MachineSocket): void => {
     const machineId = socketMachines.get(ws.id);
-    if (machineId === undefined) {
-      return;
-    }
-    if (registry.agent(machineId)?.id === ws.id) {
+    if (machineId !== undefined && registry.agent(machineId)?.id === ws.id) {
       contact.heard(machineId);
-    } else if (contact.backBy(machineId, ws.id)) {
-      ws.close(4000, "answering again after its silence: connect again");
     }
   };
   /** Sockets held waiting for the person, by the machine they claim. */
@@ -15054,8 +15037,7 @@ export const createServer = (
    * for itself: it proves its key once it runs. A connection held for its
    * machine's admission was told it waits (`holdWaiting`): what it sent
    * before it heard that is not acted on, and not refused either: it is no
-   * machine's yet. The same goes for one a quiet machine is held on
-   * (machine-contact.ts). Any other that is not its machine's registered one (a
+   * machine's yet. Any other that is not its machine's registered one (a
    * superseded, unregistered or unproven connection, or one speaking for a
    * machine it did not register as) is not acted on, and is told so.
    */
@@ -15063,10 +15045,7 @@ export const createServer = (
     if (message.verb === "register") {
       return true;
     }
-    if (
-      waitingSockets.get(ws.id) === message.machineId ||
-      contact.returningOn(message.machineId, ws.id)
-    ) {
+    if (waitingSockets.get(ws.id) === message.machineId) {
       return false;
     }
     if (
@@ -15090,9 +15069,8 @@ export const createServer = (
    * A machine's register: a machine that re-joins under a new id takes its
    * rows, its key among them, before it proves itself (`takeFormerId`); its
    * key's proof next, so an unproven register never evicts a machine's
-   * connection, nor hears anything meant for it; a machine that went quiet
-   * is held until it keeps answering (machine-contact.ts); then its return,
-   * step by step ({@link machineReturnSteps}), awaited.
+   * connection, nor hears anything meant for it; then its return, step by
+   * step ({@link machineReturnSteps}), awaited.
    */
   const registerFromMachine: AgentVerbs["register"] = async (ws, message) => {
     const agentFrame = message.payload;
@@ -15100,10 +15078,6 @@ export const createServer = (
     if (!registerProven(ws, message)) {
       return;
     }
-    if (contact.holdsReturn(message.machineId, ws.id)) {
-      return;
-    }
-    contact.heard(message.machineId);
     // It states each stage it holds again once acknowledged (agent stage.ts `stagesHeld`).
     machineStages.registering(message.machineId);
     await runMachineReturn(machineReturnSteps, {
@@ -15765,8 +15739,8 @@ export const createServer = (
    * envelope is refused; it is parsed once into the message its verb names
    * (core agent-frame.ts `readMachineEnvelope`), for every step after; a
    * connection that does not speak for its machine stops it
-   * ({@link speaksForMachine}); a beat's word on whether sessions run there
-   * is noted (machine-contact.ts);
+   * ({@link speaksForMachine}); word from the machine is noted
+   * (machine-contact.ts; its beat also says whether sessions run there);
    * then one that is no message a machine sends (a verb outside its union,
    * a payload that is no JSON object, a frame of no kind this hub knows) is
    * refused with why, and any other goes to its verb's handler
@@ -15796,9 +15770,12 @@ export const createServer = (
       });
     }
     doing(machineWork(addressed, envelope));
-    if (envelope?.verb === "heartbeat") {
-      contact.heard(envelope.machineId, envelope.payload.instances.length > 0);
-    }
+    contact.heard(
+      addressed.machineId,
+      envelope?.verb === "heartbeat"
+        ? envelope.payload.instances.length > 0
+        : undefined
+    );
     if ("fault" in read) {
       console.warn(`[hub] ${read.fault}, from ${addressed.machineId}`);
       sendToMachine(ws, refusalFrame(addressed, read.fault));
@@ -16378,15 +16355,13 @@ export const createServer = (
           if (!machineId) {
             return;
           }
-          // One the hub ended for its silence was gone from its last word.
-          const lastThere = contact.quietSince(machineId) ?? Date.now();
           // Sends to it wait for its next register, within its window: one
           // that went while installing an update has the update's trial too.
           hubStep({
             kind: "agent-close",
             machineId,
             updating: binaryUpdateStates.get(machineId)?.phase === "installing",
-            now: lastThere,
+            now: Date.now(),
           });
           // A summariser's turn cannot end where nobody hears it: its
           // continuation waits for the machine's next register instead.
@@ -16410,7 +16385,7 @@ export const createServer = (
             }
           }
           fleetSyncs.gone(machineId);
-          db.markAgentOffline(machineId, new Date(lastThere));
+          db.markAgentOffline(machineId);
           // Its update state was true of a connection that has just ended.
           binaryUpdateStates.delete(machineId);
           machineCustody.delete(machineId);
