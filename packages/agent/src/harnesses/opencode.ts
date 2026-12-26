@@ -6250,7 +6250,6 @@ class OpencodeHarness implements Harness<"opencode"> {
   ): Promise<OpencodeSession | undefined> {
     // One try, on the round of its attempt: the wave's recoveries on the
     // same attempt share one round, and so one read of each generation.
-    let last: RecoveryRound | undefined;
     const once = Effect.gen({ self: this }, function* () {
       if (this.#disposed) {
         return;
@@ -6264,15 +6263,12 @@ class OpencodeHarness implements Harness<"opencode"> {
         };
       }
       const { round } = wave;
-      last = round;
       return yield* fromPromise(() =>
         this.#reattachOnce(spec, ctx, round)
       ).pipe(
         Effect.tapError((error) =>
           error.cause instanceof ReattachFailed
-            ? fromPromise(() => this.#decideFailed(spec, round)).pipe(
-                Effect.ignore
-              )
+            ? fromPromise(() => this.#decideFailed(spec)).pipe(Effect.ignore)
             : Effect.void
         )
       );
@@ -6304,12 +6300,9 @@ class OpencodeHarness implements Harness<"opencode"> {
             final(error)
               ? Effect.fail(error)
               : Effect.gen({ self: this }, function* () {
-                  const round = last;
-                  if (round) {
-                    yield* fromPromise(() =>
-                      this.#decideFailed(spec, round)
-                    ).pipe(Effect.ignore);
-                  }
+                  yield* fromPromise(() => this.#decideFailed(spec)).pipe(
+                    Effect.ignore
+                  );
                   yield* Effect.logWarning(
                     `[opencode] recovery ${ctx.instanceId} gave up after ${tried.tries} tries in ${Math.round(tried.failingMs / 1000)} s, past its ${RECOVERY_BUDGET_MS / 1000} s: ${errorText(error.cause)}`
                   );
@@ -6328,17 +6321,66 @@ class OpencodeHarness implements Harness<"opencode"> {
   }
 
   /** A reattach that ended failed is decided in every generation it was looked for in. */
-  async #decideFailed(spec: SpawnPayload, round: RecoveryRound): Promise<void> {
+  async #decideFailed(spec: SpawnPayload): Promise<void> {
     const key = spec.resume?.sessionKey;
     if (!key) {
       return;
     }
-    const generations = await round.generations.catch(
-      (): ServerIdentity[] => []
-    );
-    for (const generation of generations) {
+    for (const generation of await this.#serversOf(key)) {
       this.#activity(generation).observeFailed(key);
     }
+  }
+
+  /**
+   * The server generation running session `key`'s turn, of those that can
+   * hold it ({@link #serversOf}); undefined once each said it runs none. One
+   * that refuses the question refuses the session; one out of reach, or
+   * silent, leaves it undecided, and no other session with it.
+   */
+  async #runnerOf(
+    key: string,
+    token: object
+  ): Promise<ServerIdentity | undefined> {
+    const states = await Promise.all(
+      (await this.#serversOf(key)).map(async (identity) => ({
+        identity,
+        state: await this.#activity(identity).sessionState(
+          this.#clientForGeneration(identity),
+          key,
+          token
+        ),
+      }))
+    );
+    const busy = states.filter(
+      ({ state }) => state.kind === "decided" && state.state === "busy"
+    );
+    if (busy.length > 1) {
+      throw new HarnessRecoveryRefused(
+        `CawCo didn't take this session back after a restart: its conversation is running on ${busy.length} OpenCode servers at once, and CawCo stops none of them by itself. Stop the session, then start it again.`
+      );
+    }
+    const [runner] = busy;
+    if (runner) {
+      return runner.identity;
+    }
+    for (const { state } of states) {
+      if (state.kind === "refused") {
+        throw new ReattachFailed(
+          `CawCo couldn't take this session back after a restart: its OpenCode server refused it (${state.reason}). Start it again.`
+        );
+      }
+    }
+    for (const { identity, state } of states) {
+      if (state.kind === "unreachable") {
+        throw new Error(`its OpenCode server isn't reachable: ${state.reason}`);
+      }
+      if (state.kind === "unanswered") {
+        throw new ReattachUnanswered({
+          message: `OpenCode generation ${identity.procId} has not said whether it runs ${key}: ${state.reason}`,
+        });
+      }
+    }
+    return undefined;
   }
 
   async #reattachOnce(
@@ -6351,89 +6393,35 @@ class OpencodeHarness implements Harness<"opencode"> {
       // The promise edge of the gate.
       await runPromise(this.#applyGate.await);
     }
+    const { resume } = spec;
+    if (!(resume && (await round.generations).length > 0)) {
+      return;
+    }
+    // Asked before it takes its turn below: a silent server keeps its own
+    // sessions waiting here, and none of the others' turns.
+    const runner = await this.#runnerOf(resume.sessionKey, round.token);
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: custody check, inspection-only policy and cancellation belong to one recovery transaction
     return this.#withRecovery(async () => {
-      const { resume } = spec;
-      if (!resume) {
-        return;
-      }
-      const generations = await round.generations;
-      if (!generations.length) {
-        return;
-      }
-      // Each live generation owns its own runners: resolve the actual owner
-      // before opening the session at all.
-      const states = await Promise.all(
-        generations.map(async (generation) => {
-          const state = await this.#activity(generation).sessionState(
-            this.#clientForGeneration(generation),
-            resume.sessionKey,
-            round.token
-          );
-          return {
-            identity: generation,
-            state,
-            running: state.kind === "decided" && state.state === "busy",
-          };
-        })
-      );
-      const busy = states.filter((state) => state.running);
-      if (busy.length > 1) {
-        throw new HarnessRecoveryRefused(
-          `CawCo didn't take this session back after a restart: its conversation is running on ${busy.length} OpenCode servers at once, and CawCo stops none of them by itself. Stop the session, then start it again.`
-        );
-      }
-      if (busy.length === 0) {
-        for (const generation of states) {
-          if (generation.state.kind === "refused") {
-            throw new ReattachFailed(
-              `CawCo couldn't take this session back after a restart: its OpenCode server refused it (${generation.state.reason}). Start it again.`
-            );
-          }
-        }
-        for (const generation of states) {
-          if (generation.state.kind === "unreachable") {
-            throw new Error(
-              `its OpenCode server isn't reachable: ${generation.state.reason}`
-            );
-          }
-          if (generation.state.kind === "unanswered") {
-            throw new ReattachUnanswered({
-              message: `OpenCode generation ${generation.identity.procId} has not said whether it runs ${resume.sessionKey}: ${generation.state.reason}`,
-            });
-          }
-        }
-      }
       // A turn running anywhere is reattached where it runs. At rest, the
       // session opens in the server of the account it runs on now (moved
       // there first when its database is another server's).
       const account = spec.accountDir?.accountId;
       const view = viewOf(ctx);
       if (
-        !busy[0] &&
+        !runner &&
         (spec.reattachOnly === "busy" || spec.reattachOnly === "inspect")
       ) {
         return;
       }
-      if (!busy[0]) {
+      if (!runner) {
         await this.#ensureHome(homeOf(account, view));
         await this.#bringHome(resume.sessionKey, homeOf(account, view));
       }
-      const target = this.#slotOf(account, view).owner.active;
-      const chosen =
-        busy[0] ??
-        (target
-          ? (states.find(
-              (state) => state.identity.procId === target.procId
-            ) ?? {
-              identity: target,
-              running: false,
-            })
-          : undefined);
-      if (!chosen) {
+      const identity = runner ?? this.#slotOf(account, view).owner.active;
+      if (!identity) {
         throw new Error("no OpenCode server is running for it");
       }
-      const { identity, running } = chosen;
+      const running = runner !== undefined;
       const server = this.#clientForGeneration(identity);
       let read: Bounded<SessionInfo>;
       try {
