@@ -37,7 +37,7 @@ export const checkReads = [
   "apps/dashboard/package.json",
   "apps/dashboard/public-origin.ts",
   "apps/dashboard/serve.ts",
-
+  "apps/dashboard/src/design.css",
   "apps/dashboard/src/lib/tokens/",
   "packages/",
   "scripts/binary/",
