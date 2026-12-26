@@ -449,6 +449,8 @@ type RestartStep = (
 ) => Pull.Pull<[BackoffTries, Duration.Duration], never, BackoffTries>;
 
 interface Stage {
+  /** How many wait on an answer of it ({@link askStage}): held awake for them as for a viewer ({@link inUse}). */
+  asked: number;
   /** The boundary it runs in: its workspace's own, or its place's stage clone's (`stage-clone.ts`). */
   readonly boundary: WorkspaceRef;
   /** Its process, while its life holds one ({@link spawned}). */
@@ -931,6 +933,7 @@ function notInstalled(
 /** What says where and how a stage runs; the rest of {@link Stage} is its life. */
 type StagePlace = Omit<
   Stage,
+  | "asked"
   | "status"
   | "errors"
   | "lastUse"
@@ -958,6 +961,7 @@ type ServedPlace = StagePlace & {
 function newStage(found: StagePlace): Stage {
   const stage: Stage = {
     ...found,
+    asked: 0,
     status: "starting",
     errors: [],
     lastUse: Date.now(),
@@ -1176,12 +1180,33 @@ const cpuTimesOf = async (pids: number[]): Promise<Map<number, number>> =>
  * for a Vite that is starting its server again, and a read one cut is made
  * again ({@link acrossRestarts}); a write is sent once.
  */
-const askStage = Effect.fnUntraced(function* <T>(
+const askStage = <T>(
   stage: Stage,
+  ...ask: StageAsk<T>
+): Effect.Effect<T, Error | Unanswered> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      stage.asked += 1;
+    }),
+    () => heldAnswer(stage, ...ask),
+    () =>
+      Effect.sync(() => {
+        stage.asked -= 1;
+      })
+  );
+
+/** What {@link askStage} asks. */
+type StageAsk<T> = [
   path: string,
   what: string,
   take: (response: Response, cut: (error: unknown) => never) => Promise<T>,
-  body?: object
+  body?: object,
+];
+
+/** {@link askStage}'s ask itself, of a stage held awake for it. */
+const heldAnswer = Effect.fnUntraced(function* <T>(
+  stage: Stage,
+  ...[path, what, take, body]: StageAsk<T>
 ): Effect.fn.Return<T, Error | Unanswered> {
   const reached = yield* workspaceReached(
     bridgeName(stage),
@@ -1585,7 +1610,7 @@ const healthLook = Effect.fnUntraced(function* (stage: Stage) {
   if (stage.status !== "live") {
     return;
   }
-  if (stage.viewers === 0 && Date.now() - stage.lastUse > IDLE_MS) {
+  if (!inUse(stage) && Date.now() - stage.lastUse > IDLE_MS) {
     sleep(stage);
     return;
   }
@@ -1965,10 +1990,10 @@ function keepMeasuring(): void {
  * Room for `stage` to start: while the machine's free memory, less what
  * `stage` is expected to take (preview-room.ts `expectedBytes`), would fall
  * under its margin (`marginOf`), or {@link MAX_LIVE} others are live, the
- * live stage with no viewer looked at least recently (`lookedAt`) is put to sleep
- * ({@link sleep}), one line each. One with a viewer is in use: a page open
- * on it reconnects, and would wake it again at once. A start is never
- * refused: when nothing is left to put to sleep it starts anyway, said.
+ * live stage not {@link inUse}, looked at least recently (`lookedAt`), is put
+ * to sleep ({@link sleep}), one line each, saying which of the two it was for.
+ * A start is never refused: when nothing is left to put to sleep it starts
+ * anyway, said.
  */
 function roomFor(stage: Stage): void {
   weigh(stage);
@@ -1978,6 +2003,15 @@ function roomFor(stage: Stage): void {
 /** A preview in a log line: its kind and key, the mark its processes carry (`CAWCO_STAGE_SERVER`). */
 const previewName = (stage: Stage): string =>
   `${stage.runs.kind === "sheet" ? "stage" : "server"} ${stage.key}`;
+
+/**
+ * Whether a stage has someone: a viewer, whose page would reconnect and wake
+ * it again at once, or one who waits on its answer, which its end cuts. On
+ * 2026-12-26 twenty stages, each started for a design's build, put one
+ * another to sleep in the middle of it, and eight sessions' designs were said
+ * not to build.
+ */
+const inUse = (stage: Stage): boolean => stage.viewers > 0 || stage.asked > 0;
 
 /** {@link roomFor}'s one weighing. */
 function weigh(stage: Stage): void {
@@ -2006,15 +2040,19 @@ function weigh(stage: Stage): void {
   let live = others.length;
   const short = () => free - cost < margin || live >= MAX_LIVE;
   const sleepers = others
-    .filter((one) => one.status === "live" && one.viewers === 0)
+    .filter((one) => one.status === "live" && !inUse(one))
     .sort((a, b) => a.lookedAt - b.lookedAt);
   for (const one of sleepers) {
     if (!short()) {
       return;
     }
     const bytes = lastBytes(one.key) ?? expectedBytes(one.key, one.runs.kind);
+    const why =
+      live >= MAX_LIVE
+        ? `${live} are live and at most ${MAX_LIVE} stay so`
+        : "memory is short";
     console.info(
-      `[stage] ${previewName(one)} put to sleep for ${previewName(stage)}: it took ${bytesWords(bytes)}, ${memory ? `${bytesWords(free)} free (${memory.source}) of ${bytesWords(memory.total)}, ${bytesWords(margin)} kept free` : "free memory unread"}, ${live} live`
+      `[stage] ${previewName(one)} put to sleep for ${previewName(stage)}, as ${why}: it took ${bytesWords(bytes)}, ${memory ? `${bytesWords(free)} free (${memory.source}) of ${bytesWords(memory.total)}, ${bytesWords(margin)} kept free` : "free memory unread"}, ${live} live`
     );
     sleep(one);
     freeing.push({ bytes, until: now + 2 * KILL_GRACE_MS });
@@ -2023,7 +2061,7 @@ function weigh(stage: Stage): void {
   }
   if (short()) {
     console.warn(
-      `[stage] ${previewName(stage)} starts with no live preview left to put to sleep: ${bytesWords(cost)} expected, ${memory ? `${bytesWords(free)} free (${memory.source}), ${bytesWords(margin)} kept free` : "free memory unread"}, ${live} live, ${others.filter((one) => one.viewers > 0).length} of them with a viewer`
+      `[stage] ${previewName(stage)} starts with no live preview left to put to sleep: ${bytesWords(cost)} expected, ${memory ? `${bytesWords(free)} free (${memory.source}), ${bytesWords(margin)} kept free` : "free memory unread"}, ${live} live, ${others.filter(inUse).length} of them in use`
     );
   }
 }
@@ -2605,15 +2643,15 @@ export async function renderStage(
       `${outside} is under another toolchain root than ${stage.dir}: a canvas's states files stand on one stage.`
     );
   }
-  const reached = await reachWorkspace(
-    bridgeName(stage),
-    stage.boundary.id,
-    stage.port
-  );
   // The read's browser views the stage through its listener, never a preview: held awake as a viewer until it answers, or the idle sleep ends the stage under its sweep. Its kept reader between reads is no viewer: the stage sleeps when nobody uses it, and the reader closes with it.
   used(stage, "a render");
   const release = viewing(stage);
   try {
+    const reached = await reachWorkspace(
+      bridgeName(stage),
+      stage.boundary.id,
+      stage.port
+    );
     return await renderCanvas(
       stage.key,
       reached,
@@ -2650,14 +2688,15 @@ export async function drawServed(
       `${ask.name}'s server on port ${ask.serve.port} isn't running in ${workspace.path}.`
     );
   }
-  const reached = await reachWorkspace(
-    bridgeName(stage),
-    stage.boundary.id,
-    stage.port
-  );
-  const listener = reached === "host" ? null : listenerFor(reached);
   const release = viewing(stage);
+  let listener: ReturnType<typeof listenerFor> | undefined;
   try {
+    const reached = await reachWorkspace(
+      bridgeName(stage),
+      stage.boundary.id,
+      stage.port
+    );
+    listener = reached === "host" ? undefined : listenerFor(reached);
     return await drawPage(
       listener
         ? `http://127.0.0.1:${listener.port}${ask.path}`
