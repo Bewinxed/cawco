@@ -54,6 +54,10 @@ const attachmentIn = (line: string): CommentAttachment | null => {
   };
 };
 
+/** Every attachment `text`'s lines name, a whole task file's too. */
+export const attachedIn = (text: string): CommentAttachment[] =>
+  text.split("\n").flatMap((line) => attachmentIn(line) ?? []);
+
 /** A comment's entry: its words, then a line for each thing it carries. */
 export const commentEntry = (
   words: string,
@@ -88,7 +92,16 @@ export const commentParts = (
   return { attachments, words: lines.join("\n").trim() };
 };
 
-/** A comment's entry where the hub's stored files can't be reached (its issue on GitHub, a session's reading): each file by its name and what it is, linked to nothing. */
+/** What a session's reading of a comment says it carries, a line each, with the path `folder_read` takes it by (hub task-attached.ts). */
+export const attachedPaths = (
+  attachments: readonly CommentAttachment[]
+): string[] =>
+  attachments.map(
+    (one) =>
+      `- Attached: ${one.name} (${factsOf(one)}), folder_read({ path: "${one.ref}" })`
+  );
+
+/** A comment's entry where the hub's stored files can't be reached (its issue on GitHub): each file by its name and what it is, linked to nothing. */
 export const commentAbroad = (entry: string): string => {
   const { attachments, words } = commentParts(entry);
   return [

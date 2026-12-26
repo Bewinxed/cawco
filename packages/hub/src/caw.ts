@@ -48,6 +48,7 @@ import {
   type BlockPage,
   viewTitle,
 } from "@cawco/core/blocks";
+import { FILE_REF } from "@cawco/core/comments/model";
 import type { ConnectionView } from "@cawco/core/connections";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import {
@@ -142,6 +143,7 @@ import {
 } from "./setup";
 import type { SpawnProblem } from "./spawn-problems";
 import { readStages } from "./stages";
+import { readAttached } from "./task-attached";
 import { MODE, stagesFileOf } from "./tasks";
 import {
   type Carried,
@@ -151,6 +153,7 @@ import {
 } from "./trigger-event";
 import type { TypeProposals } from "./type-proposals";
 import type { Views } from "./views";
+import type { WorkItems } from "./work-items";
 import { budgetOf } from "./work-limits";
 import type { WorkPlaces } from "./work-place";
 
@@ -483,6 +486,8 @@ export interface CawDeps {
   readonly folderChanged: (projectId: string) => void;
   /** OpenCode's free model on a machine where nobody is signed in (caw-runs-on.ts). */
   readonly freeWay: (machineId: string) => CawFreeWay | null;
+  /** What a task's comment carries (its path, `/api/files/<sha256>`), copied to the inputs folder of session `to`, which reads it there (work-items.ts `handItself`): where it is. */
+  readonly handItself: WorkItems["handItself"];
   /**
    * Where the conversation starts while no folder of the project is online:
    * one of its own (lead-home.ts); undefined while no machine is.
@@ -622,6 +627,7 @@ export const createCaw = ({
   trigger,
   db,
   decisionMissing,
+  handItself,
   discard,
   end,
   folderChanged,
@@ -2038,24 +2044,35 @@ export const createCaw = ({
                 "This session belongs to no project, so it has no project folder, views or Setup.",
             });
       };
+      /** A file of the project's folder, or, for no path or a folder's, its listing. */
+      const folderRead = async (
+        projectId: string,
+        path: string,
+        offset: number | undefined
+      ) => {
+        const file = await readFolderPage(projectId, path, offset);
+        if (!(file instanceof ElysiaStatus)) {
+          return file;
+        }
+        if (file.status === 404) {
+          return (await decisionMissing(projectId, path)) ?? file;
+        }
+        return file.status === 400 || file.status === 409
+          ? await listFolder(projectId, path)
+          : file;
+      };
       return [
         FOLDER_READ_DEFINITION.run(async ({ path, offset }) => {
           const calling = ours();
           if (calling instanceof ElysiaStatus) {
             return calling;
           }
-          const projectId = calling.project.id;
-          const file = await readFolderPage(projectId, path ?? "", offset);
-          if (!(file instanceof ElysiaStatus)) {
-            return file;
-          }
-          if (file.status === 404) {
-            return (await decisionMissing(projectId, path ?? "")) ?? file;
-          }
-          // No path, or a folder: its listing.
-          return file.status === 400 || file.status === 409
-            ? await listFolder(projectId, path ?? "")
-            : file;
+          const { actor: reader, project } = calling;
+          return path && FILE_REF.test(path)
+            ? await readAttached(project.id, path, offset, () =>
+                handItself(reader, { attachment: path })
+              )
+            : await folderRead(project.id, path ?? "", offset);
         }),
         FOLDER_WRITE_DEFINITION.run(async ({ path, content, encoding }) => {
           const calling = ours();
@@ -2259,7 +2276,7 @@ export const cawRoutes = (caw: Caw) =>
 
 const FOLDER_READ_DEFINITION = defineTool(
   "folder_read",
-  "Files and folders of your project's folder on the hub. Use it to read a file there, see a picture (PNG, JPEG, WebP, GIF) or list a folder. A long file comes in pages: pass the offset a page names to read the next.",
+  "Files and folders of your project's folder on the hub. Use it to read a file there, see a picture (PNG, JPEG, WebP, GIF), list a folder, or read what a task's comment carries, by the path task_read gives it. A long file comes in pages: pass the offset a page names to read the next.",
   {
     path: z.string().optional().describe("No path: the root."),
     offset: z.number().int().min(0).optional().describe("Bytes; default 0."),

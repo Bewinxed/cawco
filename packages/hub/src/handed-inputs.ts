@@ -19,8 +19,9 @@
 
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
-import { pictureName, pictureNamed } from "@cawco/core/attachments";
+import { fileHash, pictureName, pictureNamed } from "@cawco/core/attachments";
 import { dataUrlBytes } from "@cawco/core/captures";
+import { FILE_REF } from "@cawco/core/comments/model";
 import type { InstanceRow, SessionAttachment } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import { cutShort } from "@cawco/core/words/helpers";
@@ -36,6 +37,7 @@ import { mediaBytes, mediaFilePath, storedFilePath } from "./media";
 import { folderFileRaw, listFolder } from "./project-folder";
 import { type AnyProblem, isProblem } from "./refusal";
 import type { HandedOnDisk } from "./send-held";
+import { taskAttached } from "./task-attached";
 
 /**
  * One file the hub writes into `inputs/`: its name there, what it was handed
@@ -533,12 +535,54 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
     return files;
   };
 
+  /** What a comment on a task of the caller's project carries, by the path its line names it at (task-attached.ts). */
+  const ofTask = async (caller: InstanceRow, ref: string, entry: string) => {
+    if (!caller.projectId) {
+      return unhanded(
+        409,
+        "handed-attachment-no-project",
+        entry,
+        "it names what a task's comment carries, and your session is in no project"
+      );
+    }
+    const one = await taskAttached(caller.projectId, ref);
+    if (one instanceof ElysiaStatus) {
+      return unhanded(
+        one.status,
+        "handed-attachment-no-task",
+        entry,
+        one.response.detail
+      );
+    }
+    const path = storedFilePath(fileHash(ref));
+    const bytes = path ? readOrNull(path) : null;
+    if (!bytes) {
+      return unhanded(
+        404,
+        "handed-attachment-task-gone",
+        entry,
+        `${one.name}: the hub holds no copy of its bytes`
+      );
+    }
+    const files: HandedFile[] = [
+      {
+        name: inputFileName(one.name, "attachment"),
+        bytes,
+        from: `${one.name}, on a comment of a task`,
+      },
+    ];
+    return files;
+  };
+
   const attachment = async (
     caller: InstanceRow,
     named: string,
     session: string | undefined
   ) => {
     const entry = `{ attachment: "${named}"${session ? `, session: "${session}"` : ""} }`;
+    if (FILE_REF.test(named)) {
+      return await ofTask(caller, named, entry);
+    }
     const holder = attachmentHolder(caller, session, entry);
     if (holder instanceof ElysiaStatus) {
       return holder;

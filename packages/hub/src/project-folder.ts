@@ -1729,8 +1729,12 @@ export const readFolderPage = async (
   if (found instanceof ElysiaStatus) {
     return found;
   }
-  const { rel, real, info } = found;
-  const total = info.size;
+  return await readPage(found.rel, found.real, offset);
+};
+
+/** {@link readFolderPage} of the file at `real`, which its reader knows as `rel`. */
+export const readPage = async (rel: string, real: string, offset = 0) => {
+  const { size: total } = await stat(real);
   if (offset > total) {
     return problem(422, {
       code: "folder-page-past-end",

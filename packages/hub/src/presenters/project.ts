@@ -23,12 +23,13 @@ import type {
   FolderPicture,
 } from "../project-folder";
 import type { RelayCreated } from "../relay-created";
+import type { AttachedHanded } from "../task-attached";
 import { ago, ahead, count, lines, listed, quote, valueExcerpt } from "./words";
 
 /** A list line's mark, which a single answer says as its kind. */
 const LIST_MARK = /^- /u;
 
-type FolderRead = FolderListing | FolderPage | FolderPicture;
+type FolderRead = AttachedHanded | FolderListing | FolderPage | FolderPicture;
 
 /** A picture's line, beside it: its path, what it is, its own size, and the size it is shown at when that is another. */
 const pictureLine = ({ path, picture, size }: FolderPicture): string => {
@@ -48,6 +49,9 @@ const pictureShown = ({ picture }: FolderPicture) => [
  * the next one starts, so a cut answer never loses the way on.
  */
 export const folderReadWords = (read: FolderRead): Presented => {
+  if ("handed" in read) {
+    return `${read.handed} is a file no reading shows, so it was copied to ${read.at}: open it there with your own tools.`;
+  }
   if ("picture" in read) {
     return { text: pictureLine(read), pictures: pictureShown(read) };
   }

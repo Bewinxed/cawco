@@ -658,6 +658,9 @@ export interface QueuedDelegate {
   unreadable: boolean;
 }
 
+/** The slash an inputs folder may be named with. */
+const TRAILING_SLASH = /\/$/u;
+
 /** A start the hub makes itself: never from a session's words or conversation, and always saying why it was made. */
 export type HubStart = Omit<
   WorkItemRequest,
@@ -4299,6 +4302,60 @@ export const createWorkItems = ({
   };
 
   /**
+   * `entries` read as `reader` hands them, written into session `row`'s
+   * inputs folder, then `sendLanded` called with where: in one step of its
+   * workspace's turn, or, for a session with no work item, its own folder.
+   */
+  const landInputs = async <T>(
+    row: InstanceRow,
+    item: WorkItemRow | undefined,
+    reader: InstanceRow,
+    entries: unknown[],
+    sendLanded: (landed: HandoffInputs) => T
+  ) => {
+    // Read before a retired workspace is cut again: an input that may not
+    // go stops the handoff before anything is cut.
+    const inputs = await readInputs(entries, reader);
+    if (inputs instanceof ElysiaStatus) {
+      return inputs;
+    }
+    const named = inputs.files.map(({ name, from: read }) => ({
+      name,
+      from: read,
+    }));
+    if (!item) {
+      const folder = await handInto(
+        row.machineId,
+        { session: row.id, cwd: row.cwd, ...workplaceWord(row) },
+        inputs,
+        row
+      );
+      if (folder instanceof ElysiaStatus) {
+        return folder;
+      }
+      // No folder: the inputs named no file, so the message names none.
+      return sendLanded({ folder: folder ?? "", inputs: named, cut: false });
+    }
+    return await workspaces.goOnIn(item.workspaceId, async (workspace, cut) => {
+      if (!workspace || workspace.state === "archived") {
+        return problem(409, {
+          code: "work-item-handoff-workspace-gone",
+          detail: `${item.title} (${shortId(item.id)}) is in workspace ${shortId(item.workspaceId)}, which is ${workspace?.state ?? "gone"}: nowhere to put inputs.`,
+        });
+      }
+      const unhanded = await handIn(workspace, inputs, row);
+      if (unhanded) {
+        return unhanded;
+      }
+      return sendLanded({
+        folder: `$TMPDIR/${INPUTS_DIR}/`,
+        inputs: named,
+        cut,
+      });
+    });
+  };
+
+  /**
    * `inputs` put into `workspace`'s `$TMPDIR/inputs/` on its machine for
    * `receiver`, the session that reads them, before a brief names them
    * ({@link handInto}).
@@ -7301,48 +7358,22 @@ export const createWorkItems = ({
           ),
         });
       }
-      // Read before a retired workspace is cut again: an input that may not
-      // go stops the handoff before anything is cut.
-      const inputs = await readInputs(entries, caller);
-      if (inputs instanceof ElysiaStatus) {
-        return inputs;
-      }
-      const named = inputs.files.map(({ name, from: read }) => ({
-        name,
-        from: read,
-      }));
-      if (!item) {
-        const folder = await handInto(
-          row.machineId,
-          { session: row.id, cwd: row.cwd, ...workplaceWord(row) },
-          inputs,
-          row
-        );
-        if (folder instanceof ElysiaStatus) {
-          return folder;
-        }
-        // No folder: the inputs named no file, so the message names none.
-        return sendLanded({ folder: folder ?? "", inputs: named, cut: false });
-      }
-      return await workspaces.goOnIn(
-        item.workspaceId,
-        async (workspace, cut) => {
-          if (!workspace || workspace.state === "archived") {
-            return problem(409, {
-              code: "work-item-handoff-workspace-gone",
-              detail: `${item.title} (${shortId(item.id)}) is in workspace ${shortId(item.workspaceId)}, which is ${workspace?.state ?? "gone"}: nowhere to put inputs.`,
-            });
-          }
-          const unhanded = await handIn(workspace, inputs, row);
-          if (unhanded) {
-            return unhanded;
-          }
-          return sendLanded({
-            folder: `$TMPDIR/${INPUTS_DIR}/`,
-            inputs: named,
-            cut,
-          });
-        }
+      return await landInputs(row, item, caller, entries, sendLanded);
+    },
+
+    /**
+     * What the hub holds, `entry` (hub handed-input.ts), put into session
+     * `row`'s own inputs folder, for a read of its own no answer can carry (a
+     * PDF on a task's comment): where the file is, to the session.
+     */
+    async handItself(row: InstanceRow, entry: HeldInput) {
+      return await landInputs(
+        row,
+        itemOf(row),
+        row,
+        [entry],
+        ({ folder, inputs }) =>
+          `${folder.replace(TRAILING_SLASH, "")}/${inputs[0]?.name ?? ""}`
       );
     },
 

@@ -10895,6 +10895,7 @@ export const createServer = (
         : Boolean(registry.agent(machineId)),
     leadHome,
     workPlaces,
+    handItself: (row, entry) => workItems.handItself(row, entry),
     folderChanged: (projectId) => {
       tasks.touched(projectId);
       decisionsChanged(projectId);
