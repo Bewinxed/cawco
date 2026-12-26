@@ -262,7 +262,7 @@ import { createComponentKind } from "./kinds/component";
 import { createPageKind, newestHash } from "./kinds/page";
 import { createPreviewKind } from "./kinds/preview";
 import type { LaneRead } from "./lane";
-import { createMarks, labelOf, linkOfPin } from "./marks";
+import { createMarks, heardStanding, labelOf, linkOfPin } from "./marks";
 import {
   type ArtifactFacts,
   answeredWhole,
@@ -5973,6 +5973,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           const editedAt = edited
             ? Date.now()
             : getMeta(doc, "graph")?.editedAt;
+          if (getMeta(doc, "graph")?.build !== key) {
+            // Heard of the code before it: the same words met in this one are news.
+            const meta = docMeta(doc);
+            meta.set(
+              "errorsHeard",
+              heardStanding(
+                meta.get("errorsHeard") ?? [],
+                meta.get("stage")?.errors ?? []
+              )
+            );
+          }
           setMeta(doc, "graph", {
             build: key,
             ...(editedAt === undefined ? {} : { editedAt }),
