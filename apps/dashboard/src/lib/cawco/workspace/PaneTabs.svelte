@@ -1224,6 +1224,14 @@
         data-tone={tab.tone}
         onpointerdown={(event) => {
           pressedTab(chosen);
+          // The close's press is its own, so a hand that slips on the X still
+          // closes the tab: a drag's release swallows the click (tab-drag).
+          if (
+            event.target instanceof Element &&
+            event.target.closest('[data-slot="tclose"]')
+          ) {
+            return;
+          }
           if (!chosen) {
             warm.reach(leaf.id, tab.id);
           }

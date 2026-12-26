@@ -155,10 +155,11 @@
      sits inside the segment and the focus ring round both. The box paints
      the tab's fill: chosen, the segment lifted off the groove (flat, the
      interface grey); under a resting pointer, the hover's grey. Only a tab
-     with something after its hit carries end padding. Every other child of
-     the box (the trailing control a host renders) rises at the hit's level;
-     the hit is not positioned. A control over
-     the box's end (`over`) stands before the hit, so the hit stays last
+     with something after its hit carries end padding. The hit's area spans the
+     box, so every other child (the trailing control a host renders, a control
+     over the box's end) stands a level above it and takes its own presses,
+     wherever it is in the markup; the hit is not positioned. A control over
+     the box's end (`over`) comes before the hit, so the hit stays last
      and keeps its end padding. -->
 <span
   data-tab-item-selected={lit || undefined}
@@ -197,10 +198,9 @@
        (PaneTabs' phone row). Last in the box: the hit's own end padding.
        When a trailing control follows, the box's end padding keeps it off
        the segment's edge. Its area (`before:`) sits under the hit's
-       content, and a trailing control, later in the box, stands over it and
-       takes its own presses. -->
+       content. -->
   {#if over}
-    <!-- Over the box's end, at the hit's level, taking no room: shown on a
+    <!-- Over the box's end, taking no room: shown on a
          desk while the pointer rests on the tab or the focus is in it, as
          the hit's end fades out under it (`fade-under-end`). A finger's
          tab has none: it reaches the same act from the tab's options. -->
@@ -217,7 +217,7 @@
     data-hit
     aria-selected={selected}
     class={[
-      "hitbox pointer-coarse:hitbox:touch-area static z-3 flex min-w-0 flex-auto items-center gap-tab-hit-gap self-stretch rounded-inherit border-none border-current background-transparent py-0 ps-tab-hit-ps text-(length:--text) leading-none whitespace-nowrap text-inherit no-underline outline-off last:pe-tab-px-end before:absolute before:inset-0 before:-z-1",
+      "hitbox pointer-coarse:hitbox:touch-area static z-2 flex min-w-0 flex-auto items-center gap-tab-hit-gap self-stretch rounded-inherit border-none border-current background-transparent py-0 ps-tab-hit-ps text-(length:--text) leading-none whitespace-nowrap text-inherit no-underline outline-off last:pe-tab-px-end before:absolute before:inset-0 before:-z-1",
       over &&
         "desk:fine:group-hover/ff-tab:fade-under-end desk:fine:group-focus-within/ff-tab:fade-under-end",
     ]}
