@@ -56690,6 +56690,22 @@
           "available": {
             "type": "boolean"
           },
+          "blocked": {
+            "description": "`workspace` only, on a machine with every program that still can't make a\nworkspace's view (agent boundary/host-needs.ts): `why`, the plain\nsentence a refusal and the machine's row both say, and `said`, what the\nrefused program printed. `installCommand` holds the command that fixes\nit, empty when there is none.",
+            "type": "object",
+            "properties": {
+              "said": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "said",
+              "why"
+            ]
+          },
           "id": {
             "$ref": "#/components/schemas/MachineCapabilityId"
           },

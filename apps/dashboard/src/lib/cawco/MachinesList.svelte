@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { BinaryUpdatePhase } from "@cawco/core/binary-updates";
   import { bringIntoView } from "@cawco/core/bring-into-view";
+  import { PROBE_CAPABILITIES } from "@cawco/core/capabilities";
   import { detach } from "@cawco/core/detach";
   import { machineLabel } from "@cawco/core/machine-names";
   import { connectWords } from "@cawco/core/words/connect";
@@ -8,6 +9,7 @@
     workspaceNeedsDetails,
     workspaceNeedsRow,
     workspaceNeedsWords,
+    workspaceViewWords,
   } from "@cawco/core/words/workspace-needs";
   import { Button } from "#lib/components/ui/button/index.js";
   /**
@@ -39,6 +41,7 @@
   import { retryFleetItems } from "./fleet";
   import { signInsWaiting } from "./fleet-faults";
   import { home } from "./home/home-state.svelte";
+  import { answeredOr } from "./hub/control";
   import { answerMachine, waitingMachines } from "./hub-auth.svelte";
   import ItemFaults from "./ItemFaults.svelte";
   import MachineMenu from "./MachineMenu.svelte";
@@ -46,6 +49,7 @@
   import RowFault from "./RowFault.svelte";
   import SignInWaits from "./SignInWaits.svelte";
   import { boardStore, type Machine } from "./stores/board.svelte";
+  import { machineControl } from "./stores/machines";
   import { cellFor } from "./updates/model";
   import { updates } from "./updates/updates.svelte";
 
@@ -178,12 +182,13 @@
     return cellFor(machine, updates.policy);
   }
   /**
-   * What the machine lacks for a delegate's workspace, as its report says
-   * (core workspace-needs.ts), its install command in a well of its own with
-   * Copy, and where each tool was looked for under Show details. On Fleet
-   * alone, where the machines are what the page is about: nothing but a
-   * delegate waits on it, a delegate's refusal says it whole, and in the
-   * sidebar it stood as an alarm beside a session that ran without any of it.
+   * What the machine lacks for a delegate's workspace, or why it can't make
+   * one, as its report says (agent boundary/host-needs.ts), the command that
+   * fixes it in a well of its own with Copy, under Show details where each
+   * tool was looked for or what the refused program printed. On Fleet alone,
+   * where the machines are what the page is about: nothing but a delegate
+   * waits on it, a delegate's refusal says it whole, and in the sidebar it
+   * stood as an alarm beside a session that ran without any of it.
    */
   function needsOf(machine: Machine) {
     const needs = machine.machineCapabilities?.items.find(
@@ -194,9 +199,20 @@
     }
     const missing = needs.missing ?? [];
     return {
-      reason: workspaceNeedsRow(missing, needs.installCommand),
+      reason:
+        needs.blocked?.why ?? workspaceNeedsRow(missing, needs.installCommand),
       command: needs.installCommand,
-      details: workspaceNeedsDetails(missing),
+      details: needs.blocked?.said ?? workspaceNeedsDetails(missing),
+      // A refused view is tried again on the person's word; a missing
+      // program is noticed by the machine's own beat.
+      again: needs.blocked
+        ? async () => {
+            answeredOr(
+              machine.machineId,
+              await machineControl(machine.machineId, PROBE_CAPABILITIES, [])
+            );
+          }
+        : undefined,
     };
   }
   function updateFault(machine: Machine) {
@@ -371,6 +387,9 @@
           <RowFault again={updateFailed?.again} reason={updateFailed?.reason} />
           <!-- What a delegate's workspace needs here and the machine lacks: how to install it. -->
           <RowFault
+            again={needs?.again}
+            againLabel={workspaceViewWords.checkAgain}
+            againPending={workspaceViewWords.checking}
             command={needs?.command}
             copyLabel={workspaceNeedsWords.copyCommand}
             data-workspace-needs

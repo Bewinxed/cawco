@@ -1,10 +1,11 @@
 /**
- * What a machine lacks for a delegate's workspace, in the person's words:
- * the refusal of a delegate there (agent workspace.ts, place-repo.ts,
+ * What a machine lacks for a delegate's workspace, or what stops it making
+ * one, in the person's words: the refusal of a delegate there (agent
+ * workspace.ts, place-repo.ts,
  * boundary/; hub work-items.ts passes it on whole) and the fault under the
  * machine's row (dashboard MachinesList.svelte), both read from the
- * machine's one report of it (core workspace-needs.ts, the `workspace`
- * capability). The install command always stands apart, so it is copied as
+ * machine's one report of it (agent boundary/host-needs.ts, the `workspace`
+ * capability). The command that fixes it always stands apart, so it is copied as
  * it is: on its own last line of the refusal, in its own copy well on the
  * row. The app draws none of it, so these are not written into it
  * (scripts/words-swift.ts).
@@ -13,8 +14,44 @@
 import { andList } from "@cawco/providers/names";
 import type { WorkspaceTool } from "../capabilities";
 
-/** How every refusal of these begins: the hub knows one by it (workspaces.ts `openWorkspace`). */
+/** How every refusal of these begins, a missing program's or a view's: the hub knows one by it (workspaces.ts `openWorkspace`). */
 const WORKSPACE_NEEDS_LEAD = "This machine is missing";
+const WORKSPACE_VIEW_LEAD = "Delegates can't start here:";
+
+/** One sentence for a machine whose programs are there and which still can't make a workspace: why, that sessions still run, and the way out. */
+const viewRefused = (why: string, wayOut: string): string =>
+  `${WORKSPACE_VIEW_LEAD} ${why}. Sessions still run.${wayOut ? ` ${wayOut}` : ""}`;
+
+/** Why bwrap could not make a workspace's view here, each by its cause (agent boundary/host-needs.ts). */
+export const workspaceViewWords = {
+  apparmor: (bwrap: string) =>
+    viewRefused(
+      `AppArmor stops ${bwrap} from making their workspace`,
+      "Run this once:"
+    ),
+  nested: (bwrap: string) =>
+    viewRefused(
+      `CawCo runs inside another bwrap sandbox, where AppArmor stops ${bwrap} from making their workspace`,
+      "Run this once to turn that AppArmor profile off:"
+    ),
+  usernsOff: (bwrap: string, settings: string) =>
+    viewRefused(
+      `user namespaces are off (${settings}), so ${bwrap} can't make their workspace`,
+      "Run this once to turn them on:"
+    ),
+  container: (bwrap: string) =>
+    viewRefused(
+      `this container doesn't let ${bwrap} make their workspace`,
+      "Run CawCo outside the container, or let the container create user namespaces."
+    ),
+  unknown: (bwrap: string) =>
+    viewRefused(`${bwrap} could not make their workspace`, ""),
+  /** In place of bwrap's words, when it said nothing before it was stopped. */
+  noAnswer: (seconds: number) => `It did not answer within ${seconds} s.`,
+  /** The row's act after the person ran the command. */
+  checkAgain: "Check again",
+  checking: "Checking…",
+};
 
 export const workspaceNeedsWords = {
   /** What happened: the tools it lacks, each group with what it is for (the walls', the checkout's). */
@@ -82,7 +119,8 @@ export const workspaceNeedsRow = (
 
 /** Whether `words` are a refusal of {@link workspaceNeedsRefusal}'s, as they reach the hub. */
 export const isWorkspaceNeedsRefusal = (words: string): boolean =>
-  words.startsWith(WORKSPACE_NEEDS_LEAD);
+  words.startsWith(WORKSPACE_NEEDS_LEAD) ||
+  words.startsWith(WORKSPACE_VIEW_LEAD);
 
 /**
  * The refusal of a delegate on a machine that lacks `missing`, as plain

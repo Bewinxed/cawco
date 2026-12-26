@@ -125,18 +125,19 @@ export const welcome = async ({
   opens,
   saysPath,
 }: WelcomeOptions): Promise<void> => {
+  // What would stop a delegate here, in the words a refusal would say it
+  // (git, which projects need too, among what can be missing).
+  const { hostWorkspaceNeeds } = await import("@cawco/agent/host-needs");
+  const workspace = await hostWorkspaceNeeds();
+  if (!workspace.available) {
+    console.log(workspace.reason);
+  }
   // A machine a hub's command adds is brought its agents by that hub (hub
   // installs.ts `readyHarnesses`): asked here too, both would install one.
   if (!process.env[INSTALL_CODE_ENV]) {
     const { anyHarnessInstalled, probeMachineCapabilities } =
       await import("@cawco/agent/machine-capabilities");
     const { items } = await probeMachineCapabilities();
-    const git = items.find((item) => item.id === "git");
-    if (git && !git.available) {
-      console.log(
-        `Git is missing, and projects need it. To install it:\n  ${git.installCommand}`
-      );
-    }
     if (!(await anyHarnessInstalled())) {
       await offerAgent({ ask, items, log });
     }

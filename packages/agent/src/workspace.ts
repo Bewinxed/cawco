@@ -109,7 +109,6 @@ import {
   holdsNothing,
 } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
-import { refuseShortOfWorkspace } from "@cawco/core/workspace-needs";
 import {
   cawcoWrote,
   excludedPaths,
@@ -122,6 +121,7 @@ import { z } from "zod";
 import { stopWorkspaceBoundary, whileBoundaryClosed } from "./boundary/control";
 import { addAccount, addSpill } from "./boundary/decisions";
 import { ensureBoundary } from "./boundary/ensure";
+import { refuseShortOfWorkspace } from "./boundary/host-needs";
 import { setProject } from "./boundary/looks";
 import { closeUnderWay, isStarting } from "./boundary/state";
 import { closeBoundary, removeWorkspaceDirs } from "./boundary/stop";
@@ -1091,7 +1091,7 @@ export const createWorkspace = async (
   >
 ): Promise<WorkspaceCheckout> => {
   // What this machine lacks first, before the folder is read at all.
-  refuseShortOfWorkspace();
+  await refuseShortOfWorkspace();
   const asked: CreateAsked = {
     account: account ?? null,
     first: first ?? null,

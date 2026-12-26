@@ -4302,6 +4302,7 @@ const MachineCapabilityShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       addresses: z.array(z.string()).optional(),
       available: z.boolean(),
+      blocked: z.object({ said: z.string(), why: z.string() }).optional(),
       id: z.union([
         z.literal("git"),
         HarnessToolShape.unwrap(),

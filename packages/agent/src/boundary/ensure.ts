@@ -126,7 +126,7 @@ import { readRecord } from "@cawco/core/state-file";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKind, workspaceIdKindOf } from "@cawco/core/workspace-id";
 import type { Policy } from "@cawco/core/workspace-judge";
-import { systemProgram, workspaceNeeds } from "@cawco/core/workspace-needs";
+import { systemProgram } from "@cawco/core/workspace-needs";
 import { workspacePolicy } from "@cawco/core/workspace-policy";
 import { namedAndMore } from "@cawco/providers/names";
 import { Deferred, Effect, Fiber, Schema } from "effect";
@@ -171,6 +171,7 @@ import {
   hookScript,
   socketAddress,
 } from "./hook-judge";
+import { hostWorkspaceNeeds } from "./host-needs";
 import { judgeFor, settling, whileArming } from "./judge-process";
 import {
   keeperTakingOver,
@@ -383,8 +384,8 @@ const ensure = async (ref: WorkspaceRef): Promise<Boundary> => {
       `workspace boundaries run on Linux and macOS, and this machine runs ${process.platform}`
     );
   }
-  // Its walls' tools; a workspace's checkout is refused before it is cut (workspace.ts).
-  const needs = workspaceNeeds(undefined, "walls");
+  // Its walls; a workspace's checkout is refused before it is cut (workspace.ts).
+  const needs = await hostWorkspaceNeeds({ again: true, need: "walls" });
   if (!needs.available) {
     throw refusal(ref.id, needs.reason ?? "");
   }
