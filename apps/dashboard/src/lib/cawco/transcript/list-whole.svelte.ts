@@ -261,6 +261,18 @@ export class ListWhole {
     parked: 0,
   };
 
+  /** How much taller the foot and the parked room are laid out than their observer last said (`rooms`), px: read on a layout just done. */
+  roomsGrew(): number {
+    const laid = (node: HTMLElement | undefined): number =>
+      node?.getBoundingClientRect().height ?? 0;
+    return this.rooms.measured
+      ? laid(this.foot) +
+          laid(this.#host.pin.parkedRoom) -
+          this.rooms.foot -
+          this.rooms.parked
+      : 0;
+  }
+
   /**
    * THE ROWS ON SCREEN STAND WHERE THE READER LEFT THEM.
    *

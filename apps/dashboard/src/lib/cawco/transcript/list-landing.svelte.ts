@@ -45,6 +45,7 @@ export interface ListLandingHost {
     readonly listing: HTMLElement | undefined;
     readonly parkedRoom: HTMLElement | undefined;
     readonly pinBottom: (tail?: Tail | null) => void;
+    readonly placed: () => void;
     readonly readerScrolledFirst: () => boolean;
     readonly readTail: () => Tail | null;
     readonly restsWherePut: () => void;
@@ -184,6 +185,7 @@ export class ListLanding {
     const refocus = this.#focusInFirst();
     this.#host.older.keepRoom();
     this.#host.shown = true;
+    this.#host.pin.placed();
     if (refocus) {
       detach(tick().then(refocus), "tick");
     }
