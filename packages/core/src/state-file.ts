@@ -23,7 +23,7 @@
  * rest proceed.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
   fchmodSync,
@@ -74,6 +74,19 @@ const DEFAULT_MODE = 0o666;
  */
 // @limit external: a process id is at most 4194304 on Linux (PID_MAX_LIMIT, proc_sys_kernel(5)), 99998 on macOS
 export const TEMPORARY_ROOM = "..cawco-4194304-01234567.tmp".length;
+
+/** How many bytes a file's name may take (NAME_MAX, on Linux and APFS). */
+const NAME_BYTES = 255;
+
+/**
+ * The name `<name><ext>` of a file this module writes, for a `name` as long
+ * as what it names (a folder's encoded path): its hash in its place when the
+ * whole would not fit.
+ */
+export const fittingName = (name: string, ext: string): string =>
+  Buffer.byteLength(name + ext) + TEMPORARY_ROOM <= NAME_BYTES
+    ? `${name}${ext}`
+    : `${createHash("sha256").update(name).digest("hex")}${ext}`;
 
 const temporaryFor = (path: string, scratchDir?: string): string =>
   join(

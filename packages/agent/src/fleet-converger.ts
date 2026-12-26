@@ -982,7 +982,11 @@ export class FleetConverger {
     ) {
       return launched;
     }
-    const launcher = await resolveMcpLauncher(config);
+    // One row's launch that throws (npm answering no JSON, an installs dir
+    // that takes no file) is that row's failure, never the sync's.
+    const launcher = await resolveMcpLauncher(config).catch(
+      (error: unknown) => ({ failed: errorText(error) })
+    );
     if ("config" in launcher) {
       this.#launched.set(key, { asked, launcher });
     } else {

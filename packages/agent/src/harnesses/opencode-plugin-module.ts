@@ -99,7 +99,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { CODE_MODE_TOOL } from "@cawco/core/ask-tools";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
-import type { FleetMcpConfig } from "@cawco/core/fleet";
+import { type FleetMcpConfig, placeKeyOf } from "@cawco/core/fleet";
 import { folderGateId } from "@cawco/core/gateway-paths";
 import {
   type HookEvent,
@@ -110,6 +110,7 @@ import {
 import { SESSION_WIRING } from "@cawco/core/session-env";
 import { shortId } from "@cawco/core/short-id";
 import { signalGroup, spawnedPid } from "@cawco/core/signal";
+import { fittingName } from "@cawco/core/state-file";
 import { planModeWords } from "@cawco/core/words/plan-mode";
 import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import type * as Judge from "@cawco/core/workspace-judge";
@@ -917,7 +918,7 @@ const placeAt = (directory: string): FleetPlaceSet | undefined => {
     ...ups(realOf(directory)),
   ])) {
     const place = rulesIn<FleetPlaceSet>(
-      join(settings.fleetPlaces, `${encodeURIComponent(folder)}.json`),
+      join(settings.fleetPlaces, fittingName(placeKeyOf(folder), ".json")),
       "taken-away"
     );
     if (place) {

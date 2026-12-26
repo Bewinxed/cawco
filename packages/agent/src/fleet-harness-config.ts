@@ -28,6 +28,7 @@ import { lastLines } from "@cawco/core/words/helpers";
 import { z } from "zod";
 import { readRow } from "./claude-rows";
 import type { SetHarnessConfig } from "./fleet-set-rows";
+import { removeOrSay } from "./remove-or-say";
 import { resolveBin, toolEnv } from "./tools";
 
 /** How long one package's `npm install` gets: a first install of a package with its dependencies, as an MCP server's (mcp-install.ts). */
@@ -224,7 +225,7 @@ const pruneUnder = async (
     names
       .map((name) => join(root, name))
       .filter((dir) => !kept.has(dir))
-      .map((dir) => rm(dir, { recursive: true, force: true }))
+      .map((dir) => removeOrSay(dir))
   );
 };
 

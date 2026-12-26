@@ -4,9 +4,9 @@
  * there, beside the trees placed inside the folder itself (its
  * `.claude/skills`, `.claude/rules/cawco`). One file per place, in a dir of
  * CawCo's own (core paths/fleet.ts `fleetPlacesDir`), named by the place key
- * (core `placeKeyOf`): the fleet's converge writes each place's
- * (fleet.ts `converge`, fleet-converger.ts `#syncFleet`), a workspace's cut writes
- * its clone's alone (fleet-converger.ts `placeClone`), and an archive removes it
+ * (core `placeKeyOf`, or its hash for a folder too deep to name a file by):
+ * the fleet's converge writes each place's (fleet.ts `converge`,
+ * fleet-converger.ts `#syncFleet`), a workspace's cut writes its clone's alone (fleet-converger.ts `placeClone`), and an archive removes it
  * with the clone. No place's content is in a file every session on the
  * machine reads (fleet-mcp-set.ts, fleet-harness-set.ts hold the fleet's
  * own), so a workspace's cut or archive moves nothing machine-wide.
@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { type FleetMcpConfig, placeKeyOf } from "@cawco/core/fleet";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { fleetPlacesDir } from "@cawco/core/paths/fleet";
+import { fittingName } from "@cawco/core/state-file";
 import {
   dropRules,
   FleetRulesUnread,
@@ -46,29 +47,29 @@ export interface FleetPlaceSet {
   skills: Record<string, string>;
 }
 
-/** A place's file. */
-const fileOf = (cwd: string): string =>
-  join(fleetPlacesDir(), `${placeKeyOf(cwd)}.json`);
-
 const EXT = ".json";
 
-/** The place a file's name names ({@link fileOf}). */
-const cwdOf = (name: string): string => {
-  const key = name.slice(0, -EXT.length);
-  try {
-    return decodeURIComponent(key);
-  } catch {
-    return key;
-  }
-};
+/** A place's file. */
+const fileOf = (cwd: string): string =>
+  join(fleetPlacesDir(), fittingName(placeKeyOf(cwd), EXT));
 
-/** The place's file, for what a session starts with or answers by: none when there is none; throws {@link FleetRulesUnread} for one that can't be read (fleet-rules-file.ts). */
-const placeRules = (cwd: string): Promise<FleetPlaceSet | undefined> =>
-  readRules(fileOf(cwd), FleetPlaceSetShape, "taken-away");
+/** Every place's file on this machine. */
+const placeFiles = async (): Promise<string[]> =>
+  (await readdir(fleetPlacesDir()).catch((): string[] => []))
+    .filter((name) => name.endsWith(EXT))
+    .map((name) => join(fleetPlacesDir(), name));
 
-/** The place's file as a fleet sync reads it, which writes it: none for one it can't read. */
+/** A place's file, for what a session starts with or answers by: none when there is none; throws {@link FleetRulesUnread} for one that can't be read (fleet-rules-file.ts). */
+const placeRules = (file: string): Promise<FleetPlaceSet | undefined> =>
+  readRules(file, FleetPlaceSetShape, "taken-away");
+
+/** A place's file as a fleet sync reads it, which writes it: none for one it can't read. */
+const syncedPlace = (file: string): Promise<FleetPlaceSet | undefined> =>
+  placeRules(file).catch(() => undefined);
+
+/** The file of the place `cwd` as a fleet sync reads it ({@link syncedPlace}). */
 export const readPlaceSet = (cwd: string): Promise<FleetPlaceSet | undefined> =>
-  placeRules(cwd).catch(() => undefined);
+  syncedPlace(fileOf(cwd));
 
 /** Each place's file's writes, one after another per file, so one's fields never land over another's; other places' files are written beside them. */
 const writing = makeKeyedLock<string>();
@@ -96,37 +97,30 @@ export const keepPlaceSet = (
     await writeRules(fileOf(cwd), set);
   });
 
+const dropPlaceFile = (file: string): Promise<void> =>
+  writing.run(file, () => dropRules(file));
+
 /** Place `cwd`'s file taken away: the place is gone (its clone archived). */
-export const dropPlaceSet = (cwd: string): Promise<void> => {
-  const file = fileOf(cwd);
-  return writing.run(file, () => dropRules(file));
-};
+export const dropPlaceSet = (cwd: string): Promise<void> =>
+  dropPlaceFile(fileOf(cwd));
 
 /** Each place whose file on this machine can't be read, with why. */
 export const placesUnread = async (): Promise<FleetRulesUnread[]> => {
-  const names = await readdir(fleetPlacesDir()).catch((): string[] => []);
   const read = await Promise.all(
-    names
-      .filter((name) => name.endsWith(EXT))
-      .map((name) =>
-        placeRules(cwdOf(name)).then(
-          () => undefined,
-          (error: unknown) =>
-            error instanceof FleetRulesUnread ? error : undefined
-        )
+    (await placeFiles()).map((file) =>
+      placeRules(file).then(
+        () => undefined,
+        (error: unknown) =>
+          error instanceof FleetRulesUnread ? error : undefined
       )
+    )
   );
   return read.filter((one) => one !== undefined);
 };
 
-/** Every place's file on this machine. */
+/** What every place's file on this machine holds. */
 export const placeSets = async (): Promise<FleetPlaceSet[]> => {
-  const names = await readdir(fleetPlacesDir()).catch((): string[] => []);
-  const sets = await Promise.all(
-    names
-      .filter((name) => name.endsWith(EXT))
-      .map((name) => readPlaceSet(cwdOf(name)))
-  );
+  const sets = await Promise.all((await placeFiles()).map(syncedPlace));
   return sets.filter((set): set is FleetPlaceSet => set !== undefined);
 };
 
@@ -134,13 +128,9 @@ export const placeSets = async (): Promise<FleetPlaceSet[]> => {
 export const keepOnlyPlaceSets = async (
   places: readonly string[]
 ): Promise<void> => {
-  const names = await readdir(fleetPlacesDir()).catch((): string[] => []);
+  const kept = new Set(places.map(fileOf));
   await Promise.all(
-    names
-      .filter((name) => name.endsWith(EXT))
-      .map(cwdOf)
-      .filter((cwd) => !places.includes(cwd))
-      .map(dropPlaceSet)
+    (await placeFiles()).filter((file) => !kept.has(file)).map(dropPlaceFile)
   );
 };
 
@@ -165,7 +155,7 @@ export const placeSetAt = async (
   await rulesWhole();
   const real = await realpath(cwd).catch(() => cwd);
   for (const folder of new Set([...upFrom(cwd), ...upFrom(real)])) {
-    const set = await placeRules(folder);
+    const set = await placeRules(fileOf(folder));
     if (set) {
       return set;
     }
