@@ -356,7 +356,7 @@
          and shadow, which stand outside the band's box. -->
     <div
       data-slot="hub-band-row"
-      class="absolute inset-x-0 top-0 overflow-y-clip fold-room-0 pe-content-end max-desk:ps-content-start"
+      class="absolute inset-x-0 top-0 overflow-clip fold-room-0 pe-content-end max-desk:ps-content-start"
     >
       <!-- The sentence and its button on one row, the row at least the
            button's height whether a state has one or not, and two lines tall

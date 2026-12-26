@@ -1843,7 +1843,7 @@
                but gives up the row; gone, it is not drawn. -->
           <div
             data-slot="slot-tabs"
-            class="contain-layout contain-size relative grow shrink basis-0 self-stretch min-w-0 overflow-x-clip slot-take-turns data-shell-away:absolute data-shell-away:inset-0 max-desk:group-data-hosting/top:hidden coarse:portrait:group-data-hosting/top:hidden"
+            class="contain-layout contain-size relative grow shrink basis-0 self-stretch min-w-0 overflow-clip fold-flat slot-take-turns data-shell-away:absolute data-shell-away:inset-0 max-desk:group-data-hosting/top:hidden coarse:portrait:group-data-hosting/top:hidden"
             data-shell-away={!hosting || undefined}
             inert={!hosting}
             {@attach followPanes}

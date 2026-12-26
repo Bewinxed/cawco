@@ -1259,7 +1259,7 @@
                 >
                   <div
                     bind:this={ruler}
-                    class="absolute inset-0 overflow-x-clip type-code leading-none num"
+                    class="absolute inset-0 overflow-clip fold-flat type-code leading-none num"
                     aria-hidden="true"
                     data-slot="ruler-lane"
                     {@attach frameSize(
@@ -1445,7 +1445,7 @@
                   </span>
                 </div>
                 <div
-                  class="relative flex min-w-0 items-center px-items @max-sm/move:min-h-control-md"
+                  class="relative flex min-w-0 items-center px-items @max-sm/move:min-h-control-md coarse:@max-sm/move:min-h-control-lg"
                   data-slot="lane"
                 >
                   <!-- A press on its empty part scrubs, as the ruler does; with Shift, a press on a bar too. -->
@@ -1453,7 +1453,8 @@
                     {@attach laneScrub}
                     class={[
                       "relative flex size-full min-w-0 cursor-ew-resize items-center",
-                      (zoomed || scale !== laneEnd) && "overflow-x-clip",
+                      (zoomed || scale !== laneEnd) &&
+                        "overflow-clip fold-flat",
                     ]}
                     role="presentation"
                     title={words.laneScrub}

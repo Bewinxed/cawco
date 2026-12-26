@@ -97,6 +97,11 @@
 //   `p-*`) and a clip with no foot said are refused, but for one whose
 //   content is flat (`fold-flat`, cut words, text or media), and so is
 //   `overflow-clip-margin`.
+// - house/clip-both-axes: a box clips both axes (`overflow-clip`), or
+//   scrolls. One that clips a single axis is refused, but for a line of
+//   text: until WebKit bug 330142's fix is in the oldest Safari the product
+//   meets, what is composited in it is drawn up to a point off. The CSS half
+//   is Biome's (scripts/lint/clip-both-axes.grit).
 // - house/overscroll-by-kit: a scroller's overscroll is the kit's
 //   (design.css `overflow-auto` and its like): the outermost box holds the
 //   drag that reaches its end, and one inside another scroller hands it on.
@@ -141,6 +146,21 @@ export const FOLDS =
 const KEEPS_FOOT = /^(?:kit-edge-fade-block|fold-room-.+|fold-bleed)$/u;
 /** A clip that cuts its words at its edge: what it holds is text. */
 const CUTS_WORDS = /^(?:truncate|text-ellipsis|line-clamp-.+)$/u;
+/** Elements that hold text alone. */
+const TEXT_TAGS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "label"]);
+/** Whether a box's `axis` scrolls or is hidden, by its own class or by both axes'. */
+const closesAxis = (bases, axis) =>
+  bases.some((base) =>
+    [
+      `overflow-${axis}-auto`,
+      `overflow-${axis}-scroll`,
+      `overflow-${axis}-hidden`,
+      "overflow-auto",
+      "overflow-scroll",
+      "overflow-hidden",
+      "overflow-clip",
+    ].includes(base)
+  );
 /** Elements that hold text or media alone, never a lifted piece. */
 const FLAT_TAGS = new Set([
   "p",
@@ -248,6 +268,48 @@ export function foldRooms(model) {
           message: `"${entry.name}" clips with no room at its foot for a lift there (tokens.css \`--fold-reach\`), so a lifted piece at its foot has its shadow cut at the fold. Say its foot as \`fold-room-<step>\` (\`fold-room-0\` for the fold's room alone; \`fold-bleed\` for a box that sizes to what it holds), or \`fold-flat\` where no lift stands at its foot (rows, words, a picture, a pane a scroller fills).`,
         });
       }
+    }
+  }
+  return findings;
+}
+
+/** A clip on one axis, the other named by {@link OTHER_AXIS}. */
+const ONE_AXIS_CLIP = /^overflow-(x|y)-clip$/u;
+const OTHER_AXIS = { x: "y", y: "x" };
+/** What the box holds is a line of text, which nothing composites. */
+const ONE_LINE = /^whitespace-nowrap$/u;
+/**
+ * house/clip-both-axes: a box that clips one axis and leaves the other open.
+ * WebKit draws such a clip 2^25px long on the open axis, and a composited
+ * layer in it (a transform or an opacity that moves, a `will-change`, a
+ * sticky or scrolling box) at 2^24px down it, where a float steps by 2px:
+ * drawn up to a point off what it stands beside (bug 330142, seen on iOS
+ * 27.3 as a gap between the composer and its cards). An axis that scrolls or
+ * hides computes the clip beside it to `hidden`, so it closes both.
+ */
+export function oneAxisClips(model) {
+  const findings = [];
+  for (const group of elementGroups(model)) {
+    const bases = group.entries.map((entry) => splitVariants(entry.name).base);
+    const text =
+      (group.tag !== null && TEXT_TAGS.has(group.tag)) ||
+      bases.some((base) => CUTS_WORDS.test(base) || ONE_LINE.test(base));
+    if (text) {
+      continue;
+    }
+    for (const [at, entry] of group.entries.entries()) {
+      const axis = ONE_AXIS_CLIP.exec(bases[at])?.[1];
+      const closed =
+        axis &&
+        bases.some((base) => base === `overflow-${OTHER_AXIS[axis]}-clip`);
+      if (!axis || closed || closesAxis(bases, OTHER_AXIS[axis])) {
+        continue;
+      }
+      findings.push({
+        start: entry.start,
+        end: entry.end,
+        message: `"${entry.name}" clips one axis and leaves the other open: WebKit draws what is composited in such a box up to a point off (WebKit bug 330142, webkit.org/b/330142). Clip both (\`overflow-clip\`), and where something must pass the axis that was open, give the box padding there and pull it back by a negative margin as far, or \`fold-bleed\` at its foot. A line of text passes as it is (\`truncate\`, \`text-ellipsis\`, \`whitespace-nowrap\`).`,
+      });
     }
   }
   return findings;

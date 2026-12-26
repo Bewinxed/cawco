@@ -156,6 +156,8 @@ no-hand-ground/apps/dashboard/src/planted.css:8:15 no-hand-ground
 no-hand-ground/apps/dashboard/src/planted.css:9:26 no-hand-ground
 no-clip-margin/apps/dashboard/src/planted.css:4:3 no-clip-margin
 no-clip-margin/apps/dashboard/src/planted.css:5:3 no-clip-margin
+clip-both-axes/apps/dashboard/src/planted.css:4:3 clip-both-axes
+clip-both-axes/apps/dashboard/src/planted.css:9:5 clip-both-axes
 no-scroll-driven/apps/dashboard/src/planted.css:5:3 no-scroll-driven
 no-scroll-driven/apps/dashboard/src/planted.css:5:23 no-scroll-driven
 no-scroll-driven/apps/dashboard/src/planted.css:6:3 no-scroll-driven

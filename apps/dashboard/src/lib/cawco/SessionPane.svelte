@@ -2157,10 +2157,10 @@
     }
   }
 
-  /** The `/` menu opened: ask the session again what it offers. */
+  /** The `/` menu opened: ask the session again what it offers. One with no process to ask (it sleeps) keeps what it last said. */
   function refreshMenu(): void {
     refreshFleetCommands(menuProject);
-    if (machineId) {
+    if (machineId && liveForCommands) {
       detach(refreshCommands(viewId, machineId), "refreshCommands");
     }
   }

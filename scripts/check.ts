@@ -11,6 +11,7 @@
  *   bun run check --base <ref>    the same against another base
  *   bun run check --all           the whole tree
  *   bun run check --dry           name what it would run, and stop
+ *   bun run check --help          its flags; any other is refused with them
  *
  * In order (lib/checks.ts runs what can run at once):
  *
@@ -69,6 +70,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { parseArgs } from "node:util";
 import { gitShort } from "../packages/core/src/git-short";
 import {
   coresPerRun,
@@ -87,6 +89,37 @@ import { repoFiles } from "./lib/repo-files";
 import { besideOf, isMockFile } from "./lib/ui-mocks";
 import { targetOf } from "./lib/workspace-imports";
 
+const FLAGS = `bun run check: checks what changed since the branch left origin/main
+  --base <ref>  what changed since <ref>
+  --all         the whole tree
+  --dry         name what it would run, and stop
+  --help        these flags`;
+
+/** The run's flags; one it does not take ends it before anything runs. */
+function flagsOrExit() {
+  try {
+    return parseArgs({
+      args: process.argv.slice(2),
+      options: {
+        all: { type: "boolean", default: false },
+        base: { type: "string" },
+        dry: { type: "boolean", default: false },
+        help: { type: "boolean", default: false },
+      },
+    }).values;
+  } catch (cause) {
+    console.error(
+      `${cause instanceof Error ? cause.message : cause}\n${FLAGS}`
+    );
+    return process.exit(1);
+  }
+}
+const flags = flagsOrExit();
+if (flags.help) {
+  console.log(FLAGS);
+  process.exit(0);
+}
+
 diskRoomOrExit("bun run check");
 installedOrExit("bun run check");
 
@@ -96,12 +129,9 @@ const STAMPS = join(ROOT, "node_modules/.cache/cawco");
 mkdirSync(STAMPS, { recursive: true });
 const DASHBOARD = "apps/dashboard";
 
-const args = process.argv.slice(2);
-const ALL = args.includes("--all");
-const DRY = args.includes("--dry");
-const baseArg = args.includes("--base")
-  ? args[args.indexOf("--base") + 1]
-  : undefined;
+const ALL = flags.all;
+const DRY = flags.dry;
+const baseArg = flags.base;
 
 /* ---------------------------------------------------------- the slot */
 

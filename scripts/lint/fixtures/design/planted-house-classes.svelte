@@ -63,3 +63,8 @@
   class="overflow-x-auto max-phone:overscroll-x-contain data-whole:overscroll-auto fold-flat"
 ></div>
 <div class="overflow-y-auto overscroll-x-none fold-room-0"></div>
+<div class="overflow-x-clip px-items"></div>
+<div class="overflow-y-clip fold-room-0"></div>
+<div class="overflow-x-auto overflow-y-clip fold-room-0"></div>
+<span class="min-w-0 overflow-x-clip text-ellipsis">x</span>
+<span class="min-w-0 overflow-x-clip whitespace-nowrap">x</span>

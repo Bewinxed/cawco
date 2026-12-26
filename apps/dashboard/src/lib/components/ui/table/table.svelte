@@ -200,11 +200,11 @@
       },
       /**
        * Its band holds at the top while the block around it scrolls: the
-       * container clips sideways rather than scrolling, so it is no
+       * container clips rather than scrolling sideways, so it is no
        * scrollport the band's `sticky` would stop at (CSS Overflow 3: clip
        * makes no scroll container). Its columns fold to fit, never scroll.
        */
-      stickyBand: { true: { container: "overflow-x-clip" } },
+      stickyBand: { true: { container: "overflow-clip fold-flat" } },
       /** The sideways scroller fades the edges its content runs past. */
       fadeEdges: { true: { container: "kit-edge-fade" } },
     },

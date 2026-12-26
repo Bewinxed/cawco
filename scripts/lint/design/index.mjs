@@ -20,6 +20,7 @@ import {
   handGrounds,
   hitAreas,
   iconScales,
+  oneAxisClips,
   overscrollByHand,
   recipesOutsideKit,
   rhythmOffSteps,
@@ -380,6 +381,11 @@ function optionsFor(rule, file, feature) {
       // The product's surfaces, and the planted mistakes; a states file's
       // frames and the board's specimens draw a primary each on purpose.
       return file.startsWith(LINT_FIXTURES) || feature ? {} : null;
+    case "house/clip-both-axes":
+      // How the transcript's rows clip decides whether a flick in the first
+      // second after a page shows scrolls on in Mobile Safari (b1b1cbfe66,
+      // fba1adb2e4): a change there waits for that flick to be run again.
+      return file === "src/lib/cawco/transcript/Transcript.svelte" ? null : {};
     case "house/no-raw-duration-read":
       return file === "src/lib/platform/motion/curves.svelte.ts" ? null : {};
     case "house/no-raw-motion":
@@ -462,6 +468,7 @@ const FIND = {
   "house/z-layer": zByHand,
   "house/no-border-over-lift": bordersOverLift,
   "house/fold-room": foldRooms,
+  "house/clip-both-axes": oneAxisClips,
   "house/overscroll-by-kit": overscrollByHand,
   "house/no-hand-ground": handGrounds,
   "house/no-hand-control-layer": controlLayers,
