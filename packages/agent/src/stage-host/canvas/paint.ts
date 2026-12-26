@@ -229,7 +229,7 @@ const hosts = (el: Element): boolean =>
 interface Against {
   box: DOMRect;
   el: Element;
-  /** Something placed in it may stand past its box ({@link spills}): the pseudo-elements placed against it are read only then, for a computed style of each costs the pass as much as all the rest. The browser measures none that stand over its top or before its start: read wherever nothing cuts them there ({@link PaintRead.#opensPast}). */
+  /** Something placed in it may stand past its box ({@link spills}). The browser measures none that stand over its top or before its start: those are read wherever nothing cuts them there ({@link PaintRead.#opensPast}). */
   spills: boolean;
 }
 
@@ -540,9 +540,20 @@ class PaintRead {
     return clip.top < this.#at.top - top || clip.left < this.#at.left - left;
   }
 
-  /** What `el`'s pseudo-elements placed `absolute` draw. */
+  /**
+   * What `el`'s pseudo-elements placed `absolute` draw, read only where that
+   * may add to what is read so far, as a computed style of each costs the
+   * pass as much as all the rest: they may stand past what they are placed
+   * `against`, or a ground of theirs across it (a glass bar's, whose own box
+   * paints nothing) would widen the drawing.
+   */
   #pseudos(el: Element, { against, clip }: Held["absolute"]): void {
-    if (!(hosts(el) && (against.spills || this.#opensPast(clip)))) {
+    if (!(
+      hosts(el) &&
+      (against.spills ||
+        this.#opensPast(clip) ||
+        this.#widens(against.box, clip))
+    )) {
       return;
     }
     for (const pseudo of ["::before", "::after"]) {
