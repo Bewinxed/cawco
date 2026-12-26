@@ -301,20 +301,11 @@ const placeNew = (path: string, text: string): void => {
 };
 
 /**
- * The scratch dir that is or holds `path` given each of its
- * {@link SCRATCH_MARKERS} and its {@link SCRATCH_VENV} where nothing is at
- * that name: one of its own is kept, and a deleted one comes back.
+ * The folder `dir` given each of the {@link SCRATCH_MARKERS} and a
+ * {@link SCRATCH_VENV} where nothing is at that name, so a package manager
+ * run in it stops there: one of its own is kept.
  */
-export const rootScratch = (path: string): void => {
-  const root = workspaceScratchRoot();
-  const [name] = relative(root, resolve(path)).split(sep);
-  if (!name || name === "..") {
-    return;
-  }
-  const dir = join(root, name);
-  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
-    return;
-  }
+export const makeProject = (dir: string): void => {
   for (const [file, text] of SCRATCH_MARKERS) {
     if (!lstatSync(join(dir, file), { throwIfNoEntry: false })) {
       placeNew(join(dir, file), text);
@@ -329,6 +320,19 @@ export const rootScratch = (path: string): void => {
         throw error;
       }
     }
+  }
+};
+
+/** The scratch dir that is or holds `path` made a project ({@link makeProject}), when it is there; a deleted marker comes back. */
+export const rootScratch = (path: string): void => {
+  const root = workspaceScratchRoot();
+  const [name] = relative(root, resolve(path)).split(sep);
+  if (!name || name === "..") {
+    return;
+  }
+  const dir = join(root, name);
+  if (lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
+    makeProject(dir);
   }
 };
 

@@ -50,6 +50,7 @@ import { type Pid, signalGroup, spawnedPid } from "../packages/core/src/signal";
 import { CODEX_VERSION } from "../packages/core/src/tools";
 import { systemProgram } from "../packages/core/src/workspace-needs";
 import { type CodexScenario, recordPassed } from "./lib/codex-passed";
+import { installInto } from "./lib/scratch-install";
 
 const AIMOCK_VERSION = "1.48.0";
 const WITHOUT_BOUNDARY = process.argv.includes("--without-boundary");
@@ -99,23 +100,10 @@ const run = (command: string, args: string[]): void => {
   }
 };
 
-/**
- * The packages, installed in one call: an install with `--no-save` prunes
- * from its prefix whatever an earlier one put there, so a second call would
- * remove the first one's package.
- */
-const bin = (() => {
-  const prefix = join(scratch, "install");
-  run("npm", [
-    "install",
-    "--no-save",
-    "--prefix",
-    prefix,
-    ...(process.env.CODEX_BIN ? [] : [`@openai/codex@${CODEX_VERSION}`]),
-    `@copilotkit/aimock@${AIMOCK_VERSION}`,
-  ]);
-  return join(prefix, "node_modules/.bin");
-})();
+const bin = installInto(join(scratch, "install"), [
+  ...(process.env.CODEX_BIN ? [] : [`@openai/codex@${CODEX_VERSION}`]),
+  `@copilotkit/aimock@${AIMOCK_VERSION}`,
+]);
 
 const codexBin = process.env.CODEX_BIN ?? join(bin, "codex");
 /** aimock's server (its `aimock` bin is its fixture tools). */
