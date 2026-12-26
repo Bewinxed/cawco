@@ -24,6 +24,8 @@
  * What a program does by itself is not read: a script in a file, `python -c`,
  * a git alias, a command sent to another machine or into a container.
  */
+import vm from "node:vm";
+import { errnoCode } from "@cawco/core/absent";
 import { unhandled } from "@cawco/core/unhandled";
 import {
   type Assignment,
@@ -1491,8 +1493,37 @@ const takesNext = (
   return at >= 0 && at === letters.length - 1;
 };
 
-/** Every command `line` runs, each once. A part that may be any is a command of one gap. */
+/** How long one line is read before the rest of it is taken as any, as the whole process waits on it. */
+// @limit measured: the longest script of this repository (136 KB, more than Linux takes as one argument) takes half a second, 1.6 at worst on a loaded machine, and the parser takes up to 19 over a line that never closes what it opens (webpro-nl/unbash#36)
+const LONGEST_READING_MS = 2000;
+
+/** What `work` runs in, for its time limit alone: it is this module's own code, reached through the one name there. */
+const timed = vm.createContext({ work: (): void => undefined });
+const WORK = new vm.Script("work()");
+
+/** Runs `work` to its end, or gives it up where it stands once {@link LONGEST_READING_MS} have passed: whether it ended. */
+const readInTime = (work: () => void): boolean => {
+  timed.work = work;
+  try {
+    WORK.runInContext(timed, { timeout: LONGEST_READING_MS });
+    return true;
+  } catch (error) {
+    if (errnoCode(error) !== "ERR_SCRIPT_EXECUTION_TIMEOUT") {
+      throw error;
+    }
+    return false;
+  }
+};
+
+/** The lines given up for their time, by hash: each would take as long again. */
+const gaveUp = new Set<ReturnType<typeof Bun.hash>>();
+
+/** Every command `line` runs, each once. A part that may be any is a command of one gap, as is a line that can't be read whole. */
 export const commandsIn = (line: string): readonly Ran[] => {
+  const unread: Ran = [[{ ...outputGap(line), unread: true }]];
+  if (gaveUp.has(Bun.hash(line))) {
+    return [unread];
+  }
   const reading = new Reading();
   const around: Around = {
     depth: 0,
@@ -1505,14 +1536,19 @@ export const commandsIn = (line: string): readonly Ran[] => {
       variables: new Map(),
     },
   };
+  let whole = false;
   try {
-    reading.text(line, around);
-    reading.uncalled(around);
+    whole = readInTime(() => {
+      reading.text(line, around);
+      reading.uncalled(around);
+    });
+    if (!whole) {
+      gaveUp.add(Bun.hash(line));
+    }
   } catch (error) {
     if (!(error instanceof TooMuch)) {
       throw error;
     }
-    return [...reading.ran.values(), [[outputGap(line)]]];
   }
-  return [...reading.ran.values()];
+  return [...reading.ran.values(), ...(whole ? [] : [unread])];
 };

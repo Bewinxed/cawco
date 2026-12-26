@@ -97,7 +97,7 @@ export const commandRuling = (
           effect,
           why: refusedCallWords.commandUntold(
             saidOf(rule),
-            unsaidIn(may) ?? line
+            unsaidIn(may) ?? { text: line }
           ),
         };
       }

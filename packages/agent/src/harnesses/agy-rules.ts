@@ -37,7 +37,10 @@ import { AGY_DENIED_TOOLS, type AgyToolClass } from "@cawco/core/harness/agy";
 import { isRecord } from "@cawco/core/is-record";
 import { agyOwnHome } from "@cawco/core/paths/harnesses";
 import { unhandled } from "@cawco/core/unhandled";
-import { refusedCallWords } from "@cawco/core/words/refused-calls";
+import {
+  refusedCallWords,
+  type UntoldPart,
+} from "@cawco/core/words/refused-calls";
 import { commandsIn } from "./command-line";
 import {
   mayBe,
@@ -382,7 +385,7 @@ type Bearing =
   /** The rule can't be read. */
   | { readonly kind: "unread" }
   /** The command may be the rule's, by `part` of it, which nothing says before it runs. */
-  | { readonly kind: "untold"; readonly part: string };
+  | { readonly kind: "untold"; readonly part: UntoldPart };
 
 const COVERS: Bearing = { kind: "covers" };
 const UNREAD: Bearing = { kind: "unread" };
@@ -425,7 +428,7 @@ const onCommand = (
     return COVERS;
   }
   const may = input ? undefined : bearings.find(({ bears }) => bears === "may");
-  return may && { kind: "untold", part: may.part ?? command };
+  return may && { kind: "untold", part: may.part ?? { text: command } };
 };
 
 const onFile = (

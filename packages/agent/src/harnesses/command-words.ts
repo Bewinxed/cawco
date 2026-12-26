@@ -14,6 +14,8 @@ export interface Gap {
   readonly prints?: Prints;
   /** As the line writes it. */
   readonly text: string;
+  /** It is a line that was more than could be read ({@link TooMuch}), not a part the line leaves open. */
+  readonly unread?: true;
 }
 
 export type Piece = Gap | string;

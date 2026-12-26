@@ -12,6 +12,12 @@ export interface DenyRule {
   readonly where: string;
 }
 
+/** What keeps a command from being held to a rule: a part of it as it is written, or, `unread`, the whole of one too much to read. */
+export interface UntoldPart {
+  readonly text: string;
+  readonly unread?: true;
+}
+
 const CHANGE_THE_RULE = "Change the rule to allow this.";
 
 const ENDED = /[.?!]$/u;
@@ -75,7 +81,7 @@ export const refusedCallWords = {
   opencodeUntold: (
     action: string,
     rule: { readonly action: string; readonly resource: string },
-    part: string
+    part: UntoldPart
   ): string =>
     `Permission denied: ${action}. ${refusedCallWords.commandUntold({ rule: `"${rule.action} ${rule.resource}"`, where: "OpenCode's settings" }, part)}`,
 
@@ -125,9 +131,11 @@ export const refusedCallWords = {
   agyRuleUnread: ({ rule, where }: DenyRule): string =>
     `CawCo can't read the rule ${rule}, in ${where}, so it holds for every call it could be about. Write it as action(target), like command(git push).`,
 
-  /** A command that may be the one a rule names, by a `part` of it nothing says before it runs. */
-  commandUntold: ({ rule, where }: DenyRule, part: string): string =>
-    `This command can't be checked against the rule ${rule}, in ${where}: what ${shortened(part)} comes to is only known as it runs. Write that part out in the command itself, and it can be checked.`,
+  /** A command that may be the one a rule names, by a `part` of it nothing says before it runs, or as it is too much to read. */
+  commandUntold: ({ rule, where }: DenyRule, part: UntoldPart): string =>
+    part.unread
+      ? `This command is too much to read at once, so it can't be checked against the rule ${rule}, in ${where}. Write it more simply, or as several commands, and it can be checked.`
+      : `This command can't be checked against the rule ${rule}, in ${where}: what ${shortened(part.text)} comes to is only known as it runs. Write that part out in the command itself, and it can be checked.`,
 
   /** The person's command rules couldn't be held to a command (`why`). */
   commandUnread: (why: string): string =>
