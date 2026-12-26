@@ -149,6 +149,7 @@ import {
   type StageBuildFiles,
   type StageBuildFilesAsk,
   storiesHeld,
+  storiesSteady,
   storiesUnread,
 } from "@cawco/core/stage-build";
 import {
@@ -237,6 +238,7 @@ import {
   buildFolderOf,
   buildReads,
   buildRecord,
+  buildStands,
   builtFiles,
   dropBuild,
   dropFailure,
@@ -247,6 +249,7 @@ import {
   keepPages,
   keepRead,
   keepReads,
+  keepSteady,
   readsMoved,
 } from "./stage-build";
 import {
@@ -287,6 +290,7 @@ import {
   renderCanvas,
   type ViteServer,
 } from "./stage-render";
+import { type BuildToWalk, steadyOf } from "./stage-steady";
 import { userBun } from "./user-bun";
 import { cutEnded, isBeingCut } from "./workspace-cuts";
 import { keepPlace, workspaceRefs } from "./workspace-records";
@@ -2898,7 +2902,9 @@ const CanvasBuildOutputSchema = z.object({
  * an edit moved one of its files; else the one this machine kept, when it stands; else built
  * now in a process of its own ({@link buildAt}), and kept.
  * Answered as it is kept, whichever of its stories were read yet: the hub
- * asks those a view shows by name (`read`, {@link readNow}).
+ * asks those a view shows by name (`read`, {@link readNow}), and which of
+ * its graph's draw the same whichever stood before (`steady`,
+ * {@link steadyNow}).
  * A build that can't be made answers why, in the stage's words.
  */
 export async function buildStage(
@@ -2919,6 +2925,9 @@ export async function buildStage(
           : whileStanding(workspace, () => buildNow(ports, workspace, asked))
         ).catch(failed)
     );
+  if (ask.steady) {
+    return await steadyNow(ports, workspace, ask).catch(failed);
+  }
   if (ask.read) {
     return await buildsRunning.runPromise(
       `${workspace.id} ${ask.artifact} ${ask.have} read ${ask.read.join(" ")}`,
@@ -3255,6 +3264,57 @@ async function readNow(
       read: measured.get(`${file}\n${story}`) ?? null,
     }))
   );
+  return kept ? { built: kept } : { fresh: true };
+}
+
+/** The walks that find which stories are steady, one at a time on this machine: nobody waits on one, and each keeps a browser busy for as long as it runs. */
+const walkRoom = Semaphore.makeUnsafe(1);
+
+/**
+ * The build the hub holds (`have`) answered with which of the stories it
+ * asks (`steady`) draw the same whichever of them stood before (stage-steady.ts), each
+ * known kept as it is and the rest found now. `fresh` where another build
+ * stands here by now, or takes its place meanwhile, which ends the walk.
+ */
+async function steadyNow(
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  ask: StageBuild
+): Promise<StageBuildAnswer> {
+  const tree = await standingTreeOf(workspace, ports);
+  const [first] = ask.files;
+  if (!(tree && first)) {
+    return treeGone(workspace);
+  }
+  const { root } = stageFor(tree, storyPath(tree, first));
+  const record = await buildRecord(root, ask.artifact);
+  if (!record || record.built.key !== ask.have) {
+    return { fresh: true };
+  }
+  const { canvas, key, stories, steady } = record.built;
+  const asked = storiesHeld(stories, ask.steady ?? []).map(({ file, story }) =>
+    fileStoryRef(file, story)
+  );
+  if (!canvas || asked.every((ref) => steady?.[ref])) {
+    return { built: record.built };
+  }
+  const build: BuildToWalk = {
+    artifact: ask.artifact,
+    canvas,
+    key,
+    out: join(buildFolderOf(root, ask.artifact), "out"),
+  };
+  const found = await runPromise(
+    walkRoom.withPermits(1)(
+      fromPromise(() =>
+        steadyOf(build, asked, {
+          known: storiesSteady(steady),
+          wanted: buildStands(root, ask.artifact, key),
+        })
+      )
+    )
+  );
+  const kept = found && (await keepSteady(root, ask.artifact, key, found));
   return kept ? { built: kept } : { fresh: true };
 }
 

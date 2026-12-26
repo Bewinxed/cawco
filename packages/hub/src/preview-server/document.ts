@@ -13,6 +13,7 @@ import { PICTURES_TAG } from "@cawco/core/decisions-library";
 import { CARDS_DATA, underLoad } from "@cawco/core/page-writes";
 import type { PreviewUnavailable } from "@cawco/core/preview/protocol";
 import { OVERLAY_PATH } from "@cawco/core/preview/routes";
+import { scriptJson } from "@cawco/core/script-json";
 import { builtFilesBase } from "@cawco/core/stage-build";
 import {
   causeOf,
@@ -24,11 +25,7 @@ import {
 import { z } from "zod";
 import type { ServedMedia } from "../artifacts/shapes";
 import type { ArtifactDocumentRow } from "../db/artifact-documents";
-import {
-  DECISION_ASSETS,
-  PAGE_PRELOADS,
-  scriptJson,
-} from "../decision-program";
+import { DECISION_ASSETS, PAGE_PRELOADS } from "../decision-program";
 
 /**
  * A piece of a decision page's media as its document row keeps it (the

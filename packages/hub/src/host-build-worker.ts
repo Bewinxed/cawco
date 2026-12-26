@@ -5,9 +5,9 @@
  * failed. The standalone binary serves the hosts prebuilt and never starts
  * it.
  */
+import { buildGraphCanvas } from "@cawco/core/graph-canvas";
 import { buildCanvasHost } from "./canvas-host";
 import { buildHostFiles } from "./decision-host";
-import { buildGraphHost } from "./graph-host";
 import type { HostBuilt, HostFile, HostName } from "./host-build";
 
 declare const self: Worker;
@@ -16,7 +16,7 @@ declare const self: Worker;
 const BUILDS: Record<HostName, () => Promise<Map<string, Blob>>> = {
   canvas: buildCanvasHost,
   decision: buildHostFiles,
-  graph: buildGraphHost,
+  graph: buildGraphCanvas,
 };
 
 self.onmessage = async (event: MessageEvent<HostName>) => {

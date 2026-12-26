@@ -299,6 +299,8 @@ export interface BootOptions {
     /** Its build's key, which a throw is told to its agent with (fault.ts). */
     key: string;
     sheets: Readonly<Record<string, string>>;
+    /** The stories that may follow one another in one document (core stage-build.ts `StageBuilt.steady`), each as `file:Story`. */
+    steady: readonly string[];
   };
   /** The house faces' `@font-face` rules (the house set's, Source Sans 3 and Source Code Pro, and Nunito's), their files served beside the canvas. */
   faces: string;
@@ -916,6 +918,8 @@ export interface Page {
   readonly style: PageStyle;
   /** Each story whose drawing threw, until it mounts again. */
   threwNow: () => StoryThrew[];
+  /** The person, or a play, has acted in the drawing: what its app holds is no longer what its stories set, so the next seeded one is given a document of its own. */
+  touched: () => void;
   readonly view: View;
   widthOf: (story: Story, slot: WidthSlot) => BodyWidth;
 }

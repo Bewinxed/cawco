@@ -440,7 +440,7 @@ let shared: Promise<Browser> | null = null;
 let pagesOpen = 0;
 
 /** A context of its own in the shared browser (launched first when none runs), counted open until {@link closeContext}. */
-async function openContext(
+export async function openContext(
   options: Parameters<Browser["newContext"]>[0],
   sandbox: boolean
 ): Promise<BrowserContext> {
@@ -470,7 +470,7 @@ async function openContext(
 }
 
 /** A context closed; the shared browser closed with the last. */
-async function closeContext(context: BrowserContext): Promise<void> {
+export async function closeContext(context: BrowserContext): Promise<void> {
   pagesOpen -= 1;
   await context.close().catch(() => undefined);
   if (pagesOpen === 0 && shared) {

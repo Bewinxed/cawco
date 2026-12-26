@@ -27,13 +27,14 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { workspaceStateDir } from "@cawco/core/paths/workspace";
-import { fileStoryRef } from "@cawco/core/stage";
-import type {
-  BuiltSizes,
-  BuiltStories,
-  CanvasBuildOutput,
-  PagesBuildOutput,
-  StageBuilt,
+import { fileStoryRef, storyRefOf } from "@cawco/core/stage";
+import {
+  type BuiltSizes,
+  type BuiltStories,
+  type CanvasBuildOutput,
+  type PagesBuildOutput,
+  type StageBuilt,
+  storiesSteady,
 } from "@cawco/core/stage-build";
 import { writeStateFile } from "@cawco/core/state-file";
 import { z } from "zod";
@@ -383,6 +384,21 @@ const sizesKept = (
     ])
   );
 
+/** The stories found steady in build `before` whose key it holds still, which are steady among themselves in this one. One found not to be may be now: what it met may have been changed. */
+const steadyKept = (
+  stories: BuiltStories,
+  before: StageBuilt | undefined
+): NonNullable<StageBuilt["steady"]> =>
+  Object.fromEntries(
+    storiesSteady(before?.steady)
+      .filter((ref) => {
+        const { file = "", story } = storyRefOf(ref);
+        const key = stories[file]?.[story];
+        return key !== undefined && before?.stories[file]?.[story] === key;
+      })
+      .map((ref) => [ref, true as const])
+  );
+
 /**
  * The build its stage, of host `host`, answered (`output`, written into
  * `folder`'s `out/`), keyed by content and kept: the
@@ -397,7 +413,7 @@ export async function keepBuild(
   host: string,
   output: CanvasBuildOutput,
   ms: number,
-  /** The build this one takes the place of: a story whose key didn't move keeps its size. */
+  /** The build this one takes the place of: a story whose key didn't move keeps its size, and what is known of it. */
   before: StageBuilt | undefined
 ): Promise<StageBuilt> {
   const hashed = await hashedFiles(root, artifact, output.files);
@@ -431,6 +447,7 @@ export async function keepBuild(
     sizes: sizesKept(stories, before),
     page: output.page,
     sheets: output.sheets,
+    steady: steadyKept(stories, before),
     stories,
     widths: output.widths,
   };
@@ -559,12 +576,12 @@ export async function dropBuild(
   return stood;
 }
 
-/** Build `key` of `artifact`'s record given what the read of `stories` (`file:Story`) came to, each one's size, what it threw, or neither: the build as the hub keeps it from now on; null where another build took its place while they were read. */
-export const keepRead = (
+/** Build `key` of `artifact`'s record as `now` has it from what it was, kept: the build as the hub keeps it from now on; null where another build took its place meanwhile. */
+const amended = (
   root: string,
   artifact: string,
   key: string,
-  stories: readonly { file: string; read: StoryRead | null; story: string }[]
+  now: (built: StageBuilt) => StageBuilt
 ): Promise<StageBuilt | null> => {
   const path = recordPath(root, artifact);
   return recordWrites.run(path, async () => {
@@ -572,9 +589,26 @@ export const keepRead = (
     if (record?.built.key !== key) {
       return null;
     }
-    const sizes: BuiltSizes = structuredClone(record.built.sizes ?? {});
-    const unreadable = new Set(record.built.unreadable);
-    const threw = new Map(Object.entries(record.built.threw ?? {}));
+    const built = now(record.built);
+    await writeFile(
+      path,
+      JSON.stringify({ ...record, built } satisfies BuildRecord)
+    );
+    return built;
+  });
+};
+
+/** Build `key` of `artifact` with what the read of `stories` (`file:Story`) came to, each one's size, what it threw, or neither ({@link amended}). */
+export const keepRead = (
+  root: string,
+  artifact: string,
+  key: string,
+  stories: readonly { file: string; read: StoryRead | null; story: string }[]
+): Promise<StageBuilt | null> =>
+  amended(root, artifact, key, (built) => {
+    const sizes: BuiltSizes = structuredClone(built.sizes ?? {});
+    const unreadable = new Set(built.unreadable);
+    const threw = new Map(Object.entries(built.threw ?? {}));
     for (const { file, read, story } of stories) {
       const ref = fileStoryRef(file, story);
       unreadable.delete(ref);
@@ -587,16 +621,45 @@ export const keepRead = (
         unreadable.add(ref);
       }
     }
-    const built: StageBuilt = {
-      ...record.built,
+    return {
+      ...built,
       sizes,
       threw: Object.fromEntries(threw),
       unreadable: [...unreadable],
     };
-    await writeFile(
-      path,
-      JSON.stringify({ ...record, built } satisfies BuildRecord)
-    );
-    return built;
   });
+
+/** Build `key` of `artifact` with which of its stories were `found` steady ({@link amended}). */
+export const keepSteady = (
+  root: string,
+  artifact: string,
+  key: string,
+  found: NonNullable<StageBuilt["steady"]>
+): Promise<StageBuilt | null> =>
+  amended(root, artifact, key, (built) => ({
+    ...built,
+    steady: { ...built.steady, ...found },
+  }));
+
+/** Whether build `key` of `artifact` is still the one kept, asked as often as its asker likes: its record is read again only once it was written. */
+export const buildStands = (
+  root: string,
+  artifact: string,
+  key: string
+): (() => Promise<boolean>) => {
+  let read = Number.NaN;
+  let stands = Promise.resolve(false);
+  return async () => {
+    const written = await stat(recordPath(root, artifact)).then(
+      ({ mtimeMs }) => mtimeMs,
+      () => 0
+    );
+    if (written !== read) {
+      read = written;
+      stands = buildRecord(root, artifact).then(
+        (record) => record?.built.key === key
+      );
+    }
+    return await stands;
+  };
 };

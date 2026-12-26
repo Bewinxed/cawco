@@ -11,8 +11,8 @@
  */
 import { buildStageHost } from "../packages/agent/src/stage-host/build";
 import { builtFiles } from "../packages/core/src/file-viewer";
+import { buildGraphCanvas } from "../packages/core/src/graph-canvas";
 import { buildCanvasHost } from "../packages/hub/src/canvas-host";
-import { buildGraphHost } from "../packages/hub/src/graph-host";
 import { loadScript, PREVIEW_SCRIPTS } from "../packages/preview/src/proxy";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
@@ -27,7 +27,7 @@ export const checkReads = [
 const started = performance.now();
 const bundles = {
   "canvas host": buildCanvasHost,
-  "design graph's canvas": buildGraphHost,
+  "design graph's canvas": buildGraphCanvas,
   "file viewer": builtFiles,
   "preview scripts": () => Promise.all(PREVIEW_SCRIPTS.map(loadScript)),
   "stage host": buildStageHost,

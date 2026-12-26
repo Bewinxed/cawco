@@ -730,6 +730,12 @@ export function bootStage(
       handled = true;
     }
   };
+  /** A press let go in the drawing, a key or a word typed: the app in it may hold what no story of it set. A finger that only scrolled it lets go of no press. */
+  const heardTouched = (event: Event) => {
+    if (event.isTrusted || inPlay) {
+      page.touched();
+    }
+  };
   // A state that needs a desk is shown on a phone as a mouse left it (`Form.only`): a finger that scrolls it or taps in it takes that mouse nowhere, so the card it opened stays.
   const heldFromFinger = (event: PointerEvent) => {
     if (
@@ -743,6 +749,12 @@ export function bootStage(
   page.onFrame(({ doc, win }) => {
     for (const input of ["pointerdown", "keydown", "input"] as const) {
       doc.addEventListener(input, heardHandled, {
+        capture: true,
+        passive: true,
+      });
+    }
+    for (const input of ["pointerup", "keydown", "input"] as const) {
+      doc.addEventListener(input, heardTouched, {
         capture: true,
         passive: true,
       });

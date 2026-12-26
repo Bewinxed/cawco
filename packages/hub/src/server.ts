@@ -5432,10 +5432,10 @@ export const createServer = (
   });
   // Design graphs built for the views that only show them, kept by the hub and served by its preview server (stage-builds.ts).
   const stageBuilds = createStageBuilds({
-    // A look never brings a retired workspace back: its last build stands, as for a machine away.
+    // A look never brings a retired workspace back: its last build stands, as for a machine away. Nor is one kept for a walk between a build's stories, which nobody waits on.
     build: async (at, ask) => {
       const asked = () => onStandingStage(at, STAGE_BUILD, (ref) => [ref, ask]);
-      const staged = await (ask.look
+      const staged = await (ask.look || ask.steady
         ? asked()
         : workItems.whileBuilt(at, asked));
       if (staged === "gone") {

@@ -204,7 +204,7 @@ function viewAsked(params: URLSearchParams): View {
   };
 }
 
-/** The build document `doc` is of (hub graph-host.ts `graphPage`); undefined for a stage's. */
+/** The build document `doc` is of (core graph-canvas.ts `canvasPage`); undefined for a stage's. */
 export const builtIn = (doc: Document): BootOptions["built"] =>
   JSON.parse(doc.getElementById("cawco-built")?.textContent ?? "{}").built;
 
@@ -1065,6 +1065,8 @@ function framePage(
   const threwIn = (section: Section, name: string, error: unknown) => {
     const failure = pageError(error, root, base);
     threwSinceLoad.add(section);
+    // It may have stopped half way through what it sets.
+    touched();
     thrown.set(`${section.file}|${name}`, {
       file: section.file,
       story: name,
@@ -1073,9 +1075,12 @@ function framePage(
     return failure;
   };
 
-  /** The width's document that stands has had a story mounted in it, and a seeded one last: its modules are no longer as its files write them. */
-  let mountedHere = false;
-  let seededHere = false;
+  /** What the stories mounted in the width's document that stands so far were: whether every one is steady (page.ts `BootOptions`), and whether none is seeded, which leaves its modules as its files write them. */
+  let stoodHere = { plain: true, steady: true };
+  /** More than its stories has acted on what the app in that document holds (page.ts `Page.touched`). */
+  const touched = () => {
+    stoodHere = { ...stoodHere, steady: false };
+  };
   /** The document the next mount stands in, and the build it is of (none: the live stage's), where what the page draws from has moved ({@link sourced}). */
   let coming: (Pick<BootOptions, "built"> & { opened: WidthFrame }) | undefined;
 
@@ -1132,7 +1137,9 @@ function framePage(
    * A build's story made ready in a document of its own: a seeded story
    * writes into the modules it imports, which one document holds once, so
    * each mount of one, and the first after one, opens another behind the
-   * one that stands. The live stage evaluates those modules anew in place
+   * one that stands, but for stories known to draw the same whichever came
+   * before (`steady`): those follow one another in the document that stands,
+   * the app in it loaded once, until the person or a play acts in it. The live stage evaluates those modules anew in place
    * instead (own.ts), which takes its Vite. Its files are in the browser's
    * cache from the first. Undefined where the document that stands does.
    */
@@ -1142,17 +1149,27 @@ function framePage(
   ): Promise<Ready["frame"]> {
     /** The document that stands until this one is shown; none after, as what is mounted here keeps this call's words for as long as it stands. */
     let was = frame;
-    const seeded = seededIn(section).includes(name);
-    const spent = seededHere || (seeded && mountedHere);
-    mountedHere = true;
-    seededHere = seeded;
+    const plain = !seededIn(section).includes(name);
+    const isSteady = () =>
+      !!built?.steady.includes(fileStoryRef(section.file, name));
+    const shares =
+      (stoodHere.plain && plain) || (stoodHere.steady && isSteady());
+    stoodHere = {
+      plain: stoodHere.plain && plain,
+      steady: stoodHere.steady && isSteady(),
+    };
     const next = coming;
-    if (!(was && (next || (built && spent)))) {
+    if (!(was && (next || (built && !shares)))) {
       return;
     }
     coming = undefined;
     const opened =
       next?.opened ?? (await openFrame(holder, title, { behind: was.el }));
+    // Found since the page opened, as its document says it now.
+    const now = next ? undefined : builtIn(opened.doc);
+    if (built && now?.key === built.key) {
+      built = { ...built, steady: now.steady };
+    }
     preview = await opened.entry.shared();
     section.mod = namedOnly(await opened.entry.load(section.file));
     if (next) {
@@ -1160,6 +1177,7 @@ function framePage(
       await ownMade(section, undefined, opened);
       quietly(said(section));
     }
+    stoodHere = { plain, steady: isSteady() };
     return {
       take: () => {
         pageGround = null;
@@ -1899,6 +1917,7 @@ function framePage(
     sizeFrame,
     sourced,
     threwNow: () => [...thrown.values()],
+    touched,
     widthOf,
   };
   return {

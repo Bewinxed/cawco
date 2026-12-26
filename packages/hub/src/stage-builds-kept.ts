@@ -18,6 +18,7 @@ import {
   type BuiltCanvas,
   CANVAS_CONTRACT,
   type StageBuilt,
+  storiesSteady,
 } from "@cawco/core/stage-build";
 import { z } from "zod";
 import { ARTIFACTS_ROOT } from "./config";
@@ -89,15 +90,27 @@ export function heldBuild(id: string): HeldBuild | null {
 
 /** What a design graph is drawn from: its states files' canvas, or a design folder's pages. */
 export type HeldGraph =
-  | { canvas: BuiltCanvas; key: string }
+  | {
+      canvas: BuiltCanvas;
+      key: string;
+      /** The stories that may follow one another in one document, each as `file:Story`. */
+      steady: string[];
+    }
   | { pages: Readonly<Record<string, string>> };
 
 /** What build `built` draws a graph from; null for one with nothing this CawCo's canvas draws. */
-const graphIn = ({ canvas, key, pages }: StageBuilt): HeldGraph | null => {
+const graphIn = ({
+  canvas,
+  key,
+  pages,
+  steady,
+}: StageBuilt): HeldGraph | null => {
   if (pages) {
     return { pages };
   }
-  return canvas?.contract === CANVAS_CONTRACT ? { canvas, key } : null;
+  return canvas?.contract === CANVAS_CONTRACT
+    ? { canvas, key, steady: storiesSteady(steady) }
+    : null;
 };
 
 /** The files (from the toolchain root) `graph` draws. */

@@ -14,6 +14,7 @@
  * starts its listener on the machine) and a page's document the hub hasn't
  * built yet.
  */
+
 import { createHash } from "node:crypto";
 import type { Stats } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
@@ -27,6 +28,7 @@ import {
   fileViewerFile,
   opensAsFile,
 } from "@cawco/core/file-viewer";
+import { GRAPH_ASSETS } from "@cawco/core/graph-canvas";
 import {
   anyonesPort,
   loadOf,
@@ -134,12 +136,7 @@ import type { LivePass } from "../db/preview-passes";
 import { isLoadOrigin, loadOrigin } from "../db/previews";
 import { decisionHostFile, decisionHostKey } from "../decision-host";
 import { DECISION_ASSETS } from "../decision-program";
-import {
-  folderPage,
-  GRAPH_ASSETS,
-  graphHostFile,
-  graphPage,
-} from "../graph-host";
+import { folderPage, graphHostFile, graphPage } from "../graph-host";
 import {
   keptKeyFor,
   keptOpened,
@@ -1937,6 +1934,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
             files,
             key: graph.key,
             query: url.searchParams,
+            steady: graph.steady,
           });
     const headers = {
       "content-type": "text/html; charset=utf-8",

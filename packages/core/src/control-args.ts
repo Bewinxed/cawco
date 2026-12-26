@@ -842,6 +842,7 @@ const SCHEMAS = {
       look: optional(literal(true)),
       quiet: optional(literal(true)),
       read: optional(texts),
+      steady: optional(texts),
     }),
   ]),
   stageBuildFiles: tuple([

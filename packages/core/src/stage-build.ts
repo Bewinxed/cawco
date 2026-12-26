@@ -113,6 +113,8 @@ export interface StageBuild {
   quiet?: true;
   /** Asks build `have` with these of its stories (`file:Story`) read at rest: drawn now where they aren't yet ({@link storiesUnread}), and the build answered with what each read came to ({@link StageBuilt} `sizes`, `threw`, `unreadable`), one that threw drawn again; `fresh` where another build stands on its machine. */
   read?: string[];
+  /** Asks build `have` which of these of its stories (`file:Story`) draw the same whichever stood before ({@link StageBuilt} `steady`), found where they aren't known: minutes on a busy machine, so nobody waits on it. With a `read` of none, which a CawCo older than 2026-12-27 answers with the build as it stands. */
+  steady?: string[];
 }
 
 /** A design graph's build as the hub keeps it and its pages read it. */
@@ -137,6 +139,8 @@ export interface StageBuilt {
   sheets?: BuiltSheets;
   /** Each story read at rest, as its build draws it ({@link BuiltSizes}): the stories a view was asked to show, read by name after the build is answered ({@link StageBuild} `read`). A story with none is unread, threw, or is `unreadable`. */
   sizes?: BuiltSizes;
+  /** Whether each story (`file:Story`) of its graph draws the same whichever of them stood in its document before ({@link StorySteady}); one it doesn't name isn't known to, and is given a document of its own. */
+  steady?: Record<string, StorySteady>;
   /** Each states file's stories ({@link BuiltStories}). */
   stories: BuiltStories;
   /** What each story (`file:Story`) that threw as a browser read it threw, in the error's own words. One read by a CawCo older than 2026-12-27 is among the `unreadable` instead. */
@@ -224,6 +228,14 @@ export interface BuiltSize {
  * made before every story had one, for a story that named none.
  */
 export type BuiltWidths = Record<string, Record<string, number | null>>;
+
+/**
+ * Whether a story draws the same whichever of its build's stories stood in
+ * its document before it, found by drawing them so (agent stage-steady.ts):
+ * `true`, or how it was found not to (`apart`), and the story it was drawn
+ * `after`.
+ */
+export type StorySteady = true | { after?: string; apart: string };
 
 /**
  * Each states file of a build (from the toolchain root), each of its
@@ -339,6 +351,12 @@ export const storiesUnread = (
       ? []
       : [ref];
   });
+
+/** The stories of `steady` that may follow one another in one document, each as `file:Story`. */
+export const storiesSteady = (steady: StageBuilt["steady"]): string[] =>
+  Object.entries(steady ?? {}).flatMap(([ref, is]) =>
+    is === true ? [ref] : []
+  );
 
 /** The build a view of `stories` draws them from, as a shape it says names it (core stage.ts `SaidShape`): their keys in it, so a story built anew keeps nothing its old one said. */
 export const builtKeys = (

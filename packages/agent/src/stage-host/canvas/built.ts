@@ -8,7 +8,7 @@
 import type { BootOptions } from "./page";
 import { boot } from "./runtime";
 
-/** Bundled in by the hub (graph-host.ts `buildGraphHost`): CawCo's tokens, and the house faces' rules, each naming its file by its place beside this script. */
+/** Bundled in (core graph-canvas.ts `buildGraphCanvas`): CawCo's tokens, and the house faces' rules, each naming its file by its place beside this script. */
 declare const __CANVAS_FACES__: string;
 declare const __CANVAS_TOKENS__: string;
 
@@ -16,7 +16,7 @@ declare const __CANVAS_TOKENS__: string;
 const FACE_URL = /url\(["']?([\w.-]+\.woff2)["']?\)/gu;
 const beside = (file: string) => new URL(file, import.meta.url).href;
 
-/** What the preview server writes into the page for it (hub graph-host.ts `graphPage`): the root it was built at, and where its files are. */
+/** What is written into the page for it (core graph-canvas.ts `canvasPage`): the root it was built at, and where its files are. */
 const said: Pick<BootOptions, "built" | "root"> = JSON.parse(
   document.getElementById("cawco-built")?.textContent ?? "{}"
 );

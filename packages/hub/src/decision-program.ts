@@ -60,6 +60,7 @@ import { blockFile, programLibraryOf } from "@cawco/core/inline-blocks";
 import { nulIn } from "@cawco/core/nul";
 import { listWithin, TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import { type PageLinks, programReferences } from "@cawco/core/reference-faces";
+import { scriptJson } from "@cawco/core/script-json";
 import { unhandled } from "@cawco/core/unhandled";
 import { cutShort } from "@cawco/core/words/helpers";
 import { transcriptWords } from "@cawco/core/words/transcript";
@@ -1156,10 +1157,6 @@ export const buildProgram = async (
   };
   return built;
 };
-
-/** A JSON value in a script tag, nothing in it able to close the tag. */
-export const scriptJson = (id: string, value: unknown): string =>
-  `<script type="application/json" id="${id}">${JSON.stringify(value).replaceAll("<", "\\u003c")}</script>`;
 
 /** The house faces' sheet on every preview origin (hub decision-host.ts): a program's page links it, an HTML page's kit CSS imports it. */
 export const FACES_SHEET = `${DECISION_ASSETS}faces.css`;

@@ -110,12 +110,15 @@ export const stageBuildLane: ControlLane<
 
 /**
  * A design graph's build in its design's lane ({@link stageBuildLane}). A
- * read of its stories, which draws them, and a `quiet` build, which waits
- * its turn in the machine's line, each go beside it, so the next build never
- * waits on one.
+ * read of its stories, which draws them, the walk that finds which are
+ * steady, and a `quiet` build, which waits its turn in the machine's line,
+ * each go beside it, so the next build never waits on one.
  */
 export const stageBuildAskLane: ControlLane<"stageBuild"> = (control) => {
-  const [, { artifact, quiet, read }] = control.args;
+  const [, { artifact, quiet, read, steady }] = control.args;
+  if (steady) {
+    return `stage-build-steady:${artifact}`;
+  }
   if (read) {
     return `stage-build-read:${artifact}`;
   }
