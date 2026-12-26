@@ -9318,6 +9318,36 @@
               "type": "string"
             }
           },
+          "workplace": {
+            "type": "object",
+            "properties": {
+              "workspace": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "path"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "workspace"
+            ]
+          },
           "workspace": {
             "type": "object",
             "properties": {
@@ -9454,6 +9484,36 @@
     "enum": [
       "owner",
       "agent"
+    ]
+  },
+  "instances.workplace": {
+    "type": "object",
+    "properties": {
+      "workspace": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "path"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "workspace"
     ]
   },
   "limit_compactions.kind": {

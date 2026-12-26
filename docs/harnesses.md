@@ -105,7 +105,12 @@ the agent last wrote for the workspace at each call. A harness that reads what l
 session on one of its own, outside the workspace (Antigravity: agent
 `agy-launch.ts` `agyLaunch`, its `bounded` launch).
 
-**Which workspace a session is in.** A process that runs one session is in
+**Which workspace a session is in.** The hub says it on every start and every
+takeover, a workspace or none (core `SpawnPayload` `workspace`, `workplace`),
+and the agent hands it to the harness as `ctx.workspace` and `ctx.boundary`
+(`session.ts` `#placeOf`). What stands at the session's folder now decides
+nothing: the agent reads the folder only while the hub has no word yet, as a
+session with no work item first starts, and tells the hub. A process that runs one session is in
 the workspace it was started in, for its life. One that runs many (OpenCode's
 server, whose plugin is loaded once for each folder) asks at each use and
 keeps no answer: the agent's record of the session names its workspace, or

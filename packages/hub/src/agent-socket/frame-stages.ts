@@ -67,6 +67,7 @@ export const frameStagesOf = (ctx: FrameStagesContext): FrameStage[] => {
     stages0.accountBorrowed,
     stages0.controlResultNamed,
     stages1.scratchWorktreeFiled,
+    stages1.workplaceRead,
     stages1.sessionAddressed,
     stages1.sessionOwned,
     stages1.containersSaid,

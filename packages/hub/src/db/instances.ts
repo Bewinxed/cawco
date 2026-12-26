@@ -31,6 +31,7 @@ import {
   CONVERSATION_GONE,
   RESTART_LOST,
 } from "@cawco/core/words/session-ends";
+import type { SessionWorkplace } from "@cawco/core/workspace/controls";
 import {
   type AnyColumn,
   and,
@@ -191,6 +192,7 @@ export type PublicInstanceRow = Omit<
   | "endReason"
   | "machineRemoved"
   | "scratchWorktree"
+  | "workplace"
   | "endRetryAt"
   | "endAttempts"
   | "owedSpawn"
@@ -379,6 +381,7 @@ const {
   endAttempts: _endAttempts,
   machineRemoved: _machineRemoved,
   scratchWorktree: _scratchWorktree,
+  workplace: _workplace,
   endReason: _endReason,
   endIntent: _endIntent,
   endConfirmedAt: _endConfirmedAt,
@@ -1112,7 +1115,6 @@ export interface InstancesDb {
     machineId: string,
     named: readonly string[]
   ) => OwnedInstanceRow[];
-  /** Files a send's record as the hub accepted it: pending, or failed at once. */
   /** Session `id`'s own folder; undefined for one that has none. */
   readonly ownFolderOf: (
     id: string
@@ -1172,6 +1174,8 @@ export interface InstancesDb {
     worktree: import("@cawco/core/protocol").ScratchWorktree,
     dir: MachinePath
   ) => void;
+  /** Where session `id` works, as its machine read it ({@link workplaceOf}): kept once, never read over. */
+  readonly recordWorkplace: (id: string, workplace: SessionWorkplace) => void;
   /** `machineId`'s rows for sessions removed with a machine (`machineRemoved`). */
   readonly removedOn: (machineId: string) => OwnedInstanceRow[];
   /**
@@ -1358,6 +1362,9 @@ export interface InstancesDb {
    * ({@link InstanceRow.continuedInto}).
    */
   readonly wentOnAs: (id: string) => string[];
+  /** Files a send's record as the hub accepted it: pending, or failed at once. */
+  /** Where session `id` works, as its machine read it (schema `workplace`); undefined while the hub has no word of it. */
+  readonly workplaceOf: (id: string) => SessionWorkplace | undefined;
 }
 
 export const instancesDb = (core: DbCore): InstancesDb => {
@@ -1694,6 +1701,18 @@ export const instancesDb = (core: DbCore): InstancesDb => {
             .run();
         }
       }),
+    recordWorkplace: (id, workplace) => {
+      db.update(instances)
+        .set({ workplace })
+        .where(and(eq(instances.id, id), isNull(instances.workplace)))
+        .run();
+    },
+    workplaceOf: (id) =>
+      db
+        .select({ workplace: instances.workplace })
+        .from(instances)
+        .where(eq(instances.id, id))
+        .get()?.workplace ?? undefined,
     noteEndFailure: (id, error) => {
       const row = db.select().from(instances).where(eq(instances.id, id)).get();
       if (!row?.endIntent) {
@@ -2569,6 +2588,9 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           machineId,
           cwd,
           launchDir: "known",
+          // What one machine read says nothing of a folder on another, which
+          // reads it as the session first starts there.
+          workplace: sql`CASE WHEN ${instances.machineId} = ${machineId} THEN ${instances.workplace} END`,
           ...(ownFolderThere ? { scratchWorktree: ownFolderThere } : {}),
         })
         .where(eq(instances.id, id))

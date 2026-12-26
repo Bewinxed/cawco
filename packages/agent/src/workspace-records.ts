@@ -215,63 +215,49 @@ const insideCloneOf = async (at: string, id: string): Promise<boolean> => {
 };
 
 /**
- * The workspace whose copy holds `path`, if one does: the copy itself or
- * any directory inside it, both at their real paths, whole path segments
- * only (`/ws/abc` never holds `/ws/abcd`). Of copies inside one another,
- * the deepest. A Linux view of a folder (layer.ts) is no copy of its own:
- * its path is the person's folder, which any number of workspaces and the
- * person's own sessions share, so it holds no path here, and a session
- * there is a workspace's only when its spawn names it; nor does a workspace
- * whose layer is gone and whose path is no clone of its own (layer.ts
- * `ownFolderSync`). A place holds its folder. The bridge plugin's
- * `workspaceOf` (harnesses/opencode.ts) answers by the same rule inside
- * OpenCode's server.
- *
- * A path inside the clone of a workspace whose records are damaged, so that
- * none names its clone, is that workspace's too: the damage is thrown, and
- * what asked does not run there outside its boundary.
- */
-export const workspaceHolding = (
-  path: string
-): Promise<WorkspaceRef | undefined> => holding(path, () => true);
-
-/**
- * The boundary a spawn that names none runs in: a delegation workspace's,
- * when `path` is inside its clone ({@link workspaceHolding}), and never a
- * place. A place is a person's own folder (core workspace-id.ts `place`), bounded only
- * for a spawn that names it; a person's session in that folder runs on the
- * host.
- */
-export const cloneHolding = (path: string): Promise<WorkspaceRef | undefined> =>
-  holding(path, (ref) => workspaceIdKindOf(ref.id) !== "place");
-
-/**
- * Whether workspace `ref` holds the paths under its own: a place its
- * folder, a clone a folder of its own ({@link ownFolderSync}). A design
- * folder holds none: its stage alone runs there, named by its tree.
+ * Whether workspace `ref` holds the paths under its own: a clone, a folder
+ * of its own ({@link ownFolderSync}). A place holds none: it is a person's
+ * own folder (core workspace-id.ts `place`), bounded only for a spawn that
+ * names it. Nor does a design folder: its stage alone runs there, named by
+ * its tree.
  */
 const holdsItsPath = (ref: WorkspaceRef): boolean => {
   switch (workspaceIdKindOf(ref.id)) {
-    case "place":
-      return true;
     case "clone":
       return ownFolderSync(ref.id, ref.path);
     case "design":
+    case "place":
     case undefined:
       return false;
   }
 };
 
-/** {@link workspaceHolding} over the workspaces `take` keeps. */
-const holding = async (
-  path: string,
-  take: (ref: WorkspaceRef) => boolean
+/**
+ * The workspace whose copy holds `path`, if one does: the copy itself or
+ * any directory inside it, both at their real paths, whole path segments
+ * only (`/ws/abc` never holds `/ws/abcd`). Of copies inside one another,
+ * the deepest. A Linux view of a folder (layer.ts) is no copy of its own:
+ * its path is the person's folder, which any number of workspaces and the
+ * person's own sessions share, so it holds no path here; nor does a
+ * workspace whose layer is gone and whose path is no clone of its own
+ * (layer.ts `ownFolderSync`), nor a place.
+ *
+ * It answers for what stands at `path` now: whose files they are. Where a
+ * session works is the hub's word (session.ts `#placeOf`), read here once,
+ * as it first starts.
+ *
+ * A path inside the clone of a workspace whose records are damaged, so that
+ * none names its clone, is that workspace's too: the damage is thrown, and
+ * what asked does not run there outside its boundary.
+ */
+export const cloneHolding = async (
+  path: string
 ): Promise<WorkspaceRef | undefined> => {
   const at = await realOf(path);
   const { refs, unread } = await scan();
   const clones = await Promise.all(
     refs
-      .filter((ref) => take(ref) && holdsItsPath(ref))
+      .filter(holdsItsPath)
       .map(async (ref) => ({ ref, root: await realOf(ref.path) }))
   );
   const held = clones

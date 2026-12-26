@@ -4435,6 +4435,16 @@ const WorkspaceRefShape = /* @__PURE__ */ builtOnUse(() =>
 export const WorkspaceRefSchema = WorkspaceRefShape;
 export type WorkspaceRefOutput = z.output<typeof WorkspaceRefShape>;
 
+const SessionWorkplaceShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ workspace: WorkspaceRefShape.unwrap().nullable() }),
+    "SessionWorkplace",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export const SessionWorkplaceSchema = SessionWorkplaceShape;
+export type SessionWorkplaceOutput = z.output<typeof SessionWorkplaceShape>;
+
 const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -4496,6 +4506,7 @@ const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       title: z.string().optional(),
       turnOpen: z.literal(true).optional(),
       useInstead: z.record(z.string(), z.string()).optional(),
+      workplace: SessionWorkplaceShape.unwrap().optional(),
       workspace: WorkspaceRefShape.unwrap().optional(),
     }),
     "SpawnPayload",

@@ -567,6 +567,7 @@ export const TOUCH_KINDS = [
   "scratch_worktree",
   "send",
   "session_address",
+  "session_workplace",
   "stopped",
   "taken_send",
 ] as const satisfies readonly FrameKind[];

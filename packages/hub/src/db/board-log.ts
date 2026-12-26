@@ -111,6 +111,7 @@ const LOGGED: readonly Logged[] = [
     except: [
       "end_confirmed_at",
       "scratch_worktree",
+      "workplace",
       "end_retry_at",
       "end_attempts",
       "owed_spawn",

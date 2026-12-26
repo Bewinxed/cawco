@@ -39,6 +39,7 @@ import { secondsOf } from "@cawco/core/time";
 import { markWords } from "@cawco/core/words/account-lines";
 import { onePlanWords } from "@cawco/core/words/one-plan";
 import { type StartRefused, spawnWords } from "@cawco/core/words/spawn";
+import type { SessionWorkplace } from "@cawco/core/workspace/controls";
 import { ElysiaStatus, problem } from "elysia";
 import {
   accessMarksFor,
@@ -2157,6 +2158,13 @@ export const createSpawns = (ctx: SpawnsContext) => {
     };
   };
 
+  /** What a session takes on of the one it goes on from ({@link goesOnIn}). */
+  interface GoesOnIn {
+    cwd: MachinePath;
+    own: ScratchWorktree | undefined;
+    workplace?: SessionWorkplace;
+  }
+
   /**
    * The folder a start goes on in from `continues`, never one cut anew: the
    * one that session runs in, when the start names it or the one it was
@@ -2164,14 +2172,16 @@ export const createSpawns = (ctx: SpawnsContext) => {
    * (folder-moves.ts). Its uncommitted work is there, and the source never
    * runs again, so the folder passes to the new session: the source's own
    * (`own`), or the person's checkout for a session that ran in it before
-   * every session was cut a folder. Undefined for a start that goes on from
-   * none, or elsewhere.
+   * every session was cut a folder. So does the workspace it works in, or
+   * that it works in none (`workplace`), as the hub has it: the same session
+   * to the person, whatever stands at the folder now. Undefined for a start
+   * that goes on from none, or elsewhere.
    */
   const goesOnIn = (
     machineId: string,
     cwd: MachinePath,
     continues: CarriedSource | undefined
-  ): { cwd: MachinePath; own: ScratchWorktree | undefined } | undefined => {
+  ): GoesOnIn | undefined => {
     if (!continues) {
       return;
     }
@@ -2191,7 +2201,21 @@ export const createSpawns = (ctx: SpawnsContext) => {
     if (folder instanceof MachinePathRefused) {
       throw folder;
     }
-    return { cwd: folder, own: ctx.db.ownFolderOf(id) };
+    return {
+      cwd: folder,
+      own: ctx.db.ownFolderOf(id),
+      workplace: ctx.db.workplaceOf(id),
+    };
+  };
+
+  /** What {@link goesOnIn} found kept on session `id`'s row, before its first spawn is made from that. */
+  const passFolder = (id: string, { cwd, own, workplace }: GoesOnIn): void => {
+    if (own) {
+      ctx.db.recordScratchWorktree(id, own, cwd);
+    }
+    if (workplace) {
+      ctx.db.recordWorkplace(id, workplace);
+    }
   };
 
   /**
@@ -2279,8 +2303,8 @@ export const createSpawns = (ctx: SpawnsContext) => {
       ...openedAccount(payload, placed),
       ...ctx.forkedFromOf(payload),
     });
-    if (goesOn?.own) {
-      ctx.db.recordScratchWorktree(payload.instanceId, goesOn.own, payload.cwd);
+    if (goesOn) {
+      passFolder(payload.instanceId, goesOn);
     }
     // Bound in the step that starts the wait: a launch that may run on no account goes nowhere.
     const bound = ctx.bounded(

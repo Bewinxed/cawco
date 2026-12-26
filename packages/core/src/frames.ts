@@ -656,6 +656,14 @@ interface ScratchWorktreeFrame {
   worktree: import("./protocol").ScratchWorktree;
 }
 
+/** Daemon-originated: where a session the hub had no word of works, as its machine read it (core `SessionWorkplace`). */
+interface SessionWorkplaceFrame {
+  instanceId: string;
+  kind: "session_workplace";
+  processGeneration: string;
+  workplace: import("./workspace/controls").SessionWorkplace;
+}
+
 interface PulseFrame {
   instanceId: string;
   /** Daemon-originated: a session's coarse now-state, throttled to about once per second. */
@@ -964,6 +972,7 @@ export type FramePayload =
   | ErrorFrame
   | SessionAddressFrame
   | ScratchWorktreeFrame
+  | SessionWorkplaceFrame
   | PulseFrame
   | WorkItemFrame
   | MadeChangedFrame

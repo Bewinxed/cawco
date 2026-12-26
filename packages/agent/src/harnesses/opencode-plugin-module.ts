@@ -257,7 +257,7 @@ const isAbsent = (error: unknown): boolean =>
 // removed only with it, and the running boundary's `boundary.json`, the first
 // that names a path. The clone itself or any directory inside it, both at
 // their real paths, whole path segments only; of clones inside one another,
-// the deepest (the agent's workspaceHolding, workspace-records.ts). A
+// the deepest (the agent's cloneHolding, workspace-records.ts). A
 // workspace whose records are damaged, so that none names its clone, still
 // holds a directory inside a clone cut for it (`~/.worktrees/<repo>-<id8>`):
 // that is refused, never run outside its boundary.

@@ -371,6 +371,14 @@ export interface SpawnPayload {
    */
   useInstead?: Record<string, string>;
   /**
+   * Where a session {@link workspace} does not place works, a workspace or
+   * none, on every start and every takeover of it. Set by the hub alone: a
+   * host-scope delegate's is none; any other session's is what its machine
+   * read as it first started ({@link SessionWorkplace}). Absent: the hub has
+   * no word yet, and its machine reads the folder and tells it.
+   */
+  workplace?: import("./workspace/controls").SessionWorkplace;
+  /**
    * The workspace whose boundary every shell command of this session runs
    * inside. Set on each spawn of a work item's session — the first, and every
    * restore, revive and relaunch after it — and on no other session. A

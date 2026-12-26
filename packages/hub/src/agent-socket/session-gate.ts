@@ -1,7 +1,10 @@
 /** Which frames reach their session at all: the frames that gate on the session this machine holds. */
 
 import { CONTAINERS_ENDED, CONTAINERS_UNTRACKED } from "@cawco/core/harness";
-import { ScratchWorktreeShape } from "@cawco/core/stored-shapes";
+import {
+  ScratchWorktreeShape,
+  SessionWorkplaceSchema,
+} from "@cawco/core/stored-shapes";
 import type { HubContext } from "../hub-context";
 import { keptAs } from "../stored-json";
 import type { FrameAnswer, FrameRun } from "./frame-run";
@@ -17,6 +20,7 @@ export type SessionGateContext = Pick<
   | "stopAnswered"
   | "summarisers"
   | "tellContainers"
+  | "workItems"
 >;
 
 export const sessionGateStagesOf = (ctx: SessionGateContext) => {
@@ -39,6 +43,26 @@ export const sessionGateStagesOf = (ctx: SessionGateContext) => {
             "a machine's scratch worktree frame"
           ),
           dir
+        );
+      }
+      return "stop";
+    }
+    return "continue";
+  };
+
+  const workplaceRead = (run: FrameRun): FrameAnswer => {
+    const { message } = run;
+    const body = message.payload;
+    if (body.kind === "session_workplace" && message.instanceId) {
+      const row = ctx.db.ownedInstance(message.instanceId, message.machineId);
+      if (row && body.processGeneration === ctx.processGeneration(row)) {
+        ctx.workItems.keepWorkplace(
+          row,
+          keptAs(
+            SessionWorkplaceSchema,
+            body.workplace,
+            "a machine's session workplace frame"
+          )
         );
       }
       return "stop";
@@ -168,6 +192,7 @@ export const sessionGateStagesOf = (ctx: SessionGateContext) => {
 
   return {
     scratchWorktreeFiled,
+    workplaceRead,
     sessionAddressed,
     sessionOwned,
     containersSaid,

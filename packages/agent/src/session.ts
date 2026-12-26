@@ -350,11 +350,7 @@ import { StreamsSoFar } from "./stream-so-far";
 import { endSaid, type TakeBack, takeBackFrom } from "./take-back";
 import { forgetTaken, hasTaken, hasTakenAny, noteTaken } from "./taken-sends";
 import { installTool, probeTools } from "./tools";
-import {
-  cloneHolding,
-  cloneRemoved,
-  workspaceHolding,
-} from "./workspace-records";
+import { cloneHolding, cloneRemoved } from "./workspace-records";
 
 /** Every harness whose sessions live in a server that outlives the agent. */
 const serverAdapters = (registry: HarnessRegistry): ServerHarness[] =>
@@ -1139,6 +1135,9 @@ export class SessionSupervisor {
    */
   readonly #placed = new Map<string, Placed>();
 
+  /** Where each session whose last start or takeover carried no word works, as its folder was read then ({@link #placeOf}), as the hub is told it. */
+  readonly #workplacesRead = new Map<string, Parameters<FrameSink>[0]>();
+
   /**
    * The workspaces whose boundary a carried session's commands run in, of
    * every harness: each holds its boundary up while it is carried, asleep it
@@ -1639,10 +1638,15 @@ export class SessionSupervisor {
    * of anything that ack sets off. What each session is owed goes again
    * ({@link Outbox.linkUp}), then each session's reply so far: what streamed
    * while no hub listened was dropped, and a hub that started since would
-   * draw a running reply from its middle.
+   * draw a running reply from its middle. And where each session this agent
+   * read works ({@link #placeOf}): the hub it told may have gone before it
+   * kept that, or been one from before it keeps any.
    */
   linkUp(ack: RegisterAckPayload): void {
     this.#hubTakesCredentialAsk = ack.takesCredentialRelaunch;
+    for (const read of this.#workplacesRead.values()) {
+      this.sink(read);
+    }
     this.#outbox.linkUp(
       { delivered: ack.delivered ?? {}, hubEpoch: ack.hubEpoch },
       () => {
@@ -3480,13 +3484,9 @@ export class SessionSupervisor {
         : payload;
       // A work item's session runs every shell command inside its workspace's
       // boundary, and does not start without one: the refusal is the spawn's.
-      // A spawn that names no workspace but runs anywhere inside a
-      // workspace's clone runs inside that clone's; one in a project conversation's
-      // place (a person's own folder) runs on the host, as only the conversation's
-      // own spawns name that place. A Claude session's account goes with
-      // it: the boundary reads that account's user layer by the paths the
-      // session is given.
-      const place = spec.workspace ?? (await cloneHolding(workdir));
+      // A Claude session's account goes with it: the boundary reads that
+      // account's user layer by the paths the session is given.
+      const place = await this.#placeOf(spec, workdir);
       // A launch in a workspace keeps the tool results its harness saves in
       // a folder of its own, which its boundary reads (`Harness.spill`); a
       // reattach launches nothing, and its folder is read already. A harness
@@ -3740,9 +3740,43 @@ export class SessionSupervisor {
   }
 
   /**
-   * Where a session runs, read from its spawn, and the context it runs with:
-   * its workspace's boundary (a work item's, a project conversation's place, or the
-   * workspace clone its folder is in) and its browser's door. One reading
+   * The workspace the session of `spec` works in, or none: the hub's word, a
+   * launch's and a takeover's alike, whatever stands at its folder now. A
+   * spawn with no word (the session's first start, a session or a hub from
+   * before the hub kept it) has its folder read, `folder` as it is launched
+   * or was: inside a workspace's clone it is that workspace's, anywhere else
+   * it is in none, a place (a person's own folder) among them, and the hub is
+   * told, to say it from then on (core `SessionWorkplace`). A folder that
+   * can't be read whole throws: that is never none.
+   */
+  async #placeOf(
+    { instanceId, processGeneration, workplace, workspace }: SpawnPayload,
+    folder: string
+  ): Promise<WorkspaceRef | undefined> {
+    this.#workplacesRead.delete(instanceId);
+    if (workspace) {
+      return workspace;
+    }
+    if (workplace) {
+      return workplace.workspace ?? undefined;
+    }
+    const held = await cloneHolding(folder);
+    if (processGeneration) {
+      const read = {
+        kind: "session_workplace" as const,
+        instanceId,
+        processGeneration,
+        workplace: { workspace: held ?? null },
+      };
+      this.#workplacesRead.set(instanceId, read);
+      this.sink(read);
+    }
+    return held;
+  }
+
+  /**
+   * Where a session runs ({@link #placeOf}), and the context it runs with:
+   * its workspace's boundary and its browser's door. One reading
    * for a launch and for a child taken back after an agent restart
    * ({@link #adoptClaimed}), so a session taken back is bounded as it was
    * launched. `recovery`: a child taken back, not a launch. `spill` is a
@@ -4479,9 +4513,9 @@ export class SessionSupervisor {
     // A held CLI in a workspace is attached only once that workspace's hook
     // is in this build's form, which the agent writes as it starts; others'
     // are not waited for.
-    const workspace = await workspaceHolding(spec.cwd);
-    if (workspace) {
-      await custodyProbe(hookArmed(workspace.id), stopped);
+    const place = await this.#placeOf(spec, spec.cwd);
+    if (place) {
+      await custodyProbe(hookArmed(place.id), stopped);
     }
     const holder: { session: HarnessSession | null } = { session: null };
     // Placed and bounded as its launch was, from the same spawn.
@@ -4490,7 +4524,7 @@ export class SessionSupervisor {
       spec.cwd,
       adapter,
       holder,
-      spec.workspace ?? (await cloneHolding(spec.cwd)),
+      place,
       true
     );
     // Read off its keeper, never asked of the child: this ends.
@@ -5635,8 +5669,9 @@ export class SessionSupervisor {
    * all ended ({@link endFinishedWork}), leaves nothing of its running, on
    * every harness, what went on without its process among it (kept-jobs.ts;
    * for an interrupt the commands it was waiting on alone). Its workspace is `named` when the hub names it, else the one
-   * its last start or attach here ran it in, else the one whose clone holds
-   * its directory (`cwd` as its stop names it, or as it was started here).
+   * its last start or attach here ran it in, none included, else, for one
+   * this agent never had, the one whose clone holds its directory (`cwd` as
+   * its stop names it): what ends is the session's own alone, by its id.
    * Said in the log; a reading that fails is said, and the interrupt or stop
    * goes on.
    */
@@ -5647,11 +5682,11 @@ export class SessionSupervisor {
     named?: string
   ): Promise<void> {
     try {
+      const placed = this.#placed.get(instanceId);
       const dir = cwd ?? this.#resumable.get(instanceId)?.cwd;
-      const workspace =
-        named ??
-        this.#placed.get(instanceId)?.workspace ??
-        (dir ? (await cloneHolding(dir))?.id : undefined);
+      const read = async () =>
+        dir ? (await cloneHolding(dir))?.id : undefined;
+      const workspace = named ?? (placed ? placed.workspace : await read());
       // Stopped before its first launch: the session id its workspace's cut
       // minted for it goes with it, never another's (first-session.ts).
       if (why === "stopped" && workspace) {
@@ -5862,6 +5897,7 @@ export class SessionSupervisor {
         );
       }
       this.#resumable.delete(instanceId);
+      this.#workplacesRead.delete(instanceId);
       this.#handed.delete(instanceId);
       forgetTaken(instanceId);
       forgetLaunchSkills(instanceId);
@@ -6345,7 +6381,8 @@ async function workdirFor(
   payload: SpawnPayload,
   cut: (asked: string) => Promise<string | undefined>
 ): Promise<string | undefined> {
-  const { bootstrap, ownFolder, place, reattachOnly, workspace } = payload;
+  const { bootstrap, ownFolder, place, reattachOnly } = payload;
+  const workspace = payload.workspace ?? payload.workplace?.workspace;
   // Every folder a spawn names is a MachinePath: the hub settled it.
   const asked = bootstrap ? await cloneRepo(bootstrap) : payload.cwd;
   // A project checkout's folder is the person's: one that is gone was moved

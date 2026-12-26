@@ -52430,6 +52430,9 @@
             "$ref": "#/components/schemas/SessionAddressFrame"
           },
           {
+            "$ref": "#/components/schemas/SessionWorkplaceFrame"
+          },
+          {
             "$ref": "#/components/schemas/StageCloneFrame"
           },
           {
@@ -52521,6 +52524,7 @@
             "scratch_worktree": "#/components/schemas/ScratchWorktreeFrame",
             "send": "#/components/schemas/SendFrame",
             "session_address": "#/components/schemas/SessionAddressFrame",
+            "session_workplace": "#/components/schemas/SessionWorkplaceFrame",
             "stage": "#/components/schemas/StageFrame",
             "stage-clone": "#/components/schemas/StageCloneFrame",
             "stopped": "#/components/schemas/StoppedFrame",
@@ -69292,6 +69296,42 @@
           }
         ]
       },
+      "SessionWorkplace": {
+        "description": "The workspace a session with no work item works in, for its whole life:\nthe one whose clone it was started inside, or none (null), said as clearly.\nOnly its machine can read it (links followed, in the folder it cut), once,\nas the session first starts there; the hub keeps it on the session's row\nand says it from then on, whatever comes to stand at the folder since.",
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceRef"
+          }
+        }
+      },
+      "SessionWorkplaceFrame": {
+        "description": "Daemon-originated: where a session the hub had no word of works, as its machine read it (core `SessionWorkplace`).",
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "session_workplace"
+            ]
+          },
+          "processGeneration": {
+            "type": "string"
+          },
+          "workplace": {
+            "$ref": "#/components/schemas/SessionWorkplace"
+          }
+        },
+        "required": [
+          "instanceId",
+          "kind",
+          "processGeneration",
+          "workplace"
+        ]
+      },
       "SetChangeTable": {
         "description": "One side of a change to a starting set, row by row, the never-called\nfirst, then the longest unused. What joins is drawn with every session's\ncalls on the fleet; what leaves, with the set's own sessions' calls.",
         "type": "object",
@@ -70391,6 +70431,10 @@
           "useInstead": {
             "type": "object",
             "description": "The tool to use instead of one of {@link denyTools}, by that denied name\n(its type's `useInstead`): what a harness that refuses the call at call\ntime names in its refusal."
+          },
+          "workplace": {
+            "$ref": "#/components/schemas/SessionWorkplace",
+            "description": "Where a session {@link workspace} does not place works, a workspace or\nnone, on every start and every takeover of it. Set by the hub alone: a\nhost-scope delegate's is none; any other session's is what its machine\nread as it first started ({@link SessionWorkplace}). Absent: the hub has\nno word yet, and its machine reads the folder and tells it."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceRef",

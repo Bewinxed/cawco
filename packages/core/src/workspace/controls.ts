@@ -1063,14 +1063,27 @@ export const inputBatches = <File extends { size: number }>(
 };
 
 /**
+ * The workspace a session with no work item works in, for its whole life:
+ * the one whose clone it was started inside, or none (null), said as clearly.
+ * Only its machine can read it (links followed, in the folder it cut), once,
+ * as the session first starts there; the hub keeps it on the session's row
+ * and says it from then on, whatever comes to stand at the folder since.
+ */
+export interface SessionWorkplace {
+  workspace: WorkspaceRef | null;
+}
+
+/**
  * Where a session's inputs land on its machine: a work item's workspace,
  * in its scratch dir (`$TMPDIR/inputs/`, a host-scope one's too); or a
  * session with no work item, by its id and the folder it works in, in its
  * own inputs folder (core paths/workspace.ts `sessionScratchDir`), or, working in a
  * workspace's clone, which bounds it, that workspace's (agent inputs.ts
- * `inputsHome`).
+ * `inputsHome`): the hub's word of which ({@link SessionWorkplace}), or, where
+ * it has none yet, its folder's.
  */
-export type InputsPlace = WorkspaceRef | { cwd: string; session: string };
+export type InputsPlace =
+  WorkspaceRef | { cwd: string; session: string; workplace?: SessionWorkplace };
 
 /** What {@link CONTROL_INPUTS_WRITE} answers: the folder the inputs landed in, as the session names it (`$TMPDIR/inputs/`, or an absolute path). */
 export interface InputsLanded {
