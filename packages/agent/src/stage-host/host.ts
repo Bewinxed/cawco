@@ -2582,6 +2582,17 @@ const KIT_BUILT = {
   __SVELTEKIT_HAS_REROUTE__: "true",
 };
 
+/** SvelteKit's public files' folder. Kit 3 names it to Vite as it sets up; Kit 2 only from its app's own build, left out here ({@link APP_ALONE}), so the project's Svelte config is asked, as Kit asks it. */
+async function kitAssets(): Promise<string> {
+  const plugin: {
+    loadSvelteConfig: (options: {
+      root: string;
+    }) => Promise<{ kit?: { files?: { assets?: string } } } | undefined>;
+  } = await import(projectPackage("@sveltejs/vite-plugin-svelte").href);
+  const config = await plugin.loadSvelteConfig({ root });
+  return config?.kit?.files?.assets ?? "static";
+}
+
 /** A build's own name for its folder: an artifact's id, nothing that leaves the builds folder. */
 const BUILD_NAME = /^[\w-]{1,64}$/u;
 
@@ -2805,9 +2816,10 @@ function builtPlugin(
     // After every config hook: the build is served under the artifact's address, whatever base the project names.
     config: {
       order: "post" as const,
-      handler: ({ publicDir }: { publicDir?: string | false }) => {
-        // Nuxt serves its layers' itself and gives its Vite none; else as the project's config and its plugins name it (SvelteKit's `static/`), Vite's default where none does.
-        const own = publicDir === false ? [] : [publicDir ?? "public"];
+      handler: async ({ publicDir }: { publicDir?: string | false }) => {
+        // Nuxt serves its layers' itself and gives its Vite none; else as the project's config and its plugins name it, Vite's default where none does.
+        const named = publicDir ?? (kit ? await kitAssets() : "public");
+        const own = named === false ? [] : [named];
         publicNamed.filter.code = out.public.from(
           nuxtOptions
             ? nuxtOptions._layers.map(({ cwd }) => join(cwd, "public"))
@@ -2817,6 +2829,8 @@ function builtPlugin(
           base: ask.base,
           // None of the bundler's: what the design's code names of it the build holds itself (public-files.ts).
           publicDir: false,
+          // For a browser, whatever the app's own build starts with: SvelteKit 2 builds its server first and says so here (`build.ssr`), so its designs were built for that, of the framework's server code, whose `mount` only throws.
+          build: { ssr: false },
           // Its page names its files by that address; they name one another by their place beside each other, so they load from whatever address the hub serves them under.
           experimental: {
             renderBuiltUrl: (
