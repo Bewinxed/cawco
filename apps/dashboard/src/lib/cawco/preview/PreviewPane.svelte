@@ -1760,6 +1760,7 @@
             {#key graph.artifactId}
               <DesignGraph
                 bind:foot={graphFoot}
+                lift={line ? lineHeight : 0}
                 bind:head={paneSheet.graphHead}
                 changesTools={changesBar}
                 modeTools={modeBar}

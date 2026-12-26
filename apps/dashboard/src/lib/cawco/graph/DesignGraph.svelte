@@ -167,6 +167,7 @@
     ondials,
     keptTuned = [],
     ontuned,
+    lift = 0,
     foot = $bindable(0),
     head = $bindable(null),
     picked = null,
@@ -213,6 +214,8 @@
     keptTuned?: readonly TunedRecord[];
     /** His tuning changed: the artifact keeps it (its doc's `tuned`, which `artifact_read` answers), every move's at once. */
     ontuned?: (records: TunedRecord[]) => void;
+    /** What stands over the stage's foot already (the pane's own line), px: the tools, and all that stands on them, stand above it. */
+    lift?: number;
     /** The room its tools need under the drawing to bring all of it clear of them, px; 0 where it ends above them. */
     foot?: number;
     /** What the graph hands the panel's head (graph-head.ts): its title, its steps, its components, a design's directions and Pick. */
@@ -602,7 +605,7 @@
     tuneUp && face === "dials" ? previewWords.modes.tune : RISING_NAMES[face];
   /** Where what rises stands: a step clear of the tools' top. */
   const riseFoot = $derived(
-    `calc(${toolsHeight}px + 2 * var(--spacing-items))`
+    `calc(${lift + toolsHeight}px + 2 * var(--spacing-items))`
   );
   /** The kept state of each component, by its states file. */
   let keptOf = $state<Record<string, Pick>>({});
@@ -2630,6 +2633,7 @@
            opening its menu above it, the states' group as it is. -->
       <PreviewTools
         away={narrow && link.scrolledDown && !rising}
+        {lift}
         spread={!folded}
         bind:foot={toolsFoot}
         bind:height={toolsHeight}
