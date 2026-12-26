@@ -597,7 +597,7 @@ export const passOf = (
  * a client that is no page, which says neither `Sec-Fetch-Site` nor `Origin`.
  *
  * The page's own is what the browser calls `same-origin`, whatever its
- * `Origin` reads (a form's is `null` under `Referrer-Policy: no-referrer`).
+ * `Origin` reads (a form's is `null` under a page's own `no-referrer`).
  * Where it says nothing (plain http, a socket), its `Origin` names the host
  * and port this one was reached at, here or at the hop before (the agent's
  * relay, hub-loopback.ts), a listener's own scheme being no part of it: an
