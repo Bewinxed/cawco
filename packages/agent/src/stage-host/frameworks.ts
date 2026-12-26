@@ -64,20 +64,25 @@ export function compiledRead(vite: string, several: boolean) {
         reacts = createFilter(oxc.jsxRefreshInclude, oxc.jsxRefreshExclude);
       }
     },
-    transform(code: string, id: string) {
-      if (several && ownScript(id)) {
-        const from = importLiterals(code).map(({ value }) => value);
-        const jsx = JSX_RUNTIMES.flatMap(([framework, runtime]) =>
-          JSX_FILE.test(id) &&
-          from.some((source) => runtime.test(source)) &&
-          (framework !== "react" || reacts(id))
-            ? [framework]
-            : []
-        );
-        compiled.set(id, { from, jsx });
-      }
-      return null;
-    },
+    // None at all where there is one framework: a hook is called for every module.
+    ...(several
+      ? {
+          transform(code: string, id: string) {
+            if (ownScript(id)) {
+              const from = importLiterals(code).map(({ value }) => value);
+              const jsx = JSX_RUNTIMES.flatMap(([framework, runtime]) =>
+                JSX_FILE.test(id) &&
+                from.some((source) => runtime.test(source)) &&
+                (framework !== "react" || reacts(id))
+                  ? [framework]
+                  : []
+              );
+              compiled.set(id, { from, jsx });
+            }
+            return null;
+          },
+        }
+      : {}),
   };
 }
 

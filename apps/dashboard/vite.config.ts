@@ -409,10 +409,9 @@ const DOCUMENT_LAYERS = documentLayers(
 );
 export const vendorComponentSheets = (): Plugin => ({
   name: "cawco-vendor-component-sheets",
-  transform(code, id) {
-    return VENDOR_COMPONENT_STYLE.test(id)
-      ? `@layer vendor {\n${code}\n}\n`
-      : null;
+  transform: {
+    filter: { id: VENDOR_COMPONENT_STYLE },
+    handler: (code) => `@layer vendor {\n${code}\n}\n`,
   },
   async generateBundle(_options, bundle) {
     const sheets = Object.values(bundle).flatMap((chunk) =>
@@ -451,13 +450,28 @@ const devPagesLeftOut = (): Plugin => ({
   name: "cawco-dev-pages-left-out",
   apply: "build",
   enforce: "pre",
-  load(id) {
-    if (!DEV_PAGE.test(id)) {
-      return null;
-    }
-    return id.endsWith(".svelte") ? "" : "export {};";
+  load: {
+    filter: { id: DEV_PAGE },
+    handler: (id) => (id.endsWith(".svelte") ? "" : "export {};"),
   },
 });
+
+/** An import of an icon as unplugin-icons names one, and the id it gives it (24.0 `isIconPath`). */
+const ICON = /^\/?(?:~icons|virtual:icons|virtual\/icons)\//u;
+/** unplugin-icons, asked of icons alone: its hooks name no filter, and a build called each of them for every import and module there is. */
+const icons = (): Plugin[] =>
+  [Icons({ compiler: placedIcons })].flat().map((plugin) => {
+    const { load, resolveId } = plugin;
+    return {
+      ...plugin,
+      ...(typeof resolveId === "function"
+        ? { resolveId: { filter: { id: ICON }, handler: resolveId } }
+        : {}),
+      ...(typeof load === "function"
+        ? { load: { filter: { id: ICON }, handler: load } }
+        : {}),
+    };
+  });
 
 export default defineConfig(({ command }) => {
   // A build talks to no hub; only a vite server does, and only to the dev
@@ -511,7 +525,7 @@ export default defineConfig(({ command }) => {
         // is not the dashboard's).
         csrf: { trustedOrigins: ["*"] },
       }),
-      Icons({ compiler: placedIcons }),
+      icons(),
       // Kit's own app build's chunks: a stage's build of a design graph
       // (`CAWCO_STAGE`, agent stage-host host.ts `buildCanvas`) has no Kit
       // entry to split around.

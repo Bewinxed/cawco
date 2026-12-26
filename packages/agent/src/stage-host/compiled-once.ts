@@ -31,6 +31,8 @@ const BUNDLERS = new Set([
   "vite-plugin-svelte:optimize",
   "vite-plugin-svelte:optimize-module",
 ]);
+/** The plugin that runs the project's preprocessors over each component. */
+const PREPROCESSOR = "vite-plugin-svelte:preprocess";
 /** Where vite-plugin-svelte shares its resolved options with its other plugins. */
 const CONFIGURER = "vite-plugin-svelte:config";
 
@@ -46,11 +48,13 @@ interface ResolvedPlugin {
   name: string;
   /** A bundler's, which puts its `transform` on the plugin as a build starts, and none for a scan. */
   options?: (options: unknown) => unknown;
-  transform?: { handler: Compile };
+  transform?: { filter?: object; handler: Compile };
 }
 
 /** Vite's resolved config, as far as this reads it. */
 export interface ResolvedConfig {
+  build: { sourcemap: unknown };
+  command: "build" | "serve";
   configFile?: string;
   configFileDependencies: string[];
   environments?: Record<
@@ -102,7 +106,11 @@ const BUNDLED_AT = /([?&])v=[\w.-]+&?/u;
 const QUERY_END = /[?&]$/u;
 
 /** The form of a kept compile's name and content: one more with each change to what {@link kept} writes or names it by, so the agent makes a project's again. */
-export const COMPILE_FORM = 1;
+export const COMPILE_FORM = 2;
+
+/** A kept answer without its maps, which a build that writes none reads for nothing: over half of what is kept, read back and handed on for each component. */
+const withoutMaps = (name: string, value: unknown): unknown =>
+  name === "map" ? null : value;
 
 /** What stands for the clone's own path in a kept compile, so a clone at another path reads it as its own. */
 const CLONE = "\u0000cawco:clone\u0000";
@@ -113,12 +121,13 @@ const saidPlace = (path: string): string => path.replaceAll("/", "/\u200b");
 /**
  * `compile` behind the disk: its answer for a source read back where one was
  * made of the same `said`, source and id before, wherever clone `clone`
- * stood then.
+ * stood then; without its maps where `mapped` is false.
  */
 function kept(
   clone: string,
   compile: Compile,
-  said: (this: Context, id: string) => string[]
+  said: (this: Context, id: string) => string[],
+  mapped = true
 ): Compile {
   const cloneSaid = saidPlace(clone);
   const away = (text: string) =>
@@ -135,7 +144,12 @@ function kept(
       ],
       async () =>
         Buffer.from(
-          away(JSON.stringify((await compile.call(this, code, id)) ?? null))
+          away(
+            JSON.stringify(
+              (await compile.call(this, code, id)) ?? null,
+              mapped ? undefined : withoutMaps
+            )
+          )
         )
     );
     const answer: unknown = JSON.parse(
@@ -146,6 +160,38 @@ function kept(
     );
     return answer ?? undefined;
   };
+}
+
+/** Puts the disk in front of what Vite compiles as it bundles the dependencies of `config`, in clone `clone`, each named by `said` and its plugin. */
+function keepBundled(
+  config: ResolvedConfig,
+  clone: string,
+  said: string[]
+): void {
+  for (const [environment, { optimizeDeps }] of Object.entries(
+    config.environments ?? {}
+  )) {
+    const plugins = [optimizeDeps?.rolldownOptions?.plugins].flat(
+      Number.POSITIVE_INFINITY
+    ) as (ResolvedPlugin | null | undefined)[];
+    for (const plugin of plugins) {
+      if (!(plugin?.options && BUNDLERS.has(plugin.name))) {
+        continue;
+      }
+      const begin = plugin.options;
+      plugin.options = function optionsHook(given) {
+        const answer = begin.call(this, given);
+        if (plugin.transform) {
+          plugin.transform.handler = kept(
+            clone,
+            plugin.transform.handler,
+            () => [...said, plugin.name, environment]
+          );
+        }
+        return answer;
+      };
+    }
+  }
 }
 
 /**
@@ -176,7 +222,14 @@ export function compiledOnce(
   if (holdsFunction(own)) {
     return;
   }
-  const said = [String(COMPILE_FORM), tools, JSON.stringify(own)];
+  // A live stage's are read by the browser's inspector and by a pin's place.
+  const mapped = config.command === "serve" || Boolean(config.build.sourcemap);
+  const said = [
+    String(COMPILE_FORM),
+    tools,
+    JSON.stringify(own),
+    mapped ? "mapped" : "",
+  ];
   const git = above(root, [".git"]);
   const clone = git ? dirname(git) : root;
   const lockfile = above(root, LOCKFILES);
@@ -197,40 +250,60 @@ export function compiledOnce(
   const projectSaid = project.digest("hex");
   for (const { name, transform } of config.plugins) {
     if (transform && COMPILERS.has(name)) {
-      transform.handler = kept(clone, transform.handler, function inputs(id) {
-        return [
-          ...said,
-          projectSaid,
-          name,
-          this.environment.config.consumer,
-          // What ran before it (the preprocessors, the project's own plugins) made the code it compiles and the map it hands the compiler: the file they were run on, and the project they are, decide both, so a kept compile asks Vite for no map.
-          name === COMPONENTS ? fileText(id) : "",
-        ];
-      });
+      transform.handler = kept(
+        clone,
+        transform.handler,
+        function inputs(id) {
+          return [
+            ...said,
+            projectSaid,
+            name,
+            this.environment.config.consumer,
+            // What ran before it (the preprocessors, the project's own plugins) made the code it compiles and the map it hands the compiler: the file they were run on, and the project they are, decide both, so a kept compile asks Vite for no map.
+            name === COMPONENTS ? fileText(id) : "",
+          ];
+        },
+        mapped
+      );
     }
   }
-  for (const [environment, { optimizeDeps }] of Object.entries(
-    config.environments ?? {}
-  )) {
-    const plugins = [optimizeDeps?.rolldownOptions?.plugins].flat(
-      Number.POSITIVE_INFINITY
-    ) as (ResolvedPlugin | null | undefined)[];
-    for (const plugin of plugins) {
-      if (!(plugin?.options && BUNDLERS.has(plugin.name))) {
-        continue;
-      }
-      const begin = plugin.options;
-      plugin.options = function optionsHook(given) {
-        const answer = begin.call(this, given);
-        if (plugin.transform) {
-          plugin.transform.handler = kept(
-            clone,
-            plugin.transform.handler,
-            () => [...said, projectSaid, plugin.name, environment]
-          );
-        }
-        return answer;
-      };
-    }
+  keepBundled(config, clone, [...said, projectSaid]);
+}
+
+/** A preprocessor, as far as this reads it: its name, and a hook for each thing it takes. */
+type Preprocessor = { name?: string } & Record<string, unknown>;
+
+/** The preprocessor SvelteKit adds to the project's own, which warns of what its `+page` and `+layout` files may not hold and changes nothing (Kit 3.5 `warning_preprocessor`): no component of a design's is one. */
+const WARNS_OF_PAGES = "sveltekit:warnings";
+
+/** The tag each of a preprocessor's hooks is handed. */
+const TAKEN: readonly [hook: string, tag: RegExp][] = [
+  ["script", /<script[\s>]/iu],
+  ["style", /<style[\s>]/iu],
+];
+
+/**
+ * A component's preprocessors run only over one that has what they take.
+ * vite-plugin-svelte runs them over every component, and Svelte then maps
+ * each line of it to itself: over a second of a build of the dashboard's
+ * designs, where one component of 1,151 has a `<style>` and the preprocessor
+ * takes nothing else. One of the project's that takes a component whole
+ * (`markup`) still gets each.
+ */
+export function preprocessedWhereTaken(config: ResolvedConfig): void {
+  const transform = config.plugins.find(
+    (one) => one.name === PREPROCESSOR
+  )?.transform;
+  const options = config.plugins.find((one) => one.name === CONFIGURER)?.api
+    ?.options as { preprocess?: Preprocessor | Preprocessor[] } | undefined;
+  const groups = [options?.preprocess ?? []]
+    .flat()
+    .filter(({ name }) => name !== WARNS_OF_PAGES);
+  const code = TAKEN.filter(([hook]) =>
+    groups.some((group) => hook in group)
+  ).map(([, tag]) => tag);
+  const isWhole = groups.some((group) => "markup" in group);
+  if (transform && code.length > 0 && !isWhole) {
+    transform.filter = { ...transform.filter, code };
   }
 }

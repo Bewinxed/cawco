@@ -101,10 +101,10 @@ export async function appCssRewritten(
 /** {@link appCssRewritten}, where app.css enters the build with Tailwind's rules in it. */
 export const appCssRewrites = (): Plugin => ({
   name: "cawco-app-css-rewrites",
-  async transform(code, id) {
-    if (!APP_CSS.test(id)) {
-      return null;
-    }
-    return { code: await appCssRewritten(code, id), map: null };
+  transform: {
+    filter: { id: APP_CSS },
+    async handler(code, id) {
+      return { code: await appCssRewritten(code, id), map: null };
+    },
   },
 });

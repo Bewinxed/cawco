@@ -125,11 +125,14 @@ export function sheetReader(
 ) {
   return {
     name: "cawco:stage-build-sheets",
-    transform(code: string, id: string) {
-      if (isSheet(id)) {
-        out.text.set(id, code);
-      }
-      return null;
+    transform: {
+      filter: { id: SHEET_MODULE },
+      handler(code: string, id: string) {
+        if (isSheet(id)) {
+          out.text.set(id, code);
+        }
+        return null;
+      },
     },
     generateBundle: {
       order: "pre" as const,
