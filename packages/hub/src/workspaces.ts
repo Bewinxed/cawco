@@ -2640,6 +2640,7 @@ export const createWorkspaces = ({
     const active =
       db.updateWorkspace(row.id, {
         state: "active",
+        cutAt: new Date(),
         holding: null,
         heldAt: null,
         ...headColumns(null),
@@ -4184,6 +4185,7 @@ export const createWorkspaces = ({
     };
     return {
       state: "active",
+      cutAt: new Date(),
       boundaryPid: checkout.boundaryPid,
       base: checkout.base,
       tmp: checkout.tmp,

@@ -50,6 +50,7 @@ import {
   OpenCodeGoLimitsSchema,
   ProviderAccountReadingSchema,
   ReportedUsageBucketSchema,
+  SessionWorkplaceSchema,
 } from "./stored-shapes";
 import { isToolStatus } from "./tools";
 
@@ -390,13 +391,18 @@ const usageOf = (
 };
 
 /**
- * A launch's ask: the process generation it names, when it names one. One
+ * A launch's ask: the process generation it names, when it names one, and
+ * where its session was read to work. One
  * that names none is answered all the same, refused by its grant: a machine
  * waits on the answer to start its process.
  */
 const launchOf = (said: Record<string, unknown>): Partial<LaunchAsk> => {
   const processGeneration = textOf(said, "processGeneration");
-  return processGeneration === undefined ? {} : { processGeneration };
+  const workplace = SessionWorkplaceSchema.safeParse(said.workplace);
+  return {
+    ...(processGeneration === undefined ? {} : { processGeneration }),
+    ...(workplace.success ? { workplace: workplace.data } : {}),
+  };
 };
 
 /**

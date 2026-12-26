@@ -243179,6 +243179,10 @@
           "createdByInstanceId": {
             "type": "string"
           },
+          "cutAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "cutFrom": {
             "type": "object",
             "properties": {

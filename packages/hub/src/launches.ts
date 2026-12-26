@@ -401,7 +401,10 @@ export const createLaunches = (ctx: LaunchesContext) => {
       account = { accountDir: { accountId: where.accountId } };
     }
     const instructions = launchInstructions(stored);
-    ctx.db.noteLaunched(read.id);
+    const owned = ctx.db.ownedInstance(read.id, machineId);
+    if (owned) {
+      ctx.workItems.launchGranted(owned, asked.workplace);
+    }
     return {
       sessionCredential: ctx.identities.mint(read.id),
       ...account,
