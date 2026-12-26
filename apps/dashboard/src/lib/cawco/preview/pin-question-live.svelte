@@ -153,7 +153,7 @@
         {pin}
         problem={null}
         {questions}
-        to="s-ask-routine-failures"
+        to={{ session: "s-ask-routine-failures" }}
         heardBy={{
           id: "s-ask-routine-failures",
           name: named(CLAUDE.words.name),

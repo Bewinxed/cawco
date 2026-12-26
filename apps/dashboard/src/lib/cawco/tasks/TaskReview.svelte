@@ -244,7 +244,7 @@
     }
     // The same note again, after a write that did not go through, is the same comment.
     noteSent = idForWords(noteSent, text);
-    onchanged(await addComment(projectId, task.id, text, noteSent.id));
+    onchanged(await addComment(projectId, task.id, { text }, noteSent.id));
     noteSent = null;
     note = "";
   }

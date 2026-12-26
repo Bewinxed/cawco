@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { newAnswer, type Pin } from "@cawco/core/comments/model";
+  import { newAnswer, type Pin, type Said } from "@cawco/core/comments/model";
   import { named as knownName } from "@cawco/core/named";
   import { pinName } from "@cawco/core/pin-name";
   /**
@@ -59,19 +59,18 @@
     joinArtifact,
   } from "./preview/artifact-doc";
   import { type HeldDraft, holdDraft } from "./preview/comment-drafts.svelte";
-  import { commentAttachments } from "./preview/comment-rows";
   import PinCard from "./preview/PinCard.svelte";
   import { markState } from "./preview/PinMark.svelte";
   import { pinQuestions } from "./preview/pin-questions";
   import ThreadSheet from "./preview/ThreadSheet.svelte";
   import { previewTabHref } from "./preview/tab-href";
   import RowFault from "./RowFault.svelte";
+  import { type Reader, readerSkills } from "./reader-skills.svelte";
   import { openReference } from "./reference-open.svelte";
   import { refusals } from "./refusals.svelte";
   import { noteChange } from "./repeated-keys";
   import { sessionHere } from "./session-here";
   import { sessionTitle } from "./session-names.svelte";
-  import { sessionSkills } from "./session-skills.svelte";
   import { setSkills, skillsOf } from "./skill-chips";
 
   let {
@@ -91,9 +90,10 @@
   const page = $derived(named ? artifactNamed(named.artifact) : null);
 
   /** The skills of the session the thread's words go to, which its comments name (none read until the thread draws one). */
-  const heardSkills = $derived(
-    skillsOf(sessionSkills(page?.instanceId ?? null))
+  const reader = $derived<Reader | null>(
+    page ? { session: page.instanceId } : null
   );
+  const heardSkills = $derived(skillsOf(readerSkills(reader)));
   setSkills(() => heardSkills);
 
   /** The page's doc while the thread is open, and what it says. */
@@ -408,7 +408,7 @@
   }
 
   /** His reply, in the thread on the page's doc; a resolved thread it reopens. */
-  function send({ draft, keeping }: HeldDraft, text: string): void {
+  function send({ draft, keeping }: HeldDraft, said: Said): void {
     const shown = pin;
     if (!(doc && shown && view)) {
       problem =
@@ -421,10 +421,7 @@
       }
       return;
     }
-    problem = doc.reply(shown.id, {
-      text,
-      attachments: commentAttachments(draft.unsent?.files ?? []),
-    });
+    problem = doc.reply(shown.id, said);
     if (problem === null) {
       // Said: the words are in the thread, whatever becomes of its reopening.
       draft.settle();
@@ -487,7 +484,7 @@
     onfind={openWhere}
     onplace={() => undefined}
     ondraft={() => held.keeping.changed()}
-    onreply={(text) => send(held, text)}
+    onreply={(said) => send(held, said)}
     onresolve={resolve}
     onretry={() => undefined}
     parent={null}
@@ -495,7 +492,7 @@
     {problem}
     questions={pinQuestions(shown)}
     {sheet}
-    to={page?.instanceId ?? null}
+    to={reader}
     waits={sync.state === "lost"}
   />
 {/snippet}

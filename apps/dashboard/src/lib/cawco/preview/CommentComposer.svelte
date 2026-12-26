@@ -23,6 +23,7 @@
   Rule): no ring is drawn round it, so the page's target keeps its line.
 -->
 <script lang="ts">
+  import type { Said } from "@cawco/core/comments/model";
   import { commentWords } from "@cawco/core/words/comments";
   import { previewWords } from "@cawco/core/words/preview";
   import { untrack } from "svelte";
@@ -30,13 +31,14 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { IconChevronDown, IconLayers } from "#lib/icons.js";
-  import type { SendExtras } from "../send-store";
   import {
-    refreshSessionSkills,
-    sessionSkills,
-  } from "../session-skills.svelte";
+    type Reader,
+    readerSkills,
+    refreshReaderSkills,
+  } from "../reader-skills.svelte";
   import Composer from "../transcript/Composer.svelte";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
+  import { commentAttachments } from "./comment-rows";
 
   let {
     draft,
@@ -47,6 +49,7 @@
     onchoose,
     sending = false,
     sendError = "",
+    sendAgain = false,
     focus = false,
     onsubmit,
     onhold,
@@ -54,8 +57,8 @@
     waits = false,
     to,
   }: {
-    /** The session the comment goes to: whose skills `/` offers, and never offered by `@` itself. None while no session holds the page. */
-    to: string | null;
+    /** Who reads the comment: whose skills `/` offers, and never offered by `@` itself. None while no session holds the page. */
+    to: Reader | null;
     draft: ComposerDraft;
     /** What the send glyph does here, as its label and tooltip. */
     action: "Comment" | "Reply";
@@ -70,12 +73,14 @@
     sending?: boolean;
     /** Why the last Comment or Reply didn't go, over the pill. */
     sendError?: string;
+    /** It never reached the hub, and its words are back in the field: the error's line offers Send again. */
+    sendAgain?: boolean;
     /** Its field takes the focus as it opens, as after the press or key that opened it. */
     focus?: boolean;
-    /** The words and what they carry: the draft's files, each by the hub's reference. */
-    onsubmit: (text: string, extras: SendExtras) => void;
+    /** What was said: the words and what they carry, each file by the hub's reference. */
+    onsubmit: (said: Said) => void;
     /** The words held to send with the others, not sent at once: Hold, or ⌥↩. */
-    onhold?: (text: string) => void;
+    onhold?: (said: Said) => void;
     /** The draft's words or chips moved: the pane keeps them. */
     onchange?: () => void;
     /** The comments' link to the hub is down: what is sent waits on the device, and the hint says so. */
@@ -95,6 +100,12 @@
   $effect(() => {
     JSON.stringify(draft.keep);
     untrack(() => onchange?.());
+  });
+
+  /** What the send just taken from the draft said (ComposerDraft `take`). */
+  const saidIn = (text: string): Said => ({
+    text,
+    attachments: commentAttachments(draft.unsent?.files ?? []),
   });
 
   /** Whether the draft can go now: words or a file, every file uploaded (the send glyph's own rule). */
@@ -189,22 +200,19 @@
   <Composer
     {action}
     attach
-    commands={sessionSkills(to)}
+    commands={readerSkills(to)}
     also={onhold ? hold : undefined}
-    onalso={onhold}
+    onalso={(text) => onhold?.(saidIn(text))}
     {draft}
     flush
     lead={chain.length > 0 ? lead : undefined}
-    mentionsFrom={to ?? ""}
-    onmenu={() => {
-      if (to) {
-        refreshSessionSkills(to);
-      }
-    }}
+    mentionsFrom={to && "session" in to ? to.session : ""}
+    onmenu={() => refreshReaderSkills(to)}
     onstop={() => undefined}
-    onsubmit={(text, extras) => onsubmit(text, extras)}
+    onsubmit={(text) => onsubmit(saidIn(text))}
     paneVisible={false}
     {placeholder}
+    {sendAgain}
     {sendError}
     {sending}
     {waits}

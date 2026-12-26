@@ -603,7 +603,15 @@ export type PendingFileOutput = z.output<typeof PendingFileShape>;
 
 const StoredFileShape = /* @__PURE__ */ builtOnUse(() =>
   PendingFileShape.unwrap()
-    .pick({ name: true, mediaType: true, size: true, ref: true })
+    .pick({
+      as: true,
+      height: true,
+      name: true,
+      mediaType: true,
+      size: true,
+      ref: true,
+      width: true,
+    })
     .extend({ blob: z.instanceof(Blob).optional() })
 );
 export type StoredFileOutput = z.output<typeof StoredFileShape>;

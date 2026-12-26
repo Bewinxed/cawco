@@ -36,6 +36,8 @@ export const commentWords = {
   // The composer at the element.
   composeHint: { full: "What should change?", short: "What should change?" },
   comment: "Comment",
+  /** The field of a task's comments. */
+  taskHint: { full: "Add a comment", short: "Add a comment" },
   wholePage: "Whole page",
   /** A pin off the page, named by where it went: the rail row's title and the card's. */
   offPage: (away: Unplaced | undefined): string => {

@@ -1,6 +1,10 @@
 <script lang="ts">
+  import type { Said } from "@cawco/core/comments/model";
   import { detach } from "@cawco/core/detach";
+  import { commentEntry, commentParts } from "@cawco/core/task-comment-files";
+  import { commentWords } from "@cawco/core/words/comments";
   import { waitWords } from "@cawco/core/words/waits";
+  import { untrack } from "svelte";
   /**
    * A task's activity: what was said about it (its `## Comments`) and what
    * happened to it (its file's history, task-history.ts), in one stream,
@@ -8,7 +12,8 @@
    * changes"; All · Comments narrows it to what was said. A comment's own
    * commit is the comment, so it is not said twice.
    *
-   * The composer comes last. Your comment goes where the hub sends it
+   * The composer comes last, the one a page's comments are written in
+   * (CommentComposer). Your comment goes where the hub sends it
    * (jev-tasks.ts `commented`): a live attempt reads it at once; an ended
    * one's session continues with it, or a fresh attempt starts, unless the
    * task is done or dropped or was never attempted. The hint says which.
@@ -29,10 +34,11 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords, unreachable } from "#lib/platform/hub-read.js";
   import { idForWords, type SentWords } from "#lib/platform/id.js";
+  import CommentComposer from "../preview/CommentComposer.svelte";
+  import { type HeldDraft, holdBox } from "../preview/comment-drafts.svelte";
   import RowFault from "../RowFault.svelte";
-  import Composer from "../transcript/Composer.svelte";
-  import { ComposerDraft } from "../transcript/composer-draft.svelte";
-  import { composerFleet } from "../transcript/composer-fleet";
+  import { type Reader, readerSkills } from "../reader-skills.svelte";
+  import { setSkills, skillsOf } from "../skill-chips";
   import ActivityStream, {
     type ActivityLine,
     type ActivityPiece,
@@ -61,41 +67,64 @@
     rereadHistory: () => unknown;
     /**
      * Where your comment goes past the file: `live`, the working session
-     * (by its name) reads it; `resumes`, its last session continues or a
+     * (`id`, by its name) reads it; `resumes`, its last session continues or a
      * new one starts; null, it waits in the file for the next brief.
      */
-    reaches: { kind: "live"; session: string } | { kind: "resumes" } | null;
-    /** Writes the comment; throws the hub's refusal. */
-    /** A comment's words and its id, which this box chooses (`sendComment`). */
-    oncomment: (text: string, id: string) => Promise<void>;
+    reaches:
+      | { id: string; kind: "live"; session: string }
+      | { kind: "resumes" }
+      | null;
+    /** Writes the comment said, under the id this box chooses for it (`sendComment`); throws the hub's refusal. */
+    oncomment: (said: Said, id: string) => Promise<void>;
   } = $props();
 
   let only = $state<"all" | "comments">("all");
 
-  /** Your comment, in the session Composer at the stream's foot. */
-  const commentDraft = new ComposerDraft();
+  /** Who reads what you write next: the attempt at work on it, else whichever session of the project takes it. */
+  const reader = $derived<Reader>(
+    reaches?.kind === "live" ? { session: reaches.id } : { project: projectId }
+  );
+  const heardSkills = $derived(skillsOf(readerSkills(reader)));
+  setSkills(() => heardSkills);
+
+  /** Your comment on this task, kept across a reload as a page's is. */
+  let held = $state.raw<HeldDraft | null>(null);
+  /** Its box's name, one value however often the task is read again. */
+  const box = $derived(`task-comment:${projectId}:${taskId}`);
+  $effect.pre(() => {
+    const named = box;
+    const mine = untrack(() => holdBox(named));
+    held = mine;
+    return () => mine.release();
+  });
   let commenting = $state(false);
   let commentRefused = $state("");
   /** The comment never reached the hub: its line offers Send again. */
   let commentAgain = $state(false);
-  /** What the Composer stands over its foot: its box holds that much room. */
-  let commentFoot = $state(0);
-  /** The comment goes; a refusal puts the words back with the hub's reason over them. */
-  /** The words a comment that did not go through carried, and its id: the same words again are the same comment. */
+  /** What a comment that did not go through said, and its id: the same again is the same comment. */
   let unsent: SentWords | null = null;
-  async function sendComment(text: string) {
+  /** The comment goes; a refusal puts all of it back, with the hub's reason over it. */
+  async function sendComment({ draft, keeping }: HeldDraft, comment: Said) {
     commenting = true;
     commentRefused = "";
     commentAgain = false;
-    unsent = idForWords(unsent, text);
+    unsent = idForWords(
+      unsent,
+      commentEntry(comment.text, comment.attachments)
+    );
     try {
-      await oncomment(text, unsent.id);
+      await oncomment(comment, unsent.id);
       unsent = null;
+      draft.settle();
+      keeping.end();
     } catch (error) {
-      commentDraft.restore(text);
+      if (draft.unsent) {
+        draft.fill(draft.unsent);
+        draft.settle();
+      }
       commentAgain = unreachable(error);
       commentRefused = commentAgain
-        ? "Your comment may not have gone: the hub didn't answer. Your words are back in the field. Send again once the hub answers, and it goes once."
+        ? "Your comment may not have gone: the hub didn't answer. It's back in the field. Send again once the hub answers, and it goes once."
         : failureWords(error);
     } finally {
       commenting = false;
@@ -185,7 +214,14 @@
         key: twins ? `${key}-${twins}` : key,
         at: comment.at,
         who: comment.via ? comment.via.author.login : who(comment.author.name),
-        text: comment.text,
+        // One written elsewhere is its author's text whole, its lists its own.
+        ...(comment.via
+          ? { text: comment.text, attachments: [] }
+          : {
+              text: commentParts(comment.text).words,
+              attachments: commentParts(comment.text).attachments,
+            }),
+        yours: comment.author.mover === "you",
         via: comment.via,
         waits: comment.waits ?? null,
       };
@@ -264,35 +300,22 @@
     />
   </SkeletonOf>
   <div data-slot="composer" class="flex flex-col gap-inside">
-    <!-- The session Composer, words only; it stands on this box's foot
-         (Composer .dock), the box as tall as what it stands. The dock
-         rises by the screen's bottom inset, so the box holds it too
-         (--safe-bottom is set only where data-safe-bottom is). -->
-    <div
-      data-slot="task-activity-field"
-      class="relative w-full"
-      data-safe-bottom
-      style:block-size="calc({commentFoot}px + var(--spacing) * 4 +
-      var(--safe-bottom))"
-    >
-      <Composer
-        fleet={composerFleet}
-        agentName={reaches?.kind === "live" ? reaches.session : "The task"}
-        attach={false}
-        draft={commentDraft}
-        onfoot={(foot) => {
-          commentFoot = foot.stack;
+    {#if held}
+      {const mine = $derived(held)}
+      <CommentComposer
+        action="Comment"
+        draft={mine.draft}
+        onchange={() => mine.keeping.changed()}
+        onsubmit={(said) => {
+          detach(sendComment(mine, said), "sendComment");
         }}
-        onstop={() => undefined}
-        onsubmit={(text) => {
-          detach(sendComment(text), "sendComment");
-        }}
-        placeholder="Add a comment…"
+        placeholder={commentWords.taskHint}
         sendAgain={commentAgain}
         sendError={commentRefused}
         sending={commenting}
+        to={reader}
       />
-    </div>
+    {/if}
     {#if reaches?.kind === "live"}
       <p class="type-meta text-tx-2">
         {reaches.session} is working on this task and reads your comment now.

@@ -1,19 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
 import {
-  fileHash,
-  isClaudeImageMediaType,
-  type SendAttachment,
-  type TurnImage,
-} from "@cawco/core/attachments";
-import {
-  type Carried,
   entryLines,
   pinDelivery,
   pinStandsOn,
   withoutHeld,
 } from "@cawco/core/comments/deliver";
 import {
-  type CommentAttachment,
   heldNoteOf,
   type Pin,
   pinReady,
@@ -50,10 +41,9 @@ import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { Effect } from "effect";
 import { problem } from "elysia";
 import type { Doc } from "yjs";
+import { CarriedFiles } from "../carried-files";
 import type { ArtifactRow } from "../db/artifacts";
 import type { HubTimer } from "../lifetime";
-import { storedFilePath } from "../media";
-
 import type { ArtifactServiceDeps } from "./deps";
 import { directionsOf } from "./facts";
 import { heldPictures } from "./held-pictures";
@@ -95,44 +85,6 @@ const errorSection = (error: OwedError): string => {
 
 /** A sentence's closing full stop, for one folded into another. */
 const FINAL_STOP = /\.$/u;
-
-/**
- * How one stored attachment rides a delivery: a picture as an image block; a
- * text folded in; anything else a file the session's machine keeps.
- */
-function carryOne(
-  one: CommentAttachment,
-  bytes: Buffer,
-  images: TurnImage[]
-): { attachment?: SendAttachment; carried: Carried } {
-  // A picture of a type every session takes (Claude Code's four) rides as a
-  // picture; any other as a file, which reaches a session on any harness.
-  const { mediaType } = one;
-  if (one.kind === "image" && isClaudeImageMediaType(mediaType)) {
-    images.push({ data: bytes.toString("base64"), mediaType });
-    return { carried: { picture: images.length } };
-  }
-  if (one.kind === "text") {
-    return {
-      carried: { as: "text" },
-      attachment: {
-        kind: "text",
-        name: one.name,
-        content: bytes.toString("utf8"),
-      },
-    };
-  }
-  return {
-    carried: { as: "file" },
-    attachment: {
-      kind: "file",
-      name: one.name,
-      mediaType: one.mediaType,
-      ref: one.ref,
-      size: one.size,
-    },
-  };
-}
 
 /**
  * How long a sheet's saves and compile errors stay quiet before they go to
@@ -382,14 +334,14 @@ export const createMarks = (ctx: MarksContext) => {
         (entry) => entry.by === "person" && !entry.held
       ),
     }));
-    const { images, attachments, carried } = carryAttachments(
+    const files = carryAttachments(
       said,
       (pin) => held.picture(row.id, pin.id) ?? undefined
     );
     const sections = said.map(({ entries, pin }) =>
       [
         ...pinStandsOn(pin, url, directionsOf(row)),
-        ...entryLines(entries, (one) => carried.get(one.ref) ?? { as: "file" }),
+        ...entryLines(entries, files.rides),
         ...(changes?.items ?? [])
           .filter((item) => item.pin === pin.id && !item.answered)
           .map((item) => askedAgainLine(item)),
@@ -402,8 +354,8 @@ export const createMarks = (ctx: MarksContext) => {
     try {
       const outcome = await deps.deliverMarks(instance, row, {
         text: artifactCommentsNotice(row, sections),
-        images,
-        attachments,
+        images: files.images,
+        attachments: files.attachments,
         by: "person",
       });
       sayDelivery(row, {
@@ -489,48 +441,26 @@ export const createMarks = (ctx: MarksContext) => {
       held.drop(id);
     }
   };
-  /** A stored file's bytes by its reference (`/api/files/<sha256>`); null when the hub doesn't hold it. */
-  const storedBytes = (ref: string): Buffer | null => {
-    const path = storedFilePath(fileHash(ref));
-    return path && existsSync(path) ? readFileSync(path) : null;
-  };
   /**
    * How one delivery carries what the person's `entries` of each pin attach
    * (attachments design §5): each picture as an image block after its pin's
-   * crop, in the order attached; each text folded in; anything else a file the session's machine keeps.
-   * A picture's number is its place in the message.
+   * crop, in the order attached. A picture's number is its place in the message.
    */
   const carryAttachments = (
     said: { entries: ThreadEntry[]; pin: Pin }[],
     crop: (of: Pin) => string | undefined
-  ) => {
-    const images: TurnImage[] = [];
-    const attachments: SendAttachment[] = [];
-    const carried = new Map<string, Carried>();
+  ): CarriedFiles => {
+    const files = new CarriedFiles();
     for (const { entries, pin } of said) {
       const picture = crop(pin);
       if (picture) {
-        images.push({ data: picture, mediaType: "image/png" });
+        files.picture(picture);
       }
-      const stored = entries.flatMap((entry) =>
-        (entry.attachments ?? []).flatMap((one) => {
-          const bytes = storedBytes(one.ref);
-          return bytes ? [{ one, bytes }] : [];
-        })
-      );
-      for (const { one, bytes } of stored) {
-        // One file in two entries rides once: `carried` names one picture for both.
-        if (carried.has(one.ref)) {
-          continue;
-        }
-        const how = carryOne(one, bytes, images);
-        carried.set(one.ref, how.carried);
-        if (how.attachment) {
-          attachments.push(how.attachment);
-        }
+      for (const entry of entries) {
+        files.add(entry.attachments);
       }
     }
-    return { images, attachments, carried };
+    return files;
   };
   /** Each owed pin's section of artifact `artifact`, its link with it, what it carries named as the delivery carries it. */
   const pinSections = (
@@ -538,7 +468,7 @@ export const createMarks = (ctx: MarksContext) => {
     owed: Pin[],
     groups: Record<string, InkGroup>,
     url: string,
-    carried: Map<string, Carried>,
+    files: CarriedFiles,
     directions?: readonly CanvasDirection[],
     elsewhere = false
   ) =>
@@ -548,7 +478,7 @@ export const createMarks = (ctx: MarksContext) => {
         elsewhere,
         ...(directions ? { directions } : {}),
         link: linkOfPin(artifact, pin),
-        carried: (one) => carried.get(one.ref) ?? { as: "file" },
+        carried: files.rides,
         ...(pin.ink && groups[pin.ink] ? { ink: groups[pin.ink].page } : {}),
       })
     );
@@ -620,7 +550,7 @@ export const createMarks = (ctx: MarksContext) => {
       return "nothing";
     }
     const url = ctx.addressOf(id, doc);
-    const { images, attachments, carried } = carryAttachments(
+    const files = carryAttachments(
       owed.map((pin) => ({ pin, entries: unheardEntries(pin) })),
       (pin) => held.picture(id, pin.id) ?? undefined
     );
@@ -639,7 +569,7 @@ export const createMarks = (ctx: MarksContext) => {
         owed,
         groups,
         url,
-        carried,
+        files,
         directionsOf(row),
         elsewhere !== undefined
       ),
@@ -648,8 +578,8 @@ export const createMarks = (ctx: MarksContext) => {
     // channel; its errors alone are the stage's, to the sheet's maker.
     const outcome = await deps.deliverMarks(instance, row, {
       ...worded(row, by, { marks, errors, saves }),
-      images,
-      attachments,
+      images: files.images,
+      attachments: files.attachments,
     });
     sayDelivery(row, {
       pins: owed,

@@ -212,7 +212,7 @@ export interface CommentAttachment {
 }
 
 /** A hub file reference: `/api/files/` and the bytes' sha256. */
-const FILE_REF = /^\/api\/files\/[0-9a-f]{64}$/u;
+export const FILE_REF = /^\/api\/files\/[0-9a-f]{64}$/u;
 
 /**
  * `attachments` with each file once, the first of each as attached. A

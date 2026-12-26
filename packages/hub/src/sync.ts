@@ -136,6 +136,7 @@ import type { ExternalActor, ExternalState } from "@cawco/core/external-items";
 import { isFleetProject } from "@cawco/core/fleet-project";
 import { outsideFences } from "@cawco/core/markdown-code";
 import type { OutsiderRule } from "@cawco/core/outsiders";
+import { commentAbroad } from "@cawco/core/task-comment-files";
 import type { Stage, TaskSummary } from "@cawco/core/task-views";
 import { secondsOf } from "@cawco/core/time";
 import {
@@ -1849,7 +1850,7 @@ export const createTrackers = (deps: TrackersDeps) => {
       const posted = yield* out.comment(
         link.issueKey,
         comment.author.name,
-        outOfFile(comment.text, COMMENT_DEPTH),
+        outOfFile(commentAbroad(comment.text), COMMENT_DEPTH),
         link.taskId,
         comment.at
       );

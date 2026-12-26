@@ -889,7 +889,7 @@ import { ToolReleases } from "./tool-releases";
 import { createTranscripts } from "./transcripts";
 import { createTreeFiles } from "./tree-files";
 import { createTreeStops } from "./tree-stops";
-import { PROJECT_ORIGIN } from "./trigger-event";
+import { type Carried, PROJECT_ORIGIN } from "./trigger-event";
 import { TriggerSettings, triggerSettingsRoutes } from "./trigger-settings";
 import { createTriggers, type Triggers } from "./triggers";
 import { turnState } from "./turn-state";
@@ -10998,7 +10998,7 @@ export const createServer = (
         ? { reason: sent.response.detail, state: "failed" }
         : { reason: sent?.reason ?? null, state: sent?.state ?? "failed" };
     },
-    sendYours: (row, said) => sendYours(row, said),
+    sendYours: (row, said, carried) => sendYours(row, said, { carried }),
     reportHeld,
     settings: triggerSettings,
     tasks,
@@ -11506,7 +11506,7 @@ export const createServer = (
     },
     // The person's note, their words alone with the page beside them for
     // the agent; or their act, CawCo's notice of it.
-    tell: (instance, said, uuid) => sendYours(instance, said, uuid),
+    tell: (instance, said, uuid) => sendYours(instance, said, { uuid }),
     // The person on a page whose session takes no input: a trigger on it (triggers.ts).
     trigger: (projectId, event) => triggers.route(projectId, event),
     // The send's own record: unread while pending, then the turn that read
@@ -11784,11 +11784,14 @@ export const createServer = (
     tasks,
   });
   tasks.listen(waitFlags.taskChanged);
-  /** Your words or act to a session ({@link personsMessage}): why it did not take them, or nothing. */
+  /** Your words or act to a session ({@link personsMessage}), with the pictures and files that came with them (`carried`): why it did not take them, or nothing. */
   const sendYours = (
     row: InstanceRow,
     said: PersonsSend,
-    uuid: string = crypto.randomUUID()
+    {
+      carried,
+      uuid = crypto.randomUUID(),
+    }: { carried?: Carried | undefined; uuid?: string | undefined } = {}
   ): string | undefined => {
     const unsent = (why: string) => {
       console.warn(`[sends] your words did not reach ${row.id}: ${why}`);
@@ -11800,6 +11803,7 @@ export const createServer = (
         machineId: row.machineId,
         instanceId: row.id,
         payload: {
+          ...carried,
           instanceId: row.id,
           message: personsMessage(said, uuid),
         },

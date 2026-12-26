@@ -8,7 +8,9 @@
  */
 import type { ExternalComment } from "@cawco/core/external-items";
 import type { HeldSends } from "@cawco/core/held-sends";
+import { commentEntry } from "@cawco/core/task-comment-files";
 import { HOUR_MS } from "@cawco/core/time";
+import { hub } from "#lib/platform/hub.js";
 import type { TaskComment } from "../project-tasks";
 import { COCKPIT } from "../spawn/fixtures/new-session-fleet";
 import TaskActivity from "./TaskActivity.svelte";
@@ -130,6 +132,44 @@ export const WaitsOnAMachine = {
         "Keep the source's own time on a mirrored comment, not the time we read it.",
         { at: "2026-10-26T09:41:12.000Z", cause: "machine" }
       ),
+    ],
+  },
+};
+
+const SHOT = "b78aedafb62bb78aedafb62bb78aedafb62bb78aedafb62bb78aedafb62b0001";
+const SHEET =
+  "6fd1f79555636fd1f79555636fd1f79555636fd1f79555636fd1f79555630002";
+
+/** Yours, with a picture and a file under its words, a skill and a session named in them. */
+export const WithFiles = {
+  args: {
+    comments: [
+      {
+        at: Date.parse("2026-12-26T10:02:11.480Z"),
+        author: { id: null, mover: "you", name: "you" },
+        text: commentEntry(
+          "The total still jumps a line at 390. See [@Fix the invoice total](cawco:session/ledger#5a167bde) for the last try.",
+          [
+            {
+              height: 512,
+              kind: "image",
+              mediaType: "image/png",
+              name: "invoice-total-390.png",
+              ref: hub.api.files({ hash: SHOT })["~path"],
+              size: 48_213,
+              width: 780,
+            },
+            {
+              kind: "file",
+              mediaType: "application/pdf",
+              name: "march-invoices.pdf",
+              ref: hub.api.files({ hash: SHEET })["~path"],
+              size: 212_480,
+            },
+          ]
+        ),
+        via: null,
+      } satisfies TaskComment,
     ],
   },
 };

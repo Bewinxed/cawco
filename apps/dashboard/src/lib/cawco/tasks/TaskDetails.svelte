@@ -107,6 +107,7 @@
     );
     if (live) {
       return {
+        id: live.instanceId,
         kind: "live" as const,
         session: sessionTitle(live.instanceId) ?? commonWords.itsSession,
       };
@@ -324,8 +325,8 @@
     comments={task.comments}
     {history}
     {historyProblem}
-    oncomment={async (text, id) => {
-      onchanged(await addComment(projectId, task.id, text, id));
+    oncomment={async (said, id) => {
+      onchanged(await addComment(projectId, task.id, said, id));
     }}
     {projectId}
     {reaches}

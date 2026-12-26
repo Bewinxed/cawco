@@ -62,6 +62,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { EndedBy } from "@cawco/core/accounts";
+import { eachFileOnce } from "@cawco/core/comments/model";
 import type { AttemptResult } from "@cawco/core/deliverables";
 import { failureOf } from "@cawco/core/detach";
 import { makeJoin } from "@cawco/core/effect/join";
@@ -85,6 +86,7 @@ import {
 } from "@cawco/core/project-suggestions";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { markdownLink, taskLink } from "@cawco/core/references";
+import { commentEntry, commentParts } from "@cawco/core/task-comment-files";
 import type { TaskEdge } from "@cawco/core/task-edges";
 import type {
   BuiltOn,
@@ -125,6 +127,7 @@ import { quote } from "@cawco/providers/quote";
 import { linkOfUrl } from "@cawco/providers/registry";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
+import { commentAttachment } from "./comment-attachment";
 import { OFFERED_TODOS_SETTLED } from "./db/migration-names";
 import type { MergedTaskRow, ProjectMergesDb } from "./db/project-merges";
 import type { WorkItemAttempt, WorkItemRow } from "./db/project-work";
@@ -1261,10 +1264,11 @@ const commentText = (text: string) => {
   return written;
 };
 
-/** A comment's first line, cut short, for its commit's subject. */
+/** A comment's first line, cut short, for its commit's subject; what it attaches, where it has no words. */
 const commentGist = (text: string): string => {
-  const first = text.split("\n")[0]?.trim() ?? "";
-  return quote(first);
+  const { attachments, words } = commentParts(text);
+  const first = words.split("\n")[0]?.trim() ?? "";
+  return quote(first || attachments.map((one) => one.name).join(", "));
 };
 
 // --- the service --------------------------------------------------------------
@@ -8297,6 +8301,8 @@ export const taskRoutes = (tasks: Tasks) =>
       {
         body: t.Object({
           text: t.String(),
+          /** What it carries, each uploaded first (`POST /api/files`). */
+          attachments: t.Optional(t.Array(commentAttachment)),
           /** The comment's id, chosen by its device: the same id again is the same comment. */
           id: t.Optional(t.String()),
         }),
@@ -8305,7 +8311,7 @@ export const taskRoutes = (tasks: Tasks) =>
         await tasks.comment(
           params.id,
           params.taskId,
-          body.text,
+          commentEntry(body.text, eachFileOnce(body.attachments ?? [])),
           YOU_WRITING,
           body.id
         )
