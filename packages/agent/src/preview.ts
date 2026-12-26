@@ -743,12 +743,9 @@ async function start(
   const servedNow = () => ({ ...source, port: servedPort(source) });
   /** A server that stopped, as the proxy's own page says it: one a stage serves is started again by itself, any other only by hand. */
   const serverDown = (why: string): Response =>
-    downResponse(
-      "server",
-      502,
-      why,
-      restarts ? SERVER_RESTARTS_WORDS : DOWN_WORDS.server
-    );
+    downResponse("server", 502, why, {
+      words: restarts ? SERVER_RESTARTS_WORDS : DOWN_WORDS.server,
+    });
   await stopNow(instanceId);
   // What this start opens is held in one scope: the bridge a request opens
   // goes with it, and the listener, which stops first. Once it closes, no
@@ -801,7 +798,7 @@ async function start(
       // stage's own words, never the way to it.
       return error instanceof StageRefusal
         ? serverDown(causeOf(error))
-        : downResponse("reach", 502, causeOf(error));
+        : downResponse("reach", 502, causeOf(error), { request });
     }
   };
   /**
@@ -978,11 +975,11 @@ async function start(
           instanceId,
           `workspace ${source.workspace} has no boundary running`
         );
-        return downResponse("workspace", 503);
+        return downResponse("workspace", 503, undefined, { request });
       }
       // The bridge into the workspace's network did not open.
       previewFailed("bridge", instanceId, causeOf(error));
-      return downResponse("reach", 502, causeOf(error));
+      return downResponse("reach", 502, causeOf(error), { request });
     }
     const at = `${url.pathname}${url.search}`;
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
@@ -1021,7 +1018,7 @@ async function start(
           `workspace ${source.workspace} closed under it`
         );
         await closeBridge(instanceId);
-        return downResponse("workspace", 503);
+        return downResponse("workspace", 503, undefined, { request });
       }
       const again = await afterRestart(request, async () => {
         const now = servedNow();
