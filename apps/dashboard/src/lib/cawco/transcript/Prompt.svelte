@@ -413,38 +413,16 @@
       ?.focus();
   }
 
-  // The ask before this one was answered from its card: this one takes the
-  // focus. On the composer's stack the cards hand it on themselves
-  // (ComposerStack `handBack`).
+  // The ask before this one was answered from its card with the keys: this
+  // one takes them, where nothing else has. On the composer's stack the cards
+  // hand them on themselves (ComposerStack `handBack`).
   $effect(() => {
-    if (!hold && seen && untrack(() => handOn && questions)) {
+    if (!hold && untrack(() => handOn && questions)) {
       handOn = false;
-      focusQuestion();
-    }
-  });
-
-  // A question with no options is answered in its field alone: once the
-  // card stands, the keys go to it, so the person just types. Only while
-  // nothing else holds them (the composer's own field lets go of them as
-  // it grows into the card), and only when it is the first question. A
-  // session's card came up under a passing pointer: it takes no keys.
-  $effect(() => {
-    if (
-      seated === "card" ||
-      !(shown && seen && questions?.[0]?.options.length === 0)
-    ) {
-      return;
-    }
-    untrack(() => {
-      if (hold?.walked) {
-        return;
-      }
-      const active = document.activeElement;
-      // Never under a finger, where it brings up the keyboard unasked.
-      if (focusIsLoose(active, card) && matchMedia("(pointer: fine)").matches) {
+      if (focusIsLoose(document.activeElement, card)) {
         focusQuestion();
       }
-    });
+    }
   });
 
   // Answered from inside and gone with no card after it: the focus goes to
@@ -455,7 +433,12 @@
       const next = document.querySelector<HTMLElement>(
         "[data-hand-off] button"
       );
-      if (handOn && next && !questionStands()) {
+      if (
+        handOn &&
+        next &&
+        !questionStands() &&
+        focusIsLoose(document.activeElement)
+      ) {
         handOn = false;
         next.focus();
       }
@@ -846,7 +829,7 @@
       return;
     }
     sent.pressed = "answer";
-    handOn = !!card?.contains(document.activeElement);
+    handOn = !!card?.querySelector(":focus-visible");
     handedAt = Date.now();
     sent.commandId = onanswer(questionAnswer(input, answers));
   }

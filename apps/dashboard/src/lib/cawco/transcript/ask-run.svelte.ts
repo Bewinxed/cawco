@@ -66,6 +66,8 @@ export class AskRun {
   } | null;
   /** How many times the person walked. */
   #walks = $state(0);
+  /** The ask the person went to, by its bar, the head's walk or the list, until its card goes: that one may take the keys, and none that came up by itself. */
+  went: string | null;
 
   /** The asks, by id, in the order they are taken in. */
   readonly ids = $derived.by(() => this.#parts.waiting());
@@ -99,6 +101,7 @@ export class AskRun {
   constructor(parts: AskRunParts) {
     this.#parts = parts;
     this.#at = null;
+    this.went = null;
     $effect(() => {
       const { front, ids } = this;
       if (front !== null && parts.stands()) {
@@ -115,6 +118,7 @@ export class AskRun {
     if (!ids.includes(id)) {
       return false;
     }
+    this.went = id;
     minimizedCards.raise(...ids);
     this.#at = { id, ids, kept: !this.#comes(id) };
     this.#walks += 1;

@@ -4,8 +4,7 @@
  * grown out of the pill as its front card, the pill under it still the
  * composer, its words and its Send in reach (the owner, 2026-12-06). What
  * this keeps is what is about asks alone: which one is drawn, whether the
- * reader folded it to its bar, the field's keys taken as it comes and given
- * back once it has folded. Which of those waiting it is, and the walk from
+ * reader folded it to its bar. Which of those waiting it is, and the walk from
  * one to the next, is the run's (ask-run.svelte.ts).
  *
  * An ask the reader has minimized (minimized-cards.svelte.ts) leaves
@@ -31,7 +30,7 @@ import { plainReferences } from "@cawco/core/reference-faces";
 import type { PermissionResult } from "@cawco/core/session-messages";
 import { askWords } from "@cawco/core/words/asks";
 import { parkedWords } from "@cawco/core/words/parked";
-import { type Snippet, tick, untrack } from "svelte";
+import { type Snippet, untrack } from "svelte";
 import { track } from "#lib/platform/track.js";
 import { parkedCardReads } from "../decisions/host/card-props";
 import type { AnswerHeard, HeardWidths } from "../decisions/host/page.svelte";
@@ -238,9 +237,6 @@ export interface GrownAskParts {
   ask: () => ComposerAsk | null;
   /** The ask's card on the composer's stack in the conversation written to, by its key (`askKeyOf`); none while it stands on none. */
   card: (key: string) => BarredCard | undefined;
-  field: () => HTMLDivElement | null;
-  /** The composer's stack holds an ask in the conversation written to, from its arrival until its fold has landed. */
-  holds: () => boolean;
 }
 
 export class GrownAsk {
@@ -259,44 +255,9 @@ export class GrownAsk {
   readonly grownAsk = $derived.by(() =>
     this.minimized ? null : this.#parts.ask()
   );
-  /** The composer holds an ask on its stack, from its arrival until its fold has landed. */
-  readonly askOpen = $derived.by(() => this.#parts.holds());
-  readonly askId = $derived(this.grownAsk ? askIdOf(this.grownAsk) : null);
-  /** The field had the keys when the ask came up: it has them back after. */
-  #askRefocus: boolean;
 
   constructor(parts: GrownAskParts) {
     this.#parts = parts;
-    this.#askRefocus = false;
-
-    // Another ask to grow into: what else grows out of the pill puts itself
-    // away, and the field's keys are taken.
-    let was: string | null = null;
-    $effect(() => {
-      const id = this.askId;
-      untrack(() => {
-        if (id === was) {
-          return;
-        }
-        const came = was === null && id !== null;
-        was = id;
-        if (id === null) {
-          // Minimized, the question folds away but is still parked: the
-          // keys stay where the reader put them, on the bar.
-          if (this.minimized) {
-            this.#askRefocus = false;
-          }
-          return;
-        }
-        if (came) {
-          const field = parts.field();
-          if (field && document.activeElement === field) {
-            this.#askRefocus = true;
-            field.blur();
-          }
-        }
-      });
-    });
 
     // The divider the person holds (AskDivider) sets what is read's width,
     // and so the height a card at its own takes: the card takes it in the
@@ -311,29 +272,6 @@ export class GrownAsk {
           return;
         }
         parts.card(askKeyOf(ask))?.readHeight();
-      });
-    });
-
-    // Its fold has landed: the keys go back to the field they came from.
-    let open = false;
-    $effect(() => {
-      const stood = open;
-      open = this.askOpen;
-      if (open || !stood) {
-        return;
-      }
-      untrack(() => {
-        if (this.#askRefocus) {
-          this.#askRefocus = false;
-          // Once the field's label is no longer inert: focus does not land
-          // in an inert subtree.
-          tick().then(() => {
-            // Never under a finger, where it brings up the keyboard unasked.
-            if (!this.askOpen && matchMedia("(pointer: fine)").matches) {
-              this.#parts.field()?.focus();
-            }
-          });
-        }
       });
     });
   }

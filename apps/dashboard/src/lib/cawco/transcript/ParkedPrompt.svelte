@@ -44,7 +44,7 @@
   import { changingWords } from "@cawco/core/words/changing";
   import { commonWords } from "@cawco/core/words/common";
   import { parkedWords as words } from "@cawco/core/words/parked";
-  import { type Snippet, setContext, tick, untrack } from "svelte";
+  import { type Snippet, setContext } from "svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
@@ -75,7 +75,7 @@
   import type { ParkedPromptProps } from "./ask-cards";
   import { askNeeds } from "./ask-needs.svelte";
   import { askSize as size } from "./ask-size.svelte";
-  import { focusIsLoose, stackHold } from "./composer-stack.svelte";
+  import { stackHold } from "./composer-stack.svelte";
   import { parkedReads, rowDrawnOf } from "./grown-ask.svelte";
   import OwnAnswer from "./OwnAnswer.svelte";
   import { askPartsOf } from "./stack-floors";
@@ -327,32 +327,6 @@
     if (hold) {
       hold.draws = row;
     }
-  });
-
-  // Once it stands, and nothing else holds the keys (the composer's field
-  // let them go as it grew), the keys go to its options: a digit picks.
-  $effect(() => {
-    if (!(shown && (hold?.seen ?? true))) {
-      return;
-    }
-    untrack(async () => {
-      if (hold?.walked) {
-        return;
-      }
-      await tick();
-      const active = document.activeElement;
-      // Under a finger there are no digits to press, and no ring is drawn.
-      if (focusIsLoose(active, card) && matchMedia("(pointer: fine)").matches) {
-        // A pick made inside its drawing has no option here: the foot's Other is none of its answers.
-        card
-          ?.querySelector<HTMLElement>(
-            '[data-slot="body"] [data-slot="option"][tabindex="0"]'
-          )
-          ?.focus({ preventScroll: true });
-        // What it asks stays in view: the body opens at its top.
-        body?.scrollTo({ top: 0 });
-      }
-    });
   });
 
   /** What the card is and who asks, as a screen reader names it. */

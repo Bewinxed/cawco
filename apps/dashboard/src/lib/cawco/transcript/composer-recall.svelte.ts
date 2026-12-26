@@ -136,7 +136,7 @@ export class ComposerRecall {
    * pile, holding the composer until it has folded away; a press outside
    * the composer puts it back to the draft, one on its outline rolls it as
    * a press on its rows does, and a touch it rolls pans no page; an ask
-   * arriving puts it away.
+   * arriving leaves it, its keys being the person's.
    */
   readonly #surface: OpenedSurface = {
     holdsTouch: true,
@@ -150,6 +150,7 @@ export class ComposerRecall {
       }
     },
     putAway: () => this.putAway(),
+    stays: true,
   };
   /** The wheel's outline, grown and folded by the stack. */
   readonly outline: OpenedOutline = {

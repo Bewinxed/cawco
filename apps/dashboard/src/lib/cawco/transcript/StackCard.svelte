@@ -26,14 +26,11 @@
   import { IconChevronUp } from "#lib/icons.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
-  import { caretToEnd } from "#lib/platform/open-field.js";
   import { track } from "#lib/platform/track.js";
   import { written } from "#lib/platform/written.js";
   import type { RowDrawn } from "../decisions/host/row-drawn";
-  import { OWN_FIELD } from "../question";
   import {
     type ComposerStack,
-    firstControl,
     focusIsLoose,
     holdStackCard,
     leastOf,
@@ -188,9 +185,6 @@
     },
     get seen() {
       return pile === stack.showing;
-    },
-    get walked() {
-      return entry.takes && entry.keys && entry.walked !== undefined;
     },
     get draws() {
       return entry.draws;
@@ -356,10 +350,12 @@
             ? now
             : null;
         opener = entry.el?.contains(from) ? null : from;
-        // Opened by a control that goes as it comes up (its bar, its small
-        // form), it takes the focus that control had. Never from a field
-        // written in: the next key typed would press what it holds.
-        if (from?.matches("button")) {
+        stack.left = false;
+        // Opened by the person with a control that goes as it comes up (its
+        // bar, its small form), it takes the focus that control had. Come up
+        // by itself it takes none, whatever had it: the next key would press
+        // what the card holds.
+        if (pile.wentTo(entry) && from?.matches("button")) {
           entry.keys = from.matches(":focus-visible");
           entry.takes = true;
         }
@@ -367,6 +363,7 @@
       }
       backTo = opener;
       opener = null;
+      pile.gone(entry);
       stack.handBack(entry, backTo);
     });
   });
@@ -428,45 +425,25 @@
 
   /**
    * The focus is on its way to it: from the card before it (ComposerStack
-   * `handBack`), or from what opened it, gone with the press. Once it stands
-   * whole and its parts are up it takes it, unless the person has put it
-   * somewhere since: a keyboard's goes to the control it walked here with,
-   * else to the field of his own words where it stands open (the words he
-   * was writing as its asker put it in the last one's place), at their end,
-   * else to its first, and after a finger or a mouse the card itself holds
-   * it, so no field in it brings up a phone's keyboard.
+   * `handBack`), or from what the person opened it with, gone with the press.
+   * Once it stands whole and its controls take a press it takes it
+   * (`StackEntry.enter`), unless the person has put it somewhere since.
    */
   $effect(() => {
     if (!(entry.takes && entry.shown && at.form === "whole" && entry.el)) {
       return;
     }
     entry.takes = false;
-    // Once the update that brings its parts up has let its body be reached.
+    // Once the update that lets its body be reached has.
     tick().then(() => {
-      const { body, el, keys, walked } = entry;
-      if (!(el && focusIsLoose(document.activeElement, el))) {
-        return;
-      }
-      entry.walked = undefined;
-      const first =
-        keys && body
-          ? (body.querySelector<HTMLElement>(`[data-walks="${walked}"]`) ??
-            body.querySelector<HTMLElement>(OWN_FIELD) ??
-            firstControl(body))
-          : null;
-      first?.focus({ preventScroll: true });
-      if (first) {
-        caretToEnd(first);
-      }
-      if (!first || document.activeElement !== first) {
-        el.focus({ preventScroll: true });
+      if (entry.el && focusIsLoose(document.activeElement, entry.el)) {
+        entry.enter(pile.wentTo(entry));
       }
     });
   });
 </script>
 
 <!-- biome-ignore lint/a11y/useSemanticElements: a fieldset carries the browser's own box and min-width, which the card's slot in the pile cannot -->
-<!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: its handlers only note what the controls in it are pressed with and where the focus goes; each control is pressed for itself -->
 <div
   data-slot="stack-card"
   data-form={at.form}
@@ -478,26 +455,31 @@
   aria-label={entry.surface.says}
   role="group"
   tabindex="-1"
-  class="pointer-events-auto outline-none relative z-(--stack-z) stack-slot data-resting:content-visibility-hidden"
+  class="group/stack-card pointer-events-auto outline-none relative z-(--stack-z) stack-slot data-resting:content-visibility-hidden"
   style:--stack-z={at.z}
   style:--flow-slot={pile.flows ? SLOTS[at.form] : undefined}
   style:--flow-slot-folds={pile.flows ? SLOTS[folds.form] : undefined}
   style:--flow-order={pile.flows ? flowOrder(at) : undefined}
   style:--flow-order-folds={pile.flows ? flowOrder(folds) : undefined}
-  onpointerdown={() => {
-    entry.keys = false;
-    pile.settle();
-  }}
-  onkeydown={() => {
-    entry.keys = true;
+  onpointerdowncapture={() => entry.press(false)}
+  onpointerdown={() => pile.settle()}
+  onkeydowncapture={(event) => {
+    if (entry.stale(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
   }}
   onfocusout={(event) => {
     const to = event.relatedTarget;
     if (to instanceof Node && !event.currentTarget.contains(to)) {
       entry.within = false;
+      stack.left = true;
     }
   }}
   onfocusin={() => {
+    if (!entry.within) {
+      entry.came();
+    }
     entry.within = true;
     if (cut) {
       stack.handBack(entry, backTo);
@@ -558,7 +540,8 @@
     class={stepVariants({
       step: "up",
       class: [
-        "relative isolate",
+        // The card holding the focus itself wears its ring, on no control.
+        "relative isolate rounded-t-lg keycaps-live group-focus-visible/stack-card:outline-2 group-focus-visible/stack-card:-outline-offset-2 group-focus-visible/stack-card:outline-accent group-focus-visible/stack-card:outline-solid",
         at.depth + folds.depth > 0 &&
           "clip-path-(--sides) folds-arrival:clip-path-(--sides-folds)",
       ],

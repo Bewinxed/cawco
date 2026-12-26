@@ -57,7 +57,9 @@ export class QueuedEdit {
   /**
    * The edit as it stands on the composer's stack: in front of every pile,
    * its row's outline riding the pill's height, put away (its words given
-   * back) by an ask arriving, and giving the composer up as its fold starts.
+   * back) by the plan or the list of what waits opening, and giving the
+   * composer up as its fold starts. An ask arriving leaves it: the person is
+   * writing in it.
    */
   readonly #surface: OpenedSurface = {
     kind: "edit",
@@ -74,6 +76,7 @@ export class QueuedEdit {
         }
       },
     },
+    stays: true,
     yields: true,
   };
   /** The sizes a lift read before it wrote anything, for the row it grows. */

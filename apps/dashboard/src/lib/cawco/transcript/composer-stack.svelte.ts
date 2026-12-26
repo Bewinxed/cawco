@@ -3,6 +3,7 @@ import type {
   ProjectOfferAccepted,
   ProjectOfferSummary,
 } from "@cawco/core/frames";
+import { questionsOf } from "@cawco/core/question";
 import {
   flushSync,
   getContext,
@@ -26,9 +27,11 @@ import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { keyed } from "#lib/platform/motion/keyed.svelte.js";
 import { holdSkipped } from "#lib/platform/motion/rest.js";
 import type { ReflowClock } from "#lib/platform/motion/rows.svelte.js";
+import { caretToEnd } from "#lib/platform/open-field.js";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { track } from "#lib/platform/track.js";
 import type { RowDrawn } from "../decisions/host/row-drawn";
+import { OWN_FIELD } from "../question";
 import {
   type FirstCard,
   type FirstStack,
@@ -230,7 +233,7 @@ export interface OpenedSurface {
   readonly ride?: { base: () => number; set: (base: number) => void };
   /** A straight one (`straight`) is asked for: it stands in the stack's card while this says so, and folds back into the pill once it stops. */
   readonly stands?: () => boolean;
-  /** An ask arriving leaves it standing (a menu, find's places: the person is typing under it); the ask comes up once it closes. */
+  /** An ask arriving leaves it standing (a menu, find's places, the wheel, a queued message being edited: the person is at it with the keys); the ask comes up once it closes. */
   readonly stays?: boolean;
   /** It gives the composer up as its fold starts (the queued edit's words are back in the field at once); else it holds it until it is off. */
   readonly yields?: boolean;
@@ -374,8 +377,6 @@ export interface StackHold {
   reads?: boolean;
   /** Its conversation is the one the composer writes to: the card is on screen, or in the pill there. */
   readonly seen: boolean;
-  /** The keys walked here from the card before it and are on their way to the control they walked with (`data-walks`): the card takes them nowhere else. */
-  readonly walked: boolean;
 }
 
 /** What a card in front asks the composer to stand wider for (theme.css `dock-widened`): what it has to read, or its row of drawings. */
@@ -704,6 +705,8 @@ export class StackEntry {
   held = 0;
   /** The last press in it was a key's, not a finger's or a mouse's. */
   keys: boolean;
+  /** That key answered it here: the card after it may take the keys on. */
+  answered: boolean;
   /** The focus was last in it, and has gone to nothing else since. */
   within: boolean;
   /** The focus is on its way to it, from the card before it or from its small form: it takes it once its controls do a press (`shown`, StackCard). */
@@ -734,6 +737,7 @@ export class StackEntry {
     this.follows = follows;
     this.shown = follows;
     this.keys = false;
+    this.answered = false;
     this.within = false;
     this.first = first;
     this.height = $state(first ? first.height : null);
@@ -743,6 +747,84 @@ export class StackEntry {
     // Told from what it asks before its body says so (StackHold `reads`).
     this.reads = $state(surface.kind === "ask" && surface.reads);
     this.draws = $state(surface.kind === "ask" ? surface.draws : null);
+  }
+
+  /** The key held down since the focus was in it; none until one is. */
+  #held: string | null = null;
+
+  /** A press in it, `keys` a key's: what it answers, if it does, comes after. */
+  press(keys: boolean): void {
+    this.keys = keys;
+    this.answered = false;
+  }
+
+  /** A key pressed in it: whether it is one held down since before the focus came, which is no press of anything here. */
+  stale(event: KeyboardEvent): boolean {
+    if (event.repeat && this.#held !== event.code) {
+      return true;
+    }
+    this.#held = event.code;
+    this.press(true);
+    return false;
+  }
+
+  /** The focus came into it from elsewhere. */
+  came(): void {
+    this.#held = null;
+  }
+
+  /** Its first control only answers, as an option of a question or a pick does; one that grants something (a permission, an offer) is never chosen for the person. */
+  get #chooses(): boolean {
+    const { surface } = this;
+    if (surface.kind === "ask") {
+      const { ask } = surface;
+      return (
+        ask.kind === "parked" ||
+        !!questionsOf(ask.request.toolName, ask.request.input)
+      );
+    }
+    return surface.kind !== "offer";
+  }
+
+  /** The person answered it here. */
+  answer(): void {
+    this.answered = this.keys && this.within;
+  }
+
+  /**
+   * It takes the keys. Where the person went to it (`went`): after a key, the
+   * control it was walked to with, else the field of their own words where it
+   * stands open (the words they were writing as its asker put it in the last
+   * one's place), at their end, else its first; after a mouse, what of it is
+   * answered by keys alone (`KEYED`). Else the card itself holds them, where
+   * no key answers it until Tab takes the person to a control: come after one
+   * they answered, a card that grants something (`#chooses`), or after a
+   * finger, where a field would bring up a phone's keyboard.
+   */
+  enter(went: boolean): void {
+    const { body, el, walked } = this;
+    this.walked = undefined;
+    if (!(body && el)) {
+      return;
+    }
+    let first = went
+      ? body.querySelector<HTMLElement>(`[data-walks="${walked}"]`)
+      : null;
+    if (went && this.#chooses && !first) {
+      if (this.keys) {
+        first =
+          body.querySelector<HTMLElement>(OWN_FIELD) ?? firstControl(body);
+      } else if (matchMedia("(pointer: fine)").matches) {
+        first = body.querySelector<HTMLElement>(KEYED);
+      }
+    }
+    first?.focus({ preventScroll: true });
+    if (first) {
+      caretToEnd(first);
+    }
+    if (!first || document.activeElement !== first) {
+      el.focus({ preventScroll: true });
+    }
   }
 
   /** How much taller the pill has just become under it, px, until it moves (ComposerStack `turnRow`). */
@@ -973,6 +1055,34 @@ export class StackPile {
   chosen = $state<string | null>(null);
   /** The pile stands over the pill, or is still folding into it. */
   up = $state(false);
+  /** The card the person went to, by its bar or its small form, until it goes: it may take the keys, where one that came up by itself may not. */
+  #went: string | null = null;
+
+  /** The person goes to card `key`. */
+  went(key: string): void {
+    this.#went = key;
+  }
+
+  /** The person went to `card`: by its own bar or small form, by its place in the run of asks, or by opening it from the tray row. */
+  wentTo({ key, surface }: StackEntry): boolean {
+    return (
+      this.#went === key ||
+      opens(surface.kind) ||
+      (surface.kind === "ask" &&
+        surface.ask.run.went !== null &&
+        key === `ask:${surface.ask.run.went}`)
+    );
+  }
+
+  /** `card` goes, or steps back: up again by itself, it takes no keys. */
+  gone({ key, surface }: StackEntry): void {
+    if (this.#went === key) {
+      this.#went = null;
+    }
+    if (surface.kind === "ask" && key === `ask:${surface.ask.run.went}`) {
+      surface.ask.run.went = null;
+    }
+  }
   /**
    * The card that stood whole in front as the person brought another
    * forward: its next move dips into the pill and comes up behind (the
@@ -1456,6 +1566,7 @@ export class StackPile {
     if (front === key) {
       return;
     }
+    this.went(key);
     this.dips = front ?? null;
     this.#turn += 1;
     this.chosen = key;
@@ -1971,6 +2082,9 @@ export const firstControl = (node: HTMLElement): HTMLElement | null =>
   ].find((control) => !control.closest("[data-ask-title]")) ??
   null;
 
+/** What of a card is answered by keys alone, which a mouse that opened it need not press again: a pick's options, and the field of a question with none. A pick made inside its drawing has no option here: the foot's Other is none of its answers. */
+const KEYED = `[data-open-answer] :is(${OWN_FIELD}), [data-parked] [data-slot="body"] [data-slot="option"][tabindex="0"]`;
+
 /** The control every ask's card has in one place, by its name (`data-walks`, AskPlace): walked with the keys, they stay on it from one card to the next. */
 const walkedWith = (at: Element | null): string | undefined =>
   at instanceof HTMLElement ? at.dataset.walks : undefined;
@@ -2056,6 +2170,7 @@ export class ComposerStack implements MenuStands {
   constructor(parts: ComposerStackParts, first?: FirstStack) {
     this.#parts = parts;
     this.#rising = false;
+    this.left = false;
     this.#firstCards = first
       ? { cards: first.cards, of: untrack(() => parts.showing()) }
       : null;
@@ -2954,6 +3069,7 @@ export class ComposerStack implements MenuStands {
     }
   }
 
+  /** Only the person's own act takes the keys to the card after it: they went to that one, or answered `gone` with a key. One settled elsewhere, withdrawn, or covered by a card that came up by itself hands them to nothing that a key answers. */
   #handOn(gone: StackEntry, opener: HTMLElement | null): void {
     const now = document.activeElement;
     // A control that goes busy as it is pressed drops the focus on the page.
@@ -2964,9 +3080,42 @@ export class ComposerStack implements MenuStands {
     gone.within = false;
     // Walked from one ask to the next, the keys go on with the walk, not
     // back to what brought the first up.
-    const walked = walkedWith(now);
-    this.takeFocus(walked ? null : opener, gone.keys, gone, walked);
+    const pile = this.showing;
+    const front = pile?.cards.get(pile.order[0]) ?? pile?.ahead;
+    const next = front === gone ? undefined : front;
+    const goes = next && (gone.answered || pile?.wentTo(next));
+    const walked = goes ? walkedWith(now) : undefined;
+    // Settled elsewhere, or covered: a key on its way was meant for the card.
+    const taken =
+      (gone.kind === "ask" && gone.leaving && !gone.answered) ||
+      (!!next && !goes && !gone.folded);
+    this.takeFocus(walked || taken ? null : opener, gone.keys, {
+      holds: taken,
+      next: goes ? next : undefined,
+      walked,
+    });
   }
+
+  /**
+   * Tab from the message goes to the card standing over it: whether it did.
+   * Once back from the card (`left`), Tab goes past it, so the composer's own
+   * controls are reached.
+   */
+  enter(): boolean {
+    const pile = this.showing;
+    const card = pile?.cards.get(pile.order[0]);
+    const past = this.left;
+    this.left = false;
+    if (past || this.ducked || !card?.shown) {
+      return false;
+    }
+    card.press(true);
+    card.enter(true);
+    return true;
+  }
+
+  /** The keys went from a card back to the composer. */
+  left: boolean;
 
   /**
    * The composer takes the focus something held that goes: a card of its own
@@ -2975,17 +3124,23 @@ export class ComposerStack implements MenuStands {
    * - what held it before that (`opener`: a card's chip, the question's bar,
    *   the page's link in a question), as a dialog's goes back to what opened
    *   it, the field only as below;
-   * - else the card that stands in front, which takes it once its parts are
-   *   up (StackCard, `StackEntry.takes`), the composer holding it until then;
+   * - else `next`, the card the person's own act takes them to, once its
+   *   controls take a press (StackCard, `StackEntry.takes`), the composer
+   *   holding it until then;
    * - else the composer: its field where the keyboard had the focus
-   *   (`keys`), and the composer itself after a finger or a mouse, so a press
-   *   brings up no phone's keyboard.
+   *   (`keys`), and the composer itself (`holds`) where a card stands or the
+   *   one the keys were in was settled elsewhere, so a key on its way answers
+   *   and sends nothing, and after a finger or a mouse, so a press brings up
+   *   no phone's keyboard.
    */
   takeFocus(
     opener: HTMLElement | null,
     keys: boolean,
-    gone?: StackEntry,
-    walked?: string
+    {
+      holds = this.asking,
+      next,
+      walked,
+    }: { holds?: boolean; next?: StackEntry; walked?: string } = {}
   ): void {
     // Never scrolled to: all of these stand on the composer, in view.
     // Scrolled to, the focus laid the page out again under the
@@ -3002,15 +3157,12 @@ export class ComposerStack implements MenuStands {
         return;
       }
     }
-    const pile = this.showing;
-    const next = pile?.cards.get(pile.order[0]) ?? pile?.ahead;
-    const follows = next && next !== gone;
-    if (follows) {
+    if (next) {
       next.keys = keys;
       next.walked = walked;
       next.takes = true;
     }
-    (follows || !keys ? this.#parts.composer() : field)?.focus(still);
+    (next || holds || !keys ? this.#parts.composer() : field)?.focus(still);
   }
 
   /** Card `gone` takes no more part: off the page. */

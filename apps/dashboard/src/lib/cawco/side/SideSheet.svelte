@@ -687,7 +687,7 @@
    * The focus goes with what stands in front, so it is never in the composer
    * out of reach under the sheet, nor on nothing: onto the sheet as it comes
    * over the composer, whoever opened it, and, as it goes (closed, or down
-   * to its tab under a question), back to what had it, else to the card or
+   * to its tab under a question), back to what had it, else to
    * the composer that stands there (ComposerStack `takeFocus`). A person who
    * has it anywhere else keeps it there.
    */

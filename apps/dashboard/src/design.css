@@ -1333,6 +1333,15 @@
    layout while it does not stand (`data-shown`). While the page is arriving
    (`data-arriving`) it stands on a screen that folds the question that
    waited to its bar alone (`folds-arrival`, the page's own rule). */
+/* A card's option keycaps (ui/kbd `keycap`) stand while their keys work: once
+   the focus is in the options they pick (ui/option-group). Their room is
+   kept, so nothing moves as they come. */
+@utility keycaps-live {
+  & [data-slot="option-group"]:not(:focus-within) [data-option-mark] {
+    visibility: hidden;
+  }
+}
+
 @utility asked-shown {
   display: flex;
   &:not([data-shown]) {

@@ -5,6 +5,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { offerWords } from "@cawco/core/words/offers";
   import { paneSaidWords } from "@cawco/core/words/pane-said";
+  import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
   /**
    * The floating composer — a lifted shell holding the text input, the attach
@@ -577,6 +578,21 @@
     return false;
   }
 
+  /** Tab goes from the message to the card standing over it, which takes no key until the person comes to it; on from the card, the next Tab goes past it. True when it went. */
+  function cardKey(event: KeyboardEvent): boolean {
+    const plain = !(
+      event.shiftKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    );
+    if (event.key === "Tab" && plain && stack.enter()) {
+      event.preventDefault();
+      return true;
+    }
+    return false;
+  }
+
   function onkeydown(event: KeyboardEvent): void {
     // The stack's keys first (the canvas's, Esc for what stands in front).
     // While the wheel is up its keys are its own; what it leaves (a key
@@ -616,7 +632,7 @@
         event.stopPropagation();
         return;
       }
-    } else if (chipKey(event)) {
+    } else if (chipKey(event) || cardKey(event)) {
       return;
     }
     // Escape in the message closes find too, the caret staying where it is.
@@ -860,9 +876,7 @@
   /** A parked ask is the composer itself while it waits: it stands on the composer's stack, grown out of its pill. */
   const grown = new GrownAsk({
     ask: () => ask,
-    field: () => field,
     card: (key) => stack.showing?.cards.get(key),
-    holds: () => stack.holdsAsk,
   });
   /** Card `key` of the pile shown, as its bar reads it and hands its keys on. */
   const barred = (key: () => string | null) => {
@@ -911,6 +925,7 @@
       if (!noteShown) {
         return;
       }
+      stack.showing?.went("note");
       minimizedCards.raise(noteCardId(noteShown));
       // Pressed for, it stands over a question already up.
       if (stack.showing?.standing) {
@@ -1321,6 +1336,18 @@
   const askedBar = $derived(
     !!(fleet && ask && grown.askParks && (grown.minimized || ask.arriving))
   );
+  /** A pick as it comes up, for a screen reader: it takes no focus, so it is said. A permission and a question the transcript says (LiveRegion `blockedNote`). */
+  const pickHeard = $derived.by(() => {
+    const up = grown.grownAsk;
+    if (up?.kind !== "parked") {
+      return "";
+    }
+    const named =
+      up.item.kind === "directions"
+        ? parkedWords.pickFrom(up.asker)
+        : parkedWords.decisionFrom(up.asker);
+    return `${named}. ${askSummaryOf(up)}`;
+  });
   /** The pill's first row holds a bar: the asks', the note's, or both side by side. */
   const barsStand = $derived(askedBar || noteFolded);
   /** The row came in front with its conversation: it stands from that switch's first frame, with no fold for it to follow (design.css `asked-bar`). */
@@ -1540,7 +1567,10 @@
           drawing={drawn.drawing}
           elsewhere={drawn.elsewhere}
           item={drawn.item}
-          onanswered={drawn.onanswered}
+          onanswered={() => {
+            stack.showing?.cards.get(surface.id)?.answer();
+            drawn.onanswered();
+          }}
           piece={drawn.piece}
           onchoose={drawn.onchoose}
           onminimize={() => askFold.fold()}
@@ -1556,7 +1586,10 @@
         <fleet.Prompt
           asker={drawn.asker}
           from={drawn.from}
-          onanswer={drawn.onanswer}
+          onanswer={(result) => {
+            stack.showing?.cards.get(surface.id)?.answer();
+            return drawn.onanswer(result);
+          }}
           onminimize={askParksOf(drawn) ? () => askFold.fold() : undefined}
           ontaken={drawn.ontaken}
           pane={surface.conversation}
@@ -1712,6 +1745,7 @@
     in:rise
     out:fades
   >
+    <p class="sr-only" role="status">{pickHeard}</p>
     {#if canvas.stands}
       <!-- The canvas's box over the field: its stage (canvas/) stands on
            it, the grown shape round it and the field. On the composer's top,
