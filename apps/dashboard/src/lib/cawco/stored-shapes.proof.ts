@@ -113,6 +113,7 @@ import type {
   HubDown as HubDownType,
   PreviewSource as PreviewSourceType,
   PreviewUnavailable as PreviewUnavailableType,
+  ServerBack as ServerBackType,
 } from "@cawco/core/preview/protocol";
 import type { RoutineSchedule as RoutineScheduleType } from "@cawco/core/project-conversation";
 import type { SendPayload as SendPayloadType } from "@cawco/core/protocol";
@@ -411,6 +412,7 @@ import type {
   SendPayloadOutput,
   SentMessageOutput,
   SentToOutput,
+  ServerBackOutput,
   SessionContextOutput,
   SessionDraftOutput,
   SessionPlanOutput,
@@ -599,6 +601,7 @@ prove<
     Same<KeptUpdatesOutput, KeptUpdatesType>,
     Same<PairOutput, PairType>,
     Same<McpFieldsOutput, McpFieldsType>,
+    Same<ServerBackOutput, ServerBackType>,
     Same<EmbedShapeOutput, EmbedShapeType>,
     Same<SaidShapeOutput, SaidShapeType>,
     Same<CanvasShapesOutput, CanvasShapesType>,

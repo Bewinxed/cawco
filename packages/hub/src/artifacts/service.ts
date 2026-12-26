@@ -133,10 +133,12 @@ import type {
   ParkedState,
 } from "@cawco/core/parked";
 import { pinName } from "@cawco/core/pin-name";
-import type {
-  FolderWeight,
-  PreviewSource,
-  ShownFailure,
+import {
+  type FolderWeight,
+  type PreviewSource,
+  type ServerBack,
+  type ShownFailure,
+  serverBackOf,
 } from "@cawco/core/preview/protocol";
 import { placeAtLink } from "@cawco/core/preview/routes";
 import type {
@@ -1694,7 +1696,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     // The version it stands at now, and whether it can be shown
     // (preview-unavailable.ts), so a move told twice is heard once.
     const now = newestVersion(artifact);
-    const at = `${id}@${now.id}:${now.revision}:${JSON.stringify(deps.unavailable(now))}:${JSON.stringify(deps.builtMedia(now.id) ?? null)}`;
+    const at = `${id}@${now.id}:${now.revision}:${serverSaid(now).server}:${JSON.stringify(deps.unavailable(now))}:${JSON.stringify(deps.builtMedia(now.id) ?? null)}`;
     for (const page of pages) {
       const meta = docMeta(docs.doc(page.id));
       if (meta.get("mediaAt") !== at) {
@@ -1947,6 +1949,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     return seen ? newestVersion(shown) : undefined;
   };
 
+  /** What media say of the server `row` is served by; nothing for one no port serves. */
+  const serverSaid = (row: ArtifactRow): { server?: ServerBack } =>
+    "port" in row.source ? { server: serverBackOf(row.source) } : {};
+
   /** What page `page`'s media say of the artifact `piece` shows; null once the page may show it no longer ({@link mediaSeen}). */
   const pieceServed = (
     page: ArtifactRow,
@@ -1956,7 +1962,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (!row) {
       return null;
     }
-    const served = { id: row.id, kind: row.kind, revision: row.revision };
+    const served = {
+      id: row.id,
+      kind: row.kind,
+      revision: row.revision,
+      ...serverSaid(row),
+    };
     return row.kind === "component"
       ? {
           ...served,
@@ -5571,6 +5582,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       id: row.id,
       kind: row.kind,
       revision: row.revision,
+      ...serverSaid(row),
       ...(row.kind === "component" ? { shapes: shapesOf(row) } : {}),
       ...(build ? { build } : {}),
       ...(unavailable ? { unavailable } : { embed: place }),

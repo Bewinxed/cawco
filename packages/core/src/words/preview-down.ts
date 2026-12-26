@@ -1,6 +1,6 @@
 /** What the proxy's own page says when a preview is down. */
 
-import type { PreviewDown } from "../preview/protocol";
+import type { PreviewDown, ServerBack } from "../preview/protocol";
 import { previewWords } from "./preview";
 
 /**
@@ -38,8 +38,7 @@ export interface DownNames {
   machine?: { lead: string; mid: string };
   /** The port a stopped server was on, where known. */
   port?: number | null;
-  /** What brings a stopped server back: its stage starts it again by itself, or the person starts it. */
-  server?: "restarting" | "start";
+  server?: ServerBack;
 }
 
 /**

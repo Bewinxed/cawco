@@ -802,6 +802,7 @@
           <EmbedFault
             fault={boot.fault}
             name={named()}
+            names={{ server: held?.server }}
             onretry={() => boot.again()}
           />
         </div>
