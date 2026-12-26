@@ -236,22 +236,22 @@ call's result (`claude.ts` `#sayRefused`), OpenCode's off a refused call no ask
 was raised for, its rule named by CawCo's plugin (`opencode-plugin-module.ts`
 `keepOwnRules`), Antigravity's as its judge refuses it (`agy-runtime.ts`
 `#sayRuledOut`). Codex tells its client nothing of a command a `forbidden` rule
-refuses ([issue 70624](https://github.com/openai/codex/issues/70624)): its raw
-events (`experimentalRawEvents`) carry the refusal, but only until a thread is
-first resumed, so a line drawn from them would go missing after a session's first
-sleep. A refusal CawCo itself makes (a denied tool, the
-workspace's boundary, agy's judge) is in the call's own result.
+refuses ([issue 70624](https://github.com/openai/codex/issues/70624)), so CawCo's
+hook refuses it ahead of Codex and says it (`codex-hook.ts` `onRuled`). A refusal
+CawCo itself makes (a denied tool, the workspace's boundary, agy's judge) is in
+the call's own result.
 
 **The person's own rules.** What a person forbade a harness stays forbidden in
 its CawCo sessions, whatever their mode, and what they said to ask about reaches
 them, in Bypass too (Full Send approves it). Each harness's own rules are read:
 
 - Claude Code: the settings linked into its account's dir at each launch
-  (`accounts.ts` `linkUserLayer`).
+  (`accounts.ts` `linkUserLayer`), held by its own engine.
 - OpenCode: its configs, read a second time without CawCo's own ask, which stands
   after them (`opencode-own-rules.ts` `ownVerdict`). Its order is its own: the
   last rule that matches decides, so a project's config can make an exception to
-  the person's global rule, as it does in their terminal.
+  the person's global rule, as it does in their terminal. No config lifts a
+  denial of CawCo's.
 - Codex: its rules files, kept without their `allow`s in each account's home
   (`codex-home.ts` `keepOwnRules`).
 - Antigravity: the three scopes its `/permissions` writes, held by the session's
@@ -262,6 +262,30 @@ them, in Bypass too (Full Send approves it). Each harness's own rules are read:
   rule that doesn't read holds for every call it could be about.
 - pi has no rules; an extension of the person's that blocks a call runs in its
   sessions.
+
+**A rule over commands** holds for every command a line runs, however the line
+is written: stricter, on purpose, than the harness is in the person's own
+terminal. Agent `harnesses/command-line.ts` `commandsIn` is the one reading of a
+line, over the tree `unbash` parses it into, and each harness's module holds its
+rules to what it finds, by that harness's own meaning of a rule. It stands
+beside the harness's own reading and only ever refuses or asks more.
+
+| | asked by | what a rule matches is read by |
+| --- | --- | --- |
+| Claude Code | an SDK `PreToolUse` hook, in the agent (`claude-rules-hook.ts`), for `Bash` and `Monitor` | `claude-command-rules.ts`, as its docs say: it offers no matcher |
+| OpenCode | the plugin's `evaluate` hook (`opencode-own-rules.ts`) | OpenCode's own `evaluate` |
+| Codex | CawCo's hook (`codex-hook.ts`), which puts an ask to the person itself, as Codex reads no `ask` from a hook | `codex execpolicy check`, run only for a command a rule could name (`codex-rules.ts`) |
+| Antigravity | its judge | `agy-rules.ts` |
+
+A variable, a function, an alias and a here-document are known where the line
+says them. A part nothing says before it runs (`$X file`, `$(cat list)` as code)
+is refused, or asked about, only where it could be the rule's command, and the
+refusal names the part and says to write it out; `"$DIR/build.sh"` can't be
+`rm`. What a program does by itself is not read: a script in a file, `python -c`,
+a git alias, a command sent to another machine or into a container; nor is what
+is typed into a program already running on Codex (`write_stdin`), which none of
+its hooks sees, so a shell started to be typed into is refused as it starts.
+For a person with no such rule no line is read and no process is started.
 
 **Plan mode.** A session there reads, and changes nothing the person didn't allow,
 on every harness that has the mode, whatever the fleet's step lists are. On OpenCode it is OpenCode's own

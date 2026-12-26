@@ -52,6 +52,7 @@ import { isSignInRefused, markSignInRefused } from "../refused-signins";
 import { resolveBin, runnable, toolGate, toolPath } from "../tools";
 import type * as V2 from "./codex-protocol/v2.gen";
 import { type CodexPeer, withAppServer } from "./codex-rpc";
+import { OWN_RULES } from "./codex-rules";
 import { pointLink } from "./fleet-common";
 
 const CODEX_TOOL = toolSpec("codex");
@@ -207,9 +208,6 @@ const linkSkills = (home: string): Promise<void> =>
 export const linkFleetSkills = (home: string): Promise<void> =>
   serial(home, () => linkSkills(home));
 
-/** What names each file {@link keepOwnRules} writes, before the name of the person's own. */
-const OWN_RULES = "yours-";
-
 /**
  * A rules file of the person's (`text`) as a CawCo session runs under it:
  * each command and address it forbids or asks about, and none it allows, as
@@ -239,8 +237,10 @@ _yours(_held(prefix_rule, 1), _held(network_rule, 2))
  * The person's own Codex rules (`rules/*.rules` in their Codex home), kept in
  * force in `home`, which Codex reads in place of theirs: a command they
  * forbade is refused in every mode, and one they ask about reaches them, in
- * Bypass too (codex-session.ts `HELD_BACK_ONLY`). Written again at each
- * launch, one file for each of theirs, and gone with theirs.
+ * Bypass too (codex-session.ts `HELD_BACK_ONLY`). CawCo's hook reads the same
+ * files, for the commands a line runs that Codex doesn't find in it
+ * (codex-rules.ts). Written again at each launch, one file for each of
+ * theirs, and gone with theirs.
  */
 const keepOwnRules = async (home: string): Promise<void> => {
   const own = join(

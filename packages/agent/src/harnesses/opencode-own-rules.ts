@@ -4,14 +4,32 @@
  * rules and decides over them (opencode-rules.ts), so the plugin's `evaluate`
  * hook asks the same list without it ({@link ownVerdict}): a deny there is a
  * denial in every mode, and an ask there is the person's to answer. OpenCode's
- * own code reads the rules and the commands (`@opencode/core`, of the release
- * CawCo runs).
+ * own code reads the rules and matches them (`@opencode/core`, of the release
+ * CawCo runs). It matches each command as the line writes it; the plugin asks
+ * the same list about every command the line runs (command-line.ts) too, so a
+ * rule holds however its command is written.
  */
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve } from "node:path";
+import { OPENCODE } from "@cawco/core/harness/opencode";
 import { refusedCallWords } from "@cawco/core/words/refused-calls";
-import { evaluate, fromRules, hasDeny } from "@opencode/core/permission/policy";
+import {
+  evaluate,
+  fromRules,
+  hasDeny,
+  relevant,
+} from "@opencode/core/permission/policy";
 import { scan } from "@opencode/core/shell/scan";
+import { commandsIn } from "./command-line";
+import {
+  globbed,
+  mayBe,
+  plainly,
+  spellingsOf,
+  unsaidIn,
+  wordsOf,
+} from "./command-match";
+import type { Ran } from "./command-words";
 import { CAWCO_ASKS, type OpencodeRule } from "./opencode-rules";
 
 const isCawcoAsk = (rule: OpencodeRule): boolean =>
@@ -43,27 +61,118 @@ export const denyingRule = (
     .map((resource) => evaluate(fromRules(rules), action, resource))
     .find(({ effect }) => effect === "deny");
 
+const SHELL: ReadonlySet<string> = new Set(OPENCODE.tools.shell);
+
+/** What the rules decide of one command, and the part of it nothing says before it runs where it only may be the rule's. */
+interface Decided {
+  readonly part?: string;
+  readonly rule: OpencodeRule;
+}
+
+/**
+ * The rules of `policy` that decide the commands `line` runs. The last rule
+ * that matches a command decides, as in OpenCode, whichever of its spellings
+ * it matches: the one of `resources`, as the line writes it, or one of the
+ * plain ones ({@link spellingsOf}). So an exception stands however it is
+ * written. A command nothing says whole is decided by a later rule it may be.
+ */
+const onCommands = (
+  rules: readonly OpencodeRule[],
+  action: string,
+  line: string,
+  resources: readonly string[]
+): Decided[] => {
+  const theirs = relevant(fromRules(rules), action);
+  if (theirs.every(({ effect }) => effect === "allow")) {
+    return [];
+  }
+  // Each rule as it is written, and behind it with its quotes read, as the
+  // commands are: `asWritten` is the person's own of each.
+  const asWritten = new Map<OpencodeRule, OpencodeRule>();
+  const about = theirs.flatMap((rule) => {
+    const resource = plainly(rule.resource);
+    const plain = { ...rule, resource };
+    asWritten.set(plain, rule);
+    return resource === rule.resource ? [rule] : [rule, plain];
+  });
+  const policy = fromRules(about);
+  const written = new Map<string, string>();
+  for (const resource of resources) {
+    const [only, ...others] = commandsIn(resource);
+    if (only && others.length === 0) {
+      written.set(JSON.stringify(only), resource);
+    }
+  }
+  return commandsIn(line).flatMap((ran: Ran) => {
+    const spelled = spellingsOf(ran);
+    const own = written.get(JSON.stringify(ran));
+    const deciding = [
+      ...spelled.map((one) => wordsOf(one).join(" ")),
+      ...(own === undefined ? [] : [own]),
+    ].map((text) => evaluate(policy, action, text));
+    const at = Math.max(...deciding.map((rule) => about.lastIndexOf(rule)));
+    const decided = about[at];
+    const unsaid = spelled.filter((one) => unsaidIn(one) !== undefined);
+    return [
+      ...(decided ? [{ rule: asWritten.get(decided) ?? decided }] : []),
+      ...about.slice(at + 1).flatMap((later) => {
+        const may =
+          later.effect === "allow"
+            ? undefined
+            : unsaid.find((one) =>
+                mayBe(one, globbed(later.resource.replaceAll("?", "*")))
+              );
+        return may
+          ? [
+              {
+                part: unsaidIn(may) ?? line,
+                rule: asWritten.get(later) ?? later,
+              },
+            ]
+          : [];
+      }),
+    ];
+  });
+};
+
 /**
  * What the configs' own rules say of `asked`, CawCo's asks left out: a denial,
  * an ask, or nothing. `rules` are the agent's, its first `defaults` OpenCode's
- * own, whose verdicts stay as they were.
+ * own, whose verdicts stay as they were. `line` is the whole command line a
+ * shell call runs.
  */
 export const ownVerdict = (
   rules: readonly OpencodeRule[],
   defaults: number,
-  asked: Asked
+  asked: Asked,
+  line: string | undefined
 ): Verdict | undefined => {
   const theirs = (rule: OpencodeRule): boolean => !isCawcoAsk(rule);
   const configured = new Set(rules.slice(defaults).filter(theirs));
   const policy = fromRules(rules.filter(theirs));
-  const deciding = asked.resources
-    .map((resource) => evaluate(policy, asked.action, resource))
-    .filter((rule) => configured.has(rule));
-  const denied = deciding.find(({ effect }) => effect === "deny");
-  if (denied) {
+  const deciding: Decided[] = [
+    ...asked.resources.map((resource) => ({
+      rule: evaluate(policy, asked.action, resource),
+    })),
+    ...(SHELL.has(asked.action)
+      ? onCommands(
+          rules.filter(theirs),
+          asked.action,
+          line ?? asked.resources.join("\n"),
+          asked.resources
+        )
+      : []),
+  ].filter(({ rule }) => configured.has(rule));
+  const denied = deciding.filter(({ rule }) => rule.effect === "deny");
+  const decided = denied.find(({ part }) => part === undefined) ?? denied[0];
+  if (decided) {
+    const { part, rule } = decided;
     return {
       effect: "deny",
-      message: refusedCallWords.opencodeDenied(asked.action, denied),
+      message:
+        part === undefined
+          ? refusedCallWords.opencodeDenied(asked.action, rule)
+          : refusedCallWords.opencodeUntold(asked.action, rule, part),
     };
   }
   // A command OpenCode can't take apart, which no deny rule can be held to:
@@ -79,7 +188,7 @@ export const ownVerdict = (
       message: refusedCallWords.opencodeUnread(asked.action, unread),
     };
   }
-  return deciding.some(({ effect }) => effect === "ask")
+  return deciding.some(({ rule }) => rule.effect === "ask")
     ? { effect: "ask" }
     : undefined;
 };

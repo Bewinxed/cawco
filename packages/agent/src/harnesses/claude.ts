@@ -27,6 +27,7 @@ import { dirname, join } from "node:path";
 import {
   deleteSession,
   getSessionInfo,
+  type HookInput,
   listSessions,
   type McpServerConfig,
   type McpServerStatus,
@@ -366,6 +367,7 @@ import { storeWork } from "../stores/client";
 import { linesLost, type RingEnd } from "../take-back";
 import { sawTool } from "../tools";
 import { FULL_CAPABILITIES } from "./capabilities";
+import type { ListedRule } from "./claude-command-rules";
 import { claudeFolderCarry } from "./claude-folder";
 import { claudeOffer } from "./claude-grants";
 import { claudeCapabilities } from "./claude-modes";
@@ -389,6 +391,14 @@ import {
   standInsOf,
   withStandIns,
 } from "./claude-rules";
+import {
+  answerLeftHooks,
+  BASH_RULED,
+  LeftHooks,
+  RULES_HOOK_TIMEOUT_S,
+  ruledCall,
+  rulesInForce,
+} from "./claude-rules-hook";
 import { claudeStoredRun, homeLoginAccount } from "./claude-stored-run";
 import {
   CLAUDE_PROMPT_TYPES,
@@ -3003,6 +3013,8 @@ class ClaudeSession implements HarnessSession {
   readonly #called = new Map<string, { input: unknown; name: string }>();
   /** Why Claude Code refused a call unasked, in its words, by `tool_use` id, until the call's result ({@link #sayRefused}). */
   readonly #refusedFor = new Map<string, string>();
+  /** Why CawCo refused a command by the person's rules, by `tool_use` id, until the call's result ({@link #heldToRules}). */
+  readonly #ruledOut = new Map<string, string>();
   /** Where the CLI keeps its temp files ({@link tempRootOf}). */
   readonly #tempRoot: string;
   /**
@@ -3257,6 +3269,13 @@ class ClaudeSession implements HarnessSession {
             clean,
             async () => await this.#openItemsAfterCompaction()
           ),
+          PreToolUse: [
+            {
+              matcher: BASH_RULED.join("|"),
+              timeout: RULES_HOOK_TIMEOUT_S,
+              hooks: [async (call) => await this.#heldToRules(call)],
+            },
+          ],
         },
         // What this session is denied for its process's life: the harness's
         // own list, plan mode, subagents and question tool (denied-tools.ts
@@ -3972,6 +3991,7 @@ class ClaudeSession implements HarnessSession {
     if (message.type === "result") {
       this.#called.clear();
       this.#refusedFor.clear();
+      this.#ruledOut.clear();
       return;
     }
     if (
@@ -3998,8 +4018,16 @@ class ClaudeSession implements HarnessSession {
       if (block.type === "tool_use") {
         this.#called.set(block.id, { input: block.input, name: block.name });
       } else if (block.type === "tool_result") {
-        this.#called.delete(block.tool_use_id);
-        this.#refusedFor.delete(block.tool_use_id);
+        const id = block.tool_use_id;
+        const why = this.#ruledOut.get(id);
+        if (why !== undefined) {
+          this.#ctx.frame(
+            refusedCallLine(CLAUDE.words.name, id, this.#called.get(id), why)
+          );
+        }
+        this.#called.delete(id);
+        this.#refusedFor.delete(id);
+        this.#ruledOut.delete(id);
       }
     }
   }
@@ -4022,41 +4050,53 @@ class ClaudeSession implements HarnessSession {
       : refusedCallWords.otherwise(said);
   }
 
-  /**
-   * The deny rules in force that may cover a call of `tool`, each with where
-   * it is set. Claude Code names neither with its refusal; it lists the
-   * session's rules (`listPermissionRules`, on the `Query` at runtime but
-   * missing from its type, as `getSettings` is).
-   */
+  /** The deny rules in force that may cover a call of `tool`, each with where it is set: Claude Code names neither with its refusal. */
   async #denyRules(tool: string | undefined): Promise<DenyRule[]> {
-    const list = fieldOf(this.#handle, "listPermissionRules");
-    if (!tool || typeof list !== "function") {
+    if (!tool) {
       return [];
     }
     try {
-      const listed: unknown = await list.call(this.#handle);
-      const rules = fieldOf(fieldOf(listed, "state"), "rules");
-      return (Array.isArray(rules) ? rules : []).flatMap((entry: unknown) => {
-        const rule = textOf(fieldOf(entry, "rule"));
-        return rule !== undefined &&
-          fieldOf(entry, "behavior") === "deny" &&
-          fieldOf(entry, "notInEffect") !== true &&
-          mayCover(rule, tool)
-          ? [
-              {
-                rule,
-                where: refusedCallWords.claudeSource(
-                  textOf(fieldOf(entry, "source")) ?? ""
-                ),
-              },
-            ]
-          : [];
-      });
+      const listed = await this.#rulesInForce();
+      return listed.flatMap(({ behavior, rule, source }) =>
+        behavior === "deny" && mayCover(rule, tool)
+          ? [{ rule, where: refusedCallWords.claudeSource(source) }]
+          : []
+      );
     } catch (error) {
       console.warn(
         `[claude] ${this.instanceId}: its permission rules weren't read: ${error instanceof Error ? error.message : String(error)}`
       );
       return [];
+    }
+  }
+
+  /**
+   * The deny and ask rules the session follows now, whichever of its settings
+   * they stand in, as Claude Code lists them (`listPermissionRules`, on the
+   * `Query` at runtime but missing from its type, as `getSettings` is).
+   */
+  async #rulesInForce(): Promise<ListedRule[]> {
+    const list = fieldOf(this.#handle, "listPermissionRules");
+    return typeof list === "function"
+      ? rulesInForce(await list.call(this.#handle))
+      : [];
+  }
+
+  /** The hook's answer to a call (claude-rules-hook.ts), with what it refuses kept for the person's line. */
+  async #heldToRules(input: HookInput): Promise<SyncHookJSONOutput> {
+    const { output, refused } = await ruledCall(input, () =>
+      this.#rulesInForce()
+    );
+    if (refused !== undefined && input.hook_event_name === "PreToolUse") {
+      this.#ruledOut.set(input.tool_use_id, refused);
+    }
+    return output;
+  }
+
+  /** The calls the hook refused as this agent took the process back, for the person's line of each. */
+  refusedByRules(refused: ReadonlyMap<string, string>): void {
+    for (const [id, why] of refused) {
+      this.#ruledOut.set(id, why);
     }
   }
 
@@ -6683,6 +6723,7 @@ class ClaudeHarness implements Harness<"claude"> {
       );
     }
     const asks = new Map<string, string>();
+    const hooks = new LeftHooks();
     // Every send the CLI has been handed: each command it names in a
     // lifecycle line, queued or begun.
     const handed = new Set<string>();
@@ -6693,6 +6734,7 @@ class ClaudeHarness implements Harness<"claude"> {
     const read = await readRing(client, procId, RING_START, head, (event) => {
       const parsed = parseLine(event.data);
       readAsk(asks, parsed, event.data);
+      hooks.read(event.data);
       if (
         parsed?.type === "command_lifecycle" &&
         typeof parsed.command_uuid === "string"
@@ -6707,6 +6749,7 @@ class ClaudeHarness implements Harness<"claude"> {
     if (read.kind === "gone") {
       throw new Error(`no keeper holds a live child ${procId}`);
     }
+    const refused = await answerLeftHooks(client, procId, head, hooks.waiting);
     const { oldest } = read;
     const replayable =
       options.afterSeq !== undefined && options.afterSeq + 1 >= oldest;
@@ -6767,6 +6810,7 @@ class ClaudeHarness implements Harness<"claude"> {
       }
     );
     session.sessionId = sessionId;
+    session.refusedByRules(refused);
     session.owes(owedSkills(instanceId, handed));
     if (typeof launched === "object") {
       session.boundedBy(launched);

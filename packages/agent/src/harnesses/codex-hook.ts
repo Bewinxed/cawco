@@ -1,6 +1,7 @@
 /**
  * The one hook CawCo gives every Codex session, on Codex's own hook events:
- * it holds the tools the session is denied, then runs the fleet's hooks, the
+ * it holds the tools the session is denied and the person's own rules for
+ * commands (codex-rules.ts), then runs the fleet's hooks, the
  * fleet's own and those of the project placed at the session's folder
  * (fleet-harness-set.ts `hooksAt`), read again at each event, so a change
  * reaches a running session. Each command hook runs as Claude Code runs it
@@ -40,7 +41,8 @@ import { agyJudgeSocket } from "@cawco/core/paths/hub";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { writeStateFile } from "@cawco/core/state-file";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
-import { Effect, Exit, Schema, Scope } from "effect";
+import { refusedCallWords } from "@cawco/core/words/refused-calls";
+import { Deferred, Effect, Exit, Schema, Scope } from "effect";
 import { perl } from "../boundary/hook-judge";
 import { JUDGE_ANSWER_END_PERL } from "../boundary/protocol";
 import { runPromise } from "../daemon-runtime";
@@ -49,6 +51,7 @@ import { runFleetHooks } from "../fleet-hook-run";
 import type { Rejected } from "../rejected";
 import { socketPlace } from "../tool-door";
 import type { JsonValue } from "./codex-protocol/json.gen";
+import type { CodexRuling } from "./codex-rules";
 import { startedWith } from "./command-env";
 import {
   type HookSocketError,
@@ -242,6 +245,9 @@ const decodeInput = Schema.decodeUnknownSync(Schema.fromJsonString(HookInput));
 
 const isEvent = (name: string): name is CodexHookEvent => name in EVENT_KEYS;
 
+/** Codex's shell, by the name its hooks give it. */
+const SHELL_TOOLS: readonly string[] = CODEX.tools.shell;
+
 /** The hook's words for a refused call or prompt, as its script reads them. */
 const refuse = (reason: string): string => `refuse\n${reason}`;
 
@@ -281,6 +287,24 @@ export interface CodexHookPlace extends RulesTaken {
   /** The session's workspace boundary, when it runs in one: each fleet hook runs inside it, through its shell prefix. */
   readonly boundary?: { readonly prefix: string };
   readonly cwd: string;
+  /** What the person's own rules say of a command line (codex-rules.ts); none for a session no account's home runs. */
+  readonly ruling?: (line: string) => Promise<CodexRuling | undefined>;
+}
+
+/** A command the person's rules bear on, as its session hears of it. */
+export interface RuledCommand {
+  readonly command: string;
+  /** Codex's id for the call, its item's too. */
+  readonly id: string;
+  readonly why: string;
+}
+
+/** What a session does about a command the person's rules bear on. */
+export interface HeldCommands {
+  /** Puts it to the person: undefined where they let it run, else the words it is refused with. */
+  readonly ask: (command: RuledCommand) => Promise<string | undefined>;
+  /** Hears of one that was refused. */
+  readonly refused: (command: RuledCommand) => void;
 }
 
 /** One session's hook, answered for as long as this agent holds the session. */
@@ -293,6 +317,8 @@ export class CodexHook {
   readonly #scope = Scope.makeUnsafe();
   /** Told of each prompt a fleet hook refused, before Codex is. */
   #promptRefused: (prompt: string, reason: string) => void = () => undefined;
+  /** What the session does about a ruled command, once it says ({@link onRuled}): a hook left waiting over an agent's restart is read before its session is taken back. */
+  readonly #held = Deferred.makeUnsafe<HeldCommands>();
 
   constructor(place: CodexHookPlace, held: CodexHeld) {
     this.#place = place;
@@ -310,6 +336,11 @@ export class CodexHook {
   /** `told` hears each prompt a fleet hook refuses, with its reason: Codex drops the prompt and says nothing of it. */
   onPromptRefused(told: (prompt: string, reason: string) => void): void {
     this.#promptRefused = told;
+  }
+
+  /** `held` says what becomes of a command the person's rules bear on. */
+  onRuled(held: HeldCommands): void {
+    Deferred.doneUnsafe(this.#held, Exit.succeed(held));
   }
 
   /** Answers session `instanceId`'s hook from now on. */
@@ -349,6 +380,12 @@ export class CodexHook {
     if (denied !== undefined) {
       return refuse(denied);
     }
+    if (event === "PreToolUse") {
+      const ruled = await this.#ruledOut(tool, input);
+      if (ruled !== undefined) {
+        return refuse(ruled);
+      }
+    }
     const { match, said } = this.#told(event, tool, input);
     const verdict = await this.#run(event, match, said, input.session_id).catch(
       (error: unknown) => this.#notRun(event, error)
@@ -362,6 +399,38 @@ export class CodexHook {
       this.#promptRefused(input.prompt ?? "", verdict.block);
     }
     return answerOf(event, tool, verdict);
+  }
+
+  /** The words a command is refused with by the person's own rules, or by them as they are asked; none for one that goes on. */
+  async #ruledOut(tool: string, input: HookInput): Promise<string | undefined> {
+    const { ruling } = this.#place;
+    const { tool_input: said, tool_use_id: id = "" } = input;
+    const command = isRecord(said) ? said.command : undefined;
+    if (!ruling || typeof command !== "string" || !SHELL_TOOLS.includes(tool)) {
+      return;
+    }
+    let ruled: CodexRuling | undefined;
+    try {
+      ruled = await ruling(command);
+    } catch (error) {
+      ruled = {
+        effect: "deny",
+        why: refusedCallWords.codexRulesUnread(
+          error instanceof Error ? error.message : String(error)
+        ),
+      };
+    }
+    if (!ruled) {
+      return;
+    }
+    const { effect, why } = ruled;
+    // The promise edge of the wait for the session.
+    const held = await runPromise(Deferred.await(this.#held));
+    if (effect === "ask") {
+      return await held.ask({ command, id, why });
+    }
+    held.refused({ command, id, why });
+    return why;
   }
 
   /** The verdict in place of fleet hooks that could not be run: a call is refused, as any of them might have, and the rest goes on. Never no answer, which the hook's script waits on, taking it for an agent that restarts. */
