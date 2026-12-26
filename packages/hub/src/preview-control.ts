@@ -520,6 +520,10 @@ export const previewControlRoutes = (
     key: string | undefined,
     lockDomain: string | null
   ): Promise<Response> => {
+    if (sent.method !== "GET") {
+      // A ticket is spent by the load that takes the pass home, and by no look at its address.
+      return new Response(null, { status: 405, headers: { allow: "GET" } });
+    }
     const { origin } = deps;
     const stale = await staleEntry(url, key, standsAt);
     if (stale) {

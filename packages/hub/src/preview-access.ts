@@ -685,14 +685,14 @@ const placeOf = (url: URL, next: string): string => {
  * agent's browser reads the call that enters it, `GATED_PAGE_WORDS.locked`),
  * and a word to the frame's parent (core `PREVIEW_LOCKED_MESSAGE`), so the
  * dashboard enters again. Nothing in it is the app's, so any parent may hear
- * it.
+ * it. `scripts`: more of CawCo's own on it.
  */
-export const lockedResponse = (): Response =>
+export const lockedResponse = (scripts = ""): Response =>
   new Response(
     ownPage({
       mark: "lock",
       meta: '<meta name="cawco-preview-locked" content="1">',
-      scripts: `${gatedLineScript("p", GATED_PAGE_WORDS.locked)}<script>if(window.parent!==window)window.parent.postMessage({type:${JSON.stringify(PREVIEW_LOCKED_MESSAGE)}},"*")</script>`,
+      scripts: `${gatedLineScript("p", GATED_PAGE_WORDS.locked)}<script>if(window.parent!==window)window.parent.postMessage({type:${JSON.stringify(PREVIEW_LOCKED_MESSAGE)}},"*")</script>${scripts}`,
       title: previewWords.lockedTitle,
       words: previewWords.lockedLine,
     }),
@@ -747,13 +747,25 @@ const passFor = (
   };
 };
 
+/** On an entry's address, that its page asked it again once ({@link ASKS_AGAIN}). */
+const AGAIN_PARAM = "again";
+/**
+ * The locked page of a session's spent ticket asks its address again, once,
+ * a moment later: a browser that loads one address twice at a time sends the
+ * second load before the first's answer has given it the pass. Our call, the
+ * moment an answer on its way takes.
+ */
+const ASKS_AGAIN = `<script>{const u=new URL(location.href);if(!u.searchParams.has(${JSON.stringify(AGAIN_PARAM)})){u.searchParams.set(${JSON.stringify(AGAIN_PARAM)},"1");setTimeout(()=>location.replace(u.href),500)}}</script>`;
+
 /**
  * An entry whose `ticket` opens nothing now: the locked page and the
- * refusal's word, unless it is a session's, loaded again by the browser it
- * let in, whose live pass for origin `key` sends it on to `next`. A browser
+ * refusal's word, unless it is a session's and the browser holds a live pass
+ * for origin `key`, whichever ticket gave it: that pass opens the origin by
+ * itself, so the browser is sent on to `next`, and nothing is set. A browser
  * loads an address more than once (Safari ahead of the person, a tab put
- * back). The person's own spent ticket stays refused: the dashboard then
- * enters with a new one, whose load is marked as theirs.
+ * back), and at the same time ({@link ASKS_AGAIN}). The person's own spent
+ * ticket stays refused: the dashboard then enters with a new one, whose load
+ * is marked as theirs.
  */
 const refusedEntry = (
   request: Request,
@@ -764,13 +776,18 @@ const refusedEntry = (
   now: number
 ): { response: Response; refused: TicketRefusal | null } => {
   const url = new URL(request.url);
-  return opened(ticket, "session", SessionTicketBodySchema) &&
-    passOf(request, lock, key, now)
+  if (!opened(ticket, "session", SessionTicketBodySchema)) {
+    return { refused, response: lockedResponse() };
+  }
+  return passOf(request, lock, key, now)
     ? {
         refused: null,
         response: entered(url, url.searchParams.get("next"), null, {}),
       }
-    : { refused, response: lockedResponse() };
+    : {
+        refused,
+        response: lockedResponse(refused === "spent" ? ASKS_AGAIN : ""),
+      };
 };
 
 /** Why `ticket`, a session's or a picture's, does not enter origin `key` now; null where it does. */
