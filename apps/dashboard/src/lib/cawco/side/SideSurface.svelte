@@ -58,6 +58,7 @@
   import {
     type FrameObserver,
     frameObserver,
+    frameSize,
   } from "#lib/platform/frame-observer.js";
   import { cn } from "#lib/utils.js";
   import { sideExpand } from "./expand";
@@ -72,6 +73,7 @@
     standing,
     WORDS_FROM,
   } from "./head";
+  import { panelUp } from "./panels-up.svelte";
 
   let {
     label,
@@ -153,7 +155,24 @@
     /** The well's content. */
     children: Snippet;
   } = $props();
-  /**
+
+  /** The card is drawn: shut, or in a tab behind, it stays mounted with no box. */
+  let boxed = $state(false);
+  $effect(() => {
+    if (section) {
+      return frameSize(
+        (node: HTMLElement) => node.offsetWidth > 0,
+        (now) => {
+          boxed = now;
+        }
+      )(section);
+    }
+  });
+  $effect(() => {
+    if (boxed) {
+      return untrack(panelUp);
+    }
+  }); /**
    * The split's Expand, on a desk, for the preview alone: a page is what
    * wants the whole window (the owner's pin 31, 2026-12-13: "why is there an
    * expand button for non-preview panes? never asked for this"); none in a
