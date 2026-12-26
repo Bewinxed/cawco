@@ -2,8 +2,8 @@
  * `bun run dot-matrix`: writes src/lib/tokens/dot-matrix.css, every piece
  * of the kit's one dot-matrix language (scripts/lib/dot-matrix/language.ts,
  * the live agent avatars' direction A, the owner's pick on artifact
- * 1bca6125): the agent marks (ui/agent-mark), the reader's mark (Who), the
- * status glyphs (LiveDot, Spinner) and the progress bar. With
+ * 1bca6125): the agent marks (ui/agent-mark) and the figures on the fine grid, the reader's
+ * mark (Who), the status glyphs (LiveDot, Spinner) and the progress bar. With
  * `--check` (part of `bun run check`) it writes nothing and fails when the
  * committed file is not what the frames make.
  *
@@ -33,9 +33,11 @@ import {
   READER,
 } from "./lib/dot-matrix/agents";
 import { Atlas, alphaOf } from "./lib/dot-matrix/atlas";
+import { FIGURES } from "./lib/dot-matrix/figures";
 import {
   at,
   blink,
+  FINE,
   type Frame,
   fine,
   GEOMETRY,
@@ -106,7 +108,7 @@ const device = (px: number) => `max(var(--dpx), round(${px}px, var(--dpx)))`;
 /** A grid's step and gap on whole device pixels, its squares what is left: every grid's two custom properties. */
 const deviceGrid = (g: Geometry) => [
   `  --dm-pitch: ${device(g.pitch)};`,
-  `  --dm-gap: ${device(g.pitch - g.dot)};`,
+  `  --dm-gap: ${g.solid ? "0px" : device(g.pitch - g.dot)};`,
 ];
 const PITCH = "var(--dm-pitch)";
 const GAP = "var(--dm-gap)";
@@ -214,6 +216,12 @@ interface Made {
  */
 function strip(spec: StripSpec): Made {
   const { cols, rows, geometry: g } = spec;
+  // A frame's room in the strip and the atlas. On a grid with a gap, the gap
+  // after a frame's last row is what a window cut a fraction of a pixel off
+  // shows; a solid grid has none, so its frames stand a clear row apart, and
+  // its regions a clear column, or the next one's edge shows along this one's.
+  const clear = g.solid ? 1 : 0;
+  const tall = rows + clear;
   const q = (v: number) => (spec.ramp ? fine(v) : quantise(v));
   const key = (l: Levels) => l.map(q).join(",");
   const distinct: Levels[] = [];
@@ -241,7 +249,7 @@ function strip(spec: StripSpec): Made {
         continue;
       }
       const x = c % cols;
-      const y = fi * rows + Math.floor(c / cols);
+      const y = fi * tall + Math.floor(c / cols);
       const v = at(l, c);
       // a cell outside the shape keeps its unlit square under whatever
       // lights it for a moment, so it brightens from the grid's dot
@@ -277,13 +285,13 @@ function strip(spec: StripSpec): Made {
     `  --dm-h: ${across(rows)};`,
     `  --dm-frames: ${count};`,
     `  --dm-rest: ${shift(rest)};`,
-    // One frame's step down the strip: its rows at the pitch, the last row's gap included.
-    `  --dm-step: ${steps(rows)};`,
-    `  --dm-lit-at: ${placed(atlas.place(cols, rows * count, lit))};`,
+    // One frame's step down the strip: its room at the pitch, the last row's gap included.
+    `  --dm-step: ${steps(tall)};`,
+    `  --dm-lit-at: ${placed(atlas.place(cols + clear, tall * count, lit))};`,
   ];
   if (spec.unlit !== false) {
     props.push(
-      `  --dm-unlit-at: ${placed(atlas.place(cols, rows * count, [{ alpha: 255, cells: unlit }]))};`
+      `  --dm-unlit-at: ${placed(atlas.place(cols + clear, tall * count, [{ alpha: 255, cells: unlit }]))};`
     );
   }
   const keyframes: string[] = [];
@@ -369,11 +377,17 @@ const tileCss = (["dot", "row", "list"] as const).flatMap((size) => {
  * two sides (the owner's pin 50 on the design system board: the 19px grid
  * in a 24px box stood 2px in at its start and 3px in at its foot).
  */
-const fitCss = (["dot", "row"] as const).flatMap((size) => [
+const fitCss = (
+  [
+    ["fine", FINE],
+    ["dot", N],
+    ["row", N],
+  ] as const
+).flatMap(([size, n]) => [
   `.dm-fit-${size} {`,
   ...deviceGrid(GEOMETRY[size]),
-  `  inline-size: ${across(5)};`,
-  `  block-size: ${across(5)};`,
+  `  inline-size: ${across(n)};`,
+  `  block-size: ${across(n)};`,
   "}",
 ]);
 
@@ -406,6 +420,29 @@ const agentCss = (["dot", "row", "list"] as const).flatMap((size) =>
         })
       );
     })
+  )
+);
+
+/** The figures on the fine grid: each its lit squares alone, so it draws no unlit ones. */
+const figureCss = FIGURES.flatMap(({ of, id, strips }) =>
+  strips.flatMap(({ name, frames, once, rest }) =>
+    take(
+      `${of} mark, fine, ${name}`,
+      strip({
+        atlas: MARKS_ATLAS,
+        id: `${id}-${name}`,
+        cols: FINE,
+        rows: FINE,
+        geometry: GEOMETRY.fine,
+        frames,
+        shape: ones(FINE * FINE),
+        unlit: false,
+        rest: frames[rest]?.l ?? [],
+        once,
+        // Their levels are their own (a frame's, a line's), in twentieths.
+        ramp: true,
+      })
+    )
   )
 );
 
@@ -778,7 +815,10 @@ const SHARED = [
   "  position: absolute;",
   "  left: 0;",
   "  top: 0;",
-  "  inline-size: 100%;",
+  "  /* Whole steps across, as it is down, its last gap past the window's",
+  "     edge: cut inside a step, its mask was drawn a fraction of a cell too",
+  "     wide, and a square took a sliver of its neighbour's level. */",
+  "  inline-size: calc(var(--dm-w) + var(--dm-gap));",
   "  block-size: calc(var(--dm-frames) * var(--dm-step));",
   "  animation-name: var(--dm-anim, none);",
   "  animation-duration: var(--dm-time, 0s);",
@@ -815,13 +855,21 @@ const SHARED = [
   "  animation-iteration-count: 1;",
   "  animation-delay: 0s;",
   "}",
-  "/* Settled: a done or failed mark, once its wave has landed, breathes its",
+  "/* Settled: a done or failed mark, once it is drawn, breathes its",
   "   lit squares on a long beat, quieter than any status at work: opacity",
-  "   alone, on the compositor, from the moment the wave ends (the owner's",
+  "   alone, on the compositor, from the moment it stands (the owner's",
   '   pin on the still check and cross: "there should be an animation for',
   '   check and cross too, more subtle"). */',
   ".dm-once::after {",
   "  animation: dm-settled calc(var(--duration-loop) * 3) var(--ease-in-out) var(--dm-time, 0s) infinite alternate both;",
+  "}",
+  "/* Held at its rest frame: a mark that was finished before it was drawn. */",
+  ".dm-held {",
+  "  animation: none;",
+  "  transform: var(--dm-rest);",
+  "}",
+  ".dm-held::after {",
+  "  animation: none;",
   "}",
   "@keyframes dm-settled {",
   "  to {",
@@ -890,7 +938,7 @@ const shared = await formatText(
     "",
   ].join("\n")
 );
-/** The agent marks: loaded with the component that draws them. */
+/** The agent marks and the figures on the fine grid: loaded with the component that draws them. */
 const marks = await formatText(
   MARKS,
   [
@@ -898,6 +946,7 @@ const marks = await formatText(
     "@layer components {",
     ...MARKS_ATLAS.css(),
     ...agentCss,
+    ...figureCss,
     "}",
     "",
   ].join("\n")

@@ -18,22 +18,22 @@ export const Working = { args: { status: "working" } };
 /** Thinking: sparks wandering the grid. */
 export const Thinking = { args: { status: "thinking" } };
 
-/** Loading: a comet round the rim, the core breathing. */
+/** Loading: a comet round the rim, nothing inside it. */
 export const Loading = { args: { status: "loading" } };
 
 /** A connection being made: two hands meeting in the middle. */
 export const Connecting = { args: { status: "connecting" } };
 
-/** Waiting on the person: an "!" that waves out and back. */
+/** Waiting on the person: an "!" whose dot blinks. */
 export const NeedsYou = { args: { status: "needs" } };
 
 /** Queued: a line filling at the foot. */
 export const Queued = { args: { status: "queued" } };
 
-/** Done: a check waved in once. */
+/** Done: a check written once. */
 export const Done = { args: { status: "done" } };
 
-/** Failed: a cross waved in once. */
+/** Failed: a cross grown once from its middle. */
 export const Failed = { args: { status: "failed" } };
 
 /** The 12px glyph beside a row's words. */

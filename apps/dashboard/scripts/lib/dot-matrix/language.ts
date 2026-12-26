@@ -12,16 +12,52 @@
  *   and the gap are each rounded to the screen's pixel (dot-matrix.ts
  *   `deviceGrid`).
  * - Levels. A lit dot stands at 1, .75 or .45, never under .4 while it is
- *   part of a shape (`LIT_MIN`); a slow ramp (Idle's blink, the wave's
+ *   part of a shape (`LIT_MIN`); a slow ramp (Idle's blink, a mark's
  *   glyphs) steps in twentieths.
  * - Tempo. One set of durations: a 2s beat, a 2s hold before a glyph, a
  *   1.2s glyph, a 62ms step for a light running round a rim, and the
  *   thinking sparks' uneven steps.
- * - The wave. A piece that changes what it shows does it as an LED panel
- *   refreshing: each cell flips at its own moment in a diagonal from the
- *   top left, in 6 steps over 300ms.
+ * - The change. A mark that changes what it shows turns into it a row at a
+ *   time from the top, a dark row between the two; a check is written and a
+ *   cross grows from its middle. Only what goes out to dark waves out, as an
+ *   LED panel clearing: in a diagonal from the top left, 6 steps over 300ms.
  *
  * A frame is each cell's level, 0 to 1, and how long it holds, in ms.
+ *
+ * Drawing a figure. Each is drawn by hand, a square at a time, as a bitmap
+ * in this notation, and held to these rules; `art`, which reads it, refuses
+ * one that breaks either of the first two. A mark that bends one on purpose
+ * says why where it is drawn (agents.ts `bends`).
+ *
+ * 1. A line is one square wide. On a diagonal its squares meet at their
+ *    corners; one that touches the line by its side and its corner at once
+ *    is a double, and comes out. More weight comes from a larger square,
+ *    never from a second one beside it.
+ * 2. A figure keeps a clear square between it and its frame. Where it goes
+ *    through the frame on purpose, the frame opens that clear square on
+ *    each side of it.
+ * 3. Lines run across, down or at 45°. Another slope is steps of one length
+ *    (2-2-2), or lengths that grow or shrink in order (3-2-1).
+ * 4. Every square has a reason: where the figure is still itself without
+ *    one, that one goes.
+ * 5. The figure picks the grid. One with a middle (an "!", a cross) stands
+ *    on an odd grid; one that comes out crowded or doubled is on the wrong
+ *    grid, and changes grid, not rules.
+ * 6. Marks that stand in one column have one outer size, one square and one
+ *    margin.
+ * 7. A dimmer square says a state (still to come, stepped back). It never
+ *    mends a line.
+ * 8. A frame of a change is a drawing too, held to every rule here: a
+ *    figure turns into the next a stroke or a line of it at a time.
+ * 9. It is judged first at its real size, at 1x and 2x, by day and by
+ *    night, in a row beside words; then at 12 times, a square at a time.
+ *
+ * Their sources: PixyPlace, "How to draw clean pixel art lines and curves"
+ * (1, 3, 4, 9: pixyplace.com/guides/pixel-art-lines); Pixelarticons and
+ * Nucleo's pixel set, each solid squares of 2px on a strict grid with lines
+ * one square wide (1, 5, 6); Susan Kare's Macintosh icons and Chicago,
+ * drawn on graph paper from upright, level and 45° lines, seen large and at
+ * full size side by side (3, 9: smithsonianmag.com).
  */
 
 export type Levels = number[];
@@ -34,14 +70,25 @@ export interface Frame {
 export interface Geometry {
   dot: number;
   pitch: number;
+  /** Its squares stand edge to edge, with no gap, at every ratio. */
+  solid?: true;
 }
 
 /**
  * The sizes every piece is drawn at: a row's (3px squares on a 4px step), a
  * list's (4px on 6px), and a status dot's beside a line of words (2px on
  * 3px, the list's share of square to step), whose 5×5 stands 14px.
+ *
+ * `fine` is for a figure that is a shape of its own at a status dot's size
+ * (a task's list, a to-do's box and its tick): 7×7 of the status dot's own
+ * 2px squares, edge to edge, so it stands in the 5×5's 14px with an inside
+ * for a figure to be drawn in. A gap would be a pixel at 2x and nothing at
+ * 1x, one figure a mesh on a phone and a stroke on a desk; edge to edge it
+ * is the same drawing on every screen. Its step is a hair over 2px so that
+ * at 1.25x it takes three device pixels, not two.
  */
 export const GEOMETRY = {
+  fine: { pitch: 2.1, dot: 2.1, solid: true },
   dot: { pitch: 3, dot: 2 },
   row: { pitch: 4, dot: 3 },
   list: { pitch: 6, dot: 4 },
@@ -57,13 +104,13 @@ export const LIT_MIN = 0.4;
 export const TEMPO = {
   /** Idle's blink: one square toggles once a beat. */
   beat: 2000,
-  /** A mark holds this long before it waves over to a glyph. */
+  /** A mark holds this long before it turns into a glyph. */
   hold: 2000,
-  /** A glyph (an "!", a cross) holds this long before it waves back. */
+  /** A glyph (an "!", a cross) holds this long before it turns back. */
   glyph: 1200,
-  /** A light running round a rim moves one dot a step. */
+  /** A light running round a rim moves one dot a step, and a turn a row. */
   step: 62,
-  /** The wave from one picture to the next, and its steps. */
+  /** The wave out to dark, and its steps. */
   wave: 300,
   waveSteps: 6,
   /** The thinking sparks' steps, never in time with each other. */
@@ -88,17 +135,64 @@ export const quantise = (v: number): number =>
 /** A level snapped to twentieths, for a slow ramp. */
 export const fine = (v: number): number => Math.round(v * 20) / 20;
 
-/** A grid's bitmap: '#' full, '+' .6, '-' .4, '.' unlit. */
-export const parse = (rows: string[]): Levels =>
-  [...rows.join("")].map((ch) => {
-    if (ch === "#") {
-      return 1;
+/** The levels the notation's characters stand for. */
+const NOTATION: Record<string, number> = { "#": 1, "+": 0.6, "-": 0.45 };
+
+/**
+ * A bitmap's levels: '#' full ink, '+' a softer square of the figure, '-'
+ * one still to come, '.' none. Nothing is asked of it: a figure is read by
+ * `art`, and one that bends the rules on purpose says why where it is drawn.
+ */
+export const parse = (rows: readonly string[]): Levels =>
+  [...rows.join("")].map((ch) => NOTATION[ch] ?? 0);
+
+/**
+ * A drawn figure's levels, `parse`'s and 'o' for the frame it stands in, at
+ * `frame`. It throws on a doubled square (one of four that close a block, or
+ * a turn of the line with an arm shorter than three, which would meet at its
+ * corners without it) and on a line that touches its frame.
+ */
+export function art(rows: readonly string[], frame = 0.45): Levels {
+  const has = (x: number, y: number, kinds: string) =>
+    kinds.includes(rows[y]?.[x] || " ");
+  const lit = (x: number, y: number) => has(x, y, "#+");
+  /** How far the line runs through a square, along one axis. */
+  const run = (x: number, y: number, dx: number, dy: number) => {
+    let length = 1;
+    for (const way of [-1, 1]) {
+      let k = way;
+      while (lit(x + k * dx, y + k * dy)) {
+        length += 1;
+        k += way;
+      }
     }
-    if (ch === "+") {
-      return 0.6;
-    }
-    return ch === "-" ? 0.4 : 0;
-  });
+    return length;
+  };
+  const wrong = (what: string, x: number, y: number) =>
+    new Error(
+      `${what} at column ${x + 1}, row ${y + 1} of\n${rows.join("\n")}`
+    );
+  return rows.flatMap((row, y) =>
+    [...row].map((ch, x) => {
+      if (ch === "o") {
+        return frame;
+      }
+      if (lit(x, y)) {
+        const across = run(x, y, 1, 0);
+        const down = run(x, y, 0, 1);
+        const block = lit(x + 1, y) && lit(x, y + 1) && lit(x + 1, y + 1);
+        if (block || (across > 1 && down > 1 && Math.min(across, down) < 3)) {
+          throw wrong("A doubled square", x, y);
+        }
+        const near = [-1, 0, 1];
+        if (near.some((dy) => near.some((dx) => has(x + dx, y + dy, "o")))) {
+          throw wrong("A line against its frame", x, y);
+        }
+      }
+      return NOTATION[ch] ?? 0;
+    })
+  );
+}
 
 /** `S` frames over `T` ms, each the picture at its point in the loop. */
 export const sample = (
@@ -210,7 +304,8 @@ export function thinking(
 
 /**
  * The wave: the LEDs switch from one picture to the next in a diagonal from
- * the top left, as a panel refreshing, each cell at its own moment.
+ * the top left, as a panel refreshing, each cell at its own moment, the
+ * last step the whole of the next.
  */
 export function wave(c: Ctx, from: Levels, to: Levels): Frame[] {
   const span = 2 * (c.n - 1);
@@ -219,69 +314,92 @@ export function wave(c: Ctx, from: Levels, to: Levels): Frame[] {
     const front = ((s + 1) / S) * span;
     return {
       d: TEMPO.wave / S,
-      l: from.map((v, i) => (c.x(i) + c.y(i) < front ? at(to, i) : v)),
+      l: from.map((v, i) => (c.x(i) + c.y(i) <= front ? at(to, i) : v)),
     };
   });
 }
 
 /**
- * A picture alternating with a glyph in its own LEDs: the picture holds,
- * the LEDs wave over to the glyph, the glyph holds, and they wave back.
+ * The turn: one picture gives way to the next a row at a time from the top,
+ * a dark row between the two, so neither touches the other. Its last step
+ * is still short of the next picture's last row.
  */
-export function alternate(
-  c: Ctx,
-  picture: Levels,
-  glyph: Levels,
-  o: { hold?: number; glyph?: number } = {}
-): Frame[] {
-  return [
-    { l: picture, d: o.hold ?? TEMPO.hold },
-    ...wave(c, picture, glyph),
-    { l: glyph, d: o.glyph ?? TEMPO.glyph },
-    ...wave(c, glyph, picture),
-  ];
-}
+const turn = (c: Ctx, from: Levels, to: Levels): Frame[] =>
+  Array.from({ length: c.n }, (_, dark) => ({
+    d: TEMPO.step,
+    l: from.map((v, i) => {
+      const row = c.y(i);
+      if (row === dark) {
+        return 0;
+      }
+      return row < dark ? at(to, i) : v;
+    }),
+  }));
 
-/** The cells of a glyph on an `n` grid, drawn in the grid's own LEDs. */
-export function glyphCells(
-  n: number,
-  kind: "bang" | "cross" | "check"
-): number[] {
-  const cell = (x: number, y: number) => y * n + x;
-  if (kind === "cross") {
-    const d = Array.from({ length: n }, (_, k) => k);
-    return [
-      ...new Set([
-        ...d.map((k) => cell(k, k)),
-        ...d.map((k) => cell(n - 1 - k, k)),
-      ]),
-    ];
-  }
-  if (kind === "check") {
-    // the short stroke down to the foot's dot, the long one up to the far corner
-    if (n === 5) {
-      return [cell(0, 3), cell(1, 4), cell(2, 3), cell(3, 2), cell(4, 1)];
-    }
-    return n === 3
-      ? [cell(0, 1), cell(1, 2), cell(2, 1), cell(2, 0)]
-      : [cell(0, 2), cell(1, 3), cell(2, 2), cell(3, 1)];
-  }
-  if (n === 4) {
-    // two dots wide, so it stands in the grid's middle: a stem of two rows, a gap, a dot
-    return [
-      cell(1, 0),
-      cell(2, 0),
-      cell(1, 1),
-      cell(2, 1),
-      cell(1, 3),
-      cell(2, 3),
-    ];
-  }
-  const mid = Math.floor((n - 1) / 2);
-  // on 5×5 a stem of three rows, a gap and a dot; on 3×3 a dot, a gap and a dot
-  const stem = n === 5 ? [0, 1, 2] : [0];
-  return [...stem.map((y) => cell(mid, y)), cell(mid, n - 1)];
-}
+/**
+ * A picture alternating with a glyph in its own LEDs: the picture holds,
+ * turns into the glyph, the glyph holds, and it turns back.
+ */
+export const alternate = (c: Ctx, picture: Levels, glyph: Levels): Frame[] => [
+  { l: picture, d: TEMPO.hold },
+  ...turn(c, picture, glyph),
+  { l: glyph, d: TEMPO.glyph },
+  ...turn(c, glyph, picture),
+];
+
+/** The side of the fine grid (`GEOMETRY.fine`). */
+export const FINE = 7;
+
+/**
+ * The kit's check, "!" and cross, one drawing each in two cuts, as a letter
+ * has one for each size: on the 5×5 every glyph and agent's mark is drawn
+ * on, and on the fine 7×7. The check comes down at 45° to its foot and goes
+ * up at 45° twice as far or more; the "!" is a stem, a gap and a dot; the
+ * cross is its two diagonals. The 5×5's check and "!" are also the ones a
+ * to-do's box holds (todos.ts).
+ */
+const GLYPHS = {
+  check: {
+    5: [".....", "....#", "...#.", "#.#..", ".#..."],
+    7: [
+      ".......",
+      "......#",
+      ".....#.",
+      "#...#..",
+      ".#.#...",
+      "..#....",
+      ".......",
+    ],
+  },
+  bang: {
+    5: ["..#..", "..#..", "..#..", ".....", "..#.."],
+    7: [
+      "...#...",
+      "...#...",
+      "...#...",
+      "...#...",
+      "...#...",
+      ".......",
+      "...#...",
+    ],
+  },
+  cross: {
+    5: ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
+    7: [
+      "#.....#",
+      ".#...#.",
+      "..#.#..",
+      "...#...",
+      "..#.#..",
+      ".#...#.",
+      "#.....#",
+    ],
+  },
+} as const;
+
+/** A glyph's picture on the `n` grid, at full ink. */
+export const glyphOf = (n: 5 | 7, kind: keyof typeof GLYPHS): Levels =>
+  art(GLYPHS[kind][n]);
 
 /** A picture of `n × n` cells with the given cells at a level. */
 export const lightUp = (n: number, cells: number[], level = 1): Levels =>

@@ -13,9 +13,9 @@
    * a 3px step (14px) in its 12px and 16px boxes, a row mark's 3px on 4px
    * (19px) in its own 19px box, each status its own sequence: gears turning (working),
    * sparks wandering (thinking), a comet (loading), hands meeting
-   * (connecting), a queue filling (queued); the core's one square waving
-   * into an "!" and back (needs you), or into a check or a cross once
-   * (done, failed), as a mark waves into its glyph.
+   * (connecting), a queue filling (queued); an "!" whose dot
+   * blinks (needs you); a check written once (done), and a cross grown once
+   * from the core's one square (failed).
    */
   const liveDotVariants = tv({
     base: "inline-block flex-none",
