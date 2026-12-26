@@ -3474,6 +3474,8 @@
   /* cawco/decisions/host/Decisions.svelte, cawco/decisions/host/Host.svelte */
   --spacing-page-inset-bottom: var(--page-inset-bottom, 0px);
   /* cawco/decisions/host/Decisions.svelte, cawco/decisions/host/Host.svelte */
+  --spacing-page-inset-foot: var(--page-inset-foot, 0px);
+  /* cawco/decisions/host/Decisions.svelte, cawco/decisions/host/Host.svelte */
   --spacing-page-inset-top: var(--page-inset-top, 0px);
   /* cawco/home/NeedsRow.svelte */
   --spacing-peek-room: calc(

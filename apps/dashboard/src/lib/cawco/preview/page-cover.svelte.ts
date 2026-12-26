@@ -27,8 +27,8 @@ const CLEAR = /^transparent$|^rgba\(.*,\s*0\)$|\/\s*0\)$/u;
 
 export interface PageCoverDeps {
   readonly changeTour: ChangeTour;
-  /** The room a design graph's tools need under its drawing, px (DesignGraph `foot`); 0 outside one, and where the drawing ends above them. */
-  readonly graphFoot: () => number;
+  /** The room a design graph's tools need under its drawing, px (DesignGraph `foot`): 0 where the drawing ends above them; null outside one. */
+  readonly graphFoot: () => number | null;
   readonly inset: () => boolean;
   readonly paneLayout: PaneLayout;
   readonly pinComposer: PinComposer;
@@ -135,51 +135,30 @@ export class PageCover {
       };
     });
     /**
-     * Room under the page's foot while Changed since you looked, or a design
-     * graph's tools, float over it (`cawco:foot-room`, px): from their top to
-     * the frame's foot and a gap, so the page scrolls that much further and
-     * its last line comes clear of them, as iOS insets content under a
-     * floating bottom bar; none once they go. Under a design it is painted in
-     * the pane's own ground: past the design's foot the panel begins.
+     * Room under the page's foot while the pane's tools float over it, Changed
+     * since you looked among them (`cawco:foot-room`, px): from their top to
+     * the page's own foot bar, or the frame's foot, and a gap, so the page
+     * scrolls that much further and its last line comes clear of them, as iOS
+     * insets content under a floating bottom bar; none once they go. Under a
+     * design it is painted in the pane's own ground: past the design's foot
+     * the panel begins.
      */
     $effect(() => {
-      const frame = this.#deps.previewFrame.iframe;
-      const tag = this.#deps.changeTour.changesTag;
-      const under = this.#deps.graphFoot();
+      const graph = this.#deps.graphFoot();
+      const over =
+        this.#deps.paneLayout.toolsFoot - (this.#deps.changeTour.pageFoot ?? 0);
       track(theme.resolved);
-      if (!(frame && this.#deps.previewFrame.connected)) {
+      if (!(
+        this.#deps.previewFrame.iframe && this.#deps.previewFrame.connected
+      )) {
         return;
       }
-      const ground = under > 0 ? groundIn(this.#deps.paneLayout.well) : "";
-      if (!tag) {
-        this.#deps.previewFrame.post({
-          type: "cawco:foot-room",
-          px: under,
-          ground,
-        });
-        return;
-      }
-      const gap = numberOf("--spacing-items");
-      // Said only when the room differs from the last said to this frame: a
-      // split's drag resizes the frame across, which leaves the room as it was.
-      let told = -1;
-      const sayNow = () => {
-        const foot = frame.getBoundingClientRect().bottom - frame.clientTop;
-        const px = Math.max(
-          under,
-          Math.ceil(foot - tag.getBoundingClientRect().top + gap)
-        );
-        if (px === told) {
-          return;
-        }
-        told = px;
-        this.#deps.previewFrame.post({ type: "cawco:foot-room", px, ground });
-      };
-      const sized = frameObserver(sayNow);
-      sized.observe(tag);
-      sized.observe(frame);
-      sized.request();
-      return () => sized.disconnect();
+      const tools = over > 0 ? over + numberOf("--spacing-items") : 0;
+      this.#deps.previewFrame.post({
+        type: "cawco:foot-room",
+        px: graph ?? tools,
+        ground: graph ? groundIn(this.#deps.paneLayout.well) : "",
+      });
     });
     /**
      * The split's handle dragged across the page's frame, told to its
