@@ -4,11 +4,16 @@
  * (core migration-state.ts), one a migration left short, and one whose log
  * could not be emptied into it.
  */
+/** What every refusal of a newer build's database says of it: the installer reads its log for it (core install-script.ts). */
+const NEWER = "was written by a newer version than this one";
+
 /** The hub doesn't open the database `db`: a newer build wrote it (core migration-state.ts). */
 const newer = (db: string): string =>
-  `Install the newest CawCo: the database ${db} was written by a newer version than this one.`;
+  `Install the newest CawCo: the database ${db} ${NEWER}.`;
 
 export const hubDatabaseWords = {
+  /** How a build says it: this one's words, and those of 0.1.22 and before. */
+  refusals: [NEWER, "this build of CawCo doesn't have"],
   newer,
   /**
    * The same with `copy`, the update helper's from before the update (core
