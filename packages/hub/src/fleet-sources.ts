@@ -446,13 +446,16 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
    * at it: the transcript card points at the path an agent named, and
    * nothing is copied anywhere in between. A file the
    * machine will not hand over (moved, not a picture or video, over the size
-   * limit) answers with the machine's own reason.
+   * limit) answers with the machine's own reason. `range`: those bytes alone,
+   * with the whole file's `size`; an agent too old to read a range answers
+   * the file whole, with no `size`.
    */
   const readMachineMedia = async (
     machineId: string,
-    path: string
+    path: string,
+    range?: FsPayload["range"]
   ): Promise<
-    | { bytes: Uint8Array<ArrayBuffer>; mediaType: string }
+    | { bytes: Uint8Array<ArrayBuffer>; mediaType: string; size?: number }
     | "offline"
     | "timeout"
     | { refused: string }
@@ -462,7 +465,7 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
       return "offline";
     }
     const answer = ctx.machineCalls.asRead(
-      await callFs(machineId, agent, { op: "media", path })
+      await callFs(machineId, agent, { op: "media", path, range })
     );
     // Its own words for no answer: "offline", "timeout".
     switch (answer.kind) {
@@ -478,11 +481,13 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
       default:
         throw unreachable(answer);
     }
-    const { base64, mediaType } = answer.value.result;
+    const { base64, mediaType, size } = answer.value.result;
     // Copied into a fresh ArrayBuffer-backed view: a Buffer's `ArrayBufferLike`
     // backing is not what `Response` and `Blob` accept as a body.
-    const bytes = Uint8Array.from(Buffer.from(base64, "base64"));
-    return { bytes, mediaType };
+    // `new`, never `from`, which takes a byte at a time: 50 MB held the loop
+    // 2.2 s so, and 0.2 s copied whole.
+    const bytes = new Uint8Array(Buffer.from(base64, "base64"));
+    return { bytes, mediaType, size };
   };
 
   /**

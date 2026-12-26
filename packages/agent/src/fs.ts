@@ -148,7 +148,10 @@ const MEDIA_TYPES: Record<string, string> = {
 const megabytes = (bytes: number): string =>
   `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
-const media = async (path: string): Promise<FsMedia> => {
+const media = async (
+  path: string,
+  range: FsPayload["range"]
+): Promise<FsMedia> => {
   const mediaType = MEDIA_TYPES[extname(path).toLowerCase()];
   if (!mediaType) {
     throw new Error(
@@ -164,9 +167,11 @@ const media = async (path: string): Promise<FsMedia> => {
       `${path} is ${megabytes(file.size)}; a picture, video or sound is shown up to ${megabytes(MEDIA_LIMIT_BYTES)}`
     );
   }
+  const asked = range ? file.slice(range.start, range.end + 1) : file;
   return {
     mediaType,
-    base64: Buffer.from(await file.arrayBuffer()).toString("base64"),
+    base64: Buffer.from(await asked.arrayBuffer()).toString("base64"),
+    ...(range && { size: file.size }),
   };
 };
 
@@ -238,6 +243,7 @@ export const runFs = async ({
   op,
   path,
   content,
+  range,
   root,
 }: FsPayload): Promise<unknown> => {
   const target = rootedPath(root, path);
@@ -256,7 +262,7 @@ export const runFs = async ({
         ? await writeFleetAgent(path, content ?? "")
         : await write(target, content ?? "");
     case "media":
-      return await media(target);
+      return await media(target, range);
     default:
       throw new Error(`unknown fs op: ${op}`);
   }

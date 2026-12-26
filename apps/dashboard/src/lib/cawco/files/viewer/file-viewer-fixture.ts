@@ -198,7 +198,7 @@ export const fixtureSource = (
     });
     return { data, error: null, response, status: 200 };
   };
-  const served = { ask: asked, href };
+  const served = { ask: asked, first: asked, href };
   return { file: served, view: served };
 };
 

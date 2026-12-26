@@ -2,6 +2,7 @@
  * The machines the hub knows: reading them, their media, and removing one.
  */
 
+import type { FsPayload } from "@cawco/core/protocol";
 import { Elysia, problem, t } from "elysia";
 import { hidden } from "../hidden";
 import type { HubContext } from "../hub-context";
@@ -28,6 +29,29 @@ export const agentListRoutes = ({
             detail: machineFault(params.machineId, "unknown"),
           });
     });
+
+const PARTIAL_CONTENT = 206;
+/** A range of one part, from a named byte. */
+const RANGE = /^bytes=(\d+)-(\d*)$/u;
+/**
+ * The most a range with no end is answered with: a browser playing a clip
+ * asks for "the rest" (`bytes=0-`) each time it seeks, and asks on from where
+ * an answer stopped (RFC 9110, 15.3.7: a 206 may hold a part of what was
+ * asked, and says which).
+ */
+// @limit measured: 2 MiB off a machine's frame holds the hub's loop 4 ms, 50 MiB 181 ms (build-box, 2026-12-26)
+const OPEN_RANGE_BYTES = 2 * 1024 * 1024;
+
+/** The bytes a `Range` header asks a machine for; undefined for none, and for any other form of one, which Elysia reads off the file whole. */
+const rangeOf = (header: string | null): FsPayload["range"] => {
+  const asked = RANGE.exec(header?.trim() ?? "");
+  if (!asked) {
+    return;
+  }
+  const start = Number(asked[1]);
+  const end = asked[2] ? Number(asked[2]) : start + OPEN_RANGE_BYTES - 1;
+  return start <= end ? { start, end } : undefined;
+};
 
 export const agentMediaRoutes = ({
   awaySends,
@@ -63,9 +87,25 @@ export const agentMediaRoutes = ({
     // removed between two looks.
     .get(
       "/api/agents/:machineId/media",
-      { query: t.Object({ path: t.String() }) },
-      async ({ params, query, set }) => {
-        const answer = await readMachineMedia(params.machineId, query.path);
+      {
+        query: t.Object({ path: t.String() }),
+        // A part read as the range asked for goes as it is: Elysia, given a
+        // Blob, would cut the range out of it again.
+        mapResponse: ({ responseValue, set }) =>
+          set.status === PARTIAL_CONTENT && responseValue instanceof Blob
+            ? new Response(responseValue, {
+                status: PARTIAL_CONTENT,
+                headers: set.headers as Record<string, string>,
+              })
+            : undefined,
+      },
+      async ({ params, query, request, set }) => {
+        const range = rangeOf(request.headers.get("range"));
+        const answer = await readMachineMedia(
+          params.machineId,
+          query.path,
+          range
+        );
         if (answer === "offline") {
           return awayProblem(
             params.machineId,
@@ -81,15 +121,31 @@ export const agentMediaRoutes = ({
             detail: answer.refused,
           });
         }
-        // A video element asks for ranges, and Safari plays nothing from a
-        // server that answers a range with the whole file: Elysia answers a
-        // Blob's `Range` itself (200, 206, 416).
+        const { bytes, size } = answer;
+        if (range && size !== undefined && range.start >= size) {
+          set.headers["Content-Range"] = `bytes */${size}`;
+          return problem(416, {
+            code: "no-such-range",
+            detail: `${query.path} ends before byte ${range.start}`,
+          });
+        }
         set.headers["Content-Type"] = answer.mediaType;
         // On the dashboard's own origin: an SVG opened on its own runs nothing.
         set.headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
         set.headers["X-Content-Type-Options"] = "nosniff";
         set.headers["Cache-Control"] = "no-store";
-        return new Blob([answer.bytes]);
+        // A video element asks for ranges, and Safari plays nothing from a
+        // server that answers a range with the whole file. The file whole
+        // (no range asked, or an agent too old to read one): Elysia answers
+        // a Blob's `Range` itself (200, 206, 416).
+        if (!range || size === undefined) {
+          return new Blob([bytes]);
+        }
+        set.headers["Accept-Ranges"] = "bytes";
+        set.headers["Content-Range"] =
+          `bytes ${range.start}-${range.start + bytes.byteLength - 1}/${size}`;
+        set.status = PARTIAL_CONTENT;
+        return new Blob([bytes]);
       }
     )
     // Forgetting a machine the fleet no longer has. Only an offline one: a

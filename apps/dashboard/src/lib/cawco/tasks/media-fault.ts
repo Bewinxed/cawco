@@ -11,11 +11,14 @@ export interface MediaFault {
   refused: string | null;
 }
 
+/** An empty file's answer to a call for its first byte (RFC 9110, "416 Range Not Satisfiable"): it is served, and has none. */
+const NO_SUCH_RANGE = 416;
+
 /** Why the hub didn't serve `name`, in its words; null where it did. */
 const refusedOf = (file: ServedFile, name: string): Promise<string | null> =>
-  hubFileAsk(file.ask()).then(
+  hubFileAsk(file.first()).then(
     (asked) =>
-      asked.ok
+      asked.ok || asked.refused.response.status === NO_SUCH_RANGE
         ? null
         : failureWords(hubRefusal(asked.refused, madeWords.notShownThen(name))),
     (error: unknown) => failureWords(error)

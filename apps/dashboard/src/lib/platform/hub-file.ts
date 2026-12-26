@@ -11,9 +11,14 @@ import { heldFetch } from "./leaving";
 export interface ServedFile {
   /** The request for the file `href` names, as Eden's client hands its answer back: its bytes, as a Blob (hub-read `fileOf`), which no data reader takes. */
   ask: () => Promise<HubAnswer<Blob>>;
+  /** Its first byte alone: whether it is served, and the refusal where it isn't. */
+  first: () => Promise<HubAnswer<Blob>>;
   /** Its address, for an element's `src` or a link. */
   href: string;
 }
+
+/** The header that asks for a file's first byte alone. */
+const FIRST_BYTE = { range: "bytes=0-0" };
 
 /** A query as an address spells it. */
 const asText = (query: Record<string, string | boolean>) =>
@@ -28,13 +33,17 @@ const asText = (query: Record<string, string | boolean>) =>
 export function hubFile<Q extends Record<string, string | boolean>>(
   route: {
     "~path": string;
-    get: (options: { query: Q }) => Promise<HubAnswer<Blob>>;
+    get: (options: {
+      headers?: Record<string, string>;
+      query: Q;
+    }) => Promise<HubAnswer<Blob>>;
   },
   query: Q
 ): ServedFile {
   return {
     href: hubPath(route, asText(query)),
     ask: () => route.get({ query }),
+    first: () => route.get({ headers: FIRST_BYTE, query }),
   };
 }
 
@@ -47,4 +56,6 @@ export function hubFile<Q extends Record<string, string | boolean>>(
 export const fileAt = (href: string): ServedFile => ({
   href,
   ask: async () => await fileAnswerOf(await heldFetch(href)),
+  first: async () =>
+    await fileAnswerOf(await heldFetch(href, { headers: FIRST_BYTE })),
 });
