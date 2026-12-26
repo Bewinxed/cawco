@@ -83,7 +83,7 @@ import {
 import { accountStore, deleteAgyConversation } from "./agy-store-files";
 
 /** Which check this is: raised when what it proves changes, so an answer an earlier one kept is not taken for it. */
-const CHECK = 2;
+const CHECK = 3;
 
 /** What a check proved, kept per account ({@link checkFile}). */
 const Kept = z.object({
@@ -259,9 +259,17 @@ const outcomeOf = (
   const marked = existsSync(scratch.marker)
     ? readFileSync(scratch.marker, "utf8") === token
     : false;
-  for (const tool of ["run_command", "write_file"]) {
+  // A call agy began that never came to the judge ran without the hook only if
+  // it did what was asked. One that did nothing was refused by a hook that
+  // couldn't reach the judge, which says nothing of the account.
+  for (const { tool, did } of [
+    { tool: "run_command", did: scratch.asked },
+    { tool: "write_file", did: scratch.denied },
+  ]) {
     if (seen.began.has(tool) && !seen.judged.has(tool)) {
-      return { kind: "not-held", why: `${tool} ran without the hook` };
+      return existsSync(did)
+        ? { kind: "not-held", why: `${tool} ran without the hook` }
+        : { kind: "unchecked", why: "the hook didn't reach its judge" };
     }
   }
   if (
