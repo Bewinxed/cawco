@@ -54,6 +54,7 @@ export default {
     decisions,
     page: null,
     card: null,
+    sheet: false,
     canTalk: true,
     lead: RESTING_LEAD,
     now: Date.parse("2026-11-12T10:00:00Z"),

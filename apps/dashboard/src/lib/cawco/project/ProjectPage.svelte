@@ -179,7 +179,7 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
-  import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
+  import { PHONE_QUERY, SHEET_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconArtifactSheet,
     IconColumns,
@@ -583,6 +583,9 @@
   const decisions = new ProjectDecisions(() => projectId);
   /** The decision page the person has open, in the Decisions tab. */
   const openPage = $derived(current === "decisions" ? decisionPage : null);
+  /** A phone opens a decision page in a sheet over the list (DecisionSheet), not in the pane; null while the server's answers stand. */
+  const pageSheetQuery = new MediaQuery(SHEET_QUERY);
+  const pageSheet = $derived(firstRender.held ? null : pageSheetQuery.current);
   /**
    * On a phone Caw's panel is a sheet over the page's foot: an open
    * decision page stands under it, and so does a project's draft before it
@@ -654,8 +657,28 @@
     return `/project/${projectId}${search ? `?${search}` : ""}${hash}`;
   }
 
-  /** Where the Decisions tab goes: a page (at a card) or the list. */
+  /**
+   * Where the Decisions tab goes: a page (at a card) or the list. A phone's
+   * sheet is a history entry of its own, so Back closes it and lands on the
+   * list where it stood.
+   */
   function decisionsGo(to: DecisionsPlace) {
+    if (pageSheet && "page" in to) {
+      if (!to.page && page.state.decisionOpened) {
+        history.back();
+        return;
+      }
+      if (to.page && !decisionPage) {
+        // Held here at once: what reads the page before the address lands sees it.
+        decisionPage = to.page;
+        decisionCard = to.card ?? null;
+        goto(
+          hrefOf(null, "decisions", { page: to.page, card: to.card ?? null }),
+          { shallow: true, state: { decisionOpened: true } }
+        ).catch(() => undefined);
+        return;
+      }
+    }
     if ("page" in to) {
       decisionPage = to.page ?? null;
     }
@@ -698,8 +721,8 @@
         choose("board");
         return;
       }
-      decisionsGo({ page: frame.artifact.name, card: null });
       choose("decisions");
+      decisionsGo({ page: frame.artifact.name, card: null });
     });
   });
   // The URL says the board too once the setup page lands on it, so a reload
@@ -1560,7 +1583,7 @@
       // A task view with views placed beside it is a page of blocks.
       return framed ? "blocks" : current;
     }
-    return decisionPage ? "decisions-page" : "decisions";
+    return decisionPage && !pageSheet ? "decisions-page" : "decisions";
   });
   /** A view that fills its pane stands on the pane's foot at its own padding. */
   const PANE_FOOT: Record<string, string> = {
@@ -1971,6 +1994,7 @@
   {:else if value === "decisions"}
     <DecisionsView
       {canTalk}
+      sheet={pageSheet}
       card={decisionCard}
       {decisions}
       go={decisionsGo}

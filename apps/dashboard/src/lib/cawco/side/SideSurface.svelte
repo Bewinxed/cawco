@@ -96,6 +96,7 @@
     mode,
     well = $bindable(),
     section = $bindable(),
+    foot,
     children,
   }: {
     /** What the card is, read out: the region's name. A preview's takes the focus as an artifact is opened from the keyboard (SideSplit). */
@@ -154,6 +155,8 @@
     section?: HTMLElement;
     /** The well's content. */
     children: Snippet;
+    /** What stands under the well, at the card's foot. */
+    foot?: Snippet;
   } = $props();
 
   /** The card is drawn: shut, or in a tab behind, it stays mounted with no box. */
@@ -962,4 +965,5 @@
   {:else}
     {@render children()}
   {/if}
+  {@render foot?.()}
 </section>

@@ -133,6 +133,7 @@ export const fleetPane: PaneFleet = {
   session: (instanceId) => boardStore.instanceIndex.byId.get(instanceId),
   threadQuestions: pinQuestions,
   wakeCaw: () => import("../project/CawWake.svelte"),
+  decisionFoot: () => import("../decisions/DecisionFoot.svelte"),
   get machines() {
     return machines;
   },

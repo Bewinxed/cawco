@@ -52,6 +52,8 @@ export interface Decided {
   card: string;
   label: string;
   member: string;
+  /** The page's name in its project. */
+  page: string;
   projectId: string | null;
   question: string;
   why: string;

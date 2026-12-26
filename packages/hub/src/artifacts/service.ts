@@ -1577,6 +1577,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     docs.drop(row.id);
     tryNoMore(row.id);
     db.remove(row.id);
+    deps.removed();
     // Its build goes with it, on the hub and on its machine (stage-builds.ts `remove`).
     if (row.kind === "component") {
       deps.removeBuild(row);

@@ -3,9 +3,10 @@
   import type { StageKind } from "@cawco/core/views";
   /**
    * The project page's Decisions tab: its decision pages as one list
-   * (DecisionsList, the owner's pick of 10-24), each row opening its page in
-   * this same pane (DecisionPage), and its back symbol returning to the
-   * list. Empty, its figure with Caw beside it, the title, the why and the
+   * (DecisionsList, the owner's pick of 10-24), each row opening its page. On
+   * a desk it opens in this same pane (DecisionPage), its back symbol
+   * returning to the list; on a phone it opens in the sheet a reply opens
+   * (DecisionSheet), over the list, which stays as it was. Empty, its figure with Caw beside it, the title, the why and the
    * project's suggestions of choices to lay out, placed as the kit places
    * every panel's empty (ui/empty), a press asking him for a page through
    * Ask Caw (Empty Starts Work); while the list is first
@@ -26,6 +27,7 @@
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import DecisionPage from "./DecisionPage.svelte";
+  import DecisionSheet from "./DecisionSheet.svelte";
   import DecisionsList from "./DecisionsList.svelte";
   import type { ProjectDecisions } from "./decisions.svelte";
 
@@ -36,6 +38,7 @@
     page,
     card,
     canTalk,
+    sheet,
     lead,
     now,
     hrefOf,
@@ -53,6 +56,8 @@
     page: string | null;
     /** The card the open page is scrolled to. */
     card: string | null;
+    /** A phone: a page opens in a sheet over the list. Null until the page knows. */
+    sheet: boolean | null;
     /** Caw can start: the empty tab offers him the ask. */
     canTalk: boolean;
     lead: SeatedLead & Pick<CawLead, "askCaw">;
@@ -77,7 +82,9 @@
 
   const list = $derived(decisions.list);
   const pages = $derived(list?.pages ?? []);
-  const shown = $derived(page ? `page:${page}` : "list");
+  /** The page open in the pane itself; a phone's stands in its sheet. */
+  const inPane = $derived(sheet ? null : page);
+  const shown = $derived(inPane ? `page:${inPane}` : "list");
   const empty = $derived(list !== null && pages.length === 0);
 
   // --- the swap ------------------------------------------------------------------------
@@ -97,7 +104,7 @@
 <div
   data-slot="decisions"
   class="group/decisions @container/decisions relative flex min-h-0 flex-auto flex-col"
-  data-mode={page ? "page" : "list"}
+  data-mode={inPane ? "page" : "list"}
 >
   <div
     data-slot="dswap"
@@ -105,7 +112,7 @@
   >
     <!-- The pages whose files don't read, each by its folder and why: the
          others stand under it. -->
-    {#if !page && list && list.problems.length > 0}
+    {#if !inPane && list && list.problems.length > 0}
       <Alert class="mt-px mb-items" data-decisions-unread variant="warning">
         <AlertDescription>{list.problems.join(" ")}</AlertDescription>
       </Alert>
@@ -113,21 +120,26 @@
     {#key shown}
       <div
         data-slot="dview"
-        class="flex min-h-0 flex-col gap-items group-mode-page/decisions:flex-auto"
+        class={[
+          "flex min-h-0 flex-col gap-items group-mode-page/decisions:flex-auto",
+          // The server drew the desk's page: a phone shows none of it
+          // before its own list and sheet.
+          sheet === null && page && "max-phone:invisible",
+        ]}
         transition:swap.view
       >
-        {#if page}
+        {#if inPane}
           <DecisionPage
             {card}
             hrefOf={taskHref}
-            name={page}
+            name={inPane}
             {now}
             onback={() => go({ page: null, card: null })}
             onopenpage={(name) => go({ page: name, card: null })}
             {onopentask}
             pageHref={(name) => hrefOf({ page: name, card: null })}
             {projectId}
-            summary={pages.find((each) => each.name === page)}
+            summary={pages.find((each) => each.name === inPane)}
             {taskOf}
           />
         {:else if decisions.problem && !list}
@@ -191,4 +203,14 @@
       </div>
     {/key}
   </div>
+  {#if sheet}
+    <DecisionSheet
+      {card}
+      onclose={() => go({ page: null, card: null })}
+      onopenpage={(name) => go({ page: name, card: null })}
+      {page}
+      pages={list?.pages ?? null}
+      {projectId}
+    />
+  {/if}
 </div>

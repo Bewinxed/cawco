@@ -31,7 +31,6 @@
   import { typedWords } from "@cawco/core/words/typed-words";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
   import { artifactShown } from "#lib/cawco/artifact-api.js";
 
   import { artifactReached } from "#lib/cawco/files/reached.js";
@@ -69,7 +68,6 @@
   import { framePressed } from "#lib/components/ui/frame-press.svelte.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { reveal } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { heardInput } from "#lib/platform/reload.svelte.js";
@@ -284,13 +282,8 @@
     fleetPane.links
   );
 
-  /**
-   * The cards' words are written in the composer over the page, on a desk: a
-   * phone's keyboard would stand over it here, so there a card has its own
-   * field.
-   */
-  const phone = new MediaQuery(PHONE_QUERY);
-  const writes = $derived(writer !== null && !phone.current);
+  /** The cards' words are written in the composer over the page, while its writer takes them. */
+  const writes = $derived(writer !== null);
   /** The page's doc on the dashboard's own link, joined as the first card is written on. */
   let doc = $state.raw<ArtifactDoc | null>(null);
   let choices = $state.raw<ArtifactView["choices"] | null>(null);

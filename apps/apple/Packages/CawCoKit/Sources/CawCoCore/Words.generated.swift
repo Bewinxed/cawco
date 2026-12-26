@@ -3399,6 +3399,9 @@ public enum Words {
 
         public static let turnedAway = "This page turned the app away twice: its view kept no pass for the page's preview names. Close the page and open it again, which asks the hub for a new pass."
 
+        /// A phone's sheet that has no page to draw, over why.
+        public static let notOpened = "This page didn't open"
+
         /// A page whose writer the hub no longer holds.
         public static let gone = "This page's session is gone from the hub, so the page can't be shown here."
 

@@ -596,6 +596,18 @@
   /** The pane's own line's height as it stands over the page's foot, 0 with none: the tools stand clear of it. */
   let lineHeight = $state(0);
 
+  /** The project's decision page a sheet shows; null for anything else, or beside the page. */
+  const decisionPage = $derived(
+    sheet &&
+      paneSubject.artifact?.kind === "page" &&
+      paneSubject.preview?.project
+      ? {
+          name: paneSubject.artifact.name,
+          projectId: paneSubject.preview.project,
+        }
+      : null
+  );
+
   /** The title the artifact's agent wrote: the head says it, and the panel's region is named by it. */
   const artifactName = $derived(paneSubject.artifact?.title ?? "");
 
@@ -1494,6 +1506,18 @@
   {/if}
 {/snippet}
 
+<!-- A project's decision page in a phone's sheet: its act under it, where
+     it has one (decisions/DecisionFoot). -->
+{#snippet decisionFoot()}
+  {#if decisionPage && paneSubject.fleet.decisionFoot}
+    <LateModule load={paneSubject.fleet.decisionFoot}>
+      {#snippet children({ default: DecisionFoot })}
+        <DecisionFoot {...decisionPage} />
+      {/snippet}
+    </LateModule>
+  {/if}
+{/snippet}
+
 {#if inset}
   <!-- Inset: no head and no modes; the page as the panel draws it. -->
   <section
@@ -1532,6 +1556,7 @@
     titleControl={paneSubject.artifact?.title ? artifactTitle : undefined}
     bind:section={paneLayout.section}
     bind:well={paneLayout.well}
+    foot={decisionPage ? decisionFoot : undefined}
   >
     {@render framed()}
   </SideSurface>

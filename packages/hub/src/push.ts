@@ -71,7 +71,7 @@
  * `CAWCO_CAWRIER_ORIGIN` points every push at a stand-in for a local run.
  */
 import type { ActionState } from "@cawco/core/actions";
-import type { ArtifactNeed } from "@cawco/core/artifact-needs";
+import { type ArtifactNeed, projectPageAt } from "@cawco/core/artifact-needs";
 import { askCardOf } from "@cawco/core/ask-card";
 import { BROWSER_ASK_TOOL } from "@cawco/core/ask-tools";
 import { fetchHeard } from "@cawco/core/bounded";
@@ -292,6 +292,8 @@ type PushData =
       kind: "decided";
       artifactId: string;
       card: string;
+      /** The page's name in its project, which its Decisions address takes. */
+      page: string;
       projectId: string | null;
     }
   | {
@@ -452,7 +454,7 @@ const deskPath = (data: PushData): string | null => {
     return `/project/${encodeURIComponent(data.projectId)}`;
   }
   return data.kind === "decided" && data.projectId
-    ? `/project/${encodeURIComponent(data.projectId)}?view=decisions&page=${encodeURIComponent(data.artifactId)}#${encodeURIComponent(data.card)}`
+    ? projectPageAt(data.projectId, data.page, data.card)
     : null;
 };
 
@@ -2412,6 +2414,7 @@ export const createPush = ({
             kind: "decided",
             artifactId: decided.artifactId,
             card: decided.card,
+            page: decided.page,
             projectId: decided.projectId,
           },
         },

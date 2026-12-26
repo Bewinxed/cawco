@@ -124,18 +124,31 @@ export class ArtifactSession implements PaneFleet {
    * this socket alone.
    */
   readonly threadQuestions?: PaneFleet["threadQuestions"];
+  /** What a host in the app holds beside its conversations: Caw's switch, a design's open question, a decision page's foot. */
+  readonly wakeCaw?: PaneFleet["wakeCaw"];
+  readonly changing?: PaneFleet["changing"];
+  readonly decisionFoot?: PaneFleet["decisionFoot"];
 
-  /** Follows one session for a host: the app's task stage, or an artifact's own tab, each with what it reads beyond this socket. */
+  /** Follows one session for a host: the app's task stage or a phone's decision sheet, or an artifact's own tab, each with what it reads beyond this socket. */
   constructor(
     host: Pick<
       PaneFleet,
-      "browserView" | "composers" | "links" | "threadQuestions"
+      | "browserView"
+      | "changing"
+      | "composers"
+      | "decisionFoot"
+      | "links"
+      | "threadQuestions"
+      | "wakeCaw"
     >
   ) {
     this.browserView = host.browserView;
     this.composers = host.composers;
     this.links = host.links;
     this.threadQuestions = host.threadQuestions;
+    this.wakeCaw = host.wakeCaw;
+    this.changing = host.changing;
+    this.decisionFoot = host.decisionFoot;
   }
 
   #heard = $state<ArtifactSessionFrame | null>(null);

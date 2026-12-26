@@ -983,6 +983,7 @@ export const createSettling = (deps: SettlingDeps) => {
           artifactId: row.id,
           card: card.id,
           member: member.name,
+          page: row.name,
           projectId: row.projectId,
           question: card.question,
           label: answer.label,

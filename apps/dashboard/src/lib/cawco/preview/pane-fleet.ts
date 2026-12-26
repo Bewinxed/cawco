@@ -123,6 +123,14 @@ export interface PaneFleet {
    * false in an artifact's own tab, which holds none.
    */
   readonly composers: boolean;
+  /**
+   * The foot of a project's decision page in a phone's sheet
+   * (decisions/DecisionFoot), where it has an act to do. Absent where no
+   * fleet store is loaded (an artifact's own tab, which is no sheet).
+   */
+  decisionFoot?: () => Promise<
+    typeof import("../decisions/DecisionFoot.svelte")
+  >;
   /** A machine's folders, for a page's place picker. */
   readonly folders: FolderReader;
   /** How a framed page's links read and open. */

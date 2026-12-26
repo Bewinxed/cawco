@@ -609,6 +609,8 @@ export interface ArtifactServiceDeps {
   relist: (instanceId: string) => void;
   /** Design graph `row`'s build let go as it is deleted (stage-builds.ts `remove`): on the hub at once, on its machine once that answers. */
   removeBuild: (row: ArtifactRow) => void;
+  /** An artifact is gone: every tab following it closes as gone, whether or not a session's panel showed it (artifact-session.ts). */
+  removed: () => void;
   /** Where artifacts' files are kept: a page's `<root>/<id>/index.html`, a canvas's `<root>/<id>/picture.png`. */
   root: string;
   /**

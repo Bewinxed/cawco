@@ -102,6 +102,8 @@ declare global {
         import("#lib/cawco/workspace/workspace.svelte.js").WorkspaceV1 | null;
     }
     interface PageState {
+      /** As `taskOpened`, for a decision page's sheet (`?page=`): closing it is the browser's back. */
+      decisionOpened?: boolean;
       /** As `taskOpened`, for a project folder's file opened as its own page (`?file=`). */
       fileOpened?: boolean;
       /**

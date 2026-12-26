@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { SETUP_PAGE } from "@cawco/core/artifact-needs";
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import type {
     DecisionPageRead,
@@ -7,8 +6,8 @@
   } from "@cawco/core/decisions";
   import type { StageKind } from "@cawco/core/views";
   /**
-   * A decision page opened in the Decisions tab's pane (Open Page Rule: in
-   * place, nothing modal). Its bar is one row with no ground of its own
+   * A decision page opened in the Decisions tab's pane on a desk (Open Page
+   * Rule: in place, nothing modal; a phone opens it in DecisionSheet). Its bar is one row with no ground of its own
    * (DESIGN.md, The Title Bars Follow Liquid Glass Rule): the back symbol,
    * named "Back to Decisions", and the page's title. Its facts are content
    * under it: the ring and its figure (none while the page's own foot
@@ -33,7 +32,7 @@
   import TaskRing from "#lib/cawco/TaskRing.svelte";
   import FootFade from "#lib/cawco/transcript/FootFade.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import decisionsRecordBones from "#lib/components/ui/skeleton/bones/decisions-record.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -44,17 +43,19 @@
   import { newestRead } from "#lib/platform/newest-read.js";
   import { plainClick } from "#lib/platform/plain-click.js";
   import PaneLine, { type PaneLineSaid } from "../preview/PaneLine.svelte";
-  import {
-    makeDecisionTasks,
-    readDecision,
-    sendDecision,
-  } from "./decisions-api";
+  import DecisionAct from "./DecisionAct.svelte";
+  import { readDecision } from "./decisions-api";
   import PageFrame from "./PageFrame.svelte";
   import PageNote from "./PageNote.svelte";
   import RecordGrid from "./views/RecordGrid.svelte";
-  import { decidedMeta, isDecided, pillOf, progressWords } from "./words";
-
-  const claim = claimPrimary();
+  import {
+    decidedMeta,
+    hasOwnSend,
+    isDecided,
+    pageAct,
+    pillOf,
+    progressWords,
+  } from "./words";
 
   let {
     projectId,
@@ -137,8 +138,6 @@
 
   // --- the composer ---------------------------------------------------------------
 
-  let acting = $state(false);
-  let failed = $state(false);
   let refusal = $state<string | null>(null);
   /** The live page's own line (PageFrame): a Send of it that didn't go, or the hub not reached. */
   let pageLine = $state.raw<PaneLineSaid | null>(null);
@@ -174,10 +173,7 @@
     return () => watch.disconnect();
   });
 
-  /** The page carries its own Send at its foot, beside its own count: every page that asks choices (hub artifacts/service.ts `stampMeta`), a project's setup page among them. */
-  const ownSend = $derived(
-    name === SETUP_PAGE || (shown !== undefined && shown.cards > 0)
-  );
+  const ownSend = $derived(hasOwnSend(name, shown));
 
   /** The ring and its figure stand under the bar, unless the live page's foot counts the same picks. */
   const counted = $derived(
@@ -190,50 +186,6 @@
       { label: words.unlocks, to: summary?.unlocks ?? [], kind: "unlocks" },
     ].filter((group) => group.to.length > 0)
   );
-
-  /**
-   * The composer's one act: Make tasks once decided, none once its tasks are
-   * filed, and I'm done picking for a page picked on that has no Send of its
-   * own. A project's setup page never has one: it makes no tasks.
-   */
-  const primary = $derived.by(() => {
-    if (!shown || shown.tasks > 0 || name === SETUP_PAGE) {
-      return null;
-    }
-    if (shown.state === "picking") {
-      return ownSend
-        ? null
-        : {
-            label: words.done,
-            pendingLabel: words.sending,
-            act: "send" as const,
-          };
-    }
-    return {
-      label: words.makeTasks,
-      pendingLabel: words.making,
-      act: "tasks" as const,
-    };
-  });
-
-  async function act(which: "send" | "tasks") {
-    acting = true;
-    failed = false;
-    refusal = null;
-    try {
-      if (which === "send") {
-        await sendDecision(projectId, name, read?.artifactId ?? null);
-      } else {
-        read = await makeDecisionTasks(projectId, name);
-      }
-      await load(name);
-    } catch (error) {
-      failed = true;
-      refusal = failureWords(error);
-    } finally {
-      acting = false;
-    }
-  }
 
   // A record's card named in the address stands in view once the record is drawn.
   let scroller = $state<HTMLDivElement | null>(null);
@@ -405,7 +357,7 @@
       </p>
     {/if}
     <PageNote
-      act={primary ? primaryAct : undefined}
+      act={pageAct(name, shown) ? primaryAct : undefined}
       {name}
       onsent={() => load(name)}
       {projectId}
@@ -417,18 +369,12 @@
 </div>
 
 {#snippet primaryAct()}
-  {#if primary}
-    {const { act: does, label, pendingLabel } = $derived(primary)}
-    <Button
-      primary={claim}
-      data-primary
-      {failed}
-      {label}
-      onclick={() => act(does)}
-      pending={acting || shown?.state === "making"}
-      {pendingLabel}
-      shape="inset"
-      size="composer"
-    />
-  {/if}
+  <DecisionAct
+    artifactId={read?.artifactId ?? null}
+    {name}
+    onacted={() => load(name)}
+    {projectId}
+    bind:refusal
+    {shown}
+  />
 {/snippet}

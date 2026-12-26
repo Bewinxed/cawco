@@ -5,6 +5,7 @@
  * Nothing here names a card, an option or a page by its id.
  */
 
+import { SETUP_PAGE } from "@cawco/core/artifact-needs";
 import type { DecisionPageSummary } from "@cawco/core/decisions";
 import { decisionsWords as words } from "@cawco/core/words/decisions";
 import { goesOnce, notSent } from "@cawco/core/words/held-sends";
@@ -13,6 +14,34 @@ import { formatAgeShort } from "#lib/utils/time.js";
 /** Whether a page shows its record: his Send of its picks wrote it. */
 export const isDecided = (page: Pick<DecisionPageSummary, "state">): boolean =>
   page.state === "decided" || page.state === "making";
+
+/**
+ * The one act a page has at its foot: Make tasks once it is decided, until
+ * its tasks are filed, and I'm done picking for a page picked on that asks no
+ * choices, so it has no Send of its own (every page that asks choices has
+ * one, hub artifacts/service.ts `stampMeta`, a project's setup page among
+ * them); else none. A project's setup page never has one: it makes no tasks.
+ */
+export function pageAct(
+  name: string,
+  page: Pick<DecisionPageSummary, "cards" | "state" | "tasks"> | undefined
+): { act: "send" | "tasks"; label: string; pendingLabel: string } | null {
+  if (!page || page.tasks > 0 || name === SETUP_PAGE) {
+    return null;
+  }
+  if (page.state === "picking") {
+    return page.cards > 0
+      ? null
+      : { act: "send", label: words.done, pendingLabel: words.sending };
+  }
+  return { act: "tasks", label: words.makeTasks, pendingLabel: words.making };
+}
+
+/** The page carries its own Send at its foot, beside its own count of picks. */
+export const hasOwnSend = (
+  name: string,
+  page: Pick<DecisionPageSummary, "cards"> | undefined
+): boolean => name === SETUP_PAGE || (page !== undefined && page.cards > 0);
 
 /**
  * The figure beside the ring: `12 of 20 picked` while picking; once decided,

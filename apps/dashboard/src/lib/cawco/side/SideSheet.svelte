@@ -48,6 +48,7 @@
     onclosed,
     content,
     onkeyescape,
+    whole = false,
     children,
   }: {
     instanceId: string;
@@ -56,9 +57,11 @@
     away: boolean;
     /** Closed and done sliding down (bits-ui's `onOpenChangeComplete`). */
     onclosed: () => void;
-    content?: HTMLDivElement;
+    content?: HTMLElement;
     /** Escape inside the sheet, past the lightbox: what it holds handles it. */
     onkeyescape?: (event: KeyboardEvent) => void;
+    /** No conversation stands under it (a decision page's over its project): it opens whole, covering what it stands over until it is closed. */
+    whole?: boolean;
     children: Snippet;
   } = $props();
   /**
@@ -265,10 +268,14 @@
     return {
       tab: Math.round(composerRoom + TAB),
       lower: Math.min(Math.round(composerRoom + middle), hostHeight),
-      open: Math.min(
-        Math.round(Math.max(over, asked === "tab" ? composerRoom : cardRoom)),
-        hostHeight
-      ),
+      open: whole
+        ? hostHeight
+        : Math.min(
+            Math.round(
+              Math.max(over, asked === "tab" ? composerRoom : cardRoom)
+            ),
+            hostHeight
+          ),
       full: hostHeight,
     };
   });

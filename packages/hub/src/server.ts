@@ -5850,6 +5850,7 @@ export const createServer = (
     buildStanding: (id, why, view) => stageBuilds.standing(id, why, view),
     buildShows: (id, view) => stageBuilds.shows(id, view),
     removeBuild: (row) => stageBuilds.remove(row),
+    removed: () => soon(() => artifactSessions.moved({ kind: "shown" })),
     lookBuild: (id, why) => stageBuilds.looked(id, why),
     // A waiting design graph's stage kept up; the machine answers before the warm-up runs.
     warmStage: async (at, warm) => {
@@ -8706,6 +8707,26 @@ export const createServer = (
     };
   };
 
+  /**
+   * The session a tab on artifact `artifactId` follows: the one that made it;
+   * for a project's page that outlived its session (the hub deleted it), the
+   * project's conversation, or with none any session of the project, so its
+   * comments still have where to go. Undefined for an artifact with none.
+   */
+  const tabSessionOf = (artifactId: string): string | undefined => {
+    const row = db.artifacts.get(artifactId);
+    if (!row) {
+      return;
+    }
+    if (row.instanceId !== null || row.projectId === null) {
+      return row.instanceId ?? undefined;
+    }
+    return (
+      db.conversationOf(row.projectId) ??
+      db.projectOwnership(row.projectId)[0]?.id
+    );
+  };
+
   /** An address of one load's own for `row`'s page (db/previews.ts `loadOrigin`), its listener standing, or why none opens. */
   const loadAddress = async (row: ArtifactRow) => {
     // The files' key before the page is asked for: files that move after it move the key too.
@@ -8825,8 +8846,7 @@ export const createServer = (
       pulses.get(instanceId)?.activity === "working" ||
       db.getInstancesByIds([instanceId])[0]?.status === "moving" ||
       board.runningDelegates(instanceId) > 0,
-    holds: (instanceId, artifactId) =>
-      db.artifacts.get(artifactId)?.instanceId === instanceId,
+    holds: (instanceId, artifactId) => tabSessionOf(artifactId) === instanceId,
   });
 
   // The board read whole, once everything it lays its rows from is made;
@@ -16780,9 +16800,9 @@ export const createServer = (
             ws.close(ARTIFACT_SESSION_REFUSED.unpaired, PAIRING_REQUIRED);
             return;
           }
-          // The session that made it, found here and named in each frame:
+          // The session the tab follows, found here and named in each frame:
           // the tab opens this socket at once, with no read of its own first.
-          const instance = artifactListener.ownerOf(artifact);
+          const instance = tabSessionOf(artifact);
           if (instance === undefined) {
             ws.close(ARTIFACT_SESSION_REFUSED.gone, ARTIFACT_GONE);
             return;
