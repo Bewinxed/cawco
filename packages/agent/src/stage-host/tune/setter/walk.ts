@@ -93,6 +93,8 @@ export interface Choice {
 /** One way the walk reached a literal. */
 export interface Route {
   choices: Choice[];
+  /** Whether every `a && b` it passes holds, where their tests are constants at this use ({@link Walk.constantOf}): true with none; null where one may change while the page runs. */
+  held: boolean | null;
   /** The merging calls between the literal and the element, each by its id (the calls it was reached through, then its place). */
   merges: string[];
   /** It passes an `a && b`: with `a` false the literal isn't there, and no other is in its place, so it is no choice. */
@@ -208,6 +210,8 @@ export interface Reach {
 interface Ctx {
   choices: Choice[];
   depth: number;
+  /** Whether each `a && b` on the way holds ({@link Route}). */
+  held: boolean | null;
   /** The calls into project functions and recipes on the way, so one function's conditional reached through two calls is two choices. */
   instance: string;
   merges: string[];
@@ -256,6 +260,11 @@ type Value =
   | { ctx: Ctx; svelte: Code }
   /** A module's namespace. */
   | { ctx: Ctx; module: Code };
+
+/** What an expression is, where it is a constant at this use ({@link Walk.constantOf}). */
+interface Constant {
+  is: unknown;
+}
 
 /** What calling a value does. */
 type Callee =
@@ -578,6 +587,7 @@ const calledName = (code: Code, tag: Node): string =>
 /** Whether two routes are the same: the same choices and the same merging calls. */
 const sameRoute = (a: Route, b: Route): boolean =>
   a.optional === b.optional &&
+  a.held === b.held &&
   a.merges.length === b.merges.length &&
   a.merges.every((one, at) => b.merges[at] === one) &&
   a.choices.length === b.choices.length &&
@@ -585,6 +595,14 @@ const sameRoute = (a: Route, b: Route): boolean =>
     (one, at) =>
       b.choices[at]?.id === one.id && b.choices[at]?.branch === one.branch
   );
+
+/** Whether conditions all hold: false where one doesn't, null where one can't be told and none is known not to. */
+export function allHold(said: readonly (boolean | null)[]): boolean | null {
+  if (said.includes(false)) {
+    return false;
+  }
+  return said.includes(null) ? null : true;
+}
 
 /** One element's walk: what it found so far. */
 class Walk {
@@ -606,6 +624,7 @@ class Walk {
     const id = `${found.file}:${found.start}`;
     const route: Route = {
       choices: ctx.choices,
+      held: ctx.held,
       merges: ctx.merges,
       optional: ctx.optional,
     };
@@ -1081,37 +1100,74 @@ class Walk {
       : null;
   }
 
-  /**
-   * Whether a conditional's test holds, where it is a constant for this
-   * element: a literal, or a prop the component never writes that its use
-   * site passes a literal for, or leaves at a literal default (`area`, true
-   * unless `area={false}`), or the opposite of one. Null for any other: it
-   * may change while the page runs.
-   */
+  /** Whether a conditional's test holds, where it is a constant for this element ({@link constantOf}); null where it may change while the page runs. */
   taken(test: Node, ctx: Ctx): Walked<boolean | null> {
-    const inner = WRAPPERS.has(test.type) ? nodeAt(test, "expression") : null;
+    return this.constantOf(test, ctx).pipe(
+      Effect.map((one) => (one ? Boolean(one.is) : null))
+    );
+  }
+
+  /**
+   * What a test's expression is, where it is a constant for this element: a
+   * literal, or a prop the component never writes that its use site passes
+   * a literal for, or leaves at a literal default (`area`, true unless
+   * `area={false}`); the opposite of one, one compared with another
+   * (`look === "bar"`), or `&&` and `||` of them where the ones known
+   * decide it. Null for any other: it may change while the page runs.
+   */
+  constantOf(node: Node, ctx: Ctx): Walked<Constant | null> {
+    const inner = WRAPPERS.has(node.type) ? nodeAt(node, "expression") : null;
     if (inner) {
-      return this.taken(inner, ctx);
+      return this.constantOf(inner, ctx);
     }
     const argument =
-      test.type === "UnaryExpression" && test.operator === "!"
-        ? nodeAt(test, "argument")
+      node.type === "UnaryExpression" && node.operator === "!"
+        ? nodeAt(node, "argument")
         : null;
     if (argument) {
-      return this.taken(argument, ctx).pipe(
-        Effect.map((held) => (held === null ? null : !held))
+      return this.constantOf(argument, ctx).pipe(
+        Effect.map((one) => one && { is: !one.is })
       );
     }
-    if (CONSTANTS.has(test.type) && "value" in test) {
-      return Effect.succeed(Boolean(test.value));
+    if (CONSTANTS.has(node.type) && "value" in node) {
+      return Effect.succeed({ is: node.value });
     }
-    return test.type === "Identifier"
-      ? this.propHolds(test, ctx)
+    if (node.type === "BinaryExpression" || node.type === "LogicalExpression") {
+      return this.comparedOf(node, ctx);
+    }
+    return node.type === "Identifier"
+      ? this.propOf(node, ctx)
       : Effect.succeed(null);
   }
 
-  /** Whether the prop a name is holds at this use ({@link taken}); null for any other name, and for a prop whose value the walk can't list. */
-  propHolds(test: Node, ctx: Ctx): Walked<boolean | null> {
+  /** What `a === b`, `a !== b`, `a && b` or `a || b` is ({@link constantOf}), as far as its two sides say; null for any other operator. */
+  comparedOf(node: Node, ctx: Ctx): Walked<Constant | null> {
+    const left = nodeAt(node, "left");
+    const right = nodeAt(node, "right");
+    if (!(left && right)) {
+      return Effect.succeed(null);
+    }
+    return Effect.gen({ self: this }, function* () {
+      const a = yield* this.constantOf(left, ctx);
+      const b = yield* this.constantOf(right, ctx);
+      switch (node.operator) {
+        case "===":
+          return a && b && { is: a.is === b.is };
+        case "!==":
+          return a && b && { is: a.is !== b.is };
+        case "&&":
+          // Either one falsy decides whether the two hold.
+          return [a, b].find((one) => one && !one.is) ?? (a && b);
+        case "||":
+          return [a, b].find((one) => one?.is) ?? (a && b);
+        default:
+          return null;
+      }
+    });
+  }
+
+  /** What the prop a name is holds at this use ({@link constantOf}); null for any other name, and for a prop whose value the walk can't list. */
+  propOf(test: Node, ctx: Ctx): Walked<Constant | null> {
     const binding = lookup(ctx.scope, nameOf(test) ?? "")?.binding;
     if (binding?.kind !== "prop" || binding.written) {
       return Effect.succeed(null);
@@ -1130,35 +1186,35 @@ class Walk {
         return null;
       }
       // A prop no use site passes and no default stands for is undefined.
-      return value ? yield* this.holds(value) : false;
+      return value ? yield* this.passedOf(value) : { is: undefined };
     });
   }
 
-  /** Whether a constant a use site passes holds ({@link taken}): `area`, `area={false}`, `area="x"`. */
-  holds(value: Value): Walked<boolean | null> {
+  /** What a constant a use site passes is ({@link constantOf}): `area`, `area={false}`, `area="x"`. */
+  passedOf(value: Value): Walked<Constant | null> {
     if ("node" in value) {
-      return this.taken(value.node, value.ctx);
+      return this.constantOf(value.node, value.ctx);
     }
     if (!("parts" in value)) {
       return Effect.succeed(null);
     }
     if (value.parts === true) {
-      return Effect.succeed(true);
+      return Effect.succeed({ is: true });
     }
     const [one, ...more] = [value.parts as Node | Node[]].flat();
     if (!one || more.length > 0) {
       return Effect.succeed(null);
     }
     if (one.type === "Text") {
-      return Effect.succeed(one.end > one.start);
+      return Effect.succeed({ is: textOf(value.ctx.scope.code, one) });
     }
     const expression = nodeAt(one, "expression");
     return expression
-      ? this.taken(expression, value.ctx)
+      ? this.constantOf(expression, value.ctx)
       : Effect.succeed(null);
   }
 
-  /** `a && b`: b alone (a falsy `a` gives no class); `a || b`, `a ?? b`: one of the two. */
+  /** `a && b`: b alone (a falsy `a` gives no class), with whether `a` holds; `a || b`, `a ?? b`: one of the two. */
   logical(
     node: Node,
     ctx: Ctx,
@@ -1166,10 +1222,19 @@ class Walk {
   ): Walked<void> {
     const left = nodeAt(node, "left");
     const right = nodeAt(node, "right");
-    if (node.operator === "&&") {
-      return right ? each(right, { ...ctx, optional: true }) : Effect.void;
+    if (node.operator !== "&&") {
+      return this.branches(node, [left, right], ctx, each);
     }
-    return this.branches(node, [left, right], ctx, each);
+    return left && right
+      ? Effect.gen({ self: this }, function* () {
+          const now = yield* this.taken(left, ctx);
+          yield* each(right, {
+            ...ctx,
+            held: allHold([ctx.held, now]),
+            optional: true,
+          });
+        })
+      : Effect.void;
   }
 
   /* --- Calls --------------------------------------------------------------- */
@@ -1245,6 +1310,7 @@ class Walk {
               ...kind.innerCtx,
               choices: ctx.choices,
               instance: ctx.instance,
+              held: ctx.held,
               optional: ctx.optional,
               merges: record(kind.identity, said),
             })
@@ -1430,6 +1496,7 @@ class Walk {
           ...recipe.ctx,
           choices: ctx.choices,
           instance: ctx.instance,
+          held: ctx.held,
           optional: ctx.optional,
           merges: ctx.merges,
           trail: ctx.trail,
@@ -3399,6 +3466,7 @@ export const reachOf = Effect.fnUntraced(function* (
   const ctx: Ctx = {
     scope: scopeAt(start.code, start.path, start.uses),
     choices: [],
+    held: true,
     merges: [],
     optional: false,
     depth: 0,

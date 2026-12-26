@@ -22,7 +22,15 @@
  * inactive literal whose classes others supplied.
  */
 
-import type { Choice, Literal, Open, Passage, Reach, Route } from "./walk";
+import {
+  allHold,
+  type Choice,
+  type Literal,
+  type Open,
+  type Passage,
+  type Reach,
+  type Route,
+} from "./walk";
 
 /** Why a literal was ruled in or out. */
 export interface Proof {
@@ -208,6 +216,67 @@ export interface Hidden {
   name: string;
 }
 
+/** What an element carries, as a literal is judged against it: its classes, those its attribute gave (null where they can't be read apart), whether a class it lacks proves a literal joined there inactive, and which classes one it has could have dropped. */
+interface Carried {
+  absence: boolean;
+  droppable: (name: string) => boolean;
+  listed: ReadonlySet<string>;
+  onElement: ReadonlySet<string> | null;
+}
+
+/** The literals that apply on an element: those proven active, and each under no condition that it has a class of. */
+function applying(
+  { literals }: Reach,
+  { listed, onElement }: Carried
+): Map<Literal, string> {
+  const active = onElement
+    ? activeLiterals(literals, onElement)
+    : new Map<Literal, string>();
+  for (const literal of literals) {
+    const held = literal.tokens.find((one) => listed.has(one.name));
+    if (held && literal.routes.some((one) => one.choices.length === 0)) {
+      active.set(literal, held.name);
+    }
+  }
+  return active;
+}
+
+/** Whether `literal` applies, `active` the literals that do: as they rule it in or out; else not where one of its classes is missing that nothing on the element could have dropped. */
+function appliesBeside(
+  literal: Literal,
+  active: Map<Literal, string>,
+  { absence, droppable, listed }: Carried
+): Hidden["applies"] {
+  const judged = judge(literal, active, listed, absence);
+  if (judged.kind !== "left") {
+    return judged.kind === "in" ? "yes" : "no";
+  }
+  return literal.tokens.some(
+    (one) => !(listed.has(one.name) || droppable(one.name))
+  )
+    ? "no"
+    : "unsure";
+}
+
+/** Whether a route gives its literal, by the tests that are constants at this use: null where one of its conditions may change while the page runs. */
+const routeHolds = ({ choices, held }: Route): boolean | null =>
+  allHold([held, ...choices.map(({ taken }) => taken ?? null)]);
+
+/** Whether `literal`, one of `reach`'s, applies on the element: as the conditions it stands under say at this use, else by what is proven of the others ({@link appliesBeside}). */
+export function appliesOn(
+  reach: Reach,
+  literal: Literal,
+  on: Carried
+): Hidden["applies"] {
+  const said = literal.routes.map(routeHolds);
+  if (said.includes(true)) {
+    return "yes";
+  }
+  return said.includes(null)
+    ? appliesBeside(literal, applying(reach, on), on)
+    : "no";
+}
+
 /**
  * The classes a merge may have dropped from the element for another, which
  * come back once that one goes: each class `hides` names, in a literal a
@@ -227,17 +296,10 @@ export function hiddenIn(
   listed: ReadonlySet<string>,
   onElement: ReadonlySet<string> | null
 ): Hidden[] {
+  const on: Carried = { absence: false, droppable, listed, onElement };
   // The literal of the one that goes applies: it was proven to supply it. So does one under no condition.
-  const active = onElement
-    ? activeLiterals(reach.literals, onElement)
-    : new Map<Literal, string>();
+  const active = applying(reach, on);
   active.set(setter.literal, setter.token);
-  for (const literal of reach.literals) {
-    const held = literal.tokens.find((one) => listed.has(one.name));
-    if (held && literal.routes.some((one) => one.choices.length === 0)) {
-      active.set(literal, held.name);
-    }
-  }
   return reach.literals.flatMap((literal) => {
     if (
       literal.routes.every((one) => one.merges.length === 0) ||
@@ -245,23 +307,10 @@ export function hiddenIn(
     ) {
       return [];
     }
-    const judged = judge(literal, active, listed, false);
-    // One of its classes missing that nothing on the element could have dropped: the literal never applied.
-    const missing = literal.tokens.some(
-      (one) => !(listed.has(one.name) || droppable(one.name))
-    );
-    const applies = {
-      in: "yes",
-      left: missing ? "no" : "unsure",
-      out: "no",
-    } as const;
+    const applies = appliesBeside(literal, active, on);
     return literal.tokens
       .filter((one) => !listed.has(one.name) && hides(one.name))
-      .map((one) => ({
-        applies: applies[judged.kind],
-        literal,
-        name: one.name,
-      }));
+      .map((one) => ({ applies, literal, name: one.name }));
   });
 }
 
