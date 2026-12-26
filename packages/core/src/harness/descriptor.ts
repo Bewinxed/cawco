@@ -273,6 +273,13 @@ interface HarnessDescriptorFacts<K extends string> {
    */
   readonly cloneConfig: Readonly<Record<string, CloneConfigEmpty>>;
   /**
+   * Whose message moves a shell command the session runs to the background,
+   * so it is read at once (core harness.ts `movesCommands`): the person's
+   * alone, or a session's that directs it too. Any other waits for the
+   * command to end. Null for a harness where CawCo moves none itself.
+   */
+  readonly commandAsideFor: "person" | "directing" | null;
+  /**
    * Whether a moved line's stored `compactBy` names it when its own
    * `/compact` ran (core `AccountMove`). `unnamed`: a line without one is
    * its, as every line was before the field: Claude Code's alone.

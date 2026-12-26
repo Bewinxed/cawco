@@ -1093,7 +1093,7 @@ const placedShell = (
   },
 });
 
-// Each session's running `shell` calls a send of the person's own words
+// Each session's running `shell` calls a send that steers it
 // moves aside, by OpenCode session id: each call's move.
 const asideShells = new Map<string, Set<() => void>>();
 const moveAside = (sessionID: string): void => {
@@ -1104,7 +1104,7 @@ const moveAside = (sessionID: string): void => {
 const textOf = (result: ToolResult | undefined): string =>
   textOfBlocks(contentOf(result ?? {}));
 let asideCount = 0;
-// The `shell` `base` is, which a send of the person's own words moves aside
+// The `shell` `base` is, which a send that steers the session moves aside
 // (marked by the agent's `sendNowMetadata`): its call answers at once, in words
 // that name no one, while the command runs on, its own abort no longer the
 // call's; its end reaches the session as a message of its own carrying its

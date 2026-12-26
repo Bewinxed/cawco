@@ -15409,6 +15409,10 @@
         "type": "boolean",
         "const": true
       },
+      "fromAbove": {
+        "type": "boolean",
+        "const": true
+      },
       "keepAlive": {
         "type": "boolean",
         "const": true
@@ -16185,6 +16189,10 @@
             "type": "object",
             "properties": {
               "compactSummary": {
+                "type": "boolean",
+                "const": true
+              },
+              "fromAbove": {
                 "type": "boolean",
                 "const": true
               },

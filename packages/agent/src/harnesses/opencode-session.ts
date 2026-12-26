@@ -52,9 +52,9 @@ import { detach } from "@cawco/core/detach";
 import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
 import type { SessionInstruction } from "@cawco/core/fleet";
 import {
-  byPerson,
   EFFORT_READ,
   isQuietNote,
+  movesCommands,
   offeredMode,
   type SessionCredentialInstall,
   WORK_ENDED,
@@ -1570,7 +1570,7 @@ export class OpencodeSession implements HarnessSession {
   /** The quiet notes stored in the session's inbox, by message id: said read as they were stored ({@link #keepNote}), so their delivery says nothing. */
   readonly #keptNotes = new Set<string>();
   /**
-   * The sends that are the person's own words (core `byPerson`), by the
+   * The sends that steer the session (core `movesCommands`), by the
    * message id each becomes: each is admitted marked ({@link SEND_NOW_METADATA}),
    * and CawCo's plugin moves the session's running shell commands aside for it.
    */
@@ -4196,7 +4196,7 @@ export class OpencodeSession implements HarnessSession {
       });
       return;
     }
-    if (byPerson(message.origin)) {
+    if (movesCommands(message)) {
       this.#sendsNow.add(messageID);
     }
     // Held while the gate holds it, behind whatever it holds already: every

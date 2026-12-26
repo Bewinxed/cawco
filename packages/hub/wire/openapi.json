@@ -60960,6 +60960,11 @@
             "const": true,
             "type": "boolean"
           },
+          "fromAbove": {
+            "description": "The send is from a session that directs the one it goes to (hub reach.ts\n`directs`), which a command that one runs moves aside for (core\nharness.ts `movesCommands`). The hub's word, set each time it hands the\nsend to its machine; no record holds it.",
+            "const": true,
+            "type": "boolean"
+          },
           "keepAlive": {
             "const": true,
             "type": "boolean"
@@ -68646,7 +68651,7 @@
         ]
       },
       "RuleTiming": {
-        "description": "When the reply is delivered.\n\n- `turn` — the session has stopped and is idle, so the reply wakes it into a\n  new turn. This is the one that makes a session keep working.\n- `message` — queued the moment the assistant message that matched is\n  complete; the session reads it at the next turn boundary without being\n  interrupted.\n- `immediate` — sent the moment the phrase appears mid-stream; the session\n  reads it at its next step, a command it is running moved to the\n  background.",
+        "description": "When the reply is delivered.\n\n- `turn` — the session has stopped and is idle, so the reply wakes it into a\n  new turn. This is the one that makes a session keep working.\n- `message` — queued the moment the assistant message that matched is\n  complete; the session reads it at the next turn boundary without being\n  interrupted.\n- `immediate` — sent the moment the phrase appears mid-stream; the session\n  reads it at its next step, once a command it is running has ended.",
         "type": "string",
         "enum": [
           "immediate",
@@ -68888,7 +68893,7 @@
         ]
       },
       "SendMode": {
-        "description": "How a send asks to be read: as a turn of its own, or as a note the next\nturn folds in (`shouldQuery: false`). Into a running turn, either is read\nat its next step, a command it is running moved to the background; but\nCawCo's own quiet note (core harness.ts `isQuietNote`) waits for the\nsession's next turn, and starts none.",
+        "description": "How a send asks to be read: as a turn of its own, or as a note the next\nturn folds in (`shouldQuery: false`). Into a running turn, either is read\nat its next step: a command it is running moves to the background for the\nwords that steer the session (core harness.ts `movesCommands`), and holds\nup any other until it ends. CawCo's own quiet note (`isQuietNote`) waits\nfor the session's next turn, and starts none.",
         "type": "string",
         "enum": [
           "note",

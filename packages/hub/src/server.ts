@@ -1702,6 +1702,7 @@ export const createServer = (
     stopAwaited: () => (instanceId) => treeStops.awaited(instanceId),
     stopOver: () => stopOver,
     stopCompaction: () => stopCompaction,
+    directs: () => reach.directs,
     takenUpBy: () => takenUpBy,
     transcripts: () => transcripts,
     turnInFlight: () => turnInFlight,

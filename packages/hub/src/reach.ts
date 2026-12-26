@@ -292,7 +292,20 @@ export const createReach = (deps: ReachDeps) => {
     return byGrant();
   };
 
-  return { above, grantedTo, left, reaches };
+  /** Whether session `from` directs `session`: it stands above it, or leads its project. */
+  const directs = (from: string, session: InstanceRow): boolean => {
+    if (above(session).has(from)) {
+      return true;
+    }
+    const lead = session.projectId ? deps.instance(from) : undefined;
+    return (
+      !!lead &&
+      !!session.projectId &&
+      deps.ledProjects(lead).includes(session.projectId)
+    );
+  };
+
+  return { above, directs, grantedTo, left, reaches };
 };
 
 export type Reach = ReturnType<typeof createReach>;

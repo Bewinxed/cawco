@@ -41,6 +41,7 @@ export type HarnessTraits = HarnessHomeLogin &
     | "boundaryBeforeCompactionFailure"
     | "catalogProvesGone"
     | "cleanStartRefused"
+    | "commandAsideFor"
     | "contextWindow"
     | "costMeaning"
     | "custody"
@@ -86,6 +87,7 @@ const UNKNOWN_TRAITS: HarnessTraits = {
   resolvesModelNames: false, // nothing claimed
   contextWindow: "catalog", // as a compare with a name it isn't
   cleanStartRefused: null, // nothing claimed
+  commandAsideFor: null, // nothing claimed
   permissionModes: SHARED_MODES, // as a compare with a name it isn't
   requiredOnEveryMachine: false, // nothing claimed
   startsWithoutConversation: false, // nothing claimed

@@ -191,6 +191,8 @@ export const CLAUDE = {
 
   rewindAnchor: "assistant-before",
   queuesSends: true,
+  // Its send-now, the one way that moves a command, takes the person's words alone: with any other origin "Claude Code interrupts the turn" (code.claude.com/docs/en/agent-sdk/typescript, SDKUserMessage `priority`; on 2.1.345 it moved nothing).
+  commandAsideFor: "person",
   // "When false, the message is appended to the transcript without
   // triggering an assistant turn" (agent SDK `SDKUserMessage.shouldQuery`).
   quietNotes: "stored-once-written",

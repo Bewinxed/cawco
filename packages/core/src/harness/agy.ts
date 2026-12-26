@@ -398,6 +398,7 @@ export const AGY = {
 
   rewindAnchor: "user-turn",
   queuesSends: false,
+  commandAsideFor: null,
   // ACP has one way to hand agy words, `session/prompt`, and each starts a
   // turn.
   quietNotes: "with-next-send",

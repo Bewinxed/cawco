@@ -223,6 +223,7 @@ import type { ProjectTrash } from "./project-trash";
 import type { createProviderRetries } from "./provider-retries";
 import type { PullOwnersBackfill } from "./pull-owners-backfill";
 import type { createPush } from "./push";
+import type { Reach } from "./reach";
 import type { ReachCalls } from "./reach-calls";
 import type { RegistryShape } from "./registry";
 import type { createRelayJourney } from "./relay-journey";
@@ -513,6 +514,8 @@ export interface ClosureContext {
   delegateWaits: ReturnType<typeof createDelegateWaits>;
   deletedProjects: ReturnType<typeof projectDelete>;
   designSystem: ReturnType<typeof createDesignSystem>;
+  /** Whether a session directs another (reach.ts `directs`). */
+  directs: Reach["directs"];
   discardAsked: WorkItemCallsDeps["discardAsked"];
   discarded: WorkItemCallsDeps["discarded"];
   dispatcher: ReturnType<typeof createDispatcher>;

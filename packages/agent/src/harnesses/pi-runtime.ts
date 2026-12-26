@@ -20,6 +20,7 @@ import {
   CONTROL_REFRESH_CAWCO_TOOLS,
   EFFORT_READ,
   isQuietNote,
+  movesCommands,
   type SessionCredentialInstall,
   SPENT_READ,
 } from "@cawco/core/harness";
@@ -199,7 +200,7 @@ const finalWords = (
 };
 
 /**
- * The session's shell commands, which a send moves to the background. pi has
+ * The session's shell commands, which a send that steers it moves to the background. pi has
  * no way to: a send steered into a turn is "Delivered after the current
  * assistant turn finishes executing its tool calls" (agent-session.d.ts
  * `steer`), and its abort kills a running command's whole process tree
@@ -2029,9 +2030,9 @@ class PiSession implements HarnessSession {
         // rule's reply — is steered into a running turn, which reads it once
         // its tool calls end. Once it is queued (pi's `prompt` returns from
         // `_queueSteer` while streaming), the shell commands the turn waits
-        // on are moved to the background: it reads the send now, and they
-        // run on.
-        if (streaming) {
+        // on are moved to the background for one that steers the session
+        // (core `movesCommands`): it reads the send now, and they run on.
+        if (streaming && movesCommands(message)) {
           this.#moveShells();
         }
       })

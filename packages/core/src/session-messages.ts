@@ -634,6 +634,13 @@ export interface NeutralUserMessage {
    * with words the transcript knows it by.
    */
   compactSummary?: true;
+  /**
+   * The send is from a session that directs the one it goes to (hub reach.ts
+   * `directs`), which a command that one runs moves aside for (core
+   * harness.ts `movesCommands`). The hub's word, set each time it hands the
+   * send to its machine; no record holds it.
+   */
+  fromAbove?: true;
   keepAlive?: true;
   /** `harnessNote`: the message is a notice of the harness's, typed where its normaliser read it ({@link HarnessNote}). */
   /**
@@ -700,9 +707,10 @@ export type SentMessage = NeutralUserMessage & {
 /**
  * How a send asks to be read: as a turn of its own, or as a note the next
  * turn folds in (`shouldQuery: false`). Into a running turn, either is read
- * at its next step, a command it is running moved to the background; but
- * CawCo's own quiet note (core harness.ts `isQuietNote`) waits for the
- * session's next turn, and starts none.
+ * at its next step: a command it is running moves to the background for the
+ * words that steer the session (core harness.ts `movesCommands`), and holds
+ * up any other until it ends. CawCo's own quiet note (`isQuietNote`) waits
+ * for the session's next turn, and starts none.
  */
 export type SendMode = "turn" | "note";
 

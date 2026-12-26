@@ -1023,6 +1023,7 @@ export type NeutralOriginOutput = z.output<typeof NeutralOriginShape>;
 const NeutralUserMessageShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     compactSummary: z.literal(true).optional(),
+    fromAbove: z.literal(true).optional(),
     keepAlive: z.literal(true).optional(),
     message: z.object({
       role: z.enum(["user", "assistant", "system"]),
