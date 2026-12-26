@@ -1172,8 +1172,9 @@ const HEAD_ROOM_MOST = 200;
  * clear of on any page). The host runs every page's frame to its card's top,
  * under the head. A document CawCo draws itself (`data-cawco-head-room` on
  * its root: a decision page) pads its own scroller by `--page-inset-top`; a
- * page an agent wrote and an app on a preview are given the room by the
- * overlay (page-room.ts). A design's stage takes the head's room itself.
+ * page an agent wrote is given the room by the overlay (page-room.ts). A
+ * design's stage takes the head's room itself. A previewed app is someone's
+ * own, and is never changed for the sake of its preview ({@link takesRoom}).
  */
 function takeHeadRoom(said: unknown) {
   if (typeof said !== "number" || !Number.isFinite(said)) {
@@ -1188,18 +1189,15 @@ function takeHeadRoom(said: unknown) {
   }
 }
 
-/** Whether the overlay gives this page the room of its host's chrome: a page an agent wrote, or an app on a preview, which joins no artifact while its session has none for it. Known once the host has said hello. */
-function takesRoom(): boolean {
-  const kind = artifact.kind() ?? (greeted ? "preview" : null);
-  return kind === "page" || kind === "preview";
-}
+/** Whether the overlay gives this document the room of its host's chrome: a page an agent wrote, or CawCo's file viewer. Never an app on a preview: no room at its top or its foot, and its fixed boxes where it put them. */
+const takesRoom = (): boolean => artifact.kind() === "page" || inViewer();
 
 /**
  * The room under the page's foot, px, that what the host floats over it
  * takes (the panel's tools, Changed since you looked among them), past any
  * foot bar of the page's own (`cawco:page-foot`), so its last line scrolls
  * clear of them: a document CawCo draws itself pads its own scroller by it
- * (`--page-inset-foot`), any other takes it as it does the head's. A design's
+ * (`--page-inset-foot`), and a page takes it as it does the head's. A design's
  * stage keeps it past its drawing, in the host's own `ground` (ink.ts
  * `keepFoot`), fit in the next frame the window's size holds in
  * (steady-frame.ts) and only for a room that changed: drawn here, every frame
@@ -1211,7 +1209,7 @@ function takeFootRoom(px: number, ground: string) {
     root.style.setProperty(PAGE_INSETS.foot, `${px}px`);
   } else if (takesRoom()) {
     givePageRoom({ foot: px });
-  } else if (keepFoot(px, ground)) {
+  } else if (artifact.kind() === "component" && keepFoot(px, ground)) {
     steadyFrame(pins.draw);
   }
 }
