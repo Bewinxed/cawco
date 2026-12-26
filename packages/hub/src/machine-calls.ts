@@ -154,7 +154,8 @@ const make = ({
    * Each call to a machine that waits in {@link waiting}: its machine, the
    * socket it went out on (none while the machine is away: it is held), and
    * the frame it went out as, sent again under the same id when the machine
-   * is back ({@link resendHeld}).
+   * is back ({@link resendHeld}). `unsent`: asked of a machine that was away
+   * and handed to none since, so nothing of it ran.
    */
   const waitingMachines = new Map<
     string,
@@ -162,6 +163,7 @@ const make = ({
       again: HubEnvelope | undefined;
       machineId: string;
       socketId: string | undefined;
+      unsent: boolean;
     }
   >();
   /**
@@ -201,6 +203,7 @@ const make = ({
       machineId,
       socketId: registry.agent(machineId)?.id,
       again: undefined,
+      unsent: false,
     });
   };
   /**
@@ -221,6 +224,7 @@ const make = ({
         call.again
       ) {
         call.socketId = agent.id;
+        call.unsent = false;
         sendToMachine(agent, call.again);
         again += 1;
       }
@@ -339,7 +343,9 @@ const make = ({
    * `presenceOf`): connected, the request goes now; reconnecting, inside the
    * window its last link's drop opened, it is held from now and goes on its
    * next register ({@link resendHeld}), as one in flight when its link
-   * dropped is; offline, it is not sent (unanswered, reason "dead"). Asked
+   * dropped is, and one let go with its machine still away was handed to none
+   * and ran nowhere, as one asked of an offline machine; offline, it is not
+   * sent (unanswered, reason "dead"). Asked
    * while away, a create's inputs write failed at once with "isn't
    * connected" while the machine was back 3 s later (2026-10-20). One its
    * machine's beats stop naming is unanswered, reason "timeout", a quiet
@@ -373,9 +379,14 @@ const make = ({
         ...(instanceId && { instanceId }),
         payload,
       } satisfies HubEnvelope<"control">;
-      // Away: held, with no socket, for its machine's next register.
       if (agent) {
         sendToMachine(agent, frame);
+        return frame;
+      }
+      // Away: held, with no socket, for its machine's next register.
+      const held = waitingMachines.get(requestId);
+      if (held) {
+        held.unsent = true;
       }
       return frame;
     });
@@ -667,8 +678,9 @@ const make = ({
    * none has. `send` sends it and gives the frame it sent: the one sent
    * again, under the same id, if the link drops before the answer
    * ({@link resendHeld}). One let go with the machine away answers
-   * MACHINE_DISCONNECTED; one let go with it there is unanswered, a
-   * machine that stopped working on it.
+   * MACHINE_DISCONNECTED, or, never sent to it, is unanswered as one asked
+   * of an offline machine is ("dead"); one let go with it there is
+   * unanswered, a machine that stopped working on it.
    *
    * The answer is a {@link Deferred} parked in {@link waiting} under the
    * request id, claimed and sent before the wait's first step, and done by
@@ -747,7 +759,10 @@ const make = ({
    * inbox behind the frames before it (2026-10-23, three machines' answers
    * to one configure logged as unrouted in the same second, while twenty
    * transcript reads came in). One that came meanwhile is the answer; else
-   * the call lapses, MACHINE_DISCONNECTED when its machine is away.
+   * the call lapses: MACHINE_DISCONNECTED when its machine is away, "dead"
+   * when it was away throughout and the call never went. An account removed
+   * inside that window was refused with "whether it ran is not known",
+   * where one removed a minute later signs out there as the machine returns.
    */
   const pastDeadline = Effect.fnUntraced(function* (
     call: {
@@ -782,6 +797,9 @@ const make = ({
       sentAt: call.sentAt,
       lapsedAt: Date.now(),
     });
+    if (awayAtDeadline && held?.unsent) {
+      return { kind: "unanswered", reason: "dead", after: 0 };
+    }
     return awayAtDeadline
       ? ({
           kind: "answered",

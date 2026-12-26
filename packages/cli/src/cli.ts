@@ -424,7 +424,9 @@ const printFleet = (agents: AgentRow[]): void => {
   }
   const rows = agents.map((agent) => [
     agent.hostname,
-    agent.status,
+    // Its connection dropped a moment ago and it is expected back, as every
+    // screen says it: what is asked of it meanwhile waits for it.
+    (agent.reconnectingUntil ?? null) === null ? agent.status : "reconnecting",
     signedInLabel(agent.auth),
     agent.os,
     seen(agent.lastSeenAt),
