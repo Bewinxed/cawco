@@ -98,6 +98,7 @@ import {
   HOST_GONE_STATUS,
   HOST_USAGE,
   hostArgsOf,
+  SANDBOX_NAME_ENV,
 } from "./boundary/protocol";
 import { isGitDirSync } from "./git-dir";
 import { mountedAnywhere, mountPointsOf, mountsIn, nsOf } from "./mount-table";
@@ -250,12 +251,12 @@ const denies: CloneDeny[] = z
   .parse(JSON.parse(readFileSync(deniesFile, "utf8")));
 /** `<state>/sandbox`: `OUTER INNER IDLE...`, the running sandbox's pids, which the executor and the agent read. */
 const placeFile = join(process.cwd(), HOST_FILES.sandbox);
-/** `<state>/namespace`: the running sandbox's pid namespace and outer bwrap (`NAMESPACE OUTER`), which the executor tells a command's sandbox by; empty while one starts. */
+/** `<state>/namespace`: the running sandbox's pid namespace and outer bwrap (`NAMESPACE OUTER`), then its name, which the executor tells a command's sandbox by (boundary/state.ts `namespaceOf`); empty while one starts. */
 const namespaceFile = join(process.cwd(), HOST_FILES.namespace);
-/** What {@link namespaceFile} holds of the sandbox `outer` runs, of init `inner`; nothing for an init gone already, whose sandbox's exit is then read. */
-const namespaceLine = (inner: number, outer: number): string => {
+/** What {@link namespaceFile} holds of the sandbox `name`, which `outer` runs, of init `inner`; nothing for an init gone already, whose sandbox's exit is then read. */
+const namespaceLines = (name: string, inner: number, outer: number): string => {
   const space = nsOf(inner, "pid");
-  return space ? `${space} ${outer}\n` : "";
+  return space ? `${space} ${outer}\n${name}\n` : "";
 };
 /** `<state>/guarded`: the running sandbox's protected binds, which the executor checks before every command. */
 const guardedFile = join(process.cwd(), HOST_FILES.guarded);
@@ -733,8 +734,9 @@ const startSandbox = async (): Promise<Sandbox | Unstarted> => {
     current = undefined;
     return await finish({ status: SRT_REFUSED_STATUS });
   }
+  const name = crypto.randomUUID();
   const proc = Bun.spawn([systemProgram("sh"), "-c", `exec ${wrapped}`], {
-    env: runnerEnv,
+    env: { ...runnerEnv, [SANDBOX_NAME_ENV]: name },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -819,7 +821,7 @@ const startSandbox = async (): Promise<Sandbox | Unstarted> => {
           guarded.map((path) => `${mountinfoSpelling(path)}\n`).join("")
         );
         // Before the place, so whoever reads these pids finds their namespace.
-        writeStateFileSync(namespaceFile, namespaceLine(inner, outer));
+        writeStateFileSync(namespaceFile, namespaceLines(name, inner, outer));
         writeStateFileSync(placeFile, `${outer} ${inner} ${idle.join(" ")}\n`);
         resolve(sandbox);
         console.log(line);

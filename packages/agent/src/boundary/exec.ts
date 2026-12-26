@@ -327,31 +327,84 @@ if ! awk 'FILENAME == ARGV[1] { want[$0] = 1; next } ($5 in want) { delete want[
 fi`;
 
 /**
- * Linux: which sandbox runs the command. The srt host may start a new one
- * while a command waits to be taken ({@link mountCheck}), and the runner
- * stamps each request with its sandbox's pid namespace as it takes it; the
- * request is the current sandbox's when the host names that namespace
- * ({@link namespaceOf}), and was taken by one already gone when it names
- * another (`gone`, which no `kill -0` finds). The host names none while it
- * starts a sandbox, whose runner may take a request before it is named, so
- * the executor looks again. Until a sandbox takes it, the host's being alive
- * is what counts: it runs one or exits.
+ * `followed`, a bash function: whether what has the command, or will take it,
+ * still lives. Its answer no is final: nobody will write the command's output
+ * or status any more. Off Linux's own sandbox that is the runner, `pid`.
+ *
+ * Linux: which sandbox runs the command. The srt host may start a new one at
+ * any time ({@link mountCheck}), so the runner says in the request whose it is
+ * as it takes it, and the host names the sandbox it runs ({@link namespaceOf}):
+ * the command is lost when that is another, or when its own has died. The host
+ * names none while it starts a sandbox, whose runner may take a request before
+ * it is named, so the executor looks again. Until a sandbox takes it, the
+ * host's being alive is what counts: it runs one or exits.
+ *
+ * A sandbox can die with a request read off the FIFO and claimed by nobody,
+ * which looks from here as one still in the FIFO does. So a request nobody has
+ * claimed is handed over again to each sandbox named after the one it was last
+ * sent to (`sent`): the runner claims a request before it runs it, and
+ * leaves a claimed one alone (runner.ts `runnerText`).
  */
-const followTaker = (id: string, gen: string): string => `taker=
-namespace=${shellQuote(namespaceOf(id, gen))}
-take() {
-  local taken space outer inner
-  read -r taken < "$req/sandbox"
+const followTaker = (id: string, gen: string, pid: string): string =>
+  walls() === "bwrap"
+    ? `namespace=${shellQuote(namespaceOf(id, gen))}
+# The sandbox its host names now, and its outer bwrap; none while one starts.
+name=
+outer=
+claims=
+named() {
+  local space= inner=
+  name=
+  outer=
   if [ -e "$namespace" ]; then
-    read -r space outer 2>/dev/null < "$namespace"
-    [ -n "$space" ] || return 0
-    if [ "$space" = "$taken" ]; then taker=$outer; else taker=gone; fi
+    { read -r space outer; read -r name; } 2>/dev/null < "$namespace"
+    claims=$name
+    # Until 0.1.25: a host a build before this one started gives no name, only
+    # the pid namespace, and its runner claims nothing.
+    name=\${name:-$space}
   else
-    # Until 0.1.25: a host a build before 0.1.23 started names no namespace.
-    read -r outer inner _ < ${shellQuote(placeOf(id, gen))}
-    if [ "$(readlink "/proc/\${inner:-0}/ns/pid" 2>/dev/null)" = "$taken" ]; then taker=$outer; else taker=gone; fi
+    # Until 0.1.25: a host a build before 0.1.23 started names no namespace,
+    # and leaves the sandbox before in its place while it starts the next.
+    read -r outer inner _ 2>/dev/null < ${shellQuote(placeOf(id, gen))}
+    if kill -0 "\${outer:-0}" 2>/dev/null; then name=$(readlink "/proc/\${inner:-0}/ns/pid" 2>/dev/null); fi
   fi
-}`;
+}
+taker=
+missed=
+followed() {
+  local space= taken=
+  kill -0 ${pid} 2>/dev/null || return 1
+  # Who took it is read before who runs now: the other way round, one taken
+  # between the two reads by a sandbox just started would pass for lost.
+  if [ -s "$req/sandbox" ]; then { read -r space; read -r taken; } 2>/dev/null < "$req/sandbox"; fi
+  taken=\${taken:-$space}
+  named
+  if [ -n "$taken" ]; then
+    if [ -n "$name" ]; then
+      [ "$name" = "$taken" ] || return 1
+      taker=\${taker:-$outer}
+    fi
+    [ -z "$taker" ] || kill -0 "$taker" 2>/dev/null || return 1
+  fi
+  if [ -z "$name" ] || [ "$name $outer" = "$sent" ]; then return 0; fi
+  if [ -n "$claims" ]; then
+    [ -z "$taken" ] || return 0
+    sent="$name $outer"
+    printf '%s\\n' "$req" >&4
+  elif ! streaming; then
+    # Until 0.1.25: a runner that claims nothing might run it twice, so it is
+    # never sent again, and one namespace number may be two sandboxes'. A
+    # command the next sandbox does not start in the fleet's one quiet spell
+    # went with the sandbox before.
+    missed=\${missed:-$SECONDS}
+    [ $((SECONDS - missed)) -lt ${QUIET_MS / 1000} ]
+  fi
+}
+# Read before the request is sent, so one lost is always lost to this sandbox
+# or a later one.
+named
+sent="$name $outer"`
+    : `followed() { kill -0 ${pid} 2>/dev/null; }`;
 
 /**
  * The executor: hands a command, the caller's directory and environment to
@@ -609,19 +662,46 @@ ${commandEnv(id, held.path)
   .join("\n")}
 } > "$req/env"
 ${path}
-mkfifo "$req/out" "$req/err"
+mkfifo "$req/out" "$req/err" "$req/opened"
 [ -z "$claude" ] || mkfifo "$req/in"
 # Cut off: the runner ends the command's group, in the sandbox's own pid
 # space, where the pid it wrote means that group (the runner's "cancel").
-# A pid is there only once the request went over fd 4.
-trap 'p=$(cat "$req/pid" 2>/dev/null); [ -n "$p" ] && printf "cancel %s\\n" "$p" >&4; rm -rf "$req"; exit 143' TERM INT HUP
+# A pid is there only once the request went over fd 4, and names nothing of
+# this command's in the sandbox after its own.
+trap 'p=$(cat "$req/pid" 2>/dev/null); [ -n "$p" ] && followed && printf "cancel %s\\n" "$p" >&4; unopened; discard; exit 143' TERM INT HUP
+# Ends the copy of each stream nobody opened, which would wait in its open for good.
+out=
+err=
+opened=
+streaming() { [[ $opened = *out* && $opened = *err* ]]; }
+unopened() {
+  [[ -z $out || $opened = *out* ]] || { kill -KILL "$out"; wait "$out"; }
+  [[ -z $err || $opened = *err* ]] || { kill -KILL "$err"; wait "$err"; }
+} 2>/dev/null
+# The request goes whole, by a rename: deleted file by file it could lose its
+# claim first, and a runner handed it again would run it again.
+discard() {
+  mv "$req" "$req.done"
+  rm -rf "$req.done"
+} 2>/dev/null
+cut_off() {
+  unopened
+  wait "$out" "$err" 2>/dev/null
+  echo ${shellQuote(`cawco: workspace ${id}'s boundary stopped while this command ran, so it was cut off.`)} >&2
+  discard
+  exit 137
+}
 # The request goes over the runner's FIFO on fd 4, held open until this
 # executor exits. The runner reads the FIFO to its end and opens it again
 # (runner.ts \`runnerText\`): a request written and closed between that end
 # and the close was dropped with the pipe, and its executor waited on output
 # that never came until its caller killed it (a PreToolUse hook, 600 s). While
 # a writer holds it the FIFO has no end, and a close keeps what is written.
-${guardBefore(id, held)}exec 4> "$fifo"
+# Opened for reading too, which nothing here does: opened for writing alone it
+# waits for a runner that may never come, and a write as a sandbox dies ends
+# this executor (SIGPIPE).
+${guardBefore(id, held)}${followTaker(id, held.gen, pid)}
+exec 4<> "$fifo"
 printf '%s\\n' "$req" >&4
 # This executor's stdin, to the command: an asynchronous command's own is
 # /dev/null unless it names another, so it takes it on fd 3. A closed one is
@@ -633,23 +713,33 @@ if [ -n "$claude" ]; then
   ${shellQuote(perl())} -e 'while (sysread(STDIN, my $read, 65536)) { syswrite(STDOUT, $read) or last }' <&3 > "$req/in" 3<&- 4>&- & feed=$!
   exec 3<&-
 fi
-cat "$req/out" 4>&- & out=$!
-cat "$req/err" >&2 4>&- & err=$!
+# Each stream's copy waits in its open until the command's side opens it, says
+# so on fd 5, and copies.
+exec 5<> "$req/opened"
+{ exec < "$req/out"; echo out >&5; exec cat 5>&-; } 4>&- & out=$!
+{ exec < "$req/err"; echo err >&5; exec cat >&2 5>&-; } 4>&- & err=$!
+# The runner's side of a stream opens only while its sandbox lives, so until
+# both are open the taker is looked at each second; a stream opening is heard
+# at once. An open one ends with the sandbox, so from there nothing is looked at.
+until streaming; do
+  if read -r -t 1 stream <&5; then opened="$opened $stream"; else followed || cut_off; fi
+done
+# Until 0.1.25: a sandbox with no name may share its pid namespace's number with
+# a later one, so its bwrap is noted now, while it runs.
+followed
 wait "$out" "$err"
-${bwrap ? followTaker(id, held.gen) : `taker=${pid}`}
 # A sandbox stopped mid-command leaves no status: the command is cut off.
 until [ -s "$req/status" ]; do
-${bwrap ? '  [ -z "$taker" ] && [ -s "$req/sandbox" ] && take' : ""}
-  if ! kill -0 "\${taker:-${pid}}" 2>/dev/null; then
-    echo ${shellQuote(`cawco: workspace ${id}'s boundary stopped while this command ran, so it was cut off.`)} >&2
-    rm -rf "$req"
-    exit 137
-  fi
+  followed || [ -s "$req/status" ] || cut_off
   sleep 0.01
 done
 status=$(cat "$req/status")
+# Killed, and its taker gone: cut off with it. A runner that ends with no pid
+# namespace of its own (macOS), or one a build before this started, writes the
+# status of a command killed as it ends.
+[ "$status" != 137 ] || followed || cut_off
 ${guardAfter(id, held)}if [ -n "$cwd_file" ] && [ "$status" = 0 ] && [ -s "$req/cwd-out" ]; then cat "$req/cwd-out" > "$cwd_file"; fi
-rm -rf "$req"
+discard
 exit "$status"
 `;
 };
