@@ -239,7 +239,7 @@ export const carryWords = {
       copy.form === "overlay"
         ? `Workspace ${id} worked on a private view of the folder ${copy.folder} and held ${words} when it was let go, on ${time}.`
         : `Workspace ${id} worked on a private copy ${copy.path} of the folder ${copy.folder} and held ${words} when it was let go, on ${time}.`,
-      "Each file it wrote is in `changes/` at the path it had there, or in `changes.bytes/` where a name on it is no UTF-8, and each it deleted is named in `deleted.json`.",
+      "Each file it wrote is in `changes/` at the path it had there, or in `changes.bytes/` where a name on it is no UTF-8, whatever became of the file in the folder since. Each file it deleted itself is named in `deleted.json`.",
       copy.form === "overlay"
         ? `The view is gone; ${copy.folder} itself is as it was.`
         : `The copy is gone; ${copy.folder} itself is as it was.`,

@@ -105,9 +105,9 @@ export const heldWords = {
   /** Programs, and containers that have it mounted. */
   programs: (programs: readonly string[]) =>
     `${namedAndMore(programs)} running in it`,
-  /** Of the files it changed, after their count: those the person has deleted in its folder. */
+  /** Of the files it changed, after their count: those someone else has deleted in its folder. */
   goneSince: (paths: readonly string[], folder: string) =>
-    `${paths.length} of them deleted in ${folder} since the work began (${namedAndMore(paths)})`,
+    `${paths.length} of them deleted in ${folder} by someone else since the work began (${namedAndMore(paths)})`,
   /** Its machine clears nothing that holds work until an update of CawCo has proved itself there. */
   trying: "an update CawCo is still trying out on that computer",
   /** What it holds changed between two readings of it. */
