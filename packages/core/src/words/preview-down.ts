@@ -4,8 +4,9 @@ import type { PreviewDown } from "../preview/protocol";
 import { previewWords } from "./preview";
 
 /**
- * What a proxy's own page says of each hop that did not answer (DESIGN.md's
- * error formula: what happened, why, the way back); a preview of a workspace
+ * Each hop that did not answer, in one sentence that stands with no title over
+ * it (an agent's refusal, a picture that wasn't taken: what happened, why, the
+ * way back); a page or a pane says it by {@link downState}. A preview of a workspace
  * no boundary runs is refused in its words too. `server` is a server nothing
  * starts again by itself: a port preview with no recorded command
  * (core `PreviewSource.serve`).
@@ -27,13 +28,9 @@ export const DOWN_WORDS: Record<PreviewDown, string> = {
   crashed: previewWords.crashedPage,
 };
 
-/**
- * `server` for a server a stage runs (a sheet's, or a port preview's
- * recorded command; agent stage.ts): it is started again by itself, and a
- * reload starts it when its restarts are spent.
- */
-export const SERVER_RESTARTS_WORDS =
-  "The page's server stopped answering and is starting again. Reload in a moment.";
+/** `back`, the way back, after what is known of the failure besides its title. */
+const after = (said: string | number | null | undefined, back: string) =>
+  said ? `${said} ${back}` : back;
 
 /** The names a down state's words take, where the frame drawing it knows them; each falls back to the unnamed form. */
 export interface DownNames {
@@ -72,26 +69,27 @@ export function downState(
     case "error":
       return {
         title: previewWords.errorTitle,
-        line: previewWords.errorLine(why ?? previewWords.errorWhyUnknown),
+        line: after(why && previewWords.errorSaid(why), previewWords.errorLine),
         details: null,
       };
     case "crashed":
       return {
         title: previewWords.crashedTitle,
-        line: previewWords.crashedLine(why ?? previewWords.crashedWhyUnknown),
+        line: after(
+          why && previewWords.crashedSaid(why),
+          previewWords.crashedLine
+        ),
         details: null,
       };
     case "server": {
-      const where = names.port
-        ? words.serverOnPort(names.port, machine.mid)
-        : words.serverOn(machine.mid);
+      const where = names.port && words.serverOnPort(names.port, machine.mid);
       const back = {
         restarting: words.serverRestarting,
         start: words.serverStart,
       }[names.server ?? "start"];
       return {
         title: words.serverTitle,
-        line: `${where} ${back}`,
+        line: after(where, back),
         details: why,
       };
     }

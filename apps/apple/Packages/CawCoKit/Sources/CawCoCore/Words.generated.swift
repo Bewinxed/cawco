@@ -2318,26 +2318,32 @@ public enum Words {
         /// A preview whose server answered its page with an error status (core `PreviewDown` `error`: a route that isn't there any more answers 404, a render that throws answers 500), `why` the status and the error's first line. A preview whose page threw before it loaded and shows nothing (`crashed`), `why` what it threw. `…Title` and `…Line` are the pane's down state (dashboard PreviewPane); `…Page` the sentence on CawCo's own page in their place, read in an artifact's tab of its own (core preview-proxy `DOWN_WORDS`).
         public static let errorTitle = "The page's server answered with an error"
 
-        public static func errorLine(why: String) -> String {
-            "It answered \(why), so there is no page to show. Ask its session to fix the page, or to show the address it moved to, then try again."
+        /// What it answered, where it says: `why`, its status and first line.
+        public static func errorSaid(why: String) -> String {
+            "It answered \(why)."
         }
+
+        public static let errorLine = "Ask its session to fix the page, or to show the address it moved to, then try again."
 
         public static let errorPage = "This page's server answered it with an error, so there is no page to show. Ask its session to fix the page, or to show the address it moved to, then reload."
 
         public static let crashedTitle = "The page broke as it loaded"
 
-        public static func crashedLine(why: String) -> String {
-            "A script of the page threw before it loaded (\(why)), and it shows nothing. Ask its session to fix it, then try again."
+        /// What one of its scripts threw, where it gave a message: `why`.
+        public static func crashedSaid(why: String) -> String {
+            "One of its scripts threw (\(why))."
         }
+
+        public static let crashedLine = "Ask its session to fix it, then try again."
 
         public static let crashedPage = "A script of this page threw before it loaded, and it shows nothing. Ask its session to fix it, then reload."
 
         /// Every frame's down state for each hop the proxy names (core `PreviewDown`), put together by preview-down.ts `downState`. For `server`, `machine`, `workspace` and `reach` the pane probes the page's origin by itself while it is on screen and loads the page once it answers (frame-again.svelte.ts `DOWN_PROBES`), so their lines say the page loads; `closed` is said once the page was loaded where the hub serves it now and still wasn't there, and comes back only when its session shows it again. `machine` is the session's machine's label. The machine's own words for a failure stand under Show details, never in the line (preview-down.ts `downState`).
         public enum Down {
             /// `hub`: the hub's own preview server couldn't reach the hub for what only the hub answers (hub preview-server serve.ts).
-            public static let hubTitle = "The hub isn't answering this preview"
+            public static let hubTitle = "The hub isn't answering"
 
-            public static let hubLine = "It didn't answer its own preview server. The page loads once it does."
+            public static let hubLine = "Try again in a moment."
 
             public static let serverTitle = "The page's server stopped answering"
 
@@ -2346,14 +2352,10 @@ public enum Words {
                 "Nothing is running on port \(port) on \(machine)."
             }
 
-            public static func serverOn(machine: String) -> String {
-                "Nothing on \(machine) is serving the page."
-            }
-
             /// A preview with a recorded start command (`serve`): its machine restarts the server by itself (core stage.ts).
-            public static let serverRestarting = "The server is starting again by itself, and the page loads once it answers."
+            public static let serverRestarting = "It is starting again by itself. Try again in a moment."
 
-            public static let serverStart = "Start the server again, and the page loads once it answers."
+            public static let serverStart = "Start it again from its session, then try again."
 
             public static let workspaceTitle = "Its workspace isn't running"
 
@@ -2372,11 +2374,6 @@ public enum Words {
 
             public static let machineLine = "It serves this preview. Check that it's awake and connected; the page loads once it answers."
         }
-
-        /// `errorLine`'s and `crashedLine`'s `why` when the page named none.
-        public static let errorWhyUnknown = "with an error"
-
-        public static let crashedWhyUnknown = "no message"
 
         /// The session's machine, and the session, where their names aren't known yet: `lead` begins a sentence or stands alone as a name, `mid` stands inside one.
         public enum Unnamed {

@@ -100,13 +100,16 @@ export const previewWords = {
    * preview-proxy `DOWN_WORDS`).
    */
   errorTitle: "The page's server answered with an error",
-  errorLine: (why: string) =>
-    `It answered ${why}, so there is no page to show. Ask its session to fix the page, or to show the address it moved to, then try again.`,
+  /** What it answered, where it says: `why`, its status and first line. */
+  errorSaid: (why: string) => `It answered ${why}.`,
+  errorLine:
+    "Ask its session to fix the page, or to show the address it moved to, then try again.",
   errorPage:
     "This page's server answered it with an error, so there is no page to show. Ask its session to fix the page, or to show the address it moved to, then reload.",
   crashedTitle: "The page broke as it loaded",
-  crashedLine: (why: string) =>
-    `A script of the page threw before it loaded (${why}), and it shows nothing. Ask its session to fix it, then try again.`,
+  /** What one of its scripts threw, where it gave a message: `why`. */
+  crashedSaid: (why: string) => `One of its scripts threw (${why}).`,
+  crashedLine: "Ask its session to fix it, then try again.",
   crashedPage:
     "A script of this page threw before it loaded, and it shows nothing. Ask its session to fix it, then reload.",
   /**
@@ -125,18 +128,15 @@ export const previewWords = {
      * `hub`: the hub's own preview server couldn't reach the hub for what
      * only the hub answers (hub preview-server serve.ts).
      */
-    hubTitle: "The hub isn't answering this preview",
-    hubLine:
-      "It didn't answer its own preview server. The page loads once it does.",
+    hubTitle: "The hub isn't answering",
+    hubLine: "Try again in a moment.",
     serverTitle: "The page's server stopped answering",
     /** The server's port is known: `machine` its label. */
     serverOnPort: (port: number, machine: string) =>
       `Nothing is running on port ${port} on ${machine}.`,
-    serverOn: (machine: string) => `Nothing on ${machine} is serving the page.`,
     /** A preview with a recorded start command (`serve`): its machine restarts the server by itself (core stage.ts). */
-    serverRestarting:
-      "The server is starting again by itself, and the page loads once it answers.",
-    serverStart: "Start the server again, and the page loads once it answers.",
+    serverRestarting: "It is starting again by itself. Try again in a moment.",
+    serverStart: "Start it again from its session, then try again.",
     workspaceTitle: "Its workspace isn't running",
     workspaceLine:
       "The page's server can be reached only while a session runs there. Once one does, the page loads as soon as the server answers.",
@@ -151,9 +151,6 @@ export const previewWords = {
     machineLine:
       "It serves this preview. Check that it's awake and connected; the page loads once it answers.",
   },
-  /** `errorLine`'s and `crashedLine`'s `why` when the page named none. */
-  errorWhyUnknown: "with an error",
-  crashedWhyUnknown: "no message",
   /**
    * The session's machine, and the session, where their names aren't known
    * yet: `lead` begins a sentence or stands alone as a name, `mid` stands
