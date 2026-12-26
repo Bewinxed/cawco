@@ -44,7 +44,7 @@
  *   {@link SESSION_PASS_MS} and once; its address loaded again sets nothing,
  *   and leads on for a browser that holds a live pass for that origin,
  *   whichever ticket or person gave it, and for no other. Its entry, on one of
- *   those names, sets that session's own cookie for that artifact's origins
+ *   those names, sets that session's own cookie for that artifact
  *   ({@link sessionPassCookie}), beside the person's and never in its place,
  *   so sessions sharing a project's browser each keep theirs, and one with
  *   two artifacts open keeps both. The row keeps the session, and a row per origin of
@@ -498,18 +498,19 @@ const SESSION_PASS_PREFIX = "__Secure-cawco-session-pass-";
 const PORT_SESSION_PASS_PREFIX = "cawco-preview-session-pass-";
 
 /**
- * Session `instanceId`'s pass cookie for the origins `scope` names: a name
- * for each, so sessions sharing a project's browser (one cookie jar) keep
- * their own passes, and a session that opens a second artifact keeps the
- * first's, whose origins the second's does not open. `secure` false on a
- * port reached over plain http.
+ * Session `instanceId`'s pass cookie for what `what` names, an artifact by
+ * its id (a picture's pass by its own): a name for each, so sessions sharing
+ * a project's browser (one cookie jar) keep their own passes, a session that
+ * opens a second artifact keeps the first's, and one that opens the first
+ * again, whatever its page shows by then, has the new pass in place of the
+ * old. `secure` false on a port reached over plain http.
  */
 const sessionPassCookie = (
   instanceId: string,
-  scope: readonly string[],
+  what: string,
   secure: boolean
 ): string =>
-  `${secure ? SESSION_PASS_PREFIX : PORT_SESSION_PASS_PREFIX}${instanceId}-${sha256(scope.join(" ")).slice(0, 16)}`;
+  `${secure ? SESSION_PASS_PREFIX : PORT_SESSION_PASS_PREFIX}${instanceId}-${what}`;
 
 /** Whether a pass set in answer to `request` is `Secure`: always on host mode's names, on a port when it was reached over https. */
 const secureFor = (request: Request, lock: PassCheck): boolean =>
@@ -721,7 +722,7 @@ export const lockedResponse = (scripts = ""): Response =>
 /**
  * The pass a spent ticket gives: the person's, for {@link PASS_MS}, under
  * the person's cookie; a session's, to its ticket's end and on its scope
- * alone, under the session's cookie for that scope. Each replaces the one the
+ * alone, under the session's cookie for that artifact. Each replaces the one the
  * browser presented under the same cookie, and no other.
  */
 const passFor = (
@@ -733,12 +734,17 @@ const passFor = (
 ) => {
   if ("session" in spending) {
     const { a: instanceId, s: scope, e: expiresAt } = spending.session;
-    const cookie = sessionPassCookie(instanceId, scope, secure);
+    const artifactId = "w" in spending.session ? spending.session.w : null;
+    const cookie = sessionPassCookie(
+      instanceId,
+      artifactId ?? spending.session.n,
+      secure
+    );
     return {
       cookie,
       expiresAt,
       held: {
-        artifactId: "w" in spending.session ? spending.session.w : null,
+        artifactId,
         deviceId: null,
         instanceId,
         opens: scope,
