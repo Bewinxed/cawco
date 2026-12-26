@@ -803,9 +803,19 @@ function sideOf(layer: DOMRect, anchor: DOMRect, wanted: LayerSide): LayerSide {
   return order.find((one) => clear[one]) ?? wanted;
 }
 
-/** Where the window's foot stands to a layer, px: a keyboard's top, where one covers the foot (platform/keyboard.svelte.ts `inset`). */
+/**
+ * Where the window's foot stands to a layer, px: a keyboard's top, where one
+ * covers the foot. Counted as every box here is, from where
+ * `getBoundingClientRect` counts (platform/keyboard.svelte.ts `foot`): the
+ * keyboard's `inset` is counted from the layout's top, and with the page
+ * panned over a keyboard the two tops are the pan apart in WebKit.
+ */
 const windowFoot = (): number =>
-  document.documentElement.clientHeight - softKeyboard.inset;
+  softKeyboard.up ? softKeyboard.foot : document.documentElement.clientHeight;
+
+/** How much of the window's height is no layer's, px: what stands past its foot. */
+const pastFoot = (): number =>
+  document.documentElement.clientHeight - windowFoot();
 
 /**
  * How tall a layer may stand, now (`now`, its own layout's pixels) and as
@@ -835,7 +845,7 @@ function roomFor(
     : { top: 0, bottom: windowFoot() };
   const tall = frame
     ? `${(bottom - top) * scale}px`
-    : `100dvh - ${softKeyboard.inset}px`;
+    : `100dvh - ${pastFoot()}px`;
   const wanted = place.side ?? "bottom";
   if (!(BLOCK.has(wanted) || BLOCK.has(sideOf(box, on.anchor, wanted)))) {
     const edges = 2 * Math.max(...margins);
@@ -1421,12 +1431,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
      */
     const keyboardSide = (at: DOMRect): LayerSide | null => {
       const { fixedSide, side = "bottom" } = untrack(placement);
-      if (
-        softKeyboard.inset === 0 ||
-        fixedSide ||
-        !BLOCK.has(side) ||
-        held(layer)
-      ) {
+      if (pastFoot() <= 0 || fixedSide || !BLOCK.has(side) || held(layer)) {
         return null;
       }
       const above = at.top;
@@ -1658,11 +1663,14 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
 
     // A keyboard drawn over the window's foot takes its room as one that
     // resizes the window does, and says so here alone.
-    let covered = untrack(() => softKeyboard.inset);
+    // So does the page panned over it, which moves the anchor in the room.
+    const keys = () =>
+      softKeyboard.up ? `${softKeyboard.foot} ${softKeyboard.inset}` : "";
+    let covered = untrack(keys);
     $effect(() => {
-      const { inset } = softKeyboard;
-      if (inset !== covered) {
-        covered = inset;
+      const now = keys();
+      if (now !== covered) {
+        covered = now;
         untrack(() => resized(false));
       }
     });
