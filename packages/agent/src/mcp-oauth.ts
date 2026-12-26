@@ -6,6 +6,7 @@ import {
   TOOL_CALL_SENT_HEADER,
   type ToolCallSent,
 } from "@cawco/core/binary-updates";
+import { PERSON_SIGN_IN_PREFIX } from "@cawco/core/gateway-paths";
 import { portHolder } from "@cawco/core/live-processes";
 import { watchFromItsOwnThread } from "@cawco/core/loop-watch";
 import { mcpGatewayPort } from "@cawco/core/ports";
@@ -14,6 +15,7 @@ import { shortId } from "@cawco/core/short-id";
 import { mcpGateWords } from "@cawco/core/words/mcp-gate";
 import { restartHoldWords } from "@cawco/core/words/restart-hold";
 import { Effect, Layer } from "effect";
+import type { OpencodeAccountsHost } from "./agent-ports";
 import type { BrowserPorts } from "./browser/browsers";
 import { DaemonLinks } from "./daemon-links";
 import { harnessMcpUrl } from "./delegation";
@@ -607,17 +609,48 @@ const freshRoute = async (
   }
 };
 
-/** The account route the machine's harnesses call: a refresh. Undefined for any other path. */
-const accountRoute = (
+/** The copy of a sign-in that OpenCode's plugin asks for before a model request (opencode-plugin-module.ts `keepSignInFresh`): answered once it is up to date, with nothing secret. */
+const PERSON_SIGN_IN_PATH = new RegExp(
+  `^${RegExp.escape(PERSON_SIGN_IN_PREFIX)}([^/]+)/([^/]+)$`,
+  "u"
+);
+
+const personSignInRoute = async (
+  workspace: string,
+  copy: string,
+  freshSignIn: Gateway["freshSignIn"]
+): Promise<Response> => {
+  try {
+    const over = await freshSignIn(
+      decodeURIComponent(workspace),
+      decodeURIComponent(copy)
+    );
+    return new Response(over ?? null, { status: over ? 401 : 204 });
+  } catch (error) {
+    return new Response(
+      error instanceof Error ? error.message : String(error),
+      { status: 502 }
+    );
+  }
+};
+
+/** The sign-in routes the machine's harnesses call: an account's refresh, a copy brought up to date. Undefined for any other path. */
+const signInRoutes = (
   url: URL,
   request: Request,
-  freshen: Gateway["freshen"]
+  { freshen, freshSignIn }: Pick<Gateway, "freshen" | "freshSignIn">
 ): Promise<Response> | undefined => {
   if (request.method !== "POST") {
     return undefined;
   }
-  const fresh = url.pathname.match(ACCOUNT_FRESH_PATH);
-  return fresh?.[1] ? freshRoute(fresh[1], freshen) : undefined;
+  const account = url.pathname.match(ACCOUNT_FRESH_PATH)?.[1];
+  if (account) {
+    return freshRoute(account, freshen);
+  }
+  const [, workspace, copy] = url.pathname.match(PERSON_SIGN_IN_PATH) ?? [];
+  return workspace && copy
+    ? personSignInRoute(workspace, copy, freshSignIn)
+    : undefined;
 };
 
 /**
@@ -919,6 +952,7 @@ interface Gateway {
   /** What a workspace's browser door tells the hub through when it makes a browser's record (browser/door.ts). */
   readonly browsers: BrowserPorts;
   readonly freshen: (accountId: string) => Promise<void>;
+  readonly freshSignIn: OpencodeAccountsHost["freshSignIn"];
   readonly supervisorHolds: SupervisorHolds;
 }
 
@@ -939,9 +973,9 @@ const startMcpGateway = async (hubUrl: () => string, gateway: Gateway) => {
       if (url.pathname === "/restart" || url.pathname === "/restart/fence") {
         return await restartRoute(request, gateway.supervisorHolds);
       }
-      const accounts = accountRoute(url, request, gateway.freshen);
-      if (accounts) {
-        return await accounts;
+      const signIn = signInRoutes(url, request, gateway);
+      if (signIn) {
+        return await signIn;
       }
       const hosted = hostedRoutes(url, request, gateway.browsers, route);
       if (hosted) {
@@ -1025,6 +1059,7 @@ export const McpGatewayLayer = Layer.effectDiscard(
       fromPromise(() =>
         startMcpGateway(hubNow, {
           freshen: (accountId) => freshenAccount(accountId, ports),
+          freshSignIn: ports.opencodeAccounts.freshSignIn,
           supervisorHolds: () => supervising.current?.restartHolds(),
           browsers: ports,
         })

@@ -238,6 +238,49 @@ const IN_USE = `(
   ) AS place FROM credential WHERE integration_id IS NOT NULL
 ) WHERE place = 1`;
 
+/** One of the person's sign-ins as its row stands, and when that last changed. */
+interface SignInRow {
+  changed: number;
+  id: string;
+  integrationID: string;
+  value: Record<string, unknown>;
+}
+
+const signInRows = (db: Database): SignInRow[] =>
+  db
+    .query<
+      {
+        id: string;
+        integration_id: string;
+        time_updated: number;
+        value: string;
+      },
+      []
+    >(
+      `SELECT id, integration_id, value, time_updated FROM ${IN_USE} ORDER BY id`
+    )
+    .all()
+    .map((row) => ({
+      changed: row.time_updated,
+      id: row.id,
+      integrationID: row.integration_id,
+      value: z.record(z.string(), z.unknown()).parse(JSON.parse(row.value)),
+    }));
+
+/** Whether a database holds sign-ins: one 2.0 has not made or converted yet has no table of them. */
+export const holdsSignIns = (db: Database): boolean =>
+  db
+    .query(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credential'"
+    )
+    .get() !== null;
+
+/** The sign-ins in use ({@link IN_USE}) whole, for the copies made of them (opencode-sign-ins.ts): a database that could not be read fails, and is never none. */
+export const signInsInUse = (): Promise<SignInRow[]> =>
+  readDbOrFail<SignInRow[]>(machineDb(), [], (db) =>
+    holdsSignIns(db) ? signInRows(db) : []
+  );
+
 /** Every read the loop may ask of OpenCode's databases, by name. */
 export const opencodeReads = {
   /**
@@ -288,22 +331,11 @@ export const opencodeReads = {
    * Read for the move of a login into a CawCo account, which takes the
    * value; none for a database 2.0 has not made yet.
    */
-  ownCredentials: (): Promise<
+  ownCredentials: async (): Promise<
     { id: string; integrationID: string; value: Record<string, unknown> }[]
   > =>
-    readDb<
-      { id: string; integrationID: string; value: Record<string, unknown> }[]
-    >(machineDb(), [], (db) =>
-      db
-        .query<{ id: string; integration_id: string; value: string }, []>(
-          `SELECT id, integration_id, value FROM ${IN_USE} ORDER BY id`
-        )
-        .all()
-        .map((row) => ({
-          id: row.id,
-          integrationID: row.integration_id,
-          value: z.record(z.string(), z.unknown()).parse(JSON.parse(row.value)),
-        }))
+    (await readDb<SignInRow[]>(machineDb(), [], signInRows)).map(
+      ({ id, integrationID, value }) => ({ id, integrationID, value })
     ),
 
   /** The providers the sign-ins in use ({@link IN_USE}) are for (each one's integration), never their values. */

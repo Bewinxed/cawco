@@ -69,6 +69,14 @@ export const opencodeSignInFaultWords = (
   return `${head} OpenCode there takes only an API key for ${providerName}, so this subscription sign-in cannot be renewed. Run ${login} on ${machine} and paste ${aKey}, or run \`opencode auth logout ${renewal.integration}\` there to remove the dead sign-in${subscriptions}.`;
 };
 
+/** Why a turn stopped on one of the person's own OpenCode sign-ins: it has run out, and OpenCode could not renew it. */
+export const personSignInOverSentence = (
+  machine: string,
+  providerName: string,
+  integration: string
+): string =>
+  `Your ${providerName} sign-in in OpenCode has run out, so this turn stopped. Run \`opencode auth login ${integration}\` on ${machine}, then send your message again.`;
+
 /** A name read with a vowel sound first, by its first letter ("an Anthropic API key"). */
 const VOWEL_START = /^[aeiou]/iu;
 

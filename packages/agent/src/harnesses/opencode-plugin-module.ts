@@ -66,6 +66,11 @@
  *   summary request, `ctx.session.hook("compaction")`, would hand the
  *   records to the summary model to reword, where this lists them as they
  *   are.
+ * - `ctx.session.hook("experimental.model.resolve")` and `("retry")`, on a
+ *   server that runs a workspace's sessions on the person's own sign-ins: its
+ *   copy of the one a model request uses is brought up to date first
+ *   (`keepSignInsFresh`); `ctx.rpc`, on the others, reads one of the
+ *   person's for the agent, so that it is renewed when it is due.
  * - `ctx.shell.hook("create.before")`: every shell a session's `shell` call
  *   opens acts as that session (its instance and credential, for `cawco
  *   tool` and git), and none gets the server's password or CawCo's wiring.
@@ -101,7 +106,7 @@ import { CODE_MODE_TOOL } from "@cawco/core/ask-tools";
 import { QUIET_MS } from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { type FleetMcpConfig, placeKeyOf } from "@cawco/core/fleet";
-import { folderGateId } from "@cawco/core/gateway-paths";
+import { folderGateId, PERSON_SIGN_IN_PREFIX } from "@cawco/core/gateway-paths";
 import {
   type HookEvent,
   type HookVerdict,
@@ -125,6 +130,7 @@ import type { SetHarnessConfig, SetHook } from "../fleet-set-rows";
 import { newestOf } from "../newest-file";
 import type { HeldCredential } from "./opencode-credentials";
 import { denyingRule, ownVerdict, shellRequests } from "./opencode-own-rules";
+import { PERSON_COPY, personSignInsRpc } from "./opencode-person-sign-ins";
 import { ASKED_BY_RULE } from "./opencode-rules";
 
 /**
@@ -2543,6 +2549,100 @@ const keepOwnRules = async (
   });
 };
 
+/** The copy of one of the person's sign-ins that a request to `providerID` uses here; none for a sign-in of this server's own, a key from the environment, or a provider that can't say. */
+const personCopy = async (ctx: Context, providerID: string) => {
+  try {
+    const { data } = await ctx.provider.get({ providerID });
+    const used = await ctx.integration.connection.active(
+      data.integrationID ?? providerID
+    );
+    return used?.type === "credential" && used.id.startsWith(PERSON_COPY)
+      ? used
+      : undefined;
+  } catch (error) {
+    console.error(
+      `cawco: which sign-in ${providerID} uses was not read: ${said(error)}`
+    );
+  }
+};
+
+/**
+ * Has the agent bring copy `id` up to date, and waits for it. One that has run
+ * out stops the turn in the agent's words. An agent that can't be asked now
+ * (it is starting again) leaves the copy as it is.
+ */
+const askFresh = async (workspace: string, id: string): Promise<void> => {
+  let answer: Response;
+  try {
+    answer = await fetch(
+      `${settings.hubBase}${PERSON_SIGN_IN_PREFIX}${encodeURIComponent(workspace)}/${encodeURIComponent(id)}`,
+      { method: "POST" }
+    );
+  } catch (error) {
+    console.error(`cawco: a sign-in was not looked at: ${said(error)}`);
+    return;
+  }
+  const words = await answer.text();
+  if (answer.status === 401) {
+    throw new Error(words);
+  }
+  if (!answer.ok) {
+    console.error(`cawco: a sign-in was not looked at: ${words}`);
+  }
+};
+
+/**
+ * Every model request of `workspace`'s sessions goes out on the person's
+ * sign-in as it is now: its copy here is brought up to date before OpenCode
+ * reads it. One refused all the same is brought up to date again, and the
+ * request sent once more if that changed it.
+ */
+const keepSignInsFresh = async (
+  ctx: Context,
+  workspace: string
+): Promise<void> => {
+  await ctx.session.hook("experimental.model.resolve", async ({ model }) => {
+    const copy = await personCopy(ctx, model.providerID);
+    if (copy) {
+      await askFresh(workspace, copy.id);
+    }
+  });
+  await ctx.session.hook("retry", async (event) => {
+    if (event.error.status !== 401 || event.attempt !== 2) {
+      return;
+    }
+    const copy = await personCopy(ctx, event.model.providerID);
+    if (!copy) {
+      return;
+    }
+    const value = async () =>
+      JSON.stringify(await ctx.integration.connection.resolve(copy));
+    const before = await value();
+    await askFresh(workspace, copy.id);
+    if ((await value()) !== before) {
+      event.decision = { retry: true, delay: 0 };
+    }
+  });
+};
+
+/** Lets the agent have one of the person's sign-ins read here, as a request of their own reads it. */
+const readSignIns = async (ctx: Context): Promise<void> => {
+  await ctx.rpc.register(personSignInsRpc, {
+    read: async (input) => {
+      if (!(isRecord(input) && typeof input.credentialID === "string")) {
+        throw new Error("no sign-in was named");
+      }
+      await ctx.integration.connection.resolve({
+        type: "credential",
+        id: input.credentialID,
+        label: input.credentialID,
+        method: "oauth",
+      });
+      return {};
+    },
+  });
+};
+
 const plugin: Plugin.Plugin = {
   id: settings.pluginId,
   async setup(ctx) {
@@ -2555,6 +2655,11 @@ const plugin: Plugin.Plugin = {
     await wrapShells(ctx, here);
     const events = watchEvents(ctx, here.directory);
     await transformMcp(ctx, here);
+    if (!viewWorkspace) {
+      await readSignIns(ctx);
+    } else if (process.env[CAWCO_ENV.personSignIns]) {
+      await keepSignInsFresh(ctx, viewWorkspace);
+    }
     await hookTools(ctx, here, lineage);
     await lines.watch(ctx);
     await ctx.session.hook("context", async (event) => {

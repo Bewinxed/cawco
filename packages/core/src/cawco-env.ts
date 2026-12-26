@@ -132,6 +132,12 @@ export const CAWCO_ENV = {
    * server as that workspace's, since views of one folder share its path.
    */
   viewWorkspace: "CAWCO_VIEW_WORKSPACE",
+  /**
+   * Set on an OpenCode server that runs a workspace's sessions on the
+   * person's own sign-ins (agent opencode.ts): CawCo's plugin there has the
+   * agent bring its copy of a sign-in up to date before each model request.
+   */
+  personSignIns: "CAWCO_PERSON_SIGN_INS",
   /** Which service manager the installer targets: `systemd`, `launchd`, … */
   serviceMode: "CAWCO_SERVICE_MODE",
   /**

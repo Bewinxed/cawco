@@ -14,6 +14,7 @@ import {
 } from "../harnesses/claude-rewind";
 import { readSaidWindow } from "../harnesses/claude-transcript";
 import { opencodeReads, type SessionQuery } from "./opencode-reads";
+import { keepSignIns } from "./opencode-sign-ins";
 import { usageHost } from "./usage-host";
 
 /** How an op says how far it has come, before it answers. */
@@ -29,6 +30,7 @@ const opsOf = {
   "opencode.waits": (id: string) => opencodeReads.waits(id),
   "opencode.forkCopies": (id: string) => opencodeReads.forkCopies(id),
   "opencode.backupV1": (dataHome: string) => opencodeReads.backupV1(dataHome),
+  "opencode.keepSignIns": (home: string) => keepSignIns(home),
   "usage.scan": (now: number) => usageHost.scan(now),
   /**
    * A window of a Claude conversation as it was said (claude-transcript.ts

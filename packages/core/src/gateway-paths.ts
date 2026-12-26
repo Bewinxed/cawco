@@ -15,6 +15,9 @@ export const HOSTED_PREFIX = "/mcp/local/";
 /** Where every gate's path begins on the gateway; OpenCode's plugin writes its gate URLs from it. */
 export const GATE_PREFIX = "/mcp/gate/";
 
+/** Where a workspace's OpenCode server asks for its copy of one of the person's sign-ins to be brought up to date: the workspace after it, then the copy's id. */
+export const PERSON_SIGN_IN_PREFIX = "/opencode/sign-ins/";
+
 /**
  * The gate id of an OpenCode location outside every workspace: one OpenCode
  * server runs each location's MCP servers for all its sessions, so their

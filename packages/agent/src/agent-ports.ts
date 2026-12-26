@@ -75,6 +75,8 @@ export interface OpencodeOwnCredential {
 export interface OpencodeAccountsHost {
   /** Every session in the account's server's database moved to the machine's server, and that server ended. */
   carryOut: (accountId: string) => Promise<void>;
+  /** Workspace `workspace`'s copy `copy` of one of them brought up to date before it is used (opencode.ts); why not, in the person's words, once the sign-in has run out. */
+  freshSignIn: (workspace: string, copy: string) => Promise<string | undefined>;
   /** The credential OpenCode uses for each provider on the machine's server (CawCo's own never). */
   ownCredentials: () => Promise<OpencodeOwnCredential[]>;
   /** One of those removed from the machine's server. */

@@ -22,7 +22,15 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { lstat, readFile, realpath, rm, stat, symlink } from "node:fs/promises";
+import {
+  lstat,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+} from "node:fs/promises";
 import { hostname } from "node:os";
 import { basename, join, relative } from "node:path";
 import { isGone } from "@cawco/core/absent";
@@ -123,6 +131,7 @@ import { harnessRefusedWords, harnessWords } from "@cawco/core/words/harness";
 import {
   opencodeMoveUnconfirmedSentence,
   opencodeSignInFaultWords,
+  personSignInOverSentence,
 } from "@cawco/core/words/harness-lines";
 import {
   configNotAppliedSentence,
@@ -228,6 +237,7 @@ import { listStandIns } from "../stand-ins";
 import { OpencodeServerFactsSchema } from "../stored-shapes";
 import { storeRead, storeWork } from "../stores/client";
 import type { SessionQuery, StoredSession } from "../stores/opencode-reads";
+import type { KeptSignIns } from "../stores/opencode-sign-ins";
 import { onToolsMoved, toolGate } from "../tools";
 import { workspaceRefs } from "../workspace-records";
 import { FULL_CAPABILITIES } from "./capabilities";
@@ -275,6 +285,7 @@ import {
   holdsCatalog,
   opencodeModels,
 } from "./opencode-models";
+import { PERSON_COPY, personSignInsRpc } from "./opencode-person-sign-ins";
 import {
   buildPlugin,
   OPENCODE_DIR,
@@ -2753,6 +2764,17 @@ class OpencodeHarness implements Harness<"opencode"> {
 
   /** Whether any session or subagent of this agent is on a generation of the slot's server. */
   #slotHeld(slot: ServerSlot): boolean {
+    // The person's own sign-ins are renewed on the machine's server alone
+    // ({@link #freshSignIn}): it stays up while a workspace's session is on
+    // them, as each start of it reads all of theirs.
+    if (
+      slot === this.#machine &&
+      [...this.#sessions.values()].some(
+        ({ account, view }) => view !== undefined && account === undefined
+      )
+    ) {
+      return true;
+    }
     const procIds = new Set(slot.owner.generations.map((g) => g.procId));
     return (
       [...this.#sessionOwners.values()].some((owner) =>
@@ -2926,6 +2948,7 @@ class OpencodeHarness implements Harness<"opencode"> {
           `the removal of credential ${id}`
         );
       },
+      freshSignIn: (workspace, copy) => this.#freshSignIn(workspace, copy),
     };
   }
 
@@ -3452,7 +3475,9 @@ class OpencodeHarness implements Harness<"opencode"> {
    * ran on.
    */
   async #watchRecorded(): Promise<void> {
-    await isMachineAgent();
+    if (await isMachineAgent()) {
+      await keepEverySignIn();
+    }
     await this.#loadRecorded();
     await this.#adoptStrays();
     if (!this.#holdsNothing()) {
@@ -3503,6 +3528,7 @@ class OpencodeHarness implements Harness<"opencode"> {
         ...(account === undefined ? {} : opencodeAccountEnv(account)),
         XDG_DATA_HOME: opencodeViewHome(view, account),
         [CAWCO_ENV.viewWorkspace]: view,
+        ...(account === undefined ? { [CAWCO_ENV.personSignIns]: "1" } : {}),
       }
     );
   }
@@ -4026,6 +4052,9 @@ class OpencodeHarness implements Harness<"opencode"> {
     session: OpencodeSession,
     forTurn: boolean
   ): Promise<string> {
+    if (forTurn) {
+      this.#signInsUnrenewed.clear();
+    }
     if (this.#applyGate) {
       // The promise edge of the gate.
       await runPromise(this.#applyGate.await);
@@ -4073,6 +4102,78 @@ class OpencodeHarness implements Harness<"opencode"> {
       this.#activity(identity).observeBusy(session.sessionId);
     }
     return session.sessionId;
+  }
+
+  /**
+   * The person's sign-ins OpenCode could not renew, by id, each as its row
+   * was: none is asked for again before its row changes or a message is sent.
+   */
+  readonly #signInsUnrenewed = new Map<string, string>();
+  /** The person's sign-ins being renewed, by id: a request of another session meanwhile waits for the one under way. */
+  readonly #signInRenewals = makeJoin<string, void>();
+
+  /**
+   * Workspace `workspace`'s copy `copy` of one of the person's own sign-ins
+   * brought up to the person's row, before a model request there uses it
+   * (opencode-person-sign-ins.ts). One that is due is renewed first, by
+   * OpenCode on the machine's server, which alone has what renews it. Answers
+   * why the request can't go out, once the sign-in has run out.
+   */
+  async #freshSignIn(
+    workspace: string,
+    copy: string
+  ): Promise<string | undefined> {
+    const slot = this.#views.get(homeOf(undefined, workspace));
+    if (!slot) {
+      throw new Error(`no OpenCode server runs workspace ${workspace}`);
+    }
+    const id = copy.slice(PERSON_COPY.length);
+    let { standing } = await keptSignIns(workspace, slot.client);
+    let now = standing[copy];
+    if (now?.due && this.#signInsUnrenewed.get(id) !== now.mark) {
+      await this.#signInRenewals.runPromise(id, () => this.#renewSignIn(id));
+      const asked = now.mark;
+      ({ standing } = await keptSignIns(workspace, slot.client));
+      now = standing[copy];
+      if (now?.due) {
+        this.#signInsUnrenewed.set(id, asked);
+      }
+    }
+    return now?.over
+      ? personSignInOverSentence(
+          machineLabel(hostname()),
+          opencodeModels.providerName(now.integrationID),
+          now.integrationID
+        )
+      : undefined;
+  }
+
+  /** One of the person's own sign-ins, by its id, read by the machine's server as a request of its own reads it, which renews one that is due. A refusal is said, and leaves the row as OpenCode left it. */
+  async #renewSignIn(credentialID: string): Promise<void> {
+    try {
+      const client = await this.#ensure();
+      const quiet = await quietDir();
+      const { signal } = new AbortController();
+      await assertPluginLoaded(client, quiet, this.#lifeOf(client), signal);
+      answerOf(
+        await askOpencode((options) =>
+          client.rpc.call(
+            {
+              rpcID: personSignInsRpc.id,
+              method: "read",
+              input: { credentialID },
+              ...at(quiet),
+            },
+            options
+          )
+        ),
+        "a sign-in"
+      );
+    } catch (error) {
+      console.warn(
+        `[opencode] one of the person's sign-ins was not renewed: ${errorText(error)}`
+      );
+    }
   }
 
   async #handoffIdle(): Promise<void> {
@@ -5353,6 +5454,10 @@ class OpencodeHarness implements Harness<"opencode"> {
     return this.#startSlot(slot, async () => {
       const { revision, launch } = await this.#slotRevision(slot);
       await prepareHome(opencodeViewHome(view, account), false);
+      if (account === undefined) {
+        // Before the server reads them: one an earlier build put there could be renewed from there.
+        await storeWork("opencode.keepSignIns", opencodeViewHome(view));
+      }
       await this.#adoptOrReplace(slot, launch, revision, attempt);
       const { client } = slot;
       if (!client) {
@@ -9007,43 +9112,70 @@ class OpencodeHarness implements Harness<"opencode"> {
 }
 
 /**
- * The credential a server of its own runs on: an account's, or, on a
- * view's server for no account, the machine's own sign-ins, copied from the
- * machine's server as each is there (`ownCredentials`), each under its own
- * id, which a copy made earlier keeps.
+ * The person's own sign-ins as the server of workspace `workspace` has them,
+ * its copies brought up to theirs (stores/opencode-sign-ins.ts), one it has
+ * none of yet put on it through `client`, and how each stands.
  */
+async function keptSignIns(
+  workspace: string,
+  client: OpencodeClient | null
+): Promise<KeptSignIns> {
+  const kept = await storeWork(
+    "opencode.keepSignIns",
+    opencodeViewHome(workspace)
+  );
+  if (client) {
+    for (const { id, integrationID, value } of kept.missing) {
+      await askOpencode((options) =>
+        client.credential.create(
+          {
+            id,
+            integrationID,
+            label: `The person's own sign-in, for workspace ${shortId(workspace)}`,
+            value: opencodeCredentialValue(value),
+            activate: true,
+          },
+          options
+        )
+      )
+        .then((put) => answerOf(put, "a sign-in of the person's"))
+        .catch((error: unknown) => {
+          // Another request put it there meanwhile: 409, the same copy.
+          if (!errorText(error).startsWith("ConflictError")) {
+            throw error;
+          }
+        });
+    }
+  }
+  return kept;
+}
+
+/** The copies in every workspace's data home brought up to the person's sign-ins as the agent starts, before any server there is asked for one. */
+async function keepEverySignIn(): Promise<void> {
+  const workspaces = await readdir(opencodeViewsDir()).catch(
+    (): string[] => []
+  );
+  for (const workspace of workspaces) {
+    try {
+      await storeWork("opencode.keepSignIns", opencodeViewHome(workspace));
+    } catch (error) {
+      console.warn(
+        `[opencode] workspace ${shortId(workspace)}: the person's sign-ins there were not looked at: ${errorText(error)}`
+      );
+    }
+  }
+}
+
+/** The credential a server of its own runs on: an account's, or, on a workspace's server for no account, the person's own sign-ins ({@link keptSignIns}). */
 async function putSlotCredential(
   slot: ServerSlot,
   client: OpencodeClient
 ): Promise<void> {
   if (slot.account !== undefined) {
     await putCredential(slot.account, client);
-    return;
+  } else if (slot.view !== undefined) {
+    await keptSignIns(slot.view, client);
   }
-  if (slot.view === undefined) {
-    return;
-  }
-  const own = await ownCredentials();
-  const put = await askOpencode(async (options) => {
-    const stored = new Set(
-      (await client.credential.list(options)).map((entry) => entry.id)
-    );
-    for (const credential of own) {
-      if (!stored.has(credential.id)) {
-        await client.credential.create(
-          {
-            id: credential.id,
-            integrationID: credential.integrationID,
-            label: `The machine's own sign-in, for workspace ${slot.view && shortId(slot.view)}`,
-            value: opencodeCredentialValue(credential.value),
-            activate: true,
-          },
-          options
-        );
-      }
-    }
-  });
-  answerOf(put, `the machine's sign-ins on ${slotName(slot)} server`);
 }
 
 /** Records that `sessionId` (and its children) is in the database of `home`'s server ({@link homeOf}). */
