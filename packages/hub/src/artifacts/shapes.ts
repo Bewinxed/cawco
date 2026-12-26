@@ -22,6 +22,7 @@ import type {
 } from "@cawco/core/preview/protocol";
 import type { PreviewAddress } from "@cawco/core/preview/routes";
 import type { InstanceRow } from "@cawco/core/protocol";
+import type { SendMode } from "@cawco/core/session-messages";
 import type {
   CanvasDirection,
   CanvasEdge,
@@ -864,10 +865,16 @@ export type MarksDelivery = {
     }
 );
 
+/** The message a delivery went as, while its session hasn't read it: as a turn, or a `note` read with the session's next. */
+export interface MarksSend {
+  mode: SendMode;
+  uuid: string;
+}
+
 /** Which session took a delivery of the marks, by id, or that their project holds them for one that will (core held-sends.ts); why not, when no one did. */
 export type MarksOutcome =
-  | { by: string; ok: true }
-  | { held: true; ok: true }
+  | { by: string; ok: true; send?: MarksSend }
+  | { held: true; ok: true; send?: MarksSend }
   | {
       /** Each session they could go to takes no more input. */
       ended?: true;

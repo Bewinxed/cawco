@@ -14,6 +14,7 @@ import type { FramePayload } from "@cawco/core/frames";
 import { byPerson, isQuietNote, movesCommands } from "@cawco/core/harness";
 import {
   ACT_ORIGIN,
+  ARTIFACT_ORIGIN,
   ASK_TOLD_ORIGIN,
   COMPACTION_ORIGIN,
   CONTINUATION_ORIGIN,
@@ -27,6 +28,7 @@ import type {
 } from "@cawco/core/injected";
 import {
   fromCawCo,
+  parseArtifactNotice,
   presenceLine,
   remindedContent,
   undeliveredNotice,
@@ -51,7 +53,10 @@ import type {
 import { SEND_STATES } from "@cawco/core/session-messages";
 import { shortId, shortSha } from "@cawco/core/short-id";
 import { personWords } from "@cawco/core/skill-words";
-import { withPastedText } from "@cawco/core/transcript-rules";
+import {
+  transcriptUserText,
+  withPastedText,
+} from "@cawco/core/transcript-rules";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { unhandled } from "@cawco/core/unhandled";
 import { signedOutUntil } from "@cawco/core/words/account-lines";
@@ -73,6 +78,7 @@ import type { TurnChoice } from "./decide";
 import { folderMoveHold } from "./folder-move-holds";
 import type { Unstored } from "./hub-shapes";
 import {
+  ARTIFACT_ERRORS_ORIGIN,
   CUT_TURN_ORIGINS,
   FORK_ORIGIN,
   MOVE_ENDED_ORIGIN,
@@ -514,6 +520,7 @@ export type SendsContext = Pick<
   ClosureContext,
   | "accountWords"
   | "advanceCompaction"
+  | "artifacts"
   | "atLimit"
   | "awaySends"
   | "board"
@@ -663,6 +670,19 @@ export const createSends = (ctx: SendsContext) => {
     const { origin } = row.body;
     if (origin && byPerson(origin)) {
       ctx.awaySends.moved(row);
+    }
+    if (
+      row.state !== "pending" &&
+      origin?.kind === "system" &&
+      (origin.name === ARTIFACT_ORIGIN ||
+        origin.name === ARTIFACT_ERRORS_ORIGIN)
+    ) {
+      const notice = parseArtifactNotice(
+        transcriptUserText(row.body.message) ?? ""
+      );
+      if (notice) {
+        ctx.artifacts.errorsSendMoved(notice.id, row);
+      }
     }
     // A send coming or going from pending moves its session's board row.
     if (sendsPending.note(row)) {

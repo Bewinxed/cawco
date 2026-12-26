@@ -44,6 +44,7 @@ import { problem } from "elysia";
 import type { Doc } from "yjs";
 import { CarriedFiles } from "../carried-files";
 import type { ArtifactRow } from "../db/artifacts";
+import type { SentMessageRow } from "../db/sends";
 import type { HubTimer } from "../lifetime";
 import type { ArtifactQuestion, ArtifactServiceDeps } from "./deps";
 import { directionsOf } from "./facts";
@@ -707,7 +708,7 @@ export const createMarks = (ctx: MarksContext) => {
       ctx.takenBy(outcome)
     );
     worked.heard(outcome, heardAt);
-    errorsHeard(id, errors);
+    errorsHeard(id, errors, outcome);
     savesHeard(id, saves);
     keepInkPicture(
       row,
@@ -767,16 +768,73 @@ export const createMarks = (ctx: MarksContext) => {
       ...storyErrorsOwed(row.id, meta.get("faults"), staged, already),
     ];
   };
-  /** A delivery carried these errors: the session has heard them. */
-  const errorsHeard = (id: string, errors: OwedError[]) => {
-    if (errors.length === 0) {
+  /** A delivery carried these errors: the session has them, unread while their message is ({@link errorsSendMoved}). Held on the project, no session has them, and they stay owed. */
+  const errorsHeard = (
+    id: string,
+    errors: OwedError[],
+    outcome: Extract<MarksOutcome, { ok: true }>
+  ) => {
+    const { send } = outcome;
+    if (errors.length === 0 || !("by" in outcome || send)) {
       return;
     }
     docs.transact(id, "hub", (live) => {
       const meta = docMeta(live);
       const already = meta.get("errorsHeard") ?? [];
-      meta.set("errorsHeard", heardWith(already, errors.map(errorKey)));
+      const keys = errors.map(errorKey);
+      meta.set("errorsHeard", heardWith(already, keys));
       meta.delete("errorsUntaken");
+      if (send) {
+        meta.set("errorsUnread", {
+          ...meta.get("errorsUnread"),
+          [send.uuid]: {
+            keys,
+            ...(send.mode === "note" ? { waits: true } : {}),
+          },
+        });
+      }
+    });
+  };
+  /**
+   * The message `send` that carried errors of artifact `id` moved: read, its
+   * session knows of them; sent again as another, that one carries them;
+   * never to be read, they are owed again, and the page they stand on says
+   * why.
+   */
+  const errorsSendMoved = (
+    id: string,
+    { reason, replacedBy, state, uuid }: SentMessageRow
+  ) => {
+    if (
+      state === "pending" ||
+      !db.get(id) ||
+      !getMeta(docs.doc(id), "errorsUnread")?.[uuid]
+    ) {
+      return;
+    }
+    docs.transact(id, "hub", (live) => {
+      const meta = docMeta(live);
+      const { [uuid]: moved, ...unread } = meta.get("errorsUnread") ?? {};
+      if (!moved) {
+        return;
+      }
+      if (state === "replaced" && replacedBy) {
+        unread[replacedBy] = moved;
+      } else if (state !== "read") {
+        const heard = meta.get("errorsHeard") ?? [];
+        meta.set(
+          "errorsHeard",
+          heard.filter((key) => !moved.keys.includes(key))
+        );
+        if (reason) {
+          meta.set("errorsUntaken", { why: reason });
+        }
+      }
+      if (Object.keys(unread).length > 0) {
+        meta.set("errorsUnread", unread);
+      } else {
+        meta.delete("errorsUnread");
+      }
     });
   };
   /** No session took a delivery that carried these errors: they stay owed, and the page they stand on says so. */
@@ -859,6 +917,7 @@ export const createMarks = (ctx: MarksContext) => {
     bursts,
     delivering,
     errorsOwed,
+    errorsSendMoved,
     held,
     marked,
     personMarked,

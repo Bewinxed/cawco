@@ -2947,6 +2947,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     bursts,
     delivering,
     errorsOwed,
+    errorsSendMoved,
     held,
     marked,
     personMarked,
@@ -5969,6 +5970,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   };
 
   return {
+    /** A message that carried errors of artifact `id` was read, or never will be (sends.ts `publishSend`): the page they stand on says which. */
+    errorsSendMoved,
     /** Artifact `id`'s build moved (stage-builds.ts): a design that waited on it is handed over (unbuilt.ts). */
     designBuilt: unbuilt.built,
     /** Artifact `id`'s code no longer builds, for `why`, which its session is told while its last build stands; null: it builds again (stage-builds.ts). */

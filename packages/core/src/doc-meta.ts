@@ -10,7 +10,7 @@ import type { Changed } from "./changed-things";
 import type { CommentAttachment } from "./comments/attachment";
 import type { MapChange, MapDoc } from "./doc-maps";
 import type { HeldSends, SentTo } from "./held-sends";
-import type { PageFaultsKept } from "./page-faults";
+import type { ErrorsUnread, PageFaultsKept } from "./page-faults";
 import type { ArtifactPromotion } from "./protocol";
 import type { CanvasShapes, SheetRead, StageState } from "./stage";
 
@@ -133,8 +133,10 @@ export interface DocMeta {
   draft: boolean;
   /** A design graph's frames as a browser drew them, by frame. */
   drawnShapes: CanvasShapes["drawn"];
-  /** A served artifact's page errors the agent has been told of. */
+  /** A served artifact's page errors sent to its agent, each once; not read yet while {@link errorsUnread} holds it. */
   errorsHeard: string[];
+  /** Those of {@link errorsHeard} whose message its agent hasn't read, by the message's uuid: `waits`, it starts no turn and is read with the session's next. */
+  errorsUnread: Record<string, ErrorsUnread>;
   /** Why no session took the errors still owed, as their last delivery was refused; `ended`, that each session they could go to takes no more input. Gone once one hears them. */
   errorsUntaken: { ended?: true; why: string };
   /** What a browser met drawing a page or preview at its revision now (core page-faults.ts, hub `pageFault`). */
@@ -277,6 +279,7 @@ export const META_WRITERS = {
   draft: "hub",
   drawnShapes: "hub",
   errorsHeard: "hub",
+  errorsUnread: "hub",
   errorsUntaken: "hub",
   faults: "hub",
   folderKey: "hub",

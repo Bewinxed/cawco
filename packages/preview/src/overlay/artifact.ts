@@ -702,6 +702,7 @@ export const artifact = {
       /** What a design's agent has been told of its errors (hub artifacts/marks.ts). */
       errorsTold: {
         heard: meta.get("errorsHeard") ?? [],
+        unread: Object.values(meta.get("errorsUnread") ?? {}),
         untaken: meta.get("errorsUntaken") ?? null,
       },
       /** When the session last changed it, a revision or a new ask; null before. */

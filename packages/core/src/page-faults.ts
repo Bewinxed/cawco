@@ -99,11 +99,19 @@ export interface DesignFault {
   fault: Extract<PageFault, { kind: "error" }>;
 }
 
+/** Problems sent to a design's agent in one message it hasn't read, by their keys; `waits`: it starts no turn, and is read with the session's next. */
+export interface ErrorsUnread {
+  keys: string[];
+  waits?: true;
+}
+
 /** The overlay to the design graph's canvas, on the window: what the design's agent has been told, as its doc says now and at each change of it. */
 export const DESIGN_FAULTS_TOLD_EVENT = "cawco:design-faults-told";
 export interface DesignFaultsTold {
-  /** Each problem a session has heard, by its key, which ends in the error's message (`meta.errorsHeard`). */
+  /** Each problem sent to a session, by its key, which ends in the error's message (`meta.errorsHeard`). */
   heard: readonly string[];
+  /** Each message of them no session has read yet (`meta.errorsUnread`); not said by the overlay of a hub older than this page's machine. */
+  unread?: readonly ErrorsUnread[];
   /** Why no session took what is still owed (`meta.errorsUntaken`); null while none has refused it. */
   untaken: { ended?: true; why: string } | null;
 }
