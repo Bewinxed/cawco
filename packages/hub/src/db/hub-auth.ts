@@ -59,7 +59,11 @@ export const pageKeysOf = (db: BunSQLiteDatabase) =>
     .where(eq(ownerPageKeys.deviceId, sql.placeholder("deviceId")))
     .prepare();
 
-export const hubAuthDb = (db: BunSQLiteDatabase): HubAuthDb => {
+/** `passesEnded` is told as preview passes go with what let them stand (db/preview-passes.ts). */
+export const hubAuthDb = (
+  db: BunSQLiteDatabase,
+  passesEnded: () => void
+): HubAuthDb => {
   // Read at every request the gate sees (hub-auth.ts `mode`): prepared once.
   // Built and prepared afresh each time, it was the gate's largest cost in
   // a restarted hub's profile (hub-restart-load, 2026-10-23). Still read
@@ -108,12 +112,18 @@ export const hubAuthDb = (db: BunSQLiteDatabase): HubAuthDb => {
     addDevice: (row) => {
       db.insert(ownerDevices).values(row).run();
     },
-    removeDevice: (id) =>
-      db
-        .delete(ownerDevices)
-        .where(eq(ownerDevices.id, id))
-        .returning({ id: ownerDevices.id })
-        .all().length > 0,
+    removeDevice: (id) => {
+      const gone =
+        db
+          .delete(ownerDevices)
+          .where(eq(ownerDevices.id, id))
+          .returning({ id: ownerDevices.id })
+          .all().length > 0;
+      if (gone) {
+        passesEnded();
+      }
+      return gone;
+    },
     touchDevice: (id, at, address) => {
       db.update(ownerDevices)
         .set({ lastUsedAt: at, lastAddress: address })
@@ -162,6 +172,7 @@ export const hubAuthDb = (db: BunSQLiteDatabase): HubAuthDb => {
           tx.delete(machineKeys).run();
         }
       });
+      passesEnded();
     },
   };
 };

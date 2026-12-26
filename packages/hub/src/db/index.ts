@@ -197,6 +197,8 @@ interface HubStore {
    * its change log after one. A write that changed none of it is not heard.
    */
   readonly onLogged: (listener: () => void) => void;
+  /** Hears each time a preview's pass goes, or is to end sooner than it was (db/preview-passes.ts). */
+  readonly onPassesEnded: (listener: () => void) => void;
   /** The moves sessions owe to their next launch, one per session (owed-moves.ts). */
   readonly owedMoves: OwedMovesDb;
   /** The folders of their own the sessions of a machine run in, and those deleted sessions left behind (own-folders.ts). */
@@ -370,6 +372,12 @@ const make = async (path: string): Promise<DbShape> => {
   // sets what was there) wakes nothing: each once wanted a board publish,
   // 58 a second on build-box while its sessions streamed (2026-11-19).
   const loggedListeners: (() => void)[] = [];
+  const passListeners: (() => void)[] = [];
+  const passesEnded = (): void => {
+    for (const listener of passListeners) {
+      listener();
+    }
+  };
   let looking = false;
   hearWrites(db.$client, () => {
     if (looking) {
@@ -425,6 +433,9 @@ const make = async (path: string): Promise<DbShape> => {
     revokedAmong: core.revokedAmong,
     onCredentialsRevoked: core.onCredentialsRevoked,
     close: () => closeWal(db.$client),
+    onPassesEnded: (listener) => {
+      passListeners.push(listener);
+    },
     onLogged: (listener) => {
       loggedListeners.push(listener);
     },
@@ -465,7 +476,7 @@ const make = async (path: string): Promise<DbShape> => {
     taskLinks: core.taskLinksOf,
     taskWaitFlags: taskWaitFlagsDb(db),
     taskInput: taskInputDb(db),
-    hubAuth: hubAuthDb(db),
+    hubAuth: hubAuthDb(db, passesEnded),
     artifacts: artifactsDb(db, core),
     find: findDb(db),
     previews: previewsDb(db),
@@ -476,7 +487,7 @@ const make = async (path: string): Promise<DbShape> => {
     sessionViewed: sessionViewedDb(db),
     owedMoves: owedMovesDb(db),
     heldPicks: heldPicksDb(db),
-    previewPasses: previewPassesDb(db),
+    previewPasses: previewPassesDb(db, passesEnded),
     documents: artifactDocumentsDb(db),
     pageStores: pageStoresDb(db),
     ownFolders: ownFoldersDb(db),

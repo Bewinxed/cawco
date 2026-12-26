@@ -1349,9 +1349,10 @@ export interface PreviewSocket {
    * A viewer the socket is, counted when it opens and released when it
    * closes: a stage counts its viewers by it (agent `stage.ts`). Counted at
    * the open, never at the upgrade's request, so a page that goes before its
-   * socket opens (a reload under it) leaves no count behind.
+   * socket opens (a reload under it) leaves no count behind. Handed the
+   * socket it is, for what may end it (hub preview-server/standing.ts).
    */
-  viewer?: () => () => void;
+  viewer?: (socket: PreviewSocketEnd) => () => void;
 }
 
 /**
@@ -1616,7 +1617,7 @@ export const previewWebSocket = {
       socket.close(1011, "Preview connection failed");
       return;
     }
-    data.release = data.viewer?.();
+    data.release = data.viewer?.(socket);
     upstream.onmessage = (event) => {
       if (!data.closed) {
         sendInOrder(socket, event.data as string | ArrayBuffer);

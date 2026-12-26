@@ -113,6 +113,8 @@ export interface TailnetServing {
 export type HubSays =
   /** What the listeners stand on moved: the port rows, the mode or its pattern. Each is answered by one `bound`, in turn. */
   | { type: "ports" }
+  /** A pass ended before its time, or ends sooner than it did: what stands on one is looked at again (standing.ts). */
+  | { type: "passes" }
   /** The origins that may frame a preview, and hello its overlay (preview.ts `previewParents`). */
   | { type: "parents"; parents: string[] }
   /** The tailnet's HTTPS: every preview port's TLS twin serves with it; null while none. */
@@ -161,6 +163,7 @@ const TailnetServingSchema = z.object({
 
 const HubSaysSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ports") }),
+  z.object({ type: z.literal("passes") }),
   z.object({ type: z.literal("parents"), parents: z.array(z.string()) }),
   z.object({
     type: z.literal("tailnet"),

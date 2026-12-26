@@ -6309,6 +6309,10 @@ export const createServer = (
    */
   const previewLink = Context.get(services, PreviewLink);
   onParents(previewLink.framedBy);
+  // Said once the write that ended them has committed: the server reads the rows.
+  db.onPassesEnded(() =>
+    queueMicrotask(() => previewLink.say({ type: "passes" }))
+  );
   /** The origins whose pages kept the person's words before the update core unsent-words.ts names (unsent-origins.ts). */
   const unsentOrigins = createUnsentOrigins({
     db: db.previews,

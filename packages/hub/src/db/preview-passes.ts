@@ -23,6 +23,8 @@ export type PreviewPassGiven = Omit<
  * `preview_pass_origins` rows name.
  */
 export interface PreviewPassesDb {
+  /** When pass `id` ends, as its row says; undefined once it is gone. */
+  readonly endOf: (id: string) => Date | undefined;
   /**
    * The live pass whose token hashes to `tokenHash`, when it opens origin
    * `key`: the person's opens every one, and alone learns of a name nobody
@@ -75,7 +77,17 @@ const revoked = (by: PassesNamed) => {
     : eq(previewPasses.tokenHash, by.tokenHash);
 };
 
-export const previewPassesDb = (db: BunSQLiteDatabase): PreviewPassesDb => ({
+/** `ended` is told each time a pass goes, or is to end sooner than it was. */
+export const previewPassesDb = (
+  db: BunSQLiteDatabase,
+  ended: () => void = () => undefined
+): PreviewPassesDb => ({
+  endOf: (id) =>
+    db
+      .select({ at: previewPasses.expiresAt })
+      .from(previewPasses)
+      .where(eq(previewPasses.id, id))
+      .get()?.at,
   live: (tokenHash, now, key) => {
     const found = db
       .select({ pass: previewPasses, kind: ownerDevices.kind })
@@ -121,8 +133,8 @@ export const previewPassesDb = (db: BunSQLiteDatabase): PreviewPassesDb => ({
         )
       )
       .get() !== undefined,
-  open: ({ opens, ...row }, replacing) =>
-    db.transaction((tx) => {
+  open: ({ opens, ...row }, replacing) => {
+    const given = db.transaction((tx) => {
       tx.delete(previewPasses)
         .where(lte(previewPasses.expiresAt, row.createdAt))
         .run();
@@ -157,13 +169,23 @@ export const previewPassesDb = (db: BunSQLiteDatabase): PreviewPassesDb => ({
           .run();
       }
       return true;
-    }),
-  revoke: (by) =>
-    db
+    });
+    if (replacing) {
+      ended();
+    }
+    return given;
+  },
+  revoke: (by) => {
+    const gone = db
       .delete(previewPasses)
       .where(revoked(by))
       .returning({ id: previewPasses.id })
-      .all().length,
+      .all().length;
+    if (gone > 0) {
+      ended();
+    }
+    return gone;
+  },
   touch: (id, at) => {
     db.update(previewPasses)
       .set({ lastSeenAt: at })
