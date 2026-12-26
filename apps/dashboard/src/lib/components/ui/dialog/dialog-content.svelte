@@ -17,7 +17,11 @@
    * (Breakpoints: 640px), the drawer's one bottom sheet: the raised surface
    * full-bleed, flush on the screen's foot, 12px top corners, the hairline
    * on its top edge, the grabber, the content 16px in from the sides and
-   * 16px plus the safe area above the foot, up to 85dvh; it slides its whole
+   * 16px plus the safe area above the foot, up to 85dvh. It stands on a
+   * keyboard as the drawer does and from the same figure: its box keeps the
+   * foot clear (`data-safe-bottom`, `data-keyboard-rides`,
+   * platform/keyboard.svelte.ts), so what scrolls in it ends over the keys.
+   * It slides its whole
    * height in and out as the kit's sheets do (motion/drag `slides`), fading
    * over --duration-fast with reduced motion, and a finger drags it down to
    * put it away, by its header, or by its body scrolled to its top. At every width what it holds stands clear of the
@@ -28,8 +32,8 @@
    */
   export const dialogTrayVariants = tv({
     slots: {
-      tray: "safe-sides surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-safe-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-(--pop-clear) phone:starting:data-open:opacity-(--pop-clear) phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-rise))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-rise))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-dvh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:will-change-transform",
-      body: "phone:p-inset max-phone:px-safe-inset max-phone:pb-safe-inset",
+      tray: "safe-sides surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-safe-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-(--pop-clear) phone:starting:data-open:opacity-(--pop-clear) phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-rise))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-rise))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-dvh-85 max-phone:w-full max-phone:pb-safe-bottom max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:will-change-transform",
+      body: "phone:p-inset max-phone:px-safe-inset max-phone:pb-inset",
       /** The sheet's grabber, the drawer's own (ui/drawer), under the phone line only. */
       grabber: "max-phone:touch-pan-x phone:hidden",
       /** Close (ui/layer-close): the kit's one layer Close, ending the
@@ -70,7 +74,7 @@
    * stays inside it without scrolling it. With the padding on the frame
    * round it, the scroller's box ended at the footer buttons' bottom edge
    * and cut their shadow (pin 96). `flush`, for what draws its own
-   * padding, gaps and clearance (the safe area still kept on the sheet);
+   * padding, gaps and clearance (the sheet still keeps the safe area);
    * `document`, for a document (a diff) that lays itself out in a column
    * and scrolls in its own viewer.
    */
@@ -90,12 +94,12 @@
          edge sheet: a footer's buttons drew a scrollbar under it). What it
          holds stands on a page's inset (`steps-in-page`): a dialog holds a
          page of its own, wherever it opens. */
-      grid: "steps-in-page grid min-h-0 flex-1 grid-cols-1 gap-groups overflow-y-auto fold-room-0 [&:has(>[data-slot=dialog-header]_[data-slot=icon-tile])]:[--dialog-text-edge:var(--spacing-dialog-text-edge-tile)] [&>:not([data-slot=dialog-header])]:ms-dialog-text-edge",
+      grid: "steps-in-page grid min-h-0 flex-1 grid-cols-1 gap-groups overflow-y-auto fold-room-0 has-data-sticky-foot:scroll-pb-sticky-foot-room [&:has(>[data-slot=dialog-header]_[data-slot=icon-tile])]:[--dialog-text-edge:var(--spacing-dialog-text-edge-tile)] [&>:not([data-slot=dialog-header])]:ms-dialog-text-edge",
     },
     variants: {
       bodyPad: {
         flush: {
-          grid: "gap-0 p-0 phone:p-0 max-phone:px-safe max-phone:pb-safe-bottom",
+          grid: "gap-0 p-0 phone:p-0 max-phone:px-safe max-phone:pb-0",
         },
       },
       body: { document: { grid: "flex flex-col overflow-hidden fold-flat" } },
@@ -221,6 +225,8 @@
   <DialogPrimitive.Content
     {preventOverflowTextSelection}
     class={cn(tray.tray(), dialogContentVariants({ size, width }), className)}
+    data-keyboard-rides={sheet.current ? "" : undefined}
+    data-safe-bottom={sheet.current ? "" : undefined}
     data-slot="dialog-content"
     interactOutsideBehavior={modal && role !== "alertdialog"
       ? "close"

@@ -22,7 +22,14 @@
  * page the window shows, cut at the page's end (WKWebViewIOS
  * `_createVisibleContentRectUpdate`): a page panned 396px over the keyboard
  * read 416 of 812 with the layout as tall as ever, which passed for the
- * platform having made the room.
+ * platform having made the room. Its height alone is read: the visual
+ * viewport's `offsetTop` is counted from the layout viewport's top, where the
+ * shell's own top is, while `getBoundingClientRect` in WebKit is counted from
+ * the visual viewport's (LocalFrameView `documentToClientOffset`; bug 306779
+ * has it counted from the layout's for one site alone). Taken off the shell's
+ * drawn foot, a pan counted twice: with the page panned 146px over a keyboard
+ * 328px up, the composer stood 36px up, behind the keys (27.3 Simulator,
+ * 2026-12-26).
  *
  * Where it goes. On the boxes on the screen's foot that hold the field being
  * typed in, and on the boxes beside them that stand clear of what stands on
@@ -66,13 +73,24 @@
  * FocusController `setFocusedElement`): a `preventScroll` said in the focus's
  * own event was undone by the press it came from, and Safari panned every
  * time. So it is said where nothing places a caret after it and the focus is
- * still to be sent: at the window, in the event the press ends with (its
- * click, pointerup or touchend: the caret was placed in its mousedown, and
- * WebKit sends the focus in the next frame, WebPage `updateRendering`),
- * and, with a keyboard up already (its ↑ ↓, a script's move to the next
- * field), in the delivery of the frame that sends it. With none up, it is
- * never said in a frame of its own: the focus would no longer count as the
- * person's, and no keyboard would come.
+ * still to be sent (WebKit sends it in the next frame, WebPage
+ * `updateRendering`): at the window, in the event the press ends with (its
+ * click, pointerup or touchend: the caret was placed in its mousedown); and,
+ * for a focus a script makes, in the microtask after that script, its
+ * `focus()` having placed the caret before it returned. It is never said in
+ * a frame of its own: the focus would no longer count as the person's, and
+ * no keyboard would come.
+ *
+ * With a keyboard up already, first is what counts: WebKit takes no second
+ * focus of a field while its input view shows (WebPage
+ * `shouldDispatchUpdateAfterFocusingElement`), so a `preventScroll` said
+ * after the focus is dropped and Safari pans. The page gives such a field the
+ * focus itself, ahead of WebKit: a pressed one at the press's `mousedown`,
+ * which then finds it focused and places its caret; any other (the keyboard's
+ * ↑ ↓, a label, a script's move to the next field) as the field before it
+ * lets go, `focusout`, which WebKit reads as the page's own choice and leaves
+ * alone. A press is not left to the second: a focus moved from under a
+ * `mousedown` ends that press, and no caret is placed.
  *
  * At the window's capture, the first to hear the event, so nothing on its
  * way stops it short. Heard as it bubbled back, a click the page stopped
@@ -132,6 +150,10 @@ function footBoxes(field: Element | null): HTMLElement[] {
   return boxes;
 }
 
+/** What takes the focus of a press on it or in it. */
+const FIELD =
+  'input, textarea, [contenteditable]:not([contenteditable="false"])';
+
 /** The field a focus landed in, if it rides the keyboard by itself. */
 const riding = (node: EventTarget | null): HTMLElement | null =>
   node instanceof HTMLElement &&
@@ -163,7 +185,7 @@ class SoftKeyboard {
   focused = $state.raw<Element | null>(null);
   /** The field the keys were last taken for, held until the keyboard has gone with it. */
   holder = $state.raw<Element | null>(null);
-  /** The visual viewport's foot, in the coordinates fixed boxes stand in, px: where a keyboard's top stands. */
+  /** The visual viewport's foot, in the coordinates `getBoundingClientRect` answers in, px: where a keyboard's top stands. */
   foot = $state(0);
   /** The figure last given to the boxes grew: what stands on the keyboard takes it at once, where a fall eases. */
   rising = $state(false);
@@ -192,8 +214,8 @@ export const softKeyboard = new SoftKeyboard();
 /**
  * On the shell, a fixed box as tall as the window: its foot is the foot
  * every box standing on the window's foot stands on, measured against the
- * visual viewport's foot. Both are in the coordinates fixed boxes stand in:
- * `offsetTop` is the visual viewport's offset from the layout viewport.
+ * visual viewport's foot, both from the layout viewport's top (above, "What it
+ * is measured against").
  *
  * Only where a soft keyboard can rise: a touch screen among the pointers
  * (`any-pointer: coarse`). With none, nothing ever covers the window's foot,
@@ -259,15 +281,14 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     // A pinch zoom shrinks the visual viewport with no keyboard, and so does
     // a keyboard that is on its way off.
     const none = Math.abs(viewport.scale - 1) > 0.01 || !keysHeld();
+    const { height: tall, top } = shell.getBoundingClientRect();
+    // From the shell's top, which is the layout viewport's.
     const foot = viewport.offsetTop + viewport.height;
-    const stands = shell.getBoundingClientRect();
     return {
-      foot: Math.round(foot),
-      height: none
-        ? 0
-        : Math.max(0, Math.round(stands.height - viewport.height)),
-      inset: none ? 0 : Math.max(0, Math.round(stands.bottom - foot)),
-      roomed: keysTaken() && Math.round(stands.height) < rest,
+      foot: Math.round(top + foot),
+      height: none ? 0 : Math.max(0, Math.round(tall - viewport.height)),
+      inset: none ? 0 : Math.max(0, Math.round(tall - foot)),
+      roomed: keysTaken() && Math.round(tall) < rest,
     };
   };
 
@@ -354,22 +375,20 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     }
   };
 
-  /** The riding field the focus last came to, until the frame that sends it on. */
+  /** The riding field the focus last came to, until the frame after. */
   let fresh: HTMLElement | null = null;
-  /** The field being focused again, while its own `focus()` runs. */
+  let freshFrame = 0;
+  /** The field being given the focus, while its own `focus()` runs. */
   let refocusing: HTMLElement | null = null;
   /**
-   * The field that has the focus takes it again with the scroll left out (see
-   * above), once: WebKit on iOS 27.3 sends a focused field's `focus()` its
+   * The field takes the focus, or takes it again, with the scroll left out
+   * (see above), once: WebKit on iOS 27.3 sends a focused field's `focus()` its
    * focus events again (WebPage `elementDidRefocus`), so the `focusin` the
    * call raises lands back here, and saying it again from inside it ran until
    * the stack overflowed and the page stopped (the owner's iPhone, 18 Dec:
    * "Maximum call stack size exceeded" through `focus` and this handler).
    */
   const hold = (field: HTMLElement) => {
-    if (refocusing === field) {
-      return;
-    }
     refocusing = field;
     try {
       field.focus({ preventScroll: true });
@@ -377,29 +396,48 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
       refocusing = null;
     }
   };
-  const sending = frameObserver(() => undefined, {
-    read: () => {
-      const field = fresh;
-      fresh = null;
-      if (field && field === document.activeElement && softKeyboard.up) {
-        hold(field);
-      }
-    },
-  });
 
   const moved = (event: FocusEvent) => {
     if (event.type === "focusin") {
-      fresh = riding(event.target);
-      if (fresh) {
-        // At once, for a focus no event of its own ends (a long press).
-        hold(fresh);
-        if (!sending.readInFrame()) {
-          sending.readNext();
-        }
+      const field = riding(event.target);
+      fresh = field;
+      cancelAnimationFrame(freshFrame);
+      freshFrame = requestAnimationFrame(() => {
+        fresh = null;
+      });
+      // One this page gives is said with its options already.
+      if (field && field !== refocusing) {
+        // At once, for a focus no event of its own ends (a long press), and
+        // once the script that made it, if one did, is done.
+        hold(field);
+        queueMicrotask(() => {
+          if (field === fresh && field === document.activeElement) {
+            hold(field);
+          }
+        });
       }
     }
     taken();
   };
+
+  /** With a keyboard up, a field about to have the focus takes it from here, with no pan (see above). */
+  const ahead = (field: HTMLElement | null) => {
+    if (
+      field &&
+      softKeyboard.up &&
+      field !== document.activeElement &&
+      field !== refocusing
+    ) {
+      hold(field);
+    }
+  };
+  const pressed = (event: MouseEvent) => {
+    if (event.target instanceof Element) {
+      ahead(riding(event.target.closest(FIELD)));
+    }
+  };
+  /** Heard at the window as it bubbles, once the page has heard it. */
+  const passed = (event: FocusEvent) => ahead(riding(event.relatedTarget));
 
   /**
    * The end of an event that can bring the focus: one that came in it, or a
@@ -409,11 +447,11 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
    */
   const ended = (event: Event) => {
     const field = riding(document.activeElement);
-    const pressed =
+    const inField =
       event.type === "click" &&
       event.target instanceof Node &&
       field?.contains(event.target);
-    if (field && (field === fresh || pressed)) {
+    if (field && (field === fresh || inField)) {
       hold(field);
     }
   };
@@ -425,6 +463,8 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   window.addEventListener("focus", taken);
   document.addEventListener("focusin", moved);
   document.addEventListener("focusout", moved);
+  window.addEventListener("focusout", passed);
+  window.addEventListener("mousedown", pressed, { capture: true });
   for (const type of ENDS) {
     window.addEventListener(type, ended, { capture: true });
   }
@@ -439,10 +479,12 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     window.removeEventListener("focus", taken);
     document.removeEventListener("focusin", moved);
     document.removeEventListener("focusout", moved);
+    window.removeEventListener("focusout", passed);
+    window.removeEventListener("mousedown", pressed, { capture: true });
     for (const type of ENDS) {
       window.removeEventListener(type, ended, { capture: true });
     }
-    sending.disconnect();
+    cancelAnimationFrame(freshFrame);
     reading.disconnect();
     inView.disconnect();
     for (const box of holding) {
