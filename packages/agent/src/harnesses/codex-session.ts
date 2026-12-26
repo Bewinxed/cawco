@@ -61,6 +61,7 @@ import {
   type FleetMcpTakeAnswer,
   type MoveEnded,
 } from "@cawco/core/session/controls";
+import { ownSessionEnvironment } from "@cawco/core/session-env";
 import {
   MESSAGES_HELD,
   MESSAGES_READ,
@@ -179,7 +180,7 @@ import {
   type EarlierAnswer,
 } from "./codex-rpc";
 import { codexRuling } from "./codex-rules";
-import { commandEnv, movedGateway } from "./command-env";
+import { commandEnv, movedGateway, startedEnvironment } from "./command-env";
 import { credentialControls } from "./credential-controls";
 import { refusedCallLine } from "./refused-call";
 import { sessionMemory } from "./session-memory";
@@ -3011,7 +3012,9 @@ const fleetOf = (
 /** Where a session's hook runs, and which of the fleet's hooks it takes. */
 const hookPlaceOf = (
   spec: SpawnPayload,
-  ctx: HarnessContext
+  ctx: HarnessContext,
+  /** What its app-server was started with, which every command of the session gets. */
+  started: Readonly<Record<string, string>>
 ): CodexHookPlace => {
   const accountId = spec.accountDir?.accountId;
   return {
@@ -3022,6 +3025,7 @@ const hookPlaceOf = (
         ctx.instanceId,
         sessionCredentialOf(ctx.instanceId)
       ),
+    env: ownSessionEnvironment(started),
     clean: spec.clean === true,
     fence: spec.fence === true,
     ...(ctx.boundary ? { boundary: ctx.boundary } : {}),
@@ -3084,6 +3088,14 @@ export const spawnCodex = async (
   const client = await codexKeepers.current();
   const procId = procIdFor("codex", ctx.instanceId);
   await codexKeepers.replaceElsewhere(procId, client);
+  const env = codexEnv(codex, accountId, {
+    ...commandEnv(ctx),
+    // The port its thread's config names, for the agent that takes it
+    // back ({@link movedGateway}).
+    [CAWCO_ENV.mcpPort]: String(mcpGatewayPort()),
+    ...startedMcpEnv(fleet, ANSWERS_CODEX_HOOK),
+    ...hookEnv,
+  });
   await client.spawnProc(
     procId,
     // On the host, where its account's sign-in is: a workspace's tools run
@@ -3092,21 +3104,14 @@ export const spawnCodex = async (
       command: codex.bin,
       args: ["app-server"],
       cwd: ctx.cwd,
-      env: codexEnv(codex, accountId, {
-        ...commandEnv(ctx),
-        // The port its thread's config names, for the agent that takes it
-        // back ({@link movedGateway}).
-        [CAWCO_ENV.mcpPort]: String(mcpGatewayPort()),
-        ...startedMcpEnv(fleet, ANSWERS_CODEX_HOOK),
-        ...hookEnv,
-      }),
+      env,
     }
   );
   const proc = await codexKeepers.holding(procId);
   if (!proc) {
     throw new Error("Codex's app-server did not start");
   }
-  const hook = new CodexHook(hookPlaceOf(spec, ctx), held);
+  const hook = new CodexHook(hookPlaceOf(spec, ctx, env), held);
   const session = new CodexSession(
     client,
     ctx,
@@ -3190,7 +3195,12 @@ export const adoptCodex = async (
     throw new Error(`Codex's app-server for ${spec.instanceId} is gone`);
   }
   const heldTo = await startedHeld(held.pid);
-  const hook = heldTo && new CodexHook(hookPlaceOf(spec, ctx), heldTo);
+  const hook =
+    heldTo &&
+    new CodexHook(
+      hookPlaceOf(spec, ctx, await startedEnvironment(held.pid)),
+      heldTo
+    );
   // First, so a call that waits on it goes on.
   await hook?.serve(ctx.instanceId);
   try {
