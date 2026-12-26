@@ -142,13 +142,14 @@
       <span>{title}</span>
       <span class="sr-only">{stateWord(item)}</span>
     </h2>
-    <p
-      class="rail-hang mb-items max-w-measure text-tx type-body"
-      data-slot="lede"
-    >
-      <AskedWords
-        text={item.kind === "directions" ? item.ask : item.card.question}
-      />
+    <p class="rail-hang mb-items text-tx type-body" data-slot="lede">
+      <!-- The direction stands on a box inside: the paragraph's own hang
+           is logical, and would change sides with it. -->
+      <span class="me-auto block w-full max-w-measure" dir="auto"
+        ><AskedWords
+          text={item.kind === "directions" ? item.ask : item.card.question}
+        /></span
+      >
     </p>
     {#if picked.length > 0}
       <div
@@ -159,7 +160,7 @@
       >
         {#each picked as one (one.at)}
           <span class={chipVariants()} data-chosen data-slot="sel">
-            <span>{one.label}</span>
+            <span dir="auto">{one.label}</span>
           </span>
         {/each}
       </div>

@@ -300,6 +300,7 @@
           !setupPage && "in-data-cawco-headed:hidden",
         ]}
         data-slot="page-head"
+        dir="auto"
       >
         <span class="mark-cell">
           <img

@@ -3333,9 +3333,9 @@ public enum Words {
         /// The writer's mark on the option it recommended.
         public static let recommended = "Recommended"
 
-        /// A live card's why, as the writer's advice: the option it recommends by its label, then why (the Decision's `why`).
-        public static func advice(label: String, why: String) -> String {
-            "Recommended: \(label). \(why)"
+        /// Leads the writer's advice on a live card: the option it recommends by its label, before why (the Decision's `why`).
+        public static func adviceLead(label: String) -> String {
+            "Recommended: \(label)."
         }
 
         /// The writer's mark on the option that stands today.
@@ -3344,10 +3344,8 @@ public enum Words {
         /// The writer's mark on an option that can't be undone, or reaches beyond his machines.
         public static let irreversible = "Can't be undone"
 
-        /// What the writer is unsure of that would change its recommendation, after the recommendation.
-        public static func doubt(doubt: String) -> String {
-            "Unsure: \(doubt)"
-        }
+        /// Leads what the writer is unsure of that would change its recommendation, after the recommendation.
+        public static let doubtLead = "Unsure:"
 
         /// A Preview of a page-sized design: it at the front of the session's panel, at the panel's whole size.
         public static let openFull = "Open full size"

@@ -2024,7 +2024,7 @@
               </span>
               <span
                 class="min-w-0 flex-auto overflow-clip text-start text-ellipsis whitespace-nowrap"
-                >{summary}</span
+                dir="auto">{summary}</span
               >
               {#if ask.behind.length > 0}
                 <span data-slot="num" class="flex-none font-normal num"

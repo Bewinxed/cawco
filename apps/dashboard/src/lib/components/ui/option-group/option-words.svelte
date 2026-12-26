@@ -71,15 +71,17 @@
   {#if line || cost || builds}
     <span class="flex min-w-0 flex-col gap-inside" id="{id}-said">
       {#if line}
-        <span class="type-body text-pretty wrap-anywhere text-tx-2">{line}</span
+        <span class="type-body text-pretty wrap-anywhere text-tx-2" dir="auto"
+          >{line}</span
         >
       {/if}
       {#if cost}
-        <span class="type-meta text-pretty wrap-anywhere text-tx-2">{cost}</span
+        <span class="type-meta text-pretty wrap-anywhere text-tx-2" dir="auto"
+          >{cost}</span
         >
       {/if}
       {#if builds}
-        <span class="type-meta text-pretty wrap-anywhere text-tx-2"
+        <span class="type-meta text-pretty wrap-anywhere text-tx-2" dir="auto"
           >{builds}</span
         >
       {/if}
@@ -91,6 +93,7 @@
   <span
     class="flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-inside"
     data-slot="option-name"
+    dir="auto"
   >
     <span class="min-w-0 type-label text-pretty wrap-anywhere" id="{id}-label"
       >{label}</span

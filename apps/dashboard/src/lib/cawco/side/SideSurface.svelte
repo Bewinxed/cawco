@@ -837,6 +837,7 @@
           data-slot="title"
           aria-describedby={subtitle ? subtitleId : undefined}
           class="m-0 truncate text-tx type-title"
+          dir="auto"
           title={subtitle || undefined}
         >
           {title}

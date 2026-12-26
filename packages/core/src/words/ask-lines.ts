@@ -97,8 +97,9 @@ export const recommendedWords = (recommended: {
   why?: string;
 }): string =>
   [
-    decisionsWords.advice(recommended.option, recommended.why ?? "").trim(),
-    recommended.doubt ? decisionsWords.doubt(recommended.doubt) : "",
+    decisionsWords.adviceLead(recommended.option),
+    recommended.why,
+    recommended.doubt ? `${decisionsWords.doubtLead} ${recommended.doubt}` : "",
   ]
     .filter(Boolean)
     .join(" ");

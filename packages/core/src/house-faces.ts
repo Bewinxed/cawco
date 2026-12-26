@@ -35,8 +35,9 @@
  *   (scripts/house-faces.ts), holding the pieces to the whole file;
  *   `bun run faces:check` says when it is stale.
  * - A program's words are drawn in the sans face, so {@link undrawn} reads
- *   them against its coverage; the hub refuses a program with a character
- *   it lacks (hub decision-program.ts).
+ *   them against its coverage; the hub refuses a program with a sign it
+ *   lacks (hub decision-program.ts). Writing in a script it lacks is drawn
+ *   in the reader's own font.
  * - Each face has a fallback of its own (`<family> Fallback`, next in the
  *   tokens' font stacks): a face every desk and phone has locally, sized and
  *   given the face's ascent, descent and line gap by `size-adjust` and its
@@ -851,14 +852,33 @@ export const facePreloads = (at: string): string =>
 /** The sans face's family name, as a page's CSS names it. */
 export const SANS_FAMILY = COVERAGE.faces.sans.family;
 
-/** The characters of `text` the sans face can't draw, each once, in the order they first stand. */
+/**
+ * A character of somebody's writing: a letter, a mark that sits on one, a
+ * decimal digit, punctuation, or anything else Unicode gives a script of its
+ * own (Tamil's ௰, Arabic's ۩); and the full-width forms an East Asian
+ * keyboard types (～, ＋), which Unicode counts as no script's. One the face
+ * lacks is drawn in the reader's own font, as every other surface draws it.
+ */
+const WRITING =
+  /[\p{L}\p{Mn}\p{Mc}\p{Nd}\p{P}\uFF01-\uFF5E\uFFE0-\uFFE6]|[^\p{Script=Common}\p{Script=Inherited}\p{Script=Unknown}]/u;
+
+/** A sign whatever its category says: an emoji or pictograph, or a dingbat (whose brackets are punctuation). */
+const SIGN = /[\p{Extended_Pictographic}\u2700-\u27BF]/u;
+
+/**
+ * The signs of `text` the sans face can't draw, each once, in the order they
+ * first stand: what would show as an empty box or in a foreign look where a
+ * word or an icon belongs (an emoji, a pictograph, a dingbat, an arrow, box
+ * drawing). Writing in any script is never one.
+ */
 export const undrawn = (text: string): string[] => [
   ...new Set(
     [...text].filter(
       (char) =>
         !(
           LAYOUT_ONLY.test(char) ||
-          holds(COVERAGE.faces.sans.ranges, char.codePointAt(0) ?? 0)
+          holds(COVERAGE.faces.sans.ranges, char.codePointAt(0) ?? 0) ||
+          (WRITING.test(char) && !SIGN.test(char))
         )
     )
   ),

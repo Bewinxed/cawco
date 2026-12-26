@@ -142,8 +142,9 @@
       data-slot="media-foot"
     >
       <span
-        class="type-meta min-w-0 text-tx-2 wrap-anywhere"
-        data-slot="media-caption">{caption ?? ""}</span
+        class="type-meta min-w-0 flex-auto text-tx-2 wrap-anywhere"
+        data-slot="media-caption"
+        dir="auto">{caption ?? ""}</span
       ><span class="contents in-data-fits:hidden">{@render action?.()}</span>
     </figcaption>
   {/if}

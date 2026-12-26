@@ -268,6 +268,7 @@
     <a
       class="col-start-2 row-start-1 min-w-0 type-label text-pretty wrap-anywhere text-tx no-underline after:absolute after:inset-0 after:rounded-sm outline-off"
       data-slot="title"
+      dir="auto"
       href={hrefOf(page.name)}
       onclick={(event) => opening(event, page.name)}>{@render hl(page.title)}</a
     >
@@ -336,6 +337,7 @@
             <a
               class="relative z-1 block py-inside type-meta text-pretty wrap-anywhere text-tx no-underline hover:underline"
               data-hit
+              dir="auto"
               href={hrefOf(page.name)}
               onclick={(event) => opening(event, page.name)}
               >{@render hl(hit)}</a

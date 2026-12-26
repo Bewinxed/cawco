@@ -89,14 +89,19 @@
     class="flex min-w-0 flex-col items-start gap-items p-inset"
     {...reflow()}
   >
-    <h3 data-slot="question" class="type-label max-w-full text-pretty text-tx">
+    <h3
+      data-slot="question"
+      class="type-label w-full text-pretty text-tx"
+      dir="auto"
+    >
       <AskedWords text={card.question} />
     </h3>
     {#if chosen.length > 0}
       {#each chosen as option (option.id)}
         <p
           data-slot="chosen"
-          class="flex max-w-full min-w-0 flex-wrap items-center gap-x-items gap-y-inside"
+          class="flex w-full min-w-0 flex-wrap items-center gap-x-items gap-y-inside"
+          dir="auto"
         >
           <span data-slot="sel" class={chipVariants()} data-chosen>
             <Kbd data-box look="keycap">{option.keycap}</Kbd><span
@@ -220,7 +225,7 @@
           <Collapsible.Content>
             <div class="flex flex-col gap-items pt-items">
               {#if card.why}
-                <p data-slot="why" class="type-meta text-tx-2">
+                <p data-slot="why" class="type-meta text-tx-2" dir="auto">
                   {card.why}
                 </p>
               {/if}
@@ -228,6 +233,7 @@
                 <p
                   data-slot="other"
                   class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside"
+                  dir="auto"
                 >
                   <span class={chipVariants({ class: "opacity-50" })}>
                     <Kbd data-box look="keycap">{option.keycap}</Kbd><span

@@ -299,7 +299,8 @@
       />
       <h2
         data-slot="title"
-        class="m-0 min-w-0 type-label text-pretty wrap-anywhere text-tx"
+        class="m-0 min-w-0 flex-auto type-label text-pretty wrap-anywhere text-tx"
+        dir="auto"
       >
         {shown?.title ?? name}
       </h2>
