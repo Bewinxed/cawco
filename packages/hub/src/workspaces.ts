@@ -7,6 +7,7 @@ import type { ControlReply } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
 import { startsAny } from "@cawco/core/delegate-types";
 import { makeJoin } from "@cawco/core/effect/join";
+import type { SetAside } from "@cawco/core/fleet-watch";
 import type { CheckoutMove } from "@cawco/core/injected";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
@@ -31,6 +32,7 @@ import { MINUTE_MS } from "@cawco/core/time";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import type { MockChange } from "@cawco/core/ui-mocks-record";
 import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
+import { foundWords } from "@cawco/core/words/found-folder";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import { workWords } from "@cawco/core/words/work";
 import { holdingWords, sizeWords } from "@cawco/core/words/workspace-holding";
@@ -54,6 +56,7 @@ import {
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_WORK_END,
   type FolderRemake,
+  type FoundFolder,
   holdsNothing,
   type IgnoredSaved,
   OUTPUTS_DIR,
@@ -182,6 +185,8 @@ export interface ArchivedWorkspace {
   /** What else its starter is told of the files in `carry` (core `WorkspaceArchived`). */
   also?: readonly string[] | undefined;
   carry: string | null;
+  /** What stood at its path and nobody can account for, set aside (core `WorkspaceArchived.found`). */
+  found?: FoundFolder | undefined;
   held?: HeldWork;
   /** What of its clone git ignored that went into its carry (core `IgnoredSaved`). */
   ignored?: IgnoredSaved | undefined;
@@ -626,6 +631,21 @@ export interface WorkspacesHub {
    */
   readonly starterGone: (parentInstanceId: string) => boolean;
   /**
+   * Files that stood at an archived workspace's path and nobody can account
+   * for, moved whole to `folder`: told as {@link
+   * tellOfHousekeeping} tells, and in Needs you until the person has read it.
+   */
+  readonly tellOfFound: (
+    delegate: InstanceRow,
+    workspaceId: string,
+    words: {
+      folder: SetAside;
+      headline: string;
+      toPerson: string;
+      toSession: string;
+    }
+  ) => void;
+  /**
    * The hub's own word about a workspace's housekeeping that keeps failing
    * ({@link settleFailed}), `delegate` its latest item's session (server.ts):
    * a notice to each session that hears its reports and takes input now,
@@ -728,6 +748,7 @@ export const createWorkspaces = ({
   sendWakes,
   stageRuns,
   starterGone,
+  tellOfFound,
   tellOfHousekeeping,
   uiMocks,
   untellOfHousekeeping,
@@ -747,12 +768,12 @@ export const createWorkspaces = ({
   /** Creates this hub is still waiting for; register recovery leaves those to their caller. */
   const opening = new Set<string>();
   /** Each create's discard on its machine in flight: a second ask while one runs joins it. */
-  const discarding = makeJoin<string, void, unknown>();
-  /** The filed and unfiled cases use the same machine archive, acknowledged before forgetting it. */
+  const discarding = makeJoin<string, FoundFolder | undefined, unknown>();
+  /** The filed and unfiled cases use the same machine archive, acknowledged before forgetting it. Answers what it set aside. */
   const discardCreate = (
     id: string,
     machineId: string
-  ): Effect.Effect<void, unknown> => {
+  ): Effect.Effect<FoundFolder | undefined, unknown> => {
     const unmade: WorkspaceArchive = { id, unlanded: "unmade" };
     return discarding.run(
       id,
@@ -760,9 +781,15 @@ export const createWorkspaces = ({
         try: () => call(machineId, CONTROL_WORKSPACE_ARCHIVE, [unmade]),
         catch: (error) => error,
       }).pipe(
-        Effect.andThen(
+        Effect.andThen(({ found }) =>
           Effect.sync(() => {
+            if (found) {
+              console.warn(
+                `[workspaces] ${id} on ${machineName(db, machineId)}: never filed, and ${found.holds} stood where its clone was cut: moved whole to ${found.at}`
+              );
+            }
             db.finishWorkspaceCreate(id);
+            return found;
           })
         )
       )
@@ -2121,6 +2148,7 @@ export const createWorkspaces = ({
       also: answer.also,
       workspace: archived,
       carry,
+      found: answer.found,
       ignored: answer.ignored,
     };
     // A close that keeps work saves none: the carry is an earlier one's.
@@ -2725,6 +2753,8 @@ export const createWorkspaces = ({
   const reclosing = new Map<string, Deferred.Deferred<void>>();
   /** When each archived workspace whose folder could not be cleared is next looked at ({@link closeLeftClones}). */
   const leftLooks = createSettleTries();
+  /** Why each of those stays, as last logged: one line per change, not per look. */
+  const leftStays = new Map<string, string>();
   /** The last reason each machine's folders could not be listed ({@link clonesOn}): one line per change, not per sweep. */
   const listFailures = new Map<string, string>();
   /**
@@ -2757,42 +2787,81 @@ export const createWorkspaces = ({
       return undefined;
     }
   };
+  /** A session that comes back to the folder at archived `workspace`'s path, by its link, asleep or not: none of its own delegates', who come back by a cut again. */
+  const placedIn = (workspace: WorkspaceRow): string | undefined => {
+    const { id, machineId, path } = workspace;
+    const items = db.workItemsIn(id);
+    const own = new Set<string | null>(
+      items.flatMap((item) => [item.id, item.instanceId])
+    );
+    const row = db
+      .getInstancesByIds(db.ownFolders.sessionsIn(machineId, path))
+      .find(
+        (one) =>
+          one.continuedInto === null &&
+          !(own.has(one.id) || own.has(one.workItemId))
+      );
+    return row && sessionLink(row.id, boardTitle(row));
+  };
   /**
-   * What stands at archived `workspace`'s path gone: its machine's archive
-   * again, unread (`unmade`). Its own work went before the row said archived,
-   * and no session has run there since: a program wrote there, or a cut again
-   * was cut short, or its answer never came. Such a cut had begun to take the
-   * files git ignores out of the carry, which its machine puts back there
-   * first; one it can't is only here, so the folder stays, and this throws
-   * with what it holds. Nothing is cut over it.
+   * What stands at archived `workspace`'s path out of the way (`left`). Its
+   * own work went before the row said archived, but the row says nothing of
+   * who wrote there since: a cut again that was cut short, a program, or a
+   * session of the person's. So its machine judges it, clears what is its
+   * own cut's and moves anything else whole to a folder of its own, which is
+   * told here ({@link WorkspacesDeps.tellOfFound}). What it can't move, or
+   * something works in, and a folder a session comes back to, stay, and this
+   * throws why. Nothing is cut over it. False when its machine's agent is from
+   * before this word: it refuses it, so nothing there was touched.
    */
-  const clearLeft = async (workspace: WorkspaceRow): Promise<void> => {
+  const clearLeft = async (workspace: WorkspaceRow): Promise<boolean> => {
     const { machineId, path } = workspace;
-    const { held } = await call(machineId, CONTROL_WORKSPACE_ARCHIVE, [
+    const session = placedIn(workspace);
+    if (session) {
+      throw new Error(workWords.stillStands(path, workWords.placeOf(session)));
+    }
+    const answer = await call(machineId, CONTROL_WORKSPACE_ARCHIVE, [
       {
         ...refOf(workspace),
         base: workspace.base,
-        unlanded: "unmade",
+        unlanded: "left",
         skip: [],
       } satisfies WorkspaceArchive,
     ]).catch((error: unknown) => {
+      if (refusesArguments(error, CONTROL_WORKSPACE_ARCHIVE)) {
+        return;
+      }
       throw error instanceof MachineProblem && machineRefused(error)
         ? error.saying(workWords.stillStands(path, error.message))
         : error;
     });
-    if (held) {
-      throw new Error(
-        workWords.stillStands(
-          path,
-          held.notBack ?? `it holds ${holdingWords(held)}`
-        )
-      );
+    if (!answer) {
+      return false;
     }
+    const { found } = answer;
     console.log(
-      `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: archived, and a folder stood at ${workspace.path} again; it is gone`
+      `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: archived, and a folder stood at ${workspace.path} again; ${found ? `it held ${found.holds} and was moved whole to ${found.at}` : "it is gone"}`
     );
+    const [latest] = db.workItemsIn(workspace.id);
+    const [row] = latest ? db.getInstancesByIds([latest.instanceId]) : [];
+    if (found && latest && row) {
+      const told = {
+        ...found,
+        from: path,
+        machine: machineName(db, machineId),
+        title: latest.title,
+        ws: shortId(workspace.id),
+      };
+      tellOfFound(row, workspace.id, {
+        folder: { machineId, path: found.at },
+        headline: foundWords.headline(told.ws),
+        toPerson: foundWords.yours(told),
+        toSession: foundWords.notice(told),
+      });
+    }
+    return true;
   };
-  /** {@link clearLeft}, when a folder stands there now. */
+  /** {@link clearLeft}, when a folder stands there now. An older agent that cleared nothing judges its own cut as it cuts again, and refuses over anything else. */
   const clearStanding = async (workspace: WorkspaceRow): Promise<void> => {
     if (
       ownCopy(workspace) &&
@@ -2804,22 +2873,19 @@ export const createWorkspaces = ({
   /**
    * Each archived workspace on `machineId` whose folder its machine still has
    * ({@link CONTROL_WORKSPACE_CLONES}) cleared in its turn ({@link
-   * clearLeft}), its row as it is. An archive deletes
-   * the clone whole (agent layer.ts `removeLayer`) and reads what it held
-   * first, so whatever stands at its path since was written after it and is
-   * none of its work: a probe or OpenCode's MCP pass writing `.probe`,
-   * `.context` or `.preview-probe` into an archived workspace's path made
-   * the folder again (9 such folders on the hub machine on 2026-10-26), and
-   * nothing looked at an archived row again. One being cut again is left to
-   * that cut; one that could not be cleared, for a while, less and less often
-   * (settle-tries.ts).
+   * clearLeft}), its row as it is: an archive deletes the clone whole, so
+   * whatever stands at its path was written since, and would stand in the way
+   * of a cut again. One being cut again is left to that cut; one that stays,
+   * for a while, less and less often (settle-tries.ts), its reason logged
+   * once.
    */
   const closeLeftClones = async (
     machineId: string,
     clones: ReadonlySet<MachinePath>
   ): Promise<{ outcome: Settled; workspace: WorkspaceRow }[]> => {
     const done: { outcome: Settled; workspace: WorkspaceRow }[] = [];
-    for (const left of db.archivedWorkspacesAt(machineId, [...clones])) {
+    const archived = db.archivedWorkspacesAt(machineId, [...clones]);
+    for (const left of archived.filter(ownCopy)) {
       if (
         workspaceTurns.isBusy(left.id) ||
         recutting.has(left.id) ||
@@ -2835,7 +2901,14 @@ export const createWorkspaces = ({
         const cleared = Deferred.makeUnsafe<void>();
         reclosing.set(now.id, cleared);
         yield* Effect.tryPromise({
-          try: () => clearLeft(now),
+          try: async () => {
+            if (!(await clearLeft(now))) {
+              const machine = machineName(db, now.machineId);
+              throw new Error(
+                workWords.stillStands(now.path, workWords.olderLeaves(machine))
+              );
+            }
+          },
           catch: (error) => error,
         }).pipe(
           Effect.ensuring(
@@ -2846,6 +2919,7 @@ export const createWorkspaces = ({
           )
         );
         leftLooks.went(now.id);
+        leftStays.delete(now.id);
         return { kind: "retired", carry: null } satisfies Settled;
       });
       const outcome = await lifetime.run(
@@ -2855,9 +2929,12 @@ export const createWorkspaces = ({
               const reason =
                 error instanceof Error ? error.message : String(error);
               leftLooks.stayed(left.id);
-              console.warn(
-                `[workspaces] ${left.id}: archived, a folder stands at ${left.path} again, and clearing it failed: ${reason}`
-              );
+              if (leftStays.get(left.id) !== reason) {
+                leftStays.set(left.id, reason);
+                console.warn(
+                  `[workspaces] ${left.id}: archived, and a folder at its path stays: ${reason}`
+                );
+              }
               return { kind: "failed", reason };
             })
           )
@@ -2947,7 +3024,9 @@ export const createWorkspaces = ({
               now?.id !== id ||
               now.state !== "archived" ||
               recutting.has(id) ||
-              isSessionFolder(now)
+              isSessionFolder(now) ||
+              // Its close ends what runs from the path, and a session is there.
+              (ownCopy(now) && placedIn(now))
             ) {
               return;
             }
@@ -4491,9 +4570,24 @@ export const createWorkspaces = ({
     }
     return path;
   };
+  /** Where what stood at a workspace's path that came to nothing was set aside on `machineId`, to follow why; "" when nothing was. */
+  const foundIn = (
+    found: FoundFolder | undefined,
+    machineId: string
+  ): string =>
+    found
+      ? ` ${foundWords.setAside({ ...found, machine: machineName(db, machineId) })}`
+      : "";
+  /** `workspace`, which came to nothing before anyone worked in it, archived: what is to be said of that, to follow why. */
+  const archivedUnmade = async (workspace: WorkspaceRow): Promise<string> => {
+    const closed = await closeWorkspace(workspace, "unmade");
+    return closed instanceof ElysiaStatus
+      ? ` It stays, its outputs not kept: ${closed.response.detail}`
+      : foundIn(closed.found, workspace.machineId);
+  };
   /**
    * What a refused workspace create says: the machine's words, `pending`
-   * the discard's own failure when it did not go. A machine that lacks what
+   * the discard's own failure when it did not go, `found` what it set aside. A machine that lacks what
    * a workspace needs (core workspace-needs.ts) refused before anything was
    * cut, and its words end in the install command alone, so they go on
    * whole, nothing after it; its discard, if it waits, is retried as every
@@ -4504,7 +4598,7 @@ export const createWorkspaces = ({
     id: string,
     reason: string,
     waited: string,
-    pending: string | undefined
+    { found, pending }: { found?: FoundFolder; pending?: string }
   ): string => {
     if (isWorkspaceNeedsRefusal(reason)) {
       if (pending) {
@@ -4517,7 +4611,7 @@ export const createWorkspaces = ({
     const failed = `Workspace create on ${machineName(db, machineId)} failed after ${waited}s: ${reason}.`;
     return pending
       ? `${failed} Discard of workspace ${id} is pending (${pending}); it will be retried when the machine next registers.`
-      : `${failed} Workspace ${shortId(id)} was discarded; no clone or boundary was left.`;
+      : `${failed} Workspace ${shortId(id)} was discarded; no clone or boundary was left.${foundIn(found, machineId)}`;
   };
   /**
    * A new workspace: the project's folder made ({@link cutOn}), then its
@@ -4554,14 +4648,16 @@ export const createWorkspaces = ({
     const letGo = async (reason: string): Promise<string> => {
       opening.delete(id);
       const waited = ((Date.now() - started) / 1000).toFixed(1);
-      const pending = await lifetime.run(discardCreate(id, machineId)).then(
-        () => undefined,
-        (discardError: unknown) =>
-          discardError instanceof Error
-            ? discardError.message
-            : String(discardError)
+      const gone = await lifetime.run(discardCreate(id, machineId)).then(
+        (found) => (found ? { found } : {}),
+        (discardError: unknown) => ({
+          pending:
+            discardError instanceof Error
+              ? discardError.message
+              : String(discardError),
+        })
       );
-      return createFailed(machineId, id, reason, waited, pending);
+      return createFailed(machineId, id, reason, waited, gone);
     };
     try {
       const checkout = await cutOn(machineId, [
@@ -4856,12 +4952,8 @@ export const createWorkspaces = ({
   ) => {
     /** The workspace archived, unworked, and why it was not cut from `source`. */
     const unmade = async (why: string) => {
-      const closed = await closeWorkspace(workspace, "unmade");
-      const left =
-        closed instanceof ElysiaStatus
-          ? ` It stays, its outputs not kept: ${closed.response.detail}`
-          : "";
-      return `Workspace ${shortId(workspace.id)} could not be cut from workspace ${shortId(source.id)}, so it was archived: ${why}${left}`;
+      const left = await archivedUnmade(workspace);
+      return `Workspace ${shortId(workspace.id)} could not be cut from workspace ${shortId(source.id)}, so it was archived: ${why.replace(FULL_STOP, "")}.${left}`;
     };
     try {
       const head = await carryInto(workspace, source.id, projectId);
@@ -4917,12 +5009,8 @@ export const createWorkspaces = ({
     projectId: string | null
   ) => {
     const unmoved = async (why: string) => {
-      const closed = await closeWorkspace(workspace, "unmade");
-      const left =
-        closed instanceof ElysiaStatus
-          ? ` It stays, its outputs not kept: ${closed.response.detail}`
-          : "";
-      return `Workspace ${shortId(workspace.id)} could not be moved to ${shortSha(at.commit)} of workspace ${shortId(at.workspace)}, so it was archived: ${why}${left}`;
+      const left = await archivedUnmade(workspace);
+      return `Workspace ${shortId(workspace.id)} could not be moved to ${shortSha(at.commit)} of workspace ${shortId(at.workspace)}, so it was archived: ${why.replace(FULL_STOP, "")}.${left}`;
     };
     try {
       const moved = await carryInto(

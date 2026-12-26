@@ -141,6 +141,7 @@ import {
   SessionOriginSchema,
   SessionToolingSchema,
   SessionWorkplaceSchema,
+  SetAsideSchema,
   SigninStateSchema,
   SpawnPayloadSchema,
   StreamRelayStateSchema,
@@ -5138,6 +5139,8 @@ export const fleetWatchNotices = sqliteTable("fleet_watch_notices", {
    * Null for a notice about the session itself.
    */
   workspaceId: text("workspace_id"),
+  /** The folders a notice says where to find (core `FleetWatchNotice.folders`). One that doesn't read is read as that (hub-settings.ts `foldersKept`). */
+  folders: storedJson(z.array(SetAsideSchema))("folders"),
 });
 
 /**

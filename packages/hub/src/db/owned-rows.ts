@@ -519,7 +519,7 @@ export const OWNED_ROWS = [
   { column: artifacts.machineId, rekey: "move" },
   { column: parkedAsks.machineId, rekey: "move" },
   { column: movedFromSessions.machineId, rekey: "move" },
-  { column: fleetWatchNotices.machineId, rekey: "move" },
+  { column: fleetWatchNotices.machineId, rekey: "custom" },
   { column: moves.sourceMachineId, rekey: "move" },
   { column: moves.targetMachineId, rekey: "move" },
   { column: folderMoves.sourceMachineId, rekey: "move" },

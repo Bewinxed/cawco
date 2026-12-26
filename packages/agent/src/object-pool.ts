@@ -74,6 +74,7 @@ import { writeStateFile } from "@cawco/core/state-file";
 import { DAY_MS } from "@cawco/core/time";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
+import { foundPools } from "./found-folder";
 import { fetchDefaultBranch, type Git, gitLive, hostGit } from "./git/run";
 import { configEnv } from "./git-credential";
 
@@ -383,11 +384,12 @@ const repackWhenMany = async (pool: string, run: Git): Promise<void> => {
 };
 
 /**
- * The pool every workspace's `create.json` names, or nothing when one could
- * not be read: a pool is removed only when no record could name it.
+ * The pool every workspace's `create.json` names, and every clone set aside
+ * borrows from (found-folder.ts), or nothing when a record could not be read:
+ * a pool is removed only when nothing could name it.
  */
 const namedPools = async (): Promise<Set<string> | undefined> => {
-  const named = new Set<string>();
+  const named = new Set<string>(await foundPools());
   for (const id of await readdir(workspacesDir()).catch(() => [])) {
     let record: CreateRecord | undefined;
     try {

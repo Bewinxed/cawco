@@ -250,6 +250,7 @@ import { AgentLayer } from "./agent-layer";
 import type { AgentPorts } from "./agent-ports";
 import { recordAgentState } from "./agent-state";
 import { drawArtifact, findInArtifact } from "./artifact-picture";
+import { archiveAsked } from "./asked-archive";
 import { unlockKeychain } from "./auth";
 import { keepAwakeWhileWorking } from "./awake";
 import {
@@ -479,7 +480,6 @@ import {
 import { fetchOpenCodeGoLimits } from "./usage/opencode-go";
 import { UsageScans } from "./usage/scans";
 import {
-  archiveWorkspace,
   clearUnfinished,
   clearUnmarkedHusks,
   createWorkspace,
@@ -3720,7 +3720,7 @@ const startDaemon = (rediscover = false) =>
     // `closingStages`).
     supervisor.declareControl(
       CONTROL_WORKSPACE_ARCHIVE,
-      (asked) => closingStages(asked, archiveWorkspace),
+      (asked) => closingStages(asked, archiveAsked),
       workspaceLane
     );
     // A closing workspace's `$TMPDIR/outputs/`, listed on this host with its

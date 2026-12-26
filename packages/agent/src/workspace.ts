@@ -1229,6 +1229,10 @@ const cutClone = async (
   const marked: WorkspaceCut | null =
     cut && head ? { branch: cut.branch, commit: head } : null;
   await clearedFor(id, path, () => clearOwnCut(id, path, repoRoot, marked));
+  // This cut's own from its first moment: what someone put there since the
+  // look above refuses it here, before anything that clears a failed cut.
+  await makeFolder(dirname(path));
+  await makeFolder(path, { exclusive: true });
   try {
     await makeFolder(state);
     // Before anything at the path: a cut this agent's end cuts short is
@@ -1348,7 +1352,7 @@ const cutClone = async (
 };
 
 /** `clear` run on what stands at `path`, where workspace `id`'s clone is cut: what an earlier cut had put back of its carries' ignored files goes into them first, and is given back when what stands there stays. */
-const clearedFor = async (
+export const clearedFor = async (
   id: string,
   path: string,
   clear: () => Promise<void>

@@ -1,0 +1,1 @@
+ALTER TABLE `fleet_watch_notices` ADD `folders` text;

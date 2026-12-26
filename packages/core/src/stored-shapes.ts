@@ -6739,6 +6739,16 @@ export type SessiondServerMessageOutput = z.output<
   typeof SessiondServerMessageShape
 >;
 
+const SetAsideShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ machineId: z.string(), path: z.string() }),
+    "SetAside",
+    "packages/core/src/fleet-watch.ts"
+  )
+);
+export const SetAsideSchema = SetAsideShape;
+export type SetAsideOutput = z.output<typeof SetAsideShape>;
+
 const ComponentDocShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -8109,6 +8119,15 @@ const WorkInFlightShape = /* @__PURE__ */ builtOnUse(() =>
 export const WorkInFlightSchema = WorkInFlightShape;
 export type WorkInFlightOutput = z.output<typeof WorkInFlightShape>;
 
+const FoundFolderShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ at: z.string(), holds: z.string() }),
+    "FoundFolder",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export type FoundFolderOutput = z.output<typeof FoundFolderShape>;
+
 const WorkspaceCutShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -8142,6 +8161,7 @@ const WorkspaceArchivedShape = /* @__PURE__ */ builtOnUse(() =>
       also: z.array(z.string()).optional(),
       carry: z.string().nullable(),
       forOlder: z.array(CarryLeftShape.unwrap()).optional(),
+      found: FoundFolderShape.unwrap().optional(),
       head: WorkspaceCutShape.unwrap().optional(),
       held: WorkspaceHoldingShape.unwrap().optional(),
       ignored: IgnoredSavedShape.unwrap().optional(),

@@ -532,6 +532,7 @@ import { createFleetSources, tookOf, UPDATE_CHECK_MS } from "./fleet-sources";
 import { FleetSync, warmHashes } from "./fleet-sync";
 import { createFleetWatch, type FleetWatch } from "./fleet-watch";
 import { createFolderMoves } from "./folder-moves";
+import { folderStandsOn } from "./folder-stands";
 import { bareRepoPath, gitRemoteRoutes } from "./git-remote";
 import { handMoveOf } from "./hand-move";
 import { createHandedInputs } from "./handed-inputs";
@@ -9672,6 +9673,19 @@ export const createServer = (
             ?.tellYou(delegate, words.headline, words.toPerson, workspaceId);
         }
       },
+      // Files set aside from a workspace's path: heard the same way, and in
+      // Needs you standing until you have read where they are.
+      tellOfFound: (delegate, workspaceId, { folder, ...words }) => {
+        if (!tellLiveReportees(delegate, words.toSession, words.headline)) {
+          watchPort
+            .now()
+            ?.tellFound(
+              delegate,
+              { body: words.toPerson, folder, title: words.headline },
+              workspaceId
+            );
+        }
+      },
       untellOfHousekeeping: (instanceId) => watchPort.now()?.untell(instanceId),
       // What a workspace serves that waits on the person refuses its archive
       // or discard (workspaces.ts `waitingFrom`); the artifacts service is
@@ -11194,6 +11208,9 @@ export const createServer = (
           why: "fleet watch's triage stopped it",
         }),
       reading: (instanceId) => notifications.reading(instanceId),
+      readSince: (instanceId, at) => notifications.readSince(instanceId, at),
+      stands: (machineId, path) =>
+        folderStandsOn(readStoppable, machineId, path, lifetime.signal),
       // An overseer run whose loop closed before it decided: its item
       // stopped, and its turn cut so it ends now.
       stopRun: (itemId) => {

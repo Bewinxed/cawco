@@ -2,16 +2,18 @@
 
 import type { FleetDeniedTool } from "@cawco/core/fleet";
 import { FLEET_PROJECT_ID } from "@cawco/core/fleet-project";
-import type { FleetWatchNotice } from "@cawco/core/fleet-watch";
+import type { FleetWatchNotice, SetAside } from "@cawco/core/fleet-watch";
 import type { OfferedMode } from "@cawco/core/harness/modes";
 import {
   DEFAULT_IMAGE_SETTINGS,
   type ImageSettings,
 } from "@cawco/core/image-generation";
 import type { OwnTools, OwnToolsChosen } from "@cawco/core/own-tools";
+import { SetAsideSchema } from "@cawco/core/stored-shapes";
 import { TOOL_UPDATES_DEFAULT, type ToolUpdates } from "@cawco/core/tools";
 import type { FeedbackConsent } from "@cawco/core/usability-feedback";
-import { eq, ne } from "drizzle-orm";
+import { eq, getTableColumns, ne, sql } from "drizzle-orm";
+import { z } from "zod";
 import type { DbCore } from "./core";
 import {
   FLEET_WATCH_ID,
@@ -106,6 +108,18 @@ export interface HubSettingsDb {
   /** Fleet watch's open needs-you notices, oldest first. */
   readonly watchNotices: () => FleetWatchNotice[];
 }
+
+/** The folders a notice's `raw` column names. One that doesn't read is no other notice: it says that files were set aside, and nobody can say they are gone, so it names none and stands until it is read. */
+export const foldersKept = (raw: string | null): SetAside[] | null => {
+  if (raw === null) {
+    return null;
+  }
+  try {
+    return z.array(SetAsideSchema).parse(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+};
 
 export const hubSettingsDb = (core: DbCore): HubSettingsDb => {
   const { db, supervisorChoices, deniedToolNames, deniedToolRows } = core;
@@ -236,11 +250,18 @@ export const hubSettingsDb = (core: DbCore): HubSettingsDb => {
     },
     watchNotices: () =>
       db
-        .select()
+        .select({
+          ...getTableColumns(fleetWatchNotices),
+          folders: sql<string | null>`${fleetWatchNotices.folders}`,
+        })
         .from(fleetWatchNotices)
         .orderBy(fleetWatchNotices.at)
         .all()
-        .map((row) => ({ ...row, at: row.at.getTime() })),
+        .map((row) => ({
+          ...row,
+          at: row.at.getTime(),
+          folders: foldersKept(row.folders),
+        })),
     putWatchNotice: (notice) => {
       const row = { ...notice, at: new Date(notice.at) };
       db.insert(fleetWatchNotices)

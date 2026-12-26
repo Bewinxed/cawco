@@ -1344,6 +1344,9 @@ export const createNotifications = ({
       personListeners.push(listener);
     },
 
+    /** Whether the person was in the session at any moment since `since` (epoch ms), as far back as this hub runs. */
+    readSince: inFrontSince,
+
     /** Whether a client has the session in front now: the person is in it. */
     reading: (instanceId: string): boolean =>
       inFrontSince(instanceId, Date.now()),

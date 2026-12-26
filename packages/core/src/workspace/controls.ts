@@ -752,7 +752,14 @@ export interface WorkspaceWorkEnd {
  *   ({@link WorkspaceArchived} `held`); nothing is removed. What every
  *   archive is unless one of the others is named.
  * - `unmade`: a create that never finished, whose clone nobody worked in.
- *   Not read; `path` may be absent, and the machine's create record names it.
+ *   `path` may be absent, and the machine's create record names it.
+ * - `left`: what stands at the path of a workspace put away already, which
+ *   whoever wrote it may have nowhere else. An agent from before this word
+ *   refuses it and deletes nothing.
+ *   Of either, the machine clears only what it can tell for its own cut's or
+ *   for nothing; the rest it moves whole out of the way
+ *   ({@link WorkspaceArchived} `found`), or refuses where that can't be done
+ *   or something works in it (agent asked-archive.ts).
  * - `drop`: its project was deleted for good (hub project-delete.ts): not
  *   read, nothing carried, the clone and its records gone. An agent from
  *   before it reads it as a `keep`, and deletes nothing that holds work.
@@ -761,7 +768,7 @@ export interface WorkspaceWorkEnd {
 export type WorkspaceUnlanded = (typeof WORKSPACE_UNLANDED)[number];
 
 /** Every {@link WorkspaceUnlanded}, for a reader of the wire to check against. */
-export const WORKSPACE_UNLANDED = ["keep", "unmade", "drop"] as const;
+export const WORKSPACE_UNLANDED = ["keep", "unmade", "left", "drop"] as const;
 
 /** What {@link CONTROL_WORKSPACE_ARCHIVE}, {@link CONTROL_WORKSPACE_DISCARD} and {@link CONTROL_WORKSPACE_PUT_AWAY} are asked. `skip`, its items' handed-over outputs, `git status` passes over; `base`, the branch it lands on, named first as the branch its `head` is on when that branch holds it. */
 export interface WorkspaceArchive {
@@ -805,10 +812,18 @@ export interface WorkspaceArchived {
   carry: string | null;
   /** What of its carry an agent of 0.1.22 or before does not put back, and says nothing of, as the session is told that goes on there after an update is rolled back; absent when there is none. */
   forOlder?: CarryLeft[];
+  /** What stood at the path and isn't known to be CawCo's, where it was moved whole; absent when nothing did. */
+  found?: FoundFolder;
   head?: WorkspaceCut;
   held?: WorkspaceHolding;
   /** What of a clone git ignores, and no tool makes again, went into its carry; absent when nothing did, and from an agent of before it was kept. */
   ignored?: IgnoredSaved;
+}
+
+/** Files nobody can account for, moved whole out of a workspace's path (agent found-folder.ts): `at` the folder they and their README are in, `holds` what stood there, in words. */
+export interface FoundFolder {
+  at: string;
+  holds: string;
 }
 
 /** The files git ignored of a clone that its carry has (agent ignored-files.ts): how many entries, a folder kept whole as one, and the largest by name. */
