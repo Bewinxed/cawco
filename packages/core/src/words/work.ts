@@ -628,9 +628,14 @@ export const workWords = {
   /** Why nothing goes on in a held workspace whose folder is no copy of its own any more, and how what it holds is saved. */
   copyBroken: (ws: string, path: string, holds: string) =>
     `Work can't go on in workspace ${ws}: ${path} is no git clone any more. It holds ${holds}. Clear it (discard_workspace with workspace: "${ws}") to save that.`,
-  /** Why a retired workspace is not made again: a folder of it stands at its `path`, and could not be cleared (`why`). */
+  /** Why a retired workspace is not made again: a folder stands at its `path`, and could not be moved out of the way (`why`). */
   stillStands: (path: string, why: string) =>
-    `what an earlier try had made of it still stands at ${path} and could not be cleared: ${why.replace(SENTENCE_END, "")}`,
+    `a folder stands at ${path}, where it would be made: ${why.replace(SENTENCE_END, "")}`,
+  /** Such a `why`: its machine's agent can't judge what stands there. */
+  olderLeaves: (machine: string) =>
+    `${machine} runs an older CawCo, which can't tell whose it is`,
+  /** Such a `why`: `session`, by its link, comes back to that folder. */
+  placeOf: (session: string) => `${session} works in it`,
   /** Why a message to a cleared workspace's session did not go: `why` it could not be made again, and where what it held is (hub work-items.ts `recutFor`). */
   notCutAgain: (ws: string, why: string, carry: string | null) =>
     `Its workspace ${ws} retired and could not be cut again: ${why}${carry ? `${SENTENCE_END.test(why) ? "" : "."} What was saved of it is in ${carry}. Send this again once that is put right.` : ""}`,

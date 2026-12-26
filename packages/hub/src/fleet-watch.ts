@@ -81,6 +81,7 @@ import {
   type FleetWatchNotice,
   type FleetWatchSignal,
   type HitClose,
+  type SetAside,
   TRIAGE_DECISIONS,
   type TriageDecision,
 } from "@cawco/core/fleet-watch";
@@ -117,6 +118,7 @@ import {
   signalLine,
   triageWords,
 } from "@cawco/core/words/fleet-watch";
+import { Effect } from "effect";
 import { ElysiaStatus } from "elysia";
 import { z } from "zod";
 import { isProjectConversation } from "./caw";
@@ -138,6 +140,8 @@ import { isLive } from "./work-item-state";
 
 /** How often running turns are looked at for a stall. */
 const STALL_SWEEP_MS = 60_000;
+/** How often the folders a notice says where to find are asked after: nobody waits for the notice to go. */
+const FOLDERS_LOOK_MS = 10 * MINUTE_MS;
 /** Jev answers inside a minute or the question is over. */
 const JEV_TIMEOUT_MS = 60_000;
 /** Fleet watch's off rule (§5.9), taken when Jev fails as when it is off. */
@@ -464,12 +468,16 @@ export interface FleetWatchDeps {
   push: (notice: FleetWatchNotice) => void;
   /** Whether the person reads the session now: a client has it in front (notifications.ts `reading`). */
   reading: (instanceId: string) => boolean;
+  /** Whether the person was in the session at any moment since `at`, epoch ms (notifications.ts `readSince`). */
+  readSince: (instanceId: string, at: number) => boolean;
   /** A done task moved back to its project's first open stage: its cause came back. */
   reopenTask: (projectId: string, taskId: string) => Promise<void>;
   /** A trigger on the stuck session, to the router (triggers.ts `route`): where it went. */
   route: (projectId: string, event: TriggerEvent) => Promise<Routed>;
   /** Delivers one message to a session through the hub's one send path. */
   send: (envelope: HubEnvelope<"send">) => void;
+  /** Whether a folder stands at `path` on a machine; undefined when it did not say (folder-stands.ts). */
+  stands: (machineId: string, path: string) => Promise<boolean | undefined>;
   /** Stops a session's process. */
   stop: (instanceId: string) => void;
   /** Stops an overseer run whose loop closed before it decided: its item and its turn (work-items.ts `stopForHub`). */
@@ -604,9 +612,11 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     row: InstanceRow,
     title: string,
     body: string,
-    workspaceId: string | null = null
+    workspaceId: string | null = null,
+    folders: SetAside[] | null = null
   ) => {
     const notice: FleetWatchNotice = {
+      folders,
       id: crypto.randomUUID(),
       instanceId: row.id,
       machineId: row.machineId,
@@ -622,9 +632,74 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     log(row, row.id, `told you: ${title}`);
   };
 
-  const dropNotice = (instanceId: string) => {
+  /** The person acted on what session `instanceId`'s notice says, or it is so no more: it goes. */
+  const settleNotice = (instanceId: string) => {
     if (db.dropWatchNotice(instanceId)) {
       publishNotices();
+    }
+  };
+
+  /** Session `instanceId` moved on or is over, and its notice with it, but for one that says where files are ({@link FleetWatchNotice} `folders`). */
+  const dropNotice = (instanceId: string) => {
+    const stays = db
+      .watchNotices()
+      .some((one) => one.instanceId === instanceId && one.folders !== null);
+    if (!stays) {
+      settleNotice(instanceId);
+    }
+  };
+
+  /**
+   * A notice of files set aside from a workspace's path, about the session
+   * `row` that worked there: its words are in the conversation too, so
+   * whoever opens that has read them. One that stands already goes on in it,
+   * naming its folders and this one.
+   */
+  const raiseFound = (
+    row: InstanceRow,
+    { body, folder, title }: { body: string; folder: SetAside; title: string },
+    workspaceId: string
+  ) => {
+    const before = db
+      .watchNotices()
+      .find((one) => one.instanceId === row.id && one.folders !== null);
+    deps.line(row.id, `${title}\n${body}`);
+    raiseNotice(
+      row,
+      title,
+      [...(before ? [before.body] : []), body].join("\n\n"),
+      workspaceId,
+      // Beside one that doesn't read, this one gone says nothing of that one.
+      before?.folders?.length === 0 ? [] : [...(before?.folders ?? []), folder]
+    );
+  };
+
+  /** Every notice of files set aside whose session the person has read since it was raised, gone. */
+  const settleRead = () => {
+    for (const { at, folders, instanceId } of db.watchNotices()) {
+      if (folders !== null && deps.readSince(instanceId, at)) {
+        settleNotice(instanceId);
+      }
+    }
+  };
+
+  /** Whether the machine `folder` was set aside on says that it is there no more; one that doesn't answer says nothing. */
+  const isGone = async ({ machineId, path }: SetAside): Promise<boolean> =>
+    deps.online(machineId) && (await deps.stands(machineId, path)) === false;
+
+  /** Every notice of files set aside whose folders are all gone, gone. */
+  const settleGone = async (): Promise<void> => {
+    for (const { folders, id, instanceId } of db.watchNotices()) {
+      // None that reads: nobody can say it is gone.
+      if (!folders?.length) {
+        continue;
+      }
+      const gone = await Promise.all(folders.map(isGone));
+      // As it stands now: another may have taken its place meanwhile.
+      const isSame = db.watchNotices().some((one) => one.id === id);
+      if (isSame && gone.every(Boolean)) {
+        settleNotice(instanceId);
+      }
     }
   };
 
@@ -646,11 +721,15 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   };
 
   /**
-   * Whether a stored notice is over: one about a workspace (`workspaceId`)
-   * once that workspace is archived or gone, whatever its session is; any
-   * other once its session runs no more ({@link over}).
+   * Whether a stored notice is over: one that says where files are never by
+   * itself ({@link settleRead}, {@link settleGone}); one about a workspace
+   * (`workspaceId`) once that workspace is archived or gone, whatever its
+   * session is; any other once its session runs no more ({@link over}).
    */
   const noticeOver = (notice: FleetWatchNotice): boolean => {
+    if (notice.folders !== null) {
+      return false;
+    }
     if (notice.workspaceId === null) {
       return over(notice.instanceId);
     }
@@ -2185,6 +2264,13 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
   deps.lifetime.every("stall sweep", STALL_SWEEP_MS, sweep);
+  deps.lifetime.every("read notices settled", STALL_SWEEP_MS, settleRead);
+  deps.lifetime.every("folders set aside looked at", FOLDERS_LOOK_MS, () => {
+    deps.lifetime.fork(
+      "look at the folders set aside",
+      Effect.tryPromise(settleGone)
+    );
+  });
 
   /** Runs one of the frame-path entries, throwing nothing into it. */
   const guarded = (id: string, run: () => void): void => {
@@ -2224,7 +2310,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       if (item && isBlocked(item)) {
         return;
       }
-      dropNotice(id);
+      settleNotice(id);
     },
 
     /** A session sent to it: from a session above it (reach.ts `above`), every count starts over, its rung kept. */
@@ -2257,6 +2343,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     ): void {
       raiseNotice(row, title, body, workspaceId);
     },
+
+    /** Files set aside from a workspace's path, whose session's reports nobody takes: where they are, until you have read it ({@link raiseFound}). */
+    tellFound: raiseFound,
 
     /**
      * A session that never runs again (stopped, ended, deleted; never a

@@ -45,12 +45,14 @@ import {
 import { and, asc, eq, getTableName, isNotNull, ne, sql } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { DbCore } from "./core";
+import { foldersKept } from "./hub-settings";
 import { GO_WITH_MACHINE, walkOwned } from "./owned-rows";
 import {
   agentHarnesses,
   agents,
   agentTools,
   chosenModes,
+  fleetWatchNotices,
   instances,
   projectPlaces,
   removedMachines,
@@ -371,6 +373,42 @@ export interface MachinesDb {
     online?: boolean;
   }) => void;
 }
+
+/** Every needs-you notice that names machine `from`, `to` now: by its session's machine, and by that of each folder it says where to find. Folders that don't read stay as they are. */
+const moveNotices = (tx: Tx, from: string, to: string, note: Moved): void => {
+  const renamed = (id: string): string => (id === from ? to : id);
+  const { folders, instanceId, machineId } = fleetWatchNotices;
+  const rows = tx
+    .select({
+      folders: sql<string | null>`${folders}`,
+      instanceId,
+      machineId,
+    })
+    .from(fleetWatchNotices)
+    .all();
+  for (const row of rows) {
+    const kept = foldersKept(row.folders) ?? [];
+    const named = kept.some((one) => one.machineId === from);
+    if (!(named || row.machineId === from)) {
+      continue;
+    }
+    tx.update(fleetWatchNotices)
+      .set({
+        machineId: renamed(row.machineId),
+        ...(named
+          ? {
+              folders: kept.map((one) => ({
+                ...one,
+                machineId: renamed(one.machineId),
+              })),
+            }
+          : {}),
+      })
+      .where(eq(instanceId, row.instanceId))
+      .run();
+    note("fleet_watch_notices", 1);
+  }
+};
 
 export const machinesDb = (core: DbCore): MachinesDb => {
   const { db } = core;
@@ -1109,6 +1147,7 @@ export const machinesDb = (core: DbCore): MachinesDb => {
           "rekey",
           {
             agents: () => moveMachineRow(tx, from, to, note),
+            fleet_watch_notices: () => moveNotices(tx, from, to, note),
             // A bucket's id leads with its machine's (`putUsageBuckets`), so a
             // re-report from the new id lands on the bucket it moved to.
             usage_buckets: () => {

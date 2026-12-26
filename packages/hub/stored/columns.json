@@ -7950,6 +7950,24 @@
       "fullSend"
     ]
   },
+  "fleet_watch_notices.folders": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "machineId": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "machineId",
+        "path"
+      ]
+    }
+  },
   "folder_moves.stage": {
     "anyOf": [
       {

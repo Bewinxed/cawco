@@ -204,6 +204,7 @@ import type {
   FleetPlacement as FleetPlacementType,
   FleetScope as FleetScopeType,
 } from "./fleet-placement";
+import type { SetAside as SetAsideType } from "./fleet-watch";
 import type {
   FolderCarried as FolderCarriedType,
   FolderMoveBlock as FolderMoveBlockType,
@@ -714,6 +715,7 @@ import type {
   ForgeVerdictOutput,
   FormNameOutput,
   FormOutput,
+  FoundFolderOutput,
   FrameCallOutput,
   FrameRenderOutput,
   FrameRestyleOutput,
@@ -974,6 +976,7 @@ import type {
   SessionRoleOutput,
   SessionToolingOutput,
   SessionWorkplaceOutput,
+  SetAsideOutput,
   SetChangeTableOutput,
   SheetImportOutput,
   SheetReadOutput,
@@ -1104,6 +1107,7 @@ import type {
   FolderLook as FolderLookType,
   FolderRemoved as FolderRemovedType,
   FolderStood as FolderStoodType,
+  FoundFolder as FoundFolderType,
   IgnoredSaved as IgnoredSavedType,
   InputNamed as InputNamedType,
   InputsAdmitted as InputsAdmittedType,
@@ -1574,6 +1578,7 @@ prove<
     Same<CommandAckStageOutput, CommandAckStageType>,
     Same<SessiondAckOutput, SessiondAckType>,
     Same<SessiondServerMessageOutput, SessiondServerMessageType>,
+    Same<SetAsideOutput, SetAsideType>,
     Same<ComponentDocOutput, ComponentDocType>,
     Same<StoryCropOutput, StoryCropType>,
     Same<FormNameOutput, FormNameType>,
@@ -1661,6 +1666,7 @@ prove<
     Same<HookSchemeOutput, HookSchemeType>,
     Same<WatchSyncModeOutput, WatchSyncModeType>,
     Same<WorkInFlightOutput, WorkInFlightType>,
+    Same<FoundFolderOutput, FoundFolderType>,
     Same<WorkspaceCutOutput, WorkspaceCutType>,
     Same<IgnoredSavedOutput, IgnoredSavedType>,
     Same<WorkspaceArchivedOutput, WorkspaceArchivedType>,

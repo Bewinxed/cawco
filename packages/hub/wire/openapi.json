@@ -51252,6 +51252,13 @@
             "description": "Why, in a sentence or two: the triage's words, or the signals.",
             "type": "string"
           },
+          "folders": {
+            "description": "The folders it says where to find, set aside from a workspace's path\n(agent found-folder.ts): it stands until you read or write to its\nsession, or they are gone, whatever becomes of the session, its item or\nthe workspace. Empty where what was kept of them doesn't read. Null for\nany other.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetAside"
+            }
+          },
           "id": {
             "type": "string"
           },
@@ -69352,6 +69359,22 @@
           "kind",
           "processGeneration",
           "workplace"
+        ]
+      },
+      "SetAside": {
+        "description": "A folder set aside, and the machine it was set aside on, as it was then: its workspace's row and its session may name another since.",
+        "type": "object",
+        "properties": {
+          "machineId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machineId",
+          "path"
         ]
       },
       "SetChangeTable": {

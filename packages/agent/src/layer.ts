@@ -457,7 +457,7 @@ export const overlaySync = (id: string): boolean =>
  * (stage-clone.ts `stageCloneOf`, `<repo>-stage-<id8>` there): a git clone
  * of the workspace's own, never a person's folder.
  */
-const clonePath = (id: string, path: string): boolean =>
+export const clonePath = (id: string, path: string): boolean =>
   dirname(path) === join(homedir(), ".worktrees") &&
   basename(path).endsWith(`-${shortId(id)}`);
 

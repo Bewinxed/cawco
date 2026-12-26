@@ -188,6 +188,14 @@ export interface FleetWatchNotice {
   at: number;
   /** Why, in a sentence or two: the triage's words, or the signals. */
   body: string;
+  /**
+   * The folders it says where to find, set aside from a workspace's path
+   * (agent found-folder.ts): it stands until you read or write to its
+   * session, or they are gone, whatever becomes of the session, its item or
+   * the workspace. Empty where what was kept of them doesn't read. Null for
+   * any other.
+   */
+  folders: SetAside[] | null;
   id: string;
   instanceId: string;
   machineId: string;
@@ -200,6 +208,12 @@ export interface FleetWatchNotice {
    * past its session's end. Null for a notice about the session itself.
    */
   workspaceId: string | null;
+}
+
+/** A folder set aside, and the machine it was set aside on, as it was then: its workspace's row and its session may name another since. */
+export interface SetAside {
+  machineId: string;
+  path: string;
 }
 
 /** Hub-originated: every open fleet-watch notice, whole, on each change. */

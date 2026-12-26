@@ -17,13 +17,15 @@
  * writes ({@link ownCutProblem}) is cleared and cut again.
  *
  * `cut.json` in the workspace's state dir is the mark ({@link markCut}):
- * written once the path is found empty, before the clone, and taken away
- * once the cut is whole ({@link cutMade}). The agent's start clears every
- * cut its last process left marked (workspace.ts `clearUnfinished`).
+ * written once the path is found empty, before the clone, and named
+ * `made.json` once the cut is whole ({@link cutMade}), which goes on saying
+ * what it was cut from ({@link madeCut}). The agent's start clears every cut
+ * its last process left marked (workspace.ts `clearUnfinished`).
  */
 import type { Stats } from "node:fs";
-import { lstat, readdir, readFile, readlink, rm } from "node:fs/promises";
+import { lstat, readdir, readFile, readlink, rename } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { unlessGone } from "@cawco/core/absent";
 import { isSecretFileName } from "@cawco/core/paths/host-policy";
 import { workspacesDir } from "@cawco/core/paths/workspace";
 import { repositoryConfigProblem } from "@cawco/core/safe-git";
@@ -54,9 +56,15 @@ const markOf = (id: string): string => join(workspacesDir(), id, "cut.json");
 export const markCut = (id: string, mark: CutMark): Promise<void> =>
   writeStateFile(markOf(id), `${JSON.stringify(mark)}\n`);
 
-/** Workspace `id`'s cut is whole: its mark goes. */
+const madeOf = (id: string): string => join(workspacesDir(), id, "made.json");
+
+/** Workspace `id`'s cut is whole: none is under way, and its mark says what it was ({@link madeCut}). */
 export const cutMade = (id: string): Promise<void> =>
-  rm(markOf(id), { force: true });
+  rename(markOf(id), madeOf(id)).catch(unlessGone(undefined));
+
+/** What workspace `id`'s clone was cut from, once it was whole; nothing for one never made, or by an agent from before this was kept. */
+export const madeCut = (id: string): Promise<CutMark | undefined> =>
+  readRecord(madeOf(id), CutMarkSchema);
 
 /** Workspace `id`'s cut under way, as its mark says; nothing when none is. */
 export const cutMark = (id: string): Promise<CutMark | undefined> =>
