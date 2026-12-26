@@ -17,8 +17,13 @@
  *   (`flip`); the agent's word that a turn failed the same way again
  *   (`failure`, core `REPEATED_FAILURE`); and, from its process and turn
  *   state, a turn running with nothing streamed for ten minutes while its
- *   process lives and nothing is asked of you (`stall`). The designed waits
- *   (core `DESIGNED_WAITS`) never count toward `repeat`.
+ *   process lives, nothing is asked of you and no call of it runs
+ *   (`stall`). The designed waits (core `DESIGNED_WAITS`) never count toward
+ *   `repeat`.
+ * - **A long call is no stall.** A command may run for an hour by design, and
+ *   whoever steers the session can't tell that from a session that hangs: it
+ *   is told once of each call silent that long, by name, with the messages
+ *   that wait for its end ({@link longCall}). No episode opens.
  * - **Jev is the `semantic` detector alone**: after `quietTurns` finished
  *   turns that made calls of their own and moved no progress signal, it is
  *   asked once whether the session loops, with its work and what is not a
@@ -30,7 +35,8 @@
  *   itself is told, through the one send path under a note's origin
  *   (hub-words.ts `FLEET_WATCH_SELF_ORIGIN`), read inside its running turn
  *   or with its next one: what repeated, what it returned, a different
- *   step; 2. its steward: a parent session gets the evidence, the episode's
+ *   step (a stall starts at the next rung: a session that streams nothing
+ *   reads nothing); 2. its steward: a parent session gets the evidence, the episode's
  *   history and what the session said since it was told (its own claim is
  *   evidence, never the verdict: story 7), and Caw's hearing is one overseer
  *   run on the session ({@link startTriage}); 3. you, in Needs you and on
@@ -95,14 +101,21 @@ import {
   promptBudgetChars,
   shareOut,
 } from "@cawco/core/prompt-budget";
-import { type InstanceRow, personsOwn } from "@cawco/core/protocol";
+import {
+  type InstanceRow,
+  personsOwn,
+  type SessionPulse,
+} from "@cawco/core/protocol";
 import { sessionLink, taskLink } from "@cawco/core/references";
 import {
+  MESSAGES_HELD,
+  MESSAGES_STORED,
   type NeutralMessage,
   REPEATED_FAILURE,
 } from "@cawco/core/session-messages";
 import { MINUTE_MS } from "@cawco/core/time";
 import { FILE_CHANGE_TOOLS, toolNamesOf } from "@cawco/core/tool-names";
+import { getToolGlance } from "@cawco/core/transcript-rules";
 import { hubParentOf, sessionThingOf } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import {
@@ -114,6 +127,7 @@ import {
 import {
   causeWords,
   decisionWords,
+  longCallWords,
   rungWords,
   signalLine,
   triageWords,
@@ -125,7 +139,11 @@ import { isProjectConversation } from "./caw";
 import type { DbShape } from "./db";
 import type { FleetCauseRow, FleetHitRow, HitRung } from "./db/fleet-watch";
 import { isBlocked } from "./db/project-work";
-import { FLEET_WATCH_ORIGIN, FLEET_WATCH_SELF_ORIGIN } from "./hub-words";
+import {
+  FLEET_WATCH_LONG_CALL_ORIGIN,
+  FLEET_WATCH_ORIGIN,
+  FLEET_WATCH_SELF_ORIGIN,
+} from "./hub-words";
 import { askJev, jevAccess, jevCost, jevUnanswered } from "./jev";
 import type { HubLifetimeShape } from "./lifetime";
 import { defineTool, sentence } from "./mcp-tool";
@@ -171,6 +189,11 @@ const FLEET_WATCH_LABEL = "fleet-watch";
 const SAID_KEPT = 5;
 /** Fleet watch's word to a session about its own loop: a note that starts no turn (hub-words.ts). */
 const SELF_ORIGIN = { kind: "system", name: FLEET_WATCH_SELF_ORIGIN } as const;
+/** Fleet watch's word to a session's steward that one call of it runs long (hub-words.ts). */
+const LONG_CALL_ORIGIN = {
+  kind: "system",
+  name: FLEET_WATCH_LONG_CALL_ORIGIN,
+} as const;
 /** What a line quotes of an error: its first words. */
 const LINE_DETAIL = 60;
 
@@ -326,10 +349,30 @@ interface Evidence {
   tool: string;
 }
 
+/** The harness's word that it has a send. */
+const SEND_TAKEN: ReadonlySet<string> = new Set([
+  MESSAGES_HELD,
+  MESSAGES_STORED,
+]);
+
+/**
+ * Whether `message` is something the session put out. Not so: that its
+ * harness has a send, which is another's writing; and an event of the
+ * harness's own that core has no name for (`raw`), as Claude Code's
+ * `tool_progress` is, said all through a command that prints nothing.
+ */
+const isOutput = (message: NeutralMessage): boolean =>
+  !(
+    message.type === "raw" ||
+    (message.type === "system" && SEND_TAKEN.has(message.subtype))
+  );
+
 /** A call waiting for its result, as it was made. */
 interface Pending {
   /** Its input as it was made, the model's own `description` left out: what an acknowledgement echoes (core `acknowledgesOnly`). */
   asked: Record<string, unknown>;
+  /** ms epoch it was heard. */
+  at: number;
   /** The batch it was sent in ({@link Batch}): calls of one count once toward `repeat` and `error`. */
   batch: number;
   /** Whether it is CawCo's own tool. */
@@ -380,10 +423,12 @@ interface Watch {
   jevInFlight: boolean;
   /** The last call answered and its result, how many times in a row, and its batch. */
   last?: { batch: number; count: number; key: string };
-  /** ms epoch of the last frame the session streamed. */
+  /** ms epoch of the session's last output ({@link isOutput}). */
   lastOutputAt: number;
   /** How many of the oldest entries were let go of to make room, since it was last taken. */
   leftOut: number;
+  /** The call its steward was last told runs long, by tool_use id. */
+  longTold?: string;
   /** Open signals, by kind, with their line. */
   open: Map<FleetWatchSignal, string>;
   /** Its calls waiting for their results, by tool_use id. */
@@ -401,6 +446,8 @@ interface Watch {
   sliceLength: number;
   /** To-dos done, as its list last said. */
   todosDone: number;
+  /** The call its turn runs, as its last pulse said: all this hub has of one that began before it started. */
+  tool: SessionPulse["currentTool"];
   /** Finished turns, counted here. */
   turn: number;
 }
@@ -431,6 +478,7 @@ export interface FleetWatchDeps {
     | "conversationOf"
     | "project"
     | "putWatchNotice"
+    | "sendsIn"
     | "watchNotices"
     | "workItem"
     | "workItemTexts"
@@ -532,6 +580,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       slice: [],
       sliceLength: 0,
       todosDone: 0,
+      tool: null,
       turn: 0,
     };
     const hit = restoring.get(id);
@@ -1106,7 +1155,8 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
    * A signal opened: the episode's next rung, each delivered once. The
    * session itself, then its steward (a parent session's message, or Caw's
    * hearing, which is an overseer run on it), then the person; a steward
-   * that is the person goes straight to the last.
+   * that is the person goes straight to the last. A stall begins with the
+   * steward: a session that streams nothing reads nothing.
    */
   const climb = (
     row: InstanceRow,
@@ -1117,12 +1167,12 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     if (episode.settled) {
       return;
     }
-    if (episode.rung === 0) {
+    if (episode.rung === 0 && kind !== "stall") {
       tellItself(row, watch, episode, kind);
       return;
     }
     const steward = stewardOf(row);
-    if (episode.rung === 1 && steward.kind !== "you") {
+    if (episode.rung < 2 && steward.kind !== "you") {
       tellSteward(row, watch, episode, kind, steward);
       return;
     }
@@ -1207,6 +1257,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     const target = rowOf(steward.id);
     const name = deps.name(row);
     const told = `${line} · ${rungWords.steward(steward.name)}`;
+    const again = episode.history.length > 0;
     episode.history.push(told);
     deps.line(row.id, told);
     restart(watch, kind);
@@ -1215,7 +1266,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       return;
     }
     const words = [
-      `${sessionLink(row.id, name)} kept on after it was told: ${line}.`,
+      again
+        ? `${sessionLink(row.id, name)} kept on after it was told: ${line}.`
+        : `${sessionLink(row.id, name)}: ${line}.`,
       evidenceOf(watch, kind),
       `What fleet watch did, oldest first:\n${historyOf(episode)}`,
       episode.said.length > 0
@@ -1884,6 +1937,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         : undefined;
     const { description: _said, ...asked } = input;
     return {
+      at: Date.now(),
       input: stable(input),
       asked,
       key: callKey(name, input),
@@ -2142,7 +2196,10 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   };
 
   const observe = (id: string, message: NeutralMessage) => {
-    // Every frame is output: a stream delta costs a map read and no more.
+    if (!isOutput(message)) {
+      return;
+    }
+    // A stream delta costs a map read and no more.
     const known = watches.get(id);
     if (known) {
       known.lastOutputAt = Date.now();
@@ -2225,18 +2282,78 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   };
 
   /** A session's pulse: the stall clock starts with its turn. */
-  const pulse = (id: string, busy: boolean) => {
+  const pulse = (id: string, { busy, currentTool }: SessionPulse) => {
     const watch = on ? watchOf(id) : undefined;
     if (!watch) {
       return;
     }
+    watch.tool = currentTool;
     if (busy && !watch.busy) {
       watch.lastOutputAt = Date.now();
     }
     watch.busy = busy;
   };
 
-  /** Running turns with nothing streamed for the limit, their process alive and nothing asked of you. */
+  /** The call `watch`'s turn has run longest: as it was heard, or as its agent's pulse names one begun before this hub was. */
+  const longestCall = (
+    watch: Watch
+  ): { at?: number; id: string; line: string; tool: string } | undefined => {
+    const [heard] = watch.pending;
+    if (heard) {
+      const [id, { asked, at, tool }] = heard;
+      return { id, at, tool, line: getToolGlance(asked) };
+    }
+    return watch.tool
+      ? {
+          id: watch.tool.toolId,
+          tool: cawcoToolOf(watch.tool.name) ?? watch.tool.name,
+          line: watch.tool.glance,
+        }
+      : undefined;
+  };
+
+  /**
+   * A call silent for the limit, told once to the session that steers `row`
+   * (its parent, or the project's conversation), with how many messages wait
+   * for its end. A note: it starts no turn, and is read with the next one, as
+   * a long test run is ordinary and `delegate_list` names the call at any
+   * time. The person needs none: a chat of theirs shows the call and its clock.
+   */
+  const longCall = (
+    row: InstanceRow,
+    watch: Watch,
+    call: NonNullable<ReturnType<typeof longestCall>>
+  ): void => {
+    if (watch.longTold === call.id || DESIGNED_WAITS.has(call.tool)) {
+      return;
+    }
+    watch.longTold = call.id;
+    const target = stewardSession(stewardOf(row));
+    const steward = target ? rowOf(target) : undefined;
+    if (!steward) {
+      return;
+    }
+    const line = longCallWords.line(
+      call.line || call.tool,
+      Math.floor((Date.now() - (call.at ?? watch.lastOutputAt)) / MINUTE_MS),
+      call.at === undefined
+    );
+    const waiting = db.sendsIn(row.id, ["pending"]).length;
+    const name = deps.name(row);
+    log(row, row.id, `told ${deps.name(steward)}: ${line}`);
+    deps.send(
+      sessionWord(
+        steward,
+        fleetWatchNudge(
+          `${name}: ${line}`,
+          longCallWords.body(sessionLink(row.id, name), waiting)
+        ),
+        LONG_CALL_ORIGIN
+      )
+    );
+  };
+
+  /** Running turns with nothing streamed for the limit, their process alive and nothing asked of you: a call that runs long, or a stall. */
   const sweep = () => {
     if (!on) {
       return;
@@ -2253,14 +2370,20 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         continue;
       }
       const row = rowOf(id);
-      if (row?.status === "running" && deps.online(row.machineId)) {
-        watch.seen.set("stall", {
-          tool: `harness:${row.harness ?? "unknown"}`,
-          identity: "stall",
-          fleet: true,
-        });
-        openSignal(id, watch, "stall", signalLine("stall"));
+      if (!(row?.status === "running" && deps.online(row.machineId))) {
+        continue;
       }
+      const call = longestCall(watch);
+      if (call) {
+        longCall(row, watch, call);
+        continue;
+      }
+      watch.seen.set("stall", {
+        tool: `harness:${row.harness ?? "unknown"}`,
+        identity: "stall",
+        fleet: true,
+      });
+      openSignal(id, watch, "stall", signalLine("stall"));
     }
   };
   deps.lifetime.every("stall sweep", STALL_SWEEP_MS, sweep);
@@ -2288,8 +2411,8 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       guarded(id, () => observe(id, message)),
     endTurn: (id: string, result: NeutralMessage & { type: "result" }): void =>
       guarded(id, () => endTurn(id, result)),
-    pulse: (id: string, busy: boolean): void =>
-      guarded(id, () => pulse(id, busy)),
+    pulse: (id: string, now: SessionPulse): void =>
+      guarded(id, () => pulse(id, now)),
 
     /**
      * You sent to the session: a fresh window, its episode and every count

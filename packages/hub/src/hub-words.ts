@@ -87,6 +87,8 @@ export const ARTIFACT_ERRORS_ORIGIN = "artifact-errors";
 export const FLEET_WATCH_ORIGIN = "fleet-watch";
 /** Fleet watch's word to a stuck session about its own loop (fleet-watch.ts rung 1). */
 export const FLEET_WATCH_SELF_ORIGIN = "fleet-watch-self";
+/** Fleet watch's word to a session's steward that one call of it runs long (fleet-watch.ts `longCall`). */
+export const FLEET_WATCH_LONG_CALL_ORIGIN = "fleet-watch-long-call";
 /** The hub's word to a session that waits on its plan's steps ended (step-waits.ts). */
 export const STEP_WAIT_ORIGIN = "step-wait";
 /** The hub's word to a live attempt that a wait of its task moved (server.ts, tasks.ts `tell`). */
@@ -146,6 +148,8 @@ const HUB_WORDS: Readonly<Record<string, HubWord>> = {
   // Its own loop, told to it: read inside its running turn, or with its
   // next one; never a turn of its own.
   [FLEET_WATCH_SELF_ORIGIN]: NOTE,
+  // One call of a session it directs runs long, which is ordinary.
+  [FLEET_WATCH_LONG_CALL_ORIGIN]: NOTE,
   // A process it started left running or climbing in memory: the session
   // that started it is told, cold or not (the owner's pick: the session
   // itself), so it judges whether that is normal.
