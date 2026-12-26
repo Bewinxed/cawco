@@ -33,7 +33,10 @@ export const connectWords = {
   machineRefused: "The person refused this machine.",
   /** The install script on a machine that already runs CawCo. */
   alreadyInstalled:
-    "Updates are installed from the CawCo app, automatically when this machine is idle or with Install now. Nothing was changed.",
+    "Nothing was changed. Install updates in the CawCo app; this installer can't put an earlier version back.",
+  /** The install script failed where a hub was before: no CawCo is installed, and that hub's database is there. `command`: the install line, on the channel it was on. */
+  dataKept: (command: string) =>
+    `CawCo isn't installed now. Your data is kept. To bring CawCo back, run: ${command}`,
   /** An install, or a service command, that would take the services of a CawCo it didn't install: from another user folder, or a checkout. */
   otherInstall: (where: string) =>
     `Another CawCo is already installed for this user on this computer, in ${where}. Both would have the same services, so this one would take its place. That one was left as it is, and nothing was changed. To use it, open a new terminal and run: cawco open. To put this one in its place, run there: cawco service uninstall, which stops that one and keeps its data. Then run this again.`,

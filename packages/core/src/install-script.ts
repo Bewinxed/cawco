@@ -12,6 +12,7 @@ import {
 import { RELEASE_PUBLIC_KEY } from "./release-key";
 import { shellQuote } from "./shell-quote";
 import { connectWords } from "./words/connect";
+import { hubDatabaseWords } from "./words/hub-database";
 import { systemProgram } from "./workspace-needs";
 
 /** What a hub's script installs: the hub it joins, the build it offers its fleet, and the command route's code. */
@@ -124,6 +125,8 @@ const FIRST: Flavour = {
 `,
   says: `  # The rest of what happens, once this run begins one.
   LOG=""
+  # The database of a hub that was here, once this run is one that installs: no failure takes it away.
+  KEPT=""
   log() { [ -z "$LOG" ] || printf '%s\\n' "$*" >> "$LOG"; }
   # A step the person waits on ($2), and one that is over before they could read it ($1 alone).
   step() { log "$1"; [ -z "\${2:-}" ] || printf '%s\\n' "$2"; }
@@ -132,16 +135,32 @@ const FIRST: Flavour = {
 `,
   reportsEnd: "",
   reportsInstalled: "",
-  lastWords: `    [ -z "$LOG" ] || printf 'The full output is in %s\\n' "$LOG" >&2
+  lastWords: `    if [ -n "$KEPT" ]; then
+      # A nightly's data may be newer than stable's newest: the hub's own record says it was on nightly (core
+      # paths/hub.ts hubUpdatePolicyPath), and for one that left nightly since, stable's newest has just refused its data.
+      # Its updates stay on the channel it chose.
+      back=sh
+      ! grep -q '"channel":"nightly"' "$(dirname "$KEPT")/update-policy.json" 2>/dev/null || back="CAWCO_CHANNEL=nightly sh"
+      if [ "$CHANNEL" = stable ] && [ -z "$RELEASE_HOST" ] \\
+        && grep -qF ${hubDatabaseWords.refusals.map((said) => `-e ${shellQuote(said)}`).join(" ")} "$LOG"; then
+        back="CAWCO_CHANNEL=nightly sh"
+      fi
+      printf '%s\\n' "${connectWords.dataKept("curl -fsSL https://cawco.dev/install.sh | $back")}" >&2
+    fi
+    [ -z "$LOG" ] || printf 'The full output is in %s\\n' "$LOG" >&2
 `,
   alreadyHere: `    channel="$(sed -n 's/.*"channel":"\\([^"]*\\)".*/\\1/p' "$ROOT/update-state.json" 2>/dev/null || :)"
     printf 'CawCo %s is already installed on this machine (channel: %s).\\n' "\${installed:-unknown}" "\${channel:-not reported yet}"
-    printf '${connectWords.alreadyInstalled}\\n'
+    printf '%s\\n' ${shellQuote(connectWords.alreadyInstalled)}
     return 0
 `,
   begins: `  LOG="\${XDG_STATE_HOME:-$HOME/.local/state}/cawco/install.log"
   mkdir -p "$(dirname "$LOG")"
   : > "$LOG"
+  # Where a hub keeps its database (core paths/hub.ts hubDbPath).
+  if [ "$OS" = darwin ]; then db="$HOME/Library/Application Support/cawco/cawco.db"; else db="$(dirname "$ROOT")/cawco.db"; fi
+  db="\${CAWCO_DB_PATH:-$db}"
+  [ ! -f "$db" ] || KEPT="$db"
 `,
   tooOld: `  [ "\${CONTRACT:-1}" -ge ${INSTALLER_CONTRACT} ] || fail "The newest $CHANNEL release, CawCo $VERSION, is older than this installer, which can't set it up. Nothing was installed. Try again after the next release."
 `,
@@ -192,8 +211,9 @@ const FIRST: Flavour = {
  * up (`binary-install` ended well). That is the end of it: what comes after,
  * the offer of an agent and the page opened (`binary-welcome`), can be
  * stopped or fail and CawCo stays. Run on a machine that already
- * has CawCo it reports the installed version and changes nothing, except that
- * the hub's own script moves a machine joined to a different hub.
+ * has CawCo it reports the installed version and changes nothing, so it puts
+ * no earlier version back, except that the hub's own script moves a machine
+ * joined to a different hub.
  *
  * One user has one CawCo: its services have fixed names under the user's
  * service manager (agent service-manager/names.ts), whatever folder they were
@@ -275,7 +295,6 @@ ${flavour.channel}
   WORK=""
   CREATED_DATA=0
   CREATED_ROOT=0
-  CREATED_LINK=0
   CREATED_VERSION=""
   SETUP_BEGAN=0
   # CawCo is installed and up: from here on nothing takes it back.
@@ -320,7 +339,10 @@ ${flavour.reportsEnd}    [ "$status" != 0 ] || return 0
     elif [ -n "$CREATED_VERSION" ]; then
       rm -rf "$ROOT/versions/$CREATED_VERSION" "$ROOT/current" "$ROOT/keeper" "$ROOT/run" "$ROOT/installation.json" "$ROOT/update-state.json"
     fi
-    [ "$CREATED_LINK" = 0 ] || rm -f "$BIN_LINK"
+    # CawCo's command goes with the CawCo it leads to, whether this run made it or found it leading nowhere.
+    case "$(readlink "$BIN_LINK" 2>/dev/null || :)" in
+      */cawco/binary/current/*) [ -e "$BIN_LINK" ] || rm -f "$BIN_LINK" ;;
+    esac
     [ "$LINGER_ENABLED" = 0 ] || loginctl disable-linger "$(id -un)" >/dev/null 2>&1
     [ -z "$WORK" ] || rm -rf "$WORK"
 ${flavour.lastWords}  }
@@ -580,7 +602,6 @@ ${flavour.checksChannel}
   printf '{"signature":"%s"}\\n' "$(cat "$WORK/release.json.sig")" > "$ROOT/versions/$VERSION/release.signature.json"
   ln -sfn "versions/$VERSION" "$ROOT/current"
   ln -sfn "versions/$VERSION" "$ROOT/keeper"
-  [ -L "$BIN_LINK" ] || CREATED_LINK=1
   ln -sf "$ROOT/current/$EXE" "$BIN_LINK"
   # What this build's setup takes of an installer: read from where it runs, nothing of it started yet.
   CONTRACT="$("$ROOT/current/$EXE" build-info </dev/null 2>/dev/null | sed -n 's/.*"installer":\\([0-9]*\\).*/\\1/p' || :)"
