@@ -16,10 +16,6 @@ import type {
   ServingPreview,
   SourceKey,
 } from "@cawco/core/preview/upstream";
-import {
-  DOWN_WORDS,
-  SERVER_RESTARTS_WORDS,
-} from "@cawco/core/words/preview-down";
 import { readPage, type SentPage } from "@cawco/preview/encoding";
 import {
   asksUpgrade,
@@ -744,7 +740,7 @@ async function start(
   /** A server that stopped, as the proxy's own page says it: one a stage serves is started again by itself, any other only by hand. */
   const serverDown = (why: string): Response =>
     downResponse("server", 502, why, {
-      words: restarts ? SERVER_RESTARTS_WORDS : DOWN_WORDS.server,
+      server: restarts ? "restarting" : "start",
     });
   await stopNow(instanceId);
   // What this start opens is held in one scope: the bridge a request opens

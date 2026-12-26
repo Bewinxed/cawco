@@ -19,7 +19,7 @@ import {
 import { PREVIEW_PING_HEADER } from "@cawco/core/preview/reach";
 import { PREVIEW_PING_PATH } from "@cawco/core/preview/routes";
 import { GATED_PAGE_WORDS } from "@cawco/core/words/browser";
-import { downState } from "@cawco/core/words/preview-down";
+import { type DownNames, downState } from "@cawco/core/words/preview-down";
 import { type DownScene, downScene } from "./down-scene";
 import { escapeHtml, failedWays, figureBox } from "./empty-page";
 import {
@@ -105,9 +105,9 @@ if(window.parent===window){
 
 /**
  * The page for hop `down`: its kind and the machine's words (`why`) in its
- * meta for a reader on no page (core `downOf`), its title from the shared
- * down state (core `downState`), `words` its sentence (the hop's
- * `DOWN_WORDS`, or its sender's own), `why` under Show details, Try again a
+ * meta for a reader on no page (core `downOf`), its title, its line and its
+ * details from the shared down state (core `downState`; `server`, what brings
+ * a stopped one back, where its sender knows), Try again a
  * reload, and both posted to its parent as `cawco:down` for a frame that
  * draws its own state over it. A closed preview read in an agent's browser
  * says the call that opens it in its line (core `GATED_PAGE_WORDS`).
@@ -117,10 +117,16 @@ if(window.parent===window){
 export function downPage(
   down: PreviewDown,
   why: string | undefined,
-  words: string,
-  request?: Request
+  {
+    request,
+    server,
+  }: { request?: Request | undefined; server?: DownNames["server"] } = {}
 ): string {
-  const { title } = downState(down, why ?? null);
+  const { details, line, title } = downState(
+    down,
+    why ?? null,
+    server ? { server } : {}
+  );
   const said = why
     ? `<meta name="${PREVIEW_WHY_META}" content="${escapeHtml(why)}">`
     : "";
@@ -139,12 +145,12 @@ export function downPage(
       ? gatedLineScript("[data-slot=empty] p", GATED_PAGE_WORDS.closed)
       : "";
   return ownPage({
-    line: words,
+    line,
     marked: ` data-down="${down}" role="alert"`,
     meta: `<meta name="${PREVIEW_DOWN_META}" content="${down}">${said}`,
     picture: figureBox(FIGURE[downScene(down)]),
     scripts: `${agents}${script}`,
     title,
-    ways: failedWays(why ? { text: why } : null),
+    ways: failedWays(details ? { text: details } : null),
   });
 }

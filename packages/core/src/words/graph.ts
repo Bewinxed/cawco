@@ -424,12 +424,13 @@ export const graphWords = {
    * its agent stands to it (hub marks.ts `errorsOwed`). `told`: a session
    * has heard it, and a save that mends it is drawn here. `owed`: none has
    * yet. `ended`: its session takes no more input, and a comment goes to
-   * whoever can. A send refused for another reason says that reason.
+   * whoever can. `refused`: a send to it was refused for `why`, a sentence.
    */
   agent: {
     told: "Its agent was told. This updates once it's fixed.",
     owed: "Its agent hasn't been told yet.",
     ended: "Its agent has ended. Comment to have it fixed.",
+    refused: (why: string) => `Its agent couldn't be told: ${why}`,
   },
   /** The hub's link down: the stage keeps its last drawing. */
   stale: "Not live: the hub can't be reached. This is the last view it sent.",

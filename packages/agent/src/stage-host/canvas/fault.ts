@@ -47,12 +47,12 @@ const agentLine = (
   { heard, untaken }: DesignFaultsTold,
   message: string
 ): string => {
-  const { ended, owed, told } = graphWords.agent;
+  const { ended, owed, refused, told } = graphWords.agent;
   if (heard.some((key) => heardAs(key, message))) {
     return told;
   }
   if (untaken) {
-    return untaken.ended ? ended : untaken.why;
+    return untaken.ended ? ended : refused(untaken.why);
   }
   return owed;
 };

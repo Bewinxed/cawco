@@ -456,21 +456,18 @@ export const startRefused = (answer: {
  * the dashboard's origin cannot read a preview origin's document, so the
  * page also posts both to its parent as `cawco:down`: nothing in it is the
  * page's, so any parent may hear it, and every frame that shows a preview
- * origin draws the same state from it (dashboard FrameDown.svelte). `words`
- * is the page's sentence: the hop's own unless its sender knows more (agent
- * preview.ts, a server a stage starts again by itself), and `request` the
- * one it answers, for a page that comes back by itself (down-page.ts).
+ * origin draws the same state from it (dashboard FrameDown.svelte). `asked`:
+ * what its sender knows more (down-page.ts): a server a stage starts again by
+ * itself (agent preview.ts), and the request it answers, for a page that comes
+ * back by itself.
  */
 export function downResponse(
   down: PreviewDown,
   status = 502,
   why?: string,
-  {
-    request,
-    words = DOWN_WORDS[down],
-  }: { request?: Request; words?: string } = {}
+  asked: Parameters<typeof downPage>[2] = {}
 ): Response {
-  return new Response(downPage(down, why, words, request), {
+  return new Response(downPage(down, why, asked), {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",

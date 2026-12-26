@@ -3,8 +3,8 @@
  * empty-state.svelte) for a document that holds none of the dashboard's CSS:
  * a preview origin's own page (own-page.ts), and the design graph's canvas
  * where a design can't be drawn (agent stage-host canvas/fault.ts). One
- * reading measure at its room's start: the figure centred over it, the
- * title, one line, then the ways on. The document gives it the house's
+ * reading measure at its room's start: the figure, the title, one line, then
+ * the ways on, all from one edge. The document gives it the house's
  * tokens and the room round it.
  */
 
@@ -34,7 +34,7 @@ export const EMPTY_SLOT = "empty";
 export const EMPTY_CSS = `${FIGURE_CSS}
 [data-slot=empty] *{box-sizing:border-box}
 [data-slot=empty]{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:var(--spacing-items);inline-size:100%;max-inline-size:60ch;color:var(--color-tx);font:var(--type-body-weight) var(--text-base)/var(--leading-base) var(--font-sans);-webkit-font-smoothing:antialiased}
-[data-slot=empty] .empty-figure{justify-self:center;max-inline-size:100%;margin-block-end:var(--spacing-items)}
+[data-slot=empty] .empty-figure{max-inline-size:100%;margin-block-end:var(--spacing-items)}
 [data-slot=empty] .empty-glyph{inline-size:var(--spacing-icon-20);block-size:var(--spacing-icon-20);color:var(--color-tx-2)}
 [data-slot=empty] h1{margin:0;font:var(--type-title-weight) var(--text-lg)/var(--leading-lg) var(--font-heading);letter-spacing:var(--type-title-tracking);text-wrap:balance;overflow-wrap:anywhere}
 [data-slot=empty] p{margin:0;color:var(--color-tx-2);text-wrap:pretty;overflow-wrap:anywhere}
