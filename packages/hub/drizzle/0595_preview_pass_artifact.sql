@@ -1,0 +1,1 @@
+ALTER TABLE `preview_passes` ADD `artifact_id` text REFERENCES artifacts(id) ON DELETE cascade;

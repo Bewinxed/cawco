@@ -739,7 +739,7 @@ import { normaliseRemote } from "./projects";
 import { createProviderRetries } from "./provider-retries";
 import { createPullOwnersBackfill } from "./pull-owners-backfill";
 import { createPush, pushRoutes } from "./push";
-import { createReach } from "./reach";
+import { artifactReachable, createReach } from "./reach";
 import { createReachCalls } from "./reach-calls";
 import { recordsProjectOf } from "./records-project";
 import { type AnyProblem, isProblem } from "./refusal";
@@ -5329,6 +5329,19 @@ export const createServer = (
     publishDelegateEvent: (machineId, event) =>
       publishDelegateEvent(machineId, event),
     reach,
+    takenBack: (grantee, things) => {
+      for (const { artifactId, id } of db.previewPasses.ofSession(grantee.id)) {
+        const row =
+          artifactId === null ? undefined : db.artifacts.get(artifactId);
+        if (
+          row &&
+          artifactReachable(row).keys.some((key) => things.has(key)) &&
+          !artifacts.reads(grantee.id, row.id)
+        ) {
+          db.previewPasses.revoke({ id });
+        }
+      }
+    },
     under: (session) => sessionsUnder(db, session.id),
   });
   // Design graphs built for the views that only show them, kept by the hub and served by its preview server (stage-builds.ts).
@@ -5614,7 +5627,7 @@ export const createServer = (
         publishPreview(instanceId, "open", now);
       }
     },
-    browse: (instance, row) => browseAt(instance, row),
+    browse: (instance, row, handed) => browseAt(instance, row, handed),
     picture: (instance, row, drawn, signal) =>
       pictureOf(instance, row, drawn, signal),
     findOn: (instance, row, elements, signal) =>
@@ -6143,6 +6156,8 @@ export const createServer = (
       const [row] = db.getInstancesByIds([instanceId]);
       return !!row && !ENDED_STATUSES.has(row.status);
     },
+    sessionReads: (instanceId, artifactId) =>
+      artifacts.reads(instanceId, artifactId),
     pageFault: (report) => artifacts.pageFault(report),
     picture: artifactPicture(ARTIFACTS_ROOT, artifactDocs),
     pictures: artifactPictures(artifacts.pictures),

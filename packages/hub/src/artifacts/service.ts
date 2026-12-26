@@ -5611,7 +5611,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     const file: HandedArtifactFile = {
       name: `${base}.json`,
       bytes: async ({ session, machineId }) => {
-        const pass = deps.browse(session, row);
+        const pass = deps.browse(session, row, true);
         if (pass instanceof ElysiaStatus) {
           return pass;
         }
@@ -8219,6 +8219,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       // Its link: what the agent names it by, and its tool row draws.
       const opened: Shown = { ...openedOf(shown), link };
       return markPickless(row, opened, by);
+    },
+
+    /** Whether session `instanceId` reads artifact `id` now, as `artifact_read` would ({@link madeOrRead}). */
+    reads: (instanceId: string, id: string): boolean => {
+      const instance = sessionOf(instanceId);
+      return !(
+        instance instanceof ElysiaStatus ||
+        madeOrRead(instance, id) instanceof ElysiaStatus
+      );
     },
 
     /**

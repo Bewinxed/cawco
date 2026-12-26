@@ -112,6 +112,8 @@ export interface PreviewOriginDeps {
   servedOn: (artifactId: string, key: string) => boolean;
   /** Whether session `instanceId` still runs: a session's ticket enters only while it does. */
   sessionLive: (instanceId: string) => boolean;
+  /** Whether session `instanceId` reads artifact `artifactId` now: its ticket for it enters only while it does. */
+  sessionReads: (instanceId: string, artifactId: string) => boolean;
   socket: ReturnType<typeof artifactSocket>;
   /**
    * The store of `scope` a page on origin `key` joins (artifacts/page-stores.ts):
@@ -531,6 +533,7 @@ export const previewControlRoutes = (
       hubId: hubId(),
       passes: deps.passes,
       sessionLive: origin.sessionLive,
+      sessionReads: origin.sessionReads,
     };
     const entered = enter(sent, lock, key);
     if (entered.refused) {

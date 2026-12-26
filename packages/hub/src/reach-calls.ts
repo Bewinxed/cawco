@@ -96,6 +96,8 @@ export interface ReachCallsDeps {
     event: ReturnType<DbShape["recordDelegateEvent"]>
   ) => void;
   reach: Pick<Reach, "reaches">;
+  /** `grantee`'s grants on `things` (reach.ts `thingKey`) were revoked: each preview its browser was let into by one of them alone closes to it. */
+  takenBack: (grantee: InstanceRow, things: ReadonlySet<string>) => void;
   /** The session and every session under it (delegation-tree.ts `sessionsUnder`). */
   under: (session: InstanceRow) => Set<string>;
 }
@@ -316,6 +318,7 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
         .join(" ");
     }
     deps.db.reachGrants.revoke(ours.map((row) => row.id));
+    deps.takenBack(grantee, keys);
     const rights = [...new Set(ours.map((row) => row.right))];
     const told = tell(
       caller,
