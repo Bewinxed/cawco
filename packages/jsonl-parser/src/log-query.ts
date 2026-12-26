@@ -575,6 +575,7 @@ export class LogIndex {
     this.#db.exec(`
       CREATE TEMP TABLE scope (session INTEGER PRIMARY KEY, conversation TEXT NOT NULL, project TEXT);
       CREATE INDEX temp.scope_conversation ON scope (conversation);
+      CREATE TEMP TABLE left_out (session TEXT PRIMARY KEY) WITHOUT ROWID;
       ${MARKING}
     `);
   }
@@ -589,25 +590,39 @@ export class LogIndex {
    * The scope table filled for `scope`: the held sessions with their
    * conversation ids and projects, then (unless held only) every other
    * session the index holds, named `<machine id>:<session>`; none of
-   * `scope.leftOut`.
+   * `scope.leftOut`. A session is bound at a time, in one transaction: the
+   * connection's length limit holds for what the hub binds too, and a whole
+   * scope as one JSON list passed it at about 11,000 sessions.
    */
   #fill(scope: LogScope): void {
     const db = this.#db;
-    db.exec("DELETE FROM temp.scope");
-    const out = JSON.stringify(scope.leftOut);
-    db.prepare(
-      `INSERT OR IGNORE INTO temp.scope (session, conversation, project)
-       SELECT t.id, json_extract(j.value, '$[1]'), json_extract(j.value, '$[2]')
-       FROM json_each(?1) j JOIN main.strings t ON t.value = json_extract(j.value, '$[0]')
-       WHERE t.value NOT IN (SELECT value FROM json_each(?2))`,
-    ).run(JSON.stringify(scope.held), out);
-    if (!scope.heldOnly) {
-      db.prepare(
+    db.exec("BEGIN");
+    try {
+      db.exec("DELETE FROM temp.scope; DELETE FROM temp.left_out");
+      const leave = db.prepare("INSERT OR IGNORE INTO temp.left_out (session) VALUES (?)");
+      for (const session of scope.leftOut) {
+        leave.run(session);
+      }
+      const hold = db.prepare(
         `INSERT OR IGNORE INTO temp.scope (session, conversation, project)
-         SELECT t.id, ?1 || ':' || t.value, NULL
-         FROM (${SESSIONS_HELD}) h JOIN main.strings t ON t.id = h.session
-         WHERE t.value NOT IN (SELECT value FROM json_each(?2))`,
-      ).run(scope.machineId, out);
+         SELECT id, ?2, ?3 FROM main.strings
+         WHERE value = ?1 AND value NOT IN (SELECT session FROM temp.left_out)`,
+      );
+      for (const [session, conversation, project] of scope.held) {
+        hold.run(session, conversation, project);
+      }
+      if (!scope.heldOnly) {
+        db.prepare(
+          `INSERT OR IGNORE INTO temp.scope (session, conversation, project)
+           SELECT t.id, ?1 || ':' || t.value, NULL
+           FROM (${SESSIONS_HELD}) h JOIN main.strings t ON t.id = h.session
+           WHERE t.value NOT IN (SELECT session FROM temp.left_out)`,
+        ).run(scope.machineId);
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
     }
   }
 
