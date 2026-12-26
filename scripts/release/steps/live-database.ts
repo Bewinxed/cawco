@@ -62,13 +62,15 @@ export const liveHubDatabase = async (): Promise<
 /**
  * What a repair of the newest stable may change and still open and migrate a
  * database as that stable does: the agent, which the hub loads nothing of,
- * the release's own steps and its notes. Every other path is one the hub is
+ * the hub's checks, which no build holds, the release's own steps and its
+ * notes. Every other path is one the hub is
  * made of or may be (its packages, the providers, a dependency's version or
  * patch, the Bun it is compiled with).
  */
 const APART_FROM_THE_DATABASE = [
   "docs/releases/",
   "packages/agent/",
+  "packages/hub/scripts/",
   "scripts/release/",
 ];
 

@@ -148,24 +148,67 @@ const tags = (cwd: string, prefix: string): [string, string][] =>
   [...originTags(cwd)].filter(([name]) => name.startsWith(prefix));
 
 /**
+ * The newest stable this branch is a repair of: its commit is on the branch's
+ * own line of first parents. A stable is cut on a branch of its own and merged
+ * into main, so it is never on main's line, nor on that of a branch cut from
+ * main, however far behind. A stable tagged on this very commit is not
+ * counted: it is the one being released.
+ */
+const repairedStable = (cwd: string): Baseline | undefined => {
+  const head = inCheckout(cwd, ["rev-parse", "HEAD"]).stdout.toString().trim();
+  const [newest] = tags(cwd, "v")
+    .filter(([tag, tagged]) => STABLE.test(tag) && tagged !== head)
+    .sort(([one], [other]) => Bun.semver.order(other.slice(1), one.slice(1)));
+  if (!newest) {
+    return;
+  }
+  const [label, commit] = newest;
+  const line = inCheckout(cwd, ["rev-list", "--first-parent", "HEAD"])
+    .stdout.toString()
+    .split("\n");
+  return line.includes(commit) ? { label, commit } : undefined;
+};
+
+let repairSaid = false;
+
+/**
  * Every published nightly on origin, newest first: the builds machines run.
  * Each one's agent meets a hub built now until it updates, and it updates
  * through routes that hub must still answer.
+ *
+ * A repair of the newest stable ({@link repairedStable}) is held to the
+ * nightlies it descends from: those are the builds its people come from. A
+ * later one is no build it follows, and none takes it: a machine installs only
+ * a build with more commits behind it than its own (release-manifest.ts
+ * `sequence`) and with every migration its database holds.
  */
 export const publishedNightlies = (cwd: string): Baseline[] => {
   const nightlies = tags(cwd, "nightly-")
     .map(([tag, commit]) => ({ commit, count: Number(NIGHTLY.exec(tag)?.[1]) }))
     .filter(({ count }) => Number.isFinite(count))
-    .sort((a, b) => b.count - a.count);
+    .sort((a, b) => b.count - a.count)
+    .map(({ commit, count }) => ({ label: `nightly ${count}`, commit }));
   if (!nightlies.length) {
     throw new Error(
       "origin has no nightly-* tag, so the newest published nightly is unknown"
     );
   }
-  return nightlies.map(({ commit, count }) => ({
-    label: `nightly ${count}`,
-    commit,
-  }));
+  const stable = repairedStable(cwd);
+  if (!stable) {
+    return nightlies;
+  }
+  const { ahead } = nightliesAhead(cwd, nightlies);
+  const own = nightlies.filter((nightly) => !ahead.includes(nightly));
+  if (!own.length) {
+    return nightlies;
+  }
+  if (ahead.length && !repairSaid) {
+    repairSaid = true;
+    console.log(
+      `This branch repairs ${stable.label} (${gitShort(cwd, stable.commit)}): it is compared with ${own[0]?.label} and the older ones it descends from. NOT COMPARED with ${ahead.map(({ label }) => label).join(", ")}, because each was cut from a later main and no machine on one takes this build.`
+    );
+  }
+  return own;
 };
 
 /** The newest published nightly: the highest build count among origin's tags. */
