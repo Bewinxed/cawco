@@ -1,17 +1,17 @@
 /**
  * The project's Settings view in each situation the person meets, read
  * one story each: every stop of the live story's dials
- * (SettingsView.stories.ts), mounted in the same shell and fed the same
- * records (settings.fixtures.ts).
+ * (SettingsView.stories.ts), its page without the shell round it
+ * (settings-page-frame.svelte), fed the same records (settings.fixtures.ts).
  */
 
 import { shellFrame } from "./fixtures/shell-seed";
-import SettingsLive from "./settings-live.svelte";
+import SettingsPageFrame from "./settings-page-frame.svelte";
 
 export default {
   ...shellFrame,
   title: "Project settings, every situation",
-  component: SettingsLive,
+  component: SettingsPageFrame,
   args: { situation: "At rest" },
 };
 
