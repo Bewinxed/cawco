@@ -17,6 +17,15 @@ export const unmarked = (text: string): string =>
 export const sourceText = (file: string): string =>
   unmarked(readFileSync(file, "utf8"));
 
+const LINE_END = /\r?\n/gu;
+
+/** `made`, to go in `text` at `at`, its lines ended as the line there is (`\r\n` in a file saved on Windows). */
+export function endedAs(text: string, at: number, made: string): string {
+  const next = text.indexOf("\n", at);
+  const end = next === -1 ? text.lastIndexOf("\n") : next;
+  return made.replace(LINE_END, text[end - 1] === "\r" ? "\r\n" : "\n");
+}
+
 /** A file's inode, size and modification time; null when there is none. An atomic write (a new file renamed over it) is a new inode. */
 export const fileStamp = (file: string): string | null => {
   const at = statSync(file, { throwIfNoEntry: false });

@@ -80,7 +80,7 @@ import {
   writtenAfter,
   writtenBy,
 } from "./tailwind";
-import { sourceText, writeSource } from "./text";
+import { endedAs, sourceText, writeSource } from "./text";
 
 /** How much text either side of a write its undo finds it again by. Ours: a class list's line, past any line a write sits in. */
 const UNDO_ROOM = 160;
@@ -678,7 +678,7 @@ const editIn = (text: string, { list, made, spot }: Edit): AskedEdit => {
   const wipe = list?.wipe;
   return {
     end: spot.end,
-    made,
+    made: endedAs(text, spot.start, made),
     start: spot.start,
     ...(list
       ? {
