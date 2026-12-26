@@ -479,7 +479,7 @@
         <MorphText text={draft.title} wrap={move.step} />
       </h2>
     </div>
-    <LayerClose props={{ onclick: onclose, "data-own-drag": true }} />
+    <LayerClose props={{ onclick: onclose }} />
   </div>
 {/if}
 <div class={sheet ? "relative flex min-h-0 flex-1 flex-col" : "contents"}>
@@ -514,7 +514,6 @@
       ]}
       data-stepped={move.step || undefined}
       bind:this={body}
-      data-own-drag
       inert={busy}
       onscroll={bodyScroll}
       ontouchmove={bodyMoved}
@@ -755,7 +754,7 @@
         notices.find((one) => one.title === failed.error)?.fix
       )}
       <Unfold class="flex-none" enters
-        ><div class="pt-items" data-slot="start-failed" data-own-drag>
+        ><div class="pt-items" data-slot="start-failed">
           <A.Alert variant="destructive">
             <A.AlertTitle
               >{failed.continueFrom
@@ -780,7 +779,7 @@
     {/if}
     {#each notices.filter((one) => !one.inList && one.title !== failed?.error) as notice (notice.title)}
       <Unfold class="flex-none" enters
-        ><div class="pt-items" data-slot="start-notice" data-own-drag>
+        ><div class="pt-items" data-slot="start-notice">
           <A.Alert icon={notice.icon} role="status" variant="warning">
             <A.AlertTitle>{notice.title}</A.AlertTitle>
             {#if notice.fix}
@@ -832,7 +831,7 @@
 {#snippet leads(onclick: () => void)}
   <!-- On the head's two columns: its chevron under the X, its word under
        the title. -->
-  <Button data-own-drag margin="hang-start" {onclick} size="sm" variant="ghost">
+  <Button margin="hang-start" {onclick} size="sm" variant="ghost">
     <I.IconChevronLeft class="size-icon-16 w-control-md" />
     <span>{spawnWords.form.back}</span>
   </Button>
@@ -859,7 +858,7 @@
   keys?: string
 )}
   <BarGlass form="group">
-    <BarItem data-own-drag {icon} {keys} {label} {onclick} />
+    <BarItem {icon} {keys} {label} {onclick} />
   </BarGlass>
 {/snippet}
 {#snippet fixed(

@@ -336,6 +336,7 @@
             "group hitbox pointer-coarse:hitbox:touch-area hit-edge-hair relative h-control-sm max-phone:h-9.5 cursor-ew-resize touch-pan-y rounded-sm transition-control-ring select-none data-focus:outline-solid data-focus:outline-2 data-focus:outline-accent data-focus:-outline-offset-2",
         }),
       ]}
+      data-own-drag
       onpointercancel={up}
       onpointerdown={down}
       onpointerleave={leave}
