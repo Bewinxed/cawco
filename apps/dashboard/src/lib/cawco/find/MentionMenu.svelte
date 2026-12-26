@@ -16,6 +16,7 @@
    * sessions for …" on its one row; "Can't reach the hub" on its one row.
    * The "@" and what follows stay plain text whatever it says.
    */
+  import { bringIntoView } from "@cawco/core/bring-into-view";
   import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import type { StraightStand } from "../transcript/composer-stack.svelte";
@@ -58,6 +59,24 @@
       late = true;
     }, GRACE_MS);
     return () => clearTimeout(t);
+  });
+
+  /** The row the mouse lit, which is under it already. */
+  let hovered: string | null = null;
+  /** The keys walked the list, so what is typed next is shown from its top. */
+  let walked = false;
+  // Where the list scrolls (a composer in a card, with too little room
+  // beside it for every row), the row the keys light stays in view.
+  $effect(() => {
+    const walks = mention.chosen !== null && mention.chosen !== hovered;
+    if (!(activeKey && (walks || walked))) {
+      return;
+    }
+    walked = walks;
+    const row = document.getElementById(`${id}-${activeKey}`);
+    if (row) {
+      bringIntoView(row);
+    }
   });
 
   /** Its card's swipe, and the clock its rows and the card's edge move on, its own for the menu's whole life. */
@@ -124,6 +143,7 @@
             active={activeKey === key}
             now={mention.now}
             onhover={() => {
+              hovered = key;
               mention.chosen = key;
             }}
             onpick={() => onpick(result)}
