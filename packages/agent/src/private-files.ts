@@ -11,7 +11,13 @@
  * dir is full or takes no write. A file is in one of them at a time, and
  * where a copy could not be taken away the newest is the one read.
  */
-import { lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { errnoCode, isGone } from "@cawco/core/absent";
 import { makeFolderSync } from "@cawco/core/folders";
@@ -43,6 +49,9 @@ const heldAsFile = (error: unknown): boolean =>
 export const privatePlaces = (name: string): string[] =>
   sessionIdentityDirs().map((dir) => join(dir, name));
 
+/** The empty file that holds a private place's folder there ({@link keepPrivatePlaces}). */
+const KEEP = ".keep";
+
 /**
  * Each of {@link sessionIdentityDirs} there, as a folder, before a workspace
  * is started: every workspace's boundary hides them, and a sandbox that hides
@@ -53,6 +62,11 @@ export const privatePlaces = (name: string): string[] =>
  * file is replaced, unless a sandbox holds it: removed under one, it would
  * take the sandbox's deny with it. One that can't be made is said, and stops
  * nothing: the other place takes the files.
+ *
+ * It is never empty ({@link KEEP}): a sandbox started while nothing was there
+ * takes away what it finds at the path as it ends, a folder too when it holds
+ * nothing (srt's `cleanupBwrapMountPoints` at 0.0.84), and the next one would
+ * leave its file again.
  */
 export const keepPrivatePlaces = (): void => {
   for (const dir of sessionIdentityDirs()) {
@@ -62,6 +76,7 @@ export const keepPrivatePlaces = (): void => {
         rmSync(dir);
       }
       makeFolderSync(dir, { mode: 0o700 });
+      writeFileSync(join(dir, KEEP), "", { flag: "a", mode: 0o600 });
     } catch (error) {
       console.warn(
         `[agent] ${dir} could not be made a folder: ${error instanceof Error ? error.message : String(error)}`
