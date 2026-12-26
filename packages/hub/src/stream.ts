@@ -22,6 +22,7 @@
 
 import { RESOLVE_PERMISSION } from "@cawco/core/ask-tools";
 import { isImageMediaType } from "@cawco/core/attachments";
+import type { DashboardControl } from "@cawco/core/control-table";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { everyOf } from "@cawco/core/every-of";
 import type { PlanSnapshot } from "@cawco/core/plan";
@@ -88,7 +89,7 @@ const refusedOriginWords =
 
 /** The control method each command kind is allowed to become — and only that one. */
 const CONTROL_METHOD: Readonly<
-  Record<Exclude<CommandKind, "send" | "send.withdraw">, string>
+  Record<Exclude<CommandKind, "send" | "send.withdraw">, DashboardControl>
 > = {
   "permission.answer": RESOLVE_PERMISSION,
   interrupt: CONTROL_INTERRUPT,

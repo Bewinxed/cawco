@@ -36,8 +36,7 @@
  * ask outside Full Send.
  */
 
-import { RESOLVE_PERMISSION } from "@cawco/core/ask-tools";
-import { CONTROL_SET_PERMISSION_MODE } from "@cawco/core/session/controls";
+import type { ControlName, DashboardControl } from "@cawco/core/control-table";
 
 /** One of the person's own acts: the requests that make it, and its words. */
 interface PersonAct {
@@ -242,20 +241,83 @@ export const notPersonsOwn = (message: object): boolean => {
   );
 };
 
+/** Who sends a control from a dashboard: any of them, an agent's browser among them, or the person's alone, with the words that refuse it to any other. */
+type ControlSender = "any" | { person: string };
+
 /**
- * The controls of a dashboard's socket that are the person's alone, by
- * method, and their words: answering a permission prompt or an ask, and a
- * session's permission mode, which is where its prompts stop. Refused on a
- * socket that is not the person's dashboard (relay-control.ts
- * `relayControl`, which every control and Ledger command goes through).
+ * EVERY CONTROL A DASHBOARD SENDS A MACHINE (core `DashboardControl`), and
+ * who sends it. A control that is not here is the
+ * hub's to send, whoever asks for it on a dashboard's socket: it goes out
+ * from the route or the tool that decides it (a sign-in, a key, a
+ * workspace, a command), which holds who may ask. So a new control is the
+ * hub's until it is named here. The person's own beside {@link PERSON_ACTS}:
+ * answering a permission prompt or an ask, a session's permission mode,
+ * which is where its prompts stop, a tool put on a machine, and a machine's
+ * password.
  */
-export const PERSON_CONTROLS: ReadonlyMap<string, string> = new Map([
-  [RESOLVE_PERMISSION, PERMISSION],
-  [
-    CONTROL_SET_PERMISSION_MODE,
-    "A session's permission mode, where its prompts stop, is the person's alone.",
-  ],
-]);
+const DASHBOARD_CONTROLS: Readonly<Record<DashboardControl, ControlSender>> = {
+  deleteSession: "any",
+  folderChanged: "any",
+  folderFileSides: "any",
+  getContextUsage: "any",
+  getSessionInfo: "any",
+  ghRepo: "any",
+  ghRepos: "any",
+  installTool: {
+    person: "Installing a tool on a machine is the person's alone.",
+  },
+  interrupt: "any",
+  listSessions: "any",
+  mcpServerStatus: "any",
+  piDefaultModel: "any",
+  probeCapabilities: "any",
+  renameSession: "any",
+  resolvePermission: { person: PERMISSION },
+  setEffort: "any",
+  setModel: "any",
+  setPermissionMode: {
+    person:
+      "A session's permission mode, where its prompts stop, is the person's alone.",
+  },
+  spinOffHeld: "any",
+  storedRun: "any",
+  supportedCommands: "any",
+  tagSession: "any",
+  unlockKeychain: { person: SIGN_IN },
+};
+
+/** What a dashboard does in place of a control of the hub's, where it has a way of its own. */
+const HUB_CONTROL_WAYS: Readonly<Partial<Record<ControlName, string>>> = {
+  inspectConfig:
+    "Read a machine's config with POST /api/agents/:machineId/inspect.",
+  reloadSkills: "Skills reload when synced fleet content changes.",
+  workspaceArchive:
+    "A workspace retires on its own once its work lands; a held one is discarded with POST /api/workspaces/:id/archive and discard: true.",
+};
+
+/** `method`'s entry in `table`; undefined for one it doesn't hold, a method no machine has among them. */
+const entryOf = <T>(
+  table: Readonly<Record<string, T>>,
+  method: string
+): T | undefined => (Object.hasOwn(table, method) ? table[method] : undefined);
+
+/**
+ * Why a dashboard's control of `method` does not go to its machine
+ * ({@link DASHBOARD_CONTROLS}); undefined when it does. `person`: it came on
+ * the person's own dashboard. Every control and Ledger command is asked of
+ * here (relay-control.ts `relayControl`).
+ */
+export const controlRefusal = (
+  method: string,
+  person: boolean
+): string | undefined => {
+  const sender = entryOf(DASHBOARD_CONTROLS, method);
+  if (sender === undefined) {
+    const way = entryOf(HUB_CONTROL_WAYS, method);
+    return `${method} is the hub's to send.${way ? ` ${way}` : ""}`;
+  }
+  return sender === "any" || person ? undefined : sender.person;
+};
 
 /**
  * What a socket of an agent's browser may not send because the hub would

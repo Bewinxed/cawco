@@ -17,7 +17,7 @@ import {
   type FsOp,
   type FsReply,
 } from "@cawco/core/control-replies";
-import type { ControlArgs, ControlName } from "@cawco/core/control-table";
+import type { ControlArgs, DashboardControl } from "@cawco/core/control-table";
 import type { FleetFetchFrame } from "@cawco/core/frames";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { FsPayload } from "@cawco/core/protocol";
@@ -43,7 +43,7 @@ export function takeFleetFetch(frame: FrameOf<"fleet.fetch">): void {
  * session functions. The reply is correlated by `requestId`, which the hub routes
  * back to this socket alone.
  */
-export async function machineControl<K extends ControlName>(
+export async function machineControl<K extends DashboardControl>(
   machineId: string,
   method: K,
   args: ControlArgs<K>,

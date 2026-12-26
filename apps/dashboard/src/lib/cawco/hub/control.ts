@@ -8,7 +8,7 @@ import {
   CONTROL_REPLIES,
   type ControlReply,
 } from "@cawco/core/control-replies";
-import type { ControlArgs, ControlName } from "@cawco/core/control-table";
+import type { ControlArgs, DashboardControl } from "@cawco/core/control-table";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { ControlPayload } from "@cawco/core/protocol";
 import { unhandled } from "@cawco/core/unhandled";
@@ -73,7 +73,7 @@ export function askOf<T>(
  * control-table.ts), its answer read by the control's reply's schema (core
  * control-replies.ts): what it answered, as its type, or unanswered.
  */
-export function askMachine<K extends ControlName>(
+export function askMachine<K extends DashboardControl>(
   machineId: string,
   method: K,
   args: ControlArgs<K>,

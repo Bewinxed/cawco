@@ -1,7 +1,6 @@
 import { RESOLVE_PERMISSION, WITHDRAW_PERMISSION } from "@cawco/core/ask-tools";
 import { ANSWER_ACTS, type AskAnswer } from "@cawco/core/asks";
 import type { HubEnvelope } from "@cawco/core/envelopes";
-import { INSPECT_CONFIG } from "@cawco/core/fleet";
 import type { ArrivingAsk } from "@cawco/core/frames";
 import { harnessName } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
@@ -10,61 +9,16 @@ import type { ControlPayload, InstanceRow } from "@cawco/core/protocol";
 import { questionsOf } from "@cawco/core/question";
 import {
   CONTROL_INTERRUPT,
-  CONTROL_RELOAD_SKILLS,
   CONTROL_SET_MODEL,
 } from "@cawco/core/session/controls";
 import type { PermissionResult } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
-import {
-  STAGE_COMPONENTS,
-  STAGE_DESIGN,
-  STAGE_ENSURE,
-  STAGE_RENDER,
-  STAGE_WARM,
-  STAGE_WRITE,
-} from "@cawco/core/stage";
-import {
-  STAGE_BUILD,
-  STAGE_BUILD_DROP,
-  STAGE_BUILD_FILES,
-} from "@cawco/core/stage-build";
 import { PermissionResultSchema } from "@cawco/core/stored-shapes";
 import { unshownAskMessage } from "@cawco/core/words/ask-lines";
 import { turnCutWords } from "@cawco/core/words/cuts";
 import { awaySendWords } from "@cawco/core/words/held-sends";
 import { pictureWords } from "@cawco/core/words/pictures";
 import { turnWords } from "@cawco/core/words/turns";
-import {
-  CONTROL_HOST_OUTPUTS,
-  CONTROL_HOST_SCRATCH_REMOVE,
-  CONTROL_INPUTS_ADMIT,
-  CONTROL_INPUTS_CLEAR,
-  CONTROL_INPUTS_COPY,
-  CONTROL_INPUTS_LIST,
-  CONTROL_INPUTS_READ,
-  CONTROL_INPUTS_ROOM,
-  CONTROL_INPUTS_WRITE,
-  CONTROL_OUTPUT_READ,
-  CONTROL_OUTPUTS_CARRY,
-  CONTROL_OWN_FOLDER_REST,
-  CONTROL_OWN_FOLDER_RETIRE,
-  CONTROL_OWN_FOLDERS_POINT,
-  CONTROL_WORKSPACE_ARCHIVE,
-  CONTROL_WORKSPACE_AT,
-  CONTROL_WORKSPACE_BOUNDARY,
-  CONTROL_WORKSPACE_BUNDLE,
-  CONTROL_WORKSPACE_CHANGES,
-  CONTROL_WORKSPACE_CLONES,
-  CONTROL_WORKSPACE_CREATE,
-  CONTROL_WORKSPACE_DISCARD,
-  CONTROL_WORKSPACE_FOLDERS,
-  CONTROL_WORKSPACE_LAND,
-  CONTROL_WORKSPACE_ORIGIN,
-  CONTROL_WORKSPACE_OUTPUTS,
-  CONTROL_WORKSPACE_PUT_AWAY,
-  CONTROL_WORKSPACE_SAVE,
-  CONTROL_WORKSPACE_WORK_END,
-} from "@cawco/core/workspace/controls";
 import { Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import { answeredWithOriginal } from "./ask-presentation";
@@ -77,79 +31,13 @@ import {
 } from "./machine-answers";
 import type { AnswerFrom } from "./pending";
 import { answerPermission } from "./pending";
-import { PERSON_CONTROLS } from "./person-acts";
+import { controlRefusal } from "./person-acts";
 import type { AnyProblem } from "./refusal";
 import type { createSends } from "./sends";
 import { type SettingPick, settingPickOf } from "./setting-pick-shapes";
 import type { createSettingPicks } from "./setting-picks";
 import { unreachable } from "./unreachable";
 import type { ClientSocket } from "./wire-socket";
-
-/** Workspace controls only the hub sends: a dashboard's control naming one is refused at the relay. */
-const HUB_WORKSPACE_CONTROLS: ReadonlySet<string> = new Set([
-  CONTROL_WORKSPACE_SAVE,
-  CONTROL_INPUTS_ADMIT,
-  CONTROL_INPUTS_CLEAR,
-  CONTROL_INPUTS_COPY,
-  CONTROL_INPUTS_LIST,
-  CONTROL_INPUTS_READ,
-  CONTROL_INPUTS_ROOM,
-  CONTROL_INPUTS_WRITE,
-  CONTROL_WORKSPACE_LAND,
-  CONTROL_WORKSPACE_ARCHIVE,
-  CONTROL_WORKSPACE_AT,
-  CONTROL_WORKSPACE_BOUNDARY,
-  CONTROL_WORKSPACE_BUNDLE,
-  CONTROL_WORKSPACE_CHANGES,
-  CONTROL_WORKSPACE_CLONES,
-  CONTROL_WORKSPACE_CREATE,
-  CONTROL_WORKSPACE_DISCARD,
-  CONTROL_WORKSPACE_FOLDERS,
-  CONTROL_WORKSPACE_OUTPUTS,
-  CONTROL_WORKSPACE_PUT_AWAY,
-  CONTROL_WORKSPACE_ORIGIN,
-  CONTROL_WORKSPACE_WORK_END,
-  CONTROL_HOST_OUTPUTS,
-  CONTROL_HOST_SCRATCH_REMOVE,
-  CONTROL_OUTPUT_READ,
-  CONTROL_OUTPUTS_CARRY,
-  CONTROL_OWN_FOLDER_REST,
-  CONTROL_OWN_FOLDER_RETIRE,
-  CONTROL_OWN_FOLDERS_POINT,
-]);
-/**
- * Stage controls only the hub sends (`onStage`), with the workspace or place
- * it resolved for the session or sheet: one a dashboard sent would start the
- * project's own toolchain, or write files, at whatever path it named.
- */
-const HUB_STAGE_CONTROLS: ReadonlySet<string> = new Set([
-  STAGE_COMPONENTS,
-  STAGE_DESIGN,
-  STAGE_ENSURE,
-  STAGE_RENDER,
-  STAGE_WARM,
-  STAGE_WRITE,
-  STAGE_BUILD,
-  STAGE_BUILD_FILES,
-  STAGE_BUILD_DROP,
-]);
-/** Why a dashboard's control naming `method` is the hub's alone, or nothing when it may go to the machine. */
-const hubOwnedControl = (method: string): string | undefined => {
-  if (method === CONTROL_RELOAD_SKILLS) {
-    return "Skills reload when synced fleet content changes.";
-  }
-  if (method === INSPECT_CONFIG) {
-    // The raw inspection carries a connector's keys; a dashboard reads it
-    // masked, through POST /api/agents/:machineId/inspect.
-    return `${method} is the hub's to send. Read a machine's config with POST /api/agents/:machineId/inspect.`;
-  }
-  if (HUB_WORKSPACE_CONTROLS.has(method)) {
-    return `${method} is the hub's to send. A workspace retires on its own once its work lands; a held one is discarded with POST /api/workspaces/:id/archive and discard: true.`;
-  }
-  if (HUB_STAGE_CONTROLS.has(method)) {
-    return `${method} is the hub's to send, for a session's design graph or design_map.`;
-  }
-};
 
 /** Why a permission's answer that names no ask, or says neither allow nor deny, is not given. */
 export const ANSWER_UNREAD =
@@ -589,7 +477,7 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     }
     const from = ctx.answeredFrom(dashboard);
     if (!from) {
-      failed(PERSON_CONTROLS.get(RESOLVE_PERMISSION) ?? ANSWER_UNREAD);
+      failed(controlRefusal(RESOLVE_PERMISSION, false) ?? ANSWER_UNREAD);
       return true;
     }
     // The correlation id belongs to the control; args[0] belongs to the ask.
@@ -828,24 +716,17 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: transcript deletion shares the control receipt path but records intent before machine delivery
   ): boolean => {
     const message = ctx.byIdNow(asked);
-    // The person's own controls are answered on the person's dashboard
-    // alone (person-acts.ts), never on an agent's browser.
-    const personOnly = PERSON_CONTROLS.get(message.payload.method);
-    if (personOnly && !ctx.answeredFrom(dashboard)) {
-      refuseControl(message, dashboard, replyAsFrame, personOnly);
+    // Only what a dashboard sends goes on, and the person's own controls from
+    // the person's dashboard alone (person-acts.ts).
+    const refused = controlRefusal(
+      message.payload.method,
+      ctx.answeredFrom(dashboard) !== undefined
+    );
+    if (refused) {
+      refuseControl(message, dashboard, replyAsFrame, refused);
       return true;
     }
     if (relaySettingPick(message, dashboard, replyAsFrame)) {
-      return true;
-    }
-    // The hub owns skill reloads: an unchanged catalog must retain the CLI's
-    // sent-skills record, whoever asks to reload it.
-    // It owns every workspace control too: archive and a move to another
-    // commit delete a clone's work, and only the hub reads it first. And
-    // every stage control: only the hub resolves where a stage may run.
-    const hubOwned = hubOwnedControl(message.payload.method);
-    if (hubOwned) {
-      refuseControl(message, dashboard, replyAsFrame, hubOwned);
       return true;
     }
     if (relayPermissionAnswer(message, dashboard, replyAsFrame)) {

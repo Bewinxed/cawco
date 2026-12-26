@@ -666,6 +666,41 @@ interface ControlTable {
 /** A control a machine's agent answers, by its name: every one the table holds, and no other. */
 export type ControlName = keyof ControlTable;
 
+/** `K`, each of its names a control's. */
+type Named<K extends ControlName> = K;
+
+/**
+ * The controls a dashboard sends a machine, the web dashboard's and the
+ * iPhone app's: the only names its sender takes (dashboard hub/control.ts)
+ * and the only ones the hub passes on, each with who may send it (hub
+ * person-acts.ts `DASHBOARD_CONTROLS`). Every other is the hub's to send.
+ */
+export type DashboardControl = Named<
+  | "deleteSession"
+  | "folderChanged"
+  | "folderFileSides"
+  | "getContextUsage"
+  | "getSessionInfo"
+  | "ghRepo"
+  | "ghRepos"
+  | "installTool"
+  | "interrupt"
+  | "listSessions"
+  | "mcpServerStatus"
+  | "piDefaultModel"
+  | "probeCapabilities"
+  | "renameSession"
+  | "resolvePermission"
+  | "setEffort"
+  | "setModel"
+  | "setPermissionMode"
+  | "spinOffHeld"
+  | "storedRun"
+  | "supportedCommands"
+  | "tagSession"
+  | "unlockKeychain"
+>;
+
 /** The arguments control `K` is called with. */
 export type ControlArgs<K extends ControlName> = ControlTable[K]["args"];
 
