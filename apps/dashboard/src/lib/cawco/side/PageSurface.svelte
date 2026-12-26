@@ -30,6 +30,7 @@
     backTo,
     onclose,
     title,
+    recessed = false,
     actions,
     children,
     ...rest
@@ -41,6 +42,8 @@
     onclose: () => void;
     /** The item's name, where one helps; never an id or a path. */
     title?: string;
+    /** What it holds stands a step below its own ground (a file's), which the head's edge effect fades into. */
+    recessed?: boolean;
     /** The item's own controls, in a glass group at the head's trailing end. */
     actions?: Snippet;
     children: Snippet;
@@ -57,7 +60,7 @@
     <HeadFade
       band="calc(var(--side-room) + var(--spacing-fade-run))"
       solid="var(--side-room)"
-      tint="ground-here"
+      tint={recessed ? "ground-below" : "ground-here"}
     />
   {:else}
     <HeadFade band="var(--side-room)" tint="ground-here" />

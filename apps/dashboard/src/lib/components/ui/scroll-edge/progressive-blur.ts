@@ -19,6 +19,9 @@
  * faded on its own.
  */
 
+/** The blur under a title that stands over the rows in no glass (HeadFade `titled`): twice the edge's, so no word under it is read as one. */
+export const TITLED_BLUR: Pick<BlurLayer, "share"> = { share: 2 };
+
 /** One layer: its share of the edge's blur, and the slice of the band it keeps. */
 export interface BlurLayer {
   /** Its blur, as a share of `4px`. */
@@ -36,7 +39,7 @@ export const PROGRESSIVE_BLUR: readonly BlurLayer[] = [
 ];
 
 /** A layer's backdrop blur, off the edge's token. */
-export const layerBlur = (layer: BlurLayer): string =>
+export const layerBlur = (layer: Pick<BlurLayer, "share">): string =>
   `blur(calc(var(--spacing) * ${layer.share}))`;
 
 /** A layer's mask: its slice, the band's edge at its top. */

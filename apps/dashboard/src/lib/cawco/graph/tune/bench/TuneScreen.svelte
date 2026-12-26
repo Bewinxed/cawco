@@ -427,9 +427,7 @@
   </div>
 {/snippet}
 
-<div
-  class="flex h-dvh min-h-0 ground-here p-items pt-bench-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room"
->
+<div class="flex h-dvh min-h-0 ground-here p-items [&>*]:flex-1 max-phone:p-0">
   <SideSurface
     label="Preview"
     onclose={() => undefined}

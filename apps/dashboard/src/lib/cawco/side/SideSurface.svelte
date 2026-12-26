@@ -31,9 +31,10 @@
    * head's scroll edge effect plays on (`head-fade-scroller`,
    * HeadFade under the head), so at rest its first line clears the head and
    * scrolled it blurs and fades beneath it on a soft edge, as a transcript
-   * does under its pane's tabs, the glass reading over the rest. A page in a frame that is not CawCo's own document stands
-   * under the room instead (PreviewPane): its layout is not ours to push
-   * down.
+   * does under its pane's tabs, the glass reading over the rest. A page in
+   * a frame is another document: it says itself what is at its top and
+   * whether it is scrolled beneath the head (`page`), and the head's title,
+   * glass and edge effect are drawn over it in its own colour and scheme.
    *
    * Expanded over the whole split, the card meets its edges: no corner or
    * shadow; so does a bench of it shown in CawCo's own artifact panel (the
@@ -61,6 +62,7 @@
     frameSize,
   } from "#lib/platform/frame-observer.js";
   import { cn } from "#lib/utils.js";
+  import type { HeadPage } from "../preview/page-head.svelte";
   import { sideExpand } from "./expand";
   import {
     besideSwitch,
@@ -91,7 +93,8 @@
     closing = false,
     closeFailed = false,
     recessed = true,
-    pageUnder = false,
+    framed = false,
+    page = null,
     of,
     mode,
     well = $bindable(),
@@ -141,8 +144,10 @@
     closeFailed?: boolean;
     /** The content stands in the well; false: on the card itself. */
     recessed?: boolean;
-    /** A page in a frame runs under the head (the preview's): the head's edge effect stands at rest. */
-    pageUnder?: boolean;
+    /** The well holds a page in a frame (the preview's), which says itself what stands at its top (`page`). */
+    framed?: boolean;
+    /** That page under the head, once it has said: its colour there, the scheme the head reads over it in, and whether it is scrolled beneath it. */
+    page?: HeadPage | null;
     /** What the card holds, its hook (`data-side-card`): the pane's own name. */
     of?: "preview" | "task" | "file" | "changes" | "files";
     /**
@@ -794,27 +799,30 @@
        over the edge effect too, so a control's 44px area under a finger
        reaches past the head's foot and takes that strip's presses (The 44
        Touch Rule). -->
-  <!-- The scroll edge effect under the head (HeadFade, as BarFloat draws
-       it): what scrolls beneath the head blurs and fades into the ground
-       it stands on, from the first scroll; clear at rest and over a page
-       in a frame, which names no timeline here. A soft edge (Apple's scroll
-       edge effect, "soft" over a hard one's opaque band): the transcript's
-       own depth under its tabs (24px), its glass capsules
-       reading over what passes under them on their own material, and the
-       page under the head's height still in view, never a head's height of
-       it hidden (the owner, 2026-12-12: "there's too much fade at the top
-       of the preview too"). -->
+  <!-- The scroll edge effect under the head (HeadFade): nothing at rest,
+       where what the card holds starts clear of the head (the owner,
+       2026-12-12: "there's too much fade at the top of the preview too");
+       from the first scroll what passes beneath the head blurs and fades
+       into the ground it stands on. The title is plain text (HIG, Toolbars;
+       the owner, 2026-12-26, on the glass it stood in: "why does the title
+       card have a container around it? not HIG"), so the effect is what it
+       reads over: a trace of what passes, out of focus, down to the title's
+       foot, gone by a step past the head. -->
   <HeadFade
-    atRest={pageUnder}
-    tint={recessed ? "ground-below" : "ground-here"}
+    band="calc(var(--side-room) + var(--spacing-items))"
+    ground={page?.ground}
+    shown={framed ? page?.under === true : undefined}
+    titled
+    tint={recessed && !page ? "ground-below" : "ground-here"}
   />
   <header
     data-slot="side-head"
     data-fitted={all.length > 0 || undefined}
     data-placement={placement}
+    data-scheme={page?.scheme}
     data-switch-folded={(switchForm === "compact" && prominent.length > 0) ||
       undefined}
-    class="absolute inset-x-0 top-0 z-2 flex h-side-room items-center gap-inside px-items data-[placement=sheet]:pt-items hit-gap-x-inside coarse:data-fitted:gap-items coarse:data-fitted:hit-gap-x-items"
+    class="data-scheme:scheme-light scheme-dark:scheme-dark absolute inset-x-0 top-0 z-2 flex h-side-room items-center gap-inside px-items data-[placement=sheet]:pt-items hit-gap-x-inside coarse:data-fitted:gap-items coarse:data-fitted:hit-gap-x-items"
     bind:this={head}
   >
     {#if placement === "sheet" && onclose}
@@ -842,11 +850,7 @@
       data-controlled={titleControl ? "" : undefined}
       data-switched={switcher && switcherAt === "start" ? "" : undefined}
       class={[
-        // An artifact's title and a file's stand in a glass of their own
-        // (TitleGlass), whose edge and shadow run past this box, and cut
-        // their words themselves.
-        of !== "preview" && of !== "file" && "overflow-hidden fold-flat",
-        "flex min-w-(--name-keeps) flex-1 items-center [&>*]:max-w-full data-led:me-0 data-led:flex-initial",
+        "overflow-hidden fold-flat flex min-w-(--name-keeps) flex-1 items-center [&>*]:max-w-full data-led:me-0 data-led:flex-initial",
         hasName &&
           "-m-inside p-inside ps-inset data-switched:ps-items data-controlled:not-data-switched:ps-inside not-data-controlled:first:-ms-items",
       ]}

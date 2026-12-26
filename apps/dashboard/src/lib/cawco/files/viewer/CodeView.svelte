@@ -58,7 +58,7 @@
     <ZoomedText>
       <section
         aria-label={fileName(path)}
-        class="min-h-0 flex-1 overflow-y-auto fold-room-0 focus-inset head-fade-scroller"
+        class="min-h-0 flex-1 overflow-y-auto fold-room-0 focus-inset head-fade-scroller code-here"
         data-slot="code-view"
         {@attach draw}
       ></section>

@@ -149,9 +149,10 @@
 <Piece name="files-page">{@render page()}</Piece>
 
 <!-- An artifact on its way in the panel, whatever its kind: a page as most
-     read, its heading, a paragraph, its picture and what follows, so the
-     panel's wait shows a page coming; the dot field alone, a whole panel
-     wide, drew next to nothing at rest. -->
+     read, headings and their paragraphs, so the panel's wait shows a page
+     coming. Words alone, edge to edge as the panel is: a picture's bone is a
+     bordered box, which stood in the panel as a second container (the owner,
+     2026-12-26). -->
 <Piece name="files-panel-page">
   <div class="flex flex-col gap-groups p-inset">
     <h1 class="m-0 type-title text-tx">{CAPTURE_PAGE.title}</h1>
@@ -160,10 +161,15 @@
       the early van leaves before then, so its driver holds the second key until
       the first of them arrives.
     </p>
-    <div class={wellVariants({ flush: true })}>{@render page()}</div>
+    <h2 class="m-0 type-title text-tx">Sundays and holidays</h2>
     <p class="m-0 type-body text-tx">
       Sundays keep the same hours with one person, who locks the yard at noon
       and leaves the key in the box by the office door.
+    </p>
+    <h2 class="m-0 type-title text-tx">When the van is late</h2>
+    <p class="m-0 type-body text-tx">
+      Call the office first, then the driver. Nobody opens the back gate alone,
+      and the second key stays in the box until two people are there.
     </p>
   </div>
 </Piece>

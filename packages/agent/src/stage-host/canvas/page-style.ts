@@ -9,7 +9,7 @@
 
 import { EMPTY_CSS } from "@cawco/preview/empty-page";
 
-/** What the page keeps below a drawing at its own window, px (the stage's gutter at its foot; its top is the screen's, the head floating over it): a width's document at that window stands as tall as the window less it (runtime.ts `sizeFrame`). None on a page that keeps none. */
+/** What the page keeps over and under a drawing at its own window (the stage's gutters and its head's room): a width's document at that window stands as tall as the window less it (runtime.ts `sizeFrame`). None on a page that keeps none. */
 export const WINDOW_INSET = "--cawco-window-inset";
 
 /** The page's own rules: the page, a section that didn't load, the skeleton, the rig, the stage and its rings. */
@@ -57,32 +57,17 @@ html.cawco-stage-page { overflow: auto; overscroll-behavior: contain auto; scrol
   scroll-padding-block-start: var(--stage-room, 0px);
   /* Where a drawing's top stands on the page: the column's padding over it, the head's room in it. */
   --stage-top: calc(var(--spacing-groups) + var(--stage-room, 0px));
-  /* What the column keeps below a drawing whose screen is the window's (runtime.ts \`sizeFrame\`, the design graph's Adapt): its
-     gutter alone. The window's top is the screen's too, the head floating over it as a bar over a screen, so an h-dvh app
-     stands from the window's top, as tall as the window less the gutter at its foot, and reads the head's room as its top
-     inset (--stage-room, stage.ts), the way a page reads a safe area's. */
-  ${WINDOW_INSET}: var(--spacing-groups); }
-/* The stage's floating head (the panel's StagePane) over the page's top: the column pads its top by its room (--stage-room,
-   said by the panel), so the drawing at rest stands clear of it and scrolls beneath it, and the scroll edge effect under it
-   blurs and fades what scrolls there into the page's ground, clear at rest (DESIGN.md, The Title Bars Follow Liquid Glass Rule). */
-html.cawco-stage-page::before { content: ""; position: fixed; inset-inline: 0; inset-block-start: 0; z-index: 2147483000;
-  block-size: var(--stage-room, 0px); pointer-events: none; opacity: 0;
-  background: linear-gradient(to bottom, var(--stage-ground, var(--color-bg)) 40%, transparent);
-  backdrop-filter: blur(var(--spacing-items)); mask-image: linear-gradient(to bottom, black 50%, transparent);
-  transition: opacity var(--duration-fast, 150ms) ease-out; }
-html.cawco-stage-page.cawco-stage-scrolled::before { opacity: 1; }
+  /* What the column keeps over and under a drawing whose screen is the window's (runtime.ts \`sizeFrame\`, the design graph's
+     Adapt): the head's room and its gutters, so an app as tall as its window stands whole below the head. */
+  ${WINDOW_INSET}: calc(var(--stage-top) + var(--spacing-groups)); }
 /* The page's body is the query container a drawing at the page's own window sizes itself by (runtime.ts sizeBody, Adapt):
    \`100cqi\` is the window's width inside its scroller's gutters, answered by the browser in the layout that resizes the window. */
 html.cawco-stage-page body { margin: 0; min-block-size: 100%; container-type: inline-size; }
 html.cawco-stage-page .cawco-canvas { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-items);
   box-sizing: border-box; inline-size: max-content; min-inline-size: 100%; min-block-size: 100dvh;
   padding: var(--stage-top) var(--stage-gutter, var(--spacing-groups)) var(--spacing-groups); }
-/* A whole screen at the page's own window (stage.ts \`screenKey\`: a drawing as tall as its screen under Adapt) stands from the
-   window's top, under the head, and scrolls inside itself beneath it; any other drawing stands under the column's padding,
-   clear of the head, its inset none: the head's room is a drawing's to keep clear only where it stands under it. */
-html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0; }
 /* What stands where a design couldn't be drawn (fault.ts) is no drawing of any width: whatever the last drawing left the column
-   (a screen's top under the head, a window's width with no gutter), it stands clear of the head inside the page's gutter. */
+   (a window's width with no gutter), it stands clear of the head inside the page's gutter. */
 html.cawco-stage-page .cawco-canvas:has(> [data-slot="empty"]) { padding: var(--stage-top) var(--spacing-groups) var(--spacing-groups); }
 .cawco-canvas > [data-slot="empty"] { scroll-margin-block-start: var(--spacing-groups); inline-size: calc(100cqi - 2 * var(--spacing-groups)); }
 /* The drawing: its width's document laid out at its width and as tall as its screen, shown at its own width and as tall as it

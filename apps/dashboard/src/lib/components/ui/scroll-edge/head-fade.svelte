@@ -46,16 +46,31 @@
 
 <script lang="ts">
   import { headScrub } from "./head-scrub";
-  import { layerBlur, layerMask, PROGRESSIVE_BLUR } from "./progressive-blur";
+  import {
+    layerBlur,
+    layerMask,
+    PROGRESSIVE_BLUR,
+    TITLED_BLUR,
+  } from "./progressive-blur";
 
   let {
     band,
     tint = "ground-here",
     solid,
-    atRest = false,
+    ground,
+    shown,
+    titled = false,
   }: {
-    /** Drawn at rest too: over a page in a frame, which scrolls in no scroller the head can follow, so its title and glass always read over it. */
-    atRest?: boolean;
+    /**
+     * A title stands over the rows in no glass of its own: the band holds
+     * near whole down to its words' foot, then lets go, so what passes under
+     * them is a trace of itself, out of focus, and they read over anything.
+     */
+    titled?: boolean;
+    /** The colour the rows dissolve into where it is none of the ladder's: a framed page's own. */
+    ground?: string;
+    /** Whether anything has scrolled under it, said by a page in a frame, whose scroller no head can follow; absent, it follows the scroller in its scope. */
+    shown?: boolean;
     /** The band's height, a CSS length: `24px` under a tab strip, a bar's height under a floating bar. */
     band?: string;
     /** The ground the rows dissolve into: the ladder's where it stands by default. */
@@ -68,6 +83,12 @@
      */
     solid?: string;
   } = $props();
+  /** Each layer, in or out: at once where the scroll writes it, over a moment where a page says it. */
+  const come = $derived([
+    shown ? "opacity-100" : "invisible opacity-0",
+    shown !== undefined &&
+      "transition-[opacity,visibility] duration-(--duration-base) ease-out",
+  ]);
 </script>
 
 <div
@@ -75,14 +96,15 @@
   aria-hidden="true"
   class="absolute inset-x-0 top-0 z-1 h-band pointer-events-none"
   style:--band={band ?? "var(--spacing-fade-run)"}
+  style:--ground={ground}
   style:--solid={solid ?? "0px"}
-  {@attach headScrub}
+  {@attach shown === undefined && headScrub}
 >
   {#if solid}
     <!-- The ground whole under the head, coming in as the ramp does. -->
     <div
       data-slot="layer"
-      class={["invisible absolute inset-x-0 top-0 h-solid opacity-0", tint]}
+      class={["absolute inset-x-0 top-0 h-solid", come, tint]}
     ></div>
   {/if}
   <!-- Each layer clear while nothing is under it: at rest at the top, and
@@ -91,21 +113,23 @@
     <!-- The layer's blur and its slice (progressive-blur.ts). -->
     <div
       data-slot="layer"
-      class={[
-        "absolute inset-x-0 top-solid bottom-0",
-        atRest ? "opacity-100" : "invisible opacity-0",
-      ]}
+      class={["absolute inset-x-0 top-solid bottom-0", come]}
       style="-webkit-backdrop-filter: {layerBlur(
-        layer
-      )}; backdrop-filter: {layerBlur(layer)}; mask-image: {layerMask(layer)}"
+        titled ? TITLED_BLUR : layer
+      )}; backdrop-filter: {layerBlur(
+        titled ? TITLED_BLUR : layer
+      )}; mask-image: {titled
+        ? 'var(--head-title-blur-mask)'
+        : layerMask(layer)}"
     ></div>
   {/each}
   <!-- The chosen tab's sheet, over the blur, on the ramp. -->
   <div
     data-slot="layer"
     class={[
-      "absolute inset-x-0 top-solid bottom-0 mask-head-tint",
-      atRest ? "opacity-100" : "invisible opacity-0",
+      "absolute inset-x-0 top-solid bottom-0",
+      titled ? "mask-head-title" : "mask-head-tint",
+      come,
       tint,
     ]}
   ></div>

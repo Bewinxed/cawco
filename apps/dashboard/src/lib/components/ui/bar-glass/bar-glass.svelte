@@ -59,9 +59,9 @@
   data-slot="tools"
   class={[
     "group/tools relative isolate glass-row before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:glass-ground in-data-glass-coated:before:glass-coat before:edge-flow before:glass-backdrop before:pointer-events-none contrast-more:before:edge-ink-tx-2 contrast-more:before:backdrop-filter-none reduced-transparency:before:edge-ink-tx-2 reduced-transparency:before:backdrop-filter-none",
-    // A title's words may take two lines on a phone (ArtifactMenu): its
-    // ground grows with them.
-    form === "title" ? "before:hidden min-h-control-md" : "h-control-md",
+    // A title draws no glass, so it keeps no inset for one: its words stand
+    // on the head's own line.
+    form === "title" ? "before:hidden min-h-control-md p-0" : "h-control-md",
   ]}
   {@attach (glass) => (form === "title" ? undefined : placeItems(glass))}
   data-glass={{ group: "", segments: "segments", title: undefined }[form]}

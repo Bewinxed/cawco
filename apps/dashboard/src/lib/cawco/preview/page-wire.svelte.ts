@@ -55,6 +55,7 @@ import type { ChangeTour } from "./change-tour.svelte";
 import type { CommentKit } from "./comment-kit.svelte";
 import { downIn } from "./frame-down";
 import { FrameLinks } from "./frame-links.svelte";
+import type { PageHead } from "./page-head.svelte";
 import type { PaneDoc } from "./pane-doc.svelte";
 import type { PaneGraph } from "./pane-graph.svelte";
 import type { PaneKeys } from "./pane-keys.svelte";
@@ -102,6 +103,8 @@ export interface PageWireDeps {
   readonly commentKit: CommentKit;
   readonly instanceId: () => string;
   readonly onScreen: () => boolean;
+  /** How the head stands over the page. */
+  readonly pageHead: PageHead;
   readonly paneDoc: PaneDoc;
   /** What a design graph's page draws from. */
   readonly paneGraph: PaneGraph;
@@ -394,6 +397,10 @@ export class PageWire {
       // The page's own foot bar over the viewport's foot (its Send): Changed since you looked stands above it.
       case "cawco:page-foot":
         changeTour.heardFoot(message);
+        break;
+      // What stands at the page's top, under the head.
+      case "cawco:page-head":
+        this.#deps.pageHead.heard(message);
         break;
       case "cawco:change-pressed":
         changeTour.changePressed(message.anchor);

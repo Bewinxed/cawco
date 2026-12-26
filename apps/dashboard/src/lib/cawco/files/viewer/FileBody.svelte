@@ -254,10 +254,7 @@
 </script>
 
 <div
-  class={[
-    "relative flex min-h-0 flex-1 flex-col",
-    kind === "sheet" ? "ground-here" : "ground-below",
-  ]}
+  class="relative flex min-h-0 flex-1 flex-col ground-here"
   data-slot="file-body"
 >
   {#if read.state === "failed"}

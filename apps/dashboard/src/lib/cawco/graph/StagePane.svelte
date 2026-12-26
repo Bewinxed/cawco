@@ -120,7 +120,8 @@
   </div>
   <!-- The scroll edge effect under the panel's head for a drawing this
        document scrolls (a bench's stand-in names the timeline); the stage
-       page in its frame is another document and draws its own (STAGE_ROOM). -->
+       page in its frame is another document, whose edge the panel's head draws
+       as the page says it scrolled (SideSurface `page`). -->
   <HeadFade band="{room}px" tint="ground-here" />
   <!-- The room the panel's head floats over, which the page pads its top
        by: the head's alone, so it never changes. -->

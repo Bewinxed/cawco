@@ -10,6 +10,7 @@ import { previewWords } from "@cawco/core/words/preview";
 import { sheetWords } from "@cawco/core/words/sheet";
 import { untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
+import { hostOf } from "#lib/platform/lone-frame.svelte.js";
 import { track } from "#lib/platform/track.js";
 import { theme } from "#lib/theme.svelte.js";
 import { artifactShown, keepThumbnail } from "../artifact-api";
@@ -46,6 +47,8 @@ const CAPTURE_AFTER_MS = 1000;
 export interface PreviewFrameDeps {
   /** The hub alone gives the page: a page of the hub's, a design drawn from its build; no server of a machine's wakes for it. */
   readonly byHub: () => boolean;
+  /** How much of the frame's top the pane's head covers, px (PageHead `covers`). */
+  readonly headCovers: () => number;
   /** What stands in for the page draws first (LastDrawing `ahead`): no frame loads until it has. */
   readonly held: () => boolean;
   readonly inset: () => boolean;
@@ -343,9 +346,8 @@ export class PreviewFrame {
   };
 
   /**
-   * Where the frame stands in the well: in the design graph's stage, or
-   * under the floating head's room (`--page-top`) beside a side card's
-   * head. The pins' room takes that box, so a place the page says is a
+   * Where the frame stands in the well: in the design graph's stage, below
+   * the floating head, or beneath it (PageHead). The pins' room takes that box, so a place the page says is a
    * place on the page.
    */
   frameBox = $state<{ h: number; w: number; x: number; y: number } | null>(
@@ -587,7 +589,13 @@ export class PreviewFrame {
       watch.observe(frameNode);
       watch.observe(wellNode);
       measure();
-      return () => watch.disconnect();
+      // The frame moves beneath the head by a transition (PageHead `raised`): read again where it comes to rest.
+      const host = hostOf(frameNode);
+      host.addEventListener("transitionend", measure);
+      return () => {
+        watch.disconnect();
+        host.removeEventListener("transitionend", measure);
+      };
     });
   }
 
@@ -788,8 +796,8 @@ export class PreviewFrame {
    * page by its title, so a page that says it too (a decision page's own
    * title) leaves it out (overlay `data-cawco-headed`); it draws no
    * scrollbar beside the page, so the page's own is left undrawn (overlay
-   * `data-cawco-bare-scroll`), as its rail's is; and its head's room over
-   * the page's top, px, which a page takes over its content, under the head
+   * `data-cawco-bare-scroll`), as its rail's is; and how much of the frame's
+   * top the head covers, px, which a page takes over its content
    * (overlay `takeHeadRoom`). Said in the frame's name, which the page reads before its
    * first paint (core `framePlaceName`), and in the hello.
    */
@@ -798,7 +806,7 @@ export class PreviewFrame {
     return {
       headed: !inset,
       bareScroll: !inset,
-      headRoom: inset ? 0 : (this.#deps.paneLayout.headRoom ?? 0),
+      headRoom: inset ? 0 : this.#deps.headCovers(),
     };
   });
 

@@ -456,10 +456,10 @@
           settle="top"
         >
           {#snippet heads()}
-            <Table.Head class="w-24" variant="band"
+            <Table.Head class="w-26" variant="band"
               >{toolUpdateWords.versionHead}</Table.Head
             >
-            <Table.Head class="w-64" variant="band"
+            <Table.Head class="w-66" variant="band"
               >{toolUpdateWords.stateHead}</Table.Head
             >
           {/snippet}

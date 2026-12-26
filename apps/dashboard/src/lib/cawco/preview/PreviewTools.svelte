@@ -11,6 +11,7 @@
    * them to their compact form while it is narrower than that. Nothing
    * between the glasses takes a press from the page.
    */
+  import type { Scheme } from "@cawco/core/stage";
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { rise } from "#lib/platform/arrives.js";
@@ -24,8 +25,11 @@
     foot = $bindable(0),
     height = $bindable(0),
     need = $bindable(0),
+    scheme,
     children,
   }: {
+    /** The scheme its glass reads over the page in (PageHead); the app's where none is said. */
+    scheme?: Scheme;
     /** What stands over the foot already (a decision page's own Send bar), px: the tools stand above it. */
     lift?: number;
     /** Stepped aside below the foot: while the drawing scrolls down (a phone's, a narrow card's), where a scroll up or a press brings it back, or while a field in the page is typed in. */
@@ -123,11 +127,12 @@
 
 <div
   data-safe-bottom
+  data-scheme={scheme}
   data-slot="preview-tools"
   class={[
     // Its pane runs to the screen's foot, beside the conversation and in a
     // phone's sheet, where the home indicator is: it stands clear of it.
-    "pb-safe-bottom",
+    "pb-safe-bottom data-scheme:scheme-light scheme-dark:scheme-dark",
     "pointer-events-none absolute inset-x-0 bottom-inset z-1 mb-(--lift) flex flex-nowrap items-end gap-items px-inset transition-[opacity] motion-safe:transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
     // Spread, its groups keep their own width, so the row's need is theirs
     // (the surface folds them past it); centred (folded), a group that

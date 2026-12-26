@@ -1697,6 +1697,13 @@
   --code-syntax-background: var(--surface-ground);
 }
 
+/* Code that is a whole file's page (files/viewer/CodeView), on the ground of
+   the well it fills: no well of its own, so no line parts the code from the
+   head over it. */
+@utility code-here {
+  --code-syntax-background: var(--ground);
+}
+
 /* The control surface: the one recipe every control (a button, a field, a
    select, a chip, a toggle) draws its fill, edge, lift and states with.
    A control writes none of these itself; it takes `control` and a look,
@@ -3476,8 +3483,6 @@
   --spacing-notices-top: calc(var(--side-room, 0px) + var(--spacing-items));
   /* cawco/project/ProjectConversation.svelte, cawco/project/ViewBar.svelte */
   --spacing-off-bottom: var(--float-foot);
-  /* cawco/aligned-places-frame.svelte */
-  --spacing-pad-top: calc(var(--spacing-sections) + var(--stage-room, 0px));
   /* cawco/decisions/host/Decisions.svelte, cawco/decisions/host/Host.svelte */
   --spacing-page-in: var(--page-in);
   /* cawco/decisions/host/Decisions.svelte, cawco/decisions/host/Host.svelte */
@@ -3564,7 +3569,6 @@
   /* cawco/SessionRow.svelte */
   --spacing-title-w: calc(100% + var(--spacing-inside) * 2);
   /* cawco/Shell.svelte */
-  --spacing-bench-top: calc(var(--spacing-items) + var(--stage-room, 0px));
   --spacing-top-inset-end: calc(var(--inset) + env(safe-area-inset-right, 0px));
   /* cawco/Shell.svelte */
   --spacing-top-inset-start: env(safe-area-inset-left, 0px);
@@ -3827,8 +3831,6 @@
   );
   /* the benches and their stages: the room the graph's head floats over (`--stage-room`, StagePane), none where none stands */
   --spacing-stage-room: var(--stage-room, 0px);
-  /* a whole screen on the stage: the window's height below that room (design-board side-pane-live) */
-  --spacing-stage-window: calc(100dvh - var(--stage-room, 0px));
   /* cawco/graph: the room the tune face's host keeps over its lists (`--face-top`), none where none is set */
   --spacing-face-room: var(--face-top, 0px);
   /* the New Session popover's groups: the gap its host sets, none by default */

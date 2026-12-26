@@ -99,7 +99,7 @@
   </Elevated>
 {:else if place === "machines"}
   <div
-    class="flex min-h-dvh items-start justify-center px-inset pt-pad-top pb-inset"
+    class="flex min-h-dvh items-start justify-center px-inset pt-sections pb-inset"
   >
     <MachinesEmpty fleet="none" />
   </div>

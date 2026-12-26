@@ -1,15 +1,17 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
   /**
-   * The one section template: a recessed ground holding one raised body. The
+   * The one section template: the section on the page's own ground, in no
+   * box of its own (the owner, 2026-12-26, on the card it stood in: "no need
+   * for the container to begin with"). The
    * header carries the title, the section's purpose in one line, and its
    * actions; an optional toolbar row, above the rows, holds the controls
    * that act on them. An error sits above whatever rows were last read.
    *
-   * The card fills the page from its first paint, loading or not, with the
+   * It fills the page from its first paint, loading or not, with the
    * section rows' captured skeleton in it while they load (SkeletonOf,
    * `views-config-rows`), which hands its place to the rows as they land,
-   * in the same place: the card does not move.
+   * in the same place.
    */
   import { configureWords } from "@cawco/core/words/configure";
   import { waitWords } from "@cawco/core/words/waits";
@@ -19,7 +21,6 @@
     claimPrimary,
     type PrimaryClaim,
   } from "#lib/components/ui/button/index.js";
-  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import viewsConfigRowsBones from "#lib/components/ui/skeleton/bones/views-config-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -119,11 +120,7 @@
 >
   <div
     data-slot="body"
-    class={elevatedVariants({
-      look: "panel",
-      class:
-        "flex max-w-245 shrink-0 grow basis-auto flex-col gap-groups p-inset",
-    })}
+    class="flex max-w-245 shrink-0 grow basis-auto flex-col gap-groups py-groups"
     {@attach morph()}
   >
     <!-- No head of its own (DESIGN.md, Layout: "A page has no head under

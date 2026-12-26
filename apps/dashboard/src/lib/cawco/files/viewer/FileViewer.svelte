@@ -29,6 +29,7 @@
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconChevronDown,
     IconDownload,
@@ -40,7 +41,6 @@
   import { HEAD_PRIORITY, type HeadItem } from "../../side/head";
   import PageSurface from "../../side/PageSurface.svelte";
   import SideSurface from "../../side/SideSurface.svelte";
-  import TitleGlass from "../../side/TitleGlass.svelte";
   import FileBody from "./FileBody.svelte";
   import FileHistory from "./FileHistory.svelte";
   import FileNotice from "./FileNotice.svelte";
@@ -185,6 +185,8 @@
     },
   ]);
   const pathId = `${uid}-path`;
+  /** The file stands a step below the surface, as a page does; a sheet draws its grid on the surface itself. */
+  const recessed = $derived(kind !== "sheet");
   /** The notice's height, px, while one stands. */
   let noticed = $state(0);
   const measured = frameSize(
@@ -195,10 +197,9 @@
   );
 </script>
 
-<!-- The title: the file's name with its menu chevron, in the head's glass,
-     so it reads over the text scrolled under it; its menu hung from it: where the file is, and who saved it and when. -->
+<!-- The title: the file's name with its menu chevron; its menu hung from it: where the file is, and who saved it and when. -->
 {#snippet fileTitle()}
-  <TitleGlass>
+  <BarGlass form="title">
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
         {#snippet child({ props })}
@@ -234,7 +235,7 @@
         {@render historyMenu()}
       </DropdownMenu.Content>
     </DropdownMenu.Root>
-  </TitleGlass>
+  </BarGlass>
 {/snippet}
 
 <!-- Review: its count the changes and comments still open. -->
@@ -367,7 +368,13 @@
 {#snippet body()}
   <div
     style:--head-room="var(--side-room)"
-    class="relative flex min-h-0 flex-1 flex-col"
+    class={[
+      // A page has no well of its own (SideSurface `recessed`): the file is one.
+      page &&
+        recessed &&
+        wellVariants({ flush: true, class: "rounded-none shadow-none" }),
+      "relative flex min-h-0 flex-1 flex-col",
+    ]}
     data-file-viewer={kind}
     data-folder-file={path}
   >
@@ -441,6 +448,7 @@
     data-file-page
     label={fileCardWords.label}
     {onclose}
+    {recessed}
     title={name}
   >
     {#snippet actions()}
@@ -476,7 +484,7 @@
     label={fileCardWords.label}
     of="file"
     {onclose}
-    recessed={kind !== "sheet"}
+    {recessed}
     subtitle={path}
     subtitleId={pathId}
     title={name}

@@ -703,6 +703,27 @@ const inkRules = INKS.map((role) =>
 );
 
 /**
+ * The same under a title that stands over the rows in no glass of its own
+ * (scroll-edge/head-fade.svelte `titled`), each stop its alpha and how far
+ * down the band it stands, percent: near whole down to the title's foot, so
+ * what passes under it is a trace of itself, then gone by the band's foot;
+ * and its blur, whole as far, then with it.
+ */
+const HEAD_TITLE = [
+  [0.9, 62],
+  [0.8, 70],
+  [0.45, 81],
+  [0.1, 92],
+  [0, 100],
+] as const;
+const HEAD_TITLE_BLUR = [
+  [1, 62],
+  [0.5, 81],
+  [0, 100],
+] as const;
+const stopsOf = (stops: readonly (readonly [number, number])[]) =>
+  stops.map(([alpha, at]) => `oklch(0% 0 0 / ${alpha}) ${at}%`).join(", ");
+/**
  * A head's tint as a mask (design.css `mask-head-tint`): its share at each
  * stop, eased out from whole to none. A mask reads only its alpha, so it is
  * black at each share, with no colour to work out. The curve is its own
@@ -720,6 +741,8 @@ const root = [
   `--prose-bullet: ${pair("oklch(from {color.tx-2} l c h / 0.55)")};`,
   `--head-tint-mask: linear-gradient(${HEAD_TINT.map((alpha) => `oklch(0% 0 0 / ${alpha})`).join(", ")});`,
   `--head-tint-mask-up: linear-gradient(to top, ${HEAD_TINT.map((alpha) => `oklch(0% 0 0 / ${alpha})`).join(", ")});`,
+  `--head-title-mask: linear-gradient(${stopsOf(HEAD_TITLE)});`,
+  `--head-title-blur-mask: linear-gradient(${stopsOf(HEAD_TITLE_BLUR)});`,
 ];
 
 const made = [

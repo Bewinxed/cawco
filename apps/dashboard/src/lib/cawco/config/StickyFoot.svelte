@@ -1,8 +1,7 @@
 <script lang="ts">
   /**
-   * A Configure card's commit row: the card's own foot, on the card's
-   * surface, held at the page's foot (sticky) while what it commits runs on
-   * under it, with the house edge fade above it so that passes under it
+   * A Configure page's commit row: the page's own foot, on its ground, held
+   * at the window's foot (sticky) while what it commits runs on under it, with the house edge fade above it so that passes under it
    * (the update notice's footer, UpdateCard.svelte: "on the panel's surface with the
    * house edge fade above it"), at every width. Its page scrolls a field the
    * focus takes into view clear of it (the page's `scroll-pb-sticky-foot-room`
@@ -11,7 +10,9 @@
    *
    * Its scroller is the page (SectionFrame's, EditorFrame's), padded
    * `items` at its foot: the row stands that far past the padding's edge,
-   * on the scroller's own, so nothing shows under it.
+   * on the scroller's own, and its ground runs on over what more a phone
+   * keeps there, and an edge's width past the fields either side, so
+   * nothing shows under it or beside it.
    */
   import type { Snippet } from "svelte";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -23,8 +24,8 @@
   }: {
     children: Snippet;
     /**
-     * It ends a card that keeps its own foot padding (SectionFrame's): it
-     * stands over that padding, so the card's foot is the row's own.
+     * It ends a body that keeps its own foot padding (SectionFrame's): it
+     * stands over that padding, so the body's foot is the row's own.
      */
     onPadding?: boolean;
     "data-slot"?: string;
@@ -75,7 +76,7 @@
 <footer
   data-slot={slot}
   data-on-padding={onPadding || undefined}
-  class="sticky -bottom-2 z-1 mt-auto flex flex-none flex-col gap-items ground-here pt-items pb-safe-inset data-on-padding:-mb-groups before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-linear-to-b/srgb before:from-ground-clear before:to-ground-here before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100 max-phone:before:h-4"
+  class="sticky -bottom-2 z-1 -mx-inside mt-auto flex flex-none flex-col gap-items ground-here px-inside pt-items pb-safe-inset after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-2 after:ground-here data-on-padding:-mb-groups before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-linear-to-b/srgb before:from-ground-clear before:to-ground-here before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100 max-phone:before:h-4"
   data-safe-bottom
   data-sticky-foot
   {@attach stuck}

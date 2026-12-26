@@ -11,10 +11,7 @@ export default {
 };
 
 /** A phone in a bench. */
-export const Phone = { args: { look: "phone" } };
-
-/** A page framed under its address. */
-export const Framed = { args: { look: "framed" } };
+export const Phone = {};
 
 /** The preview's phone, floating over its well. */
-export const Floating = { args: { look: "phone", float: true } };
+export const Floating = { args: { float: true } };

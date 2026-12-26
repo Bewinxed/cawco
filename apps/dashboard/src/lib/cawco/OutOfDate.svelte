@@ -151,8 +151,8 @@
     >
       {#snippet heads()}
         <Table.Head variant="band">{words.toolHead}</Table.Head>
-        <Table.Head class="w-24" variant="band">{words.versionHead}</Table.Head>
-        <Table.Head class="w-64" variant="band">{words.stateHead}</Table.Head>
+        <Table.Head class="w-26" variant="band">{words.versionHead}</Table.Head>
+        <Table.Head class="w-66" variant="band">{words.stateHead}</Table.Head>
       {/snippet}
       {#snippet cells(row: Row, online: boolean)}
         {const state = $derived(row.behind.state)}

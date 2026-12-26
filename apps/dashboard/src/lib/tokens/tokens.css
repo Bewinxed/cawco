@@ -368,6 +368,18 @@
       oklch(0% 0 0 / 0.004),
       oklch(0% 0 0 / 0)
     );
+    --head-title-mask: linear-gradient(
+      oklch(0% 0 0 / 0.9) 62%,
+      oklch(0% 0 0 / 0.8) 70%,
+      oklch(0% 0 0 / 0.45) 81%,
+      oklch(0% 0 0 / 0.1) 92%,
+      oklch(0% 0 0 / 0) 100%
+    );
+    --head-title-blur-mask: linear-gradient(
+      oklch(0% 0 0 / 1) 62%,
+      oklch(0% 0 0 / 0.5) 81%,
+      oklch(0% 0 0 / 0) 100%
+    );
     --level: level-0;
     --level-label: "0";
     --ground: light-dark(var(--day-ground), #100f0f);

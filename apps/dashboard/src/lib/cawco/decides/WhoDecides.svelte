@@ -150,8 +150,8 @@
 </svelte:head>
 
 {#if projectId === null}
-  <!-- Configure's section, its cards straight on the recessed ground: the
-       section template's raised body would hold them card in card. -->
+  <!-- Configure's section, its cards straight on the page's ground, at the
+       section template's paddings (SectionFrame). -->
   <div
     class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-inset pt-items fold-room-items"
   >

@@ -151,6 +151,7 @@ import { keepFoot, roomUnderFoot, startInk } from "./ink";
 import { madeAway, showsStory } from "./made-view";
 import { morphPage, watchPointers, whenPointersUp } from "./morph";
 import { changesPage, OVERLAY_OWN, ownNode } from "./own-nodes";
+import { pageTopNow } from "./page-head";
 import { postMarkPictures, sendState } from "./page-hub";
 import {
   clearFixed,
@@ -1169,12 +1170,14 @@ const HEAD_ROOM_MOST = 200;
  * The room the host's floating head takes over the page's top, px (the
  * artifact panel's head, its glass over the frame), as iOS insets a scroll
  * view under a floating top bar ({@link headRoom}, which the pins' pills keep
- * clear of on any page). The host runs every page's frame to its card's top,
- * under the head. A document CawCo draws itself (`data-cawco-head-room` on
+ * clear of on any page). A document CawCo draws itself (`data-cawco-head-room` on
  * its root: a decision page) pads its own scroller by `--page-inset-top`; a
  * page an agent wrote is given the room by the overlay (page-room.ts). A
  * design's stage takes the head's room itself. A previewed app is someone's
- * own, and is never changed for the sake of its preview ({@link takesRoom}).
+ * own, and is never changed for the sake of its preview ({@link takesRoom}):
+ * the host stands its frame below the head and says no room, and says the
+ * head's once the app is scrolled up beneath it (`cawco:page-head`,
+ * dashboard preview/page-head.svelte.ts).
  */
 function takeHeadRoom(said: unknown) {
   if (typeof said !== "number" || !Number.isFinite(said)) {
@@ -1184,13 +1187,17 @@ function takeHeadRoom(said: unknown) {
   const root = document.documentElement;
   if (root.hasAttribute("data-cawco-head-room")) {
     root.style.setProperty(PAGE_INSETS.top, `${headRoom}px`);
-  } else if (takesRoom()) {
+  } else if (artifact.kind() === "page") {
     givePageRoom({ head: headRoom });
   }
 }
 
 /** Whether the overlay gives this document the room of its host's chrome: a page an agent wrote, or CawCo's file viewer. Never an app on a preview: no room at its top or its foot, and its fixed boxes where it put them. */
 const takesRoom = (): boolean => artifact.kind() === "page" || inViewer();
+/** Whether this document keeps the head's room inside its own scroll, its content passing beneath the head: a document CawCo draws, or a page an agent wrote. A preview's never does: the host stands its frame below the head ({@link takeHeadRoom}). */
+const ownsHeadRoom = (): boolean =>
+  document.documentElement.hasAttribute("data-cawco-head-room") ||
+  artifact.kind() === "page";
 
 /**
  * The room under the page's foot, px, that what the host floats over it
@@ -1728,6 +1735,7 @@ function tellPageFoot() {
     pageFootAsked = false;
     // The same changes put a box in the head's room, or take it out.
     clearFixed();
+    tellPageTop();
     const px = pageFootNow();
     if (px !== pageFootTold) {
       pageFootTold = px;
@@ -1752,6 +1760,57 @@ for (const type of ["scrollend", "load", "transitionend", "animationend"]) {
   hearTrees(type, tellPageFoot);
 }
 addEventListener("resize", tellPageFoot);
+
+/** What the host was last told of the page's top, as it was said. */
+let pageTopTold = "";
+/**
+ * The scrollers under the host's head that stand off their top, in a page
+ * that pads for the head: a decision page's, an agent's own. A page the host
+ * stands below the head moves by its window's scroll alone.
+ */
+const offTop = new Set<Element>();
+/** The page is scrolled away from its top, as the host's head stands over it. */
+const awayFromTop = (): boolean => {
+  for (const one of offTop) {
+    if (!one.isConnected) {
+      offTop.delete(one);
+    }
+  }
+  return scrollY > 0 || offTop.size > 0;
+};
+/** The page's top read and told (`cawco:page-head`) where it changed. */
+function tellPageTop() {
+  if (!greeted) {
+    return;
+  }
+  const top = pageTopNow(awayFromTop());
+  const said = JSON.stringify(top);
+  if (said !== pageTopTold) {
+    pageTopTold = said;
+    post("cawco:page-head", top);
+  }
+}
+let wasAway = false;
+// Read as a scroll leaves the top or comes back to it, and with the foot
+// (tellPageFoot) at a scroll's end: never on the frames between.
+hearTrees("scroll", ({ target }) => {
+  if (target instanceof Element && ownsHeadRoom()) {
+    const off = target.scrollTop > 0;
+    if (!off) {
+      offTop.delete(target);
+    } else if (
+      !offTop.has(target) &&
+      target.getBoundingClientRect().top < headRoom
+    ) {
+      offTop.add(target);
+    }
+  }
+  const away = awayFromTop();
+  if (away !== wasAway) {
+    wasAway = away;
+    tellPageTop();
+  }
+});
 
 /**
  * The pixels of the page's thumbnail (the pane's `cawco:capture`, drawn in

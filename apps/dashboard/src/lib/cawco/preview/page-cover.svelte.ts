@@ -4,6 +4,7 @@
 import { untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
+import { hostOf } from "#lib/platform/lone-frame.svelte.js";
 import { numberOf } from "#lib/platform/motion/curves.svelte.js";
 import { track } from "#lib/platform/track.js";
 import { theme } from "#lib/theme.svelte.js";
@@ -30,6 +31,8 @@ export interface PageCoverDeps {
   readonly changeTour: ChangeTour;
   /** The room a design graph's tools need under its drawing, px (DesignGraph `foot`): 0 where the drawing ends above them; null outside one. */
   readonly graphFoot: () => number | null;
+  /** How much of the frame's top the head covers, px (PageHead `covers`). */
+  readonly headCovers: () => number;
   readonly inset: () => boolean;
   readonly paneLayout: PaneLayout;
   readonly pinComposer: PinComposer;
@@ -142,7 +145,7 @@ export class PageCover {
         // A thread's sheet at its whole room leaves none of the page to bring
         // a pin to: the page stays as it stood, and is there as the sheet
         // goes back down.
-        const head = this.#deps.paneLayout.headRoom ?? 0;
+        const head = this.#deps.headCovers();
         if (sheetCard && sheetCard.getBoundingClientRect().top - top <= head) {
           return;
         }
@@ -171,8 +174,12 @@ export class PageCover {
       sized.observe(frame);
       sized.request();
       this.sayCovered = sayNow;
+      // The frame at rest again, moved beneath the head or back (PageHead).
+      const host = hostOf(frame);
+      host.addEventListener("transitionend", sized.request);
       return () => {
         this.sayCovered = null;
+        host.removeEventListener("transitionend", sized.request);
         sized.disconnect();
       };
     });
@@ -229,13 +236,16 @@ export class PageCover {
         });
     });
     /**
-     * The head's room over the page's top as the head is laid out now
-     * (`cawco:head-room`, px, the pane layout's `headRoom`), said again as it
-     * changes size (a finger's taller controls): a page's content starts
+     * How much of the frame's top the head covers now (`cawco:head-room`,
+     * px), said again as the head changes size (a finger's taller controls)
+     * and as the frame moves beneath it (PageHead): a page's content starts
      * clear of it (overlay `takeHeadRoom`).
      */
     $effect(() => {
-      const px = this.#deps.paneLayout.headRoom;
+      const px =
+        this.#deps.paneLayout.headRoom === null
+          ? null
+          : this.#deps.headCovers();
       if (
         this.#deps.previewFrame.iframe &&
         this.#deps.previewFrame.connected &&

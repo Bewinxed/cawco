@@ -1,8 +1,8 @@
 /**
  * The room a host's floating chrome takes over the top and the foot of a
- * page an agent wrote or of CawCo's file viewer (page.ts `takesRoom`: never
- * of an app on a preview), given the page as iOS insets a scroll view under its
- * floating bars: its content starts clear of the head, scrolls up beneath
+ * page an agent wrote, and over the foot of CawCo's file viewer (page.ts
+ * `takesRoom`: never of an app on a preview), given the page as iOS insets a
+ * scroll view under its floating bars: its content starts clear of the head, scrolls up beneath
  * it, ends clear of the tools, and the page's own ground fills the room.
  *
  * It is the root's padding, the one place inside the page's scroll that is

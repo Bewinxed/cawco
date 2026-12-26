@@ -277,19 +277,15 @@ const STAGE_GUTTER_VAR = "--stage-gutter";
 /** The drawing's ground, which the page paints round it (page-style.ts). */
 const STAGE_GROUND_VAR = "--stage-ground";
 /**
- * The room the stage's floating head takes over the page's top (page-style.ts), px as the panel said it, set on the page's
- * root. A drawing reads it, inherited from its width's document's root ({@link roomInDrawing}), as its top inset, the way a
- * page reads a safe area's: a whole screen at the page's own window (Adapt, {@link SCREEN_CLASS}) stands from the window's
- * top under the head, so its scrollers pad their top by it and its bars stand below it, while its content scrolls beneath
- * the head. Any other drawing stands clear of the head under the column's padding, and reads 0px.
+ * The room the panel's floating head takes over the page's top (page-style.ts), px as the panel said it, set on the page's
+ * root: the column pads its top by it, and a drawing at the page's own window is as tall as what is left, so every drawing
+ * starts clear of the head and one taller than the window scrolls up beneath it.
  */
 const STAGE_ROOM_VAR = "--stage-room";
 /** The view transition name the drawing's frame takes while another states file cross-fades into it (page-style.ts). */
 const DRAWING_TRANSITION = "cawco-stage-drawing";
 /** On the drawing's frame from a press on another states file to that file's drawing mounted (page-style.ts): the old drawing stands as the wait's stand-in. */
 const ARRIVING = "data-arriving";
-/** On the page's root while the drawing is a whole screen at the page's own window (`screenKey`): page-style.ts stands it from the window's top. */
-const SCREEN_CLASS = "cawco-stage-screen";
 /** How long the drawing holds still before the guides read it again. Ours: past a frame's burst of records, short of a person's notice. */
 const GUIDES_QUIET_MS = 120;
 /** The gap between the kept drawing and the compared one where the two stand side by side (page-style.ts `.cawco-stage-beside`). */
@@ -698,7 +694,6 @@ export function bootStage(
     drawing = drawingBody(opened.doc);
     stage.body = drawing;
     opened.holder.append(drawing);
-    roomInDrawing();
     layoutSoon();
   });
   /** The floating layers its width's document holds (a popover portalled to its body), the document's own parts left out (layers.ts): searched with the drawing by a play's `canvas` and for a press's element. */
@@ -860,67 +855,26 @@ export function bootStage(
   const tell = <Type extends StageAnswer>(type: Type, body: PageBody<Type>) =>
     dispatchEvent(new CustomEvent(type, { detail: body }));
 
-  /**
-   * Whether each of the drawing's scrollers has its top under the head,
-   * read the first time it scrolls and kept until the page is laid out
-   * anew for a reason of its own (a resize, the head's room, another
-   * drawing). Read on every scroll, each one laid the page out and
-   * computed its style ahead of the frame, the scroll's own frame included.
-   */
-  let underHeadOf = new WeakMap<Element, boolean>();
   /** The room the panel's head takes over the page's top, px, as the panel last said it (`--stage-room`, {@link STAGE_ROOM}); none before it says one. */
   let headRoom = 0;
-  const underHead = (scroller: Element): boolean => {
-    let under = underHeadOf.get(scroller);
-    if (under === undefined) {
-      under = rectOf(scroller).top < headRoom;
-      underHeadOf.set(scroller, under);
-    }
-    return under;
-  };
-  const relaidUnderHead = () => {
-    underHeadOf = new WeakMap();
-  };
-  addEventListener("resize", relaidUnderHead, { passive: true });
 
   // The stage's scroll: the page's own, or a scroller of the drawing's.
-  // The scroll edge effect under the panel's floating head shows once the
-  // page, or a scroller whose top stands under the head (a whole screen's,
-  // which scrolls inside itself beneath it, page-style.ts), has left its
-  // top, clear at rest; and which way the person scrolled any of them is
-  // said once it turns past a dead zone (person-scroll.ts): the panel's
-  // tools over the drawing's foot leave on the way down and come back on
-  // the way up. Heard in the capture phase, where an element's scroll,
+  // Which way the person scrolled any of them is said once it turns past a
+  // dead zone (person-scroll.ts): the panel's tools over the drawing's foot
+  // leave on the way down and come back on the way up. Heard in the capture phase, where an element's scroll,
   // which never bubbles, passes the document too.
   {
     const person = personScroll((down) => tell(STAGE_SCROLLED, { down }));
-    /** The drawing's scrollers under the head that stand scrolled from their top. */
-    const awayUnder = new Set<Element>();
-    const root = document.documentElement;
     const heardScroll = (event: Event) => {
-      const whole = document.scrollingElement ?? root;
+      const whole = document.scrollingElement ?? document.documentElement;
       const at = event.target === document ? whole : event.target;
-      // A page no panel frames has no head to draw an edge under, nor tools to step aside: nothing reads its scroll.
+      // A page no panel frames has no tools to step aside: nothing reads its scroll.
       if (!(framed && isA(at, "Element"))) {
         return;
       }
       if (at !== whole && !drawing.contains(at)) {
         return;
       }
-      if (at !== whole && underHead(at) && at.scrollTop > 0) {
-        awayUnder.add(at);
-      } else {
-        awayUnder.delete(at);
-      }
-      for (const one of awayUnder) {
-        if (!one.isConnected) {
-          awayUnder.delete(one);
-        }
-      }
-      root.classList.toggle(
-        "cawco-stage-scrolled",
-        whole.scrollTop > 0 || awayUnder.size > 0
-      );
       person.scrolled(at);
     };
     // The page's own scroll, and a scroller's of the drawing's in its width's document.
@@ -1171,10 +1125,15 @@ export function bootStage(
     inkInView();
   }
 
-  /** How tall the room the page's window gives a drawing at it is, px: the window less what the page keeps below (page-style.ts WINDOW_INSET, the column's padding there). */
-  const roomDown = (): number =>
-    windowHeight() -
-    Number.parseFloat(getComputedStyle(canvas).paddingBlockEnd);
+  /** How tall the room the page's window gives a drawing at it is, px: the window less what the page keeps over and under it (page-style.ts WINDOW_INSET, the column's padding there). */
+  const roomDown = (): number => {
+    const { paddingBlockEnd, paddingBlockStart } = getComputedStyle(canvas);
+    return (
+      windowHeight() -
+      Number.parseFloat(paddingBlockStart) -
+      Number.parseFloat(paddingBlockEnd)
+    );
+  };
 
   /** The room the page's window gives a drawing at it, px: its screen. */
   const roomGiven = (): StoryScreen => ({
@@ -2029,13 +1988,9 @@ export function bootStage(
       return;
     }
     drawnWidth = drawn;
-    // Its height, and whether it stands as a screen (the page's own padding), written in the next frame's callbacks: written inside the delivery, what they resize would be held back ("ResizeObserver loop completed with undelivered notifications").
-    const screen = atWindow ? fitKey(live) : null;
+    // Its height, written in the next frame's callbacks: written inside the delivery, what it resizes would be held back ("ResizeObserver loop completed with undelivered notifications").
     cancelAnimationFrame(tallFrame);
-    tallFrame = requestAnimationFrame(() => {
-      readTall(slot);
-      standsAsScreen(screen);
-    });
+    tallFrame = requestAnimationFrame(() => readTall(slot));
     sayLaid(drawn);
     if (inkDue) {
       inkDue = false;
@@ -2043,52 +1998,6 @@ export function bootStage(
     }
     reread();
     guidesSoon();
-  }
-
-  /**
-   * The drawing at the page's own window that stands as a whole screen,
-   * by {@link fitKey}: null while none does. A drawing as tall as its
-   * screen (an `h-dvh` app, one drawn to fill it) is a screen and stands
-   * from the window's top under the head, reading the head's room as its
-   * top inset ({@link STAGE_ROOM_VAR}); one shorter or taller is content
-   * the page holds clear of the head and scrolls beneath it. Once a screen,
-   * it stays one as it grows past its screen (its own inset added to a
-   * `min-h-dvh` root's content), until it stands shorter than it or
-   * another drawing takes its place.
-   */
-  let screenKey: string | null = null;
-
-  /** Whether the drawing laid out at the page's own window under `key` (null: at a width) is a whole screen, read on the delivery's layout, and the page's root marked so. */
-  function standsAsScreen(key: string | null): void {
-    let screen = false;
-    if (key !== null) {
-      const tall = drawing.offsetHeight;
-      // Its screen: the window less what the page keeps below it (page-style.ts WINDOW_INSET, the column's padding there).
-      const down = roomDown();
-      screen =
-        key === screenKey ? tall >= down - 1 : Math.abs(tall - down) <= 1;
-    }
-    screenKey = screen ? key : null;
-    document.documentElement.classList.toggle(SCREEN_CLASS, screen);
-    roomInDrawing();
-  }
-
-  /**
-   * The head's room ({@link STAGE_ROOM_VAR}) on the root of the drawing's
-   * width's document, where the drawing reads it: the page's root is
-   * another document, whose custom properties the drawing never inherits.
-   * A whole screen reads the room; any other drawing, already clear of the
-   * head, reads 0px. Nothing before the drawing stands in that document.
-   */
-  function roomInDrawing(): void {
-    const doc = drawing.ownerDocument;
-    if (doc === document) {
-      return;
-    }
-    doc.documentElement.style.setProperty(
-      STAGE_ROOM_VAR,
-      `${screenKey === null ? 0 : headRoom}px`
-    );
   }
 
   /**
@@ -2650,8 +2559,6 @@ export function bootStage(
         `${said.px}px`
       );
       headRoom = said.px;
-      relaidUnderHead();
-      roomInDrawing();
     }
   });
 
@@ -3070,8 +2977,6 @@ export function bootStage(
       if (entry.target === document.body && box) {
         windowAcross = box.inlineSize;
       } else if (entry.target === document.documentElement && box) {
-        // The window laid out anew: where each scroller's top stands is read again as it scrolls.
-        relaidUnderHead();
         roomMoved = roomSeen !== null && roomSeen !== box.inlineSize;
         roomSeen = box.inlineSize;
       }
@@ -3217,11 +3122,7 @@ export function bootStage(
       h: Math.max(
         0,
         Math.ceil(
-          frame.offsetHeight +
-            (screenKey === null
-              ? 2 * tokenPx(GUTTER) + headRoom
-              : tokenPx(GUTTER)) -
-            windowHeight()
+          frame.offsetHeight + 2 * tokenPx(GUTTER) + headRoom - windowHeight()
         )
       ),
     };

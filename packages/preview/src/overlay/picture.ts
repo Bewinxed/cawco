@@ -1239,7 +1239,7 @@ const saidGround = (view: Window) => {
  * scheme the root draws in (`Canvas`, dark under a dark `color-scheme`), as
  * the page is painted on it.
  */
-const groundOf = (view: Window) =>
+export const groundOf = (view: Window) =>
   saidGround(view) ?? canvasOf(view, view.document.documentElement);
 
 /**

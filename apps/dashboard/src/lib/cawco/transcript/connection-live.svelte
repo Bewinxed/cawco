@@ -14,11 +14,8 @@
   setPaneFleet(fleetPane);
 </script>
 
-<!-- The frame is the window: the shell fills it, below the room the stage's
-     floating head takes over the window's top (`--stage-room`). -->
-<div
-  class="flex h-dvh w-dvw min-w-0 contain-layout [&_[data-slot=app-shell]]:top-stage-room [&_[data-slot=app-shell]]:h-stage-window"
->
+<!-- The frame is the window: the shell fills it. -->
+<div class="flex h-dvh w-dvw min-w-0 contain-layout">
   <Shell>
     {#snippet children()}{/snippet}
   </Shell>

@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * The one editor template: a scrolling raised body on the recess, and the
-   * commit row under it. The header holds the name as a title input; the
+   * The one editor template: a body that scrolls on the page's own ground, in
+   * no box of its own, as a section's does (SectionFrame), and the commit
+   * row under it. The header holds the name as a title input; the
    * sections below are divided by a line each.
    *
    * An editor whose parts arrive after it opens (`settling`: a document
@@ -21,7 +22,6 @@
   import { onMount, type Snippet } from "svelte";
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import viewsEditorSectionsBones from "#lib/components/ui/skeleton/bones/views-editor-sections.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -106,20 +106,15 @@
     onsubmit();
   }}
 >
-  <!-- The page scrolls as a section's does (SectionFrame): one raised card
-       on the recess, filling the page, so the card stands at the same
-       height on a list and in its editor. The commit row is the card's own
+  <!-- The page scrolls as a section's does (SectionFrame), its first line at
+       the same height on a list and in its editor. The commit row is its own
        foot, held at the page's foot while the fields run on under it. -->
   <div
     class="flex flex-auto flex-col min-h-0 overflow-y-auto px-inset pt-items fold-room-items has-data-sticky-foot:scroll-pb-sticky-foot-room"
   >
     <div
       data-slot="body"
-      class={elevatedVariants({
-        look: "panel",
-        class:
-          "flex grow shrink-0 basis-auto flex-col gap-groups max-w-245 px-inset pt-inset pb-0",
-      })}
+      class="flex grow shrink-0 basis-auto flex-col gap-groups max-w-245 pt-groups"
     >
       <header data-slot="head" class="flex items-start gap-items">
         {#if tile}

@@ -23,7 +23,7 @@
    *
    * Watched (the agent driving), the screen is the stream's own shape:
    * contained and centred in the well on a desk; on a phone's sheet
-   * (`addressAtFoot`) at the well's top at its width, framed, where it is
+   * (`addressAtFoot`) at the well's top at its width, where it is
    * right under it, as a phone browser frames a page.
    *
    * Taken over, the page takes the layout of the device the person holds
@@ -1574,7 +1574,7 @@
        clips what it holds). -->
   <div
     bind:this={well}
-    class="relative grid flex-1 min-h-0 place-items-center overflow-hidden fold-flat data-framed:content-start data-framed:justify-items-start data-framed:gap-items data-framed:p-inset data-framed:pb-safe-foot not-data-framed:not-data-fill:data-[form=phone]:p-inset"
+    class="relative grid flex-1 min-h-0 place-items-center overflow-hidden fold-flat data-framed:content-start data-framed:justify-items-start data-framed:gap-items data-framed:pb-safe-foot not-data-framed:not-data-fill:data-[form=phone]:p-inset"
     data-form={mine ? form : undefined}
     data-fill={handheld || undefined}
     data-framed={addressAtFoot || undefined}
@@ -1604,19 +1604,17 @@
   >
     <!-- The screen: the box the page draws in. The phone layout's page at a
          desk is a plain card (the takeover pitch's frame); on a phone's
-         sheet every screen is framed by a hairline. While the phone's
+         sheet every screen runs to the sheet's edges, in no frame. While the phone's
          keyboard is up the phone layout's page moves up under the head, so
          the field the person tapped stands over the keyboard. -->
     <div
       bind:this={screenBox}
       class={[
         "relative h-(--screen-h) w-(--screen-w) translate-y-(--keyboard-shift) overflow-hidden fold-flat",
-        addressAtFoot
-          ? screenFrameVariants({ look: "framed" })
-          : !handheld &&
-            mine &&
-            form === "phone" &&
-            screenFrameVariants({ look: "phone", float: true }),
+        !(addressAtFoot || handheld) &&
+          mine &&
+          form === "phone" &&
+          screenFrameVariants({ float: true }),
       ]}
       data-slot="browser-screen"
       style:--keyboard-shift="{-keyboardShift}px"
@@ -1765,7 +1763,7 @@
            while the person drives its controls: Fit the page on the
            desktop layout, Reload page, and Show keyboard. -->
       <div
-        class="flex w-(--screen-w) min-w-0 items-center gap-items"
+        class="flex w-(--screen-w) min-w-0 items-center gap-items px-inset"
         data-slot="browser-foot"
         style:--screen-w="{screen.w}px"
         {@attach frameSize(

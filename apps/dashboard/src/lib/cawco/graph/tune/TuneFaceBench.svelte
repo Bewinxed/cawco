@@ -35,9 +35,7 @@
   const seed = $derived(JSON.stringify(props));
 </script>
 
-<div
-  class="flex h-dvh items-start justify-end ground-here px-inset pt-bench-top pb-items"
->
+<div class="flex h-dvh items-start justify-end ground-here px-inset py-items">
   <div
     class={[
       floatingSurface({ motion: "pop" }),

@@ -73,7 +73,6 @@
   import { sideExpand } from "../side/expand";
   import { HEAD_PRIORITY, type HeadItem } from "../side/head";
   import SideSurface from "../side/SideSurface.svelte";
-  import TitleGlass from "../side/TitleGlass.svelte";
   import { setSkills, skillsOf } from "../skill-chips";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
   import { browserHead } from "./browser-head";
@@ -100,6 +99,7 @@
   import PaneLine, { type PaneLineSaid } from "./PaneLine.svelte";
   import PreviewTools from "./PreviewTools.svelte";
   import { PageCover } from "./page-cover.svelte";
+  import { PageHead } from "./page-head.svelte";
   import { isComposerMessage, PageWire } from "./page-wire.svelte";
   import { PaneBrowser } from "./pane-browser.svelte";
   import { PaneCanvas } from "./pane-canvas.svelte";
@@ -222,7 +222,15 @@
     onScreen: () => onScreen,
     paneSubject,
   });
+  /** How the head stands over the page: a preview is an app of its own, whose frame gives the head its room. */
+  const pageHead = new PageHead({
+    below: () =>
+      !inset && (paneSubject.artifact?.kind ?? "preview") === "preview",
+    frame: () => previewFrame.frameKey,
+    headRoom: () => paneLayout.headRoom,
+  });
   const previewFrame = new PreviewFrame({
+    headCovers: () => pageHead.covers,
     byHub: () => paneSubject.artifact?.kind === "page" || paneGraph.drawsBuild,
     inset: () => inset,
     instanceId: () => instanceId,
@@ -326,6 +334,7 @@
   /** The room the design graph's tools need under its drawing, px. */
   let graphFoot = $state(0);
   const pageCover = new PageCover({
+    headCovers: () => pageHead.covers,
     graphFoot: () => (paneSheet.inGraph ? graphFoot : null),
     inset: () => inset,
     resizing: () => !!split?.resizing,
@@ -475,6 +484,7 @@
     wanted: commentKit.loadKit,
   });
   const pageWire = new PageWire({
+    pageHead,
     cardWritings,
     paneQuestions,
     instanceId: () => instanceId,
@@ -964,7 +974,7 @@
      of it stands, so it reads over any page and leaves the page round it as
      it is. One line, cut at its end, its whole name in its tooltip. -->
 {#snippet artifactTitle()}
-  <TitleGlass>
+  <BarGlass form="title">
     <BarItem
       aria-describedby={`${paneId}-line`}
       form="title"
@@ -977,7 +987,7 @@
         dir="auto">{artifactName}</span
       ></BarItem
     >
-  </TitleGlass>
+  </BarGlass>
 {/snippet}
 {#snippet sendBar()}
   <!-- What of the page the session hasn't heard, picks and comments alike: one press sends it all. -->
@@ -1553,8 +1563,8 @@
     items={headItems}
     label={artifactName || sideWords.preview}
     onclose={cardClose()}
-    pageUnder={!!(previewReach.paneOrigin && previewFrame.frame) &&
-      !paneSubject.isCanvas}
+    page={pageStands && !buildStays ? pageHead.page : null}
+    framed={!(paneSubject.isCanvas || paneSubject.isBrowser)}
     placement={sheet ? "sheet" : "beside"}
     subtitle={paneSheet.graphHead ? paneSheet.graphHead.line : paneDoc.headLine}
     subtitleId={`${paneId}-line`}
@@ -1628,14 +1638,12 @@
   </LateModule>
 {/snippet}
 
-<!-- The page runs to the card's top under the floating head, every page
-     alike (the owner's pins 9 and 29: the floating bar reserves no band);
-     the head's edge effect stands over a framed page at rest, so the title
-     and its glass read over whatever the page draws there, and a page's
-     content starts clear of the head, inside its own scroll
-     (`place.headRoom`, overlay `takeHeadRoom`), and
-     ends clear of the tools; a preview, someone's own app, is left as it lays
-     itself out. At
+<!-- The page runs to the card's top under the floating head (the owner's
+     pins 9 and 29: the floating bar reserves no band), its content starting
+     clear of the head inside its own scroll (`place.headRoom`, overlay
+     `takeHeadRoom`) and ending clear of the tools; a preview, someone's own
+     app, is left as it lays itself out, and its frame starts below the head
+     and moves up beneath it as the app is scrolled (PageHead). At
      the screen's foot a served page ends over the home indicator's room, as
      Safari lays out a page that asks for no more (`viewport-fit`): framed,
      it reads no inset of its own. A design graph's drawing runs to the
@@ -1644,6 +1652,13 @@
   {const servedOnFoot = $derived(!(inset || paneSheet.inGraph))}
   {#if previewReach.paneOrigin && previewFrame.frame}
     {const { src } = $derived(previewFrame.frame)}
+    {#if pageHead.below && pageHead.page}
+      <!-- The head's row over an app that stands below it, in the app's own colour. -->
+      <div
+        class="absolute inset-x-0 top-0 h-side-room bg-(--page-ground)"
+        style:--page-ground={pageHead.page.ground}
+      ></div>
+    {/if}
     <!-- The frame itself is made by hand (frame-node.svelte.ts): an artifact's own tab hands over one already loading. -->
     <div
       class="contents"
@@ -1652,12 +1667,13 @@
         allow: "clipboard-write",
         host: {
           class:
-            "absolute start-0 top-0 block h-over-safe-foot w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-1 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100",
+            "absolute start-0 top-0 block h-over-safe-foot w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-1 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100 data-below:frame-below-head",
           "data-ready":
             !covered && (previewFrame.loaded || previewFrame.standing !== null),
           "data-safe-bottom": servedOnFoot,
           "data-scheme": paneSubject.themedFrame ? theme.resolved : false,
-          "data-under-head": true,
+          "data-below": pageHead.below,
+          "data-raised": pageHead.raised,
           inert: paneMode.unheard,
         },
         place: previewFrame.place,
@@ -2413,6 +2429,7 @@
     <PreviewTools
       away={typingInPage || pageCover.keys > 0}
       lift={Math.max(changeTour.pageFoot, line ? lineHeight : 0)}
+      scheme={pageStands ? pageHead.page?.scheme : undefined}
       bind:height={changeTour.toolsHeight}
     >
       {@render modeBar()}

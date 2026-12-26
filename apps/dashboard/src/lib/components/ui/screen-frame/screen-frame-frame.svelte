@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The kit's screen frame (ScreenFrame) in a frame of its own (its states
-   * file's): a page drawn at a phone's size, framed under its address, or
+   * file's): a page drawn at a phone's size, or
    * floating over the preview's well. The page it holds stands as a real
    * surface does: its title in the Liquid Glass bar (BarFloat, a BarGlass
    * title), its acts in their own glass, its content clearing the bar (the
@@ -16,18 +16,15 @@
   import ScreenFrame from "./screen-frame.svelte";
 
   let {
-    look = "phone",
     float = false,
   }: {
-    /** A phone's glass, or a page in the app's frame. */
-    look?: "phone" | "framed";
     /** It stands over the page round it. */
     float?: boolean;
   } = $props();
 </script>
 
 <div class="grid place-items-center p-inset">
-  <ScreenFrame class="h-120 w-62" {float} {look}>
+  <ScreenFrame class="h-120 w-62" {float}>
     <BarFloat tint="ground-here">
       {#snippet leading()}
         <BarGlass form="title">

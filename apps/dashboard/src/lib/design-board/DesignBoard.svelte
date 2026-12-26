@@ -244,19 +244,15 @@
 >
   <nav
     aria-label="Sections"
-    class="h-dvh w-56 flex-none overflow-y-auto border-e border-ui px-inset fold-room-inset pt-(--stage-room,0px) max-desk:hidden"
+    class="h-dvh w-56 flex-none overflow-y-auto border-e border-ui px-inset fold-room-inset max-desk:hidden"
   >
     <div class="pt-groups">{@render index()}</div>
   </nav>
-  <div
-    class="h-dvh min-w-0 flex-1 overflow-y-auto fold-room-0 scroll-pt-(--stage-room,0px) desk:pt-(--stage-room,0px)"
-  >
+  <div class="h-dvh min-w-0 flex-1 overflow-y-auto fold-room-0">
     <div class="flex flex-col gap-sections p-inset">
-      <!-- It runs up under the graph's floating head, so nothing scrolled
-           shows between the two; a section an anchor names stops clear of
-           both (`scroll-mt`, the head's room and this row's). -->
+      <!-- A section an anchor names stops clear of it (`scroll-mt`). -->
       <details
-        class="sticky top-0 z-1 -mx-inset -mt-inset border-b border-ui ground-here px-inset pt-(--stage-room,0px) pb-items desk:hidden"
+        class="sticky top-0 z-1 -mx-inset -mt-inset border-b border-ui ground-here px-inset pb-items desk:hidden"
       >
         <summary class="pt-items type-label">Sections</summary>
         <div class="max-h-96 overflow-y-auto fold-room-0 pt-items">
