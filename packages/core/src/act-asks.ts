@@ -15,6 +15,9 @@ import type { BrowserKey } from "./browser";
  * words. The tool's call answered as it asked: the session is told by a
  * message once the person hands back, or declines (core asks.ts).
  */
+/** Who keeps a sign-in made in an agent's browser: the asking agent alone, its project, or every project. */
+export type SignInShare = "agent" | "project" | "everyone";
+
 export interface BrowserAskFrame {
   /** The browser artifact in the asking session's panel: Take over opens the panel on it. */
   artifactId: string;
@@ -25,6 +28,8 @@ export interface BrowserAskFrame {
   origin: string;
   /** One sentence: what the person is needed for. */
   reason: string;
+  /** Said of a sign-in alone: who the agent asks may keep it, and why when that is not its project. */
+  share?: { share: SignInShare; why?: string };
   /** What the page's site is, in a few words ("Porkbun, the domain registrar"); absent on an ask put before agents said it. */
   site?: string;
 }
