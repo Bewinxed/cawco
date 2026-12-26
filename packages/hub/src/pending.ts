@@ -91,6 +91,8 @@ export interface PendingShape {
  */
 export interface AskClosed {
   by: AskWithdrawnBy;
+  /** Closed with no word to any session: one left over from long ago (asks.ts `boot`). */
+  untold?: boolean;
   /** A sentence with no stop. */
   why: string;
 }
@@ -195,7 +197,7 @@ export const askEnvelope = (
 /**
  * Whether an ask stays when its session's process ends: one the hub owns
  * ({@link askEnvelope}). No process waits on it; it goes only when its
- * session ends for good (asks.ts `withdrawEnded`).
+ * session's work ends (asks.ts `withdrawEnded`).
  */
 export const outlivesSession = (envelope: ArrivingAsk): boolean =>
   envelope.payload.askId !== undefined;

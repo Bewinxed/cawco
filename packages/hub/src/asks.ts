@@ -46,10 +46,12 @@
  * `ASK_TOLD_ORIGIN`), never as the person's act. A hub that went while running a call
  * tells the session so as it comes back, and never runs it again.
  *
- * The ask is the session's for as long as the session may act: it stays
- * through its process ending, its agent or the hub restarting, and is
- * withdrawn when the session is stopped, its workspace archived, or no one
- * can give it a turn again ({@link withdrawEnded}). Nothing else expires it.
+ * An ask lives as long as the work it belongs to: it stays through its
+ * session's process ending, its agent or the hub restarting, and is
+ * withdrawn when the session's work item ends, or when the session is
+ * stopped, its workspace archived, or no one can give it a turn again
+ * ({@link withdrawEnded}). Nothing else expires it, and none is asked once
+ * the work is over: a delegate reopened asks anew.
  *
  * A delegate's question is told to its parent too, which may answer it with
  * `answer_delegate` (server.ts); an approve ask is the person's alone, and
@@ -104,6 +106,8 @@ import {
   askRecordedWords,
   askUnansweredWords,
   askUnreadWords,
+  askWorkEndedWhy,
+  askWorkEndedWords,
   browserAskedWords,
   connectAskedWords,
   promptWaitsWords,
@@ -263,6 +267,8 @@ export interface AsksDeps {
   readonly ended: (instanceId: string) => boolean;
   /** The session that asked, as the hub holds it now. */
   readonly instance: (instanceId: string) => InstanceRow | undefined;
+  /** Whether the session's work item ended (done, failed or cancelled) and has not been reopened; false for a session with none. */
+  readonly itemEnded: (instanceId: string) => boolean;
   /** Says `text` to a session as the hub's quiet note: its next turn reads it, and it starts none. `line` is what the person reads of it. */
   readonly note: (instanceId: string, text: string, line: string) => void;
   /**
@@ -341,6 +347,9 @@ const PIN_RESOLVED = "He resolved the pin without a reply.";
 
 /** Why a session's ask goes unanswered when it ends. */
 const ENDED_WHY = "its session ended before anyone answered";
+
+/** Why a session's ask goes unanswered when its work item ends. */
+const ITEM_ENDED_WHY = `${askWorkEndedWhy} before anyone answered`;
 
 /** Why a permit goes when its session asks the same call again with the person there to answer it. */
 const ASKED_AGAIN_WHY = "its session asked the same call again";
@@ -514,7 +523,21 @@ export const createAsks = (deps: AsksDeps) => {
       ...(isGranted(ask.asked) ? { uuid: answerSend(ask.id) } : {}),
     });
 
-  /** An approve ask's answer, carried out: run once when approved, and the caller told either way. */
+  /** Why `instanceId`'s asks are over; undefined while the work they belong to goes on. */
+  const overWhy = (instanceId: string): string | undefined => {
+    if (deps.itemEnded(instanceId)) {
+      return ITEM_ENDED_WHY;
+    }
+    return deps.ended(instanceId) ? ENDED_WHY : undefined;
+  };
+
+  /** Throws, in a sentence, when `actor`'s work item ended: nothing new is asked for it. */
+  const workGoesOn = (actor: InstanceRow): void => {
+    if (deps.itemEnded(actor.id)) {
+      throw new Error(askWorkEndedWords);
+    }
+  };
+
   /** What an approved call came to, run for `asker`: what it said, or why it failed. */
   const ranFor = async (
     tool: string,
@@ -533,6 +556,7 @@ export const createAsks = (deps: AsksDeps) => {
     }
   };
 
+  /** An approve ask's answer, carried out: run once when approved, and the caller told either way. */
   const carryOut = async (ask: AskRecord, asked: Approve): Promise<void> => {
     const { tool, input } = asked;
     const asker = deps.instance(ask.instanceId);
@@ -588,6 +612,7 @@ export const createAsks = (deps: AsksDeps) => {
     source: SourceFacts | undefined,
     toolUseId?: string
   ): string => {
+    workGoesOn(actor);
     const ask: AskRecord = {
       id: newAskId(),
       instanceId: actor.id,
@@ -673,6 +698,7 @@ export const createAsks = (deps: AsksDeps) => {
     if (refusal) {
       throw new Error(refusal);
     }
+    workGoesOn(actor);
     replaceable(actor, replaces);
     const questions = deps.shown.designs(actor, asked.questions);
     if (typeof questions === "string") {
@@ -822,7 +848,8 @@ export const createAsks = (deps: AsksDeps) => {
   const withdraw = (
     ask: AskRecord,
     why: string,
-    by?: { by: AskWithdrawnBy; session?: string }
+    by?: { by: AskWithdrawnBy; session?: string },
+    untold?: boolean
   ): boolean => {
     if (!deps.asks.withdraw(ask.id, Date.now(), why, by)) {
       return false;
@@ -830,7 +857,9 @@ export const createAsks = (deps: AsksDeps) => {
     console.log(
       `[asks] ${named(ask)} (${ask.id}) withdrawn by ${by?.session ?? "the hub"}: ${why}`
     );
-    deps.settle(ask.id, { cut: { by: by?.by ?? "hub", why } });
+    deps.settle(ask.id, {
+      cut: { by: by?.by ?? "hub", why, ...(untold ? { untold } : {}) },
+    });
     return true;
   };
 
@@ -878,7 +907,7 @@ export const createAsks = (deps: AsksDeps) => {
       if (!ended) {
         return false;
       }
-      if (!deps.ended(ended.instanceId)) {
+      if (!overWhy(ended.instanceId)) {
         tellAnswered(ended);
       }
       return true;
@@ -931,6 +960,7 @@ export const createAsks = (deps: AsksDeps) => {
      * the answer reaches it as every ask's does.
      */
     act(actor: InstanceRow, asked: AskedAct, toolUseId?: string): string {
+      workGoesOn(actor);
       oneAtATime(actor, asked.kind);
       const ask: AskRecord = {
         id: newAskId(),
@@ -1027,12 +1057,12 @@ export const createAsks = (deps: AsksDeps) => {
      * it"; never a wake to ask it again). The prompt's own frame is
      * replaced, not settled; one routed to its session's parent stays routed
      * there. False for a form in no shape a card reads, which stays its
-     * process's.
+     * process's, and for a session whose work is over, which keeps none.
      */
     keep(prompt: ArrivingAsk, asker: InstanceRow): boolean {
       const { raisedAt, routedTo, step, toolUseId } = prompt.payload;
       const asked = keptAsk(prompt);
-      if (!asked) {
+      if (!asked || overWhy(asker.id)) {
         return false;
       }
       const ask: AskRecord = {
@@ -1110,7 +1140,8 @@ export const createAsks = (deps: AsksDeps) => {
     /**
      * As the hub comes back: an approved call it was running when it went
      * is told to its session as cut short and never run again, the open
-     * asks of sessions that ended meanwhile are withdrawn, and so is every
+     * asks of sessions that ended meanwhile are withdrawn, as is one left
+     * open past its work item's end, with no word to anyone, and so is every
      * open ask whose row does not read as one (migration 0408's
      * `record_unread`): nothing of it can be shown, answered or run, so its
      * session, while it may still act, is told to ask again.
@@ -1123,7 +1154,7 @@ export const createAsks = (deps: AsksDeps) => {
         console.log(
           `[asks] ${unread.id} of ${unread.instanceId} does not read: withdrawn unanswered`
         );
-        if (!deps.ended(unread.instanceId)) {
+        if (!overWhy(unread.instanceId)) {
           deps.word(
             unread.instanceId,
             askUnreadWords(unread.id),
@@ -1146,8 +1177,10 @@ export const createAsks = (deps: AsksDeps) => {
         tellAnswered(ended ?? ask);
       }
       for (const ask of deps.asks.open()) {
-        if (deps.ended(ask.instanceId)) {
-          withdraw(ask, ENDED_WHY);
+        const why = overWhy(ask.instanceId);
+        if (why) {
+          // Its item ended long ago: nobody is waiting to hear of this.
+          withdraw(ask, why, undefined, why === ITEM_ENDED_WHY);
         }
       }
     },
@@ -1188,8 +1221,9 @@ export const createAsks = (deps: AsksDeps) => {
     },
 
     /**
-     * `instanceId`'s open asks withdrawn when it ended for good (stopped,
-     * its workspace archived, stranded, or gone); kept through anything
+     * `instanceId`'s open asks withdrawn when its work item ended or it
+     * ended for good (stopped, its workspace archived, stranded, or gone);
+     * kept through anything
      * else: its process ending, a restart, a finished turn. A sign-in no
      * session is left to take ends with it; a browser the person holds
      * stays theirs until they hand it back.
@@ -1199,14 +1233,18 @@ export const createAsks = (deps: AsksDeps) => {
       const connecting = deps.asks
         .underWay(instanceId)
         .filter((ask) => ask.asked.kind === "connect");
-      if (open.length + connecting.length === 0 || !deps.ended(instanceId)) {
+      if (open.length + connecting.length === 0) {
+        return;
+      }
+      const why = overWhy(instanceId);
+      if (!why) {
         return;
       }
       for (const ask of open) {
-        withdraw(ask, ENDED_WHY);
+        withdraw(ask, why);
       }
       for (const ask of connecting) {
-        outcome(ask.id, { failed: ENDED_WHY });
+        outcome(ask.id, { failed: why });
       }
     },
 

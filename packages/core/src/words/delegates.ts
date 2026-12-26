@@ -179,9 +179,6 @@ export const delegateAnswerWords = {
   /** Its item ended before the answer: how. */
   itemOver: (state: string, error: string | null) =>
     `Its work item had ${ITEM_OVER[state] ?? `ended ${state}`}${error ? `: ${unstopped(error.split("\n")[0])}` : ""}.`,
-  /** An answer read after its item ended runs that item again. */
-  reopens:
-    "Reading it runs that item again in the same session, and you hear its new report.",
   /** Refused: the ask is closed, or its session takes no turn again. */
   notRecorded: "Your answer was not recorded and nothing was sent.",
 };

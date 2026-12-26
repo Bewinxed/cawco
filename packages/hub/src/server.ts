@@ -1445,6 +1445,7 @@ export const createServer = (
     answeredSinceCompaction: () => answeredSinceCompaction,
     askInOrder: () => askInOrder,
     askRefusal: () => askRefusal,
+    itemEnded: () => itemEnded,
     browserStream: () => browserStream,
     claudeSessionsOn: () => claudeSessionsOn,
     compactionTurnEnded: () => compactionTurnEnded,
@@ -2374,6 +2375,7 @@ export const createServer = (
     askParent,
     askRefusal,
     asksReturn,
+    endItemAsks,
     delegateAskParent,
     deliverDelegateAsk,
     escalateRoutedAsks,
@@ -2976,6 +2978,10 @@ export const createServer = (
     atomically: db.atomically,
     ended: endedForGood,
     instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
+    itemEnded: (instanceId) => {
+      const [row] = db.getInstancesByIds([instanceId]);
+      return !!row && itemEnded(row);
+    },
     declined: (name, input, asker) => {
       if (name === PROJECT_SETTINGS) {
         projectSettingsPort.now()?.runDeclined(asker, input);
@@ -3105,10 +3111,7 @@ export const createServer = (
       return false;
     }
     const [row] = db.getInstancesByIds([parked.instanceId ?? ""]);
-    if (!row || endedForGood(row.id)) {
-      return false;
-    }
-    return hubAsks.keep(parked, row);
+    return !!row && hubAsks.keep(parked, row);
   };
   /**
    * Says something to a session, as the hub: `name` is the notice's kind,
@@ -3517,7 +3520,7 @@ export const createServer = (
       parked,
       outcome,
       answer,
-      why === undefined,
+      why === undefined && !said?.closed?.untold,
       said?.closed
     );
     registry.broadcast({
@@ -5369,6 +5372,7 @@ export const createServer = (
   // who may message whom (reach-calls.ts).
   const reachCalls = createReachCalls({
     askParent,
+    itemEnded,
     db,
     deliverSend: (envelope) => deliverSend(envelope),
     parentOf: (delegate) => delegateAskParent(delegate, { unknown: true }),
@@ -9835,7 +9839,9 @@ export const createServer = (
     },
     // An attempt at a task ended: the dispatcher moves the task. Deferred: the
     // boot sweep below ends items before the dispatcher exists.
-    itemEnded: (item) =>
+    itemEnded: (item) => {
+      // Its asks end in the step that ends it, never a later one.
+      endItemAsks(item.instanceId);
       soon(() => {
         dispatcher.itemEnded(item);
         routines.itemEnded(item);
@@ -9846,17 +9852,12 @@ export const createServer = (
         acceptanceCheck.itemEnded(item);
         // Its own readings go with its work (artifact_create's `reading`).
         artifacts.itemEnded(item.instanceId);
-        // Its asks for reach go with its work, unless a newer item of its
-        // session works on them.
-        const [session] = db.getInstancesByIds([item.instanceId]);
-        if (session?.workItemId === item.id) {
-          reachCalls.withdrawEnded(item.instanceId);
-        }
         // A design proposal made in its clone has nowhere to land now.
         detach(designSystem.itemEnded(), "design proposals of an ended item");
         watchPort.now()?.itemEnded(item);
         endBrowserOf(item);
-      }),
+      });
+    },
     command: runOnMachine,
     machinePaused: (machineId) => machinePause.words(machineId),
     machinePausedUntil: (machineId) => machinePause.until(machineId),
@@ -13744,6 +13745,8 @@ export const createServer = (
   // An approved ask this hub was running when it went is told, never run
   // again; the asks of sessions that ended meanwhile are withdrawn.
   hubAsks.boot();
+  // A reach ask left open past its work item's end goes the same way.
+  reachCalls.boot();
   connectAsks.boot();
   // An open continuation whose asker no longer reads goes no further.
   unreadAskersFail();
