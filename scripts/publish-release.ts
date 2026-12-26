@@ -32,6 +32,7 @@ import { secondsOf } from "../packages/core/src/time";
 import {
   type Answer,
   NoAnswer,
+  type Patience,
   persist,
   printedAnswer,
   Refused,
@@ -111,15 +112,37 @@ async function request(
   }
 }
 
+/**
+ * How long an archive's upload keeps asking: eight attempts, 2 s to 128 s
+ * between them, within an hour. An attempt here is 200 MB on its way, not one
+ * request, so the time it took is no silence: under a request's five minutes
+ * (outside-call.ts `persist`) an attempt that ran for seven minutes was the
+ * last, and a release built and signed was thrown away with its upload
+ * (nightly 10712, 2026-12-26, the publisher's Wi-Fi away for ten minutes).
+ */
+const UPLOAD_PATIENCE: Patience = {
+  attempts: 8,
+  firstWaitMs: 2000,
+  totalMs: 60 * 60_000,
+};
+
 /** A request asked again while it gets no answer, until a stop. */
-function call<T>(what: string, attempt: (n: number) => Promise<T>): Promise<T> {
+function call<T>(
+  what: string,
+  attempt: (n: number) => Promise<T>,
+  patience?: Patience
+): Promise<T> {
   const begun = stops;
-  return persist(what, (n) => {
-    if (stops !== begun) {
-      throw new Error(`${what} ended: the release was stopped`);
-    }
-    return attempt(n);
-  });
+  return persist(
+    what,
+    (n) => {
+      if (stops !== begun) {
+        throw new Error(`${what} ended: the release was stopped`);
+      }
+      return attempt(n);
+    },
+    patience
+  );
 }
 
 /** Every gh call running now ended (SIGTERM), once each has; none of them is asked again. */
@@ -321,7 +344,7 @@ export async function uploadAssets(
         } catch (error) {
           throw await sortUpload(what, n, error, draft.id, tag);
         }
-      });
+      }, UPLOAD_PATIENCE);
     })
   );
 }
