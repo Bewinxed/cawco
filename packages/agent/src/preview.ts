@@ -8,7 +8,7 @@ import { PREVIEW_RELAYED_HEADER } from "@cawco/core/browser-gate";
 import { boundedRead, Unanswered } from "@cawco/core/effect/bounded";
 import { opensAsFile } from "@cawco/core/file-viewer";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
-import type { PreviewSource } from "@cawco/core/preview/protocol";
+import { type PreviewSource, serverBackOf } from "@cawco/core/preview/protocol";
 import { PREVIEW_HELD_HEADER } from "@cawco/core/preview/reach";
 import { PREVIEW_PING_PATH } from "@cawco/core/preview/routes";
 import type {
@@ -64,7 +64,6 @@ import {
   sourceUp,
   sourceViewer,
   sourceWakes,
-  stagedSource,
   wakeSource,
 } from "./stage";
 import { StageRefusal, WorkspaceNotHere } from "./stage-refusal";
@@ -734,14 +733,11 @@ async function start(
   const relayToken = Buffer.from(token);
   const { port, workspace, stage, serve } = options;
   const source = portSource(port, { workspace, stage, serve });
-  const restarts = stagedSource(source);
   /** The source at the port it is served on now (stage.ts `servedPort`). */
   const servedNow = () => ({ ...source, port: servedPort(source) });
-  /** A server that stopped, as the proxy's own page says it: one a stage serves is started again by itself, any other only by hand. */
+  /** A server that stopped, as the proxy's own page says it. */
   const serverDown = (why: string): Response =>
-    downResponse("server", 502, why, {
-      server: restarts ? "restarting" : "start",
-    });
+    downResponse("server", 502, why, { server: serverBackOf(source) });
   await stopNow(instanceId);
   // What this start opens is held in one scope: the bridge a request opens
   // goes with it, and the listener, which stops first. Once it closes, no
