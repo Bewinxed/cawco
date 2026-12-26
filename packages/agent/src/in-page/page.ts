@@ -293,6 +293,9 @@ export const standNow = async ([key, t]: readonly [string, number]) => {
   return stood;
 };
 
+/** The page's main thread turns: said by any answer at all (stage-render.ts `movedLive`). */
+export const answersNow = () => true;
+
 /** One repeat of a measured move (core `MeasureRepeatAsk`); null where the page holds no stage. */
 export const measureNow = (ask: MeasureRepeatAsk) =>
   window.__cawcoCanvas?.measure?.(ask) ?? null;

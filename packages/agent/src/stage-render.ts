@@ -43,7 +43,13 @@
  * is the host's, and the browser dials it directly.
  */
 
-import { type Bounded, Gone, readWhileLive } from "@cawco/core/bounded";
+import {
+  BEAT_MS,
+  type Bounded,
+  Gone,
+  QUIET_MS,
+  readWhileLive,
+} from "@cawco/core/bounded";
 import { lookUntil } from "@cawco/core/effect/poll";
 import type { LayoutBox } from "@cawco/core/layout-guides";
 import type { SectionPlan } from "@cawco/core/section-plan";
@@ -81,7 +87,7 @@ import { ReportAnswerSchema } from "@cawco/core/stored-shapes";
 import { measureWords } from "@cawco/core/words/stage-measure";
 import { stageRenderWords as words } from "@cawco/core/words/stage-render";
 import type { Socket, TCPSocketListener } from "bun";
-import { Duration, Effect, Latch } from "effect";
+import { Duration, Effect, Latch, Schedule } from "effect";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { hearPage } from "./artifact-picture";
 import { chromiumSandboxed } from "./capabilities";
@@ -95,6 +101,7 @@ import {
   untilLetGo,
 } from "./frame-picture";
 import {
+  answersNow,
   drawNow,
   fieldBeside,
   fieldHolds,
@@ -394,6 +401,63 @@ async function sweepUntil(page: Page, asker: AbortSignal) {
   return { swept, firsts: await runPromise(firstStories(page)) };
 }
 
+/** How often a page being measured is looked at for how long it has said nothing. Ours: a third of a beat, so one asked is given time to answer before its quiet is up. */
+const LOOKED_MS = BEAT_MS / 3;
+
+/**
+ * A move measured (`run`) for as long as its page shows life
+ * ({@link pageLive}): each answer `run` says of (`alive`), and, a beat past
+ * the last of them, the page's own word that its main thread turns
+ * (in-page/page.ts `answersNow`). A repeat answers within that beat, so its
+ * trace holds none of the asking. A component that never gives the thread
+ * back answers nothing, and the measurement fails in words where it waited
+ * for good. An asker that lets go is `run`'s to hear: it answers the
+ * repeats it ran by then.
+ */
+async function movedLive(
+  page: Page,
+  run: (alive: () => void) => Promise<MeasureRead>
+): Promise<MeasureRead> {
+  const read = await pageLive(
+    page,
+    new AbortController().signal,
+    (signal, alive) => {
+      let heardAt = performance.now();
+      const heard = () => {
+        heardAt = performance.now();
+        alive();
+      };
+      const asked = Effect.suspend(() =>
+        performance.now() - heardAt < BEAT_MS
+          ? Effect.void
+          : fromPromise(() => page.evaluate(answersNow)).pipe(
+              Effect.tap(() => Effect.sync(heard))
+            )
+      ).pipe(
+        Effect.repeat(Schedule.spaced(Duration.millis(LOOKED_MS))),
+        // Its page closed: the measurement's own end says it.
+        Effect.ignore,
+        Effect.andThen(Effect.never)
+      );
+      return runPromise(
+        Effect.raceFirst(
+          fromPromise(() => run(heard)),
+          asked
+        ),
+        { signal }
+      );
+    }
+  );
+  if (read.kind === "unanswered") {
+    throw new Error(
+      read.reason === "dead"
+        ? words.readerGone
+        : measureWords.stopped(QUIET_MS / 1000)
+    );
+  }
+  return read.value;
+}
+
 /** `ask.measure`'s move measured on the page a read opened to measure it (stage-measure.ts), from `ask.state`'s story: refused without one, naming `first`, the first story of the canvas's first states file. */
 async function measured(
   browser: Browser,
@@ -410,7 +474,7 @@ async function measured(
       measureWords.noStory(at.firsts?.[ask.files[0] ?? ""] ?? null)
     );
   }
-  return await measureMove(browser, page, {
+  const task = {
     ask: ask.measure,
     key: await findState(
       page,
@@ -421,7 +485,10 @@ async function measured(
     scheme: ask.state.scheme ?? "light",
     window: at.window,
     signal: at.signal,
-  });
+  };
+  return await movedLive(page, (alive) =>
+    measureMove(browser, page, { ...task, alive })
+  );
 }
 
 /* --- The browser the readers share ------------------------------------- */

@@ -108,6 +108,8 @@ const NODE_GONE = "No node with given id found";
 
 /** What the read is asked: the state's picture key and how it stands, the move. */
 export interface MeasureTask {
+  /** Told at each answer of the page's: a repeat done (stage-render.ts `movedLive`). */
+  alive: () => void;
   ask: MeasureAsk;
   key: string;
   scheme: Scheme;
@@ -278,11 +280,16 @@ export async function measureMove(
     const slowed = MEASURE_CPU_RATE[speed];
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: slowed });
     let rate = slowed;
-    const scan = await repeat(page, key, move, "scan", 0, rate);
+    /** One repeat at the main thread's speed now, its answer a sign of the page's life. */
+    const made = async (pass: MeasurePass, wait: number) => {
+      const run = await repeat(page, key, move, pass, wait, rate);
+      task.alive();
+      return run;
+    };
+    const scan = await made("scan", 0);
     const { length } = scan;
     const settledWait = length + MOVE_QUIET_MS;
-    const tracedPlay = () =>
-      repeat(page, key, move, "traced", settledWait, rate);
+    const tracedPlay = () => made("traced", settledWait);
     // Chrome writes a compositor verdict only for an animation that begins inside the recording.
     const trace = await recorded(browser, page, TRACE_CATEGORIES, async () => {
       for (let at = 0; at < TRACED; at += 1) {
@@ -323,7 +330,7 @@ export async function measureMove(
     const memoryWait = Math.round(length / MEMORY_RATE);
     /** One repeat and its counted point: a collection, then the counters. */
     const counted = async (pass: "mount" | "repeat"): Promise<Counters> => {
-      const run = await repeat(page, key, move, pass, memoryWait, rate);
+      const run = await made(pass, memoryWait);
       if (run.edits !== scan.edits) {
         throw new Refused({ message: words.changed });
       }

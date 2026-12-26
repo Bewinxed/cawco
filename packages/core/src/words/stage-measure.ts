@@ -105,6 +105,9 @@ export const measureWords = {
   /** The play or the press threw. */
   threw: (message: string, at: string | null) =>
     `The move threw as it measured${at ? ` at ${at}` : ""}: ${message}`,
+  /** The page's main thread gave nothing back for `quiet` seconds. */
+  stopped: (quiet: number) =>
+    `The page stopped answering for ${quiet} s as its move was measured: something the move runs never gives the main thread back (an endless loop). Find it in the handlers the move presses, then read again.`,
   /** The play ran past its limit. */
   playTooLong: (seconds: number) =>
     `The move's play ran past ${seconds} s. A measurement reads one move: split it into stories of its own.`,
