@@ -1,7 +1,7 @@
 /**
  * The stores the app's shell reads (its rail's projects and machines, the
  * page's address), written as the hub's first read would write them, for
- * the Settings view's states files (settings-live.svelte).
+ * the Settings view's states files (settings-page-live.svelte).
  */
 
 import { detach } from "@cawco/core/detach";

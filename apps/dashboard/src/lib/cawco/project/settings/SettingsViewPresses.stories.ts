@@ -1,17 +1,17 @@
 /**
- * The Settings view's presses, read one story each: the live story's
- * fixture (settings-live.svelte) in the same shell and records, each story
+ * The Settings view's presses, read one story each: the live story's page and
+ * records without the shell round it (settings-page-frame.svelte), each story
  * making one press the person makes there and drawing the answer.
  */
 
 import { settingsViewWords as words } from "@cawco/core/words/settings-view";
 import { shellFrame } from "./fixtures/shell-seed";
-import SettingsLive from "./settings-live.svelte";
+import SettingsPageFrame from "./settings-page-frame.svelte";
 
 export default {
   ...shellFrame,
   title: "Project settings, pressed",
-  component: SettingsLive,
+  component: SettingsPageFrame,
   args: { situation: "At rest" },
 };
 
@@ -27,7 +27,7 @@ interface Play {
 
 /** Longer than a popover takes to open and a pick's pill to glide. */
 const SETTLED_MS = 500;
-/** Longer than the mock hub takes to answer (settings-live `ANSWER_MS`). */
+/** Longer than the mock hub takes to answer (settings-page-live `ANSWER_MS`). */
 const ANSWERED_MS = 1200;
 
 const press =
