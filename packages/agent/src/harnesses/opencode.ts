@@ -261,6 +261,7 @@ import {
   pluginGone,
   type ServerLife,
   sessionIdOf,
+  subagentsRunning,
   unreachable,
   waitForMcp,
 } from "./opencode-client";
@@ -2488,6 +2489,12 @@ class OpencodeHarness implements Harness<"opencode"> {
   readonly #activities = new Map<string, OpencodeActivity>();
   readonly #generationClients = new Map<string, OpencodeClient>();
   readonly #sessionOwners = new Map<string, ServerIdentity>();
+  /**
+   * The replaced server, by its keeper's name, that a session at rest stays on
+   * while work it left behind runs there, by its instance ({@link #migrate}
+   * says when): its messages go there meanwhile.
+   */
+  readonly #staying = new Map<string, string>();
   readonly #pendingSessionAddresses = new Map<
     string,
     import("@cawco/core/protocol").SessionAddress
@@ -3391,7 +3398,10 @@ class OpencodeHarness implements Harness<"opencode"> {
   /**
    * The session handed to the active generation of its own server, once it
    * is at rest there. A config change makes a new generation of the same
-   * server, on the same database: the session is already there.
+   * server, on the same database: the session is already there. While a
+   * subagent it left in the background has a turn on the old one, the session
+   * stays there ({@link #staying}), and what it is sent is read there: the
+   * subagent's end is told on that server.
    */
   #migrate(session: OpencodeSession): Promise<void> {
     const slot = this.#slotOf(session.account, session.view);
@@ -3412,18 +3422,6 @@ class OpencodeHarness implements Harness<"opencode"> {
           "This message wasn't sent: this session's OpenCode server is being replaced, and its last turn is still running on the old one. Send it again."
         );
       }
-      if (
-        [...this.#children].some(
-          ([id, child]) =>
-            child.parent === session &&
-            child.identity.procId === old.procId &&
-            this.#activity(old).state(id) !== "idle"
-        )
-      ) {
-        throw new Error(
-          "This message wasn't sent: this session's OpenCode server is being replaced, and a subagent's turn is still running on the old one. Send it again."
-        );
-      }
       if (session.turnInFlight) {
         await this.#reconcile(session);
       }
@@ -3431,6 +3429,10 @@ class OpencodeHarness implements Harness<"opencode"> {
         throw new Error(
           "This message wasn't sent: this session's OpenCode server is being replaced, and its last turn is still running on the old one. Send it again."
         );
+      }
+      if (await this.#subagentRuns(old, sessionId)) {
+        this.#staying.set(session.instanceId, old.procId);
+        return;
       }
       const client = this.#clientForGeneration(target);
       // The session's location on the target, ready as a spawn's is before
@@ -3498,6 +3500,7 @@ class OpencodeHarness implements Harness<"opencode"> {
         }
       }
       this.#sessionOwners.set(session.instanceId, target);
+      this.#staying.delete(session.instanceId);
       this.#activity(target).bind(sessionId, session.instanceId);
       session.rebindClient(client);
       console.info(
@@ -3511,6 +3514,21 @@ class OpencodeHarness implements Harness<"opencode"> {
       }
       await session.mcpUnconnected(unconnected);
     });
+  }
+
+  /** Whether a subagent of `sessionId` has a turn running on `identity`, as that server says. */
+  async #subagentRuns(
+    identity: ServerIdentity,
+    sessionId: string
+  ): Promise<boolean> {
+    const client = this.#clientForGeneration(identity);
+    const running = answerOf(
+      await askOpencode((options) =>
+        subagentsRunning(client, sessionId, options)
+      ),
+      "which subagents run"
+    );
+    return running.length > 0;
   }
 
   async #prepareDispatch(
@@ -7257,6 +7275,7 @@ class OpencodeHarness implements Harness<"opencode"> {
             this.#activity(owner).unbind(sessionId, ctx.instanceId);
           }
           this.#sessionOwners.delete(ctx.instanceId);
+          this.#staying.delete(ctx.instanceId);
         }
         for (const [childId, entry] of this.#children) {
           if (entry.parent === session) {
@@ -7271,12 +7290,19 @@ class OpencodeHarness implements Harness<"opencode"> {
       // there: one into its running turn starts none, so the session still
       // comes to rest and moves, and it is read at the turn's next step. A
       // turn that ends between that check and the admission is a turn
-      // started there, which the server's retirement waits out.
-      isConfigGateHeld: (joinsTurn) =>
-        this.#applyGate !== null ||
-        (!joinsTurn &&
-          this.#sessionOwners.get(ctx.instanceId)?.procId !==
-            slot.owner.active?.procId),
+      // started there, which the server's retirement waits out. One that
+      // stays there for work it left behind (#staying) holds nothing.
+      isConfigGateHeld: (joinsTurn) => {
+        if (this.#applyGate !== null) {
+          return true;
+        }
+        const on = this.#sessionOwners.get(ctx.instanceId)?.procId;
+        return (
+          !joinsTurn &&
+          on !== slot.owner.active?.procId &&
+          (on === undefined || on !== this.#staying.get(ctx.instanceId))
+        );
+      },
       readActivity: () =>
         this.#sessionBusy(sessionId, this.#sessionOwners.get(ctx.instanceId)),
       lifeOf: (serving) => this.#lifeOf(serving),
