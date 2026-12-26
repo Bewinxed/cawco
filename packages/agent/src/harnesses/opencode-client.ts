@@ -326,6 +326,24 @@ export const heldSession = async (
   }
 };
 
+/** Whether the server holds shell command `id` of `directory`, running or ended. */
+export const holdsCommand = async (
+  client: OpencodeClient,
+  id: string,
+  directory: string,
+  options: { signal: AbortSignal }
+): Promise<boolean> => {
+  try {
+    await client.shell.get({ id, ...at(directory) }, options);
+    return true;
+  } catch (error) {
+    if (notFound(error)) {
+      return false;
+    }
+    throw error;
+  }
+};
+
 /** The subagents of session `sessionID` that run now. */
 export const subagentsRunning = async (
   client: OpencodeClient,

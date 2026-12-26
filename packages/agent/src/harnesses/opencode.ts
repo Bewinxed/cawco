@@ -246,6 +246,7 @@ import {
   errorText,
   heardFetch,
   heldSession,
+  holdsCommand,
   type McpNotConnected,
   notAnswered,
   notFound,
@@ -5482,6 +5483,16 @@ class OpencodeHarness implements Harness<"opencode"> {
       // Off the record at once, before the sessions let go of their folders in it.
       detach(slot.owner.ended(identity), "opencode server ended");
     }
+    // A session that moved on to the server's replacement may have left a command on it.
+    for (const session of this.#sessions.values()) {
+      if (
+        slot === this.#slotOf(session.account, session.view) &&
+        this.#sessionOwners.get(session.instanceId)?.procId !== procId &&
+        session.commandsBehind.length > 0
+      ) {
+        detach(this.#reconcile(session), "reconcile");
+      }
+    }
     const why = new Error(`OpenCode's server ${serverEndWords(end)}`);
     const on = [...this.#sessionOwners].filter(
       ([, owner]) => owner.procId === procId
@@ -5499,9 +5510,34 @@ class OpencodeHarness implements Harness<"opencode"> {
       const session = this.#sessions.get(instanceId);
       if (session) {
         session.serverEnded(signalOfExit(end), why);
+        if (session.leftWork) {
+          detach(this.#tellEndedWithServer(session), "tellEndedWithServer");
+        }
       } else {
         this.#sessionOwners.delete(instanceId);
       }
+    }
+  }
+
+  /**
+   * `session`, whose server has ended, told what it ran there in the
+   * background: asked of its home's next server, which its being told would
+   * start anyway. Opened again meanwhile, it is told as it is reconciled; one
+   * that can't be asked now, at its next start.
+   */
+  async #tellEndedWithServer(session: OpencodeSession): Promise<void> {
+    try {
+      const client = await this.#ensureHome(
+        homeOf(session.account, session.view)
+      );
+      const now = this.#sessions.get(session.instanceId);
+      if (!now || now === session) {
+        await session.tellEndedWithServer(client);
+      }
+    } catch (error) {
+      console.warn(
+        `[opencode] ${session.instanceId}: what its server's end ended in the background was not told: ${errorText(error)}`
+      );
     }
   }
 
@@ -5884,11 +5920,14 @@ class OpencodeHarness implements Harness<"opencode"> {
         }
         // The jobs that ended while nothing was subscribed go first: a missed
         // turn's end, read next, says what still runs.
-        await session.reconcileBackground().catch((error: unknown) => {
+        try {
+          await session.reconcileBackground();
+          await this.#tellLostCommands(session);
+        } catch (error) {
           console.warn(
             `[opencode] ${session.instanceId}: its background jobs were not reconciled: ${errorText(error)}`
           );
-        });
+        }
         await Promise.all([
           session.watchResumedTurn(),
           session.reconcileGates(),
@@ -5910,6 +5949,52 @@ class OpencodeHarness implements Harness<"opencode"> {
       "reconcile rerun"
     );
     return job;
+  }
+
+  /**
+   * `session` told of each command it left running that no server of its
+   * holds any more, its end unsaid by OpenCode ({@link
+   * OpencodeSession.jobsLost}): its server was replaced, or ended while
+   * this agent was away. A command that has ended and is still held is
+   * OpenCode's to tell. A server that won't say fails this, and nothing is
+   * told: the next reconcile asks again.
+   */
+  async #tellLostCommands(session: OpencodeSession): Promise<void> {
+    const { sessionId, commandsBehind } = session;
+    if (!sessionId || commandsBehind.length === 0) {
+      return;
+    }
+    const held = new Set<string>();
+    for (const identity of await this.#serversOf(
+      sessionId,
+      session.instanceId
+    )) {
+      const client = this.#clientForGeneration(identity);
+      const bornMs = await this.#serverOwner.startedAtMs(identity);
+      const runs = answerOf(
+        await askOpencode((options) => backgroundRuns(client, bornMs, options)),
+        "what runs in the background"
+      );
+      for (const { id } of runs) {
+        held.add(id);
+      }
+      for (const id of commandsBehind) {
+        if (
+          !held.has(id) &&
+          answerOf(
+            await askOpencode((options) =>
+              holdsCommand(client, id, session.directory, options)
+            ),
+            `whether it holds command ${id}`
+          )
+        ) {
+          held.add(id);
+        }
+      }
+    }
+    await session.jobsLost(
+      commandsBehind.filter((id) => !held.has(id)).map((id) => `shell:${id}`)
+    );
   }
 
   /**
