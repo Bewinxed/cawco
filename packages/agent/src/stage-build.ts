@@ -189,7 +189,8 @@ const writeReads = (
 };
 
 /** A package's file, or one a tool made: no edit of a session's. */
-const NOT_EDITED = /(?:^|\/)(?:node_modules|\.cawco|\.svelte-kit)\//u;
+const NOT_EDITED =
+  /(?:^|\/)(?:node_modules|\.astro|\.cawco|\.nuxt|\.svelte-kit)\//u;
 
 /**
  * What build `built` read (`inputs`, absolute, in the tree `tree` its stage

@@ -1191,6 +1191,8 @@ function framePage(
     const threw = (error: unknown) => {
       into.error = threwIn(section, name, error);
     };
+    // Whose framework draws it goes by its states file (host.ts `ADAPTER`).
+    body.dataset.cawcoFile = section.file;
     try {
       const mounted = frame.entry.adapter.mountStory(
         body,

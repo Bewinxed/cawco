@@ -121,6 +121,9 @@ export const artifactToolWords = {
   /** `artifact_ask` on a screen `name` that can't be shown yet, refused with nothing asked: `why` it can't. */
   askUnbuilt: (name: string, why: string) =>
     `Nothing was asked, since ${name} can't be shown to the person yet: ${stopped(why)}`,
+  /** Why a design has no build: its machine's CawCo is older than builds of a project like its (core stage-build.ts `StageBuildAnswer`). */
+  machineTooOld:
+    "The CawCo on its machine is too old to build this project. Update it there, and the design builds by itself.",
   /** Why a build that was made doesn't do: the stories asked of it that it holds none of. */
   buildLacks: (stories: readonly string[]) =>
     `its states files export no ${new Intl.ListFormat("en", { type: "disjunction" }).format(stories.map((ref) => storyRefOf(ref).story))}.`,

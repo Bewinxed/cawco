@@ -146,25 +146,22 @@ function keepFile(
   renameSync(`${kept}.part`, kept);
 }
 
-/** What one ask of a build came to: why none was made, null where one stands; `routeless` as core `StageBuildAnswer` says it. */
+/** What one ask of a build came to: why none was made, null where one stands. */
 export interface BuildRan {
   /** Its machine was away, or its workspace is gone: nothing was asked of its code. */
   away?: true;
   /** A quiet build its machine had no room for: nothing began. */
   busy?: true;
   fault: string | null;
-  routeless?: true;
 }
 
 /**
  * How a design stands for a view that shows its build: `built`, one held
- * that has every story asked of it; else why none is, `routeless` where its
- * toolchain never makes one, `away` where its machine or workspace couldn't
- * be asked.
+ * that has every story asked of it; else why none is, `away` where its
+ * machine or workspace couldn't be asked.
  */
 export type BuildStanding =
-  | { built: true }
-  | { away?: true; built: false; routeless?: true; why: string };
+  { built: true } | { away?: true; built: false; why: string };
 
 /** What a view needs of a design's build. */
 export interface BuildView {
@@ -608,16 +605,20 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       // Its tree retired on the machine, never cut again for a look: the build held stands.
       return { ...settled(id, said.gone, held), away: true };
     }
+    if ("failed" in said && said.routeless) {
+      // Its machine's agent is older than such builds: nothing is said of its code, and it is asked again as a machine that comes back is.
+      return {
+        ...settled(id, artifactToolWords.machineTooOld, held),
+        away: true,
+      };
+    }
     if ("failed" in said) {
       console.warn(`[stage-builds] ${shortId(id)} (${why}): ${said.failed}`);
       // One nobody is at work on tells no one: its next view says so.
-      if (held && !(quiet || said.routeless)) {
+      if (held && !quiet) {
         deps.failing(id, said.failed);
       }
-      return {
-        ...settled(id, said.failed, held),
-        ...(said.routeless ? { routeless: true } : {}),
-      };
+      return settled(id, said.failed, held);
     }
     lookedAt.set(id, Date.now());
     deps.failing(id, null);
@@ -839,7 +840,6 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       built: false,
       why: ran.fault ?? artifactToolWords.buildLacks(left ?? []),
       ...(ran.away ? { away: true } : {}),
-      ...(ran.routeless ? { routeless: true } : {}),
     };
   };
 

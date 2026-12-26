@@ -13,7 +13,7 @@
  * A story mounts by the canvas page's own rules (story-ready.ts, body.ts):
  * its args over its meta's, inside its decorators, its meta's and the
  * project's preview file's, its loaders and its `beforeEach` run first, by
- * the project's framework's adapter; its body as wide as the width asked,
+ * its framework's adapter; its body as wide as the width asked,
  * whatever the window, and cut to its crop. Two stories of one states file
  * share its modules in one document: a page never draws two there that seed
  * them (hub artifacts/drawn-in-page.ts).
@@ -41,7 +41,7 @@ import {
 } from "./page";
 import { StoryPreparer, storySpec, writtenArgs } from "./story-ready";
 
-/** What a build hands its mount: its framework's adapter, what every story stands in, and each story's own code, by its states file then its name. */
+/** What a build hands its mount: its adapter (host.ts `ADAPTER`), what every story stands in, and each story's own code, by its states file then its name. */
 export interface BuiltLoads {
   adapter: () => Promise<Adapter>;
   /** The app's global styles, in order, then the project's preview file. */
