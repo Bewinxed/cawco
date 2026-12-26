@@ -8230,6 +8230,15 @@ const ReplacedKeptShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type ReplacedKeptOutput = z.output<typeof ReplacedKeptShape>;
 
+const LandedPartShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ there: z.number(), total: z.number() }),
+    "LandedPart",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export type LandedPartOutput = z.output<typeof LandedPartShape>;
+
 const WorkspaceLandedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -8240,6 +8249,7 @@ const WorkspaceLandedShape = /* @__PURE__ */ builtOnUse(() =>
       folder: z.string(),
       kept: z.array(ReplacedKeptShape.unwrap()).optional(),
       left: z.array(z.string()).optional(),
+      part: LandedPartShape.unwrap().optional(),
       refused: z.array(z.string()).optional(),
       unread: z.array(z.string()).optional(),
       unsure: z.array(z.string()).optional(),
