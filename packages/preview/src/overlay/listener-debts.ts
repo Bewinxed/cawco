@@ -39,6 +39,13 @@
 
 import { MutationWatch } from "@cawco/core/realm";
 import { engine } from "./engine";
+import {
+  finished,
+  nextTask,
+  type Steps,
+  sliced,
+  stepSpent,
+} from "./tune-slices";
 
 /** The kinds whose types a style carries, with whether a non-passive listener adds a second (`touchcancel`'s is the same type). */
 const KINDS = new Map<string, boolean>([
@@ -116,6 +123,9 @@ export function watchDebts(view: Window): void {
   let drawn = 0;
   let asked = false;
   const insertedAt = new WeakMap<Node, number>();
+  /** Insertions heard and not yet taken into {@link insertedAt}, each batch with the frames drawn as it came. */
+  const due: { at: number; records: MutationRecord[] }[] = [];
+  let taking = false;
   const counted = () => {
     if (!asked) {
       asked = true;
@@ -125,14 +135,36 @@ export function watchDebts(view: Window): void {
       });
     }
   };
-  const inserted = (records: MutationRecord[]) => {
-    for (const record of records) {
-      for (const node of record.addedNodes) {
-        insertedAt.set(node, drawn);
+  /** Every batch due taken in, a record or more a step. One taken in whole while a slicer is within it (below) is met twice: the later frame stands. */
+  const takeSteps = function* (): Steps<void> {
+    for (let [batch] = due; batch; [batch] = due) {
+      for (const { addedNodes } of batch.records) {
+        for (const node of addedNodes) {
+          insertedAt.set(node, Math.max(insertedAt.get(node) ?? 0, batch.at));
+        }
+        if (stepSpent()) {
+          yield;
+        }
+      }
+      if (due[0] === batch) {
+        due.shift();
       }
     }
-    if (records.length > 0) {
-      counted();
+  };
+  /** A page's hydration or a list drawn brings thousands of records at once: 13 to 15 ms in one task of WebKit's as the dashboard loaded in dev with 100 and 400 rows more, so they are taken in slices, or as an element is asked of ({@link styled}). */
+  const inserted = (records: MutationRecord[]) => {
+    if (records.length === 0) {
+      return;
+    }
+    due.push({ at: drawn, records });
+    counted();
+    if (!taking) {
+      taking = true;
+      nextTask()
+        .then(() => sliced(takeSteps()))
+        .finally(() => {
+          taking = false;
+        });
     }
   };
   const insertions = new MutationWatch(inserted);
@@ -142,6 +174,7 @@ export function watchDebts(view: Window): void {
   /** Whether `el` has been styled: a frame drawn since it, or the ancestor last put in, came into the page. */
   const styled = (el: Element): boolean => {
     inserted(insertions.takeRecords());
+    finished(takeSteps());
     let since = 0;
     for (let at: Node | null = el; at; at = at.parentNode) {
       since = Math.max(since, insertedAt.get(at) ?? 0);
