@@ -105,7 +105,7 @@ index 2607344cd8ca29496c13c6f3330db108513e4944..4d1bdfd86ce97ec0f92dab1a5b7d5b7c
          },
          p: () => {
 diff --git a/lib/svelte/Virtualizer.svelte b/lib/svelte/Virtualizer.svelte
-index 205d2efa055367b0f85e17568e4da9a82a307b8f..94b7576e8bec18681def25da7262e2d0ae8bf648 100644
+index 205d2efa055367b0f85e17568e4da9a82a307b8f..91d806d3ecdaa03145625ca19699b04ca06ab58c 100644
 --- a/lib/svelte/Virtualizer.svelte
 +++ b/lib/svelte/Virtualizer.svelte
 @@ -87,13 +87,22 @@
@@ -144,3 +144,36 @@ index 205d2efa055367b0f85e17568e4da9a82a307b8f..94b7576e8bec18681def25da7262e2d0
            arr.push(i);
          }
        }
+@@ -164,6 +173,17 @@
+     store.$getItemOffset satisfies VirtualizerHandle["getItemOffset"] as VirtualizerHandle["getItemOffset"];
+   export const getItemSize =
+     layout.$getItemSize satisfies VirtualizerHandle["getItemSize"] as VirtualizerHandle["getItemSize"];
++  // cawco: until inokawa/virtua#1080 is released. The first and last index of
++  // the range the items are drawn from, read as the items are: again with every change of the state they are drawn
++  // by (their offsets too, where the range stays), so what stands by it is
++  // drawn in the items' own flush. Cut outside from `getScrollOffset` it is
++  // wrong wherever a jump is not yet heard back from the browser as a scroll:
++  // the item offsets have the jump in them, the scroll offset has not
++  // (inokawa/virtua#248, for the range itself).
++  export const getRange = (() => {
++    stateVersion;
++    return range;
++  }) satisfies VirtualizerHandle["getRange"] as VirtualizerHandle["getRange"];
+   export const scrollToIndex: VirtualizerHandle["scrollToIndex"] =
+     driver.$scroll;
+   export const scrollTo: VirtualizerHandle["scrollTo"] = (offset) =>
+diff --git a/lib/svelte/Virtualizer.type.d.ts b/lib/svelte/Virtualizer.type.d.ts
+index 6af13668afb8719c3829aff1d549a1a6e176ef72..e58f69f98cc46f8489602559216e83ce967fec6d 100644
+--- a/lib/svelte/Virtualizer.type.d.ts
++++ b/lib/svelte/Virtualizer.type.d.ts
+@@ -126,6 +126,10 @@ export interface VirtualizerHandle {
+      * @param index index of item
+      */
+     getItemSize(index: number): number;
++    /**
++     * Get the first and last index of the range drawn, the last less than the first if none is. Reactive.
++     */
++    getRange: () => readonly [startIndex: number, endIndex: number];
+     /**
+      * Scroll to the item specified by index.
+      * @param index index of item

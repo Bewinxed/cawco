@@ -638,9 +638,12 @@
   });
 </script>
 
-<!-- The transcript's own turns, as its skeleton draws them. -->
+<!-- The transcript's own turns, as its skeleton draws them. Captured with the
+     transcript's inset in them, so they stand out over the inset of the box
+     they are drawn in: inside it, they stood an inset in from the rows. -->
 {#snippet turnsBones()}
   <SkeletonOf
+    class="-mx-inset"
     bones={transcriptTurnsBones}
     deferred
     grid="grid grid-cols-1"
@@ -1061,17 +1064,14 @@
             onscroll={(offset) => {
               older.noteScroll(offset);
               older.readHeld();
-              mounted.readGround();
               pin.onListScroll(offset);
             }}
             onresize={() => {
               older.readHeld();
-              mounted.readGround();
               pin.onresize();
             }}
             onscrollend={() => {
               older.rested();
-              mounted.readGround();
               pin.onscrollend();
             }}
             scrollRef={pin.scroller}
