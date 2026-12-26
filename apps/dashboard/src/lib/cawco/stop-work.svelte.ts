@@ -117,6 +117,8 @@ export interface StopJob {
   rows: StopRow[];
   /** How many were listed when the stop was pressed: the ring's whole. */
   total: number;
+  /** A delete only: how many of the person's messages still wait for its sessions, and go with them. */
+  waiting?: number;
 }
 
 /** A job's words, for its project: a delete's by its files box as it stands. */
@@ -317,11 +319,13 @@ class StopWork {
       }[];
     },
     at: string,
-    sessions: RunningSession[]
+    sessions: RunningSession[],
+    waiting: number
   ): void {
     this.ask({
       at,
       kind,
+      waiting,
       projectId: project.id,
       projectName: project.name,
       rows: asRows(sessions),
@@ -383,6 +387,7 @@ class StopWork {
     projectId: string;
     projectName: string;
     rows: StopRow[];
+    waiting?: number;
   }): void {
     const key = keyOf(job.kind, job.projectId);
     // A forget and a delete are one project's two ends: the one already

@@ -119,6 +119,7 @@ export type ArtifactEventsContext = Pick<
   | "artifactLane"
   | "db"
   | "decisions"
+  | "awaySends"
   | "deliverSend"
   | "hubAsks"
   | "inputRefusal"
@@ -387,7 +388,9 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     instance: InstanceRow,
     artifact: ArtifactRow,
     { since }: { since: number }
-  ): Promise<{ ok: true; send: string } | { ok: false; reason: string }> =>
+  ): Promise<
+    { held: boolean; ok: true; send: string } | { ok: false; reason: string }
+  > =>
     artifactEvents.run(`${artifact.id}:picks`, async () => {
       const withdrawn: { text: string }[] = [];
       let replaces: string | undefined;
@@ -424,7 +427,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
         return { ok: false, reason };
       }
       return sent && sent.state !== "failed"
-        ? { ok: true, send: sent.uuid }
+        ? { held: ctx.awaySends.waits(sent), ok: true, send: sent.uuid }
         : { ok: false, reason: sent?.reason ?? NOT_TAKEN };
     });
   /** The stage's word on a sheet's compile errors alone. */
@@ -618,6 +621,12 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     }
     return { ok: false, reason };
   };
+  /** Who has the marks `record` carries: nobody yet while it is kept for its machine, which is away; else its record's session, as a continuation that went on for it has it. */
+  const heardOf = (record: SentMessageRow): MarksOutcome =>
+    ctx.awaySends.waits(record)
+      ? { held: true, ok: true }
+      : { ok: true, by: record.instanceId };
+
   /**
    * {@link deliverArtifactMarks} to the session itself, under `origin` (the
    * person's act, or the stage's word): whether it took them. The person's
@@ -701,8 +710,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
           `${record.state}, ${record.mode}${folded > 0 ? `, folding in ${folded} unread earlier one(s)` : ""}`
         )
       );
-      // Its record's: a continuation that went on for the session has it.
-      return { ok: true, by: record.instanceId };
+      return heardOf(record);
     }
     return {
       ok: false,

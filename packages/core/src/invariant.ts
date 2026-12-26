@@ -71,14 +71,15 @@ export const LAWS = {
     "Every workspace a session's process runs in has a judge of this build answering its hook.",
   /**
    * At the hub, where a send is kept for its machine and where a machine's
-   * window ends (`failOwedAway`): what waits for its machine waits only
-   * while that machine reads reconnecting (its window's deadline ahead) or
-   * paused, never while it reads offline with no deadline (dad89261b).
+   * window ends (`failOwedAway`): the person's own words and acts wait for an
+   * offline machine however long it is away. An agent's or the hub's send
+   * waits for it only while it reads reconnecting (its window's deadline
+   * ahead) or paused (dad89261b): its sender hears the failure and decides.
    *
-   * Born red: sends.ts `owedForMachine` records its line.
+   * Born red: sends.ts `waitsWithDeadline` records its line.
    */
   "owed-send-machine-has-deadline":
-    "A send kept for its machine waits only while that machine reads reconnecting or paused, never offline with no deadline.",
+    "Only the person's own words and acts wait for a machine that reads offline; any other send kept for its machine waits only while that machine reads reconnecting or paused.",
   /**
    * Every message CawCo sends a session under the artifact origin is drawn as
    * one of the artifact notices (injected.ts `ARTIFACT_NOTICES`), at the send's

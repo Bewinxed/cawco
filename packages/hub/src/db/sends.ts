@@ -244,7 +244,8 @@ export interface SendsDb {
   /**
    * A pending send its process went away without reading, owed again: the
    * hub holds it ({@link sentMessages.owedHeld}) and hands the envelope its
-   * record kept ({@link sentMessages.envelope}). False when it is no longer
+   * record kept ({@link sentMessages.envelope}). Its hand-off is over
+   * ({@link sentMessages.delivery}). False when it is no longer
    * pending or kept none (a record from before envelopes were kept).
    */
   readonly oweAgain: (uuid: string) => boolean;
@@ -258,6 +259,13 @@ export interface SendsDb {
    * alone, each once, by the pending sends' index, no send read whole.
    */
   readonly owedSessionsHeld: (holds: readonly SendHold[]) => string[];
+  /**
+   * {@link oweAgain} for a send its machine was handed as it had fallen
+   * silent: its hand-off stays on its record, as whether its session took it
+   * is still to be read (sends.ts `heldAgain`). So is that of one its
+   * session's transcript could not be read for (`readUnknown`).
+   */
+  readonly oweUnheard: (uuid: string) => boolean;
   /**
    * A message session `from` sent session `id` that has no reply after it,
    * as {@link personUnanswered} reads the person's: any of them, a turn's or
@@ -327,6 +335,8 @@ export interface SendsDb {
     instanceId: string,
     from: string
   ) => { acceptedAt: Date; text: string }[];
+  /** The sends of session `instanceId` sent in place of `uuid`, by uuid. */
+  readonly sentInPlaceOf: (instanceId: string, uuid: string) => string[];
   /**
    * Takes a send out of the hub's keeping ({@link sentMessages.owedHeld}),
    * once: true when this took it, false when another took it first or it
@@ -496,6 +506,18 @@ export const sendsDb = (core: DbCore): SendsDb => {
         return { ...row, body };
       }),
     sendRecord: sendOf,
+    sentInPlaceOf: (instanceId, uuid) =>
+      db
+        .select({ uuid: sentMessages.uuid })
+        .from(sentMessages)
+        .where(
+          and(
+            eq(sentMessages.instanceId, instanceId),
+            eq(sentMessages.replaces, uuid)
+          )
+        )
+        .all()
+        .map((row) => row.uuid),
     pendingSends: () =>
       sends()
         .where(eq(sentMessages.state, "pending"))
@@ -551,11 +573,25 @@ export const sendsDb = (core: DbCore): SendsDb => {
     oweAgain: (uuid) =>
       db
         .update(sentMessages)
+        .set({ delivery: null, owedHeld: true })
+        .where(
+          and(
+            eq(sentMessages.uuid, uuid),
+            eq(sentMessages.state, "pending"),
+            isNotNull(sentMessages.envelope)
+          )
+        )
+        .returning({ uuid: sentMessages.uuid })
+        .all().length === 1,
+    oweUnheard: (uuid) =>
+      db
+        .update(sentMessages)
         .set({ owedHeld: true })
         .where(
           and(
             eq(sentMessages.uuid, uuid),
             eq(sentMessages.state, "pending"),
+            isNotNull(sentMessages.delivery),
             isNotNull(sentMessages.envelope)
           )
         )

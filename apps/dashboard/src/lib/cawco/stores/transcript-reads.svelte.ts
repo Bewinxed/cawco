@@ -206,6 +206,7 @@ export function keepServedPage(viewId: string, page: TranscriptPage): boolean {
     connected,
   });
   trackWorking(target);
+  pageOfAway(target, page);
   return true;
 }
 
@@ -346,6 +347,23 @@ function thrownFault(error: unknown): Extract<ReadFault, { reason: "failed" }> {
     return { reason: "failed", message: READ_LIMIT_SENTENCE };
   }
   return { reason: "failed", message: "The hub couldn't be reached" };
+}
+
+/**
+ * A page of a conversation whose machine is away (core `TranscriptPage.away`)
+ * holds only what waits for it there: the view says so and is read again as
+ * one whose read found that machine away is ({@link readFailed}).
+ */
+function pageOfAway(
+  target: SessionState,
+  { away }: Pick<TranscriptPage, "away">
+): void {
+  if (away) {
+    readFailed(
+      target,
+      awayFault(away.machineId, deadlineIn(away.reconnectingMs || null))
+    );
+  }
 }
 
 /** Why a page read ended with nothing, said the way the pane says it. */
@@ -507,6 +525,7 @@ const askPage = (viewId: string, page: PageAsk, signal: AbortSignal) =>
         ...(page.cursor ? { before: page.cursor } : {}),
         ...(page.limit ? { limit: String(page.limit) } : {}),
         ...(page.through ? { through: page.through } : {}),
+        kept: "1",
       },
       fetch: { signal },
     })
@@ -894,6 +913,7 @@ async function readNewestPage(
       connected: onSocket,
     });
     trackWorking(target);
+    pageOfAway(target, answer.page);
     console.info(
       `[cawco] read ${shortId(viewId)} because ${cause}: ${answer.page.blocks.length} newest, ${back.blocks.length} read, ${heldBefore} held, ${target.blocks.length} rows`
     );

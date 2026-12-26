@@ -459,6 +459,11 @@ export interface TaskStore {
     | "waitedOn"
     | "waitsUnread"
   >[];
+  /** The person's comments on a task that wait for the machine their session is on (away-sends.ts), as {@link heldComments} says those its project holds. */
+  readonly awayComments: (
+    projectId: string,
+    taskId: string
+  ) => ReadonlyMap<number, HeldSends>;
   /**
    * The comments a task carried from outside sources, either way, as the
    * hub keeps them (db task-links.ts `external_comments`): each with the
@@ -1485,6 +1490,7 @@ const viewOf = (
   links: ExternalRef[],
   carried: ExternalComment[],
   held: ReadonlyMap<number, HeldSends>,
+  away: ReadonlyMap<number, HeldSends>,
   triggerRuns: TaskAttempt[]
 ): TaskView => ({
   id: taskId(number),
@@ -1524,7 +1530,9 @@ const viewOf = (
   todos: parsed.todos,
   comments: parsed.comments.map((comment) => {
     const waits =
-      comment.author.mover === "you" ? held.get(comment.at) : undefined;
+      comment.author.mover === "you"
+        ? (held.get(comment.at) ?? away.get(comment.at))
+        : undefined;
     if (waits) {
       return { ...comment, waits };
     }
@@ -4027,6 +4035,7 @@ export const createTasks = (store: TaskStore) => {
       store.links(projectId, taskId(number)),
       store.carried(projectId, taskId(number)),
       store.heldComments(projectId, taskId(number)),
+      store.awayComments(projectId, taskId(number)),
       store
         .workItemsOfParents([
           thingParentId({ kind: "task", id: taskId(number) }),

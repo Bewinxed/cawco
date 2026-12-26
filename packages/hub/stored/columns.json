@@ -8682,6 +8682,28 @@
                   "note": {
                     "type": "string"
                   },
+                  "onTask": {
+                    "type": "object",
+                    "properties": {
+                      "comments": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "projectId": {
+                        "type": "string"
+                      },
+                      "taskId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "comments",
+                      "projectId",
+                      "taskId"
+                    ]
+                  },
                   "personSaid": {
                     "type": "array",
                     "items": {
@@ -15786,6 +15808,28 @@
           "content"
         ]
       },
+      "onTask": {
+        "type": "object",
+        "properties": {
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "comments",
+          "projectId",
+          "taskId"
+        ]
+      },
       "origin": {
         "anyOf": [
           {
@@ -16538,6 +16582,28 @@
                 "required": [
                   "role",
                   "content"
+                ]
+              },
+              "onTask": {
+                "type": "object",
+                "properties": {
+                  "comments": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "projectId": {
+                    "type": "string"
+                  },
+                  "taskId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "comments",
+                  "projectId",
+                  "taskId"
                 ]
               },
               "origin": {

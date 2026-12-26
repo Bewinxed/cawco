@@ -84,6 +84,8 @@ export interface HistoryFault {
   fault: "missing" | "offline" | "timeout" | "failed" | "refused" | "updating";
   /** On `refused` and `updating`: the harness whose CLI the read waits on, on `machineId`. */
   harness?: HarnessKind;
+  /** On `offline`: the sends the hub keeps for the session, which its machine's transcript holds none of (history.ts `keptSends`). */
+  kept?: SendRecord[];
   machineId?: string;
   message: string;
 }
@@ -289,6 +291,15 @@ export interface TranscriptsShape {
   /** A session frame or a send's record, folded in; its changes go out on the stream. */
   readonly ingest: (instanceId: string, payload: TranscriptPayload) => void;
   /**
+   * The newest page of a session whose transcript no read has reached, as
+   * its machine is away: what the hub keeps for it alone, or undefined when
+   * it keeps nothing.
+   */
+  readonly keptPage: (
+    instanceId: string,
+    limit: number | undefined
+  ) => Omit<TranscriptPage, "away"> | undefined;
+  /**
    * One of the hub's own lines (`message`, a system frame under its line's
    * id), folded in at the end of what is built, or said again in its place;
    * where it first lands is kept ({@link TranscriptPorts.anchor}).
@@ -462,9 +473,17 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
           }
           entry.loading = null;
           if ("fault" in read) {
+            // What the hub keeps for it stands in what is built, as a send
+            // made while it read does: the page of an away machine draws it
+            // ({@link TranscriptsShape.keptPage}).
             emit(
               instanceId,
-              folded(instanceId, entry, () => replayHeld(instanceId, entry))
+              folded(instanceId, entry, () => [
+                ...(entry.where === null ? (read.kept ?? []) : []).flatMap(
+                  (record) => entry.builder.applyRecord(record)
+                ),
+                ...replayHeld(instanceId, entry),
+              ])
             );
             readNext(instanceId, entry);
             return read;
@@ -789,6 +808,22 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     };
   };
 
+  const keptPage: TranscriptsShape["keptPage"] = (instanceId, limit) => {
+    const entry = entries.get(instanceId);
+    const built =
+      entry?.where === null
+        ? entry.builder.page(limit ?? TRANSCRIPT_PAGE, undefined)
+        : undefined;
+    return built && built.blocks.length + (built.queued?.length ?? 0) > 0
+      ? {
+          ...built,
+          where: { machineId: "", sessionKey: "", cwd: "", harness: "claude" },
+          seq: ports.head(instanceId),
+          hubRun: ports.hubRun,
+        }
+      : undefined;
+  };
+
   const reread = (instanceId: string, at?: string): void => {
     const entry = entries.get(instanceId);
     if (!entry) {
@@ -857,6 +892,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     },
     storedMoved,
     ingest,
+    keptPage,
     line: (instanceId, message, harness) =>
       ingest(instanceId, { kind: "line", message, harness }),
     page,

@@ -645,6 +645,12 @@ export interface NeutralUserMessage {
     content: string | NeutralContentBlock[];
     harnessNote?: HarnessNote;
   };
+  /**
+   * The person's comments on a task this is, each by when it was written
+   * there (ms): while it waits, the task says so beside them (hub
+   * away-sends.ts). Absent on every other message.
+   */
+  onTask?: { comments: number[]; projectId: string; taskId: string };
   origin?: NeutralOrigin;
   parent_tool_use_id?: string | null;
   /**
@@ -798,6 +804,13 @@ export interface SendRecord {
   /** The session it went to. */
   instanceId: string;
   keepAlive?: true;
+  /**
+   * With `pending`: the hub itself holds it, so it can be taken back or
+   * edited whatever its harness queues and whether its machine is there
+   * (its machine offline or paused, its session's start held). Absent once
+   * its machine has it, and on an answer whose ask has run what it approved.
+   */
+  kept?: true;
   mode: SendMode;
   /** No permission mode to wake its session on: the page asks for one, and it goes again ({@link ModeAsk}). */
   modeAsk?: ModeAsk;

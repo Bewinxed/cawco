@@ -4,6 +4,7 @@
   import { resolveSessionTitle } from "@cawco/core/title";
   import { cawOffWords } from "@cawco/core/words/caw-off";
   import { commonWords } from "@cawco/core/words/common";
+  import { awaySendWords } from "@cawco/core/words/held-sends";
   import type { EndWords } from "@cawco/core/words/project-ends";
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import { tick } from "svelte";
@@ -397,13 +398,19 @@
     },
     easing: CURVE.drawer,
   };
-  const description = $derived(
+  const line = $derived(
     words.line(
       phase,
       phase === "list" || phase === "armed" ? listed : total,
       cut,
       done()
     )
+  );
+  /** The line, and before the end is pressed, what of the person's own goes with it. */
+  const description = $derived(
+    job.waiting && ["none", "list", "armed"].includes(phase)
+      ? `${line} ${awaySendWords.goWithIt(job.waiting)}`
+      : line
   );
   /** What the stops did: "Stopped 2 sessions. 1 stops when build-box is back."; nothing when none ran. */
   function done(): string {

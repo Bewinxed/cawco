@@ -20,6 +20,7 @@
    * and spreads them on its own root element, so a table row stays a `<tr>`.
    */
   import { CONTROL_SPIN_OFF_HELD } from "@cawco/core/session/controls";
+  import { awaySendWords } from "@cawco/core/words/held-sends";
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { holdsNothing } from "@cawco/core/workspace/controls";
   import { andList } from "@cawco/providers/names";
@@ -59,6 +60,7 @@
   import {
     archiveWorkspace,
     deleteTranscript,
+    keptSends,
     machineControl,
     removeSession,
     workspaceHeld,
@@ -219,11 +221,15 @@
     if (!sessionId) {
       return;
     }
-    const folder = await folderLine();
+    const [folder, waiting] = await Promise.all([
+      folderLine(),
+      keptSends("session", instance.id),
+    ]);
     await asker.ask({
       at: instance.id,
       title: "Delete this transcript?",
       body: [
+        ...(waiting ? [awaySendWords.goWithIt(waiting)] : []),
         `“${sessionName(instance.id, {}, startedInOf(instance)).label}” is removed from ${machine ? machineLabel(machine.hostname) : "this machine"}, for good.`,
         folder ?? "Nothing else on the machine is touched.",
       ],
@@ -327,10 +333,14 @@
   }
 
   async function askRemove() {
+    const waiting = await keptSends("session", instance.id);
     await asker.ask({
       at: instance.id,
       title: "Remove this session?",
-      body: "It never started, so there is no transcript to lose.",
+      body: [
+        ...(waiting ? [awaySendWords.goWithIt(waiting)] : []),
+        "It never started, so there is no transcript to lose.",
+      ],
       confirmLabel: "Remove session",
       destructive: true,
       pendingLabel: "Removing…",
@@ -340,11 +350,15 @@
 
   /** A spin-off thrown away: what goes with it, its folder's fate read first ({@link folderLine}). */
   async function askDiscard() {
-    const folder = await folderLine();
+    const [folder, waiting] = await Promise.all([
+      folderLine(),
+      keptSends("session", instance.id),
+    ]);
     await asker.ask({
       at: instance.id,
       title: "Discard this spin-off?",
       body: [
+        ...(waiting ? [awaySendWords.goWithIt(waiting)] : []),
         "The session stops, and its transcript is deleted for good.",
         ...(folder ? [folder] : []),
       ],

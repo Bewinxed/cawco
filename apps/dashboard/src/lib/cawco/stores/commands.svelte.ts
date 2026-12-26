@@ -70,7 +70,13 @@ import { routedToParent } from "../transcript/present";
 import { speakerName } from "../transcript/speaker";
 import type { Message } from "../types";
 import { hearSettled } from "./asks.svelte";
-import { heldOf, instanceIndex, pulseOf, takeRest } from "./board.svelte";
+import {
+  heldOf,
+  instanceIndex,
+  machineGone,
+  pulseOf,
+  takeRest,
+} from "./board.svelte";
 import type { CommandRequest } from "./command-request";
 import {
   commandRecord,
@@ -1181,11 +1187,18 @@ function restoreComposer(
   restoreSlots[instanceId] = { text, extras };
 }
 
-/** A pending send can be taken back only from a harness that queues sends. */
+/**
+ * Whether a waiting send can be taken back or edited: one the hub itself
+ * keeps (core `SendRecord.kept`), and one its machine has when its harness
+ * queues sends and that machine is there to be asked for it.
+ */
 export function canWithdraw(message: Message): boolean {
+  const target = sessionsState.sessions[message.instanceId];
   return (
     message.state === "pending" &&
-    traitsOf(sessionsState.sessions[message.instanceId]?.harness).queuesSends
+    (!!message.metadata?.sendKept ||
+      (traitsOf(target?.harness).queuesSends &&
+        machineGone(target?.machineId ?? "") === null))
   );
 }
 

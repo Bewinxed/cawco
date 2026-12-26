@@ -9,7 +9,7 @@ import type { HubContext } from "../hub-context";
 import { instanceTimes } from "../instance-out";
 import { withKeepAliveFacts } from "../keep-alive";
 import { awayProblem, silentProblem } from "../machine-answers";
-import type { MachineReadsContext } from "../machine-reads";
+import { type MachineReadsContext, reconnectingFor } from "../machine-reads";
 import { attachmentsOfPages } from "../session-attachments";
 import type { HistoryFault } from "../transcripts";
 
@@ -119,6 +119,20 @@ export const instanceEditRoutes = (
     const read = await everyPage(id);
     return "pages" in read ? attachmentsOfPages(read.pages).length > 0 : null;
   };
+  /** What a read of session `id` is answered with while its machine is away: what the hub itself keeps of it, for the newest page of a reader that draws that (`kept`), else that the machine is away. */
+  const offlinePage = (
+    id: string,
+    { machineId = "", message }: Pick<HistoryFault, "machineId" | "message">,
+    { kept, limit }: { kept: boolean; limit: number | undefined }
+  ) => {
+    const page = kept ? transcripts.keptPage(id, limit) : undefined;
+    return page
+      ? {
+          ...page,
+          away: { machineId, reconnectingMs: reconnectingFor(ctx, machineId) },
+        }
+      : awayProblem(machineId, message);
+  };
   return (
     new Elysia()
       // The session the hub holds under this id, as the board lists it,
@@ -167,6 +181,8 @@ export const instanceEditRoutes = (
             limit: t.Optional(t.String()),
             before: t.Optional(t.String()),
             through: t.Optional(t.String()),
+            /** A reader that draws `TranscriptPage.away`: its machine away, it is answered with what the hub keeps for the session. */
+            kept: t.Optional(t.Literal("1")),
           }),
         },
         async ({ params, query }) => {
@@ -211,7 +227,10 @@ export const instanceEditRoutes = (
           }
           switch (page.fault) {
             case "offline":
-              return awayProblem(page.machineId ?? "", page.message);
+              return offlinePage(id, page, {
+                kept: query.kept === "1" && !query.before,
+                limit,
+              });
             case "missing":
               return problem(404, {
                 code: "no-transcript",

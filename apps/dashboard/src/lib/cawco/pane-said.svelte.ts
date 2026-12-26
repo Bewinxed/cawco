@@ -48,7 +48,7 @@ export interface PaneSaid {
   lost: boolean;
   /** The glyph beside them (LiveDot), the words carrying its meaning. */
   status: GlyphStatus;
-  /** What is sent now is kept and goes by itself once the way is back: the field's hint says so. A machine offline keeps nothing: a send to it is refused on its row. */
+  /** What is sent now is kept and goes by itself once the way is back: the field's hint says so. */
   waits: boolean;
   /** The words, a few: they stand in one line. */
   words: string;
@@ -212,7 +212,7 @@ export function paneSaid(session: SessionState | undefined): PaneSaid | null {
         words: paneSaidWords.machineOffline(machineName(machineId)),
         status: "away",
         lost: true,
-        waits: false,
+        waits: true,
       };
     case null:
       return session && notCaughtUp(session)

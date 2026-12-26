@@ -153,6 +153,18 @@ export function onFleetFetch(listener: FleetFetchListener): () => void {
   return () => fleetFetchListeners.delete(listener);
 }
 
+/** How many of the person's messages, comments and answers the hub keeps for a machine's sessions, a session or a project: read as a deletion of it is asked about. */
+export async function keptSends(
+  kind: "machine" | "project" | "session",
+  id: string
+): Promise<number> {
+  const { count } = await hubData(
+    hub.api["kept-sends"].get({ query: { kind, id } }),
+    (refused) => hubRefusal(refused, machineWords.notRemovedThen)
+  );
+  return count;
+}
+
 /**
  * Forgets an offline machine: its row, its projects and its session rows. The
  * hub refuses a machine that is online, and says why; that answer is thrown

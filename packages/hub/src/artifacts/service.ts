@@ -193,6 +193,7 @@ import { ElysiaStatus, problem } from "elysia";
 import type { Doc } from "yjs";
 import { z } from "zod";
 import { QUESTION_SHAPE, questionInput } from "../ask-fields";
+import type { CarriedOf } from "../away-sends";
 import type { BlockShown } from "../block-stills";
 import type { ArtifactRow, GoneArtifact } from "../db/artifacts";
 import {
@@ -8735,8 +8736,26 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return done;
     },
 
-    /** The person changed artifact `id`'s doc: what of it the session hasn't heard goes once quiet ({@link personMarked}). */
-    personMarked,
+    /**
+     * The person changed artifact `id`'s doc: what of it the session hasn't
+     * heard goes once quiet ({@link personMarked}). A comment they deleted
+     * while it waited for its session's machine is taken back first, the ones
+     * that waited beside it owed again.
+     */
+    personMarked: (id: string): void => {
+      const row = db.get(id);
+      const doc = row && docs.doc(id);
+      const waits = doc && getMeta(doc, "waits");
+      if (row?.instanceId && doc && waits && waitsOnItsMachine(waits)) {
+        const again = deps.deletedWaiting(
+          row.instanceId,
+          id,
+          new Set(readPins(doc).keys())
+        );
+        docs.transact(id, "hub", (live) => unhear(live, again));
+      }
+      personMarked(id);
+    },
     wroteLast,
 
     /** Every question session `instanceId`'s delegation tree put to the person, open or answered ({@link askedBy}). */
@@ -8981,6 +9000,35 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     },
 
     /**
+     * What of artifact `id` waits for the machine its session is on moved
+     * (away-sends.ts): said on it as what its project holds is
+     * (`waits`), which stands before it. `of`: what the send that moved
+     * carries, the session it is for, and, when it ended unsent, why.
+     */
+    awaiting(id: string, now: HeldSends | null, of: AwaitedSend): void {
+      const row = db.get(id);
+      const doc = row && docs.doc(id);
+      const was = doc && getMeta(doc, "waits");
+      if (!(row && doc) || (was && !waitsOnItsMachine(was))) {
+        return;
+      }
+      if (of.ended !== null) {
+        const why = of.ended;
+        docs.transact(id, "hub", (live) => unhear(live, of.pins, why));
+        if (of.picks) {
+          answersUntaken(id, why);
+        }
+        untakenMarks.add(id);
+      } else if (now) {
+        docs.transact(id, "hub", (live) => holdAgain(live, of));
+      }
+      const oldest =
+        now && was && was.at < now.at ? { ...now, at: was.at } : now;
+      // One taken back told no session: only a send that went names who has it.
+      this.waits(id, oldest, of.gone ? of.by : undefined);
+    },
+
+    /**
      * What was held of artifact `id` before holds were said on it, each at
      * its time in `ats`, marked so once (server.ts `HELD_SENDS_SAID`): the
      * hub stamped each send right after its project held it, so the first
@@ -8993,6 +9041,54 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       docs.transact(id, "hub", (live) => markWaited(live, ats));
     },
   };
+};
+
+/** What a send that waits for its machine carries of an artifact, whom it is for, and what became of it ({@link ArtifactService.awaiting}). */
+export interface AwaitedSend extends CarriedOf {
+  by: string;
+  /** Why it ended unsent; null while it waits or once it went. */
+  ended: string | null;
+  /** Its session has it, or is being handed it. */
+  gone: boolean;
+}
+
+/** Whether a page's hold is of its session's own machine (away-sends.ts), which it names, and not of its project's. */
+const waitsOnItsMachine = ({ cause, why }: HeldSends): boolean =>
+  cause === "machine" && why !== undefined;
+
+/** What `of` carries, said to have reached a session whose machine had in fact fallen silent, held again. */
+const holdAgain = (doc: Doc, { picks, pins }: CarriedOf): void => {
+  for (const id of pins) {
+    const pin = readPin(doc, id);
+    if (pin?.sentAt && pin.sentTo) {
+      writeDelivery(doc, id, {
+        heard: pin.heard,
+        sentAt: pin.sentAt,
+        waitedAt: pin.sentAt,
+      });
+    }
+  }
+  const meta = docMeta(doc);
+  if (picks && meta.get("sentAt") && meta.get("sentTo")) {
+    meta.set("sentWaited", true);
+    meta.delete("sentTo");
+  }
+};
+
+/** Comments `pins`, whose waiting send no session had, owed again whole; `why` it ended unsent, said on each with its Try again. */
+const unhear = (doc: Doc, pins: readonly string[], why?: string): void => {
+  const at = new Date().toISOString();
+  for (const id of pins) {
+    const pin = readPin(doc, id);
+    if (pin?.waitedAt) {
+      for (const { sentAt, ...entry } of pin.thread) {
+        if (entry.by === "person" && sentAt && sentAt >= pin.waitedAt) {
+          writeEntry(doc, id, entry);
+        }
+      }
+      writeDelivery(doc, id, why === undefined ? {} : { notSent: { at, why } });
+    }
+  }
 };
 
 /** Each send of `doc` that waited among what `was` says was held, heard by `to` now. */

@@ -957,10 +957,17 @@ export type StrandedWhy = "removed" | "signed-out" | "codex-signed-out";
  * CawCo's notice of it on the `act` origin (core `ACT_ORIGIN`) with the
  * `line` the person reads of it. `personSaid`: what they wrote of a message
  * CawCo composed (core `NeutralUserMessage.personSaid`): left out, all of
- * `words` and none of `text`.
+ * `words` and none of `text`. `onTask`: the task comments their words are
+ * (core `NeutralUserMessage.onTask`).
  */
 export type PersonsSend =
-  | { by: "you"; note?: string; personSaid?: string[]; words: string }
+  | {
+      by: "you";
+      note?: string;
+      onTask?: { comments: number[]; projectId: string; taskId: string };
+      personSaid?: string[];
+      words: string;
+    }
   | { by: "act"; line: string; personSaid?: string[]; text: string };
 
 /** One piece of what the person wrote on a task: a comment, a to-do they added, the task itself, by its title; and when, ms: a comment's own time there. */

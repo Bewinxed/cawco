@@ -37,7 +37,7 @@ import { freshStartLine, machineLine } from "./cut-turns";
 import type { PriorConversation } from "./db/schema";
 import { externalizeImages } from "./media";
 import { unsentLine } from "./owed-ends";
-import { HISTORY_WINDOW } from "./sends";
+import { type createSends, HISTORY_WINDOW } from "./sends";
 import type { HubLine } from "./transcript";
 import type {
   HistoryCursor,
@@ -193,7 +193,8 @@ export type HistoryContext = Pick<
   | "sendLines"
   | "toolFacts"
   | "unlocatedWords"
->;
+> &
+  Pick<ReturnType<typeof createSends>, "keptSends">;
 
 export const createHistory = (ctx: HistoryContext) => {
   /** A send record list as a map, by uuid. */
@@ -480,7 +481,9 @@ export const createHistory = (ctx: HistoryContext) => {
       signal
     );
     if ("fault" in current) {
-      return current;
+      return current.fault === "offline" && row
+        ? { ...current, kept: ctx.keptSends(row.id) }
+        : current;
     }
     const read = Date.now();
     const older = olderOf(prior.length, current.older);

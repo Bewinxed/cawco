@@ -657,22 +657,28 @@
   }
 
   // A permission blocks the turn that asked it, so its answer must land exactly
-  // once and only when it can reach the daemon that asked. An answer that is
+  // once and only when the hub can take it. An answer that is
   // out (`out`) latches the card from the instant it is pressed — a
   // double-tap, or an Enter after a click, cannot answer twice — and every
-  // path refuses while the hub is unreachable, or the session's machine is
-  // (its row reads `unknown`, as NeedsCard holds a stale ask): the answer
-  // would resolve into nothing and leave the turn wedged, so the card waits,
-  // and is live again the moment the machine is. The pressed button pends
+  // path refuses while the hub is unreachable, so the card waits, and is live
+  // again the moment it is. A session's machine that is away holds back only
+  // what is done on it (`needsMachine`). The pressed button pends
   // (the kit's pending: spinner, its label morphing to what it is doing)
   // while its peers dim, until the gate leaves. Refused, the latch lets go:
   // the pressed button is marked failed, the reason sits under the buttons,
   // and every answer can be pressed again (a proposal the hub can no longer
   // apply is still denied from here).
   const row = $derived(boardStore.instanceIndex.byId.get(request.instanceId));
-  /** The session's machine is offline: the ask stands, its answer waits. */
-  const offline = $derived(row ? isStale(row) : false);
-  /** An answer can reach the daemon that asked: this page reaches the hub, and the hub its machine. */
+  /**
+   * A take-over or a sign-in is made on the session's machine, so it waits
+   * for that machine. Every other answer goes to the hub, which keeps it for
+   * an offline machine as it keeps a message.
+   */
+  const needsMachine = $derived(
+    request.browserAsk !== undefined || request.connectAsk !== undefined
+  );
+  const offline = $derived(needsMachine && !!row && isStale(row));
+  /** The answer can go: this page reaches the hub, and the hub the machine the act is made on. */
   const reachable = $derived(connectionStore.hub === "connected" && !offline);
 
   /**

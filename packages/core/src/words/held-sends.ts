@@ -24,3 +24,31 @@ export const goesOnce = ({
   cause,
   why,
 }: Pick<HeldSends, "cause" | "why">): string => why ?? GOES[cause];
+
+/** What the person sent for a session whose machine is offline: kept, and gone by itself once it is back. */
+export const awaySendWords = {
+  /** When it goes, wherever a held send says so. */
+  goesOnceBack: (machine: string): string => `It goes once ${machine} is back.`,
+  /** A waiting message's note, beside who wrote it. */
+  queuedUntilBack: (machine: string): string =>
+    `queued until ${machine} is back`,
+  /** What a deletion takes with it, said in its question. */
+  goWithIt: (count: number): string =>
+    count === 1
+      ? "1 message of yours still waits to be sent there, and goes with it."
+      : `${count} messages of yours still wait to be sent there, and go with it.`,
+  /** What an agent that would delete them is told: only the person is asked. */
+  refusedToAgents: (count: number): string =>
+    `${count === 1 ? "A message of the person's waits" : `${count} messages of the person's wait`} to be sent there and would be deleted with it, so only they can delete this. Tell them what you wanted to remove and why.`,
+  /** Why one ends unsent: its machine left the fleet. */
+  machineRemoved: (machine: string): string =>
+    `${machine} was removed before this reached its session.`,
+  /** Why an answer ends unsent: its question was settled on the machine first. */
+  askClosedThere: (machine: string): string =>
+    `The question was already answered on ${machine}.`,
+  /** Why one ends that its session may have read: `why`, its conversation could not be read to tell. */
+  readUnknown: (why: string): string =>
+    `Whether the session read this isn't known: ${why.replace(FINAL_STOP, "")}.`,
+  /** An answer whose session has it, asked to be taken back. */
+  answerGone: "Its session already has this answer, so it stays.",
+};

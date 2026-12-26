@@ -388,6 +388,7 @@ import { createAskShown } from "./ask-shown";
 import { type ApprovedRunProblem, createAsks } from "./asks";
 import { createAtLimit } from "./at-limit";
 import { createAwayNotes } from "./away-notes";
+import { createAwaySends } from "./away-sends";
 import { mergeBeats } from "./beat-merge";
 import { createBinaryUpdates } from "./binary-updates";
 import { createBlockPicks } from "./block-picks";
@@ -788,6 +789,7 @@ import { instanceMediaRoutes } from "./routes/instance-media";
 import { instancePreviewRoutes } from "./routes/instance-previews";
 import { instanceTitleRenameRoutes } from "./routes/instance-title";
 import { instanceTitleRoutes } from "./routes/instance-titles";
+import { keptSendRoutes } from "./routes/kept-sends";
 import { lfsRoutes } from "./routes/lfs";
 import { machinePauseRoutes } from "./routes/machines";
 import { mcpRoutes } from "./routes/mcp";
@@ -1443,6 +1445,7 @@ export const createServer = (
     advanceContinuation: () => advanceContinuation,
     afterPausingCall: () => afterPausingCall,
     allowGranted: () => allowGranted,
+    answerStanding: () => answerStanding,
     commandAwayWords: () => commandAwayWords,
     interruptByPerson: () => interruptByPerson,
     answerBorrow: () => answerBorrow,
@@ -1467,6 +1470,10 @@ export const createServer = (
     flushOwedStarts: () => flushOwedStarts,
     freshAccountReports: () => freshAccountReports,
     goneWithProcess: () => goneWithProcess,
+    carryYours: () => carryYours,
+    keptSends: () => keptSends,
+    givenThere: () => givenThere,
+    machineRemoved: () => machineRemoved,
     handAgain: () => handAgain,
     homeStamps: () => homeStamps,
     codexLeaving: () => codexLeaving,
@@ -1910,6 +1917,7 @@ export const createServer = (
     settlePending: () => settlePending,
     touched: () => touched,
     usageCounter: () => usageCounter,
+    awaySends: () => awaySends,
     sessionItems: () => sessionItems,
     pullOwnersBackfill: () => pullOwnersBackfill,
     summarisers: () => summarisers,
@@ -1981,7 +1989,15 @@ export const createServer = (
     failWithSession,
     failOwedAway,
     failSend,
+    answerClosed,
+    carryYours,
+    keptSends,
+    givenThere,
     handAgain,
+    machineRemoved,
+    promptsSaid,
+    promptsUnsaid,
+    takeBackYours,
     handoffs,
     inCustody,
     interruptedTurns,
@@ -2233,6 +2249,7 @@ export const createServer = (
   const startModelMoves = createStartModelMoves(ctx);
   const {
     allowGranted,
+    answerStanding,
     answerPendingPermission,
     interruptByPerson,
     relayControl,
@@ -2549,7 +2566,7 @@ export const createServer = (
       if (row.state !== "pending" || !handed) {
         return "started";
       }
-      return await withdrawPending(handed, machineId);
+      return await takeBackYours(handed, machineId);
     },
     isMachineConnected: (machineId) => registry.agent(machineId) !== undefined,
     machineAwayWords: (machineId) => commandAwayWords(machineId),
@@ -2668,7 +2685,7 @@ export const createServer = (
         );
       } else if (command.kind === "fail-owed") {
         console.warn(
-          `[hub] ${command.machineId} did not come back within its reconnecting window: what was kept for it fails`
+          `[hub] ${command.machineId} did not come back within its reconnecting window: what agents and the hub sent it fails, and what the person sent it waits`
         );
         failOwedAway(command.machineId);
         // Its reconnecting window is over: its status says offline now.
@@ -2975,6 +2992,11 @@ export const createServer = (
     readMachineMedia,
   });
   const hubAsks = createAsks({
+    answerClosed: (uuid) => answerClosed(uuid),
+    answerKept: (uuid) => {
+      const send = db.sendRecord(uuid);
+      return send?.state === "pending" && send.owedHeld;
+    },
     answerRead: (uuid) => db.sendRecord(uuid)?.state === "read",
     shown: {
       designs: askShown.designs,
@@ -4457,6 +4479,16 @@ export const createServer = (
     "planChanges",
     undefined
   );
+  // What the person sent that waits for a machine that is away, said on the
+  // page or the task they wrote it on (away-sends.ts).
+  const awaySends = createAwaySends({
+    artifactWaits: (id, held, of) => artifacts.awaiting(id, held, of),
+    db,
+    machineName,
+    online: (machineId) => registry.agent(machineId) !== undefined,
+    taskMoved: (projectId, taskId) => tasks.heldMoved(projectId, taskId),
+    withdraw: (send) => withdrawOwed(send),
+  });
   // The note each session that talks with the person wrote them while they
   // were away, the card over its composer (away-notes.ts).
   const awayNotes = createAwayNotes({
@@ -5436,14 +5468,13 @@ export const createServer = (
     // told it is its now.
     signal: async (to, artifact, responses) => {
       let heard: SendHeard;
-      let send: string | undefined;
       if ("session" in to) {
         const told = await signalResponses(to.session, artifact, responses);
         if (!told.ok) {
           return problem(409, { code: "page-unheard", detail: told.reason });
         }
-        ({ send } = told);
-        heard = { by: to.session.id };
+        setupRead(artifact, told.send);
+        heard = told.held ? { held: "machine" } : { by: to.session.id };
       } else {
         const routed = await triggers.route(to.route.projectId, {
           kind: "person-request",
@@ -5473,9 +5504,6 @@ export const createServer = (
             ? { held: routed.cause }
             : { by: routed.instanceId };
       }
-      if (send) {
-        setupRead(artifact, send);
-      }
       return heard;
     },
     // Your pins, replies, resolves and ink go on your Send, with your note.
@@ -5504,6 +5532,8 @@ export const createServer = (
           return unhandled("artifact taker", taker);
       }
     },
+    deletedWaiting: (instanceId, id, standing) =>
+      awaySends.deleted(instanceId, id, standing),
     deliverMarks: (instance, artifact, delivery) =>
       deliverArtifactMarks(instance, artifact, delivery),
     // A session's artifacts go to the session it reports to, unopened.
@@ -10265,6 +10295,7 @@ export const createServer = (
     commentSaid: db.taskCommentSaid,
     noteComment: db.noteTaskComment,
     heldComments: db.triggers.heldComments,
+    awayComments: (projectId, taskId) => awaySends.onTask(projectId, taskId),
     input: db.taskInput,
     saveResult: (workItemId, taskResult) => {
       db.updateWorkItem(workItemId, { taskResult });
@@ -10700,6 +10731,11 @@ export const createServer = (
   const pauseEnded = (machineId: string): void => {
     flushOwedStarts(machineId);
     releaseOwed({ machineId });
+    // Offline as its pause ends: what the pause alone kept for it is kept by
+    // the machine now, which is the person's own.
+    if (machinePresence(machineId).kind === "offline") {
+      failOwedAway(machineId);
+    }
     workItems.resumeQueued();
     dispatcher.machineOnline(machineId);
     detach(
@@ -15102,6 +15138,10 @@ export const createServer = (
   ]);
   // What is asked of a machine itself, a statement of its own for its depth
   // allowance.
+  const removalRoutes = new Elysia().use([
+    instanceDeleteRoutes(ctx),
+    keptSendRoutes(ctx),
+  ]);
   const machineFamilies = new Elysia().use([
     machinePauseRoutes(ctx),
     agentControlRoutes(ctx),
@@ -15119,7 +15159,7 @@ export const createServer = (
     moveFamilies,
     instancePreviewRoutes(ctx),
     agentMediaRoutes(ctx),
-    instanceDeleteRoutes(ctx),
+    removalRoutes,
     machineFamilies,
     new Elysia().get("/api/instances", () =>
       board.rows().map((row) => ({ ...row, ...instanceTimes(row) }))
@@ -15270,6 +15310,7 @@ export const createServer = (
       }
     });
     syncSection("beat: machine touched", () => db.touchAgent(machineId));
+    syncSection("beat: prompts said", () => promptsSaid(machineId));
     syncSection("beat: fleet sync", () => fleetSyncs.heartbeat(machineId));
     syncSection("beat: desktop activity", () => {
       const { activity, activityReadable } = agentFrame;
@@ -16510,6 +16551,7 @@ export const createServer = (
           }
           // One the hub ended for its silence was gone from its last word.
           const lastThere = contact.quietSince(machineId) ?? Date.now();
+          promptsUnsaid(machineId);
           // Sends to it wait for its next register, within its window: one
           // that went while installing an update has the update's trial too.
           hubStep({

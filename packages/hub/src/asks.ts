@@ -236,6 +236,10 @@ const askRefusal = (
 };
 
 export interface AsksDeps {
+  /** An answer's message the hub still keeps, its question settled on the machine first: it ends, saying so (sends.ts `answerClosed`). */
+  readonly answerClosed: (uuid: string) => void;
+  /** Whether the hub still keeps the send `uuid`, handed to no process. */
+  readonly answerKept: (uuid: string) => boolean;
   /** Whether the session has read the send `uuid` (its record `read`). */
   readonly answerRead: (uuid: string) => boolean;
   /**
@@ -351,6 +355,9 @@ const ENDED_WHY = "its session ended before anyone answered";
 /** Why a session's ask goes unanswered when its work item ends. */
 const ITEM_ENDED_WHY = `${askWorkEndedWhy} before anyone answered`;
 
+/** Why an answered ask goes when the person takes their answer back. */
+const ANSWER_TAKEN_BACK = "the person took back their answer";
+
 /** Why a permit goes when its session asks the same call again with the person there to answer it. */
 const ASKED_AGAIN_WHY = "its session asked the same call again";
 
@@ -463,6 +470,8 @@ const waitingWords = (ask: AskRecord, subagent: boolean): string =>
 
 /** What becomes of a harness's prompt that is no new ask ({@link Asks.arrived}): allowed now, or refused in words saying where it waits. */
 type ArrivedPrompt =
+  /** Answered while its machine was away, its process on it still: `send` is the message that waits to say so. */
+  | { kind: "answered"; result: PermissionResult; send: string }
   | { kind: "granted"; result: PermissionResult }
   | { kind: "waits"; words: string };
 
@@ -881,6 +890,28 @@ export const createAsks = (deps: AsksDeps) => {
     return ask;
   };
 
+  /**
+   * The answer to `kept`, a prompt its process still holds, as that process
+   * is given it: given while its machine was away, its message still at the
+   * hub. Undefined when the ask waits, or its answer has gone as a message.
+   */
+  const stillHeld = (
+    kept: AskRecord,
+    prompt: ArrivingAsk
+  ): ArrivedPrompt | undefined => {
+    const send = answerSend(kept.id);
+    if (!(kept.answer && deps.answerKept(send))) {
+      return;
+    }
+    const { result } = kept.answer;
+    return {
+      kind: "answered",
+      send,
+      result:
+        result.behavior === "allow" ? grantedResult(kept, prompt) : result,
+    };
+  };
+
   /** The asks of kind `kind` that wait on the person or on what their act led to, `instanceId`'s alone when given. */
   const standing = (kind: AskedAct["kind"], instanceId?: string): AskRecord[] =>
     [
@@ -1090,6 +1121,8 @@ export const createAsks = (deps: AsksDeps) => {
      * A prompt from `asker`'s harness that an ask already kept answers for;
      * undefined for a new one, which parks:
      *
+     * - answered while its machine was away, the answer's message not gone
+     *   yet: the answer is given to it where it stands ({@link stillHeld});
      * - kept itself, its process never having heard so (its machine was
      *   away as it was refused): refused again in the same words;
      * - a call the person approved, or a form they answered: its grant
@@ -1106,8 +1139,13 @@ export const createAsks = (deps: AsksDeps) => {
     ): ArrivedPrompt | undefined {
       const subagent = prompt.payload.subagent !== undefined;
       const kept = deps.asks.get(prompt.requestId ?? "");
-      if (kept) {
-        return { kind: "waits", words: waitingWords(kept, subagent) };
+      // Answered, taken back and asked again under an id of its own.
+      const again = kept?.state === "withdrawn";
+      if (kept && !again) {
+        const answered = stillHeld(kept, prompt);
+        return (
+          answered ?? { kind: "waits", words: waitingWords(kept, subagent) }
+        );
       }
       const asked = keptAsk(prompt);
       if (!asked) {
@@ -1125,7 +1163,7 @@ export const createAsks = (deps: AsksDeps) => {
       if (!open) {
         return;
       }
-      if (here && !open.routedTo) {
+      if (here && !(open.routedTo || again)) {
         withdraw(open, ASKED_AGAIN_WHY);
         return;
       }
@@ -1133,6 +1171,67 @@ export const createAsks = (deps: AsksDeps) => {
         `[asks] ${asker.id} makes ${prompt.payload.toolName} again while ${open.id} waits: not asked twice`
       );
       return { kind: "waits", words: waitingWords(open, subagent) };
+    },
+
+    /** Whether ask `id` was a harness's own prompt, kept under its request id ({@link keep}). */
+    ofPrompt: (id: string): boolean => !ASK_ID.test(id),
+
+    /** The answer to prompt `id` was given to the process that held it: its grant is spent. */
+    given(id: string): void {
+      const ask = deps.asks.get(id);
+      if (ask) {
+        deps.asks.grant(ask.instanceId, (one) => one.id === id, Date.now());
+      }
+    },
+
+    /** Prompt `id` was answered on its machine, which was away as the person answered it here: their answer ends, as nothing waits on it. */
+    closedThere(id: string): void {
+      if (deps.asks.get(id)?.answer) {
+        deps.answerClosed(answerSend(id));
+      }
+    },
+
+    /**
+     * Whether the person may take back their answer to `id` while its message
+     * waits: a question's or a prompt's, whose answer has run nothing. An
+     * approved call the hub ran, a sign-in and a take-over are done.
+     */
+    reopens(id: string): boolean {
+      const ask = deps.asks.get(id);
+      return (
+        ask?.state === "answered" &&
+        (ask.asked.kind === "question" || ask.asked.kind === "permit") &&
+        !(ask.used || ask.lapsed) &&
+        ask.answer?.by.via !== FULL_SEND_ANSWER.via
+      );
+    },
+
+    /**
+     * The person took back their answer to `id` before its session had it:
+     * the question stands again, theirs, under an id of its own, as every
+     * screen has put the answered one away.
+     */
+    takenBack(id: string): void {
+      const was = deps.asks.takeBack(id, Date.now(), ANSWER_TAKEN_BACK);
+      const asker = was && deps.instance(was.instanceId);
+      if (!(was && asker)) {
+        return;
+      }
+      const ask: AskRecord = {
+        id: newAskId(),
+        instanceId: was.instanceId,
+        state: "open",
+        raisedAt: was.raisedAt,
+        asked: was.asked,
+        ...(was.step ? { step: was.step } : {}),
+        ...(was.toolUseId ? { toolUseId: was.toolUseId } : {}),
+      };
+      deps.asks.add(ask);
+      deps.shown.hold(ask);
+      deps.park(askEnvelope(ask, asker));
+      console.log(
+        `[asks] ${asker.id}'s ${named(ask)} (${id}) is asked again as ${ask.id}: the person took back their answer`
+      );
     },
 
     /** What the process of the prompt kept as `id` is told of it ({@link keep}); undefined when none is. */
