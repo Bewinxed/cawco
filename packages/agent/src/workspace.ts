@@ -1099,7 +1099,7 @@ export const createWorkspace = async (
   >
 ): Promise<WorkspaceCheckout> => {
   // What this machine lacks first, before the folder is read at all.
-  await refuseShortOfWorkspace();
+  await refuseShortOfWorkspace("delegate");
   const asked: CreateAsked = {
     account: account ?? null,
     first: first ?? null,

@@ -207,6 +207,7 @@ import { z } from "zod";
 import type { AgentPorts } from "./agent-ports";
 import { drawPage } from "./artifact-picture";
 import { ensureBoundary } from "./boundary/ensure";
+import { refuseShortOfWorkspace } from "./boundary/host-needs";
 import { agentServerStarted } from "./boundary/servers";
 import { excludeFromCheckout } from "./checkout-exclude";
 import { letGo, runFork, runPromise, runSync } from "./daemon-runtime";
@@ -2058,9 +2059,12 @@ const starting = Effect.fnUntraced(function* (
   // woken after its sleep has missed every edit since, and its clone may
   // have retired meanwhile (stage-clone.ts), which this cuts again. An
   // install that fails is the stage's error, in the installer's words.
-  yield* fromPromise(() => installFor(stage)).pipe(
-    Effect.catch((error) => refusedStart(stage, error.message))
-  );
+  yield* fromPromise(async () => {
+    // A machine that can't make its workspace says so before anything of it
+    // is made, in words that name the preview.
+    await refuseShortOfWorkspace("preview", "walls");
+    await installFor(stage);
+  }).pipe(Effect.catch((error) => refusedStart(stage, error.message)));
   // Before its port is looked for: which network that is in, the boundary's
   // own or the loopback it shares (macOS, or inside another boundary), is told
   // only while it runs, and a port another program holds there read as free.

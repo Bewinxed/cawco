@@ -126,7 +126,11 @@ import { listedPid } from "@cawco/core/signal";
 import { readRecord } from "@cawco/core/state-file";
 import { closedFolderWords } from "@cawco/core/words/closed-folders";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
-import { workspaceIdKind, workspaceIdKindOf } from "@cawco/core/workspace-id";
+import {
+  byWorkspaceIdKind,
+  workspaceIdKind,
+  workspaceIdKindOf,
+} from "@cawco/core/workspace-id";
 import { type Policy, resolveReal } from "@cawco/core/workspace-judge";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import { workspacePolicy } from "@cawco/core/workspace-policy";
@@ -174,7 +178,7 @@ import {
   hookScript,
   socketAddress,
 } from "./hook-judge";
-import { hostWorkspaceNeeds } from "./host-needs";
+import { refuseShortOfWorkspace } from "./host-needs";
 import { judgeFor, settling, whileArming } from "./judge-process";
 import {
   keeperTakingOver,
@@ -398,11 +402,16 @@ const ensure = async (ref: WorkspaceRef): Promise<Boundary> => {
       `workspace boundaries run on Linux and macOS, and this machine runs ${process.platform}`
     );
   }
-  // Its walls; a workspace's checkout is refused before it is cut (workspace.ts).
-  const needs = await hostWorkspaceNeeds({ again: true, need: "walls" });
-  if (!needs.available) {
-    throw refusal(ref.id, needs.reason ?? "");
-  }
+  // Its walls; a workspace's checkout is refused before it is cut
+  // (workspace.ts), and a stage before anything of it is made (stage.ts).
+  await refuseShortOfWorkspace(
+    byWorkspaceIdKind(ref.id, {
+      clone: "delegate",
+      design: "preview",
+      place: "preview",
+    }),
+    "walls"
+  );
   const nested = walls() === "seatbelt" ? nestedSeatbelt() : undefined;
   if (nested) {
     throw refusal(ref.id, nested);

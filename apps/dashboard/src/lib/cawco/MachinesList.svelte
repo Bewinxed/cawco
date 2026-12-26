@@ -204,7 +204,7 @@
       command: needs.installCommand,
       details: needs.blocked?.said ?? workspaceNeedsDetails(missing),
       // A refused view is tried again at once on the person's word; the
-      // machine's own beat notices a fix too.
+      // machine's own looks notice a fix too.
       again: needs.blocked
         ? async () => {
             answeredOr(

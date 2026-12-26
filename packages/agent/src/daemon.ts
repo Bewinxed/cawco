@@ -260,7 +260,11 @@ import {
 import { rearmHooks, settleGonePlaces } from "./boundary/control";
 import { checkBoundaryHost, sayWorkspaceNeeds } from "./boundary/decisions";
 import { liveWorkItems } from "./boundary/holding";
-import { hostWorkspaceNeeds, onViewMoved } from "./boundary/host-needs";
+import {
+  hostWorkspaceNeeds,
+  keepLookingWhileRefused,
+  onViewMoved,
+} from "./boundary/host-needs";
 import { accountsChangedHere, watchQuietBoundaries } from "./boundary/looks";
 import { moveServersWith } from "./boundary/servers";
 import {
@@ -2088,10 +2092,6 @@ const attach = (
     let network = interfacesNow();
     let needs = needsNow();
     const networkWatch = setInterval(() => {
-      // A refused view is tried again each beat, so the machine's row turns by
-      // itself once the person has put it right; one that works is not tried
-      // again (boundary/host-needs.ts, which tells `onViewMoved`).
-      detach(hostWorkspaceNeeds({ again: true }), "work");
       const now = interfacesNow();
       const lacking = needsNow();
       if (now === network && lacking === needs) {
@@ -3579,6 +3579,9 @@ const startDaemon = (rediscover = false) =>
     // CawCo's Office tools: set up now, on the house backoff until ready,
     // then upgraded to Paper's newest releases each day (office/tools.ts).
     yield* Effect.forkScoped(keepOfficeTools);
+    // A refused workspace view is looked at again by itself, so the machine's
+    // row turns once the person has put it right (boundary/host-needs.ts).
+    yield* Effect.forkScoped(keepLookingWhileRefused);
 
     // The updater's controls (binary-update.ts `BinaryUpdatesLayer`).
     supervisor.declareControl(UPDATE_CAWCO, (command) =>
