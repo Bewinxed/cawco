@@ -82,7 +82,7 @@ import {
 import { endWatch, watchView } from "./cdp-watch";
 import { nekoLogin } from "./container-host";
 import { frontTarget, setFront } from "./front-origin";
-import { gateOf } from "./gate";
+import { type Gate, gateOf } from "./gate";
 import { restoreWindows } from "./own-size";
 import { PasskeyBridge } from "./passkey-bridge";
 import {
@@ -213,22 +213,11 @@ const keep = (key: BrowserKey, take: Held): Promise<void> => {
 const why = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** Who owns which page, and the address each was last seen on or taken to, as the gate keeps them (gate.ts `gate.json`). */
-const pagesKept = async (
+/** Who owns which of `key`'s pages, and the address each was last seen on or taken to, as its gate holds them now. */
+const ownedIn = async (
   key: BrowserKey
-): Promise<{
-  addresses: Record<string, string>;
-  owners: Record<string, string>;
-}> => {
-  const kept = await readRecord(
-    join(browserDir(key), "gate.json"),
-    z.object({
-      addresses: z.record(z.string(), z.string()).optional(),
-      targets: z.record(z.string(), z.string()).optional(),
-    })
-  ).catch(() => undefined);
-  return { addresses: kept?.addresses ?? {}, owners: kept?.targets ?? {} };
-};
+): Promise<Awaited<ReturnType<Gate["owned"]>>> =>
+  (await gateOf(key)?.owned()) ?? { addresses: {}, targets: {} };
 
 const originOf = (url: string | undefined): string | undefined => {
   if (!(url && URL.canParse(url))) {
@@ -298,7 +287,7 @@ const pageOn = async (
   link: CdpLink,
   { origin, workspaceId }: { origin: string; workspaceId: string }
 ): Promise<string | undefined> => {
-  const { addresses, owners } = await pagesKept(key);
+  const { addresses, targets: owners } = await ownedIn(key);
   const at = new Map(
     (await pagesOf(link)).map(({ targetId, url }) => [
       targetId,
@@ -354,7 +343,7 @@ const frontPage = async (
       : await pageAgain(key, link, args);
   }
   if (args.workspaceId) {
-    const { owners } = await pagesKept(key);
+    const { targets: owners } = await ownedIn(key);
     const own = Object.keys(owners).filter(
       (target) => owners[target] === args.workspaceId && open.has(target)
     );

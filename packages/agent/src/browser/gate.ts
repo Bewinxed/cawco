@@ -1101,10 +1101,17 @@ export class Gate {
     return this.#loaded;
   }
 
+  /** Who owns each page, and the address each was last seen on or taken to, as they stand now: the file is behind them while saves wait ({@link #save}). */
+  async owned(): Promise<Pick<Owners, "addresses" | "targets">> {
+    await this.#load();
+    return this.#owners;
+  }
+
+  /** The owners kept, as they stand once the save before has landed: many changes at once are one write behind it. */
   #save(): void {
-    const body = `${JSON.stringify(this.#owners, null, 2)}\n`;
     this.#saving
       .run(async () => {
+        const body = `${JSON.stringify(this.#owners, null, 2)}\n`;
         if (body !== this.#saved && !this.#stopped) {
           await writeStateFile(this.#ownersFile(), body, { mode: 0o600 });
           this.#saved = body;
