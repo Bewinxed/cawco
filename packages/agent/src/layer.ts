@@ -143,6 +143,7 @@ import {
   type Bytes,
   bytesOf,
   forEach,
+  isNotThere,
   namesAt,
   onceOpen,
   realPathOf,
@@ -2551,30 +2552,63 @@ interface Walk {
   folder: string;
   /** Each folder gone into, but for the walk's own. */
   folders: string[];
+  /** What F has in a folder the delegate made anew, and that folder lacks: no mark of its own says it was deleted ({@link hiddenIn}). */
+  hidden: string[];
   skip: (rel: string) => boolean;
 }
 
-/** What of F the upper dir `upper`, holding `names`, takes from F at `lower`: a file or link the dir took the place of, or what an opaque one hides of the dir F has there. */
+/** What of F an upper dir holding `names` takes from F at `lower`: a file or link the dir took the place of, or, where it `hides` F's own, what F's dir there has besides. */
 const lowerDeletes = async (
   walk: Walk,
   lower: string,
-  upper: string,
-  names: readonly string[]
+  names: readonly string[],
+  hides: boolean
 ): Promise<void> => {
   const there = await lstat(diskName(lower)).catch(() => undefined);
   if (there && !there.isDirectory()) {
     walk.changes.push({ path: wayFrom(walk.folder, lower), change: "delete" });
     return;
   }
-  if (!(there && isOpaque(upper))) {
+  if (!(there && hides)) {
     return;
   }
   for (const name of await namesAt(lower)) {
     const rel = wayFrom(walk.folder, nameIn(lower, name));
     if (!(names.includes(name) || walk.skip(rel))) {
-      walk.changes.push({ path: rel, change: "delete" });
+      walk.hidden.push(rel);
     }
   }
+};
+
+/**
+ * `hidden` ({@link Walk}) as the delegate of workspace `id` sees it: what
+ * is gone from its own view it deleted. What its view shows all the same, or
+ * can't say, is no deletion, whatever an upper's marks read as, and stays.
+ */
+const hiddenIn = async (
+  id: string,
+  layer: Layer,
+  hidden: readonly string[]
+): Promise<{ deleted: ChangedPath[]; stays: string[] }> => {
+  const deleted: ChangedPath[] = [];
+  const stays: string[] = [];
+  if (hidden.length === 0) {
+    return { deleted, stays };
+  }
+  const pid = await ensureView(id, layer);
+  await forEach(hidden, async (path) => {
+    const at = viewPath(pid, nameIn(layer.folder, path));
+    const seen = await lstat(diskName(at)).then(
+      () => true,
+      (error: unknown) => !isNotThere(error)
+    );
+    if (seen) {
+      stays.push(path);
+    } else {
+      deleted.push({ change: "delete", path });
+    }
+  });
+  return { deleted, stays };
 };
 
 /**
@@ -2588,14 +2622,16 @@ const upperChanges = async (
   at: string,
   upper: string,
   skip: (rel: string) => boolean
-): Promise<Pick<Walk, "changes" | "folders">> => {
-  const walk: Walk = { changes: [], folder, folders: [], skip };
-  const down = async (dir: string): Promise<void> => {
+): Promise<Pick<Walk, "changes" | "folders" | "hidden">> => {
+  const walk: Walk = { changes: [], folder, folders: [], hidden: [], skip };
+  /** `over`, whether a folder above `dir` hides F's own: then so does `dir`, whose own mark overlayfs leaves out. */
+  const down = async (dir: string, over: boolean): Promise<void> => {
     // One it can't read holds work it can't say: that throws, and lands nothing.
     const names = await namesAt(nameIn(upper, dir));
+    const hides = over || (dir !== "" && isOpaque(nameIn(upper, dir)));
     if (dir) {
       walk.folders.push(wayFrom(folder, nameIn(at, dir)));
-      await lowerDeletes(walk, nameIn(at, dir), nameIn(upper, dir), names);
+      await lowerDeletes(walk, nameIn(at, dir), names, hides);
     }
     for (const name of names) {
       const inner = nameIn(dir, name);
@@ -2605,7 +2641,7 @@ const upperChanges = async (
       }
       const info = await lstat(diskName(nameIn(upper, inner)));
       if (info.isDirectory()) {
-        await down(inner);
+        await down(inner, hides);
       } else if (info.isCharacterDevice() && info.rdev === 0) {
         walk.changes.push({ path: rel, change: "delete" });
       } else if (info.isFile() || info.isSymbolicLink()) {
@@ -2613,7 +2649,7 @@ const upperChanges = async (
       }
     }
   };
-  await down("");
+  await down("", false);
   return walk;
 };
 
@@ -3138,14 +3174,21 @@ export const changeSetOf = async (
   let candidates: ChangedPath[];
   let folders: string[] = [];
   let respelled: Respelled[] = [];
+  const stays: string[] = [];
   if (layer.form === "overlay") {
     const all = await Promise.all(
       (layer.mounts ?? []).map((mount) =>
         upperChanges(layer.folder, mount.at, mount.upper, skip)
       )
     );
-    candidates = all.flatMap(({ changes }) => changes);
+    const hidden = await hiddenIn(
+      id,
+      layer,
+      all.flatMap((one) => one.hidden)
+    );
+    candidates = [...all.flatMap(({ changes }) => changes), ...hidden.deleted];
     folders = all.flatMap((one) => one.folders);
+    stays.push(...hidden.stays);
   } else if (layer.base) {
     ({
       changes: candidates,
@@ -3188,7 +3231,6 @@ export const changeSetOf = async (
     )
   );
   const own = spared.filter((_, at) => !since[at]);
-  const stays: string[] = [];
   const scan = scanOf(layer, respelled);
   const anew = new Set(respelled.map(({ path }) => path));
   const differ = await Promise.all(
