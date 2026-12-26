@@ -39,6 +39,11 @@ export const projectWords = {
   cawSettings: "Caw settings…",
   /** A task card whose attempt the hub couldn't start. */
   cantStart: "Can't start",
+  /** A task's "+N" on its card or row, as a screen reader says it: what it opens. */
+  allLabels: (count: number) =>
+    count === 1 ? "Show the label" : `Show all ${count} labels`,
+  /** What that popover holds. */
+  labels: "Labels",
   /** The binding's repository choice when the connection reaches more than it lists. */
   repositoriesMore: (listed: number) =>
     `Showing the ${listed} most recently pushed repositories. Search by name to reach the rest.`,

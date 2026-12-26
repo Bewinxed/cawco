@@ -83,101 +83,6 @@
     owner: GhRepo["owner"];
   }
 
-  /**
-   * The strip's line as its chips stand in it, px, read off the chips
-   * themselves at their own widths: "All", "+N", each owner's by login,
-   * the gap between chips, and the line's room.
-   */
-  interface Line {
-    all: number;
-    gap: number;
-    more: number;
-    owners: ReadonlyMap<string, number>;
-    room: number;
-  }
-
-  /** The owners whose chips stand on the strip's line, and the rest, each in the strip's order. */
-  interface Strip {
-    hidden: Owner[];
-    shown: Owner[];
-  }
-
-  /**
-   * The owners whose chips fit the line after "All", with "+N" after them
-   * while any is left out, latest active first. `keep` (the owner picked)
-   * always stands: where it would not fit in its own place, it takes the
-   * line's last place that fits. Before the line is read, every chip stands
-   * in it, to be read.
-   */
-  function fitOwners(
-    order: readonly Owner[],
-    keep: string,
-    line: Line | undefined
-  ): Strip {
-    if (!line) {
-      return { shown: [...order], hidden: [] };
-    }
-    const widthOf = (one: Owner) =>
-      line.owners.get(one.owner.login) ?? Number.POSITIVE_INFINITY;
-    const fits = (chips: readonly Owner[]) => {
-      let total =
-        line.all + (chips.length < order.length ? line.gap + line.more : 0);
-      for (const one of chips) {
-        total += line.gap + widthOf(one);
-      }
-      return total <= line.room;
-    };
-    /** The most of `from`'s first chips that fit, with `last` after them. */
-    const most = (from: readonly Owner[], last: Owner[]) => {
-      for (let count = from.length; count > 0; count -= 1) {
-        const chips = [...from.slice(0, count), ...last];
-        if (fits(chips)) {
-          return chips;
-        }
-      }
-      return last;
-    };
-    const natural = most(order, []);
-    const kept = order.find((one) => one.owner.login === keep);
-    const shown =
-      !kept || natural.includes(kept)
-        ? natural
-        : most(
-            order.filter((one) => one !== kept),
-            [kept]
-          );
-    return { shown, hidden: order.filter((one) => !shown.includes(one)) };
-  }
-
-  /** The line's chips at their own widths, off the chips themselves (each against the line's own scale, so a popover scaling in measures true). */
-  function lineOf(node: HTMLElement): Line | undefined {
-    const drawn = node.getBoundingClientRect().width;
-    if (drawn <= 0) {
-      return;
-    }
-    const scale = node.offsetWidth / drawn;
-    const widthOf = (element: Element) =>
-      element.getBoundingClientRect().width * scale;
-    const owners = new Map<string, number>();
-    let all = 0;
-    for (const chip of node.querySelectorAll<HTMLElement>("[data-login]")) {
-      if (chip.dataset.login === ALL) {
-        all = widthOf(chip);
-      } else {
-        owners.set(chip.dataset.login ?? "", widthOf(chip));
-      }
-    }
-    const more = node.querySelector("[data-more]");
-    return {
-      all,
-      // Before "+N" first stands, as wide as "All": no narrower than it.
-      more: more ? widthOf(more) : all,
-      gap: Number.parseFloat(getComputedStyle(node).columnGap) || 0,
-      owners,
-      room: node.clientWidth,
-    };
-  }
-
   /** A row of the list: a listed repository, or a git URL taken as it is written. */
   type Row = { key: string; repo: GhRepo } | { key: string; url: string };
 
@@ -295,7 +200,7 @@
    * width and never scrolls: "All", then the owners latest active first, as
    * many as its one line holds, sharing the line's room, and a "+N" chip
    * opening a combobox over those that wrapped past it (searched by login,
-   * ↑ ↓ Enter, Escape closing it alone; `lineOf`). The owner picked always
+   * ↑ ↓ Enter, Escape closing it alone; ui/fit-line). The owner picked always
    * stands in the strip: one picked from the list takes the line's last
    * place, and keeps it until another owner is picked. While the list is read, its rows' bones
    * (`pickers-repo-rows`) stand in their places.
@@ -330,6 +235,11 @@
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as Command from "#lib/components/ui/command/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import {
+    type FitLine,
+    fitItems,
+    fitLine,
+  } from "#lib/components/ui/fit-line/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
@@ -340,7 +250,7 @@
   import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
   import GlideTip from "#lib/components/ui/tooltip/glide-tip.svelte";
   import { IconGitRepo as GitRepo, IconSearch as Search } from "#lib/icons.js";
-  import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
+  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
@@ -538,9 +448,14 @@
   );
   /** The last owner picked: it keeps its place in the strip, "All" picked after it included, until another owner is picked. */
   let pinned = $state("");
-  /** The strip's line as last read (`lineOf`). */
-  let line = $state<Line>();
-  const strip = $derived(fitOwners(owners, owner || pinned, line));
+  /** The strip's line as last read (ui/fit-line). */
+  let line = $state<FitLine>();
+  /** The owners on the strip's one line after "All", latest active first, the picked one always, and the rest, behind "+N". */
+  const strip = $derived(
+    fitItems(owners, (one) => one.owner.login, line, {
+      keep: owner || pinned,
+    })
+  );
   /** The combobox over the owners the strip has no room for stands open. */
   let moreOpen = $state(false);
   /** Its search, by login (the kit's Command filters its rows by it). */
@@ -991,7 +906,7 @@
          (the kit's segmented group), across the content column's width. It
          never scrolls: the chips that fit its one line stand on it, "+N"
          right after them, and past a break the rest, on lines it clips:
-         what the line is fitted from (`lineOf`), out of the arrow keys' way. -->
+         what the line is fitted from (ui/fit-line), out of the arrow keys' way. -->
     <Unfold
       ><div data-slot="owners" class="relative grid min-w-0">
         <div bind:this={stripBox} class="min-w-0" {...reflow()}>
@@ -1011,18 +926,19 @@
           >
             <div
               class="flex h-repo-picker-item min-w-0 flex-1 flex-wrap gap-x-inside overflow-clip fold-flat"
-              {@attach frameSize(lineOf, (read) => {
+              data-fit-line
+              {@attach fitLine((read) => {
                 line = read;
               })}
             >
-              <ToggleGroup.Item compact data-login={ALL} value={ALL}>
+              <ToggleGroup.Item compact data-fit-lead value={ALL}>
                 {@render allChip()}
               </ToggleGroup.Item>
               {#each strip.shown as one (one.owner.login)}
                 <ToggleGroup.Item
                   compact
+                  data-fit={one.owner.login}
                   data-flip="pop"
-                  data-login={one.owner.login}
                   value={one.owner.login}
                 >
                   {@render ownerChip(one)}
@@ -1042,8 +958,8 @@
                       strip.hidden.length
                     )}
                     class="ms-auto"
+                    data-fit-more
                     data-flip="pop"
-                    data-more
                     look="segment-compact"
                   >
                     <span
@@ -1112,7 +1028,7 @@
                 {#each strip.hidden as one (one.owner.login)}
                   <ToggleGroup.Item
                     compact
-                    data-login={one.owner.login}
+                    data-fit={one.owner.login}
                     disabled
                     inert
                     value={one.owner.login}
