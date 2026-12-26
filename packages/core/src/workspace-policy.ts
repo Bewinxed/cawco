@@ -47,7 +47,9 @@
  *   home, or a folder above it. CawCo's folders are hidden there as the home
  *   is elsewhere, and only the workspace's own parts of them open again, for
  *   writing too: the deeper entry decides, so what is hidden in a folder that
- *   is written is not written.
+ *   is written is not written. Nor does one write another's clone, and a
+ *   delegate over the home writes nothing this machine's agents run from
+ *   ({@link closedIn}).
  * - A design folder's tree (core workspace-id.ts `design`) writes its folder
  *   under the hub's artifacts root, which lies in the hub's data dir, a
  *   store: the store above that folder alone is no write deny of its
@@ -101,6 +103,7 @@ import {
   credentialStores,
   darwinDeveloperBundle,
   darwinUserDirs,
+  harnessHomes,
   hostToolCaches,
   isSecretFileName,
   sharedWorkspaceWrites,
@@ -1628,29 +1631,82 @@ const designStoresOpen = (
     ? stores.filter((store) => !(clone !== store && within(clone, store)))
     : stores;
 
+/** The folder a macOS copy was made from, by its real path, as its `layer.json` records it (agent layer.ts); none for any other workspace. */
+const copiedFrom = async (id: string): Promise<string | undefined> => {
+  const layer = await readRecord(
+    join(workspacesDir(), id, "layer.json"),
+    z.object({ folder: z.string(), form: z.literal("copy") })
+  ).catch(() => undefined);
+  return layer && isAbsolute(layer.folder) ? layer.folder : undefined;
+};
+
 /**
- * What CawCo keeps ({@link cawcoOwn}) in a folder workspace `workspace`
- * writes, `allowWrite`, as the policy's denies: everywhere else nothing is
- * written anyway. A workspace whose folder lies in one of CawCo's writes
- * nothing in it, but for a design's, which is there for its files alone, and
- * one in the folder of scratch dirs. A path that is a link is denied by where
- * it leads, and by its own name where one is judged by it.
+ * What this machine runs its agents from in the home, which no delegate of a
+ * folder that holds it writes: the harnesses' own folders ({@link
+ * harnessHomes}), and the programs under the home that the PATH of this
+ * process names, with the trees they lead into. Not what the workspace's view
+ * lays a layer of its own over: what is written there stays the workspace's.
  */
-const ownDenies = (
+const agentsRunFrom = async (
+  id: string,
+  home: string,
+  look: PolicyLook
+): Promise<string[]> => {
+  const layered = ((await readWorkspaceStores(id))?.mounts ?? []).map(
+    ({ at }) => look.denied(at)
+  );
+  return [
+    ...harnessHomes(),
+    join(xdgDataHome(), "claude"),
+    ...[...programDirsUnder([home]), ...(await look.toolchains())].filter(
+      (path) => {
+        const real = look.denied(path);
+        return !layered.some((at) => within(real, at) || within(at, real));
+      }
+    ),
+  ];
+};
+
+/**
+ * What is closed in a folder a workspace writes, `allowWrite`, as the policy's
+ * denies: everywhere else nothing is written anyway.
+ *
+ * - In every workspace, what CawCo keeps ({@link cawcoOwn}) and the folder all
+ *   clones are cut in ({@link clonesDir}): each is another workspace's.
+ * - In a delegate's, what this machine's agents run from ({@link
+ *   agentsRunFrom}).
+ *
+ * A workspace whose folder lies in one of CawCo's own writes nothing in it, but
+ * for a design's, which is there for its files alone, and one in the folder of
+ * scratch dirs. A macOS copy is closed where it holds a copy of each, so its
+ * delegate is told and nothing of it is landed. A path that is a link is denied
+ * by where it leads, and by its own name where one is judged by it.
+ */
+const closedIn = async (
   { id, clone }: { clone: string; id: string },
   allowWrite: readonly string[],
   look: PolicyLook
-): { hidden: string[]; unwritten: string[] } => {
+): Promise<{ hidden: string[]; unwritten: string[] }> => {
   const { hidden, scratch, unwritten } = cawcoOwn();
+  const home = homedir();
+  const kind = workspaceIdKind(id);
   const inWritten = (path: string): boolean =>
     allowWrite.some((root) => within(path, root));
   const named = (paths: readonly string[]): string[] =>
     paths
       .map((path) => join(look.denied(dirname(path)), basename(path)))
       .filter((path) => look.denied(path) !== path);
+  const both = (paths: readonly string[]): string[] => [
+    ...paths.map(look.denied),
+    ...named(paths),
+  ];
+  const others = both([
+    clonesDir(home),
+    ...(kind === "clone" ? await agentsRunFrom(id, home, look) : []),
+  ]);
   const roots = hidden.map(look.denied);
   const inOwn =
-    workspaceIdKind(id) !== "design" &&
+    kind !== "design" &&
     roots.some(
       (root) =>
         within(clone, root) &&
@@ -1658,16 +1714,23 @@ const ownDenies = (
           .map(look.denied)
           .some((dir) => within(dir, root) && within(clone, dir))
     );
+  const from = kind === "clone" ? await copiedFrom(id) : undefined;
   return {
     hidden: roots.filter((root) => root !== clone && inWritten(root)),
     unwritten: [
       ...[
-        ...unwritten.map(look.denied),
-        ...named([
-          ...(process.platform === "darwin" ? hidden : []),
-          ...unwritten,
-        ]),
+        ...both(unwritten),
+        ...(process.platform === "darwin" ? named(hidden) : []),
       ].filter(inWritten),
+      // A workspace over one of these itself is there to work on it.
+      ...others.filter((path) =>
+        allowWrite.some((root) => root !== path && within(path, root))
+      ),
+      ...(from
+        ? [...both(unwritten), ...others]
+            .filter((path) => path !== from && within(path, from))
+            .map((path) => join(clone, relative(from, path)))
+        : []),
       ...(inOwn ? [clone] : []),
     ],
   };
@@ -1806,11 +1869,11 @@ export const workspacePolicy = async (
     : [];
   // What shares an inode with a file elsewhere is only read (`linkedIn`).
   const linked = lead ? await linkedIn(clone) : [];
-  const own = ownDenies({ id: workspace.id, clone }, allowWrite, look);
+  const closed = await closedIn({ id: workspace.id, clone }, allowWrite, look);
   const denyRead = unique([
     look.denied(home),
     ...stores,
-    ...own.hidden,
+    ...closed.hidden,
     ...ownerOnly,
     ...(mac ? [] : denied(look.hostPrivate())),
   ]);
@@ -1833,7 +1896,7 @@ export const workspacePolicy = async (
           .map(({ path }) => path)
       ),
       ...designStoresOpen(workspace.id, clone, stores),
-      ...own.unwritten,
+      ...closed.unwritten,
       ...ownerOnly,
       ...linked,
     ]),

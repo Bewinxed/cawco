@@ -100,6 +100,7 @@
 
 import { randomBytes } from "node:crypto";
 import { lstat, readdir, readFile, rm, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { atMost } from "@cawco/core/at-most";
 import { makeFolder } from "@cawco/core/folders";
@@ -123,9 +124,10 @@ import { hostEnvironment } from "@cawco/core/session-env";
 import type { ProcSpec } from "@cawco/core/sessiond";
 import { listedPid } from "@cawco/core/signal";
 import { readRecord } from "@cawco/core/state-file";
+import { closedFolderWords } from "@cawco/core/words/closed-folders";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKind, workspaceIdKindOf } from "@cawco/core/workspace-id";
-import type { Policy } from "@cawco/core/workspace-judge";
+import { type Policy, resolveReal } from "@cawco/core/workspace-judge";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import { workspacePolicy } from "@cawco/core/workspace-policy";
 import { namedAndMore } from "@cawco/providers/names";
@@ -147,6 +149,7 @@ import {
 import { watchLockfiles } from "../lockfile-watch";
 import { borrowFromPool } from "../object-pool";
 import { boundaryProcId, isBoundaryOf } from "../proc-id";
+import { within } from "../remove-folder";
 import { dropRetiredModules, retireWorkspaceCache } from "../retired-cache";
 import type { SessiondClient } from "../sessiond-client";
 import { hasLeftDirs, listStandIns, rewriteLeftFiles } from "../stand-ins";
@@ -257,6 +260,7 @@ import {
   stopGeneration,
 } from "./stop";
 import { readyStores } from "./stores";
+import { tell } from "./tell";
 import {
   boundaryAlive,
   endKeepingListed,
@@ -377,6 +381,16 @@ const placeReady = async (ref: WorkspaceRef): Promise<void> => {
   }
 };
 
+/** What is closed in a workspace over the person's home, or over a folder that holds it, said with its first command: the system refuses a command in its own words alone. */
+const sayClosed = async ({ id, path }: WorkspaceRef): Promise<void> => {
+  const delegate = workspaceIdKind(id) === "clone";
+  // A macOS copy lies elsewhere than the folder it is of.
+  const of = delegate ? (await layerOf(id, path))?.folder : undefined;
+  if (within(resolveReal(homedir()), resolveReal(of || path))) {
+    await tell(id, closedFolderWords.notice(delegate));
+  }
+};
+
 const ensure = async (ref: WorkspaceRef): Promise<Boundary> => {
   if (process.platform !== "linux" && process.platform !== "darwin") {
     throw refusal(
@@ -414,6 +428,9 @@ const ensure = async (ref: WorkspaceRef): Promise<Boundary> => {
     // for the next.
     if (!(await boundaryAlive(ref.id))) {
       await borrowFromPool(ref);
+    }
+    if (!held) {
+      await sayClosed(ref);
     }
     return start(client, ref);
   }

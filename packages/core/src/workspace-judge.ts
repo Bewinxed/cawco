@@ -573,6 +573,12 @@ const refused = (reason: string): Verdict => ({ ok: false, reason });
 const elsewhere = (policy: Policy): string =>
   `Write in the workspace's clone (${policy.clone}) or its scratch dir (${policy.scratch}) instead.`;
 
+/** Why a write in `denied` is refused, and where it is made instead. A workspace over the person's home, or over a copy of a folder of theirs, already writes in its clone: what is closed in it is changed from outside. */
+const neverWritten = (policy: Policy, denied: string): string =>
+  within(policy.home, policy.clone) || policy.folder?.form === "copy"
+    ? `${denied}, which is closed to work in a workspace because this computer runs from it: change it with CawCo's admin tools, or in a terminal on this computer.`
+    : `${denied}, which this workspace never writes: the host reads it outside any boundary. ${elsewhere(policy)}`;
+
 /**
  * Whether `policy` lets a harness `access` `path`, an absolute path: every
  * place it touches ({@link touchedIn}).
@@ -631,15 +637,18 @@ const judgeReal = (
   }
   const denied = deepest(policy.denyWrite, real);
   if (denied !== undefined) {
-    return refused(
-      `${named} lies in ${denied}, which this workspace never writes: the host reads it outside any boundary. ${elsewhere(policy)}`
-    );
+    return refused(`${named} lies in ${neverWritten(policy, denied)}`);
   }
   const written = deepest(policy.allowWrite, real);
+  const hidden = deepest(policy.denyRead, real);
   if (
-    written === undefined ||
-    (deepest(policy.denyRead, real)?.length ?? 0) > written.length
+    written !== undefined &&
+    hidden !== undefined &&
+    hidden.length > written.length
   ) {
+    return refused(`${named} lies in ${neverWritten(policy, hidden)}`);
+  }
+  if (written === undefined) {
     return refused(
       `${named} is outside what this workspace writes. ${elsewhere(policy)}`
     );

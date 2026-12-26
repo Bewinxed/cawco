@@ -105,9 +105,8 @@ import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { copiedFolderSync } from "@cawco/core/object-pool";
 import { claudeHome } from "@cawco/core/paths/claude";
-import { piAgentDir } from "@cawco/core/paths/harnesses";
-import { credentialStores } from "@cawco/core/paths/host-policy";
-import { xdgDataHome } from "@cawco/core/paths/roots";
+import { credentialStores, harnessHomes } from "@cawco/core/paths/host-policy";
+import { cawcoHomeDir, xdgDataHome } from "@cawco/core/paths/roots";
 import {
   workspacePolicyFile,
   workspacesDir,
@@ -567,12 +566,6 @@ const storeLayerable = (path: string): boolean => {
   return layerable;
 };
 
-/** The host's cache dir as a harness on this machine reads it: `XDG_CACHE_HOME`, else the platform's own under the home. */
-const hostCacheDir = (): string =>
-  process.platform === "darwin"
-    ? join(homedir(), "Library", "Caches")
-    : process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
-
 /** The host's state dir as a harness on this machine reads it: `XDG_STATE_HOME`, else `~/.local/state`. */
 const hostStateDir = (): string =>
   process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state");
@@ -607,19 +600,7 @@ const outermost = (paths: readonly string[]): string[] =>
  * instead ({@link HARNESS_FILES}).
  */
 const PASSTHROUGH = (): string[] =>
-  outermost([
-    claudeHome(),
-    join(hostCacheDir(), "claude-cli-nodejs"),
-    ...[
-      ".cawco",
-      ".config/opencode",
-      ".local/share/opencode",
-      ".local/state/opencode",
-      ".cache/opencode",
-      ".pi",
-    ].map((name) => join(homedir(), name)),
-    piAgentDir(),
-  ]);
+  outermost([cawcoHomeDir(), ...harnessHomes()]);
 
 /** The name of Claude Code's manifest for its browser extension's native host. */
 const CLAUDE_BROWSER_MANIFEST =
