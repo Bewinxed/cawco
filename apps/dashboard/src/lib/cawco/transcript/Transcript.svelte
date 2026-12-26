@@ -842,14 +842,19 @@
      place by this component alone (`keepPlace`, and virtua inside its
      list): a browser that anchors scrolling moved it a second time for the
      strip before the list. Its scroll drives the pane's head blur
-     (HeadFade), which finds it inside the pane's `head-fade-scope`. -->
+     (HeadFade), which finds it inside the pane's `head-fade-scope`.
+     Its height is its pane's share and takes nothing from what it holds
+     (`contain-size`): the iPhone's room before the rows is 500,000px, and
+     WebKit shrinks that to the view with an error of up to 3/64px that
+     moves with the list's own padding (ListWhole `spare`), which is worked
+     out from this height. -->
 <div
   data-tx-columns
   data-slot="tr"
   aria-label={transcriptWords.transcript}
   style:--foot-room={FOOT_ROOM}
   style:--foot-cover="calc(var(--foot-room) + {dockRoom + pin.roomHeight}px)"
-  class="flex-auto overflow-y-auto anchor-none head-fade-scroller scroll-foot-cover pt-0 fold-room-0 px-inset min-h-0 relative tx-columns"
+  class="flex-auto contain-size overflow-y-auto anchor-none head-fade-scroller scroll-foot-cover pt-0 fold-room-0 px-inset min-h-0 relative tx-columns"
   role="log"
   bind:this={pin.scroller}
   {@attach pin.measureView}
