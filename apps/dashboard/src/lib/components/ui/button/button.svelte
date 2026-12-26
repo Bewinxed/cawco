@@ -176,6 +176,9 @@
         /* The same at its row's leading edge, for a button led by a mark:
            the mark's box starts on that edge. */
         "hang-start": "-ms-mark-hang",
+        /* The first of a row of buttons, led by its words: they start on
+           the row's leading edge, its focus ring inside its box. */
+        "first-hang-start": "first:-ms-mark-hang-words first:focus-inset",
       },
       /** Its words and mark spread apart. */
       gap: { loose: "gap-items" },

@@ -435,7 +435,8 @@
       return recovery.line;
     }
     const said = recovery?.line ?? reason;
-    return `${transcriptWords.notSent}${said ? ` ${said}` : ""}`;
+    // The speaker's line says "not sent"; this says why.
+    return said ?? transcriptWords.notSent;
   });
   /**
    * A retry goes out from this row and says so on its button, pending in
@@ -1143,7 +1144,9 @@
                    refused it holds (send-recovery.svelte.ts), what fixes it;
                    otherwise Retry and Edit; and Remove, which takes it out
                    of the conversation. Its actions wrap under the reason
-                   rather than run past the well. -->
+                   rather than run past the well, the first one's words on
+                   the reason's edge. Each spins over its own word: the
+                   reason line says what is under way. -->
               <div
                 data-slot="actions"
                 class="flex flex-wrap gap-inside mt-items min-w-0"
@@ -1153,6 +1156,7 @@
                     {#if action.kind === "link"}
                       <Button
                         data-slot="action"
+                        margin="first-hang-start"
                         class="max-w-full"
                         href={action.href}
                         size="xs"
@@ -1160,7 +1164,7 @@
                         width="shrink"
                         ><span
                           data-slot="message-row-label"
-                          class="overflow-clip text-ellipsis whitespace-nowrap"
+                          class="ps-mark-optical overflow-clip text-ellipsis whitespace-nowrap"
                           >{action.label}</span
                         ></Button
                       >
@@ -1170,6 +1174,7 @@
                       )}
                       <Button
                         data-slot="action"
+                        margin="first-hang-start"
                         onclick={() => moveAndSend(action.account.id)}
                         pending={going}
                         size="xs"
@@ -1180,7 +1185,7 @@
                         <i
                           data-slot="dot"
                           aria-hidden="true"
-                          class="flex-none size-2 rounded-pill bg-(--c)"
+                          class="ms-mark-optical flex-none size-2 rounded-pill bg-(--c)"
                           data-box
                           style:--c={markColour(
                             accountMark(action.account.hue)
@@ -1195,12 +1200,12 @@
                     {:else if action.kind === "mode"}
                       <Button
                         data-slot="action"
+                        margin="first-hang-start"
                         aria-expanded={modeOpen}
                         aria-haspopup="dialog"
                         label="Choose a mode"
                         onclick={() => askMode("send", modeButton, action)}
                         pending={modePending}
-                        pendingLabel="Starting it…"
                         size="xs"
                         variant="ghost"
                         bind:ref={modeButton}
@@ -1208,10 +1213,10 @@
                     {:else}
                       <Button
                         data-slot="action"
+                        margin="first-hang-start"
                         label="Start a new session"
                         onclick={() => startWith(action)}
                         pending={starting}
-                        pendingLabel="Opening…"
                         size="xs"
                         variant="ghost"
                       />
@@ -1221,13 +1226,13 @@
                   {#if recoverable || retried}
                     <Button
                       data-slot="action"
+                      margin="first-hang-start"
                       disabled={removePending}
                       {failed}
                       label={transcriptWords.retrySend}
                       onclick={tryAgain}
                       pending={retrying || (retried && !failed)}
                       pendingGlyph="sending"
-                      pendingLabel="Sending again…"
                       size="xs"
                       variant="ghost"
                     />
@@ -1235,22 +1240,22 @@
                   {#if editable || message.state === "failed" || (retried && heldEdit)}
                     <Button
                       data-slot="action"
+                      margin="first-hang-start"
                       disabled={retrying || removePending}
+                      label={transcriptWords.editFailed}
                       onclick={edit}
                       size="xs"
                       variant="ghost"
-                    >
-                      {transcriptWords.editFailed}
-                    </Button>
+                    />
                   {/if}
                 {/if}
                 {#if failed && !retrying}
                   <Button
                     data-slot="action"
+                    margin="first-hang-start"
                     label={transcriptWords.removeFailed}
                     onclick={remove}
                     pending={removePending}
-                    pendingLabel="Removing…"
                     size="xs"
                     variant="ghost"
                   />
