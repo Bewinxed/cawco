@@ -13,6 +13,7 @@ import type { SpawnPayload } from "@cawco/core/protocol";
 import { KindedError } from "@cawco/core/relaunch";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { within } from "./remove-folder";
+import { diskAway } from "./seen-folders";
 import { cloneRemoved } from "./workspace-records";
 
 /** What a look at a path that holds no folder says when nothing is there: any other failure is a folder that can't be read. */
@@ -37,12 +38,16 @@ export const refuseClosed = async (path: string): Promise<void> => {
 };
 
 /**
- * Refuses a start in `path` while no folder stands there, unless the start
+ * Refuses a start in `path` while no folder stands there, or only the empty
+ * one its disk was mounted on, unless the start
  * may make it ({@link mayMake}).
  */
 export const refuseMissing = async (path: string): Promise<void> => {
   const found = await stat(path).catch((error: unknown) => errnoCode(error));
   if (typeof found === "object" && found.isDirectory()) {
+    if (await diskAway(path)) {
+      throw folderGone(spawnWords.diskAway(path));
+    }
     return;
   }
   await refuseClosed(path);
