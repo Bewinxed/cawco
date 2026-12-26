@@ -106,15 +106,7 @@ export const dropHarnessUserLayer = async (
   paths: { memory: string; skills: string }
 ): Promise<FleetSidecar["userLayer"]> => {
   const memory = written.memory
-    ? await syncMemory(paths.memory, null, written.memory, {}).then(
-        () => undefined,
-        (error: unknown) => {
-          console.warn(
-            `[fleet] ${paths.memory}: ${error instanceof Error ? error.message : String(error)}`
-          );
-          return written.memory;
-        }
-      )
+    ? await syncMemory(paths.memory, null, written.memory, {})
     : undefined;
   const skills = written.skills
     ? await syncSkillFiles(paths.skills, [], written.skills, {})

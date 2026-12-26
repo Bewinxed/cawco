@@ -22,6 +22,7 @@
  * reads, by each fleet sync and before a session is handed its hooks.
  */
 import { createHash } from "node:crypto";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type {
   ClaudeHookHandler,
@@ -34,6 +35,7 @@ import { shellQuote } from "@cawco/core/shell-quote";
 import { writeStateFile } from "@cawco/core/state-file";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import type { SetHook } from "./fleet-set-rows";
+import { removeOrSay } from "./remove-or-say";
 
 /** The perl the guard runs on: the one every boundary's runner runs on (boundary/), on the agent's PATH. */
 const perl = (): string => systemProgram("perl");
@@ -42,13 +44,18 @@ const perl = (): string => systemProgram("perl");
 const hookGuardFile = (): string =>
   join(fleetHooksDir(), "cawco-hook-guard.pl");
 
-/** The file that holds an HTTP hook's `url` for the guard: owner-only, in CawCo's data dir, which no workspace reads. */
-export const hookUrlFile = (url: string): string =>
-  join(
-    cawcoDataDir(),
-    "fleet-hook-urls",
-    createHash("sha256").update(url).digest("hex")
-  );
+/** Where each HTTP hook's URL is kept for the guard: in CawCo's data dir, which no workspace reads. */
+const hookUrlsDir = (): string => join(cawcoDataDir(), "fleet-hook-urls");
+
+/** The name of the file that holds `url`: its hash. */
+const urlFileName = (url: string): string =>
+  createHash("sha256").update(url).digest("hex");
+
+const URL_FILE = /^[0-9a-f]{64}$/u;
+
+/** The file that holds an HTTP hook's `url` for the guard, owner-only. */
+const hookUrlFile = (url: string): string =>
+  join(hookUrlsDir(), urlFileName(url));
 
 /** A command handler's command line: its exec form quoted word by word, else its shell form as written. */
 export const commandLineOf = (handler: HookCommandHandler): string =>
@@ -206,5 +213,26 @@ export const placeHookGuard = async (
         });
       }
     })
+  );
+};
+
+/**
+ * Each URL's file no hook of `hooks` posts to taken away. A session's start
+ * may be writing one beside them ({@link placeHookGuard}), so only a whole
+ * file goes, never the temporary one it is written through.
+ */
+export const keepOnlyHookUrls = async (
+  hooks: readonly Pick<SetHook, "handler">[]
+): Promise<void> => {
+  const posted = new Set(
+    hooks.flatMap(({ handler }) =>
+      handler.type === "http" ? [urlFileName(handler.url)] : []
+    )
+  );
+  const names = await readdir(hookUrlsDir()).catch((): string[] => []);
+  await Promise.all(
+    names
+      .filter((name) => URL_FILE.test(name) && !posted.has(name))
+      .map((name) => removeOrSay(join(hookUrlsDir(), name)))
   );
 };

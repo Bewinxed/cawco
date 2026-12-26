@@ -92,7 +92,7 @@ import {
   fleetPlacesDir,
 } from "@cawco/core/paths/fleet";
 import { type Ran as LiveRan, runLive } from "@cawco/core/run-captured";
-import { writeStateFile } from "@cawco/core/state-file";
+import { fittingName, writeStateFile } from "@cawco/core/state-file";
 import { FleetMcpConfigSchema } from "@cawco/core/stored-shapes";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
@@ -122,7 +122,7 @@ import {
   syncedHarnessSet,
   writeFleetHarnessSet,
 } from "./fleet-harness-set";
-import { hookUrlFile, placeHookGuard } from "./fleet-hook-guard";
+import { keepOnlyHookUrls, placeHookGuard } from "./fleet-hook-guard";
 import { apartSignedOut, readFleetMcpSet } from "./fleet-mcp-set";
 import { FLEET_PARTS, type FleetPart } from "./fleet-parts";
 import {
@@ -138,6 +138,7 @@ import { expandHome } from "./fs";
 import { readJson, readOwnJson, UnreadJson, writeJson } from "./json-file";
 import { readMcpRuntime, readSettledOnce, withDownNamed } from "./mcp-status";
 import { markdownUnder } from "./placed-memory";
+import { removeOrSay } from "./remove-or-say";
 import { noRepositoryAt } from "./stand-ins";
 import { ClaudeFleetSidecarSchema } from "./stored-shapes";
 import { claudeHomeEnv, toolEnv, toolPath } from "./tools";
@@ -148,6 +149,7 @@ import {
   heldHash,
   placeTree,
   removeTree,
+  UNREAD,
 } from "./tree-swap";
 import { cloneHolding } from "./workspace-records";
 
@@ -484,16 +486,16 @@ interface ManagedHook {
 }
 
 /**
- * The script cawco wrote for a hook it registered: the record's own, or the
- * command a record from before the guard registered, when that is a script
- * in the hooks dir or the user layer's old one.
+ * The script cawco wrote for hook `id`: its record's own, or the command a
+ * record from before the guard registered, when that is the hook's script in
+ * the hooks dir or the user layer's old one. A hook's own line may name a
+ * file there too, and is no script of cawco's.
  */
-const scriptPathOf = (record: ManagedHook): string | undefined =>
+const scriptPathOf = (id: string, record: ManagedHook): string | undefined =>
   record.script ??
-  (record.command.startsWith(HOOKS_DIR) ||
-  record.command.startsWith(USER_LAYER_HOOKS_DIR)
-    ? record.command
-    : undefined);
+  [HOOKS_DIR, USER_LAYER_HOOKS_DIR]
+    .map((dir) => join(dir, `${id}.sh`))
+    .find((path) => path === record.command);
 
 /**
  * What cawco put here last time; unreadable is the same as never written,
@@ -1238,18 +1240,13 @@ const syncPlugins = async (
     return plugin ? [plugin] : [];
   });
   const before = await readVendoredPlugins();
-  let unwritable: string | undefined;
-  try {
-    await writeVendoredMarketplaces(
-      carried.map((plugin) =>
-        before[payloadId(plugin)] === plugin.hash
-          ? { ...plugin, files: undefined }
-          : plugin
-      )
-    );
-  } catch (error) {
-    unwritable = tail(said(error));
-  }
+  const unwritten = await writeVendoredPlugins(
+    carried.map((plugin) =>
+      before[payloadId(plugin)] === plugin.hash
+        ? { ...plugin, files: undefined }
+        : plugin
+    )
+  );
   const held = await readVendoredPlugins();
   const own = await ownPluginInstalls(managed.userLayer?.plugins ?? []);
   const written: Record<string, string> = {};
@@ -1272,8 +1269,8 @@ const syncPlugins = async (
     } else {
       // Not on this disk after the write: its bytes did not land. The
       // report says so, and the item's Retry sends it again.
-      report.plugins[id] = unwritable
-        ? { state: "failed", cause: "unwritable", detail: unwritable }
+      report.plugins[id] = unwritten[id]
+        ? { state: "failed", cause: "unwritable", detail: unwritten[id] }
         : {
             state: "failed",
             cause: "missing-bytes",
@@ -1538,75 +1535,75 @@ const byMarketplace = (
 };
 
 /**
- * Writes one vendored marketplace from the bytes the hub resolved for one
- * fleet marketplace.
- *
- * Per plugin, not the whole directory at once. A plugin this disk already
- * holds at its hash comes without its bytes ({@link syncPlugins}), so a
- * rewrite of everything would erase it.
- *
- * Each plugin's tree is swapped in with one rename ({@link placeTree}):
- * sessions run its hooks from `plugins/<name>` while this writes, and the
- * list of the files the fleet carried goes with it.
+ * One fleet plugin's files, as the hub resolved them, written into its
+ * vendored marketplace. Its tree is swapped in with one rename
+ * ({@link placeTree}): sessions run its hooks from `plugins/<name>` while
+ * this writes, and the list of the files the fleet carried goes with it.
  */
-const writeVendoredMarketplace = async (
-  marketplace: string,
-  plugins: readonly FleetPluginPayload[]
+const writeVendoredPlugin = async (
+  { hash, marketplace, name }: FleetPluginPayload,
+  files: readonly SkillFile[]
 ): Promise<void> => {
-  const into = vendorDir(marketplace);
-  for (const plugin of plugins) {
-    if (!plugin.files) {
-      continue;
-    }
-    if (!isSafeSegment(plugin.name)) {
-      throw new Error(`unsafe plugin name ${plugin.name}`);
-    }
-    // The same refusal a skill's files get: a path out of the directory is a
-    // file the fleet would write somewhere nobody asked it to.
-    const unsafe = plugin.files.find(({ path }) => !isSafeSkillPath(path));
-    if (unsafe) {
-      throw new Error(`unsafe path ${unsafe.path}`);
-    }
-    await placeTree(join(into, "plugins", plugin.name), plugin.files);
-    console.log(
-      `[fleet] ${plugin.name}@${marketplace} written (${plugin.files.length} files, ${revisionOf(plugin.hash)})`
-    );
+  if (!isSafeSegment(marketplace)) {
+    throw new Error(`unsafe marketplace name ${marketplace}`);
   }
-
-  // What the fleet no longer carries goes, whether or not its bytes arrived.
-  const wanted = new Set(plugins.map(({ name }) => name));
-  const present = await readdir(join(into, "plugins")).catch(
-    (): string[] => []
-  );
-  // Each removal is its own folder: all at once.
-  await Promise.all(
-    present
-      .filter((name) => !wanted.has(name))
-      .map((name) => removeTree(join(into, "plugins", name)))
+  if (!isSafeSegment(name)) {
+    throw new Error(`unsafe plugin name ${name}`);
+  }
+  // The same refusal a skill's files get: a path out of the directory is a
+  // file the fleet would write somewhere nobody asked it to.
+  const unsafe = files.find(({ path }) => !isSafeSkillPath(path));
+  if (unsafe) {
+    throw new Error(`unsafe path ${unsafe.path}`);
+  }
+  await placeTree(join(vendorDir(marketplace), "plugins", name), files);
+  console.log(
+    `[fleet] ${name}@${marketplace} written (${files.length} files, ${revisionOf(hash)})`
   );
 };
 
 /**
- * Writes every vendored marketplace the payloads name, and takes away the
- * folder of each one the fleet no longer carries anything from.
+ * Writes the files of each of `plugins`, and takes away every vendored
+ * plugin and marketplace they do not name. Per plugin, not the whole
+ * directory at once: one this disk already holds at its hash comes without
+ * its bytes ({@link syncPlugins}), so a rewrite of everything would erase it.
+ * Answers why each one that was not written was not, by its fleet id.
  */
-const writeVendoredMarketplaces = async (
+const writeVendoredPlugins = async (
   plugins: readonly FleetPluginPayload[]
-): Promise<void> => {
-  const groups = byMarketplace(plugins);
-  for (const [marketplace, group] of groups) {
-    if (!isSafeSegment(marketplace)) {
-      throw new Error(`unsafe marketplace name ${marketplace}`);
+): Promise<Record<string, string>> => {
+  const unwritten: Record<string, string> = {};
+  for (const plugin of plugins) {
+    if (!plugin.files) {
+      continue;
     }
-    await writeVendoredMarketplace(marketplace, group);
+    try {
+      await writeVendoredPlugin(plugin, plugin.files);
+    } catch (error) {
+      unwritten[payloadId(plugin)] = tail(said(error));
+    }
   }
+  const groups = byMarketplace(plugins);
   // Each removal is its own folder: all at once.
-  const present = await readdir(VENDOR_ROOT).catch((): string[] => []);
   await Promise.all(
-    present
-      .filter((name) => !groups.has(name))
-      .map((name) => rm(vendorDir(name), { recursive: true, force: true }))
+    (await readdir(VENDOR_ROOT).catch((): string[] => [])).map(
+      async (marketplace) => {
+        const wanted = groups.get(marketplace)?.map(({ name }) => name);
+        if (!wanted) {
+          await removeOrSay(vendorDir(marketplace));
+          return;
+        }
+        const root = join(vendorDir(marketplace), "plugins");
+        const present = await readdir(root).catch((): string[] => []);
+        await Promise.all(
+          present
+            .filter((name) => !wanted.includes(name))
+            .map((name) => removeOrSay(join(root, name), removeTree))
+        );
+      }
+    )
   );
+  return unwritten;
 };
 
 /** The paths of the files the fleet carries for a skill now, when this sync has them. */
@@ -1679,7 +1676,12 @@ export const skillRecords = async (
   const carried = new Map(desired.map((skill) => [skill.name, skill]));
   for (const [name, recorded] of Object.entries(managed)) {
     const disk = held[name];
-    if (disk === undefined || !recorded || disk === recorded) {
+    if (
+      disk === undefined ||
+      disk === UNREAD ||
+      !recorded ||
+      disk === recorded
+    ) {
       continue;
     }
     if (hashFilesWithoutMode(await treeFiles(join(dir, name))) === recorded) {
@@ -1741,8 +1743,8 @@ export const skillDrift = (
   if (disk === undefined || !recorded || disk === recorded || disk === fleet) {
     return undefined;
   }
-  return recorded === fleet
-    ? DRIFTED
+  return recorded === fleet || disk === UNREAD
+    ? driftSaid(disk)
     : `edited on this machine (now ${revisionOf(disk)}), and the fleet's copy changed since (now ${revisionOf(fleet)}) — adopt this machine's copy or overwrite it with the fleet's`;
 };
 
@@ -2123,10 +2125,12 @@ export const placedAsMade = async (cwd: string): Promise<string[]> => {
 export const hashText = (content: string): string =>
   new Bun.CryptoHasher("sha256").update(content).digest("hex");
 
-/** What is really at a memory file; null is a machine that has none. */
+/** What is really at a memory file or a hook's script: null for none, {@link UNREAD} for one that can't be read. */
 const fileHashAt = async (path: string): Promise<string | null> => {
   const file = Bun.file(path);
-  return (await file.exists()) ? hashText(await file.text()) : null;
+  return (await file.exists())
+    ? await file.text().then(hashText, () => UNREAD)
+    : null;
 };
 
 /**
@@ -2200,6 +2204,12 @@ function memoryPlan(
 /** What a drifted machine reports, and what the dashboard offers to settle. */
 const DRIFTED = "edited on this machine — adopt it or overwrite";
 
+/** Why a copy whose hash on disk is `hash` is not the one cawco wrote: edited here, or there and not readable. */
+const driftSaid = (hash: string | null | undefined): string =>
+  hash === UNREAD
+    ? "edited on this machine, and can't be read here — overwrite it"
+    : DRIFTED;
+
 /** A file CawCo wrote that a status read finds gone (`null` hash), or changed. */
 /**
  * A ready harness config row as a status read finds it: as the sync found it
@@ -2225,7 +2235,7 @@ const absentOrDrifted = (
 ): FleetItemState =>
   fileHash === null
     ? { state: "failed", cause: "absent", detail: gone }
-    : { state: "failed", cause: "drifted", detail: DRIFTED };
+    : { state: "failed", cause: "drifted", detail: driftSaid(fileHash) };
 
 /** A harness's memory file as a status read finds it: still the `managed` hash cawco wrote, gone, or edited. */
 export const memoryState = async (
@@ -2236,6 +2246,26 @@ export const memoryState = async (
   return fileHash === managed
     ? { state: "applied" }
     : absentOrDrifted(fileHash, "not on disk");
+};
+
+/**
+ * A memory file the fleet no longer carries, by its `plan`: taken away while
+ * it is exactly what cawco wrote; an edited one outlives the fleet's row,
+ * unmanaged and where it is.
+ */
+const givenBack = async (
+  path: string,
+  plan: MemoryPlan
+): Promise<FleetItemState> => {
+  if (plan !== "remove") {
+    return { state: "removed", detail: "kept: edited on this machine" };
+  }
+  try {
+    await rm(path, { force: true });
+    return { state: "removed" };
+  } catch (error) {
+    return { state: "failed", cause: "unwritable", detail: said(error) };
+  }
 };
 
 /**
@@ -2252,23 +2282,23 @@ export const syncMemory = async (
   managed: string | undefined,
   report: { memory?: FleetItemState }
 ): Promise<string | undefined> => {
-  const plan = memoryPlan(desired, await fileHashAt(path), managed);
+  const onDisk = await fileHashAt(path);
+  const plan = memoryPlan(desired, onDisk, managed);
 
   if (!desired) {
-    if (plan === "remove") {
-      await rm(path, { force: true });
-      report.memory = { state: "removed" };
-    } else if (plan === "unmanage") {
-      report.memory = {
-        state: "removed",
-        detail: "kept: edited on this machine",
-      };
+    if (plan === "none") {
+      return undefined;
     }
-    return undefined;
+    report.memory = await givenBack(path, plan);
+    return report.memory.state === "failed" ? managed : undefined;
   }
 
   if (plan === "drift") {
-    report.memory = { state: "failed", cause: "drifted", detail: DRIFTED };
+    report.memory = {
+      state: "failed",
+      cause: "drifted",
+      detail: driftSaid(onDisk),
+    };
     return managed;
   }
   if (plan === "skip") {
@@ -2365,6 +2395,31 @@ function memorySetPlan(
 }
 
 /**
+ * The documents of `dir` the fleet no longer carries, each by its plan
+ * ({@link givenBack}), and the folders that empties. Answers the records of
+ * those that could not be taken away, for the next sync to try again.
+ */
+const giveBackDocs = async (
+  dir: string,
+  dropped: readonly (readonly [path: string, plan: MemoryPlan])[],
+  managed: Record<string, string>,
+  report: Record<string, FleetItemState>
+): Promise<Record<string, string>> => {
+  const left: Record<string, string> = {};
+  for (const [path, plan] of dropped) {
+    const state = await givenBack(join(dir, path), plan);
+    report[path] = state;
+    if (state.state === "failed") {
+      left[path] = managed[path];
+    }
+  }
+  if (dropped.some(([, plan]) => plan === "remove")) {
+    await pruneEmptyDirs(dir);
+  }
+  return left;
+};
+
+/**
  * The linked documents, {@link memorySetPlan} applied. Every rule the single
  * document has, held per file: one edited on this machine is reported and left
  * alone, the rest of the set converges around it, and a document the fleet
@@ -2407,27 +2462,21 @@ const syncMemoryDocs = async (
 
   const plans = memorySetPlan(safe, onDisk, managed);
   const wanted = new Map(safe.map((doc) => [doc.path, doc]));
-  let removed = false;
+  const dropped: [string, MemoryPlan][] = [];
 
   for (const [path, plan] of Object.entries(plans)) {
     const doc = wanted.get(path);
     if (!doc) {
-      if (plan === "remove") {
-        await rm(join(dir, path), { force: true });
-        report[path] = { state: "removed" };
-        removed = true;
-      } else {
-        // An edited one outlives the fleet's row, unmanaged and where it is.
-        report[path] = {
-          state: "removed",
-          detail: "kept: edited on this machine",
-        };
-      }
+      dropped.push([path, plan]);
       continue;
     }
 
     if (plan === "drift") {
-      report[path] = { state: "failed", cause: "drifted", detail: DRIFTED };
+      report[path] = {
+        state: "failed",
+        cause: "drifted",
+        detail: driftSaid(onDisk[path]),
+      };
       if (managed[path] !== undefined) {
         written[path] = managed[path];
       }
@@ -2456,11 +2505,10 @@ const syncMemoryDocs = async (
       };
     }
   }
-  if (removed) {
-    await pruneEmptyDirs(dir);
-  }
-
-  return written;
+  return {
+    ...written,
+    ...(await giveBackDocs(dir, dropped, managed, report)),
+  };
 };
 
 /**
@@ -2525,7 +2573,7 @@ const placeMemoryDoc = async (
     report[key] = {
       state: "failed",
       cause: "drifted",
-      detail: `${file}: ${DRIFTED}`,
+      detail: `${file}: ${driftSaid(disk)}`,
     };
     return recorded;
   }
@@ -2705,8 +2753,9 @@ function withoutHooks(
   });
 }
 
-/** Where a hook's own script lands: `~/.claude/cawco-hooks/<id>.sh`. */
-const hookScriptPath = (id: string): string => join(HOOKS_DIR, `${id}.sh`);
+/** Where a hook's own script lands: `<hooks dir>/<id>.sh`. */
+const hookScriptPath = (id: string): string =>
+  join(HOOKS_DIR, fittingName(id, ".sh"));
 
 /**
  * A project's copy of a hook, placed at one of its folders here: it goes to
@@ -2793,20 +2842,26 @@ const dropUserLayerWrites = async (
   const left: UserLayerWritten = {};
   const unreported: Record<string, FleetItemState> = {};
   if (written.memory) {
-    await syncMemory(USER_LAYER_MEMORY_PATH, null, written.memory, {}).catch(
-      (error: unknown) => {
-        console.warn(`[fleet] ${USER_LAYER_MEMORY_PATH}: ${said(error)}`);
-        left.memory = written.memory;
-      }
+    const memory = await syncMemory(
+      USER_LAYER_MEMORY_PATH,
+      null,
+      written.memory,
+      {}
     );
+    if (memory) {
+      left.memory = memory;
+    }
   }
   if (written.memoryDocs && Object.keys(written.memoryDocs).length > 0) {
-    await syncMemoryDocs(
+    const docs = await syncMemoryDocs(
       [],
       written.memoryDocs,
       unreported,
       USER_LAYER_MEMORIES_DIR
     );
+    if (Object.keys(docs).length > 0) {
+      left.memoryDocs = docs;
+    }
   }
   if (written.skills && Object.keys(written.skills).length > 0) {
     const skills = await syncSkillFiles(
@@ -3004,20 +3059,6 @@ const handlerFor = (
  * remembers registering it as ({@link entryKey}). */
 const identityOf = (handler: HookHandler): string => entryKey(handler);
 
-const HttpIdentitySchema = z.object({
-  type: z.literal("http"),
-  url: z.string(),
-});
-
-/** The URL a managed HTTP hook posts to, as its record's identity names it ({@link identityOf}); none for any other hook. */
-const hookUrlOf = (record: ManagedHook): string[] => {
-  if (!record.command.startsWith("{")) {
-    return [];
-  }
-  const named = HttpIdentitySchema.safeParse(JSON.parse(record.command));
-  return named.success ? [named.data.url] : [];
-};
-
 /** What {@link syncHooks} answers: what cawco now manages, the fleet's hooks for the harness set, and each place's for its file, by its folder. */
 interface SyncedHooks {
   placed: Record<string, Record<string, SetHook>>;
@@ -3045,9 +3086,9 @@ interface SettledHooks {
   settled: FleetHook[];
   /**
    * The records of the hooks whose copy edited on this machine does not
-   * parse, by id: the copy stays on disk to compare or adopt, its record
-   * with it, and it is not registered, since a hook that cannot parse fails
-   * every call it matches.
+   * parse, or can't be read, by id: the copy stays on disk to compare or
+   * adopt, its record with it, and it is not registered, since a hook that
+   * cannot run fails every call it matches.
    */
   unregistered: Record<string, ManagedHook>;
 }
@@ -3170,11 +3211,15 @@ const settleHooks = async (
     // ({@link SettledHooks.kept}). A drifted copy that does not parse stays
     // on disk to be compared and adopted, unregistered
     // ({@link SettledHooks.unregistered}).
-    const parseError = await scriptParseError(
-      plan === "drift" ? await Bun.file(path).text() : hook.script,
-      toolEnv()
-    );
-    if (parseError && plan === "drift") {
+    const edited = plan === "drift";
+    const unread = edited && onDisk === UNREAD;
+    const parseError = unread
+      ? undefined
+      : await scriptParseError(
+          edited ? await Bun.file(path).text() : hook.script,
+          toolEnv()
+        );
+    if (unread || (edited && parseError)) {
       const before = managed[hook.id];
       if (before) {
         unregistered[hook.id] = before;
@@ -3182,7 +3227,9 @@ const settleHooks = async (
       report[hook.id] = {
         state: "failed",
         cause: "drifted",
-        detail: hookDriftUnparsed(parseError.said),
+        detail: parseError
+          ? hookDriftUnparsed(parseError.said)
+          : driftSaid(onDisk),
       };
       continue;
     }
@@ -3349,7 +3396,7 @@ const syncHooks = async (
   );
   const gone: string[] = [];
   for (const [id, record] of Object.entries(managed)) {
-    const script = scriptPathOf(record);
+    const script = scriptPathOf(id, record);
     const kept = stillHere.has(id) || Boolean(written[id]);
     if (script && !(kept && scripts.has(script))) {
       gone.push(script);
@@ -3358,20 +3405,22 @@ const syncHooks = async (
       report[id] = { state: "removed" };
     }
   }
-  // An HTTP hook's URL is kept in a file of its own for the guard, which goes
-  // with the last hook that posts there.
-  const urls = new Set(Object.values(written).flatMap(hookUrlOf));
-  for (const [id, record] of Object.entries(managed)) {
-    if (!written[id]) {
-      gone.push(
-        ...hookUrlOf(record)
-          .filter((url) => !urls.has(url))
-          .map(hookUrlFile)
-      );
-    }
-  }
   // Each is its own file: all removed at once.
-  await Promise.all(gone.map((file) => rm(file, { force: true })));
+  await Promise.all(
+    gone.map((file) => removeOrSay(file, (path) => rm(path, { force: true })))
+  );
+  // An HTTP hook's URL is kept in a file of its own for the guard, which goes
+  // with the last hook that posts there. One a hook posted to until this sync
+  // stays for the sessions yet to take its new one, and goes with the next.
+  const before = [
+    ...Object.values((await syncedHarnessSet()).hooks),
+    ...(await placeSets()).flatMap((place) => Object.values(place.hooks)),
+  ];
+  await keepOnlyHookUrls([
+    ...Object.values(set.hooks),
+    ...Object.values(placed).flatMap((hooks) => Object.values(hooks)),
+    ...before.filter(({ id }) => written[id]),
+  ]);
 
   return { records: written, set, placed };
 };
@@ -3867,13 +3916,13 @@ const hookState = async (
   record: ManagedHook,
   set: FleetHarnessSet
 ): Promise<FleetItemState> => {
-  const scriptPath = scriptPathOf(record);
+  const scriptPath = scriptPathOf(id, record);
   if (scriptPath?.startsWith(HOOKS_DIR)) {
-    const scriptFile = Bun.file(scriptPath);
-    if (!(await scriptFile.exists())) {
-      return { state: "failed", cause: "absent", detail: "not on disk" };
+    const onDisk = await fileHashAt(scriptPath);
+    if (onDisk === null || onDisk === UNREAD) {
+      return absentOrDrifted(onDisk, "not on disk");
     }
-    const script = await scriptFile.text();
+    const script = await Bun.file(scriptPath).text();
     const parseError = await scriptParseError(script, toolEnv());
     if (parseError) {
       return { state: "failed", cause: "unknown", detail: parseError.said };
@@ -3956,7 +4005,7 @@ export const fleetStatus = async (): Promise<FleetSyncReport> => {
       report.plugins[id] =
         heldPlugins[id] === hash
           ? { state: "applied" }
-          : { state: "failed", cause: "drifted", detail: DRIFTED };
+          : absentOrDrifted(heldPlugins[id], "not on disk");
     }
   }
   marketplaceStates(
@@ -4006,7 +4055,7 @@ export const fleetStatus = async (): Promise<FleetSyncReport> => {
             : {
                 state: "failed",
                 cause: "drifted",
-                detail: `${dir}: ${DRIFTED}`,
+                detail: `${dir}: ${driftSaid(disk)}`,
               },
         ];
       }

@@ -40,6 +40,7 @@ import { Effect, Fiber } from "effect";
 import { z } from "zod";
 import { runFork } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
+import { errorText } from "./session-log";
 import { toolEnv } from "./tools";
 
 /** What a row's npx command line asks for: one package, the bin it runs, and that bin's arguments. */
@@ -577,7 +578,15 @@ const sweep = async (live: () => readonly string[]): Promise<void> => {
   );
   const sessions = live();
   const outcomes = await Promise.all(
-    entries.map((entry) => retireOne(entry, inUse, sessions, fleet))
+    entries.map((entry) =>
+      retireOne(entry, inUse, sessions, fleet).catch((error: unknown) => {
+        // No row's any more, so it holds none up: the next sync looks again.
+        console.warn(
+          `[fleet-mcp] ${entry} was not retired: ${errorText(error)}`
+        );
+        return "kept" as const;
+      })
+    )
   );
   if (outcomes.includes("waiting")) {
     again = runFork(

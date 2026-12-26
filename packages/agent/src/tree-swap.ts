@@ -51,6 +51,13 @@ import { z } from "zod";
  */
 export const CARRIED = ".cawco-carried.json";
 
+/**
+ * What a copy on this disk that can't be read hashes to: no copy the fleet
+ * or CawCo wrote, so it reads as changed here, and is never taken for one
+ * that is gone.
+ */
+export const UNREAD = "unread";
+
 /** A tree of `name` in its store: the name and eight hex digits. */
 const treeName = (name: string): string => `${name}-${shortId(randomUUID())}`;
 
@@ -98,7 +105,8 @@ const entriesUnder = async (root: string, prefix = ""): Promise<string[]> => {
  * fleet carries for it now, when the caller has them, and otherwise over
  * every file in it, as every tree was read before (so an edit made then still
  * reads as one). A carried file that is missing counts in it as missing,
- * never equal to the fleet's. Undefined when nothing is there.
+ * never equal to the fleet's; one that can't be read makes the whole tree
+ * {@link UNREAD}. Undefined when nothing is there.
  */
 export const heldHash = async (
   path: string,
@@ -116,18 +124,26 @@ export const heldHash = async (
     const file = join(path, each);
     const found = isInside(each) ? stat(file) : Promise.reject();
     const stats = await found.catch(() => undefined);
-    files.push(
-      stats?.isFile()
-        ? {
-            path: each,
-            contentBase64: Buffer.from(await Bun.file(file).bytes()).toString(
-              "base64"
-            ),
-            // biome-ignore lint/suspicious/noBitwiseOperators: the execute bits of a stat mode are a mask, and the mask is the question
-            executable: (stats.mode & 0o111) !== 0,
-          }
-        : { path: `${each}\0missing`, contentBase64: "", executable: false }
-    );
+    if (!stats?.isFile()) {
+      files.push({
+        path: `${each}\0missing`,
+        contentBase64: "",
+        executable: false,
+      });
+      continue;
+    }
+    const bytes = await Bun.file(file)
+      .bytes()
+      .catch(() => undefined);
+    if (!bytes) {
+      return UNREAD;
+    }
+    files.push({
+      path: each,
+      contentBase64: Buffer.from(bytes).toString("base64"),
+      // biome-ignore lint/suspicious/noBitwiseOperators: the execute bits of a stat mode are a mask, and the mask is the question
+      executable: (stats.mode & 0o111) !== 0,
+    });
   }
   return hashFiles(files);
 };

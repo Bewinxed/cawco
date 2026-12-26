@@ -691,7 +691,9 @@ export class FleetLedger {
   /**
    * The config the harnesses converge, joined from the items held, each
    * still-forced item forced, every file's content read now: from the
-   * pool, or for a delta not yet kept from memory.
+   * pool, or for a delta not yet kept from memory. An item the pool lost a
+   * file of is there without its files, so its harnesses report that one
+   * missing its bytes, and its Retry has the hub send them again.
    */
   config(): MachineFleetConfig {
     const read = new Map<string, string>();
@@ -706,17 +708,19 @@ export class FleetLedger {
     };
     const items: FleetItems = new Map(
       [...this.#items].map(([id, { files, value: kept }]) => {
-        const value =
-          files && isRecord(kept)
-            ? {
-                ...kept,
-                files: files.map(({ content, file }) => ({
-                  ...file,
-                  contentBase64: contentOf(id, content),
-                })),
-              }
-            : kept;
-        return [id, this.#forcedAs(id, value)];
+        if (!(files && isRecord(kept))) {
+          return [id, this.#forcedAs(id, kept)];
+        }
+        try {
+          const whole = files.map(({ content, file }) => ({
+            ...file,
+            contentBase64: contentOf(id, content),
+          }));
+          return [id, this.#forcedAs(id, { ...kept, files: whole })];
+        } catch (error) {
+          console.warn(`[fleet] ${errorText(error)}`);
+          return [id, this.#forcedAs(id, kept)];
+        }
       })
     );
     return fleetConfigOf(items);
