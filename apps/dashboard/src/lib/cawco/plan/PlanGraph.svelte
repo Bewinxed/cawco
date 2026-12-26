@@ -34,7 +34,12 @@
   import { inOrder, linesOf } from "./plan-graph";
   import type { PlanTask } from "./plan-line";
   import { gutterOf, portsOf, strandsOf } from "./plan-lines";
-  import { getPlanPinned, hasPlanPinned, PIN_ROW } from "./plan-pins.svelte";
+  import {
+    getPlanPinned,
+    hasPlanPinned,
+    PIN_ROW,
+    PIN_TOP,
+  } from "./plan-pins.svelte";
   import { onManyMachines } from "./session-on-task.svelte";
   import { placeOf } from "./standing";
 
@@ -87,8 +92,10 @@
     return wore;
   });
 
-  /** What a task in view waits on whose own row is not: pinned under the card's title (PlanPins), in the list's order. */
+  /** What a task in view waits on whose own row is not, and last the task the rows in view start in: pinned under the card's title (PlanPins), in the list's order. */
   let out = $state.raw<readonly string[]>([]);
+  /** The pinned task whose rows come next under them; null where a title does. */
+  let heads = $state<string | null>(null);
   const pinned = hasPlanPinned() ? getPlanPinned() : null;
   const points = $derived(
     lines.lines.some((line) => line.of === on || line.from.includes(on ?? ""))
@@ -104,6 +111,7 @@
       return task
         ? [
             {
+              heads: id === heads,
               lines: lines.lines
                 .filter((line) => line.from.includes(id))
                 .map((line) => ({
@@ -129,8 +137,14 @@
     if (!(scroller && list)) {
       return;
     }
-    let titles: { from: number; id: string; to: number; waits: string[] }[] =
-      [];
+    let titles: {
+      /** Where the last of its rows ends. */
+      end: number;
+      from: number;
+      id: string;
+      to: number;
+      waits: string[];
+    }[] = [];
     let head = 0;
     let room = 0;
     const measure = () => {
@@ -154,7 +168,8 @@
         }
         const from = top + row.offsetTop;
         const to = from + title.offsetHeight;
-        return [{ from, id: task.id, to, waits: task.waits }];
+        const end = top + row.offsetTop + row.offsetHeight;
+        return [{ end, from, id: task.id, to, waits: task.waits }];
       });
     };
     const take = () => {
@@ -165,15 +180,33 @@
       const wanted = new Set(seen.flatMap((one) => one.waits));
       // A pinned row covers those under it, which then are out of view too.
       const next: string[] = [];
+      /** Where the list comes out from under `rows` pinned ones. */
+      const foot = (pins: number) =>
+        pins === 0 ? from : scroller.scrollTop + PIN_TOP + pins * PIN_ROW;
+      const gone = (one: (typeof titles)[number], pins: number) =>
+        (one.from + one.to) / 2 < foot(pins);
       for (const one of titles) {
-        const middle = (one.from + one.to) / 2;
-        if (wanted.has(one.id) && middle < from + next.length * PIN_ROW) {
+        if (wanted.has(one.id) && gone(one, next.length)) {
           next.push(one.id);
         }
+      }
+      // The rows that come out under the names belong to the last title gone:
+      // it stands with them, or they read as the last name's.
+      const last =
+        next.length > 0
+          ? titles.findLast((one) => gone(one, next.length + 1))
+          : undefined;
+      const headed =
+        last && last.end > last.to && last.end > foot(next.length)
+          ? last.id
+          : null;
+      if (headed && !next.includes(headed)) {
+        next.push(headed);
       }
       if (next.join() !== out.join()) {
         out = next;
       }
+      heads = headed;
     };
     const both = () => {
       measure();

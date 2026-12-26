@@ -1153,6 +1153,21 @@
 @utility ring-track-nest {
   --ring-track: var(--color-nest);
 }
+/* A chip whose word is said by what it opened (PlanRing, pressed): the word is
+   unseen and keeps its room (`--word`, its width), so the chip and what stands
+   beside it stay, and its mark and its figure close up in the middle. */
+@utility word-let-go {
+  --closes: calc((var(--word, 0px) + var(--mark-gap)) / 2);
+  & > svg {
+    translate: var(--closes) 0;
+  }
+  & > [data-slot="word"] {
+    visibility: hidden;
+  }
+  & > [data-slot="num"] {
+    translate: calc(var(--closes) * -1) 0;
+  }
+}
 /* A row that is one press (a plan's): `inside` round its words, and under a
    finger as tall as a control is (`control-lg`), its first line where a row
    of one line has it. `row-tap-mark` stands a mark beside it on that line. */

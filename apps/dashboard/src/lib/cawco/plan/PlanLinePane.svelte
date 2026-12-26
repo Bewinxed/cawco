@@ -9,6 +9,7 @@
   import {
     PIN_FADE,
     PIN_ROW,
+    PIN_TOP,
     PlanPinned,
     setPlanPinned,
   } from "./plan-pins.svelte";
@@ -130,8 +131,10 @@
   /** What the tasks in view wait on, pinned under the title: the list stays out from under them as from under it. */
   const pinned = new PlanPinned();
   setPlanPinned(pinned);
-  const pinsTall = $derived(`${pinned.pins.length * PIN_ROW}px`);
-  const head = $derived(`calc(var(--spacing-control-lg) + ${pinsTall})`);
+  const pinsFoot = $derived(PIN_TOP + pinned.pins.length * PIN_ROW);
+  const head = $derived(
+    pinned.pins.length > 0 ? `${pinsFoot}px` : "var(--spacing-control-lg)"
+  );
 
   let section = $state<HTMLElement>();
   let body = $state<HTMLElement>();
@@ -228,14 +231,16 @@
     </BarGlass>
   </header>
   <!-- The line: its rows run to the card's edges, each making its own padding there.
-       A row the keyboard or a chip brings into view lands clear of the title and the names pinned under it. -->
+       A row the keyboard or a chip brings into view lands clear of the title and the names pinned under it, one more among them: its own task's. -->
   <div
     data-slot="body"
     bind:this={body}
     data-floor="scroller"
-    class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto touch-pan-y head-fade-scroller pbs-body-top scroll-pt-(--plan-head-room) fold-room-items"
+    class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto touch-pan-y head-fade-scroller pbs-body-top scroll-head-cover fold-room-items"
     style:--more-px="0"
-    style:--plan-head-room="calc(var(--spacing-body-top) + {pinsTall})"
+    style:--head-cover={pinned.pins.length > 0
+      ? `${pinsFoot + PIN_ROW}px`
+      : "var(--spacing-body-top)"}
   >
     {#if steps.length > 0}
       {const Shape = $derived(SHAPES[shape])}

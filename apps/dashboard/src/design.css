@@ -4765,6 +4765,11 @@
     );
   }
 }
+/* A scroller under a head that grows (`--head-cover`, a plan's title and the
+   names it keeps): what is brought into view in it stops below that. */
+@utility scroll-head-cover {
+  scroll-padding-block-start: var(--head-cover);
+}
 /* A box whose sides take a spacing step of their own in place of the even
    room's (`--mark-px`): an option tile, padded alike on every side (the
    owner's pick on the picture tiles, 2026-11-30: padding 8). */
