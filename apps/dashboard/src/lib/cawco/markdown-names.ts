@@ -19,4 +19,6 @@ export const namedMarkdown: MarkdownFleet = {
     return { draw: "element", element: ReferenceName, id, kind };
   },
   SkillChip: SkillName,
+  // No store to ask the hub from: the picture stands as its words.
+  writtenBytes: () => null,
 };

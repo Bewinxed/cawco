@@ -31,10 +31,13 @@ import type { StageKind } from "@cawco/core/views";
 import { planWords } from "@cawco/core/words/plan";
 import { SvelteMap } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
+import type { ServedFile } from "#lib/platform/hub-file.js";
 import { hubData, type Refused } from "#lib/platform/hub-read.js";
+import { treeFile } from "./files/tree-file";
 import { conversationHref } from "./links";
 import {
   folderFileHref,
+  folderRawFile,
   readTask,
   stageLabel,
   type TaskView,
@@ -251,10 +254,31 @@ type Written = Awaited<ReturnType<typeof readWritten>>;
 const answeredFiles = new SvelteMap<string, Written | null>();
 
 /** The file `path` names in session `session`, a path from its folder or its project's: undefined while asked, null when neither has it. */
-const writtenIn = (session: string, path: string): Thing | null | undefined => {
-  const file = askOnce(answeredFiles, `file:${session}/${path}`, () =>
+const writtenFile = (
+  session: string,
+  path: string
+): Written | null | undefined =>
+  askOnce(answeredFiles, `file:${session}/${path}`, () =>
     readWritten(session, path)
   );
+
+/** The bytes of {@link writtenFile}, for a picture drawn in the words that name it. */
+export const writtenBytes = (
+  session: string,
+  path: string
+): ServedFile | null | undefined => {
+  const file = writtenFile(session, path);
+  return (
+    file &&
+    (file.kind === "folder"
+      ? folderRawFile(file.projectId, file.path)
+      : treeFile(file.tree, file.path).file)
+  );
+};
+
+/** {@link writtenFile} as its chip reads it. */
+const writtenIn = (session: string, path: string): Thing | null | undefined => {
+  const file = writtenFile(session, path);
   return (
     file && {
       label: "",

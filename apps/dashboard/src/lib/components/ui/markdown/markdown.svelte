@@ -46,6 +46,7 @@
     link,
     inlineCode,
     code,
+    image,
     when,
   }: MarkdownLooks &
     MarkdownSnippets & {
@@ -262,6 +263,7 @@
   class={rootClass}
   {animated}
   {code}
+  {image}
   {inlineCode}
   {link}
   options={options()}
