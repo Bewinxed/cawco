@@ -9,21 +9,20 @@
  * still (27.3 Simulator, 2026-12-26: all made in one update, one frame of the
  * recording with the card gone and nothing in its place).
  *
- * So a move's clock is held at its start through the frames that lay the move
- * out ({@link LAID_OUT}), with every animation on it ({@link goesWith}): each
- * is drawn where it sets out from. In the next frame's callbacks they are all
+ * So a move's clock is held at its start through the frame that lays the move
+ * out, the press's, with every animation on it ({@link goesWith}): each is
+ * drawn where it sets out from. In the next frame's callbacks they are all
  * started, on that frame's time. What the press and that layout cost is no
  * part of the move then: started in the press, a move had run most of its way
- * by its first drawn frame on a phone.
+ * by its first drawn frame on a phone. All of the move is made in that one
+ * layout, or it would start in two: what the press changes of the room is
+ * told before it (ComposerStack `turnRow`).
  */
-
-/** The frames a move is laid out in: the press's, which moves the pill and the rows, and the one after, which gives back the room the rows were held in (ScrollPin `#giveRideBack`) and carries them by it. */
-const LAID_OUT = 2;
 
 /** Each clock still held, and what waits on it. */
 const held = new WeakMap<Animation, Animation[]>();
 
-/** The clock of a move `ms` long on `easing`: held until the frames that lay it out are drawn, or over at once where it takes no time. */
+/** The clock of a move `ms` long on `easing`: held until the frame that lays it out is drawn, or over at once where it takes no time. */
 export function moveClock(ms: number, easing: string): Animation {
   const clock = new Animation(
     new KeyframeEffect(null, null, { duration: ms, easing }),
@@ -36,11 +35,7 @@ export function moveClock(ms: number, easing: string): Animation {
   }
   clock.pause();
   held.set(clock, []);
-  const next = (frames: number) =>
-    requestAnimationFrame(() =>
-      frames > 0 ? next(frames - 1) : setOut(clock)
-    );
-  next(LAID_OUT);
+  requestAnimationFrame(() => requestAnimationFrame(() => setOut(clock)));
   return clock;
 }
 

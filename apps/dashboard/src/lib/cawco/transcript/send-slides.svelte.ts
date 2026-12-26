@@ -350,7 +350,7 @@ export class SendSlides {
         feet: Map<HTMLElement, number>;
         kind: "drawn";
       }
-    | { at: number; kind: "room"; room: number }
+    | { at: number; kind: "room"; pill: number; room: number }
     | null = null;
 
   /** The room under the list as the last update drew it (`roomHeight`), px: what a stack's move changes it from. */
@@ -655,6 +655,7 @@ export class SendSlides {
     this.footWas = {
       at: performance.now(),
       kind: "room",
+      pill: move.pill,
       room: this.#roomDrawn,
     };
   }
@@ -803,7 +804,9 @@ export class SendSlides {
     if (was.kind === "drawn") {
       return { boxes, end: was.end, feet: was.feet, room: room.top, view };
     }
-    const grown = room.height - was.room;
+    // What the change added to the scroll's range: the room's own, and the
+    // pill's, which stands under it.
+    const grown = room.height - was.room + was.pill;
     const end = Math.min(
       room.top,
       room.top +

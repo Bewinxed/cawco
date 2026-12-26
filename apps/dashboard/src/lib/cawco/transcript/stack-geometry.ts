@@ -120,12 +120,12 @@ export const stackRoomOf = (column: number, gap: number, tray: number) =>
 
 /** The room over the pill as one read takes it. */
 export interface RoomRead {
+  /** How tall a minimized question's bar stands on the pill, the step under it with it, there or not, px. */
+  bar: number;
   /** The pill's height, px. */
   base: number;
   /** The pane's column over the pill, where the pill comes to rest, px. */
   column: number;
-  /** The pill's own first row's height (a minimized question's bar), 0 while it stands out of the pill's rows. */
-  row: number;
   /** The pill's width, px. */
   width: number;
 }
@@ -167,7 +167,6 @@ export function readRoom(parts: {
   dock: HTMLElement;
   left: number;
   pill: HTMLElement;
-  row: HTMLElement | null | undefined;
   shell: HTMLElement;
 }): RoomRead {
   const column =
@@ -175,10 +174,13 @@ export function readRoom(parts: {
     parts.dock.getBoundingClientRect().top -
     parts.left -
     movedBetween(parts.shell, parts.dock);
+  const style = getComputedStyle(parts.shell);
+  const step = (name: string): number =>
+    Number.parseFloat(style.getPropertyValue(name)) || 0;
   return {
+    bar: step("--spacing-row-compact") + step("--spacing-items"),
     base: parts.pill.offsetHeight,
     column: Math.max(0, column),
-    row: parts.row?.offsetHeight ?? 0,
     width: parts.pill.offsetWidth,
   };
 }

@@ -951,7 +951,6 @@
       keys: () => paneVisible,
       pill: () => pill,
       reach: () => dockFoot.drawn,
-      row: () => askedRow,
       shell: () => shell,
       shortcut: (event) => canvas.key(event),
       showing: () => showing,
@@ -1231,16 +1230,30 @@
   const askedBar = $derived(
     !!(fleet && ask && grown.askParks && (grown.minimized || ask.arriving))
   );
-  /** The minimized question's row on the pill, built with the parked question (design.css `asked-row`): the stack carries the cards over it as it comes or goes (ComposerStack `#carry`). */
-  let askedRow = $state<HTMLElement>();
   /** The bar came in front with its conversation: it stands from that switch's first frame, with no fold for it to follow (design.css `asked-row`). */
   let barStands = $state(false);
   let barIn = untrack(() => showing);
+  /** The bar as last drawn, and whether the page was arriving then, when a screen but a phone's draws none. */
+  let barWas = untrack(() => ({
+    arriving: !!ask?.arriving,
+    stands: askedBar,
+  }));
   $effect.pre(() => {
     const now = showing;
     const bar = askedBar;
+    const comes = !!ask?.arriving;
     untrack(() => {
       barStands = bar && (barStands || now !== barIn);
+      // Pressed in or out, with its conversation in front: the pill's height
+      // is told ahead of its layout.
+      if (
+        now === barIn &&
+        bar !== barWas.stands &&
+        !(comes || barWas.arriving)
+      ) {
+        dockFoot.turnRow(stack.turnRow(bar));
+      }
+      barWas = { arriving: comes, stands: bar };
       barIn = now;
     });
   });
@@ -2000,7 +2013,6 @@
                at once with motion reduced or a fold a hand made. -->
           <div
             data-slot="asked"
-            bind:this={askedRow}
             data-shown={askedBar || undefined}
             data-under={stack.layer === "waiting" || undefined}
             data-arriving={ask.arriving || undefined}
