@@ -43,13 +43,20 @@ import { sessionEnvironment } from "@cawco/core/session-env";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { ToolSpec } from "@cawco/core/tools";
-import { toolSpec } from "@cawco/core/tools";
+import { CODEX_VERSION, toolSpec } from "@cawco/core/tools";
+import { codexWords } from "@cawco/core/words/codex";
 import { Deferred, Effect, Exit, Schedule } from "effect";
 import { EXEC_SERVER } from "../boundary/processes";
 import { type NativeBinary, nativeEnv } from "../codex-native";
 import { runFork, runPromise } from "../daemon-runtime";
 import { isSignInRefused, markSignInRefused } from "../refused-signins";
-import { resolveBin, runnable, toolGate, toolPath } from "../tools";
+import {
+  resolveBin,
+  runnable,
+  type ToolGate,
+  toolGate,
+  toolPath,
+} from "../tools";
 import type * as V2 from "./codex-protocol/v2.gen";
 import { type CodexPeer, withAppServer } from "./codex-rpc";
 import { OWN_RULES } from "./codex-rules";
@@ -73,12 +80,14 @@ export type CodexStart = Extract<NativeBinary, { kind: "native" }>;
  * fronts, as `@openai/codex`'s launcher finds it (tools.ts `runnable`,
  * codex-native.ts `codexNative`), so no `node` is needed; refused unless it
  * is the one release CawCo runs (core `CODEX_VERSION`), in the gate's own
- * words. The launcher itself is never run.
+ * words, or `refused`'s. The launcher itself is never run.
  */
-export const codexToStart = async (): Promise<CodexStart> => {
+export const codexToStart = async (
+  refused: (gate: ToolGate) => string | undefined = ({ words }) => words
+): Promise<CodexStart> => {
   const gate = await toolGate(CODEX_SPEC);
   if (gate.refused) {
-    throw new Error(gate.words);
+    throw new Error(refused(gate));
   }
   const run = gate.path ? runnable(CODEX_SPEC, gate.path) : undefined;
   if (run?.kind !== "native") {
@@ -86,6 +95,12 @@ export const codexToStart = async (): Promise<CodexStart> => {
   }
   return run;
 };
+
+/** The Codex that reads what Codex stored: the one a start runs, its refusal saying what the reading lacks, as nothing was to be started. */
+export const codexToRead = (): Promise<CodexStart> =>
+  codexToStart(({ version }) =>
+    codexWords.readingTakes(CODEX_VERSION, version ?? null)
+  );
 
 /** Why a Codex session needs an account, in the words its start is refused with. */
 export const CODEX_NEEDS_ACCOUNT =

@@ -24,7 +24,7 @@ import { writeStateFile } from "@cawco/core/state-file";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { nativeEnv } from "../codex-native";
 import { toolPath } from "../tools";
-import { codexToStart, linkFleetSkills } from "./codex-home";
+import { codexToRead, linkFleetSkills } from "./codex-home";
 import { commandEnd, toolResultOf, toolUseOf } from "./codex-items";
 import type * as V2 from "./codex-protocol/v2.gen";
 import { type CodexPeer, withAppServer } from "./codex-rpc";
@@ -36,7 +36,7 @@ const readerHome = (): string => join(codexStoreDir(), "reader");
 export const inStore = async <T>(
   work: (peer: CodexPeer) => Promise<T>
 ): Promise<T> => {
-  const codex = await codexToStart();
+  const codex = await codexToRead();
   const home = readerHome();
   const store = codexStoreDir();
   await makeFolder(join(store, "db"));

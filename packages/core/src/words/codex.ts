@@ -2,6 +2,9 @@ import { leakWords } from "./leaks";
 
 /** What a person or a session's model reads of a Codex session, beside the words every harness shares. */
 export const codexWords = {
+  /** Why what Codex stored can't be read while the machine's Codex is another release (`installed`; null: none, or one that says no version). Ends a sentence that names the sessions. */
+  readingTakes: (wanted: string, installed: string | null) =>
+    `reading them takes Codex ${wanted}, and ${installed ? `${installed} is installed` : "that release isn't installed"}`,
   /** The boundary the session's commands run in stopped and another runs: the commands that went with it. */
   boundaryBack: (commands: readonly string[]) => {
     const it = commands.length === 1 ? "it" : "them";

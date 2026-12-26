@@ -2221,22 +2221,22 @@ public enum Words {
         // packages/core/src/words/catalog.ts `catalogWords`
         /// One harness on `machine` didn't list in time: its sessions are the ones it listed last.
         public static func harnessDidntAnswer(harness: String, machine: String, seconds: Int) -> String {
-            "\(harness) on \(machine) didn't answer within \(seconds) s, so its stored sessions are the ones it listed last."
+            "\(harness) sessions on \(machine) may be out of date: \(harness) didn't answer within \(seconds) s."
         }
 
-        /// One harness on `machine` couldn't list (its listing threw), in harnessDidntAnswer's voice.
+        /// One harness on `machine` couldn't list (its listing threw), in harnessDidntAnswer's voice; `error` a clause, its full stop put here.
         public static func harnessCouldntList(harness: String, machine: String, error: String) -> String {
-            "\(harness) on \(machine) couldn't list its stored sessions (\(error)), so they are the ones it listed last."
+            "\(harness) sessions on \(machine) may be out of date: \(error)."
         }
 
         /// One harness on `machine` didn't list in time and never has since the hub started: nothing of it is shown.
         public static func harnessDidntAnswerYet(harness: String, machine: String, seconds: Int) -> String {
-            "\(harness) on \(machine) didn't answer within \(seconds) s and hasn't listed its stored sessions yet, so none of them are shown."
+            "\(harness) sessions on \(machine) aren't shown: \(harness) didn't answer within \(seconds) s."
         }
 
         /// One harness on `machine` couldn't list, and never has since the hub started, in harnessDidntAnswerYet's voice.
         public static func harnessCouldntListYet(harness: String, machine: String, error: String) -> String {
-            "\(harness) on \(machine) couldn't list its stored sessions (\(error)) and hasn't listed them yet, so none of them are shown."
+            "\(harness) sessions on \(machine) aren't shown: \(error)."
         }
     }
 

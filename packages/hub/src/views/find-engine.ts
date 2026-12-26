@@ -74,6 +74,9 @@ import type { ViewMachine } from "./read";
 // @limit measured: a page; the next page's cursor rides the answer. 50 is the rows one page returns
 const MAX_LIMIT = 50;
 
+/** An error's own, which goes as the sentence it ends puts one (core words/catalog.ts). */
+const FULL_STOP = /\.$/u;
+
 /** How long an answer that asked the machines is kept for its next pages, ms. */
 const PAGE_KEPT_MS = 60_000;
 const PAGES_KEPT = 16;
@@ -539,7 +542,7 @@ export const createFindEngine = (deps: EngineDeps) => {
             : catalogWords.harnessCouldntList)(
             harnessLabel(harness),
             name,
-            error
+            error.replace(FULL_STOP, "")
           )
         ),
       ];
