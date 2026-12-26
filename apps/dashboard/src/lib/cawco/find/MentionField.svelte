@@ -133,7 +133,10 @@
   copyChips();
   const uid = $props.id();
   const menuId = `${uid}-menu`;
-  const mention = new MentionState(() => here);
+  const mention = new MentionState(
+    () => here,
+    () => phone
+  );
 
   /** Where the "@" being typed stands: its text node and offset. */
   let at: { node: Text; offset: number } | null = null;

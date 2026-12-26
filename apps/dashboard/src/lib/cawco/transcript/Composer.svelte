@@ -43,7 +43,6 @@
   import { pictureShares } from "#lib/components/ui/option-group/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { TryAgain } from "#lib/components/ui/try-again/index.js";
-  import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconChevronUp,
     IconFolder,
@@ -409,8 +408,8 @@
   let mentionField = $state<ReturnType<typeof MentionField>>();
   /** The skills `/` offers, which its field draws as chips. */
   const skills = $derived(commands.length > 0 ? skillsOf(commands) : null);
-  /** A phone's @ menu: its rows wrap, and it drags down to go. */
-  const phone = new MediaQuery(NARROW_QUERY);
+  /** A finger's @ menu: its rows are a finger's height, their titles wrap, and it drags down to go. A mouse's rows are one line at any width. */
+  const finger = new MediaQuery("(pointer: coarse)");
 
   /**
    * What the conversation says of its connection (pane-said.svelte.ts):
@@ -2291,7 +2290,7 @@
             {onkeydown}
             onkeyup={noteCaret}
             {onpaste}
-            phone={phone.current}
+            phone={finger.current}
             placeholder={fieldHint.short}
             placeholderFull={fieldHint.full}
             {skills}

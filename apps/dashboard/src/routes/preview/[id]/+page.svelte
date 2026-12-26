@@ -32,6 +32,7 @@
   import { onDestroy, onMount, untrack } from "svelte";
   import { askOpen, openAsked } from "#lib/cawco/artifact-names.svelte.js";
   import CanvasStages from "#lib/cawco/canvas/CanvasStages.svelte";
+  import { providePlaces } from "#lib/cawco/find/place-marks.js";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { namedMarkdown } from "#lib/cawco/markdown-names.js";
   import Overlays from "#lib/cawco/Overlays.svelte";
@@ -117,6 +118,9 @@
   });
   setPaneFleet(session);
   provideMarkdownFleet(() => namedMarkdown);
+  // What a comment's @ menu names wears its machine's mark; the tab holds no
+  // project but the artifact's own, so each project's folder is neutral.
+  providePlaces({ folderOf: () => null, machines: () => session.machines });
 
   $effect(() => {
     const wanted = id;

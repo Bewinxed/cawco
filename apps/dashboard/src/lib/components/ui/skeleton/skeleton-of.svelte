@@ -121,6 +121,9 @@
     type SkeletonShape,
   } from "./shape.js";
 
+  /** A box that is its parent grid's columns over again, each of its own children across them all. */
+  const SHARED = "col-span-full grid grid-cols-subgrid *:col-span-full";
+
   let {
     bones,
     empty,
@@ -163,8 +166,8 @@
     mounted?: boolean;
     /** The bones stand outside the first view: drawn once the box has fitted its layer, never in the server's HTML. */
     deferred?: boolean;
-    /** The skeleton's own box is a flex column that may shrink, which the content's children stand in. */
-    column?: boolean;
+    /** The skeleton's own box is a flex column that may shrink, which the content's children stand in; `shared`, a part of its parent's grid, whose columns they stand on. */
+    column?: boolean | "shared";
     /** Where the skeleton's box stands in its parent: placement only. */
     class?: string;
     /** The piece itself, drawn once it has its data (from the start, unseen, with `mounted`). */
@@ -608,7 +611,9 @@
 <div
   class={cn(
     "relative",
-    column ? "flex min-h-0 flex-col" : "flow-root",
+    column === "shared" && SHARED,
+    column === true && "flex min-h-0 flex-col",
+    !column && "flow-root",
     fill && "h-full",
     className
   )}
@@ -627,7 +632,11 @@
     <div
       class={loading
         ? ["invisible absolute top-0 left-0 w-full", fill && "h-full"]
-        : [column && "flex min-h-0 flex-auto flex-col", fill && "h-full"]}
+        : [
+            column === "shared" && SHARED,
+            column === true && "flex min-h-0 flex-auto flex-col",
+            fill && "h-full",
+          ]}
       aria-hidden={loading ? "true" : undefined}
       data-skeleton-content
       {@attach !loading && handOver}

@@ -81,6 +81,12 @@
       )}
     ></span>
   {/if}
+  {#if conversation?.parent}
+    <span data-slot="find-peek-label" class="text-tx-2">started by</span>
+    <span data-slot="value" class="min-w-0 text-tx"
+      >{conversation.parent.title}</span
+    >
+  {/if}
   {#if conversation?.lastReport}
     <span data-slot="find-peek-label" class="text-tx-2">last</span>
     <span data-slot="value" class="min-w-0 text-tx"
