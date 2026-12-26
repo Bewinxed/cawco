@@ -1581,7 +1581,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       const why = `its machine's listener at ${hostOf(at)}:${at.port} didn't answer the hub: ${causeOf(error)}`;
       previewFailed(HOP, key, why);
       upstreams.unreachable(key, at);
-      return downResponse("machine", 502, why);
+      return downResponse("machine", 502, why, { request });
     }
     return new Response(response.body, {
       status: response.status,
@@ -1611,7 +1611,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return downResponse(
         reached.down,
         STOP_STATUS[reached.stop.kind],
-        reached.down === "reach" ? reached.error : undefined
+        reached.down === "reach" ? reached.error : undefined,
+        { request }
       );
     }
     const as = { direct, pass };
@@ -1679,7 +1680,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return downResponse(
         back.down,
         back.down === "gone" ? GONE_STATUS : STOP_STATUS.away,
-        back.why ?? undefined
+        back.why ?? undefined,
+        { request }
       );
     }
     const row = env.store.rowAt(key);
@@ -1691,7 +1693,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return downResponse(
         reached.down,
         STOP_STATUS[reached.stop.kind],
-        reached.down === "reach" ? reached.error : undefined
+        reached.down === "reach" ? reached.error : undefined,
+        { request }
       );
     }
     return relay(request, server, key, reached.upstream, as);
