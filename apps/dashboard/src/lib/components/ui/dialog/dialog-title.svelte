@@ -5,11 +5,13 @@
   /** Its callers' looks: a path, cut to one
       line from its start (its leaf stays, wrapped in a `<bdi>`) in the mono
       face at the label size. Read out but not drawn
-      (`visible: false`) where the dialog's content names itself on screen. */
+      (`visible: false`) where the dialog's content names itself on screen.
+      Its `<bdi>` stays inline: a heading's names are boxed (design.css),
+      and a box clips its own end where the title should cut its start. */
   const dialogTitleVariants = tv({
     base: "type-title",
     variants: {
-      look: { path: "dir-rtl truncate type-code" },
+      look: { path: "dir-rtl truncate type-code *:inline" },
       visible: { true: "", false: "sr-only" },
     },
     defaultVariants: { visible: true },
