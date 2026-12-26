@@ -30,14 +30,7 @@
  * default branch's finds nothing under its names, and compiles for itself.
  */
 import { existsSync } from "node:fs";
-import {
-  copyFile,
-  lstat,
-  readdir,
-  rename,
-  rm,
-  stat,
-} from "node:fs/promises";
+import { copyFile, lstat, readdir, rename, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { LOCKFILES } from "@cawco/core/deps";
 import { makeFolder } from "@cawco/core/folders";

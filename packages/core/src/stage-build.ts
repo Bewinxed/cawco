@@ -31,22 +31,13 @@
 import { isRecord } from "./is-record";
 import type { SectionPlan } from "./section-plan";
 
-/**
- * The stage's own route that builds a canvas (`POST`, a
- * {@link CanvasBuildAsk}), answered with a {@link CanvasBuildOutput}: asked
- * by the daemon next to it, never through a preview.
- */
-export const BUILD_PATH = "/__cawco/build";
-
-/** What the daemon asks its stage to build: the states files (from the toolchain root), the folder it builds into, and the address its files are served under. */
+/** What the daemon asks a build's process for (agent stage-host host.ts `answerBuild`): the states files (from the toolchain root), the folder it builds into, and the address its files are served under. */
 export interface CanvasBuildAsk {
   /** The address every file of the build is served under, `/` at both ends ({@link builtFilesBase}). */
   base: string;
   files: string[];
   /** The build's folder under the stage's own `.cawco/stage/builds/`: the artifact's id. */
   name: string;
-  /** Its process runs at the lowest priority ({@link StageBuild} `quiet`). */
-  quiet?: true;
 }
 
 /** The interface between CawCo's canvas and a build's width document, by number: a canvas draws the builds of the number it knows, and any other is made again. */

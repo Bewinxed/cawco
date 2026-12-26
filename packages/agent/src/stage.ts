@@ -140,7 +140,6 @@ import {
   WRITE_PATH,
 } from "@cawco/core/stage";
 import {
-  BUILD_PATH,
   builtFilesBase,
   type CanvasBuildAsk,
   type PagesBuildOutput,
@@ -1380,12 +1379,9 @@ const compileDesigns: CompileDesigns = async (ref, states, out) => {
     upFrom(dirname(join(ref.path, file)), ref.path).find(toolchainAt)
   );
   for (const [root, files] of roots) {
-    if (
-      !(
-        root &&
-        frameworksOf(dependencyNames(root, ref.path)).includes("svelte")
-      )
-    ) {
+    if (!(
+      root && frameworksOf(dependencyNames(root, ref.path)).includes("svelte")
+    )) {
       continue;
     }
     const first = join(ref.path, files[0] ?? "");
@@ -2776,7 +2772,7 @@ const buildsRunning = makeJoin<string, StageBuildAnswer, Error>();
 /**
  * How many builds run at once on this machine, a stage's own designs' beside
  * one another as different stages' are, each in a process of its own
- * (stage-host host.ts `buildInChild`): one for every 16 GB of its memory
+ * (stage-host host.ts `answerBuild`): one for every 16 GB of its memory
  * (the dashboard's New Session peaked at 1.1 GB, 2026-12-22). A build that
  * stands, and a story's read, take no room here.
  */
@@ -2816,7 +2812,7 @@ const CanvasBuildOutputSchema = z.object({
  * (stage-build.ts `readsMoved`), read in the folder its session works in
  * with no clone cut and no stage woken; a `look` ends there, saying whether
  * an edit moved one of its files; else the one this machine kept, when it stands; else built
- * now by the stage of its states files, started or woken for it, and kept.
+ * now in a process of its own ({@link buildAt}), and kept.
  * Answered as it is kept, whichever of its stories were read yet: the hub
  * asks those a view shows by name (`read`, {@link readNow}).
  * A build that can't be made answers why, in the stage's words.
@@ -2917,7 +2913,34 @@ const designAt = async (
   }
   const at = pages ? join(tree.folder, "package.json") : first;
   await installedFor(tree, dirname(at));
-  return { at, first, named, pages, tree };
+  return { at, named, pages, tree };
+};
+
+/** What a build's process says last (stage-host host.ts `answerBuild`), after whatever its project's own plugins print. */
+const BuildAnswerSchema = z.object({
+  built: z.unknown().optional(),
+  failed: z.string().optional(),
+});
+
+/** Design `ask` built at `place` in a process of its own, with no stage started for it, as `schema` reads its answer; one that couldn't be made throws why, in its own words. `quiet`: nobody waits on it. */
+const buildAt = async <T>(
+  place: Parameters<typeof hostRun>[0],
+  ask: CanvasBuildAsk,
+  schema: z.ZodType<T>,
+  quiet?: boolean
+): Promise<T> => {
+  const said = await hostRun(
+    place,
+    { CAWCO_STAGE_BUILD: "1" },
+    [JSON.stringify(ask)],
+    quiet ? { before: LAST_IN_LINE } : {}
+  );
+  const last = said.trimEnd().split("\n").at(-1) ?? "";
+  const { built, failed } = BuildAnswerSchema.parse(JSON.parse(last));
+  if (failed !== undefined) {
+    throw new StageRefusal(failed);
+  }
+  return schema.parse(built);
 };
 
 async function buildNow(
@@ -2942,34 +2965,32 @@ async function buildNow(
   if (stands && reads.host === host && reads.key === ask.have) {
     return { fresh: true };
   }
-  const { at, first, named, pages, tree } = await designAt(
-    ports,
-    workspace,
-    ask
-  );
-  const { root } = stageFor(tree, at, pages);
+  const { at, named, pages, tree } = await designAt(ports, workspace, ask);
+  const place = hostPlaceOf(tree, at, pages);
+  const { root } = place;
   const kept = await buildRecord(root, ask.artifact);
   if (stands && reads.host === host && kept?.built.key === reads.key) {
     return { built: kept.built };
   }
-  const by = `a build of ${ask.artifact}`;
-  const stageNow = () =>
-    stages.get(sheetKey(tree.ref.id, relative(tree.folder, root) || "."));
-  const upBefore = stageNow()?.status === "live";
-  /** The build as its stage, `stage`, answers it by `schema`, and when it began. */
-  const asked = async <T>(stage: Stage, schema: z.ZodType<T>) => {
+  // A stage up on this root installs its project itself, and starts again on it.
+  const running = stages.get(place.key);
+  if (running?.status === "live" && (await depsMoved(running))) {
+    await wake(running, `a build of ${ask.artifact}`);
+  }
+  await ensureBoundary(tree.boundary);
+  wantMade(tree.boundary.id, compileDesigns);
+  /** The build as its process answers it by `schema`, and when it began. */
+  const asked = async <T>(schema: z.ZodType<T>) => {
     const since = Date.now();
-    const output = await answered(
-      stage,
-      BUILD_PATH,
-      "build its design graph",
-      schema,
+    const output = await buildAt(
+      place,
       {
         files: named.map((file) => relative(root, file)),
         name: ask.artifact,
         base: builtFilesBase(ask.artifact),
-        ...(ask.quiet ? { quiet: true } : {}),
-      } satisfies CanvasBuildAsk
+      },
+      schema,
+      ask.quiet
     );
     return { ms: Date.now() - since, output, since };
   };
@@ -2978,20 +2999,14 @@ async function buildNow(
       Effect.tryPromise({
         try: async () => {
           if (pages) {
-            const { ms, output, since } = await asked(
-              await rootStage(tree, tree.folder, by),
-              PagesBuildOutputSchema
-            );
+            const { ms, output, since } = await asked(PagesBuildOutputSchema);
             return {
               built: await keepPages(root, ask.artifact, host, output, ms),
               inputs: output.inputs,
               since,
             };
           }
-          const { ms, output, since } = await asked(
-            await storyStage(tree, first, by),
-            CanvasBuildOutputSchema
-          );
+          const { ms, output, since } = await asked(CanvasBuildOutputSchema);
           return {
             built: await keepBuild(
               root,
@@ -3011,11 +3026,6 @@ async function buildNow(
     )
   );
   const { built, inputs, since } = made;
-  const after = stageNow();
-  if (ask.quiet && !upBefore && after?.status === "live" && !after.viewers) {
-    // Started for this build alone: nothing keeps it, nor its workspace, standing.
-    sleep(after);
-  }
   await keepReads(
     { workspace: workspace.id, artifact: ask.artifact },
     { folder: path, tree: tree.folder },
