@@ -477,6 +477,8 @@ export interface WorkRowsDb {
   readonly liveWorkItems: () => WorkItemRow[];
   /** The work items a session delegated that are still `starting`/`running`. */
   readonly liveWorkItemsOf: (parentInstanceId: string) => WorkItemRow[];
+  /** Of {@link liveWorkItems}, those whose workspace is on `machineId`, in one read, oldest first. */
+  readonly liveWorkItemsOn: (machineId: string) => WorkItemRow[];
   /** The ids of a machine's workspaces with a clone and a live work item (starting or running), or one of `landing`'s items (the items whose landing runs now). */
   readonly liveWorkspacesOn: (
     machineId: string,
@@ -1013,6 +1015,19 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         .select()
         .from(workItems)
         .where(inArray(workItems.state, ["starting", "running"]))
+        .orderBy(workItems.createdAt)
+        .all(),
+    liveWorkItemsOn: (machineId) =>
+      db
+        .select(getTableColumns(workItems))
+        .from(workItems)
+        .innerJoin(workspaces, eq(workspaces.id, workItems.workspaceId))
+        .where(
+          and(
+            inArray(workItems.state, ["starting", "running"]),
+            eq(workspaces.machineId, machineId)
+          )
+        )
         .orderBy(workItems.createdAt)
         .all(),
     blockedWorkItems: () =>

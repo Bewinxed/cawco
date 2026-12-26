@@ -5501,15 +5501,6 @@ export const createWorkItems = ({
     };
   };
 
-  /** The live items on `machineId`, in a clone or with host scope. */
-  const liveItemsOn = (machineId: string): WorkItemRow[] =>
-    db
-      .liveWorkItems()
-      .filter(
-        (item) =>
-          db.workspacesNamed(item.workspaceId)[0]?.machineId === machineId
-      );
-
   /** What a spawn or an inputs ask of a session with no work item says of where it works: nothing while the hub has no word of it. */
   const workplaceWord = ({
     id,
@@ -6421,7 +6412,7 @@ export const createWorkItems = ({
      */
     pauseChanged(machineId: string): void {
       // Every live item on it, a host-scope one's too (no active clone lists it).
-      for (const item of liveItemsOn(machineId)) {
+      for (const item of db.liveWorkItemsOn(machineId)) {
         published(item);
       }
       for (const queued of db.queuedWorkItems()) {
@@ -7209,7 +7200,7 @@ export const createWorkItems = ({
     closeGateClones: workspaces.closeGateClones,
 
     resumeLandings(machineId: string): void {
-      for (const item of liveItemsOn(machineId)) {
+      for (const item of db.liveWorkItemsOn(machineId)) {
         const { submission } = item;
         if (
           !(item.landingSince && submission) ||
