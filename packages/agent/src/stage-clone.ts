@@ -109,6 +109,7 @@ import { type FSWatcher, watch } from "chokidar";
 import { Effect, Exit, type Fiber, Scope } from "effect";
 import { z } from "zod";
 import type { AgentPorts } from "./agent-ports";
+import { pathFreed } from "./asked-archive";
 import { stopWorkspaceBoundary } from "./boundary/control";
 import { ensureBoundary } from "./boundary/ensure";
 import { closeBoundary, removeWorkspaceDirs } from "./boundary/stop";
@@ -116,6 +117,7 @@ import { poolSourceOf } from "./clone";
 import { runFork, runPromise, runSync } from "./daemon-runtime";
 import { expandHome } from "./fs";
 import { gitLive } from "./git/run";
+import { createdAt } from "./interrupted-cut";
 import { REMADE_IN_COPY } from "./layer";
 import { formatFlag, poolGitEnv, standingPool } from "./object-pool";
 import { asThrown, fromPromise } from "./rejected";
@@ -644,7 +646,8 @@ type Making = "a clone of its checkout" | "a copy of its folder";
  * A stage clone cut afresh at `boundary.path`: whatever stood there
  * let go first (a cut that never finished, one of an earlier form, of
  * another repository, or of the folder as it was before it became a
- * repository or stopped being one), `create` written as its `create.json`
+ * repository or stopped being one; what no record of a cut names is judged
+ * first, asked-archive.ts `pathFreed`), `create` written as its `create.json`
  * before anything is there (the boundary and every scan of this machine's
  * clones find it by this record), the tree made by `make`, its boundary
  * started and its record kept. A cut that fails keeps no record, says why,
@@ -658,7 +661,9 @@ const cutAfresh = async (
 ): Promise<Kept> => {
   const state = workspaceStateDir(boundary.id);
   await stopWorkspaceBoundary(boundary);
-  await removeTree(boundary.path);
+  await ((await createdAt(boundary.id)) === boundary.path
+    ? removeTree(boundary.path)
+    : pathFreed(boundary));
   await makeFolder(state);
   await rm(join(state, KEPT), { force: true });
   await forgetInstalls(boundary.id);
