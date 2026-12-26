@@ -1,0 +1,13 @@
+language js
+
+// Every effect the agent runs from outside an effect goes through its own
+// runner (packages/agent/src/daemon-runtime.ts), whose context gives each
+// fiber the agent's clock and logger. Effect's own `Effect.run*` gives it
+// neither: a sleep, a timeout or a retry in it holds the daemon's process
+// open and outlives its close, and a log line in it skips the house format.
+`Effect.$run` as $hit where {
+  $filename <: includes "packages/agent/src/",
+  $filename <: not includes "packages/agent/src/daemon-runtime.ts",
+  $run <: r"run(?:Fork|Callback|Promise|PromiseExit|Sync|SyncExit)(?:With)?",
+  register_diagnostic(span=$hit, message="Effect's own run has neither the agent's clock nor its logger: call runPromise, runPromiseExit, runFork, runSync or runSyncExit from packages/agent/src/daemon-runtime.ts, or letGo, later or every for work nobody awaits (scripts/lint/agent-runs-own.grit).")
+}

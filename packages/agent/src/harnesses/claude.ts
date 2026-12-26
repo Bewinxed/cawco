@@ -1614,7 +1614,7 @@ class Turn {
   /** The end of the turn in flight: at once when none is. */
   settled(): Promise<void> {
     return this.busy
-      ? Effect.runPromise(Deferred.await(this.#ended))
+      ? runPromise(Deferred.await(this.#ended))
       : Promise.resolve();
   }
 }

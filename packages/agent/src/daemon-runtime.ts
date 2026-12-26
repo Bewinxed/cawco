@@ -7,7 +7,8 @@
  * {@link every}. Effect code forks in a scope it holds
  * (`Effect.forkScoped`). A bare `Effect.run*` anywhere else in
  * packages/agent/src runs without that context: its waits hold the process
- * open, and its log lines are not the house's.
+ * open, and its log lines are not the house's. Lint refuses one
+ * (scripts/lint/agent-runs-own.grit).
  *
  * The context gives every fiber two things:
  *
