@@ -550,6 +550,6 @@ export const workspaceNeeds = (
     available: false,
     missing,
     installCommand,
-    reason: workspaceNeedsRefusal(missing, installCommand),
+    reason: workspaceNeedsRefusal("machine", missing, installCommand),
   };
 };

@@ -7,13 +7,12 @@
  * that namespace.
  *
  * The one answer, {@link hostWorkspaceNeeds}, is what the machine reports
- * (capabilities.ts), what a delegate and a boundary are refused by
- * (workspace.ts, ensure.ts), what the agent logs as it starts and what the
- * installer ends on (cli welcome.ts). The programs are looked for on every
- * read. A view that was made is kept until the agent restarts; a refusal is
- * tried again wherever the machine may have been put right: at a delegate's
- * start, at a probe a person asked for, and on the agent's own beat while it
- * stands (daemon.ts).
+ * (capabilities.ts), what a delegate, a preview and a boundary are refused by
+ * (workspace.ts, stage.ts, ensure.ts), what the agent logs as it starts and
+ * what the installer ends on (cli welcome.ts), each worded for what was asked
+ * for. The programs are looked for on every read. A view that was made is
+ * kept until the agent restarts; a refusal is tried again when someone meets
+ * it or asks, and by itself ({@link keepLookingWhileRefused}).
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import {
@@ -28,12 +27,19 @@ import type {
 import { hostEnvironment } from "@cawco/core/session-env";
 import { spawnRead, untether } from "@cawco/core/tether";
 import { unhandled } from "@cawco/core/unhandled";
-import { workspaceViewWords } from "@cawco/core/words/workspace-needs";
+import {
+  type WorkspaceAsked,
+  workspaceNeedsRefusal,
+  workspaceRefusal,
+  workspaceViewWords,
+} from "@cawco/core/words/workspace-needs";
 import {
   systemProgram,
   trustedPath,
   workspaceNeeds,
 } from "@cawco/core/workspace-needs";
+import { Effect, Latch, Schedule } from "effect";
+import { fromPromise } from "../rejected";
 import { viewLaunch } from "../view-launch";
 import { walls } from "./outer";
 
@@ -41,6 +47,7 @@ import { walls } from "./outer";
 interface Refused {
   command: string;
   said: string;
+  wayOut: string;
   why: string;
 }
 
@@ -86,7 +93,7 @@ const causeOf = (bwrap: string): Omit<Refused, "said"> => {
     // restriction among them.
     const lines = off.map(({ name, on }) => `'${name}=${on}'`).join(" ");
     return {
-      why: workspaceViewWords.usernsOff(
+      ...workspaceViewWords.usernsOff(
         bwrap,
         off.map(({ name }) => `${name}=0`).join(", ")
       ),
@@ -97,7 +104,7 @@ const causeOf = (bwrap: string): Omit<Refused, "said"> => {
   // where AppArmor restricts, bwrap then needs one of its own to start at all.
   if (nestedBwrapLabel()) {
     return {
-      why: workspaceViewWords.nested(bwrap),
+      ...workspaceViewWords.nested(bwrap),
       command: [
         ...NESTED_BOUNDARY_ROOT_COMMANDS,
         ...(appArmorRestricts() ? [allowByAppArmor(bwrap)] : []),
@@ -107,15 +114,15 @@ const causeOf = (bwrap: string): Omit<Refused, "said"> => {
   // Before AppArmor's: a container reads its host's sysctl, and nothing run
   // inside it loads a profile.
   if (contained()) {
-    return { why: workspaceViewWords.container(bwrap), command: "" };
+    return { ...workspaceViewWords.container(bwrap), command: "" };
   }
   if (appArmorRestricts()) {
     return {
-      why: workspaceViewWords.apparmor(bwrap),
+      ...workspaceViewWords.apparmor(bwrap),
       command: allowByAppArmor(bwrap),
     };
   }
-  return { why: workspaceViewWords.unknown(bwrap), command: "" };
+  return { ...workspaceViewWords.unknown(bwrap), command: "" };
 };
 
 const refusedBy = (said: string): Refused => ({
@@ -189,46 +196,88 @@ const viewRefusal = (again: boolean): Promise<Refused | undefined> => {
 };
 
 /**
- * The `workspace` capability: the programs this machine lacks for a delegate's
- * workspace, else why it refuses to make one, else that it can. `need` narrows
- * the programs to the walls' (a boundary of a person's own folder, which no
- * checkout is cut for); `again` tries a refused view once more.
+ * How often a refused view is looked at again by itself: closely while the
+ * person may be putting it right, then rarely, since a kernel that refuses a
+ * look may write it in its log.
+ */
+const LOOKS = Schedule.spaced("30 seconds").pipe(
+  Schedule.upTo({ duration: "10 minutes" }),
+  Schedule.concat(Schedule.spaced("10 minutes"))
+);
+
+/** Opened when someone meets a refusal or asks again: the close looks start over. */
+const met = Latch.makeUnsafe();
+
+/** One look: a view that was refused is tried once more. */
+const look = fromPromise(async () => {
+  if (answer?.refused) {
+    await viewRefusal(true);
+  }
+}).pipe(Effect.ignore({ log: true }));
+
+/** The agent's own looks at a refused view, on {@link LOOKS} from its start and from each time one is met; a view that works is never tried again. */
+export const keepLookingWhileRefused = Effect.forever(
+  Effect.suspend(() => {
+    met.closeUnsafe();
+    return Effect.raceFirst(met.await, Effect.schedule(look, LOOKS));
+  })
+);
+
+/**
+ * The `workspace` capability: the programs this machine lacks for a
+ * workspace, else why it refuses to make one, else that it can, its refusal
+ * worded for what was `asked` for. `need` narrows the programs to the walls'
+ * (a preview's, which may need no checkout); `again` is someone meeting it or
+ * asking, so a refused view is tried once more.
  */
 export const hostWorkspaceNeeds = async ({
+  asked = "machine",
   again = false,
   need,
 }: {
+  asked?: WorkspaceAsked;
   again?: boolean;
   need?: WorkspaceTool["need"];
 } = {}): Promise<MachineCapability> => {
   const programs = workspaceNeeds(undefined, need);
+  if (!programs.available) {
+    return {
+      ...programs,
+      reason: workspaceNeedsRefusal(
+        asked,
+        programs.missing ?? [],
+        programs.installCommand
+      ),
+    };
+  }
   // Only Linux makes a view, and a daemon inside a workspace's walls none.
-  if (
-    !programs.available ||
-    process.platform !== "linux" ||
-    walls() !== "bwrap"
-  ) {
+  if (process.platform !== "linux" || walls() !== "bwrap") {
     return programs;
   }
   const refused = await viewRefusal(again);
   if (!refused) {
     return programs;
   }
-  const { command, said, why } = refused;
+  if (again) {
+    met.openUnsafe();
+  }
+  const { command, said, why, wayOut } = refused;
   return {
     id: "workspace",
     available: false,
-    blocked: { said, why },
+    blocked: { said, why: workspaceRefusal("machine", why, wayOut, "") },
     installCommand: command,
-    // As a refusal it ends on the command, pasted whole; with none, the
-    // words are bwrap's, which say more than the sentence does.
-    reason: `${why}\n${command || said}`,
+    // With no command, bwrap's own words say more than the sentence does.
+    reason: workspaceRefusal(asked, why, wayOut, command || said),
   };
 };
 
-/** Refuses, in {@link hostWorkspaceNeeds}' words, while this machine can't hold a delegate's workspace. */
-export const refuseShortOfWorkspace = async (): Promise<void> => {
-  const needs = await hostWorkspaceNeeds({ again: true });
+/** Refuses `asked`, in {@link hostWorkspaceNeeds}' words, while this machine can't make what it runs in. */
+export const refuseShortOfWorkspace = async (
+  asked: Exclude<WorkspaceAsked, "machine">,
+  need?: WorkspaceTool["need"]
+): Promise<void> => {
+  const needs = await hostWorkspaceNeeds({ asked, again: true, need });
   if (!needs.available) {
     throw new Error(needs.reason);
   }
