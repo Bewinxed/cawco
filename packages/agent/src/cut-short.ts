@@ -80,6 +80,7 @@ import { putMarks } from "./folder-marks";
 import {
   ensureView,
   type FolderWork,
+  isCopiedUp,
   type Layer,
   viewPath,
   workOf,
@@ -163,24 +164,31 @@ const readEarlier = async (carry: string): Promise<Earlier> => {
   };
 };
 
-/** What the view's own layers have at a path: a file or link, a folder, or the mark of a deletion. */
-type Mine = "deleted" | "entry" | "folder";
+/** What the view's own layers have at a path: a file or link, a folder the delegate `made`, a `folder` it only wrote or deleted in, or the mark of a deletion. */
+type Mine = "deleted" | "entry" | "folder" | "made";
+
+/** {@link Mine} of the entry `found` at `at` in one of the view's uppers. */
+const mineOf = (at: Bytes, found: Stat): Mine => {
+  if (found.isDirectory()) {
+    return isCopiedUp(textOf(at)) ? "folder" : "made";
+  }
+  return found.isCharacterDevice() && found.rdev === 0n ? "deleted" : "entry";
+};
 
 const mineIn = async (layer: Layer): Promise<Map<Bytes, Mine>> => {
   const mine = new Map<Bytes, Mine>();
   for (const mount of layer.mounts ?? []) {
     const under = bytesOf(wayFrom(layer.folder, mount.at));
+    const upper = bytesOf(mount.upper);
     const look = async (dir: Bytes): Promise<void> => {
-      for (const name of await namesIn(pathIn(bytesOf(mount.upper), dir))) {
+      for (const name of await namesIn(pathIn(upper, dir))) {
         const path = pathIn(dir, name);
-        const found = await statAt(pathIn(bytesOf(mount.upper), path));
-        const at = pathIn(under, path);
+        const found = await statAt(pathIn(upper, path));
+        if (found) {
+          mine.set(pathIn(under, path), mineOf(pathIn(upper, path), found));
+        }
         if (found?.isDirectory()) {
-          mine.set(at, "folder");
           await look(path);
-        } else if (found) {
-          const isMark = found.isCharacterDevice() && found.rdev === 0n;
-          mine.set(at, isMark ? "deleted" : "entry");
         }
       }
     };
@@ -287,6 +295,13 @@ export const cutShortOf = async (
     }
   }
   newer.push(...(await foldersNewer(layer, earlier, work.folders)));
+  // A folder made where the carry deleted one: the folder itself has one there too, so no change says so.
+  for (const path of earlier.deleted) {
+    const isCarried = earlier.folders.has(path) || earlier.over.has(path);
+    if (mine.get(path) === "made" && !isCarried) {
+      newer.push(path);
+    }
+  }
   return {
     answer,
     clashing: newer.filter((path) => earlier.written.has(path)),
@@ -461,14 +476,16 @@ const wayMade = async (
   }
 };
 
-/** Every path written, by the carry or in the view, with the folders it is in: what was deleted there was made anew. */
+/** Every path written, by the carry or in the view, and every folder made there, with the folders it is in: what was deleted there was made anew. */
 const madeAnew = (
   { written }: Earlier,
   mine: ReadonlyMap<Bytes, Mine>
 ): Set<Bytes> => {
-  const entries = [...mine.keys()].filter((path) => mine.get(path) === "entry");
+  const own = [...mine].flatMap(([path, is]) =>
+    is === "entry" || is === "made" ? [path] : []
+  );
   return new Set(
-    [...written, ...entries].flatMap((path) => [path, ...foldersOver(path)])
+    [...written, ...own].flatMap((path) => [path, ...foldersOver(path)])
   );
 };
 
@@ -486,7 +503,8 @@ const lackedIn = async (
       return there === "deleted" || there === "entry";
     });
   for (const path of earlier.written) {
-    if (isBlocked(path) || mine.get(path) === "folder") {
+    const there = mine.get(path);
+    if (isBlocked(path) || there === "folder" || there === "made") {
       clashing.push(path);
     } else if (!mine.has(path)) {
       const at = pathIn(top, path);
