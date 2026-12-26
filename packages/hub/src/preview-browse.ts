@@ -414,7 +414,7 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
       return problem(409, {
         code: "picture-save-no-workspace",
         detail:
-          "save keeps a picture in your workspace, and this session runs in none; read it without save.",
+          "save keeps a picture in your workspace, and CawCo has none on record for this session; read it without save.",
       });
     }
     const asked = await ctx.machineCalls.callAgent(
