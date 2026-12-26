@@ -356,6 +356,7 @@
       <li
         data-machine={machine.machineId}
         style:--fault-end={edges ? "var(--inset)" : "var(--spacing-items)"}
+        style:--fault-indent={edges ? "var(--inset)" : "var(--spacing-items)"}
       >
         {#if back}
           <!-- A machine coming back: its own row grows into its install's, its name kept. -->
