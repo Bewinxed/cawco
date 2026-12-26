@@ -23,10 +23,16 @@
  *   own git there) enters that namespace by `nsenter` ({@link viewArgv}), so
  *   they all read and write through one mount: two overlay mounts sharing
  *   an upper are undefined (the kernel's overlayfs.rst, "Sharing and
- *   copying layers"). Each real filesystem mounted under F gets an overlay
- *   of its own at its mount point; pseudo filesystems (proc, a tmpfs) are
- *   the host's, and so are CawCo's and the harnesses' own homes when F holds
- *   them ({@link PASSTHROUGH}). A file the
+ *   copying layers"). CawCo's and the harnesses' own homes are the host's
+ *   when F holds them ({@link PASSTHROUGH}). With other filesystems mounted
+ *   under F there is a view only for an agent run as root: each real one gets
+ *   an overlay of its own at its mount point, and pseudo filesystems (proc, a
+ *   tmpfs) are the host's. Any other user's view is made with a user
+ *   namespace ({@link hasUserNamespace}), whose mount namespace locks every
+ *   mount it inherits, and overlayfs takes no lower layer with a locked mount
+ *   below it (fs/namespace.c `clone_private_mount`: EINVAL). Such a folder is
+ *   refused, and told by what is mounted in it ({@link refusal}); a host store
+ *   like that is left out ({@link storeLayerable}). A file the
  *   delegate wrote is its own from then on; every other is F's, as the
  *   overlay last looked its name up. What is written into a file in place
  *   shows at once, and so does what a folder lists. But the kernel keeps
@@ -123,6 +129,7 @@ import {
 } from "@cawco/core/state-file";
 import { PolicySchema, WorkspaceKindSchema } from "@cawco/core/stored-shapes";
 import { UI_MOCKS } from "@cawco/core/ui-mocks";
+import { folderViewWords } from "@cawco/core/words/folder-view";
 import { cutShort } from "@cawco/core/words/helpers";
 import type {
   ChangedPath,
@@ -529,22 +536,32 @@ const LAYERED_TYPES = new Set([
 const within = (path: string, root: string): boolean =>
   root === "/" || path === root || path.startsWith(`${root}/`);
 
+/** Whether a view this agent makes has a user namespace of its own, as bwrap gives it for every user but root. */
+const hasUserNamespace = (): boolean => process.getuid?.() !== 0;
+
+/** The mounts strictly under `folder` on this host; of several at one path, the one on top. */
+const mountedIn = (folder: string): MountAt[] => [
+  ...new Map(
+    mountsIn("self")
+      .filter(({ at }) => at !== folder && within(at, folder))
+      .map((mount) => [mount.at, mount])
+  ).values(),
+];
+
 /** The mounts strictly under `folder` on this host: those layered, and those bound as the host has them. */
 const mountsUnder = (
   folder: string
 ): { bound: string[]; layered: string[] } => {
   const bound: string[] = [];
   const layered: string[] = [];
-  for (const { at, type } of mountsIn("self")) {
-    if (at !== folder && within(at, folder)) {
-      (LAYERED_TYPES.has(type) ? layered : bound).push(at);
-    }
+  for (const { at, type } of mountedIn(folder)) {
+    (LAYERED_TYPES.has(type) ? layered : bound).push(at);
   }
   const depth = (path: string) => path.split("/").length;
   const order = (a: string, b: string) => depth(a) - depth(b);
   return {
-    bound: [...new Set(bound)].sort(order),
-    layered: [...new Set(layered)].sort(order),
+    bound: bound.sort(order),
+    layered: layered.sort(order),
   };
 };
 
@@ -567,9 +584,11 @@ const fsTypeOf = (path: string): string | undefined => {
 
 /**
  * Whether a host store at `path` can be a view's lower layer: on a
- * filesystem whose files are its own ({@link LAYERED_TYPES}) or a tmpfs. A
- * store on any other (a network or FUSE mount) is left out of the view, said
- * in the log, so its refused mount never refuses the workspace's view whole.
+ * filesystem whose files are its own ({@link LAYERED_TYPES}) or a tmpfs, and
+ * with nothing mounted in it where the view has a user namespace of its own
+ * ({@link hasUserNamespace}). A store that can't (one on a network or FUSE
+ * mount) is left out of the view, said in the log, so its refused mount never
+ * refuses the workspace's view whole.
  */
 const storeLayerable = (path: string): boolean => {
   const type = fsTypeOf(path);
@@ -580,7 +599,13 @@ const storeLayerable = (path: string): boolean => {
       `[stores] the host store at ${path} is on ${type ?? "no filesystem this host names"}, which a view does not lay an overlay over, so no workspace reaches it`
     );
   }
-  return layerable;
+  const inside = hasUserNamespace() ? mountedIn(path) : [];
+  if (layerable && inside.length > 0) {
+    console.warn(
+      `[stores] the host store at ${path} has other filesystems mounted in it, at ${namedAndMore(inside.map(({ at }) => at))}, which a view of a user who isn't root does not lay an overlay over, so no workspace reaches it`
+    );
+  }
+  return layerable && inside.length === 0;
 };
 
 /** The host's state dir as a harness on this machine reads it: `XDG_STATE_HOME`, else `~/.local/state`. */
@@ -1461,7 +1486,9 @@ const overlayLoadable = (): boolean =>
  * The sentence for mount(2)'s `errno` at `at`: the call, the errno, the
  * path and the kernel, then only what was read beside them. EPERM has
  * several gates (a kernel before 5.11 for an overlay of the user's own, a
- * security module, a seccomp filter); none is named as the cause.
+ * security module, a seccomp filter); none is named as the cause. EINVAL of
+ * an overlay over a folder with something mounted in it is told by that
+ * alone (module doc).
  */
 const refusal = (at: string, code: number, kind: MountKind): string => {
   const overlay = kind === "overlay";
@@ -1480,6 +1507,12 @@ const refusal = (at: string, code: number, kind: MountKind): string => {
     return overlayLoadable()
       ? `${at} could not be layered: ${call}, so the kernel has no overlay filesystem loaded, and it can load one. Load it with \`sudo modprobe overlay\` (and name \`overlay\` in /etc/modules-load.d to keep it).`
       : `${at} could not be layered: ${call}, so the kernel has no overlay filesystem, and none is among its modules. Run a kernel built with overlayfs.`;
+  }
+  if (errno === "EINVAL" && overlay && hasUserNamespace()) {
+    const inside = mountedIn(at);
+    if (inside.length > 0) {
+      return folderViewWords.mountedInside(at, inside);
+    }
   }
   return `${at} could not be mounted in the view: ${call}.`;
 };

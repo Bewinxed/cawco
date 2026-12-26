@@ -1,3 +1,6 @@
+import { namedAndMore } from "@cawco/providers/names";
+import { pathWords } from "../path-words";
+
 /** What a delegate reads of how current its workspace's folder is (core injected.ts), and what `cawco refresh` answers it there (agent tool-door.ts). */
 export const folderViewWords = {
   /** Its opening's line on a private view of the folder (agent layer.ts, `overlay`). */
@@ -12,6 +15,17 @@ export const folderViewWords = {
   /** A start that waits for the workspace's view, which can't be mounted for something that passes: what happens, then why. */
   startWaits: (why: string) =>
     `This session starts once its folder can be opened again, and starts by itself then. Why it can't be yet: ${why}`,
+  /** No view of the folder `at`, for whoever started work there: `mounts`, what is mounted inside it, each with the kind of its filesystem. */
+  mountedInside: (
+    at: string,
+    mounts: readonly { at: string; type: string }[]
+  ): string => {
+    const isOne = mounts.length === 1;
+    const named = namedAndMore(
+      mounts.map((mount) => `${pathWords(mount.at)} (${mount.type})`)
+    );
+    return `${pathWords(at)} has ${isOne ? "another filesystem" : "other filesystems"} mounted in it, at ${named}, and Linux gives a user who isn't root no private view of such a folder. Start the work in a folder with nothing mounted in it, or unmount ${isOne ? "that one" : "those"} first.`;
+  },
   failed: (why: string) =>
     `The folder could not be read again, so a file that changed there may still show as you last looked it up: ${why}`,
 } as const;
