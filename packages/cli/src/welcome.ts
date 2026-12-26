@@ -137,8 +137,8 @@ export const welcome = async ({
   if (!process.env[INSTALL_CODE_ENV]) {
     const { anyHarnessInstalled, probeMachineCapabilities } =
       await import("@cawco/agent/machine-capabilities");
-    const { items } = await probeMachineCapabilities();
     if (!(await anyHarnessInstalled())) {
+      const { items } = await probeMachineCapabilities();
       await offerAgent({ ask, items, log });
     }
   }
