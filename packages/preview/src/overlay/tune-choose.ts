@@ -243,16 +243,25 @@ export const placesRead = async (els: readonly Element[]): Promise<void> => {
   await Promise.all(els.map((el) => react.settled(el)));
 };
 
-/** The keys (`file:line:column`) of `el`'s places read off React's fibers at run time: its own where nothing wrote it in, and its use sites. */
+/** The keys (`file:line:column`) of `el`'s places read off React's fibers at run time: its own where nothing wrote it in, and its use sites. Not one read off the element last rendered, which is of the code the page runs now, as a stamp is. */
 export function runtimePlaces(el: Element): string[] {
   if (svelteLoc(el)) {
     return [];
   }
-  const own = writtenAt(el) ? null : stampOf(el);
-  return [own, ...callsOf(el)].flatMap((place) =>
+  const read = reactRead(el);
+  if (!read) {
+    return callsOf(el).map(stampKey);
+  }
+  const own = writtenAt(el) || read.current ? null : read.own;
+  return [own, ...read.uses.filter((use) => !use.current)].flatMap((place) =>
     place ? [stampKey(place)] : []
   );
 }
+
+/** Whether the use sites the page names `el` by are those it is drawn through now: Svelte makes a component anew with an edit of what uses it, and React's are told by the elements it last rendered. Vue names a use by its file alone. */
+export const usesTold = (el: Element): boolean =>
+  Boolean(svelteLoc(el)) ||
+  (reactRead(el)?.uses.every((use) => use.current) ?? false);
 
 /**
  * The places an element in a snippet may be written at besides the one its
