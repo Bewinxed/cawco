@@ -16,6 +16,11 @@
    * The row is one of its list's `reflow()` marks (RowList): a row added,
    * removed or filtered away opens, closes and slides on the list's timing,
    * and so does a line arriving or leaving under it.
+   *
+   * Its words and its controls share the line while the words keep half of
+   * it; controls that need more go under them (the words' basis, a half, and
+   * the flex wrap), so a switch and a ⋯ stay beside a name that ends in an
+   * ellipsis, and a row of more never squeezes its name to a few letters.
    */
   import type { Component, Snippet } from "svelte";
   import { type Fact, Facts } from "#lib/components/ui/facts/index.js";
@@ -83,6 +88,11 @@
     share?: string;
     flash?: boolean;
   } = $props();
+  /** It carries controls of its own at its end. */
+  const controlled = $derived(
+    Boolean(rollout || trailing || (ontoggle && enabled !== undefined)) ||
+      actions.length > 0
+  );
   /** Its meta as facts, a single string one fact. */
   const metaFacts = $derived(typeof meta === "string" ? [meta] : (meta ?? []));
 
@@ -99,7 +109,8 @@
 >
   <div
     data-slot="row"
-    class="group/row relative row-cells row-fill lead-axis focus-fill-within min-h-control-lg gap-y-inside rounded-sm lead-room-control-lg transition-control has-link-active:bg-ui light:has-link-active:bg-ui-2 light:has-link-active:inks-strong"
+    class="group/row relative row-cells row-fill lead-axis data-meta:lead-hang focus-fill-within min-h-control-lg gap-y-inside rounded-sm lead-room-control-lg transition-control has-link-active:bg-ui light:has-link-active:bg-ui-2 light:has-link-active:inks-strong"
+    data-meta={meta !== undefined || undefined}
     data-off={enabled === false || undefined}
   >
     <IconTile
@@ -117,92 +128,95 @@
       {@render tile?.()}
     </IconTile>
     <span
-      data-slot="text"
-      class="col-start-4 lead-words min-w-0 @max-xs/rows:col-end-6"
+      class="col-start-4 col-end-6 flex min-w-0 flex-wrap lead-axis gap-x-items gap-y-groups"
+      data-slot="line"
     >
-      <!-- The name and its badge: where both don't fit, the badge goes
-           under the name, so the name never truncates to nothing. -->
-      <span
-        data-slot="name"
-        class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside text-tx transition-opacity duration-(--duration-slow) ease-out type-label group-data-off/row:opacity-55"
-        data-mono={mono || undefined}
-      >
-        {#if href}
-          <a
-            class="truncate text-inherit no-underline outline-off after:absolute after:inset-0 after:rounded-inherit in-data-mono:type-code"
-            data-link
-            data-share="title:{href}"
-            {href}
-            {@attach land(() => `title:${href}`, { uniform: true })}>{name}</a
-          >
-        {:else if onpress}
-          <button
-            class="truncate text-start text-inherit outline-off after:absolute after:inset-0 after:rounded-inherit"
-            data-link
-            onclick={onpress}
-            type="button">{name}</button
-          >
-        {:else}
-          <!-- It opens nothing that says it whole, so it is whole here. -->
-          <span
-            data-slot="section-row-label"
-            class="min-w-0 wrap-anywhere text-inherit no-underline outline-off in-data-mono:type-code"
-            {@attach land(() => (share ? `title:${share}` : undefined), {
-              uniform: true,
-            })}>{name}</span
-          >
-        {/if}
-        {#if badge}
-          {@render badge()}
-        {/if}
-      </span>
-      {#if meta !== undefined}
+      <span data-slot="text" class="lead-words min-w-0 flex-1 basis-1/2">
+        <!-- The name and its badge: where both don't fit, the badge goes
+             under the name, so the name never truncates to nothing. -->
         <span
-          data-slot="meta"
-          data-whole={whole || undefined}
-          data-code={code || undefined}
-          class="mt-inside block text-tx-2 transition-opacity duration-(--duration-slow) ease-out type-meta group-data-off/row:opacity-55 data-code:type-code data-whole:grid data-whole:wrap-anywhere"
-          title={whole ? undefined : metaFacts.filter(Boolean).join(", ")}
-          ><Facts
-            facts={metaFacts}
-            line={whole ? "wrap" : "run"}
-            tone="inherit"
-          /></span
+          data-slot="name"
+          class="flex min-w-0 flex-wrap items-center gap-x-items gap-y-inside text-tx transition-opacity duration-(--duration-slow) ease-out type-label group-data-off/row:opacity-55"
+          data-mono={mono || undefined}
         >
-      {/if}
-    </span>
-    <!-- A 32px ⋯ and a 32px switch: on a coarse pointer the gap opens to 16px,
-         so each touch area reaches 44px before meeting its neighbour's. The
-         cluster ends on the trailing keyline, centred on the name's line (a
-         mark on the lead grid's axis, `lead-mark`); in a row too narrow to
-         leave the name room beside it (`@max-xs/rows`) it drops onto row 2
-         at the body's start column. -->
-    <span
-      class="relative z-1 col-start-5 lead-mark lead-fit-control-sm justify-self-end @max-xs/rows:col-span-2 @max-xs/rows:col-start-4 @max-xs/rows:row-start-2 @max-xs/rows:justify-self-start"
-    >
-      <span
-        data-slot="controls"
-        class="flex items-center gap-items ghost-rest-fill hit-gap-x-items not-empty:ms-items @max-xs/rows:not-empty:ms-0 coarse:gap-groups coarse:hit-gap-x-groups"
-      >
-        {#if rollout}
-          {@render rollout()}
-        {/if}
-        {#if enabled !== undefined && ontoggle}
-          <!-- It shows what the row's `enabled` says: a switch whose save
-             fails goes back to its old side when the page puts it back. -->
-          <Switch
-            aria-label="{enabled ? 'Turn off' : 'Turn on'} {name}"
-            disabled={toggling}
-            bind:checked={() => enabled === true, (next) => ontoggle?.(next)}
-          />
-        {/if}
-        {#if trailing}
-          {@render trailing()}
-        {/if}
-        {#if actions.length > 0}
-          <RowMenu {actions} label={name} />
+          {#if href}
+            <a
+              class="truncate text-inherit no-underline outline-off after:absolute after:inset-0 after:rounded-inherit in-data-mono:type-code"
+              data-link
+              data-share="title:{href}"
+              {href}
+              {@attach land(() => `title:${href}`, { uniform: true })}>{name}</a
+            >
+          {:else if onpress}
+            <button
+              class="truncate text-start text-inherit outline-off after:absolute after:inset-0 after:rounded-inherit"
+              data-link
+              onclick={onpress}
+              type="button">{name}</button
+            >
+          {:else}
+            <!-- It opens nothing that says it whole, so it is whole here. -->
+            <span
+              data-slot="section-row-label"
+              class="min-w-0 wrap-anywhere text-inherit no-underline outline-off in-data-mono:type-code"
+              {@attach land(() => (share ? `title:${share}` : undefined), {
+                uniform: true,
+              })}>{name}</span
+            >
+          {/if}
+          {#if badge}
+            {@render badge()}
+          {/if}
+        </span>
+        {#if meta !== undefined}
+          <span
+            data-slot="meta"
+            data-whole={whole || undefined}
+            data-code={code || undefined}
+            class="mt-inside block text-tx-2 transition-opacity duration-(--duration-slow) ease-out type-meta group-data-off/row:opacity-55 data-code:type-code data-whole:grid data-whole:wrap-anywhere"
+            title={whole ? undefined : metaFacts.filter(Boolean).join(", ")}
+            ><Facts
+              facts={metaFacts}
+              line={whole ? "wrap" : "run"}
+              tone="inherit"
+            /></span
+          >
         {/if}
       </span>
+      {#if controlled}
+        <!-- A 32px ⋯ and a 32px switch: on a coarse pointer the gap opens to
+             16px, so each touch area reaches 44px before meeting its
+             neighbour's. The cluster ends on the trailing keyline, centred on
+             the name's line (a mark on the lead grid's axis, `lead-mark`), or
+             stands under the words at their start. -->
+        <span class="relative z-1 lead-mark lead-fit-control-sm flex-none">
+          <span
+            data-slot="controls"
+            class="flex items-center gap-items ghost-rest-fill hit-gap-x-items coarse:gap-groups coarse:hit-gap-x-groups"
+          >
+            {#if rollout}
+              {@render rollout()}
+            {/if}
+            {#if enabled !== undefined && ontoggle}
+              <!-- It shows what the row's `enabled` says: a switch whose save
+                 fails goes back to its old side when the page puts it back. -->
+              <Switch
+                aria-label="{enabled ? 'Turn off' : 'Turn on'} {name}"
+                disabled={toggling}
+                bind:checked={
+                  () => enabled === true, (next) => ontoggle?.(next)
+                }
+              />
+            {/if}
+            {#if trailing}
+              {@render trailing()}
+            {/if}
+            {#if actions.length > 0}
+              <RowMenu {actions} label={name} />
+            {/if}
+          </span>
+        </span>
+      {/if}
     </span>
   </div>
   {#if below || note}
