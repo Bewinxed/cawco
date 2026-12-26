@@ -76,7 +76,7 @@
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { screenLine } from "#lib/platform/screen-line.svelte.js";
   import { browser } from "$app/env";
-  import { afterNavigate } from "$app/navigation";
+  import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { page } from "$app/state";
 
   /** Whether a `/session` page is showing, rather than another spoke over this one parked. */
@@ -268,7 +268,7 @@
     const active = workspace.activeTab;
     const landed = untrack(() => page.data.landed ?? []);
     if (active !== null && landed.includes(active) && picked.has(active)) {
-      untrack(() => workspace.reveal(null));
+      untrack(() => workspace.unland());
     }
   });
 
@@ -412,6 +412,12 @@
     // draws them (work-items.svelte.ts `seedWorkItems`).
     seedWorkItems();
   }
+  // The workspace's own writes are shallow; a step through history can be too.
+  beforeNavigate(({ type, shallow }) => {
+    if (type === "popstate" || !shallow) {
+      workspace.overtaken();
+    }
+  });
   // Only a `/session` page carries a conversation's server answer; a trip to
   // another spoke leaves the one this surface holds alone.
   afterNavigate(({ to, type, shallow }) => {
