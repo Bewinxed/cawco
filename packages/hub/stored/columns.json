@@ -16149,6 +16149,9 @@
           "from": {
             "type": "string"
           },
+          "heldAs": {
+            "type": "string"
+          },
           "images": {
             "type": "array",
             "items": {

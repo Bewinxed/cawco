@@ -151,7 +151,7 @@ const noteWhy = (choice: TurnChoice): string => {
  */
 export type SendSignal =
   | { kind: "stored"; storedAs: Record<string, string> }
-  | { kind: "held"; held: string[]; whole: boolean }
+  | { kind: "held"; held: string[]; unread: string[]; whole: boolean }
   | { kind: "read"; read: string[]; storedAs: Record<string, string> }
   | { kind: "rejected"; uuid: string; error: string };
 
@@ -1886,15 +1886,39 @@ export const createSends = (ctx: SendsContext) => {
     );
   };
 
+  /** The words of the sends session `instanceId`'s harness holds unread, by the ids it has them under, to the agent that took its process over (core `SendPayload.heldAs`). */
+  const wordsBack = (instanceId: string, unread: string[]): void => {
+    const [session] = ctx.db.getInstancesByIds([instanceId]);
+    const agent = session && ctx.registry.agent(session.machineId);
+    if (!agent) {
+      return;
+    }
+    for (const row of ctx.db.sendsFor(unread)) {
+      const kept = row.envelope && keptSend(row.envelope);
+      if (!kept || row.instanceId !== instanceId || row.state !== "pending") {
+        continue;
+      }
+      const envelope = presenced(kept);
+      const heldAs = unread.find((id) => id === row.harnessId) ?? row.uuid;
+      ctx.machineCalls.sendToMachine(agent, {
+        ...envelope,
+        payload: { ...envelope.payload, heldAs },
+      });
+    }
+  };
+
   /**
    * Sends the harness says it holds: they wait for their read through an
    * agent restart. Said `whole`, by an agent taking the process over, it
-   * decides the session's custody ({@link decideCustody}).
+   * decides the session's custody ({@link decideCustody}). The words of those
+   * it names `unread` go to that agent, which has none of them (core
+   * `SendPayload.heldAs`).
    */
   const takeHeld = (
     instanceId: string,
-    { held, whole }: { held: string[]; whole: boolean }
+    { held, unread, whole }: SendSignal & { kind: "held" }
   ): void => {
+    wordsBack(instanceId, unread);
     for (const row of ctx.db.sendsFor(held)) {
       if (row.instanceId === instanceId && row.state === "pending") {
         // Held again here as its machine fell silent, and that machine had

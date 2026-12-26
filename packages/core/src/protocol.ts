@@ -501,6 +501,12 @@ export interface SendPayload {
   delivery?: string;
   /** The instance a fleet-originated send claims as its caller. */
   from?: string;
+  /**
+   * The harness holds this send already, unread, under this id: its words
+   * alone go to an agent that took the process over and asked for them (core
+   * `NeutralSystemMessage.unread`). It starts nothing.
+   */
+  heldAs?: string;
   /** Images the turn carries: base64, with no `data:` URI prefix, each of a type a turn can carry. */
   images?: import("./attachments").TurnImage[];
   /** The session it goes to. */

@@ -20,6 +20,7 @@ export const RingLineSchema: z.ZodType<RingLine> = z.lazy(() =>
     request_id: z.unknown().optional(),
     session_id: z.unknown().optional(),
     skip_transcript: z.unknown().optional(),
+    state: z.unknown().optional(),
     subtype: z.unknown().optional(),
     type: z.unknown().optional(),
     uuid: z.unknown().optional(),
@@ -35,6 +36,7 @@ export interface RingLine {
   request_id?: unknown;
   session_id?: unknown;
   skip_transcript?: unknown;
+  state?: unknown;
   subtype?: unknown;
   type?: unknown;
   uuid?: unknown;

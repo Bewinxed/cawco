@@ -170,6 +170,7 @@ export const peekSendSignal = (
         kind: "held",
         held: message.held ?? [],
         whole: message.whole === true,
+        unread: message.unread ?? [],
       };
     case MESSAGES_READ:
       return {

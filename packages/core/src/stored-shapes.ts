@@ -2013,6 +2013,7 @@ export const SendPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       attachments: z.array(SendAttachmentShape.unwrap()).optional(),
       delivery: z.string().optional(),
       from: z.string().optional(),
+      heldAs: z.string().optional(),
       images: z.array(TurnImageShape.unwrap()).optional(),
       instanceId: z.string(),
       message: SentMessageShape.unwrap(),
