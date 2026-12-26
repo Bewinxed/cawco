@@ -104,6 +104,12 @@ export interface ServerIdentity {
   pid: number;
   procId: string;
   startedAt: string;
+  /**
+   * One no record named, taken in ({@link OpencodeServerOwner.takeIn}):
+   * another release's sessions may have left a command running on it, which
+   * would end with it.
+   */
+  stray?: true;
   url: string;
   /**
    * An OpenCode 1.x server an earlier CawCo started (a record 1.x left, or a
@@ -494,6 +500,7 @@ const strayServer = async (
   return {
     dataHome: launchEnv(read.env, "XDG_DATA_HOME"),
     identity: {
+      stray: true,
       epoch: kept?.epoch ?? "",
       pid,
       procId:
