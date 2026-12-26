@@ -72,36 +72,29 @@
   aria-hidden="true"
   class="pointer-events-none invisible absolute inset-0 stack-up:visible"
 >
-  <!-- Under a card its top runs a hair up behind the card's foot: met edge
-       to edge, iOS paints the two a point apart, and the conversation
-       showed in the line between (27.3 Simulator, 2026-12-26). -->
   <Elevated
     look="panel"
-    class={["absolute inset-x-0 bottom-0", held ? "top-0" : "-top-0.5"]}
+    class="absolute inset-0"
     joins={held ? undefined : "above"}
   >
     {#snippet children()}{/snippet}
   </Elevated>
 </div>
-<!-- Wider than the pill by a step each side and as tall as the column, so
-     a card's ring and lift stand inside it; it clips at the pill's top
-     edge, where the cards hang from, and at the column's top. Its sides
-     clip nothing while a swipe carries a pile, which goes out with its pane
-     and comes in with the next, never cut at the pill's edges, and only
-     then: clipped on one axis alone, iOS paints what it holds a point up
-     and a point to the left, and every card stood a step off the pill (27.3
-     Simulator, 2026-12-26). Its listeners are on
-     from the composer's mount, never added as a card comes. -->
+<!-- As tall as the column, and wider than the pill (design.css
+     `stack-window`): it clips at the pill's top edge, where the cards hang
+     from, at the column's top, and past where anything it holds is seen at
+     its sides. It clips both axes for WebKit bug 330142 (DockBox says how
+     and until when): open at its sides, every card stood a point aside of it.
+     Its listeners are on from the composer's mount, never added as a card
+     comes. -->
 <!-- Its height is the column, the dock's height less the shell's
      (`stack-window`), until the stack has read it: so the page's HTML draws
      it, and each card's room and column in it (`100cqb`), as they will
      stand. -->
 <div
   data-slot="stack-window"
-  class={[
-    "pointer-events-none absolute -inset-x-6 bottom-full z-3 stack-window fold-flat",
-    held ? "overflow-x-visible overflow-y-clip" : "overflow-clip",
-  ]}
+  data-carries={swipe ? "" : undefined}
+  class="pointer-events-none absolute bottom-full z-3 stack-window overflow-clip fold-flat"
   style:--stack-column={stack.laid ? `${stack.column}px` : undefined}
   {@attach swipe}
   {@attach (node: HTMLElement) => {
@@ -128,7 +121,7 @@
       data-composer-away={pile !== stack.showing || undefined}
       data-offscreen={pile !== stack.showing || undefined}
       data-flow={pile.flows || undefined}
-      class="absolute inset-x-6 inset-y-0 flex flex-col justify-end pile-room data-composer-away:invisible"
+      class="absolute stack-pill inset-y-0 flex flex-col justify-end pile-room data-composer-away:invisible"
       style:--pile-room-desk={pile.flows
         ? pile.flowRoom(false, trayRides)
         : undefined}
@@ -179,7 +172,7 @@
   >
     <div
       aria-hidden="true"
-      class="pointer-events-auto absolute inset-x-6 inset-y-0"
+      class="pointer-events-auto absolute stack-pill inset-y-0"
       {@attach (node: HTMLElement) => {
         stack.card.ground = node;
         return () => {
@@ -192,7 +185,7 @@
       <div class="absolute inset-0 rounded-lg surface-flow-ring">
         <div
           aria-hidden="true"
-          class="pointer-events-none absolute inset-0 lift-layer opacity-100 data-moving:opacity-0 data-moving:transition-none motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+          class="pointer-events-none absolute inset-0 -z-1 lift-layer opacity-100 data-moving:opacity-0 data-moving:transition-none motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out"
           data-moving={stack.card.moving || undefined}
         ></div>
       </div>
@@ -200,7 +193,7 @@
     <div
       class={stepVariants({
         step: "up",
-        class: "pointer-events-auto absolute inset-x-6 top-0 flex flex-col",
+        class: "pointer-events-auto absolute stack-pill top-0 flex flex-col",
       })}
       {@attach (node: HTMLElement) => {
         stack.card.host = node;

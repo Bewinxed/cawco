@@ -1239,12 +1239,15 @@
 }
 
 /* What the composer's stack, the tray row riding on it included, leaves
-   clear under its column's top: a step, or the row of glass floating there
-   (a phone's two toggles, `clears-bar-float`), which a card as tall as its
-   room took the hand and its count up under. On the dock, whose shell reads
-   it. */
+   clear under its column's top: a step, or what floats there (a phone's two
+   toggles, `clears-bar-float`) and as far under it as it stands from the top
+   itself (`items`), so its ring and shadow are clear of a card, a menu and a
+   sheet's band standing on the stack. On the dock, whose shell reads it. */
 @utility stack-clear {
-  --stack-clear: max(var(--spacing-sections), var(--head-room, 0px));
+  --stack-clear: max(
+    var(--spacing-sections),
+    var(--head-room, 0px) + var(--spacing-items)
+  );
 }
 
 /* The composer's stack's window (ComposerStack.svelte): from the shell's
@@ -1253,10 +1256,23 @@
    dock's height (a size container, Composer's dock) less the shell's, the
    window's containing block: so the page's HTML draws it as it will stand.
    A size container itself, so what a card lays out by the column (an ask's
-   share, the away note's) reads it as `100cqb` from the first paint. */
+   share, the away note's) reads it as `100cqb` from the first paint.
+   Wider than the pill each side (`--stack-reach`) by the room a card's ring
+   and lift need, and, where a swipe carries the piles with their panes
+   (`data-carries`), by the screen, so none is cut before the page's edge
+   (DockBox). */
 @utility stack-window {
   container-type: size;
   block-size: var(--stack-column, calc(100cqb - 100%));
+  --stack-reach: --spacing(6);
+  inset-inline: calc(var(--stack-reach) * -1);
+  &[data-carries] {
+    --stack-reach: 100vw;
+  }
+}
+/* The pill's own width in that window. */
+@utility stack-pill {
+  inset-inline: var(--stack-reach);
 }
 
 /* A card on the composer's stack in its pile (StackCard), a column from

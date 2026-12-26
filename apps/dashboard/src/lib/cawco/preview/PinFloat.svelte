@@ -79,6 +79,7 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { popMotion } from "#lib/components/ui/popover/index.js";
   import { fades } from "#lib/platform/arrives.js";
+  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
   import {
     curveOf,
@@ -87,6 +88,7 @@
     numberOf,
   } from "#lib/platform/motion/curves.svelte.js";
   import { type PopSide, popOut } from "#lib/platform/motion/pop.svelte.js";
+  import { track } from "#lib/platform/track.js";
   import {
     type Box,
     FloatPlace,
@@ -115,6 +117,7 @@
     onclosed,
     oncommit,
     onrest,
+    onmoved,
     float = $bindable(),
     children,
   }: {
@@ -148,6 +151,8 @@
     oncommit?: () => void;
     /** An uncommitted thread's: the pointer came onto it (true) or left it (false). */
     onrest?: (on: boolean) => void;
+    /** A keyboard moved the foot sheet, and it stands: it is moved by a transform, which no size observer hears. */
+    onmoved?: () => void;
     /** The thread's pin, by its number: its hook (`data-pin-card`). */
     pin?: number;
     float?: HTMLElement;
@@ -169,15 +174,44 @@
    * the sheet stood 89pt over the keys.
    */
   let underKeys = $state(0);
-  $effect(() => {
-    const node = float;
-    const { foot, holder } = softKeyboard;
-    const well = node?.offsetParent;
-    underKeys =
-      sheet && node && well && holder && node.contains(holder)
-        ? Math.max(0, Math.round(well.getBoundingClientRect().bottom - foot))
-        : 0;
+  /** Read on the frame's own layout, once what the keyboard moves has moved: the preview's sheet goes to its whole room with it (ui/drawer `wholeOverKeys`). */
+  const overKeys = frameObserver(null, {
+    inside: () => {
+      const node = float;
+      const { foot, holder } = softKeyboard;
+      const well = node?.offsetParent;
+      const px =
+        sheet && node && well && holder && node.contains(holder)
+          ? Math.max(0, Math.round(well.getBoundingClientRect().bottom - foot))
+          : 0;
+      return () => {
+        underKeys = px;
+      };
+    },
   });
+  $effect(() => {
+    track(softKeyboard.foot, softKeyboard.holder);
+    const well = float?.offsetParent;
+    if (!(sheet && well)) {
+      return;
+    }
+    overKeys.observe(well);
+    if (!overKeys.readInFrame()) {
+      overKeys.readNext();
+    }
+    return () => overKeys.unobserve(well);
+  });
+  $effect(() => () => overKeys.disconnect());
+  $effect(() => {
+    track(underKeys);
+    untrack(() => onmoved?.());
+  });
+  /** An easing of its own is over, or cut short where it stands: its entrance's too, which a keyboard rising meanwhile is eased on until it ends. */
+  const landed = (event: TransitionEvent) => {
+    if (event.target === float) {
+      onmoved?.();
+    }
+  };
   let body = $state<HTMLElement>();
   let clipWrap = $state<HTMLElement>();
   let shapePath = $state<SVGPathElement>();
@@ -642,6 +676,8 @@
   onpointerdowncapture={oncommit}
   onpointerenter={onrest ? () => onrest(true) : undefined}
   onpointerleave={onrest ? () => onrest(false) : undefined}
+  ontransitioncancel={landed}
+  ontransitionend={landed}
   role="dialog"
   bind:this={float}
   style:transform={place

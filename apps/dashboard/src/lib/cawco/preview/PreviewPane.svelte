@@ -1252,6 +1252,7 @@
       box={pinComposer.composing.at?.box ?? null}
       label={commentWords.comment}
       mark={pinComposer.composing.at?.mark ?? null}
+      onmoved={() => pageCover.sayCovered?.()}
       {room}
       sheet={paneLayout.floatSheet}
       slot="pin-composer"

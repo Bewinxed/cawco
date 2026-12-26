@@ -555,6 +555,14 @@
     ride = null;
     clipRide = null;
   }
+  const keysRaise = Drawer.wholeOverKeys<Stop>({
+    at: () => asked,
+    go: (to) => {
+      asked = to;
+    },
+    node: () => drawer,
+    whole: "full",
+  });
   /** What the sheet was last placed under. */
   let stoodAt: {
     stop: Stop;
@@ -609,7 +617,7 @@
         );
         return;
       }
-      if (was && open && was.stop !== now.stop) {
+      if (was && open && was.stop !== now.stop && !keysRaise()) {
         endRide();
         floorMove = {
           clip: [clippedAt, floor],

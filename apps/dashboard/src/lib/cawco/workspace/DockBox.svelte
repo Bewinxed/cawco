@@ -10,6 +10,13 @@
    * It runs from the group's top to its foot and lets every touch outside
    * the composer through to the transcript, above the panes and under a
    * drop preview.
+   *
+   * It clips both axes for WebKit bug 330142 (webkit.org/b/330142): one left
+   * open is a clip 2^25px long, and what is composited in it stands 2^24px
+   * down it, where a float steps by 2px, so every card of the composer's
+   * stack was drawn a point off the pill (iOS 27.3). WebKit fixed it on
+   * 2026-11-04; once that WebKit is the oldest the product meets,
+   * `overflow-x-clip` alone does.
    */
   import type { Snippet } from "svelte";
   import type { ComposerBinding } from "./composer-dock.svelte";
@@ -20,7 +27,7 @@
 
 <div
   data-slot="dock"
-  class="pointer-events-none absolute inset-y-0 start-0 z-1 overflow-x-clip w-page-drawn"
+  class="pointer-events-none absolute inset-y-0 start-0 z-1 overflow-clip fold-flat w-page-drawn"
   inert={lent.pageAway}
   style:--page={lent.pageAnchor}
 >

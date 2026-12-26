@@ -1868,8 +1868,9 @@ export function startPins(deps: PinsDeps): Pins {
   /**
    * Pin `id` brought where the person sees it: inside the viewport and out
    * from under every box the host's chrome covers the page with (a phone's
-   * card or rail), each scroller round it moved as little as lands it there
-   * (scrollers.ts `bringInto`). A pin already standing there stays where the
+   * card or rail), what it stands on whole with it where that fits, each
+   * scroller round it moved as little as lands it there (scrollers.ts
+   * `bringInto`). A pin already standing there stays where the
    * person is looking.
    */
   const reveal = (id: string, instant = false) => {
@@ -1877,6 +1878,26 @@ export function startPins(deps: PinsDeps): Pins {
     if (where && !where.page) {
       bringOut(where, id, instant);
     }
+  };
+
+  /**
+   * Where a pill of radius `r` at the viewport's `x`, `y` stands clear of what
+   * the host's chrome covers, and the mark to bring there: under a phone's
+   * sheet the middle of what it stands on, by its half height, where that
+   * fits a clear stretch, so the element spoken of is seen over the words
+   * about it; else the pill alone.
+   */
+  const clearFor = (spot: Spot, x: number, y: number, r: number) => {
+    if (covered.length > 0 && !spot.page) {
+      const on = standingBox(spot);
+      const top = Math.min(on.y, y - r);
+      const half = (Math.max(on.y + on.h, y + r) - top) / 2;
+      const clear = bandsAt(x, covered, half, deps.headRoom());
+      if (clear.length > 0) {
+        return { clear, y: top + half };
+      }
+    }
+    return { clear: bandsAt(x, covered, r, deps.headRoom()), y };
   };
 
   /** What scrolls `spot`'s point: the scrollers round its element, or what carries the page as a whole. */
@@ -1900,8 +1921,7 @@ export function startPins(deps: PinsDeps): Pins {
     const r = (painted?.height ?? 20) / 2;
     const [px, py] = pointOf(where);
     const x = px - scrollX;
-    const y = py - scrollY;
-    const clear = bandsAt(x, covered, r);
+    const { clear, y } = clearFor(where, x, py - scrollY, r);
     if (showsNow(where) && inBands(y, clear)) {
       return;
     }
@@ -1912,8 +1932,10 @@ export function startPins(deps: PinsDeps): Pins {
       landed = bringInto(chain, y, clear);
     }
     // Out from under nothing (nothing round it takes room): at least in the viewport.
-    const moves = landed ?? bringInto(chain, y, bandsAt(x, [], r));
+    const moves =
+      landed ?? bringInto(chain, y, bandsAt(x, [], r, deps.headRoom()));
     if (moves) {
+      lifted = owner;
       const smooth = motionOk() && !instant;
       scrollMoves(moves, smooth ? "smooth" : "auto");
       if (smooth) {
@@ -1990,20 +2012,31 @@ export function startPins(deps: PinsDeps): Pins {
   };
 
   /**
-   * The open thread's pin, and the comment being written, when its pill
-   * stands under what the host's chrome covers (a phone's thread or composer
-   * at the well's foot), brought out again.
+   * The open thread's pin, and the comment being written, when its pill or
+   * what it stands on is under what the host's chrome covers (a phone's
+   * thread or composer at the well's foot), brought out again.
    */
   const keepClear = () => bringOutUnder();
-  const bringOutUnder = (instant = false) => {
+  /** Whose pill was last brought out ({@link bringOut}). */
+  let lifted: string | null = null;
+  /** `moved`: what covers the page did, so one brought out from under it before is brought to where it is clear now, up again as the cover goes back down. */
+  const bringOutUnder = (instant = false, moved = false) => {
     const under = (at: Spot, pill: HTMLElement) =>
-      !at.page && covered.some((one) => meets(pillBox(pill), one));
+      !at.page &&
+      covered.some(
+        (one) => meets(pillBox(pill), one) || meets(standingBox(at), one)
+      );
     const where = tracked ? placed.get(tracked) : undefined;
-    if (tracked && where && under(where, where.pill)) {
+    const again = (owner: string) => moved && lifted === owner;
+    if (tracked && where && (again(tracked) || under(where, where.pill))) {
       reveal(tracked, instant);
     }
     const draft = drafted?.parked ? undefined : drafted;
-    if (draft?.spot && draft.pill && under(draft.spot, draft.pill)) {
+    if (
+      draft?.spot &&
+      draft.pill &&
+      (again(DRAFT_PIN) || under(draft.spot, draft.pill))
+    ) {
       bringOut({ ...draft.spot, pill: draft.pill }, DRAFT_PIN, instant);
     }
   };
@@ -2199,7 +2232,7 @@ export function startPins(deps: PinsDeps): Pins {
       }
       // What covers the page changed under an open thread (its card came to
       // a phone's foot, the rail opened there): its pin is brought out again.
-      keepClear();
+      bringOutUnder(false, true);
       tell();
     },
     keepClear,

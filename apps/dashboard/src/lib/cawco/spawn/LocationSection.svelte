@@ -686,10 +686,13 @@
               <!-- The foot stands whole on the popover's floor while what is
                    above it scrolls (the popover is held to the room it has, a
                    phone's above all): it sticks to the surface's foot, the one
-                   scroller round it (the field clips, it does not scroll). -->
+                   scroller round it (the field clips, it does not scroll). Sticky
+                   stops inside that surface's padding (glide-popover
+                   `p-rows`), where the rows came out again below the foot,
+                   so it goes on by as much. -->
               <div
                 data-slot="browse-foot"
-                class="sticky bottom-0 flex items-center justify-between gap-items border-t border-t-ui ground-here p-items max-phone:flex-wrap"
+                class="sticky -bottom-inside flex items-center justify-between gap-items border-t border-t-ui ground-here p-items max-phone:flex-wrap"
               >
                 <span
                   data-slot="path"

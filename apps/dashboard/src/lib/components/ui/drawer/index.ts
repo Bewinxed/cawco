@@ -9,3 +9,4 @@ export { default as Grab } from "./drawer-grab.svelte";
 export { type DrawerRow, default as Rows } from "./drawer-rows.svelte";
 
 export { default as Trigger } from "./drawer-trigger.svelte";
+export { wholeOverKeys } from "./over-keys.svelte.js";

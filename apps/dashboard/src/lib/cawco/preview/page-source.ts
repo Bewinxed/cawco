@@ -27,13 +27,13 @@ import {
   hubAsk,
   hubFailure,
   hubRefusal,
-  unreachedAnswer,
 } from "#lib/platform/hub-read.js";
+import { hubWire } from "#lib/platform/hub-wire.svelte.js";
 import { heldFetch } from "#lib/platform/leaving.js";
 import { framesStandAlone } from "#lib/platform/lone-frame.svelte.js";
 import { addressAhead } from "./tab-ahead";
 
-/** Why no address came. `full`: every preview port is in use, so one opens it once it is free; `away`: the hub didn't answer, as while it restarts, so it opens once it does ({@link untilOpen}). */
+/** Why no address came. `full`: every preview port is in use, so one opens it once it is free; `away`: the hub didn't answer, as while it restarts, whoever said so in its place (the dashboard, or a proxy in front of it), so it opens once it does ({@link untilOpen}). */
 export interface Unopened {
   away?: true;
   full?: true;
@@ -172,7 +172,7 @@ async function addressAt(
     return { address: await readied(asked.value) };
   }
   const problem = hubRefusal(asked.refused).message;
-  if (unreachedAnswer(asked.refused.response)) {
+  if (!hubWire.signed(asked.refused.response)) {
     return { away: true, problem };
   }
   return hubFailure(asked.refused).code === "preview-ports-taken"

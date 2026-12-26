@@ -1807,6 +1807,8 @@ function fallLeft(dock: HTMLElement, falling: CSSTransition): number {
 /** The room over the pill as one read takes it, and what of the keyboard it was taken on. */
 interface Room extends RoomRead {
   falling: CSSTransition | null;
+  /** What it leaves clear under the column's top (design.css `stack-clear`), px: a phone turned on its side has no toggles there. */
+  gap: number;
   whole: boolean;
 }
 
@@ -1863,7 +1865,7 @@ export class ComposerStack {
   laid = $state(false);
   /** The composer can raise something: it has conversations to queue on. */
   readonly #raises = $derived.by(() => this.#parts.conversations().length > 0);
-  /** The step kept clear between the stack and the column's top (`--spacing-sections`), px. */
+  /** The step kept clear between the stack and the column's top (design.css `stack-clear`), px. */
   #gap = $state(0);
   /** The keyboard's fall the room was last taken on, while it runs: what moves of the stack ride. */
   #falling: CSSTransition | null = null;
@@ -1900,7 +1902,6 @@ export class ComposerStack {
       ? { cards: first.cards, of: untrack(() => parts.showing()) }
       : null;
     if (first) {
-      this.#gap = first.gap;
       this.strip = first.strip;
       this.#take({ ...first, falling: null, whole: false });
     }
@@ -2593,9 +2594,6 @@ export class ComposerStack {
     if (!(dock && shell && pill)) {
       return null;
     }
-    if (this.#gap === 0) {
-      this.#gap = gapOf(shell);
-    }
     const falling = footFalling(dock) ?? null;
     return {
       ...readRoom({
@@ -2606,6 +2604,7 @@ export class ComposerStack {
         shell,
       }),
       falling,
+      gap: gapOf(shell),
       whole: softKeyboard.up,
     };
   }
@@ -2656,6 +2655,7 @@ export class ComposerStack {
 
   #take(room: Room): void {
     this.laid = true;
+    this.#gap = room.gap;
     this.base = room.base;
     this.#row = room.row;
     this.width = room.width;
