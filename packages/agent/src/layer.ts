@@ -172,6 +172,7 @@ import {
 } from "./text-names";
 import { type CloneTree, withCloner } from "./tree-clone";
 import type { CloneSaid } from "./tree-clone-parts";
+import { viewLaunch } from "./view-launch";
 
 /**
  * How a workspace holds its private copy on its machine: a folder's view of
@@ -1127,7 +1128,7 @@ const startView = Effect.fnUntraced(function* (
   layer: Layer | undefined
 ) {
   // Each program the view runs on, found before anything of it is made.
-  const bwrap = systemProgram("bwrap");
+  systemProgram("bwrap");
   const perl = systemProgram("perl");
   systemProgram("nsenter");
   const { standIns, stores } = yield* fromPromise(async () => {
@@ -1156,18 +1157,13 @@ const startView = Effect.fnUntraced(function* (
   // The holder outlives this start and the agent: the view is the
   // workspace's, ended by its archive ({@link endView}), or here once refused.
   const holder = Bun.spawn(
-    [
-      bwrap,
-      "--dev-bind",
-      "/",
-      "/",
-      "--",
+    viewLaunch([
       systemProgram("sh"),
       "-c",
       HOLDER,
       "cawco-view",
       viewFile(id),
-    ],
+    ]),
     { env, stdin: "pipe", stdout: "ignore", stderr: "pipe", detached: true }
   );
   holder.unref();
