@@ -10,7 +10,6 @@
   let props: ComponentProps<typeof SettingsPageLive> = $props();
 </script>
 
-<div class="flex h-dvh w-dvw min-w-0">
-  <div class="w-rail shrink-0 max-phone:hidden"></div>
+<div class="ms-rail flex h-dvh min-w-0 max-phone:ms-0">
   <SettingsPageLive {...props} />
 </div>

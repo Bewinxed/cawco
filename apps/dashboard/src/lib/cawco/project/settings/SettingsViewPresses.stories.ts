@@ -4,6 +4,7 @@
  * making one press the person makes there and drawing the answer.
  */
 
+import { bringIntoView } from "@cawco/core/bring-into-view";
 import { settingsViewWords as words } from "@cawco/core/words/settings-view";
 import { shellFrame } from "./fixtures/shell-seed";
 import SettingsPageFrame from "./settings-page-frame.svelte";
@@ -19,6 +20,7 @@ interface Play {
   canvas: {
     getByRole: (role: string, options: { name: string | RegExp }) => Element;
   };
+  update: (args: Record<string, unknown>) => Promise<void>;
   userEvent: {
     click: (element: Element) => Promise<void>;
     wait: (ms: number) => Promise<void>;
@@ -34,7 +36,10 @@ const press =
   (role: string, name: string | RegExp, wait = SETTLED_MS) =>
   async ({ canvas, userEvent }: Play): Promise<void> => {
     await userEvent.wait(SETTLED_MS);
-    await userEvent.click(canvas.getByRole(role, { name }));
+    const pressed = canvas.getByRole(role, { name });
+    // Scrolled to first, as the person does: its answer comes under it.
+    bringIntoView(pressed, { at: "third" });
+    await userEvent.click(pressed);
     await userEvent.wait(wait);
   };
 
@@ -82,9 +87,13 @@ export const MovesAtLimit = {
 export const LandingRefused = {
   from: "AtRest",
   args: { answer: "refuses it" },
-  play: press(
-    "radio",
-    new RegExp(words.lands.options.branch.name, "u"),
-    ANSWERED_MS
-  ),
+  play: async (on: Play): Promise<void> => {
+    // The press is made on the story it starts from, whose hub takes it.
+    await on.update({ answer: "refuses it" });
+    await press(
+      "radio",
+      new RegExp(words.lands.options.branch.name, "u"),
+      ANSWERED_MS
+    )(on);
+  },
 };
