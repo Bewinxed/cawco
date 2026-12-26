@@ -44988,12 +44988,12 @@
         ]
       },
       "Compaction": {
-        "description": "How a session is made small when it moves, as the one decision (hub\ndecide.ts) offers it. A context under {@link AtLimit.moveWholeUnderK}\nthousand tokens, or one whose cache carries to the account it moves to,\nmoves whole whatever this says. A cold cache moves as {@link coldMove}\nsays. A warm cache moving to another organization is priced: whole, its\nharness's own compaction before the move (only while its account can run\nit) or after it, the cheaper over its next turn; at a limit, as\n{@link atLimit} names it. A session that stays on its organization is\ncompacted by its harness on its own; before that, once a turn ends with\nits context within {@link Compaction.fileRoom} tokens of where that\nharness compacts it, the hub gives it one turn to file its open items\n(hub limit-decision.ts `fileDue`).",
+        "description": "How a session is made small when it moves, as the one decision (hub\ndecide.ts) offers it. A context under {@link AtLimit.moveWholeUnderK}\nthousand tokens, or one whose cache carries to the account it moves to,\nmoves whole whatever this says. A cold cache moves as {@link coldMove}\nsays. A warm cache moving to another organization is priced: whole, its\nharness's own compaction before the move (only while its account can run\nit) or after it, the cheaper over its next turn; at a limit, as\n{@link atLimit} names it, on every harness. A session that stays on its organization is\ncompacted by its harness on its own; before that, once a turn ends with\nits context within {@link Compaction.fileRoom} tokens of where that\nharness compacts it, the hub gives it one turn to file its open items\n(hub limit-decision.ts `fileDue`).",
         "type": "object",
         "properties": {
           "atLimit": {
             "$ref": "#/components/schemas/CompactMethod",
-            "description": "Nothing can run on its account (its limit refused a turn, its sign-in\nwas refused) and its cache is warm: `summary` goes on from a summary on\nthe target; `native` moves it whole and compacts it there; `whole`\nmoves it as it is. A summary that can't be written for a move (its\nsummariser can't fit the conversation, can't be placed, or the\nconversation can't be read) takes `native` for that move, its line\nsaying why."
+            "description": "Nothing can run on its account (its limit refused a turn, its sign-in\nwas refused) and its cache is warm, or not CawCo's to read (every\nharness's but Claude Code's): `summary` goes on from a summary on\nthe target; `native` moves it whole and compacts it there; `whole`\nmoves it as it is. A summary that can't be written for a move (its\nsummariser can't fit the conversation, can't be placed, or the\nconversation can't be read) takes `native` for that move, its line\nsaying why."
           },
           "coldMove": {
             "$ref": "#/components/schemas/ColdMove",

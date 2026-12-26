@@ -558,7 +558,7 @@ export interface StrategyChoice {
  * says. A warm cache moving to another organization is priced: whole, its
  * harness's own compaction before the move (only while its account can run
  * it) or after it, the cheaper over its next turn; at a limit, as
- * {@link atLimit} names it. A session that stays on its organization is
+ * {@link atLimit} names it, on every harness. A session that stays on its organization is
  * compacted by its harness on its own; before that, once a turn ends with
  * its context within {@link Compaction.fileRoom} tokens of where that
  * harness compacts it, the hub gives it one turn to file its open items
@@ -567,7 +567,8 @@ export interface StrategyChoice {
 export interface Compaction {
   /**
    * Nothing can run on its account (its limit refused a turn, its sign-in
-   * was refused) and its cache is warm: `summary` goes on from a summary on
+   * was refused) and its cache is warm, or not CawCo's to read (every
+   * harness's but Claude Code's): `summary` goes on from a summary on
    * the target; `native` moves it whole and compacts it there; `whole`
    * moves it as it is. A summary that can't be written for a move (its
    * summariser can't fit the conversation, can't be placed, or the
@@ -629,8 +630,8 @@ export const DEFAULT_AT_LIMIT: AtLimit = {
   waitMinutes: 15,
   // @limit external: a time limit longer than 20 hours, and adjustable in Settings (WCAG 2.2 SC 2.2.1, https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html)
   staleAfterHours: 24,
-  // @limit external: 200k tokens is the smallest context window a Claude model has, so a smaller context fits whole on any target (https://platform.claude.com/docs/en/build-with-claude/context-windows)
-  moveWholeUnderK: 200,
+  // @limit owner: a conversation of up to 600k tokens goes on as it is, since one made small loses what it knew; a move keeps its model, so it fits where it goes
+  moveWholeUnderK: 600,
   compaction: DEFAULT_COMPACTION,
 };
 
