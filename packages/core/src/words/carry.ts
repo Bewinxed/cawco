@@ -109,9 +109,9 @@ export const carryWords = {
     `what you changed since in files git ignores (${named})`,
   olderKeptNone:
     "an older CawCo put your workspace away and kept none of them, so each is back as it was before that",
-  /** To the delegate of a folder made again: work of an earlier carry that an older CawCo had gone on without is there again. */
-  earlierBack: (carry: string, named: string) =>
-    `An older CawCo had made your workspace again without some of your work. It is back from ${carry}: ${named}. If you dropped any of it since, drop it again.`,
+  /** To the delegate of a folder made again: work of an earlier carry that an older CawCo had gone on without is there again; `loose`, the carries of what it changed after that, which nothing puts back ({@link carryWords.looseWork}). */
+  earlierBack: (carry: string, named: string, loose: readonly string[]) =>
+    `An older CawCo had made your workspace again without some of your work. It is back from ${carry}: ${named}${loose.length > 0 ? `; only what you changed after that is not, and lies as it was then in ${loose.join(" and ")}` : ""}. If you dropped any of it since, drop it again.`,
   earlierOnes: (named: string) => `earlier versions of your work (${named})`,
   wentOnWithout:
     "an older CawCo went on without them, and other work of that time is in the folder since",

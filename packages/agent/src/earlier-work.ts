@@ -57,17 +57,28 @@ import {
 } from "./layer";
 import { isUnspoken, leafOf } from "./text-names";
 
-/** What `carry` a workspace is made again from leaves out of its earlier ones, put in `workspace`; answers what stays in them. */
+/**
+ * What `carry` a workspace is made again from leaves out of its earlier ones,
+ * put in `workspace`, which is told; answers what stays in them, after what
+ * stayed in that one (`stayed`). Files that lie loose in a later carry are
+ * said with the work they came after, where some of that is back.
+ */
 export const putEarlierWork = async (
   workspace: WorkspaceRef,
-  carry: string | undefined
+  carry: string | undefined,
+  stayed: readonly CarryLeft[]
 ): Promise<CarryLeft[]> => {
-  const left: CarryLeft[] = [];
+  const left = [...stayed];
+  const back: { earlier: string; names: string[] }[] = [];
   const open = (await unsettledCarries(workspace.id)).filter(
     (one) => one !== carry
   );
   for (const earlier of open.toReversed()) {
-    left.push(...(await putEarlier(workspace, earlier, carry)));
+    const put = await putEarlier(workspace, earlier, carry);
+    left.push(...put.left);
+    if (put.names.length > 0) {
+      back.push({ earlier, names: put.names });
+    }
   }
   const [first] = open;
   if (first) {
@@ -79,7 +90,23 @@ export const putEarlierWork = async (
       }
     }
   }
-  return left;
+  if (back.length === 0) {
+    return left;
+  }
+  const isLooseLeft = ({ what }: CarryLeft): boolean =>
+    what === carryWords.looseWork;
+  const loose = new Set(left.filter(isLooseLeft).map(({ at }) => at));
+  for (const [at, { earlier, names }] of back.entries()) {
+    await tell(
+      workspace.id,
+      carryWords.earlierBack(
+        earlier,
+        everyName(names),
+        at === back.length - 1 ? [...loose] : []
+      )
+    );
+  }
+  return left.filter((one) => !isLooseLeft(one));
 };
 
 /** One path of a carry, as the workspace and the folder stand to it: `there`, the folder has it so; `newer`, either has changed there since; `lacked`, neither. */
@@ -89,10 +116,10 @@ const putEarlier = async (
   workspace: WorkspaceRef,
   earlier: string,
   carry: string | undefined
-): Promise<CarryLeft[]> => {
+): Promise<{ left: CarryLeft[]; names: string[] }> => {
   const layer = await readLayer(workspace.id);
   if (!layer) {
-    return [];
+    return { left: [], names: [] };
   }
   const since = sinceFile(earlier);
   const wentOn =
@@ -124,29 +151,35 @@ const putEarlier = async (
     );
   const hasLanded = !wentOn && those("there").length > 0;
   const put = new Set(those("lacked", hasLanded));
-  const work = await onlyThese(workspace, earlier, saved, put, folder);
+  const { newer, work } = await onlyThese(
+    workspace,
+    earlier,
+    saved,
+    put,
+    folder
+  );
   const names = namesIn(work);
   if (names.length > 0) {
     const back = await laid(workspace, earlier, work);
     left.push(...back.left);
     await requireOnly(workspace.id, earlier, before, names);
-    await tell(workspace.id, carryWords.earlierBack(earlier, everyName(names)));
   }
-  const stay = (paths: readonly Bytes[], why: string): void => {
+  const stay = (
+    paths: readonly Bytes[],
+    why: string,
+    what: (named: string) => string = carryWords.earlierOnes
+  ): void => {
     if (paths.length > 0) {
-      left.push({
-        at: earlier,
-        what: carryWords.earlierOnes(everyName(paths.map(textOf))),
-        why,
-      });
+      left.push({ at: earlier, what: what(everyName(paths.map(textOf))), why });
     }
   };
-  stay(those("newer"), carryWords.somethingThere);
+  stay([...those("newer"), ...newer.entries], carryWords.somethingThere);
+  stay(newer.modes, carryWords.somethingThere, carryWords.permissions);
   stay(
     those("lacked").filter((path) => !put.has(path)),
     carryWords.wentOnWithout
   );
-  return left;
+  return { left, names };
 };
 
 /** Every file and link `saved` wrote or deleted. */
@@ -204,14 +237,21 @@ const isSameFile = async (
   return mine === theirs;
 };
 
-/** Of `saved`, in the carry `earlier`, what goes in `workspace`: the files, links and deletions `put`, and what of its folders, names and marks the workspace lacks, where nobody has set them otherwise since. */
+/** What of a carry stays there, since something newer stands: folders and spellings by themselves (`entries`), and permissions of folders. */
+interface Newer {
+  entries: Bytes[];
+  modes: Bytes[];
+}
+
+/** Of `saved`, in the carry `earlier`, what goes in `workspace`: the files, links and deletions `put`, and what of its folders, names and marks the workspace lacks, where nobody has set them otherwise since; and those somebody has. */
 const onlyThese = async (
   { id, path }: WorkspaceRef,
   earlier: string,
   saved: Saved,
   put: ReadonlySet<Bytes>,
   folder: Bytes
-): Promise<Saved> => {
+): Promise<{ newer: Newer; work: Saved }> => {
+  const newer: Newer = { entries: [], modes: [] };
   const { marks, part } = saved;
   const top = bytesOf(copyPathSync(id, path));
   const only = <T>(all: ReadonlyMap<Bytes, T>): Map<Bytes, T> =>
@@ -224,8 +264,12 @@ const onlyThese = async (
     if (!kept?.isDirectory()) {
       continue;
     }
-    if (await statAt(pathIn(top, one))) {
+    const found = await statAt(pathIn(top, one));
+    if (found) {
       others.push(one);
+      if (!found.isDirectory()) {
+        newer.entries.push(one);
+      }
     } else {
       alone.push(one);
     }
@@ -235,15 +279,19 @@ const onlyThese = async (
     const now = one.isFolder ? await nameAt(textOf(top), one.path) : undefined;
     if (now === one.was && now !== leafOf(one.path)) {
       respelled.push(one);
+    } else if (now !== undefined && now !== leafOf(one.path)) {
+      newer.entries.push(bytesOf(one.path));
     }
   }
   const isPut = (one: Bytes): boolean =>
     put.has(one) ||
     alone.some((made) => made === one || made.startsWith(`${one}/`));
-  return {
+  const work: Saved = {
     alone,
     deleted: saved.deleted.filter((one) => put.has(one)),
-    marks: marks && (await marksLacked(earlier, saved, { folder, isPut, top })),
+    marks:
+      marks &&
+      (await marksLacked(earlier, saved, { folder, isPut, newer, top })),
     // With none of its files to put, the part is left out whole.
     part: {
       ...part,
@@ -254,6 +302,7 @@ const onlyThese = async (
     respelled,
     without: others,
   };
+  return { newer, work };
 };
 
 /** What the carry `earlier` has at `path` among what it wrote. */
@@ -279,26 +328,27 @@ const inPart = async (
 /** What a folder an older agent makes again is open to: its owner alone. */
 const MADE_ANEW = 0o700;
 
-/** Of the marks of `saved` those that what stands in the workspace at `top` lacks: the permissions of what `isPut`, and of a folder that has what an older agent gave it, or what `folder` had as the work began and has yet; and each attribute that is not there. */
+/** Of the marks of `saved` those that what stands in the workspace at `top` lacks: the permissions of what `isPut`, and of a folder that has what an older agent gave it, or what `folder` had as the work began and has yet; and each attribute that is not there. Those set otherwise since are `newer`. */
 const marksLacked = async (
   earlier: string,
   { marks, part }: Saved,
   {
     folder,
     isPut,
+    newer,
     top,
-  }: { folder: Bytes; isPut: (path: Bytes) => boolean; top: Bytes }
+  }: {
+    folder: Bytes;
+    isPut: (path: Bytes) => boolean;
+    newer: Newer;
+    top: Bytes;
+  }
 ): Promise<Marks> => {
   const begun = await modesBegun(sinceFile(earlier));
   const lacked: Marks = { attributes: [], modes: [] };
-  /** Whether the folder at `path` has other permissions than `mode`, and nobody has given it those since. */
-  const isLacked = async (path: Bytes, mode: number): Promise<boolean> => {
-    const [now, theirs] = await Promise.all(
-      [top, folder].map((dir) => statAt(pathIn(dir, path)))
-    );
-    if (!now?.isDirectory() || permissionsOf(now) === mode) {
-      return false;
-    }
+  /** Whether the folder at `path`, `now`, has permissions nobody has given it since. */
+  const isAsLeft = async (path: Bytes, now: Stat): Promise<boolean> => {
+    const theirs = await statAt(pathIn(folder, path));
     if (theirs) {
       const had = begun[textOf(path)];
       return permissionsOf(theirs) === had && permissionsOf(now) === had;
@@ -309,8 +359,15 @@ const marksLacked = async (
     );
   };
   for (const [path, mode] of marks?.modes ?? []) {
-    if (isPut(path) || (await isLacked(path, mode))) {
+    const now = isPut(path) ? undefined : await statAt(pathIn(top, path));
+    if (isPut(path)) {
       lacked.modes.push([path, mode]);
+    } else if (now?.isDirectory() && permissionsOf(now) !== mode) {
+      if (await isAsLeft(path, now)) {
+        lacked.modes.push([path, mode]);
+      } else {
+        newer.modes.push(path);
+      }
     }
   }
   for (const [path, had] of marks?.attributes ?? []) {

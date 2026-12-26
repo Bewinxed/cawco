@@ -1579,8 +1579,7 @@ const makeFolderLayer = async (
     await storesReady(id, gettingStores);
     const boundary = await ensureBoundary(workspace);
     const back = carry ? await filesBack(workspace, carry) : undefined;
-    const earlier = await putEarlierWork(workspace, carry);
-    const left = [...(back?.left ?? []), ...earlier];
+    const left = await putEarlierWork(workspace, carry, back?.left ?? []);
     await markMade(id);
     await settleCarries(id);
     await rm(answerFile(id), { force: true });
@@ -3227,7 +3226,9 @@ const markedInCopy = async (
     const [copy, theirs] = await Promise.all(
       [changes, folder].map((dir) => statAt(pathIn(bytesOf(dir), path)))
     );
-    const plain = copy ?? theirs;
+    // An older agent puts what is in a folder in the one that is there.
+    const isIn = theirs?.isDirectory() === true;
+    const plain = isIn ? theirs : (copy ?? theirs);
     const isPlain =
       plain !== undefined && mode <= 0o777 && permissionsOf(plain) === mode;
     if (!copy && isPlain) {
