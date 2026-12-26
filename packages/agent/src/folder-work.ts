@@ -8,6 +8,7 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import type { FolderWork } from "@cawco/core/folder-work";
+import { ORIGIN_AS_SET } from "@cawco/core/safe-git";
 
 /** git in the folder: its stdout for an argv; throws where git fails. */
 type Git = (args: readonly string[]) => Promise<string>;
@@ -111,8 +112,7 @@ export async function folderWorkOf(
       "--",
       ...(only.length > 0 ? only : [":/"]),
     ]),
-    // As it is written: a workspace's git rewrites the address it fetches from.
-    git(["config", "--get", "remote.origin.url"]).catch(() => ""),
+    git([...ORIGIN_AS_SET]).catch(() => ""),
   ]);
   const dirty = [...fields(tracked), ...fields(untracked), ...mocks];
   return {

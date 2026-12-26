@@ -106,6 +106,14 @@ export const SAFE_GIT = [
 ].join(" ");
 
 /**
+ * git's arguments that read a checkout's `origin` as it was set: which
+ * repository on which host it is. `git remote get-url` answers what git
+ * fetches from, which in a workspace's boundary is the agent's door
+ * (`cawco::<url>`, agent hub-git.ts `gitDoorEnv`) and names no forge.
+ */
+export const ORIGIN_AS_SET = ["config", "--get", "remote.origin.url"] as const;
+
+/**
  * A shell function named `git` that runs git as {@link SAFE_GIT} does, put
  * before a command line: every `git` in it, in pipes, subshells and `||`
  * lists, then runs that way. `SAFE_GIT_SHELL + "git rebase …"`.

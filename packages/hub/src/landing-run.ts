@@ -3,7 +3,7 @@ import type { CommandResult } from "@cawco/core/commands/controls";
 import { fenced } from "@cawco/core/fence";
 import type { CheckoutMove, LandsMode } from "@cawco/core/injected";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
+import { ORIGIN_AS_SET, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { knowsNotControl } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId, shortSha } from "@cawco/core/short-id";
@@ -1064,7 +1064,7 @@ export const createLandingRun = ({
         ? taskTitle?.(item.projectId, item.taskId)
         : undefined) ?? item.title;
     const origin = (
-      await runIn(workspace, item)("git remote get-url origin", undefined)
+      await runIn(workspace, item)(`git ${ORIGIN_AS_SET.join(" ")}`, undefined)
     ).stdout.trim();
     const outcome = await lifetime.run(
       Effect.result(
