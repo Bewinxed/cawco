@@ -131,29 +131,33 @@
        twice (its head and body hidden). -->
   <header
     data-slot="block-head"
-    class="mark-line press-tint flex min-h-control-sm min-w-0 cursor-grab items-center gap-items rounded-sm px-inside select-none touch-callout-none group-data-dragging/block:invisible coarse:min-h-control-lg data-block-preview:px-inset"
+    class="press-tint flex min-h-control-sm min-w-0 cursor-grab flex-wrap items-center gap-items rounded-sm px-inside select-none touch-callout-none group-data-dragging/block:invisible coarse:min-h-control-lg data-block-preview:px-inset"
     {@attach dragHead(drag, () => ({ block: id, page }))}
   >
-    <span
-      data-slot="glyph"
-      aria-hidden="true"
-      class="grid flex-none place-items-center text-tx-2 [&>*]:size-icon-16"
-      data-box><Glyph /></span
-    >
-    <h2
-      data-slot="title"
-      class="type-label m-0 min-w-0 flex-initial overflow-clip text-ellipsis whitespace-nowrap text-tx"
-      id={headId}
-    >
-      {title}
-    </h2>
-    {#if meta}
+    <!-- One piece, so the tools take a line of their own under it before the
+         title is cut. -->
+    <div class="mark-line flex min-w-0 items-center gap-items">
       <span
-        data-slot="meta"
-        class="inline-flex flex-none items-center gap-inside"
-        data-box>{@render meta()}</span
+        data-slot="glyph"
+        aria-hidden="true"
+        class="grid flex-none place-items-center text-tx-2 [&>*]:size-icon-16"
+        data-box><Glyph /></span
       >
-    {/if}
+      <h2
+        data-slot="title"
+        class="type-label m-0 min-w-0 flex-initial overflow-clip text-ellipsis whitespace-nowrap text-tx"
+        id={headId}
+      >
+        {title}
+      </h2>
+      {#if meta}
+        <span
+          data-slot="meta"
+          class="inline-flex flex-none items-center gap-inside"
+          data-box>{@render meta()}</span
+        >
+      {/if}
+    </div>
     <span
       data-slot="tools"
       class="ms-auto flex flex-none cursor-default items-center gap-items"

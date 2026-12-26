@@ -30,5 +30,11 @@ export const NoRoutinesYet = {
 /** I turned it on. It sits with my other routines. */
 export const TurnedOn = { args: { state: "on" } };
 
+/** On a phone: the block's name whole, its actions on the line under it. */
+export const Phone = {
+  args: { state: "on", canTalk: true },
+  parameters: { viewport: 390 },
+};
+
 /** It ran on Monday and delivered. */
 export const Ran = { args: { state: "ran" } };
