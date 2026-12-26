@@ -223,6 +223,7 @@ export class RowPresentation {
   // size of the row under it, and none of them was measured again (their
   // indexes had not moved), so the turn's rows stood over one another until
   // a reload (the owner's "good morning", nightly 0.1.12-nightly.5855).
+  // @kept with the build, the folds and the wait it was drawn from (`#last`)
   readonly presentation = $derived.by(() => {
     const left = this.leftTick;
     const from = this.#host.rowBuild.built;
