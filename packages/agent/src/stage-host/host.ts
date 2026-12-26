@@ -19,8 +19,9 @@
  * (frameworks.ts); `CAWCO_STAGE_DESIGN=1` for a design folder's (agent stage-design.ts),
  * whose canvas frames its pages; `CAWCO_STAGE_KIT=1` for SvelteKit;
  * `CAWCO_STAGE_TOOLCHAIN`, which toolchain it starts. With
- * `CAWCO_STAGE_BUILD=1` it is no stage but one build's own process, which
- * the stage starts for each build ({@link buildInChild}).
+ * `CAWCO_STAGE_BUILD=1` it is no stage but one build's own process
+ * ({@link answerBuild}), and with `CAWCO_STAGE_COMPILES=1` one that compiles
+ * a project's designs and draws none ({@link makeCompiles}).
  *
  * It speaks to the daemon in JSON lines on stdout, each `{"cawco": <word>}`:
  * `ready` with its port once it serves, `errors` with every section's
@@ -40,8 +41,9 @@
  * ({@link WEIGHT_PATH}).
  */
 
-import { fork, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -54,7 +56,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import { constants, setPriority } from "node:os";
 import {
   dirname,
   extname,
@@ -65,7 +66,7 @@ import {
   sep,
 } from "node:path";
 import { json as streamJson } from "node:stream/consumers";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { QUIET_MS } from "@cawco/core/bounded";
 import { type CodePlace, placeAskedIn } from "@cawco/core/code-place";
@@ -137,7 +138,6 @@ import {
   WRITE_PATH,
 } from "@cawco/core/stage";
 import {
-  BUILD_PATH,
   type BuiltCanvas,
   CANVAS_CONTRACT,
   type CanvasBuildAsk,
@@ -3115,7 +3115,7 @@ const BUILD_CONFIGS: Record<
 /**
  * States files `ask.files` ({@link buildFiles}) built ({@link BUILDS_DIR}):
  * the page, every file written, each section's own files and what the
- * build read. Run only in a build's own process ({@link buildInChild}),
+ * build read. Run only in a build's own process ({@link answerBuild}),
  * whose `NODE_ENV` is development. `watching`: plugins that hear it run and
  * change nothing of it ({@link makeCompiles}).
  */
@@ -3142,11 +3142,10 @@ async function buildCanvas(
     read.map((one) => [one.file, one.stories.map((story) => story.name)])
   );
   // Before its entries, which import what a Nuxt's config names as the app's styles.
-  const {
-    bundler,
-    config,
-    files: configFiles,
-  } = await BUILD_CONFIGS[toolchain](folder);
+  const [{ bundler, config, files: configFiles }] = await Promise.all([
+    BUILD_CONFIGS[toolchain](folder),
+    kitSynced(),
+  ]);
   const vite: ViteBuilds = await import(bundler.href);
   await lexerReady();
   writeFileSync(join(source, "mount.js"), mountModule(stories));
@@ -3540,7 +3539,7 @@ function builtOf(
   };
 }
 
-/** A build the daemon asked for ({@link BUILD_PATH}), its fields checked: the daemon is the stage's one caller, and a field it left out is refused in words. */
+/** A build the daemon asked for, its fields checked: the daemon is its one caller, and a field it left out is refused in words. */
 function buildAskOf(body: unknown): CanvasBuildAsk {
   const ask = body as Partial<Record<keyof CanvasBuildAsk, unknown>> | null;
   const files = ask?.files;
@@ -3560,112 +3559,55 @@ function buildAskOf(body: unknown): CanvasBuildAsk {
     base: ask.base,
     name: ask.name,
     files,
-    ...(ask.quiet === true ? { quiet: true } : {}),
   };
 }
-
-/** What a build's process answers over its IPC channel: what it built, or why not (a refusal is the asker's to fix). */
-type BuildAnswer =
-  | { built: CanvasBuildOutput | PagesBuildOutput }
-  | { refused: string }
-  | { failed: string };
 
 /** The environment variable that makes this file a build's process ({@link answerBuild}) instead of a stage. */
 const BUILD_CHILD = "CAWCO_STAGE_BUILD";
 
-/**
- * A build run in a process of its own, the stage's same file and runtime
- * with {@link BUILD_CHILD} set, which ends when the build does: Vite's
- * build leaves its memory in the runtime's allocator (mimalloc's and
- * JavaScriptCore's arenas, which bun never gives back to the system), so
- * builds run in the stage's own process held the stage at 11 GB resident
- * after three, 7 GB at rest. The process's end gives all of it back. Its
- * `NODE_ENV` is development, as the stage's own is: a story draws from its
- * build as the live stage draws it, and each element keeps the place it is
- * written at and the components it stands in, which a pin names. What it prints
- * goes to the stage's stderr, never to the stdout the daemon reads; its
- * answer comes over IPC. Interrupted, it is killed.
- */
-const buildInChild = (
-  ask: CanvasBuildAsk
-): Effect.Effect<CanvasBuildOutput | PagesBuildOutput, StoryRefusal | Error> =>
-  Effect.callback<CanvasBuildOutput | PagesBuildOutput, StoryRefusal | Error>(
-    (resume) => {
-      const child = fork(
-        fileURLToPath(import.meta.url),
-        [JSON.stringify(ask)],
-        {
-          cwd: root,
-          execPath: process.execPath,
-          env: { ...process.env, [BUILD_CHILD]: "1", NODE_ENV: "development" },
-          stdio: ["ignore", 2, 2, "ipc"],
-        }
-      );
-      if (ask.quiet && child.pid !== undefined) {
-        setPriority(child.pid, constants.priority.PRIORITY_LOW);
-      }
-      let answer: BuildAnswer | undefined;
-      child.once("message", (said) => {
-        answer = said as BuildAnswer;
-      });
-      child.once("error", (error) => resume(Effect.fail(error)));
-      child.once("exit", (code, signal) => {
-        if (answer && "built" in answer) {
-          resume(Effect.succeed(answer.built));
-        } else if (answer && "refused" in answer) {
-          resume(Effect.fail(new StoryRefusal({ message: answer.refused })));
-        } else {
-          resume(
-            Effect.fail(
-              new Error(
-                answer?.failed ??
-                  `The build's process ended (${signal ?? `exit code ${code}`}) before it answered.`
-              )
-            )
-          );
-        }
-      });
-      return Effect.sync(() => {
-        child.kill();
-      });
-    }
-  );
+/** What SvelteKit writes as its server starts and a build of its modules reads: the tsconfig its project extends, in Kit 3's place and in Kit 2's. */
+const KIT_WRITES = [
+  "node_modules/$app/tsconfig.json",
+  ".svelte-kit/tsconfig.json",
+];
 
-/** A build asked of the stage ({@link BUILD_PATH}): refused here when its ask is ({@link buildFiles}), else built in a process of its own, beside any other design's: how many run at once is the daemon's to bound, over every stage of the machine (agent stage.ts `buildRoom`). */
-const buildAsked = (
-  ask: CanvasBuildAsk
-): Promise<CanvasBuildOutput | PagesBuildOutput> =>
-  runPromise(
-    Effect.try({
-      try: () => buildFiles(ask),
-      catch: (error) =>
-        error instanceof StoryRefusal ? error : new Error(String(error)),
-    }).pipe(Effect.flatMap(() => buildInChild(ask)))
+/** SvelteKit's own `svelte-kit sync`, where nothing here has written {@link KIT_WRITES} yet: a build starts no server that would. */
+const kitSynced = async (): Promise<void> => {
+  if (!kit || KIT_WRITES.some((file) => existsSync(join(root, file)))) {
+    return;
+  }
+  const cli = join(packageFolder(root, "@sveltejs/kit"), "svelte-kit.js");
+  await once(
+    spawn(process.execPath, [cli, "sync"], {
+      cwd: root,
+      stdio: ["ignore", 2, 2],
+    }),
+    "exit"
   );
+};
 
 /**
- * A build's process ({@link buildInChild}): builds what its argument asks,
- * answers the stage over IPC and ends. The stage gone (its IPC channel
- * closed), it ends too.
+ * A build's process, this same file with {@link BUILD_CHILD} set, which the
+ * daemon starts for each build in the design's boundary (agent stage.ts
+ * `buildAt`) and which ends as the build does: no stage is started for it,
+ * and none that is up holds the memory a build leaves in the runtime's
+ * allocator (7 GB at rest after three builds in the stage's own process). It
+ * runs in development mode, as a stage does: a story draws from its build as
+ * the live stage draws it, and each element keeps the place it is written at
+ * and the components it stands in, which a pin names. Its answer is the last
+ * line it writes.
  */
-function answerBuild(): void {
-  process.once("disconnect", () => process.exit(1));
-  const answer = (said: BuildAnswer) => {
-    // What it compiled is on disk before it ends, for the next build.
-    madeKept().then(() => process.send?.(said, () => process.exit(0)));
-  };
-  // Its ask's fields and files checked again here, as the stage checked them before it started this process.
-  Promise.resolve()
-    .then(() => buildCanvas(buildAskOf(JSON.parse(process.argv[2] ?? "null"))))
-    .then(
-      (built) => answer({ built }),
-      (error: unknown) =>
-        answer(
-          error instanceof StoryRefusal
-            ? { refused: error.message }
-            : { failed: error instanceof Error ? error.message : String(error) }
-        )
-    );
+async function answerBuild(): Promise<void> {
+  let answer: { built: object } | { failed: string };
+  try {
+    const ask = buildAskOf(JSON.parse(process.argv[2] ?? "null"));
+    answer = { built: await buildCanvas(ask) };
+  } catch (error) {
+    answer = { failed: error instanceof Error ? error.message : String(error) };
+  }
+  // What it compiled is on disk before it ends, for the next build.
+  await madeKept();
+  process.stdout.write(`\n${JSON.stringify(answer)}\n`, () => process.exit(0));
 }
 
 /*
@@ -5120,15 +5062,6 @@ async function serveStage(
       })
       .then(
         (done) => json(res, 200, done),
-        (error) => refusedWith(res, error)
-      );
-    return;
-  }
-  if (path === BUILD_PATH && req.method === "POST") {
-    await bodyOf(req)
-      .then((body) => buildAsked(buildAskOf(body)))
-      .then(
-        (built) => json(res, 200, built),
         (error) => refusedWith(res, error)
       );
     return;
