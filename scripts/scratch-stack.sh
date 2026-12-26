@@ -163,13 +163,14 @@ until curl -s -o /dev/null "http://127.0.0.1:$hub_port/health" &&
   sqlite3 "$dir/hub.db" "select 1 from pragma_table_info('instances') where name = 'wrote_at'" | grep -q 1; do
   sleep 1
 done
-# The fixture's sessions moved to now, six of them written to and asleep, so
-# the board lists them, while the first hub still runs, so its writes are
+# The fixture's sessions moved to now, six of them written to and asleep, owing
+# no end (as a start leaves a row, hub db/instances.ts), so the board lists
+# them and no machine is sent a stop for one, while the first hub still runs, so its writes are
 # waited for. Milliseconds from python: BSD date has no %N.
 now=$(python3 -c 'import time;print(int(time.time()*1000))')
 shift_ms=$((now - $(sqlite3 "$dir/hub.db" 'select max(updated_at) from instances') - 60000))
 sqlite3 -cmd ".timeout 5000" "$dir/hub.db" "update instances set updated_at=updated_at+$shift_ms, created_at=created_at+$shift_ms;
-  update instances set wrote_at=updated_at, status='sleeping' where id in (select id from instances where parent_instance_id is null order by updated_at desc limit 6);"
+  update instances set wrote_at=updated_at, status='sleeping', end_intent=null, end_confirmed_at=null, end_reason=null, end_retry_at=null, end_attempts=0 where id in (select id from instances where parent_instance_id is null order by updated_at desc limit 6);"
 if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
   read -r machine session cwd < <(cd "$repo" && bun scripts/scratch-machine.ts seed "$dir/machine" "$SCRATCH_MACHINE_TURNS")
   sqlite3 -cmd ".timeout 5000" "$dir/hub.db" "update instances set machine_id='$machine', session_id='$session', cwd='$cwd', title='the long conversation', status='sleeping'
