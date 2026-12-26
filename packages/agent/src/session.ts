@@ -3771,6 +3771,10 @@ export class SessionSupervisor {
     });
     const launchOf = (message: NeutralMessage) =>
       speaksForAccount(message) ? { processGeneration } : {};
+    // Whether the session is still being taken back: until its process is in
+    // `holder`, a failure is of the attach, which the hub tries again. From
+    // then on it is the session's own, as a started one's is.
+    const takingBack = () => recovery && !holder.session;
     return {
       recordSessionAddress: (sessionId) => {
         const known = this.#addressAcknowledged.get(instanceId);
@@ -3917,7 +3921,7 @@ export class SessionSupervisor {
           outcome,
           false,
           answer,
-          recovery && !holder.session
+          takingBack()
         ),
       busy: (active) => {
         if (active) {
@@ -3942,7 +3946,7 @@ export class SessionSupervisor {
           this.#endedHere(instanceId, error);
           return;
         }
-        if (recovery) {
+        if (takingBack()) {
           this.#failures.set(instanceId, String(error));
           return;
         }
@@ -3966,7 +3970,7 @@ export class SessionSupervisor {
         // starts it again with its turn. One killed before it was this
         // daemon's to run died as a failure does.
         if (!session || this.#live.sessions.get(instanceId) !== session) {
-          if (recovery) {
+          if (takingBack()) {
             this.#failures.set(instanceId, String(error));
           } else {
             this.#fail(instanceId, error, processGeneration);
