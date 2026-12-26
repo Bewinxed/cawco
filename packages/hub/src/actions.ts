@@ -170,48 +170,64 @@ export const createActions = ({
       detail: `There is no approved action ${id}.`,
     });
 
-  const view = (row: ActionRow): ApprovedActionView => {
-    const [proposer] = db.getInstancesByIds([row.proposedBy]);
-    return {
-      id: row.id,
-      projectId: row.projectId,
-      projectName: db.project(row.projectId)?.name ?? null,
-      taskId: row.taskId,
-      taskTitle: row.taskId
-        ? (titles.get(`${row.projectId}/${row.taskId}`) ?? null)
-        : null,
-      connection: row.connection,
-      service: row.service,
-      account: row.account,
-      tool: row.tool,
-      args: row.args,
-      argsHash: row.argsHash,
-      runAt: ms(row.runAt),
-      reason: row.reason,
-      proposedBy: row.proposedBy,
-      routineId: row.routineId,
-      runId: row.runId,
-      proposerTitle:
-        proposer?.title?.trim() || proposer?.derivedTitle?.trim() || null,
-      state: row.state,
-      approvedAt: ms(row.approvedAt),
-      startedAt: ms(row.startedAt),
-      endedAt: ms(row.endedAt),
-      result: row.result,
-      error: row.error,
-      thenStage: row.thenStage,
-      stageResult: row.stageResult,
-      checkedAt: ms(row.checkedAt),
-      createdAt: row.createdAt.getTime(),
-    };
+  /** Actions as their readers see them, their proposers and projects read once for them all. */
+  const views = (rows: ActionRow[]): ApprovedActionView[] => {
+    const proposers = new Map(
+      db
+        .getInstancesByIds([...new Set(rows.map((row) => row.proposedBy))])
+        .map((instance) => [instance.id, instance])
+    );
+    const projectNames = new Map(
+      [...new Set(rows.map((row) => row.projectId))].map((id) => [
+        id,
+        db.project(id)?.name,
+      ])
+    );
+    return rows.map((row) => {
+      const proposer = proposers.get(row.proposedBy);
+      return {
+        id: row.id,
+        projectId: row.projectId,
+        projectName: projectNames.get(row.projectId) ?? null,
+        taskId: row.taskId,
+        taskTitle: row.taskId
+          ? (titles.get(`${row.projectId}/${row.taskId}`) ?? null)
+          : null,
+        connection: row.connection,
+        service: row.service,
+        account: row.account,
+        tool: row.tool,
+        args: row.args,
+        argsHash: row.argsHash,
+        runAt: ms(row.runAt),
+        reason: row.reason,
+        proposedBy: row.proposedBy,
+        routineId: row.routineId,
+        runId: row.runId,
+        proposerTitle:
+          proposer?.title?.trim() || proposer?.derivedTitle?.trim() || null,
+        state: row.state,
+        approvedAt: ms(row.approvedAt),
+        startedAt: ms(row.startedAt),
+        endedAt: ms(row.endedAt),
+        result: row.result,
+        error: row.error,
+        thenStage: row.thenStage,
+        stageResult: row.stageResult,
+        checkedAt: ms(row.checkedAt),
+        createdAt: row.createdAt.getTime(),
+      };
+    });
   };
+  const view = (row: ActionRow): ApprovedActionView => views([row])[0];
 
   /** Every action waiting on you: proposed, or failed or unknown and not yet put away. */
   const waiting = (): ApprovedActionView[] =>
-    store
-      .inStates(WAITING)
-      .filter((row) => row.state === "proposed" || row.checkedAt === null)
-      .map(view);
+    views(
+      store
+        .inStates(WAITING)
+        .filter((row) => row.state === "proposed" || row.checkedAt === null)
+    );
 
   const told = (): void => publish(waiting());
 
@@ -849,9 +865,9 @@ export const createActions = ({
   ): { actions: ApprovedActionView[]; more: number; next: number } => {
     const rows = store.list(projectId, LISTED, skip);
     return {
-      actions: rows
-        .filter((row) => state === undefined || row.state === state)
-        .map(view),
+      actions: views(
+        rows.filter((row) => state === undefined || row.state === state)
+      ),
       more: Math.max(store.count(projectId) - skip - rows.length, 0),
       next: skip + rows.length,
     };
@@ -919,7 +935,7 @@ export const createActions = ({
                   id,
                   // Every action of the project, not a page: a handle from
                   // any page of action_list names one.
-                  store.list(projectId, store.count(projectId)).map(view),
+                  views(store.list(projectId, store.count(projectId))),
                   {
                     id: (action) => action.id,
                     said: (action) =>

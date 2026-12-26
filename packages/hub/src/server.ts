@@ -10239,8 +10239,9 @@ export const createServer = (
               deadline: row.deadline,
               nextSlot: row.nextSlot,
               newest: db.routines
-                .runs(row.id, 30)
-                .find((run) => run.state === "ended"),
+                .runs([row.id], 30)
+                .get(row.id)
+                ?.find((run) => run.state === "ended"),
               closeReason: null,
             }
           : undefined;

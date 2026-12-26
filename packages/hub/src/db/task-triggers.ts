@@ -21,6 +21,7 @@ import {
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { alias } from "drizzle-orm/sqlite-core";
+import { isReadonlyArrayNonEmpty } from "effect/Array";
 import { inArray } from "./in-array";
 import {
   projectTasks,
@@ -80,8 +81,8 @@ export interface TaskTriggersDb {
   ) => RoutineRow | undefined;
   /** Routines carried over from before routines were tasks whose task is not filed yet. */
   readonly carried: () => TriggerRow[];
-  /** A routine's check on each machine, as its last run there left it. */
-  readonly checks: (routineId: string) => CheckRow[];
+  /** Each routine's check on each machine, as its last run there left it, by trigger id; one with none is left out. */
+  readonly checks: (routineIds: readonly string[]) => Map<string, CheckRow[]>;
   /**
    * The next queued run, taken in one transaction while the routine has no
    * run going: its oldest by arrival, filed as `decide` says now. Nothing
@@ -136,8 +137,6 @@ export interface TaskTriggersDb {
   readonly list: (projectId?: string, all?: boolean) => RoutineRow[];
   /** Runs still starting or running, every routine's. */
   readonly liveRuns: () => RoutineRunRow[];
-  /** Each of a project's routines' newest run, by trigger id: what a task list carries. */
-  readonly newestRuns: (projectId: string) => Map<string, RoutineRunRow>;
   /** The runs no folder of their project could take (schema `placeHeld`), each its routine's newest, of one project or all; an event's while it is queued. */
   readonly placeHeldRuns: (projectId?: string) => RoutineRunRow[];
   /** Routines that have runs waiting: what a hub start drains. */
@@ -149,17 +148,17 @@ export interface TaskTriggersDb {
   readonly repointWaits: (from: string, to: string) => void;
   readonly run: (id: string) => RoutineRunRow | undefined;
   readonly runOfItem: (workItemId: string) => RoutineRunRow | undefined;
-  /** A routine's runs, newest first, `limit` of them after `skip`. */
+  /** Each routine's runs, newest first, `limit` of them after `skip`, by trigger id; one with none is left out. */
   readonly runs: (
-    routineId: string,
+    routineIds: readonly string[],
     limit: number,
     skip?: number
-  ) => RoutineRunRow[];
-  /** A routine's runs started at or after `since` (ms): how many, and the dollars they spent. */
+  ) => Map<string, RoutineRunRow[]>;
+  /** Each routine's runs started at or after `since` (ms): how many, and the dollars they spent, by trigger id; one with none is left out. */
   readonly runsSince: (
-    routineId: string,
+    routineIds: readonly string[],
     since: number
-  ) => { runs: number; usd: number };
+  ) => Map<string, { runs: number; usd: number }>;
   readonly setRun: (
     id: string,
     patch: Partial<Omit<RoutineRunRow, "id" | "triggerId">>
@@ -179,8 +178,8 @@ export const taskTriggersDb = (db: BunSQLiteDatabase): TaskTriggersDb => {
       .from(taskTriggers)
       .leftJoin(projectTasks, ITS_TASK);
 
-  // Each project's routines and their newest runs are read with every list
-  // of its tasks: prepared once, and run for each project.
+  // Each project's routines are read with every list of its tasks:
+  // prepared once, and run for each project.
   const ofProject = sql.placeholder("projectId");
   const routinesOf = routines()
     .where(
@@ -192,24 +191,6 @@ export const taskTriggersDb = (db: BunSQLiteDatabase): TaskTriggersDb => {
     )
     .orderBy(taskTriggers.createdAt)
     .prepare();
-  // One run per routine, the newest by start: a window over the project's
-  // triggers, never a read of every run.
-  const newestOf = db
-    .select()
-    .from(taskRuns)
-    .where(
-      sql`${taskRuns.id} IN (SELECT id FROM (
-        SELECT ${taskRuns.id} AS id, row_number() OVER (
-          PARTITION BY ${taskRuns.triggerId}
-          ORDER BY ${taskRuns.startedAt} DESC, ${taskRuns.attempt} DESC
-        ) AS n
-        FROM ${taskRuns}
-        JOIN ${taskTriggers} ON ${taskTriggers.id} = ${taskRuns.triggerId}
-        WHERE ${taskTriggers.projectId} = ${ofProject}
-      ) WHERE n = 1)`
-    )
-    .prepare();
-
   const get = (id: string, q: Tx | BunSQLiteDatabase = db) =>
     routines(q).where(eq(taskTriggers.id, id)).get();
 
@@ -411,12 +392,17 @@ export const taskTriggersDb = (db: BunSQLiteDatabase): TaskTriggersDb => {
     deleteRun: (id) => {
       db.delete(taskRuns).where(eq(taskRuns.id, id)).run();
     },
-    checks: (routineId) =>
-      db
-        .select()
-        .from(taskTriggerChecks)
-        .where(eq(taskTriggerChecks.triggerId, routineId))
-        .all(),
+    checks: (routineIds) =>
+      isReadonlyArrayNonEmpty(routineIds)
+        ? Map.groupBy(
+            db
+              .select()
+              .from(taskTriggerChecks)
+              .where(inArray(taskTriggerChecks.triggerId, routineIds))
+              .all(),
+            (row) => row.triggerId
+          )
+        : new Map(),
     keepChecks: (routineId, rows) =>
       db.transaction((tx) => {
         tx.delete(taskTriggerChecks)
@@ -447,17 +433,31 @@ export const taskTriggersDb = (db: BunSQLiteDatabase): TaskTriggersDb => {
         .from(taskRuns)
         .where(eq(taskRuns.workItemId, workItemId))
         .get(),
-    runs: (routineId, limit, skip = 0) =>
-      db
-        .select()
-        .from(taskRuns)
-        .where(eq(taskRuns.triggerId, routineId))
-        .orderBy(desc(taskRuns.startedAt), desc(taskRuns.attempt))
+    runs: (routineIds, limit, skip = 0) => {
+      if (!isReadonlyArrayNonEmpty(routineIds)) {
+        return new Map();
+      }
+      // Each routine's own page, by key: its newest `limit` are picked
+      // under its trigger, whatever the others hold.
+      const one = alias(taskRuns, "one");
+      const page = db
+        .select({ id: one.id })
+        .from(one)
+        .where(eq(one.triggerId, taskTriggers.id))
+        .orderBy(desc(one.startedAt), desc(one.attempt))
         .limit(limit)
-        .offset(skip)
-        .all(),
-    newestRuns: (projectId) =>
-      new Map(newestOf.all({ projectId }).map((run) => [run.triggerId, run])),
+        .offset(skip);
+      return Map.groupBy(
+        db
+          .select(getTableColumns(taskRuns))
+          .from(taskTriggers)
+          .innerJoin(taskRuns, inArray(taskRuns.id, page))
+          .where(inArray(taskTriggers.id, routineIds))
+          .orderBy(desc(taskRuns.startedAt), desc(taskRuns.attempt))
+          .all(),
+        (run) => run.triggerId
+      );
+    },
     liveRuns: () =>
       db.select().from(taskRuns).where(inArray(taskRuns.state, LIVE)).all(),
     placeHeldRuns: (projectId) => {
@@ -497,19 +497,26 @@ export const taskTriggersDb = (db: BunSQLiteDatabase): TaskTriggersDb => {
         .where(eq(taskRuns.id, id))
         .returning()
         .get(),
-    runsSince: (routineId, since) =>
-      db
-        .select({
-          runs: sql<number>`count(*)`,
-          usd: sql<number>`coalesce(sum(${taskRuns.usd}), 0)`,
-        })
-        .from(taskRuns)
-        .where(
-          and(
-            eq(taskRuns.triggerId, routineId),
-            gte(taskRuns.startedAt, new Date(since))
-          )
-        )
-        .get() ?? { runs: 0, usd: 0 },
+    runsSince: (routineIds, since) =>
+      new Map(
+        isReadonlyArrayNonEmpty(routineIds)
+          ? db
+              .select({
+                triggerId: taskRuns.triggerId,
+                runs: sql<number>`count(*)`,
+                usd: sql<number>`coalesce(sum(${taskRuns.usd}), 0)`,
+              })
+              .from(taskRuns)
+              .where(
+                and(
+                  inArray(taskRuns.triggerId, routineIds),
+                  gte(taskRuns.startedAt, new Date(since))
+                )
+              )
+              .groupBy(taskRuns.triggerId)
+              .all()
+              .map(({ triggerId, ...total }) => [triggerId, total])
+          : []
+      ),
   };
 };
