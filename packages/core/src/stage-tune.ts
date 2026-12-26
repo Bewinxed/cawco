@@ -403,6 +403,17 @@ const WALKED = object({
 const TAKES = object({ els: array(WALKED), plan: string() });
 export type TuneTakesAsk = InferOutput<typeof TAKES>;
 
+/** The texts a trace read, each file by its absolute path with the version it had: what the places and plans of its answer are of. The page hands them back as they are. */
+const TEXTS = record(string(), string());
+export type TuneTexts = InferOutput<typeof TEXTS>;
+/**
+ * What the page asks of places it holds, once a file may have been written
+ * since they were read (`texts`): where each stands now. The answer is the
+ * trace's `since`, and nothing else is traced.
+ */
+const SINCE = object({ places: array(STAMP), texts: TEXTS });
+export type TuneSinceAsk = InferOutput<typeof SINCE>;
+
 /** What the page asks the host for one clicked element (`POST` at {@link TUNE_TRACE_ACTION}). */
 const ASK = object({
   stamp: STAMP,
@@ -428,6 +439,8 @@ const ASK = object({
   orders: optional(ORDERS),
   /** Which elements take a write into a literal ({@link TAKES}), in place of a trace. */
   takes: optional(TAKES),
+  /** Where places it holds stand now ({@link SINCE}), in place of a trace. */
+  since: optional(SINCE),
   /** When the page loaded, ms since the epoch: a place read off React's fibers predates any edit of its file since (React keeps a reused fiber's first stack, and a server component's edit sends the page no word). */
   loaded: optional(number()),
   /** The places (`file:line:column`, {@link stampKey}) the page read off React's fibers at run time, not from the source's own stamp. */
@@ -846,6 +859,21 @@ const TRACED_WINNER = object({
 });
 export type TuneTracedWinner = InferOutput<typeof TRACED_WINNER>;
 
+/** Every place `value` names, wherever it stands in it: a trace's own, its use sites', its reaches'. */
+export function placesIn(value: unknown): TuneStamp[] {
+  if (typeof value !== "object" || value === null) {
+    return [];
+  }
+  const { column, file, line } = value as Partial<TuneStamp>;
+  const own =
+    typeof file === "string" &&
+    typeof line === "number" &&
+    typeof column === "number"
+      ? [value as TuneStamp]
+      : [];
+  return [...own, ...Object.values(value).flatMap(placesIn)];
+}
+
 /** What the host answers the page for one element (`TuneAsk`): each scale's steps, and each winner traced. */
 const TRACED = object({
   /** Asked winners, each by its place, whose sides several declarations set in source, by those: the page asks again of each by itself, and nothing else is traced. */
@@ -861,6 +889,26 @@ const TRACED = object({
   orders: optional(array(nullable(TURNED))),
   /** For an ask of `takes`: whether each of its elements has the literal, whatever a merge dropped of it; null where that can't be told. */
   takes: optional(array(nullable(boolean()))),
+  /** What a trace's answer is of: the texts it read, and the element's own place as the host found it, in the file that writes it (agent svelte-place.ts). */
+  read: optional(object({ stamp: STAMP, texts: TEXTS })),
+  /**
+   * For an ask of `since`: the files written since their texts were read,
+   * each with when (epoch ms by its machine's clock) and the version it has
+   * now, which the places are of from here on; and each place as the
+   * files stand, with whether someone but a keep wrote in its start tag
+   * meanwhile, or null where an edit took it away or left which it is
+   * untold. Null while one of the files doesn't parse: someone is typing in it.
+   */
+  since: optional(
+    nullable(
+      object({
+        files: array(
+          object({ at: number(), file: string(), version: string() })
+        ),
+        places: array(nullable(object({ stamp: STAMP, touched: boolean() }))),
+      })
+    )
+  ),
   /** The toolchain root's path, as an element's stamp may name its file from it: the page's stamps and the host's are compared from it. */
   root: string(),
   /** Each property's steps, by the property. */
@@ -1236,7 +1284,12 @@ export type TuneSelected =
       own?: string;
       selection: TuneSelection | null;
     }
-  | { ask: number; refusal: TuneRefusal };
+  | {
+      ask: number;
+      /** The element held already that this lets go, by the id it was last said under: an edit took it away, wrote in it, or left which it is untold. */
+      own?: string;
+      refusal: TuneRefusal;
+    };
 export interface TunePreview {
   ask: number;
   changes: TuneChange[];
@@ -1573,7 +1626,7 @@ const SELECTED = union([
     own: optional(string()),
     selection: nullable(SELECTION),
   }),
-  object({ ask: number(), refusal: REFUSAL }),
+  object({ ask: number(), own: optional(string()), refusal: REFUSAL }),
 ]);
 /** The page's chosen element, or why it can't be chosen, as the panel reads it. */
 export const tuneSelectedOf = readAs<TuneSelected>(SELECTED);
@@ -1692,8 +1745,9 @@ export const tuneWroteAtOf = readAs<TuneWrittenMessage>(WROTE_AT);
  *
  * - `file`: where, from the toolchain root; `start`/`end` the span the
  *   edit replaces, `text` what stood there at the trace, `anchor` a longer
- *   stretch round it (the whole literal or declaration) by which the span
- *   is found again when an edit elsewhere in the file moved it.
+ *   stretch round it (the whole literal or declaration, a start tag) that
+ *   is found again, and the span with it, when an edit elsewhere in the
+ *   file moved it.
  * - `edit`: what is written in the span for a step: the class with the
  *   step's key (`class`, from `candidate` with `{key}` standing for it), a
  *   class added (`add`: the span is where it goes, written `prefix`, class,
@@ -1707,6 +1761,8 @@ export interface TunePlan extends TunePlanned {
   /** What else the same step writes in the file, each a place of its own: the rule's other declarations that give the part's other sides (`padding-right` beside `padding-left`), what opens round an expression a class is added to. Written with the plan's own, or none of it is. */
   also?: TunePlanned[];
   anchor: { start: number; end: number; text: string };
+  /** The version of the file's text its offsets are of ({@link TuneTexts}): an edit since moves them (agent since.ts). */
+  at: string;
   /** It writes a CSS value (a rule's declaration, an inline style), not a class: a typed value goes in as it is. */
   css: boolean;
   file: string;
@@ -1751,6 +1807,7 @@ const PLAN = object({
   css: boolean(),
   tailwind: nullable(string()),
   file: string(),
+  at: string(),
   anchor: object({ start: number(), end: number(), text: string() }),
   typed: string(),
   keys: record(string(), string()),
@@ -2139,6 +2196,8 @@ export const removedSides = (
  */
 export interface TuneRemoveSpan {
   anchor: { end: number; start: number; text: string };
+  /** The version of the file's text its offsets are of ({@link TunePlan.at}). */
+  at: string;
   end: number;
   file: string;
   keeps: Record<string, string>;
@@ -2171,6 +2230,7 @@ const REMOVE_PLAN = object({
   spans: array(
     object({
       file: string(),
+      at: string(),
       start: number(),
       end: number(),
       text: string(),

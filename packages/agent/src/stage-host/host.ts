@@ -5014,7 +5014,8 @@ const answerTune = (req: IncomingMessage, res: ServerResponse) =>
       }
       // An element whose class is written alike at several places: each traced as its own (tune/text-places.ts).
       return tracedAtPlaces(ask, (one) =>
-        tuneTraced(root, confirmedAsk(root, one), {
+        // Places of a text written since open no tag to confirm: where they stand now is what is asked.
+        tuneTraced(root, one.since ? one : confirmedAsk(root, one), {
           resolve: resolved,
           package: projectPackage,
           pipeline: tunePipeline,

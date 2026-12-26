@@ -15,11 +15,12 @@
  *
  * A file another writer changed keeps their edit (the 028d4bb1aa re-read):
  * the text the write was made from is read again just before writing, and
- * when it changed the writes are made again on the newer text. A span is
- * found where the trace saw it, else by the whole literal or declaration
- * round it, wherever an edit elsewhere moved it; where that stretch itself
- * changed, the change is refused, unwritten: the line changed since the
- * element was chosen.
+ * when it changed the writes are made again on the newer text. A plan's
+ * offsets are of the text its trace read, and are followed from it to the
+ * text as it stands (since.ts) before anything is joined or written; where
+ * someone wrote in the literal, declaration or start tag round them, or
+ * where they went can't be told, the change is refused, unwritten: the line
+ * changed since the element was chosen.
  */
 
 import { relative, resolve } from "node:path";
@@ -27,6 +28,7 @@ import {
   isColorProperty,
   isRemoveStep,
   longhandOf,
+  planKeyOf,
   planOf,
   planWritesCssValue,
   removedSides,
@@ -53,17 +55,20 @@ import {
   type AskedEdit,
   editedText,
   placedEdits,
+  type TextEdit,
 } from "@cawco/core/tune-edits";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { z } from "zod";
 import { type Place, placeIn, readOnDisk } from "./generated";
-import { brokenBy } from "./intact";
+import { brokenBy, readersOf } from "./intact";
 import {
   declaredIn,
   isCustomProperty,
   longhandsOf,
   movedBeside,
 } from "./shorthand";
+import { lineRead, stretchSince, versionOf, writtenSince } from "./since";
+import type { Parsers } from "./source";
 import { stepCheck } from "./step-check";
 import {
   reaches,
@@ -90,7 +95,7 @@ const STRETCH = z.object({
 const PUT_BACK = z.object({
   at: z.number(),
   file: z.string(),
-  spot: STRETCH.extend({ anchor: STRETCH }),
+  spot: STRETCH.extend({ anchor: STRETCH, at: z.string() }),
   was: z.string(),
 });
 type PutBack = z.infer<typeof PUT_BACK>;
@@ -133,34 +138,52 @@ const removePin =
   (said: string): string =>
     words.removePin(span.file, plan.property, span.text, said);
 
-/** A stretch of a file a write replaces as the trace saw it, and the longer stretch round it by which it is found again. */
+/** A stretch of a file a write replaces, in the text of version `at`, and the longer stretch round it by which it is followed. */
 interface Spot {
   anchor: { end: number; start: number; text: string };
+  at: string;
   end: number;
   start: number;
   text: string;
 }
 
-/** Where a spot stands in `text` now: where the trace saw it, else where its anchor moved to; null where either changed. */
-function spanIn(
+/** `value` with every stretch in it `by` further on. */
+const shifted = <T>(value: T, by: number): T => {
+  if (typeof value !== "object" || value === null || by === 0) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((one: unknown) => shifted(one, by)) as T;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, one]: [string, unknown]) => [
+      key,
+      typeof one === "number" && (key === "start" || key === "end")
+        ? one + by
+        : shifted(one, by),
+    ])
+  ) as T;
+};
+
+/** A place in file `abs`, its offsets those of version `at`, as `text` has it now (since.ts); null where that changed. */
+function placedNow<T extends Pick<Spot, "anchor" | "at">>(
+  abs: string,
   text: string,
-  spot: Spot
-): { end: number; start: number } | null {
-  const { anchor } = spot;
-  if (
-    text.slice(anchor.start, anchor.end) === anchor.text &&
-    text.slice(spot.start, spot.end) === spot.text
-  ) {
-    return { start: spot.start, end: spot.end };
-  }
-  const at = text.indexOf(anchor.text);
-  if (at === -1 || text.indexOf(anchor.text, at + 1) !== -1) {
-    return null;
-  }
-  const shift = at - anchor.start;
-  const start = spot.start + shift;
-  const end = spot.end + shift;
-  return text.slice(start, end) === spot.text ? { start, end } : null;
+  one: T,
+  parsers: Parsers
+): T | null {
+  const now = stretchSince(
+    abs,
+    { stretch: one.anchor, version: one.at },
+    text,
+    parsers
+  );
+  return (
+    now && {
+      ...shifted(one, now.start - one.anchor.start),
+      at: versionOf(text),
+    }
+  );
 }
 
 /** What the session is told of one change a write makes, but where (its file and lines, once written). */
@@ -284,14 +307,42 @@ function movesUnoffered(
 const fileIn = (root: string, file: string): Place =>
   placeIn(root, file, readOnDisk);
 
+/** A place a plan names, as its file stands: the file by its path, and the place in its text now; or why nothing is written there. */
+async function standing<T extends Pick<Spot, "anchor" | "at">>(
+  root: string,
+  file: string,
+  one: T & { start: number }
+): Promise<{ abs: string; now: T } | { code: string; said: string }> {
+  const place = fileIn(root, file);
+  if (place.abs === undefined) {
+    return place;
+  }
+  const { abs } = place;
+  const { parsers } = await readersOf(root);
+  const now = placedNow(abs, sourceText(abs), one, parsers);
+  return now
+    ? { abs, now }
+    : { code: "changed", said: words.changed(placeAt(abs, file, one)) };
+}
+
+/** A place that changed as its trace named it, `file:line`. */
+const placeAt = (
+  abs: string,
+  file: string,
+  { at, start }: { at: string; start: number }
+): string => {
+  const line = lineRead(abs, at, start);
+  return line === null ? file : `${file}:${line}`;
+};
+
 /** One kept step read and checked against the host's own reading: its file and what it writes, or why it can't be written. */
 async function checkedStep(
   root: string,
   index: number,
   change: TuneKeep["changes"][number]
 ): Promise<{ abs: string; checked: Checked } | Refusal> {
-  const plan = planOf(change.plan);
-  if (!plan) {
+  const traced = planOf(change.plan);
+  if (!traced) {
     return {
       change: index,
       refusal: refused(
@@ -300,11 +351,18 @@ async function checkedStep(
       ),
     };
   }
-  const place = fileIn(root, plan.file);
-  if (place.abs === undefined) {
-    return { change: index, refusal: refused(place.code, place.said) };
+  const place = await standing(root, traced.file, traced);
+  if ("code" in place) {
+    return {
+      change: index,
+      refusal: refused(
+        place.code,
+        place.said,
+        stepPin(traced, planKeyOf(traced, change.step) ?? change.step)
+      ),
+    };
   }
-  const { abs } = place;
+  const { abs, now: plan } = place;
   const tw = plan.tailwind
     ? await tailwindAt(root, resolve(root, plan.tailwind)).catch(() => null)
     : null;
@@ -330,7 +388,7 @@ async function checkedStep(
     checked: {
       edits: edits.map(({ at: { end, start, text }, made }) => ({
         made,
-        spot: { start, end, text, anchor: plan.anchor },
+        spot: { start, end, text, anchor: plan.anchor, at: plan.at },
       })),
       listed: planWritesCssValue(plan)
         ? null
@@ -376,10 +434,10 @@ interface Removing {
 }
 
 /** A keep's removals read and checked, each place they delete once (two removals of one class, on padding across and down, are one delete); or why each can't be. */
-function removings(
+async function removings(
   root: string,
   changes: { change: TuneKeep["changes"][number]; index: number }[]
-): { refusals: Refusal[]; removing: Removing[] } {
+): Promise<{ refusals: Refusal[]; removing: Removing[] }> {
   const refusals: Refusal[] = [];
   const byPlace = new Map<string, Removing>();
   for (const { change, index } of changes) {
@@ -395,22 +453,37 @@ function removings(
       });
       continue;
     }
-    const places = plan.spans.map((span) => fileIn(root, span.file));
-    const unplaced = places.find((place) => place.abs === undefined);
-    if (unplaced || plan.spans.length === 0) {
-      const why = unplaced ?? { code: "outside", said: words.outside("") };
-      refusals.push({ change: index, refusal: refused(why.code, why.said) });
+    const [first] = plan.spans;
+    if (!first) {
+      const said = words.outside("");
+      refusals.push({ change: index, refusal: refused("outside", said) });
       continue;
     }
-    for (const [at, span] of plan.spans.entries()) {
-      const { abs } = places[at] as { abs: string };
+    const places = await Promise.all(
+      plan.spans.map((span) => standing(root, span.file, span))
+    );
+    const unplaced = places.findIndex((place) => "code" in place);
+    const why = places[unplaced];
+    if (why && "code" in why) {
+      const pin = removePin(plan, plan.spans[unplaced] ?? first);
+      refusals.push({
+        change: index,
+        refusal: refused(why.code, why.said, pin),
+      });
+      continue;
+    }
+    for (const place of places) {
+      if ("code" in place) {
+        continue;
+      }
+      const { abs, now: span } = place;
       const key = spanKeyOf(span);
-      const place = byPlace.get(key) ?? { abs, plan, span, takes: [] };
-      place.takes.push({
+      const taking = byPlace.get(key) ?? { abs, plan, span, takes: [] };
+      taking.takes.push({
         index,
         goes: goes.filter((side) => span.sides.includes(side)),
       });
-      byPlace.set(key, place);
+      byPlace.set(key, taking);
     }
   }
   return { refusals, removing: [...byPlace.values()] };
@@ -528,13 +601,13 @@ function removalEdit(place: Removing, steps: Checked[]): Refusal[] | Removed {
   const made = added.some((one) => one.listed)
     ? [stays, ...texts.map((one) => one.trim())].filter(Boolean).join(" ")
     : `${stays}${texts.join("")}`.replace(stays ? "" : LEADING_SEMI, "");
-  const { anchor, end, list, start, text, wipe } = span;
+  const { anchor, at, end, list, start, text, wipe } = span;
   return {
     absorbed: [...added, ...into],
     edit:
       made === ""
-        ? { made, spot: { ...wipe, anchor }, ...(list ? { list } : {}) }
-        : { made, spot: { start, end, text, anchor } },
+        ? { made, spot: { ...wipe, anchor, at }, ...(list ? { list } : {}) }
+        : { made, spot: { start, end, text, anchor, at } },
     changes: [
       ...place.takes.map((take) => ({
         index: take.index,
@@ -600,55 +673,75 @@ function withRemovals(
   };
 }
 
-/** An edit as `text` has it now, for placing it with a file's others; null where the text it replaces changed. */
-function editIn(text: string, { list, made, spot }: Edit): AskedEdit | null {
-  const span = spanIn(text, spot);
-  if (!span) {
-    return null;
-  }
-  const by = span.start - spot.start;
-  const wipe = list?.wipe ?? null;
-  const goes = wipe && { start: wipe.start + by, end: wipe.end + by };
+/** An edit for placing it with a file's others in `text`, which its offsets are of. */
+const editIn = (text: string, { list, made, spot }: Edit): AskedEdit => {
+  const wipe = list?.wipe;
   return {
-    ...span,
+    end: spot.end,
     made,
+    start: spot.start,
     ...(list
       ? {
           list: {
-            start: list.start + by,
-            end: list.end + by,
+            end: list.end,
+            start: list.start,
             wipe:
-              goes && text.slice(goes.start, goes.end) === wipe?.text
-                ? goes
+              wipe && text.slice(wipe.start, wipe.end) === wipe.text
+                ? wipe
                 : null,
           },
         }
       : {}),
   };
-}
+};
 
-/** A file's writes placed on `text` together (core tune-edits.ts `placedEdits`): the edits that make them; those whose text changed since the trace; and those that can't be written with one asked before them. */
-function placedOn(text: string, writes: readonly Checked[]) {
+/** `writes`, of an earlier text of file `abs`, as `text` has their places now ({@link placedNow}), and those whose place changed. */
+function writesNow(
+  abs: string,
+  text: string,
+  writes: readonly Checked[],
+  parsers: Parsers
+): { stale: Checked[]; writes: Checked[] } {
   const stale: Checked[] = [];
-  const asked: (AskedEdit & { by: Checked })[] = [];
-  for (const by of writes) {
-    const own = by.edits.map((edit) => editIn(text, edit));
-    if (own.includes(null)) {
-      stale.push(by);
+  const now: Checked[] = [];
+  for (const one of writes) {
+    const edits = one.edits.map((edit): Edit | null => {
+      const spot = placedNow(abs, text, edit.spot, parsers);
+      return spot && text.slice(spot.start, spot.end) === spot.text
+        ? { ...shifted(edit, spot.start - edit.spot.start), spot }
+        : null;
+    });
+    if (edits.every((edit) => edit !== null)) {
+      now.push({ ...one, edits });
     } else {
-      asked.push(...own.flatMap((edit) => (edit ? [{ ...edit, by }] : [])));
+      stale.push(one);
     }
   }
-  const { clash, edits } = placedEdits(text, asked);
-  return { clash: new Set(clash.map(({ by }) => by)), edits, stale };
+  return { stale, writes: now };
 }
 
-/** A file's writes made on `text`: the new text, what each change wrote at its lines, the writes whose span changed, and those that can't stand with another of them. */
+/** A file's writes placed on `text` together (core tune-edits.ts `placedEdits`): the edits that make them, and those that can't be written with one asked before them. */
+function placedOn(text: string, writes: readonly Checked[]) {
+  const { clash, edits } = placedEdits(
+    text,
+    writes.flatMap((by) =>
+      by.edits.map((edit) => ({ ...editIn(text, edit), by }))
+    )
+  );
+  return { clash: new Set(clash.map(({ by }) => by)), edits };
+}
+
+/** A file's writes made on `text`, which their places are of: the new text, the edits that make it, what each change wrote at its lines, and the writes that can't stand with another of them. */
 function spliced(
   file: string,
   text: string,
   writes: readonly Checked[]
-): { clash: Checked[]; out: string; stale: Checked[]; wrote: TuneWrote[] } {
+): {
+  clash: Checked[];
+  edits: TextEdit[];
+  out: string;
+  wrote: TuneWrote[];
+} {
   const clash: Checked[] = [];
   let placed = placedOn(text, writes);
   while (placed.clash.size > 0) {
@@ -682,6 +775,7 @@ function spliced(
         file,
         was: text.slice(edit.start, edit.end),
         spot: {
+          at: versionOf(out),
           start,
           end,
           text: out.slice(start, end),
@@ -699,7 +793,7 @@ function spliced(
       undo: JSON.stringify(undo),
     };
   });
-  return { clash, out, stale: placed.stale, wrote };
+  return { clash, edits: placed.edits, out, wrote };
 }
 
 /** The writes of `writes` that break `file`'s `text`, with why: each that does so alone, else all of them, which break it together; none where the file stands. */
@@ -729,6 +823,13 @@ async function breaking(
     : new Map(writes.map((one) => [one, together] as const));
 }
 
+/** A write's place as its text had it, `file:line`. */
+const placeOfWrite = (
+  abs: string,
+  file: string,
+  { edits: [edit] }: Checked
+): string => (edit ? placeAt(abs, file, edit.spot) : file);
+
 /** A file's writes made, on its text as it stands when it lands (made again on another writer's newer text), each refused that would break it. */
 async function writtenFile(
   root: string,
@@ -737,31 +838,39 @@ async function writtenFile(
 ): Promise<{ refused: Refusal[]; tuned: TuneWrote[] }> {
   const file = relative(root, abs);
   const broke: Refusal[] = [];
+  const { parsers } = await readersOf(root);
   let writes = asked;
   for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
     const text = sourceText(abs);
+    const now = writesNow(abs, text, writes, parsers);
+    broke.push(
+      ...now.stale.flatMap((one) =>
+        refusedAll(one, "changed", words.changed(placeOfWrite(abs, file, one)))
+      )
+    );
+    ({ writes } = now);
     const breaks = await breaking(root, abs, file, text, writes);
     for (const [one, said] of breaks) {
       broke.push(...refusedAll(one, "breaks", words.breaks(file, said)));
     }
     writes = writes.filter((one) => !breaks.has(one));
-    const { clash, out, stale, wrote } = spliced(file, text, writes);
-    const lineOf = ({ edits: [edit] }: Checked): string =>
-      `${file}:${text.slice(0, edit?.spot.start ?? 0).split("\n").length}`;
+    const { clash, edits, out, wrote } = spliced(file, text, writes);
     // Before the file changes: a dev server stamps its update no earlier.
     const at = Date.now();
     if (!writeSource(abs, text, out)) {
       continue;
     }
+    writtenSince(abs, text, out, edits);
     return {
       tuned: wrote.map((one) => ({ ...one, at })),
       refused: [
         ...broke,
-        ...stale.flatMap((one) =>
-          refusedAll(one, "changed", words.changed(lineOf(one)))
-        ),
         ...clash.flatMap((one) =>
-          refusedAll(one, "clash", words.removeClash(lineOf(one)))
+          refusedAll(
+            one,
+            "clash",
+            words.removeClash(placeOfWrite(abs, file, one))
+          )
         ),
       ],
     };
@@ -783,7 +892,10 @@ async function writtenFile(
  * before writing as a write is; one whose written text changed since is
  * left as it stands, with why.
  */
-function undone(root: string, undo: string[]): TuneWritten["undone"] {
+async function undone(
+  root: string,
+  undo: string[]
+): Promise<TuneWritten["undone"]> {
   const byFile = new Map<string, { abs: string; puts: Checked[] }>();
   const out: NonNullable<TuneWritten["undone"]> = [];
   const read = [...new Set(undo)].map(undoOf);
@@ -812,9 +924,9 @@ function undone(root: string, undo: string[]): TuneWritten["undone"] {
     byFile.set(one.file, entry);
   }
   for (const [file, { abs, puts }] of byFile) {
-    const left = putBack(abs, file, puts);
+    const back = await putBack(root, abs, file, puts);
     for (const put of puts) {
-      const kept = left.includes(put);
+      const kept = !back.has(put);
       out.push({
         file,
         done: !kept,
@@ -825,17 +937,34 @@ function undone(root: string, undo: string[]): TuneWritten["undone"] {
   return out;
 }
 
-/** One file's writes put back in one splice, on its text as it stands when it lands; those whose written text changed since. */
-function putBack(abs: string, file: string, puts: Checked[]): Checked[] {
+/** One file's writes put back in one splice, on its text as it stands when it lands: those put back, all but one whose written text changed since. */
+async function putBack(
+  root: string,
+  abs: string,
+  file: string,
+  puts: Checked[]
+): Promise<ReadonlySet<Checked>> {
+  const { parsers } = await readersOf(root);
   for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
     const text = sourceText(abs);
-    const made = spliced(file, text, puts);
-    if (!writeSource(abs, text, made.out)) {
+    // Each is told by its undo, its place moved with the text.
+    const placed = puts.flatMap((put) =>
+      writesNow(abs, text, [put], parsers).writes.map((now) => ({ now, put }))
+    );
+    const { clash, edits, out } = spliced(
+      file,
+      text,
+      placed.map(({ now }) => now)
+    );
+    if (!writeSource(abs, text, out)) {
       continue;
     }
-    return [...made.stale, ...made.clash];
+    writtenSince(abs, text, out, edits);
+    return new Set(
+      placed.flatMap(({ now, put }) => (clash.includes(now) ? [] : [put]))
+    );
   }
-  return puts;
+  return new Set();
 }
 
 /** Whether two writes stand at one span: the same stretch, or an insertion at the same offset. */
@@ -1067,7 +1196,7 @@ async function checkedWrites(
     }
     steps.set(read.abs, withWrite(steps.get(read.abs) ?? [], read.checked));
   }
-  const { refusals: unread, removing } = removings(root, removes);
+  const { refusals: unread, removing } = await removings(root, removes);
   refusals.push(...unread);
   const byFile = new Map<string, Checked[]>();
   for (const abs of new Set([
@@ -1113,7 +1242,7 @@ export async function tuneWritten(
   keep: TuneKeep
 ): Promise<TuneWritten> {
   if (keep.undo && keep.undo.length > 0) {
-    return { tuned: [], refused: [], undone: undone(root, keep.undo) };
+    return { tuned: [], refused: [], undone: await undone(root, keep.undo) };
   }
   const { byFile, refusals } = await checkedWrites(root, keep.changes);
   const tuned: TuneWrote[] = [];
