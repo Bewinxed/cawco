@@ -253,7 +253,7 @@
     sheet?: boolean;
     /** Its Back where it is a step of its sheet, leading the source's line. */
     back?: Snippet;
-    /** The folder holds Start: its field takes the focus as the popover opens. */
+    /** The location holds Start: its field takes the focus as it opens. A popover's repository search always does; in a sheet it would raise the keyboard unasked. */
     asked?: boolean;
     /**
      * The location is set: Enter in the search or the path box, or "Use
@@ -568,7 +568,7 @@
   <!-- Its column's gap back as it folds shut. -->
   <Fold clock="in-out" data-slot="repo" gap="groups" open={mode === "repo"}>
     <RepoPicker
-      focus={mode === "repo"}
+      focus={mode === "repo" && (asked || !sheet)}
       {machineId}
       {machineName}
       {oncommit}

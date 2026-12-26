@@ -248,11 +248,11 @@
    */
   const placing = $derived(sheet && draft.popover === "location" && !move.step);
   let body = $state<HTMLElement>();
-  /** The step's field takes the keys where Start waits on it; else its Back holds the focus, and no keyboard comes. */
-  const placeFocus = (node: HTMLElement) =>
-    node
-      .querySelector<HTMLElement>("input[data-autofocus], button")
-      ?.focus({ preventScroll: true });
+  /** The step's field takes the keys where Start waits on it (LocationSection `asked`); else its Back holds the focus, and no keyboard comes. */
+  const placeFocus = (node: HTMLElement) => {
+    const at = (part: string) => node.querySelector<HTMLElement>(part);
+    (at("[data-autofocus]") ?? at("button"))?.focus({ preventScroll: true });
+  };
   /** The step goes, its location taken or left as it was: the form as it stood, the focus on the chip that opened it. */
   function placed(): void {
     openField(
@@ -267,7 +267,7 @@
   }
   export const title = () => (placing ? spawnWords.location.name : draft.title);
 
-  /** A held press goes nowhere; one held by the folder opens its chip on the field. */
+  /** Start is disabled while anything holds it, so a held press comes only by Cmd or Ctrl+Enter: it goes nowhere, or, held by the folder, opens its chip on the field. */
   function start(): void {
     if (busy) {
       return;
