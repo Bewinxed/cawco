@@ -25,6 +25,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect, Semaphore } from "effect";
+import { runPromise } from "../../daemon-runtime";
 import type { CssParse } from "./css-source";
 import {
   CLASS_NAME,
@@ -292,7 +293,7 @@ export const compileServed = (
   parse: CssParse,
   candidates: readonly string[]
 ): Promise<void> =>
-  Effect.runPromise(
+  runPromise(
     oneCompile.withPermits(1)(
       Effect.promise(async () => {
         const kept = keptOf(tw);
@@ -336,7 +337,7 @@ export const warmServed = (
   pipeline: CssPipeline,
   tw: Tailwind
 ): Promise<void> =>
-  Effect.runPromise(
+  runPromise(
     oneCompile.withPermits(1)(
       Effect.promise(async () => {
         try {
