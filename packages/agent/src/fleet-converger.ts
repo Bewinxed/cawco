@@ -63,7 +63,7 @@ import {
   readFleetDenials,
 } from "./denied-tools";
 import { feedbackHeard } from "./feedback-line";
-import { placeFolder, probeToolchain } from "./fleet";
+import { placeFolder, probeToolchain, withStandingRows } from "./fleet";
 import { basisMoved, type ConvergeBasis } from "./fleet-converged";
 import { harnessSetStored } from "./fleet-harness-set";
 import { FleetLedger, itemStatuses } from "./fleet-ledger";
@@ -725,17 +725,18 @@ export class FleetConverger {
       } satisfies FleetReportFrame,
     });
   }
-  /** The machine's word on items as they move (core `FleetConvergeFrame`): of one the hub can't open, that, whatever its copy came to. */
+  /** The machine's word on items as they move (core `FleetConvergeFrame`): of one the hub can't open, or this build doesn't know, that, whatever its copy came to. */
   #converging(generation: number, moved: FleetItemStatus[]): void {
     if (moved.length === 0) {
       return;
     }
-    const unopened = new Map(
-      unopenedStatuses(this.#ledger.policy?.unopened, this.#ledger).map(
-        (item) => [item.id, item]
-      )
+    const faults = new Map(
+      [
+        ...unopenedStatuses(this.#ledger.policy?.unopened, this.#ledger),
+        ...this.#ledger.unknown(),
+      ].map((item) => [item.id, item])
     );
-    const items = moved.map((item) => unopened.get(item.id) ?? item);
+    const items = moved.map((item) => faults.get(item.id) ?? item);
     this.#host.emit({
       verb: "frames",
       machineId: "",
@@ -815,7 +816,11 @@ export class FleetConverger {
         owedSince ? generation : (this.#ledger.generation ?? generation),
         all && !thrown ? await convergeBasis() : undefined
       );
-      this.#converging(generation, statuses);
+      const ended = new Set(statuses.map(({ id }) => id));
+      this.#converging(generation, [
+        ...statuses,
+        ...this.#ledger.unknown().filter(({ id }) => !ended.has(id)),
+      ]);
       if (report) {
         this.#sendReport(report, generation);
       }
@@ -847,7 +852,7 @@ export class FleetConverger {
     try {
       const holding = this.#ledger.config();
       places = await placesNow(holding.projects);
-      const placed = placedConfig(holding, places);
+      const placed = await withStandingRows(placedConfig(holding, places));
       const report = await this.#syncFleet(placed, moves.parts);
       if (PLACE_FILE_PARTS.some((part) => moves.parts.has(part))) {
         await keepOnlyPlaceSets(placed.places);
@@ -1500,7 +1505,10 @@ export class FleetConverger {
     // A delta that moved nothing to converge, with no converge under
     // way, is converged as it is kept.
     if (!(this.#convergeOwed || this.#passing)) {
-      this.#ledger.convergedTo(this.#ledger.generation ?? delta.generation);
+      const generation = this.#ledger.generation ?? delta.generation;
+      this.#ledger.convergedTo(generation);
+      // The end of a pass says what this build doesn't know; none runs here.
+      this.#converging(generation, this.#ledger.unknown());
     }
     return {
       observedGeneration: this.#ledger.generation ?? delta.generation,

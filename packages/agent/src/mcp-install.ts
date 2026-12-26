@@ -438,6 +438,11 @@ export const launchArgs = (
   args: readonly string[]
 ): string[] => ["--require", join(dir, HELD), bin, ...args];
 
+/** The install a server launched with `args` runs from ({@link launchArgs}); none for one launched otherwise. */
+export const installOf = ([flag, held = ""]: readonly string[]):
+  string | undefined =>
+  flag === "--require" && basename(held) === HELD ? dirname(held) : undefined;
+
 /** The held file in install `dir`, written once ({@link HELD}). */
 const ensureHeld = async (dir: string): Promise<void> => {
   const held = join(dir, HELD);

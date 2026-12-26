@@ -31,6 +31,14 @@
  * A workspace cut before that welcome places its project's rows from here
  * (fleet-converger.ts `placeClone`).
  *
+ * An item this build doesn't know (core fleet-items.ts `unknownIn`: a newer
+ * hub's new event, kind or form) is refused as it arrives: the version held
+ * before it stays, and so does what it wrote, and the machine says why
+ * ({@link FleetLedger.unknown}). Where the ledger holds no version it knows
+ * (an earlier build took the item, or a newer one did before a rollback),
+ * what stands of it on the machine stays (fleet-standing.ts). The register claims the version held, so
+ * the hub's next welcome carries it again, to a build that may know it.
+ *
  * Builds before the ledger kept all of it, every file inside, in one file
  * (core paths/fleet.ts `earlierFleetItemsFile`), written whole at each
  * delta. At a start that finds that file written since the ledger was moved
@@ -61,6 +69,8 @@ import {
   itemKind,
   itemKindOf,
   reportKeyOf,
+  unknownIn,
+  unopenedIn,
 } from "@cawco/core/fleet-items";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
@@ -77,6 +87,7 @@ import {
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { SkillFileSchema } from "@cawco/core/stored-shapes";
 import { unhandled } from "@cawco/core/unhandled";
+import { unknownItemWords } from "@cawco/core/words/unknown-items";
 import { z } from "zod";
 import {
   type ConvergeBasis,
@@ -307,6 +318,10 @@ export class FleetLedger {
   readonly #paths: LedgerPaths;
   /** Each item held. */
   readonly #items = new Map<string, Held>();
+  /** Each item refused, as this build doesn't know it: the hash it came with, and what of it isn't known. */
+  readonly #unknown = new Map<string, { hash: string; what: string }>();
+  /** The rows the hub last said it can't open (core `unopenedIn`), by a policy this build may not read otherwise: no delta carries one. */
+  #unopened: ReadonlySet<string> = new Set();
   /** Items a person's Overwrite forced, kept forced until a converge has written them. */
   readonly #forced = new Set<string>();
   /** The generation of the desired state held: none before the first delta this machine ever took. */
@@ -414,10 +429,10 @@ export class FleetLedger {
       const held = item.tree
         ? await this.#treeHeld(item.hash, item.tree)
         : { hash: item.hash, value: item.value };
-      if (held) {
-        this.#items.set(id, held);
-      } else {
+      if (!held) {
         lost.push(id);
+      } else if (!this.#refused(id, held.hash, held.value)) {
+        this.#items.set(id, held);
       }
     }
     this.#keptNamed = namedIn(this.#items.values());
@@ -511,6 +526,58 @@ export class FleetLedger {
     }
   }
 
+  /** Whether item `id` is one this build doesn't know, then kept as refused ({@link unknown}). */
+  #refused(id: string, hash: string, value: unknown): boolean {
+    if (id === "policy") {
+      this.#unopened = unopenedIn(new Map([[id, value]]));
+    }
+    const what = unknownIn(id, value);
+    if (what === undefined) {
+      return false;
+    }
+    this.#unknown.set(id, { hash, what });
+    return true;
+  }
+
+  /** The items refused before that `delta` judges again, no longer refused: each it carries, and on a welcome, which carries every item not held as the hub has it, all of them. */
+  #judgedAgain(delta: FleetDelta): string[] {
+    const again = delta.welcome
+      ? [...this.#unknown.keys()]
+      : delta.items.flatMap(({ id }) => (this.#unknown.has(id) ? [id] : []));
+    for (const id of again) {
+      this.#unknown.delete(id);
+    }
+    return again;
+  }
+
+  /** Every item held or converged that `named` does not name, held no more: their ids. */
+  #dropUnnamed(named: ReadonlySet<string>): string[] {
+    const gone = [
+      ...new Set([
+        ...this.#items.keys(),
+        ...Object.keys(this.#converged.items),
+      ]),
+    ].filter((id) => !named.has(id));
+    for (const id of gone) {
+      this.#items.delete(id);
+      this.#forced.delete(id);
+    }
+    return gone;
+  }
+
+  /** Each item refused, as the machine's fault: what of it this build doesn't know, and whether a version before it goes on, held here or standing by the last report. */
+  unknown(): FleetItemStatus[] {
+    return [...this.#unknown].map(([id, { hash, what }]) => ({
+      id,
+      hash,
+      state: "failed",
+      error:
+        this.#items.has(id) || standsIn(this.report, id)
+          ? unknownItemWords.kept(what)
+          : unknownItemWords.absent(what),
+    }));
+  }
+
   /** What the register says this agent holds; none before the first delta it ever took. */
   held(): FleetHeld | undefined {
     return this.#generation === undefined
@@ -602,7 +669,8 @@ export class FleetLedger {
   /**
    * Holds `delta`'s items: each whose hash is not the one last converged, or
    * that is forced, as moved; each it takes away, and for a whole one each
-   * held or converged that it does not name, as removed. The files they
+   * held or converged that it does not name, as removed. One this build
+   * doesn't know moves nothing ({@link unknown}). The files they
    * carry are held in memory until the next {@link keep} puts them in the
    * pool.
    */
@@ -611,6 +679,7 @@ export class FleetLedger {
     const removed: string[] = [];
     const named = new Set<string>();
     const converged = this.#converged.items;
+    const refusedBefore = this.#judgedAgain(delta);
     for (const item of delta.items) {
       named.add(item.id);
       if (item.value === null) {
@@ -618,6 +687,9 @@ export class FleetLedger {
           removed.push(item.id);
         }
         this.#forced.delete(item.id);
+        continue;
+      }
+      if (this.#refused(item.id, item.hash, item.value)) {
         continue;
       }
       if (item.force) {
@@ -629,15 +701,16 @@ export class FleetLedger {
       this.#items.set(item.id, heldOf(item.hash, item.value, this.#unpooled));
     }
     if (delta.full) {
-      for (const id of new Set([
-        ...this.#items.keys(),
-        ...Object.keys(converged),
-      ])) {
-        if (!named.has(id)) {
-          this.#items.delete(id);
-          this.#forced.delete(id);
-          removed.push(id);
-        }
+      removed.push(...this.#dropUnnamed(named));
+    }
+    // One refused before whose version held is the hub's again: moved,
+    // though its hash is the one converged, so the machine says it anew.
+    for (const id of refusedBefore) {
+      if (
+        this.#items.has(id) &&
+        !(this.#unknown.has(id) || changed.includes(id))
+      ) {
+        changed.push(id);
       }
     }
     this.#generation = delta.generation;
@@ -723,7 +796,13 @@ export class FleetLedger {
         }
       })
     );
-    return fleetConfigOf(items);
+    const unheld = [
+      ...new Set([...this.#unknown.keys(), ...this.#unopened]),
+    ].filter((id) => !this.#items.has(id));
+    return {
+      ...fleetConfigOf(items),
+      ...(unheld.length > 0 ? { unknown: unheld } : {}),
+    };
   }
 
   /**
@@ -858,7 +937,7 @@ const placedState = (
 const reported = (
   report: FleetSyncReport,
   id: string
-): { detail?: string; state: string } | undefined => {
+): FleetItemState | undefined => {
   const key = reportKeyOf(id);
   if (key === undefined) {
     return;
@@ -899,6 +978,29 @@ const reported = (
     default:
       unhandled("kind", kind);
   }
+};
+
+/** What a report says of a row the machine has nothing of. */
+const NOTHING_THERE: ReadonlySet<string> = new Set([
+  "absent",
+  "missing-bytes",
+  "no-checkout",
+]);
+
+/** Whether something of item `id` stands on the machine, as `report` says: a plugin's files by the plugin. */
+const standsIn = (report: FleetSyncReport | undefined, id: string): boolean => {
+  if (!report || itemKindOf(id) === undefined) {
+    return false;
+  }
+  const state =
+    itemKind(id) === "pluginPayload"
+      ? report.plugins[id.slice(id.indexOf(":") + 1)]
+      : reported(report, id);
+  return (
+    state !== undefined &&
+    state.state !== "removed" &&
+    !(state.state === "failed" && NOTHING_THERE.has(state.cause))
+  );
 };
 
 /**

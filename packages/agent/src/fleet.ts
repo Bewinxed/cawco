@@ -134,6 +134,7 @@ import {
 } from "./fleet-place-set";
 import { rulesWritten } from "./fleet-rules-file";
 import type { SetHarnessConfig, SetHook } from "./fleet-set-rows";
+import { standingRowsOf, withStanding } from "./fleet-standing";
 import { expandHome } from "./fs";
 import { readJson, readOwnJson, UnreadJson, writeJson } from "./json-file";
 import { readMcpRuntime, readSettledOnce, withDownNamed } from "./mcp-status";
@@ -3362,16 +3363,21 @@ const keptEntries = async (
 const syncHooks = async (
   desired: FleetHook[],
   managed: Record<string, ManagedHook>,
-  report: Record<string, FleetItemState>
+  report: Record<string, FleetItemState>,
+  stands: Record<string, ManagedHook>
 ): Promise<SyncedHooks> => {
   const settledHooks = await settleHooks(desired, managed, report);
   const { settled } = settledHooks;
+  const kept = { ...stands, ...settledHooks.kept };
+  for (const id of Object.keys(stands)) {
+    report[id] = { state: "applied" };
+  }
   const written: Record<string, ManagedHook> = {
     ...settledHooks.unregistered,
-    ...settledHooks.kept,
+    ...kept,
   };
 
-  const { set, placed } = await keptEntries(settledHooks.kept);
+  const { set, placed } = await keptEntries(kept);
   for (const hook of settled) {
     const { cwd } = hook;
     const at = placedHook(hook) ? cwd : undefined;
@@ -3397,11 +3403,11 @@ const syncHooks = async (
   const gone: string[] = [];
   for (const [id, record] of Object.entries(managed)) {
     const script = scriptPathOf(id, record);
-    const kept = stillHere.has(id) || Boolean(written[id]);
-    if (script && !(kept && scripts.has(script))) {
+    const stays = stillHere.has(id) || Boolean(written[id]);
+    if (script && !(stays && scripts.has(script))) {
       gone.push(script);
     }
-    if (!kept) {
+    if (!stays) {
       report[id] = { state: "removed" };
     }
   }
@@ -3703,7 +3709,16 @@ const PARTS: Record<FleetPart, ConvergePart> = {
   hooks: {
     writes: () => [HOOKS_DIR, fleetHarnessSetFile(), fleetPlacesDir()],
     run: async (config, managed, report) => {
-      const hooks = await syncHooks(config.hooks, managed.hooks, report.hooks);
+      const hooks = await syncHooks(
+        config.hooks,
+        managed.hooks,
+        report.hooks,
+        standingRowsOf(
+          config,
+          { own: "hook", placed: "projectHook" },
+          managed.hooks
+        )
+      );
       return {
         sidecar: { hooks: hooks.records },
         set: hooks.set,
@@ -3714,9 +3729,15 @@ const PARTS: Record<FleetPart, ConvergePart> = {
   harnessConfig: {
     writes: () => [fleetPlacedDir(), fleetHarnessSetFile(), fleetPlacesDir()],
     run: async (config, _managed, report) => {
+      const held = [await syncedHarnessSet(), ...(await placeSets())];
       const ready = await syncHarnessConfig(
         config.harnessConfig,
-        report.harnessConfig
+        report.harnessConfig,
+        standingRowsOf(
+          config,
+          { own: "harnessConfig", placed: "projectHarnessConfig" },
+          Object.assign({}, ...held.map((one) => one.config))
+        )
       );
       return {
         sidecar: {
@@ -3760,6 +3781,11 @@ const failedItems = (report: FleetSyncReport): string[] => {
     })
   );
 };
+
+/** `config` with what stands on this machine of each row its build doesn't know (fleet-standing.ts), for every harness to converge. */
+export const withStandingRows = async (
+  config: PlacedFleetConfig
+): Promise<PlacedFleetConfig> => withStanding(config, await readSidecar());
 
 /**
  * The parts `parts` of the fleet's config converged onto Claude Code's
