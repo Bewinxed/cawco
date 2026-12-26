@@ -446,6 +446,8 @@ export interface WorkRowsDb {
     parentInstanceId: string,
     group: string
   ) => WorkItemRow[];
+  /** The active workspaces whose starter was told another session keeps them (schema.ts `workspaces.guestTold`). */
+  readonly guestWorkspaces: () => WorkspaceRow[];
   /** Marks when a held queued delegate's parent was told it is held: it is told once. */
   readonly heldToldQueued: (id: string, at: Date) => void;
   /** Every machine's held workspaces (schema.ts `WorkspaceState`), the folders deleted sessions left behind among them, newest first. */
@@ -572,6 +574,7 @@ export interface WorkRowsDb {
         | "cutFromCommit"
         | "cutFromLanded"
         | "cutFromWorkspace"
+        | "guestTold"
         | "headBranch"
         | "landingHeard"
         | "mocksCommit"
@@ -1316,6 +1319,14 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
               )
             )
             .all(),
+    guestWorkspaces: () =>
+      db
+        .select()
+        .from(workspaces)
+        .where(
+          and(eq(workspaces.state, "active"), isNotNull(workspaces.guestTold))
+        )
+        .all(),
     heldWorkspaces: () =>
       db
         .select()

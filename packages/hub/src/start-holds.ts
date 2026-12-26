@@ -118,8 +118,10 @@ export const createStartHolds = (
     }
     return undefined;
   };
-  const holdingStarts = (machineId: string): boolean =>
-    startHold(machineId) !== undefined;
+  /** Whether a start on `machineId` waits at the hub: any there ({@link startHold}), or one in folder `cwd`, in a workspace its machine is closing now (workspaces.ts `closingAt`), which goes once that is answered. */
+  const holdingStarts = (machineId: string, cwd?: string): boolean =>
+    startHold(machineId) !== undefined ||
+    (cwd !== undefined && ctx.workItems.closingAt(machineId, cwd));
   /**
    * Why `instanceId`'s start is kept on its row at the hub ({@link sendSpawn}),
    * in {@link startHold}'s words; nothing once it went, or while it only
@@ -137,7 +139,7 @@ export const createStartHolds = (
   /**
    * Sends a start as it was asked (`envelope`), bound now ({@link bounded}:
    * its workspace, its generation, in flight from here); or, while its
-   * machine takes no start ({@link startHold}), keeps it on its row as
+   * machine takes no such start ({@link holdingStarts}), keeps it on its row as
    * asked, and binds it when it goes ({@link flushOwedStarts}). Either way
    * its credential and account are the hub's as of its start
    * (`grantLaunch`). A dashboard's start (`sendDashboardStart`)
@@ -150,7 +152,7 @@ export const createStartHolds = (
     /** The hub's own launch (a restore, a relaunch): it goes in its turn ({@link paceSpawn}). */
     paced = false
   ) => {
-    if (holdingStarts(machineId) && envelope.instanceId) {
+    if (holdingStarts(machineId, envelope.payload.cwd) && envelope.instanceId) {
       ctx.db.oweSpawn(envelope.instanceId, envelope, Date.now());
       return;
     }
@@ -259,6 +261,9 @@ export const createStartHolds = (
     }
     const id = pacing.queue.shift();
     const owed = ctx.db.owedSpawns(machineId).find((one) => one.id === id);
+    if (owed && holdingStarts(machineId, owed.envelope.payload.cwd)) {
+      return;
+    }
     if (!(owed && ctx.db.takeOwedSpawn(owed.id))) {
       return;
     }

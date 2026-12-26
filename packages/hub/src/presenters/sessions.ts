@@ -363,6 +363,10 @@ export const delegateListWords = (
     tree.held.length > 0 &&
       `Held workspaces, with work on no remote (delegate's from or workspace, or discard_workspace, take the handle):`,
     tree.held.map((work) => heldLine(work, now)),
+    tree.kept.map(
+      (one) =>
+        `- workspace ${shortId(one.workspaceId)} on ${one.machine} · its work is over; kept because ${workWords.guestHold(one.session)}`
+    ),
     tree.grants
   );
   // The newest that fit a tool's answer (core prompt-budget.ts) beside the

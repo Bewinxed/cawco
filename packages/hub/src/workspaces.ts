@@ -7,6 +7,7 @@ import type { ControlReply } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
 import { startsAny } from "@cawco/core/delegate-types";
 import { makeJoin } from "@cawco/core/effect/join";
+import { machinePlatform } from "@cawco/core/fleet";
 import type { SetAside } from "@cawco/core/fleet-watch";
 import type { CheckoutMove } from "@cawco/core/injected";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -124,6 +125,13 @@ import { createSettleTries } from "./settle-tries";
 import { soon } from "./soon";
 import type { MocksTree, UiMocks } from "./ui-mocks";
 import { LIVE } from "./work-item-state";
+
+/** A workspace whose work is over that another session alone keeps ({@link createWorkspaces} `guestOf`): `session` its link. */
+export interface GuestKept {
+  machine: string;
+  session: string;
+  workspaceId: string;
+}
 
 /**
  * What a held workspace holds that is nowhere else, as its machine read it
@@ -526,12 +534,13 @@ type WaitingWords = (ws: string, links: readonly string[]) => string;
  * (a stage clone's only hold), an item's landing that still runs, a
  * session attached there, a message on its way to one, a continuation
  * under way, a stage running in it or an artifact it serves still owed, a
- * project's folder inside it.
+ * session of other work in it, a project's folder inside it.
  */
 interface WorkspaceHold {
   kind:
     | "attached"
     | "continuation"
+    | "guest"
     | "landing"
     | "place"
     | "send"
@@ -630,6 +639,8 @@ export interface WorkspacesHub {
    * workspace with it ({@link closeSettled}), nobody asked.
    */
   readonly starterGone: (parentInstanceId: string) => boolean;
+  /** A workspace's close on `machineId` is answered: each start that waited for it goes ({@link createWorkspaces} `closingAt`). */
+  readonly startsFreed: (machineId: string) => void;
   /**
    * Files that stood at an archived workspace's path and nobody can account
    * for, moved whole to `folder`: told as {@link
@@ -748,6 +759,7 @@ export const createWorkspaces = ({
   sendWakes,
   stageRuns,
   starterGone,
+  startsFreed,
   tellOfFound,
   tellOfHousekeeping,
   uiMocks,
@@ -2050,7 +2062,10 @@ export const createWorkspaces = ({
    * clone's HEAD was ({@link recut} cuts it again there); holding work and
    * kept, its row is held with what it holds, its clone and
    * places standing, and the session that started its work is told
-   * ({@link heldNotice}) as it becomes held.
+   * ({@link heldNotice}) as it becomes held. A session of other work that came
+   * to it since it was looked at keeps it ({@link guestOf}), read in the step
+   * its machine is asked in; one that comes after waits for the answer
+   * ({@link closingAt}).
    */
   const closeWorkspace = async (
     workspace: WorkspaceRow,
@@ -2072,8 +2087,34 @@ export const createWorkspaces = ({
       // Merged work's story files go before anything else becomes of them.
       await takeMocks(workspace);
     }
-    return await filedAway(workspace, unlanded, { by, ifBack, skip });
+    const guest =
+      unlanded === "keep" || unlanded === "carry"
+        ? guestStops(workspace)
+        : undefined;
+    if (guest) {
+      return guest;
+    }
+    closingNow.add(workspace.id);
+    try {
+      return await filedAway(workspace, unlanded, { by, ifBack, skip });
+    } finally {
+      closingNow.delete(workspace.id);
+      startsFreed(workspace.machineId);
+    }
   };
+  /** The workspaces their machines are closing now ({@link closeWorkspace}). */
+  const closingNow = new Set<string>();
+  /** Whether `path` on `machineId` is in a folder of a workspace its machine is closing now: a session's start there waits for the answer, then goes in it, or is refused as it is gone (start-holds.ts `sendSpawn`). */
+  const closingAt = (machineId: string, path: string): boolean =>
+    [...closingNow]
+      .flatMap((id) => db.workspacesNamed(id))
+      .some(
+        (one) =>
+          one.machineId === machineId &&
+          rootsOf(one).some(
+            (root) => path === root || path.startsWith(`${root}/`)
+          )
+      );
   /** `closed` with its starter told what `putAway` says its machine did not: what is missing, or, when an `earlier` close saved it, where it is. */
   const toldOf = (
     closed: ArchivedWorkspace,
@@ -2357,13 +2398,81 @@ export const createWorkspaces = ({
     }
   };
   /**
+   * The session of other work than `workspace`'s that keeps its folders, its
+   * copy and its scratch dir ({@link rootsOf}), until it is deleted (db
+   * `guestsIn`): its own is all that ties it to the workspace, nothing makes
+   * them again for it, and the close ends what runs in them (agent
+   * boundary/stop.ts `endUsers`).
+   */
+  const guestOf = (workspace: WorkspaceRow) =>
+    db.guestsIn(workspace.machineId, {
+      folders: rootsOf(workspace),
+      workspace: workspace.id,
+    })[0];
+  /** Why `workspace` is not cleared, as the problem, while a session of other work is in it ({@link guestOf}). */
+  const guestStops = (workspace: WorkspaceRow) => {
+    const guest = guestOf(workspace);
+    return guest
+      ? problem(409, {
+          code: "workspace-archive-live",
+          detail: workWords.guestStops(
+            shortId(workspace.id),
+            sessionLink(guest.id, boardTitle(guest))
+          ),
+        })
+      : undefined;
+  };
+  /** What a session of other work in `workspace` holds it by ({@link guestOf}), if one is. */
+  const guestHolds = (workspace: WorkspaceRow): WorkspaceHold[] => {
+    const guest = guestOf(workspace);
+    return guest
+      ? [
+          {
+            kind: "guest",
+            words: workWords.guestHold(
+              sessionLink(guest.id, boardTitle(guest))
+            ),
+          },
+        ]
+      : [];
+  };
+  /** Tells the session that started `workspace`'s work, once for each, that another session keeps it ({@link guestOf}); with no such session ({@link startedByNoOne}: a routine's run), the hub's log alone. */
+  const tellOfGuest = (
+    workspace: WorkspaceRow,
+    items: readonly WorkItemRow[]
+  ): void => {
+    const guest = guestOf(workspace);
+    if (!guest || workspace.guestTold === guest.id) {
+      return;
+    }
+    db.updateWorkspace(workspace.id, { guestTold: guest.id });
+    const machine = machineName(db, workspace.machineId);
+    if (startedByNoOne(workspace, items)) {
+      console.info(
+        `[workspaces] ${workspace.id} on ${machine}: its work is over, and it is kept while session ${guest.id} works in it`
+      );
+      return;
+    }
+    const ws = shortId(workspace.id);
+    workspaceNotice(workspace, ({ title }) => ({
+      headline: workWords.guestHeadline(ws),
+      text: workWords.guestNotice(
+        ws,
+        title,
+        machine,
+        sessionLink(guest.id, boardTitle(guest))
+      ),
+    }));
+  };
+  /**
    * EVERYTHING THAT HOLDS A WORKSPACE WHOSE ITEMS HAVE ALL ENDED, in the
    * order its words are told; none when nothing does. A hold defers its
    * retirement until it goes, never cancels it. What holds depends on what
    * the workspace is ({@link Workspace}):
-   * - a stage clone: its place's stage while it runs, and nothing else;
-   * - a deleted session's folder: what holds any session's own folder
-   *   (own-folder-settle.ts `holdOf`);
+   * - a stage clone: its place's stage while it runs, or a session that
+   *   works in it;
+   * - a deleted session's folder: what holds any session's own folder,
+   *   another session in it among that (own-folder-settle.ts `holdOf`);
    * - any other: the landing of one of its items still running (its run
    *   settles the workspace again as it ends, landing-run.ts `settleLanding`), a
    *   session of its items whose process may still run there (one asleep,
@@ -2371,6 +2480,8 @@ export const createWorkspaces = ({
    *   those sessions there, a continuation of one of them being prepared or
    *   under way (it reads the clone and its new session starts there,
    *   taking the item on);
+   * - a session of other work in its clone, asleep or awake, until it is
+   *   deleted ({@link guestOf});
    * - and what it serves that holds it ({@link servedHold}), or a
    *   project's folder inside it ({@link placesIn}): inside its clone or
    *   its scratch dir, a host-scope folder's being its scratch dir, which
@@ -2393,7 +2504,7 @@ export const createWorkspaces = ({
     const member = workspaceOf(workspace);
     if (member.kind === "stageClone") {
       const stage = stageRuns(member.place, workspace.machineId);
-      return stage ? [{ kind: "stage", words: stage }] : [];
+      return stage ? [{ kind: "stage", words: stage }] : guestHolds(workspace);
     }
     if (member.kind === "sessionFolder") {
       const hold = ownFolders.holdOf(workspace.machineId, workspace.path);
@@ -2403,6 +2514,7 @@ export const createWorkspaces = ({
     if (copyGone(workspace, clones)) {
       return holds;
     }
+    holds.push(...guestHolds(workspace));
     const served = servedHold(workspace);
     if (served) {
       holds.push({ kind: "served", words: served });
@@ -2787,22 +2899,6 @@ export const createWorkspaces = ({
       return undefined;
     }
   };
-  /** A session that comes back to the folder at archived `workspace`'s path, by its link, asleep or not: none of its own delegates', who come back by a cut again. */
-  const placedIn = (workspace: WorkspaceRow): string | undefined => {
-    const { id, machineId, path } = workspace;
-    const items = db.workItemsIn(id);
-    const own = new Set<string | null>(
-      items.flatMap((item) => [item.id, item.instanceId])
-    );
-    const row = db
-      .getInstancesByIds(db.ownFolders.sessionsIn(machineId, path))
-      .find(
-        (one) =>
-          one.continuedInto === null &&
-          !(own.has(one.id) || own.has(one.workItemId))
-      );
-    return row && sessionLink(row.id, boardTitle(row));
-  };
   /**
    * What stands at archived `workspace`'s path out of the way (`left`). Its
    * own work went before the row said archived, but the row says nothing of
@@ -2816,9 +2912,9 @@ export const createWorkspaces = ({
    */
   const clearLeft = async (workspace: WorkspaceRow): Promise<boolean> => {
     const { machineId, path } = workspace;
-    const session = placedIn(workspace);
-    if (session) {
-      throw new Error(workWords.stillStands(path, workWords.placeOf(session)));
+    const [held] = guestHolds(workspace);
+    if (held) {
+      throw new Error(workWords.stillStands(path, held.words));
     }
     const answer = await call(machineId, CONTROL_WORKSPACE_ARCHIVE, [
       {
@@ -3026,7 +3122,7 @@ export const createWorkspaces = ({
               recutting.has(id) ||
               isSessionFolder(now) ||
               // Its close ends what runs from the path, and a session is there.
-              (ownCopy(now) && placedIn(now))
+              (ownCopy(now) && guestOf(now))
             ) {
               return;
             }
@@ -3083,7 +3179,8 @@ export const createWorkspaces = ({
   /**
    * A WORKSPACE WHOSE ITEMS HAVE ALL ENDED RUNS NOTHING BUT WHAT A LANDING
    * RUNS OR AN ARTIFACT SHOWS. Settled while an awake session of its items is
-   * all that holds it (`holds`, {@link holdsOf}), its machine ends what
+   * all that holds it (`holds`, {@link holdsOf}), or, on
+   * Linux, a session of other work beside them there, whose own goes on, its machine ends what
    * those sessions left running in its boundary (core
    * {@link CONTROL_WORKSPACE_WORK_END}: agent boundary/work.ts `endSessionWork`,
    * as an interrupt and a stop do), once per set of ended items; the
@@ -3104,7 +3201,19 @@ export const createWorkspaces = ({
     holds: readonly WorkspaceHold[]
   ): void => {
     const [first] = holds;
-    if (!first || holds.some((each) => each.kind !== "attached")) {
+    const machineFacts = db.machineFactsOf(workspace.machineId);
+    // Told apart there by the session's name in each process's environment,
+    // which Linux shows whole (agent boundary/work.ts `sessionWork`). macOS
+    // withholds it for Apple's own programs, so what another session runs
+    // beside the delegate could be taken for the delegate's.
+    const apart =
+      machineFacts !== undefined && machinePlatform(machineFacts) === "linux";
+    if (
+      !first ||
+      holds.some(
+        ({ kind }) => !(kind === "attached" || (kind === "guest" && apart))
+      )
+    ) {
       return;
     }
     const hold = first.words;
@@ -3188,6 +3297,9 @@ export const createWorkspaces = ({
     const [hold] = holds;
     if (hold) {
       endLeftWork(workspace, items, holds);
+      if (hold.kind === "guest") {
+        tellOfGuest(workspace, items);
+      }
       return { kind: "deferred", hold: hold.words };
     }
     return await closeOrFail(workspace, items);
@@ -3720,7 +3832,7 @@ export const createWorkspaces = ({
     });
   /**
    * What keeps a clone from being archived, as the problem: a live item
-   * there, a project's folder inside it (even with `discard`: a discard lets
+   * there, a session of other work in it ({@link guestOf}), a project's folder inside it (even with `discard`: a discard lets
    * go of the clone's own work, never a project's folder there), or what it
    * serves that waits on the person, unless he decided it goes anyway; the
    * archive ends anything else it serves ({@link waitingFrom}).
@@ -3737,6 +3849,10 @@ export const createWorkspaces = ({
         code: "workspace-archive-live",
         detail: `Workspace ${shortId(workspace.id)} has a live work item: ${live.title} (${shortId(live.id)}) is ${live.state}. Stop it before archiving the workspace.`,
       });
+    }
+    const stopped = guestStops(workspace);
+    if (stopped) {
+      return stopped;
     }
     const places = placesIn(workspace);
     if (places) {
@@ -5086,6 +5202,8 @@ export const createWorkspaces = ({
     discardUnfiled,
     fileStage,
     archiveNow,
+    closingAt,
+    guestOf,
     waitingFrom,
     discardable,
   };

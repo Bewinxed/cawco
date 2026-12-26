@@ -9823,6 +9823,7 @@ export const createServer = (
         );
       },
       launchesOn: nextLaunchOn,
+      startsFreed: (machineId) => flushOwedStarts(machineId),
       workspaceChanged: (workspace) => {
         // Archived or held, nothing runs in it: a stage it had is over.
         if (workspace.state !== "active") {
@@ -12029,6 +12030,7 @@ export const createServer = (
     db,
     answerWait: waitsOnAnswer,
     held: () => workItems.heldWorkspaces(),
+    kept: () => workItems.keptForGuests(),
     queued: (caller) => workItems.queuedOf(caller),
     grants: (caller) => reachCalls.listed(caller),
     // What the caller weighs before it delegates, from recorded usage.
@@ -14116,7 +14118,7 @@ export const createServer = (
 
   /**
    * A dashboard's start, its row written: sent now, or, while its machine
-   * takes no start ({@link startHold}), kept on its row and sent, minted
+   * takes no such start ({@link holdingStarts}), kept on its row and sent, minted
    * then, when the machine can take it ({@link flushOwedStarts}). A kept
    * start is answered as taken now, as a start sent is answered by its
    * machine: whoever asked is not left waiting out a hold that lasts until
@@ -14130,7 +14132,7 @@ export const createServer = (
     payload: SpawnPayload,
     inTurn: boolean
   ): void => {
-    if (!holdingStarts(message.machineId)) {
+    if (!holdingStarts(message.machineId, payload.cwd)) {
       // Bound as it goes: a launch that may run on no account goes nowhere.
       const bound = bounded(payload);
       if (bound instanceof ElysiaStatus) {
@@ -14153,7 +14155,7 @@ export const createServer = (
     }
     db.oweSpawn(instanceId, { ...message, payload }, Date.now());
     console.info(
-      `[hub] start of ${instanceId} kept for ${machineName(message.machineId)}: ${startHold(message.machineId)?.words}`
+      `[hub] start of ${instanceId} kept for ${machineName(message.machineId)}: ${startHold(message.machineId)?.words ?? "its workspace is being closed"}`
     );
     answerTaken(ws, message);
   };
