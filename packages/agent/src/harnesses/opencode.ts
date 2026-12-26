@@ -156,6 +156,7 @@ import type {
   OpencodeOwnCredential,
 } from "../agent-ports";
 import { sessionCommandsBelow } from "../boundary/processes";
+import { endSessionWork } from "../boundary/work";
 import { CHROME_DEVTOOLS } from "../browser/door";
 import { toolVersion } from "../capabilities";
 import { gitIn, infoExcludeOf } from "../checkout-exclude";
@@ -243,6 +244,7 @@ import {
   type BackgroundRun,
   backgroundRuns,
   CAWCO_MCP_SERVER,
+  endJobs,
   endRun,
   endRuns,
   errorText,
@@ -1563,6 +1565,272 @@ const confirmMoved = async (
   }
 };
 
+/** A session that isn't moved to another server now: work of its runs on the one it is on. It goes on there, and moves once that has ended. */
+class StillAtWork extends Schema.TaggedError<StillAtWork>()("StillAtWork", {
+  message: Schema.String,
+}) {}
+
+/** Refuses the move of session `ids[0]` while a turn of it, or of a subagent of its, `ids`, runs. */
+const refuseRunning = async (
+  source: OpencodeClient,
+  ids: readonly string[]
+): Promise<void> => {
+  const running = answerOf(
+    await askOpencode((options) => source.session.active(options)),
+    "which sessions run"
+  );
+  if (ids.some((id) => id in running)) {
+    throw new StillAtWork({
+      message: `OpenCode session ${ids[0]} is running on its own server, so it does not move now.`,
+    });
+  }
+};
+
+/** What waits in session `sessionID`'s inbox for its next turn, oldest first. */
+const waitingIn = async (client: OpencodeClient, sessionID: string) =>
+  answerOf(
+    await askOpencode((options) =>
+      client.session.inbox.list({ sessionID }, options)
+    ),
+    `what waits in the inbox of ${sessionID}`
+  );
+
+/** How far session `sessionID` has got on its server: its newest message, and what waits for it. */
+const reachOf = async (
+  client: OpencodeClient,
+  sessionID: string
+): Promise<string> =>
+  [
+    await newestMessage(client, sessionID),
+    ...(await waitingIn(client, sessionID)).map(({ id }) => id),
+  ].join(" ");
+
+/** Whatever `target` holds of session `sessionID`, gone, its subagent sessions with it. */
+const dropCopy = async (
+  target: OpencodeClient,
+  sessionID: string
+): Promise<void> => {
+  answerOf(
+    await askOpencode(async (options) => {
+      try {
+        await target.session.remove({ sessionID }, options);
+      } catch (error) {
+        if (!notFound(error)) {
+          throw error;
+        }
+      }
+    }),
+    `the removal of the copy of ${sessionID}`
+  );
+};
+
+/** `sent` made a session of `target`'s. One a move cut half-way left there is made anew, when `sent` has all it holds; any other stands, for {@link confirmMoved} to judge. Whether what is there now is this copy. */
+const importWhole = async (
+  target: OpencodeClient,
+  sent: Awaited<ReturnType<OpencodeClient["experimental"]["session"]["export"]>>
+): Promise<boolean> => {
+  const { id: sessionID, location } = sent.info;
+  const make = async (): Promise<void> => {
+    answerOf(
+      await askOpencode((options) =>
+        target.experimental.session.import(
+          {
+            info: sent.info,
+            messages: sent.messages,
+            location: { directory: location.directory },
+          },
+          options
+        )
+      ),
+      `the import of ${sessionID}`
+    );
+  };
+  try {
+    await make();
+  } catch (error) {
+    if (!errorText(error).startsWith("ConflictError")) {
+      throw error;
+    }
+    const there = answerOf(
+      await askOpencode((options) =>
+        target.experimental.session.export({ sessionID }, options)
+      ),
+      `the export of ${sessionID}`
+    );
+    const whole = new Set(sent.messages.map(({ id }) => id));
+    if (!there.messages.every(({ id }) => whole.has(id))) {
+      return false;
+    }
+    await dropCopy(target, sessionID);
+    await make();
+  }
+  return true;
+};
+
+/** What waits in session `sessionID`'s inbox put into its copy's, under the same ids, so none is there twice, and running nothing. A compaction or a folder's move that waits is asked of the server, and no words. */
+const carryWaiting = async (
+  source: OpencodeClient,
+  target: OpencodeClient,
+  sessionID: string
+): Promise<void> => {
+  for (const item of await waitingIn(source, sessionID)) {
+    const kept = { delivery: item.delivery, id: item.id, resume: false };
+    const put = async (options: { signal: AbortSignal }): Promise<void> => {
+      switch (item.type) {
+        case "user": {
+          const { files, ...said } = item.payload;
+          await target.session.prompt(
+            {
+              ...said,
+              ...kept,
+              sessionID,
+              ...(files
+                ? {
+                    files: files.map(
+                      ({ data, description, mention, mime, name }) => ({
+                        uri: `data:${mime};base64,${data}`,
+                        ...(name === undefined ? {} : { name }),
+                        ...(description === undefined ? {} : { description }),
+                        ...(mention === undefined ? {} : { mention }),
+                      })
+                    ),
+                  }
+                : {}),
+            },
+            options
+          );
+          break;
+        }
+        case "synthetic":
+          await target.session.synthetic(
+            { ...item.payload, ...kept, sessionID },
+            options
+          );
+          break;
+        case "compaction":
+        case "move":
+          break;
+        default:
+          unhandled("inbox item", item);
+      }
+    };
+    answerOf(
+      await askOpencode(put),
+      `the copy of what waits in the inbox of ${sessionID}`
+    );
+  }
+};
+
+/** How often a session that got further while it was copied is copied again. Ours: its commands and subagents have ended, so what is left to reach it is a note of CawCo's, and one more copy takes that along. */
+const MOVE_TRIES = 3;
+
+/**
+ * Session `sessionId` and its subagent sessions moved from `source`, whose
+ * home is `from`, into `target`, whose home is `to`: their ids. One that got
+ * further while it was copied is copied again; a turn that began refuses it
+ * ({@link StillAtWork}). The last look is followed by the removal and nothing
+ * else: OpenCode takes no condition on a removal (2.6.7), so what reaches the
+ * session within that one request is lost with the old copy. Nothing CawCo
+ * says to it can ({@link OpencodeHarness.#handing}), and what it left running
+ * has ended.
+ * Whatever stops the move, no part of a copy stays in `target` and the homes
+ * record names the source, so the next try begins as this one did.
+ */
+const moveTree = async (
+  source: OpencodeClient,
+  target: OpencodeClient,
+  sessionId: string,
+  from: string,
+  to: string,
+  /** Whether something said to it is on its way to the source. */
+  handing: () => boolean
+): Promise<string[]> => {
+  const refuseHanding = (): void => {
+    if (handing()) {
+      throw new StillAtWork({
+        message: `OpenCode session ${sessionId} is being sent something on its own server, so it does not move now.`,
+      });
+    }
+  };
+  /** The sessions `target` holds this move's copy of, and whether the homes record names it: only that is taken back. */
+  let copied: string[] = [];
+  let named = false;
+  const takeBack = async (): Promise<void> => {
+    if (named) {
+      await setHome(copied, from);
+      named = false;
+    }
+    if (copied.length > 0) {
+      await dropCopy(target, sessionId);
+      copied = [];
+    }
+  };
+  const once = async (): Promise<string[] | undefined> => {
+    const children = await allSessions(source, { parentID: sessionId });
+    const ids = [sessionId, ...children.map(({ id }) => id)];
+    const reach = () =>
+      Promise.all(ids.map((id) => reachOf(source, id))).then(String);
+    refuseHanding();
+    await refuseRunning(source, ids);
+    const before = await reach();
+    const exported = await Promise.all(
+      ids.map(async (sessionID) =>
+        answerOf(
+          await askOpencode((options) =>
+            source.experimental.session.export({ sessionID }, options)
+          ),
+          `the export of ${sessionID}`
+        )
+      )
+    );
+    for (const one of exported) {
+      if (await importWhole(target, one)) {
+        copied = ids;
+      }
+    }
+    await confirmMoved(target, exported, sessionId, from, to);
+    for (const id of ids) {
+      await carryWaiting(source, target, id);
+    }
+    await setHome(ids, to);
+    named = true;
+    if ((await reach()) !== before) {
+      return;
+    }
+    await refuseRunning(source, ids);
+    refuseHanding();
+    // From here on the copy is the conversation, whatever the removal answers.
+    copied = [];
+    named = false;
+    answerOf(
+      await askOpencode((options) =>
+        source.session.remove({ sessionID: sessionId }, options)
+      ),
+      `the removal of ${sessionId}`
+    );
+    return ids;
+  };
+  try {
+    for (let tries = 0; tries < MOVE_TRIES; tries += 1) {
+      const ids = await once();
+      if (ids) {
+        return ids;
+      }
+      await takeBack();
+    }
+  } catch (error) {
+    await takeBack().catch((left: unknown) => {
+      console.warn(
+        `[opencode] session ${sessionId}: part of a copy stays on ${homeName(to)} server, and the next move makes it anew: ${errorText(left)}`
+      );
+    });
+    throw error;
+  }
+  throw new StillAtWork({
+    message: `OpenCode session ${sessionId} was written to each of the ${MOVE_TRIES} times it was copied, so it does not move now.`,
+  });
+};
+
 /** `none` for a session its server holds no longer; any other failure stands. */
 const unlessGone =
   <T>(none: T) =>
@@ -2521,6 +2789,13 @@ class OpencodeHarness implements Harness<"opencode"> {
    * says when): its messages go there meanwhile.
    */
   readonly #staying = new Map<string, string>();
+  /**
+   * How many things said to a conversation are on their way to its server, by
+   * OpenCode's id of it: it goes to no other server meanwhile ({@link
+   * #migrate}, {@link #bringHome}), and nothing sets out while it goes.
+   * Counted in {@link #handOver} alone.
+   */
+  readonly #handing = new Map<string, number>();
   readonly #pendingSessionAddresses = new Map<
     string,
     import("@cawco/core/protocol").SessionAddress
@@ -3433,6 +3708,10 @@ class OpencodeHarness implements Harness<"opencode"> {
    * subagent's end is told on that server alone, and so is a command's on
    * another home's. Nothing keeps it on an account it was moved off: a
    * subagent that still runs there is ended, as the move ended its turn.
+   *
+   * Something on its way to the old server ({@link #handing}) keeps it there
+   * for now: it could arrive between the last look at the conversation and
+   * its removal, and be gone with it.
    */
   #migrate(session: OpencodeSession): Promise<void> {
     const slot = this.#slotOf(session.account, session.view);
@@ -3448,7 +3727,24 @@ class OpencodeHarness implements Harness<"opencode"> {
       const idleOn = async (): Promise<boolean> =>
         (await this.#activity(old).sessionState(oldClient, sessionId)).kind ===
           "decided" && this.#activity(old).state(sessionId) === "idle";
-      if (!(await idleOn())) {
+      // Asked within its time, whatever is on its way there: a server that has
+      // gone quiet is said to whoever waits, and nothing more is sent to it.
+      const asked = await this.#activity(old).sessionState(
+        oldClient,
+        sessionId
+      );
+      if (asked.kind !== "decided") {
+        console.warn(
+          `[opencode] handoff ${session.instanceId}: ${old.procId}/${old.pid} didn't say whether its turn runs: ${asked.reason}`
+        );
+        throw new Error(
+          "This message wasn't sent: this session's OpenCode server isn't answering. Send it again later."
+        );
+      }
+      if (this.#handing.has(sessionId)) {
+        return;
+      }
+      if (this.#activity(old).state(sessionId) !== "idle") {
         throw new Error(
           "This message wasn't sent: this session's OpenCode server is being replaced, and its last turn is still running on the old one. Send it again."
         );
@@ -3463,12 +3759,13 @@ class OpencodeHarness implements Harness<"opencode"> {
       }
       const from = this.#slotOfGeneration(old);
       const elsewhere = from !== undefined && from !== slot;
-      if (elsewhere && from.account !== slot.account) {
-        await endRuns(oldClient, sessionId);
-      } else if (
-        elsewhere
+      // What it left running on another account ends as the conversation goes ({@link #bringHome}).
+      const leavesAccount = elsewhere && from.account !== slot.account;
+      if (
+        !leavesAccount &&
+        (elsewhere
           ? await this.#runsBehind(old, sessionId, session.workspace)
-          : await this.#subagentRuns(old, sessionId)
+          : await this.#subagentRuns(old, sessionId))
       ) {
         this.#staying.set(session.instanceId, old.procId);
         return;
@@ -3509,7 +3806,15 @@ class OpencodeHarness implements Harness<"opencode"> {
         );
       }
       if (elsewhere) {
-        await this.#carryHome(session, sessionId, oldClient, client);
+        try {
+          await this.#carryHome(session, sessionId, oldClient, client);
+        } catch (error) {
+          if (error instanceof StillAtWork) {
+            // A turn began meanwhile: it goes on there, what is sent joins it, and the next look moves it.
+            return;
+          }
+          throw error;
+        }
       }
       if (
         this.#sessions.get(session.instanceId) !== session ||
@@ -3626,7 +3931,7 @@ class OpencodeHarness implements Harness<"opencode"> {
    * the session never goes on without its history.
    */
   async #carryHome(
-    { account, view }: OpencodeSession,
+    { account, instanceId, view, workspace }: OpencodeSession,
     sessionId: string,
     from: OpencodeClient,
     to: OpencodeClient
@@ -3635,8 +3940,14 @@ class OpencodeHarness implements Harness<"opencode"> {
       unlessGone("gone")
     );
     try {
-      await this.#bringHome(sessionId, homeOf(account, view));
+      await this.#bringHome(sessionId, homeOf(account, view), {
+        instanceId,
+        workspace,
+      });
     } catch (error) {
+      if (error instanceof StillAtWork) {
+        throw error;
+      }
       console.warn(
         `[opencode] session ${sessionId} was not brought to ${homeName(homeOf(account, view))}: ${errorText(error)}`
       );
@@ -3653,10 +3964,38 @@ class OpencodeHarness implements Harness<"opencode"> {
     }
   }
 
+  /**
+   * `send` made with `session` on the server that what is said to it goes to,
+   * its conversation held there meanwhile ({@link #handing}). The hold ends
+   * with `send`, however that ends, here and nowhere else: the server has it,
+   * refuses it, or is gone, which fails the request. A server that neither
+   * answers nor ends keeps it: its conversation can't be read off it then
+   * either. A message taken back before it is sent never gets here.
+   */
+  async #handOver<A>(
+    session: OpencodeSession,
+    forTurn: boolean,
+    send: () => Promise<A>
+  ): Promise<A> {
+    const sessionId = await this.#prepareDispatch(session, forTurn);
+    this.#handing.set(sessionId, (this.#handing.get(sessionId) ?? 0) + 1);
+    try {
+      return await send();
+    } finally {
+      const others = (this.#handing.get(sessionId) ?? 1) - 1;
+      if (others > 0) {
+        this.#handing.set(sessionId, others);
+      } else {
+        this.#handing.delete(sessionId);
+      }
+    }
+  }
+
+  /** `session` brought to the server that what is said to it goes to: OpenCode's id of it, taken by {@link #handOver} at once. */
   async #prepareDispatch(
     session: OpencodeSession,
     forTurn: boolean
-  ): Promise<void> {
+  ): Promise<string> {
     if (this.#applyGate) {
       // The promise edge of the gate.
       await runPromise(this.#applyGate.await);
@@ -3677,10 +4016,12 @@ class OpencodeHarness implements Harness<"opencode"> {
       await this.#ensureHome(homeOf(session.account, session.view), true);
     }
     // A send into a turn that runs on a server being replaced (an update's
-    // new launch) joins it there; the session moves once it is at rest.
+    // new launch) joins it there; the session moves once it is at rest. One
+    // that is moving is waited for, a turn begun meanwhile or not.
     const runsOn = this.#sessionOwners.get(session.instanceId);
     if (!(
       runsOn &&
+      !this.#migrations.isRunning(session.instanceId) &&
       session.sessionId &&
       session.turnInFlight &&
       this.#activity(runsOn).state(session.sessionId) !== "idle"
@@ -3701,6 +4042,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (forTurn) {
       this.#activity(identity).observeBusy(session.sessionId);
     }
+    return session.sessionId;
   }
 
   async #handoffIdle(): Promise<void> {
@@ -3911,7 +4253,7 @@ class OpencodeHarness implements Harness<"opencode"> {
      * What a session may have left running in its background ({@link
      * #runsOn}). Not asked of one this build started and replaced: its
      * sessions went on to the one in its place, and what they left behind
-     * ends with it and is told them ({@link #tellLostCommands}).
+     * ends with it and is told them ({@link #tellLostJobs}).
      */
     const background = async (): Promise<string | undefined> => {
       const replaced =
@@ -6106,7 +6448,7 @@ class OpencodeHarness implements Harness<"opencode"> {
         // turn's end, read next, says what still runs.
         try {
           await session.reconcileBackground();
-          await this.#tellLostCommands(session);
+          await this.#tellLostJobs(session);
         } catch (error) {
           console.warn(
             `[opencode] ${session.instanceId}: its background jobs were not reconciled: ${errorText(error)}`
@@ -6136,24 +6478,23 @@ class OpencodeHarness implements Harness<"opencode"> {
   }
 
   /**
-   * `session` told of each command it left running that no server of its
-   * holds any more, its end unsaid by OpenCode ({@link
+   * `session` told of each command and subagent it left running that no server
+   * of its holds any more, its end unsaid by OpenCode ({@link
    * OpencodeSession.jobsLost}): its server was replaced, or ended while
    * this agent was away. A command that has ended and is still held is
    * OpenCode's to tell, and one moved aside its server's plugin's, for as
    * long as that server runs. A server that won't say fails this, and nothing
-   * is told: the next reconcile asks again.
+   * is told: the next reconcile asks again. An account it was moved off is
+   * none of its servers' ({@link #bringHome}).
    */
-  async #tellLostCommands(session: OpencodeSession): Promise<void> {
-    const { sessionId, commandsBehind } = session;
-    if (!sessionId || commandsBehind.length === 0) {
+  async #tellLostJobs(session: OpencodeSession): Promise<void> {
+    const { sessionId, commandsBehind, subagentsBehind } = session;
+    if (!(sessionId && session.leftWork)) {
       return;
     }
     const held = new Set<string>();
-    for (const identity of await this.#serversOf(
-      sessionId,
-      session.instanceId
-    )) {
+    const servers = await this.#serversOf(sessionId, session.instanceId);
+    for (const identity of servers) {
       const client = this.#clientForGeneration(identity);
       for (const { id } of await this.#runsOn(identity)) {
         held.add(id);
@@ -6172,17 +6513,32 @@ class OpencodeHarness implements Harness<"opencode"> {
           held.add(id);
         }
       }
+      const running =
+        subagentsBehind.length > 0
+          ? answerOf(
+              await askOpencode((options) => client.session.active(options)),
+              "which sessions run"
+            )
+          : {};
+      for (const id of Object.keys(running)) {
+        held.add(id);
+      }
     }
-    const running = await Promise.all(
-      this.#slots().map((slot) => slot.owner.liveGenerations())
-    );
-    const servers = new Set(running.flat().map(({ procId }) => procId));
+    // One that ended between the two looks has its end in the history now.
+    await session.reconcileBackground();
+    const its = new Set(servers.map(({ procId }) => procId));
     await session.jobsLost(
-      commandsBehind
-        .filter(({ id, server }) =>
-          server === undefined ? !held.has(id) : !servers.has(server)
-        )
-        .map(({ job }) => job)
+      [
+        ...commandsBehind
+          .filter(({ id, server }) =>
+            server === undefined ? !held.has(id) : !its.has(server)
+          )
+          .map(({ job }) => job),
+        ...subagentsBehind
+          .filter((id) => !held.has(id))
+          .map((id) => `subagent:${id}`),
+      ].filter((job) => session.counts(job)),
+      "either"
     );
   }
 
@@ -6698,7 +7054,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       const elsewhere = runner ?? stays;
       if (!elsewhere) {
         await this.#ensureHome(homeOf(account, view));
-        await this.#bringHome(resume.sessionKey, homeOf(account, view));
+        await this.#bringHome(resume.sessionKey, homeOf(account, view), ctx);
       }
       const identity = elsewhere ?? this.#slotOf(account, view).owner.active;
       if (!identity) {
@@ -6904,8 +7260,23 @@ class OpencodeHarness implements Harness<"opencode"> {
    * leaves the source and the homes record as they were. Undo follows it between the
    * person's folders' servers, which keep their snapshots in the machine's
    * one dir; a view's keeps its own (`prepareHome`).
+   *
+   * NOTHING SAID TO IT, OR BY IT, IS LEFT BEHIND ({@link moveTree}): what
+   * waits in its inbox for its next turn goes with it, which no export holds
+   * (CawCo's quiet notes, which the hub has as read), and it is looked at
+   * once more before the removal. On the way to another account what it left
+   * running ends first, with no note, as the end of one starts a turn, and
+   * the removal would end it anyway; within its account whoever asks has seen
+   * that nothing runs ({@link #runsBehind}). A workspace's command, which the removal
+   * doesn't reach, ends after it (`worker`): its end told on the server left
+   * would start a turn there. The session is told of each on the server it
+   * goes to ({@link #tellLostJobs}).
    */
-  async #bringHome(sessionId: string, to: string): Promise<void> {
+  async #bringHome(
+    sessionId: string,
+    to: string,
+    worker?: { instanceId: string; workspace?: string | undefined }
+  ): Promise<void> {
     const home = (await readHomes())[sessionId] ?? "";
     if (home === to) {
       return;
@@ -6917,75 +7288,29 @@ class OpencodeHarness implements Harness<"opencode"> {
       ): Promise<T> => answerOf(await askOpencode(read), what);
       const source = await this.#ensureHome(home);
       const target = await this.#ensureHome(to);
-      let root: Awaited<
-        ReturnType<OpencodeClient["experimental"]["session"]["export"]>
-      >;
-      try {
-        root = await ask(`the export of ${sessionId}`, (options) =>
-          source.experimental.session.export({ sessionID: sessionId }, options)
-        );
-      } catch (error) {
-        if (notFound(error)) {
-          // Not where the record says: it is already wherever it is.
-          return;
-        }
-        throw error;
-      }
-      if (
-        sessionId in
-        (await ask("which sessions run", (options) =>
-          source.session.active(options)
-        ))
-      ) {
-        throw new Error(
-          `OpenCode session ${sessionId} is running on its own server, so it does not move now.`
-        );
-      }
-      const children = await allSessions(source, { parentID: sessionId });
-      const exported = [
-        root,
-        ...(await Promise.all(
-          children.map((child) =>
-            ask(`the export of ${child.id}`, (options) =>
-              source.experimental.session.export(
-                { sessionID: child.id },
-                options
-              )
-            )
-          )
-        )),
-      ];
-      for (const one of exported) {
-        try {
-          await ask(`the import of ${one.info.id}`, (options) =>
-            target.experimental.session.import(
-              {
-                info: one.info,
-                messages: one.messages,
-                location: { directory: one.info.location.directory },
-              },
-              options
-            )
-          );
-        } catch (error) {
-          // An import a move cut half-way already made: 409, the same session.
-          if (errorText(error).startsWith("ConflictError")) {
-            continue;
-          }
-          throw error;
-        }
-      }
-      await confirmMoved(target, exported, sessionId, home, to);
-      await setHome(
-        exported.map((one) => one.info.id),
-        to
+      const leavesAccount = homeParts(home).account !== homeParts(to).account;
+      const held = await ask(`session ${sessionId}`, (options) =>
+        heldSession(source, sessionId, options)
       );
-      await ask(`the removal of ${sessionId}`, (options) =>
-        source.session.remove({ sessionID: sessionId }, options)
+      if (!held) {
+        // Not where the record says: it is already wherever it is.
+        return;
+      }
+      await refuseRunning(source, [sessionId]);
+      if (leavesAccount) {
+        await ask("the end of what it left running", (options) =>
+          endJobs(source, sessionId, options)
+        );
+      }
+      const moved = await moveTree(source, target, sessionId, home, to, () =>
+        this.#handing.has(sessionId)
       );
       console.info(
-        `[opencode] session ${sessionId} moved from ${homeName(home)} server to ${homeName(to)}, with ${children.length} subagent session(s)`
+        `[opencode] session ${sessionId} moved from ${homeName(home)} server to ${homeName(to)}, with ${moved.length - 1} subagent session(s)`
       );
+      if (worker?.workspace && leavesAccount) {
+        await endSessionWork([worker.instanceId], worker.workspace, "moved");
+      }
     });
   }
 
@@ -7254,7 +7579,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       // nobody holds is refused loudly rather than addressed blindly.
       assertOpencodeKey(spec.resume.sessionKey, "resume");
       const { sessionKey } = spec.resume;
-      await this.#bringHome(sessionKey, home);
+      await this.#bringHome(sessionKey, home, ctx);
       let found: Bounded<SessionInfo>;
       try {
         found = await askOpencode((options) =>
@@ -7463,7 +7788,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       serverLost: () =>
         this.#serverLost(this.#sessionOwners.get(ctx.instanceId) ?? identity),
       server: () => this.#sessionOwners.get(ctx.instanceId) ?? identity,
-      prepareDispatch: (forTurn) => this.#prepareDispatch(session, forTurn),
+      handOver: (forTurn, send) => this.#handOver(session, forTurn, send),
     });
     this.#sessionOwners.set(ctx.instanceId, identity);
     // A session an earlier agent left mid-turn: the hub still waits on that

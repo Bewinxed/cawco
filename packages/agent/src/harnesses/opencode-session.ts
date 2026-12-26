@@ -1191,6 +1191,8 @@ export interface OpencodeSessionOptions {
   deniedRules: OpencodeRule[];
   directory: string;
   effort?: EffortLevel;
+  /** The harness's own work before a dispatch: its server up, the session on it, and busy there from now when the dispatch is `forTurn`. */
+  handOver: <A>(forTurn: boolean, send: () => Promise<A>) => Promise<A>;
   /** The message ids its server's inbox holds as it opens: admitted before, and never read. */
   inbox: readonly string[];
   instanceId: string;
@@ -1219,8 +1221,6 @@ export interface OpencodeSessionOptions {
   onlySkills?: readonly string[];
   onRelease: () => void;
   permissionMode: PermissionMode | undefined;
-  /** The harness's own work before a dispatch: its server up, the session on it, and busy there from now when the dispatch is `forTurn`. */
-  prepareDispatch: (forTurn: boolean) => Promise<void>;
   /** Whether the server says this session is running a turn now. */
   readActivity: () => Promise<boolean>;
   /**
@@ -1507,7 +1507,11 @@ export class OpencodeSession implements HarnessSession {
   readonly #admitted: Set<string>;
   /** The {@link #admitted} delivered to the model before their sends came again: read as they come. */
   readonly #readAhead = new Set<string>();
-  readonly #prepareDispatch: (forTurn?: boolean) => Promise<void>;
+  /** `send` made once the session is ready for it, on the server it goes to (opencode.ts `#handOver`). */
+  readonly #handOver: <A>(
+    send: () => Promise<A>,
+    forTurn?: boolean
+  ) => Promise<A>;
   /** Its location's readiness ({@link OpencodeSessionOptions.ready}), on the server it opened on or one it was moved to, whichever is first. */
   readonly #location = Deferred.makeUnsafe<McpNotConnected[], unknown>();
   readonly #lifetime = new AbortController();
@@ -1710,14 +1714,16 @@ export class OpencodeSession implements HarnessSession {
     // is. A skill that does not load fails the session with why, and every
     // send it was handed fails with it.
     let skillsLoaded: Promise<void> | undefined;
-    this.#prepareDispatch = async (forTurn = true) => {
+    this.#handOver = async (send, forTurn = true) => {
       const unconnected = await admitted;
-      await options.prepareDispatch(forTurn);
-      await this.#sayUnconnected(unconnected);
-      await this.#applySettings();
-      await this.#syncInstructions();
-      skillsLoaded ??= this.#loadSkills(options.skills).catch(takesNoWork);
-      await skillsLoaded;
+      return await options.handOver(forTurn, async () => {
+        await this.#sayUnconnected(unconnected);
+        await this.#applySettings();
+        await this.#syncInstructions();
+        skillsLoaded ??= this.#loadSkills(options.skills).catch(takesNoWork);
+        await skillsLoaded;
+        return await send();
+      });
     };
   }
 
@@ -2444,6 +2450,18 @@ export class OpencodeSession implements HarnessSession {
     });
   }
 
+  /** Whether it still counts `job` among what it runs in the background. */
+  counts(job: string): boolean {
+    return this.#background.has(job);
+  }
+
+  /** Its subagents at work in the background: each one's session. */
+  get subagentsBehind(): string[] {
+    return [...this.#background].flatMap((job) =>
+      job.startsWith("subagent:") ? [idOfJob(job)] : []
+    );
+  }
+
   /** Whether a job of its runs in the background, as far as it heard. */
   get leftWork(): boolean {
     return this.#background.size > 0;
@@ -2457,18 +2475,22 @@ export class OpencodeSession implements HarnessSession {
   async tellEndedWithServer(client: OpencodeClient): Promise<void> {
     this.#client = client;
     await this.reconcileBackground();
-    await this.jobsLost([...this.#background]);
+    await this.jobsLost([...this.#background], "stopped");
   }
 
   /**
-   * Its background `jobs` ended with the server they ran in. OpenCode wakes
+   * Its background `jobs` ended with the server they ran in, or as it left
+   * that server for another account's (`how`). OpenCode wakes
    * nobody for one: a server that was ended leaves a note the session reads
    * with its next turn, and one that was killed leaves none, its job
    * `running` for good (2.6.7: only its managed server sweeps them, core/src/
    * session/execution/restart.ts; both seen). So the hub tells the session,
    * once, which wakes it, and OpenCode's waiting note goes.
    */
-  async jobsLost(jobs: readonly string[]): Promise<void> {
+  async jobsLost(
+    jobs: readonly string[],
+    how: "either" | "stopped"
+  ): Promise<void> {
     if (jobs.length === 0) {
       return;
     }
@@ -2488,7 +2510,7 @@ export class OpencodeSession implements HarnessSession {
       if (note?.type !== "synthetic") {
         this.#jobEndedWithServer(
           job,
-          workWords.endedWithServer("OpenCode", id, undefined)
+          workWords.endedWithServer("OpenCode", id, undefined, how)
         );
         continue;
       }
@@ -2506,7 +2528,7 @@ export class OpencodeSession implements HarnessSession {
       this.#jobEndedWithServer(
         job,
         metadata?.state === "cancelled"
-          ? workWords.endedWithServer("OpenCode", id, description)
+          ? workWords.endedWithServer("OpenCode", id, description, how)
           : text
       );
     }
@@ -4315,12 +4337,22 @@ export class OpencodeSession implements HarnessSession {
     uuid: string
   ): Promise<void> {
     try {
-      await this.#prepareDispatch();
+      await this.#handOver(() =>
+        this.#sendPrompt(words, files, messageID, uuid)
+      );
     } catch (error) {
       this.#refuse(uuid, error);
       this.#drained(messageID);
-      return;
     }
+  }
+
+  /** {@link #dispatchPrompt}'s send, which says itself how it failed. */
+  async #sendPrompt(
+    words: Worded,
+    files: { uri: string; name: string }[],
+    messageID: string,
+    uuid: string
+  ): Promise<void> {
     let marked: string;
     try {
       marked = await this.#withSkillMarkers(words);
@@ -4449,15 +4481,16 @@ export class OpencodeSession implements HarnessSession {
   ): Promise<void> {
     const handed = holdRestart("write", `note:${messageID}`);
     try {
-      await this.#prepareDispatch(false);
-      const text = await this.#withSkillMarkers(words);
-      this.#keptNotes.add(messageID);
-      await this.#client.session.prompt({
-        sessionID: this.#opencodeSessionId(),
-        id: messageID,
-        text,
-        resume: false,
-      });
+      await this.#handOver(async () => {
+        const text = await this.#withSkillMarkers(words);
+        this.#keptNotes.add(messageID);
+        await this.#client.session.prompt({
+          sessionID: this.#opencodeSessionId(),
+          id: messageID,
+          text,
+          resume: false,
+        });
+      }, false);
       this.#ctx.frame({
         type: "system",
         subtype: MESSAGES_READ,
@@ -4576,11 +4609,22 @@ export class OpencodeSession implements HarnessSession {
     skill: string | undefined
   ): Promise<void> {
     try {
-      await this.#prepareDispatch();
+      await this.#handOver(() =>
+        this.#sendCommand(command, files, messageID, uuid, skill)
+      );
     } catch (error) {
       this.#refuse(uuid, error);
-      return;
     }
+  }
+
+  /** {@link #runCommand}'s send, which says itself how it failed. */
+  async #sendCommand(
+    command: { args: Worded; name: string },
+    files: { uri: string; name: string }[],
+    messageID: string,
+    uuid: string,
+    skill: string | undefined
+  ): Promise<void> {
     this.#turnOpen = true;
     this.#turnPrompt = messageID;
     const handed = holdRestart("write", `command:${messageID}`);
@@ -4682,11 +4726,12 @@ export class OpencodeSession implements HarnessSession {
   async #compact(uuid: string, id: string): Promise<void> {
     this.#compactions.set(id, uuid);
     try {
-      await this.#prepareDispatch();
-      await this.#client.session.compact({
-        sessionID: this.#opencodeSessionId(),
-        id,
-      });
+      await this.#handOver(() =>
+        this.#client.session.compact({
+          sessionID: this.#opencodeSessionId(),
+          id,
+        })
+      );
     } catch (error) {
       this.#compactions.delete(id);
       this.#sendRefused(uuid, error);

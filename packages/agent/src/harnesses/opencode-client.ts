@@ -444,6 +444,29 @@ export const endRun = async (
 };
 
 /**
+ * Ends what session `sessionID` left running in the background, a command as
+ * a subagent, and what its subagents left: with no note of any end, so none
+ * starts a turn, and waited for where it is a subagent's turn.
+ */
+export const endJobs = async (
+  client: OpencodeClient,
+  sessionID: string,
+  options: { signal: AbortSignal }
+): Promise<void> => {
+  const jobs = await client.experimental.job.list(
+    { descendants: true, sessionID, status: "running" },
+    options
+  );
+  await Promise.all(
+    jobs.map(({ id }) =>
+      client.experimental.job.cancel({ id, quiet: true }, options)
+    )
+  );
+  const subagents = await subagentsRunning(client, sessionID, options);
+  await Promise.all(subagents.map(({ id }) => endRun(client, id)));
+};
+
+/**
  * Ends what session `sessionID` runs, its subagents' runs with it: what one
  * has asked waits on an answer nobody can give any more. Theirs end first, as
  * the end of a subagent's run wakes the session it works for (2.6.7: awake by

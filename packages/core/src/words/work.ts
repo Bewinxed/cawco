@@ -390,13 +390,14 @@ export const workWords = {
     said: string
   ): string =>
     `Background task ${taskId} has ended: ${description}. Its exit status isn't known, as it ran on without the process that started it. ${said ? `The last of its output, from ${output}:\n\n${said}` : `It printed nothing to ${output}.`}`,
-  /** What a session is told of its background task `taskId` that ended with the harness server it ran in; `command`, where the harness still names it. */
+  /** What a session is told of its background task `taskId` that ended with the harness server it ran in, or as the session left that server (`how`: `either` where it isn't known which); `command`, where the harness still names it. */
   endedWithServer: (
     harness: string,
     taskId: string,
-    command: string | undefined
+    command: string | undefined,
+    how: "either" | "stopped"
   ): string =>
-    `Background task ${taskId} has ended${command ? `: ${command}` : ""}. The ${harness} server it ran in stopped, and no result of it was heard before that. What it had done by then stands; look at that before you start it again.`,
+    `Background task ${taskId} has ended${command ? `: ${command}` : ""}. The ${harness} server it ran in stopped${how === "either" ? ", or this session has left it" : ""}. No result of it was heard before that. What it had done by then stands; look at that before you start it again.`,
   /** Why an item is blocked: its delegate type was deleted (hub work-items.ts `blockIfMissing`). */
   missingType: (name: string) =>
     `Its delegate type “${name}” was deleted, so its session isn't started again without it. Put the type back, or stop the item.`,
