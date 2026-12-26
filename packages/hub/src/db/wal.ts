@@ -45,22 +45,3 @@ export const useWal = (sqlite: Database, path: string): void => {
   }
   sqlite.run("PRAGMA synchronous = NORMAL");
 };
-
-/**
- * The hub's connection closed with its WAL emptied into the file
- * (`wal_checkpoint(TRUNCATE)`), so what a closed hub leaves is the file whole.
- * SQLite checkpoints on the last connection's close by itself, but Bun
- * "releases the underlying connection (and the database file handle) once
- * the last outstanding `.prepare()` statement is finalized"
- * (bun.com/docs/runtime/sqlite), and the hub holds prepared statements
- * (`takeChanges`, drizzle's), so that close can come late or never before
- * the process ends; this checkpoints while the hub still closes. On macOS,
- * Bun's SQLite is Apple's, "built with persistent WAL enabled": the `-wal`
- * and `-shm` stay, the WAL emptied. A reader still open (a probe, the
- * sqlite3 shell) can keep the checkpoint short of the end: the WAL then
- * stays beside the file, as a killed hub's does, and the next open reads it.
- */
-export const closeWal = (sqlite: Database): void => {
-  sqlite.run("PRAGMA wal_checkpoint(TRUNCATE)");
-  sqlite.close();
-};

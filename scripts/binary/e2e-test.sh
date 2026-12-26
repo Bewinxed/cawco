@@ -1500,7 +1500,7 @@ migration_rolled_back() {
   [[ "$(db_rows has "$aside" e2e-trial-row)" == yes ]] || { echo "ASSERTION FAILED: the trial's row is not in $aside"; return 1; }
   # A hub started in the rollback's window, before the copy was back, stopped on the migrated file and wrote why;
   # the start on the copy removed that.
-  echo "starts that stopped on the migrated database: $(as_user "$hubc" journalctl --user --no-pager -u cawco-hub.service | grep -c "this build of CawCo doesn.t have" || true)"
+  echo "starts that stopped on the migrated database: $(as_user "$hubc" journalctl --user --no-pager -u cawco-hub.service | grep -c "was written by a newer version than this one" || true)"
   ! as_user "$hubc" test -e "$DB.stopped" || { echo "ASSERTION FAILED: $DB.stopped is there though the hub opened its database"; return 1; }
   # Two updates (to NEXT, then this one), one copy: NEXT's. The files no update wrote stay.
   one_copy "$NEXT"
@@ -1514,15 +1514,15 @@ migration_rolled_back() {
     return 1
   fi
   echo "the hub said: $out"
-  [[ $out == *"/tmp/newer/cawco.db holds a migration this build of CawCo doesn't have (written "*", hash e2e-newer), so this hub doesn't open it."* && $out == *"Install a build that has it."* ]] \
+  [[ $out == *"Install the newest CawCo: the database /tmp/newer/cawco.db was written by a newer version than this one."* ]] \
     || { echo "ASSERTION FAILED: the hub stopped without its words"; return 1; }
-  [[ "$(as_user "$hubc" cat /tmp/newer/cawco.db.stopped)" == *"holds a migration this build of CawCo doesn't have"* ]] \
+  [[ "$(as_user "$hubc" cat /tmp/newer/cawco.db.stopped)" == *"was written by a newer version than this one"* ]] \
     || { echo "ASSERTION FAILED: no /tmp/newer/cawco.db.stopped saying why"; return 1; }
   if out=$(as_user "$hubc" env CAWCO_DB_PATH=/tmp/newer/cawco.db "$DATA/binary/versions/$NEXT/cawco" status --hub http://127.0.0.1:43999 2>&1); then
     echo "ASSERTION FAILED: cawco status answered for a hub that is down: $out"
     return 1
   fi
-  [[ $out == *"the hub is down: /tmp/newer/cawco.db holds a migration this build of CawCo doesn't have"* ]] \
+  [[ $out == *"the hub is down. Install the newest CawCo: the database /tmp/newer/cawco.db was written by a newer version than this one."* ]] \
     || { echo "ASSERTION FAILED: cawco status does not say the hub is down and why: $out"; return 1; }
   # With the hub down, the last update's failure is read there too, in the words the update wrote.
   [[ $out == *"cawco: the last update failed: "*"what it stored during the trial is in $aside"* ]] \
@@ -1533,7 +1533,7 @@ migration_rolled_back() {
     echo "ASSERTION FAILED: the hub started on a database a newer build migrated: $out"
     return 1
   fi
-  [[ $out == *"The copy from before the update is /tmp/newer/cawco.db.pre-$NEXT.bak"* ]] \
+  [[ $out == *"copy the one from before the update, /tmp/newer/cawco.db.pre-$NEXT.bak, to /tmp/newer/cawco.db"* ]] \
     || { echo "ASSERTION FAILED: the hub's stop does not name the copy beside the database: $out"; return 1; }
 }
 # `cawco service install` and a first install, pointed at a database a newer build migrated (the one the migration
@@ -1549,12 +1549,12 @@ installs_stop_on_newer() {
     echo "ASSERTION FAILED: service install went on over a newer database: $out"
     return 1
   fi
-  [[ $out == *"holds a migration this build of CawCo doesn't have"* ]] || { echo "ASSERTION FAILED: service install stopped without the words: $out"; return 1; }
+  [[ $out == *"was written by a newer version than this one"* ]] || { echo "ASSERTION FAILED: service install stopped without the words: $out"; return 1; }
   if out=$(as_user "$hubc" env CAWCO_DB_PATH=/tmp/newer/cawco.db "$DATA/binary/versions/$NEXT/cawco" binary-install hub 2>&1); then
     echo "ASSERTION FAILED: a first install went on over a newer database: $out"
     return 1
   fi
-  [[ $out == *"holds a migration this build of CawCo doesn't have"* ]] || { echo "ASSERTION FAILED: the install stopped without the words: $out"; return 1; }
+  [[ $out == *"was written by a newer version than this one"* ]] || { echo "ASSERTION FAILED: the install stopped without the words: $out"; return 1; }
   as_user "$hubc" sh -c 'for f in /tmp/before/cawco-*.service; do cmp "$f" "$1/${f##*/}" || exit 1; done; cmp /tmp/before/installation.json "$2/installation.json"' sh "$units" "$DATA/binary" \
     || { echo "ASSERTION FAILED: a unit or the install's record changed"; return 1; }
   need_hub
@@ -1562,20 +1562,20 @@ installs_stop_on_newer() {
 }
 # MIGRATIONS BY IDENTITY (core migration-state.ts), on copies of the hub's database, each started as the build installed
 # starts its hub. A row this build does not have, stamped below its newest (which drizzle's newest-stamp test, and the
-# rule before this one, let through): the hub does not open it, and says which.
+# rule before this one, let through): the hub does not open it.
 unknown_below_newest() {
   need_hub
-  local out at
+  local out
   as_user "$hubc" sh -c 'rm -rf /tmp/below && mkdir /tmp/below'
   db_rows copy "$DB" /tmp/below/cawco.db
-  at=$(db_rows foreign /tmp/below/cawco.db)
+  db_rows foreign /tmp/below/cawco.db
   if out=$(hub_on /tmp/below/cawco.db); then
     echo "ASSERTION FAILED: the hub started on a database holding a migration it does not have: $out"
     return 1
   fi
   echo "the hub said: $out"
-  [[ $out == *"/tmp/below/cawco.db holds a migration this build of CawCo doesn't have (written $(bun -e "console.log(new Date($at).toISOString())"), hash e2e-foreign)"* ]] \
-    || { echo "ASSERTION FAILED: the hub stopped without naming the migration it does not have"; return 1; }
+  [[ $out == *"the database /tmp/below/cawco.db was written by a newer version than this one"* ]] \
+    || { echo "ASSERTION FAILED: the hub stopped without its words"; return 1; }
 }
 # A database missing an older migration of this build's, applied behind later ones: the hub applies it as it starts,
 # says so, and runs.

@@ -1600,7 +1600,7 @@ async function rollBack(start: TrialMarker): Promise<void> {
         message(error),
         dbBackup,
         trial.previous,
-        unknownMigrations(dbPath) !== undefined
+        (await unknownMigrations(dbPath)) !== undefined
       );
       await say(`roll back ${trial.version}: ${notPutBack}`);
     }

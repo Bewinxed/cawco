@@ -27,6 +27,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { databaseHolder } from "./db-lock";
+import { emptyWal } from "./empty-wal";
 import { runtimeTree, standalone } from "./runtime";
 import { copyBeforeUpdate } from "./update-copies";
 import { hubDatabaseWords } from "./words/hub-database";
@@ -130,46 +132,66 @@ export const migrationState = (
   };
 };
 
-/** The way out with no copy from before an update beside the database: a build's, or a checkout's. */
-const wayOut = (): string =>
-  standalone ? hubDatabaseWords.outOfBuild : hubDatabaseWords.outOfCheckout;
+/**
+ * Whether the log of the refused database at `path`, open on `client`, was
+ * emptied into its file. A hub that runs on it has it as its own: a refusal
+ * leaves that hub's files alone (db-lock.ts; a hub that is starting holds the
+ * lock itself). One that can't be emptied at all wasn't.
+ */
+const wholeInItsFile = async (
+  client: Database,
+  path: string
+): Promise<boolean> => {
+  const holder = await databaseHolder(path);
+  if (holder !== undefined && holder !== process.pid) {
+    return false;
+  }
+  try {
+    return emptyWal(client);
+  } catch {
+    return false;
+  }
+};
 
-/** Why the hub does not open the database at `path`, which holds the `unknown` rows: each named by its stamp and hash, and the way out. */
-export const unknownWords = (
-  path: string,
-  unknown: readonly AppliedRow[]
-): string => {
+/**
+ * Why the hub does not open the database at `path`, open on `client`, which
+ * holds a migration this build does not have, and the ways out. Its log is
+ * emptied into its file first (empty-wal.ts): people put another database in
+ * its place on these words. Where another process has it, the words say what
+ * goes with the file.
+ */
+export const refusedWords = async (
+  client: Database,
+  path: string
+): Promise<string> => {
+  const whole = await wholeInItsFile(client, path);
+  if (!standalone) {
+    return hubDatabaseWords.outOfCheckout(path);
+  }
   const copy = copyBeforeUpdate(path);
-  return hubDatabaseWords.unknown(
-    path,
-    unknown
-      .toSorted((a, b) => a.createdAt - b.createdAt)
-      .map((row) =>
-        hubDatabaseWords.migration(
-          new Date(row.createdAt).toISOString(),
-          // @limit measured: 12 hex characters are 48 bits of the migration's SHA-256; one name per migration a hub database applied, so two collide after about 2^24 names
-          row.hash.slice(0, 12)
-        )
-      ),
-    copy ? hubDatabaseWords.outOfCopy(copy) : wayOut()
-  );
+  return copy
+    ? hubDatabaseWords.newerWithCopy(path, copy, whole)
+    : hubDatabaseWords.newer(path);
 };
 
 /**
  * Why the hub does not open the database at `path`, when it holds a migration
  * this build does not have; `undefined` when every row is one of this
  * build's, or there is no database, or no migration ever ran on it. Opened
- * read-write and never written: a read-only open of a WAL database with no
- * `-shm` beside it is refused on macOS's SQLite (migrations-check.ts `read`).
+ * read-write, though nothing is written to a database this build opens: a
+ * read-only open of a WAL database with no `-shm` beside it is refused on
+ * macOS's SQLite (migrations-check.ts `read`).
  */
-export const unknownMigrations = (path: string): string | undefined => {
+export const unknownMigrations = async (
+  path: string
+): Promise<string | undefined> => {
   if (!existsSync(path)) {
     return undefined;
   }
   const db = new Database(path, { readwrite: true });
   try {
     const { unknown } = migrationState(appliedRows(db), journalEntries());
-    return unknown.length > 0 ? unknownWords(path, unknown) : undefined;
+    return unknown.length > 0 ? await refusedWords(db, path) : undefined;
   } finally {
     db.close();
   }

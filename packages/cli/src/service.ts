@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -46,6 +47,8 @@ import {
   readWhileLive,
 } from "@cawco/core/bounded";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
+import { databaseHolder } from "@cawco/core/db-lock";
+import { closeWal } from "@cawco/core/empty-wal";
 import {
   HERE_HOST,
   hubListens,
@@ -74,6 +77,8 @@ import {
 import { runtimeVersion, standalone } from "@cawco/core/runtime";
 import { KEEPER_STOP_SEC, sessiondEndpointPath } from "@cawco/core/sessiond";
 import { unhandled } from "@cawco/core/unhandled";
+import { until } from "@cawco/core/until";
+import { hubDatabaseWords } from "@cawco/core/words/hub-database";
 import { serviceStatusWords } from "@cawco/core/words/service-status";
 import {
   dataOf,
@@ -864,9 +869,9 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
       // The database the unit names holds a migration this build does not have, and the hub
       // this unit runs would not open it, so the hub running now is left
       // running (core migration-state.ts).
-      check: () => {
+      check: async () => {
         needs(layout.hub, "hub")();
-        const unknown = unknownMigrations(hubDbPath());
+        const unknown = await unknownMigrations(hubDbPath());
         if (unknown) {
           throw new ServiceError(unknown);
         }
@@ -1889,6 +1894,45 @@ export const installedHubDbPath = async (): Promise<string | undefined> => {
     : asInstalled(recordedEnvironment(text, mac), hubDbPath);
 };
 
+/**
+ * How long a hub told to stop is given to end: launchd's own time before it
+ * kills a job that doesn't (launchd.plist(5) `ExitTimeOut`, 20 s) and room
+ * beside it; systemd's stop returns once the hub is gone.
+ */
+const HUB_ENDS_MS = 30_000;
+
+/**
+ * The hub's database `db` left whole in its one file once its hub is taken
+ * out ({@link closeWal}), for whoever moves it from here on. A courtesy to
+ * the file and never a condition: what keeps it from that is said, when part
+ * of the database is beside it, and the services are out all the same.
+ */
+const leaveDatabaseWhole = async (
+  db: string,
+  note: (line: string) => void
+): Promise<void> => {
+  if (!existsSync(db)) {
+    return;
+  }
+  let why = "another program has it open";
+  try {
+    // The hub's process ends after its service manager has let it go; its lock says when (core db-lock.ts).
+    const ended = await until(
+      async () => (await databaseHolder(db)) === undefined,
+      { deadline: Date.now() + HUB_ENDS_MS, every: 100 }
+    );
+    // A hub that runs on it still has its log as its own.
+    if (ended && closeWal(new Database(db, { readwrite: true }))) {
+      return;
+    }
+  } catch (error) {
+    why = error instanceof Error ? error.message : String(error);
+  }
+  if (statSync(`${db}-wal`, { throwIfNoEntry: false })?.size) {
+    note(hubDatabaseWords.inTwoFiles(db, why));
+  }
+};
+
 /** The browser address of the socket-activated service among `specs` (the dashboard), by its network socket. */
 const dashboardUrlOf = (
   specs: readonly ServiceSpec[]
@@ -2082,16 +2126,23 @@ export const service = async (
       // Every check first, so a refusal costs nothing rather than leaving half
       // the stack installed.
       for (const spec of specs) {
-        spec.check?.();
+        await spec.check?.();
       }
       return mac
         ? installLaunchAgents(specs, note)
         : installSystemdUnits(specs, note);
     }
-    case "uninstall":
-      return mac
+    case "uninstall": {
+      // Read off the hub's own unit, which goes.
+      const db = ids.includes("hub") ? await installedHubDbPath() : undefined;
+      await (mac
         ? uninstallLaunchAgents(specs, note)
-        : uninstallSystemdUnits(specs, force, note);
+        : uninstallSystemdUnits(specs, force, note));
+      if (db) {
+        await leaveDatabaseWhole(db, note);
+      }
+      return;
+    }
     case "restart":
       for (const [index, spec] of specs.entries()) {
         if (index > 0) {

@@ -13,7 +13,7 @@ import {
   journalEntries,
   MIGRATIONS_DIR,
   migrationState,
-  unknownWords,
+  refusedWords,
 } from "@cawco/core/migration-state";
 import { hubStoppedPath } from "@cawco/core/paths/hub";
 import { ownIdentity } from "@cawco/core/process-identity";
@@ -620,7 +620,7 @@ export const migrateTo = async (
   const whole = journal.at(-1)?.tag === journalEntries().at(-1)?.tag;
   const { pending, unknown } = migrationState(appliedRows(client), journal);
   if (unknown.length > 0) {
-    stopOn(path, unknownWords(path, unknown));
+    stopOn(path, await refusedWords(client, path));
   }
   // A marker for the update helper: while it names a live process the hub is
   // migrating, and the helper's wait for a healthy start does not run down.
