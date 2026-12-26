@@ -1423,11 +1423,15 @@ const INSTANCE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/u;
 
 /**
  * Whether `dir` is one session's spill folder: Claude Code's
- * `<config dir>/projects/<slug>/<session id>/tool-results` under a config dir
- * of this machine's, or a pi or OpenCode session's {@link workspaceSpillDir}
+ * `<config dir>/projects/<slug>/<session id>/tool-results` under one of
+ * `configDirs`, this machine's, or a pi or OpenCode session's {@link workspaceSpillDir}
  * of this workspace. Nothing else in the record opens.
  */
-const isSpillDir = (id: string, dir: string): boolean => {
+const isSpillDir = (
+  id: string,
+  dir: string,
+  configDirs: readonly string[]
+): boolean => {
   if (!isAbsolute(dir) || dir.split("/").includes("..")) {
     return false;
   }
@@ -1440,7 +1444,7 @@ const isSpillDir = (id: string, dir: string): boolean => {
     basename(dir) === "tool-results" &&
     SESSION_UUID.test(basename(session)) &&
     basename(projects) === "projects" &&
-    claudeConfigDirs().includes(dirname(projects))
+    configDirs.includes(dirname(projects))
   );
 };
 
@@ -1503,8 +1507,10 @@ const spillDirs = async (id: string): Promise<string[]> =>
 export const workspaceSpills = async (id: string): Promise<string[]> => {
   const file = workspaceSpillsFile(id);
   const listed = (await readRecord(file, z.array(z.unknown()))) ?? [];
+  const configDirs = claudeConfigDirs();
   return listed.filter(
-    (dir): dir is string => typeof dir === "string" && isSpillDir(id, dir)
+    (dir): dir is string =>
+      typeof dir === "string" && isSpillDir(id, dir, configDirs)
   );
 };
 
