@@ -15,7 +15,8 @@
  *   whose end is a later `SYSTEM_MESSAGE` from `<conversation>/task-<n>`.
  * - `SYSTEM_MESSAGE` (`SYSTEM`): a background command's end, a wake-up's
  *   prompt, agy's own notices and reminders.
- * - `CHECKPOINT` (`SYSTEM`): a compaction, its summary whole.
+ * - `CHECKPOINT` (`SYSTEM`): a compaction, its summary whole, the person's
+ *   `/compact` or agy's own ({@link compactions}).
  * - `ERROR_MESSAGE` (`SYSTEM`): an error agy ended a turn on.
  *
  * A background command or a timer's result is drawn where it ended, as the
@@ -36,7 +37,10 @@
  */
 import { readFile } from "node:fs/promises";
 import { unlessGone } from "@cawco/core/absent";
+import { commandIn } from "@cawco/core/injected";
 import {
+  type NeutralSystemMessage,
+  type NeutralUserMessage,
   REPEATED_FAILURE,
   type SessionMessage,
 } from "@cawco/core/session-messages";
@@ -62,6 +66,7 @@ const StepSchema = Schema.Struct({
   thinking: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  input_tokens: Schema.optional(Schema.Number),
   tool_calls: Schema.optional(Schema.Array(ToolCallSchema)),
 });
 
@@ -83,6 +88,67 @@ const USER_REQUEST = /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/u;
 /** The person's own words of a `USER_INPUT` step: what `<USER_REQUEST>` holds, without agy's metadata. */
 export const agyRequestOf = (content: string): string =>
   USER_REQUEST.exec(content)?.[1] ?? content;
+
+/** A compaction agy made: its `CHECKPOINT` step, and whether a `/compact` asked for it. */
+interface AgyCompaction {
+  readonly step: AgyStep;
+  readonly trigger: "auto" | "manual";
+}
+
+/**
+ * The compactions among `steps`, oldest first. agy says none over ACP, even
+ * to a client that takes `compaction_update` (1.6.4): its step is their one
+ * word, written before the prompt that asked is answered. One that comes
+ * before any reply to a prompt that opens with `/compact` is that prompt's.
+ */
+export const compactions = (steps: readonly AgyStep[]): AgyCompaction[] => {
+  let asked = false;
+  return steps.flatMap((step) => {
+    if (step.type === "USER_INPUT") {
+      asked = commandIn(agyRequestOf(step.content ?? ""))?.name === "compact";
+    } else if (step.type === "PLANNER_RESPONSE") {
+      asked = false;
+    } else if (step.type === "CHECKPOINT") {
+      const trigger = asked ? "manual" : "auto";
+      asked = false;
+      return [{ step, trigger }];
+    }
+    return [];
+  });
+};
+
+/** A compaction of conversation `sessionId` as its transcript's two rows, live and read back: its boundary, with how full the context was, and its summary. */
+export const compactionRows = (
+  sessionId: string,
+  { step, trigger }: AgyCompaction
+): { boundary: NeutralSystemMessage; summary: NeutralUserMessage } => {
+  const row = stepRow(sessionId, step.step_index);
+  const at = step.created_at
+    ? { timestamp: new Date(step.created_at).toISOString() }
+    : {};
+  return {
+    boundary: {
+      type: "system",
+      subtype: "compact_boundary",
+      uuid: `${row}:boundary`,
+      session_id: sessionId,
+      ...at,
+      compact_metadata: {
+        trigger,
+        ...(step.input_tokens === undefined
+          ? {}
+          : { pre_tokens: step.input_tokens }),
+      },
+    },
+    summary: {
+      type: "user",
+      uuid: row,
+      ...at,
+      compactSummary: true,
+      message: { role: "user", content: step.content ?? "" },
+    },
+  };
+};
 
 /** A `SYSTEM_MESSAGE`'s sender and what it says (`[Message] … sender=<s> priority=<p> content=<c>`). */
 const SYSTEM_SAYS =
@@ -283,6 +349,8 @@ interface Reading {
   awaiting: string[];
   /** The calls' live names not met yet, in the order they were made. */
   readonly calls: AgyNamedCall[];
+  /** The conversation's compactions, by the index of their step. */
+  readonly compactions: ReadonlyMap<number, AgyCompaction>;
   /** The calls whose ask was denied, by their live names. */
   readonly denied: ReadonlySet<string>;
   readonly entries: SessionMessage[];
@@ -505,29 +573,23 @@ const systemMessage = (read: Reading, step: AgyStep, id: string): void => {
 };
 
 const checkpoint = (read: Reading, step: AgyStep, id: string): void => {
+  const made = read.compactions.get(step.step_index);
+  if (!made) {
+    return;
+  }
+  const { boundary, summary } = compactionRows(read.sessionId, made);
   read.awaiting = [];
   read.entries.push(
     entry(
       read.sessionId,
       "system",
       `${id}:boundary`,
-      {
-        type: "system",
-        subtype: "compact_boundary",
-        uuid: `${id}:boundary`,
-        session_id: read.sessionId,
-        compact_metadata: { trigger: "manual" },
-      },
+      boundary,
       step.created_at
     ),
-    entry(
-      read.sessionId,
-      "user",
-      id,
-      { role: "user", content: step.content ?? "" },
-      step.created_at,
-      { compactSummary: true }
-    )
+    entry(read.sessionId, "user", id, summary.message, step.created_at, {
+      compactSummary: true,
+    })
   );
 };
 
@@ -586,6 +648,9 @@ export const agyEntries = (
     entries: [],
     awaiting: [],
     calls: [...(as.calls ?? [])],
+    compactions: new Map(
+      compactions(steps).map((made) => [made.step.step_index, made])
+    ),
     denied: new Set(
       (as.calls ?? []).flatMap(({ denied, id }) => (denied ? [id] : []))
     ),
