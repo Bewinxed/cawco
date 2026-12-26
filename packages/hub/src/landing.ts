@@ -57,6 +57,7 @@
  * a rebase the session ran, a repository whose `core.hooksPath` is its own).
  */
 
+import { closedFolders } from "@cawco/core/closed-folders";
 import type { CommandResult } from "@cawco/core/commands/controls";
 import {
   keepBothAttributesCommand,
@@ -470,14 +471,22 @@ const detailOf = (result: CommandResult): string =>
     result.stderr.trim() || result.stdout.trim() || `exit ${result.exitCode}`
   );
 
+/** Each folder git left out of its status as it can't be opened, but one it ignores, said as a line of that status. */
+const NOT_OPENED = closedFolders(
+  'git check-ignore -q -- "$at" || printf "?? %s/ (it can\\047t be opened, so git says nothing of what is in it: open it to yourself, or have git ignore it)\\n" "$at"'
+);
+
 /**
  * The command that lists uncommitted work, passing over `skip`: an output
- * need not be committed, so it never counts as work left behind.
+ * need not be committed, so it never counts as work left behind. What git
+ * can't see is on the list too (core closed-folders.ts).
  */
 export const statusCommand = (skip: string[] = []): string =>
-  skip.length === 0
-    ? "git status --porcelain"
-    : `git status --porcelain -- . ${skip.map((path) => shellQuote(`:(exclude,literal)${path}`)).join(" ")}`;
+  `{ git status --porcelain${
+    skip.length === 0
+      ? ""
+      : ` -- . ${skip.map((path) => shellQuote(`:(exclude,literal)${path}`)).join(" ")}`
+  } && { ${NOT_OPENED} 2>/dev/null || :; }; }`;
 
 /** The trailer that links a landed commit to the session that made it. */
 const LOGS_TRAILER = "Agent-Logs-Url";

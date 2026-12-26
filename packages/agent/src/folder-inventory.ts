@@ -352,7 +352,7 @@ const REMADE: readonly ((
     names.includes("pyvenv.cfg") &&
     (names.includes("bin") || names.includes("Scripts")),
   // Node's packages, installed from the lockfile: package managers agree on the name alone.
-  (dir) => dir.endsWith("/node_modules"),
+  (dir) => dir.endsWith(NODE_MODULES),
   // Python's bytecode of the sources beside it, when that is all it holds.
   (dir, names) =>
     dir.endsWith("/__pycache__") &&
@@ -379,10 +379,17 @@ const REMADE: readonly ((
  * checkout in a virtual environment, a package cloned by hand. Read by the
  * types readdir(3) gives, a stat of each entry being most of the time a
  * `node_modules` takes. A folder whose name is no UTF-8 is not found by it,
- * and throws.
+ * and throws. One that can't be opened holds none: it is as its tool left it.
  */
 const holdsRepository = async (dir: string): Promise<boolean> => {
-  const entries = await readdir(dir, { withFileTypes: true });
+  const entries = await readdir(dir, { withFileTypes: true }).catch(
+    (error: unknown) => {
+      if (errnoCode(error) !== "EACCES") {
+        throw error;
+      }
+      return [];
+    }
+  );
   if (entries.some(({ name }) => name === ".git")) {
     return true;
   }
@@ -394,7 +401,10 @@ const holdsRepository = async (dir: string): Promise<boolean> => {
   return inner.includes(true);
 };
 
-/** Whether the folder at `dir` goes for its tool to make again; one that cannot be read through is kept whole. */
+/** What tells Node's packages: the name alone. */
+const NODE_MODULES = "/node_modules";
+
+/** Whether the folder at `dir` goes for its tool to make again; one that cannot be read through is kept whole, but for one its name tells. */
 export const isRemade = async (dir: Bytes): Promise<boolean> => {
   try {
     const names = await namesIn(dir);
@@ -407,6 +417,7 @@ export const isRemade = async (dir: Bytes): Promise<boolean> => {
     if (errnoCode(error) === undefined) {
       throw error;
     }
+    return errnoCode(error) === "EACCES" && dir.endsWith(NODE_MODULES);
   }
   return false;
 };
