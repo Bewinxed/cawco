@@ -44,12 +44,20 @@ const goneWords = (its: "Its" | "its", { form, folder, path }: FolderCopy) =>
 const allIn = (list: string | undefined): string =>
   list === undefined ? "" : ` (all of them are listed in ${list})`;
 
+/** To a session in a workspace, after words that name a carry: its boundary hides CawCo's own folders from it. */
+const CLOSED_TO_YOU =
+  "Your workspace can't open CawCo's own folders: if you need what is kept there, name its path in your report, so the person can take it out.";
+
 export const carryWords = {
+  closedToYou: CLOSED_TO_YOU,
   /** What the session that goes on in a workspace made again is told did not come back; nothing when all of it did. */
   notPutBack: (left: readonly Left[]) =>
     left.length === 0
       ? ""
       : ` Not put back: ${left.map(({ at, what, why }) => `${what} (${why}; see ${at})`).join("; ")}.`,
+  /** The same, to one that goes on in a workspace, which can't look there itself. */
+  notPutBackThere: (left: readonly Left[]) =>
+    left.length === 0 ? "" : `${carryWords.notPutBack(left)} ${CLOSED_TO_YOU}`,
   /** A clone's stash, in a carry of a build that kept it as patches alone. */
   stash: "your stash",
   savedAsPatches: "it was saved as patches",
@@ -131,7 +139,7 @@ export const carryWords = {
         ? `; only what you changed after that is not, and lies as it was then in ${loose.join(" and ")}`
         : "";
     const back = `It is back from ${carry}: ${named}${allIn(list)}${but}. If you removed or changed any of them since, do it again.`;
-    return `An older CawCo had made your workspace again without some of your work. ${back}`;
+    return `An older CawCo had made your workspace again without some of your work. ${back}${loose.length > 0 ? ` ${CLOSED_TO_YOU}` : ""}`;
   },
   earlierOnes: (named: string) => `earlier versions of your work (${named})`,
   wentOnWithout:
@@ -195,6 +203,10 @@ export const carryWords = {
         `${everyName(earlier)} ${earlier.length === 1 ? "was" : "were"} changed in the workspace after CawCo had saved ${earlier.length === 1 ? "it" : "them"}: the newer ${earlier.length === 1 ? "version stands, and the one before is" : "versions stand, and the ones before are"} in ${carry}/changes.`,
       unsure.length > 0 && `${carryWords.deletedUnsure(names(unsure))}.`,
       unsaved && `What ${carry}/README.md lists as not copied is not back.`,
+      // News alone is read with the landing too, by whoever asked for the work.
+      (missing.length > 0 || unsure.length > 0) &&
+        (earlier.length > 0 || unsaved) &&
+        CLOSED_TO_YOU,
     ];
     return said.filter(Boolean).join(" ");
   },

@@ -666,12 +666,15 @@ export const wholeToGoOn = (id: string, layer: Layer): Promise<void> =>
     const cut = await cutShortOf(id, layer);
     const failed = cut ? await putTogether(id, layer, cut) : [];
     if (cut?.answer.carry && cut.unread !== undefined) {
-      await tell(id, carryWords.cutShortUnread(cut.answer.carry, cut.unread));
+      await tell(
+        id,
+        `${carryWords.cutShortUnread(cut.answer.carry, cut.unread)}. ${carryWords.closedToYou}`
+      );
     }
     if (failed.length > 0) {
       await tell(
         id,
-        carryWords.cutShortFailed(cut?.answer.carry ?? "", failed)
+        `${carryWords.cutShortFailed(cut?.answer.carry ?? "", failed)}. ${carryWords.closedToYou}`
       );
     }
     await tellPutBack(id, stateOf(id));
