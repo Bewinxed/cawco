@@ -4,6 +4,7 @@
 
 import { pdfjsFile } from "@cawco/core/file-viewer";
 import { Elysia, problem, t } from "elysia";
+import type { HubLifetimeShape } from "../lifetime";
 import {
   mediaContentType,
   mediaFilePath,
@@ -13,7 +14,7 @@ import {
 } from "../media";
 import { viewedFile } from "../viewed-file";
 
-export const fileRoutes = () =>
+export const fileRoutes = (lifetime: Pick<HubLifetimeShape, "run">) =>
   new Elysia()
     // An image a transcript referenced, by the hash of its bytes: the same
     // name can only ever mean the same picture, so the browser keeps it.
@@ -106,6 +107,7 @@ export const fileRoutes = () =>
           return problem(404, { code: "no-such-file", detail: "no such file" });
         }
         return await viewedFile(
+          lifetime,
           query.name,
           file,
           set.headers,

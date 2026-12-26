@@ -78,6 +78,7 @@ import { Effect, Result, Schedule } from "effect";
 import { Elysia, ElysiaStatus, problem, t, type UnwrapSchema } from "elysia";
 import { fileTypeFromBlob } from "file-type";
 import { z } from "zod";
+import type { HubLifetimeShape } from "./lifetime";
 import {
   isModelPicture,
   type ModelPicture,
@@ -321,6 +322,25 @@ export const folderPath = (raw: string) => {
     });
   }
   return parts.join("/");
+};
+
+/** The lifetime of the hub this process runs (`foldersRunOn`). */
+let runsOn: Pick<HubLifetimeShape, "run"> | undefined;
+
+/**
+ * Gives the folders the hub's lifetime, which every wait here runs on: the
+ * hub's close ends a commit's tries past another git and an Office edit under
+ * way. The server gives it before anything asks for a folder.
+ */
+export const foldersRunOn = (lifetime: Pick<HubLifetimeShape, "run">): void => {
+  runsOn = lifetime;
+};
+
+const hubLifetime = (): Pick<HubLifetimeShape, "run"> => {
+  if (!runsOn) {
+    throw new Error("a project's folder was asked for before its hub was made");
+  }
+  return runsOn;
 };
 
 /** What one commit changed in a project's folder: the files it wrote, and the files it took out. */
@@ -603,7 +623,7 @@ const besideOthers = Schedule.spaced("50 millis").pipe(
 
 /** `step`, run again while another git in the folder is in its way; the refusal of the last try when it stays there. */
 const pastOthers = <T>(step: () => Promise<T>): Promise<T> =>
-  Effect.runPromise(
+  hubLifetime().run(
     Effect.promise(step).pipe(
       Effect.flatMap((done) =>
         isProblem(done) && COLLIDED.test(done.response.detail)
@@ -3570,7 +3590,7 @@ const editOfficeFile = async (
   if (sha256Of(source) !== read) {
     return editedStale();
   }
-  const made = await Effect.runPromise(
+  const made = await hubLifetime().run(
     officeEdited(rel, source, edit).pipe(Effect.result)
   );
   if (Result.isFailure(made)) {
@@ -3598,7 +3618,7 @@ const readOfficeText = async (projectId: string, rawPath: string) => {
   if (file instanceof ElysiaStatus) {
     return file;
   }
-  const read = await Effect.runPromise(
+  const read = await hubLifetime().run(
     officeText(file.path, await readFile(file.real)).pipe(Effect.result)
   );
   if (Result.isFailure(read)) {
@@ -4302,6 +4322,7 @@ export const projectFolderRoutes = (
           return file instanceof ElysiaStatus
             ? file
             : await viewedFile(
+                hubLifetime(),
                 file.path,
                 Bun.file(file.real),
                 set.headers,
@@ -4321,7 +4342,13 @@ export const projectFolderRoutes = (
           const copy = await folderCopyRaw(params.id, query.path, query.sha);
           return copy instanceof ElysiaStatus
             ? copy
-            : await viewedFile(copy.path, copy.bytes, set.headers, false);
+            : await viewedFile(
+                hubLifetime(),
+                copy.path,
+                copy.bytes,
+                set.headers,
+                false
+              );
         }
       )
       // A file as the file viewer reads it, as it stands or as commit `sha`
@@ -4341,12 +4368,19 @@ export const projectFolderRoutes = (
             const copy = await folderCopyRaw(params.id, path, sha);
             return copy instanceof ElysiaStatus
               ? copy
-              : await viewedFile(copy.path, copy.bytes, set.headers, true);
+              : await viewedFile(
+                  hubLifetime(),
+                  copy.path,
+                  copy.bytes,
+                  set.headers,
+                  true
+                );
           }
           const file = await folderFileRaw(params.id, path);
           return file instanceof ElysiaStatus
             ? file
             : await viewedFile(
+                hubLifetime(),
                 file.path,
                 Bun.file(file.real),
                 set.headers,

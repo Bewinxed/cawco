@@ -7,10 +7,12 @@
 import { Result } from "effect";
 import { Elysia, problem, t } from "elysia";
 import type { createFileHistory } from "../file-history";
+import type { HubLifetimeShape } from "../lifetime";
 import { viewedFile } from "../viewed-file";
 
 export const projectFileRoutes = (
-  fileHistory: ReturnType<typeof createFileHistory>
+  fileHistory: ReturnType<typeof createFileHistory>,
+  lifetime: Pick<HubLifetimeShape, "run">
 ) =>
   new Elysia()
     // The file's copies on the project's landed branch, newest first: the
@@ -52,6 +54,7 @@ export const projectFileRoutes = (
         if (Result.isSuccess(read)) {
           const { bytes, path } = read.success;
           return await viewedFile(
+            lifetime,
             path,
             new Blob([new Uint8Array(bytes)]),
             set.headers,

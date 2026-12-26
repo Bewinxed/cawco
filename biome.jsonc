@@ -265,11 +265,12 @@
       "path": "./scripts/lint/agent-promise-wraps.grit",
       "includes": ["**/packages/agent/src/**"],
     },
-    // The agent runs its effects through its own runner, which gives them
-    // its clock and its logger (packages/agent/src/daemon-runtime.ts).
+    // The agent and the hub run their effects through their own edges, whose
+    // clock ends with the process's work (packages/agent/src/daemon-runtime.ts,
+    // packages/hub/src/lifetime.ts).
     {
-      "path": "./scripts/lint/agent-runs-own.grit",
-      "includes": ["**/packages/agent/src/**"],
+      "path": "./scripts/lint/effect-runs-own.grit",
+      "includes": ["**/packages/{hub,agent}/src/**"],
     },
   ],
   // Design mock-ups and their build scratch, not shipped code.

@@ -372,7 +372,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         rmSync(join(DROPPING, entry), { force: true });
         continue;
       }
-      await Effect.runPromise(
+      await deps.lifetime.run(
         running.peek(id).pipe(Effect.orElseSucceed(() => Option.none()))
       );
       const said = await deps.drop(at.workspace, {
