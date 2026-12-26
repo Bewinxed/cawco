@@ -680,6 +680,10 @@ function resolve(peers: Peer[], target: string): Peer {
 }
 
 /** Each hold, in the words `handoff` answers with: queued at the hub, and until when. */
+/** A send kept for a session held on its refused sign-in, `until` what would get it going. */
+const refusedSignIn = (until: string): string =>
+  `Its account's sign-in was refused, so the message is kept at the hub and goes to the session once ${until}.`;
+
 const HOLD_WORDS: Record<Exclude<SendWait, "paused">, string> = {
   blocked:
     "Its work item is blocked: its delegate type, its machine or its account is missing, and its session isn't started again without it. The message is kept at the hub and goes to it once that is back; Needs you says what is missing.",
@@ -707,8 +711,9 @@ const HOLD_WORDS: Record<Exclude<SendWait, "paused">, string> = {
     "Its account is at its usage limit, so the message is kept at the hub and goes to the session as soon as it can run again: at the reset, on another account, or once it goes on from a summary.",
   moving:
     "Its project's folder is moving and it is paused for that, so the message is kept at the hub and goes to it once the move has started it again, or has been called off.",
-  signin:
-    "Its account's sign-in was refused and no other account can take it, so the message is kept at the hub and goes to the session once its account is signed in again or another account comes free.",
+  signin: refusedSignIn(
+    "its account is signed in again or another account takes it"
+  ),
   compacting:
     "It moved to another account at its limit and is filing its open items, then compacting, as its first turns there, so the message is kept at the hub and goes to the session as soon as that ends; stopping its turn ends the compaction and sends it now.",
   filing: contextWords.held,
@@ -725,6 +730,9 @@ const deliveryWords = (delivery: SendDelivery): string => {
   }
   if (delivery.hold === "paused") {
     return `${delivery.pause ?? "Its machine is paused"}, so the message is queued at the hub and goes to the session when the pause ends.`;
+  }
+  if (delivery.signInUntil) {
+    return refusedSignIn(delivery.signInUntil);
   }
   if (delivery.hold) {
     return HOLD_WORDS[delivery.hold];

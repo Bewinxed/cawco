@@ -42341,12 +42341,23 @@
                   "account": {
                     "$ref": "#/components/schemas/NamedAccount"
                   },
+                  "accounts": {
+                    "description": "The accounts that would take it once signed in on its machine; absent: none.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/HeldAccount"
+                    }
+                  },
                   "kind": {
-                    "description": "Claude Code refused `account`'s credential for good and no other\naccount can take the session: it stays, and what it is sent waits at\nthe hub, until `account` is signed in again or another comes free.",
+                    "description": "Claude Code refused `account`'s credential for good and no other\naccount can take the session: it stays, and what it is sent waits at\nthe hub, until `account` is signed in again or another takes it.",
                     "type": "string",
                     "enum": [
                       "signed-out"
                     ]
+                  },
+                  "spentUntil": {
+                    "description": "With `accounts`: `account` is at its limit until then, so signing it in again carries nothing on before.",
+                    "type": "number"
                   }
                 },
                 "required": [
@@ -60229,12 +60240,23 @@
                   "account": {
                     "$ref": "#/components/schemas/NamedAccount"
                   },
+                  "accounts": {
+                    "description": "The accounts that would take it once signed in on its machine; absent: none.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/HeldAccount"
+                    }
+                  },
                   "kind": {
-                    "description": "Claude Code refused `account`'s credential for good and no other\naccount can take the session: it stays, and what it is sent waits at\nthe hub, until `account` is signed in again or another comes free.",
+                    "description": "Claude Code refused `account`'s credential for good and no other\naccount can take the session: it stays, and what it is sent waits at\nthe hub, until `account` is signed in again or another takes it.",
                     "type": "string",
                     "enum": [
                       "signed-out"
                     ]
+                  },
+                  "spentUntil": {
+                    "description": "With `accounts`: `account` is at its limit until then, so signing it in again carries nothing on before.",
+                    "type": "number"
                   }
                 },
                 "required": [

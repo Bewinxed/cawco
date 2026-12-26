@@ -5351,6 +5351,298 @@
                   "id",
                   "name"
                 ]
+              },
+              "accounts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "account": {
+                      "type": "object",
+                      "properties": {
+                        "hue": {
+                          "type": "string",
+                          "enum": [
+                            "amber",
+                            "blue",
+                            "cyan",
+                            "green",
+                            "orange",
+                            "rose",
+                            "violet"
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hue",
+                        "id",
+                        "name"
+                      ]
+                    },
+                    "backAt": {
+                      "type": "number"
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "room"
+                            },
+                            "keepsPct": {
+                              "type": "number"
+                            },
+                            "leftPct": {
+                              "type": "number"
+                            },
+                            "movePct": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "leftPct",
+                            "movePct"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "runsOut"
+                            },
+                            "at": {
+                              "type": "number"
+                            },
+                            "leftPct": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "at",
+                            "leftPct"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "fits"
+                            },
+                            "carries": {
+                              "type": "boolean"
+                            },
+                            "leftPct": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "carries",
+                            "leftPct"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "allowed"
+                            },
+                            "by": {
+                              "type": "string",
+                              "enum": [
+                                "project",
+                                "task"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "by"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "reserve"
+                            },
+                            "pct": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "pct"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "plan"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "signin"
+                            },
+                            "open": {
+                              "type": "object",
+                              "properties": {
+                                "forWhat": {
+                                  "type": "string"
+                                },
+                                "machine": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "forWhat",
+                                "machine"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "benched"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "unread"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "limit"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "backup"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "alone"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        },
+                        {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "credit"
+                                },
+                                "provider": {
+                                  "type": "string"
+                                },
+                                "since": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "provider",
+                                "since"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "access"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "since": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "model",
+                                "since"
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "account",
+                    "reason"
+                  ]
+                }
+              },
+              "spentUntil": {
+                "type": "number"
               }
             },
             "required": [
@@ -10658,6 +10950,298 @@
               "id",
               "name"
             ]
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "object",
+                  "properties": {
+                    "hue": {
+                      "type": "string",
+                      "enum": [
+                        "amber",
+                        "blue",
+                        "cyan",
+                        "green",
+                        "orange",
+                        "rose",
+                        "violet"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "hue",
+                    "id",
+                    "name"
+                  ]
+                },
+                "backAt": {
+                  "type": "number"
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "room"
+                        },
+                        "keepsPct": {
+                          "type": "number"
+                        },
+                        "leftPct": {
+                          "type": "number"
+                        },
+                        "movePct": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "leftPct",
+                        "movePct"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "runsOut"
+                        },
+                        "at": {
+                          "type": "number"
+                        },
+                        "leftPct": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "at",
+                        "leftPct"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "fits"
+                        },
+                        "carries": {
+                          "type": "boolean"
+                        },
+                        "leftPct": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "carries",
+                        "leftPct"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "allowed"
+                        },
+                        "by": {
+                          "type": "string",
+                          "enum": [
+                            "project",
+                            "task"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "by"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "reserve"
+                        },
+                        "pct": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "pct"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "plan"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "signin"
+                        },
+                        "open": {
+                          "type": "object",
+                          "properties": {
+                            "forWhat": {
+                              "type": "string"
+                            },
+                            "machine": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "forWhat",
+                            "machine"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "benched"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "unread"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "limit"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "backup"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "alone"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "credit"
+                            },
+                            "provider": {
+                              "type": "string"
+                            },
+                            "since": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "provider",
+                            "since"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "access"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "since": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "model",
+                            "since"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "account",
+                "reason"
+              ]
+            }
+          },
+          "spentUntil": {
+            "type": "number"
           }
         },
         "required": [
@@ -12645,6 +13229,298 @@
               "id",
               "name"
             ]
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "type": "object",
+                  "properties": {
+                    "hue": {
+                      "type": "string",
+                      "enum": [
+                        "amber",
+                        "blue",
+                        "cyan",
+                        "green",
+                        "orange",
+                        "rose",
+                        "violet"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "hue",
+                    "id",
+                    "name"
+                  ]
+                },
+                "backAt": {
+                  "type": "number"
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "room"
+                        },
+                        "keepsPct": {
+                          "type": "number"
+                        },
+                        "leftPct": {
+                          "type": "number"
+                        },
+                        "movePct": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "leftPct",
+                        "movePct"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "runsOut"
+                        },
+                        "at": {
+                          "type": "number"
+                        },
+                        "leftPct": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "at",
+                        "leftPct"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "fits"
+                        },
+                        "carries": {
+                          "type": "boolean"
+                        },
+                        "leftPct": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "carries",
+                        "leftPct"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "allowed"
+                        },
+                        "by": {
+                          "type": "string",
+                          "enum": [
+                            "project",
+                            "task"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "by"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "reserve"
+                        },
+                        "pct": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "pct"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "plan"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "signin"
+                        },
+                        "open": {
+                          "type": "object",
+                          "properties": {
+                            "forWhat": {
+                              "type": "string"
+                            },
+                            "machine": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "forWhat",
+                            "machine"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "benched"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "unread"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "limit"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "backup"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "alone"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "credit"
+                            },
+                            "provider": {
+                              "type": "string"
+                            },
+                            "since": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "provider",
+                            "since"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "access"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "since": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "model",
+                            "since"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "account",
+                "reason"
+              ]
+            }
+          },
+          "spentUntil": {
+            "type": "number"
           }
         },
         "required": [

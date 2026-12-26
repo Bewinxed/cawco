@@ -372,6 +372,18 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
     return named.length > 0 ? accountReadWords.others(named.join(" · ")) : "";
   };
 
+  /** The sign-in that would open an account to `decision`'s session (core `signInWayOn`). */
+  const wayOnOf = (
+    decision: MoveChoice,
+    accounts: readonly Account[]
+  ): string | undefined =>
+    signInWayOn(
+      decision.accounts.map((one) => ({
+        account: { name: nameOf(one.accountId, accounts) },
+        reason: one.reason,
+      }))
+    );
+
   /** What the router would do with a session, in words. */
   const outlookWords = (
     row: LimitRow,
@@ -405,14 +417,7 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
     const because = becauseWords(trigger, here, accounts, now);
     if (decision.kind === "wait") {
       const wayOn =
-        decision.why === "full"
-          ? signInWayOn(
-              decision.accounts.map((one) => ({
-                account: { name: nameOf(one.accountId, accounts) },
-                reason: one.reason,
-              }))
-            )
-          : undefined;
+        decision.why === "full" ? wayOnOf(decision, accounts) : undefined;
       const why =
         (wayOn ?? words.waitWhy[decision.why]) +
         (decision.why === "full" ? othersWords(decision, accounts, now) : "");
@@ -702,18 +707,21 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
     facts: DecideFacts,
     target: string,
     accounts: readonly Account[]
-  ): string | null => {
+  ): { next: string | null; signIn: string | null } => {
     const choice = decide(facts, { kind: "refused-credential" });
     const other =
       choice.kind === "move"
         ? choice.moves.find((one) => one.to !== target)
         : undefined;
-    return other
-      ? accountMoveWords.next(
-          nameOf(other.to, accounts),
-          dollarWords(other.price.usd)
-        )
-      : null;
+    return {
+      next: other
+        ? accountMoveWords.next(
+            nameOf(other.to, accounts),
+            dollarWords(other.price.usd)
+          )
+        : null,
+      signIn: wayOnOf(choice, accounts) ?? null,
+    };
   };
 
   /** `account_move`: a person's move of one of the caller's delegates, refused where the target can't take it. */
@@ -756,17 +764,20 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
       return moved;
     }
     const [decided] = decision.kind === "move" ? decision.moves : [];
+    const best = decided && nextBestWords(facts, target.id, accounts);
     const answer: AccountMoveAnswer = {
       accountId: moved.accountId,
       state: moved.state,
       why: moved.why,
-      price: decided
-        ? accountMoveWords.price(
-            dollarWords(decided.price.usd),
-            OPTION_WORDS[decided.shape],
-            nextBestWords(facts, target.id, accounts)
-          )
-        : "",
+      price:
+        decided && best
+          ? accountMoveWords.price(
+              dollarWords(decided.price.usd),
+              OPTION_WORDS[decided.shape],
+              best.next,
+              best.signIn
+            )
+          : "",
     };
     return answer;
   };
@@ -798,7 +809,8 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
         facts.accounts.find((one) => one.id === target.id),
         verdict.reason
       ),
-      room
+      room,
+      wayOnOf(decision, accounts) ?? null
     );
   };
 

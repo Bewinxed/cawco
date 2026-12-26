@@ -418,6 +418,8 @@ const AccountMoveShape = /* @__PURE__ */ builtOnUse(() =>
       z.object({
         kind: z.literal("signed-out"),
         account: NamedAccountShape.unwrap(),
+        accounts: z.array(HeldAccountShape.unwrap()).optional(),
+        spentUntil: z.number().optional(),
       }),
       z.object({ kind: z.literal("ended"), by: EndedByShape.unwrap() }),
       z.object({

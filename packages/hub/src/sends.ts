@@ -54,6 +54,7 @@ import { personWords } from "@cawco/core/skill-words";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { unhandled } from "@cawco/core/unhandled";
+import { signedOutUntil } from "@cawco/core/words/account-lines";
 import { type UnsentWhy, unsentWords } from "@cawco/core/words/unsent";
 import { Effect, Semaphore } from "effect";
 import { ElysiaStatus, problem } from "elysia";
@@ -101,6 +102,8 @@ export interface SendDelivery {
   hold?: SendWait;
   /** With `hold: "paused"`: "studio-mac is paused until 00:57". */
   pause?: string;
+  /** With `hold: "signin"`: what it waits until, where more than its own account signing in would do (core `signedOutUntil`). */
+  signInUntil?: string;
   /**
    * It had no process, and the send started one (core `relaunchOf`): on its
    * conversation, or on the one it was forked from (`resume`), or fresh
@@ -3360,9 +3363,15 @@ export const createSends = (ctx: SendsContext) => {
   const holdWords = (
     hold: SendWait | undefined,
     row: InstanceRow | undefined
-  ): Pick<SendDelivery, "hold" | "pause"> => {
+  ): Pick<SendDelivery, "hold" | "pause" | "signInUntil"> => {
     if (!hold) {
       return {};
+    }
+    if (hold === "signin" && row) {
+      const line = ctx.db.atLimit.latestEvent(row.id)?.move;
+      const until =
+        line?.kind === "signed-out" ? signedOutUntil(line) : undefined;
+      return until ? { hold, signInUntil: until } : { hold };
     }
     const pause =
       hold === "paused" && row

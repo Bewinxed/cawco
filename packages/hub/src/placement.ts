@@ -824,7 +824,7 @@ const spread = (candidates: Account[], usage: Usage): Choice => {
     why:
       out === null
         ? `${named} lasts the next ${LASTS_HOURS} h with the session on it (${said}).`
-        : `No account lasts the next ${LASTS_HOURS} h with the session on it; ${named} runs out last, at ${clockWords(out)} (${said}).`,
+        : `No account signed in here lasts the next ${LASTS_HOURS} h with the session on it; ${named} runs out last, at ${clockWords(out)} (${said}).`,
   };
 };
 
@@ -857,7 +857,7 @@ const soonestReset = (
   if (stays) {
     return {
       account,
-      why: `No account with headroom lasts the next ${LASTS_HOURS} h with it, so it stays on ${named} (${usage.said(account.id)}).`,
+      why: `No account signed in here with headroom lasts the next ${LASTS_HOURS} h with it, so it stays on ${named} (${usage.said(account.id)}).`,
     };
   }
   const resetting = usage.resetting(account.id);
@@ -869,7 +869,7 @@ const soonestReset = (
     const out = usage.runsOut(account.id);
     return {
       account,
-      why: `${named} has headroom (${usage.said(account.id)}); no account with headroom lasts the next ${LASTS_HOURS} h with it, and ${named} runs out last, at ${out === null ? "?" : clockWords(out)}.`,
+      why: `${named} has headroom (${usage.said(account.id)}); no account signed in here with headroom lasts the next ${LASTS_HOURS} h with it, and ${named} runs out last, at ${out === null ? "?" : clockWords(out)}.`,
     };
   }
   const passed = ranked
@@ -1207,7 +1207,7 @@ const roomFor = (
     : among(
         new Usage(
           input,
-          "no account this session may run on has plan room, and it says to keep going at a plan limit"
+          "no account signed in here that this session may run on has plan room, and it says to keep going at a plan limit"
         )
       );
 };
@@ -1284,7 +1284,7 @@ const choose = (
         );
       }
       if (usage.creditsWait(account)) {
-        return `${usage.name(account)} is past its plan, and its extra usage is used only when no account has plan room`;
+        return `${usage.name(account)} is past its plan, and its extra usage is used only when no account signed in here has plan room`;
       }
       if (usage.benched(account.id)) {
         return `${usage.name(account)} is benched until its window resets`;

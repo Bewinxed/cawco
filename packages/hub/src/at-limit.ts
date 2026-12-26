@@ -36,10 +36,10 @@ import {
 import {
   clockWords,
   dayWords,
+  signedOutUntil,
   signInWayOn,
 } from "@cawco/core/words/account-lines";
 import { accountsWords } from "@cawco/core/words/accounts";
-import { configurePage } from "@cawco/core/words/configure";
 import { Deferred, Effect, Schema } from "effect";
 import type { KeptOff } from "./account-marks";
 import { type AdmissionShape, usdWords } from "./admission";
@@ -663,17 +663,65 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * Holds `row`, whose credential was refused and which no other
    * account can take, with no reset to wait for (`until` null): what it is
    * sent waits at the hub until `current` is signed in again or another
-   * account comes free ({@link lookAt}). Its line is written once per hold,
-   * and said to its parent then: what happened, and what it waits for.
+   * account takes it ({@link lookAt}). Its line is written once per hold,
+   * and said to its parent then: what happened, and what it waits for. It
+   * is written again when the sign-in that would get it going changes.
    */
   const holdRefused = (row: LimitRow, current: Account): void => {
-    if (!refusalSaid(row.id)) {
-      sayRefused(row, {
-        kind: "signed-out",
-        account: namedAccount(current, db.accounts.list()),
-      });
+    const line = signedOutLine(row, current);
+    const last = db.atLimit.latestEvent(row.id)?.move;
+    if (
+      !refusalSaid(row.id) ||
+      (last?.kind === "signed-out" &&
+        signedOutUntil({ ...last, spentUntil: undefined }) !==
+          signedOutUntil({ ...line, spentUntil: undefined })) ||
+      (last?.kind === "signed-out" &&
+        (last.spentUntil === undefined) !== (line.spentUntil === undefined))
+    ) {
+      sayRefused(row, line);
     }
     putSignedOut(row, current);
+  };
+
+  /**
+   * The line of `row`'s hold on `current`'s refused sign-in, with the
+   * accounts the decision says would take it once signed in on its machine.
+   */
+  const signedOutLine = (
+    row: LimitRow,
+    current: Account
+  ): Extract<AccountMove, { kind: "signed-out" }> => {
+    const now = Date.now();
+    const accounts = db.accounts.list();
+    const line = {
+      kind: "signed-out" as const,
+      account: namedAccount(current, accounts),
+    };
+    const facts = factsOf(db, ports, row, current, now);
+    const verdicts = facts
+      ? decideOne(facts, { kind: "refused-credential" }).accounts
+      : [];
+    const open = verdicts.flatMap(({ accountId, reason }) => {
+      const account = db.accounts.get(accountId);
+      return account && reason.kind === "signin" && reason.open
+        ? [{ account: namedAccount(account, accounts), reason }]
+        : [];
+    });
+    if (open.length === 0) {
+      return line;
+    }
+    const spentUntil = refusedUntil(
+      db.accounts.bench(now),
+      readingOf(current.id),
+      current.id,
+      row.model,
+      now
+    );
+    return {
+      ...line,
+      accounts: open,
+      ...(spentUntil === null ? {} : { spentUntil }),
+    };
   };
 
   /** Whether `instanceId`'s hold on a refused sign-in was said, to its transcript and its parent: any but one an announced move stands in ({@link announce}), whose line says the move alone. */
@@ -1719,7 +1767,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       return;
     }
     console.info(
-      `[at-limit] ${ports.named(row)}'s turn ended because ${harnessName(row.harness)}'s sign-in with ${named} was refused, so ${named} is signed out on its machine. It moves to another account and carries on there; with none free, it waits until ${named} is signed in again in ${configurePage("accounts")}.`
+      `[at-limit] ${ports.named(row)}'s turn ended because ${harnessName(row.harness)}'s sign-in with ${named} was refused, so ${named} is signed out on its machine. It moves to another account and carries on there; with none to take it, it is held at the hub.`
     );
     await act(row, current, "refused-credential");
   };

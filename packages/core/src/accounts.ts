@@ -2023,10 +2023,14 @@ export type AccountMove =
       /**
        * Claude Code refused `account`'s credential for good and no other
        * account can take the session: it stays, and what it is sent waits at
-       * the hub, until `account` is signed in again or another comes free.
+       * the hub, until `account` is signed in again or another takes it.
        */
       kind: "signed-out";
       account: NamedAccount;
+      /** The accounts that would take it once signed in on its machine; absent: none. */
+      accounts?: HeldAccount[];
+      /** With `accounts`: `account` is at its limit until then, so signing it in again carries nothing on before. */
+      spentUntil?: number;
     }
   | {
       /**
