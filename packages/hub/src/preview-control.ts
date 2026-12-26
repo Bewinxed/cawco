@@ -20,7 +20,7 @@ import type { Upstream } from "@cawco/core/preview/upstream";
 import { TUNE_TRACE_ACTION } from "@cawco/core/stage-tune";
 import { unhandled } from "@cawco/core/unhandled";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
-import { causeOf, previewFailed } from "@cawco/preview/proxy";
+import { causeOf, heldWhileServed, previewFailed } from "@cawco/preview/proxy";
 import { Context, Deferred, Effect, Layer } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { problemResponse } from "elysia/error";
@@ -781,6 +781,10 @@ export const previewControlRoutes = (
         if (!requestFromServer(request, server)) {
           return notServer();
         }
+        // A workspace cut again on a busy machine takes minutes.
+        if (server) {
+          heldWhileServed(server, request);
+        }
         return (
           (await deps.revive(params.key)) ?? {
             ok: false,
@@ -805,6 +809,10 @@ export const previewControlRoutes = (
       }): Promise<{ current: true } | ReturnType<typeof notServer>> => {
         if (!requestFromServer(request, server)) {
           return notServer();
+        }
+        // So does a design's first build.
+        if (server) {
+          heldWhileServed(server, request);
         }
         await deps.built(params.id, body?.stories ?? []);
         return { current: true };

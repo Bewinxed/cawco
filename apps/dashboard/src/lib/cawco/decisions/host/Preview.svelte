@@ -283,6 +283,7 @@
     track(pageAddress);
     pageDown = null;
     pageSpoke = false;
+    pageAgain.afresh();
   });
   $effect(() => {
     if (pageAddress !== null && frame) {
@@ -306,7 +307,7 @@
       pageInView && !(pageSpoke || pageDown)
         ? `${pageLoads} ${pageAddress}`
         : null,
-    hop: () => pageDown?.down ?? null,
+    hop: () => pageDown,
     load: (elsewhere) => {
       if (elsewhere) {
         // The page's media taken again, its address where it is served now among them.
@@ -640,13 +641,15 @@
           {@render screenWait()}
         </div>
       {/if}
-      {#if pageDown && !pageAgain.coming}
+      {#if pageAgain.down}
         <!-- Nothing serves the page: every frame's down state, over its frame. -->
         <FrameDown
           class="absolute inset-0 rounded-xs"
-          down={pageDown.down}
-          onretry={loadPage}
-          why={pageDown.why}
+          hop={pageAgain.down}
+          onretry={() => {
+            pageAgain.afresh();
+            loadPage();
+          }}
         />
       {/if}
     </div>
@@ -661,12 +664,11 @@
           ? "aspect-16/10 max-h-vb-80 overflow-visible"
           : "min-h-(--held-h)",
       ].join(" ")}
-      down={unavailable.down}
+      hop={unavailable}
       names={unavailable.machine
         ? { machine: called(unavailable.machine) }
         : undefined}
       style="--held-h: {heldHeight}"
-      why={unavailable.why}
     />
   {:else if build && held?.embed}
     <div
@@ -755,13 +757,7 @@
       style:block-size={framedHeight}
       style:inline-size={picture === undefined ? undefined : `${picture}px`}
     >
-      {#if boot.fault}
-        <EmbedFault
-          fault={boot.fault}
-          name={named()}
-          onretry={() => boot.again()}
-        />
-      {:else if boot.now}
+      {#if boot.now && !boot.stopped}
         {#key boot.now.boot}
           <!-- It loads the moment its turn starts (embed-turns.ts), never lazily: a lazy frame below the view stayed blank while it held one of the page's few boot places until its boot ran out, and every frame after it waited. -->
           <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load says the frame is drawn, so the wait stands until then. -->
@@ -797,8 +793,18 @@
           <!-- The screen's skeleton over the frame still loading, for the whole wait; it goes in its reveal. -->
           <div class="absolute inset-0" out:reveal>{@render screenWait()}</div>
         {/if}
-      {:else}
+      {:else if !boot.stopped}
         {@render screenWait()}
+      {/if}
+      {#if boot.fault}
+        <!-- Over the frame too: a server still down stands while its page loads again. -->
+        <div class="absolute inset-0 rounded-xs ground-here">
+          <EmbedFault
+            fault={boot.fault}
+            name={named()}
+            onretry={() => boot.again()}
+          />
+        </div>
       {/if}
     </div>
   {:else if held?.unopened}

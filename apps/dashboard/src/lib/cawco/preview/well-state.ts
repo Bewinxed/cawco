@@ -3,15 +3,15 @@
  * stand together or say contradicting things. PreviewPane draws the well
  * from it alone.
  */
-import type { PreviewDown } from "@cawco/core/preview/protocol";
 import type { StageState } from "@cawco/core/stage";
 import type { CoverWaiting } from "./CoverState.svelte";
+import type { Down } from "./frame-down";
 
 export type WellState =
   /** An unrecorded port preview's server stopped: only its session making it again brings it back. */
   | { kind: "unrecorded" }
   /** A hop that keeps the page from being shown: the hub's word, or the proxy's page in the frame. */
-  | { kind: "down"; down: PreviewDown }
+  | ({ kind: "down" } & Down)
   /** The stage or the server didn't start, or failed its restarts. */
   | { kind: "stage-error"; staged: StageState }
   /** On its way past the time its stage is given. */
@@ -28,9 +28,11 @@ export type WellState =
   | { kind: "ready" };
 
 export interface WellFacts {
-  readonly down: PreviewDown | null;
+  readonly down: Down | null;
   /** The current frame's page stands drawn, or the frame it replaces still stands for it. */
   readonly drawn: boolean;
+  /** The stage or the server in error, as this load of its page found it; null for none. */
+  readonly failed: StageState | null;
   /** The pane draws a page frame of its own (no canvas stage, no browser stream). */
   readonly framed: boolean;
   readonly hubHeld: boolean;
@@ -38,7 +40,6 @@ export interface WellFacts {
   readonly notLoaded: boolean;
   /** The artifact pressed is on its way, its frame not said by the hub yet; never a canvas's, whose stage is its own. */
   readonly opening: boolean;
-  readonly staged: StageState | null;
   readonly unopened: string | null;
   readonly unreached: boolean;
   readonly unrecordedDown: boolean;
@@ -68,10 +69,10 @@ export const wellState = (facts: WellFacts): WellState => {
     return { kind: "unrecorded" };
   }
   if (facts.hubHeld && facts.down) {
-    return { kind: "down", down: facts.down };
+    return { kind: "down", ...facts.down };
   }
-  if (facts.staged?.status === "error") {
-    return { kind: "stage-error", staged: facts.staged };
+  if (facts.failed) {
+    return { kind: "stage-error", staged: facts.failed };
   }
   if (facts.neverDrawn) {
     return { kind: "never-drawn" };
@@ -83,7 +84,7 @@ export const wellState = (facts: WellFacts): WellState => {
     return { kind: "unreached" };
   }
   if (facts.down) {
-    return { kind: "down", down: facts.down };
+    return { kind: "down", ...facts.down };
   }
   if (facts.notLoaded) {
     return { kind: "not-loaded" };
@@ -93,3 +94,12 @@ export const wellState = (facts: WellFacts): WellState => {
   }
   return { kind: "ready" };
 };
+
+/**
+ * Whether the stage's failure still stands while its page loads again by
+ * itself (frame-again.svelte.ts), with `now` known: until that load draws
+ * the page or finds something else wrong. The proxy's word on a load the
+ * server failed again says no more than the stage's own already standing.
+ */
+export const stillFailed = (now: WellState): boolean =>
+  now.kind === "loading" || (now.kind === "down" && now.down === "server");

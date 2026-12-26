@@ -41,6 +41,7 @@ import {
   type PackageManager,
 } from "@cawco/core/deps";
 import { makeJoin } from "@cawco/core/effect/join";
+import { BACKGROUND_SHELL } from "@cawco/core/heavy-slots";
 import { workspaceStateDir } from "@cawco/core/paths/workspace";
 import { shortId } from "@cawco/core/short-id";
 import { STAGE_INSTALL_MS } from "@cawco/core/stage";
@@ -120,6 +121,8 @@ export interface ProjectAt {
    */
   readonly design?: boolean;
   readonly from: string;
+  /** For a build nobody waits on (stage.ts `inTurn`): its install runs behind the person's own work. */
+  readonly quiet?: boolean;
   /** The person's own path for `boundary.path`. */
   readonly shownAs: string;
 }
@@ -302,7 +305,7 @@ export const installMoved = async (at: ProjectAt): Promise<boolean> => {
   return install !== null && !(await lookAt(at, install)).current;
 };
 
-/** Each install under way, by boundary and folder: a second ask joins it. */
+/** Each folder looked at and installed now, by boundary: an ask meanwhile joins it. What stands installed is read inside it, so none installs again on a look the install before it has outdated. */
 const installing = makeJoin<string, void>();
 
 /**
@@ -326,6 +329,16 @@ export const installProject = async (
     }
     return;
   }
+  return installing.runPromise(`${at.boundary.id}:${install.dir}`, () =>
+    installMissing(at, install)
+  );
+};
+
+/** `install`, the project at `at`, run unless it stands installed from the inputs it has now. */
+const installMissing = async (
+  at: ProjectAt,
+  install: Install
+): Promise<void> => {
   // The settings it installs by, as its manifests stand now: written before
   // they are hashed, in a boundary that runs, whose start writes them too.
   await ensureBoundary(at.boundary);
@@ -337,12 +350,9 @@ export const installProject = async (
   // (stage.ts `installed`) then resolves what the view resolves. A fill of
   // files filled already does nothing.
   await fillBeforeInstall(at, look.install.dir);
-  if (look.current) {
-    return;
+  if (!look.current) {
+    await runInstall(at, look);
   }
-  return installing.runPromise(`${at.boundary.id}:${look.key}`, () =>
-    runInstall(at, look)
-  );
 };
 
 /**
@@ -373,11 +383,9 @@ const runInstall = async (
   const where = shown(at, install.dir);
   const result = await runHubCommand(
     install.dir,
-    `command -v ${install.manager} >/dev/null 2>&1 || { echo '${NO_MANAGER}'; exit 127; }\n${command}`,
+    `${at.quiet ? BACKGROUND_SHELL : ""}command -v ${install.manager} >/dev/null 2>&1 || { echo '${NO_MANAGER}'; exit 127; }\n${command}`,
     STAGE_INSTALL_MS,
-    at.boundary,
-    // A heavy run: it waits for one of the machine's heavy-work slots.
-    { heavy: `the stage's install of ${where}@${shortId(at.boundary.id)}` }
+    at.boundary
   );
   if (result.stdout.includes(NO_MANAGER)) {
     throw new Error(

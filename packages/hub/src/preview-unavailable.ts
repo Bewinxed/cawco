@@ -15,7 +15,7 @@ import type { PreviewUnavailable } from "@cawco/core/preview/protocol";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { graphBuildOf, servedOf, sheetOf } from "./artifacts/served";
 import type { ArtifactRow } from "./db/artifacts";
-import { goneDownOf } from "./design-revive";
+import { lostWords } from "./design-revive";
 import {
   type FolderRow,
   isFolderRow,
@@ -23,7 +23,7 @@ import {
   servedByMachine,
 } from "./preview-machine";
 import { unbuildable } from "./stage-builds-kept";
-import type { GoneWhy } from "./workspaces";
+import type { LostWhy } from "./workspaces";
 
 /** What the read reads of the hub. */
 export interface PreviewUnavailableDeps {
@@ -40,7 +40,7 @@ export interface PreviewUnavailableDeps {
   /** Whether workspace `id` is archived now: nothing runs in it. */
   retired: (id: string) => boolean;
   /** Why what workspace `id` served can't come back as it is opened; null when it can (workspaces.ts `wontComeBack`). */
-  wontComeBack: (id: string) => GoneWhy | null;
+  wontComeBack: (id: string) => LostWhy | null;
 }
 
 export const createPreviewUnavailable = (deps: PreviewUnavailableDeps) => {
@@ -83,10 +83,7 @@ export const createPreviewUnavailable = (deps: PreviewUnavailableDeps) => {
     if (!why) {
       return null;
     }
-    const gone = goneDownOf(why);
-    return gone.down === "machine"
-      ? { ...gone, machine: deps.machineName(row.machineId) }
-      : gone;
+    return { down: "gone", why: lostWords(why) };
   };
 
   /**

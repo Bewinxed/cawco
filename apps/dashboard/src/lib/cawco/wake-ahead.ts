@@ -1,13 +1,12 @@
 /**
- * A design graph's stage asleep starts waking as the person comes to
- * something that opens it (openers.ts): its machine starts the project's
- * dev server and compiles the graph while they are still on their way, so
- * the panel opens on a stage already waking (hub artifacts `wakeAhead`).
+ * A design graph the hub holds no build of is built as the person comes to
+ * something that opens it (openers.ts), so the panel opens on that build, or
+ * on one already on its way (hub artifacts `wakeAhead`).
  */
 import { wakeArtifact } from "./artifact-api";
 import { artifactNamed } from "./artifact-names.svelte";
 
-/** Artifact `id`'s stage starts waking, unless this page knows it opens with none. */
+/** What artifact `id`'s open would wait on is made ready, unless this page knows it waits on nothing. */
 export function wakeAhead(id: string): void {
   if ((artifactNamed(id)?.kind ?? "component") !== "component") {
     return;

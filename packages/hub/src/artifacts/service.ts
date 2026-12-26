@@ -782,6 +782,9 @@ const KEEP_UP_MS = Number(process.env.CAWCO_STAGE_IDLE_MS || STAGE_IDLE_MS) / 3;
  */
 const SLOW_SHOW_STEP_MS = 300;
 
+/** How lately a design was worked on for the hub to build it before anyone opens it (design-backfill.ts). Our call: two weeks. */
+const HELD_BUILT_MS = 14 * DAY_MS;
+
 /**
  * How the hub tries again to send a page's answers no session took: one to
  * two minutes in all, our call. A session restarting is back by then; past
@@ -5902,6 +5905,37 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     return answer;
   };
 
+  /**
+   * The design graphs a decision page open on a screen now shows (its
+   * doc has a client), each in the version it draws: their builds are
+   * looked at while it is open (stage-builds.ts), so an edit reaches its
+   * Previews.
+   */
+  const shownDesigns = (): string[] => {
+    const shown: string[] = [];
+    // From the docs open on a screen, never every artifact: each look
+    // (every 2 s) read and decoded every row the hub ever kept, the
+    // hub's longest work in most minutes (2,231 rows, 6.4 s of 30 s on a
+    // copy of the live database, 2026-12-10).
+    for (const pageId of docs.viewed()) {
+      const page = db.get(pageId);
+      if (!page || page.heldFor !== null) {
+        continue;
+      }
+      if (page.kind === "component") {
+        shown.push(page.id);
+        continue;
+      }
+      for (const id of piecesShown(page)) {
+        const row = mediaSeen(page, id);
+        if (row?.kind === "component") {
+          shown.push(row.id);
+        }
+      }
+    }
+    return shown;
+  };
+
   return {
     /** Artifact `id`'s build moved (stage-builds.ts): a design that waited on it is handed over (unbuilt.ts). */
     designBuilt: unbuilt.built,
@@ -5946,29 +5980,47 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         });
       }
     },
-    /** Every design the hub holds nothing to draw the graph of, that isn't known not to build (design-backfill.ts): those waiting on the person first, then the newest. */
-    unbuiltDesigns: (): ArtifactRow[] => {
-      const rows = db
-        .components()
-        .filter(
-          (row) =>
-            sheetOf(row) !== null &&
-            graphBuildOf(row) === null &&
-            unbuildable(row.id) === null
-        );
-      return [
-        ...rows.filter((row) => waitsOnPerson(row)),
-        ...rows.filter((row) => !waitsOnPerson(row)),
-      ];
+    /**
+     * The designs the hub holds nothing to draw the graph of, that aren't
+     * known not to build (design-backfill.ts): `waited`, each that waits on
+     * the person, then each with a question he never answered or a change he
+     * never looked at, which its session's end or next turn took off Needs
+     * you ({@link mayWait}); and the `rest` worked on within
+     * {@link HELD_BUILT_MS}, the newest first. Any older is built as it is
+     * opened.
+     */
+    unbuiltDesigns: (): { rest: ArtifactRow[]; waited: ArtifactRow[] } => {
+      const since = Date.now() - HELD_BUILT_MS;
+      const asking: ArtifactRow[] = [];
+      const unanswered: ArtifactRow[] = [];
+      const rest: ArtifactRow[] = [];
+      for (const row of db.components()) {
+        if (
+          sheetOf(row) === null ||
+          graphBuildOf(row) !== null ||
+          unbuildable(row.id) !== null
+        ) {
+          continue;
+        }
+        if (waitsOnPerson(row)) {
+          asking.push(row);
+        } else if (mayWait(row, withMedia(row, factsOf(row)))) {
+          unanswered.push(row);
+        } else if (row.updatedAt.getTime() > since) {
+          rest.push(row);
+        }
+      }
+      return { waited: [...asking, ...unanswered], rest };
     },
-    /** Session `id`'s turn ended: each design it made or holds that this moved is built as it left it (stage-builds.ts `turned`), so a person who opens one next finds it so. */
+    /** Session `id`'s turn ended: each design it made or holds that this moved is built as it left it (stage-builds.ts `turned`), so a person who opens one next finds it so; one that waits on him or stands on a screen at once, any other where nobody waits on it. */
     turnBuilt: (id: string): void => {
+      const shown = new Set(shownDesigns());
       const its = new Map(
         [...db.ofInstance(id), ...db.ofMaker(id)].map((row) => [row.id, row])
       );
       for (const row of its.values()) {
         if (row.kind === "component") {
-          deps.turnedBuild(row.id);
+          deps.turnedBuild(row.id, shown.has(row.id) || waitsOnPerson(row));
         }
       }
     },
@@ -6192,7 +6244,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       }
     },
 
-    /** The person's pointer, focus or press is on something that opens artifact `id`: its stage starts waking (preview.ts `wakeAhead`). One that is gone wakes nothing. */
+    /** The person's pointer, focus or press is on something that opens artifact `id`: what the open would wait on is made ready (preview.ts `wakeAhead`). One that is gone wakes nothing. */
     wakeAhead: (id: string): { ok: true } => {
       const row = db.get(id);
       if (row) {
@@ -6201,36 +6253,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return { ok: true };
     },
 
-    /**
-     * The design graphs a decision page open on a screen now shows (its
-     * doc has a client), each in the version it draws: their builds are
-     * looked at while it is open (stage-builds.ts), so an edit reaches its
-     * Previews.
-     */
-    builtShown: (): string[] => {
-      const shown: string[] = [];
-      // From the docs open on a screen, never every artifact: each look
-      // (every 2 s) read and decoded every row the hub ever kept, the
-      // hub's longest work in most minutes (2,231 rows, 6.4 s of 30 s on a
-      // copy of the live database, 2026-12-10).
-      for (const pageId of docs.viewed()) {
-        const page = db.get(pageId);
-        if (!page || page.heldFor !== null) {
-          continue;
-        }
-        if (page.kind === "component") {
-          shown.push(page.id);
-          continue;
-        }
-        for (const id of piecesShown(page)) {
-          const row = mediaSeen(page, id);
-          if (row?.kind === "component") {
-            shown.push(row.id);
-          }
-        }
-      }
-      return shown;
-    },
+    builtShown: shownDesigns,
 
     /** Whether the person had artifact `id` on screen at or after `at` (ms epoch). */
     lookedSince: (id: string, at: number): boolean => {

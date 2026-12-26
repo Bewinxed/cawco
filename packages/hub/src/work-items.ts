@@ -7684,6 +7684,9 @@ export const createWorkItems = ({
     /** A workspace a design is opened from cut again when it went, or why it can't come back (workspaces.ts `revive`). */
     revive: workspaces.revive,
 
+    /** A design's build, its workspace standing while it runs (workspaces.ts `whileBuilt`). */
+    whileBuilt: workspaces.whileBuilt,
+
     /** The workspace what a workspace served is opened in now (workspaces.ts `openedIn`). */
     openedIn: workspaces.openedIn,
 

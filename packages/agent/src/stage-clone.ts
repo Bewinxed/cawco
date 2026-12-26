@@ -1090,7 +1090,8 @@ const cloneNow = async (
 export const installStage = (
   place: WorkspaceRef,
   clone: StageClone,
-  root: string
+  root: string,
+  quiet = false
 ): Promise<void> =>
   inCloneTurn(clone.boundary.id, async () => {
     const kept = await keptOf(clone.boundary.id);
@@ -1100,7 +1101,12 @@ export const installStage = (
       );
     }
     await installProject(
-      { boundary: clone.boundary, from: root, shownAs: sourceOf(kept) },
+      {
+        boundary: clone.boundary,
+        from: root,
+        quiet,
+        shownAs: sourceOf(kept),
+      },
       true
     );
   });

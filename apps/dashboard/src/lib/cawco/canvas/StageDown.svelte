@@ -18,7 +18,7 @@
       stage.at !== null && stage.src && !(stage.connected || stage.down)
         ? `${stage.loads} ${stage.src}`
         : null,
-    hop: () => stage.down?.down ?? null,
+    hop: () => stage.down,
     load: (elsewhere) => {
       if (elsewhere) {
         stage.again();
@@ -31,20 +31,20 @@
   });
 </script>
 
-{#if stage.down}
-  {#if again.coming}
-    <div class="absolute inset-0 ground-here"></div>
-  {:else}
-    {const { down, why } = $derived(stage.down)}
-    <LateModule load={downStatesModule}>
-      {#snippet children({ FrameDown })}
-        <FrameDown
-          class="absolute inset-0"
-          {down}
-          onretry={() => stage.reload()}
-          {why}
-        />
-      {/snippet}
-    </LateModule>
-  {/if}
+{#if again.down}
+  {const hop = $derived(again.down)}
+  <LateModule load={downStatesModule}>
+    {#snippet children({ FrameDown })}
+      <FrameDown
+        class="absolute inset-0"
+        {hop}
+        onretry={() => {
+          again.afresh();
+          stage.reload();
+        }}
+      />
+    {/snippet}
+  </LateModule>
+{:else if stage.down}
+  <div class="absolute inset-0 ground-here"></div>
 {/if}

@@ -153,10 +153,12 @@ export type UpstreamAnswer =
  * {@link REVIVE_PATH}'s answer: the workspace is on its machine again (the
  * request goes on to its listener), or why the preview can't come back,
  * `down` the hop the proxy's page names and `why` the words under it: `gone`
- * for a version that can't be cut again, `machine` while its machine is away.
+ * for a version that can't be cut again, `machine` while its machine is away,
+ * `server` where cutting it again was refused this time.
  */
 export type RevivedAnswer =
-  { ok: true } | { ok: false; down: "gone" | "machine"; why: string | null };
+  | { ok: true }
+  | { ok: false; down: "gone" | "machine" | "server"; why: string | null };
 
 const TailnetServingSchema = z.object({
   ips: z.array(z.string()),

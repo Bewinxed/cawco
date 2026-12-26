@@ -18,7 +18,7 @@ import type { PaneGraph } from "./pane-graph.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
 import type { PreviewReach } from "./preview-reach.svelte";
-import { type WellState, wellState } from "./well-state";
+import { stillFailed, type WellState, wellState } from "./well-state";
 
 /**
  * What the cover waits on: a stage's first start, a sleeping one's, or the
@@ -73,7 +73,7 @@ export class StageCover {
   readonly unrecordedDown = $derived.by(
     () =>
       this.#deps.paneSubject.unrecorded &&
-      (this.#deps.previewFrame.down === "server" ||
+      (this.#deps.previewFrame.downShown?.down === "server" ||
         this.#deps.previewFrame.notLoaded)
   );
 
@@ -83,6 +83,18 @@ export class StageCover {
       !this.#deps.paneGraph.drawsBuild) ||
     this.#deps.paneSubject.served
       ? (this.#deps.paneDoc.view?.stage ?? null)
+      : null
+  );
+
+  /**
+   * The stage in error, once this load of its page has come back: the load is
+   * what starts it again, and until it answers the doc still holds what the
+   * last load found.
+   */
+  readonly #failed = $derived.by(() =>
+    this.staged?.status === "error" &&
+    (this.#deps.previewFrame.arrived || this.#deps.previewFrame.notLoaded)
+      ? this.staged
       : null
   );
 
@@ -122,11 +134,7 @@ export class StageCover {
     if (paneSubject.opening) {
       return "hub";
     }
-    if (
-      !this.#coming ||
-      previewFrame.unloaded ||
-      this.staged?.status === "error"
-    ) {
+    if (!this.#coming || previewFrame.unloaded || this.#failed) {
       return null;
     }
     // What draws the page once its stage serves: a design's build, its live page, the hub's own page, a machine's server.
@@ -139,8 +147,13 @@ export class StageCover {
     if (previewFrame.connected) {
       return paneSubject.isSheet && !this.#deps.drawn() ? answers : null;
     }
+    // A design with no build is held for its first, one wait whatever its stage does for it meanwhile (hub serve.ts `graphFrom`).
+    if (paneSubject.isSheet && !paneGraph.drawsBuild) {
+      return "starting";
+    }
     switch (this.staged?.status) {
       case "starting":
+      case "error":
         return "starting";
       case "waking":
       case "asleep":
@@ -234,8 +247,8 @@ export class StageCover {
   /** The design whose build's page was loaded again by itself since it last drew; null for none. */
   #loadedAgain: string | null = null;
 
-  /** What occupies the well, one state at a time (well-state.ts): PreviewPane draws from it alone. */
-  readonly well = $derived.by((): WellState =>
+  /** What occupies the well by what is known now. */
+  readonly #now = $derived.by((): WellState =>
     wellState({
       framed: !(
         this.#deps.paneSubject.isCanvas || this.#deps.paneSubject.isBrowser
@@ -244,8 +257,8 @@ export class StageCover {
         this.#deps.paneSubject.opening && !this.#deps.paneSubject.isCanvas,
       unrecordedDown: this.unrecordedDown,
       hubHeld: this.#deps.previewFrame.hubHeld,
-      down: this.#deps.previewFrame.down,
-      staged: this.staged,
+      down: this.#deps.previewFrame.downShown,
+      failed: this.#failed,
       neverDrawn: this.neverDrawn,
       unopened: this.#deps.previewReach.unopened,
       unreached: this.#deps.previewReach.unreached,
@@ -256,6 +269,16 @@ export class StageCover {
         : this.#deps.previewFrame.loaded ||
           this.#deps.previewFrame.standing !== null,
     })
+  );
+
+  /** The stage's failure as it is drawn; null while something else is. */
+  #failure = $state.raw<WellState | null>(null);
+
+  /** What occupies the well, one state at a time (well-state.ts): PreviewPane draws from it alone. */
+  readonly well = $derived.by((): WellState =>
+    this.#failure && this.#deps.previewFrame.byItself && stillFailed(this.#now)
+      ? this.#failure
+      : this.#now
   );
 
   /** What the stage last said of a page never drawn: its own message, else the first compile error's reason. */
@@ -290,6 +313,9 @@ export class StageCover {
   constructor(deps: StageCoverDeps) {
     this.#deps = deps;
     this.stageDetailsId = `${this.#deps.paneId()}-stage-details`;
+    $effect.pre(() => {
+      this.#failure = this.well.kind === "stage-error" ? this.well : null;
+    });
     // The cover is opaque while it waits: the page the frame held drawn
     // bridges nothing under it, so the frame is shown again only once the
     // page the cover waits on stands drawn.

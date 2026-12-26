@@ -385,26 +385,18 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
     }
   };
   /**
-   * The person is on something that opens `row`: the stage of a design graph
-   * with no build to open on (served.ts `graphBuildOf`) woken there and then, its canvas compiled as its panel asks for it
-   * (agent stage.ts `warmStage`), so the open finds it on its way. A use of
-   * the stage, never a look at it. Any other artifact opens with no stage.
-   * One that can't run says so as it opens.
+   * The person is on something that opens `row`: a design graph with no
+   * build to open on (served.ts `graphBuildOf`) is built there and then, so
+   * the open finds it built or on its way. Any other artifact opens with
+   * nothing to make ready.
    */
   const wakeAhead = (row: ArtifactRow): void => {
-    const sheet = sheetOf(row);
-    if (!sheet || graphBuildOf(row) !== null) {
-      return;
+    if (sheetOf(row) && graphBuildOf(row) === null) {
+      deps.lifetime.fork(
+        "a design built ahead of its open",
+        Effect.promise(() => deps.builtForOpen(row.id))
+      );
     }
-    deps.lifetime.fork(
-      "stage woken ahead of its open",
-      Effect.tryPromise(() =>
-        deps.warmStage(stageOf(sheet).at, {
-          by: `${row.name} about to be opened`,
-          canvases: [sheet.files],
-        })
-      )
-    );
   };
   /**
    * Whether `port` on `machineId` is one CawCo serves: the dashboard's on

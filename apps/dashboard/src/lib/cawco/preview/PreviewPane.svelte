@@ -202,6 +202,7 @@
     paneSubject,
   });
   const paneGraph = new PaneGraph({
+    connected: () => previewFrame.connected,
     graph: () => paneDoc.view?.graph ?? null,
     paneSubject,
     post: (message) => previewFrame.post(message),
@@ -1903,7 +1904,7 @@
     <div
       data-slot="down"
       data-unopened
-      class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
+      class="absolute inset-0 overflow-auto ground-here fold-room-0 pt-side-room"
       role="alert"
       transition:appear
     >
@@ -1931,7 +1932,7 @@
          own cause, its fix, and where to switch how previews are reached. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
+      class="absolute inset-0 overflow-auto ground-here fold-room-0 pt-side-room"
       role="alert"
       transition:appear
     >
@@ -1965,7 +1966,7 @@
     <!-- The stage or the server didn't start, or failed its restarts: where the page would be. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
+      class="absolute inset-0 overflow-auto ground-here fold-room-0 pt-side-room"
       role="alert"
       transition:appear
     >
@@ -2004,7 +2005,7 @@
     <!-- On its way past the time its stage is given: never an endless cover. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
+      class="absolute inset-0 overflow-auto ground-here fold-room-0 pt-side-room"
       data-never-drawn
       role="alert"
       transition:appear
@@ -2056,7 +2057,7 @@
     <div
       data-slot="down"
       data-down="unrecorded"
-      class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
+      class="absolute inset-0 overflow-auto ground-here fold-room-0 pt-side-room"
       role="alert"
       transition:appear
     >
@@ -2087,7 +2088,7 @@
           actionSize="sm"
           {...downWays}
           class="absolute inset-0 pt-side-room"
-          down={wellShown.down}
+          hop={wellShown}
           names={{
             machine: downMachine,
             port: paneSubject.downPort,
@@ -2095,7 +2096,6 @@
           }}
           retrying={previewFrame.retrying}
           retryingLabel={previewWords.reloading}
-          why={previewFrame.downWhy}
         />
       {/snippet}
     </LateModule>
@@ -2103,7 +2103,7 @@
     <!-- The browser's own error page stands in the frame: said in words, with the way back. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
+      class="absolute inset-0 overflow-auto ground-here fold-room-0 pt-side-room"
       data-not-loaded
       role="alert"
       transition:appear

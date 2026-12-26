@@ -109,7 +109,7 @@ export interface StageBuild {
   have?: string;
   /** A view's look, which builds nothing: whether build `have` still draws the design's files as they are, or they have `moved`. */
   look?: true;
-  /** A build nobody waits on (hub design-backfill.ts): it takes its turn in the machine's heavy-work line (heavy-slots.ts) and is made at the lowest priority, answered `busy`, nothing built, when no turn came; a stage started for it sleeps again after it. */
+  /** A build nobody waits on (hub design-backfill.ts): it takes its turn in the machine's heavy-work line (heavy-slots.ts) and is made at the lowest priority, answered `busy`, nothing built, when no turn came. */
   quiet?: true;
   /** Asks build `have` with these of its stories (`file:Story`) read at rest: drawn now where they aren't yet ({@link storiesUnread}), and the build answered with what each read came to ({@link StageBuilt} `sizes`, `unreadable`); `fresh` where another build stands on its machine. */
   read?: string[];

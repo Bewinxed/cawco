@@ -235,6 +235,7 @@ import {
   imageLane,
   type MachineControl,
   type MachineControls,
+  workspaceLaneOf,
 } from "./control-lanes";
 import { DaemonLinks } from "./daemon-links";
 import { every, runPromise, runSync } from "./daemon-runtime";
@@ -358,6 +359,7 @@ import { StreamsSoFar } from "./stream-so-far";
 import { endSaid, type TakeBack, takeBackFrom } from "./take-back";
 import { forgetTaken, hasTaken, hasTakenAny, noteTaken } from "./taken-sends";
 import { installTool, probeTools } from "./tools";
+import { beingCutIn, cutEnded } from "./workspace-cuts";
 import { cloneHolding, cloneRemoved } from "./workspace-records";
 
 /** Every harness whose sessions live in a server that outlives the agent. */
@@ -1700,31 +1702,46 @@ export class SessionSupervisor {
     }
   }
 
-  /** The requests held behind a fence now, by id: one the hub sends again meanwhile is held once. */
+  /** The requests held now ({@link #heldUntil}), by id: one the hub sends again meanwhile is held once. */
   readonly #heldRequests = new Set<string>();
 
   /**
-   * A request for work a restart would cut ({@link #fencedControls}), sent
-   * while a restart's fence stands: held until the fence falls, then
-   * dispatched as it came. It is not recorded as running while held
-   * (request-record.ts `arrive`), so when this process ends for the restart
-   * the hub sends it again to the next agent, which runs it once; and it is
-   * named on every beat meanwhile ({@link holdNamed}), so the hub waits on
-   * it rather than finding it silent. Past {@link RESTART_HOLD_MS} it is
-   * answered that it never started.
+   * Request `requestId` held until `over`, then `go`. It is not recorded as
+   * running while held (request-record.ts `arrive`), so when this process
+   * ends meanwhile the hub sends it again to the next agent, which runs it
+   * once; and it is named on every beat ({@link holdNamed}), so the hub waits
+   * on it rather than finding it silent.
    */
-  #heldThroughFence(
-    envelope: MachineInbound,
-    requestId: string
+  #heldUntil<T>(
+    requestId: string,
+    over: () => Promise<T>,
+    go: (ended: T) => Promise<void> | void
   ): Promise<void> {
     if (this.#heldRequests.has(requestId)) {
       return Promise.resolve();
     }
     this.#heldRequests.add(requestId);
     const named = holdNamed(requestId);
-    return throughFence(Date.now() + RESTART_HOLD_MS).then((open) => {
+    return over().then((ended) => {
       named();
       this.#heldRequests.delete(requestId);
+      return go(ended);
+    });
+  }
+
+  /**
+   * A request for work a restart would cut ({@link #fencedControls}), sent
+   * while a restart's fence stands: held until the fence falls, then
+   * dispatched as it came. Past {@link RESTART_HOLD_MS} it is answered that
+   * it never started.
+   */
+  #heldThroughFence(
+    envelope: MachineInbound,
+    requestId: string
+  ): Promise<void> {
+    const until = Date.now() + RESTART_HOLD_MS;
+    const over = () => throughFence(until);
+    return this.#heldUntil(requestId, over, (open) => {
       if (open) {
         return this.dispatch(envelope);
       }
@@ -1735,6 +1752,32 @@ export class SessionSupervisor {
         error: restartHoldWords.outlasted(Math.round(RESTART_HOLD_MS / 60_000)),
       });
     });
+  }
+
+  /**
+   * The workspace being cut now that a request reads or writes the folder of
+   * (workspace-cuts.ts): one machine-scoped, or of a file. None for what
+   * stands in that workspace's own lane, its cut's and its archive's, behind
+   * the cut already; nor for a stored conversation's, whose folder only says
+   * which one it is.
+   */
+  #cutBefore(envelope: MachineInbound): string | undefined {
+    if (envelope.verb === "fs") {
+      return beingCutIn([envelope.payload.path]);
+    }
+    if (
+      envelope.verb !== "control" ||
+      envelope.instanceId ||
+      isControlOf(CATALOG_METHODS, envelope.payload)
+    ) {
+      return;
+    }
+    const { args, method, requestId } = envelope.payload;
+    const cut = beingCutIn(args);
+    return cut !== undefined &&
+      this.#laneOf(method, args, requestId) === workspaceLaneOf(cut)
+      ? undefined
+      : cut;
   }
 
   /** Settles once the envelope has been handled, success or failure alike. */
@@ -1783,6 +1826,14 @@ export class SessionSupervisor {
     if (requestId !== undefined) {
       if (control && this.#fencedControls.has(control.method) && fenced()) {
         return this.#heldThroughFence(envelope, requestId);
+      }
+      const cut = this.#cutBefore(envelope);
+      if (cut !== undefined) {
+        return this.#heldUntil(
+          requestId,
+          () => cutEnded(cut),
+          () => this.dispatch(envelope)
+        );
       }
       const seen = arrive(requestId);
       if (seen !== "run") {
@@ -3773,18 +3824,21 @@ export class SessionSupervisor {
    * or was: inside a workspace's clone it is that workspace's, anywhere else
    * it is in none, a place (a person's own folder) among them, and the hub is
    * told, to say it from then on (core `SessionWorkplace`). A folder that
-   * can't be read whole throws: that is never none.
+   * can't be read whole throws: that is never none. A workspace being cut is
+   * waited for: nothing starts in one that isn't whole (workspace-cuts.ts).
    */
   async #placeOf(
     { instanceId, processGeneration, workplace, workspace }: SpawnPayload,
     folder: string
   ): Promise<WorkspaceRef | undefined> {
     this.#workplacesRead.delete(instanceId);
-    if (workspace) {
-      return workspace;
+    const named = workspace ?? workplace?.workspace;
+    if (named) {
+      await cutEnded(named.id);
+      return named;
     }
     if (workplace) {
-      return workplace.workspace ?? undefined;
+      return;
     }
     const held = await cloneHolding(folder);
     if (processGeneration) {

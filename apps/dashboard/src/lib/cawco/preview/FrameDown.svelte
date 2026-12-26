@@ -11,7 +11,6 @@
   ground covers, or in its page's place.
 -->
 <script lang="ts">
-  import type { PreviewDown } from "@cawco/core/preview/protocol";
   import { type DownNames, downState } from "@cawco/core/words/preview-down";
   import { downScene } from "@cawco/preview/down-scene";
   import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
@@ -19,10 +18,10 @@
   import { cn } from "#lib/utils.js";
   import FaultDetails from "../fault/FaultDetails.svelte";
   import ShowDetails from "../fault/ShowDetails.svelte";
+  import type { Down } from "./frame-down";
 
   let {
-    down,
-    why,
+    hop: named,
     names,
     onretry,
     retrying = false,
@@ -35,8 +34,11 @@
     class: className,
     style,
   }: {
-    down: PreviewDown;
-    why: string | null;
+    /**
+     * The hop that didn't answer, with the machine's words for it. Whole, so
+     * its frame naming none any more, as this leaves, is one value read.
+     */
+    hop: Down;
     /** What the frame knows of where the page is served, for the words. */
     names?: DownNames;
     /** Try again: the frame loads its page afresh. */
@@ -59,10 +61,22 @@
     style?: string;
   } = $props();
 
-  const said = $derived(downState(down, why, names));
+  /** The hop as its frame last named it. */
+  let last: Down | undefined;
+  /**
+   * The hop it draws: as it is, and, once the page is on its way again, as it
+   * was: its frame names none from then on, and this still stands, leaving.
+   */
+  const hop = $derived.by(() => {
+    if (named?.down || !last) {
+      last = named;
+    }
+    return last;
+  });
+  const said = $derived(downState(hop.down, hop.why, names));
   /** A hop that is away is offline; the rest failed. */
   const kind = $derived(
-    down === "machine" || down === "reach" || down === "hub"
+    hop.down === "machine" || hop.down === "reach" || hop.down === "hub"
       ? "offline"
       : "failed"
   );
@@ -83,7 +97,7 @@
 
 <div
   data-slot="down"
-  data-down={down}
+  data-down={hop.down}
   class={cn("min-w-0 overflow-auto ground-here fold-room-0", className)}
   role="alert"
   {style}
@@ -100,7 +114,7 @@
       reads={false}
       {retrying}
       {retryingLabel}
-      scene={downScene(down)}
+      scene={downScene(hop.down)}
       {secondary}
       title={said.title}
     />
@@ -114,7 +128,7 @@
       line={said.line}
       more={details}
       {primary}
-      scene={downScene(down)}
+      scene={downScene(hop.down)}
       {secondary}
       title={said.title}
     />

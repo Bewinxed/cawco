@@ -92,9 +92,12 @@
   let underSkeleton = false;
   /** The proxy's own page stands in its frame (`cawco:down`, frame-down.ts): nothing serves the canvas. */
   let down = $state<Down | null>(null);
+  /** The load its frame holds told its drawing's shape. */
+  let drawn = $state(false);
   /** Its page loaded afresh. */
   function load() {
     down = null;
+    drawn = false;
     loads += 1;
     if (frame) {
       frame.src = address;
@@ -104,10 +107,10 @@
   let loads = $state(0);
   const again = new FrameAgain({
     awaits: () =>
-      held?.kind === "canvas" && !(shape || down)
+      held?.kind === "canvas" && !(drawn || down)
         ? `${loads} ${address}`
         : null,
-    hop: () => down?.down ?? null,
+    hop: () => down,
     load: (elsewhere) => {
       if (elsewhere) {
         // Its media taken again, its address where it is served now among them.
@@ -117,7 +120,7 @@
     },
     origin: () => (address === "" ? null : origin),
     seen: () => true,
-    stands: () => shape !== null && down === null,
+    stands: () => drawn && down === null,
   });
   $effect(() => {
     const heard = (event: MessageEvent) => {
@@ -133,6 +136,7 @@
         told.width !== null
       ) {
         down = null;
+        drawn = true;
         shape = { width: told.width, height: told.height };
       }
     };
@@ -158,13 +162,15 @@
   {said}
 >
   {#if held?.kind === "canvas"}
-    {#if down && !again.coming}
+    {#if again.down}
       <!-- Nothing serves the canvas: every frame's down state, in its place. -->
       <FrameDown
         class="w-full"
-        down={down.down}
-        onretry={load}
-        why={down.why}
+        hop={again.down}
+        onretry={() => {
+          again.afresh();
+          load();
+        }}
       />
     {:else if !shape}
       <div class="h-40 w-full" out:revealOut>
@@ -183,7 +189,7 @@
       bind:this={frame}
       class={[
         "pointer-events-none block flex-none rounded-xs border-0 outline-1 -outline-offset-1 outline-image-edge",
-        (!shape || down) && "absolute opacity-0",
+        (!shape || down || again.down) && "absolute opacity-0",
       ]}
       onload={hello}
       src={address}

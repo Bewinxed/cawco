@@ -161,6 +161,7 @@ export class PreviewFrame {
   retrying = $state(false);
 
   retry = () => {
+    this.#again.afresh();
     this.retrying = true;
     this.refusedEntries = 0;
     this.standing = null;
@@ -208,10 +209,13 @@ export class PreviewFrame {
       (this.#again.coming ? null : (this.proxyDown?.down ?? null))
   );
 
-  /** The hub's or the machine's own words for it: a `reach` failure's, why a `gone` version can't come back. */
-  readonly downWhy = $derived(
-    this.hubDown ? this.hubDown.why : (this.proxyDown?.why ?? null)
+  /** The hop the pane draws as down, with the hub's or the machine's own words for it: {@link down}, and a server's while the page loads again by itself (frame-again.svelte.ts). */
+  readonly downShown = $derived.by(
+    (): Down | null => this.hubDown ?? this.#again.down
   );
+
+  /** The load on its way is the page's own way back, with no press. */
+  readonly byItself = $derived.by(() => this.#again.byItself);
 
   /**
    * The frame has settled: its page is up, or the proxy's down page said
@@ -353,6 +357,7 @@ export class PreviewFrame {
     if (this.#deps.paneSubject.isCanvas && this.#deps.paneCanvas.stage?.frame) {
       this.#deps.paneCanvas.stage.frame.src = this.#deps.paneCanvas.stage.src;
     } else {
+      this.#again.afresh();
       this.standing = null;
       this.loadAgain();
     }
@@ -435,7 +440,7 @@ export class PreviewFrame {
           ? this.frameKey
           : null,
       hop: () =>
-        this.proxyDown?.down ?? (this.#silent ? ("silent" as const) : null),
+        this.proxyDown ?? (this.#silent ? { down: "silent" as const } : null),
       load: (elsewhere) => {
         if (elsewhere) {
           this.loadElsewhere();
@@ -447,6 +452,10 @@ export class PreviewFrame {
       seen: () => !this.hubHeld && this.#deps.onScreen(),
       silentMs: () => (this.#deps.byHub() ? undefined : MACHINE_SILENT_MS),
       stands: () => this.connected,
+    });
+    $effect.pre(() => {
+      track(this.#deps.paneSubject.artifactId);
+      this.#again.afresh();
     });
     // Its down page stands for the page, or what the browser drew of none, once no load of it is on its way.
     $effect(() => {
