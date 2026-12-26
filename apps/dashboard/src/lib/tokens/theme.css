@@ -3373,6 +3373,14 @@
   --spacing-drawer-max-height: var(--drawer-max-height);
   /* cawco/ScreenEdges.svelte */
   --spacing-edge-top: max(var(--spacing-icon-16), env(safe-area-inset-top));
+  /* cawco/preview/PreviewPane.svelte: a step above the tools (PreviewTools): their top as read (`--tools-foot`, from the well's foot), never lower than their one glass on the pane's inset */
+  --spacing-face-foot: calc(
+    max(
+        var(--tools-foot, 0px),
+        var(--inset) + var(--spacing-control-md) + var(--safe-bottom)
+      ) +
+      var(--spacing-items)
+  );
   /* cawco/preview/PreviewPane.svelte */
   --spacing-face-top: calc(var(--side-room, 0px) + var(--spacing-items));
   /* cawco/home/UpdateCard.svelte, components/ui/fluid-tabs/TabsList.svelte */
