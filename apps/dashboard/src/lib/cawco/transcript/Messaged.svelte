@@ -58,14 +58,14 @@
       {@render line()}
       <Collapsible.Trigger
         aria-label="{tool.label} {to.label}"
-        class="group/toggle ms-auto grid flex-none place-items-center text-tx-2"
+        class="group/toggle ms-auto flex-none"
         data-box
         look="opener"
       >
         <span
           data-slot="chev"
           aria-hidden="true"
-          class="grid place-items-center group-state-open/toggle:rotate-90 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+          class="grid place-items-center text-tx-2 group-state-open/toggle:rotate-90 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
           ><IconChevronRight class="size-icon-16 block" /></span
         >
       </Collapsible.Trigger>
