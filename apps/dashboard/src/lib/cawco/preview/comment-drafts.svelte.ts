@@ -45,12 +45,21 @@ export interface HeldDraft {
 }
 
 /** The draft of artifact `artifact`'s `key` (the next comment's, or a pin's reply), held until released. */
-export function holdDraft(
+export const holdDraft = (
   artifact: string,
   key: string,
+  onback?: () => void
+): HeldDraft => holdBox(`comment:${artifact}:${key}`, onback);
+
+/**
+ * The draft of box `box`, everything in it by reference, held until
+ * released: whatever else the person writes to an agent outside its
+ * conversation (a task's comment) is kept as a comment is.
+ */
+export function holdBox(
+  box: string,
   onback: () => void = () => undefined
 ): HeldDraft {
-  const box = `comment:${artifact}:${key}`;
   let kept = boxes.get(box);
   if (!kept) {
     const draft = new ComposerDraft({ byReference: true });

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { fileHash } from "@cawco/core/attachments";
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import type { Unplaced } from "@cawco/core/comments/made-view";
   /**
@@ -45,11 +44,7 @@
    * (PinFloat `oncommit`); the element's parent, which the page names once
    * the thread is open, unfolds under its title then.
    */
-  import type {
-    CommentAttachment,
-    Pin,
-    ThreadEntry,
-  } from "@cawco/core/comments/model";
+  import type { Pin, Said, ThreadEntry } from "@cawco/core/comments/model";
   import { entryHeld } from "@cawco/core/comments/model";
   import type { HeldSends, SentTo } from "@cawco/core/held-sends";
   import { type Named, named } from "@cawco/core/named";
@@ -78,8 +73,6 @@
   } from "#lib/icons.js";
   import { copyRefused, copyToClipboard } from "#lib/platform/copy.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { hub } from "#lib/platform/hub.js";
-  import { hubFileAsk } from "#lib/platform/hub-read.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import AskHere from "../AskHere.svelte";
   import { Asker, type AskHereRequest } from "../ask-here.svelte";
@@ -87,13 +80,12 @@
   import { markdownFleetHere, plainReferenceOf } from "../markdown-fleet";
   import NotSent from "../NotSent.svelte";
   import RowFault from "../RowFault.svelte";
+  import type { Reader } from "../reader-skills.svelte";
   import { refusals } from "../refusals.svelte";
   import { keysChecked } from "../repeated-keys";
-  import type { SendExtras } from "../send-store";
+  import AttachedGallery from "../transcript/AttachedGallery.svelte";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
-  import DocThumb from "../transcript/DocThumb.svelte";
   import { takesFiles } from "../transcript/file-drop";
-  import Shot from "../transcript/Shot.svelte";
   import Turn from "../turn/Turn.svelte";
   import Well from "../turn/Well.svelte";
   import Who from "../turn/Who.svelte";
@@ -140,7 +132,7 @@
     to,
   }: {
     /** The session a reply goes to (CommentComposer `to`). */
-    to: string | null;
+    to: Reader | null;
     /**
      * The questions an agent's replies carry (`comment_reply`'s question),
      * open, by their ask's id (core `ThreadEntry.ask`): each is drawn under
@@ -207,9 +199,9 @@
       onsend: () => void;
       whole: boolean;
     } | null;
-    onreply: (text: string, extras: SendExtras) => void;
+    onreply: (said: Said) => void;
     /** The reply held to send with the others (core `ThreadEntry.held`). */
-    onhold?: (text: string) => void;
+    onhold?: (said: Said) => void;
     /** Try again: it goes to the session once more. */
     onretry: () => void;
     onresolve: (resolved: boolean) => void;
@@ -378,24 +370,6 @@
     }
   };
 
-  /** A text an entry carries, its words read from the hub once, for the lightbox. */
-  let texts = $state<Record<string, string>>({});
-  $effect(() => {
-    for (const entry of pin.thread) {
-      for (const one of entry.attachments ?? []) {
-        if (one.kind === "text" && !(one.ref in texts)) {
-          texts[one.ref] = "";
-          hubFileAsk(hub.api.files({ hash: fileHash(one.ref) }).get())
-            .then((got) => (got.ok ? got.value.text() : ""))
-            .then((read) => {
-              texts[one.ref] = read;
-            })
-            .catch(() => undefined);
-        }
-      }
-    }
-  });
-
   /**
    * The status line's session, drawn as the thread's references are
    * (markdown-fleet.ts): its chip where a host hands in the fleet, its name
@@ -514,12 +488,6 @@
     pin.resolvedAt ? formatAgeShort(Date.parse(pin.resolvedAt)) : ""
   );
 
-  /** What one entry carries, as the transcript's gallery draws it. */
-  const pictures = (attachments: CommentAttachment[] | undefined) =>
-    (attachments ?? []).filter((one) => one.kind === "image");
-  const documents = (attachments: CommentAttachment[] | undefined) =>
-    (attachments ?? []).filter((one) => one.kind !== "image");
-
   /** The browser refused the last Copy link: said over the reply, kept through a reload. */
   const linkKey = $derived(`copy:pin:${link}`);
   const linkRefused = $derived(refusals.get(linkKey) !== undefined);
@@ -532,31 +500,6 @@
     }
   }
 </script>
-
-{#snippet gallery(attachments: CommentAttachment[] | undefined)}
-  {#if attachments?.length}
-    <div
-      class="mt-items flex flex-wrap items-center gap-items"
-      data-gallery
-      data-slot="chips"
-    >
-      {#each documents(attachments) as one (one.ref)}
-        {#if one.kind === "text" && texts[one.ref]}
-          <DocThumb content={texts[one.ref]} name={one.name} />
-        {:else}
-          <DocThumb href={one.ref} name={one.name} size={one.size} />
-        {/if}
-      {/each}
-      {#each pictures(attachments) as one (one.ref)}
-        <Shot
-          alt={`${one.name}, attached to comment ${pin.number}`}
-          size="thumb"
-          src={one.ref}
-        />
-      {/each}
-    </div>
-  {/if}
-{/snippet}
 
 <!-- The title: what the comment stands on, two lines at most, the bar's
      own title control (a press scrolls the page to it and lights its
@@ -874,7 +817,10 @@
               {:else}
                 {@render wordsOf(entry)}
               {/if}
-              {@render gallery(entry.attachments)}
+              <AttachedGallery
+                attachments={entry.attachments ?? []}
+                of={`comment ${pin.number}`}
+              />
               {#if i > 0 && entryHeld(entry)}
                 <!-- A reply he holds goes with Send all; the comment's own words go with Delete comment. -->
                 <div

@@ -6,17 +6,10 @@ import { untrack } from "svelte";
 import { reportError } from "#lib/platform/error-report.js";
 import { afterPaint } from "../workspace/warm.svelte";
 import type { CommentDrafts } from "./comment-drafts.svelte";
-import { commentAttachments, NEXT_COMMENT } from "./comment-rows";
+import { NEXT_COMMENT } from "./comment-rows";
 import type { PaneSubject } from "./pane-subject.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
 
-/** What the person said in a draft just taken by its composer: its words, and its files by reference. */
-export const saidIn = (
-  draft: {
-    unsent: { files: Parameters<typeof commentAttachments>[0] } | null;
-  },
-  text: string
-) => ({ text, attachments: commentAttachments(draft.unsent?.files ?? []) });
 export interface CommentKitDeps {
   readonly cardPin: () => Pin | null;
   readonly paneSubject: PaneSubject;

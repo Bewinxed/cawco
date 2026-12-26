@@ -68,7 +68,7 @@
       onhold={() => undefined}
       onsubmit={() => undefined}
       placeholder={commentWords.composeHint}
-      to="s-invoices"
+      to={{ session: "s-invoices" }}
     />
   </div>
 </div>

@@ -239,8 +239,8 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
         )
       )
       .all();
-    for (const { carried, id, pieces, thingName } of held) {
-      if (carried || !pieces?.some(says)) {
+    for (const { id, pieces, thingName } of held) {
+      if (!pieces?.some(says)) {
         continue;
       }
       const rest = pieces.filter((piece) => !says(piece));
@@ -249,7 +249,7 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
         db.delete(heldTriggers).where(row).run();
       } else {
         db.update(heldTriggers)
-          .set({ ...writingOf(thingName, rest), pieces: rest })
+          .set({ carried: null, ...writingOf(thingName, rest), pieces: rest })
           .where(row)
           .run();
       }

@@ -66,7 +66,7 @@ export interface DraftStore<C> {
 /** A file as a stored draft keeps it: the hub's reference, or its bytes to upload again. */
 export type StoredFile = Pick<
   PendingFile,
-  "name" | "mediaType" | "size" | "ref"
+  "as" | "height" | "name" | "mediaType" | "size" | "ref" | "width"
 > & {
   blob?: Blob;
 };
@@ -221,6 +221,8 @@ async function contentOf(record: DraftRecord): Promise<DraftContent> {
       ...file,
       id: newId(),
       progress: file.ref ? 1 : 0,
+      // A picture's thumb is the hub's own copy: its bytes left with the tab.
+      ...(file.as === "image" && file.ref ? { preview: file.ref } : {}),
       ...(file.ref ? {} : { error: "The page reloaded before it finished." }),
     })),
     // Back as its chip: a reload opens nothing over the field by itself.
@@ -275,20 +277,15 @@ export function saveDraft(
     blob: blobOf(image),
   }));
   // The hub keeps a file it has; only one it does not have keeps its bytes here.
-  const files: StoredFile[] = draft.files.map((file) =>
-    file.ref
-      ? {
-          name: file.name,
-          mediaType: file.mediaType,
-          size: file.size,
-          ref: file.ref,
-        }
-      : {
-          name: file.name,
-          mediaType: file.mediaType,
-          size: file.size,
-          blob: file.blob,
-        }
+  const files: StoredFile[] = draft.files.map(
+    ({ as, blob, height, mediaType, name, ref, size: weighs, width }) => ({
+      ...(as ? { as } : {}),
+      ...(height && width ? { height, width } : {}),
+      mediaType,
+      name,
+      size: weighs,
+      ...(ref ? { ref } : { blob }),
+    })
   );
   const size =
     images.reduce((sum, image) => sum + image.blob.size, 0) +

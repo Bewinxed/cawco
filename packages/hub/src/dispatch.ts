@@ -116,6 +116,8 @@
  * again as a safety net and starts nothing when nothing is ready.
  */
 
+import { attachedLines } from "@cawco/core/comments/deliver";
+import { eachFileOnce } from "@cawco/core/comments/model";
 import type { Member } from "@cawco/core/decides";
 import { ANY_TYPE } from "@cawco/core/delegate-types";
 import { deliverableKind, POST_OUTPUT_RULE } from "@cawco/core/deliverables";
@@ -135,6 +137,7 @@ import {
   todoLink,
 } from "@cawco/core/references";
 import { shortId, shortSha } from "@cawco/core/short-id";
+import { commentParts } from "@cawco/core/task-comment-files";
 import type { AttemptStart, Stage, WaitWitness } from "@cawco/core/task-views";
 import { firstLine } from "@cawco/core/tool-presentation";
 import {
@@ -153,6 +156,7 @@ import type { HeldForPlace } from "@cawco/core/work-place";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { AcceptanceCheck } from "./acceptance-check";
+import { CarriedFiles } from "./carried-files";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
 import type { ProjectRow } from "./db/projects";
@@ -176,7 +180,7 @@ import { fits, type PlacedMachine, runsOnValue } from "./runs-on";
 import { moveProblem, waitingStageOf } from "./stages";
 import { criteriaOf, type TaskComment } from "./task-file";
 import type { TaskTurns } from "./task-turns";
-import type { BriefSays } from "./task-writing";
+import { type BriefSays, commentSaid, wordsOf } from "./task-writing";
 import {
   BUDGET,
   hubActor,
@@ -616,6 +620,7 @@ const briefOf = ({
   design,
   retry,
   asked,
+  files,
 }: {
   all: TaskStands[];
   /** The brief of the `delegate` call that named the task, above the task file. */
@@ -623,6 +628,8 @@ const briefOf = ({
   comments: TaskComment[];
   context: string;
   design: string;
+  /** What the task's comments attach, which goes with the brief. */
+  files: CarriedFiles;
   lands: LandsMode;
   project: ProjectRow;
   retry?: RetryContext;
@@ -683,6 +690,7 @@ const briefOf = ({
     ...(task.acceptance
       ? [`## Acceptance criteria\n\n${task.acceptance}`]
       : []),
+    ...filesSection(task, comments, files),
     `## To-dos\n\n${todos}`,
     `${checksSection(task)}\n\n${AT_FINISH[lands]}`,
     `## Where it sits\n\n${sits.length > 0 ? sits.join("\n") : "Nothing waits on it, and it waits on nothing."}`,
@@ -694,7 +702,9 @@ const briefOf = ({
   ];
   return [
     ...sections,
-    ...(comments.length > 0 ? [commentsSection(comments, sections)] : []),
+    ...(comments.length > 0
+      ? [commentsSection(comments, sections, files)]
+      : []),
   ].join("\n\n");
 };
 
@@ -733,7 +743,8 @@ const runBrief = (
   project: ProjectRow,
   task: TaskView,
   run: RunStart,
-  known: string
+  known: string,
+  files: CarriedFiles
 ): string => {
   const answered = answeredOf(task, run);
   const before = [
@@ -745,7 +756,7 @@ const runBrief = (
   return [
     ...before,
     ...(answered.length > 0
-      ? [commentsSection(answered, [...before, ...after])]
+      ? [commentsSection(answered, [...before, ...after], files)]
       : []),
     ...after,
   ].join("\n\n");
@@ -803,11 +814,12 @@ const RESULT_LINE = "Before finish_item, hand your work in with task_result.";
  */
 const commentsSection = (
   comments: TaskComment[],
-  before: readonly string[]
+  before: readonly string[],
+  files: CarriedFiles
 ): string => {
   const said = comments.map(
     (comment) =>
-      `**${comment.author.name}**, ${new Date(comment.at).toISOString()}:\n\n${comment.text}`
+      `**${comment.author.name}**, ${new Date(comment.at).toISOString()}:\n\n${comment.via ? comment.text : commentSaid(comment.text, files)}`
   );
   const fitting = fitItems(
     said.toReversed(),
@@ -824,9 +836,36 @@ const commentsSection = (
 
 /** What the person wrote of `comments`, as {@link commentsSection} says them: a brief's `personSaid`. One carried from an outside source is its author's there. */
 const commentsSaid = (comments: readonly TaskComment[]): string[] =>
-  comments.flatMap(({ author, text, via }) =>
-    author.mover === "you" && !via ? [text] : []
+  wordsOf(
+    comments.flatMap(({ author, text, via }) =>
+      author.mover === "you" && !via ? [text] : []
+    )
   );
+
+/**
+ * The files the task's other comments carry, those a brief doesn't say
+ * (`said`): their words were folded into the task by the session that
+ * answered them, and a picture is folded into none.
+ */
+const filesSection = (
+  task: TaskView,
+  said: readonly TaskComment[],
+  files: CarriedFiles
+): string[] => {
+  const attached = eachFileOnce(
+    task.comments.flatMap((comment) =>
+      comment.via || said.includes(comment)
+        ? []
+        : commentParts(comment.text).attachments
+    )
+  );
+  files.add(attached);
+  return attached.length > 0
+    ? [
+        `## Files on its earlier comments\n\n${attachedLines(attached, files.rides).join("\n")}`,
+      ]
+    : [];
+};
 
 /** A retry's section of the brief: how the last attempt ended, and what of the task is done. */
 const retrySection = (
@@ -1330,7 +1369,9 @@ export const createDispatcher = ({
     if (typeof known !== "string") {
       return known;
     }
+    const files = new CarriedFiles();
     return {
+      files,
       personSaid: commentsSaid(comments),
       // A retry's brief lists the ticked to-dos too ({@link retrySection}).
       says: saying(comments, retry ? task.todos : openTodos(task)),
@@ -1344,6 +1385,7 @@ export const createDispatcher = ({
           context: known,
           design,
           retry,
+          files,
           ...(asked ? { asked } : {}),
         }),
     };
@@ -1458,11 +1500,14 @@ export const createDispatcher = ({
     if (brief instanceof ElysiaStatus) {
       return brief;
     }
-    const { personSaid, says, words } = brief;
+    const { files, personSaid, says, words } = brief;
+    const prompt = words("");
+    const { carried } = files;
     const request: WorkItemRequest = {
       parentInstanceId: parent.id,
-      prompt: words(""),
+      prompt,
       personSaid,
+      ...(carried ? { carried } : {}),
       ...lettingGo(project.id, task.id, says),
       // The project's design system, as the attempt's clone holds it, for
       // a task that needs it (spec §5.7, "Use").
@@ -1555,12 +1600,16 @@ export const createDispatcher = ({
     if (typeof known !== "string") {
       return known;
     }
+    const files = new CarriedFiles();
+    const prompt = runBrief(project, task, run, known, files);
+    const { carried } = files;
     const request: Omit<WorkItemRequest, "parentInstanceId"> = {
       ...runRequest(project.id, task, run, {
         lands: run.orchestrator ? "none" : landsOf(project, task, type),
         type,
       }),
-      prompt: runBrief(project, task, run, known),
+      prompt,
+      ...(carried ? { carried } : {}),
       personSaid: runSaid(task, run),
       cwd: place.cwd,
       machineId: place.machineId,

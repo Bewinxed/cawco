@@ -32171,6 +32171,50 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "attachments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "height": {
+                          "type": "number"
+                        },
+                        "kind": {
+                          "enum": [
+                            "file",
+                            "image",
+                            "text"
+                          ],
+                          "type": "string"
+                        },
+                        "mediaType": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "ref": {
+                          "pattern": "^\\/api\\/files\\/[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "size": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "mediaType",
+                        "name",
+                        "ref",
+                        "size"
+                      ]
+                    }
+                  },
                   "id": {
                     "type": "string"
                   },

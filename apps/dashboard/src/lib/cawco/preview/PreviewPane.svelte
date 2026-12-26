@@ -67,7 +67,7 @@
   import { directionItems } from "../graph/graph-head";
   import { TuneSession } from "../graph/tune/tune-session.svelte";
   import QuestionsOnPage from "../question/QuestionsOnPage.svelte";
-  import { sessionSkills } from "../session-skills.svelte";
+  import { readerSkills } from "../reader-skills.svelte";
   import { sideExpand } from "../side/expand";
   import { HEAD_PRIORITY, type HeadItem } from "../side/head";
   import SideSurface from "../side/SideSurface.svelte";
@@ -177,7 +177,7 @@
    */
   const paneId = $props.id();
   /** The skills of the session the page's comments go to: each one named in them is drawn as its chip. */
-  const heardSkills = $derived(skillsOf(sessionSkills(instanceId)));
+  const heardSkills = $derived(skillsOf(readerSkills({ session: instanceId })));
   setSkills(() => heardSkills);
   const paneSubject = new PaneSubject({
     instanceId: () => instanceId,
@@ -1204,12 +1204,12 @@
       onchange={() => commentKit.drafts?.changed(NEXT_COMMENT)}
       onchoose={(index) =>
         pinComposer.post({ type: "cawco:compose-target", index })}
-      onhold={(text) => pinComposer.comment(text, true)}
-      onsubmit={(text) => pinComposer.comment(text)}
+      onhold={(said) => pinComposer.comment(said, true)}
+      onsubmit={(said) => pinComposer.comment(said)}
       placeholder={commentWords.composeHint}
       sendError={pinComposer.composing.error}
       sending={pinComposer.composing.sending}
-      to={instanceId}
+      to={{ session: instanceId }}
       waits={paneDoc.linkDown !== null}
     />
   {/if}
@@ -1271,8 +1271,8 @@
       onfind={() => pinThread.focusPin(pin.id, true)}
       onplace={paneMode.placeElsewhere}
       onshowmade={paneSheet.showMadeOf(pin, paneDoc.awayOf(pin.id))}
-      onhold={(text) => pinThread.reply(pin, draft, text, true)}
-      onreply={(text) => pinThread.reply(pin, draft, text)}
+      onhold={(said) => pinThread.reply(pin, draft, said, true)}
+      onreply={(said) => pinThread.reply(pin, draft, said)}
       onresolve={(resolved) => pinThread.resolvePin(resolved)}
       onretry={() => paneSend.retryPin(pin.id)}
       parent={pinThread.cardParent?.id === pin.id
@@ -1280,7 +1280,7 @@
         : null}
       {pin}
       questions={paneSubject.fleet.threadQuestions?.(pin)}
-      to={instanceId}
+      to={{ session: instanceId }}
       waits={paneDoc.linkDown !== null}
       placing={paneMode.placing === pin.id}
       problem={pinThread.cardError}

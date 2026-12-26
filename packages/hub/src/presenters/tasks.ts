@@ -24,6 +24,7 @@ import {
 } from "@cawco/core/references";
 import type { RoutineRunView } from "@cawco/core/routine-kinds";
 import { shortId } from "@cawco/core/short-id";
+import { commentAbroad } from "@cawco/core/task-comment-files";
 import type {
   AttemptStart,
   StagesView,
@@ -372,7 +373,7 @@ const resultLines = (result: AttemptResult, now: number): string[] => [
 const commentLine = (comment: TaskComment, now: number): string =>
   comment.via
     ? `- ${comment.via.author.login} on ${externalItemWords.source[comment.via.source]}, ${ago(comment.at, now)}: ${excerpt(comment.text, 600)} ${comment.via.url}`
-    : `- ${comment.author.name}, ${ago(comment.at, now)}: ${excerpt(comment.text, 600)}`;
+    : `- ${comment.author.name}, ${ago(comment.at, now)}: ${excerpt(commentAbroad(comment.text), 600)}`;
 
 /** One external item a task links: `GitHub issue #12 “Title”, Open, by robinvale: <url>`, its record marked. */
 const linkLine = (link: ExternalRef): string => {

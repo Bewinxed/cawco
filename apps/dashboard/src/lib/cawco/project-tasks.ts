@@ -10,6 +10,7 @@
  * the hub's too, held in the client by `plan.ts`.
  */
 
+import type { Said } from "@cawco/core/comments/model";
 import type { AttemptResult } from "@cawco/core/deliverables";
 import type { ExternalComment, ExternalRef } from "@cawco/core/external-items";
 import type { HeldSends } from "@cawco/core/held-sends";
@@ -381,21 +382,22 @@ export const readHistory = (projectId: string, taskId: string) =>
   );
 
 /**
- * A comment, written by the hub into the task's `## Comments` as yours.
+ * A comment, its words and what it carries, written by the hub into the
+ * task's `## Comments` as yours.
  * `id` is the comment's, chosen by its sender: the hub writes it once
  * however often it is sent (id.ts `idForWords`).
  */
 export const addComment = (
   projectId: string,
   taskId: string,
-  text: string,
+  { attachments, text }: Said,
   id: string
 ) =>
   hubData(
     hub.api
       .projects({ id: projectId })
       .tasks({ taskId })
-      .comments.post({ text, id }),
+      .comments.post({ text, ...(attachments ? { attachments } : {}), id }),
     refusedOrUnreached
   );
 

@@ -196,6 +196,12 @@ export const picturesAfter = (words: string, before: number): string =>
           `${named}${Number(number) + before}`
       );
 
+/** A line for each thing an entry of the person's carries, as `rides` says the message does. */
+export const attachedLines = (
+  attachments: readonly CommentAttachment[] = [],
+  rides: (attachment: CommentAttachment) => Carried = () => ({ as: "file" })
+): string[] => attachments.map((one) => attachedLine(one, rides(one)));
+
 /** What the person's `entries` say in a delivery: each one's words, and a line for each thing it carries, as `carried` says the delivery does. */
 export const entryLines = (
   entries: readonly ThreadEntry[],
@@ -203,9 +209,7 @@ export const entryLines = (
 ): string[] =>
   entries.flatMap((entry) => [
     ...(entry.text.trim() ? [wroteLine(entry.text)] : []),
-    ...(entry.attachments ?? []).map((attachment) =>
-      attachedLine(attachment, carried?.(attachment) ?? { as: "file" })
-    ),
+    ...attachedLines(entry.attachments, carried),
   ]);
 
 /** One pin's section: what it stands on, where, and what the session has not heard of its thread. */

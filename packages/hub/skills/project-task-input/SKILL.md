@@ -12,6 +12,7 @@ The message is what the person wrote on one task over a quiet spell, read as one
    - title, description, acceptance, labels and fields with `task_update` (never `stage`);
    - to-dos with `todo_write({ task, … })`: reword, tick or add; a to-do that changes what done means also goes into the acceptance;
    - a task they added: its description and acceptance filled from its title and what the project holds.
+   - a picture or file they attached: what it shows and what it is for, in the description. It stays on their comment and goes with every attempt's brief.
    Done when every point they made is in the task, or is a question for step 3.
 3. **Answer under it** with one `task_comment({ task, text })`: each question they asked answered, then a line naming what you changed. Nothing asked and nothing changed: no comment. Done when every question has its answer.
 

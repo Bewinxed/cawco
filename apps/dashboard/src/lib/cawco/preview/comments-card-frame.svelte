@@ -130,7 +130,7 @@
       paging = false;
     }}
     placeholder={commentWords.composeHint}
-    to="s-pricing"
+    to={{ session: "s-pricing" }}
   />
 {/snippet}
 
@@ -185,7 +185,7 @@
       parent={null}
       pin={reading}
       problem={null}
-      to="s-pricing"
+      to={{ session: "s-pricing" }}
       sheet={phone.current}
     />
   {/if}

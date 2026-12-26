@@ -17,7 +17,6 @@ import type { DraftPlace } from "../draft-store";
 import { pressOutside } from "../press-outside";
 import type { DraftContent } from "../transcript/composer-draft.svelte";
 import type { CommentKit } from "./comment-kit.svelte";
-import { saidIn } from "./comment-kit.svelte";
 import { NEXT_COMMENT } from "./comment-rows";
 import type { PaneCanvas } from "./pane-canvas.svelte";
 import type { PaneDoc } from "./pane-doc.svelte";
@@ -261,11 +260,11 @@ export class PinComposer {
   #sent: Said | null = null;
 
   /** Comment: the page is asked where the comment stands, and the pane writes it there ({@link heardPlace}); `held`, kept to send with the others (core `ThreadEntry.held`). */
-  comment(text: string, held = false) {
+  comment(said: Said, held = false) {
     if (!(this.composing && this.#deps.commentKit.nextDraft)) {
       return;
     }
-    this.#sent = { ...saidIn(this.#deps.commentKit.nextDraft, text), held };
+    this.#sent = { ...said, held };
     this.composing.error = "";
     this.composing.sending = true;
     this.post({ type: "cawco:comment-place" });

@@ -311,10 +311,11 @@ export interface TriggersDeps {
       personSaid?: string[];
     }
   ) => { reason: string | null; state: string };
-  /** The person's words to a session, theirs alone with CawCo's note beside them (server.ts `sendYours`): why it did not take them, or nothing. */
+  /** The person's words to a session, theirs alone with CawCo's note beside them, and the pictures and files that came with them (server.ts `sendYours`): why it did not take them, or nothing. */
   readonly sendYours: (
     row: InstanceRow,
-    said: PersonsSend
+    said: PersonsSend,
+    carried?: Carried
   ) => string | undefined;
   readonly settings: Pick<TriggerSettingsShape, "forEvent">;
   /** Whether the project is still being set up: its sessions then set it up, which needs no folder of its. */
@@ -745,14 +746,18 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (own) {
       return deps.sendYours(session, own);
     }
-    if (event.who === "you" && !event.carried) {
+    if (event.who === "you") {
       // The person's words, drawn as theirs (sends.ts `personsMessage`).
-      return deps.sendYours(session, {
-        by: "you",
-        words: event.delta,
-        personSaid: event.personSaid ?? [],
-        note: `${event.what} Follow the \`${EVENT_SKILLS[event.kind]}\` skill.`,
-      });
+      return deps.sendYours(
+        session,
+        {
+          by: "you",
+          words: event.delta,
+          personSaid: event.personSaid ?? [],
+          note: `${event.what} Follow the \`${EVENT_SKILLS[event.kind]}\` skill.`,
+        },
+        event.carried
+      );
     }
     const sent = deps.send(session, {
       ...(event.carried ? { carried: event.carried } : {}),

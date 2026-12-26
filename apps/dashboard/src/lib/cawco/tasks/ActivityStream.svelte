@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import type { CommentAttachment } from "@cawco/core/comments/model";
   import type { ExternalComment } from "@cawco/core/external-items";
   import type { HeldSends } from "@cawco/core/held-sends";
 
@@ -17,6 +18,10 @@
         at: number;
         who: string;
         text: string;
+        /** What it carries (core task-comment-files.ts). */
+        attachments: CommentAttachment[];
+        /** The person's own words: what they name is its chip. */
+        yours: boolean;
         via: ExternalComment | null;
         /** What it waits for, no session having it yet (core held-sends.ts); null once one has. */
         waits: HeldSends | null;
@@ -42,6 +47,7 @@
   import MessageBody from "#lib/cawco/MessageBody.svelte";
   import NotSent from "#lib/cawco/NotSent.svelte";
   import CawWake from "#lib/cawco/project/CawWake.svelte";
+  import AttachedGallery from "#lib/cawco/transcript/AttachedGallery.svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -123,7 +129,13 @@
         data-slot="comment-text"
         class="min-w-0 type-body wrap-anywhere text-tx"
       >
-        <MessageBody source={each.text} />
+        {#if each.text}
+          <MessageBody said={each.yours} source={each.text} />
+        {/if}
+        <AttachedGallery
+          attachments={each.attachments}
+          of={`${each.who === "You" ? "your" : `${each.who}'s`} comment`}
+        />
       </div>
       {#if each.waits}
         <NotSent

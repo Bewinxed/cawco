@@ -2,7 +2,12 @@
  * A pin's thread: which is open and drawn, its card beside the pill or in the rail's sheet, J and K stepping through the pins, and the rail's list.
  */
 
-import { newAnswer, type Pin, pinHeld } from "@cawco/core/comments/model";
+import {
+  newAnswer,
+  type Pin,
+  pinHeld,
+  type Said,
+} from "@cawco/core/comments/model";
 import { pinName } from "@cawco/core/pin-name";
 import { previewWords } from "@cawco/core/words/preview";
 import { tick, untrack } from "svelte";
@@ -12,7 +17,6 @@ import { openAsked, takeOpen } from "../artifact-names.svelte";
 import type { ComposerDraft } from "../transcript/composer-draft.svelte";
 import type { ChangeTour } from "./change-tour.svelte";
 import type { CommentKit } from "./comment-kit.svelte";
-import { saidIn } from "./comment-kit.svelte";
 import type { RailList } from "./comment-rows";
 import type { PaneDoc } from "./pane-doc.svelte";
 import type { PaneLayout } from "./pane-layout.svelte";
@@ -623,12 +627,11 @@ export class PinThread {
    * in, and back into the field he wrote them in when they can't go.
    * `held`, kept to send with the others (core `ThreadEntry.held`).
    */
-  reply(pin: Pin, draft: ComposerDraft, text: string, held = false) {
+  reply(pin: Pin, draft: ComposerDraft, said: Said, held = false) {
     const { id } = pin;
-    const said = { ...saidIn(draft, text), held };
     const reopens = !!pin.resolvedAt;
     this.cardError = this.#deps.paneDoc.doc
-      ? this.#deps.paneDoc.doc.reply(id, said)
+      ? this.#deps.paneDoc.doc.reply(id, { ...said, held })
       : previewWords.lostComments.reply;
     if (this.cardError === null && reopens && this.#deps.paneDoc.doc) {
       // The words are in the thread: only the reopen was refused, said with its reason.
