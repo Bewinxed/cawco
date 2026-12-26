@@ -89,16 +89,17 @@ const sheetsComing = (): Promise<unknown>[] =>
         })
     );
 
+/** What `error` says, as it was thrown. */
+const saidBy = (error: unknown): string =>
+  (error instanceof Error ? error.message : String(error)).trim();
+
 /** Why story `ref` isn't drawn, in plain words, for the view that says it. */
 function whyNot(ref: string, error: unknown): string {
   const { file, story } = storyRefOf(ref);
   if (error instanceof StoryRefused && error.kind === "load") {
     return `${graphWords.sectionFailed.page(sectionName(null, null, file ?? story))}.`;
   }
-  const said = quote(
-    (error instanceof Error ? error.message : String(error)).trim()
-  );
-  return graphWords.storyThrew(story, said);
+  return graphWords.storyThrew(story, quote(saidBy(error)));
 }
 
 /**
@@ -228,9 +229,14 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
   }
   const pictures = picturesHeard();
   let failure = false;
-  const fail = (why: string) => {
+  /** They can't be shown, for `why`; `error`, what a story threw. */
+  const fail = (why: string, error?: unknown) => {
     failure = true;
-    say({ type: CANVAS_EMBED_FAILED, why });
+    say({
+      type: CANVAS_EMBED_FAILED,
+      why,
+      ...(error === undefined ? {} : { threw: saidBy(error) }),
+    });
   };
 
   /** How they stand from the next word on. */
@@ -328,14 +334,14 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
           args: asked.args,
           ...answerArg(asked.answers ?? []),
           scheme,
-          failed: (error) => fail(whyNot(ref, error)),
+          failed: (error) => fail(whyNot(ref, error), error),
           holding: { measured: () => told(), rested },
         }).catch((error: unknown) => {
           console.error(
             `[cawco] story ${ref} is not drawn:`,
             error instanceof StoryRefused ? (error.cause ?? error) : error
           );
-          throw new Error(whyNot(ref, error));
+          throw new Error(whyNot(ref, error), { cause: error });
         });
         // The scheme may have turned as it mounted.
         story.wear(scheme);
@@ -343,7 +349,10 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
       })
     );
   } catch (error) {
-    fail(error instanceof Error ? error.message : String(error));
+    fail(
+      saidBy(error),
+      error instanceof Error ? (error.cause ?? error) : error
+    );
     return;
   }
   ground = bodyGroundIn([

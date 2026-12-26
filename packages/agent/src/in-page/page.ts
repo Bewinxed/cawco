@@ -410,8 +410,8 @@ export const findElements = (
 /** What a build's measured page said of its shape at rest (agent stage-render.ts `measureBuilt`), and when. */
 interface ShapeHeard {
   at: number;
-  /** It said it can't draw its story: it never says a shape. */
-  failed: boolean;
+  /** What its story threw, once it said it can't show it, and it never says a shape; "" where nothing threw (its crop names nothing it draws). */
+  failed: string | null;
   shape: { floats: boolean; height: number; width: number | null } | null;
 }
 
@@ -422,11 +422,11 @@ interface ShapeHeard {
  * draw its story (`failed`, core `CANVAS_EMBED_FAILED`).
  */
 export function hearShapes(said: { failed: string; size: string }): void {
-  const heard: ShapeHeard = { at: 0, failed: false, shape: null };
+  const heard: ShapeHeard = { at: 0, failed: null, shape: null };
   Object.assign(window, { __cawcoShape: heard });
   addEventListener("message", ({ data }) => {
     if (data?.type === said.failed) {
-      heard.failed = true;
+      heard.failed = typeof data.threw === "string" ? data.threw : "";
     } else if (data?.type === said.size && data.stands === "rest") {
       heard.shape = {
         floats: data.floats === true,
@@ -442,18 +442,18 @@ export function hearShapes(said: { failed: string; size: string }): void {
   });
 }
 
-/** The shape a measured page said, once it has stood unchanged `stillMs` in a window `tall` px tall; "failed" once it said it can't draw; null until then. */
+/** The shape a measured page said, once it has stood unchanged `stillMs` in a window `tall` px tall; what it `threw` once it said it can't show its story, "" where nothing did; null until then. */
 export function shapeStill({
   stillMs,
   tall,
 }: {
   stillMs: number;
   tall: number;
-}): ShapeHeard["shape"] | "failed" {
+}): ShapeHeard["shape"] | { threw: string } {
   const heard = (window as unknown as { __cawcoShape?: ShapeHeard })
     .__cawcoShape;
-  if (heard?.failed) {
-    return "failed";
+  if (heard && heard.failed !== null) {
+    return { threw: heard.failed };
   }
   return heard?.shape &&
     innerHeight === tall &&

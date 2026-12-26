@@ -29,7 +29,6 @@ import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { workspaceStateDir } from "@cawco/core/paths/workspace";
 import { fileStoryRef } from "@cawco/core/stage";
 import type {
-  BuiltSize,
   BuiltSizes,
   BuiltStories,
   CanvasBuildOutput,
@@ -38,6 +37,7 @@ import type {
 } from "@cawco/core/stage-build";
 import { writeStateFile } from "@cawco/core/state-file";
 import { z } from "zod";
+import type { StoryRead } from "./stage-render";
 
 /** A build's folder under its toolchain root (host.ts `BUILDS_DIR`). */
 export const buildFolderOf = (root: string, artifact: string): string =>
@@ -553,12 +553,12 @@ export async function dropBuild(
   return stood;
 }
 
-/** Build `key` of `artifact`'s record given what the read of `stories` (`file:Story`) came to, each one's size or none: the build as the hub keeps it from now on; null where another build took its place while they were read. */
+/** Build `key` of `artifact`'s record given what the read of `stories` (`file:Story`) came to, each one's size, what it threw, or neither: the build as the hub keeps it from now on; null where another build took its place while they were read. */
 export const keepRead = (
   root: string,
   artifact: string,
   key: string,
-  stories: readonly { file: string; size: BuiltSize | null; story: string }[]
+  stories: readonly { file: string; read: StoryRead | null; story: string }[]
 ): Promise<StageBuilt | null> => {
   const path = recordPath(root, artifact);
   return recordWrites.run(path, async () => {
@@ -568,16 +568,23 @@ export const keepRead = (
     }
     const sizes: BuiltSizes = structuredClone(record.built.sizes ?? {});
     const unreadable = new Set(record.built.unreadable);
-    for (const { file, size, story } of stories) {
-      if (size) {
-        sizes[file] = { ...sizes[file], [story]: size };
+    const threw = new Map(Object.entries(record.built.threw ?? {}));
+    for (const { file, read, story } of stories) {
+      const ref = fileStoryRef(file, story);
+      unreadable.delete(ref);
+      threw.delete(ref);
+      if (read && "threw" in read) {
+        threw.set(ref, read.threw);
+      } else if (read) {
+        sizes[file] = { ...sizes[file], [story]: read };
       } else {
-        unreadable.add(fileStoryRef(file, story));
+        unreadable.add(ref);
       }
     }
     const built: StageBuilt = {
       ...record.built,
       sizes,
+      threw: Object.fromEntries(threw),
       unreadable: [...unreadable],
     };
     await writeFile(

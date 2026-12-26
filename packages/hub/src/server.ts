@@ -5476,6 +5476,7 @@ export const createServer = (
         : staged.result;
     },
     failing: (id, why) => artifacts.designFailing(id, why),
+    threw: (report) => artifacts.pageFault(report),
     graphed: (id, key, edited) => {
       artifacts.designGraphed(id, key, edited);
       // Each panel that shows it says the build it opens on, as its doc does.

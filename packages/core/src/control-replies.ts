@@ -577,6 +577,7 @@ export const StageBuiltSchema = z.object({
       )
     )
     .optional(),
+  threw: z.record(z.string(), z.string()).optional(),
   unreadable: z.array(z.string()).optional(),
   unsized: z.array(z.string()).optional(),
   widths: z

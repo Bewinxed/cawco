@@ -22,7 +22,10 @@
  * A person's view only looks ({@link StageBuilds.look}), as it opens and
  * every {@link LOOK_MS} while it stays open: the machine says how the files
  * the build held was built from stand, waking nothing, and an edit made
- * under an open view is built then, behind it. So nothing compiles because a
+ * under an open view is built then, behind it. A new build takes the place
+ * of the one held only once its stories have drawn ({@link taken}): one that
+ * compiles and throws is its session's to mend, and the person keeps the
+ * last that drew. So nothing compiles because a
  * design was opened, and no view waits: a design is served the build held at once
  * (preview-server/serve.ts `builtById`), and a design with none yet is not
  * the person's until its first is held ({@link StageBuilds.standing}, which
@@ -55,9 +58,10 @@ import {
 import { join } from "node:path";
 import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolderSync } from "@cawco/core/folders";
+import type { PageFaultReport } from "@cawco/core/page-faults";
 import { storiesMissing } from "@cawco/core/reserved-shape";
 import { shortId } from "@cawco/core/short-id";
-import { fileStoryRef } from "@cawco/core/stage";
+import { fileStoryRef, storyRefOf } from "@cawco/core/stage";
 import type {
   BuiltSheets,
   MediaBuild,
@@ -69,8 +73,9 @@ import type {
   StageBuildFilesAsk,
   StageBuilt,
 } from "@cawco/core/stage-build";
-import { storiesUnread } from "@cawco/core/stage-build";
+import { storiesHeld, storiesUnread } from "@cawco/core/stage-build";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { Effect, Option } from "effect";
 import { graphBuildOf, sheetOf } from "./artifacts/served";
@@ -111,6 +116,18 @@ const UNNAMED_KEPT_MS = 10 * 60 * 1000;
 
 /** How often a deleted artifact's build waiting on its machine is asked of it again, and the kept files are swept. Our call: a machine back is cleaned within a minute. */
 const DROP_MS = 60 * 1000;
+
+/** How a build is asked: `quiet`, in its machine's line, nobody waiting on it; `edited`, only where one of its files moved. */
+interface AskedHow {
+  edited?: boolean;
+  quiet?: boolean;
+}
+
+/** How what a machine said of a build is kept: `edited`, as it was asked ({@link AskedHow}); its session `told` where its code is at fault, not where nobody is at work on it. */
+interface CameHow {
+  edited?: boolean;
+  told?: boolean;
+}
 
 /** Why the hub's call to a stage was refused (artifact-events.ts `onStage`): its machine away, its workspace gone; in the refusal's own words. */
 export interface StageCallRefused {
@@ -219,7 +236,7 @@ export interface StageBuildsDeps {
     at: string,
     ask: StageBuildDrop
   ) => Promise<StageBuildDropped | StageCallRefused>;
-  /** Artifact `id`'s code doesn't build as its session's last work on it left it: `why`, or null once it does. */
+  /** Artifact `id` can't be drawn as its session's last work on it left it, its code not building or a story of it throwing: `why`, or null once it can. */
   failing: (id: string, why: string | null) => void;
   /** Files of a build read off its machine (agent stage.ts `stageBuildFiles`). */
   files: (
@@ -234,6 +251,8 @@ export interface StageBuildsDeps {
   row: (id: string) => ArtifactRow | undefined;
   /** The design graphs on a screen now: open in a panel, or shown by an open decision page. */
   shown: () => string[];
+  /** A story of an artifact's build held threw as its machine drew it: told its session as one a person's page meets is (artifacts/service.ts `pageFault`). */
+  threw: (report: PageFaultReport) => void;
 }
 
 export const createStageBuilds = (deps: StageBuildsDeps) => {
@@ -285,6 +304,47 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     Object.entries(builtSheet(deps.row(id))?.spec.named ?? {}).flatMap(
       ([file, own]) => own.map((story) => fileStoryRef(file, story))
     );
+
+  /** The stories a view of artifact `id` may show of `built`, each as `file:Story`: those its graph names, every one of a states file it names none of, those a view asked for ({@link askedFor}), and those read in the build `before` it. */
+  const shownOf = (
+    id: string,
+    built: StageBuilt,
+    before: StageBuilt | undefined
+  ): Set<string> => {
+    const named = builtSheet(deps.row(id))?.spec.named ?? {};
+    const asked = askedFor.get(id);
+    return new Set(
+      storiesHeld(built.stories, []).flatMap(({ file, story }) => {
+        const ref = fileStoryRef(file, story);
+        const shown =
+          (named[file]?.includes(story) ?? true) ||
+          asked?.has(ref) ||
+          before?.sizes?.[file]?.[story];
+        return shown ? [ref] : [];
+      })
+    );
+  };
+
+  /** Whether the build held of design `id` is one its graph is drawn from, by this CawCo's canvas. */
+  const drawsGraph = (id: string): boolean => {
+    const row = deps.row(id);
+    return row !== undefined && graphBuildOf(row) !== null;
+  };
+
+  /** Build `built` with the stories `shown` drawn in it: each never read, and, but at a turn's end that wrote nothing (`edited`), each known to throw once more, as what it threw may have passed. */
+  const drawnFirst = async (
+    id: string,
+    at: BuiltAt,
+    built: StageBuilt,
+    shown: ReadonlySet<string>,
+    edited = false
+  ): Promise<StageBuilt> => {
+    const left = [
+      ...storiesUnread(built, []),
+      ...(edited ? [] : Object.keys(built.threw ?? {})),
+    ].filter((ref) => shown.has(ref));
+    return left.length > 0 ? await readIn(id, at, built, left) : built;
+  };
 
   /** The files of `built` the hub doesn't keep yet, read off its machine in reads of {@link PULL_BYTES} at most, each checked against its hash. */
   const pull = async (
@@ -505,6 +565,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         ) {
           keep(id, now, { workspace: at.workspace, files: at.files });
           deps.moved(id);
+          tellThrown(id, held.built, now);
         }
       });
       // Its own read, of the build that still stands, is all there is to wait for.
@@ -567,31 +628,71 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
   };
 
-  /** Build `built` of artifact `id`, made at `at`, taken as the one held: its files pulled, and each story read in the build before it read in this one first, so no view of one changes how it is drawn while its new read comes; then the pages showing it are told, and the stories its graph names read behind it ({@link read}): what a page made next shows first. */
+  /** Artifact `id`'s session told of each story that threw as its build held was read, and hadn't in what was known of it (`before`). */
+  const tellThrown = (
+    id: string,
+    before: StageBuilt,
+    { key, threw = {} }: StageBuilt
+  ): void => {
+    const row = deps.row(id);
+    for (const [ref, message] of Object.entries(threw)) {
+      if (row && before.threw?.[ref] === undefined) {
+        deps.threw({
+          artifact: id,
+          build: key,
+          fault: {
+            kind: "error",
+            column: null,
+            file: null,
+            line: null,
+            message,
+            source: null,
+            stories: [ref],
+          },
+          revision: row.revision,
+        });
+      }
+    }
+  };
+
+  /**
+   * Build `built` of artifact `id`, made at `at`, taken as the one held,
+   * once it is known to draw: each story a view may show ({@link shownOf})
+   * read in it first, so no view changes how one is drawn while its new
+   * read comes, and one that throws keeps the build out ({@link brokenIn}):
+   * the one held stands, and its session is told. A build with nothing to
+   * keep in its place is taken at once and read behind: a design's first,
+   * and one whose build held this CawCo's canvas can't draw. So is one its
+   * machine has no browser to read: nothing says it throws.
+   */
   const taken = async (
     id: string,
     why: string,
     at: BuiltAt,
-    built: StageBuilt
+    built: StageBuilt,
+    { edited, told }: CameHow
   ): Promise<BuildRan> => {
     const held = heldBuild(id);
-    const readBefore = Object.entries(held?.built.sizes ?? {}).flatMap(
-      ([file, own]) =>
-        Object.keys(own).map((story) => fileStoryRef(file, story))
-    );
-    const left = storiesUnread(built, []).filter((ref) =>
-      readBefore.includes(ref)
-    );
-    const [drawn] = await Promise.all([
-      left.length > 0 ? readIn(id, at, built, left) : built,
-      pull(at.workspace, id, at.files, built),
-    ]);
+    const shown = shownOf(id, built, held?.built);
+    const drawn = held ? await drawnFirst(id, at, built, shown, edited) : built;
+    const broken = held && drawsGraph(id) && brokenIn(held.built, drawn, shown);
+    if (broken) {
+      console.warn(
+        `[stage-builds] ${shortId(id)} (${why}): build ${built.key} not taken, build ${held.built.key} stands: ${broken}`
+      );
+      if (told) {
+        deps.failing(id, broken);
+      }
+      return settled(id, broken, held);
+    }
+    await pull(at.workspace, id, at.files, built);
     // Deleted while it built: nothing shows it, so nothing of it is kept (the sweep lets go of what was pulled).
     if (!deps.row(id)) {
       return { fault: null };
     }
     const now = keep(id, drawn, at);
     keepUnbuildable(id, null);
+    deps.failing(id, null);
     if (built.canvas || built.pages) {
       deps.graphed(id, built.key, false);
     }
@@ -605,17 +706,43 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
     notRead.delete(id);
     readAsked(id);
+    if (told && !held) {
+      opened(id, [...shown]);
+    }
     return ran;
+  };
+
+  /** What keeps build `drawn` from the place of build `held`, in its session's words: each of the stories `shown` that threw in it and isn't known to have in the one held, what it threw; null where none did. */
+  const brokenIn = (
+    held: StageBuilt,
+    drawn: StageBuilt,
+    shown: ReadonlySet<string>
+  ): string | null => {
+    const saying = new Map<string, string[]>();
+    for (const [ref, message] of Object.entries(drawn.threw ?? {})) {
+      const before =
+        held.threw?.[ref] !== undefined || held.unreadable?.includes(ref);
+      if (shown.has(ref) && !before) {
+        saying.set(message, [
+          ...(saying.get(message) ?? []),
+          storyRefOf(ref).story,
+        ]);
+      }
+    }
+    return saying.size === 0
+      ? null
+      : [...saying]
+          .map(([message, stories]) =>
+            stageRenderWords.buildThrew(stories, message)
+          )
+          .join("\n");
   };
 
   /** Artifact `id`'s build, of the files at `at`, asked of its machine: `quiet`, in the machine's line; `edited`, only where one of them moved. */
   const asked = (
     id: string,
     at: BuiltAt,
-    {
-      edited = false,
-      quiet = false,
-    }: { edited?: boolean; quiet?: boolean } = {}
+    { edited = false, quiet = false }: AskedHow = {}
   ) => {
     const held = heldBuild(id);
     return deps.build(at.workspace, {
@@ -641,7 +768,9 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       first.add(id);
       deps.moved(id);
     }
-    return await came(id, why, sheet, await asked(id, sheet, { edited }));
+    return await came(id, why, sheet, await asked(id, sheet, { edited }), {
+      edited,
+    });
   };
 
   /** What artifact `id`'s machine `said` of its build, of the files at `sheet`, kept: its session told where its code doesn't build any more, whatever build stands. */
@@ -650,7 +779,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     why: string,
     sheet: BuiltAt,
     said: Awaited<ReturnType<typeof asked>>,
-    told = true
+    { edited = false, told = true }: CameHow = {}
   ): Promise<BuildRan> => {
     const held = heldBuild(id);
     if ("busy" in said) {
@@ -673,8 +802,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       return settled(id, words, held, at);
     }
     lookedAt.set(id, Date.now());
-    deps.failing(id, null);
     if (!("built" in said)) {
+      deps.failing(id, null);
       // The one held stands. Its machine had no browser as it was built, and may have one now.
       readAsked(id);
       return settled(id, null, held);
@@ -683,7 +812,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       id,
       why,
       { workspace: sheet.workspace, files: sheet.files },
-      said.built
+      said.built,
+      { edited, told }
     );
   };
 
@@ -725,7 +855,9 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         refused: error instanceof Error ? error.message : String(error),
       })
     );
-    return await joined(id, why, () => came(id, why, sheet, said, told));
+    return await joined(id, why, () =>
+      came(id, why, sheet, said, { edited, told })
+    );
   };
 
   /** `run` as artifact `id`'s one build under way, or the one that is; its files having moved meanwhile, one more after it. */

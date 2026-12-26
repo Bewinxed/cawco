@@ -522,7 +522,7 @@
   const wellShown = $derived<WellState>(buildStays ? { kind: "ready" } : well);
   /**
    * What he sees is older than what its agent made since, and nothing newer
-   * comes by itself: its code doesn't build as it stands (core doc-meta.ts
+   * comes by itself: it can't be drawn as its code stands (core doc-meta.ts
    * `unbuildable`), and its live stage isn't what draws it.
    */
   const older = $derived(

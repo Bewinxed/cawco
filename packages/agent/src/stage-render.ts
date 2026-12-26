@@ -1337,6 +1337,9 @@ export interface BuildToMeasure {
   out: string;
 }
 
+/** What a story came to as it was read: its size, or what it threw. */
+export type StoryRead = BuiltSize | { threw: string };
+
 /** A story to measure: named by its states file, laid out `width` px wide. */
 export interface StoryToMeasure {
   file: string;
@@ -1350,16 +1353,17 @@ export interface StoryToMeasure {
  * daemon's loopback for the time it takes, each story opened alone at the
  * address its Preview frames (core `builtUrl`), in a window as wide as it and
  * as tall as that width's screen, in the shared Chromium, and its shape at
- * rest read as a Preview hears it (core `CANVAS_EMBED_SIZE`). A story that
- * says it can't be drawn, or says no shape within {@link MEASURE_MS}, is
- * left unmeasured. Fails, with why, where no Chromium on the machine starts.
+ * rest read as a Preview hears it (core `CANVAS_EMBED_SIZE`). One that
+ * threw is answered with what it threw; one that says no shape within
+ * {@link MEASURE_MS}, or whose crop names nothing it draws, is left out. Fails, with why, where no Chromium
+ * on the machine starts.
  */
 export async function measureBuilt(
   build: BuildToMeasure,
   stories: StoryToMeasure[],
   sandbox = chromiumSandboxed()
-): Promise<Map<string, BuiltSize>> {
-  const sizes = new Map<string, BuiltSize>();
+): Promise<Map<string, StoryRead>> {
+  const sizes = new Map<string, StoryRead>();
   if (stories.length === 0) {
     return sizes;
   }
@@ -1453,14 +1457,14 @@ async function typedBeside(page: Page): Promise<boolean> {
   }
 }
 
-/** One story's size at rest, as its own Preview page says it, whether its window places something of it, and whether the person can type beside it; null where it can't draw, or says none in time. */
+/** One story's size at rest, as its own Preview page says it, whether its window places something of it, and whether the person can type beside it; what it threw, where it did; null where it says none in time. */
 async function measureOne(
   context: BrowserContext,
   port: number,
   /** The build's page as it is served. */
   served: string,
   { file, story, width }: StoryToMeasure
-): Promise<BuiltSize | null> {
+): Promise<StoryRead | null> {
   const page = await context.newPage();
   try {
     let tall = screenHeight(width);
@@ -1484,8 +1488,8 @@ async function measureOne(
         { timeout: Math.max(1, end - performance.now()), polling: 100 }
       );
       const shape = await said.jsonValue();
-      if (!shape || shape === "failed") {
-        return null;
+      if (!shape || "threw" in shape) {
+        return shape?.threw ? shape : null;
       }
       // Taller than its screen, its Preview's window is as tall as it: read again as it stands in that.
       if (shape.height <= tall) {
