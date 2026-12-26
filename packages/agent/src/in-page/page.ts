@@ -59,7 +59,9 @@ declare global {
 
 /** What the stage page keeps on `__cawcoCanvas`, as far as the agent reads it. */
 interface PageCanvas extends Partial<StageMeasuring> {
-  /** The states files the page is reading now (canvas rig.ts); none on a page that reads nothing. */
+  /** Each of `files` the page isn't drawing drawn for the report (canvas rig.ts). */
+  draw?: (files: string[]) => void;
+  /** The states files the page is drawing now (canvas rig.ts); none on a page that reads nothing. */
   drawing?: () => string[];
   drawn: string[];
   lacks?: (key: string) => { h: number; w: number } | null;
@@ -70,8 +72,6 @@ interface PageCanvas extends Partial<StageMeasuring> {
   pose?: (
     key: string
   ) => Promise<{ h: number; w: number } | { refused: string } | null>;
-  /** Each of `files` read again for the report (canvas rig.ts). */
-  readAgain?: (files: string[]) => void;
   reports: number;
   settled?: (key: string) => boolean;
   standAt?: (key: string, t: number) => StripStand | null;
@@ -207,11 +207,9 @@ export const setNow = (name: string): boolean => name in window;
 export const textNow = (id: string): string | null =>
   document.getElementById(id)?.textContent ?? null;
 
-/** The stage's own page reads `files` again for the report; false where the page holds no reader. */
-export const readAgainNow = (files: string[]): boolean => {
-  const read = window.__cawcoCanvas?.readAgain;
-  read?.(files);
-  return !!read;
+/** The stage's own page draws each of `files` it isn't drawing already, for the report. */
+export const drawNow = (files: string[]): void => {
+  window.__cawcoCanvas?.draw?.(files);
 };
 
 /** The page's host hears what the page says to it: its lock turned it away (`locked` names that message), the proxy served its down page, or its doc's link to the hub stands synced; each word counted. */

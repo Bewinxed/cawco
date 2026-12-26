@@ -17,8 +17,10 @@
  */
 
 import {
+  EDITION_META,
   GENERATION_PARAM,
   LIVE_PARAM,
+  RENDER_STATE_PARAM,
   WIDTH_DOCUMENT_PARAM,
 } from "@cawco/core/stage";
 import { keepShell } from "./layers";
@@ -41,10 +43,18 @@ const BEHIND = "data-behind";
  * `frame=1`, the rest of its address kept, so the stage hands it its
  * states files' graph in packs (link.ts), at the page's own module key,
  * which the page's meta carries. `live`: the stage's, on a page drawn from
- * a build, whose own is the build's.
+ * a build, whose own is the build's. `files`: for these states files' graph
+ * alone, in place of the page's.
  */
-function frameAddress(live: boolean): string {
+function frameAddress(live: boolean, files: string[] | undefined): string {
   const query = new URLSearchParams(location.search);
+  if (files) {
+    query.delete(RENDER_STATE_PARAM);
+    query.delete("file");
+    for (const file of files) {
+      query.append("file", file);
+    }
+  }
   query.set(WIDTH_DOCUMENT_PARAM, "1");
   const generation = document
     .querySelector(`meta[name="${GENERATION_PARAM}"]`)
@@ -58,6 +68,14 @@ function frameAddress(live: boolean): string {
   return `${location.pathname}?${query}`;
 }
 
+/** The edition the stage wrote into `doc` as it served it; null for a build's document. */
+const editionOf = (doc: Document): number | null => {
+  const said = doc
+    .querySelector(`meta[name="${EDITION_META}"]`)
+    ?.getAttribute("content");
+  return said ? Number(said) : null;
+};
+
 /**
  * A width's document opened in `holder`, as its last child:
  * resolved once its entry has run, rejected and taken out where it never did
@@ -70,12 +88,16 @@ function frameAddress(live: boolean): string {
 export function openFrame(
   holder: Element,
   title: string,
-  { behind, live = false }: { behind?: HTMLIFrameElement; live?: boolean } = {}
+  {
+    behind,
+    files,
+    live = false,
+  }: { behind?: HTMLIFrameElement; files?: string[]; live?: boolean } = {}
 ): Promise<WidthFrame> {
   const el = document.createElement("iframe");
   el.className = WIDTH_FRAME;
   el.title = title;
-  el.src = frameAddress(live);
+  el.src = frameAddress(live, files);
   if (behind) {
     el.toggleAttribute(BEHIND, true);
     el.style.cssText = behind.style.cssText;
@@ -106,7 +128,14 @@ export function openFrame(
           const into = doc.createElement("div");
           into.id = "cawco-frame";
           doc.body.prepend(into);
-          done({ el, win, doc, entry: ran, holder: into });
+          done({
+            el,
+            win,
+            doc,
+            edition: editionOf(doc),
+            entry: ran,
+            holder: into,
+          });
         }, fail);
       },
       { once: true }

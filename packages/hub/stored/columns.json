@@ -2533,6 +2533,9 @@
                 ]
               }
             },
+            "direction": {
+              "type": "string"
+            },
             "error": {
               "type": "object",
               "properties": {

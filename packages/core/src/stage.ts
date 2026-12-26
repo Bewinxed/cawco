@@ -548,6 +548,13 @@ export const PACKS_PATH = "/@cawco/pack/";
  */
 export const GENERATION_PARAM = "generation";
 
+/**
+ * The meta of a width's document, naming its edition: how many saves the stage had taken when it gathered the
+ * document's code, so every module in it is at least that new. The stage
+ * alone writes it, as it serves the document, and nothing moves it after.
+ */
+export const EDITION_META = "cawco-edition";
+
 /** The canvas page's query naming the one state a stage's render is asked for (`Story`, or `file:Story`): the page sweeps that state's section alone ({@link sweptFiles}). */
 export const RENDER_STATE_PARAM = "state";
 
@@ -642,6 +649,8 @@ export interface SectionUndrawn {
  * draw before its limit; and the state's picture when one was asked.
  */
 export interface StageRendered {
+  /** Every problem the stage kept as it answered `report`: what a state read before the draw said of a save since mended is no longer so. Unsaid by a daemon of before. */
+  errors?: StageError[];
   /** The state's layout as its alignment guides read it, when `layout` was asked. */
   layout?: LayoutRead;
   /** The move `measure` asked for, measured. */
@@ -835,6 +844,8 @@ export interface FrameRender {
 /** A flow move as a browser played it: the animations it fired, or why it did not run. */
 export interface MoveRender {
   animations: AnimationRead[];
+  /** The direction it was played in ({@link directionKey}), where the design's directions are arg values over its states file. */
+  direction?: string;
   error?: PageError;
   from: string;
   /** How many of its animations were still running when the wait for them ended; absent when none were. */
@@ -1025,18 +1036,21 @@ export interface PostedReport extends PageReport {
   /** The states files the page is still drawing: their sections post once read. */
   drawing: string[];
   /**
-   * When the code each posted section was read from was loaded into the
-   * page, by its states file (`Date.now()` on the stage's machine, the
-   * page's own): the stage keeps no section whose files changed after it,
-   * so a read of the code before a save never stands as a draw of the files
-   * after it. The page reads it again as the save reaches it.
+   * The edition ({@link EDITION_META}) of the one document its sections were
+   * drawn in: the stage keeps none whose files were saved since, and names
+   * it in its answer ({@link PostedAnswer}).
    */
-  readFrom: Record<string, number>;
+  edition: number;
   /** Each story of a posted section whose drawing threw. */
   threw: StoryThrew[];
   unloaded: SectionUnloaded[];
   /** The width and scheme the page drew every story at ({@link viewDrawnKey}); "" for a read that names neither: the stage keeps a report for each. */
   view?: string;
+}
+
+/** What the stage answers a post: the states files it kept nothing of, saved since the document they were drawn in was served, which the page draws again in a new one. */
+export interface PostedAnswer {
+  again: string[];
 }
 
 /** A section as its page drew it: the stage stamps its content hash as it keeps it ({@link SectionRender} `hash`), and when it was drawn as it answers it (`drawn`). */
@@ -1752,12 +1766,33 @@ export const SECTION_MENDED = "cawco:section-mended";
  * The stage's word to its pages that a file sections are drawn from was
  * saved and its framework's HMR swaps it in place (a component a states
  * file mounts, or a file it imports), with those states files from the
- * toolchain root. The drawing stays mounted; each such section a page holds
- * is read again off screen for its report, and its sheet asked for again.
- * Sent just ahead of Vite's update, so the page reads it once the update
- * has applied.
+ * toolchain root. The drawing stays mounted, and its sheet is asked for again.
+ * Sent just ahead of Vite's update, so the page asks once the update has
+ * applied.
  */
 export const SECTION_SWAPPED = "cawco:section-swapped";
+
+/**
+ * The stage's word to its own page (agent canvas rig.ts) that a file these
+ * states files' sections are drawn from was saved, and the save's edition
+ * ({@link EDITION_META}): each not drawn in a document at least that new is
+ * drawn again in one that is.
+ */
+export const SECTION_SAVED = "cawco:section-saved";
+
+/**
+ * The stage's word to one page alone that a section it has just loaded is
+ * drawn from a file saved after the page's code was gathered
+ * ({@link EDITION_META}) and before its socket to the stage was open, which
+ * no update told it of: the page loads that section again.
+ */
+export const SECTION_BEHIND = "cawco:section-behind";
+
+/** What {@link SECTION_SAVED} carries. */
+export interface SectionSaved {
+  edition: number;
+  files: string[];
+}
 
 /** A CSF story file: `Who.stories.ts`, `Card.stories.tsx`, `Page.stories.js`. */
 export const STORY_FILE = /\.stories\.[cm]?[jt]sx?$/u;
@@ -1820,6 +1855,8 @@ export interface StageError {
   message: string;
   /** The states files (from the toolchain root) whose section it stops: a missing one itself, else each whose sheet imports the module. */
   sheets: string[];
+  /** Met by a page a person uses alone, never by the stage's own reader: that page takes its saves in its own time, so it may be of code since changed. The agent is told of it once; a read of what was drawn leaves it out ({@link StageMet}). */
+  viewer?: true;
 }
 
 /** A toolchain's summary line over the errors it lists ("Transform failed with 1 error:", Rolldown's "Build failed with 2 errors:"), which names none of them. */

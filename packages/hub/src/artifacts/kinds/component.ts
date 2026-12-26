@@ -833,7 +833,9 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     const held = drawnHeld(row, opened.report);
     const directions = argDirections(sheetOf(row)?.spec);
     if (readerOwed(held, directions).length === 0) {
-      const read: Pick<StageRendered, "report" | "undrawn" | "plansUnread"> = {
+      const read: Pick<StageRendered, "report" | "undrawn" | "plansUnread"> &
+        Pick<StageState, "errors"> = {
+        errors: opened.state.errors,
         report: held,
         undrawn: [],
       };
@@ -848,6 +850,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       return read;
     }
     return {
+      errors: read.errors ?? opened.state.errors,
       report: drawnHeld(row, read.report),
       undrawn: read.undrawn,
       ...(read.plansUnread ? { plansUnread: read.plansUnread } : {}),
@@ -1151,16 +1154,17 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     if (drawn instanceof ElysiaStatus) {
       return drawn;
     }
-    const { report, undrawn, plansUnread } = drawn;
+    const { errors, report, undrawn, plansUnread } = drawn;
+    const state = sheetState(row, { ...opened.state, errors });
     const made: Created = {
       ...createdOf(row, shown),
-      stage: stageSaid(sheetState(row, opened.state)),
+      stage: stageSaid(state),
       render: {
         ...renderSaid(report, undrawn, undefined, plansUnread, spec),
         weight: weightSaid(opened.weight),
       },
-      moves: movesSaid(report),
-      errors: errorsSaid(sheetState(row, opened.state).errors),
+      moves: movesSaid(report, spec),
+      errors: errorsSaid(state.errors),
       hint,
     };
     return made;
@@ -1616,6 +1620,8 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     const reached = sheet ? await stageRead(sheet) : undefined;
     const opened = reached && "opened" in reached ? reached.opened : undefined;
     let report = opened?.report;
+    /** The stage's problems, as of the report the answer says: a draw since the stage was opened may have met or mended one. */
+    let errors = opened?.state.errors ?? [];
     let undrawn: SectionUndrawn[] = [];
     let plansUnread: true | undefined;
     let png: string | undefined;
@@ -1674,6 +1680,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         }
         ({ png, undrawn, plansUnread, layout, measured, part, strip } =
           rendered);
+        errors = rendered.errors ?? errors;
         report = drawnHeld(row, rendered.report, viewAskedKey(ask));
         if (layout) {
           const frameKey = `${row.id}|${JSON.stringify(ask.state ?? null)}`;
@@ -1689,10 +1696,12 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         if (read instanceof ElysiaStatus) {
           return read;
         }
-        ({ report, undrawn, plansUnread } = read);
+        ({ errors, report, undrawn, plansUnread } = read);
       }
     }
-    const stage = opened ? sheetState(row, opened.state) : undefined;
+    const stage = opened
+      ? sheetState(row, { ...opened.state, errors })
+      : undefined;
     const unreached =
       reached && "unreached" in reached ? reached.unreached : undefined;
     const base = ctx.read(row, since, ownersRead);
@@ -1726,7 +1735,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
               plansUnread,
               sheet?.spec
             ),
-            moves: movesSaid(report),
+            moves: movesSaid(report, sheet?.spec),
             stories: sheets.flatMap((one) => storiesSaid(one.sheet, report)),
             ...(ask.state ? { frame: stateSaid(report, ask.state, spec) } : {}),
           }

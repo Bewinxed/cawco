@@ -7,9 +7,9 @@
  * story mounted as the drawing would be, read at rest, probed in each
  * interaction its CSS reaches, then taken down; then each move played from
  * its `from`. The page posts as each section is read, and reads a section
- * again as a save reaches it (its module loaded again, or a file it draws
- * from swapped in place), so the daemon's kept page answers a read after a
- * save with the frames of the files as they stand.
+ * again as a save reaches it, in a document of its own ({@link readerOf}),
+ * so the daemon's kept page answers a read after a save with the frames of
+ * the files as they stand.
  *
  * Only the stage's own page runs it: reader.ts, the `by=stage` entry, is
  * the one module that imports this one (biome.jsonc bans its import
@@ -29,8 +29,8 @@ import {
   type Interaction,
   type MoveRender,
   type PageError,
-  type PageReport,
   type PageSection,
+  type PostedAnswer,
   type PostedReport,
   type Story,
   type SweepStep,
@@ -64,7 +64,9 @@ import {
 } from "./measure";
 import {
   ARRIVE_MOST_MS,
+  type CanvasState,
   type Column,
+  type Csf,
   FORCED,
   frameTick,
   HELD,
@@ -74,6 +76,7 @@ import {
   type Page,
   type Probe,
   type Reader,
+  type ReaderHost,
   type Section,
   statesOwn,
   untilArrived,
@@ -146,9 +149,15 @@ const movesOf = (section: Section): { from: string; to: string }[] =>
     one.play && one.from ? [{ from: one.from, to: one.name }] : []
   );
 
-/** The page's reader (`Page.reader`): made once, as the stage's own page boots. */
-export function readerOf(page: Page): Reader {
-  const { root, base, sections, state, view } = page;
+/** A way a section's stories are drawn: in a direction the design sets by args (its key and args), or as written. */
+interface Way {
+  args?: Record<string, unknown>;
+  key?: string;
+}
+
+/** One document's rig: `page`'s sections read in it, and what they came to, for the report. Its place in the sweep is said on `state`. */
+function rigOf(page: Page, state: CanvasState) {
+  const { root, base, view } = page;
   /** The floating layers in the rig's width's document (layers.ts): what a play's `canvas` searches beside its body, as a play on the drawing searches the drawing's (stage.ts `layersOut`). */
   const rigLayers = () =>
     page.frame ? layersOnPage(page.frame.doc) : ([] as HTMLElement[]);
@@ -344,36 +353,71 @@ export function readerOf(page: Page): Reader {
 
   /* --- Moves: `from` + `play` ------------------------------------------ */
 
-  /** Plays move `to` (from its `from`) in `body`: mounted from the start story's args, then its `play`; every animation it fired, read as it started. */
-  async function playIn(
+  /**
+   * Plays move `to` on its `from`, mounted as any story is read ({@link
+   * mountInRig}): in the direction asked, at its own width and in the
+   * scheme the frames are read in; every animation it fired, read as it
+   * started. The `play` is the one the start story's own copy of the states
+   * file holds, so what it closes over and brings in with `import()` is
+   * what that story's setup wrote. The story it leads to is not mounted: its
+   * `beforeEach`, loaders and decorators have no part in a move into it.
+   */
+  async function playMove(
     section: Section,
-    to: string,
-    body: StoryBody
-  ): Promise<{ mounted: Mounted | undefined; move: MoveRender }> {
-    const csf = page.csfOf(moduleOf(section, to), to) ?? {};
-    const { play } = csf;
-    const from = String(
-      csf.from ??
-        section.mod?.SHEET.stories.find((one) => one.name === to)?.from ??
-        ""
+    { from, to }: { from: Story; to: string },
+    way: Way
+  ): Promise<MoveRender> {
+    const move: MoveRender = {
+      from: from.name,
+      to,
+      animations: [],
+      ...(way.key === undefined ? {} : { direction: way.key }),
+    };
+    const { body, into, mounted, ready } = await mountInRig(
+      section,
+      from,
+      way.args
     );
-    const move: MoveRender = { from, to, animations: [] };
-    if (!(from && play)) {
+    try {
+      await untilArrived(mounted);
+      await playOn(body, move, {
+        args: ready.spec.args,
+        mounted,
+        play: page.csfOf(moduleOf(section, from.name), to)?.play,
+      });
+      if (into.error && !move.error) {
+        move.error = into.error;
+      }
+      return move;
+    } finally {
+      mounted?.unmount();
+      body.remove();
+    }
+  }
+
+  /** `play` run on the story mounted in `body`, what it fired and what stopped it put on `move`. */
+  async function playOn(
+    body: StoryBody,
+    move: MoveRender,
+    {
+      args,
+      mounted,
+      play,
+    }: {
+      args: Record<string, unknown>;
+      mounted: Mounted | undefined;
+      play: Csf["play"];
+    }
+  ): Promise<void> {
+    if (!play) {
       move.error = {
-        message: `${to} has no from and play to move by.`,
+        message: `${move.to} has no play to move by.`,
         file: null,
         line: null,
         column: null,
       };
-      return { mounted: undefined, move };
+      return;
     }
-    const into: { error?: PageError } = {};
-    const ready = await page.readyStory(section, from, () =>
-      page.argsOf(section, from)
-    );
-    const { args } = ready.spec;
-    const mounted = page.mountInto(body, ready, into);
-    await untilArrived(mounted);
     const seen = new Set<Animation>();
     const reads: AnimationRead[] = [];
     const t0 = Number(body.ownerDocument.timeline.currentTime);
@@ -412,7 +456,7 @@ export function readerOf(page: Page): Reader {
         })
       );
       if (played.kind === "unanswered") {
-        throw new Error(`${to}'s play ran past ${PLAY_MS / 1000} s.`);
+        throw new Error(`${move.to}'s play ran past ${PLAY_MS / 1000} s.`);
       }
       // The motion it started, played out (or the wait's end): each run's
       // end awaited, never a frame polled, so a page no frame comes to
@@ -442,11 +486,7 @@ export function readerOf(page: Page): Reader {
     } finally {
       watching = false;
     }
-    if (into.error && !move.error) {
-      move.error = into.error;
-    }
     move.animations = reads;
-    return { mounted, move };
   }
 
   /** The width's document the rig draws in, once it is open. */
@@ -458,30 +498,43 @@ export function readerOf(page: Page): Reader {
     return page.frame.doc;
   }
 
-  /** Every move of a section played off screen: what each fires, for the report. */
-  async function playAll(section: Section): Promise<void> {
+  /** Every move of a section played off screen, in each of its directions: what each fires, for the report. */
+  async function playAll(
+    section: Section,
+    stop: () => boolean
+  ): Promise<MoveRender[]> {
     const moves: MoveRender[] = [];
-    for (const { to } of movesOf(section)) {
-      await nextTask();
-      const body = storyBody(await docReady());
-      const story = section.mod?.SHEET.stories.find((one) => one.name === to);
-      const width = widthRead(story);
-      page.sizeBody(body, width, page.fills(section, to));
-      stand(body, width);
-      let mounted: Mounted | undefined;
-      try {
+    for (const way of waysOf(section)) {
+      for (const { from, to } of movesOf(section)) {
+        await nextTask();
+        if (stop()) {
+          return moves;
+        }
+        const start = section.mod?.SHEET.stories.find(
+          (one) => one.name === from
+        );
+        if (!start) {
+          moves.push({
+            from,
+            to,
+            animations: [],
+            error: {
+              message: `${to} starts from ${from}, which ${section.file} has no story of.`,
+              file: null,
+              line: null,
+              column: null,
+            },
+          });
+          continue;
+        }
         sweepOn(section, "move", to);
         // Its mount and play are the component's: its own scrolls of the page are stopped (held-scroll.ts), so a picture's posed drawing stays where it stands.
-        const played = await stillPage(() => playIn(section, to, body));
-        ({ mounted } = played);
-        moves.push(played.move);
-      } finally {
-        mounted?.unmount();
-        body.remove();
+        moves.push(
+          await stillPage(() => playMove(section, { from: start, to }, way))
+        );
       }
     }
-    section.moves = moves;
-    later();
+    return moves;
   }
 
   /* --- The report: each section read in the rig --------------------------- */
@@ -528,7 +581,7 @@ export function readerOf(page: Page): Reader {
       ...direction,
     }));
     const mounted = page.mountInto(body, ready, into);
-    return { body, mounted, into };
+    return { body, mounted, into, ready };
   }
 
   /**
@@ -536,19 +589,12 @@ export function readerOf(page: Page): Reader {
    * design set by its args over this states file (each its key and args),
    * else once, as written.
    */
-  const waysOf = (
-    section: Section
-  ): { args?: Record<string, unknown>; key?: string }[] => {
+  const waysOf = (section: Section): Way[] => {
     const directions = argDirectionsOf(page.spec, section.file);
     return directions.length > 0
       ? directions.map((one) => ({ key: directionKey(one), args: one.args }))
       : [{}];
   };
-
-  /** Each section's stories as the rig read them, for the report. */
-  const reads = new Map<Section, FrameRender[]>();
-  /** When the code each section's last read stood on was loaded (`Section.loadedFrom`), by its file, for the report. */
-  const readFrom = new Map<string, number>();
 
   /**
    * A section's stories read in the rig, one at a time, each its own
@@ -558,8 +604,13 @@ export function readerOf(page: Page): Reader {
    * under the one before, as a column. One mount serves its frames and its
    * probe. Where the design's directions are arg values over this states
    * file, every story is read in each direction, each frame naming it.
+   * Ended between two stories once `stop` says so: its file was saved again,
+   * and nothing keeps what is read of the code before.
    */
-  async function readInRig(section: Section): Promise<void> {
+  async function readInRig(
+    section: Section,
+    stop: () => boolean
+  ): Promise<{ frames: FrameRender[]; reached: Map<string, Interaction[]> }> {
     const stories = section.mod?.SHEET.stories ?? [];
     const read: FrameRender[] = [];
     const probes = new Map<string, Probe>();
@@ -567,6 +618,9 @@ export function readerOf(page: Page): Reader {
     let y = 0;
     for (const way of waysOf(section)) {
       for (const story of stories) {
+        if (stop()) {
+          break;
+        }
         y = await readStory(section, story, way, {
           read,
           probes,
@@ -575,18 +629,25 @@ export function readerOf(page: Page): Reader {
         });
       }
     }
-    for (const [name, reached] of reachedOf) {
-      section.interactions.set(name, [...reached]);
-    }
-    reads.set(section, read);
-    section.probes = probes;
+    return {
+      // Each frame with its probe's delta, read once all of them are.
+      frames: read.map((one) => {
+        const delta = probes
+          .get(probeKey(one.story, one.direction))
+          ?.delta.get(one.interaction);
+        return one.interaction === "rest" || !delta ? one : { ...one, delta };
+      }),
+      reached: new Map(
+        [...reachedOf].map(([name, reached]) => [name, [...reached]])
+      ),
+    };
   }
 
   /** One story of a section read in the rig in one way ({@link waysOf}), its frames and probe kept in `into`: the next story's place under it. */
   async function readStory(
     section: Section,
     story: Story,
-    way: { args?: Record<string, unknown>; key?: string },
+    way: Way,
     into: {
       probes: Map<string, Probe>;
       read: FrameRender[];
@@ -668,224 +729,289 @@ export function readerOf(page: Page): Reader {
     return y;
   }
 
-  /** The sections whose read is under way: a report says them as drawing, never their half-read frames. */
-  const reading = new Set<Section>();
-  /** The sections the sweep has still to read, in its order. */
-  const unswept = new Set(state.sweeps);
-  /** The sections the daemon asked to be read again that are loading first ({@link readAgain}). */
-  const reloading = new Set<string>();
-
-  /** The last read asked for: the next begins once it has ended. */
-  let turn: Promise<void> = Promise.resolve();
+  /** The sections read so far, as the report says them, by file. */
+  const drawnHere = new Map<string, PageSection>();
+  /** When the last of them was. */
+  let at = new Date().toISOString();
 
   /**
-   * A section read for the report: its stories in the rig, each with its
-   * probe, then its moves; one pass at a time on the page, whatever its
-   * section, for what a story's `beforeEach` stands (a mock hub, an address)
-   * is the page's, and a save swaps several sections at once: read side by
-   * side, one story's hub hung up on the socket another was opening. A
-   * report says it as drawing from the read's start to its end, then posts
-   * it.
+   * States file `file` loaded into the document and read: its stories, each
+   * with its probe, then its moves. Kept for the report once whole; answers
+   * the interactions each story reaches, null for one that did not load or
+   * was stopped.
    */
-  function readSection(section: Section): Promise<void> {
-    const before = turn;
-    reading.add(section);
-    later();
-    const settling: Promise<void> = before
-      .catch(() => undefined)
-      .then(async () => {
-        const from = section.loadedFrom ?? 0;
-        sweepOn(section, "draw");
-        await readInRig(section);
-        readFrom.set(section.file, from);
-        await playAll(section);
-      })
-      .finally(() => {
-        // A read asked since stands in this one's place: the section is drawing until that one ends.
-        if (section.settling === settling) {
-          reading.delete(section);
-          later();
+  async function readFile(
+    file: string,
+    stop: () => boolean
+  ): Promise<Map<string, Interaction[]> | null> {
+    const section = page.sectionOf(file);
+    if (!section) {
+      return null;
+    }
+    sweepOn(section, "load");
+    await page.loadSection(section);
+    if (!(section.loaded && section.mod) || stop()) {
+      return null;
+    }
+    sweepOn(section, "draw");
+    const { frames, reached } = await readInRig(section, stop);
+    const moves = await playAll(section, stop);
+    if (stop()) {
+      return null;
+    }
+    drawnHere.set(file, {
+      file,
+      title: section.mod.SHEET.meta.title ?? file,
+      frames,
+      moves,
+      notForced: notForcedSaid(page.rewrite.refused),
+    });
+    at = new Date().toISOString();
+    return reached;
+  }
+
+  /** What the document read, for the stage: each section whole, the problems its code met, all of the one edition. */
+  const report = (): Omit<PostedReport, "drawing" | "edition"> => ({
+    by: "stage",
+    at,
+    page: { errors: page.errorsNow() },
+    sections: [...drawnHere.values()],
+    unnamed: page.sections.flatMap((section) =>
+      (section.mod?.SHEET.stories ?? [])
+        .filter((story) => !story.label)
+        .map((story) => `${section.file}:${story.name}`)
+    ),
+    directions: directionsDrawnKey(page.spec.directions),
+    view: viewDrawnKey({
+      reducedMotion: view.motion === "reduce",
+      width: view.widths?.[0],
+      scheme: page.schemeOf({
+        interaction: "rest",
+        scheme: view.scheme === "both" ? "light" : view.scheme,
+        width: "own",
+      }),
+    }),
+    // A section whose module the page couldn't load posts no section: its error goes as the stage's, which knows only what it served.
+    unloaded: page.sections.flatMap((section) =>
+      section.failure?.kind === "page"
+        ? [{ file: section.file, error: section.failure.error }]
+        : []
+    ),
+    threw: page.threwNow(),
+  });
+
+  return { page, readFile, report };
+}
+
+/** A document open and being read ({@link rigOf}), with the edition the stage served it at. */
+interface Standing extends ReturnType<typeof rigOf> {
+  edition: number;
+}
+
+/**
+ * The stage's own page's reader.
+ *
+ * A section is read whole in one document, opened for the read, whose code
+ * is all of one edition or later (core `EDITION_META`): the stage writes the
+ * edition as it serves the document, the post carries it, and nothing here
+ * ever says a document is newer. A save is never taken into a document that
+ * stands: the sections it reaches are read in a new one, with none of the
+ * last one's modules, mocks or runners in it. The stage keeps no draw whose
+ * files were saved after its document's edition, and names it in its answer
+ * to the post, to be read again.
+ */
+export function readerOf({ heard, open, saves, state }: ReaderHost): Reader {
+  /** The states files to read in the next document, each with the edition of the save that asks it: 0 for none. */
+  const owed = new Map<string, number>(state.sweeps.map((file) => [file, 0]));
+  /** The states files the document that stands is still to read, or to hear the stage's answer of. */
+  const under = new Set<string>();
+  /** The edition each states file was last read at. */
+  const readAt = new Map<string, number>();
+  /** The interactions each story reaches, by its states file, as last read. */
+  const reached = new Map<string, Map<string, Interaction[]>>();
+  let standing: Standing | null = null;
+  /** The reading under way; done once nothing is owed. */
+  let turn: Promise<void> | null = null;
+
+  /** The states files the page is drawing: owed, being read, or posted and not answered yet. */
+  const drawing = (): string[] => [...new Set([...owed.keys(), ...under])];
+
+  /** `file` to be read at `edition` or later. */
+  function owe(file: string, edition: number): void {
+    owed.set(file, Math.max(edition, owed.get(file) ?? 0));
+    turn ??= readOwed().finally(() => {
+      turn = null;
+      // One owed since the last look, before this ran.
+      for (const [left, at] of owed) {
+        owe(left, at);
+      }
+    });
+    turn.catch(heard);
+  }
+
+  /** A new document for `files`, in place of the one that stood; null where it never opened, which the page's errors say. */
+  async function opened(files: string[]): Promise<Standing | null> {
+    const page = open(files);
+    page.open();
+    const edition = await page.ready.then(
+      () => page.frame?.edition ?? null,
+      (error: unknown) => {
+        heard(error);
+        return null;
+      }
+    );
+    standing?.page.close();
+    standing = edition === null ? null : { ...rigOf(page, state), edition };
+    if (!standing) {
+      page.close();
+    }
+    return standing;
+  }
+
+  /** Everything owed read, a document for each round of it. */
+  async function readOwed(): Promise<void> {
+    while (owed.size > 0) {
+      const files = [...owed.keys()];
+      const now = await opened(files);
+      for (const file of files) {
+        // One saved since the document was served waits for the next. With no document nothing is read, and the daemon's read answers so.
+        if (!now || (owed.get(file) ?? 0) <= now.edition) {
+          owed.delete(file);
+          if (now) {
+            under.add(file);
+            readAt.set(file, now.edition);
+          }
         }
-      });
-    section.settling = settling;
-    turn = settling;
-    return settling;
-  }
-
-  /** The states files the page is drawing now: not swept yet, being read, or loading to be read again. */
-  const drawing = (): string[] => [
-    ...new Set([
-      ...unswept,
-      ...[...reading].map((section) => section.file),
-      ...reloading,
-    ]),
-  ];
-
-  /**
-   * Each of `files` read again, as the daemon asks when the stage's report
-   * holds no draw of it as it stands and the page draws none of them now (a
-   * save that reached the file and no module of the page): one loaded,
-   * read; one that failed to load, loaded again, and read as it is shown.
-   */
-  function readAgain(files: readonly string[]): void {
-    for (const file of files) {
-      const section = page.sectionOf(file);
-      if (!section || reading.has(section) || reloading.has(file)) {
-        continue;
       }
-      if (section.loaded && !section.failure) {
-        // No save reached a module of the page: what it draws is the files as they stand.
-        section.loadedFrom = Date.now();
-        page.quietly(readSection(section));
-      } else if (!section.loaded) {
-        reloading.add(file);
-        page.quietly(
-          page.loadSection(section).finally(() => {
-            reloading.delete(file);
-            later();
-          })
-        );
+      if (now) {
+        await readUnder(now);
+      } else {
+        state.reports += 1;
       }
-    }
-  }
-
-  /**
-   * Every section in turn, each read and reported before the next: the
-   * files the page's address asks for (core `sweptFiles`).
-   */
-  async function sweep(): Promise<void> {
-    for (const file of state.sweeps) {
-      await sweepOne(file);
-    }
-    // A sweep of no section (a state no states file holds) still reports: the render reads it, then the page's refusal.
-    if (state.sweeps.length === 0) {
-      await post();
     }
     state.sweepAt = null;
     state.swept = true;
   }
 
-  /** One states file loaded, read for the report and posted: the sweep's step. */
-  async function sweepOne(file: string): Promise<void> {
-    const section = page.sectionOf(file);
-    if (!section) {
-      unswept.delete(file);
+  /** Each file the document `now` is to read, read in turn; what a document that went away left is owed to the next. */
+  async function readUnder(now: Standing): Promise<void> {
+    for (const file of [...under]) {
+      // One that couldn't be read says why among the page's errors, and is posted as no draw.
+      await readOne(now, file).catch(now.page.heard);
+      under.delete(file);
+      if (!stands(now)) {
+        owe(file, 0);
+      }
+    }
+  }
+
+  /** Whether document `now` is still the one in its frame: Vite's client loads a page again where an update has no module to take it (its dependencies bundled anew, a tsconfig changed), and what is left of the one that stood reads as a page with no styles and no size. */
+  const stands = ({ page: { frame } }: Standing): boolean =>
+    !!frame && frame.el.contentDocument === frame.doc;
+
+  /** `file` read in the document `now` and posted, unless a save asks for it again or the document goes away meanwhile. */
+  async function readOne(now: Standing, file: string): Promise<void> {
+    const again = () => owed.has(file) || !stands(now);
+    if (again()) {
       return;
     }
-    try {
-      sweepOn(section, "load");
-      await page.loadSection(section);
-      if (section.loaded) {
-        await section.settling;
-      }
-    } finally {
-      unswept.delete(file);
+    const found = await now.readFile(file, again);
+    if (again()) {
+      return;
     }
-    sweepOn(section, "post");
-    await post();
-    state.drawn.push(file);
+    if (found) {
+      reached.set(file, found);
+    }
+    state.sweepAt = { file, step: "post" };
+    await post(now, file);
+    if (!(again() || state.drawn.includes(file))) {
+      state.drawn.push(file);
+    }
   }
 
-  /* --- What the page posts ------------------------------------------------- */
-
-  let reportTimer: ReturnType<typeof setTimeout> | undefined;
-  let reports = 0;
-
-  function later(): void {
-    clearTimeout(reportTimer);
-    reportTimer = setTimeout(() => page.quietly(post()), REPORT_QUIET_MS);
-  }
-
-  /** A section's frames as the report says them, each with its probe's delta; null while it has not been read. */
-  const framesOf = (section: Section): FrameRender[] | null =>
-    reads.get(section)?.map((one) => {
-      const delta = section.probes
-        .get(probeKey(one.story, one.direction))
-        ?.delta.get(one.interaction);
-      return one.interaction === "rest" || !delta ? one : { ...one, delta };
-    }) ?? null;
-
-  function reportNow(): PageReport & Pick<PostedReport, "drawing"> {
-    // A section loaded and not read yet, or read again now, posts nothing but its file under `drawing`: an empty or half-read one would stand over what an earlier draw saw of it.
-    const now = drawing();
-    const drawn: PageSection[] = sections.flatMap((section) => {
-      const frames =
-        section.loaded && !now.includes(section.file)
-          ? framesOf(section)
-          : null;
-      return section.mod && frames
-        ? [
-            {
-              file: section.file,
-              title: section.mod.SHEET.meta.title ?? section.file,
-              frames,
-              moves: section.moves,
-              notForced: notForcedSaid(page.rewrite.refused),
-            },
-          ]
-        : [];
-    });
-    const unnamed = sections.flatMap((section) =>
-      (section.mod?.SHEET.stories ?? [])
-        .filter((story) => !story.label)
-        .map((story) => `${section.file}:${story.name}`)
-    );
-    return {
-      by: "stage",
-      at: new Date().toISOString(),
-      page: { errors: page.errorsNow() },
-      sections: drawn,
-      unnamed,
-      drawing: now,
-    };
-  }
-
-  async function post(): Promise<void> {
-    const report = reportNow();
-    // A section whose module the page couldn't load posts no section: its error goes as the stage's, which knows only what it served.
+  /** What document `now` read, posted, `file` just now; each section the stage kept nothing of owed again. */
+  async function post(now: Standing, file?: string): Promise<void> {
+    const report = now.report();
+    // One saved again since it was read is read again: its last draw is nobody's.
+    const sections = report.sections.filter((one) => !owed.has(one.file));
+    const said = new Set([file, ...sections.map((one) => one.file)]);
     const posted: PostedReport = {
       ...report,
-      directions: directionsDrawnKey(page.spec.directions),
-      view: viewDrawnKey({
-        reducedMotion: view.motion === "reduce",
-        width: view.widths?.[0],
-        scheme: page.schemeOf({
-          interaction: "rest",
-          scheme: view.scheme === "both" ? "light" : view.scheme,
-          width: "own",
-        }),
-      }),
-      readFrom: Object.fromEntries(
-        report.sections.map((one) => [one.file, readFrom.get(one.file) ?? 0])
-      ),
-      unloaded: sections.flatMap((section) =>
-        section.failure?.kind === "page"
-          ? [{ file: section.file, error: section.failure.error }]
-          : []
-      ),
-      threw: page.threwNow(),
+      sections,
+      drawing: drawing().filter((one) => !said.has(one)),
+      edition: now.edition,
     };
+    let answer: PostedAnswer = { again: [] };
     try {
-      await fetch(new URL("rendered", location.href), {
+      const answered = await fetch(new URL("rendered", location.href), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(posted),
       });
+      if (answered.ok) {
+        answer = await answered.json();
+      }
     } catch {
-      // The stage is away: the next draw posts again.
+      // The stage is away: its pages are let go with it.
     }
-    reports += 1;
-    state.report = report;
-    state.reports = reports;
+    state.reports += 1;
+    for (const refused of answer.again) {
+      owe(refused, 0);
+    }
   }
 
-  Object.assign(state, { drawing, readAgain });
+  let reportTimer: ReturnType<typeof setTimeout> | undefined;
+  /** An error the document met after its sections were read: posted with them once the page has been quiet a moment. */
+  function later(): void {
+    clearTimeout(reportTimer);
+    reportTimer = setTimeout(() => {
+      if (standing && !turn) {
+        post(standing).catch(heard);
+      }
+    }, REPORT_QUIET_MS);
+  }
+
+  saves(state.files, ({ edition, files }) => {
+    for (const file of files) {
+      const last = readAt.get(file);
+      if (last === undefined ? owed.has(file) : last < edition) {
+        owe(file, edition);
+      }
+    }
+  });
+
+  Object.assign(state, {
+    draw: (files: readonly string[]) => {
+      const now = new Set(drawing());
+      for (const file of files) {
+        if (state.files.includes(file) && !now.has(file)) {
+          owe(file, 0);
+        }
+      }
+    },
+    drawing,
+  });
 
   return {
-    later,
-    read: (section) => {
-      page.quietly(readSection(section));
+    interactions: async (file, story) => {
+      if (!(reached.has(file) || drawing().includes(file))) {
+        owe(file, 0);
+      }
+      while (turn && drawing().includes(file)) {
+        await turn;
+      }
+      return reached.get(file)?.get(story) ?? ["rest"];
     },
-    sweep,
+    later,
+    sweep: () => {
+      for (const [file, edition] of owed) {
+        owe(file, edition);
+      }
+      if (owed.size === 0) {
+        // A state no states file holds: the render reads the page's refusal.
+        state.swept = true;
+        state.reports += 1;
+      }
+    },
   };
 }

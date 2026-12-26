@@ -343,22 +343,30 @@ const permissions = (mode: number): number => mode % 0o1_0000;
 
 /**
  * rsync's quick check: files of the same size, mode and modification time
- * (to the millisecond) are the same file. A copy's files keep the folder's
- * times ({@link copyTree}), so a copy's first mirror reads none of them.
+ * (to the millisecond) are the same file, where the source has not changed
+ * since the clone's was made. A copy's files keep the folder's times
+ * ({@link copyTree}), so a copy's first mirror reads none of them. A file
+ * the mirror made has the time of its own making: a save of the source in
+ * the same tick of the kernel's clock had that very time too, and was passed
+ * over for good (one in 120 saves made as the last was copied, 2026-12-26).
  */
 const quickSame = (source: Stats, there: Stats): boolean =>
   source.isFile() &&
   there.isFile() &&
   source.size === there.size &&
   permissions(source.mode) === permissions(there.mode) &&
-  Math.trunc(source.mtimeMs) === Math.trunc(there.mtimeMs);
+  Math.trunc(source.mtimeMs) === Math.trunc(there.mtimeMs) &&
+  source.ctimeMs < there.ctimeMs;
 
-/** Whether the clone's entry `there` stands as `source` is: its stamp unchanged since it was last made (`stamped`), or by the {@link quickSame} check. */
+/** Whether the clone's entry `there` stands as `source`, now at `stamp`, is: its stamp the one it was last made at (`made`); where none is known, by the {@link quickSame} check. */
 const asMirrored = (
   source: Stats,
   there: Stats | undefined,
-  stamped: boolean
-): boolean => there !== undefined && (stamped || quickSame(source, there));
+  stamp: string,
+  made: string | undefined
+): boolean =>
+  there !== undefined &&
+  (made === undefined ? quickSame(source, there) : made === stamp);
 
 /** Makes `path` in the clone as it is in the checkout at `repo`; whether it changed anything. */
 const mirrorOne = async (
@@ -382,8 +390,9 @@ const mirrorOne = async (
     await rm(to, { force: true });
     return true;
   }
-  const stamp = `${source.mode} ${source.size} ${source.mtimeMs}`;
-  if (asMirrored(source, there, seen.get(path) === stamp)) {
+  // Its change time, never its modification time: a copy that keeps times sets that one back to what it was.
+  const stamp = `${source.mode} ${source.size} ${source.ino} ${source.ctimeMs}`;
+  if (asMirrored(source, there, stamp, seen.get(path))) {
     seen.set(path, stamp);
     return false;
   }

@@ -658,13 +658,12 @@ function hitsIn(queries: CanvasQueries, on: MeasureOn): Element[] {
 /**
  * The stage: the one drawing, in a width's document of its own opened in
  * its frame (`open`, frame-doc.ts), resized as the width it stands at
- * changes. On the stage's own page its stories' reads are the rig's
- * (`reads`, rig.ts): a picture names a state by what the rig read of it.
+ * changes. On the stage's own page its stories are read by its reader
+ * (rig.ts): a picture names a state by what that read of it.
  */
 export function bootStage(
   openPage: (holder: Element, title: string) => Page,
-  reads: Page | null,
-  measuredBy: ((page: Page) => Reader) | null
+  reader: Reader | null
 ): void {
   /**
    * A panel frames the page and says what it stands at; a page on its own
@@ -1685,9 +1684,14 @@ export function bootStage(
     }
   }
 
-  /** `to`'s story's `play` on the live instance: its args and `update` the instance's own. */
-  async function runPlay(play: PlayFn, target: Target): Promise<void> {
+  /** `to`'s story's `play` on the live instance: its args and `update` the instance's own, and the `play` the one in the instance's own copy of the states file (own.ts), whose variables and stores that instance stands on. */
+  async function runPlay(written: PlayFn, target: Target): Promise<void> {
     let current = { ...(live?.args ?? {}) };
+    const play =
+      (live &&
+        page.csfOf(moduleOf(live.section, live.mountedAs), target.ref.story)
+          ?.play) ||
+      written;
     // Its hovers and presses are drawn by the state classes (core stage-play.ts).
     forceable(drawing.ownerDocument);
     inPlay = true;
@@ -3071,11 +3075,9 @@ export function bootStage(
     // Found by the plans the stage wrote into the page: no other section is loaded, so none is drawn for it.
     const holders = holdersOf(page.files, page.plans, name);
     const [only] = holders;
-    // What the rig read of it, on the stage's own page (rig.ts); the stage's own read where it reads alone.
-    const read = reads ?? page;
     const section =
       holders.length === 1 && only !== undefined
-        ? read.sectionOf(only)
+        ? page.sectionOf(only)
         : undefined;
     if (holders.length === 0) {
       return {
@@ -3096,10 +3098,10 @@ export function bootStage(
         refused: `${section.file} has no direction ${direction}: its directions are ${directions.map(directionKey).join(", ") || "none"}.`,
       };
     }
-    // Its read done first: it says which interactions the story reaches.
-    await read.loadSection(section);
-    await section.settling;
-    const reached = section.interactions.get(storyName) ?? ["rest"];
+    // Its read done first, on the stage's own page: it says which interactions the story reaches.
+    const reached = reader
+      ? await reader.interactions(section.file, storyName)
+      : ["rest"];
     return reached.includes(interaction)
       ? { key: pictureKey(section.file, storyName, interaction, direction) }
       : {
@@ -3826,7 +3828,7 @@ export function bootStage(
   /** A page on its own stands at its first states file's first story once that has loaded; a panel's page waits for the panel's reach. */
   function standFirst(section: Section): void {
     const [first] = section.mod?.SHEET.stories ?? [];
-    if (framed || reads || live || arrivals > 0 || !first) {
+    if (framed || reader || live || arrivals > 0 || !first) {
       return;
     }
     const target = resolved({ file: section.file, story: first.name });
@@ -3839,19 +3841,21 @@ export function bootStage(
   if (page.by === "panel") {
     page.open();
   }
-  // The stage's own page sweeps its files for the report in the rig's page (runtime.ts, rig.ts); a page opened to measure a move sweeps them into the drawing's own page, where the move plays, reading nothing (`shown`); a page a person uses loads them to draw.
-  const measuring = measuredBy?.(page) ?? null;
-  if (measuring) {
-    page.quietly(measuring.sweep());
-  } else if (!reads) {
+  // The stage's own page sweeps its files for the report in its reader's documents (rig.ts); a page a person uses, or one opened to measure a move, loads them to draw. The stage's render of a measured move waits on that sweep (stage-render.ts `sweepUntil`).
+  if (!reader) {
     page.quietly(
       (async () => {
         for (const file of state.sweeps) {
           const section = page.sectionOf(file);
+          state.sweepAt = { file, step: "load" };
           if (section) {
             await page.loadSection(section);
           }
+          state.drawn.push(file);
         }
+        state.sweepAt = null;
+        state.swept = true;
+        state.reports += 1;
       })()
     );
   }
@@ -3912,7 +3916,7 @@ export function bootStage(
         await queue(() => open(target, false));
       }
     },
-    // Swapped in place by its framework: the drawing stays mounted; the stage's own page reads it again for the report in the rig's page.
+    // Swapped in place by its framework: the drawing stays mounted.
     swapped: () => {
       if (page.measuring) {
         edits += 1;

@@ -65,6 +65,7 @@ import {
   RENDER_STATE_PARAM,
   SAID_PATH,
   type Scheme,
+  SECTION_BEHIND,
   SECTION_BROKEN,
   SECTION_MENDED,
   SECTION_SWAPPED,
@@ -123,6 +124,7 @@ import {
   nextTask,
   type Page,
   type Reader,
+  type ReaderHost,
   type Ready,
   readCsf,
   type Section,
@@ -294,11 +296,38 @@ interface Shared {
 
 /** A page of the canvas page and the mode it serves, as the page's own words reach every one. */
 interface Served {
-  /** Its mode once served; none before, and none on the rig's page, which its reader reads. */
+  /** Its mode once served; none before, and none on a page the reader reads. */
   mode: Mode | null;
   readonly page: Page;
   /** Its document's sheets rewritten again for the motion the view now asks. */
   readonly remotion: () => void;
+}
+
+/** A document's errors, each as `said` reads it: the newest 20 kept, and a line saying how many more there were. */
+function errorLog(said: (error: unknown) => PageError) {
+  const kept: PageError[] = [];
+  let dropped = 0;
+  return {
+    add: (error: unknown): void => {
+      kept.push(said(error));
+      if (kept.length > 20) {
+        kept.shift();
+        dropped += 1;
+      }
+    },
+    all: (): PageError[] =>
+      dropped > 0
+        ? [
+            ...kept,
+            {
+              message: stageRenderWords.andMore(dropped, "errors"),
+              file: null,
+              line: null,
+              column: null,
+            },
+          ]
+        : [...kept],
+  };
 }
 
 /**
@@ -308,7 +337,7 @@ interface Served {
  */
 export function bootPage(
   options: BootOptions,
-  readerOf: ((page: Page) => Reader) | null
+  readerOf: ((host: ReaderHost) => Reader) | null
 ): void {
   holdAway(window);
   holdFocus(window);
@@ -323,19 +352,13 @@ export function bootPage(
     Math.max(0, location.pathname.lastIndexOf("/@cawco/"))
   );
   const plans = planOfPage();
-  const errors: PageError[] = [];
-  /** How many of the page's errors were dropped, oldest first, past the 20 kept. */
-  let errorsDropped = 0;
+  const errors = errorLog((error) => pageError(error, options.root, base));
   const served: Served[] = [];
 
   /** A report soon: the stage's own page's reader posts one; no other page posts. */
   const later = () => shared.reader?.later();
   const heard = (error: unknown) => {
-    errors.push(pageError(error, options.root, base));
-    if (errors.length > 20) {
-      errors.shift();
-      errorsDropped += 1;
-    }
+    errors.add(error);
     later();
   };
   /** A promise the page does not wait on: what it throws is a page error, never lost. */
@@ -354,7 +377,6 @@ export function bootPage(
   const state: CanvasState = {
     files,
     view,
-    report: null,
     reports: 0,
     swept: false,
     // The panel's page loads no states file up front: only the one its
@@ -385,18 +407,7 @@ export function bootPage(
     later,
     options,
     overrides: new Map(),
-    pageErrors: () =>
-      errorsDropped > 0
-        ? [
-            ...errors,
-            {
-              message: stageRenderWords.andMore(errorsDropped, "errors"),
-              file: null,
-              line: null,
-              column: null,
-            },
-          ]
-        : [...errors],
+    pageErrors: errors.all,
     params,
     plans,
     quietly,
@@ -553,11 +564,16 @@ export function bootPage(
    * A page whose stories draw in a width's document opened in `holder`
    * (frame-doc.ts), as its last child: its sections, loaded into that
    * document as each is asked for, and its mode once one serves it.
+   * `reads`: opened to read these states files for the report (rig.ts).
    */
-  const open = (holder: Element, title: string): Page => {
+  const open = (holder: Element, title: string, reads?: string[]): Page => {
     const one = framePage(shared, holder, title, {
       applyDials,
+      closed: () => {
+        served.splice(served.indexOf(entry), 1);
+      },
       mode: () => entry.mode,
+      reads,
     });
     const entry: Served = { ...one, mode: null };
     served.push(entry);
@@ -568,46 +584,26 @@ export function bootPage(
   };
 
   window.__cawcoCanvas = state;
-  if (by === "stage" && readerOf && params.get(MEASURE_PARAM) === "1") {
-    // A page opened to measure a move sweeps its sections into the drawing's own width's document, where the move plays, and posts what it reads nothing for (stage.ts `shown`): the stage's render waits on that sweep (stage-render.ts `sweepUntil`).
-    bootStage(open, null, (page) => {
-      const reader = readerOf(page);
-      shared.reader = reader;
-      return reader;
-    });
-    return;
-  }
-  if (by === "stage" && readerOf) {
-    // The stage's own page reads each states file for the report in a width's document of its own, held in the page but never seen (rig.ts), apart from the drawing a picture stands at.
+  // A page opened to measure a move reads nothing for the report: it loads its sections into the drawing's own width's document, where the move plays (stage.ts).
+  if (readerOf && options.saves && params.get(MEASURE_PARAM) !== "1") {
+    // The stage's own page reads the states files for the report in width's documents of their own, held in the page but never seen (rig.ts), apart from the drawing a picture stands at.
     const rig = document.createElement("div");
     rig.className = "cawco-rig";
     rig.setAttribute("aria-hidden", "true");
     document.body.append(rig);
-    const reads = open(rig, graphWords.drawingFrame);
-    const reader = readerOf(reads);
+    const reader = readerOf({
+      heard,
+      open: (reads) => open(rig, graphWords.drawingFrame, reads),
+      saves: options.saves,
+      state,
+    });
     shared.reader = reader;
-    reads.serve(readerMode(reader));
-    bootStage(open, reads, null);
-    quietly(reader.sweep());
+    bootStage(open, reader);
+    reader.sweep();
     return;
   }
-  bootStage(open, null, null);
+  bootStage(open, null);
 }
-
-/** What the rig's page answers its sections with: each shown or swapped in place, read for the report (rig.ts). */
-const readerMode = (reader: Reader): Mode => ({
-  bodies: () => [],
-  failed: () => undefined,
-  overridden: () => undefined,
-  redressed: () => undefined,
-  restyled: () => undefined,
-  selected: () => undefined,
-  shown: (section) => reader.read(section),
-  swapped: (section) => reader.read(section),
-  sourced: () => Promise.resolve(),
-  threw: () => undefined,
-  updated: () => undefined,
-});
 
 /** The args the person's dials set on story `story` of states file `file`, over `own`, its own: its lists cut, then each agent's dial. */
 const dialArgsOf = (
@@ -636,8 +632,12 @@ const dialsSaid = (
 /** What {@link bootPage} hands each page it opens. */
 interface Opening {
   applyDials: (said: StageDials) => void;
+  /** Hears the page closed. */
+  closed: () => void;
   /** The page's mode, once one serves it. */
   mode: () => Mode | null;
+  /** The states files the page is opened to read for the report: its document is of their code as it stands as it opens, and takes no save after (rig.ts). None for a page that draws. */
+  reads: string[] | undefined;
 }
 
 /**
@@ -650,9 +650,19 @@ function framePage(
   title: string,
   opening: Opening
 ): Pick<Served, "page" | "remotion"> {
-  const { base, by, files, heard, later, options, quietly, spec, view } =
-    shared;
+  const { base, by, later, options, spec, view } = shared;
   const { root } = options;
+  const { reads } = opening;
+  const files = reads ?? shared.files;
+  /** What went wrong in this page's own document: gone with it. */
+  const errors = errorLog((error) => pageError(error, root, base));
+  const heard = (error: unknown) => {
+    errors.add(error);
+    later();
+  };
+  const quietly = (promise: Promise<unknown>) => {
+    promise.catch(heard);
+  };
   /** The build the page draws from; none on a stage's own page, nor once it draws from its design's stage. */
   let { built } = options;
   const { mode } = opening;
@@ -661,10 +671,7 @@ function framePage(
     file,
     name: shared.plans[file]?.name ?? sectionName(null, null, file),
     failure: null,
-    interactions: new Map(),
     loaded: false,
-    moves: [],
-    probes: new Map(),
   }));
   const sectionOf = (file: string) => sections.find((one) => one.file === file);
   /** Each section's newest ask of its whole sheet, by its file (`said`). */
@@ -686,7 +693,9 @@ function framePage(
     }
     openAsked = true;
     // Opened again where the stage was away as it loaded, as any load of it is ({@link fromStage}).
-    fromStage(null, () => openFrame(holder, title)).then((one) => {
+    fromStage(null, () =>
+      openFrame(holder, title, reads ? { files: reads } : {})
+    ).then((one) => {
       stands(one);
       frameOpened.resolve();
     }, frameOpened.reject);
@@ -940,7 +949,9 @@ function framePage(
     });
 
     answerMotion(win, view);
-    hearUpdates(win);
+    if (!reads) {
+      hearUpdates(win);
+    }
   }
 
   /* --- Sections ----------------------------------------------------------- */
@@ -1446,7 +1457,6 @@ function framePage(
         return;
       }
       const { entry } = frame;
-      section.loadedFrom = Date.now();
       threwSinceLoad.delete(section);
       let loaded: SectionModule;
       try {
@@ -1522,11 +1532,6 @@ function framePage(
       section.name,
       section.file
     );
-    for (const story of mod.SHEET.stories) {
-      if (!section.interactions.has(story.name)) {
-        section.interactions.set(story.name, ["rest"]);
-      }
-    }
     tellStage(section, null, null);
     mode()?.shown(section);
     quietly(said(section));
@@ -1622,9 +1627,8 @@ function framePage(
      * A component a drawn section mounts, or a file it imports, was saved
      * (the stage's SECTION_SWAPPED, sent just ahead of Vite's update): its
      * framework swaps it in place, and the drawing stays mounted with its
-     * state. What the page reads of the section off screen is read again
-     * once the update has applied: its states for the report, and its sheet,
-     * whose props the save may have changed. A section the same update loads
+     * state. Its sheet, whose props the save may have changed, is read again
+     * once the update has applied. A section the same update loads
      * again (`cawco:section`: a file nothing accepts) is read as it is shown;
      * one the save broke waits for the save that mends it.
      */
@@ -1650,8 +1654,6 @@ function framePage(
     const loadAgain = (section: Section) => {
       section.loaded = false;
       section.loading = undefined;
-      section.interactions.clear();
-      section.probes.clear();
       quietly(
         loadSection(section, true).then(() => {
           dispatchEvent(new CustomEvent("cawco:hmr"));
@@ -1725,13 +1727,11 @@ function framePage(
     win.addEventListener("cawco:update-failed", (event) =>
       quietly(updateFailed(event.detail))
     );
-    /** The sections a save swapped in place, read again off screen; a task after the update, when the words of a save that broke one, queued behind it in Vite's client, are heard. */
+    /** The sections a save swapped in place told the mode, their sheets read again; a task after the update, when the words of a save that broke one, queued behind it in Vite's client, are heard. */
     const readSwapped = async (swapped: Section[]) => {
       await nextTask();
       for (const section of swapped) {
         if (!section.failure) {
-          // Its framework's update has applied: what it draws now is the save's.
-          section.loadedFrom = Date.now();
           mode()?.swapped(section);
           quietly(said(section));
         }
@@ -1748,9 +1748,6 @@ function framePage(
       // Loaded again: it is read as it is shown, never as swapped too.
       swapPending.delete(section);
       section.mod = mod;
-      section.loadedFrom = Date.now();
-      section.interactions.clear();
-      section.probes.clear();
       const since = performance.now();
       quietly(
         fromStage(section.file, () => ownMade(section)).then(
@@ -1807,6 +1804,13 @@ function framePage(
           brokenAt.delete(section.file);
           show(section, section.mod);
         }
+      }
+    });
+    // Saved between this document's code being gathered and its socket opening: no update came of it.
+    win.addEventListener(SECTION_BEHIND, (event) => {
+      const section = sectionOf(event.detail ?? "");
+      if (section) {
+        saveReached(section);
       }
     });
     // A states file it found missing is written: its section loads again, with no reload of the canvas.
@@ -1872,6 +1876,13 @@ function framePage(
     dials: () => shared.dials,
     base,
     by,
+    close: () => {
+      for (const section of sections) {
+        quietly(section.own?.close() ?? Promise.resolve());
+      }
+      frame?.el.remove();
+      opening.closed();
+    },
     files,
     plans: shared.plans,
     rewrite,
@@ -1892,7 +1903,7 @@ function framePage(
     csfOf,
     dressBody,
     drew: (section, story) => tellStage(section, story, null),
-    errorsNow: shared.pageErrors,
+    errorsNow: () => [...shared.pageErrors(), ...errors.all()],
     failedCard,
     fills: (section, story) => screenFilled.has(fillKey(section.file, story)),
     fillsScreen,
@@ -1905,9 +1916,6 @@ function framePage(
     open,
     ownArgsOf,
     quietly,
-    get reader() {
-      return shared.reader;
-    },
     rewriteAll,
     said,
     schemeOf,

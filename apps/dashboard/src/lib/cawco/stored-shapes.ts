@@ -239,6 +239,7 @@ const StageErrorShape = /* @__PURE__ */ builtOnUse(() =>
     line: z.number().nullable(),
     message: z.string(),
     sheets: z.array(z.string()),
+    viewer: z.literal(true).optional(),
   })
 );
 export type StageErrorOutput = z.output<typeof StageErrorShape>;

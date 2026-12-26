@@ -46533,6 +46533,9 @@
                     ]
                   }
                 },
+                "direction": {
+                  "type": "string"
+                },
                 "error": {
                   "$ref": "#/components/schemas/PageError"
                 },
@@ -71497,6 +71500,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "viewer": {
+            "description": "Met by a page a person uses alone, never by the stage's own reader: that page takes its saves in its own time, so it may be of code since changed. The agent is told of it once; a read of what was drawn leaves it out ({@link StageMet}).",
+            "const": true,
+            "type": "boolean"
           }
         },
         "required": [

@@ -2406,6 +2406,7 @@ const StageErrorShape = /* @__PURE__ */ builtOnUse(() =>
       line: z.number().nullable(),
       message: z.string(),
       sheets: z.array(z.string()),
+      viewer: z.literal(true).optional(),
     }),
     "StageError",
     "packages/core/src/stage.ts"
@@ -5857,6 +5858,7 @@ const MoveRenderShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       animations: z.array(AnimationReadShape.unwrap()),
+      direction: z.string().optional(),
       error: PageErrorShape.unwrap().optional(),
       from: z.string(),
       stillRunning: z.number().optional(),
@@ -5956,7 +5958,7 @@ const PostedReportShape = /* @__PURE__ */ builtOnUse(() =>
     PageReportShape.unwrap().extend({
       directions: z.string().optional(),
       drawing: z.array(z.string()),
-      readFrom: z.record(z.string(), z.number()),
+      edition: z.number(),
       threw: z.array(StoryThrewShape.unwrap()),
       unloaded: z.array(SectionUnloadedShape.unwrap()),
       view: z.string().optional(),
@@ -7712,6 +7714,7 @@ export type SectionUndrawnOutput = z.output<typeof SectionUndrawnShape>;
 const StageRenderedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      errors: z.array(StageErrorShape.unwrap()).optional(),
       layout: LayoutReadShape.unwrap().optional(),
       measured: MeasureReadShape.unwrap().optional(),
       part: PartStoodShape.unwrap().optional(),

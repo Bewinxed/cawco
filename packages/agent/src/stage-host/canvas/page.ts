@@ -17,15 +17,15 @@ import {
   type CanvasSpec,
   type FramePictureRead,
   type Interaction,
-  type MoveRender,
   type PageBy,
   type PageError,
-  type PageReport,
   type Scheme,
+  SECTION_BEHIND,
   SECTION_BROKEN,
   SECTION_MENDED,
   SECTION_SWAPPED,
   SECTION_WRITTEN,
+  type SectionSaved,
   type SectionSheet,
   type SheetOnPage,
   type StageError,
@@ -285,6 +285,8 @@ export interface FrameEntry {
 /** A width's document, open and its entry run (frame-doc.ts `openFrame`). */
 export interface WidthFrame {
   readonly doc: Document;
+  /** The edition the stage served it at (core `EDITION_META`); null for a build's. */
+  readonly edition: number | null;
   readonly el: HTMLIFrameElement;
   readonly entry: FrameEntry;
   /** Where its drawings stand, one under another from its top. */
@@ -306,6 +308,8 @@ export interface BootOptions {
   faces: string;
   /** The toolchain root, absolute: dev paths are made relative to it. */
   root: string;
+  /** On the stage's own page: `files`' sections held by the page while it stands, and each save of them heard (core `SECTION_SAVED`). */
+  saves?: ReaderHost["saves"];
   /** CawCo's tokens (DESIGN.md), `:root` scoped by the page's style to its own (page-style.ts). */
   tokens: string;
 }
@@ -358,21 +362,13 @@ export interface Section {
   /** Why its module didn't load; null while it hasn't failed. */
   failure: SectionFailure | null;
   file: string;
-  /** The interactions each story reaches, by story. */
-  interactions: Map<string, Interaction[]>;
   loaded: boolean;
-  /** When the code it draws was loaded into the page (`Date.now()`): its import began, a save loaded its module again, or its framework swapped a file of it in place. A read posts it (core `PostedReport.readFrom`). */
-  loadedFrom?: number;
   loading?: Promise<void>;
   mod?: SectionModule;
-  moves: MoveRender[];
   /** Its name in plain words: its states file's title, else its component's, else its file's. */
   name: string;
   /** Its stories that hold modules of their own, each in its own runner; none while none does. */
   own?: OwnModules;
-  probes: Map<string, Probe>;
-  /** Its interactions, probes and moves read since it was last shown: one pass at a time in the stage's own page's rig (rig.ts). */
-  settling?: Promise<void>;
 }
 
 /** The callbacks waiting for {@link nextTask}'s message, in order. */
@@ -681,7 +677,9 @@ export async function untilArrived(
 
 /** The canvas's state, for the stage's daemon render and the probe kit. */
 export interface CanvasState extends Partial<StageMeasuring> {
-  /** The states files the stage's own page is drawing now (rig.ts); none on any other page. */
+  /** Each of `files` the page isn't drawing drawn for the report, on the stage's own page (rig.ts); none on any other page. */
+  draw?: (files: readonly string[]) => void;
+  /** The states files the stage's own page is drawing now, until the stage has answered its post of them (rig.ts); none on any other page. */
   drawing?: () => string[];
   /** The sections the stage's sweep has read and posted, in order (a render answers the others as undrawn). */
   drawn: string[];
@@ -709,9 +707,6 @@ export interface CanvasState extends Partial<StageMeasuring> {
   pose?: (
     key: string
   ) => Promise<{ h: number; w: number } | { refused: string } | null>;
-  /** Each of `files` read again for the report, on the stage's own page (rig.ts); none on any other page. */
-  readAgain?: (files: readonly string[]) => void;
-  report: PageReport | null;
   reports: number;
   /** Whether state `key`'s drawing is settled: fonts loaded, no finite animation running in it. */
   settled?: (key: string) => boolean;
@@ -753,6 +748,7 @@ declare global {
     /** A module an update names didn't run: its own address in the document, as it stood. */
     "cawco:update-failed": CustomEvent<string>;
     "cawco:updates": CustomEvent<string[]>;
+    [SECTION_BEHIND]: CustomEvent<string>;
     [SECTION_WRITTEN]: CustomEvent<string>;
     [SECTION_BROKEN]: CustomEvent<{ error: StageError; files: string[] }>;
     [SECTION_MENDED]: CustomEvent<string[]>;
@@ -809,19 +805,30 @@ export interface Mode {
   updated: () => void;
 }
 
+/** What the stage's own page boots its reader with. */
+export interface ReaderHost {
+  /** An error of no document it reads in, kept among the page's own. */
+  heard: (error: unknown) => void;
+  /** A page on a width's document of its own, the files as they stand, for `files`' sections; read by the reader alone, which closes it. */
+  open: (files: string[]) => Page;
+  /** `files`' sections held while the page stands, and `heard` told each save of them. */
+  saves: (files: string[], heard: (saved: SectionSaved) => void) => void;
+  state: CanvasState;
+}
+
 /**
  * The stage's own page's reader of the render report (rig.ts, which only
- * the `by=stage` entry imports): what the page's shared work and its mode
- * tell it. None on a page a person uses: such a page draws and reads
- * nothing for the report.
+ * the `by=stage` entry imports): what the page's shared work and its
+ * pictures ask of it. None on a page a person uses: such a page draws and
+ * reads nothing for the report.
  */
 export interface Reader {
+  /** The interactions story `story` of states file `file` reaches, once read. */
+  interactions: (file: string, story: string) => Promise<Interaction[]>;
   /** A report soon, once the page has been quiet a moment. */
   later: () => void;
-  /** A section shown, or swapped in place by a save: read for the report. */
-  read: (section: Section) => void;
   /** The page's sweep: each states file its address takes, loaded, read and posted in turn. */
-  sweep: () => Promise<void>;
+  sweep: () => void;
 }
 
 /** What the page shares with its mode and its reader: its sections, mounting, dressing. */
@@ -832,6 +839,8 @@ export interface Page {
   argsOf: (section: Section, name: string) => Record<string, unknown>;
   readonly base: string;
   readonly by: PageBy;
+  /** Its width's document taken out, and what its stories hold of their own let go. */
+  close: () => void;
   /** A story's CSF object (a function story is its `render`). */
   csfOf: (mod: Record<string, unknown>, name: string) => Csf | null;
   /** The agent's dials the page sets: the address's spec's until the panel says its own. */
@@ -843,10 +852,9 @@ export interface Page {
     story: Story,
     fills: boolean
   ) => void;
-  /** The card a section whose module didn't load says it in. */
   /** Story `story` of `section` stands drawn, with nothing thrown: a live stage lets go of what this page met of it. */
   drew: (section: Section, story: string) => void;
-  /** The page's own errors, the newest 20, and a line saying how many more there were. */
+  /** The canvas page's errors and those of this page's own document, the newest 20 of each, and a line saying how many more there were. */
   errorsNow: () => PageError[];
   /** What stands where a section that didn't load would, or its story `story` that threw (fault.ts): its Try again runs `again`. */
   failedCard: (
@@ -881,8 +889,6 @@ export interface Page {
   ownArgsOf: (section: Section, name: string) => Record<string, unknown>;
   readonly plans: Record<string, SectionPlan>;
   quietly: (promise: Promise<unknown>) => void;
-  /** The stage's own page's reader; null on every page a person uses. */
-  readonly reader: Reader | null;
   /** Its width's document opened, which `frame` is from then on: never handed out here, as a promise keeps what it answered, and a build opens others after it. */
   readonly ready: Promise<void>;
   /**

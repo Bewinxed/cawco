@@ -844,11 +844,14 @@ export function renderSaid(
 }
 
 /** The moves a report read: each flow move's animations, as the timeline lists them. */
-export const movesSaid = (report: RenderReport) =>
+export const movesSaid = (report: RenderReport, spec: CanvasSpec | undefined) =>
   report.sections.flatMap((section) =>
     section.moves.map((move) => ({
       from: move.from,
       to: move.to,
+      ...(move.direction === undefined
+        ? {}
+        : { direction: directionNamed(spec, section.file, move.direction) }),
       animations: move.animations.map((one) => ({
         target: one.target,
         property: one.property,
@@ -1073,14 +1076,17 @@ const FRAME_MAX = answerShare(1200);
  * one, kept to {@link FRAME_MAX}.
  */
 export const errorsSaid = (errors: StageError[]): ErrorSaid[] =>
-  errors.map((one) => ({
-    ...(one.kind ? { kind: one.kind } : {}),
-    file: one.file,
-    line: one.line,
-    column: one.column,
-    message: stageErrorReason(one.message),
-    ...(one.frame ? { frame: cutShort(one.frame, FRAME_MAX) } : {}),
-  }));
+  // One a person's page alone met is no part of what was drawn here: its agent hears it in a message of its own.
+  errors
+    .filter((one) => !one.viewer)
+    .map((one) => ({
+      ...(one.kind ? { kind: one.kind } : {}),
+      file: one.file,
+      line: one.line,
+      column: one.column,
+      message: stageErrorReason(one.message),
+      ...(one.frame ? { frame: cutShort(one.frame, FRAME_MAX) } : {}),
+    }));
 
 /** A stage as an answer says it: its compile errors are the answer's own `errors` ({@link errorsSaid}), said once. */
 export type StageSaid = WithoutErrors<StageState>;

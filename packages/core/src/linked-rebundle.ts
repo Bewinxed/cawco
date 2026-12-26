@@ -37,7 +37,7 @@ const packageName = (specifier: string): string =>
     .join("/");
 
 /** The linked folders of the packages a Vite config forces into its pre-bundle, found from its root. */
-const forcedFolders = (
+export const forcedFolders = (
   root: string,
   include: string[] | undefined
 ): string[] => [
@@ -48,6 +48,14 @@ const forcedFolders = (
       .filter((dir): dir is string => dir !== null)
   ),
 ];
+
+/** A linked package's own files, absolute, in order: all under `dir` but its `node_modules`. */
+export const packageFiles = (dir: string): string[] =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((file) => !file.split(sep).includes("node_modules"))
+    .sort();
 
 /**
  * The files of `folders` as they stand, in a few characters: each file's
@@ -64,12 +72,7 @@ const filesDigest = (
     hash.update(`${patch}\0`).update(readFileSync(patch));
   }
   for (const dir of [...folders].sort()) {
-    const files = readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => join(entry.parentPath, entry.name))
-      .filter((file) => !file.split(sep).includes("node_modules"))
-      .sort();
-    for (const file of files) {
+    for (const file of packageFiles(dir)) {
       // One gone since the listing (a formatter's own temporary file) is no file of it: thrown, it failed the whole restart.
       const stat = statSync(file, { throwIfNoEntry: false });
       if (stat) {

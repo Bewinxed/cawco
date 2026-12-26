@@ -37,7 +37,7 @@ interface SheetContext {
   resolve: (source: string, importer: string) => Promise<{ id: string } | null>;
 }
 
-const STYLESHEET = /\.css$/u;
+export const STYLESHEET = /\.css$/u;
 /** The same by its module's id, whatever its query. */
 const STYLED = /\.css(?:\?|$)/u;
 const PACKAGED = /[\\/]node_modules[\\/]/u;
@@ -64,6 +64,26 @@ const tailwind3 = (root: string): boolean => {
   }
 };
 
+/** The stylesheets stylesheet `file` (`text`) names in an `@import`, those on disk: a relative one beside it, any other by `find`. */
+export async function sheetImports(
+  file: string,
+  text: string,
+  find: (source: string, importer: string) => Promise<string | null | undefined>
+): Promise<string[]> {
+  const found: string[] = [];
+  for (const [, source = ""] of text
+    .replace(BLOCK_COMMENT, "")
+    .matchAll(IMPORT)) {
+    const at = source.startsWith(".")
+      ? resolve(dirname(file), source)
+      : await find(source, file);
+    if (at && STYLESHEET.test(at) && existsSync(at)) {
+      found.push(at);
+    }
+  }
+  return found;
+}
+
 /** Whether stylesheet `file` (`text`), or one it imports, writes Tailwind's utilities. */
 async function writesUtilities(
   context: SheetContext,
@@ -72,19 +92,18 @@ async function writesUtilities(
   seen = new Set<string>()
 ): Promise<boolean> {
   seen.add(file);
-  const css = text.replace(BLOCK_COMMENT, "");
-  if (UTILITIES.test(css)) {
+  if (UTILITIES.test(text.replace(BLOCK_COMMENT, ""))) {
     return true;
   }
-  for (const [, source = ""] of css.matchAll(IMPORT)) {
-    const found = source.startsWith(".")
-      ? resolve(dirname(file), source)
-      : (await context.resolve(source, file))?.id.split("?")[0];
+  const imports = await sheetImports(
+    file,
+    text,
+    async (source, importer) =>
+      (await context.resolve(source, importer))?.id.split("?")[0]
+  );
+  for (const found of imports) {
     if (
-      found &&
       !seen.has(found) &&
-      STYLESHEET.test(found) &&
-      existsSync(found) &&
       (await writesUtilities(context, found, readFileSync(found, "utf8"), seen))
     ) {
       return true;

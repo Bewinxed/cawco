@@ -10,11 +10,10 @@
  * reads the same report.
  *
  * The page is kept: one per canvas in use ({@link KeptReader}), opened by
- * the first read of it and left open, so Vite's HMR reaches it and it reads
- * each save as it lands. A read asks it for the stage's report once that
+ * the first read of it and left open, so the stage tells it of each save and
+ * it reads that as it lands. A read asks it for the stage's report once that
  * holds a draw of the files as they stand (core `readerOwed`), asking it to
- * read a file again where a change reached the file and no module of its
- * page. "In use" is the stage's own word: a kept page closes when its
+ * draw at once a file the report owes and it is not drawing. "In use" is the stage's own word: a kept page closes when its
  * stage sleeps, stops or starts again ({@link closeReaders}, from the
  * stage's `kill`), and when no read has asked for it for the stage's idle
  * time ({@link idleReaders}, from the stage's watch). A page closed under a
@@ -68,6 +67,7 @@ import {
   type RenderReport,
   readerOwed,
   type SectionUndrawn,
+  type StageError,
   type StageRendered,
   type StripRead,
   type StripStand,
@@ -96,13 +96,13 @@ import {
   untilLetGo,
 } from "./frame-picture";
 import {
+  drawNow,
   fieldBeside,
   fieldHolds,
   hearShapes,
   layoutNow,
   partNow,
   partsNow,
-  readAgainNow,
   rulesMade,
   setNow,
   shapeStill,
@@ -118,13 +118,6 @@ import { measureMove } from "./stage-measure";
 const POLL_MS = 250;
 /** The quiet a page keeps after its last report before it is read. Ours: the canvas posts 200 ms after its last change. */
 const SETTLE_MS = 600;
-/**
- * How long a file the stage's report owes a read of must stand unread by
- * the kept page before the page is asked to read it again: past Vite's
- * watcher and its HMR message, so a save's own update reaches the page
- * first and the ask is for a change no module of the page took. Ours.
- */
-const READ_AGAIN_MS = 1000;
 /** Device px to a CSS px in a picture with its alignment guides: their 1px lines and their labels' small mono face read sharp. The owner's ask: "render in a high resolution". */
 const LAYOUT_SCALE = 2;
 
@@ -743,14 +736,14 @@ async function gotoCanvas(page: Page, url: string): Promise<void> {
   }
 }
 
-/** The stage's report of `files`, as it keeps it now, the host's problems left out (the daemon reads them as the stage's, `ensureStage`). */
+/** The stage's report of `files`, as it keeps it now, and the problems it keeps with it. */
 async function stageReport(
   origin: string,
   files: readonly string[],
   directions: RenderAsk["directions"],
   /** The width and scheme its frames are drawn at (core `viewDrawnKey`); "" for a read that names neither. */
   view = ""
-): Promise<RenderReport> {
+): Promise<{ errors: StageError[]; report: RenderReport }> {
   const query = new URLSearchParams(
     files.map((file): [string, string] => ["file", file])
   );
@@ -765,10 +758,8 @@ async function stageReport(
   if (!answer.ok) {
     throw new Error(`The stage did not answer its report (${answer.status}).`);
   }
-  const { errors: _errors, ...report } = ReportAnswerSchema.parse(
-    await answer.json()
-  );
-  return report;
+  const { errors, ...report } = ReportAnswerSchema.parse(await answer.json());
+  return { errors, report };
 }
 
 /**
@@ -799,10 +790,10 @@ async function loadedLive(
  * stand: the stage's report, read every {@link POLL_MS}, until it owes no
  * read of them (core `readerOwed`), waited on while the page shows life
  * ({@link pageLive}); a page gone quiet, or a read its asker let go,
- * answers as far as it got. A file it owes that the page is not reading (a
- * change reached the file and no module of the page, or its load failed)
- * is asked of the page again, once for each content of it. Fails when the
- * page closes under it.
+ * answers as far as it got. A file it owes that the page is not drawing (a
+ * save the page is yet to hear of, or a load that failed) is asked of the
+ * page at once, once for each content of it. Fails when the page closes
+ * under it.
  */
 async function readKept(
   pages: StagePages,
@@ -814,11 +805,9 @@ async function readKept(
   kept.readAt = Date.now();
   await loadedLive(pages, kept, asker);
   const { page } = kept;
-  /** The content of each file last asked to be read again, by its hash. */
+  /** The content of each file last asked of the page, by its hash. */
   const asked = new Map<string, string>();
-  /** When each owed file was first seen with the page reading none of it, by its file. */
-  const idleSince = new Map<string, number>();
-  let report = await stageReport(pages.origin, files, directions);
+  let { errors, report } = await stageReport(pages.origin, files, directions);
   let said: SweepRead | null = null;
   let looks = 0;
   /** The report and the sweep as the last look read them: a look that reads them otherwise is the page's sign of life. */
@@ -832,16 +821,12 @@ async function readKept(
       alive();
     }
   };
-  // One look: the report read again (after the first), done once it owes nothing; else the page's sweep read, and each owed file it is not reading asked of it again.
+  // One look: what the page is drawing, then the report (the first look has it); done once that owes nothing, else each file it owes asked of the page. In that order: a file the page had done with and the report owes after was saved since, never one whose draw came between the two.
   const look = fromPromise(async (): Promise<boolean> => {
-    if (looks > 0) {
-      report = await stageReport(pages.origin, files, directions);
-    }
-    looks += 1;
-    const owed = readerOwed(report, directions);
-    if (owed.length === 0) {
+    if (looks === 0 && readerOwed(report, directions).length === 0) {
       return true;
     }
+    looks += 1;
     if (kept.closed) {
       throw new Error(words.readerGone);
     }
@@ -849,26 +834,26 @@ async function readKept(
     if (now !== "stopped") {
       said = now;
     }
+    ({ errors, report } = await stageReport(pages.origin, files, directions));
+    const owed = readerOwed(report, directions);
+    if (owed.length === 0) {
+      return true;
+    }
     heardMove();
-    const reading = new Set(said?.swept ? said.drawing : files);
-    const idle = owed.filter((file) => {
-      if (reading.has(file)) {
-        idleSince.delete(file);
-        return false;
-      }
-      const since = idleSince.get(file) ?? Date.now();
-      idleSince.set(file, since);
-      const hash = report.sections.find((one) => one.file === file)?.hash;
-      return Date.now() - since >= READ_AGAIN_MS && asked.get(file) !== hash;
-    });
+    // A page that has yet to boot sweeps them all.
+    const drawing = new Set(
+      now === null || now === "stopped" ? files : now.drawing
+    );
+    const hashOf = (file: string): string =>
+      report.sections.find((one) => one.file === file)?.hash ?? "";
+    const idle = owed.filter(
+      (file) => !drawing.has(file) && asked.get(file) !== hashOf(file)
+    );
     if (idle.length > 0) {
       for (const file of idle) {
-        asked.set(
-          file,
-          report.sections.find((one) => one.file === file)?.hash ?? ""
-        );
+        asked.set(file, hashOf(file));
       }
-      await page.evaluate(readAgainNow, idle).catch((error: unknown) => {
+      await page.evaluate(drawNow, idle).catch((error: unknown) => {
         throw kept.closed ? new Error(words.readerGone) : error;
       });
     }
@@ -901,9 +886,10 @@ async function readKept(
   }
   const owed = new Set(readerOwed(report, directions));
   if (owed.size === 0) {
-    return { report, undrawn: [] };
+    return { errors, report, undrawn: [] };
   }
   return {
+    errors,
     report,
     undrawn: files
       .filter((file) => owed.has(file))
@@ -1243,7 +1229,7 @@ async function drawAsked(
         first: firsts?.[file] ?? null,
       }));
     // The stage's report: every section as its last draw left it, the ones this read drew and the ones it did not.
-    const report = await stageReport(
+    const { errors, report } = await stageReport(
       pages.origin,
       ask.files,
       ask.directions,
@@ -1255,6 +1241,7 @@ async function drawAsked(
         throw new Error(words.readerGone);
       }
       return {
+        errors,
         report,
         undrawn,
         ...unread,
@@ -1268,9 +1255,16 @@ async function drawAsked(
     }
     if (!state) {
       const png = await sheetPicture(page, report, opened.viewport, asker);
-      return { report, undrawn, ...unread, png: png.toString("base64") };
+      return {
+        errors,
+        report,
+        undrawn,
+        ...unread,
+        png: png.toString("base64"),
+      };
     }
     return {
+      errors,
       report,
       undrawn,
       ...unread,

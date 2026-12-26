@@ -45,6 +45,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import {
+  type Dirent,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -73,8 +74,10 @@ import { type CodePlace, placeAskedIn } from "@cawco/core/code-place";
 import { intoHead } from "@cawco/core/html-head";
 import { isRecord } from "@cawco/core/is-record";
 import {
+  forcedFolders,
   linkedFolder as linkedFolderFrom,
   linkedRebundle,
+  packageFiles,
 } from "@cawco/core/linked-rebundle";
 import { madeKept } from "@cawco/core/made-once";
 import type { SectionPlan } from "@cawco/core/section-plan";
@@ -85,6 +88,7 @@ import {
   CANVAS_PLAN_ID,
   type ComponentDoc,
   canvasOf,
+  EDITION_META,
   fileStoryRef,
   filesNamed,
   GENERATION_PARAM,
@@ -98,6 +102,7 @@ import {
   type PageError,
   type PageSection,
   type PagesLooked,
+  type PostedAnswer,
   type PostedReport,
   RENDER_STATE_PARAM,
   RENDERED_PATH,
@@ -107,12 +112,15 @@ import {
   type RenderReport,
   type ReportAnswer,
   SAID_PATH,
+  SECTION_BEHIND,
   SECTION_BROKEN,
   SECTION_MENDED,
   SECTION_MISSING,
+  SECTION_SAVED,
   SECTION_SWAPPED,
   SECTION_WRITTEN,
   type SectionRender,
+  type SectionSaved,
   type SectionSheet,
   type SectionUnloaded,
   SHEET_PATH,
@@ -227,6 +235,7 @@ import {
   writeStoryOp,
 } from "./story-file";
 import { syncPipes } from "./sync-pipes";
+import { tailwindRenewed } from "./tailwind-renewed";
 import {
   preloadTune,
   tuneMoved,
@@ -234,7 +243,13 @@ import {
   tuneWarmCss,
 } from "./tune/host-trace";
 import { tuneWritten } from "./tune/write";
-import { statesFileAt, statesNamesOf, uiMocks } from "./ui-mocks";
+import {
+  STYLESHEET,
+  sheetImports,
+  statesFileAt,
+  statesNamesOf,
+  uiMocks,
+} from "./ui-mocks";
 
 /** What the stage uses of a module node in Vite's graph. */
 interface ModuleNode {
@@ -272,20 +287,31 @@ interface DevServer {
   };
   environments: {
     client: {
+      config: { optimizeDeps?: { include?: string[] } };
       /** Vite's optimizer of the project's dependencies: its `browserHash` names the deps it last built (each served at `?v=<hash>`); each dependency found since, with the build that bundles it while it runs. */
       depsOptimizer?: {
         metadata: {
           browserHash: string;
           discovered: Record<string, { processing?: Promise<void> }>;
+          /** Each dependency built, with where it stands and the file it was built from. */
+          optimized?: Record<string, { file: string; src?: string }>;
         };
       } | null;
       /** Vite's HMR channel to the pages: the stage's own events ({@link SECTION_HELD}, {@link SECTION_WRITTEN}) are typed by the augmentation of its `CustomEventMap` below. */
       hot: ViteDevServer["environments"]["client"]["hot"];
       pluginContainer: {
+        /** What every module Vite reads goes through, whichever plugin answers it. */
+        load: (id: string, ...rest: unknown[]) => Promise<unknown>;
         resolveId: (
           id: string,
-          importer?: string
+          importer?: string,
+          options?: { custom?: Record<string, unknown> }
         ) => Promise<{ id: string } | null>;
+        /** Every plugin's hook of a file the watcher reports. */
+        watchChange: (
+          file: string,
+          change: { event: "create" | "delete" | "update" }
+        ) => Promise<void>;
       };
       /** Vite's own transform of `url` ahead of a page's ask (its `warmupRequest`): kept in its graph, an error logged and passed by. */
       warmupRequest: (url: string) => Promise<void>;
@@ -1070,27 +1096,73 @@ const addressOf = (file: string): string =>
     ? `/${relative(root, file).split(sep).join("/")}`
     : `/@fs${file}`;
 
-/** The project files module `file` (absolute) imports, as Vite serves it ({@link importsOf}). */
+/** The project files module `file` (absolute) imports, as Vite serves it ({@link importsOf}); a stylesheet's, as it names them, since what Vite serves of it is one sheet. */
 const importedFiles = async (file: string): Promise<string[]> =>
-  (await importsOf(addressOf(file))).flatMap((one) =>
-    one.file ? [one.file] : []
+  STYLESHEET.test(file)
+    ? await sheetImports(file, readFileSync(file, "utf8"), resolved)
+    : (await importsOf(addressOf(file))).flatMap((one) =>
+        one.file ? [one.file] : []
+      );
+
+/** What every story of the project stands in, by its files: the app's global styles ({@link globalStyles}) and its preview file. */
+async function standsIn(): Promise<string[]> {
+  const preview = previewFile();
+  const styles = await Promise.all(
+    globalStyles().map((one) =>
+      isAbsolute(one) && existsSync(one)
+        ? one
+        : resolved(one, join(root, "index.html"))
+    )
   );
+  return [
+    ...(preview ? [preview] : []),
+    ...styles.filter((one) => one !== null),
+  ];
+}
 
-/** What the stage makes in the project's folder: its pre-bundled packages ({@link CACHE_DIR}), its builds. The project's own mock files stand beside it (core ui-mocks.ts), and a design is drawn from them. */
-const STAGE_MADE = join(root, ".cawco", "stage") + sep;
+/** A file an edit may reach: no installed package's, and none the stage makes in its own folder ({@link OWN_DIR}), the packages Vite pre-bundles there among them ({@link bundledFrom}). A linked workspace package's is one, outside the toolchain root where the project's own are. */
+const editedFile = (file: string): boolean =>
+  isAbsolute(file) &&
+  !file.includes(`${sep}node_modules${sep}`) &&
+  !file.startsWith(`${OWN_DIR}${sep}`);
 
-/** A file of the project's own: inside the toolchain root, not a package, pre-bundled or not, nor anything else the stage makes there. */
+/** The linked packages Vite bundles ahead for the stage's pages, by their folders (core linked-rebundle.ts): a page draws from the bundle, never from a file of theirs. */
+const bundledPackages = (dev: DevServer): string[] => {
+  let folders = bundledBy.get(dev);
+  if (!folders) {
+    folders = forcedFolders(
+      root,
+      dev.environments.client.config.optimizeDeps?.include
+    );
+    bundledBy.set(dev, folders);
+  }
+  return folders;
+};
+/** Each server's, read once: its config names them for as long as it runs. */
+const bundledBy = new WeakMap<DevServer, string[]>();
+
+/** The linked package that `file`, one Vite pre-bundled, was made of; undefined for an installed one's, which no edit reaches. */
+const bundledFrom = (dev: DevServer, file: string): string | undefined => {
+  const { optimized = {} } =
+    dev.environments.client.depsOptimizer?.metadata ?? {};
+  const src = Object.values(optimized).find((one) => one.file === file)?.src;
+  return src
+    ? bundledPackages(dev).find((dir) => src.startsWith(`${dir}${sep}`))
+    : undefined;
+};
+
+/** A file of the project's own: inside the toolchain root, not a package, nor anything the stage makes there. */
 const ownFile = (file: string): boolean =>
-  file.startsWith(`${root}${sep}`) &&
-  !file.startsWith(STAGE_MADE) &&
-  !file.includes(`${sep}node_modules${sep}`);
+  file.startsWith(`${root}${sep}`) && editedFile(file);
 
 /**
  * What a states file's frames are drawn from (absolute paths).
  *
- * `files`, sorted: the states file, the components it mounts, the project's
- * own files those import, all the way down ({@link importedFiles}), and its
- * stories' private modules ({@link ownSet}). Its section's hash is of these
+ * `files`, sorted: the states file, the components it mounts, what every
+ * story stands in ({@link standsIn}), the files those import that an edit
+ * may reach ({@link editedFile}), all the way down ({@link importedFiles}),
+ * each linked package Vite bundled that one of them imports, whole ({@link
+ * bundledFrom}), and its stories' private modules ({@link ownSet}). Its section's hash is of these
  * files, and a save of any of them reaches the section (the plugin's
  * `hotUpdate`).
  *
@@ -1109,14 +1181,26 @@ interface Drawn {
 async function drawnFrom(file: string): Promise<Drawn> {
   const abs = storyAt(file);
   const files = new Set<string>([abs]);
-  let level = await mountedFiles(abs, readFileSync(abs, "utf8")).catch(
-    () => []
-  );
+  let level = [
+    ...(await mountedFiles(abs, readFileSync(abs, "utf8")).catch(() => [])),
+    ...(await standsIn()),
+  ];
+  /** The linked packages Vite bundled that any of them imports. */
+  const bundled = new Set<string>();
   while (level.length > 0) {
+    for (const one of level) {
+      const made =
+        server && one.startsWith(`${CACHE_DIR}${sep}`)
+          ? bundledFrom(server, one)
+          : undefined;
+      if (made) {
+        bundled.add(made);
+      }
+    }
     const fresh = [
       ...new Set(
         level.filter(
-          (one) => !files.has(one) && ownFile(one) && existsSync(one)
+          (one) => !files.has(one) && editedFile(one) && existsSync(one)
         )
       ),
     ];
@@ -1128,22 +1212,30 @@ async function drawnFrom(file: string): Promise<Drawn> {
   const own = await ownSetOf(file).catch(() => null);
   const held = (ownHolders.get(file) ?? 0) > 0;
   return {
-    files: [...new Set([...files, ...(own?.files ?? [])])].sort(),
+    files: [
+      ...new Set([
+        ...files,
+        ...(own?.files ?? []),
+        ...[...bundled].flatMap(packageFiles),
+      ]),
+    ].sort(),
     reloads: new Set([abs, ...(held ? (own?.files ?? []) : [])]),
   };
 }
 
-/** The event a canvas page sends the stage over Vite's HMR channel as it loads a section: `{ file, key }`, its states file from the root and the module key its document stands at. */
+/** The event a canvas page sends the stage over Vite's HMR channel as it loads a section: `{ file, key, edition }`, its states file from the root, and the module key and edition its document stands at. */
 const SECTION_HELD = "cawco:section-held";
 
 /** The stage's own events over Vite's HMR channel, in Vite's own map of them (`vite/types/customEvent.d.ts`), so `hot.send` and `hot.on` carry their payloads. */
 declare module "vite/types/customEvent.d.ts" {
   interface CustomEventMap {
-    [SECTION_HELD]: { file: string; key: string };
+    [SECTION_HELD]: { edition?: number; file: string; key: string };
+    [SECTION_BEHIND]: { file: string };
     [SECTION_WRITTEN]: { file: string };
     [SECTION_BROKEN]: { error: StageError; files: string[] };
     [SECTION_MENDED]: { files: string[] };
     [SECTION_SWAPPED]: { files: string[] };
+    [SECTION_SAVED]: SectionSaved;
   }
 }
 
@@ -1188,33 +1280,6 @@ function holdSection(page: object, file: string): void {
   own.add(file);
   heldSections.set(file, (heldSections.get(file) ?? 0) + 1);
   checkersHeld ??= holdCheckers();
-}
-
-/**
- * A states file edited while no page holds its section (every page that
- * loaded it has closed): its section module's transform is kept with the
- * sheet read then, and the next page to load it drew that old list of
- * stories ("This canvas has no story named …" for one added since, while
- * the stories' own args, the file's own module, were new). Invalidated
- * here, its sheet is read anew on that next load. A held one is updated by
- * the plugin's `hotUpdate`, which the page hears.
- */
-function forgetUnheldSheet(
-  graph: {
-    getModuleById: (id: string) => ModuleNode | undefined;
-    invalidateModule: (mod: ModuleNode, ...rest: unknown[]) => void;
-  },
-  file: string,
-  timestamp: number
-): void {
-  for (const edited of statesNamesOf(root, file)) {
-    const unheld = heldSections.has(edited)
-      ? undefined
-      : graph.getModuleById(sectionIdOf(edited));
-    if (unheld) {
-      graph.invalidateModule(unheld, new Set(), timestamp, true);
-    }
-  }
 }
 
 /** Page `page` closed: each section no other page holds is let go. */
@@ -1340,20 +1405,21 @@ function updateReaches(
  * to load again (the save's update reaches its states file or a private
  * module of its stories, or no module of the graph holds the file);
  * `swapped`, the states files drawn from it otherwise, whose framework swaps
- * it in place. Each reached section's files are walked again on its next
- * save: this one may have added or dropped an import.
+ * it in place; `reached`, every one drawn from it, one whose section never
+ * loaded among them. Each reached section's files are walked again on its
+ * next save: this one may have added or dropped an import.
  */
 async function heldReached(
   graph: { getModuleById: (id: string) => ModuleNode | undefined },
   file: string,
   saved: ReadonlySet<ModuleNode>
-): Promise<{ reloaded: ModuleNode[]; swapped: string[] }> {
+): Promise<{ reached: string[]; reloaded: ModuleNode[]; swapped: string[] }> {
+  const reached: string[] = [];
   const reloaded: ModuleNode[] = [];
   const swapped: string[] = [];
   await Promise.all(
     [...heldSections.keys()].map(async (sheet) => {
-      const mod = graph.getModuleById(sectionIdOf(sheet));
-      if (!(mod && existsSync(storyAt(sheet)))) {
+      if (!existsSync(storyAt(sheet))) {
         return;
       }
       const { files, reloads } = await drawnSet(sheet);
@@ -1361,6 +1427,11 @@ async function heldReached(
         return;
       }
       runSync(Cache.invalidate(drawnKept, sheet));
+      reached.push(sheet);
+      const mod = graph.getModuleById(sectionIdOf(sheet));
+      if (!mod) {
+        return;
+      }
       if (saved.size === 0 || updateReaches(saved, reloads)) {
         reloaded.push(mod);
       } else {
@@ -1368,7 +1439,7 @@ async function heldReached(
       }
     })
   );
-  return { reloaded, swapped: swapped.sort() };
+  return { reached, reloaded, swapped: swapped.sort() };
 }
 
 /** The held states files drawn from the module at `address` ({@link SAID_PATH}): the one it is the section module of, else each whose files hold its file. */
@@ -1413,46 +1484,59 @@ async function saidAsked(
   }
   const files =
     module === null ? [file ?? ""] : await drawnFromModule(dev, module);
-  return files.map((one) => ({
-    error: own.findLast((each) => each.sheets.includes(one)) ?? null,
-    file: one,
-  }));
+  return await Promise.all(
+    files.map(async (one) => {
+      const from = existsSync(storyAt(one))
+        ? (await contentOf(dev, one)).files
+        : new Set<string>();
+      return {
+        error:
+          problemsOf(one, from).findLast((each) => each.kind !== "page") ??
+          null,
+        file: one,
+      };
+    })
+  );
+}
+
+/** The files a states file's frames are drawn from ({@link drawnFrom}; a held section's kept, {@link drawnSet}), and their content's hash. */
+interface Content {
+  files: ReadonlySet<string>;
+  hash: string;
 }
 
 /**
- * A states file's content hash: of every file its frames are drawn from
- * ({@link drawnFrom}; a held section's kept, {@link drawnSet}). Its
- * section's module carries it (`HASH`), a report is kept under it, and an
- * edit to any of those files makes its frames `unseen` until a browser
- * draws them again. Each file is read now: the set is kept, never the
- * bytes.
+ * States file `file`'s content as its files stand now: a report is kept
+ * under its hash, and an edit to any of them makes its frames `unseen`
+ * until a browser draws them again. Each file is looked at ({@link look})
+ * in one step with no wait in it, so a save no watcher has reported yet has
+ * taken its edition by the time this answers, and what is asked of the
+ * files right after ({@link savedSince}) is asked of these very bytes.
  */
-async function contentHash(file: string): Promise<string> {
-  return (await contentOf(file)).hash;
-}
-
-/** A states file's content hash ({@link contentHash}), and when the newest of its files last changed (its mtime, `Date.now()`'s clock). */
-async function contentOf(
-  file: string
-): Promise<{ changedAt: number; hash: string }> {
-  const { files } = heldSections.has(file)
-    ? await drawnSet(file)
-    : await drawnFrom(file);
+async function contentOf(dev: DevServer, file: string): Promise<Content> {
+  const files = heldSections.has(file)
+    ? (await drawnSet(file)).files
+    : new Set((await drawnFrom(file)).files);
   const hash = createHash("sha256");
-  let changedAt = 0;
+  let found = false;
   for (const one of files) {
-    changedAt = Math.max(
-      changedAt,
-      statSync(one, { throwIfNoEntry: false })?.mtimeMs ?? 0
-    );
+    lookPast(dev, one);
+    if (globMoved(one)) {
+      foundOtherwise(dev, one);
+      found = true;
+    }
     hash
       .update(relative(root, one))
       .update("\0")
-      .update(readFileSync(one))
+      .update(filesKnown.get(one)?.content ?? "")
       .update("\0");
   }
+  if (found) {
+    // A glob finds another file now, or one fewer: its section is drawn from others than these.
+    return await contentOf(dev, file);
+  }
   // @limit measured: 16 hex characters are 64 bits of SHA-256; the file sets one stage has hashed, so two collide after about 2^32 names
-  return { changedAt, hash: hash.digest("hex").slice(0, 16) };
+  return { files, hash: hash.digest("hex").slice(0, 16) };
 }
 
 const ASTRO_FILE = /\.astro$/u;
@@ -1834,6 +1918,15 @@ function previewFile(): string | null {
  * (`cawco:update-failed`, {@link hearsFailure}).
  */
 function entryModule(runtime: "runtime.js" | "reader.js"): string {
+  // The stage's own page holds every section it reads and hears each one's saves itself: the documents it reads them in come and go (canvas rig.ts).
+  const saves =
+    runtime === "reader.js"
+      ? `
+    saves: (files, heard) => {
+      for (const file of files) import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file, key: BASE.slice(${JSON.stringify(MODULES_PATH)}.length) });
+      import.meta.hot?.on(${JSON.stringify(SECTION_SAVED)}, heard);
+    },`
+      : "";
   return `const BASE = new URL(import.meta.url).pathname.replace(/\\/@id\\/.*$/, "");
 const at = (address) => new URL(BASE + address, location.href).href;
 let linked;
@@ -1848,7 +1941,8 @@ if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PAR
     adapter: { mountStory },
     shared: ${sharedLoad()},
     load: (file, fresh) => {
-      import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file, key: BASE.slice(${JSON.stringify(MODULES_PATH)}.length) });
+      const edition = Number(document.querySelector('meta[name="${EDITION_META}"]')?.content);
+      import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file, key: BASE.slice(${JSON.stringify(MODULES_PATH)}.length), ...(edition && !fresh ? { edition } : {}) });
       return import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL}" + encodeURIComponent(file) + ".js" + (fresh ? "?t=" + Date.now() : ""));
     },
     live: {
@@ -1877,6 +1971,7 @@ if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PAR
     });
     import.meta.hot.on("vite:afterUpdate", () => dispatchEvent(new CustomEvent("cawco:after-update")));
     import.meta.hot.on(${JSON.stringify(SECTION_WRITTEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_WRITTEN)}, { detail: data.file })));
+    import.meta.hot.on(${JSON.stringify(SECTION_BEHIND)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_BEHIND)}, { detail: data.file })));
     import.meta.hot.on(${JSON.stringify(SECTION_BROKEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_BROKEN)}, { detail: data })));
     import.meta.hot.on(${JSON.stringify(SECTION_MENDED)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_MENDED)}, { detail: data.files })));
     import.meta.hot.on(${JSON.stringify(SECTION_SWAPPED)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_SWAPPED)}, { detail: data.files })));
@@ -1886,7 +1981,7 @@ if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PAR
   window.${LISTENING} = import("${VIRTUAL_STAGE}${runtime}").then(({ boot }) => boot({
     root: ${JSON.stringify(root)},
     tokens: ${JSON.stringify(CANVAS_TOKENS)},
-    faces: ${JSON.stringify(CANVAS_FACES)},
+    faces: ${JSON.stringify(CANVAS_FACES)},${saves}
   }));
 }
 `;
@@ -2081,28 +2176,54 @@ function keepDrawing(
 /**
  * Keeps what the stage's own page posted (its body, unchecked until here):
  * each section under its file, stamped with its content hash as its files
- * stand now (`contentOf`, read here and never on the page's path). A
- * section read from code loaded before its files last changed (its
- * `readFrom`) is not kept: it would stand as a draw of the files after a
- * save it never saw. It stays drawing, and the page reads it again as the
- * save reaches it. The page reads each file whole, so a post stands for
- * its section entire.
+ * stand now ({@link contentOf}, read here and never on the page's path).
+ *
+ * A section whose files were saved since the document it was drawn in was
+ * served (`edition`, {@link savedSince}) is not kept, nor its failure or its
+ * stories' throws: it would stand as a draw of the files after a save it
+ * never saw. It is answered in `again`, and the page draws it in a new
+ * document. The page reads each file whole, so a post stands for its
+ * section entire.
  */
-async function keepReport(body: unknown): Promise<void> {
+async function keepReport(
+  dev: DevServer,
+  body: unknown
+): Promise<PostedAnswer> {
   const report: PostedReport = PostedReportSchema.parse(body);
-  const standing = await metStanding();
-  keepUnloaded(report.unloaded, report.sections, standing);
-  keepThrew(report.threw, report.sections, standing);
-  keepDrawing(report.sections, report.drawing);
-  for (const drawn of report.sections) {
-    if (!storyFile(drawn.file)) {
+  const { edition } = report;
+  const contents = new Map<string, Content>();
+  const again = new Set<string>();
+  for (const { file } of [
+    ...report.sections,
+    ...report.unloaded,
+    ...report.threw,
+  ]) {
+    if (!storyFile(file) || contents.has(file) || again.has(file)) {
       continue;
     }
-    const content = await contentOf(drawn.file);
-    if (content.changedAt > (report.readFrom[drawn.file] ?? 0)) {
-      drawingSaid.set(drawn.file, performance.now());
-      continue;
+    // A states file taken away since has no content to have drawn.
+    const content = existsSync(storyAt(file))
+      ? await contentOf(dev, file)
+      : null;
+    if (
+      content &&
+      !savedSince(content.files, edition) &&
+      !bundleBehind(dev, content.files)
+    ) {
+      contents.set(file, content);
+    } else {
+      again.add(file);
     }
+  }
+  const current = <T extends { file: string }>(all: T[]): T[] =>
+    all.filter(({ file }) => contents.has(file));
+  const sections = current(report.sections);
+  const standing = await metStanding(dev);
+  keepUnloaded(current(report.unloaded), sections, standing, edition);
+  keepThrew(current(report.threw), sections, standing, edition);
+  keepDrawing(sections, [...report.drawing, ...again]);
+  for (const drawn of sections) {
+    const hash = contents.get(drawn.file)?.hash ?? "";
     const place = reportKey(
       drawn.file,
       report.directions ?? "",
@@ -2114,7 +2235,7 @@ async function keepReport(body: unknown): Promise<void> {
       errors: report.page.errors.map(sourced),
       section: {
         ...drawn,
-        hash: content.hash,
+        hash,
         frames: drawn.frames.map((frame) =>
           frame.error ? { ...frame, error: sourced(frame.error) } : frame
         ),
@@ -2124,6 +2245,7 @@ async function keepReport(body: unknown): Promise<void> {
       },
     });
   }
+  return { again: [...again] };
 }
 
 /**
@@ -2164,18 +2286,23 @@ function sourced(error: PageError): PageError {
 const FILE_URL = /^file:\/\//u;
 
 /**
- * The state of each frame of states file `file` (from the root) no current
- * draw holds: failed with the stage's words for the problem standing on
- * its sheet (a module of it that doesn't compile, or a page that couldn't
- * load its section), else unseen. A states file that isn't written has no
- * frames to say it on.
+ * The state of each frame of states file `file` (from the root), drawn from
+ * `files`, no current draw holds: failed with the stage's words for the
+ * problem standing on its sheet (a module of it that doesn't compile, or a
+ * page that couldn't load its section), else unseen, as is one whose
+ * problem was met before a save of them. A states file that isn't written
+ * has no frames to say it on.
  */
-function unloadedState(file: string): {
+function unloadedState(
+  file: string,
+  files: ReadonlySet<string>
+): {
   error?: PageError;
   state: "failed" | "unseen";
 } {
-  const standing = [...stageErrors.values()].find(
-    (one) => one.kind !== "missing" && one.sheets.includes(file)
+  // One a person's page alone met is no draw of the reader's: the section is still to be drawn.
+  const standing = problemsOf(file, files).find(
+    (one) => one.kind !== "missing" && !one.viewer
   );
   return standing
     ? {
@@ -2217,29 +2344,33 @@ function sheetFindings(
  * The canvas of `files` as the stage knows it: each section's newest
  * report, its frames `unseen` when the file or a component it mounts
  * changed since it was drawn (or no browser ever drew it), `failed` with the
- * page's error when a page couldn't load its section.
+ * page's error when a page couldn't load its section; with every problem the
+ * stage keeps but those of `files` met before a save of them, which are of
+ * code that is gone ({@link problemsOf}).
  */
 async function reportOf(
+  dev: DevServer,
   files: string[],
   /** The set of arg directions its frames are drawn in (core `directionsDrawnKey`), "" for none. */
   directions = "",
   /** The width and scheme its frames are drawn at (core `viewDrawnKey`), "" for a read that names neither. */
   view = ""
-): Promise<RenderReport> {
+): Promise<ReportAnswer> {
   const sections: SectionRender[] = [];
+  const problems: StageError[] = [];
   const unnamed: string[] = [];
   const widthOnly: string[][] = [];
   const codeNamed: { story: string; word: string }[] = [];
   const froms: Record<string, string | null> = {};
-  let newest: {
-    at: string;
-    by: RenderReport["by"];
-    errors: PageError[];
-  } | null = null;
+  /** When each was last drawn, and those draws that are of the files as they stand: only theirs are page errors still so. */
+  const drawnAt: string[] = [];
+  const current: { at: string; errors: PageError[] }[] = [];
+  await lookForFound(dev);
   for (const file of files) {
     const abs = storyAt(file);
     // Not written: nothing to draw; its problem is kept beside (`keepMissing`).
     if (!existsSync(abs)) {
+      problems.push(...problemsOf(file, new Set()));
       sections.push({
         file,
         title: file,
@@ -2260,17 +2391,19 @@ async function reportOf(
     widthOnly.push(...said.widthOnly);
     codeNamed.push(...said.codeNamed);
     Object.assign(froms, said.froms);
-    const hash = await contentHash(file);
+    const { files: from, hash } = await contentOf(dev, file);
+    problems.push(...problemsOf(file, from));
     const kept = reports.get(reportKey(file, directions, view));
-    if (kept && (!newest || kept.at > newest.at)) {
-      newest = kept;
+    if (kept) {
+      drawnAt.push(kept.at);
     }
     // A draw of the files as they stand: said with when and by whom, which the hub keeps past this process (hub artifacts/component.ts `drawsHeld`).
     if (kept && kept.section.hash === hash) {
+      current.push(kept);
       sections.push({ ...kept.section, drawn: { at: kept.at, by: kept.by } });
       continue;
     }
-    const failed = unloadedState(file);
+    const failed = unloadedState(file, from);
     const stale = failed.error ? [] : (kept?.section.frames ?? []);
     sections.push({
       file,
@@ -2302,15 +2435,24 @@ async function reportOf(
     });
   }
   return {
-    at: newest?.at ?? new Date(0).toISOString(),
+    at: drawnAt.toSorted().at(-1) ?? new Date(0).toISOString(),
     by: "stage",
-    page: { errors: newest?.errors ?? [] },
+    page: {
+      errors:
+        current.toSorted((a, b) => a.at.localeCompare(b.at)).at(-1)?.errors ??
+        [],
+    },
     sections,
     unnamed,
     widthOnly,
     codeNamed,
     froms,
     ...drawingOf(files),
+    errors: [...stageErrors.values()].filter(
+      (one) =>
+        problems.includes(one) ||
+        !one.sheets.some((sheet) => files.includes(sheet))
+    ),
   };
 }
 
@@ -2395,8 +2537,12 @@ const graphModules = (dev: DevServer, urls: string[]): Promise<GraphModule[]> =>
  * at ({@link GENERATION_PARAM}), so each names the modules of the page's
  * own generation, an edit between the two or none.
  */
-let widthGraphs: { key: string; graphs: Map<string, GraphModule[]> } | null =
-  null;
+let widthGraphs: {
+  /** The edition its graphs were gathered at. */
+  edition: number;
+  graphs: Map<string, GraphModule[]>;
+  key: string;
+} | null = null;
 
 /** The graph a width's document loads, by its entry and its sections. */
 const widthGraphName = (entry: string, loaded: string[]): string =>
@@ -2444,6 +2590,7 @@ async function canvasPageGraph(
   entry: string,
   loaded: string[]
 ): Promise<{ key: string; urls: string[] }> {
+  const edition = editions;
   const runtime =
     by === "stage" ? CANVAS_READER_RUNTIME : CANVAS_RUNTIME_MODULE;
   // Nothing is answered until all of it is compiled, 20 s for a whole conversation in a new workspace: said as it begins and ends, so the log names the wait.
@@ -2464,8 +2611,9 @@ async function canvasPageGraph(
   // One key for the page's tags and its graph's list, read once its graph has settled.
   const key = generationOf(dev);
   if (widthGraphs?.key !== key) {
-    widthGraphs = { key, graphs: new Map() };
+    widthGraphs = { edition, key, graphs: new Map() };
   }
+  widthGraphs.edition = Math.min(widthGraphs.edition, edition);
   const name = widthGraphName(entry, loaded);
   widthGraphs.graphs.set(name, frames);
   // Linked while the page loads: its width's document asks for it next, and says what went wrong.
@@ -2478,19 +2626,21 @@ async function widthDocumentLink(
   dev: DevServer,
   pageKey: string | null,
   entry: string,
-  loaded: string[]
+  loaded: string[],
+  /** The edition a document of the stage's own page is drawn at ({@link editionNow}); null for any other's, which is of its page's graph. */
+  read: number | null
 ): Promise<{ head: string; key: string }> {
   const name = widthGraphName(entry, loaded);
-  const listed =
-    pageKey && widthGraphs?.key === pageKey
-      ? widthGraphs.graphs.get(name)
-      : undefined;
+  const page = pageKey && widthGraphs?.key === pageKey ? widthGraphs : null;
+  const listed = page?.graphs.get(name);
+  const edition = read ?? (listed && page ? page.edition : editions);
   const link = await linked(
     name,
     listed ?? (await widthClosure(dev, entry, loaded))
   );
   const key = linkedKey(pageKey || generationOf(dev), link);
-  return { head: linkHead(link, key), key };
+  const meta = `<meta name="${EDITION_META}" content="${edition}">`;
+  return { head: `${meta}${linkHead(link, key)}`, key };
 }
 
 /** The canvas's page, through the project's own HTML transforms. */
@@ -2516,8 +2666,23 @@ async function serveCanvas(
     // The stage's own page reads the report: its entry is the reader's; every other page's draws alone.
     const entry = by === "stage" ? CANVAS_READER_ENTRY : CANVAS_ENTRY;
     const width = asked.has(WIDTH_DOCUMENT_PARAM);
+    // A document the stage's own page opens is the files' as they stand now, never its page's generation: its edition is read here, before any of its code is gathered.
+    const edition =
+      width && by === "stage" ? await editionNow(dev, loaded) : null;
+    if (edition !== null && bundleBehind(dev, filesKnown.keys())) {
+      // Its page is let go with this server (agent stage-render.ts `dropReaders`), and the read made again on the next.
+      await dev.restart(true);
+      res.destroy();
+      return;
+    }
     const { key, head } = width
-      ? await widthDocumentLink(dev, asked.get(GENERATION_PARAM), entry, loaded)
+      ? await widthDocumentLink(
+          dev,
+          edition === null ? asked.get(GENERATION_PARAM) : null,
+          entry,
+          loaded,
+          edition
+        )
       : await canvasPageGraph(dev, by, entry, loaded).then(
           ({ key: at, urls }) => ({
             key: at,
@@ -3842,51 +4007,445 @@ function rekeyOnInvalidate(dev: DevServer): void {
   };
 }
 
-/**
- * Each file a module of the stage's was read from, by its absolute path, as
- * it stood just before it was read ({@link fileStamp}): its inode, size and
- * modification time. Taken by {@link readStamps} on each load; let go of
- * when Vite's watcher reports the file, which Vite then lets go of itself.
+/*
+ * The saves, counted. Every draw the stage keeps rests on one rule: a file
+ * whose content is found changed takes the next edition and has its modules
+ * let go of in the same step, with no wait between the two ({@link look}).
+ * So whatever the stage serves once it has read the count holds no code from
+ * before it, and a document served at an edition is a draw of the files as
+ * they stand exactly while none of them has a later one ({@link savedSince}).
  */
-const readAs = new Map<string, string>();
 
-/** A file's inode, size and modification time; null when there is none. An atomic write (a new file renamed over it) is a new inode. */
-const fileStamp = (file: string): string | null => {
-  const at = statSync(file, { throwIfNoEntry: false });
-  return at ? `${at.ino}:${at.size}:${at.mtimeMs}` : null;
+/** The first edition of this process: later than any an earlier process of this stage gave, whose documents it knows nothing of. */
+const FIRST_EDITION = Date.now();
+/** How many saves the stage has taken, counted on from {@link FIRST_EDITION}. */
+let editions = FIRST_EDITION;
+/** The edition each file was last saved at, by its absolute path. */
+const savedAt = new Map<string, number>();
+/** The edition at which a file the stage had read was last taken away, or a manifest changed: either may resolve any import otherwise, and a file gone is in no section's files to be asked after. */
+let resolvedAt = 0;
+
+/** File `file` takes the next edition. */
+const countSave = (file: string): void => {
+  editions += 1;
+  savedAt.set(file, editions);
 };
 
-/**
- * Takes each project file's stamp as Vite reads it ({@link readAs}): a
- * `load` that answers nothing, ahead of every other (`pre` in a `pre`
- * plugin), so the stamp is the file's before Vite reads it, and a write that
- * lands between the two reads as changed. A dependency's file
- * (`node_modules`) is Vite's prebundle's, which it builds again itself, and
- * a virtual module has no file.
- */
-function readStamps() {
+/** Whether any of `files` was saved after `edition`, or the edition is none of this process's. */
+const savedSince = (files: Iterable<string>, edition: number): boolean =>
+  edition < FIRST_EDITION ||
+  resolvedAt > edition ||
+  [...files].some((one) => (savedAt.get(one) ?? 0) > edition);
+
+/** The edition the linked packages stood at as this server began, before Vite bundled any ({@link bundledPackages}). */
+let bundledAt = 0;
+
+/** The linked packages' files as this server is about to bundle them. */
+function lookAtBundled(dev: DevServer): void {
+  for (const file of bundledPackages(dev).flatMap(packageFiles)) {
+    if (filesKnown.has(file)) {
+      look(dev, file);
+    } else {
+      filesKnown.set(file, fileNow(file, undefined));
+    }
+  }
+  bundledAt = editions;
+}
+
+/** Whether any of `files` is of a linked package saved since Vite bundled it: a page draws from the bundle, so nothing served is of the file as it stands until the server has begun again (core linked-rebundle.ts, once the package's writes settle). */
+const bundleBehind = (dev: DevServer, files: Iterable<string>): boolean => {
+  const folders = bundledPackages(dev);
+  return [...files].some(
+    (one) =>
+      (savedAt.get(one) ?? 0) > bundledAt &&
+      folders.some((dir) => one.startsWith(`${dir}${sep}`))
+  );
+};
+
+/** A file as the stage last looked at it: its stamp ({@link fileStamp}), and its content's hash; both null for one that is gone. */
+interface Looked {
+  content: string | null;
+  /** Whether it writes an `import.meta.glob` ({@link globsNow}). */
+  globs: boolean;
+  stamp: string | null;
+}
+
+/** Each file the stage has looked at, by its absolute path: just before Vite read it ({@link lookAtReads}), and as each change of it was found since. */
+const filesKnown = new Map<string, Looked>();
+
+/** What {@link Looked} says of a file's bytes; those of one that is gone. */
+const contentIn = (file: string): Pick<Looked, "content" | "globs"> => {
+  try {
+    const bytes = readFileSync(file);
+    return {
+      content: createHash("sha256").update(bytes).digest("base64"),
+      globs: bytes.includes("import.meta.glob"),
+    };
+  } catch {
+    return { content: null, globs: false };
+  }
+};
+
+/** File `file` as it stands now, against `had`: `had` itself where nothing of it moved. */
+function fileNow(file: string, had: Looked | undefined): Looked {
+  // Read first: a write between it and the content is another stamp on the next look.
+  const at = fileStamp(file);
+  if (had && had.stamp === at) {
+    return had;
+  }
   return {
-    name: "cawco:stage-read",
-    enforce: "pre" as const,
-    load: {
-      order: "pre" as const,
-      handler(id: string) {
-        const [file = id] = id.split("?");
-        if (isAbsolute(file) && !file.includes(`${sep}node_modules${sep}`)) {
-          const read = fileStamp(file);
-          if (read !== null) {
-            readAs.set(file, read);
-          }
-        }
-        return null;
-      },
-    },
+    stamp: at,
+    ...(at === null ? { content: null, globs: false } : contentIn(file)),
   };
 }
 
 /**
- * Lets go of every module whose file changed since Vite read it and that
- * Vite's watcher never reported, before a page is keyed: the page's key is
+ * Looks at file `file` as it stands now. One whose content changed since the
+ * stage last looked, or that it never looked at though Vite may have read it
+ * (a stylesheet's `@import`), is a save: it takes the next edition, and its
+ * modules and their importers are let go of in Vite's graph (`onFileChange`,
+ * which keys the stage anew, {@link rekeyOnInvalidate}) before anything else
+ * runs. Vite's own handling of a change lets go of them later, once its
+ * plugins' `watchChange` hooks have answered, and a page served in between
+ * was served the code from before. A file touched, or written as it was, is
+ * no save. Answers whether it was one.
+ */
+function look(dev: DevServer, file: string): boolean {
+  const had = filesKnown.get(file);
+  const now = fileNow(file, had);
+  if (now === had) {
+    return false;
+  }
+  filesKnown.set(file, now);
+  if (had?.content === now.content) {
+    return false;
+  }
+  countSave(file);
+  untold.add(file);
+  const graph = dev.environments.client.moduleGraph;
+  graph.onFileChange(file);
+  if (now.content === null) {
+    resolvedAt = editions;
+    // Vite keeps an importer's transform across its import's change, a glob's list of what it found with it: let go of whole, or a page asks for the file that is gone.
+    for (const mod of graph.getModulesByFile(file) ?? []) {
+      for (const importer of mod.importers) {
+        graph.invalidateModule(importer);
+      }
+    }
+  }
+  // The section's module holds the sheet read off the states file, and Vite keeps an importer's transform across its import's change (its soft invalidation): let go of whole, or the old list of stories is served with the new stories.
+  for (const name of statesNamesOf(root, file)) {
+    const section = graph.getModuleById(sectionIdOf(name));
+    if (section) {
+      graph.invalidateModule(section);
+    }
+  }
+  return true;
+}
+
+/** The saves the open pages' update is still to come of. */
+const untold = new Set<string>();
+/** Those of them whose new code was read before it ({@link stageFound}). */
+const readAhead = new Set<string>();
+
+/** An `import.meta.glob`'s first argument: a pattern, or a list of them; and what follows it, to its options' `base`. */
+const GLOBBED =
+  /\bimport\.meta\.glob(?:<[\s\S]*?>)?\(\s*(\[[^\]]*\]|["'`][^"'`]*["'`])([^)]*)/gu;
+const QUOTED = /["'`]([^"'`]+)["'`]/gu;
+const GLOB_BASE = /\bbase\s*:\s*["'`]([^"'`]+)["'`]/u;
+/** Where a pattern stops being a plain path. */
+const GLOB_STARTS = /[*?{[(]/u;
+
+/** A folder a module's glob looks in: how deep, and what the names it finds end in. */
+interface GlobFolder {
+  deep: boolean;
+  ends: string;
+  folder: string;
+}
+
+/** What a pattern written after its last star holds, where that is no plain ending. */
+const GLOB_ENDS = /[?{}[\]()]/u;
+
+/** Glob `pattern` of module `file`, looking from `from`, placed as Vite places it (its `toAbsoluteGlob`); undefined where it stands nowhere. */
+async function globPlaced(
+  dev: DevServer,
+  file: string,
+  from: string,
+  pattern: string
+): Promise<GlobFolder | undefined> {
+  let placed = resolve(from, pattern);
+  if (pattern.startsWith("/")) {
+    placed = join(root, pattern);
+  } else if (!(pattern.startsWith(".") || pattern.startsWith("**"))) {
+    const named = await dev.environments.client.pluginContainer
+      .resolveId(pattern, file, {
+        custom: { "vite:import-glob": { isSubImportsPattern: true } },
+      })
+      .catch(() => null);
+    placed = named?.id ?? pattern;
+  }
+  const cut = placed.search(GLOB_STARTS);
+  if (cut < 0 || !isAbsolute(placed)) {
+    return;
+  }
+  const folder = placed.slice(0, placed.lastIndexOf("/", cut));
+  const last = placed.slice(placed.lastIndexOf("*") + 1);
+  return {
+    folder,
+    deep: placed.slice(folder.length + 1).includes("/"),
+    ends: GLOB_ENDS.test(last) ? "" : last,
+  };
+}
+
+/** The folders module `file`'s globs look in. */
+async function globFolders(
+  dev: DevServer,
+  file: string
+): Promise<GlobFolder[]> {
+  const found: GlobFolder[] = [];
+  for (const [, patterns = "", rest = ""] of readFileSync(
+    file,
+    "utf8"
+  ).matchAll(GLOBBED)) {
+    const base = rest.match(GLOB_BASE)?.[1];
+    const from = base?.startsWith("/")
+      ? join(root, base)
+      : resolve(dirname(file), base ?? ".");
+    for (const [, pattern = ""] of patterns.matchAll(QUOTED)) {
+      const placed = pattern.startsWith("!")
+        ? undefined
+        : await globPlaced(dev, file, from, pattern);
+      if (placed) {
+        found.push(placed);
+      }
+    }
+  }
+  return found;
+}
+
+/** The files a glob in `at` may find, by their names from its folder; what is hidden and any `node_modules` left out, as Vite's leaves them. */
+function globbed({ deep, ends, folder }: GlobFolder): string[] {
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(folder, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter(({ name }) => !name.startsWith(".") && name !== "node_modules")
+    .flatMap((entry) => {
+      if (!entry.isDirectory()) {
+        return entry.name.endsWith(ends) ? [entry.name] : [];
+      }
+      const under = { deep, ends, folder: join(folder, entry.name) };
+      return deep ? globbed(under).map((one) => `${entry.name}/${one}`) : [];
+    })
+    .sort();
+}
+
+/** Each module with a glob: the folders it looks in, and what stood there just before Vite last read it. */
+const globsKnown = new Map<string, { folders: GlobFolder[]; found: string }>();
+
+const foundIn = (folders: GlobFolder[]): string =>
+  JSON.stringify(folders.map(globbed));
+
+/** Whether what module `file`'s globs may find is other than as last known, which it then is; undefined for one with none. */
+function globMoved(file: string): boolean | undefined {
+  const known = globsKnown.get(file);
+  if (!known) {
+    return;
+  }
+  const found = foundIn(known.folders);
+  const moved = found !== known.found;
+  known.found = found;
+  return moved;
+}
+
+/** Module `file` let go of in Vite's graph, whole, and counted a save: what its imports come to is other than when it was read. */
+function foundOtherwise(dev: DevServer, file: string): void {
+  const graph = dev.environments.client.moduleGraph;
+  for (const mod of graph.getModulesByFile(file) ?? []) {
+    graph.invalidateModule(mod);
+  }
+  countSave(file);
+  runSync(Cache.invalidateAll(drawnKept));
+  runSync(Cache.invalidateAll(ownKept));
+}
+
+/** An import that found no file, as Vite's import analysis says it: what was imported, and by which file from where Vite runs. */
+const UNFOUND = /Failed to resolve import "([^"]+)" from "([^"]+)"/u;
+
+/**
+ * Each kept problem of an import that found no file, asked again: one that
+ * finds it now, its file written since, is a save of its importer. Vite's
+ * resolver keeps what it didn't find until it hears of a file created, which
+ * its watcher tells it in its own time, so it is told here first.
+ */
+async function lookForFound(dev: DevServer): Promise<void> {
+  const { pluginContainer } = dev.environments.client;
+  for (const { message } of stageErrors.values()) {
+    const [, named, from] = message.match(UNFOUND) ?? [];
+    if (!(named && from)) {
+      continue;
+    }
+    const importer = resolve(process.cwd(), from);
+    await pluginContainer.watchChange(importer, { event: "create" });
+    if (await resolved(named, importer)) {
+      foundOtherwise(dev, importer);
+    }
+  }
+}
+
+/** Looks at `file` ahead of Vite's watcher, which is handed the save it has not reported, so the open pages hear it by HMR as they hear any edit. One never looked at before may be no save at all: the pages hear nothing of it. */
+function lookPast(dev: DevServer, file: string): void {
+  const known = filesKnown.has(file);
+  if (look(dev, file) && known) {
+    dev.watcher.emit(
+      filesKnown.get(file)?.stamp === null ? "unlink" : "change",
+      file
+    );
+  }
+}
+
+/**
+ * The edition a document of `files`' sections is served at, read once each
+ * of their files has been looked at as it stands: all the code gathered for
+ * it after this is at least that new.
+ */
+async function editionNow(dev: DevServer, files: string[]): Promise<number> {
+  for (const file of files) {
+    if (existsSync(storyAt(file))) {
+      // One whose files can't be walked says why as its section loads.
+      await contentOf(dev, file).catch(() => undefined);
+    }
+  }
+  return editions;
+}
+
+/** Every file the watcher reports that the stage has read, or holds modules of, looked at. One written new is no file any section was drawn from: it is a save once what globbed or failed to find it is let go of ({@link stageFound}). */
+function hearSaves(dev: DevServer): void {
+  const graph = dev.environments.client.moduleGraph;
+  for (const event of ["add", "change", "unlink"] as const) {
+    dev.watcher.on(event, (file) => {
+      if (filesKnown.has(file) || graph.getModulesByFile(file)) {
+        look(dev, file);
+      }
+    });
+  }
+}
+
+/**
+ * A file created or taken away: the modules whose globs match it or that
+ * failed to find it, as Vite's own plugins name them, let go of, and the
+ * file a save, in one step. Vite lets go of them only after its last hook,
+ * so a section's files walked before then were the ones it had; and
+ * vite-plugin-svelte 7.3.3 compares each named component's code with its
+ * code before, finds the one still held, and drops it from the update, so a
+ * file a component's glob finds reached no page. Enforced last, its hook in
+ * no order of its own: after Vite's plugins name the modules, and ahead of
+ * the frameworks' hooks, which run ordered `post`.
+ *
+ * A read may have had a save's new code made before its update came
+ * ({@link look}), and the same comparison then finds that code on both sides
+ * and drops the module: the open pages kept the old. What this hook was
+ * handed is kept (`ahead`) and put back after the frameworks'
+ * ({@link stageHot}).
+ */
+const ahead = new Map<string, ModuleNode[]>();
+function stageFound() {
+  return {
+    name: "cawco:stage-found",
+    enforce: "post" as const,
+    hotUpdate(
+      this: { environment: { name: string } },
+      {
+        type,
+        file,
+        modules,
+      }: {
+        type: "create" | "update" | "delete";
+        file: string;
+        modules: ModuleNode[];
+      }
+    ) {
+      if (!server || this.environment.name !== "client") {
+        return;
+      }
+      untold.delete(file);
+      if (type === "update") {
+        if (readAhead.delete(file)) {
+          ahead.set(file, modules);
+        }
+        return;
+      }
+      ahead.set(file, modules);
+      runSync(Cache.invalidateAll(drawnKept));
+      // One whose glob was already found to come to otherwise is let go of and counted.
+      const news = modules.filter(
+        (mod) => !mod.file || globMoved(mod.file) !== false
+      );
+      if (news.length === 0) {
+        return;
+      }
+      for (const mod of news) {
+        server.environments.client.moduleGraph.invalidateModule(mod);
+      }
+      countSave(file);
+      if (!existsSync(file)) {
+        resolvedAt = editions;
+      }
+    },
+  };
+}
+
+/** A file's inode, size and change time; null when there is none. An atomic write (a new file renamed over it) is a new inode. The change time, never the modification time: a copy or an extraction sets that one back to what it was, and nothing sets this one. */
+const fileStamp = (file: string): string | null => {
+  const at = statSync(file, { throwIfNoEntry: false });
+  return at ? `${at.ino}:${at.size}:${at.ctimeMs}` : null;
+};
+
+/** The edition each file was last read by Vite at, by its absolute path: what a compile error met in it is of. */
+const loadedAt = new Map<string, number>();
+
+/**
+ * Looks at each file an edit may reach ({@link editedFile}) just before Vite
+ * reads it ({@link filesKnown}), and dates the read ({@link loadedAt}): so
+ * what is known is the file before Vite reads it, and a write that lands
+ * between the two is found as a save. In front of the one call Vite makes
+ * for every module it reads (its plugin container's `load`), never a
+ * plugin's hook, which is called for the files its filter names alone.
+ */
+function lookAtReads(dev: DevServer): void {
+  const { pluginContainer } = dev.environments.client;
+  const load = pluginContainer.load.bind(pluginContainer);
+  pluginContainer.load = async (id, ...rest) => {
+    const file = pathOfId(id);
+    if (editedFile(file)) {
+      if (filesKnown.has(file)) {
+        lookPast(dev, file);
+      } else {
+        const first = fileNow(file, undefined);
+        if (first.stamp !== null) {
+          filesKnown.set(file, first);
+        }
+      }
+      loadedAt.set(file, editions);
+      if (untold.has(file)) {
+        readAhead.add(file);
+      }
+      if (filesKnown.get(file)?.globs) {
+        const folders = await globFolders(dev, file);
+        globsKnown.set(file, { folders, found: foundIn(folders) });
+      } else {
+        globsKnown.delete(file);
+      }
+    }
+    return await load(id, ...rest);
+  };
+}
+
+/**
+ * Looks at every file the stage has read ({@link lookPast}), before a page is keyed: the page's key is
  * the stage's files as they stand, never only the watcher's record of them.
  * Vite's watcher (chokidar 3, bundled in Vite 8.3.5) misses some writes:
  * its per-file listener reports a change only when the file's modification
@@ -3895,21 +4454,11 @@ function readStamps() {
  * copy or extraction that preserves it) goes unreported, and it drops an
  * event within 5 ms of the one before (`_throttle(THROTTLE_MODE_WATCH, file,
  * 5)`). A missed write left the stage serving a module's code from before it,
- * at a key that no edit moved on. Each such file goes through Vite's own path: its modules
- * and their importers let go of in its graph now (`onFileChange`, which
- * keys the stage anew, {@link rekeyOnInvalidate}), so this page's graph is
- * read again, and the change handed to the watcher as its own, so the open
- * pages hear it by HMR as they hear any edit.
+ * at a key that no edit moved on.
  */
 function freshen(dev: DevServer): void {
-  for (const [file, read] of readAs) {
-    const now = fileStamp(file);
-    if (now === read) {
-      continue;
-    }
-    readAs.delete(file);
-    dev.environments.client.moduleGraph.onFileChange(file);
-    dev.watcher.emit(now === null ? "unlink" : "change", file);
+  for (const file of filesKnown.keys()) {
+    lookPast(dev, file);
   }
 }
 
@@ -5303,7 +5852,7 @@ async function serveStage(
   }
   if (path === MET_PATH && req.method === "POST") {
     await bodyOf(req)
-      .then(keepMet)
+      .then((body) => keepMet(dev, body))
       .then(
         () => json(res, 200, { ok: true }),
         (error) => refusedWith(res, error)
@@ -5312,9 +5861,9 @@ async function serveStage(
   }
   if (path === RENDERED_PATH && req.method === "POST") {
     await bodyOf(req)
-      .then(keepReport)
+      .then((body) => keepReport(dev, body))
       .then(
-        () => json(res, 200, { ok: true }),
+        (answer) => json(res, 200, answer),
         (error) => refusedWith(res, error)
       );
     return;
@@ -5369,15 +5918,12 @@ async function serveStage(
   keepMissing(files);
   if (path === REPORT_PATH) {
     await reportOf(
+      dev,
       files,
       url.searchParams.get(REPORT_DIRECTIONS_PARAM) ?? "",
       url.searchParams.get(REPORT_VIEW_PARAM) ?? ""
     ).then(
-      (report) =>
-        json(res, 200, {
-          ...report,
-          errors: [...stageErrors.values()],
-        } satisfies ReportAnswer),
+      (report) => json(res, 200, report),
       (error) => refusedWith(res, error)
     );
     return;
@@ -5430,6 +5976,17 @@ const UNWRITTEN_SHEET: SheetRead = {
  * and the agent's read say it from there.
  */
 const stageErrors = new Map<string, StageError>();
+/** The edition of the code each kept problem was met in ({@link savedSince}). */
+const metAt = new WeakMap<StageError, number>();
+
+/** The problems kept of states file `file`'s section, drawn from `files`, that are of its code as it stands: none met before a save of any of them. */
+const problemsOf = (file: string, files: ReadonlySet<string>): StageError[] =>
+  [...stageErrors.values()].filter(
+    (one) =>
+      one.sheets.includes(file) &&
+      (one.kind === "missing" ||
+        !savedSince([...files, resolve(root, one.file)], metAt.get(one) ?? 0))
+  );
 const tellErrors = () => say("errors", { errors: [...stageErrors.values()] });
 
 /** A states file (from the toolchain root) that isn't written, as the stage keeps it: the stage's words, filed under its own section. */
@@ -5442,6 +5999,21 @@ const missingError = (file: string): StageError => ({
   frame: null,
   sheets: [file],
 });
+
+/** Every page told that states file `file` (from the toolchain root), missing until now, is written ({@link SECTION_WRITTEN}), and the stage's own that it is a save ({@link SECTION_SAVED}). */
+function tellWritten(file: string): void {
+  if (!server) {
+    return;
+  }
+  const abs = storyAt(file);
+  look(server, abs);
+  const { hot } = server.environments.client;
+  hot.send(SECTION_WRITTEN, { file });
+  hot.send(SECTION_SAVED, {
+    edition: savedAt.get(abs) ?? 0,
+    files: [file],
+  });
+}
 
 /**
  * Each of `files` (from the toolchain root) kept missing while it isn't
@@ -5456,7 +6028,7 @@ function keepMissing(files: string[]): void {
     if (existsSync(storyAt(file))) {
       if (kept?.kind === "missing") {
         stageErrors.delete(abs);
-        server?.environments.client.hot.send(SECTION_WRITTEN, { file });
+        tellWritten(file);
         changed = true;
       }
     } else if (kept?.kind !== "missing") {
@@ -5489,7 +6061,9 @@ const stagesOwn = (file: string, abs: string): boolean =>
 function keepUnloaded(
   unloaded: SectionUnloaded[],
   drawn: PageSection[],
-  standing: ReadonlySet<string>
+  standing: ReadonlySet<string>,
+  /** The edition of the document that met them. */
+  edition: number
 ): void {
   let changed = false;
   for (const one of unloaded) {
@@ -5498,16 +6072,20 @@ function keepUnloaded(
       continue;
     }
     const abs = resolve(root, file);
-    if (standing.has(abs) || stagesOwn(file, abs)) {
+    if (standing.has(abs)) {
+      changed = readerToo(abs, edition) || changed;
       continue;
     }
-    changed = readerSays(abs, pageProblem(file, one.error)) || changed;
+    if (stagesOwn(file, abs)) {
+      continue;
+    }
+    changed = readerSays(abs, edition, pageProblem(file, one.error)) || changed;
   }
   for (const section of drawn) {
     const file = storyFile(section.file);
     const abs = file ? resolve(root, file) : null;
     if (abs && !standing.has(abs) && stageErrors.get(abs)?.kind === "page") {
-      changed = readerSays(abs) || changed;
+      changed = readerSays(abs, edition) || changed;
     }
   }
   if (changed) {
@@ -5528,17 +6106,24 @@ const threwKey = (abs: string, story: string): string => `${abs}#${story}`;
 function keepThrew(
   threw: StoryThrew[],
   drawn: PageSection[],
-  standing: ReadonlySet<string>
+  standing: ReadonlySet<string>,
+  /** The edition of the document that met them. */
+  edition: number
 ): void {
+  const now = new Map(
+    threw.flatMap((one) => {
+      const file = storyFile(one.file);
+      return file
+        ? [
+            [
+              threwKey(resolve(root, file), one.story),
+              threwProblem(file, one.story, one.error),
+            ] as const,
+          ]
+        : [];
+    })
+  );
   let changed = false;
-  const now = new Map<string, StageError>();
-  for (const one of threw) {
-    const file = storyFile(one.file);
-    const key = file && threwKey(resolve(root, file), one.story);
-    if (file && key && !standing.has(key)) {
-      now.set(key, threwProblem(file, one.story, one.error));
-    }
-  }
   for (const section of drawn) {
     const file = storyFile(section.file);
     if (!file) {
@@ -5547,12 +6132,15 @@ function keepThrew(
     const prefix = threwKey(resolve(root, file), "");
     for (const key of [...stageErrors.keys()]) {
       if (key.startsWith(prefix) && !(now.has(key) || standing.has(key))) {
-        changed = readerSays(key) || changed;
+        changed = readerSays(key, edition) || changed;
       }
     }
   }
   for (const [key, problem] of now) {
-    changed = readerSays(key, problem) || changed;
+    const moved = standing.has(key)
+      ? readerToo(key, edition)
+      : readerSays(key, edition, problem);
+    changed ||= moved;
   }
   if (changed) {
     tellErrors();
@@ -5570,13 +6158,26 @@ function keepThrew(
  */
 const met = new Map<string, { file: string; hash: string; page: string }>();
 
+/** The problem a person's page met at `key` met by the stage's own reader too, in a document of `edition`: left as that page said it, and how the section reads from here on. Whether anything changed. */
+function readerToo(key: string, edition: number): boolean {
+  const kept = stageErrors.get(key);
+  if (!kept) {
+    return false;
+  }
+  const { viewer, ...problem } = kept;
+  metAt.set(problem, edition);
+  stageErrors.set(key, problem);
+  return viewer === true;
+}
+
 /** The keys of those that stand: the stage's problem there still, met in the files as they are now. */
-async function metStanding(): Promise<Set<string>> {
+async function metStanding(dev: DevServer): Promise<Set<string>> {
   const standing = new Set<string>();
   for (const [key, { file, hash }] of [...met]) {
     if (
       stageErrors.get(key)?.kind === "page" &&
-      (await contentHash(file)) === hash
+      existsSync(storyAt(file)) &&
+      (await contentOf(dev, file)).hash === hash
     ) {
       standing.add(key);
     }
@@ -5584,21 +6185,25 @@ async function metStanding(): Promise<Set<string>> {
   return standing;
 }
 
-/** The problem at `key` is the stage's own reader's word now: kept as `problem`, or let go (none). Whether anything changed. */
-function readerSays(key: string, problem?: StageError): boolean {
+/** The problem at `key` is the stage's own reader's word now, met in a document of `edition`: kept as `problem`, or let go (none). Whether anything changed. */
+function readerSays(
+  key: string,
+  edition: number,
+  problem?: StageError
+): boolean {
   met.delete(key);
   if (!problem) {
     return stageErrors.delete(key);
   }
-  if (Bun.deepEquals(stageErrors.get(key), problem)) {
-    return false;
-  }
+  metAt.set(problem, edition);
+  const same = Bun.deepEquals(stageErrors.get(key), problem);
+  // Kept anew though it reads the same: it is of newer code than the last.
   stageErrors.set(key, problem);
-  return true;
+  return !same;
 }
 
 /** Keeps what a person's page met ({@link StageMet}; unchecked until here), where the stage holds no problem there already; or lets go what such a page met, now that one draws it. */
-async function keepMet(body: unknown): Promise<void> {
+async function keepMet(dev: DevServer, body: unknown): Promise<void> {
   const said: StageMet = StageMetSchema.parse(body);
   const file = storyFile(said.file);
   if (!file) {
@@ -5610,7 +6215,12 @@ async function keepMet(body: unknown): Promise<void> {
   if (said.error === null && !met.has(key)) {
     return;
   }
-  const hash = await contentHash(file);
+  if (!existsSync(storyAt(file))) {
+    // Taken away since: the stage's own word is that it is missing.
+    return;
+  }
+  const { hash } = await contentOf(dev, file);
+  const at = editions;
   const kept = met.get(key);
   if (said.error === null) {
     if (!kept || (kept.page !== said.page && kept.hash === hash)) {
@@ -5631,12 +6241,14 @@ async function keepMet(body: unknown): Promise<void> {
     return;
   }
   met.set(key, { file, hash, page: said.page });
-  stageErrors.set(
-    key,
-    said.story === null
+  const problem: StageError = {
+    ...(said.story === null
       ? pageProblem(file, said.error)
-      : threwProblem(file, said.story, said.error)
-  );
+      : threwProblem(file, said.story, said.error)),
+    viewer: true,
+  };
+  metAt.set(problem, at);
+  stageErrors.set(key, problem);
   tellErrors();
 }
 
@@ -5922,8 +6534,10 @@ const sheetsOf = (file: string): string[] => {
       mod.id === `\0${VIRTUAL_STAGE}entry.js` ||
       mod.id === `\0${VIRTUAL_STAGE}reader-entry.js`
     ) {
-      for (const kept of reports.keys()) {
-        found.add(reportedFile(kept));
+      // Those drawn, and those a page holds and has not drawn yet.
+      const all = [...reports.keys()].map(reportedFile);
+      for (const one of [...all, ...heldSections.keys()]) {
+        found.add(one);
       }
     }
     queue.push(...mod.importers);
@@ -5970,6 +6584,16 @@ const keepSent = (err: ErrorPayload["err"]): StageError | null => {
   if (err.pluginCode === SECTION_MISSING) {
     return null;
   }
+  // A file taken away, asked for by a page still on its importer's code from before: no problem of the project as it stands, where an import of a file that isn't there is its importer's own.
+  const asked = pathOfId(err.id ?? "");
+  if (isAbsolute(asked) && !existsSync(asked)) {
+    return null;
+  }
+  // A slow compile of code since saved, failing once the module's new code has compiled: Vite holds code for the module, which a save lets go of ({@link look}).
+  const graph = server?.environments.client.moduleGraph;
+  if (err.id && graph?.getModuleById(err.id)?.transformResult) {
+    return null;
+  }
   // The module's id is Vite's absolute path, or a section module's, filed
   // under its states file as a good compile clears it ({@link errorKeyOf});
   // a plugin's `loc.file` may be its own (vite-plugin-svelte's is the bare
@@ -5991,6 +6615,7 @@ const keepSent = (err: ErrorPayload["err"]): StageError | null => {
     frame: err.frame ?? null,
     sheets,
   };
+  metAt.set(kept, loadedAt.get(at) ?? editions);
   stageErrors.set(at, kept);
   tellErrors();
   return kept;
@@ -6115,7 +6740,7 @@ async function stageHotUpdate(
   }
   // A deleted importer's imports are let go of in the graph before this hook (Vite's `onFileDelete`).
   letGoUnasked();
-  if (type !== "update" || isManifest(file)) {
+  if (isManifest(file)) {
     runSync(Cache.invalidateAll(drawnKept));
   }
   // An edit may add or drop an import a story's private modules run through.
@@ -6125,24 +6750,39 @@ async function stageHotUpdate(
       return;
     }
     const importers = failedImporters(graph, timestamp);
+    editions += 1;
+    resolvedAt = editions;
+    server?.environments.client.hot.send(SECTION_SAVED, {
+      edition: resolvedAt,
+      files: [...stageErrors.values()].flatMap((one) => one.sheets),
+    });
     return importers.length > 0 ? [...modules, ...importers] : undefined;
   }
-  forgetUnheldSheet(graph, file, timestamp);
   // A file no module of the page's graph holds takes no framework's update:
   // only its section loading again brings it. Asked of the graph, not of the
   // update: a framework ahead of this hook drops a module whose compile
   // didn't change.
-  const { reloaded, swapped } = await heldReached(
+  const { reached, reloaded, swapped } = await heldReached(
     graph,
     file,
     graph.getModulesByFile(file) ?? new Set()
   );
+  if (reached.length > 0) {
+    // A file touched, or written as it was, keeps the edition of its last save, which every draw since has.
+    server?.environments.client.hot.send(SECTION_SAVED, {
+      edition: savedAt.get(file) ?? 0,
+      files: reached,
+    });
+  }
   if (swapped.length > 0) {
     server?.environments.client.hot.send(SECTION_SWAPPED, {
       files: swapped,
     });
   }
+  const named = ahead.get(file) ?? [];
+  ahead.delete(file);
   const moved = [
+    ...named.filter((mod) => !modules.includes(mod)),
     ...reloaded,
     ...(type === "create" ? scansSuch(graph, file) : []),
   ];
@@ -6292,7 +6932,21 @@ function cawcoStage() {
         const named: unknown = data?.file;
         const file = typeof named === "string" ? storyFile(named) : null;
         if (file) {
+          const opened = !pageSections.has(client);
           holdSection(client, file);
+          const edition: unknown = data?.edition;
+          // Its first word, as its socket opens: every save after comes to it as an update. Nothing saved since its code was gathered, and no file is looked at for it.
+          if (opened && typeof edition === "number" && editions > edition) {
+            contentOf(dev, file).then(
+              ({ files }) => {
+                if (savedSince(files, edition)) {
+                  client.send(SECTION_BEHIND, { file });
+                }
+              },
+              // One that doesn't read says so as the page loads it.
+              () => undefined
+            );
+          }
         }
         const key: unknown = data?.key;
         if (typeof key === "string") {
@@ -6318,7 +6972,7 @@ function cawcoStage() {
         }
         graph.invalidateModule(mod);
         if (existsSync(storyAt(file))) {
-          hot.send(SECTION_WRITTEN, { file });
+          tellWritten(file);
         }
         return true;
       };
@@ -6326,13 +6980,9 @@ function cawcoStage() {
       rekey();
       rekeyOnInvalidate(dev);
       sayRestarts(dev);
-      // A file the watcher reports is Vite's to let go of: no page load need look at it again (freshen).
-      const reported = (abs: string) => {
-        readAs.delete(abs);
-      };
-      dev.watcher.on("add", reported);
-      dev.watcher.on("change", reported);
-      dev.watcher.on("unlink", reported);
+      hearSaves(dev);
+      lookAtReads(dev);
+      lookAtBundled(dev);
       dev.watcher.on("add", nowWritten);
       dev.watcher.on("change", nowWritten);
       dev.watcher.on("unlink", (abs: string) => {
@@ -7035,11 +7685,12 @@ const CONFIGS = ["ts", "mts", "js", "mjs", "cts", "cjs"].map(
 
 /** The stage's plugins for the Vite inside any toolchain: a Svelte element carries its place already; the stand-ins serve SvelteKit's client modules and each story's own. */
 const plugins = () => [
-  readStamps(),
   uiMocks(root),
   cawcoStage(),
+  stageFound(),
   stageHot(),
   linkedRebundle(),
+  tailwindRenewed(projectPackage),
   svelteKept(),
   stamp(),
   compiledRead(toolchainVite().href, frameworks.length > 1),
