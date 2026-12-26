@@ -738,7 +738,7 @@
   /** A key the open menu takes: true when it took it. ⌘↵ and Ctrl+↵ are never its own. */
   function menuKey(event: KeyboardEvent): boolean {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      mention.move((event.key === "ArrowDown" ? 1 : -1) * (phone ? -1 : 1));
+      mention.move(event.key === "ArrowDown" ? 1 : -1);
       return true;
     }
     if (
