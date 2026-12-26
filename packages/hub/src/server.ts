@@ -67,6 +67,7 @@ import {
 import { type StartingSet, typeDenials } from "@cawco/core/delegate-types";
 import { detach } from "@cawco/core/detach";
 import { docMeta } from "@cawco/core/doc-meta";
+import { makeJoin } from "@cawco/core/effect/join";
 import { askedOn } from "@cawco/core/element-asks";
 import type {
   ClientEnvelope,
@@ -13493,7 +13494,7 @@ export const createServer = (
   };
 
   /** Operator-selected delivery; the raw credential is never returned to the caller. */
-  const installSessionIdentity = async (instanceId: string) => {
+  const deliverSessionIdentity = async (instanceId: string) => {
     try {
       const [row] = db.getInstancesByIds([instanceId]);
       if (!row) {
@@ -13562,6 +13563,20 @@ export const createServer = (
       return failedSessionIdentity(instanceId, misfit);
     }
   };
+  const identityDeliveries = makeJoin<
+    string,
+    Awaited<ReturnType<typeof deliverSessionIdentity>>
+  >();
+  /**
+   * {@link deliverSessionIdentity}, one per session at a time: an ask while
+   * one is under way joins it, as a second mint would revoke the credential
+   * the machine is installing. It goes to its end whether or not whoever
+   * asked is still there.
+   */
+  const installSessionIdentity = (instanceId: string) =>
+    identityDeliveries.runPromise(instanceId, () =>
+      deliverSessionIdentity(instanceId)
+    );
 
   /**
    * Whether a session is between turns, on its machine's own word: no turn
