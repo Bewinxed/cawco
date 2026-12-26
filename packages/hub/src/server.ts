@@ -65,7 +65,7 @@ import {
   memberOf,
 } from "@cawco/core/decides";
 import { type StartingSet, typeDenials } from "@cawco/core/delegate-types";
-import { detach } from "@cawco/core/detach";
+import { detach, failureOf } from "@cawco/core/detach";
 import { docMeta } from "@cawco/core/doc-meta";
 import { makeJoin } from "@cawco/core/effect/join";
 import { askedOn } from "@cawco/core/element-asks";
@@ -134,7 +134,7 @@ import { isRecord } from "@cawco/core/is-record";
 import { createLoopProfiler } from "@cawco/core/loop-profile";
 import { doing, syncSection } from "@cawco/core/loop-watch";
 import { machineId as hostMachineId } from "@cawco/core/machine-id";
-import { writeMachineKey } from "@cawco/core/machine-key";
+import { readMachineKey, writeMachineKey } from "@cawco/core/machine-key";
 import { machineCalled, machineLabel } from "@cawco/core/machine-names";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
 import { takesStarts } from "@cawco/core/machine-starts";
@@ -8151,11 +8151,28 @@ export const createServer = (
     );
   };
 
-  /** Writes this hub's own machine's key where its agent reads it, and keeps it: no click for the hub's own machine. */
+  /** Whether this machine's key file holds `key`: one that can't be read holds none, and the log says why it is written again. */
+  const keyFileHolds = (key: string): boolean => {
+    try {
+      return readMachineKey() === key;
+    } catch (error) {
+      console.warn(
+        `[own machine key] written again, the file could not be read: ${failureOf(error)}`
+      );
+      return false;
+    }
+  };
+  /**
+   * This hub's own machine's key where its agent reads it: no click for the
+   * hub's own machine. The key it has stays, from start to start, as any
+   * machine's does; the file is written when it doesn't hold it.
+   */
   const keyOwnMachine = async (): Promise<string> => {
     const own = await hostMachineId();
-    const key = hubAuth.mintMachineKey(own);
-    await writeMachineKey(key);
+    const key = hubAuth.machineKeyFor(own);
+    if (!keyFileHolds(key)) {
+      await writeMachineKey(key);
+    }
     return own;
   };
 
@@ -8198,15 +8215,26 @@ export const createServer = (
       );
     },
   });
-  // A hub that requires paired devices keys its own machine at every start,
-  // so its agent never waits for a click. One built only to be read has no
-  // machine of its own: the key would go to the live hub's.
-  const keyAtStart = () => {
-    if (serves && hubAuth.mode() === "pairing") {
-      detach(keyOwnMachine(), "own machine key");
+  /**
+   * A hub that requires paired devices sees at every start that its own
+   * machine has its key, so its agent never waits for a click. Settled before
+   * the hub listens (index.ts): an agent that waits for its hub registers
+   * within milliseconds, and one that read the file before the hub wrote it
+   * was refused as a machine that lost its key (2026-12-26, three of eight
+   * restarts). Failed, it is said and the hub listens all the same: the
+   * person can admit its machine. A hub built only to be read never calls
+   * this: it has no machine of its own, and the key would go to the live hub's.
+   */
+  const keyAtStart = async (): Promise<void> => {
+    if (hubAuth.mode() !== "pairing") {
+      return;
+    }
+    try {
+      await keyOwnMachine();
+    } catch (error) {
+      console.warn(`[own machine key] failed: ${failureOf(error)}`);
     }
   };
-  keyAtStart();
 
   /**
    * A machine's control for a job's step (moves.ts, folder-moves.ts), of a
@@ -16676,6 +16704,7 @@ export const createServer = (
        * its own (boot.ts `runBootSteps`); settles when every step has begun.
        */
       startWork: () => runBootSteps(boot.steps),
+      keyAtStart,
       tailnet: tailnetHttps,
       // Routines made before routines were tasks, filed (routine-carry.ts):
       // the boot's own pass, and a check's on a copy of a hub's database.
