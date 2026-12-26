@@ -60,6 +60,7 @@
 - Text that is read starts on one left edge: anything longer than a title and two lines, or standing over cards, rows, chips or a field, takes the edge of what is under it.
 - A short block alone in open room stands at its room's top-start, one reading measure wide, its words on the measure's start edge.
 - A mark sits nearer its text than anything else. A picture is centred over what is drawn under it; a small glyph starts on its text's edge; in a row the mark sits in the row's lead column.
+- An agent's own mark says which agent it is. Its name goes to screen readers and the mark's tooltip, and the row beside the mark leads with what the agent is doing, or with what it is on.
 - A block follows its surface: on the page's edge where the page reads from one, at its room's top-start where the room has no edge of its own.
 - A row carries at most four kinds of text: its name, the thing itself, quieter facts about it, and an unread fact at full ink. The name gives way first when room runs short.
 - A page's name is its bar's title. A bar's trailing group runs: actions on the view, More, the prominent action, Close. A dialog, sheet or drawer has one Close (`LayerClose`). A sheet or drawer of one view leads its header with it, before the title, as a single-view sheet's Cancel stands on the leading edge (Apple's Sheets page); a dialog, a sheet's second view and a card keep it last on the header line's trailing end.
