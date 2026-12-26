@@ -4,7 +4,19 @@
  * text-names.ts alone, so the boundary's srt host, a plain Bun script, imports
  * it as the agent does.
  */
-import { readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fchmodSync,
+  fstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  type Stats,
+  writeSync,
+} from "node:fs";
+import { relative } from "node:path";
 import { textName } from "./text-names";
 
 /** A process's entry in `/proc`. */
@@ -116,4 +128,57 @@ export const mountedAnywhere = (path: string): boolean => {
     }
   }
   return false;
+};
+
+// biome-ignore-start lint/suspicious/noBitwiseOperators: open(2) takes its flags as one bit set
+/** open(2) of a folder itself, to go on from (asm-generic/fcntl.h `O_PATH`), and of a file itself. */
+const FOLDER = 0x20_00_00 | constants.O_DIRECTORY | constants.O_NOFOLLOW;
+const FILE = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+// biome-ignore-end lint/suspicious/noBitwiseOperators: open(2) takes its flags as one bit set
+
+/**
+ * `text` written into the mount point a sandbox left ({@link leftMountPoint})
+ * at `path` in the clone at `clone`, and the file writable but where it is
+ * `readOnly`; whether it was one. In place, never renamed over: this inode is
+ * what a sandbox may still hold a mount on. Each folder on the way is opened
+ * from the one it is in, and the file is looked at, written and given its
+ * permissions by one open file: an older sandbox may run on in the clone, and
+ * put a link in the place of any.
+ */
+export const fillMountPoint = (
+  clone: string,
+  path: string,
+  { readOnly, text }: { readOnly?: boolean | undefined; text: string }
+): boolean => {
+  const names = relative(clone, path).split("/");
+  const last = names.pop() ?? "";
+  if (names.includes("..") || last === "..") {
+    throw new Error(`${path} is no path in ${clone}`);
+  }
+  const open: number[] = [];
+  const opened = (at: string, flags: number): number => {
+    const fd = openSync(at, flags);
+    open.push(fd);
+    return fd;
+  };
+  try {
+    let folder = opened(clone, FOLDER);
+    for (const name of names) {
+      folder = opened(`/proc/self/fd/${folder}/${name}`, FOLDER);
+    }
+    const file = opened(`/proc/self/fd/${folder}/${last}`, FILE);
+    if (!leftMountPoint(fstatSync(file))) {
+      return false;
+    }
+    fchmodSync(file, 0o644);
+    writeSync(opened(`/proc/self/fd/${file}`, constants.O_WRONLY), text);
+    if (readOnly) {
+      fchmodSync(file, 0o444);
+    }
+    return true;
+  } finally {
+    for (const fd of open) {
+      closeSync(fd);
+    }
+  }
 };

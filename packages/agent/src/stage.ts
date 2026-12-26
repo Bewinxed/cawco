@@ -181,6 +181,7 @@ import {
   writeTail,
 } from "@cawco/core/words/helpers";
 import { sheetWords } from "@cawco/core/words/sheet";
+import { stageBuildWords } from "@cawco/core/words/stage-build";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import type {
@@ -218,6 +219,7 @@ import { runHubCommand } from "./hub-command";
 import { cutMark } from "./interrupted-cut";
 import { type MemoryNow, memoryNow } from "./machine-room";
 import { type CompileDesigns, keepMade, wantMade } from "./made-store";
+import { foundInside, NotOwn } from "./own-tree";
 import {
   bridgeClosed,
   portServed,
@@ -1379,9 +1381,20 @@ const answered = <T>(
 ): Promise<T> => runPromise(answerOf(stage, path, what, shape, body));
 
 /** Writes the host into the toolchain root when it is not there as this build has it, git-excluded. */
-async function writeHost({ root }: Pick<Stage, "root">): Promise<void> {
-  await writeStageHost(join(root, HOST_DIR), HOST_NAME);
-  await excludeFromCheckout(join(root, ".cawco"));
+async function writeHost({
+  boundary,
+  root,
+}: Pick<Stage, "boundary" | "root">): Promise<void> {
+  const path = join(relative(boundary.path, root), HOST_DIR);
+  try {
+    await writeStageHost({ path, root: boundary.path }, HOST_NAME);
+  } catch (error) {
+    // Left as it is: in a person's own folder such a link may be theirs.
+    throw error instanceof NotOwn && error.why === "link"
+      ? new StageRefusal(stageBuildWords.hostLinked(path), { cause: error })
+      : error;
+  }
+  await excludeFromCheckout(boundary.path, join(root, ".cawco"));
 }
 
 /** Puts a run nobody waits on behind all else, before the line that starts it. */
@@ -3457,7 +3470,7 @@ export async function stageComponents(
       `${dir} is outside ${top}: name a folder in it, from its root.`
     );
   }
-  if (!statSync(scope, { throwIfNoEntry: false })?.isDirectory()) {
+  if (!isFolderIn(top, inside)) {
     throw new StageRefusal(
       `${dir} is no folder in ${top}: name one, from your folder's root.`
     );
@@ -3465,7 +3478,7 @@ export async function stageComponents(
   const above = upFrom(scope, top).find(toolchainAt);
   const roots = above
     ? [above]
-    : rootsUnder(scope).map((one) => join(scope, one));
+    : rootsUnder(top, scope).map((one) => join(scope, one));
   if (roots.length === 0) {
     const found = rootsUnder(top);
     throw new StageRefusal(
@@ -3502,12 +3515,16 @@ export async function stageComponents(
   return map;
 }
 
-/** The folder's toolchain roots, from it, a few folders down: what the map reads and a refusal names. Ours: a monorepo's apps stand near the top. */
-function rootsUnder(top: string, depth = 3): string[] {
+/** Whether `path`, from the folder `top`, is a folder of it, or a link to one: what leads out is no part of it. */
+const isFolderIn = (top: string, path: string): boolean =>
+  foundInside(top, path)?.found.isDirectory() === true;
+
+/** The toolchain roots of the folder `from` of `top`, from it, a few folders down: what the map reads and a refusal names. Ours: a monorepo's apps stand near the top. */
+function rootsUnder(top: string, from = top, depth = 3): string[] {
   const found: string[] = [];
   const walk = (dir: string, left: number) => {
     if (toolchainAt(dir)) {
-      found.push(relative(top, dir) || ".");
+      found.push(relative(from, dir) || ".");
     }
     if (left === 0) {
       return;
@@ -3522,12 +3539,12 @@ function rootsUnder(top: string, depth = 3): string[] {
     }
     for (const entry of entries) {
       const path = join(dir, entry);
-      if (statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
+      if (isFolderIn(top, relative(top, path))) {
         walk(path, left - 1);
       }
     }
   };
-  walk(top, depth);
+  walk(from, depth);
   return found;
 }
 

@@ -20,7 +20,7 @@
 import { copyFile, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { unlessGone } from "@cawco/core/absent";
+import { isGone, unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { ownFolderGitDir } from "@cawco/core/paths/own-folder";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
@@ -38,6 +38,7 @@ import {
 import { REFLOG_BUNDLE } from "./carry";
 import { bytesOnDisk, roomSaid, saysNoRoom } from "./disk-full";
 import type { WorktreeAt } from "./folder-inventory";
+import { isNoFile, readOwn, withEntry } from "./own-tree";
 import { removeTree } from "./remove-tree";
 
 /** Where what git kept for the folder at `path` alone is, on this machine. */
@@ -61,7 +62,7 @@ export const entryOf = async (
   const entries = bytesOf(join(common, "worktrees"));
   for (const name of await namesIn(entries).catch(unlessGone([]))) {
     const gitDir = shown(pathIn(entries, name));
-    const points = await textAt(join(gitDir, "gitdir"));
+    const points = await textAt(gitDir, "gitdir");
     // From its own folder, when git was told to write it so.
     if (points && resolve(gitDir, points.trim()) === join(path, ".git")) {
       return gitDir;
@@ -93,9 +94,21 @@ const COMMIT_FILE = /^([0-9a-f]{40,64})\s*$/u;
 /** The id of no commit, a reflog's first line's. */
 const NO_COMMIT = /^0+$/u;
 
-/** The text file at `path`; empty when nothing is there. */
-const textAt = async (path: string): Promise<string> =>
-  (await statAt(bytesOf(path))) ? await Bun.file(path).text() : "";
+/** The most one of git's own text files is read of: past any reflog. */
+const TEXT_MOST = 256 * 1024 * 1024;
+
+/** The text file `name` in the folder `gitDir` that git keeps for a checkout, read as its own (own-tree.ts): a session may write there. Empty when nothing is there, or no file of it. */
+const textAt = async (gitDir: string, name: string): Promise<string> => {
+  const read = await readOwn(gitDir, name, TEXT_MOST).catch(
+    (error: unknown) => {
+      if (isNoFile(error)) {
+        return;
+      }
+      throw error;
+    }
+  );
+  return read?.bytes.toString("utf8") ?? "";
+};
 
 /** git in the repository at `gitDir`, its exit thrown with its stderr. */
 export const inRepository = async (
@@ -145,7 +158,7 @@ const namedIn = async (
   names: readonly string[]
 ): Promise<string[]> => {
   const [reflog, ...single] = await Promise.all(
-    ["logs/HEAD", ...names].map((name) => textAt(join(gitDir, name)))
+    ["logs/HEAD", ...names].map((name) => textAt(gitDir, name))
   );
   const named = new Set([
     ...reflog
@@ -343,7 +356,16 @@ export const keepHistory = async (
   for (const name of LASTING) {
     const target = join(kept, "files", name);
     await makeFolder(dirname(target));
-    await copyFile(join(at.gitDir, name), target).catch(unlessGone(undefined));
+    // Read as its own: a session may have put a link there.
+    await withEntry(at.gitDir, name, async (made) => {
+      if ("copyTo" in made) {
+        await made.copyTo(target);
+      }
+    }).catch((error: unknown) => {
+      if (!(isNoFile(error) || isGone(error))) {
+        throw error;
+      }
+    });
   }
   return any;
 };

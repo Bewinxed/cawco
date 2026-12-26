@@ -167,8 +167,9 @@ import type {
 import { sessionCommandsBelow } from "../boundary/processes";
 import { endSessionWork } from "../boundary/work";
 import { CHROME_DEVTOOLS } from "../browser/door";
+import { textOf } from "../byte-names";
 import { toolVersion } from "../capabilities";
-import { gitIn, infoExcludeOf } from "../checkout-exclude";
+import { dropExcluded, excludedIn, gitIn } from "../checkout-exclude";
 import {
   every,
   later,
@@ -217,6 +218,7 @@ import { enterSpawn, inView, overlaySync, viewMember } from "../layer";
 import { isMachineAgent } from "../machine-agent";
 import { fleetMcpMoved, MCP_CONNECT_MS } from "../mcp-status";
 import { gaugeTables } from "../memory";
+import { readOwn, takeOwn } from "../own-tree";
 import { probeStarted } from "../probe-count";
 import { opencodeServerServes } from "../proc-id";
 import {
@@ -1300,6 +1302,8 @@ const dropPlanAgentEntry = async (ours: boolean): Promise<void> => {
 
 /** A line CawCo's `excludeFromCheckout` added for an `opencode.jsonc` it wrote into a clone, at its root or in a directory inside it. */
 const CAWCO_CONFIG_LINE = /^\/(?:.+\/)?opencode\.jsonc$/u;
+/** The most such a file of CawCo's holds, by far. */
+const CAWCO_CONFIG_MOST = 64 * 1024;
 
 /**
  * Every `opencode.jsonc` CawCo's earlier writers could have left in a
@@ -1324,11 +1328,10 @@ const removeCawcoSessionConfigsIn = async (
   ref: WorkspaceRef,
   fleet: Record<string, unknown>
 ): Promise<number> => {
-  const exclude = await infoExcludeOf(ref.path);
-  if (!exclude) {
+  const lines = await excludedIn(ref.path, CAWCO_CONFIG_LINE);
+  if (lines.length === 0) {
     return 0;
   }
-  const lines = (await readFile(exclude, "utf8").catch(() => "")).split("\n");
   const top = await realpath(ref.path);
   const known = cawcoSessionConfigs(
     fleet.type === "local" && Array.isArray(fleet.command)
@@ -1342,25 +1345,23 @@ const removeCawcoSessionConfigsIn = async (
       : undefined
   );
   const gone: string[] = [];
-  for (const line of lines.filter((one) => CAWCO_CONFIG_LINE.test(one))) {
-    const inside = line.slice(1);
-    const file = join(top, inside);
-    const bytes = await readFile(file).catch(() => undefined);
+  for (const line of lines) {
+    const inside = textOf(line.slice(1));
+    const read = await readOwn(top, inside, CAWCO_CONFIG_MOST).catch(
+      () => undefined
+    );
     if (
-      bytes &&
-      known.some((one) => one.equals(bytes)) &&
+      read &&
+      known.some((one) => one.equals(read.bytes)) &&
       (await gitIn(top, ["ls-files", "--error-unmatch", "--", inside])) ===
         undefined
     ) {
-      await rm(file);
+      await takeOwn(top, inside);
       gone.push(line);
     }
   }
   if (gone.length > 0) {
-    await writeStateFile(
-      exclude,
-      lines.filter((line) => !gone.includes(line)).join("\n")
-    );
+    await dropExcluded(ref.path, gone);
     await listStandIns(ref, process.platform === "linux");
   }
   return gone.length;

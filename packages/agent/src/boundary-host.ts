@@ -64,7 +64,6 @@ import {
   rmSync,
   type Stats,
   watch,
-  writeFileSync,
 } from "node:fs";
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
@@ -100,6 +99,7 @@ import {
 import { closedNames, makeNoted, takeBack } from "./closed-names";
 import { isGitDirSync } from "./git-dir";
 import {
+  fillMountPoint,
   leftMountPoint,
   mountedAnywhere,
   mountPointsOf,
@@ -444,12 +444,8 @@ const makeStandIn = (
     }
   }
   if (left && empty.kind === "file") {
-    chmodSync(path, 0o644);
-    // In place, never renamed over: this inode is the mount point a sandbox
-    // left, and a rename would put another file where the mount is.
-    writeFileSync(path, empty.text, { flag: "r+" });
-    if (empty.readOnly) {
-      chmodSync(path, 0o444);
+    if (!fillMountPoint(clone, path, empty)) {
+      throw new Error("the mount point left there is another file by now");
     }
     return;
   }

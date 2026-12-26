@@ -16,14 +16,11 @@
  * each time meets the person's own git at the config's lock.
  */
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { COMMON_ASKED, gitPathOf } from "@cawco/core/git-paths";
 import { keepBothConfig, withKeepBothAttributes } from "@cawco/core/kept-both";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
-import { writeStateFile } from "@cawco/core/state-file";
 import { Effect, Schema } from "effect";
 import { runPromise } from "../daemon-runtime";
+import { infoFileOf, infoText, writeInfo } from "../git-info";
 import { fromPromise } from "../rejected";
 
 /** git turned a step of the setup down, in its words. */
@@ -35,9 +32,6 @@ class KeepBothRefused extends Schema.TaggedError<KeepBothRefused>()(
     return this.detail;
   }
 }
-
-/** An `info/attributes` file is a repository's own, read by the person's tools too. */
-const ATTRIBUTES_MODE = 0o644;
 
 /** git in `repo`, as CawCo runs it on the host: its exit status and its stdout. */
 const gitIn = (repo: string, args: readonly string[]) =>
@@ -57,24 +51,16 @@ const gitIn = (repo: string, args: readonly string[]) =>
 
 /** `repo`'s `info/attributes` holding the driver's block, written when it does not. */
 const attributesIn = Effect.fnUntraced(function* (repo: string) {
-  const common = yield* gitIn(repo, COMMON_ASKED);
-  if (common.code !== 0) {
+  const file = yield* fromPromise(() => infoFileOf(repo, "attributes"));
+  if (!file) {
     return yield* new KeepBothRefused({
-      detail: `git could not find ${repo}'s git directory: ${common.err.trim()}`,
+      detail: `${repo} has no git directory of its own`,
     });
   }
-  const file = join(gitPathOf(common.out), "info", "attributes");
-  const text = yield* fromPromise(() => readFile(file, "utf8")).pipe(
-    Effect.catchIf(
-      (error) => (error.cause as NodeJS.ErrnoException).code === "ENOENT",
-      () => Effect.succeed("")
-    )
-  );
+  const text = yield* fromPromise(() => infoText(file));
   const next = withKeepBothAttributes(text);
   if (next !== undefined) {
-    yield* fromPromise(() =>
-      writeStateFile(file, next, { mode: ATTRIBUTES_MODE })
-    );
+    yield* fromPromise(() => writeInfo(file, next));
   }
 });
 

@@ -21,9 +21,9 @@
  *   store held, by their path there: a commit has their pointers alone.
  */
 import { constants } from "node:fs";
-import { copyFile, readFile, writeFile } from "node:fs/promises";
+import { chmod, copyFile, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { unlessGone } from "@cawco/core/absent";
+import { isGone, unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { COMMIT } from "@cawco/core/own-commits";
 import { carryWords } from "@cawco/core/words/carry";
@@ -49,6 +49,7 @@ import {
   putHistoryCommits,
   putHistoryFiles,
 } from "./own-folder-git";
+import { isNoFile, withEntry } from "./own-tree";
 
 /** A carry's part with what git kept of its checkout; a carry of a build before it has none. */
 export const HISTORY = "history";
@@ -165,9 +166,7 @@ export const keepCloneHistory = async (
     );
   }
   await keepFlags(kept, flagged);
-  await copyFile(join(gitDir, "info", "exclude"), join(kept, "exclude")).catch(
-    unlessGone(undefined)
-  );
+  await keepExclude(gitDir, join(kept, "exclude"));
   await requireReadable(carry, gitDir, head, {
     ...(await treesOf(carry)),
     ...(tree ? { "uncommitted.patch": tree } : {}),
@@ -178,6 +177,23 @@ export const keepCloneHistory = async (
     stashes.length > 0 ||
     refs.some((line) => line !== `${head} refs/heads/${own}`)
   );
+};
+
+/** What is no file of the clone's own is no part of its history. */
+const unlessNoFile = (error: unknown): void => {
+  if (!(isNoFile(error) || isGone(error))) {
+    throw error;
+  }
+};
+
+/** The `info/exclude` of the repository at `gitDir` copied to `to`, read as its own: a session may have put a link there. */
+const keepExclude = async (gitDir: string, to: string): Promise<void> => {
+  await withEntry(gitDir, "info/exclude", async (made) => {
+    if ("copyTo" in made) {
+      await made.copyTo(to);
+      await chmod(to, 0o600);
+    }
+  }).catch(unlessNoFile);
 };
 
 /** The files git was told to pass over, listed in a carry's {@link HISTORY} `kept`. */
@@ -231,11 +247,11 @@ const keepLargeFiles = async (
   for (const [, oid] of texts.matchAll(new RegExp(LFS_POINTER, "gmu"))) {
     const file = join(oid.slice(0, 2), oid.slice(2, 4), oid);
     await makeFolder(dirname(join(into, file)));
-    await copyFile(
-      join(store, file),
-      join(into, file),
-      constants.COPYFILE_FICLONE
-    ).catch(unlessGone(undefined));
+    await withEntry(gitDir, `lfs/objects/${file}`, async (made) => {
+      if ("copyTo" in made) {
+        await made.copyTo(join(into, file));
+      }
+    }).catch(unlessNoFile);
   }
 };
 
@@ -373,7 +389,12 @@ export const putCloneHistory = async (
         })
     );
   }
-  await mergeExclude(path, await textIn(carried.history, "exclude"));
+  await mergeExclude(
+    path,
+    await readFile(join(carried.history, "exclude"), "latin1").catch(
+      unlessGone("")
+    )
+  );
   return left;
 };
 

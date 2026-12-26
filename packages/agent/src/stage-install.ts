@@ -31,7 +31,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile, rm, stat } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { patchFiles } from "@cawco/core/dependency-patches";
 import {
@@ -42,7 +42,10 @@ import {
 } from "@cawco/core/deps";
 import { makeJoin } from "@cawco/core/effect/join";
 import { BACKGROUND_SHELL } from "@cawco/core/heavy-slots";
-import { workspaceStateDir } from "@cawco/core/paths/workspace";
+import {
+  workspaceScratchDir,
+  workspaceStateDir,
+} from "@cawco/core/paths/workspace";
 import { shortId } from "@cawco/core/short-id";
 import { STAGE_INSTALL_MS } from "@cawco/core/stage";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
@@ -58,6 +61,7 @@ import { workspaceInstallSettings } from "./boundary-env";
 import { fillFromFolder } from "./host-store-fill";
 import { runHubCommand } from "./hub-command";
 import { overlaySync } from "./layer";
+import { pathInside, readOwn } from "./own-tree";
 
 /** Each lockfile and the manager it names, in core move.ts `LOCKFILES` order. */
 const LOCK_MANAGER: Record<(typeof LOCKFILES)[number], PackageManager> = {
@@ -136,10 +140,27 @@ export interface ProjectAt {
 const shown = (at: ProjectAt, dir: string): string =>
   join(at.shownAs, relative(at.boundary.path, dir));
 
+/** The most a file an install reads holds: past any lockfile. */
+const INPUT_MOST = 256 * 1024 * 1024;
+
+/** What `file` in the tree at `root` holds, read as its own: the project's code writes there. A link to another file of the tree is followed. Undefined where it can't be, or leads out. */
+const fileOf = async (
+  root: string,
+  file: string
+): Promise<Buffer | undefined> => {
+  const path = pathInside(root, relative(root, file));
+  const read =
+    path && (await readOwn(root, path, INPUT_MOST).catch(() => undefined));
+  return read ? read.bytes : undefined;
+};
+
 /** A folder's package.json's `packageManager`, or nothing where it has no package.json or names none; one that does not parse is refused with why. */
-const packageManagerIn = async (dir: string): Promise<string | undefined> => {
+const packageManagerIn = async (
+  top: string,
+  dir: string
+): Promise<string | undefined> => {
   const file = join(dir, "package.json");
-  const text = await readFile(file, "utf8").catch(() => undefined);
+  const text = (await fileOf(top, file))?.toString("utf8");
   if (text === undefined) {
     return;
   }
@@ -167,7 +188,7 @@ const packageManagerIn = async (dir: string): Promise<string | undefined> => {
 const installOf = async (at: ProjectAt): Promise<Install | null> => {
   const top = at.boundary.path;
   for (let dir = at.from; ; dir = dirname(dir)) {
-    const field = await packageManagerIn(dir);
+    const field = await packageManagerIn(top, dir);
     if (field) {
       const [name = "", version = ""] = field.split("@");
       const manager = PACKAGE_MANAGERS.find((one) => one === name);
@@ -250,7 +271,7 @@ const hashed = new Map<string, { hash: string; stamp: string }>();
 
 /** What `install` in workspace `id` installs from, hashed: its command and the files it reads ({@link inputsIn}). */
 const inputsOf = async (
-  id: string,
+  { id, path }: WorkspaceRef,
   install: Install,
   command: string
 ): Promise<string> => {
@@ -265,7 +286,8 @@ const inputsOf = async (
   }
   const hash = createHash("sha256").update(command);
   for (const file of files) {
-    const bytes = await readFile(file).catch(() => undefined);
+    const isInTree = !relative(path, file).startsWith("..");
+    const bytes = await fileOf(isInTree ? path : workspaceScratchDir(id), file);
     hash.update(`\0${relative(install.dir, file)}\0`);
     if (bytes) {
       hash.update(bytes);
@@ -332,7 +354,7 @@ const keyOf = (at: ProjectAt, install: Install): string =>
 const lookAt = async (at: ProjectAt, install: Install) => {
   const command = at.design ? plainInstall(install) : frozenInstall(install);
   const key = keyOf(at, install);
-  const inputs = await inputsOf(at.boundary.id, install, command);
+  const inputs = await inputsOf(at.boundary, install, command);
   const current =
     (await readInstalled(at.boundary.id))[key] === inputs &&
     INSTALLED.some((name) => existsSync(join(install.dir, name)));
@@ -487,7 +509,7 @@ const runInstall = async (
   const record = await readInstalled(at.boundary.id);
   // A plain install wrote the lockfile it now stands installed from.
   const installedFrom = at.design
-    ? await inputsOf(at.boundary.id, install, command)
+    ? await inputsOf(at.boundary, install, command)
     : inputs;
   await writeStateFile(
     recordOf(at.boundary.id),

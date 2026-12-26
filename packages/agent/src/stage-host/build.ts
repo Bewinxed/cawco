@@ -8,15 +8,15 @@
  */
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { binaryAssets } from "@cawco/core/binary-assets";
 import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
-import { makeFolder } from "@cawco/core/folders";
 import { houseFaceSheet } from "@cawco/core/house-faces";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { themeVariablesCss } from "@cawco/core/theme-css";
+import { putOwn, readOwn } from "../own-tree";
 import { COMPILER } from "./compiler";
 
 const HOST = new URL("./host.ts", import.meta.url).pathname;
@@ -365,19 +365,46 @@ const besideHost = (): [name: string, file: string][] =>
         ...compilerFiles(HOST),
       ];
 
-/** `bytes` at `path`, whole or not at all: a stage that runs keeps the file it opened. */
-async function place(path: string, bytes: Uint8Array | string): Promise<void> {
-  const part = `${path}.${crypto.randomUUID()}`;
-  await writeFile(part, bytes);
-  await rename(part, path);
+/** A folder of a tree that the project's code may write in: the tree's root, and the way from there (agent own-tree.ts). */
+export interface HostFolder {
+  path: string;
+  root: string;
 }
 
-/** `text` at `path`, where it doesn't stand already. */
-async function placeOnce(path: string, text: string): Promise<void> {
-  if ((await readFile(path, "utf8").catch(() => null)) !== text) {
-    await place(path, text);
+/** The most one of the host's files holds, by far. */
+const HOST_FILE_MOST = 256 * 1024 * 1024;
+const HOST_FILE_MODE = 0o644;
+
+/** `bytes` as `name` in `folder`, whole or not at all: a stage that runs keeps the file it opened. */
+const place = (
+  { path, root }: HostFolder,
+  name: string,
+  bytes: Buffer
+): Promise<void> =>
+  putOwn(root, `${path}/${name}`, { bytes, mode: HOST_FILE_MODE });
+
+/** Whether `name` in `folder` says `text`. */
+const says = async (
+  { path, root }: HostFolder,
+  name: string,
+  text: string
+): Promise<boolean> =>
+  (
+    await readOwn(root, `${path}/${name}`, HOST_FILE_MOST).catch(
+      () => undefined
+    )
+  )?.bytes.equals(Buffer.from(text)) === true;
+
+/** `text` as `name` in `folder`, where it doesn't stand already. */
+const placeOnce = async (
+  folder: HostFolder,
+  name: string,
+  text: string
+): Promise<void> => {
+  if (!(await says(folder, name, text))) {
+    await place(folder, name, Buffer.from(text));
   }
-}
+};
 
 /** A package's manifest, by the end of its name. */
 const MANIFEST = "package.json";
@@ -385,13 +412,12 @@ const MANIFEST = "package.json";
 /** What a tool that walks a project passes by, as each folder's own `.gitignore` tells it: all of the stage's, where no git holds the project and its `info/exclude` says nothing (a copy of a folder, a design folder). */
 const PASSED_BY = "*\n";
 
-/** The host written into `folder` as `file`, with what it loads from beside it; each file only where it isn't there already. */
+/** The host written into `folder` as `file`, with what it loads from beside it; each file only where it isn't there already. Throws a NotOwn (agent own-tree.ts) where a link is on the way there. */
 export async function writeStageHost(
-  folder: string,
+  folder: HostFolder,
   file: string
 ): Promise<void> {
-  await makeFolder(folder);
-  await placeOnce(join(folder, ".gitignore"), PASSED_BY);
+  await placeOnce(folder, ".gitignore", PASSED_BY);
   const files = besideHost();
   // A package's manifest, which names its version, is written after its other files: one that stands as this build's says they do too.
   for (const [name, source] of files) {
@@ -399,22 +425,19 @@ export async function writeStageHost(
       continue;
     }
     const manifest = await Bun.file(source).text();
-    const stands = await readFile(join(folder, name), "utf8").catch(() => null);
-    if (stands !== manifest) {
+    if (!(await says(folder, name, manifest))) {
       const inPackage = name.slice(0, -MANIFEST.length);
       await Promise.all(
         files
           .filter(([one]) => one !== name && one.startsWith(inPackage))
-          .map(async ([one, from]) => {
-            const path = join(folder, one);
-            await makeFolder(dirname(path));
-            await place(path, await Bun.file(from).bytes());
-          })
+          .map(async ([one, from]) =>
+            place(folder, one, Buffer.from(await Bun.file(from).arrayBuffer()))
+          )
       );
-      await place(join(folder, name), manifest);
+      await place(folder, name, Buffer.from(manifest));
     }
   }
-  await placeOnce(join(folder, file), await stageHost());
+  await placeOnce(folder, file, await stageHost());
 }
 
 let hostKey: { key: string; text: string } | undefined;

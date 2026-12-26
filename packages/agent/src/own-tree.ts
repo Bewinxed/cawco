@@ -31,7 +31,14 @@
  */
 import { dlopen, FFIType, read } from "bun:ffi";
 import { randomBytes } from "node:crypto";
-import { type BigIntStats, constants, type Dirent } from "node:fs";
+import {
+  type BigIntStats,
+  constants,
+  type Dirent,
+  lstatSync,
+  realpathSync,
+  type Stats,
+} from "node:fs";
 import {
   chmod,
   copyFile,
@@ -47,6 +54,7 @@ import {
   symlink,
   unlink,
 } from "node:fs/promises";
+import { relative } from "node:path";
 import { errnoCode, unlessGone } from "@cawco/core/absent";
 import { liftAt, liftOpen, putGuard, whileLifted } from "./own-locks";
 import { errnoName, NO_FLAG, NOREPLACE, renameExclusive } from "./rename-flags";
@@ -71,6 +79,8 @@ const AT_REMOVEDIR = 0x80;
 const FOLDER =
   constants.O_DIRECTORY |
   (isLinux ? O_PATH | constants.O_NOFOLLOW : O_NOFOLLOW_ANY);
+/** Linux: whatever a name is, to be given permissions, a link among it, which takes none (chmod(2): EOPNOTSUPP). */
+const ITSELF = O_PATH | constants.O_NOFOLLOW;
 const OWN = isLinux ? constants.O_NOFOLLOW : O_NOFOLLOW_ANY;
 const READ = constants.O_RDONLY | constants.O_NONBLOCK | OWN;
 const WRITE = constants.O_WRONLY | constants.O_NONBLOCK | OWN;
@@ -101,6 +111,10 @@ export class NotOwn extends Error {
     this.why = why;
   }
 }
+
+/** Whether `error` says that no file of the tree's own is there: a link is on the way, or it is of another kind. One too large, or that changes, is one. */
+export const isNoFile = (error: unknown): boolean =>
+  error instanceof NotOwn && (error.why === "link" || error.why === "kind");
 
 /** What the system answers of a link where none is followed, or of a file where a folder is asked for. */
 const LINKED = new Set(["ELOOP", "ENOTDIR"]);
@@ -186,7 +200,7 @@ export interface Folder {
   removeFolder: (entry: string) => Promise<void>;
   /** `from` called `to`: in the place of what is, or, `isNew`, only where nothing is. */
   rename: (from: string, to: string, isNew: boolean) => Promise<void>;
-  /** The folder `entry` given the permissions `mode`, whatever it has now. */
+  /** The file or folder `entry` given the permissions `mode`, whatever it has now; never what a link leads to. */
   setMode: (entry: string, mode: number) => Promise<void>;
   /** What `entry` is, a link as the link itself; undefined with none. */
   stat: (entry: string) => Promise<BigIntStats | undefined>;
@@ -239,7 +253,7 @@ const onLinux = (folder: FileHandle): Folder => {
         ? settled(renameExclusive(nameIn(way, from), nameIn(way, to)), to)
         : rename(at(from), at(to)),
     setMode: async (entry, mode) => {
-      const inner = await open(at(entry), FOLDER);
+      const inner = await open(at(entry), ITSELF);
       try {
         await chmod(`/proc/self/fd/${inner.fd}`, mode);
       } finally {
@@ -469,6 +483,45 @@ export interface OwnFile {
   /** How many names it has, on its whole disk. */
   names: number;
 }
+
+/**
+ * The path in the tree at `root` of what `path` there leads to: a project
+ * may link its own files among themselves, and what reads one reads that
+ * path. Undefined where nothing is, and where it leads out of the tree. What
+ * is there may be another by the next moment, so it is read as any other
+ * ({@link readOwn}).
+ */
+export const pathInside = (root: string, path: string): string | undefined => {
+  const real = (at: string) =>
+    textName(realpathSync(diskName(at), { encoding: "buffer" }));
+  try {
+    const inside = relative(real(root), real(nameIn(root, path)));
+    return inside === ".." || inside.startsWith("../") ? undefined : inside;
+  } catch {
+    // Nothing is there, or nobody may look.
+    return undefined;
+  }
+};
+
+/** What {@link pathInside} finds, and what that is; undefined where there is neither, or nobody may look. */
+export const foundInside = (
+  root: string,
+  path: string
+): { found: Stats; path: string } | undefined => {
+  const inside = pathInside(root, path);
+  if (inside === undefined) {
+    return;
+  }
+  try {
+    return {
+      found: lstatSync(diskName(nameIn(root, inside))),
+      path: inside,
+    };
+  } catch {
+    // Gone since, or its folder is closed.
+    return undefined;
+  }
+};
 
 /** The whole of the regular file `path` of the tree at `root`, one of `most` bytes at most; undefined where nothing is. Throws a {@link NotOwn} for anything else, and for one that changed as it was read. */
 export const readOwn = (
@@ -1269,6 +1322,21 @@ export const removeOwn = async (root: string, path: string): Promise<void> => {
     }
   }
 };
+
+/** The file or folder `path` of the tree at `root` readable to its owner, and a folder open to go into, where it isn't: its own tools may have closed it. */
+export const letRead = (root: string, path: string): Promise<void> =>
+  inItsFolder(root, path, false, async (folder, entry) => {
+    const found = await folder.stat(entry);
+    const needs = found?.isDirectory() ? 0o700 : 0o400;
+    if (!found || found.isSymbolicLink()) {
+      return;
+    }
+    // biome-ignore lint/suspicious/noBitwiseOperators: permissions are bits
+    const mode = permissions(Number(found.mode)) | needs;
+    if (mode !== permissions(Number(found.mode))) {
+      await folder.setMode(entry, mode);
+    }
+  });
 
 /** What is in the folder `path` of the tree at `root`, the empty path for `root` itself: each by its name and kind, a link as a link. Throws a {@link NotOwn} where something on the way there is no folder. */
 export const listOwn = (root: string, path: string): Promise<Dirent[]> =>

@@ -17,8 +17,7 @@
  * its own declaration (props.ts).
  */
 
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { type Dirent, existsSync, readdirSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import {
   type DesignCard,
@@ -30,6 +29,7 @@ import {
   type Story,
 } from "@cawco/core/stage";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
+import { foundInside, pathInside, readOwn } from "../own-tree";
 import { PACKAGE_TREES } from "../package-trees";
 import { readStoryFile } from "../stage-host/story-file";
 import {
@@ -65,20 +65,27 @@ const DOLLAR = /\$/gu;
 const fileName = (file: string): string =>
   (file.split(sep).at(-1) ?? file).replace(EXTENSION, "");
 
+/** The most a source file is read of. Our call: past any a person writes. */
+const TEXT_MOST = 4 * 1024 * 1024;
+
 /** A file's text, kept by its size and change time between maps. */
 const keptTexts = new Map<string, { stamp: string; text: string }>();
 
-const textOf = async (file: string): Promise<string | null> => {
-  const stat = statSync(file, { throwIfNoEntry: false });
-  if (!stat) {
+const textOf = async (top: string, file: string): Promise<string | null> => {
+  // Another file of the folder where it is a link to one, and none where it leads out.
+  const inside = foundInside(top, relative(top, file));
+  if (!inside?.found.isFile()) {
     return null;
   }
-  const stamp = `${stat.size}:${stat.mtimeMs}`;
+  const { found: stat, path } = inside;
+  const stamp = `${stat.ino}:${stat.size}:${stat.mtimeMs}`;
   const kept = keptTexts.get(file);
   if (kept?.stamp === stamp) {
     return kept.text;
   }
-  const text = await readFile(file, "utf8").catch(() => null);
+  // The folder's own: whoever works in it may have put a link anywhere on the way.
+  const read = await readOwn(top, path, TEXT_MOST).catch(() => undefined);
+  const text = read?.bytes.toString("utf8") ?? null;
   if (text !== null) {
     keptTexts.set(file, { stamp, text });
   }
@@ -92,22 +99,30 @@ interface SourceFiles {
   stories: string[];
 }
 
-function sourceFiles(dir: string, inRoute = false, into?: SourceFiles) {
-  const found = into ?? { components: [], routes: [], stories: [] };
-  let entries: { dir: boolean; name: string }[];
+/** What is in the folder `dir` of `top`; nothing where it can't be read, or a link there leads out of `top`. */
+const entriesOf = (top: string, dir: string): Dirent[] => {
   try {
-    entries = readdirSync(dir, { withFileTypes: true }).map((one) => ({
-      name: one.name,
-      dir: one.isDirectory(),
-    }));
+    return pathInside(top, relative(top, dir)) === undefined
+      ? []
+      : readdirSync(dir, { withFileTypes: true });
   } catch {
-    return found;
+    return [];
   }
-  for (const one of entries) {
+};
+
+/** The files the map reads in the folder `dir` of `top`. */
+function sourceFiles(
+  top: string,
+  dir: string,
+  inRoute = false,
+  into?: SourceFiles
+) {
+  const found = into ?? { components: [], routes: [], stories: [] };
+  for (const one of entriesOf(top, dir)) {
     const path = join(dir, one.name);
-    if (one.dir) {
+    if (one.isDirectory()) {
       if (!(PACKAGE_TREES.has(one.name) || one.name.startsWith("."))) {
-        sourceFiles(path, inRoute || ROUTE_DIRS.has(one.name), found);
+        sourceFiles(top, path, inRoute || ROUTE_DIRS.has(one.name), found);
       }
     } else if (STORY_FILE.test(one.name)) {
       if (!inRoute) {
@@ -192,7 +207,9 @@ async function behind(
   seen.add(file);
   let exports = reading.exported.get(file);
   if (!exports) {
-    exports = exportsOf(scriptOf(file, (await textOf(file)) ?? ""));
+    exports = exportsOf(
+      scriptOf(file, (await textOf(reading.top, file)) ?? "")
+    );
     reading.exported.set(file, exports);
   }
   const one = exports.named.get(name);
@@ -328,15 +345,15 @@ async function readRoot(top: string, root: MapRoot): Promise<RootRead> {
   const sveltekit = readdirSync(root.abs).some((one) =>
     SVELTEKIT_CONFIG.test(one)
   );
-  const files = sourceFiles(source);
+  const files = sourceFiles(top, source);
   // A project that keeps its mock files out of git has its states files there.
   const mocks = join(root.abs, UI_MOCKS_DIR);
-  const mocked = sourceFiles(join(mocks, relative(root.abs, source)));
+  const mocked = sourceFiles(top, join(mocks, relative(root.abs, source)));
   files.stories.push(...mocked.stories);
   const texts = new Map(
     await Promise.all(
       [...files.components, ...files.routes, ...files.stories].map(
-        async (file) => [file, (await textOf(file)) ?? ""] as const
+        async (file) => [file, (await textOf(top, file)) ?? ""] as const
       )
     )
   );
@@ -381,7 +398,7 @@ async function readRoot(top: string, root: MapRoot): Promise<RootRead> {
     mocked.components
       .filter((file) => sheets.has(file))
       .map(async (file) => {
-        const text = (await textOf(file)) ?? "";
+        const text = (await textOf(top, file)) ?? "";
         const name = componentName(file, text);
         if (name) {
           reading.names.set(file, name);
@@ -444,7 +461,7 @@ async function cardOf(
   if (props) {
     const read = sourceProps(
       listed.file,
-      (await textOf(listed.file)) ?? "",
+      (await textOf(top, listed.file)) ?? "",
       listed.name
     );
     card.props = read.props;

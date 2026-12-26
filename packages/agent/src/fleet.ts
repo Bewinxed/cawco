@@ -2023,8 +2023,8 @@ const placeSkill = async (
   try {
     await writeSkill(skill, root);
     // The skill's link and the store of the trees behind it (tree-swap.ts).
-    await excludeFromCheckout(dir);
-    await excludeFromCheckout(dirname(treeStoreOf(root)));
+    await excludeFromCheckout(cwd, dir);
+    await excludeFromCheckout(cwd, dirname(treeStoreOf(root)));
     report[key] = { state: "applied" };
     return skill.hash;
   } catch (error) {
@@ -2580,7 +2580,7 @@ const placeMemoryDoc = async (
   }
   try {
     await writeStateFile(file, doc.content);
-    await excludeFromCheckout(placedMemoryDir(cwd));
+    await excludeFromCheckout(cwd, placedMemoryDir(cwd));
     report[key] = { state: "applied" };
     return doc.hash;
   } catch (error) {

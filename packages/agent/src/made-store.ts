@@ -30,7 +30,7 @@
  * default branch's finds nothing under its names, and compiles for itself.
  */
 import { existsSync } from "node:fs";
-import { copyFile, lstat, readdir, rename, rm, stat } from "node:fs/promises";
+import { readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { LOCKFILES } from "@cawco/core/deps";
 import { makeFolder } from "@cawco/core/folders";
@@ -60,6 +60,7 @@ import { expandHome } from "./fs";
 import { gitLive } from "./git/run";
 import { onPoolFilled } from "./host-store-fill";
 import { formatFlag, poolGitEnv } from "./object-pool";
+import { listOwn, NotOwn, withEntry } from "./own-tree";
 import { removeTree } from "./remove-tree";
 import { COMPILE_FORM } from "./stage-host/compiled-once";
 import { forgetInstalls } from "./stage-install";
@@ -162,23 +163,43 @@ const letOldGo = async (store: string): Promise<void> => {
   }
 };
 
-/** Everything made under `out` put in `store`, by its kind, whole or not at all. Read once nothing runs in the tree that made it. */
-const takenUp = async (out: string, store: string): Promise<number> => {
+/** Where a tree's compiles are made. */
+const MADE = ".cawco/made";
+
+/** Everything made in {@link MADE} of the tree `tree` put in `store`, by its kind, whole or not at all. Read once nothing runs in the tree that made it, and as the tree's own: the project's code ran there. */
+const takenUp = async (tree: string, store: string): Promise<number> => {
   let took = 0;
-  for (const kind of await readdir(out).catch(() => [])) {
-    if (!(KIND.test(kind) && (await lstat(join(out, kind))).isDirectory())) {
+  for (const kind of await listOwn(tree, MADE).catch(() => [])) {
+    if (!(KIND.test(kind.name) && kind.isDirectory())) {
       continue;
     }
-    await makeFolder(join(store, kind));
-    for (const name of await readdir(join(out, kind))) {
-      const from = join(out, kind, name);
-      if (!(NAME.test(name) && (await lstat(from)).isFile())) {
+    await makeFolder(join(store, kind.name));
+    for (const { name } of await listOwn(tree, join(MADE, kind.name))) {
+      if (!NAME.test(name)) {
         continue;
       }
-      const to = join(store, kind, name);
-      await copyFile(from, `${to}.part`);
-      await rename(`${to}.part`, to);
-      took += 1;
+      const to = join(store, kind.name, name);
+      const isTaken = await withEntry(
+        tree,
+        join(MADE, kind.name, name),
+        async (made) => {
+          if ("link" in made) {
+            return false;
+          }
+          await rm(`${to}.part`, { force: true });
+          await made.copyTo(`${to}.part`);
+          return true;
+        }
+      ).catch((error: unknown) => {
+        if (error instanceof NotOwn) {
+          return false;
+        }
+        throw error;
+      });
+      if (isTaken) {
+        await rename(`${to}.part`, to);
+        took += 1;
+      }
     }
   }
   return took;
@@ -255,7 +276,7 @@ const make = async (pool: string, compile: CompileDesigns): Promise<void> => {
   }
   const id = derivedCloneId("made", pool);
   const tree = { id, path: expandHome(`~/.worktrees/made-${shortId(id)}`) };
-  const out = join(tree.path, ".cawco", "made");
+  const out = join(tree.path, MADE);
   const store = poolMadeDir(pool);
   const began = Date.now();
   // One an earlier agent's end cut short goes first.
@@ -266,7 +287,7 @@ const make = async (pool: string, compile: CompileDesigns): Promise<void> => {
     await letOldGo(store);
     const reads = await compile(tree, states, out);
     await closeBoundary(tree);
-    const took = await takenUp(out, store);
+    const took = await takenUp(tree.path, store);
     await letOldGo(store);
     await record(reads);
     console.info(

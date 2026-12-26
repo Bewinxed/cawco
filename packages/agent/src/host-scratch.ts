@@ -12,18 +12,18 @@
  * A clone's `outputs/` is listed, read and carried by the same functions as
  * it closes (workspace.ts `workspaceOutputs`).
  */
-import { constants } from "node:fs";
+import type { BigIntStats } from "node:fs";
 import {
-  copyFile,
+  chmod,
+  lstat,
   mkdir,
-  open,
   readdir,
   rm,
   utimes,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { errnoCode, unlessGone } from "@cawco/core/absent";
+import { errnoCode, isGone, unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import {
   forgetWorkspaceTmp,
@@ -47,18 +47,24 @@ import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import {
   type Bytes,
   bytesOf,
-  hashFile,
-  namesIn,
   onDisk,
-  openToOwner,
   pathIn,
   type Stat,
   statAt,
+  textOf,
 } from "./byte-names";
-import { carryFolder } from "./carry";
+import { carryFolder, openToOwn } from "./carry";
 import { isRemade } from "./folder-inventory";
+import {
+  inItsFolder,
+  letRead,
+  NotOwn,
+  type ReadEntry,
+  withEntry,
+} from "./own-tree";
 import { removeTree } from "./remove-tree";
-import { diskName, textName } from "./text-names";
+import { steady } from "./steady";
+import { diskName } from "./text-names";
 
 /** The host workspace id a spawn names (`SpawnPayload.hostScratch`): a workspace the hub made, of the clone kind (core workspace-id.ts); refused for anything else, so nothing else names a folder under the scratch root. */
 const hostId = (id: string): string => {
@@ -80,70 +86,145 @@ export const hostScratchReady = async (asked: string): Promise<string> => {
   return linkWorkspaceTmp(id);
 };
 
-/** Workspace `id`'s `$TMPDIR/outputs/` on this machine. */
-const outputsDir = (id: string): Bytes =>
-  bytesOf(join(workspaceScratchDir(id), OUTPUTS_DIR));
-
 /** The path a listing gave a file (text-names.ts `textName`), as its bytes. */
 const listedBytes = (path: string): Bytes => {
   const named = diskName(path);
   return typeof named === "string" ? bytesOf(named) : named.toString("latin1");
 };
 
-/** The names in the folder at `path`; a folder gone since it was listed has none, and one its owner may not read is given that back first. Any other failure throws: read as empty, its files would go with the scratch dir. */
-const namesThere = (path: Bytes): Promise<Bytes[]> =>
-  namesIn(path)
-    .catch(async (error: unknown) => {
-      if (errnoCode(error) !== "EACCES") {
-        throw error;
+/** What is in the folder `path` of the scratch dir `root`, in name order; a folder gone since it was listed has nothing, and one its owner may not read is given that back first. Any other failure throws: read as empty, its files would go with the scratch dir. */
+const entriesThere = async (
+  root: string,
+  path: string
+): Promise<{ found: BigIntStats | undefined; name: string }[]> => {
+  const read = () =>
+    inItsFolder(root, `${path}/_`, false, async (folder) => {
+      const names = (await folder.list()).sort();
+      return await Promise.all(
+        names.map(async (name) => ({ found: await folder.stat(name), name }))
+      );
+    });
+  try {
+    return await read();
+  } catch (error) {
+    if (isGone(error)) {
+      return [];
+    }
+    if (errnoCode(error) !== "EACCES") {
+      throw error;
+    }
+    await letRead(root, path);
+    return await read();
+  }
+};
+
+/** The way from workspace `id`'s scratch dir to its listed file `path`; refused when the path leaves `outputs/`. */
+const outputAt = (path: string): string => {
+  const parts = textOf(listedBytes(path)).split("/");
+  if (parts.some((part) => part === "" || part === "." || part === "..")) {
+    throw new Error(workWords.outputUnnamed(path));
+  }
+  return [OUTPUTS_DIR, ...parts].join("/");
+};
+
+/**
+ * `act` with the listed file `path` of workspace `id`, read as its tree's
+ * own (own-tree.ts): its session may still run, and put a link anywhere on
+ * the way. Its owner's to read again where a delegate closed it to itself.
+ * Undefined when it is gone; refused when it is no file there.
+ */
+const withOutput = async <T>(
+  id: string,
+  path: string,
+  act: (
+    made: Extract<ReadEntry, { mode: number }>,
+    found: BigIntStats
+  ) => Promise<T>
+): Promise<T | undefined> => {
+  const root = workspaceScratchDir(id);
+  const at = outputAt(path);
+  const read = () =>
+    withEntry(root, at, async (made, found) => {
+      if ("link" in made) {
+        throw new NotOwn(path, "link");
       }
-      await openToOwner(path, new Set());
-      return await namesIn(path);
-    })
-    .catch(unlessGone([]));
+      return await act(made, found);
+    });
+  try {
+    return await steady(async () => {
+      try {
+        return await read();
+      } catch (error) {
+        if (errnoCode(error) !== "EACCES") {
+          throw error;
+        }
+        await letRead(root, at);
+        return await read();
+      }
+    });
+  } catch (error) {
+    if (isGone(error)) {
+      return;
+    }
+    throw error instanceof NotOwn && error.why !== "changed"
+      ? new Error(workWords.outputUnnamed(path), { cause: error })
+      : error;
+  }
+};
+
+/** The sha256 of the listed file `path` of workspace `id`; undefined for one that can't be read: its read then says why. */
+const hashOf = (id: string, path: string): Promise<string | undefined> =>
+  withOutput(id, path, async ({ bytes }) => {
+    const hash = new Bun.CryptoHasher("sha256");
+    await bytes({
+      writeFile: (part) => {
+        hash.update(part);
+        return Promise.resolve();
+      },
+    });
+    return hash.digest("hex");
+  }).catch(() => undefined);
 
 /**
  * What `<scratch>/outputs/` of workspace `id` holds, in path order: each
  * regular file with its size, and its bytes' sha256 while the project's
  * folder could take it; each link, never followed (the folder itself
  * included); and each folder a tool makes again by its path, not gone into.
- * Nothing when it is not there.
+ * Nothing when it is not there. Its session may still run: each is read as
+ * its tree's own (own-tree.ts).
  */
 export const outputsListed = async (id: string): Promise<OutputsListed> => {
-  const root = outputsDir(id);
+  const root = workspaceScratchDir(id);
   const listed: OutputListed[] = [];
   const remade: string[] = [];
-  const add = async (rel: Bytes): Promise<void> => {
-    const at = pathIn(root, rel);
-    const found = await statAt(at);
-    const path = textName(onDisk(rel));
+  const add = async (
+    path: string,
+    found: BigIntStats | undefined
+  ): Promise<void> => {
+    const at = `${OUTPUTS_DIR}/${path}`;
     if (found?.isDirectory()) {
-      if (await isRemade(at)) {
+      if (await isRemade(bytesOf(join(root, at)))) {
         remade.push(path);
         return;
       }
-      await down(rel);
+      await down(path);
     } else if (found?.isSymbolicLink()) {
       listed.push({ path, link: true, size: 0 });
     } else if (found?.isFile()) {
       const size = Number(found.size);
-      // A file that cannot be read is listed without its hash: its read
-      // then says why.
       const sha256 =
-        size > FOLDER_FILE_LIMIT
-          ? undefined
-          : await hashFile(at, new Bun.CryptoHasher("sha256")).catch(
-              () => undefined
-            );
+        size > FOLDER_FILE_LIMIT ? undefined : await hashOf(id, path);
       listed.push({ path, link: false, size, ...(sha256 ? { sha256 } : {}) });
     }
   };
-  const down = async (rel: Bytes): Promise<void> => {
-    for (const name of (await namesThere(pathIn(root, rel))).sort()) {
-      await add(pathIn(rel, name));
+  const down = async (path: string): Promise<void> => {
+    const at = path === "" ? OUTPUTS_DIR : `${OUTPUTS_DIR}/${path}`;
+    for (const { found, name } of await entriesThere(root, at)) {
+      await add(path === "" ? name : `${path}/${name}`, found);
     }
   };
-  if ((await statAt(root))?.isDirectory()) {
+  const top = await lstat(join(root, OUTPUTS_DIR)).catch(unlessGone(undefined));
+  if (top?.isDirectory()) {
     await down("");
   }
   return { listed, ...(remade.length > 0 ? { remade } : {}) };
@@ -153,53 +234,23 @@ export const outputsListed = async (id: string): Promise<OutputsListed> => {
 export const hostOutputs = ({ id }: HostScratchAsk): Promise<OutputsListed> =>
   outputsListed(id);
 
-/** Where the listed file `path` of workspace `id` stands; refused when the path leaves `outputs/`, or a link stands on the way to it. */
-const outputAt = async (id: string, path: string): Promise<Bytes> => {
-  const root = outputsDir(id);
-  const parts = listedBytes(path).split("/");
-  if (parts.some((part) => part === "" || part === "." || part === "..")) {
-    throw new Error(workWords.outputUnnamed(path));
-  }
-  let at = root;
-  for (const part of parts) {
-    if ((await statAt(at))?.isSymbolicLink()) {
-      throw new Error(workWords.outputUnnamed(path));
-    }
-    at = pathIn(at, part);
-  }
-  return at;
-};
-
 /** {@link CONTROL_OUTPUT_READ}: one listed file's bytes, no link followed; null when it is gone. */
 export const outputRead = async ({
   id,
   path,
 }: OutputNamed): Promise<OutputRead> => {
-  const at = await outputAt(id, path);
-  const opened = () =>
-    open(
-      onDisk(at),
-      // biome-ignore lint/suspicious/noBitwiseOperators: open(2) takes its flags as one bit set
-      constants.O_RDONLY | constants.O_NOFOLLOW
-    );
-  const handle = await opened()
-    .catch(async (error: unknown) => {
-      // Its owner's to read again: a delegate may leave a file closed to itself.
-      if (errnoCode(error) !== "EACCES") {
-        throw error;
-      }
-      await openToOwner(at, new Set());
-      return await opened();
-    })
-    .catch(unlessGone(undefined));
-  if (!handle) {
-    return { content: null };
-  }
-  try {
-    return { content: (await handle.readFile()).toString("base64") };
-  } finally {
-    await handle.close();
-  }
+  const content = await withOutput(id, path, async ({ bytes }) => {
+    const parts: Buffer[] = [];
+    await bytes({
+      writeFile: (part) => {
+        // It is written over by the next.
+        parts.push(Buffer.from(part));
+        return Promise.resolve();
+      },
+    });
+    return Buffer.concat(parts).toString("base64");
+  });
+  return { content: content ?? null };
 };
 
 /** Where in a carry the files of `$TMPDIR/outputs/` are, each at its path there. */
@@ -240,27 +291,27 @@ export const carryOutputs = async ({
   const carry = carryFolder(id);
   try {
     for (const path of paths) {
-      const from = await outputAt(id, path);
-      await openToOwner(from, new Set());
-      const found = await statAt(from);
-      if (!found?.isFile()) {
-        continue;
-      }
       const rel = listedBytes(path);
-      const before = await carriedBefore(id, rel, found);
-      if (before) {
-        carries.add(before);
-        continue;
-      }
-      const to = carriedAt(carry, rel);
-      await mkdir(onDisk(to.slice(0, to.lastIndexOf("/"))), {
-        recursive: true,
-        mode: 0o700,
+      const holds = await withOutput(id, path, async (made, found) => {
+        const before = await carriedBefore(id, rel, found);
+        if (before) {
+          return before;
+        }
+        const to = carriedAt(carry, rel);
+        await mkdir(onDisk(to.slice(0, to.lastIndexOf("/"))), {
+          recursive: true,
+          mode: 0o700,
+        });
+        await rm(onDisk(to), { force: true });
+        await made.copyTo(textOf(to));
+        await chmod(onDisk(to), openToOwn(made.mode % 0o1000));
+        const written = new Date(writtenMs(found));
+        await utimes(onDisk(to), written, written);
+        return carry;
       });
-      await copyFile(onDisk(from), onDisk(to), constants.COPYFILE_FICLONE);
-      const written = new Date(writtenMs(found));
-      await utimes(onDisk(to), written, written);
-      carries.add(carry);
+      if (holds) {
+        carries.add(holds);
+      }
     }
     if (carries.has(carry)) {
       await writeFile(

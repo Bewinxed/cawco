@@ -35,18 +35,15 @@
  */
 import { type Stats, watch } from "node:fs";
 import {
-  chmod,
   lstat,
   readdir,
   readFile,
   realpath,
   rm,
   rmdir,
-  writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { type CloneDeny, cloneDenies } from "@cawco/core/clone-denies";
-import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { projectClaudeDir } from "@cawco/core/paths/claude";
 import { workspaceStateDir } from "@cawco/core/paths/workspace";
@@ -57,10 +54,15 @@ import { HELD_INSTRUCTIONS } from "@cawco/core/workspace-judge";
 import { instructionHolds } from "@cawco/core/workspace-policy";
 import { Effect, Fiber } from "effect";
 import { z } from "zod";
-import { excludeStandIns, gitIn, infoExcludeOf } from "./checkout-exclude";
+import { excludeStandIns, gitIn } from "./checkout-exclude";
 import { runFork } from "./daemon-runtime";
 import { isGitDir } from "./git-dir";
-import { leftMountPoint as isLeft, mountedAnywhere } from "./mount-table";
+import { infoFileOf, infoFolder } from "./git-info";
+import {
+  fillMountPoint,
+  leftMountPoint as isLeft,
+  mountedAnywhere,
+} from "./mount-table";
 
 /** Whether a mount point a sandbox left (mount-table.ts) is where a stand-in goes. An instruction file it holds is the person's or the project's, an empty one too. */
 const leftMountPoint = ({ found, held }: Pick<Found, "found" | "held">) =>
@@ -146,13 +148,7 @@ export const rewriteLeftFiles = async (ref: WorkspaceRef): Promise<boolean> => {
       continue;
     }
     if (empty.kind === "file") {
-      await chmod(path, 0o644);
-      // In place, never renamed over: this inode is the mount point a
-      // sandbox left, and a rename would put another file where it is.
-      await writeFile(path, empty.text, { flag: "r+" });
-      if (empty.readOnly) {
-        await chmod(path, 0o444);
-      }
+      fillMountPoint(await realpath(ref.path), path, empty);
     } else {
       dirs = true;
     }
@@ -270,12 +266,11 @@ const EXCLUDE_SETTLE_MS = 200;
 export const keepStandInsListed = async (
   ref: WorkspaceRef
 ): Promise<() => void> => {
-  const exclude = await infoExcludeOf(ref.path);
+  const exclude = await infoFileOf(ref.path, "exclude");
   if (!exclude) {
     return () => undefined;
   }
-  const dir = dirname(exclude);
-  await makeFolder(dir);
+  const dir = await infoFolder(exclude);
   // The listing again once the changes have settled: each change starts the
   // wait over, the listing it ends starts let go, what fails said.
   let settle: Fiber.Fiber<void> | undefined;
@@ -297,7 +292,7 @@ export const keepStandInsListed = async (
     );
   };
   const watcher = watch(dir, (_event, name) => {
-    if (name === null || name === basename(exclude)) {
+    if (name === null || name === basename(exclude.path)) {
       relist();
     }
   }).on("error", (error) => {
