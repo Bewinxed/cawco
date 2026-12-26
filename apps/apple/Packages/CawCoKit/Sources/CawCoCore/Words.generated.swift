@@ -1183,6 +1183,9 @@ public enum Words {
 
     public enum Transcript {
         // packages/core/src/words/transcript.ts `transcriptWords`
+        /// After a tool call's sentence, when it failed.
+        public static let callFailed = "failed"
+
         /// A record opened at (a find's match, a link to a moment) that is taking a while to be read back to.
         public static let seeking = "Going back to that moment…"
 
