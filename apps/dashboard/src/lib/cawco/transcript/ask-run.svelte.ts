@@ -90,7 +90,9 @@ export class AskRun {
       return heir;
     }
     const waiting = (at ? after(at, ids) : ids).filter(this.#comes);
-    return waiting.find(up) ?? minimizedCards.lastOf(waiting) ?? null;
+    // All folded, the bar is of any that waits, the one he was at among them:
+    // that one is not among those after it (`after`).
+    return waiting.find(up) ?? minimizedCards.lastOf(this.waiting) ?? null;
   });
 
   constructor(parts: AskRunParts) {
