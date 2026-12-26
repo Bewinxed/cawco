@@ -1,8 +1,7 @@
 /**
  * A source file's syntax as TypeScript reads it, a Svelte component's
  * `<script>` blocks and its markup's expressions included: what the checks
- * that read code's shape parse (import-graph.ts, escape-hatch-ratchet.ts,
- * stale-references-check.ts).
+ * that read code's shape parse (import-graph.ts, shape.ts).
  */
 import { parse } from "svelte/compiler";
 import ts from "typescript";

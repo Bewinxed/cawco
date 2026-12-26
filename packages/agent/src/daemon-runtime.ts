@@ -6,8 +6,8 @@
  * {@link letGo}, a run later {@link later}, and a periodic run
  * {@link every}. Effect code forks in a scope it holds
  * (`Effect.forkScoped`). A bare `Effect.run*` anywhere else in
- * packages/agent/src is held at zero by the effect ratchet
- * (scripts/effect-ratchet.ts, `bare-run`).
+ * packages/agent/src runs without that context: its waits hold the process
+ * open, and its log lines are not the house's.
  *
  * The context gives every fiber two things:
  *
