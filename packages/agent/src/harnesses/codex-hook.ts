@@ -23,6 +23,14 @@
  * one, as Codex's own asks do. Before a call, a hook that fails in any way
  * refuses it, by its own exit and by Codex's `onFailure: "block"`.
  *
+ * Codex says each of its compactions to a `SessionStart` hook with the
+ * source `compact`, before the first request that follows, in the turn it
+ * compacted in too: the session's open items are answered there
+ * ({@link CodexHookPlace.openItems}). Codex holds that event in its process,
+ * so one started on a conversation that ends in a compaction (an account's
+ * move) is told of a `resume` alone, and they are answered to that
+ * ({@link CodexHook.owesItems}).
+ *
  * The agent there next may be of a build from before this hook, as an update
  * is undone: 0.1.21 and earlier answer none. The machine's agent says who it
  * is on a socket of its own from its start, and by that the hook knows one
@@ -364,6 +372,8 @@ export interface CodexHookPlace extends RulesTaken {
   /** The session's workspace boundary, when it runs in one: each fleet hook runs inside it, through its shell prefix. */
   readonly boundary?: { readonly prefix: string };
   readonly cwd: string;
+  /** The session's open items, for its model after a compaction. */
+  readonly openItems: () => Promise<string>;
   /** What the person's own rules say of a command line (codex-rules.ts); none for a session no account's home runs. */
   readonly ruling?: (line: string) => Promise<CodexRuling | undefined>;
 }
@@ -397,6 +407,8 @@ export class CodexHook {
   readonly #scope = Scope.makeUnsafe();
   /** Told of each prompt a fleet hook refused, before Codex is. */
   #promptRefused: (prompt: string, reason: string) => void = () => undefined;
+  /** Whether the conversation ends in a compaction this process of Codex's has no event of ({@link owesItems}). */
+  #owes = false;
   /** What the session does about a ruled command, once it says ({@link onRuled}): a hook left waiting over an agent's restart is read before its session is taken back. */
   readonly #held = Deferred.makeUnsafe<HeldCommands>();
 
@@ -416,6 +428,11 @@ export class CodexHook {
   /** `told` hears each prompt a fleet hook refuses, with its reason: Codex drops the prompt and says nothing of it. */
   onPromptRefused(told: (prompt: string, reason: string) => void): void {
     this.#promptRefused = told;
+  }
+
+  /** Whether the open items are owed for a compaction made before Codex's process started: given as it says it resumed. */
+  owesItems(owes: boolean): void {
+    this.#owes = owes;
   }
 
   /** `held` says what becomes of a command the person's rules bear on. */
@@ -467,6 +484,8 @@ export class CodexHook {
         return refuse(ruled);
       }
     }
+    const items =
+      event === "SessionStart" ? await this.#itemsAt(input.source) : undefined;
     const { match, said } = this.#told(event, tool, input);
     const verdict = await this.#run(event, match, said, input.session_id).catch(
       (error: unknown) => this.#notRun(event, error)
@@ -479,7 +498,24 @@ export class CodexHook {
     if (event === "UserPromptSubmit" && verdict.block) {
       this.#promptRefused(input.prompt ?? "", verdict.block);
     }
-    return answerOf(event, tool, verdict);
+    return answerOf(event, tool, {
+      ...verdict,
+      ...(items === undefined
+        ? {}
+        : {
+            context: [items, verdict.context].filter(Boolean).join("\n\n"),
+          }),
+    });
+  }
+
+  /** The open items a session that starts from `source` is given: after a compaction, once; none of CawCo's words in a clean one. */
+  async #itemsAt(source: string | undefined): Promise<string | undefined> {
+    if (this.#place.clean || !(source === "compact" || this.#owes)) {
+      return;
+    }
+    const items = await this.#place.openItems();
+    this.#owes = false;
+    return items;
   }
 
   /** The words a command is refused with by the person's own rules, or by them as they are asked; none for one that goes on. */

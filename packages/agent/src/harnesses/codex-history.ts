@@ -195,6 +195,21 @@ export const turnsOf = async (
   return turns;
 };
 
+/** Whether a thread's last turn ends in a compaction, nothing said since. */
+export const endsCompacted = async (
+  peer: CodexPeer,
+  threadId: string
+): Promise<boolean> => {
+  const { data } = await peer.request("thread/turns/list", {
+    threadId,
+    limit: 1,
+    sortDirection: "desc",
+    itemsView: "full",
+    deferImages: true,
+  });
+  return data[0]?.items.at(-1)?.type === "contextCompaction";
+};
+
 /** The turn of a stored thread that holds message `id`, and whether that message began it; undefined when no turn does. */
 export const turnHolding = async (
   peer: CodexPeer,

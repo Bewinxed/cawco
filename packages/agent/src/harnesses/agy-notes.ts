@@ -15,7 +15,9 @@
  *   the id its live row has (`calls`), which agy's transcript leaves out, so
  *   a transcript read back gives the call that id, and whether the person
  *   denied it, which agy writes as a failure in words to its model or as a
- *   stop with no word of why;
+ *   stop with no word of why; and the last compaction its model was given
+ *   the session's open items after (`itemsAfter`), so a host started again
+ *   gives them once;
  * - what the person and the agent did (`<id>.person.json`): the person's
  *   title, which outranks agy's; its tag; the folder it moved to with its
  *   project; and each stop CawCo made of it for failing the same way again
@@ -51,6 +53,7 @@ const HostNoteSchema = Schema.Struct({
   cwd: Schema.optional(Schema.String),
   createdAt: Schema.optional(Schema.Number),
   title: Schema.optional(Schema.String),
+  itemsAfter: Schema.optional(Schema.Number),
   cancels: Schema.optional(
     Schema.Array(Schema.Struct({ at: Schema.Number, after: Schema.Number }))
   ),
@@ -83,6 +86,8 @@ export interface AgyNote {
   readonly cwd?: string;
   /** The name of the session dir it runs in on its account (core paths/harnesses.ts `agySessionDir`). */
   readonly dir?: string;
+  /** The step of the last compaction the session's open items were given after. */
+  readonly itemsAfter?: number;
   readonly stops?: readonly { at: number; words: string }[];
   readonly tag?: string;
   readonly title?: string;

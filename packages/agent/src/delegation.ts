@@ -7,10 +7,12 @@ import {
 import { readWithin } from "@cawco/core/bounded";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { CAWCO_SERVER } from "@cawco/core/delegate-types";
+import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { LONG_CALL_WALL_MS, runsLong } from "@cawco/core/long-calls";
 import { END_TURN_META } from "@cawco/core/no-reply";
 import { CAWCO_HUB_PORT, mcpGatewayPort } from "@cawco/core/ports";
 import { unhandled } from "@cawco/core/unhandled";
+import { harnessWords } from "@cawco/core/words/harness";
 import { restartHoldWords } from "@cawco/core/words/restart-hold";
 import { hubClient, refusalText, unwrap } from "@cawco/hub/client";
 import { HUB_AWAY_BOUND_MS, hubAnswer, throughHubAway } from "./hub-away";
@@ -79,8 +81,9 @@ export async function delegationTools(instanceId?: string, lister?: "pi") {
 /**
  * A session's Open items section, word for word (hub open-items.ts): what
  * its `open_items` tool answers, which every harness lists after each of its
- * compactions (claude.ts on the `compact` source, pi-runtime.ts on
- * `compaction_end`; CawCo's OpenCode plugin reads the same call).
+ * compactions (Claude Code, Codex and Antigravity through
+ * {@link openItemsAfterCompaction}, pi-runtime.ts on `compaction_end`;
+ * CawCo's OpenCode plugin reads the same call).
  */
 export const openItemsText = async (
   instanceId: string,
@@ -95,6 +98,39 @@ export const openItemsText = async (
   return answer.content
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("\n");
+};
+
+/** How long a hook that lists a session's open items waits on the hub's read of its records. */
+// @limit measured: one read of the hub's records answers in well under a second
+export const OPEN_ITEMS_READ_MS = 12_000;
+
+/**
+ * What session `instanceId`'s model is given after a compaction, by a hook
+ * it waits on: its open items ({@link openItemsText}). When the hub's
+ * records can't be read in time, one sentence says so and names
+ * `open_items`, and the log says why.
+ */
+export const openItemsAfterCompaction = async (
+  harness: HarnessKind,
+  instanceId: string,
+  credential: string | undefined
+): Promise<string> => {
+  try {
+    const read = await readWithin(OPEN_ITEMS_READ_MS, () =>
+      openItemsText(instanceId, credential)
+    );
+    if (read.kind === "answered") {
+      return read.value;
+    }
+    console.warn(
+      `[${harness}] ${instanceId}: its open items were not listed within ${read.after} ms after its compaction`
+    );
+  } catch (error) {
+    console.warn(
+      `[${harness}] ${instanceId}: its open items could not be listed after its compaction: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  return harnessWords.openItemsUnlisted;
 };
 
 /** The CawCo tool that answers a session's open items (hub delegation-tools.ts). */

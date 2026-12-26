@@ -277,7 +277,12 @@ import {
   versionRefusal,
 } from "../claude-version";
 import { letGo, runPromise } from "../daemon-runtime";
-import { delegationMcp, MCP_SERVER_NAME, openItemsText } from "../delegation";
+import {
+  delegationMcp,
+  MCP_SERVER_NAME,
+  OPEN_ITEMS_READ_MS,
+  openItemsAfterCompaction,
+} from "../delegation";
 import {
   fleetDeniedTools,
   ownToolDenials,
@@ -1642,12 +1647,10 @@ const CREDENTIAL_REFUSED_WORDS =
 /**
  * How long the CLI waits on the `SessionStart` hook on `compact` this
  * adapter registers ({@link ClaudeSession}'s `#openItemsAfterCompaction`),
- * in seconds: one read of the hub's records.
+ * in seconds: the read of the hub's records and 3 s, so its answer is in
+ * before the CLI stops waiting.
  */
-const OPEN_ITEMS_HOOK_TIMEOUT_S = 15;
-
-/** How long the hook waits on the hub's read: the CLI's limit less 3 s, so its answer is in before the CLI stops waiting ({@link OPEN_ITEMS_HOOK_TIMEOUT_S}). */
-const OPEN_ITEMS_READ_MS = (OPEN_ITEMS_HOOK_TIMEOUT_S - 3) * 1000;
+const OPEN_ITEMS_HOOK_TIMEOUT_S = OPEN_ITEMS_READ_MS / 1000 + 3;
 
 /** How long a move's stop waits for the CLI to read one background task's output before it ends the process ({@link ClaudeSession.endedForMove}). */
 const TASK_OUTPUT_READ_MS = 3000;
@@ -4558,42 +4561,18 @@ class ClaudeSession implements HarnessSession {
     this.#ctx.busy(true);
   }
 
-  /**
-   * The SessionStart hook on `compact`: the session's open items, word for
-   * word (the `open_items` tool, hub open-items.ts), added to its compacted
-   * context, as pi's and OpenCode's are listed after theirs. When the hub's
-   * records can't be read in time, one sentence says so and names
-   * `open_items`, and the log says why.
-   */
+  /** The SessionStart hook on `compact`: the session's open items, added to its compacted context (delegation.ts `openItemsAfterCompaction`). */
   async #openItemsAfterCompaction(): Promise<SyncHookJSONOutput> {
-    const unlisted = (): SyncHookJSONOutput => ({
+    return {
       hookSpecificOutput: {
         hookEventName: "SessionStart",
-        additionalContext: harnessWords.openItemsUnlisted,
+        additionalContext: await openItemsAfterCompaction(
+          "claude",
+          this.instanceId,
+          sessionCredentialOf(this.instanceId)
+        ),
       },
-    });
-    try {
-      const read = await readWithin(OPEN_ITEMS_READ_MS, () =>
-        openItemsText(this.instanceId, sessionCredentialOf(this.instanceId))
-      );
-      if (read.kind === "unanswered") {
-        console.warn(
-          `[claude] ${this.instanceId}: its open items were not listed within ${read.after} ms after its compaction`
-        );
-        return unlisted();
-      }
-      return {
-        hookSpecificOutput: {
-          hookEventName: "SessionStart",
-          additionalContext: read.value,
-        },
-      };
-    } catch (error) {
-      console.warn(
-        `[claude] ${this.instanceId}: its open items could not be listed after its compaction: ${error instanceof Error ? error.message : String(error)}`
-      );
-      return unlisted();
-    }
+    };
   }
 
   tables(): Record<string, number> {

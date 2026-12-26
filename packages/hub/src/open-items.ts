@@ -26,8 +26,9 @@
  *   as a tool's answer has room for. Every harness has it listed after each
  *   of its compactions,
  *   whoever asked for it, each reading the `open_items` tool: Claude Code
- *   through the agent's SessionStart hook on the `compact` source (claude.ts
- *   `openItemsAfterCompaction`), pi as a message that starts no turn on its
+ *   and Codex through the agent's SessionStart hook on the `compact` source
+ *   (claude.ts, codex-hook.ts), Antigravity through its hook on the next
+ *   model call (agy-runtime.ts `#itemsOwed`), pi as a message that starts no turn on its
  *   `compaction_end` (pi-runtime.ts), OpenCode as synthetic input that starts
  *   no turn on its `session.compaction.ended` (CawCo's plugin,
  *   opencode-plugin.ts). A person's Continue opens the new session on it.

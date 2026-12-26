@@ -99,6 +99,18 @@ export type AgyAnswer =
  */
 export type AgyAfterAnswer = Readonly<Record<never, never>>;
 
+/** The answer to a model call's start that puts words in the conversation before it: agy gives them to its model as the system's, stores them as a `SYSTEM_MESSAGE` step, and says nothing of them over ACP (1.6.4). */
+export interface AgyInjection {
+  readonly injectSteps: readonly {
+    readonly systemMessage: { readonly systemMessage: string };
+  }[];
+}
+
+/** `words` put in the conversation before a model call ({@link AgyInjection}). */
+export const injecting = (words: string): AgyInjection => ({
+  injectSteps: [{ systemMessage: { systemMessage: words } }],
+});
+
 /** The one answer to an event that takes no decision ({@link AgyAfterAnswer}). */
 export const NO_DECISION: AgyAfterAnswer = {};
 
