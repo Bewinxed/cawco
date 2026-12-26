@@ -206,8 +206,8 @@ export const accountsWords = {
       sessions === 0
         ? "Signing out…"
         : `Signs out once its ${sessions === 1 ? "session rests" : `${sessions} sessions rest`}`,
-    /** What a row's sign-in is for, beside the machine: "pi and OpenCode", "Codex". */
-    signsInFor: (harnesses: readonly string[]) => andList(harnesses),
+    /** Where a login moved into CawCo was found, in Home's notice of it. */
+    foundOn: (machine: string) => `found on ${machine}`,
     /** A row's ⋯ menu's subject: "you@x.com on build-box". */
     accountOn: (account: string, machine: string) => `${account} on ${machine}`,
     /**

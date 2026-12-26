@@ -7,7 +7,10 @@
   import { delegateReachWords } from "@cawco/core/words/delegates";
   import ToolProse from "#lib/components/features/tool-cards/ToolProse.svelte";
   import { ActRow } from "#lib/components/ui/act-row/index.js";
-  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
+  import {
+    AgentMark,
+    hasAgentMark,
+  } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
@@ -23,6 +26,7 @@
    */
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
     IconChevronRight,
     IconClose,
@@ -74,6 +78,7 @@
     reachAskedIn,
   } from "./present";
   import ReportOutputs from "./ReportOutputs.svelte";
+  import { speakerAgent, speakerName } from "./speaker";
 
   /** The first waiting ask's act: each ask carries one, and the first is the card's. */
   const claim = claimPrimary();
@@ -470,7 +475,9 @@
     }
   };
 
-  const agentName = $derived(harness || "delegate");
+  /** Its harness by name: who speaks in its transcript, and what its mark's tooltip says. */
+  const agentName = $derived(speakerName(harness));
+  const agent = $derived(speakerAgent(agentName));
 </script>
 
 <!-- The same rail row every branch block sits on (app.css `.rail-row`) — the
@@ -487,18 +494,25 @@
       style:--hit-gap-x="var(--spacing-inside)"
     >
       <Collapsible.Trigger data-bhead class="group/bhead flex-auto" look="head">
-        <!-- The delegate's harness's live mark, playing its tone. -->
-        <span
-          data-rail-cell
-          data-slot="mark"
-          aria-hidden="true"
-          class="rail-cell"
-          ><AgentMark
-            agent={harness}
-            size="dot"
-            state={elsewhere ? "away" : agentState(tone)}
-          /></span
-        >
+        <!-- The delegate's harness's live mark, playing its tone, its name
+             the mark's tooltip. No tab stop of its own: it stands in the
+             head's button. -->
+        <Tip disabled={!harness} label={agentName} lazy>
+          {#snippet children(tip)}
+            <span
+              {...{ ...tip, tabindex: undefined }}
+              data-rail-cell
+              data-slot="mark"
+              aria-hidden="true"
+              class="rail-cell"
+              ><AgentMark
+                {agent}
+                size="dot"
+                state={elsewhere ? "away" : agentState(tone)}
+              /></span
+            >
+          {/snippet}
+        </Tip>
         <span
           class="type-label text-tx group-hover/bhead:text-accent flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap transition-[color] duration-(--duration-fast) ease-out"
           >{label}</span
@@ -516,14 +530,17 @@
         {:else if type}
           <Badge data-box data-slot="kind" variant="outline">{type}</Badge>
         {/if}
-        <!-- Narrow: the model and harness give way before the name does. -->
+        <!-- The mark says who it is; an agent with no mark is named here. -->
         {#if harness}
           <span
-            data-slot="meta"
-            class="text-tx-2 type-meta flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap max-desk:hidden"
-            >{harness}</span
+            data-slot="agent"
+            class={hasAgentMark(agent)
+              ? "sr-only"
+              : "text-tx-2 type-meta flex-none whitespace-nowrap"}
+            >{agentName}</span
           >
         {/if}
+        <!-- Narrow: the model gives way before the title does. -->
         {#if model}
           <span
             data-slot="meta"

@@ -209,15 +209,13 @@
         }
   );
 
-  /** The model picked, or, with the harness's own default, the harness by its name. */
-  const ranBy = (kind: HarnessKind, picked: string | null): string =>
-    picked ? modelLabel(picked, kind) : harnessName(kind);
   /** A harness that has modes: pi has none to pick. */
   const moded = $derived(
     harness === null || traitsOf(harness).permissionModes.length > 0
   );
+  /** The model picked, or, with none, that the harness runs its default (`modelLabel`). */
   const modelName = $derived(
-    withFrom(harness ? ranBy(harness, model) : null, "model")
+    withFrom(harness ? modelLabel(model ?? "", harness) : null, "model")
   );
   const look = $derived(mode ? permissionLook(mode, listed) : null);
   const modeName = $derived(
@@ -460,9 +458,20 @@
 
 {#snippet harnessFace()}
   {#if harness}
-    <span data-box class={["inline-grid flex-none", faded("model")]}
-      ><HarnessLogo {harness} /></span
-    >
+    <!-- The mark says which harness; its name is its tooltip, and is said
+         to a screen reader in the chip's own name. No tab stop: it is in the chip. -->
+    <Tip label={harnessName(harness)} lazy>
+      {#snippet children(tip)}
+        <span
+          {...{ ...tip, tabindex: undefined }}
+          data-box
+          aria-hidden="true"
+          class={["inline-grid flex-none", faded("model")]}
+          ><HarnessLogo {harness} /></span
+        >
+      {/snippet}
+    </Tip>
+    <span class="sr-only">{harnessName(harness)}</span>
   {:else}
     <IconCpuBolt class="text-tx-2" />
   {/if}

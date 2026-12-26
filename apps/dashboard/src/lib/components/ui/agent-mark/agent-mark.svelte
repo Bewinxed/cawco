@@ -75,6 +75,10 @@
   const markOf = (agent: string): AgentMarkAgent | "other" =>
     ALIAS[agent] ?? AGENT_MARKS.find((one) => one === agent) ?? "other";
 
+  /** Whether the agent has a mark that says who it is, not the neutral ring. */
+  export const hasAgentMark = (agent: string): boolean =>
+    markOf(agent) !== "other";
+
   /** The strip an agent plays in a state at a size (tokens/agent-mark.css). */
   const stripOf = (agent: string, state: AgentMarkState, size: string) =>
     `dm-a-${size}-${markOf(agent)}-${state}`;
@@ -106,7 +110,8 @@
    * lead grid's axis (design.css `lead-mark`): a baseline at its centre.
    *
    * It says nothing to a screen reader unless it is given an `aria-label`:
-   * who the agent is and what it is doing are said in words beside it.
+   * who the agent is and what it is doing are said in words beside it, for a
+   * screen reader alone where the mark says it to the eye.
    */
   import type { HTMLAttributes } from "svelte/elements";
   import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";

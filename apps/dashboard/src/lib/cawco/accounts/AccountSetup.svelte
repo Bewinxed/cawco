@@ -1085,15 +1085,23 @@
               data-again={rows.others.length > 0 || undefined}
               data-device
             >
+              <!-- With no machine's name it stands on the button's line, as that name does. -->
               <span
-                class="col-(--area) row-(--area) flex min-w-0 flex-col"
+                class={[
+                  "col-(--area) row-(--area) flex min-w-0 flex-col",
+                  rows.others.length > 0 &&
+                    "@phone/setup:min-h-control-sm @phone/setup:justify-center",
+                ]}
                 style:--area="name"
                 ><b
                   class={[
                     "type-label min-w-0 truncate text-tx",
                     rows.others.length > 0 && "sr-only",
                   ]}>{name}</b
-                ><SigninFor harnesses={["codex"]} /></span
+                ><SigninFor
+                  harnesses={["codex"]}
+                  leads={rows.others.length > 0}
+                /></span
               >
               <div
                 data-slot="controls"

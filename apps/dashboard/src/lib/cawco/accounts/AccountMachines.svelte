@@ -370,7 +370,7 @@
             >{name}</span
           >
           {#if chatgpt}
-            <SigninFor harnesses={place.harnesses} />
+            <SigninFor harnesses={place.harnesses} leads={again} />
           {/if}
         </span>
         <!-- On a narrow screen a long word lets its button wrap under it,
@@ -432,7 +432,7 @@
                 <div class="flex flex-col gap-items px-inset py-items">
                   <p
                     data-slot="title"
-                    class="flex items-baseline justify-between gap-items type-label text-tx"
+                    class="flex items-center justify-between gap-items type-label text-tx"
                   >
                     <span class="truncate">{name}</span>
                     {#if place.codex}

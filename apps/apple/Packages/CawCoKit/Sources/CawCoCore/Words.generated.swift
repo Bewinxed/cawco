@@ -388,9 +388,9 @@ public enum Words {
                 sessions == 0 ? "Signing out…" : "Signs out once its \(sessions == 1 ? "session rests" : "\(sessions) sessions rest")"
             }
 
-            /// What a row's sign-in is for, beside the machine: "pi and OpenCode", "Codex".
-            public static func signsInFor(harnesses: [String]) -> String {
-                Words.andList(harnesses)
+            /// Where a login moved into CawCo was found, in Home's notice of it.
+            public static func foundOn(machine: String) -> String {
+                "found on \(machine)"
             }
 
             /// A row's ⋯ menu's subject: "you@x.com on build-box".

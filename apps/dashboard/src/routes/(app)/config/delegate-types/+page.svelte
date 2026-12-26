@@ -1,5 +1,6 @@
 <script lang="ts">
   import { startsAny } from "@cawco/core/delegate-types";
+  import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
   import { delegateTypesWords as words } from "@cawco/core/words/delegate-types";
   import DeleteFault from "#lib/cawco/config/DeleteFault.svelte";
   import { deleteDelegateType } from "#lib/cawco/config/deletes.js";
@@ -18,6 +19,7 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
+  import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconFolder, IconPlus } from "#lib/icons.js";
 
   /**
@@ -36,9 +38,9 @@
   const types = $derived(store.types.value ?? []);
   const projects = $derived(store.projectTypes.value ?? []);
 
-  /** Harness, model, effort, and every narrowing, each a fact of its own. */
+  /** Model, effort, and every narrowing, each a fact of its own; the harness is the row's mark. */
   function runsOn(row: DelegateType): string[] {
-    const parts = [row.harness, row.model];
+    const parts = [row.model];
     if (row.effort) {
       parts.push(words.effortOf(row.effort));
     }
@@ -64,6 +66,23 @@
     remove: (row) => deleteDelegateType(store, row.name),
   });
 </script>
+
+<!-- The harness a type runs on: its mark, its name in the tooltip. It stands
+     over the row's own link so a pointer reaches it, and opens the same page. -->
+{#snippet runner(harness: HarnessKind, href: string)}
+  <Tip label={harnessName(harness)} lazy>
+    {#snippet children(tip)}
+      <a
+        {...tip}
+        aria-label={harnessName(harness)}
+        class="relative z-1 inline-flex"
+        data-link
+        {href}
+        tabindex="-1"><HarnessLogo {harness} /></a
+      >
+    {/snippet}
+  </Tip>
+{/snippet}
 
 <SectionFrame
   actBelow={types.length === 0}
@@ -105,7 +124,10 @@
             name={row.name}
           >
             {#snippet tile()}
-              <HarnessLogo harness={row.harness} />
+              {@render runner(
+                row.harness,
+                `/config/delegate-types/${row.name}`
+              )}
             {/snippet}
             {#snippet below()}
               <DeleteFault {acts} {row} />
@@ -132,7 +154,10 @@
               name={row.name}
             >
               {#snippet tile()}
-                <HarnessLogo harness={row.harness} />
+                {@render runner(
+                  row.harness,
+                  folderFileHref(entry.project.id, row.path)
+                )}
               {/snippet}
               {#snippet badge()}
                 {#if row.shadows}

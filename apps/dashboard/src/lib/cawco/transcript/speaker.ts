@@ -15,7 +15,7 @@ const ALIASES: Record<string, string> = { code: "opencode" };
 
 export const speakerName = (harness: string | null | undefined): string => {
   const kind = harnessNamed(ALIASES[harness ?? ""] ?? harness);
-  return kind ? harnessName(kind) : (harness ?? "Agent");
+  return kind ? harnessName(kind) : harness || "Agent";
 };
 
 /**

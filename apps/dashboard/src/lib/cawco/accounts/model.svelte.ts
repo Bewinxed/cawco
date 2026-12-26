@@ -370,7 +370,7 @@ export function problemOf(account: Account): string | null {
 export interface MovedLogin {
   account: Account;
   at: number;
-  /** "from OpenCode on gauntlet". */
+  /** "found on gauntlet". */
   from: string;
   id: string;
   /** Online machines that could use it and aren't signed in to it yet. */
@@ -411,7 +411,7 @@ export function movedLogins(seen: ReadonlySet<string>): MovedLogin[] {
         {
           account,
           at: signin.movedAt,
-          from: `from ${harnessName(signin.movedFrom)} on ${machineLabel(from.hostname)}`,
+          from: words.machines.foundOn(machineLabel(from.hostname)),
           id,
           missing: machinesFor(account.provider).filter(
             (machine) =>
