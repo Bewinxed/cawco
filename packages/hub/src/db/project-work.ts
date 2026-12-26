@@ -8,7 +8,6 @@
 
 import type { MachinePath } from "@cawco/core/machine-path";
 import type { WaitWitness } from "@cawco/core/task-views";
-import { VERIFIER_PARENTS } from "@cawco/core/triggers";
 import type { PickedPlace } from "@cawco/core/work-place";
 import type {
   FolderRemake,
@@ -56,6 +55,7 @@ import type {
   WorkLanding,
   WorkspaceState,
 } from "./stored-types";
+import { isTaskAttempt } from "./task-attempts";
 
 /** A session of the project, as its removal needs it. */
 export interface HeldSession {
@@ -662,10 +662,6 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
           ? isNotNull(workItems.taskId)
           : eq(workItems.taskId, taskId)
       );
-      // A routine's runs are read from its ledger, capped (routines.ts):
-      // their work items stay out of the project's attempts. A check's
-      // verifier (core triggers.ts `verifierParentId`) is no attempt: it
-      // never blocks the real attempt's end from moving its task.
       const items = db
         .select({
           ...getTableColumns(workItems),
@@ -674,16 +670,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         })
         .from(workItems)
         .innerJoin(workspaces, eq(workspaces.id, workItems.workspaceId))
-        .where(
-          and(
-            ofTasks,
-            sql`coalesce(${workItems.parentInstanceId}, '') NOT LIKE 'routine:%'`,
-            ...Object.values(VERIFIER_PARENTS).map(
-              (prefix) =>
-                sql`coalesce(${workItems.parentInstanceId}, '') NOT LIKE ${`${prefix}%`}`
-            )
-          )
-        )
+        .where(and(ofTasks, isTaskAttempt()))
         .orderBy(desc(workItems.createdAt), desc(workItems.id))
         .all();
       const witnesses = new Map<string, WaitWitness[]>();

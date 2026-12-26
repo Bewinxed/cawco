@@ -246,7 +246,7 @@ import {
   type WaitWorld,
 } from "./task-waits";
 import { runsOf, skillTypes, templateTypes, typeFiles } from "./template-types";
-import { isLive } from "./work-item-state";
+import { attemptFailed, isLive } from "./work-item-state";
 import { budgetProblem, ownsProblem } from "./work-limits";
 import { outputsFolder } from "./workspaces";
 
@@ -2390,9 +2390,7 @@ export const createTasks = (store: TaskStore) => {
               waits
             )
           : [],
-      // An attempt sent back unmet counts as failed: dispatch leaves the
-      // task to its starter, who retries it or moves on.
-      lastAttemptFailed: (last?.state === "failed" || !!last?.unmetAt) && open,
+      lastAttemptFailed: attemptFailed(last, kind),
       lastAttemptStopped: last?.state === "cancelled" && open,
       queuedStart: board.queued(task.id),
       // A budget or outputs line that does not read holds every start
