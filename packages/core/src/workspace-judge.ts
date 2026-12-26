@@ -1649,10 +1649,30 @@ const firstUnread = (
   }
 };
 
+/** The longest name a file can have, in bytes (`NAME_MAX`, on Linux and macOS alike). */
+const NAME_MAX = 255;
+
+/**
+ * Whether `error`, of a look at `path`, says that nothing is there: no entry
+ * (`ENOENT`), or a name in `path` longer than one can be, which no call opens
+ * by that path, whatever the session puts beside it or links to. A path too
+ * long as a whole (`ENAMETOOLONG` too) says nothing of the kind: the place it
+ * leads to may have a shorter one.
+ */
+export const namesNothing = (error: unknown, path: string): boolean => {
+  const code = errnoCode(error);
+  return (
+    code === "ENOENT" ||
+    (code === "ENAMETOOLONG" &&
+      path.split("/").some((name) => Buffer.byteLength(name) > NAME_MAX))
+  );
+};
+
 /**
  * Whether anything may stand at `path` as the workspace sees it, a link itself
- * and not where it leads (`lstat`): everything but ENOENT says so, as a tool
- * stops at any other failure as it does at an entry (pi's `isAbsence`). In a
+ * and not where it leads (`lstat`): everything but {@link namesNothing} says
+ * so, as a tool stops at any other failure as it does at an entry (pi's
+ * `isAbsence`; it stops at a name too long as well, and opens nothing). In a
  * view, an entry of the person's folder counts though the delegate may have
  * removed its folder and made it again, which hides it: the upper marks that
  * by an attribute Node does not read (overlayfs.rst, "Whiteouts and opaque
@@ -1666,13 +1686,13 @@ const mayStand = (policy: Layered, path: string): boolean => {
     }
     const { missing, real } = resolveHeld(policy, dirname(path));
     if (missing !== undefined) {
-      return errnoCode(missing) !== "ENOENT";
+      return !namesNothing(missing, path);
     }
     const next = join(real, basename(path));
     linkAt(heldAt(policy, next).at, next);
     return true;
   } catch (error) {
-    return errnoCode(error) !== "ENOENT";
+    return !namesNothing(error, path);
   }
 };
 
