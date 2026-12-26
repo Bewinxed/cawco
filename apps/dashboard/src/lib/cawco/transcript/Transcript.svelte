@@ -676,16 +676,22 @@
      (`servedFirst`), the room is what the box of both leaves above its rows
      (`first-room`), or that whole length above the reader's place; and as
      tall as it stood then from there on (`kept`), so the list taking the
-     first screen's place moves nothing. -->
+     first screen's place moves nothing. It clips what it holds, so it runs to
+     the scroller's edges as the rows' ground does (`ground-to-edges`): the
+     bones behind the scroller stood beside these where a scrollbar takes
+     room. -->
 {#snippet olderRoom(held: number)}
   <div
     data-slot="older-room"
-    class={["flex flex-col overflow-clip fold-flat", roomHeight]}
+    class={[
+      "-mx-inset flex flex-col overflow-clip fold-flat px-inset",
+      roomHeight,
+    ]}
     style:--older-held="{held}px"
     style:--older-kept="{older.kept ?? 0}px"
   >
     <div class="flex min-h-0 flex-auto flex-col justify-end">
-      <div class="sticky bottom-0 ground-here">{@render turnsBones()}</div>
+      <div class="sticky bottom-0 ground-to-edges">{@render turnsBones()}</div>
     </div>
     <div
       class="shrink-0 supports-[-webkit-touch-callout:none]:h-(--older-held)"
