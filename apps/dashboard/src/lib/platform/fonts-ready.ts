@@ -12,7 +12,7 @@
  */
 let ready: Promise<void> | null = null;
 
-/** Settles once the page's faces have loaded: in the frame after it is first asked, at the soonest. */
+/** Settles once the page's faces have loaded: in the frame after it is first asked, at the soonest. @browser */
 export function fontsReady(): Promise<void> {
   ready ??= new Promise<void>((done) => {
     requestAnimationFrame(() => {

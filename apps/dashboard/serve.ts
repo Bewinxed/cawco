@@ -54,6 +54,7 @@ import {
   DASHBOARD_RELAY_HEADER,
   DASHBOARD_STARTED_HEADER,
 } from "@cawco/core/dashboard-relay";
+import { failureOf } from "@cawco/core/detach";
 import { hubCookiesOf } from "@cawco/core/hub-auth";
 import { handedSockets, noSocketHanded } from "@cawco/core/socket-activation";
 import { applyRelayPeer, listenInherited } from "./inherited-relay.ts";
@@ -459,12 +460,28 @@ function serveApp(req: IncomingMessage, res: ServerResponse): void {
   handler(req, res);
 }
 
+/**
+ * One request, whose fault is its own: a throw before the app has it is
+ * answered 500 and logged, as adapter-node's handler answers one inside it
+ * (src/handler.js) and SvelteKit a render's. What a render leaves behind that
+ * fails later is {@link outlived}'s.
+ */
 function onRequest(req: IncomingMessage, res: ServerResponse): void {
-  applyRelayPeer(req);
-  const own = publicOrigin(req.headers);
-  req.headers[PROTOCOL_HEADER] = own.protocol;
-  req.headers[HOST_HEADER] = own.host;
-  serveApp(req, res);
+  try {
+    applyRelayPeer(req);
+    const own = publicOrigin(req.headers);
+    req.headers[PROTOCOL_HEADER] = own.protocol;
+    req.headers[HOST_HEADER] = own.host;
+    serveApp(req, res);
+  } catch (error) {
+    console.error(`[cawco] ${req.method} ${req.url} failed:`, error);
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.writeHead(500, { "Cache-Control": "no-store" });
+    res.end();
+  }
 }
 
 /** Every upgraded socket this process is relaying, so a stop can hang them up. */
@@ -590,6 +607,31 @@ const ready = () => {
   );
 };
 const relay = await listenInherited(server, fds, ready);
+
+/**
+ * A fault no request answers: a promise or a timer a page's render started
+ * and nobody holds, which fails once the render has gone on without it. Bun
+ * ends the process on one, and with it every other page's answer and socket
+ * (a diagram's loader did, on each full load of a conversation holding one).
+ * It is logged and the server stands: the page it came from is answered as it
+ * rendered, and no other is touched. It names no request, as Bun hands a
+ * rejection on outside the async context it was made in: its line says which
+ * kind of fault it was, then the error's name and message, so one that
+ * repeats is seen.
+ *
+ * Heard only once the server listens: a fault before then is a server that
+ * never started, which its service manager must see end. A socket this process
+ * serves on that fails ends it by name (inherited-relay.ts).
+ */
+const outlived =
+  (kind: string) =>
+  (fault: unknown): void => {
+    console.error(
+      `[cawco] ${kind}, outside any request's answer: ${fault instanceof Error ? (fault.stack ?? String(fault)) : failureOf(fault)}`
+    );
+  };
+process.on("unhandledRejection", outlived("a rejection nobody held"));
+process.on("uncaughtException", outlived("a throw from a timer or a callback"));
 
 /**
  * How long a request already being answered gets to finish once a restart has
