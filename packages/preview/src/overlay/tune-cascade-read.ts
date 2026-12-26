@@ -102,13 +102,36 @@ export type Answer =
   /** The read can't name the setter: every offer for this value goes to the agent (3.2 e). */
   | { kind: "unseen"; links: Link[]; reason: string };
 
+/** A rule that beats the slot from the weakest place it may stand at (tune-cascade.ts `Built.slot`), and may not where it is printed. */
+interface Untold {
+  by: Setter;
+  kind: "untold";
+}
 /** What the slot gives a longhand on one element (3.2 g): it wins, or what beats it. */
-type Trial = "slot" | Setter | null;
+type Trial = "slot" | Setter | Untold | null;
+
+/** Whether a rule beats the slot's rule `token` wherever that stands among rules in no layer: an important one its normal rule, an important one in a layer its important rule. */
+const beatsAnywhere = (won: Setter, token: "n" | "i"): boolean =>
+  won.kind === "rule" &&
+  won.declaration.important &&
+  (token === "n" || won.declaration.entry.layer !== "");
 
 /** One element's slot reads: each longhand's outcome with the slot's normal rule, and with its important one. */
 interface Trials {
   important: Map<string, Trial>;
   normal: Map<string, Trial>;
+}
+
+/** Whether the slot wins `longhand` by one of an element's reads; null where that can't be told. */
+export function slotWins(
+  trials: ReadonlyMap<string, Trial> | undefined,
+  longhand: string
+): boolean | null {
+  const trial = trials?.get(longhand);
+  if (!trial || (trial !== "slot" && trial.kind === "untold")) {
+    return null;
+  }
+  return trial === "slot";
 }
 
 export interface Read {
@@ -121,7 +144,7 @@ export interface Read {
   owns: Map<Element, Map<string, Setter | null>>;
   /** For each longhand whose winner is a rule standing on the element: what sets it there with that rule left out (3.2 d). */
   runnersUp: Map<string, Link>;
-  /** Each chain element's slot reads, where the element's root has a utilities block. */
+  /** Each chain element's slot reads. */
   trials: Map<Element, Trials>;
   /** What the element computes for each longhand: as the read found it, then at rest (tune-rest.ts `readAtRestSteps`). */
   values: Map<string, string>;
@@ -1013,6 +1036,7 @@ class Reader {
   trial(el: Element, token: "n" | "i"): Map<string, Trial> {
     const out = new Map<string, Trial>();
     const style = this.env.inlineOf(el);
+    const placed = this.env.installedOf(rootOf(el))?.built.slot?.placed;
     for (const longhand of LONGHANDS) {
       const won = this.ruleOn(el, longhand);
       const names = [longhand, ...logicalNamesOf(longhand, this.flowAt(el))];
@@ -1026,6 +1050,8 @@ class Reader {
         out.set(longhand, inline);
       } else if (slotted) {
         out.set(longhand, "slot");
+      } else if (won && !(placed || beatsAnywhere(won, token))) {
+        out.set(longhand, { by: won, kind: "untold" });
       } else {
         out.set(longhand, won);
       }
@@ -1630,7 +1656,8 @@ export function* readManySteps(
   let read: Map<Element, Reached>;
   try {
     yield* restyled();
-    read = finished(readMarkedSteps(env, els, longhands, options, marks));
+    const reader = new Reader(env, marks);
+    yield* take((at, name) => reader.link(at, name));
   } finally {
     unmark();
   }

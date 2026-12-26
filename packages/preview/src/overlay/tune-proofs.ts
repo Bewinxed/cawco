@@ -9,8 +9,9 @@
  *   or `band`): true by the read, as a rule of the winner's rank at or just
  *   after it wins wherever the winner wins; a band counts only where it
  *   covers the element now;
- * - at the end of the utilities block (`utilities`): a plain one-class
- *   rule is read from the slot; a rule of the winner's own shape is true by
+ * - among the utilities (`utilities`): a plain one-class
+ *   rule is read from the slot, at the end of their block or, in a page
+ *   with none (Tailwind v3's), at the weakest place it may stand; a rule of the winner's own shape is true by
  *   the read, as above; any other shape is not proven;
  * - the style attribute (`inline`): true unless an `!important` rule sets
  *   the value on that element.
@@ -22,12 +23,12 @@ import type { Entry } from "./tune-cascade";
 import type { Link, Read, Setter } from "./tune-cascade-read";
 import { Containers } from "./tune-container";
 
-/** Why a write is not proven to win: what beats it (`beaten`), a band that misses the element now, a rule of a shape the slot can't stand for, or no utilities to stand in. */
+/** Why a write is not proven to win: what beats it (`beaten`), what may (`untold`, a class whose place in the sheet the page can't tell), a band that misses the element now, a rule of a shape the slot can't stand for, or no slot in the root. */
 export type Win =
   | { wins: true }
   | {
       by: string;
-      code: "beaten" | "band" | "shape" | "no-utilities";
+      code: "beaten" | "band" | "no-slot" | "shape" | "untold";
       wins: false;
     };
 
@@ -303,7 +304,7 @@ function utilityWins(
 ): Win {
   const { longhand, target } = input;
   if (!(css && trials)) {
-    return { wins: false, code: "no-utilities", by: "" };
+    return { wins: false, code: "no-slot", by: "" };
   }
   const rule = stepRuleOf(css, target);
   if (!rule) {
@@ -314,12 +315,14 @@ function utilityWins(
     return { wins: false, code: "band", by: "" };
   }
   if (isPlain(bare)) {
-    const trial = (rule.important ? trials.important : trials.normal).get(
-      longhand
-    );
-    return trial === "slot"
-      ? { wins: true }
-      : { wins: false, code: "beaten", by: trial ? shownSetter(trial) : "" };
+    const trial =
+      (rule.important ? trials.important : trials.normal).get(longhand) ?? null;
+    if (trial === "slot") {
+      return { wins: true };
+    }
+    return trial?.kind === "untold"
+      ? { wins: false, code: "untold", by: shownSetter(trial.by) }
+      : { wins: false, code: "beaten", by: shownSetter(trial) };
   }
   return winnersShape(input.winner, bare, target)
     ? { wins: true }
