@@ -307,7 +307,6 @@
       <Tip disabled={!tipOf("model")} label={tipOf("model")}>
         {#snippet children(tip)}
           <span
-            {...tip}
             data-slot="field"
             class={[
               "inline-flex min-w-0 items-center gap-inside",
@@ -315,6 +314,7 @@
             ]}
           >
             <NsPopover
+              {tip}
               aria-label={modelName}
               haspopup="listbox"
               align={side.model}
@@ -372,7 +372,6 @@
         >
           {#snippet children(tip)}
             <span
-              {...tip}
               data-slot="field"
               class={[
                 "inline-flex min-w-0 items-center gap-inside",
@@ -380,6 +379,7 @@
               ]}
             >
               <ModeChip
+                {tip}
                 align={side.mode}
                 class={fill}
                 {glyphOnly}
@@ -409,7 +409,6 @@
       <Tip disabled={!tipOf("account")} label={tipOf("account")}>
         {#snippet children(tip)}
           <span
-            {...tip}
             data-slot="field"
             class={[
               "inline-flex min-w-0 items-center gap-inside",
@@ -417,6 +416,7 @@
             ]}
           >
             <AccountSwitch
+              {tip}
               bare={glyphOnly && !accountRow && Boolean(from.account)}
               instance={holder}
               {none}
@@ -460,7 +460,7 @@
   {#if harness}
     <!-- The mark says which harness; its name is its tooltip, and is said
          to a screen reader in the chip's own name. No tab stop: it is in the chip. -->
-    <Tip label={harnessName(harness)} lazy>
+    <Tip disabled={pop === "model"} label={harnessName(harness)} lazy>
       {#snippet children(tip)}
         <span
           {...{ ...tip, tabindex: undefined }}

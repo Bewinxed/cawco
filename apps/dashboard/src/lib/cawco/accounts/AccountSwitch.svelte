@@ -70,6 +70,7 @@
     tone,
     bare = false,
     fill = false,
+    tip,
   }: (
     | { instance: AccountHolder; choice?: never }
     | { choice: AccountChoice; instance?: never }
@@ -120,6 +121,8 @@
     bare?: boolean;
     /** The chip takes its container's width, its chevron at the end: a column of pickers. */
     fill?: boolean;
+    /** Its tooltip's props (ui/tooltip Tip), for the chip itself: a tooltip round it gives way to the chip's button. */
+    tip?: Record<string, unknown>;
   } = $props();
   /** The chip's figure: what the account has left, as its rows say it ("38% left"). */
   const quotaWords = $derived(
@@ -236,6 +239,7 @@
       }}
       {open}
       prebuild
+      {tip}
       triggerClass={chip}
       triggerData={{ "data-tool": true, "data-account-chip": true }}
       width={360}
@@ -260,7 +264,13 @@
   {:else}
     <!-- Nothing to pick: one account of its provider here, an ask on its
          way to the hub (the feedback line says so), or the hub away. -->
-    <span data-tool data-account-chip data-variant="static" class={chip}>
+    <span
+      {...tip}
+      data-tool
+      data-account-chip
+      data-variant="static"
+      class={chip}
+    >
       <span class="sr-only">Account:</span>
       {@render face()}
     </span>

@@ -18,7 +18,7 @@
    * AccountsOpen). It is laid out while shut (hidden, not skipped), so
    * the press only turns it visible.
    */
-  import { Popover as PopoverPrimitive } from "bits-ui";
+  import { mergeProps, Popover as PopoverPrimitive } from "bits-ui";
   import { type Snippet, untrack } from "svelte";
   import {
     type AnchorSpot,
@@ -66,6 +66,7 @@
     label,
     triggerClass = "",
     triggerData = {},
+    tip = {},
     haspopup,
     prebuild = false,
     ...rest
@@ -113,6 +114,12 @@
      * `data-account-chip` (the account's, which keeps its chevron).
      */
     triggerData?: Partial<Record<`data-${string}`, true>> & { title?: string };
+    /**
+     * A tooltip's props (ui/tooltip Tip) for the trigger itself, which a
+     * tooltip round it gives way to. Open, the popover stands where the
+     * tooltip would, so the trigger wears none.
+     */
+    tip?: Record<string, unknown>;
     /** What the trigger opens, when it is not a dialog. */
     haspopup?: "listbox" | "menu";
     "aria-label"?: string;
@@ -199,6 +206,7 @@
       untrack(() => onchange(false));
     }
   });
+  const tipped = $derived(open ? {} : tip);
   function toggle() {
     if (!open) {
       group?.opening(member);
@@ -219,9 +227,9 @@
         triggerClass
       )}
       {...triggerData}
+      {...mergeProps(tipped, { onclick: toggle })}
       data-state={open ? "open" : "closed"}
       {id}
-      onclick={toggle}
       {...triggerAnchor(uid)}
       type="button"
       bind:this={triggerEl}
@@ -239,6 +247,7 @@
           triggerClass
         )}
         {...triggerData}
+        {...tipped}
         {id}
         {...triggerAnchor(uid)}
       >

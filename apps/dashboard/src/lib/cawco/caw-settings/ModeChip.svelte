@@ -32,6 +32,7 @@
     class: className,
     open = $bindable(false),
     onpick,
+    tip,
   }: {
     /** The popover's id. */
     id: string;
@@ -50,6 +51,8 @@
     class?: string;
     open?: boolean;
     onpick: (mode: OfferedMode) => void;
+    /** Its tooltip's props (ui/tooltip Tip), for the chip itself: a tooltip round it gives way to the chip's button. */
+    tip?: Record<string, unknown>;
   } = $props();
 
   /** The picker's width, as New session opens it. */
@@ -102,6 +105,7 @@
       open = value;
     }}
     {open}
+    {tip}
     triggerClass={chip}
     triggerData={{ "data-tool": true }}
     width={MODE_W}
