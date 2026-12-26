@@ -246,6 +246,16 @@ export interface SpawnPayload {
    * and needs none.
    */
   model?: string;
+  /**
+   * Whether the machine may make {@link cwd} when nothing stands there: only
+   * a session's first launch, in the folder its start named, may. Any other
+   * start (a wake, a relaunch, a fork, a continue, a conversation from
+   * elsewhere) goes on in a folder that was there: one that is gone was
+   * moved, renamed or deleted, or its disk is away, and an empty one in its
+   * place would hide that. Set by the hub alone; absent from a hub up to
+   * 0.1.22, where a start that resumes nothing makes it.
+   */
+  newFolder?: boolean;
   /** Harness-specific spawn options, passed through verbatim. */
   options?: unknown;
   /**

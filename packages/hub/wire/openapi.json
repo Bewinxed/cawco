@@ -48327,6 +48327,7 @@
         "type": "string",
         "enum": [
           "conversation-gone",
+          "folder-gone",
           "not-written",
           "restart-lost",
           "start-refused",
@@ -70315,6 +70316,10 @@
           "model": {
             "description": "Which model answers, from the session's first turn. Hoisted for the same\nreason as `permissionMode`. A client's start that leaves it out (or\nnames `default`) is named one by the hub before it spawns (hub\nstart-models.ts): every launch the hub sends a machine names its model,\nand a machine refuses one that does not. A reattach launches nothing,\nand needs none.",
             "type": "string"
+          },
+          "newFolder": {
+            "description": "Whether the machine may make {@link cwd} when nothing stands there: only\na session's first launch, in the folder its start named, may. Any other\nstart (a wake, a relaunch, a fork, a continue, a conversation from\nelsewhere) goes on in a folder that was there: one that is gone was\nmoved, renamed or deleted, or its disk is away, and an empty one in its\nplace would hide that. Set by the hub alone; absent from a hub up to\n0.1.22, where a start that resumes nothing makes it.",
+            "type": "boolean"
           },
           "options": {
             "description": "Harness-specific spawn options, passed through verbatim."

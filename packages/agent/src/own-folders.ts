@@ -174,6 +174,7 @@ import {
   type MountingContainer,
 } from "./session-containers";
 import { errorText, warn } from "./session-log";
+import { folderGone } from "./start-folder";
 import { inSource } from "./workspace";
 import { cloneHolding } from "./workspace-records";
 import {
@@ -1342,7 +1343,7 @@ export class OwnFolders {
       ? marked
       : (said ?? marked ?? (await clearedAt(path))?.stood);
     if (!(await repositoryStands(root))) {
-      throw new Error(
+      throw folderGone(
         spawnWords.folderRepositoryGone(path, root, [
           ...(await this.#keptWords(path)),
           ...(retired?.carry

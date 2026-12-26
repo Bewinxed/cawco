@@ -192,6 +192,8 @@ export type PublicInstanceRow = Omit<
   | "endReason"
   | "machineRemoved"
   | "scratchWorktree"
+  | "folderGone"
+  | "launched"
   | "workplace"
   | "endRetryAt"
   | "endAttempts"
@@ -381,6 +383,8 @@ const {
   endAttempts: _endAttempts,
   machineRemoved: _machineRemoved,
   scratchWorktree: _scratchWorktree,
+  folderGone: _folderGone,
+  launched: _launched,
   workplace: _workplace,
   endReason: _endReason,
   endIntent: _endIntent,
@@ -779,6 +783,12 @@ export interface InstancesDb {
   ) => void;
   /** Transcript deletion follows confirmed process exit, never precedes it. */
   readonly finishTranscriptDelete: (id: string) => void;
+  /** The sessions failed for a folder that is gone, each with the folder that has to stand: its own, or the repository its own is cut from. */
+  readonly foldersGone: () => {
+    folder: MachinePath | string;
+    id: string;
+    machineId: string;
+  }[];
   /** Every former id, by the id its session has now ({@link instanceIdOf}). */
   readonly formerIds: () => Record<string, string>;
   /**
@@ -945,6 +955,8 @@ export interface InstancesDb {
     | { named: true; row: PublicInstanceRow }
     | { named: false; row: PublicInstanceRow }
     | undefined;
+  /** Whether no launch of session `id` was ever granted; one from before that was kept, by whether its harness ever named its conversation. */
+  readonly neverLaunched: (id: string) => boolean;
   /**
    * The name the session's first user message gives it, for a row nobody named.
    * Write-once and never over a given title: a spawn's headline, or a custom
@@ -953,6 +965,8 @@ export interface InstancesDb {
    */
   readonly noteDerivedTitle: (id: string, derivedTitle: string) => boolean;
   readonly noteEndFailure: (id: string, error: string) => void;
+  /** Session `id`, failed for a folder that is gone, starts once one stands there (schema `folderGone`). */
+  readonly noteFolderGone: (id: string) => void;
   /**
    * The effort the session's agent read back from its harness (`EFFORT_READ`),
    * as the harness named it: a level this build does not know is kept, and
@@ -980,6 +994,8 @@ export interface InstancesDb {
     /** The project holding a folder on a machine (server.ts `projectAtFolder`); default {@link DbShape.projectHolding}. */
     placeAt?: (machineId: string, cwd: string) => string | undefined
   ) => void;
+  /** A launch of session `id` is granted, or it goes on in a folder another ran in: its next start makes no folder (schema `launched`). */
+  readonly noteLaunched: (id: string) => void;
   /** A stop still owed was refused by its machine, in its words: what the row says while it is tried again ({@link stopRefusalColumn}). */
   readonly noteStopRefused: (id: string, reason: string) => void;
   /**
@@ -1356,6 +1372,8 @@ export interface InstancesDb {
       >
     >
   ) => void;
+  /** Whether session `id` waits for its folder ({@link noteFolderGone}). */
+  readonly waitsForFolder: (id: string) => boolean;
   /**
    * Every session that went on as `id`, each before it back to the first:
    * folded into it ({@link instanceIdOf}), or standing and continued in it
@@ -1707,6 +1725,64 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .where(and(eq(instances.id, id), isNull(instances.workplace)))
         .run();
     },
+    noteLaunched: (id) => {
+      db.update(instances)
+        .set({ launched: true })
+        .where(eq(instances.id, id))
+        .run();
+    },
+    neverLaunched: (id) => {
+      const row = db
+        .select({
+          launched: instances.launched,
+          sessionId: instances.sessionId,
+        })
+        .from(instances)
+        .where(eq(instances.id, id))
+        .get();
+      return !!row && !(row.launched ?? row.sessionId !== null);
+    },
+    noteFolderGone: (id) => {
+      db.update(instances)
+        .set({ folderGone: true })
+        .where(eq(instances.id, id))
+        .run();
+    },
+    waitsForFolder: (id) =>
+      db
+        .select({ id: instances.id })
+        .from(instances)
+        .where(
+          and(
+            eq(instances.id, id),
+            eq(instances.folderGone, true),
+            eq(instances.status, "error")
+          )
+        )
+        .get() !== undefined,
+    foldersGone: () =>
+      db
+        .select({
+          cwd: instances.cwd,
+          id: instances.id,
+          machineId: instances.machineId,
+          own: instances.scratchWorktree,
+        })
+        .from(instances)
+        .where(
+          and(
+            eq(instances.folderGone, true),
+            eq(instances.status, "error"),
+            eq(instances.machineRemoved, false),
+            isNull(instances.endIntent)
+          )
+        )
+        .all()
+        .map(({ cwd, id, machineId, own }) => ({
+          folder: own?.root ?? cwd,
+          id,
+          machineId,
+        })),
     workplaceOf: (id) =>
       db
         .select({ workplace: instances.workplace })
@@ -2205,6 +2281,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           // `running` comes from the daemon's own word — its heartbeat listing
           // the id, or the session's `init` frame — and from nowhere else.
           status: "starting",
+          launched: false,
           createdAt: now,
           updatedAt: now,
           spawnedAt: now,
@@ -2241,6 +2318,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
             // already was; stamping it here dated every restored session to the
             // daemon reconnect instant.
             status: "starting",
+            folderGone: false,
             spawnedAt: now,
             ...(keepTurn ? {} : { turnOpenAt: null }),
             endIntent: null,
@@ -2336,6 +2414,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           derivedTitle,
           kind: "mainline",
           status: "moving",
+          launched: false,
           createdAt: at,
           updatedAt: at,
         })

@@ -8,7 +8,6 @@ import type { PermissionMode } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { catalogHarnessOf } from "@cawco/core/model-names";
 import type { InstanceRow } from "@cawco/core/protocol";
-import type { GitChanges } from "@cawco/core/session/controls";
 import {
   CONTROL_CONTEXT_USAGE,
   CONTROL_GET_SESSION_INFO,
@@ -24,8 +23,9 @@ import { Deferred, Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import { machineAccount } from "./accounts";
 import type { ClosureContext } from "./closure-context";
-import { finishedAnswer } from "./continuation-words";
+import { finishedAnswer, type SourceChanges } from "./continuation-words";
 import type { ContinuationSource } from "./db/stored-types";
+import { folderStandsOn } from "./folder-stands";
 import type { SessionLocation } from "./hub-shapes";
 import type { KeepAliveRow } from "./keep-alive";
 import {
@@ -85,11 +85,19 @@ export const createContextReads = (ctx: ContextReadsContext) => {
     });
     ctx.summarisers.add(id);
     try {
+      // It reads its prompt alone: a source whose folder is gone goes on in
+      // another folder all the same, its summary written in the home folder.
+      const stands = await folderStandsOn(
+        ctx.machineCalls.readStoppable,
+        source.machineId,
+        source.cwd,
+        ctx.lifetime.signal
+      );
       const spawned = await ctx.spawnFromHub(
         source.machineId,
         {
           instanceId: id,
-          cwd: source.cwd,
+          cwd: stands === false ? "~" : source.cwd,
           harness: summarizer.harness,
           ...(summarizer.model ? { model: summarizer.model } : {}),
           ...(summarizer.account ? { account: summarizer.account } : {}),
@@ -454,12 +462,12 @@ export const createContextReads = (ctx: ContextReadsContext) => {
     return new Date(created).toISOString();
   };
 
-  /** What git says changed in the session's directory since it started. */
+  /** What git says changed in the session's directory since it started; `gone` when no folder stands there any more, which its continuation in another folder goes on past. */
   const gitChangesOf = async (
     where: SessionLocation,
     since: string,
     signal: AbortSignal
-  ): Promise<GitChanges> => {
+  ): Promise<SourceChanges> => {
     const answer = await ctx.machineCalls.readStoppable(
       where.machineId,
       CONTROL_GIT_CHANGES,
@@ -475,6 +483,15 @@ export const createContextReads = (ctx: ContextReadsContext) => {
         );
       case "answered":
         if (!answer.value.ok) {
+          const stands = await folderStandsOn(
+            ctx.machineCalls.readStoppable,
+            where.machineId,
+            where.cwd,
+            signal
+          );
+          if (stands === false) {
+            return { repo: "gone" };
+          }
           throw new MachineProblem(
             problem(502, {
               code: answer.value.code ?? "machine-call-failed",

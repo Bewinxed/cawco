@@ -791,6 +791,31 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
     return "continue";
   };
 
+  /** Files session `process` failed for `why`, by the kind its machine gave the failure (core relaunch.ts `FailureKind`). */
+  const startFailed = (
+    process: ReturnType<typeof ctx.db.getInstancesByIds>[number],
+    kind: string | undefined,
+    why: string
+  ): void => {
+    // Said here, as the failure is filed: its kind is the machine's word
+    // alone and is not kept.
+    const lost =
+      kind === "workspace-copy-broken"
+        ? ctx.workItems.copyLost(process.id)
+        : undefined;
+    // Its folder is gone: what it was sent waits for one to stand there
+    // again (folders-back.ts). A work item's ends with its failure.
+    const awaitsFolder = kind === "folder-gone" && !process.workItemId;
+    if (awaitsFolder) {
+      ctx.db.noteFolderGone(process.id);
+    }
+    ctx.processFailed(
+      process.id,
+      lost ? `${why}\n\n${lost}` : why,
+      awaitsFolder ? "not-written" : asLastErrorKind(kind)
+    );
+  };
+
   const spawnFailed = (run: FrameRun): FrameAnswer => {
     const { message, agentFrame } = run;
     const { kind } = message.payload;
@@ -830,17 +855,7 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
       if (ctx.holdSignedOut(process.id)) {
         return "continue";
       }
-      // Said here, as the failure is filed: its kind is the machine's word
-      // alone and is not kept (core relaunch.ts `FailureKind`).
-      const lost =
-        agentFrame.lastErrorKind === "workspace-copy-broken"
-          ? ctx.workItems.copyLost(message.instanceId)
-          : undefined;
-      ctx.processFailed(
-        message.instanceId,
-        lost ? `${why}\n\n${lost}` : why,
-        asLastErrorKind(agentFrame.lastErrorKind)
-      );
+      startFailed(process, agentFrame.lastErrorKind, why);
     }
     return "continue";
   };

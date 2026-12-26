@@ -171,6 +171,9 @@ export const workspaceRefs = async (): Promise<WorkspaceRef[]> =>
  */
 export const workspaceRecords = (): Promise<Scan> => scan();
 
+/** A clone's folder name, `<repo>-<id8>` (workspace.ts `createWorkspace`). */
+const CLONE_NAME = /-[0-9a-f]{8}$/u;
+
 /**
  * Whether `path` was inside a clone this agent cut in `~/.worktrees` and has
  * removed since, which it does only on the hub's word that the workspace is
@@ -181,7 +184,7 @@ export const workspaceRecords = (): Promise<Scan> => scan();
 export const cloneRemoved = async (path: string): Promise<boolean> => {
   const root = join(homedir(), ".worktrees");
   const [name] = relative(root, path).split(sep);
-  if (!name || name === ".." || !path.startsWith(`${root}${sep}`)) {
+  if (!(name && CLONE_NAME.test(name) && path.startsWith(`${root}${sep}`))) {
     return false;
   }
   const clone = join(root, name);

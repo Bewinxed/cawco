@@ -112,6 +112,8 @@ const LOGGED: readonly Logged[] = [
       "end_confirmed_at",
       "scratch_worktree",
       "workplace",
+      "launched",
+      "folder_gone",
       "end_retry_at",
       "end_attempts",
       "owed_spawn",
