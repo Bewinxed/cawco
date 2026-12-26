@@ -133,7 +133,11 @@
   </div>
 {/snippet}
 
-{#snippet tile({ ring, figure, resets, say }: LimitsTile, index: number)}
+{#snippet tile(
+  { ring, figure, resets, say }: LimitsTile,
+  index: number,
+  said: ShownNotice[] = []
+)}
   <!-- An account stands on the card itself, parted from the row above by
        the hairline: the stat well is the one card-in-card (DESIGN.md, The
        Frame Recesses Rule). -->
@@ -175,10 +179,12 @@
         <small class="type-meta text-tx-2">{figure.label}</small>
       </span>
     </div>
-    <p class="m-0 type-body text-tx" data-status>
-      <Words parts={say} />
-    </p>
-    <RingsKey {ring} />
+    {#if say.length > 0}
+      <p class="m-0 type-body text-tx" data-status>
+        <Words parts={say} />
+      </p>
+    {/if}
+    <RingsKey notices={said} {ring} />
     <AccountResets onuse={(reset) => onuse(ring.id, reset)} {resets} {ring} />
     {@render running(ring)}
   </div>
@@ -205,9 +211,11 @@
         >
         <span class="type-body text-tx-2">{lead.of}</span>
       </p>
-      <p data-slot="sentence" class="type-body max-w-ch-60 text-tx" data-lead>
-        <Words parts={lead.say} />
-      </p>
+      {#if lead.say.length > 0}
+        <p data-slot="sentence" class="type-body max-w-ch-60 text-tx" data-lead>
+          <Words parts={lead.say} />
+        </p>
+      {/if}
     </div>
   {/if}
 
@@ -246,7 +254,7 @@
       class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
     >
       {#each claudeTiles as one, i (one.ring.id)}
-        {@render tile(one, i)}
+        {@render tile(one, i, notices)}
       {/each}
     </div>
     {#if extraText}

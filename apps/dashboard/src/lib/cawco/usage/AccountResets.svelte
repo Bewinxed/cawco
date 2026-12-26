@@ -9,7 +9,7 @@
   import type { AccountResetUse } from "@cawco/core/accounts";
   import { DAY_MS } from "@cawco/core/time";
   import type { LimitReset, LimitResetOutcome } from "@cawco/core/usage/types";
-  import { windowWords } from "@cawco/core/usage/windows";
+  import { windowNoun, windowWords } from "@cawco/core/usage/windows";
   import { limitResetWords as words } from "@cawco/core/words/limit-resets";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
@@ -40,8 +40,8 @@
   /** What came of the last use here. */
   let came = $state<LimitResetOutcome | null>(null);
 
-  const nameOf = (reset: LimitReset): string =>
-    words.name(reset.clears.map(windowWords));
+  const refillsOf = (reset: LimitReset): string =>
+    words.refills(reset.clears.map(windowNoun));
 
   /** What `limit` has left now, where the account's rings show it. */
   const leftIn = ({
@@ -70,7 +70,7 @@
     came = null;
     return asker.ask({
       at: reset.id,
-      title: words.ask.title(nameOf(reset), ring.name),
+      title: words.ask.title(ring.name),
       body: bodyOf(reset),
       confirmLabel: words.ask.confirm,
       pendingLabel: words.ask.pending,
@@ -103,7 +103,8 @@
           class="flex min-h-control-sm items-center justify-between gap-items"
         >
           <span class="flex min-w-0 flex-col">
-            <span class="type-meta font-medium text-tx">{nameOf(reset)}</span>
+            <span class="type-meta font-medium text-tx">{refillsOf(reset)}</span
+            >
             <Facts figures="tabular">
               {#if reset.left > 1}
                 <span>{words.left(reset.left)}</span>
@@ -112,7 +113,7 @@
                 <span
                   class="data-soon:text-caution"
                   data-soon={reset.endsAt - usage.now < SOON_MS || undefined}
-                  >{words.until(nearTime(reset.endsAt, usage.now))}</span
+                  >{words.useBy(nearTime(reset.endsAt, usage.now))}</span
                 >
               {/if}
             </Facts>
@@ -123,7 +124,7 @@
             >
           {:else if asker.pending?.at !== reset.id}
             <Button
-              aria-label={words.useOn(nameOf(reset), ring.name)}
+              aria-label={words.useOn(refillsOf(reset), ring.name)}
               label={words.use}
               onclick={() => ask(reset)}
               size="sm"

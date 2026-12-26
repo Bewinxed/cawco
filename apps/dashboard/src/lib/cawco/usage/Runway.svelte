@@ -19,12 +19,13 @@
   import { HARNESS_INK } from "../mark";
   import { railHeld } from "../rail-build.svelte";
   import { accountsStore } from "../stores/accounts.svelte";
+  import { nearTime } from "../usage";
   import { startForecast, usage } from "./forecast.svelte";
   import { limits } from "./limits.svelte";
   import { noticesOn, resetsOn } from "./offers";
   import RunwayLimits from "./RunwayLimits.svelte";
   import RunwayRow from "./RunwayRow.svelte";
-  import { fmt, HORIZON_MS, stopFigure } from "./rings";
+  import { allOut, fmt, HORIZON_MS, stopFigure } from "./rings";
   import {
     type Charge,
     chargeOf,
@@ -84,6 +85,11 @@
         (one) => one.accountId === ring.id && one.state === "signed-in"
       ),
     }));
+    const notices = noticesOn(
+      accountsStore.accounts,
+      accounts.map((one) => one.ring.id),
+      now
+    );
     const stop = claude ? stopFigure(claude, now) : null;
     const lastsMs =
       claude?.stopAt && claude.stopAt - now < HORIZON_MS
@@ -95,6 +101,23 @@
       now,
       claude?.carry?.id ?? null
     );
+    const out = allOut(
+      accounts.filter((one) => one.signedIn).map((one) => one.ring),
+      now
+    );
+    if (charges && out) {
+      return {
+        back: out.first
+          ? usageMeterWords.fullAgain(
+              limits.nameOf(out.first.ring),
+              nearTime(out.first.at, now)
+            )
+          : null,
+        charges,
+        notices,
+        phrase: usageMeterWords.allOut(nearTime(out.at, now)),
+      };
+    }
     const back =
       claude?.back && claude.backAt !== null
         ? usageMeterWords.backOn(
@@ -108,11 +131,7 @@
     return {
       back,
       charges,
-      notices: noticesOn(
-        accountsStore.accounts,
-        accounts.map((one) => one.ring.id),
-        now
-      ),
+      notices,
       phrase,
     };
   });

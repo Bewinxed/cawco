@@ -46,13 +46,12 @@ import { dayTime, nearTime, readMeter } from "../usage";
 
 /** How far the carry answer looks ahead: one 5-hour window. */
 export const HORIZON_MS = 5 * HOUR_MS;
-/** A word in a sentence: plain, emphasised, or an account's name led by its dot. */
+/** A word in a sentence: plain, emphasised, or a figure. */
 export type Part =
   | string
   | { strong: string }
   /** A measured figure among the words, in tabular figures. */
-  | { figure: string }
-  | { account: string; color: string };
+  | { figure: string };
 
 /** One window as a ring draws it: the share left, and its clock. */
 interface RingWindow {
@@ -696,10 +695,6 @@ function planRing(
 
 // ── words ─────────────────────────────────────────────────────────────────
 
-const named = (ring: RingAccount, name = ring.name): Part => ({
-  account: name,
-  color: ring.color,
-});
 const strong = (text: string): Part => ({ strong: text });
 /** A measured figure among the words (a time, a share, a count). */
 const fig = (text: string): Part => ({ figure: text });
@@ -711,10 +706,7 @@ export const plain = (parts: Part[]): string =>
       if (typeof part === "string") {
         return part;
       }
-      if ("strong" in part) {
-        return part.strong;
-      }
-      return "figure" in part ? part.figure : part.account;
+      return "strong" in part ? part.strong : part.figure;
     })
     .join("");
 
@@ -1035,153 +1027,122 @@ export function delegateTip(c: ClaudeRings, to: RingAccount): string {
     : `${lead} more than any other account’s delegates can use.`;
 }
 
-/**
- * When an account's week runs out at its pace, where that is before it
- * resets, and the reset; null when it lasts, is spent already, or can't be
- * told.
- */
-export const weekOut = (
-  r: RingAccount
-): { at: number; resetsAt: number } | null =>
-  r.week &&
-  r.week.runsOutAt !== null &&
-  r.week.resetsAt !== null &&
-  r.week.runsOutAt < r.week.resetsAt &&
-  r.state !== "limit"
-    ? { at: r.week.runsOutAt, resetsAt: r.week.resetsAt }
-    : null;
+/** When a week is spent, and when it is full again. */
+interface WeekEnd {
+  /** Null when nothing says when. */
+  fullAt: number | null;
+  outAt: number;
+}
 
-/** Where the week stands, for one that runs out early: "69% used on day 3 of 7." */
-const weekSaid = (r: RingAccount, now: number): Part[] => {
-  const out = weekOut(r);
-  const opened =
-    out &&
-    openedAt({
-      group: "weekly",
-      resetsAt: new Date(out.resetsAt).toISOString(),
-    });
-  return r.week && opened
-    ? [
-        "The week is ",
-        fig(`${100 - Math.round(r.week.left)}%`),
-        " used on day ",
-        fig(`${Math.floor((now - opened) / DAY_MS) + 1} of 7`),
-        ".",
-      ]
-    : [];
+/**
+ * When an account's week is spent, where that is before it is full again:
+ * now for one at its limit, else at its pace. Null when it lasts, or can't
+ * be told.
+ */
+const weekEnd = (r: RingAccount, now: number): WeekEnd | null => {
+  if (r.limitOn === "week") {
+    return { fullAt: r.backAt, outAt: now };
+  }
+  const { resetsAt = null, runsOutAt = null } = r.week ?? {};
+  return runsOutAt !== null && resetsAt !== null && runsOutAt < resetsAt
+    ? { fullAt: resetsAt, outAt: runsOutAt }
+    : null;
 };
 
-/** A tile's figure where its account's week runs out early: when, and the reset it falls short of. */
-const weekFigure = (r: RingAccount, now: number): TileFigure | null => {
-  const out = weekOut(r);
-  if (!out) {
+/** When an account's week runs out at its pace, before it is full again; null when it lasts, or a limit stops it already. */
+export const weekOut = (r: RingAccount, now: number): number | null =>
+  r.state === "limit" ? null : (weekEnd(r, now)?.outAt ?? null);
+
+/** Every account runs out: when the last does, and which is full again first. */
+export interface AllOut {
+  at: number;
+  first: { at: number; ring: RingAccount } | null;
+}
+
+/**
+ * When every one of `rings` has spent its week, each at its own pace, where
+ * each runs out before it is full again; null when one lasts, or all are
+ * spent already. As one runs out its sessions go to the others, so it is
+ * the latest it can be.
+ */
+export function allOut(
+  rings: readonly RingAccount[],
+  now: number
+): AllOut | null {
+  const ends = rings.flatMap((ring) => {
+    const end = weekEnd(ring, now);
+    return end ? [{ ...end, ring }] : [];
+  });
+  if (ends.length < rings.length) {
     return null;
   }
-  const when = nearTime(out.at, now);
-  return {
-    back: false,
-    figure: guess(
-      r.state === "stale",
-      `${when.charAt(0).toUpperCase()}${when.slice(1)}`
-    ),
-    label: usageStripWords.weekRunsOut(nearTime(out.resetsAt, now)),
-  };
+  const at = Math.max(now, ...ends.map((one) => one.outAt));
+  const [first] = ends
+    .flatMap(({ fullAt, ring }) =>
+      fullAt === null ? [] : [{ at: fullAt, ring }]
+    )
+    .sort((a, b) => a.at - b.at);
+  return at > now ? { at, first: first ?? null } : null;
+}
+
+/** A moment that leads a line: "Today 23:40", "Tomorrow 03:57", "Tue 09:00". */
+const leadTime = (at: number, now: number): string => {
+  const when = nearTime(at, now);
+  return `${when.charAt(0).toUpperCase()}${when.slice(1)}`;
+};
+
+/** A tile's figure where its account's week runs out before it is full again: when. */
+const weekFigure = (r: RingAccount, now: number): TileFigure | null => {
+  const at = weekOut(r, now);
+  return at === null
+    ? null
+    : {
+        back: false,
+        figure: guess(r.state === "stale", leadTime(at, now)),
+        label: usageStripWords.weekRunsOut,
+      };
 };
 
 /**
- * A tile's sentence: `doing`, what the account is doing. Where its week runs
- * out early, the figure says that, so where the week stands goes first, and
- * then the 5-hour limit that stops it sooner.
+ * What a tile says of its account beside its figure, its limits and its
+ * sessions, which each say their own: a reading out of date, a reserve
+ * reached, and where the figure is the week's end, the 5-hour limit that
+ * stops it sooner. Nothing for most. `c`: Claude's answer; none for a plan.
  */
-const besideWeek = (
+export function tileSentence(
   r: RingAccount,
   c: ClaudeRings | null,
-  now: number,
-  doing: Part[]
-): Part[] => {
-  const week = weekSaid(r, now);
-  if (week.length === 0) {
-    return doing;
-  }
-  const stop = stopFor(r, c, now);
-  const sooner: Part[] =
-    stop?.limit === "5-hour" && stop.at > now
-      ? [
-          stop.by === "pace"
-            ? " Its 5-hour limit runs out in "
-            : " Its 5-hour limit stops new sessions in ",
-          fig(fmt(stop.at - now)),
-          ".",
-        ]
-      : [];
-  return [...week, ...sooner, ...(doing.length > 0 ? [" ", ...doing] : [])];
-};
-
-/** An account's sentence on its tile: what it is doing ({@link doingSentence}), {@link besideWeek}. */
-export const tileSentence = (
-  r: RingAccount,
-  c: ClaudeRings,
   now: number
-): Part[] => besideWeek(r, c, now, doingSentence(r, c, now));
-
-/**
- * What an account is doing: the same status, said whole. An account running
- * sessions says so ("Carrying 2 sessions" on the carrier, "Running 1
- * session." on any other); only one running none is "Idle.".
- */
-function doingSentence(r: RingAccount, c: ClaudeRings, now: number): Part[] {
-  const n = r.sessions.length;
-  const running: Part[] = n > 0 ? ["Running ", ...sessionsSaid(n), "."] : [];
-  /** The running sentence, then `rest` after a space. */
-  const after = (rest: Part[]): Part[] =>
-    running.length > 0 ? [...running, " ", ...rest] : rest;
-  if (r.state === "limit") {
-    return [
-      "At its limit. Back in ",
-      fig(until(r.backAt, now)),
-      ".",
-      ...lastReported(r, now),
-    ];
-  }
-  if (r.state === "stale" && r.seenAt !== null) {
-    return [
+): Part[] {
+  const said: Part[][] = [];
+  if (r.stale && r.seenAt !== null) {
+    said.push([
       "Hasn’t reported for ",
       fig(fmt(now - r.seenAt)),
       ", so this may be out of date.",
-    ];
+    ]);
   }
   if (r.state === "reserve") {
-    return n > 0
-      ? [
-          "Reserve reached. It keeps its ",
-          ...sessionsSaid(n),
-          "; new work goes elsewhere.",
-        ]
-      : ["Reserve reached. New work goes elsewhere."];
+    said.push(["Reserve reached. New work goes elsewhere."]);
   }
-  if (r.id === c.carry?.id) {
-    return [
-      ...(n > 0
-        ? ["Carrying ", ...sessionsSaid(n)]
-        : ["Carries your next session"]),
-      ...(c.next ? [", then ", named(c.next)] : []),
-      ".",
-    ];
-  }
-  if (r.neverBackup) {
-    return after(["Never a backup: only a pick or a pin uses it."]);
-  }
-  if (r.id === c.next?.id && c.carry && c.nextAt !== null) {
-    return after([
-      "Takes over from ",
-      named(c.carry),
-      " in ",
-      fig(fmt(c.nextAt - now)),
+  const stop = weekOut(r, now) === null ? null : stopFor(r, c, now);
+  if (stop?.limit === "5-hour" && stop.at > now) {
+    said.push([
+      stop.by === "pace"
+        ? "Its 5-hour limit runs out in "
+        : "Its 5-hour limit stops new sessions in ",
+      fig(fmt(stop.at - now)),
       ".",
     ]);
   }
-  return running.length > 0 ? running : ["Idle."];
+  return said.flatMap((parts, i) => (i === 0 ? parts : [" ", ...parts]));
 }
+
+/** What an account's figure counts to at its limit: the limit full again. */
+const untilFull = (r: RingAccount): string =>
+  usageStripWords.untilFull(
+    r.bindName === "5-hour" ? "5-hour limit" : r.bindName
+  );
 
 /**
  * A tile's figure, beside its mark, and what the figure is: how long it
@@ -1204,7 +1165,7 @@ export function tileFigure(
     return {
       back: true,
       figure: until(r.backAt, now),
-      label: `until it’s back, ${r.bindName} at its limit`,
+      label: untilFull(r),
     };
   }
   const week = weekFigure(r, now);
@@ -1223,7 +1184,7 @@ export function tileFigure(
   const stop = stopFor(r, c, now);
   const figure =
     stop === null ? usageStripWords.beyondWindow : fmt(stop.at - now);
-  let label = "lasts past the next 5 hours";
+  let label: string = usageStripWords.untilStop;
   if (stop?.by === "pace") {
     label = `until its ${stop.limit} limit runs out`;
   } else if (stop !== null && stop.at <= now) {
@@ -1239,14 +1200,14 @@ export function tileFigure(
   };
 }
 
-/** Opencode's figure beside its mark, and what it is, as its popover cell says it. */
+/** Opencode's figure beside its mark, and what it is. */
 export function openCodeFigure(o: RingAccount, now: number): TileFigure {
   const time = cellTime(o, null, now);
   if (time.kind === "back") {
     return {
       back: true,
       figure: time.figure ?? "",
-      label: `until it’s back, ${o.bindName} at its limit`,
+      label: untilFull(o),
     };
   }
   const week = weekFigure(o, now);
@@ -1259,8 +1220,36 @@ export function openCodeFigure(o: RingAccount, now: number): TileFigure {
     figure: time.guess ? `~${time.figure}` : time.figure,
     label:
       stop === null
-        ? "lasts past the next 5 hours"
+        ? usageStripWords.untilOut
         : `until its ${stop.limit} limit runs out`,
+  };
+}
+
+/** The page's lead where every account runs out: when the last does, which is full again first, and new sessions stopping sooner. */
+export function allOutLead(
+  out: AllOut,
+  c: ClaudeRings,
+  now: number
+): { figure: string; of: string; say: Part[] } {
+  const { at, first } = out;
+  const sooner: Part[] =
+    c.stopAt !== null && c.stopAt > now && c.stopAt < at
+      ? [" New sessions stop sooner, in ", fig(fmt(c.stopAt - now)), "."]
+      : [];
+  const full: Part[] = first
+    ? [
+        strong(first.ring.name),
+        first.at < at
+          ? " is full again before that, "
+          : " is the first full again, ",
+        fig(nearTime(first.at, now)),
+        ".",
+      ]
+    : [];
+  return {
+    figure: leadTime(at, now),
+    of: usageStripWords.lastRunsOut,
+    say: [...full, ...sooner],
   };
 }
 
@@ -1287,15 +1276,18 @@ export function leadSentence(c: ClaudeRings, now: number): Part[] {
         ]
       : ["Nothing can carry you now."];
   }
-  const carryEnd = c.carry.carryUntil;
+  // With no one after it, its time is the lead's own figure.
+  const carryEnd = c.next ? c.carry.carryUntil : null;
   const parts: Part[] =
-    carryEnd === null || carryEnd - now >= HORIZON_MS
-      ? [strong(c.carry.name), " carries you past the next 5 hours."]
+    c.next === null || carryEnd === null
+      ? [strong(c.carry.name), " takes your new sessions."]
       : [
           strong(c.carry.name),
-          " carries you for ",
+          " takes your new sessions for ",
           fig(fmt(carryEnd - now)),
-          ...(c.next ? [", then ", strong(c.next.name), "."] : ["."]),
+          ", then ",
+          strong(c.next.name),
+          ".",
         ];
   if (c.stale && c.stale.seenAt !== null) {
     return [
@@ -1338,104 +1330,91 @@ export function leadSentence(c: ClaudeRings, now: number): Part[] {
   return [...parts, ...back];
 }
 
-/** A plan's sentence on its tile: when it stops, {@link besideWeek}. */
-export const openCodeSentence = (o: RingAccount, now: number): Part[] =>
-  weekOut(o) && o.state !== "stale"
-    ? besideWeek(o, null, now, [])
-    : planSentence(o, now);
-
-function planSentence(o: RingAccount, now: number): Part[] {
-  if (o.state === "limit") {
-    return [
-      "At its limit. Back in ",
-      fig(until(o.backAt, now)),
-      ".",
-      ...lastReported(o, now),
-    ];
-  }
-  if (o.state === "stale" && o.seenAt !== null) {
-    return [
-      "Hasn’t reported for ",
-      fig(fmt(now - o.seenAt)),
-      ", so this may be out of date.",
-    ];
-  }
-  const stop = stopFor(o, null, now);
-  return stop
-    ? ["Runs out in ", fig(fmt(stop.at - now)), "."]
-    : ["Nothing stops you in the next 5 hours."];
-}
-
-/** An out-of-date reading's age, after an at-limit sentence: " Last reported 16h 02m ago." */
-const lastReported = (r: RingAccount, now: number): Part[] =>
-  r.stale && r.seenAt !== null
-    ? [" Last reported ", fig(fmt(now - r.seenAt)), " ago."]
-    : [];
-
-/** One line of the key: glyph | label | value | reset. */
+/** One limit in a tile's key. */
 export interface KeyRow {
+  /** When it is full again, said; null where the tile's figure says it, or it is full. */
+  again: string | null;
+  /** Which day of its seven a week is on. */
+  day: string | null;
   /** The disc (5-hour), the rim (week), or no glyph (month). */
   glyph: "disc" | "rim" | null;
-  id: string;
+  group: "session" | "weekly" | "monthly";
   label: string;
-  /** The window is spent: its glyph goes to the track's grey. */
+  /** Percent left of it. */
+  left: number;
+  /** It is spent: its glyph goes to the track's grey. */
   limit: boolean;
-  /** When it resets or is back, its figure set as one. */
-  reset: Part[];
-  /** What is left of it ("62% left"), its figure set as one. */
-  value: Part[];
 }
+
+/** Which day of its seven a week that is full again at `resetsAt` is on: "day 3 of 7". */
+const dayOfWeek = (resetsAt: number | null, now: number): string | null => {
+  const opened =
+    resetsAt === null
+      ? null
+      : openedAt({
+          group: "weekly",
+          resetsAt: new Date(resetsAt).toISOString(),
+        });
+  return opened === null
+    ? null
+    : usageStripWords.dayOf(Math.floor((now - opened) / DAY_MS) + 1);
+};
 
 /** An account's key: the 5-hour (the disc), then the week (the rim), then the month. */
 export function keyRows(r: RingAccount, now: number): KeyRow[] {
-  const rows: KeyRow[] = [];
-  const left = (share: number, limited: boolean): Part[] =>
-    limited ? ["at its limit"] : [fig(`${share}%`), " left"];
-  if (r.w5) {
-    const lim = r.limitOn === "5h";
-    const resets = r.w5.resetsAt;
-    rows.push({
-      id: "5h",
-      glyph: "disc",
-      label: "5-hour",
-      limit: lim,
-      value: left(r.w5.left, lim),
-      reset: lim
-        ? ["back in ", fig(until(r.backAt, now))]
-        : ["resets in ", fig(until(resets, now))],
-    });
-  }
-  if (r.week) {
-    const lim = r.limitOn === "week";
-    const resets = r.week.resetsAt;
-    rows.push({
-      id: "week",
-      glyph: "rim",
-      label: "Week",
-      limit: lim,
-      value: left(r.week.left, lim),
-      reset: resets === null ? [] : ["resets ", ...clockSaid(resets, now)],
-    });
-  }
-  if (r.month) {
-    const resets = r.month.resetsAt;
-    rows.push({
-      id: "month",
-      glyph: null,
-      label: "Month",
-      limit: r.month.left <= 0,
-      value: left(r.month.left, r.month.left <= 0),
-      reset: resets === null ? [] : ["resets in ", fig(fmt(resets - now))],
-    });
-  }
-  return rows;
+  const rowOf = (
+    window: RingWindow | null,
+    row: Pick<KeyRow, "glyph" | "group" | "label" | "limit">,
+    again: (at: number) => string
+  ): KeyRow[] => {
+    if (!window) {
+      return [];
+    }
+    const left = row.limit ? 0 : Math.round(window.left);
+    return [
+      {
+        ...row,
+        again:
+          window.resetsAt === null || row.limit || left >= 100
+            ? null
+            : again(window.resetsAt),
+        day: row.group === "weekly" ? dayOfWeek(window.resetsAt, now) : null,
+        left,
+      },
+    ];
+  };
+  const inSpan = (at: number): string =>
+    usageStripWords.fullAgainIn(until(at, now));
+  return [
+    ...rowOf(
+      r.w5,
+      {
+        glyph: "disc",
+        group: "session",
+        label: "5-hour",
+        limit: r.limitOn === "5h",
+      },
+      inSpan
+    ),
+    ...rowOf(
+      r.week,
+      {
+        glyph: "rim",
+        group: "weekly",
+        label: "Week",
+        limit: r.limitOn === "week" && (r.month?.left ?? 1) > 0,
+      },
+      (at) => usageStripWords.fullAgain(dayTime(at, now))
+    ),
+    ...rowOf(
+      r.month,
+      {
+        glyph: null,
+        group: "monthly",
+        label: "Month",
+        limit: (r.month?.left ?? 1) <= 0,
+      },
+      inSpan
+    ),
+  ];
 }
-
-/** A day and time ("Tue 14:00"): the day in words, the clock a figure. */
-const clockSaid = (at: number, now: number): Part[] => {
-  const said = dayTime(at, now);
-  const space = said.lastIndexOf(" ");
-  return space === -1
-    ? [fig(said)]
-    : [said.slice(0, space + 1), fig(said.slice(space + 1))];
-};

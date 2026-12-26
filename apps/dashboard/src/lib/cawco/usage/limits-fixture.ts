@@ -1,6 +1,6 @@
 /**
  * The Usage page's limits on a fleet whose accounts hold unused resets
- * (runway-fleet.ts "offers"), two of a ChatGPT account's beside Claude's,
+ * (runway-fleet.ts "offers", "all-out"), two of a ChatGPT account's beside Claude's,
  * and the hub that answers the page there: it uses a reset as the real one
  * does (hub routes/accounts.ts), the limits it clears read empty at the next
  * read, and the reset one fewer. `Client`'s never gets an answer.
@@ -88,10 +88,10 @@ const withChatgpt = (view: AccountsView, now: number): AccountsView => {
   };
 };
 
-/** Stands the page on that fleet and its hub. */
-export async function standLimits(): Promise<void> {
+/** Stands the page on `kind`'s fleet and its hub. */
+export async function standLimits(kind: "all-out" | "offers"): Promise<void> {
   const now = Date.now();
-  const fleet = runwayFleet("offers", now);
+  const fleet = runwayFleet(kind, now);
   let view = withChatgpt(fleet.view, now);
   let { forecast }: { forecast: ProviderForecast } = fleet;
 
@@ -168,7 +168,7 @@ export async function standLimits(): Promise<void> {
   // The sessions that run on the accounts, as the sidebar's own states file seeds them.
   seedSidebar();
   const accounts = await import("../stores/accounts.svelte");
-  standFleet("offers", {
+  standFleet(kind, {
     accounts,
     board: await import("../stores/board.svelte"),
     forecast: await import("./forecast.svelte"),

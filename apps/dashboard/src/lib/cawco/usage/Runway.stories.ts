@@ -101,6 +101,21 @@ export const OffersOpened = {
   },
 };
 
+/** Every account's week runs out before it is full again, and I pressed the meter. */
+export const EveryWeekRunsOutOpened = {
+  // The whole sidebar, with the room its list opens in.
+  parameters: { crop: { selector: '[data-slot="meter-room"]' } },
+  args: { fleet: "all-out", opened: true },
+  async beforeEach() {
+    standFleet("all-out", {
+      accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
+      forecast: await import("./forecast.svelte"),
+      limits: await import("../stores/usage.svelte"),
+    });
+  },
+};
+
 /** Nothing can start now: the first account is back in 1h 10m. */
 export const NothingLeft = {
   args: { fleet: "out" },

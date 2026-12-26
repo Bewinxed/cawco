@@ -113,10 +113,15 @@ interface NoticePart {
 
 /** A notice as it is shown: the limit it is about, and its statements. */
 export interface ShownNotice {
+  group: LimitNotice["group"];
   limit: string;
   parts: NoticePart[];
+  /** How many times the usual use the limit takes, where the notice says: "2x". */
+  times: string | null;
 }
 
+/** A multiple as a notice writes one: "2x", "1.5x". */
+const TIMES = /\b\d+(?:\.\d+)?x\b/u;
 /** An address of Anthropic's, written with no scheme: "clau.de/2x-terms". */
 const ADDRESS =
   /\b(?:clau\.de|claude\.com|claude\.ai|anthropic\.com)\/[\w/-]+/u;
@@ -138,11 +143,13 @@ const shownOf = (
       ? text.replace(written[0], nearTime(ends, now))
       : text;
   return {
+    group,
     limit: windowNoun({ group, scopeLabel: null }),
     parts: said.split(PARTED).map((part) => {
       const address = ADDRESS.exec(part)?.[0];
       return { href: address ? `https://${address}` : null, text: part };
     }),
+    times: TIMES.exec(text)?.[0] ?? null,
   };
 };
 

@@ -2,7 +2,7 @@
   /**
    * A Rings sentence, typeset: plain words in the line's own ink, emphasis
    * at weight 500 in the strongest ink (a measured figure in tabular
-   * figures), an account's name led by its dot.
+   * figures).
    * New words from a new reading cross-fade in (motion/curves crossIn); the
    * minute moving on changes them in place.
    */
@@ -29,15 +29,9 @@
         {part}
       {:else if "strong" in part}
         <b class="font-medium text-tx">{part.strong}</b>
-      {:else if "figure" in part}
+      {:else}
         <!-- A time never wraps (the usage popover's surface brief, the dial wall). -->
         <b class="num font-medium whitespace-nowrap text-tx">{part.figure}</b>
-      {:else}
-        <span
-          data-slot="dot"
-          class="me-inside inline-block size-1.5 rounded-pill bg-(color:--c) align-middle"
-          style:--c={part.color}
-        ></span><b class="font-medium text-tx">{part.account}</b>
       {/if}
     {/each}</span
   >

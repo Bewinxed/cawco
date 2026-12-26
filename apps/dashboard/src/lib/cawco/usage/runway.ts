@@ -7,6 +7,7 @@ import { countOf } from "./offers";
 import {
   fmt,
   GUESS,
+  type KeyRow,
   type RingAccount,
   type StopFigure,
   weekOut,
@@ -30,6 +31,7 @@ const timeTo = (at: number, now: number): string =>
 
 /** One of an account's limits: what is left of it, percent, and how long until it starts again. */
 interface ChargeLimit {
+  group: KeyRow["group"];
   left: number;
   name: string;
   resets: string | null;
@@ -41,6 +43,8 @@ export interface Charge {
   blocked: string | null;
   /** New sessions go to it now. */
   carrying: boolean;
+  /** It is one of Claude's accounts, which its notices speak of. */
+  claude: boolean;
   color: string;
   /** Its reading is out of date: how old it is, said; null while it is current. */
   estimate: string | null;
@@ -85,8 +89,8 @@ function blockedBy(
 
 /** When a ring's week runs out early, said. */
 const runsOutOf = (ring: RingAccount, now: number): string | null => {
-  const out = weekOut(ring);
-  return out ? usageMeterWords.weekRunsOut(nearTime(out.at, now)) : null;
+  const at = weekOut(ring, now);
+  return at === null ? null : usageMeterWords.weekRunsOut(nearTime(at, now));
 };
 
 /** What an account has left, at `now`; `from`, the forecast's own moment. */
@@ -100,6 +104,7 @@ export function chargeOf(
   return {
     blocked: blockedBy(one, from),
     carrying: carrier === ring.id,
+    claude: true,
     estimate: estimateOf(ring, now),
     running: ring.sessions.length > 0,
     color: HARNESS_INK.claude,
@@ -121,6 +126,7 @@ export function planCharge(
   const out = ring.state === "limit";
   return {
     carrying: false,
+    claude: false,
     estimate: estimateOf(ring, now),
     running: ring.sessions.length > 0,
     blocked: out
@@ -149,14 +155,16 @@ const estimateOf = (ring: RingAccount, now: number): string | null =>
 
 /** A ring's limits, each what is left and when it starts again. */
 function limitsOf(ring: RingAccount, now: number): ChargeLimit[] {
-  return [
-    { name: usageMeterWords.fiveHours, of: ring.w5 },
-    { name: usageMeterWords.week, of: ring.week },
-    { name: usageMeterWords.month, of: ring.month },
-  ].flatMap(({ name, of }) =>
+  const limits = [
+    { group: "session", name: usageMeterWords.fiveHours, of: ring.w5 },
+    { group: "weekly", name: usageMeterWords.week, of: ring.week },
+    { group: "monthly", name: usageMeterWords.month, of: ring.month },
+  ] as const;
+  return limits.flatMap(({ group, name, of }) =>
     of
       ? [
           {
+            group,
             left: of.left,
             name,
             resets: of.resetsAt === null ? null : timeTo(of.resetsAt, now),

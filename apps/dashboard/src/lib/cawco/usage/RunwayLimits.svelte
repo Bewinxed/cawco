@@ -20,6 +20,7 @@
   import Notices from "./Notices.svelte";
   import type { ShownNotice } from "./offers";
   import type { Charge } from "./runway";
+  import TimesBadge from "./TimesBadge.svelte";
 
   let {
     charges,
@@ -86,7 +87,12 @@
             >
           {/if}
           {#each charge.limits as limit (limit.name)}
-            <span class="type-meta text-tx-2">{limit.name}</span>
+            <span class="flex items-center gap-inside type-meta text-tx-2"
+              >{limit.name}
+              {#if charge.claude}
+                <TimesBadge bare group={limit.group} {notices} />
+              {/if}</span
+            >
             <DotLane
               rows={2}
               runs={[

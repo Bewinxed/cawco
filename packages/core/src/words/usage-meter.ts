@@ -13,7 +13,10 @@ export const usageMeterWords = {
   /** When no account takes a new session any more, at today's pace. */
   runsOut: (time: string, short: boolean) =>
     short ? `Runs out in ${time}` : `Runs out in about ${time}`,
-  /** Under an account whose week runs out at its pace before its reset. */
+  /** Every account runs out at its pace: when the last does, and which is full again first. */
+  allOut: (when: string) => `The last account runs out ${when}`,
+  fullAgain: (name: string, when: string) => `${name} is full again ${when}`,
+  /** Under an account whose week runs out at its pace before it is full again. */
   weekRunsOut: (when: string) => `Week runs out ${when}`,
   /** Nothing in the next five hours runs out. */
   lasts5h: "Lasts 5h or more",
@@ -26,7 +29,7 @@ export const usageMeterWords = {
     `${limit === "week" ? "Weekly" : limit} ${reserve ? "reserve" : "limit"} reached`,
   /** Over the opened list's two columns. */
   leftColumn: "Left",
-  resetsColumn: "Resets in",
+  resetsColumn: "Full again in",
   /** A limit of an account, in its tip. */
   fiveHours: "5 hours",
   week: "Week",
@@ -34,7 +37,7 @@ export const usageMeterWords = {
   limit: (name: string, left: string, resets: string | null) =>
     resets === null
       ? `${name}: ${left} left`
-      : `${name}: ${left} left, resets in ${resets}`,
+      : `${name}: ${left} left, full again in ${resets}`,
   /** A reading out of date, under its account: how old it is, or that none came. */
   estimate: (ago: string | null) =>
     ago === null

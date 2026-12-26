@@ -17,8 +17,8 @@ interface Play {
   };
 }
 
-const ON_PERSONAL = /Weekly reset on Personal/u;
-const ON_CLIENT = /Weekly reset on Client/u;
+const ON_PERSONAL = /reset on Personal/u;
+const ON_CLIENT = /reset on Client/u;
 const CONFIRM = /^Use reset$/u;
 /** Longer than a use takes to be answered (limits-fixture.ts). */
 const ANSWERED_MS = 1800;
@@ -31,10 +31,13 @@ const press = async ({ canvas, userEvent }: Play, name: RegExp) => {
 export default {
   title: "Usage/Limits",
   component: LimitsLive,
-  beforeEach: standLimits,
+  beforeEach: () => standLimits("offers"),
 };
 
-/** My accounts' limits, and the resets I haven't used. */
+/** Every account runs out before its week is full again, while an offer runs. */
+export const EveryWeekRunsOut = { beforeEach: () => standLimits("all-out") };
+
+/** Some accounts last their week, one is at its limit, and I hold resets. */
 export const Resets = {};
 
 /** I pressed Use on Personal's weekly reset. */

@@ -24,10 +24,11 @@
   import LimitsView, { type LimitsTile } from "./LimitsView.svelte";
   import { noticesOn, resetsOn } from "./offers";
   import {
+    allOut,
+    allOutLead,
     delegateTip,
     leadSentence,
     openCodeFigure,
-    openCodeSentence,
     type Part,
     stopFigure,
     tileFigure,
@@ -56,14 +57,31 @@
     claude ? extraUsageLine(usageStore.claudeLimits, claude.accounts) : ""
   );
 
+  /** The accounts signed in on a machine: no other can take a session. */
+  const signedIn = $derived(
+    new Set(
+      (accountsStore.accounts?.signins ?? [])
+        .filter((one) => one.state === "signed-in")
+        .map((one) => one.accountId)
+    )
+  );
+
   /**
-   * The lead: Claude's answer, or opencode's when it is the only plan, or
+   * The lead: where every account runs out, when the last does; else Claude's
+   * answer, or opencode's when it is the only plan, or
    * else Antigravity's first group, in the popover's words; at the plan's
    * limit, the refresh mark and how long until it's back.
    */
   const lead = $derived.by(
     (): { back: boolean; figure: string; of: string; say: Part[] } | null => {
       if (claude) {
+        const out = allOut(
+          claude.accounts.filter((ring) => signedIn.has(ring.id)),
+          now
+        );
+        if (out) {
+          return { back: false, ...allOutLead(out, claude, now) };
+        }
         const stop = stopFigure(claude, now);
         return {
           back: stop.back,
@@ -78,8 +96,8 @@
         return {
           back: go.back,
           figure: go.figure,
-          of: go.back ? "until it’s back" : go.label,
-          say: openCodeSentence(plan, now),
+          of: go.label,
+          say: tileSentence(plan, null, now),
         };
       }
       return null;
@@ -108,7 +126,7 @@
       ring,
       figure: openCodeFigure(ring, now),
       resets: resetsOn(accountsStore.accounts, ring.id, now),
-      say: openCodeSentence(ring, now),
+      say: tileSentence(ring, null, now),
     }))
   );
   const openCodeTile = $derived(
@@ -117,7 +135,7 @@
           ring: openCode,
           figure: openCodeFigure(openCode, now),
           resets: [],
-          say: openCodeSentence(openCode, now),
+          say: tileSentence(openCode, null, now),
         }
       : null
   );
@@ -126,7 +144,7 @@
       ring,
       figure: openCodeFigure(ring, now),
       resets: [],
-      say: openCodeSentence(ring, now),
+      say: tileSentence(ring, null, now),
     }))
   );
   const delegate = $derived(

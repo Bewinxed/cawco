@@ -3,8 +3,9 @@
  * (`/api/accounts`, its forecast, its limit readings), for the sidebar
  * usage meter's states file: six with plenty of room, six about to run
  * out, six that just did, ten with room, one account, an account signed
- * out, a fleet with only other plans, one with nothing signed in, and one
- * whose accounts hold unused resets while an offer runs. Each
+ * out, a fleet with only other plans, one with nothing signed in, one
+ * whose accounts hold unused resets while an offer runs, and one whose every
+ * week runs out before it is full again. Each
  * fleet's spans and stops are what the hub's own walk
  * (packages/hub/src/forecast.ts `carrySequence`, `carryStops`) answers for
  * its readings, ending a turn at the account's reserve.
@@ -73,6 +74,7 @@ const at = (hours: number, minutes = 0) =>
 
 /** Which fleet a story stands on. */
 export type FleetKind =
+  | "all-out"
   | "alone"
   | "crunch"
   | "none"
@@ -399,6 +401,61 @@ const FLEETS: Record<FleetKind, Fleet> = {
     ],
   },
   none: { claude: [], spans: [], stops: [] },
+  "all-out": {
+    notice: NOTICE,
+    claude: [
+      {
+        name: "Personal",
+        hue: "orange",
+        week: [69, 4 * DAY_MS + at(18), 1.6],
+        resets: [{ clears: ["weekly"], left: 1, endsIn: 12 * DAY_MS }],
+      },
+      {
+        name: "Work",
+        hue: "blue",
+        five: [41, at(2, 25), 14],
+        week: [66, 3 * DAY_MS + at(17), 1.2],
+        resets: [
+          { clears: ["session"], left: 1, endsIn: DAY_MS + at(6) },
+          { clears: ["weekly"], left: 2, endsIn: 12 * DAY_MS },
+        ],
+      },
+      {
+        name: "Studio",
+        hue: "violet",
+        five: [20, at(3, 25), 5],
+        week: [73, 2 * DAY_MS + at(21), 1.4],
+      },
+      {
+        name: "Research",
+        hue: "green",
+        five: [20, at(3, 45), 6],
+        week: [56, 5 * DAY_MS + at(7), 1.1],
+      },
+      {
+        name: "Client",
+        hue: "cyan",
+        five: [39, at(1, 25), 9],
+        week: [80, 2 * DAY_MS + at(6), 1.3],
+      },
+      {
+        name: "Nightly",
+        hue: "rose",
+        five: [43, at(1, 5)],
+        week: [100, at(16)],
+        resets: [{ clears: ["weekly"], left: 1, endsIn: 12 * DAY_MS }],
+      },
+    ],
+    running: ["Personal", "Work"],
+    spans: [
+      ["Personal", at(3, 40)],
+      ["Work", at(5)],
+    ],
+    stops: [
+      ["Work", at(2, 25), "session"],
+      ["Nightly", 0, "weekly_all"],
+    ],
+  },
   offers: {
     notice: NOTICE,
     claude: [
