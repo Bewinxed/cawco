@@ -47,6 +47,7 @@ import {
   changingSignins,
   heldChild,
   linkUserLayer,
+  personSignedInBy,
   probeAccount,
   removeAccountDir,
 } from "./accounts";
@@ -725,7 +726,9 @@ const signedInAs = async (
  * dir. A `claude auth login` it began there and that still waits for a code
  * is ended first, and gone before the dir is: nothing of the account stays
  * but its sessions, carried into `into`'s dir (an account it joins), else
- * into the dir of a session on no account ({@link removeAccountDir}).
+ * into the dir of a session on no account ({@link removeAccountDir}). A
+ * sign-in the person's own Claude Code runs on stays with it ({@link
+ * personSignedInBy}).
  */
 export const forgetAccount = async (
   account: string,
@@ -737,6 +740,8 @@ export const forgetAccount = async (
     end(waiting);
     await waiting.child.exited;
   }
-  await logout(account);
+  if (!(await personSignedInBy(account))) {
+    await logout(account);
+  }
   await removeAccountDir(account, into);
 };

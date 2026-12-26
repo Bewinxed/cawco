@@ -1,8 +1,17 @@
 import { createHash } from "node:crypto";
-import { lstat, readdir, readlink, rm, rmdir, symlink } from "node:fs/promises";
+import {
+  lstat,
+  readdir,
+  readlink,
+  realpath,
+  rm,
+  rmdir,
+  symlink,
+} from "node:fs/promises";
 import { platform, userInfo } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { query, type SlashCommand } from "@anthropic-ai/claude-agent-sdk";
+import { unlessGone } from "@cawco/core/absent";
 import {
   type AccountCheck,
   type AccountIdentity,
@@ -21,8 +30,11 @@ import {
   accountClaudeJson,
   accountConfigDir,
   accountIds,
+  accountLetGoPath,
+  CLAUDE_CREDENTIALS,
   claudeHome,
-  removeAccountRoot,
+  claudeHomeJson,
+  personClaudeDirs,
   sessionConfigDir,
   USER_LAYER_DIRS,
   USER_LAYER_FILES,
@@ -33,6 +45,7 @@ import { watchTreeCpu } from "@cawco/core/run-captured";
 import { hostEnvironment } from "@cawco/core/session-env";
 import type { AuthState } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
+import { writeStateFile } from "@cawco/core/state-file";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { configurePage } from "@cawco/core/words/configure";
@@ -52,7 +65,7 @@ import {
 } from "./login-keychain";
 import { probeStarted } from "./probe-count";
 import { fromPromise, type Rejected } from "./rejected";
-import { endMove, relocate, sameFolder } from "./relocate";
+import { endMove, relocate, sameEntry } from "./relocate";
 
 /**
  * An account's Claude Code on this machine: its config dir, which holds its
@@ -948,11 +961,13 @@ const commandsOfFolder = Effect.fn("commandsOfFolder")(function* (
  * into the user's copy first ({@link shareDir}); a file of its own is left
  * alone and said in the log. A dir earlier versions made for their own
  * writes ({@link USER_LAYER_LEFT_DIRS}) is linked only while the user's
- * copy is there, and never made.
+ * copy is there, and never made. An account back on a machine it was gone
+ * from has the dir it left there again ({@link leaveToPerson}).
  */
 export const linkUserLayer = async (account: string): Promise<void> => {
   const dir = accountConfigDir(account);
   await makeFolder(dir, { mode: 0o700 });
+  await rm(accountLetGoPath(account), { force: true });
   await Promise.all([
     ...USER_LAYER_DIRS.map(async (entry) => {
       const target = userLayerPath(entry);
@@ -1103,7 +1118,7 @@ const shareDirNow = async (
     return;
   }
   await makeFolder(target);
-  if (await sameFolder(path, target)) {
+  if (await sameEntry(path, target)) {
     // The user's copy itself: their own dir leads into this account's.
     return;
   }
@@ -1137,6 +1152,82 @@ export const beforeAccountGoes = (
 };
 
 /**
+ * Whether the person's own Claude Code stands on `dir`: its config dir (core
+ * `personClaudeDirs`), or a link anywhere in it, leads there. What can't be
+ * known is a config dir only their own shell names (`CLAUDE_CONFIG_DIR` in a
+ * shell's profile): the agent, a service, is never given it.
+ */
+const personStandsOn = async (dir: string): Promise<boolean> => {
+  const held = await realpath(dir).catch(unlessGone(undefined));
+  if (held === undefined) {
+    return false;
+  }
+  const leadsThere = async (path: string): Promise<boolean> => {
+    // A link to nothing, or to itself, leads nowhere.
+    const end = await realpath(path).catch(() => undefined);
+    return end === held || end?.startsWith(`${held}/`) === true;
+  };
+  const linkedUnder = async (folder: string): Promise<boolean> => {
+    const entries = await readdir(folder, { withFileTypes: true }).catch(
+      unlessGone([])
+    );
+    for (const entry of entries) {
+      const path = join(folder, entry.name);
+      if (
+        entry.isSymbolicLink()
+          ? await leadsThere(path)
+          : entry.isDirectory() && (await linkedUnder(path))
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const own of personClaudeDirs()) {
+    if ((await leadsThere(own)) || (await linkedUnder(own))) {
+      return true;
+    }
+  }
+  return await leadsThere(claudeHomeJson());
+};
+
+/**
+ * Whether `account`'s sign-in here is the person's own Claude Code's too: its
+ * dir is their config dir, or their credentials file leads to its. Letting go
+ * of the account leaves such a sign-in where it is: a sign-out would be theirs.
+ */
+export const personSignedInBy = async (account: string): Promise<boolean> => {
+  const dir = accountConfigDir(account);
+  const shared = await Promise.all(
+    personClaudeDirs().flatMap((own) => [
+      sameEntry(own, dir),
+      sameEntry(join(own, CLAUDE_CREDENTIALS), join(dir, CLAUDE_CREDENTIALS)),
+    ])
+  );
+  return shared.includes(true);
+};
+
+/**
+ * `dir`, the Claude dir of `account`, left to the person whose own Claude
+ * Code stands on it: the links {@link linkUserLayer} made go, and the dir is
+ * no account's from now on (core `accountLetGoPath`): nothing of CawCo's
+ * reads it, uses its sign-in, signs it out or takes it away again.
+ */
+const leaveToPerson = async (account: string, dir: string): Promise<void> => {
+  for (const entry of [...USER_LAYER_DIRS, ...USER_LAYER_FILES]) {
+    const path = join(dir, entry);
+    const leads = await readlink(path).catch(() => undefined);
+    if (leads === userLayerPath(entry)) {
+      await rm(path, { force: true });
+    }
+  }
+  await writeStateFile(accountLetGoPath(account), "");
+  console.info(
+    `[accounts] ${account}: ${dir} stays, as the person's own Claude Code stands on it; it is no account's now`
+  );
+};
+
+/**
  * The account's store on this machine (`~/.cawco/accounts/<id>`), gone: its
  * credential with it, once its harness signed it out. The one way any
  * account's store is deleted, so no session's data goes with one: each
@@ -1145,10 +1236,13 @@ export const beforeAccountGoes = (
  * another, else into {@link claudeHome}, the dir of a session on no account,
  * which is what each of their rows says once the account is gone; what
  * another harness keeps there is moved out by it ({@link beforeAccountGoes}).
+ * `stays`: what of the store another sign-in still holds. Its Claude dir stays
+ * too where the person's own Claude Code stands on it ({@link leaveToPerson}).
  */
 export const removeAccountDir = async (
   account: string,
-  into: string | null = null
+  into: string | null = null,
+  stays: readonly string[] = []
 ): Promise<void> => {
   const dir = accountConfigDir(account);
   if (await lstat(dir).catch(() => undefined)) {
@@ -1163,5 +1257,20 @@ export const removeAccountDir = async (
   for (const keep of keepers) {
     await keep(account);
   }
-  await removeAccountRoot(account);
+  const root = dirname(dir);
+  const theirs = await personStandsOn(dir);
+  const kept = theirs ? [dir, ...stays] : stays;
+  if (kept.length === 0) {
+    await rm(root, { recursive: true, force: true });
+    return;
+  }
+  for (const name of await readdir(root)) {
+    const path = join(root, name);
+    if (!kept.includes(path)) {
+      await rm(path, { recursive: true, force: true });
+    }
+  }
+  if (theirs) {
+    await leaveToPerson(account, dir);
+  }
 };

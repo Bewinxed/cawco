@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { type Dirent, existsSync, lstatSync, readdirSync } from "node:fs";
-import { readdir, rm } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import {
@@ -55,6 +55,9 @@ export const userLayerPath = (...parts: string[]): string =>
  * reads it too).
  */
 export const claudeHomeJson = (): string => join(homedir(), CLAUDE_JSON_NAME);
+
+/** Claude Code's sign-in in a config dir, where it keeps none in a keychain. */
+export const CLAUDE_CREDENTIALS = ".credentials.json";
 
 /**
  * One account's Claude Code config dir on this machine: its own credential,
@@ -313,12 +316,20 @@ export const SESSION_ENTRIES: readonly SessionEntry[] = [
 export const accountCredentialPath = (accountId: string): string =>
   join(accountsRoot(), accountId, "credential.json");
 
-const accountsHaving = (entry: string): string[] => {
+/**
+ * Beside an account's Claude dir that stays though the account is gone from
+ * this machine: the person's own Claude Code stands on it (agent accounts.ts
+ * `removeAccountDir`), so the dir is theirs, and no account's from then on.
+ */
+export const accountLetGoPath = (accountId: string): string =>
+  join(accountsRoot(), accountId, "let-go");
+
+/** Every account id with a store on this machine; none for a dir that is the person's now ({@link accountLetGoPath}). */
+export const accountStoreIds = (): string[] => {
   try {
     return readdirSync(accountsRoot(), { withFileTypes: true })
       .filter(
-        (dir) =>
-          dir.isDirectory() && existsSync(join(accountsRoot(), dir.name, entry))
+        (dir) => dir.isDirectory() && !existsSync(accountLetGoPath(dir.name))
       )
       .map((dir) => dir.name);
   } catch {
@@ -326,16 +337,15 @@ const accountsHaving = (entry: string): string[] => {
   }
 };
 
+const accountsHaving = (entry: string): string[] =>
+  accountStoreIds().filter((id) => existsSync(join(accountsRoot(), id, entry)));
+
 /** The ids of the Claude accounts that have a config dir on this machine. */
 export const accountIds = (): string[] => accountsHaving("claude");
 
 /** The ids of the provider accounts that have a credential store on this machine. */
 export const credentialAccountIds = (): string[] =>
   accountsHaving("credential.json");
-
-/** The account's dir on this machine, gone with everything in it. */
-export const removeAccountRoot = (accountId: string): Promise<void> =>
-  rm(join(accountsRoot(), accountId), { recursive: true, force: true });
 
 /**
  * Every Claude Code config dir on this machine, for a lookup by session id
@@ -355,16 +365,15 @@ const pointedConfigDirs = (): string[] => {
   return xdg ? [join(xdg, "claude")] : [];
 };
 
-export const claudeConfigDirs = (): string[] => {
-  const pointed = pointedConfigDirs();
-  return [
-    ...new Set([
-      claudeHome(),
-      ...accountIds().map(accountConfigDir),
-      ...pointed,
-    ]),
-  ];
-};
+/** The config dirs of the person's own Claude Code, as far as this process knows them: {@link claudeHome}, and any it was pointed at. */
+export const personClaudeDirs = (): string[] => [
+  claudeHome(),
+  ...pointedConfigDirs(),
+];
+
+export const claudeConfigDirs = (): string[] => [
+  ...new Set([...personClaudeDirs(), ...accountIds().map(accountConfigDir)]),
+];
 
 export interface ClaudeFile {
   path: string;

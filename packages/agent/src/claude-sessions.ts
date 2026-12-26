@@ -30,7 +30,7 @@ import {
 import type { Effect } from "effect";
 import { runPromise } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
-import { endMove, relocate, sameFolder } from "./relocate";
+import { endMove, relocate, sameEntry, samePlace } from "./relocate";
 
 /** Claude Code names every session by a UUID; a name that starts with one is that session's. */
 const SESSION_ID =
@@ -149,9 +149,13 @@ const indexConfigDir = async (configDir: string): Promise<SessionIndex> => {
  * Moves `from` to `to`. What `to` holds already, whole, as a move cut short
  * leaves it, only goes from `from`. A folder both have is merged entry by
  * entry; a file both have keeps the newer under its name and the older beside
- * it as `<name>.superseded-<ms>`, so nothing either held is lost.
+ * it as `<name>.superseded-<ms>`, so nothing either held is lost. Where a link
+ * makes the two one place, it is there already.
  */
 const moveEntry = async (from: string, to: string): Promise<void> => {
+  if (await samePlace(from, to)) {
+    return;
+  }
   const there = await lstat(to).catch(() => undefined);
   if (!there) {
     await makeFolder(dirname(to));
@@ -228,7 +232,7 @@ const indexAll = async (
   );
   const dirs: string[] = [];
   for (const dir of named) {
-    const known = await Promise.all(dirs.map((one) => sameFolder(one, dir)));
+    const known = await Promise.all(dirs.map((one) => sameEntry(one, dir)));
     if (!known.includes(true)) {
       dirs.push(dir);
     }
@@ -308,7 +312,7 @@ const carryNow = async (
     try {
       for (const [dir, index] of indexes) {
         const entries = index.get(request.sessionId);
-        if (!entries?.length || (await sameFolder(dir, into))) {
+        if (!entries?.length || (await sameEntry(dir, into))) {
           continue;
         }
         await carryOne(dir, into, request.sessionId, entries);
@@ -388,7 +392,7 @@ export const retireConfigDir = async (
 ): Promise<number> => {
   const from = resolve(dir);
   const target = resolve(into);
-  if (await sameFolder(from, target)) {
+  if (await sameEntry(from, target)) {
     return 0;
   }
   const index = await indexConfigDir(from);

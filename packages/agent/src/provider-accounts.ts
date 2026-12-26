@@ -49,7 +49,6 @@ import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { sessionIdentityDir } from "@cawco/core/paths/cawco";
 import {
   accountCredentialPath,
-  accountsRoot,
   credentialAccountIds,
 } from "@cawco/core/paths/claude";
 import {
@@ -211,16 +210,11 @@ const carryOutOpencode = async (
  */
 const removeAccount = async (accountId: string): Promise<void> => {
   const codex = codexAccountHome(accountId);
-  if (existsSync(join(codex, "auth.json"))) {
-    const root = join(accountsRoot(), accountId);
-    for (const entry of await readdir(root)) {
-      if (join(root, entry) !== codex) {
-        await rm(join(root, entry), { recursive: true, force: true });
-      }
-    }
-  } else {
-    await removeAccountDir(accountId);
-  }
+  await removeAccountDir(
+    accountId,
+    null,
+    existsSync(join(codex, "auth.json")) ? [codex] : []
+  );
   credentialChanged(accountId);
   await rm(opencodeAccountHome(accountId), { recursive: true, force: true });
 };

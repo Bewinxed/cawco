@@ -126,7 +126,7 @@ import {
 } from "@cawco/core/move";
 import type { MachineActivity } from "@cawco/core/notifications";
 import { isOneOf } from "@cawco/core/one-of";
-import { userLayerPath } from "@cawco/core/paths/claude";
+import { accountStoreIds, userLayerPath } from "@cawco/core/paths/claude";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { CAWCO_HUB_PORT } from "@cawco/core/ports";
 import type {
@@ -245,7 +245,7 @@ import {
   Layer,
   Schedule,
 } from "effect";
-import { accountStoreIds, forgetUnknownAccounts } from "./account-sweep";
+import { forgetUnknownAccounts } from "./account-sweep";
 import { claudeAuthNote, onSigninsChanged } from "./accounts";
 import { type Activity, desktopReadable, watchActivity } from "./activity";
 import { AgentLayer } from "./agent-layer";

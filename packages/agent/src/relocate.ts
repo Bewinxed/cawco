@@ -45,8 +45,8 @@ export const flushTree = async (path: string): Promise<void> => {
 const hashOf = (path: string): Promise<string> =>
   hashFile(bytesOf(path), new Bun.CryptoHasher("sha256"));
 
-/** Whether two paths lead to one folder, by a link or a mount on the way; not where nothing is at either. */
-export const sameFolder = async (a: string, b: string): Promise<boolean> => {
+/** Whether two paths lead to one folder or file, by a link or a mount on the way; not where nothing is at either. */
+export const sameEntry = async (a: string, b: string): Promise<boolean> => {
   const [one, two] = await Promise.all(
     [a, b].map((path) => stat(path).catch(unlessGone(undefined)))
   );
@@ -57,6 +57,10 @@ export const sameFolder = async (a: string, b: string): Promise<boolean> => {
     one.ino === two.ino
   );
 };
+
+/** Whether two paths are one place: one name in one folder, reached two ways. Nothing is moved from the one to the other. */
+export const samePlace = async (a: string, b: string): Promise<boolean> =>
+  basename(a) === basename(b) && (await sameEntry(dirname(a), dirname(b)));
 
 /**
  * Whether `at` holds everything `what` does: the same file, the same link, or
@@ -189,11 +193,7 @@ export const relocate = async (from: string, to: string): Promise<void> => {
       throw error;
     }
   }
-  if (
-    (basename(from) === basename(to) &&
-      (await sameFolder(dirname(from), dirname(to)))) ||
-    (await endMove(from, to))
-  ) {
+  if ((await samePlace(from, to)) || (await endMove(from, to))) {
     return;
   }
   const copy = copyOf(from, to);

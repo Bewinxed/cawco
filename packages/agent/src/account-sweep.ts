@@ -9,28 +9,17 @@
  * the hub keeps a record of what it removed. This is the one path that
  * clears a removed account's store from a machine that missed its removal.
  */
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import {
   accountConfigDir,
   accountCredentialPath,
-  accountsRoot,
+  accountStoreIds,
 } from "@cawco/core/paths/claude";
 import { changingSignins, removeAccountDir } from "./accounts";
 import type { AgentPorts } from "./agent-ports";
 import { forgetCodexLogin } from "./harnesses/codex-home";
 import { forgetAccount } from "./login";
 import { forgetProviderAccount } from "./provider-accounts";
-
-/** Every account id with a store on this machine. */
-export const accountStoreIds = (): string[] => {
-  try {
-    return readdirSync(accountsRoot(), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-  } catch {
-    return [];
-  }
-};
 
 /**
  * Forgets each store the hub named as an account it removed. Only ids this
@@ -53,7 +42,7 @@ export const forgetUnknownAccounts = async (
       await forgetCodexLogin(id);
       await removeAccountDir(id);
       console.log(
-        `[accounts] ${id}: the hub removed this account; signed out and removed here`
+        `[accounts] ${id}: the hub removed this account, so it is forgotten here`
       );
     } catch (error) {
       console.warn(

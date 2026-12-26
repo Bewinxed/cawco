@@ -12,6 +12,7 @@ import { boundedRead } from "@cawco/core/effect/bounded";
 import {
   accountClaudeJson,
   accountConfigDir,
+  CLAUDE_CREDENTIALS,
   claudeHome,
   claudeHomeJson,
 } from "@cawco/core/paths/claude";
@@ -68,8 +69,6 @@ import { forgetAccount } from "./login";
 
 /** `errSecItemNotFound`, as `security` exits for a missing item. */
 const SEC_ITEM_NOT_FOUND = 44;
-
-const CREDENTIALS = ".credentials.json";
 
 const log = (line: string): void => {
   console.log(`[move-login] ${line}`);
@@ -272,19 +271,24 @@ const readText = async (path: string): Promise<string | undefined> => {
 /** `<dir>/.credentials.json`, owner-only, as Claude Code keeps it. */
 const credentialsFile: Store = {
   name: "the credentials file",
-  read: (account) => readText(join(accountConfigDir(account), CREDENTIALS)),
-  readHome: () => readText(join(claudeHome(), CREDENTIALS)),
+  read: (account) =>
+    readText(join(accountConfigDir(account), CLAUDE_CREDENTIALS)),
+  readHome: () => readText(join(claudeHome(), CLAUDE_CREDENTIALS)),
   heldBy: async (account) =>
-    (await readText(join(accountConfigDir(account), CREDENTIALS))) !==
+    (await readText(join(accountConfigDir(account), CLAUDE_CREDENTIALS))) !==
     undefined,
   write: async (account, secret) => {
-    await writeStateFile(join(accountConfigDir(account), CREDENTIALS), secret, {
-      mode: 0o600,
-    });
+    await writeStateFile(
+      join(accountConfigDir(account), CLAUDE_CREDENTIALS),
+      secret,
+      {
+        mode: 0o600,
+      }
+    );
   },
   remove: (account) =>
-    rm(join(accountConfigDir(account), CREDENTIALS), { force: true }),
-  removeHome: () => rm(join(claudeHome(), CREDENTIALS), { force: true }),
+    rm(join(accountConfigDir(account), CLAUDE_CREDENTIALS), { force: true }),
+  removeHome: () => rm(join(claudeHome(), CLAUDE_CREDENTIALS), { force: true }),
 };
 
 /** Claude Code's stores on this platform, in the order it reads them. */
