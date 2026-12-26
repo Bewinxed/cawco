@@ -7,7 +7,8 @@
   names the frame knows put in), its way back, Try again unless the frame
   has another (`primary`, or why it can't start and the way by hand), and
   the machine's own words under Show details.
-  The frame places it: over its page, or in its page's place.
+  The frame places it: over its page, whose own words for the same hop its
+  ground covers, or in its page's place.
 -->
 <script lang="ts">
   import type { PreviewDown } from "@cawco/core/preview/protocol";
@@ -83,7 +84,7 @@
 <div
   data-slot="down"
   data-down={down}
-  class={cn("min-w-0 overflow-auto fold-room-0", className)}
+  class={cn("min-w-0 overflow-auto ground-here fold-room-0", className)}
   role="alert"
   {style}
   transition:appear|global
