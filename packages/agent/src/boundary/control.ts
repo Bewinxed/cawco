@@ -361,9 +361,9 @@ const stillRuns = async (
   if ((await readRetiring(id)).length > 0) {
     return "an older boundary of it still runs beside it";
   }
-  const past = await commandsEnded(id, held.gen);
+  const past = await commandsEnded(id, held);
   if (past.length > 0) {
-    return `it runs ${past.length === 1 ? "a command" : `${past.length} commands`} (executor ${past.join(", ")})`;
+    return `it runs ${past.length === 1 ? "a command" : `${past.length} commands`} (pid ${past.join(", ")})`;
   }
   const left = await workLeft(id, held);
   return left ? `its boundary ${left.words}` : undefined;

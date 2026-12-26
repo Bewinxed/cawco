@@ -74,7 +74,7 @@ const marked = async (pid: number): Promise<boolean> =>
 /**
  * Of the work in one generation of workspace `id`'s boundary, read off
  * `seen` (`commands`, the executors its marks name, processes.ts
- * `commandsIn`; `processes`, processes.ts `workProcesses`), what is the
+ * `workRunning`; `processes`, its processes), what is the
  * agent's own servers': each executor the agent started for one
  * ({@link agentServers}), and each request's tree of processes inside that a
  * server's mark is in. A request's tree is a process of the work whose

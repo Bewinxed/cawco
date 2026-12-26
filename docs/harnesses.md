@@ -128,8 +128,10 @@ and shows the workspace's notice. One that keeps a server of its own in the
 boundary has to move to the next one and tell its model: Codex's exec-server,
 which Codex never starts twice, has spare environments for that (agent
 `harnesses/codex-place.ts`). An interrupt ends what the session's commands
-left running, never what they run through (`boundary/work.ts`
-`execServers`).
+left running, never what they run through (`boundary/processes.ts`
+`execServers`). Such a server is no running command either: a boundary runs
+what `workRunning` there says, so one with nothing under its server is handed
+over to a newer form and holds off no sleep.
 
 **Instruction files and their includes.** What a harness reads as
 instructions from a clone, and each file it includes, is judged as a read of

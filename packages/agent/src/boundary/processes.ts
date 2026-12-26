@@ -13,7 +13,6 @@ import { RUNNER_NAME } from "@cawco/core/boundary-nesting";
 import { BEAT_MS } from "@cawco/core/bounded";
 import { workspacesDir } from "@cawco/core/paths/workspace";
 import {
-  commandLine as commandLineOf,
   processArgs,
   processLineage,
   seatbeltLetsLookUp,
@@ -25,6 +24,7 @@ import { walls } from "./outer";
 import { type Seen, snapshot } from "./place-guard";
 import { agentServersIn } from "./servers";
 import {
+  type Held,
   type Retiring,
   readHeld,
   readPlace,
@@ -43,8 +43,46 @@ import {
 export const EXEC_SERVER = "exec-server --listen stdio";
 
 /** Whether `command` is a {@link EXEC_SERVER}, or the executor that runs it. */
-export const isExecServer = (command: string): boolean =>
+const isExecServer = (command: string): boolean =>
   command.endsWith(` ${EXEC_SERVER}`);
+
+/**
+ * What a Codex session's commands run through, of the work `work`: its
+ * exec-server and that one's executor ({@link isExecServer}), the shells
+ * above it, and what copies their streams, whose end is the server's too.
+ * The commands below it each lead a group of their own, and none of these
+ * does: what copies the server's output is its shell's child in the runner's
+ * group (runner.ts `runnerText`, whose launch moves the shell alone).
+ */
+export const execServers = (
+  seen: readonly Seen[],
+  work: ReadonlySet<number>
+): Set<number> => {
+  const held = new Set(
+    seen
+      .filter((one) => work.has(one.pid) && isExecServer(one.command))
+      .map((one) => one.pid)
+  );
+  if (held.size === 0) {
+    return held;
+  }
+  const parents = new Map(seen.map((one) => [one.pid, one.ppid]));
+  for (const pid of [...held]) {
+    for (
+      let above = parents.get(pid);
+      above !== undefined && work.has(above);
+      above = parents.get(above)
+    ) {
+      held.add(above);
+    }
+  }
+  for (const one of seen) {
+    if (held.has(one.ppid) && one.pgid !== one.pid) {
+      held.add(one.pid);
+    }
+  }
+  return held;
+};
 
 /** The shells between the runner and a command: its request's subshell, and the one that runs it (runner.ts `runnerText`). */
 const RUNS_COMMAND =
@@ -262,19 +300,48 @@ export const executors = (
     .map((one) => one.pid);
 };
 
+/** What runs in a boundary for its sessions ({@link workRunning}): nothing, with both empty. */
+export interface Running {
+  /** Its commands, each by its executor's pid, or, of a Codex session's, which its exec-server starts with no executor, by its own. */
+  readonly commands: readonly number[];
+  /** Every process of its work, by pid. */
+  readonly processes: readonly number[];
+}
+
 /**
- * Whether anything still runs in boundary generation `old` of workspace
- * `id`: a command its executor marked there and still waits on ({@link
- * commandsIn}), whatever it listens on, or a process of its work ({@link
- * workProcesses}).
+ * What still runs in boundary generation `old` of workspace `id`: each
+ * command its executor marked there and still waits on ({@link marksIn}),
+ * whatever it listens on, and each process of its work ({@link
+ * workProcesses}). THE ONE TEST that a boundary has a live command: every
+ * look that would close or replace a generation, and the hold on idle sleep,
+ * ask it, so a command with no listener keeps its boundary across an agent
+ * restart and the handover after it, to its own end. What a Codex session
+ * runs its commands through ({@link execServers}) is none of it, and stands
+ * for the commands below it: it runs as long as the session does, and with
+ * its boundary gone the session goes on in the next (harnesses/codex-place.ts).
  */
-export const busyOld = async (
-  seen: Seen[],
+export const workRunning = async (
+  seen: readonly Seen[],
   id: string,
-  old: Retiring
-): Promise<boolean> =>
-  (await commandsIn(seen, id, old.gen)).length > 0 ||
-  (await workProcesses(seen, id, old)).length > 0;
+  old: Pick<Retiring, "gen" | "pid">
+): Promise<Running> => {
+  const [marked, work] = await Promise.all([
+    marksIn(seen, id, old.gen),
+    workProcesses(seen, id, old),
+  ]);
+  const through = execServers(seen, new Set([...marked, ...work]));
+  const processes = work.filter((pid) => !through.has(pid));
+  const run = new Set(processes);
+  return {
+    commands: [
+      ...marked.filter((pid) => !through.has(pid)),
+      ...seen
+        .filter((one) => run.has(one.pid) && through.has(one.ppid))
+        .map((one) => one.pid),
+    ].sort((a, b) => a - b),
+    processes,
+  };
+};
 
 /**
  * The processes of the work in boundary generation `old` of workspace `id`,
@@ -353,12 +420,8 @@ export const innerPidOf = async (
  * is on its way into it, as each marked it ({@link commandsOf}): a mark
  * counts while its pid is an executor of the workspace in `seen`. A mark
  * whose executor is gone (one killed outright leaves its mark) is removed.
- * THE ONE TEST that a boundary has a live command: every look that would
- * close or replace a generation asks it first ({@link busyOld}), whatever
- * the command listens on, so a command with no listener keeps its boundary
- * across an agent restart and the handover after it, to its own end.
  */
-export const commandsIn = async (
+const marksIn = async (
   seen: readonly Pick<Seen, "command" | "pid">[],
   id: string,
   gen: string
@@ -377,33 +440,33 @@ export const commandsIn = async (
       await rm(join(dir, name), { force: true });
     })
   );
-  return marked.sort((a, b) => a - b);
+  return marked;
 };
 
 /**
  * The workspaces with a command running in their boundary now, or on its way
- * in: {@link commandsIn} asked of each generation's marks, the current one's
- * and every retiring one's, each marked pid's command line read alone rather
- * than the machine's whole process list. The agent's hold on idle sleep
- * counts these (awake.ts).
+ * in ({@link workRunning}), the current generation's and every retiring
+ * one's. A generation no executor marked runs none; one that has marks is
+ * read off the machine's processes, listed once for all of them. The agent's
+ * hold on idle sleep counts these (awake.ts).
  */
 export const workspacesWithCommands = async (): Promise<string[]> => {
   const ids = await readdir(workspacesDir()).catch(() => []);
+  let table: Promise<Seen[]> | undefined;
   const found = await Promise.all(
     ids.map(async (id) => {
       const generations = [
         await readHeld(id).catch(() => undefined),
         ...(await readRetiring(id)),
-      ].flatMap((held) => (held ? [held.gen] : []));
-      for (const gen of generations) {
-        const marks = await readdir(commandsOf(id, gen)).catch(() => []);
-        const seen = await Promise.all(
-          marks.map(async (name) => ({
-            pid: Number(name),
-            command: (await commandLineOf(Number(name))) ?? "",
-          }))
-        );
-        if (marks.length > 0 && (await commandsIn(seen, id, gen)).length > 0) {
+      ].flatMap((held) => (held ? [held] : []));
+      for (const held of generations) {
+        const marks = await readdir(commandsOf(id, held.gen)).catch(() => []);
+        if (marks.length === 0) {
+          continue;
+        }
+        table ??= snapshot();
+        const { commands } = await workRunning(await table, id, held);
+        if (commands.length > 0) {
           return id;
         }
       }
@@ -426,9 +489,9 @@ const COMMAND_DRAIN_LOOK_MS = 100;
 
 /**
  * Waits, with workspace `id`'s gate up (its caller's, decisions.ts `behindGate`),
- * for the commands past it in generation `gen` to end: each command arriving
+ * for the commands past it in generation `held` to end: each command arriving
  * meanwhile waits at the gate with no mark (exec.ts `execScript`), so only
- * those marked are waited on, for {@link COMMAND_DRAIN_MS} at most, but the
+ * those running are waited on ({@link workRunning}), for {@link COMMAND_DRAIN_MS} at most, but the
  * agent's own servers' (servers.ts `agentServers`), which never end on their
  * own and move with the handover instead (servers.ts `moveServers`). It stops
  * waiting at once when an executor this agent started waits at the gate (a
@@ -439,15 +502,18 @@ const COMMAND_DRAIN_LOOK_MS = 100;
  */
 export const commandsEnded = async (
   id: string,
-  gen: string
+  held: Pick<Held, "gen" | "pid">
 ): Promise<number[]> => {
   const { past } = await until(
     async () => {
       const seen = await snapshot();
-      const marked = await commandsIn(seen, id, gen);
+      const [{ commands }, marked] = await Promise.all([
+        workRunning(seen, id, held),
+        marksIn(seen, id, held.gen),
+      ]);
       const servers = new Set(agentServersIn(id));
       return {
-        past: marked.filter((pid) => !servers.has(pid)),
+        past: commands.filter((pid) => !servers.has(pid)),
         // The agent's executors not past the gate: those waiting at it.
         waiting: executors(
           seen.filter((one) => one.ppid === process.pid),
@@ -482,11 +548,11 @@ export const drainable = (work: Work, before: readonly number[]): boolean =>
  * servers there (servers.ts `serversIn`).
  */
 export interface Work {
-  /** Its commands, by executor pid ({@link commandsIn}), the agent's servers' left out. */
+  /** Its commands ({@link Running.commands}), the agent's servers' left out. */
   readonly commands: readonly number[];
   /** The ports its own work listens on (narrowing.ts `workPorts`). */
   readonly ports: readonly number[];
-  /** Every process of its work, by pid ({@link workProcesses}), the agent's servers' left out. */
+  /** Every process of its work, by pid ({@link Running.processes}), the agent's servers' left out. */
   readonly processes: readonly number[];
   /** The agent's own servers there, their executors and processes, by pid: they move with a handover (servers.ts `moveServers`), and keep nothing as it is. */
   readonly servers: readonly number[];

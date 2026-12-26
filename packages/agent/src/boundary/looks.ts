@@ -71,7 +71,7 @@ import {
 } from "./narrowing";
 import { type Seen, snapshot } from "./place-guard";
 import { formNow, movedParts, USER_LAYER_PART } from "./plan";
-import { busyOld, executors, QUIET_SWEEP_MS } from "./processes";
+import { executors, QUIET_SWEEP_MS, workRunning } from "./processes";
 import { endMembers } from "./sandboxes";
 import {
   forgetRetiring,
@@ -306,7 +306,8 @@ const inUseNow = async (): Promise<string[]> => {
       continue;
     }
     seen ??= await snapshot((await facts.commands()).lines);
-    if (await busyOld(seen, id, held)) {
+    const { commands, processes } = await workRunning(seen, id, held);
+    if (commands.length > 0 || processes.length > 0) {
       used.push(id);
     }
   }

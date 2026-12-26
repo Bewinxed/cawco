@@ -7,7 +7,7 @@ import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { Effect, Fiber } from "effect";
 import { runFork } from "../daemon-runtime";
 import { snapshot } from "./place-guard";
-import { commandsIn, workProcesses } from "./processes";
+import { workRunning } from "./processes";
 import { isStarting, readRetiring } from "./state";
 
 /** How often the boundaries of an older form are looked at. */
@@ -69,7 +69,7 @@ export const noteStubbedCommands = (
  * Why the start-up pass left each older boundary of workspaces `ids`
  * running (control.ts `closeLeftRetiring`), in the log: a start of the
  * workspace's boundary under way, which the look passes over, or what still
- * runs in it (processes.ts `busyOld`).
+ * runs in it (processes.ts `workRunning`).
  */
 export const sayWhyLeft = async (ids: readonly string[]): Promise<void> => {
   if (ids.length === 0) {
@@ -78,13 +78,10 @@ export const sayWhyLeft = async (ids: readonly string[]): Promise<void> => {
   const seen = await snapshot();
   for (const id of ids) {
     for (const old of await readRetiring(id)) {
-      const [commands, work] = await Promise.all([
-        commandsIn(seen, id, old.gen),
-        workProcesses(seen, id, old),
-      ]);
+      const { commands, processes } = await workRunning(seen, id, old);
       const why = isStarting(id)
         ? "a start of its boundary is under way"
-        : `commands ${commands.join(", ") || "none"}, processes ${work.join(", ") || "none"} run in it`;
+        : `commands ${commands.join(", ") || "none"}, processes ${processes.join(", ") || "none"} run in it`;
       console.info(
         `[workspace] ${id}: its older boundary ${old.pid} (form ${old.form ?? "none"}) stays up past the start-up pass: ${why}`
       );

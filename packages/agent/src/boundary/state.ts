@@ -104,7 +104,7 @@ const heldOf = (id: string) =>
 /**
  * An older boundary still running beside the current one (ensure.ts `handOver`):
  * its record. The commands still running in it, or on their way into it,
- * are each its executor's own mark in its generation's dir (processes.ts `commandsIn`).
+ * are each its executor's own mark in its generation's dir (processes.ts `marksIn`).
  */
 export type Retiring = Held;
 
@@ -116,7 +116,7 @@ export interface Place {
   /**
    * Every process of the sandbox when its runner was ready (its init, srt's
    * shell and socat bridges, the runner): anything else that descends from
-   * its init is the workspace's work (processes.ts `inTree`, processes.ts `busyOld`).
+   * its init is the workspace's work (processes.ts `inTree`, processes.ts `workRunning`).
    */
   readonly idle: readonly number[];
   /** The sandbox's init, whose mount table the executor checks before each command. */
