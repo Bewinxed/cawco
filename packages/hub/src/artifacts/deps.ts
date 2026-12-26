@@ -36,6 +36,7 @@ import type { DecisionLinks, DecisionProblem } from "../decision-problems";
 import type { ArtifactNamed } from "../decision-program";
 import type { HubLifetimeShape } from "../lifetime";
 import type { AwayProblem, SilentProblem } from "../machine-answers";
+import type { StageRef } from "../machine-stages";
 import type { PageBuilt, PageFolderProblem } from "../page-problems";
 import type { Places } from "../places";
 import type { Plans } from "../plans";
@@ -660,13 +661,14 @@ export interface ArtifactServiceDeps {
     at: StageAt,
     ask: DesignQuery
   ) => Promise<DesignMap | StageRefused>;
+  /** Whether its machine holds stage `ref`, whatever it is doing (machine-stages.ts): one it doesn't is over. */
+  stageHeld: (ref: StageRef) => boolean;
   /**
-   * Whether the stage on `port` of `key` (a workspace's id, or a served
-   * preview's pin) serves now, as its machine last said (core `StageFrame`,
-   * server.ts `workspaceStages`): what the hub keeps up, and nothing asleep
+   * Whether stage `ref` serves now, as its machine last said
+   * (machine-stages.ts): what the hub keeps up, and nothing asleep
    * (preview.ts `waitingStages`).
    */
-  stageLive: (key: string, port: number) => boolean;
+  stageLive: (ref: StageRef) => boolean;
   /** A canvas read by its workspace's daemon in the machine's Chromium (agent stage-render.ts): what its page drew and what it did not, waited on while its page shows life and let go where it runs once `signal`, its asker's, aborts. */
   stageRender: (
     at: StageAt,

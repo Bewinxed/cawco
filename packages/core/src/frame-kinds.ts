@@ -69,6 +69,7 @@ const FRAME_KINDS: ReadonlySet<string> = new Set(
     "workspace_cut",
     "command_queue",
     "stage",
+    "stages",
     "stage-clone",
     "account_borrow",
     "browsers",

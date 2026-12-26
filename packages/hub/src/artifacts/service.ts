@@ -206,6 +206,7 @@ import {
 import { cardNamed, pinAmong, pinArtifact } from "../handles";
 import { boardTitle, sessionLabel } from "../labels";
 import type { HubTimer } from "../lifetime";
+import { sameStage, stageOfFrame } from "../machine-stages";
 import { nextTurn } from "../next-turn";
 import {
   type OpenPassed,
@@ -277,7 +278,13 @@ import { answersReplaced } from "./overwrite";
 import { createPageStore } from "./page-store";
 import { folderProblem, folderWeight } from "./preview-folder";
 import { CARD_KEY, type Question, stillAsked } from "./questions";
-import { graphBuildOf, servedOf, serverOf, sheetOf } from "./served";
+import {
+  graphBuildOf,
+  servedOf,
+  serverOf,
+  sheetOf,
+  stageRefOf,
+} from "./served";
 import {
   type ArtifactInput,
   type ArtifactList,
@@ -317,6 +324,7 @@ import {
   type StoryChange,
   type WorkFolder,
 } from "./shapes";
+import { readSliced } from "./stored-logs";
 import { heldFaults, storyThrew } from "./story-errors";
 import { routeOf } from "./sync";
 import { type ElementAskInput, LIST_PAGE } from "./tools";
@@ -2040,6 +2048,26 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     stampMeta,
     store,
   });
+  /**
+   * A doc that says a stage runs, or failed, which its machine doesn't hold
+   * (machine-stages.ts) says it sleeps: its next open starts it again as it
+   * does a sleeping one (agent stage.ts `wakeSource`). `doc` is `row`'s, as
+   * its reader holds it.
+   */
+  const stageSettled = (row: ArtifactRow, doc: Doc): void => {
+    const ref = stageRefOf(row);
+    const last = getMeta(doc, "stage");
+    if (!(ref && last) || last.status === "asleep" || deps.stageHeld(ref)) {
+      return;
+    }
+    const { message: _over, ...kept } = last;
+    writeStage(row, {
+      ...kept,
+      status: "asleep",
+      errors: [],
+      at: new Date().toISOString(),
+    });
+  };
 
   /** A new ask in the doc, as a revision is: every open view's head morphs to it, and a Send before it is answered. */
   const askNow = (id: string, ask: string) => {
@@ -2114,6 +2142,20 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       : {};
   };
 
+  /** A served preview's server as a read says it: as its doc keeps it, or, its machine away or paused or its workspace gone for good, why it can't be reached, as the doc's last word is none of now. */
+  const serverRead = (
+    row: ArtifactRow,
+    doc: Doc
+  ): Pick<ArtifactRead, "stage" | "unreached"> => {
+    const last = servedOf(row) ? getMeta(doc, "stage") : undefined;
+    if (!last) {
+      return {};
+    }
+    const away = deps.unavailable(row);
+    return away?.why
+      ? { unreached: { down: away.down, why: away.why } }
+      : { stage: stageSaid(last) };
+  };
   /**
    * A page or preview as the session reads it, which counts as its read
    * when `ownersRead`: its owner's. A maker's read leaves the owner's unread.
@@ -2131,7 +2173,6 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     const meta = metaOf(doc);
     const sentText = sentTextOf(doc);
     const current = meta.pageHash ?? newestHash(state);
-    const served = servedOf(row) ? getMeta(doc, "stage") : undefined;
     const changed =
       since === undefined
         ? null
@@ -2185,7 +2226,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       ...("workspace" in row.source && row.source.workspace
         ? { workspace: row.source.workspace }
         : {}),
-      ...(served ? { stage: stageSaid(served) } : {}),
+      ...serverRead(row, doc),
       ...faultsOf(row, doc),
     };
   };
@@ -7908,24 +7949,46 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * workspace or place runs (served.ts), the same one its author reads.
      */
     staged: (machineId: string, frame: StageFrame): void => {
-      const live = db
-        .previewing(frame.workspace)
-        .filter((row) => sheetOf(row) !== null || servedOf(row) !== null);
-      for (const row of live) {
-        const sheet = sheetOf(row);
-        const served = servedOf(row);
-        const ours =
-          row.machineId === machineId &&
-          (sheet
-            ? frame.state.runs === "sheet" && frame.state.dir === sheet.dir
-            : served?.port === frame.port);
-        if (!ours) {
+      const stage = stageOfFrame(frame);
+      for (const row of db.previewing(frame.workspace)) {
+        const ref = stageRefOf(row);
+        if (!(ref && row.machineId === machineId && sameStage(ref, stage))) {
           continue;
         }
         writeStage(row, frame.state);
         if (errorsOwed(row, docs.doc(row.id)).length > 0) {
           marked(row.id);
         }
+      }
+    },
+
+    /** Stages of workspace or place `tree` are over: each doc that says one runs is set right ({@link stageSettled}). */
+    stagesOver: (tree: string): void => {
+      for (const row of db.previewing(tree)) {
+        stageSettled(row, docs.doc(row.id));
+      }
+    },
+
+    /**
+     * {@link stagesOver} for all machine `machineId` serves, as it first
+     * names its stages to this hub: one artifact a turn, a doc not in memory
+     * read from its log and let go (stored-logs.ts `readSliced`).
+     */
+    stagesOverOn: async (machineId: string): Promise<void> => {
+      for (const id of db.previewsOn(machineId)) {
+        const row = db.get(id);
+        if (!(row && stageRefOf(row))) {
+          continue;
+        }
+        await nextTurn();
+        const stored = docs.isLoaded(id)
+          ? null
+          : await readSliced(db, docs, id);
+        const now = db.get(id);
+        if (now) {
+          stageSettled(now, stored?.doc ?? docs.doc(id));
+        }
+        stored?.doc.destroy();
       }
     },
 

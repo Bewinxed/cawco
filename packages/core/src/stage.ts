@@ -2185,6 +2185,17 @@ export interface StageFrame {
 }
 
 /**
+ * Every stage the daemon holds, sent as the hub acknowledges its register:
+ * the machine's whole account of its stages, so one it doesn't name is over
+ * (hub machine-stages.ts). An agent's end stops every stage and says nothing,
+ * and a change told while no connection was open was dropped.
+ */
+export interface StagesFrame {
+  kind: "stages";
+  stages: StageFrame[];
+}
+
+/**
  * The daemon's word that a place's stage clone (agent `stage-clone.ts`) is
  * cut and in step, sent on each use: the hub files it as a workspace of the
  * stage kind (schema `workspaces.stageFor`), which its retire sweep settles

@@ -589,7 +589,7 @@ export function startClient(): () => void {
     // A borrower's ask for a fresh sign-in travels machine → hub only.
     ...hubOnly("account_borrow"),
     // A stage's change travels machine → hub only; a sheet's pane reads it in the sheet's doc.
-    ...hubOnly("stage"),
+    ...hubOnly("stage", "stages"),
     // A machine's browsers travel machine → hub only; the hub's browser registry reads them.
     ...hubOnly("browsers"),
     // A take-over the daemon ended itself travels machine → hub only; the hub answers the ask.

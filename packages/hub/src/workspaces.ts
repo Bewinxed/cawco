@@ -606,7 +606,7 @@ export interface WorkspacesHub {
   readonly sendWakes: (instanceId: string) => boolean;
   /**
    * Why the stages of `key` on machine `machineId` hold the clone they run
-   * in, in words (server.ts `stageHold`): `key` a workspace's id for its
+   * in, in words (machine-stages.ts `hold`): `key` a workspace's id for its
    * preview servers and sheets, a place's for its stage clone. One starts,
    * wakes or serves as its machine last said (core `StageFrame`), or its
    * machine registered a moment ago and has not said them again. Nothing

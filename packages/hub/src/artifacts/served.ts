@@ -14,6 +14,7 @@ import { join } from "node:path";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
 import { type CanvasSpec, canvasOf } from "@cawco/core/stage";
 import type { ArtifactRow } from "../db/artifacts";
+import type { StageRef } from "../machine-stages";
 import { graphKeyOf } from "../stage-builds-kept";
 
 /**
@@ -64,6 +65,12 @@ export const sheetOf = (
     spec,
     workspace: row.source.workspace,
   };
+};
+
+/** The stage that serves artifact `row`: a sheet's, by its toolchain root, or a served preview's server, by its port; null for any other. */
+export const stageRefOf = (row: ArtifactRow): StageRef | null => {
+  const sheet = sheetOf(row);
+  return sheet ? { workspace: sheet.workspace, dir: sheet.dir } : servedOf(row);
 };
 
 /** The key of the build the hub draws design graph `row` from (stage-builds-kept.ts), its stage and machine left as they are; null for one only its stage draws, and for any other kind. */

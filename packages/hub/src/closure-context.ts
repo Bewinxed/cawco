@@ -195,6 +195,7 @@ import type { MachineCalls } from "./machine-calls";
 import type { createMachineContact } from "./machine-contact";
 import type { MachineCredentials } from "./machine-credentials";
 import type { CommandOptions, MachinePause } from "./machine-pause";
+import type { MachineStages } from "./machine-stages";
 import type { createMemory } from "./memory";
 import type { createMoves } from "./moves";
 import type { NeedsRows } from "./needs-rows";
@@ -866,6 +867,7 @@ export interface ClosureContext {
   machinePause: MachinePause;
   machinePresence: (machineId: string) => Presence;
   machineRow: SessionCallsDeps["machineRow"];
+  machineStages: MachineStages;
   marketplaceLinks: Map<string, MarketplaceLink>;
   /** A fleet server as a read says it: every secret as set. */
   maskedMcp: (name: string) => FleetMcpServerView | undefined;
