@@ -427,6 +427,8 @@ export interface WorkspaceLanded {
   unread?: string[];
   /** The folders whose permissions stay as they are there, though the delegate's has others: nothing tells who changed them. Absent when there is none, and from an agent of before it was read. */
   unsure?: string[];
+  /** The entries that have other tags there than the delegate's, attributes and locks among them: someone else changed them too, the delegate took one off, or the disk keeps none. With a finished landing alone. Absent when there is none, and from an agent of before tags landed. */
+  untagged?: string[];
 }
 
 /** The route of a workspace's tool door that reads its view of its folder again (agent tool-door.ts, `cawco refresh`). */

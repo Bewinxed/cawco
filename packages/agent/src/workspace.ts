@@ -3129,7 +3129,10 @@ const intoCarry = async (
  */
 const carryChanged = (id: string, layer: Layer): Promise<Written> =>
   intoCarry(id, async (carry) => {
-    const { changed, folders, modes, respelled } = await workOf(id, layer);
+    const { changed, folders, modes, respelled, tagged, tags } = await workOf(
+      id,
+      layer
+    );
     const paths = (change: ChangedPath["change"]): string[] =>
       changed.flatMap((each) => (each.change === change ? [each.path] : []));
     const written = paths("write");
@@ -3137,7 +3140,7 @@ const carryChanged = (id: string, layer: Layer): Promise<Written> =>
     await makeFolder(changes, { mode: 0o700 });
     const marks: Marks = { attributes: [], modes: [] };
     const alone = folders.map(({ path }) => path);
-    for (const tree of writtenFrom(layer, [...written, ...alone])) {
+    for (const tree of writtenFrom(layer, [...written, ...alone, ...tagged])) {
       const { attributes, modes: own } = await writtenMarks(layer.folder, tree);
       marks.attributes.push(...attributes);
       marks.modes.push(...own);
@@ -3179,7 +3182,11 @@ const carryChanged = (id: string, layer: Layer): Promise<Written> =>
     );
     await keepSince(
       sinceFile(carry),
-      { ...layer, modes: { ...layer.modes, ...modes } },
+      {
+        ...layer,
+        modes: { ...layer.modes, ...modes },
+        tags: { ...layer.tags, ...tags },
+      },
       { changed, respelled }
     );
     await keepPutBack(id, carry);
@@ -3276,8 +3283,10 @@ const markedInCopy = async (
 };
 
 /** How much a folder workspace holds that its folder does not have: each file, link and folder one. */
-const countOf = ({ anew, changed, folders }: ChangeWork): number =>
-  anew.length + changed.length + folders.length;
+const countOf = ({ anew, changed, folders, tagged }: ChangeWork): number =>
+  anew.length +
+  changed.length +
+  new Set([...folders.map(({ path }) => path), ...tagged]).size;
 
 /** The attributes and permissions of what the delegate wrote (`tree`) and of the folders it is in, by path in `folder`; but for a folder that has them there too, whose permissions are its own to change. */
 const writtenMarks = async (

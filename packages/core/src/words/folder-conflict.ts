@@ -163,6 +163,11 @@ export const folderConflictWords = {
     paths?.length
       ? `\nPermissions left as they are in ${folder}: each of these folders has others in your workspace, and it is locked in ${folder}, or changed there too, so it isn't known whose they are.${listed(paths)}`
       : "",
+  /** The entries whose tags a landing left as they are: nothing when there is none. */
+  untagged: (paths: readonly string[] | undefined, folder: string): string =>
+    paths?.length
+      ? `\nTags, attributes and locks left as they are in ${folder}, though these have others in your workspace: someone changed them there too, one was only taken off, or the disk keeps none.${listed(paths)}`
+      : "",
   /** What a landing replaced of the folder's own, and where each is kept. */
   kept: (
     kept: readonly ReplacedKept[] | undefined,

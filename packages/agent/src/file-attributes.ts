@@ -9,7 +9,7 @@
  */
 import { dlopen, FFIType, ptr, read } from "bun:ffi";
 import { type Bytes, onDisk } from "./byte-names";
-import { type Locks, setAcl, setTheirFlags } from "./file-locks";
+import { type Locks, setAcl, setTheirFlags, theirsOf } from "./file-locks";
 
 /** One attribute of an entry: its name, and its value in base64. */
 export type FileAttribute = [name: string, value: string];
@@ -202,13 +202,18 @@ const MAC_FLAGS = "st_flags";
 export const isAccess = (name: string): boolean =>
   isLinuxList(name) || name === MAC_LIST || name === MAC_FLAGS;
 
-/** `locks` as attributes, in the order they are set. */
+/** Whether `name` may keep what has it from being renamed: on macOS a lock, or an access list that denies it. */
+export const isHeldFast = (name: string): boolean =>
+  name === MAC_LIST || name === MAC_FLAGS;
+
+/** `locks` as attributes, in the order they are set: of its flags those a person sets. */
 export const accessAttributes = ({ acl, flags }: Locks): FileAttribute[] => {
+  const own = theirsOf(flags);
   const word = Buffer.alloc(4);
-  word.writeUInt32LE(flags);
+  word.writeUInt32LE(own);
   return [
     ...(acl ? [[MAC_LIST, acl.toString("base64")] as FileAttribute] : []),
-    [MAC_FLAGS, word.toString("base64")],
+    ...(own > 0 ? [[MAC_FLAGS, word.toString("base64")] as FileAttribute] : []),
   ];
 };
 

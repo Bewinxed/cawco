@@ -43,7 +43,8 @@ import {
 } from "./carry";
 import { everyName, laid, looseLeft, type Saved, savedIn } from "./carry-back";
 import { ownPermissions } from "./closed-entries";
-import { attributesOf } from "./file-attributes";
+import { tagsAt } from "./entry-tags";
+import type { FileAttribute } from "./file-attributes";
 import { changesNow } from "./folder-landing";
 import type { Marks } from "./folder-marks";
 import { folded } from "./kept-out";
@@ -54,6 +55,7 @@ import {
   nameAt,
   readLayer,
   startedAt,
+  tagsBegun,
 } from "./layer";
 import { tellFirst } from "./read-first";
 import { isUnspoken, leafOf } from "./text-names";
@@ -176,6 +178,7 @@ const putEarlier = async (
   };
   stay([...those("newer"), ...newer.entries], carryWords.somethingThere);
   stay(newer.modes, carryWords.somethingThere, carryWords.permissions);
+  stay(newer.tags, carryWords.somethingThere, carryWords.tags);
   stay(
     those("lacked").filter((path) => !put.has(path)),
     carryWords.wentOnWithout
@@ -238,10 +241,11 @@ const isSameFile = async (
   return mine === theirs;
 };
 
-/** What of a carry stays there, since something newer stands: folders and spellings by themselves (`entries`), and permissions of folders. */
+/** What of a carry stays there, since something newer stands: folders and spellings by themselves (`entries`), permissions of folders, and tags. */
 interface Newer {
   entries: Bytes[];
   modes: Bytes[];
+  tags: Bytes[];
 }
 
 /** Of `saved`, in the carry `earlier`, what goes in `workspace`: the files, links and deletions `put`, and what of its folders, names and marks the workspace lacks, where nobody has set them otherwise since; and those somebody has. */
@@ -252,7 +256,7 @@ const onlyThese = async (
   put: ReadonlySet<Bytes>,
   folder: Bytes
 ): Promise<{ newer: Newer; work: Saved }> => {
-  const newer: Newer = { entries: [], modes: [] };
+  const newer: Newer = { entries: [], modes: [], tags: [] };
   const { marks, part } = saved;
   const top = bytesOf(copyPathSync(id, path));
   const only = <T>(all: ReadonlyMap<Bytes, T>): Map<Bytes, T> =>
@@ -329,21 +333,19 @@ const inPart = async (
 /** What a folder an older agent makes again is open to: its owner alone. */
 const MADE_ANEW = 0o700;
 
+/** What marks are read against: the person's folder, the workspace at `top`, what is put in it, and what of the carry stays. */
+interface Onto {
+  folder: Bytes;
+  isPut: (path: Bytes) => boolean;
+  newer: Newer;
+  top: Bytes;
+}
+
 /** Of the marks of `saved` those that what stands in the workspace at `top` lacks: the permissions of what `isPut`, and of a folder that has what an older agent gave it, or what `folder` had as the work began and has yet; and each attribute that is not there. Those set otherwise since are `newer`. */
 const marksLacked = async (
   earlier: string,
   { marks, part }: Saved,
-  {
-    folder,
-    isPut,
-    newer,
-    top,
-  }: {
-    folder: Bytes;
-    isPut: (path: Bytes) => boolean;
-    newer: Newer;
-    top: Bytes;
-  }
+  { folder, isPut, newer, top }: Onto
 ): Promise<Marks> => {
   const begun = await modesBegun(sinceFile(earlier));
   const lacked: Marks = { attributes: [], modes: [] };
@@ -375,15 +377,38 @@ const marksLacked = async (
       }
     }
   }
-  for (const [path, had] of marks?.attributes ?? []) {
+  lacked.attributes = await tagsLacked(
+    marks?.attributes ?? [],
+    await tagsBegun(sinceFile(earlier)),
+    { isPut, newer, top }
+  );
+  return lacked;
+};
+
+/** Of the tags `all` those that the entries in the workspace at `top` lack. One of a folder that it has otherwise is `newer`, but for what the folder had as the work began (`begun`): that is no work, and what is put back lacks it. */
+const tagsLacked = async (
+  all: Marks["attributes"],
+  begun: Record<string, FileAttribute[]>,
+  { isPut, newer, top }: Pick<Onto, "isPut" | "newer" | "top">
+): Promise<Marks["attributes"]> => {
+  const lacked: Marks["attributes"] = [];
+  for (const [path, tags] of all) {
     const at = pathIn(top, path);
     if (!(isPut(path) || (await statAt(at)))) {
       continue;
     }
-    const has = new Set(attributesOf(at).map(([name]) => name));
-    const lacks = had.filter(([name]) => !has.has(name));
+    const now = new Map(tagsAt(at));
+    const before = new Map(isPut(path) ? [] : begun[textOf(path)]);
+    const own = tags.filter(([name, value]) => before.get(name) !== value);
+    const lacks = own.filter(([name]) => !now.has(name));
+    const isNewer = own.some(
+      ([name, value]) => now.has(name) && now.get(name) !== value
+    );
+    if (isNewer && !isPut(path)) {
+      newer.tags.push(path);
+    }
     if (lacks.length > 0) {
-      lacked.attributes.push([path, lacks]);
+      lacked.push([path, lacks]);
     }
   }
   return lacked;
@@ -411,12 +436,12 @@ const requireOnly = async (
 ): Promise<void> => {
   const known = new Set(
     [
-      ...[...before.changed, ...before.folders].map(({ path }) => path),
+      ...[...before.changed, ...before.marked].map(({ path }) => path),
       ...names,
     ].map(folded)
   );
   const now = await changesNow(id);
-  const strayed = [...now.changed, ...now.folders].filter(
+  const strayed = [...now.changed, ...now.marked].filter(
     ({ path }) => !known.has(folded(path))
   );
   if (strayed.length > 0) {

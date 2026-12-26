@@ -1188,6 +1188,7 @@ export const createLandingRun = ({
       locked,
       refused,
       unsure,
+      untagged,
     } = landing;
     if (landing.unread) {
       return {
@@ -1203,7 +1204,7 @@ export const createLandingRun = ({
         text: `${folderConflictWords.heldOff(conflicts, folder, changed)}${folderConflictWords.kept(kept, folder, machine)}`,
       };
     }
-    const rest = `${folderConflictWords.back(back, folder)}${folderConflictWords.left(left, folder)}${folderConflictWords.locked(locked, folder)}${folderConflictWords.kept(kept, folder, machine)}${folderConflictWords.refused(refused, folder)}${folderConflictWords.unsure(unsure, folder)}`;
+    const rest = `${folderConflictWords.back(back, folder)}${folderConflictWords.left(left, folder)}${folderConflictWords.locked(locked, folder)}${folderConflictWords.kept(kept, folder, machine)}${folderConflictWords.refused(refused, folder)}${folderConflictWords.unsure(unsure, folder)}${folderConflictWords.untagged(untagged, folder)}`;
     return {
       kind: "done",
       answer,
