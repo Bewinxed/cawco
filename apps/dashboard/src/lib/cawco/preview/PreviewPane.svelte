@@ -1581,8 +1581,7 @@
      the head's edge effect stands over a framed page at rest, so the title
      and its glass read over whatever the page draws there, and a page's
      content starts clear of the head, inside its own scroll
-     (`place.headRoom`, overlay `takeHeadRoom`); a preview, someone's own app,
-     is left as it lays itself out. At
+     (`place.headRoom`, overlay `takeHeadRoom`), an app on a preview too. At
      the screen's foot a served page ends over the home indicator's room, as
      Safari lays out a page that asks for no more (`viewport-fit`): framed,
      it reads no inset of its own. A design graph's drawing runs to the

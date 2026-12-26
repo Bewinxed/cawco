@@ -138,12 +138,6 @@ import {
   staysInView,
   watchFrames,
 } from "./frames";
-import {
-  giveHeadRoom,
-  headRoomAgain,
-  headRoomRule,
-  roomOverHead,
-} from "./head-room";
 import { hold, isHeld } from "./hold";
 import { heardFromHost, toHost } from "./host-origin";
 import { keepFoot, roomUnderFoot, startInk } from "./ink";
@@ -151,6 +145,13 @@ import { madeAway, showsStory } from "./made-view";
 import { morphPage, watchPointers, whenPointersUp } from "./morph";
 import { changesPage, OVERLAY_OWN, ownNode } from "./own-nodes";
 import { postMarkPictures, sendState } from "./page-hub";
+import {
+  clearFixed,
+  givePageRoom,
+  pageRoomAgain,
+  pageRoomRule,
+  roomOverHead,
+} from "./page-room";
 import { startPageState } from "./page-state";
 import { markAt } from "./pick";
 import { cropPicture } from "./picture";
@@ -351,7 +352,7 @@ const anchoring = document.createElement("style");
 anchoring.textContent = `cawco-overlay::part(${TARGET_PART}) { ${onAnchor(TARGET_ANCHOR)} }
 :root[data-cawco-bare-scroll] { scrollbar-width: none !important; }
 :root[data-cawco-bare-scroll]::-webkit-scrollbar { display: none !important; }`;
-host.append(anchoring, headRoomRule);
+host.append(anchoring, pageRoomRule);
 const overlayBox = overlayTop(document);
 overlayBox.append(host);
 
@@ -1156,9 +1157,8 @@ const HEAD_ROOM_MOST = 200;
  * clear of on any page). The host runs every page's frame to its card's top,
  * under the head. A document CawCo draws itself (`data-cawco-head-room` on
  * its root: a decision page) pads its own scroller by `--page-inset-top`; a
- * page an agent wrote is given the room by the overlay (head-room.ts). A
- * preview is someone's own app, and its layout is never changed: the head
- * stands over its top.
+ * page an agent wrote and an app on a preview are given the room by the
+ * overlay (page-room.ts). A design's stage takes the head's room itself.
  */
 function takeHeadRoom(said: unknown) {
   if (typeof said !== "number" || !Number.isFinite(said)) {
@@ -1168,9 +1168,15 @@ function takeHeadRoom(said: unknown) {
   const root = document.documentElement;
   if (root.hasAttribute("data-cawco-head-room")) {
     root.style.setProperty(PAGE_INSETS.top, `${headRoom}px`);
-  } else if (artifact.kind() === "page") {
-    giveHeadRoom(headRoom);
+  } else if (takesRoom()) {
+    givePageRoom({ head: headRoom });
   }
+}
+
+/** Whether the overlay gives this page the room of its host's chrome: a page an agent wrote, or an app on a preview, which joins no artifact while its session has none for it. Known once the host has said hello. */
+function takesRoom(): boolean {
+  const kind = artifact.kind() ?? (greeted ? "preview" : null);
+  return kind === "page" || kind === "preview";
 }
 
 /** Where the host last said the page stands ({@link takePlace}). */
@@ -1209,7 +1215,7 @@ function takePlace(place: FramePlace) {
 function filled() {
   themed();
   markPlace();
-  headRoomAgain();
+  pageRoomAgain();
   state.fill();
 }
 if (document.readyState === "loading") {
@@ -1685,6 +1691,8 @@ function tellPageFoot() {
   pageFootAsked = true;
   steadyFrame(() => {
     pageFootAsked = false;
+    // The same changes put a box in the head's room, or take it out.
+    clearFixed();
     const px = pageFootNow();
     if (px !== pageFootTold) {
       pageFootTold = px;
@@ -1734,7 +1742,7 @@ async function pageDrawn(
   heard: (message: string) => void,
   failedYet: () => boolean
 ): Promise<string | null> {
-  // The page's own top is the picture's: the room under the host's head is the host's (head-room.ts).
+  // The page's own top is the picture's: the room under the host's head is the host's (page-room.ts).
   const draw = () =>
     cropPicture(
       {
