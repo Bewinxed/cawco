@@ -6209,7 +6209,9 @@ export class SessionSupervisor {
    * one it has, with the file its commands read theirs from
    * (session-credential.ts `replaceCredential`) and what its MCP gate sends:
    * both have the new one before the process is asked, as the hub takes it by
-   * then, and the old one again when it is refused.
+   * then, and the old one again when it is refused. A second one waits in the
+   * session's queue ({@link dispatch}), so it begins once the first, which the
+   * hub revoked as it minted the second, has put everything back.
    */
   async #installing<Answer>(
     instanceId: string,
@@ -6223,7 +6225,9 @@ export class SessionSupervisor {
       try {
         return await install();
       } catch (error) {
-        if (before !== undefined) {
+        // A start meanwhile gave the session one of its own: that stays.
+        const now = sessionCredentialOf(instanceId) ?? credential;
+        if (before !== undefined && now === credential) {
           rememberCredential(instanceId, before);
         }
         throw error;

@@ -2116,7 +2116,7 @@ class PiSession implements HarnessSession {
     credential: string,
     initial: boolean
   ): Promise<SessionCredentialInstall> {
-    await this.#session.waitForIdle();
+    // Whatever turn runs: each call reads the credential as it is made.
     const before = this.#credential.value;
     this.#useCredential(credential);
     // The ACK is authenticated by the credential itself (the hub refuses
@@ -2130,8 +2130,9 @@ class PiSession implements HarnessSession {
         ? acknowledgeSessionCredential(credential)
         : acknowledgeReplacement(credential));
     } catch (error) {
-      // Not taken: the session goes on with the one it had.
-      if (before !== undefined) {
+      // Not taken: the session goes on with the one it had, unless the next
+      // agent of this host gave it another since.
+      if (before !== undefined && this.#credential.value === credential) {
         this.#useCredential(before);
       }
       throw error;

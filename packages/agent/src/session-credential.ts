@@ -19,11 +19,16 @@
  *
  * THE OLD WAY is for the releases that know no such file, 0.1.22 and earlier.
  * 0.1.23, the first that has it, keeps the old way; the next stable release
- * after 0.1.23 takes it out. Only here does it say when: each part of it, in
+ * after 0.1.23 takes it out. A machine can skip 0.1.23, so that release keeps
+ * what finds a running session on the old way and moves it off: the CLI's and
+ * {@link startedCredential}'s read of its variable, and session.ts
+ * `#askCredentialRelaunch` with the hub's answer to it. Without them a Codex
+ * session fails as it is taken back, and any other's CawCo tools fail until
+ * its next start. Only here does it say when: each part of the old way, in
  * every package, is marked with those three words. While this build is on
  * trial a build without the file may come back to the sessions it started, so
  * it starts them as that one does (on-trial.ts); a session on the old way is
- * moved off it at a turn's end (session.ts `#askCredentialRelaunch`).
+ * moved off it at a turn's end.
  */
 import { createHmac } from "node:crypto";
 import { readFileSync, renameSync } from "node:fs";
