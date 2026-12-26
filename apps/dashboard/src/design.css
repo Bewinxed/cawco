@@ -2241,6 +2241,15 @@
 @utility head-fade-scroller {
   --head-fade-run: calc(var(--spacing) * 6);
 }
+/* The same with the head's room (`head-fade-scroller-side-room`): its first
+   line clears the head at rest, and what is scrolled into view (a row
+   Shift+Tab goes back to, a field taking focus, an anchor) stops clear of
+   the head and of the run its fade takes below it. */
+@utility head-fade-scroller-* {
+  --head-fade-run: calc(var(--spacing) * 6);
+  padding-top: --value(--spacing-*, [*]);
+  scroll-padding-top: calc(--value(--spacing-*, [*]) + var(--spacing-fade-run));
+}
 
 /* ---- What a converted component said that Tailwind has no utility for,
    named for what it does (tailwindcss.com/docs/adding-custom-styles). */

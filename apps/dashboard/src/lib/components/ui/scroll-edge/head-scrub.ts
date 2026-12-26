@@ -2,7 +2,7 @@ import type { Attachment } from "svelte/attachments";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 
 /** The scrollers a head may follow: those marked `head-fade-scroller`, a variant's too. */
-const SCROLLERS = '[class*="head-fade-scroller"]';
+export const SCROLLERS = '[class*="head-fade-scroller"]';
 
 /** A length a custom property gives, in px: 0 where it says none. */
 const lengthOf = (node: Element, name: string): number =>

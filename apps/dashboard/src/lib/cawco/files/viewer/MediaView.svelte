@@ -43,7 +43,7 @@
 </script>
 
 <div
-  class="min-h-0 flex-1 overflow-auto fold-room-0 pt-side-room head-fade-scroller"
+  class="min-h-0 flex-1 overflow-auto fold-room-0 head-fade-scroller-side-room"
   data-slot="media-view"
   {@attach kind === "image" && zoom.fingers}
   {@attach frameSize(

@@ -15,6 +15,7 @@
  */
 import { flushSync } from "svelte";
 import type { Attachment } from "svelte/attachments";
+import { SCROLLERS } from "#lib/components/ui/scroll-edge/head-scrub.js";
 import type { Point } from "#lib/platform/motion/scrub.js";
 import { spread } from "#lib/platform/motion/spread.js";
 import { swipeHeld } from "../../workspace/swiping.svelte";
@@ -153,7 +154,7 @@ export const zoomsText =
     let down = across;
     return spread({
       start: () => {
-        lines = frame.querySelector(".head-fade-scroller");
+        lines = frame.querySelector(SCROLLERS);
         if (swipeHeld() || !lines) {
           return false;
         }

@@ -522,12 +522,11 @@
             // the stack ends an item's room over the footer, as the owner
             // tuned it.
             "pt-groups desk:pt-items fold-room-groups desk:fold-room-items",
-        sheet && !move.step
-          ? [
-              "pt-ns-body-top scroll-pt-ns-body-top",
-              !placing && "head-fade-scroller",
-            ]
-          : sheet && "pt-items",
+        sheet && move.step && "pt-items",
+        // While the location step stands over the form, no head follows it.
+        sheet &&
+          !move.step &&
+          (placing ? "pt-ns-body-top" : "head-fade-scroller-ns-body-top"),
       ]}
       data-stepped={move.step || undefined}
       bind:this={body}

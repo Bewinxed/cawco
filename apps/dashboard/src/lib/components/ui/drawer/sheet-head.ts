@@ -10,8 +10,7 @@ import { tv } from "#lib/utils.js";
  * fill, hairline or shadow of its own (DESIGN.md, The Title Bars Follow
  * Liquid Glass Rule). It floats over the sheet's content, whose scroller
  * runs to the sheet's top beneath it, clears it at rest by the sheet's room
- * (`pt-(--sheet-room)`) and blurs and fades under it as it scrolls
- * (`head-fade-scroller`, HeadFade): `sheetScroller`. A mouse
+ * and blurs and fades under it as it scrolls (HeadFade): `sheetScroller`. A mouse
  * never drags a sheet: Close and Escape put it away.
  */
 export const sheetHeadVariants = tv({
@@ -30,15 +29,12 @@ export const sheetHeadVariants = tv({
 
 /**
  * What a kit sheet's scroller says, one under a floating kit head (Drawer
- * and Sheet Content): its top padding is the head's room, so its first line
- * clears the head at rest; its scroll padding is that room too, so what is
- * scrolled into view (a field taking focus, by the browser) stops clear
- * of the head rather than under its title; and its scroll is what the
- * head's scroll edge effect follows (HeadFade). The room is the sheet's own
+ * and Sheet Content): it clears the head at rest and as things are scrolled
+ * into view, and its scroll is what the head's scroll edge effect follows
+ * (design.css `head-fade-scroller-*`, HeadFade). The room is the sheet's own
  * (`--sheet-room`, written by the kit on the sheet). Only in a kit sheet:
  * a head follows the first scroller marked in its scope, so a second one
  * marked in a surface whose own scroller is marked already leaves that
  * surface's head following the wrong one.
  */
-export const sheetScroller =
-  "pt-sheet-room scroll-pt-sheet-room head-fade-scroller";
+export const sheetScroller = "head-fade-scroller-sheet-room";

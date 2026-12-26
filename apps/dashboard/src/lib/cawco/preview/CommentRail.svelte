@@ -958,7 +958,7 @@
   <div
     data-slot="rows"
     data-fits={(layout === "sheet" && rowsFit) || undefined}
-    class="kit-edge-fade-block relative no-scrollbar min-h-0 flex-auto overflow-y-auto pt-(--rail-head) head-fade-scroller data-fits:touch-none"
+    class="kit-edge-fade-block relative no-scrollbar min-h-0 flex-auto overflow-y-auto head-fade-scroller-(--rail-head) data-fits:touch-none"
     {@attach rowsRun}
     onscroll={(event) => {
       scroll = event.currentTarget.scrollTop;

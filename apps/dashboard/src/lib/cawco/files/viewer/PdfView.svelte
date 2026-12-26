@@ -220,7 +220,7 @@
 
 <div class="relative flex min-h-0 flex-1 flex-col">
   <div
-    class="min-h-0 flex-1 overflow-auto fold-room-bar-band pt-side-room head-fade-scroller"
+    class="min-h-0 flex-1 overflow-auto fold-room-bar-band head-fade-scroller-side-room"
     data-slot="pdf-view"
     {@attach zoom.fingers}
   >

@@ -30,7 +30,7 @@
 </script>
 
 <div
-  class="flex min-h-0 flex-1 flex-col overflow-y-auto fold-room-0 px-inset pt-side-room head-fade-scroller"
+  class="flex min-h-0 flex-1 flex-col overflow-y-auto fold-room-0 px-inset head-fade-scroller-side-room"
   data-slot="file-fallback"
   in:reveal
 >

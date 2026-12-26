@@ -361,7 +361,7 @@
       title={row.artifact.title}
     >
       <div
-        class="size-full overflow-y-auto fold-room-0 pt-side-room head-fade-scroller no-scrollbar"
+        class="size-full overflow-y-auto fold-room-0 head-fade-scroller-side-room no-scrollbar"
       >
         {#if row.artifact.id === "a-bars"}
           <img

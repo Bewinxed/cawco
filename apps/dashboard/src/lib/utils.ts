@@ -133,6 +133,10 @@ const twMergeConfig = (theme: ThemeNames) => {
         "translate-raw": [{ "translate-raw": arbitrary }],
         "overflow-anchor": ["anchor-none"],
         "head-fade-scroller": ["head-fade-scroller"],
+        // With the head's room: its top padding and scroll padding too.
+        "head-fade-scroller-room": [
+          { "head-fade-scroller": [validators.isAny] },
+        ],
         // Recipes: each sets its own custom properties.
         "pane-tab-pads": ["pane-tab-pads"],
         "divider-chevron": ["divider-chevron"],
@@ -181,6 +185,7 @@ const twMergeConfig = (theme: ThemeNames) => {
         "glass-row": ["rounded", "p"] as const,
         "row-inset": ["w", "mx", "ms", "me", "px", "ps", "pe"] as const,
         "tip-glides": ["w", "h", "m"] as const,
+        "head-fade-scroller-room": ["pt", "scroll-pt"] as const,
         "type-role": [...fontResets],
         "font-shorthand": [...fontResets],
       },
@@ -210,6 +215,7 @@ type HouseGroup =
   | "translate-raw"
   | "overflow-anchor"
   | "head-fade-scroller"
+  | "head-fade-scroller-room"
   | "pane-tab-pads"
   | "divider-chevron"
   | "word-break-word"

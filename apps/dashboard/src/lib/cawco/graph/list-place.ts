@@ -13,6 +13,9 @@
 export const placeOpen = (scroller: HTMLElement, row: HTMLElement): void => {
   const { top } = scroller.getBoundingClientRect();
   const fold = scroller.clientHeight;
+  // What stands over the list's top (its scroll padding, the head's room and its fade).
+  const room =
+    Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
   const rowFoot = row.getBoundingClientRect().bottom - top + scroller.scrollTop;
   if (rowFoot <= fold) {
     scroller.scrollTop = 0;
@@ -20,7 +23,7 @@ export const placeOpen = (scroller: HTMLElement, row: HTMLElement): void => {
   }
   const head = row.closest("section");
   const headAt = head
-    ? head.getBoundingClientRect().top - top + scroller.scrollTop
+    ? head.getBoundingClientRect().top - top + scroller.scrollTop - room
     : 0;
   scroller.scrollTop = rowFoot - headAt <= fold ? headAt : rowFoot - fold;
 };

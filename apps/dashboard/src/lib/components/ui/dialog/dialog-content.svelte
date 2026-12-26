@@ -275,7 +275,7 @@
               tray.body(),
               body.grid(),
               headed &&
-                "pt-(--dialog-room) phone:pt-(--dialog-room) scroll-pt-(--dialog-room) head-fade-scroller"
+                "head-fade-scroller-(--dialog-room) phone:pt-(--dialog-room)"
             )}
           >
             {@render children?.()}

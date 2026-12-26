@@ -32,7 +32,7 @@
 </script>
 
 <div
-  class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto head-fade-scroller px-hero-px pt-bar-room fold-room-composer-clearance max-desk:px-inset"
+  class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto head-fade-scroller-bar-room px-hero-px fold-room-composer-clearance max-desk:px-inset"
   data-slot="conversation-hero"
   in:crossIn
 >

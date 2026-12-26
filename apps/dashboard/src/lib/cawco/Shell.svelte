@@ -2214,7 +2214,7 @@
             data-under-wide={underSides?.wide || undefined}
             data-under-drawer={underSides?.drawer || undefined}
             data-under-upright={underSides?.upright || undefined}
-            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto data-fades:animate-page-settle desk:border-s desk:border-seam under:pt-top-bar under:head-fade-scroller pe-content-end max-desk:ps-content-start coarse:data-safe:fold-room-safe-bottom max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-ground-here max-desk:data-floating:to-ground-here max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
+            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto data-fades:animate-page-settle desk:border-s desk:border-seam under:head-fade-scroller-top-bar pe-content-end max-desk:ps-content-start coarse:data-safe:fold-room-safe-bottom max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-ground-here max-desk:data-floating:to-ground-here max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
             data-safe={!onSession || undefined}
             data-safe-bottom
             data-fades={pageFades || undefined}

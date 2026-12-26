@@ -206,7 +206,7 @@
   </div>
   <div
     bind:this={scroller}
-    class="kit-edge-fade-block min-h-0 flex-1 overflow-y-auto px-inset pt-(--output-head) fold-room-items head-fade-scroller"
+    class="kit-edge-fade-block min-h-0 flex-1 overflow-y-auto px-inset head-fade-scroller-(--output-head) fold-room-items"
   >
     {#if failed}
       <p class="m-0 type-meta text-danger">
