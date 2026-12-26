@@ -9,10 +9,10 @@
  * would be drawn after it, and the groups rebuilt at their default shares.
  */
 
+import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { SvelteMap } from "svelte/reactivity";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
-import { browser } from "$app/env";
 import {
   type BranchNode,
   type PaneNode,
@@ -123,6 +123,22 @@ function signature(node: PaneNode): string {
     : `${node.id}${node.dir}(${node.kids.map(signature).join(",")})`;
 }
 
+/** The same groups in the same boxes at the same shares. */
+function sameTree(a: PaneNode, b: PaneNode): boolean {
+  if (a.id !== b.id) {
+    return false;
+  }
+  if (a.t === "l" || b.t === "l") {
+    return a.t === b.t;
+  }
+  return (
+    a.dir === b.dir &&
+    a.kids.length === b.kids.length &&
+    a.sizes.every((size, i) => size === b.sizes[i]) &&
+    a.kids.every((kid, i) => sameTree(kid, b.kids[i]))
+  );
+}
+
 /**
  * Each group's box as it stands in the page, by its id, from the moment it
  * mounts (PaneLeaf, `gridView.box`). The top bar's columns observe these
@@ -139,45 +155,73 @@ const boxes = new SvelteMap<string, HTMLElement>();
  * workspace's grid's (`gridView`).
  */
 export class GridView {
-  /** What was last drawn, to tell what a change took away. */
-  #was: PaneNode | null = null;
-  #held: Ghost | null = null;
-  #released = $state(0);
-  #letGo = 0;
-  /** The branches whose boxes have run to where they were going. */
-  readonly #done = new Set<string>();
+  /**
+   * The tree as the grid last stood at it, with no group on its way out:
+   * what a change took away is told from it. Noted once it is drawn
+   * (`stands`), never as the ghost is worked out, which Svelte may ask for
+   * more than once, and with the tree from before a change too.
+   */
+  #stood = $state.raw<PaneNode | null>(null);
+  /** The last ghost, with the two trees it stands between. */
+  #last: { from: PaneNode; ghost: Ghost | null; to: string } | null = null;
+  /** The branches of the ghost drawn whose boxes have run to where they were going. */
+  #ran: { branches: Set<string>; ghost: Ghost } | null = null;
+  readonly #read: () => PaneNode;
   /** The tree as it closed a group, while that group collapses; null otherwise. */
-  readonly ghost: Ghost | null;
+  readonly ghost: Ghost | null = $derived.by((): Ghost | null => {
+    const from = this.#stood;
+    if (!(from && motionOk.current)) {
+      return null;
+    }
+    const now = snapshot(this.#read());
+    const to = signature(now);
+    if (signature(from) === to) {
+      return null;
+    }
+    if (this.#last?.from !== from || this.#last.to !== to) {
+      this.#last = { from, ghost: ghostOf(from, now), to };
+    }
+    return this.#last.ghost;
+  });
   /** The tree being drawn: the one read, or the one that just closed. */
-  readonly drawn: PaneNode;
+  readonly drawn: PaneNode = $derived.by(
+    () => this.ghost?.tree ?? this.#read()
+  );
 
   constructor(read: () => PaneNode) {
-    this.ghost = $derived.by((): Ghost | null => {
-      // The grid draws the tree again once the ghost is let go.
-      if (this.#released !== this.#letGo) {
-        this.#letGo = this.#released;
-        this.#held = null;
-      }
-      if (!browser) {
-        return null;
-      }
-      const now = snapshot(read());
-      const before = this.#was;
-      this.#was = now;
-      if (before && motionOk.current && signature(before) !== signature(now)) {
-        this.#held = ghostOf(before, now);
-        this.#done.clear();
-      }
-      return this.#held;
-    });
-    this.drawn = $derived<PaneNode>(this.ghost?.tree ?? read());
+    this.#read = read;
+  }
+
+  /** The grid has drawn its tree: with nothing collapsing, it stands at it. Called in the grid's effect, which runs again as the tree changes. */
+  stands(): void {
+    if (this.ghost) {
+      return;
+    }
+    const now = snapshot(this.#read());
+    const from = untrack(() => this.#stood);
+    if (!(from && sameTree(from, now))) {
+      this.#stood = now;
+    }
+  }
+
+  /** The grid is gone: a group that closes meanwhile has no box to collapse. */
+  leaves(): void {
+    this.#stood = null;
   }
 
   /** One branch's boxes have run; once every branch that lost a group has, draw the tree as it is. */
   finish(branchId: string): void {
-    this.#done.add(branchId);
-    if (this.#held && this.#done.size >= this.#held.changes.size) {
-      this.#released += 1;
+    const { ghost } = this;
+    if (!ghost) {
+      return;
+    }
+    if (this.#ran?.ghost !== ghost) {
+      this.#ran = { branches: new Set(), ghost };
+    }
+    const { branches } = this.#ran;
+    branches.add(branchId);
+    if (branches.size >= ghost.changes.size) {
+      this.#stood = snapshot(this.#read());
     }
   }
 }

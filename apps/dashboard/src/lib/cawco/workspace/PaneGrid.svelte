@@ -100,6 +100,17 @@
   /** The root draws what the grid view says (a closed split is still drawn while it collapses); the groups inside draw what the root gives them. */
   const ghost = $derived(grid.view.ghost);
   const drawn = $derived(nested ? node : grid.view.drawn);
+  // What a closing group is told from: the tree as this grid has drawn it.
+  $effect(() => {
+    if (!nested) {
+      grid.view.stands();
+    }
+  });
+  $effect(() => {
+    if (!nested) {
+      return () => grid.view.leaves();
+    }
+  });
   /**
    * The group this grid draws, as it last was one: the node turns into a
    * branch in place when the root group is split (workspace `replace`),
