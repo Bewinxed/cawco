@@ -3704,6 +3704,36 @@ function freshen(dev: DevServer): void {
   }
 }
 
+/** How long after a file is told of it is looked at again, ms: past the 50 ms chokidar drops a further change of it for (`_throttle(EV_CHANGE, path, 50)`). */
+const RETOLD_MS = 80;
+/** Each file told of a moment ago, as it stood then ({@link fileStamp}), and the look at it that is due. */
+const toldAs = new Map<
+  string,
+  { due: ReturnType<typeof setTimeout>; stamp: string | null }
+>();
+
+/**
+ * A file saved in two writes told of twice. Vite's watcher tells of the
+ * first and drops the second where it comes within 50 ms, so what Vite read
+ * between them stood till the next save: a stylesheet emptied and written
+ * 20 to 45 ms later left the page with no style of the project's. Where a
+ * file isn't as it was told of, its change is handed to the watcher as its
+ * own.
+ */
+const tellAgain = (dev: DevServer) => (file: string) => {
+  clearTimeout(toldAs.get(file)?.due);
+  const stamp = fileStamp(file);
+  const due = setTimeout(() => {
+    toldAs.delete(file);
+    const now = fileStamp(file);
+    if (now !== stamp && now !== null) {
+      dev.watcher.emit("change", file);
+    }
+  }, RETOLD_MS);
+  due.unref();
+  toldAs.set(file, { due, stamp });
+};
+
 /** Whether Vite is starting its server again now. */
 let restarting = false;
 /** The process's own `fetch`, before any plugin wrapped it. */
@@ -6043,6 +6073,9 @@ function cawcoStage() {
       dev.watcher.on("add", reported);
       dev.watcher.on("change", reported);
       dev.watcher.on("unlink", reported);
+      const again = tellAgain(dev);
+      dev.watcher.on("add", again);
+      dev.watcher.on("change", again);
       dev.watcher.on("add", nowWritten);
       dev.watcher.on("change", nowWritten);
       dev.watcher.on("unlink", (abs: string) => {
