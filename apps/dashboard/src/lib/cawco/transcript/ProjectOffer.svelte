@@ -80,12 +80,7 @@
   $effect(() => {
     if (hold) {
       hold.putAway =
-        joined && !offer
-          ? () => {
-              dismissProjectJoin(instanceId);
-              return true;
-            }
-          : undefined;
+        joined && !offer ? () => dismissProjectJoin(instanceId) : undefined;
     }
   });
 

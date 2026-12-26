@@ -6,10 +6,9 @@
  * over its composer draws that note and nothing else: the hub adds no
  * record of its own to it, and a session that wrote none draws no card.
  *
- * A note belongs to the away stretch it was written in (db presence.ts
- * `AwayStretch`). It stands until the person puts it away, by its Close or
- * by writing to the session, or until they go away again, which lets every
- * note of the stretch before go.
+ * It stands until the person closes it or its session writes a newer one.
+ * Writing to the session and going away again leave it standing: neither
+ * says it was read.
  */
 
 import type { AwayNote } from "@cawco/core/away-note";
@@ -28,9 +27,6 @@ export interface AwayNotesDeps {
 }
 
 export const createAwayNotes = ({ db, stretch, tell }: AwayNotesDeps) => {
-  /** When the stretch the notes standing now were written in began; null before the person was ever away. */
-  const standingSince = (): Date | null => stretch().awaySince;
-
   /** Lets session `instanceId`'s note go, only while it is the one written at `at` when named, and tells every screen. */
   const drop = (instanceId: string, at?: Date): void => {
     if (db.awayNotes.drop(instanceId, at)) {
@@ -40,10 +36,9 @@ export const createAwayNotes = ({ db, stretch, tell }: AwayNotesDeps) => {
 
   return {
     /**
-     * Session `row` writes its note (`set_away_note`): kept for the stretch
-     * the person is away in now, replacing the one it wrote before; an empty
-     * one takes it down. Refused while the person is not away: what they
-     * need then is the turn's closing words.
+     * Session `row` writes its note (`set_away_note`), replacing the one it
+     * wrote before; an empty one takes it down. Refused while the person is
+     * not away: what they need then is the turn's closing words.
      */
     write(row: InstanceRow, note: string): string {
       const { awaySince, backAt } = stretch();
@@ -63,8 +58,7 @@ export const createAwayNotes = ({ db, stretch, tell }: AwayNotesDeps) => {
      * note was written at `at`: a note written since stands.
      */
     putAway(instanceId: string, at: number) {
-      const since = standingSince();
-      const standing = since ? db.awayNotes.on(instanceId, since) : null;
+      const standing = db.awayNotes.on(instanceId);
       if (!standing) {
         return problem(404, {
           code: "away-note-gone",
@@ -74,29 +68,13 @@ export const createAwayNotes = ({ db, stretch, tell }: AwayNotesDeps) => {
       drop(instanceId, new Date(at));
       return { putAway: standing.at === at };
     },
-    /** The person wrote to session `instanceId`: the note over its composer is put away. */
-    wrote(instanceId: string): void {
-      drop(instanceId);
-    },
     /** The note standing over session `instanceId`'s composer, or null (its page's server load). */
     on(instanceId: string): AwayNote | null {
-      const since = standingSince();
-      return since ? db.awayNotes.on(instanceId, since) : null;
+      return db.awayNotes.on(instanceId);
     },
     /** Every note standing over a session's composer (the dashboard's greeting). */
     standing(): AwayNote[] {
-      const since = standingSince();
-      return since ? db.awayNotes.of(since) : [];
-    },
-    /** The person went away again: every note of the stretch before goes. */
-    wentAway(): void {
-      const since = standingSince();
-      if (!since) {
-        return;
-      }
-      for (const instanceId of db.awayNotes.dropBesides(since)) {
-        tell(instanceId, null);
-      }
+      return db.awayNotes.all();
     },
   };
 };

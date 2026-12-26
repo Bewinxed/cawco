@@ -122,7 +122,6 @@ import type { Artifacts } from "./artifacts/service";
 import type { AskShown } from "./ask-shown";
 import type { createAsks } from "./asks";
 import type { createAtLimit } from "./at-limit";
-import type { AwayNotes } from "./away-notes";
 import type { BlockPicks } from "./block-picks";
 import type { BlockStills } from "./block-stills";
 import type { BoardShape } from "./board-shape";
@@ -404,8 +403,6 @@ export interface ClosureContext {
   awaitingFirstTurn: Set<string>;
   /** Sends a hub frame to every dashboard. */
   awayError: (machineId: string) => MachineAway;
-  /** The note each session that talks with the person wrote them while they were away (away-notes.ts). */
-  awayNotes: AwayNotes;
   awayWords: (machineId: string, answer: Unanswered) => string;
   binaryUpdateStates: Map<string, BinaryUpdateState>;
   /** The Picks in a session's blocks, asked as its questions (block-picks.ts). */

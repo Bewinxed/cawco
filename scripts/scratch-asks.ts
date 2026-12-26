@@ -14,8 +14,8 @@
  *   words link a page to read.
  * - "While away <n>": the note left while the person was away, which links a
  *   page to read, and over it a question whose answer raises another
- *   {@link RAISE_MS} later, while the page is open. The note goes as the
- *   person goes away again, and is written again then.
+ *   {@link RAISE_MS} later, while the page is open. The note stands
+ *   until it is closed, and is written again the next time they are away.
  *
  *   bun scripts/scratch-asks.ts seed <db> <hub port> <machine dir> <machine> <session> <cwd> <sets>
  *     While the stack's first hub runs: the conversations' rows, their
@@ -451,7 +451,7 @@ const play = async (port: string, machineDir: string): Promise<never> => {
     "SELECT id FROM asks WHERE id = ? AND state <> 'open'"
   );
   const noted = db.query<{ at: number }, [string]>(
-    "SELECT n.at FROM away_notes n, presence_settings p WHERE n.instance_id = ? AND n.since = p.away_since"
+    "SELECT at FROM away_notes WHERE instance_id = ?"
   );
   const away = db.query<{ away_since: number }, []>(
     "SELECT away_since FROM presence_settings WHERE away_since IS NOT NULL AND back_at IS NULL"

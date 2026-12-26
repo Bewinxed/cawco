@@ -45,6 +45,8 @@ const QuestionDraftSchema = z.object({
 type QuestionDraft = z.output<typeof QuestionDraftSchema>;
 
 const PickDraftSchema = z.object({
+  /** A several-pick card's options picked so far, by id: one pick alone is the answer, never a draft. */
+  options: z.array(z.string()).default([]),
   /** Other's line stands open. */
   otherOpen: z.boolean(),
   /** What is written on Other's line. */
@@ -103,16 +105,42 @@ const kept = new KeptDrafts<AskRecord>({
   keyOf: ({ key }) => key,
   under: (key, record) => ({ ...record, key }),
   dropped: (record) => {
-    toast.info(transcriptWords.draftDropped(`"${quote(firstWords(record))}"`), {
-      icon: IconPen,
-    });
+    // Picks alone have no words of his to name them by.
+    const words = firstWords(record);
+    if (words) {
+      toast.info(transcriptWords.draftDropped(`"${quote(words)}"`), {
+        icon: IconPen,
+      });
+    }
   },
 });
+
+/** The answers a question's, a permission's or a browser ask's card offers. */
+export type AnswerPress = "allow" | "always" | "answer" | "deny";
+
+/** An answer given and not landed: what was pressed, and what it went out as. */
+interface SentAnswer {
+  /** The command it went out as (stores/ledger.svelte.ts). */
+  commandId: string | null;
+  /** The button pressed last, for its pending and failed marks. */
+  pressed: AnswerPress | null;
+  /** What the hub refused a browser's take-over with. */
+  takeRefused: string | null;
+  /** A take-over on its way, which goes out as no command. */
+  taking: boolean;
+}
 
 /** One ask's draft in this tab, the same for every card that draws the ask. */
 class AskDraft<F extends QuestionDraft | PickDraft> {
   /** What is picked and typed; changed in place. */
   value = $state() as F;
+  /** Its answer on the way, this tab's alone: a card that comes back to the ask finds it out, and answers nothing twice. */
+  readonly sent = $state<SentAnswer>({
+    commandId: null,
+    pressed: null,
+    takeRefused: null,
+    taking: false,
+  });
   readonly #blank: string;
   readonly #store: DraftStore<F>;
   readonly #id: string;
@@ -231,8 +259,9 @@ export const questionDrafts = new AskDrafts(QuestionDraftSchema, () => ({
   others: {},
 }));
 
-/** A parked pick's: its Other line, never the pick itself, which its artifact keeps as it is made. */
+/** A parked pick's: its Other line, and a several-pick card's picks before its Answer. */
 export const pickDrafts = new AskDrafts(PickDraftSchema, () => ({
+  options: [],
   otherOpen: false,
   own: "",
 }));

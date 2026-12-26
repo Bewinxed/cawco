@@ -169,7 +169,6 @@
       /** Pulled into what stands beside it, or set off from it. */
       margin: {
         "start-gap": "ms-items",
-        "beside-num": "peer-data-num/place:ms-0",
         /* Hung past its row's trailing edge by its own side padding and
            edge (mark-box's `--mark-gap` is the two), so its words end on
            that edge and its box and hover fill keep their size. */

@@ -89,10 +89,10 @@ export type Pref = (typeof PREFS)[number];
 
 /**
  * Prefs this server no longer keeps. The parked asks minimized
- * (`cawco-minimized-asks`) held, from 2026-12-04, every question and pick
+ * (`cawco-minimized-cards`) held, from 2026-12-04, every question and pick
  * a desk folded on its own as a conversation came into view beside those
  * its reader folded, and could not tell them apart: the folds start again
- * under `cawco-folded-asks` (minimized-asks.svelte.ts). Each other is a
+ * under `cawco-folded-asks` (minimized-cards.svelte.ts). Each other is a
  * measurement of a device or of
  * a last visit's layout whose screen now draws right with nothing
  * remembered: the desk rail's row budget (rail-build `ScreenRows`), the
@@ -115,7 +115,7 @@ export const RETIRED_PREFS = [
   "cawco-rail-foot",
   "cawco-tray-fit",
   "cawco-tab-boxes",
-  "cawco-minimized-asks",
+  "cawco-minimized-cards",
   "cawco-presence-due",
 ] as const;
 

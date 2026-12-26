@@ -72,9 +72,8 @@
    * card's wait line reads; a take-over settles it on the hub. A connect ask
    * is never one of these: it is a card in the transcript (ConnectCard).
    *
-   * The composer draws the surface: this is what stands in it. Its title,
-   * its body and its foot come up one after the other
-   * as the shape grows (`shown`), and sink back as it folds.
+   * The composer draws the surface: this is what stands in it, one piece
+   * with it as it rises and folds.
    */
   import { tick, untrack } from "svelte";
   import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
@@ -96,13 +95,17 @@
     IconTick,
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { dur, staggered } from "#lib/platform/motion/curves.svelte.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { plays } from "#lib/platform/motion/style-ran.js";
   import { openField } from "#lib/platform/open-field.js";
   import { track } from "#lib/platform/track.js";
   import AnswerField from "../AnswerField.svelte";
   import AskedWords from "../AskedWords.svelte";
-  import { keepAskDraft, questionDrafts } from "../ask-drafts.svelte";
+  import {
+    type AnswerPress,
+    keepAskDraft,
+    questionDrafts,
+  } from "../ask-drafts.svelte";
   import { sessionProjectName } from "../home/home-state.svelte";
   import Markdown from "../Markdown.svelte";
   import MessageBody from "../MessageBody.svelte";
@@ -116,8 +119,10 @@
   import { commandRecord } from "../stores/ledger.svelte";
   import type { PendingPermission } from "../stores/sessions.svelte";
   import AskDivider from "./AskDivider.svelte";
+  import AskHeadControls from "./AskHeadControls.svelte";
   import AskSubject from "./AskSubject.svelte";
   import { askNeeds } from "./ask-needs.svelte";
+  import type { AskRun } from "./ask-run.svelte";
   import { askSize as size } from "./ask-size.svelte";
   import { focusIsLoose, stackHold } from "./composer-stack.svelte";
   import { questionReads } from "./grown-ask.svelte";
@@ -132,7 +137,7 @@
     pane = "",
     onanswer,
     asker = "the agent",
-    place = null,
+    run,
     shown = false,
     onminimize,
     ontaken,
@@ -148,13 +153,13 @@
     seated?: "thread" | null;
     /**
      * Folds the card down to its bar over the composer, answering nothing
-     * (minimized-asks.svelte.ts). Given for a question, and for any ask from
-     * another session; a card without it has no minimize control.
+     * (minimized-cards.svelte.ts). Given for a question, and for any ask
+     * with others waiting; a card without it has no minimize control.
      */
     onminimize?: () => void;
     request: PendingPermission;
-    /** Where this ask stands among the ones waiting ("2 of 3"); none when it is alone. */
-    place?: { at: number; of: number } | null;
+    /** The asks waiting on its conversation, which its head walks; none outside a composer. */
+    run?: AskRun;
     /** Whether what stands in the shape is up: the shape has grown to hold it; `"desk"`, everywhere but a phone's screen, which folds the question that waited to its bar (composer-stack.svelte.ts `StackShown`). */
     shown?: boolean | "desk";
     /** Who asks, as the conversation names its agent ("Caw" in a project's conversation). */
@@ -178,20 +183,19 @@
    * with no options of its own.
    */
   const browserAsk = $derived(request.browserAsk ?? null);
-  /** What the hub refused the take-over with. */
-  let takeRefused = $state<string | null>(null);
-
   async function takeOver(): Promise<void> {
     if (!(answerable && browserAsk)) {
       return;
     }
-    pressed = "allow";
-    takeRefused = null;
-    taking = true;
-    takeRefused = await takeOverBrowser(request.requestId, browserAsk);
+    const given = sent;
+    given.pressed = "allow";
+    given.takeRefused = null;
+    given.taking = true;
+    const why = await takeOverBrowser(request.requestId, browserAsk);
     // Refused: the button is free again; taken, the ask leaves with it.
-    taking = takeRefused === null;
-    if (takeRefused === null) {
+    given.takeRefused = why;
+    given.taking = why === null;
+    if (why === null) {
       ontaken?.();
     }
   }
@@ -201,9 +205,9 @@
     if (!(answerable && browserAsk)) {
       return;
     }
-    pressed = "deny";
-    takeRefused = null;
-    commandId = onanswer({
+    sent.pressed = "deny";
+    sent.takeRefused = null;
+    sent.commandId = onanswer({
       behavior: "deny",
       message: (others[browserAsk.reason] ?? "").trim(),
     });
@@ -335,6 +339,8 @@
    */
   const draft = $derived(questionDrafts.of(requestId));
   keepAskDraft(() => (asked ? draft : null));
+  /** The answer it was given and that has not landed. */
+  const sent = $derived(draft.sent);
   // The reader's selections, keyed by question text — the shape the tool reads.
   const answers = $derived(draft.value.answers);
 
@@ -412,6 +418,9 @@
       return;
     }
     untrack(() => {
+      if (hold?.walked) {
+        return;
+      }
       const active = document.activeElement;
       // Never under a finger, where it brings up the keyboard unasked.
       if (focusIsLoose(active, card) && matchMedia("(pointer: fine)").matches) {
@@ -450,7 +459,14 @@
    * key's own click has no `detail` and is always meant: 1, 2, Enter.
    */
   function straySecondTap(event: MouseEvent): void {
-    if (event.detail > 0 && performance.now() - cameUpAt < SECOND_TAP_MS) {
+    // Walking the run answers nothing, and is pressed as fast as he reads.
+    const walks =
+      event.target instanceof Element && event.target.closest("[data-walks]");
+    if (
+      !walks &&
+      event.detail > 0 &&
+      performance.now() - cameUpAt < SECOND_TAP_MS
+    ) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -646,11 +662,6 @@
   // the pressed button is marked failed, the reason sits under the buttons,
   // and every answer can be pressed again (a proposal the hub can no longer
   // apply is still denied from here).
-  type Choice = "allow" | "deny" | "always" | "answer";
-  /** The last button pressed, for its pending and failed marks. */
-  let pressed = $state<Choice | null>(null);
-  /** A take-over on its way (`takeOverBrowser`), which goes out as no command. */
-  let taking = $state(false);
   const row = $derived(boardStore.instanceIndex.byId.get(request.instanceId));
   /** The session's machine is offline: the ask stands, its answer waits. */
   const offline = $derived(row ? isStale(row) : false);
@@ -661,10 +672,13 @@
    * The command this card's answer went out as. The card reads its OWN id
    * rather than the newest permission answer on the session: several cards can
    * be parked at once and they all answer in the same kind, so the newest one
-   * belongs to whichever card was clicked last, not to this one.
+   * belongs to whichever card was clicked last, not to this one. The ask's
+   * own (`sent`), so a card walked away from and back to while its answer is
+   * out is latched still.
    */
-  let commandId = $state<string | null>(null);
-  const record = $derived(commandId ? commandRecord(commandId) : null);
+  const record = $derived(
+    sent.commandId ? commandRecord(sent.commandId) : null
+  );
   /** What the answer was refused with, once the tracker has called it off. */
   const refused = $derived.by(() => {
     if (record?.stage !== "failed") {
@@ -680,7 +694,8 @@
    * card; one taken leaves it with the ask.
    */
   const out = $derived(
-    taking || (pressed !== null && record !== null && record.stage !== "failed")
+    sent.taking ||
+      (sent.pressed !== null && record !== null && record.stage !== "failed")
   );
   const answerable = $derived(!out && reachable);
   /**
@@ -688,21 +703,22 @@
    * that cannot reach the machine yet waits with its buttons, the
    * connection said in the composer's own row (pane-said.svelte.ts).
    */
-  const waiting = $derived((takeRefused ?? refused) !== null);
+  const waiting = $derived((sent.takeRefused ?? refused) !== null);
 
   function answer(kind: "allow" | "deny" | "always"): void {
     if (!answerable) {
       return;
     }
-    pressed = kind;
-    commandId = onanswer(permissionAnswer(request, kind));
+    sent.pressed = kind;
+    sent.commandId = onanswer(permissionAnswer(request, kind));
   }
 
   /** A button's part in the answer: pending while its answer is out, and the rest dimmed. */
-  const pendingOf = (choice: Choice): boolean => out && pressed === choice;
-  const failedOf = (choice: Choice): boolean =>
-    !out && pressed === choice && refused !== null;
-  const disabledOf = (choice: Choice): boolean =>
+  const pendingOf = (choice: AnswerPress): boolean =>
+    out && sent.pressed === choice;
+  const failedOf = (choice: AnswerPress): boolean =>
+    !out && sent.pressed === choice && refused !== null;
+  const disabledOf = (choice: AnswerPress): boolean =>
     out ? !pendingOf(choice) : !reachable;
 
   let card = $state<HTMLElement | null>(null);
@@ -812,45 +828,38 @@
     if (!(answerable && allAnswered)) {
       return;
     }
-    pressed = "answer";
+    sent.pressed = "answer";
     handOn = !!card?.contains(document.activeElement);
     handedAt = Date.now();
-    commandId = onanswer(questionAnswer(input, answers));
+    sent.commandId = onanswer(questionAnswer(input, answers));
   }
 </script>
 
 <!-- Under the buttons, one line when the hub refused the answer sent and
      said why. A live region, so the refusal is heard. -->
 {#snippet wait()}
-  {#if takeRefused ?? refused}
+  {#if sent.takeRefused ?? refused}
     <p
       data-wait
       data-slot="refused"
       class="basis-full type-meta text-danger"
       role="status"
     >
-      {takeRefused ?? refused}
+      {sent.takeRefused ?? refused}
     </p>
   {/if}
 {/snippet}
 
-<!-- The title: what asks, and who, with where it stands among the asks
-     waiting when there are several ("2 of 3"): they come one at a time.
-     The title, the body and the foot come up with the shape one after the
-     other as they fade and rise, and sink back
-     together as it folds, each a stagger after the one before (`--part`);
-     the delay outranks the shorthand, which resets it. Only opacity and
-     translate move, so nothing in a rising card blurs or repaints a frame
-     (composer-stack.svelte.ts). -->
+<!-- The title: what asks, and who, ended by its place among the asks
+     waiting and its minimize (AskHeadControls). -->
 {#snippet title(text: string)}
   <h2
     data-ask-title
     class={[
       partInset,
       seated ? "mb-items" : "pt-inset",
-      "mark-line flex items-center gap-inside type-label text-tx opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
+      "mark-line flex items-center gap-inside type-label text-tx",
     ]}
-    style:--part-delay={staggered(0)}
   >
     <!-- The asking session's own mark, as every session is drawn: the
          title's words say what kind of ask it is. -->
@@ -876,32 +885,7 @@
         {@render head()}
       </span>
     </span>
-    {#if place && place.of > 1}
-      <Badge
-        data-num
-        class="peer/place flex-none ms-auto"
-        data-box
-        figures="tabular">{place.at} of {place.of}</Badge
-      >
-    {/if}
-    {#if onminimize}
-      <!-- Folds the card to its bar over the composer; answers nothing. It
-           ends the title row, in the title's muted ink, and keeps the row's
-           own height (its 24px box overhangs the label line). -->
-      <Button
-        data-box
-        aria-label="Minimize question"
-        class="hitbox pointer-coarse:hitbox:touch-area flex-none -my-inside ms-auto"
-        margin="beside-num"
-        tone="muted"
-        onclick={onminimize}
-        size="icon-xs"
-        title="Minimize"
-        variant="ghost"
-      >
-        <IconChevronDown />
-      </Button>
-    {/if}
+    <AskHeadControls id={requestId} {onminimize} {run} />
   </h2>
 {/snippet}
 
@@ -950,11 +934,10 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0",
       ]}
       bind:this={body}
       data-needs="body"
-      style:--part-delay={staggered(1)}
     >
       <div
         bind:this={read}
@@ -995,14 +978,7 @@
         {askWords.browserHeld}
       </p>
     </div>
-    <div
-      data-slot="foot"
-      class={[
-        footRow,
-        "opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
-      ]}
-      style:--part-delay={staggered(2)}
-    >
+    <div data-slot="foot" class={[footRow]}>
       <!-- A refusal stands over the pair: the card grows upward from the
            composer's pill, so nothing under the thumb moves as it appears. -->
       {@render wait()}
@@ -1016,7 +992,7 @@
         width="shrink"
         data-browser-take
         disabled={disabledOf("allow")}
-        failed={takeRefused !== null}
+        failed={sent.takeRefused !== null}
         icon={IconInteract}
         label={askWords.takeOver}
         onclick={takeOver}
@@ -1063,11 +1039,10 @@
         bodyScroll,
         bodyFoot,
         seated && "coarse:fold-room-hit-reach",
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0",
       ]}
       bind:this={body}
       data-needs="body"
-      style:--part-delay={staggered(1)}
     >
       <!-- Several questions are answered one at a time, each with its own
            context: a pick brings up the next, Back the one before. -->
@@ -1118,7 +1093,7 @@
               <span
                 class="flex-none type-meta text-tx-2 tabular-nums"
                 data-slot="question-count"
-                >{elementAskWords.count(qi + 1, questions.length)}</span
+                >{askWords.part(qi + 1, questions.length)}</span
               >
             {/if}
           </div>
@@ -1286,13 +1261,9 @@
       <div
         data-slot="foot"
         data-ask-foot
-        class={[
-          footRow,
-          "opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
-        ]}
+        class={[footRow]}
         bind:this={foot}
         data-needs="foot"
-        style:--part-delay={staggered(2)}
       >
         {#if !(pressAnswers || onScreen)}
           <!-- Several questions or picks: the one act goes on to the next,
@@ -1339,11 +1310,10 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0 opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
+        "relative flex flex-auto flex-col *:flex-none min-h-0 min-w-0",
       ]}
       bind:this={body}
       data-needs="body"
-      style:--part-delay={staggered(1)}
     >
       <!-- What will happen, in the title's weight: the line the grant is
            made on. What it acts on, where it is one thing (a page, a file,
@@ -1496,14 +1466,7 @@
         </div>
       {/if}
     </div>
-    <div
-      data-slot="foot"
-      class={[
-        footRow,
-        "opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)",
-      ]}
-      style:--part-delay={staggered(2)}
-    >
+    <div data-slot="foot" class={[footRow]}>
       <!-- JOURNEY §Triage: the full row width sits between grant and
            refusal. At 8px the two sat 7px apart, close enough that a
            hand aiming at Approve lands on Deny. The gap is unfillable on

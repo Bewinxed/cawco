@@ -39,8 +39,7 @@
  * so a restart reads the person back as they were; never a history. Each
  * change goes to every dashboard (`person`), to the push outlet (push.ts
  * holds a phone push while the person is at a desk) and to the hand of
- * each send (server.ts, the presence line), and to the away notes, which a
- * new away stretch lets go (away-notes.ts): a start with an away stretch
+ * each send (server.ts, the presence line): a start with an away stretch
  * still open reads the return on its first roll.
  *
  * **Clears.** A notification is over when its ask settles, its session is

@@ -17,9 +17,9 @@
    * (its transcript, whose foot keeps the card's room) and the real
    * composer over it, as PaneLeaf docks them, under the real tab row, which
    * a phone's bar floats over. The mock stands at the client's stores and
-   * the hub's routes: Close and a message put the note away as the hub
-   * does, and "Not now" and "Create project" answer the offer as the hub
-   * does. With no note, no card.
+   * the hub's routes: Close puts the note away and "Not now" and "Create
+   * project" answer the offer as the hub does; a message folds the note to
+   * its bar as the pane does. With no note, no card.
    */
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { onDestroy, untrack } from "svelte";
@@ -32,7 +32,7 @@
   import { startPageWorkspace } from "../fixtures/page-workspace";
   import { provideMarkdownFleet } from "../markdown-fleet";
   import { liveMarkdown } from "../markdown-live";
-  import { minimizedAsks } from "../minimized-asks.svelte";
+  import { minimizedCards, noteCardId } from "../minimized-cards.svelte";
   import NeedsCaw from "../NeedsCaw.svelte";
   import { fleetPane } from "../preview/fleet-pane.svelte";
   import { setPaneFleet } from "../preview/pane-fleet";
@@ -64,6 +64,7 @@
     note,
     asked = false,
     offered = false,
+    folded = false,
     unfolded = false,
     again = 0,
     height = 780,
@@ -74,7 +75,9 @@
     asked?: boolean;
     /** The hub offers to make the session a project. */
     offered?: boolean;
-    /** Its bar was pressed: on a phone it is folded as the session opens. */
+    /** The note was folded to its bar. */
+    folded?: boolean;
+    /** The question's bar was pressed: on a phone it is folded as the session opens; else it stands folded to it. */
     unfolded?: boolean;
     /** Play again's presses: the note as it was left. */
     again?: number;
@@ -175,14 +178,30 @@
   });
 
   $effect(() => {
-    if (asked && unfolded) {
+    if (asked) {
+      const turn = unfolded ? minimizedCards.raise : minimizedCards.fold;
       // Once the pane has folded what waited as it opened.
-      const press = setTimeout(
-        () => minimizedAsks.set(`${ID}-asked`, false),
-        600
-      );
+      const press = setTimeout(() => turn(`${ID}-asked`), 600);
       return () => clearTimeout(press);
     }
+  });
+
+  /** Folds the note that stands, as a message sent under it does. */
+  const foldNote = () => {
+    const standing = lent?.awayNote;
+    if (standing) {
+      minimizedCards.fold(noteCardId(standing.note));
+    }
+  };
+  $effect.pre(() => {
+    const words = note;
+    const down = folded;
+    track(again);
+    untrack(() => {
+      if (words) {
+        minimizedCards[down ? "fold" : "raise"](noteCardId(noteOf(ID, words)));
+      }
+    });
   });
 
   $effect(() => {
@@ -258,7 +277,7 @@
           <Composer
             fleet={composerFleet}
             {...composerOf(lent)}
-            onsubmit={() => stand(null)}
+            onsubmit={foldNote}
             showing={ID}
             stacks={[
               {

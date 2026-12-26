@@ -4,17 +4,16 @@
  * grown out of the pill as its front card, the pill under it still the
  * composer, its words and its Send in reach (the owner, 2026-12-06). What
  * this keeps is what is about asks alone: which one is drawn, whether the
- * reader folded it to its bar, its place in the run ("2 of 3"), the field's
- * keys taken as it comes and given back once it has folded.
+ * reader folded it to its bar, the field's keys taken as it comes and given
+ * back once it has folded. Which of those waiting it is, and the walk from
+ * one to the next, is the run's (ask-run.svelte.ts).
  *
- * A question the reader has minimized (minimized-asks.svelte.ts) leaves
- * the stack: it folds back into the pill exactly as for an answer, and the
- * question stands as a one-line bar, the pill's own first row
- * (`askedBar`), until the bar is pressed, when it comes up again. Nothing
+ * An ask the reader has minimized (minimized-cards.svelte.ts) leaves
+ * the stack, its run with it: it folds back into the pill exactly as for an
+ * answer, and stands as a one-line bar in the pill's own first row
+ * (card-bar.svelte.ts), until the bar is pressed, when it comes up again. Nothing
  * is answered either way: the ask stays parked on the hub, as it does on
- * iOS. A hand folds it too, pulling the card down (ComposerStack `drawer`):
- * the card's ground goes with it as far as the top of the bar it leaves,
- * where the fold takes it on (`handFold`).
+ * iOS. A hand folds it too, pulling the card down (ComposerStack `drawer`).
  */
 
 import type { ChoiceEntry } from "@cawco/core/choices";
@@ -29,8 +28,9 @@ import {
 import { questionsOf } from "@cawco/core/question";
 import { plainReferences } from "@cawco/core/reference-faces";
 import type { PermissionResult } from "@cawco/core/session-messages";
+import { askWords } from "@cawco/core/words/asks";
+import { parkedWords } from "@cawco/core/words/parked";
 import { type Snippet, tick, untrack } from "svelte";
-import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { track } from "#lib/platform/track.js";
 import { parkedCardReads } from "../decisions/host/card-props";
 import type { AnswerHeard, HeardWidths } from "../decisions/host/page.svelte";
@@ -40,11 +40,12 @@ import {
   widestDrawn,
   widestKnown,
 } from "../graph/directions-drawn";
-import { minimizedAsks } from "../minimized-asks.svelte";
+import { minimizedCards } from "../minimized-cards.svelte";
 import { cardDraws, cardRow, sharedRow, widerRow } from "../parked/card-row";
 import type { PendingPermission } from "../stores/sessions.svelte";
+import type { AskRun } from "./ask-run.svelte";
 import { askSize } from "./ask-size.svelte";
-import type { ComposerDraft } from "./composer-draft.svelte";
+import type { BarredCard } from "./card-bar.svelte";
 
 /** What every ask parked on a composer carries. */
 interface AskCommon {
@@ -59,10 +60,10 @@ interface AskCommon {
   arriving?: "folds" | "stands";
   /** Who asks, as the conversation names its agent ("Caw" in a project's conversation). */
   asker: string;
-  /** The asks waiting behind this one, by their ids (`askIdOf`). */
-  behind: readonly string[];
   /** Its bar pressed while it stands folded by `arriving`, which no minimize of the reader's made. */
   onraise?: () => void;
+  /** Every ask waiting with it, itself among them, and the walk between them. */
+  run: AskRun;
 }
 
 /**
@@ -117,12 +118,12 @@ export interface PermissionAsk extends AskCommon {
 }
 
 /**
- * The ask a conversation has parked on its composer, the first of those
- * waiting: the composer grows into it until it is answered or withdrawn.
+ * The ask a conversation's composer stands at, one of those waiting: the
+ * composer grows into it until it is answered or withdrawn.
  */
 export type ComposerAsk = PermissionAsk | ParkedAsk;
 
-/** An ask's id, one per ask whatever its kind: what its minimize and its place in the run name it by. */
+/** An ask's id, one per ask whatever its kind: what its minimize and its run name it by. */
 export const askIdOf = (ask: ComposerAsk): string =>
   ask.kind === "parked" ? parkedId(ask.item) : ask.request.requestId;
 
@@ -139,6 +140,17 @@ export const askSummaryOf = (ask: ComposerAsk): string => {
     first?.header ||
     ask.request.presentation.summary
   );
+};
+
+/** An ask's bar's and small form's name: brings it back up. */
+export const askShowsOf = (ask: ComposerAsk): string => {
+  const summary = askSummaryOf(ask);
+  if (ask.kind === "parked") {
+    return parkedWords.minimizedLabel(ask.asker, summary);
+  }
+  return questionsOf(ask.request.toolName, ask.request.input)
+    ? askWords.showQuestion(ask.asker, summary)
+    : askWords.showRequest(ask.asker, summary);
 };
 
 /** A question has something to read before its answer: its context (Prompt `reads`). */
@@ -194,9 +206,14 @@ export const rowDrawnOf = (
 export const askDrawsOf = (ask: ComposerAsk): RowDrawn | null =>
   ask.kind === "parked" ? rowDrawnOf(ask.item) : null;
 
-/** The ask can fold to its bar: a question, or a pick parked here. */
+/**
+ * The ask can fold to its bar: a question, a pick parked here, or any ask
+ * with others waiting, whose run folds whole. A permission alone holds its
+ * agent's turn, and stands until it is answered.
+ */
 export const askParksOf = (ask: ComposerAsk): boolean =>
   ask.kind === "parked" ||
+  ask.run.ids.length > 1 ||
   !!questionsOf(ask.request.toolName, ask.request.input);
 
 /**
@@ -206,7 +223,7 @@ export const askParksOf = (ask: ComposerAsk): boolean =>
  */
 export const askFoldedOf = (ask: ComposerAsk): boolean =>
   askParksOf(ask) &&
-  (ask.arriving === "folds" || minimizedAsks.has(askIdOf(ask)));
+  (ask.arriving === "folds" || minimizedCards.has(askIdOf(ask)));
 
 /** The key an ask stands on the composer's stack by. */
 export const askKeyOf = (ask: ComposerAsk): string => `ask:${askIdOf(ask)}`;
@@ -215,38 +232,19 @@ export interface GrownAskParts {
   /** The ask parked on this conversation; none with none. */
   ask: () => ComposerAsk | null;
   /** The ask's card on the composer's stack in the conversation written to, by its key (`askKeyOf`); none while it stands on none. */
-  card: (key: string) => AskCard | undefined;
-  draft: () => ComposerDraft;
+  card: (key: string) => BarredCard | undefined;
   field: () => HTMLDivElement | null;
-  /** The keys that were in a card going down go to `to`, on the layout of the frame that draws it (ComposerStack `handBack`). */
-  handBack: (key: string, to: HTMLElement | null) => void;
   /** The composer's stack holds an ask in the conversation written to, from its arrival until its fold has landed. */
   holds: () => boolean;
 }
 
-/** What of its card on the stack an ask reads. */
-interface AskCard {
-  /** Its height read now, on the layout of what has just set it. */
-  readHeight: () => void;
-  /** It stands whole over the pill, or is on its way: a fold asked now has it to bring down. */
-  readonly stands: boolean;
-}
-
 export class GrownAsk {
-  /** The minimized question's bar. */
-  askedChip = $state<HTMLButtonElement>();
   readonly #parts: GrownAskParts;
-  /** The questions the parked ask puts, if it is a question. */
-  readonly askQuestions = $derived.by(() => {
+  /** The parked ask can fold to its bar (`askParksOf`). */
+  readonly askParks = $derived.by(() => {
     const ask = this.#parts.ask();
-    return ask && ask.kind !== "parked"
-      ? questionsOf(ask.request.toolName, ask.request.input)
-      : null;
+    return !!ask && askParksOf(ask);
   });
-  /** The parked ask can fold to its bar: a question, or a pick parked here. */
-  readonly askParks = $derived.by(
-    () => !!this.askQuestions || this.#parts.ask()?.kind === "parked"
-  );
   /** The parked ask stands as its bar: the reader minimized it here, or it waited before they came (`arriving`). */
   readonly minimized = $derived.by(() => {
     const ask = this.#parts.ask();
@@ -259,26 +257,15 @@ export class GrownAsk {
   /** The composer holds an ask on its stack, from its arrival until its fold has landed. */
   readonly askOpen = $derived.by(() => this.#parts.holds());
   readonly askId = $derived(this.grownAsk ? askIdOf(this.grownAsk) : null);
-  /** Where the ask grown into stands in its run: "2 of 3". */
-  readonly askPlace = $derived.by(() => {
-    const { grownAsk } = this;
-    const run = this.#parts.draft().askRun;
-    return grownAsk
-      ? { at: run + 1, of: run + 1 + grownAsk.behind.length }
-      : null;
-  });
-  /** The card last minimized was folded down to its bar's place by a hand. */
-  #handFolded: boolean;
   /** The field had the keys when the ask came up: it has them back after. */
   #askRefocus: boolean;
 
   constructor(parts: GrownAskParts) {
     this.#parts = parts;
     this.#askRefocus = false;
-    this.#handFolded = false;
 
-    // Another ask to grow into: the run's count goes on, what else grows
-    // out of the pill puts itself away, and the field's keys are taken.
+    // Another ask to grow into: what else grows out of the pill puts itself
+    // away, and the field's keys are taken.
     let was: string | null = null;
     $effect(() => {
       const id = this.askId;
@@ -288,7 +275,6 @@ export class GrownAsk {
         }
         const came = was === null && id !== null;
         was = id;
-        this.#countRun();
         if (id === null) {
           // Minimized, the question folds away but is still parked: the
           // keys stay where the reader put them, on the bar.
@@ -297,7 +283,6 @@ export class GrownAsk {
           }
           return;
         }
-        this.#handFolded = false;
         if (came) {
           const field = parts.field();
           if (field && document.activeElement === field) {
@@ -324,8 +309,7 @@ export class GrownAsk {
       });
     });
 
-    // Its fold has landed: the run is ended, unless only put down, and
-    // the keys go back to the field they came from.
+    // Its fold has landed: the keys go back to the field they came from.
     let open = false;
     $effect(() => {
       const stood = open;
@@ -334,9 +318,6 @@ export class GrownAsk {
         return;
       }
       untrack(() => {
-        if (!this.minimized) {
-          this.#parts.draft().askRun = 0;
-        }
         if (this.#askRefocus) {
           this.#askRefocus = false;
           // Once the field's label is no longer inert: focus does not land
@@ -350,62 +331,5 @@ export class GrownAsk {
         }
       });
     });
-  }
-
-  /**
-   * The run's count goes on by one as the ask taken up last is done: it no
-   * longer waits, up front or behind. One that only stepped back for another
-   * (a row of what waits pressed, a newer one over a folded one) still does,
-   * and is counted when it is answered.
-   */
-  #countRun(): void {
-    const ask = this.#parts.ask();
-    const draft = this.#parts.draft();
-    const up = ask ? askIdOf(ask) : null;
-    const last = draft.askTaken;
-    if (ask && last !== null && last !== up && !ask.behind.includes(last)) {
-      draft.askRun += 1;
-    }
-    draft.askTaken = up;
-  }
-
-  /**
-   * Folds ask `ask` (by default the one grown into) to its bar; keys that
-   * were in its card follow it there, on the layout of the frame that draws
-   * the fold (ComposerStack `handBack`): focused in the fold's own flush, the
-   * bar shown in it was styled ahead of the frame to be found focusable (8ms
-   * at 4x CPU, 390). Asked once the fold's flush has run, over what the card
-   * itself hands back. A finger's swipe leaves focus where it was, so no
-   * ring is drawn under a touch.
-   */
-  async minimizeAsk(ask = this.#parts.ask()): Promise<void> {
-    if (!ask) {
-      return;
-    }
-    minimizedAsks.set(askIdOf(ask), true);
-    await tick();
-    this.#parts.handBack(askKeyOf(ask), this.askedChip ?? null);
-  }
-
-  /** A hand has pulled ask `ask`'s card down to its bar's place: it folds from there. */
-  handFold(ask: ComposerAsk): void {
-    this.#handFolded = true;
-    this.minimizeAsk(ask);
-  }
-
-  /** How long the card minimized now still covers the bar's place, ms: its whole fold; none once a hand has folded it there, or where it never stood. */
-  get foldLeft(): number {
-    const ask = this.#parts.ask();
-    const card = ask ? this.#parts.card(askKeyOf(ask)) : undefined;
-    return card?.stands && !this.#handFolded ? dur("--duration-slow") : 0;
-  }
-
-  restoreAsk(): void {
-    const ask = this.#parts.ask();
-    if (ask?.onraise) {
-      ask.onraise();
-    } else if (ask) {
-      minimizedAsks.set(askIdOf(ask), false);
-    }
   }
 }

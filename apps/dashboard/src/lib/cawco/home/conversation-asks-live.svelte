@@ -21,10 +21,10 @@
   } from "@cawco/core/parked";
   import { untrack } from "svelte";
   import MessageBody from "#lib/cawco/MessageBody.svelte";
-  import { minimizedAsks } from "#lib/cawco/minimized-asks.svelte.js";
   import Turn from "#lib/cawco/turn/Turn.svelte";
   import Who from "#lib/cawco/turn/Who.svelte";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import { AskRun } from "../transcript/ask-run.svelte";
   import Composer from "../transcript/Composer.svelte";
   import { ComposerDraft } from "../transcript/composer-draft.svelte";
   import { composerFleet } from "../transcript/composer-fleet";
@@ -65,8 +65,6 @@
   /** The picks of each artifact answered, by `artifact:key`. */
   let done = $state<string[]>([]);
   let choices = $state<Record<string, Record<string, ChoiceEntry>>>({});
-  /** The ask a row's press brought up, ahead of the rest. */
-  let front = $state<string | null>(null);
   let panelOpen = $state(false);
   /** The conversation he is in, by its session. */
   let here = $state("s-antigravity");
@@ -135,7 +133,7 @@
     return {
       kind: "parked",
       asker: ASKERS[id] ?? artifact.title,
-      behind: [],
+      run,
       item: pick,
       choices: choices[id] ?? {},
       elsewhere: null,
@@ -180,7 +178,7 @@
                 item: one.key,
                 ask: {
                   asker: one.title,
-                  behind: [],
+                  run,
                   request: one.request,
                   onanswer: () => {
                     leave(one.key);
@@ -202,19 +200,14 @@
     ];
   });
 
-  /** The ask up on the composer: the one a press brought up, else the first in order. */
-  const ask = $derived.by((): ComposerAsk | null => {
-    const first =
-      waiting.find((one) => askIdOf(one.ask) === front) ?? waiting[0];
-    return first
-      ? {
-          ...first.ask,
-          behind: waiting
-            .filter((one) => one !== first)
-            .map((one) => askIdOf(one.ask)),
-        }
-      : null;
+  /** What waits in the conversation on screen, walked as its pane walks it: a press brings one up, else the first in order stands. */
+  const run: AskRun = new AskRun({
+    stands: () => ask !== null,
+    waiting: () => waiting.map((one) => askIdOf(one.ask)),
   });
+  const ask = $derived(
+    waiting.find((one) => askIdOf(one.ask) === run.front)?.ask ?? null
+  );
 
   // A story's args are the live instance's inputs; Start again starts afresh.
   $effect.pre(() => {
@@ -223,7 +216,6 @@
       needs = structuredClone(NEEDS);
       done = [];
       choices = {};
-      front = null;
       panelOpen = panel;
       here = shows;
     });
@@ -235,9 +227,8 @@
       here = pressed.instanceId;
       const [newest] = pressed.items;
       const first = waiting.find((one) => one.item === newest?.key);
-      front = first ? askIdOf(first.ask) : null;
-      if (front !== null) {
-        minimizedAsks.set(front, false);
+      if (first) {
+        run.bring(askIdOf(first.ask));
       }
       panelOpen = false;
     },

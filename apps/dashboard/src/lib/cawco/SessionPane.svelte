@@ -86,7 +86,7 @@
   } from "./home/home-state.svelte";
   import { connectionStore } from "./hub/socket.svelte";
   import { rowHref } from "./links";
-  import { minimizedAsks } from "./minimized-asks.svelte";
+  import { minimizedCards, noteCardId } from "./minimized-cards.svelte";
   import MoveWait from "./move/MoveWait.svelte";
   import { moveOf } from "./move.svelte";
   import { notCaughtUp, paneSaid } from "./pane-said.svelte";
@@ -173,6 +173,7 @@
   } from "./tasks/beside.svelte";
   import { provideBeside } from "./tasks/beside-here";
   import TaskPane from "./tasks/TaskPane.svelte";
+  import { AskRun } from "./transcript/ask-run.svelte";
   import Behind from "./transcript/Behind.svelte";
   import Composer from "./transcript/Composer.svelte";
   import ConnectCard from "./transcript/ConnectCard.svelte";
@@ -191,11 +192,7 @@
   import FootFade from "./transcript/FootFade.svelte";
   import { takeFirstFoot } from "./transcript/first-measured";
   import { followSends } from "./transcript/follow-sends.svelte";
-  import {
-    askIdOf,
-    type ComposerAsk,
-    type ParkedAsk,
-  } from "./transcript/grown-ask.svelte";
+  import type { ComposerAsk, ParkedAsk } from "./transcript/grown-ask.svelte";
   import { keepDraft } from "./transcript/keep-draft.svelte";
   import { parkedAsks } from "./transcript/present";
   import { speakerName } from "./transcript/speaker";
@@ -1661,24 +1658,31 @@
       one.kind === "pick" && one.stands === "composer" ? [one] : []
     )
   );
+  // The card a pick is drawn by comes with the first one waiting, ahead of
+  // the press that walks to it (ParkedPromptLater).
+  const picksWait = $derived(openPicks.length > 0);
+  $effect(() => {
+    if (picksWait) {
+      // Not loaded ahead: the card loads it as it stands, and says a failure.
+      import("./transcript/ParkedPrompt.svelte").catch(() => undefined);
+    }
+  });
   const parkedQueue = new ParkedQueue({
     served: servedWaits?.parked,
     instanceId: () => viewId,
     others: () => (delegatesKey ? delegatesKey.split("\n") : []),
     open: () => openPicks,
     onScreen: () => visible && isLive,
-    standing: () => composerAskId,
+    standing: () => run.front,
   });
   provideParked(parkedQueue);
   /** Each pick parked here, as the composer grows into it: its own session's, or a delegate's, named by that delegate. */
-  const parkedPick = (
-    item: ParkedItem,
-    from: string | null
-  ): Omit<ParkedAsk, "behind"> => ({
+  const parkedPick = (item: ParkedItem, from: string | null): ParkedAsk => ({
     kind: "parked",
     item,
     asker: from ?? agentName,
     choices: parkedQueue.choicesOf(item),
+    run,
     elsewhere: parkedQueue.elsewhereOf(item),
     drawing: directionDrawing,
     piece: cardPiece,
@@ -1741,61 +1745,24 @@
   const foldsArrival = new MediaQuery(FOLDS_ARRIVAL_QUERY);
   /** What waited on the person as the conversation came into view folds to its bar here: a phone's screen, a touch screen with no hover under the phone breakpoint (an iPad's regular width and every desk are not); the query the server's page is drawn by (folds-arrival.ts). */
   const foldsOnArrival = (): boolean => foldsArrival.current;
-  /**
-   * The ask a waiting row's press brought up, by its id (`askIdOf`), in the
-   * conversation it was pressed in: the composer stands at it, ahead of the
-   * order, until it is folded; where what waited folds on arrival, for the
-   * stay it was pressed on.
-   */
-  let broughtUp = $state.raw<{ id: string; view: string } | null>(null);
-  /** It was pressed on the stay the person is on now: the conversation in front since. */
-  let broughtNow = $state(false);
-  const upId = $derived(
-    broughtUp?.view === viewId && (!foldsOnArrival() || (here && broughtNow))
-      ? broughtUp.id
-      : null
-  );
-  /** The ask that stood first as what waited was folded on arrival: its bar is the one that stays, none brought forward by the fold. */
-  let arrivedOn = $state<string | null>(null);
-  /**
-   * Brings the ask `id` up in the composer, unminimized; false when the
-   * composer parks no ask of that id.
-   */
-  function bringUp(id: string): boolean {
-    if (!composerAsks.some((one) => one.id === id)) {
-      return false;
-    }
-    broughtUp = { view: viewId, id };
-    broughtNow = here;
-    minimizedAsks.set(id, false);
-    return true;
-  }
-  /**
-   * The id of the ask the composer grows into, one at a time: the one
-   * brought up, until the reader folds it; else the first in order they have
-   * not folded to its bar; and with every one folded, the bar of the one
-   * brought up, else of the one that stood first as the page folded them all
-   * (`arrivedOn`), else of the first. One asked while an older one stands
-   * folded grows, and the older one's bar comes back once it is answered or
-   * folded.
-   */
-  const composerAskId = $derived.by((): string | null => {
-    const up = composerAsks.find((one) => one.id === upId);
-    if (up && !minimizedAsks.has(up.id)) {
-      return up.id;
-    }
-    const open = composerAsks.find((one) => !minimizedAsks.has(one.id));
-    const stood = composerAsks.find((one) => one.id === arrivedOn);
-    return (open ?? up ?? stood ?? composerAsks[0])?.id ?? null;
+  /** The run of them, walked in the card's head: the one the composer stands at is its front (ask-run.svelte.ts). */
+  const run: AskRun = new AskRun({
+    stands: () => composerAsk !== null,
+    waiting: () => composerAsks.map((one) => one.id),
   });
+  /** One of them was brought up on the stay the person is on now, the conversation in front since: none that waited as they came is folded. */
+  let broughtNow = $state(false);
+  /** Brings the ask `id` up in the composer, the run with it, unminimized; false when the composer parks no ask of that id. */
+  function bringUp(id: string): boolean {
+    const comes = run.bring(id);
+    broughtNow ||= comes && here;
+    return comes;
+  }
   /** That ask, as the composer grows into it. */
   const firstAsk = $derived.by((): ComposerAsk | null => {
-    const next = composerAsks.find((one) => one.id === composerAskId);
-    const behind = composerAsks
-      .filter((one) => one.id !== composerAskId)
-      .map((one) => one.id);
+    const next = composerAsks.find((one) => one.id === run.front);
     if (next?.item) {
-      return { ...parkedPick(next.item, next.from), behind };
+      return parkedPick(next.item, next.from);
     }
     const first = next?.row;
     const askedIn = first?.under?.instanceId ?? "";
@@ -1809,7 +1776,7 @@
           ...(first.under
             ? { ontaken: () => detach(goto(rowHref(askedIn)), "goto asker") }
             : {}),
-          behind,
+          run,
           onanswer: (result) => onanswer(first.request, first.machine, result),
         }
       : null;
@@ -1836,7 +1803,7 @@
    * the composer grows into no question or pick, so none rises and folds on
    * arrival; on a phone the one the server read stands as its bar from the
    * first paint (`opening`), the row it folds to. The folds are this
-   * browser's own, which the first paint does not draw by (minimized-asks),
+   * browser's own, which the first paint does not draw by (minimized-cards),
    * so they wait for it to let go. Known once, what waits stays on the
    * composer whichever tab is in front, each delegate's picks as last read
    * while they are read again, so a tab comes back with its question on it.
@@ -1878,9 +1845,9 @@
   const asksKnown = $derived(asksRead || knownOf === viewId);
   /** The page the server drew it on is still arriving. */
   const opening = $derived(servedWaits?.viewId === viewId && !asksKnown);
-  /** Ask `one` stands folded as one that waited before the person came: on a phone, until this stay's arrival is over, unless they brought it up. */
+  /** Ask `one` stands folded as one that waited before the person came: on a phone, until this stay's arrival is over, unless they brought one up. */
   const waitsFolded = (one: ComposerEntry): boolean =>
-    foldsOnArrival() && !arrived && folds(one) && one.id !== upId;
+    foldsOnArrival() && !arrived && folds(one) && !broughtNow;
   // Arrived: the folds are the browser's own from here, so what is asked
   // from now on grows and a press on a bar brings its question back.
   $effect(() => {
@@ -1888,20 +1855,21 @@
       return;
     }
     untrack(() => {
-      if (foldsOnArrival()) {
-        arrivedOn = composerAskId;
-        for (const one of composerAsks) {
-          if (waitsFolded(one)) {
-            minimizedAsks.set(one.id, true);
-          }
-        }
+      const waited = composerAsks.filter(waitsFolded).map((one) => one.id);
+      const { front } = run;
+      if (waited.length > 0) {
+        // The one its bar stands for last: a reload finds it so.
+        minimizedCards.fold(
+          ...waited.filter((id) => id !== front),
+          ...waited.filter((id) => id === front)
+        );
       }
       settled = true;
     });
   });
   /** The ask the composer grows into: a permission at once, a question or a pick once the page knows what waited on arrival. */
   const composerAsk = $derived.by((): ComposerAsk | null => {
-    const entry = composerAsks.find((one) => one.id === composerAskId);
+    const entry = composerAsks.find((one) => one.id === run.front);
     if (!(entry && firstAsk)) {
       return null;
     }
@@ -1918,7 +1886,7 @@
         onraise: () => bringUp(entry.id),
       };
     }
-    return asksKnown || entry.id === upId
+    return asksKnown || broughtNow
       ? firstAsk
       : { ...firstAsk, arriving: "stands" };
   });
@@ -1985,7 +1953,7 @@
       ? { joined: projectJoin, offer: projectOffer }
       : undefined
   );
-  /** The note this session left the person while they were away, until they put it away or write (AwayNoteCard). */
+  /** The note this session left the person while they were away, until they close it or it writes a newer one (AwayNoteCard). */
   const noteNow = $derived(awayNotesStore.on(viewId, servedWaits?.awayNote));
   /** The transcript drawn in this pane. */
   let transcript = $state<ReturnType<typeof Transcript>>();
@@ -2067,6 +2035,10 @@
       // without a word.
       console.warn("composer rendered without a machine", viewId);
       return;
+    }
+    // The note gives the reply its room, and stays: folded to its bar.
+    if (noteNow) {
+      minimizedCards.fold(noteCardId(noteNow));
     }
     // A session its start is still making has no row the hub could hold a
     // send against: the send is drawn and held, and goes once the start has
@@ -2190,7 +2162,7 @@
   const trayStands = $derived(
     !!planProgressNow ||
       waitList.rows.length > 0 ||
-      (!!firstAsk && minimizedAsks.has(askIdOf(firstAsk))) ||
+      (run.front !== null && minimizedCards.has(run.front)) ||
       (asksKnown && composerAsk?.arriving === "folds")
   );
   /**

@@ -2,8 +2,9 @@
  * The note a session left the person while they were away, over its
  * composer (Component Story Format 3, live): the real card in the real pane
  * and composer, at the end of a conversation that went on without them
- * (away-note-live.svelte), on a hub met at the network's edge. Close and a
- * message put it away; a question parked in the composer stands in front of
+ * (away-note-live.svelte), on a hub met at the network's edge. Close puts it
+ * away; its minimize and a message fold it to its bar on the pill, where a
+ * folded question's stands beside it. A question parked in the composer stands in front of
  * it, and the offer to make the session a project behind it, "Create
  * project" joining a project that already was. With no note, no card.
  */
@@ -91,6 +92,17 @@ export const NoNote = { args: { note: null } };
 
 /** The agent's question stands open under the note. */
 export const QuestionOpen = { args: { asked: true, unfolded: true } };
+
+/** Folded to its bar on the pill, as a message sent under it leaves it. */
+export const Folded = { args: { folded: true } };
+
+/** The note and the agent's question both folded: one row on the pill. */
+export const FoldedBesideAQuestion = { args: { asked: true, folded: true } };
+
+/** The note folded, the agent's question up over it. */
+export const FoldedUnderAQuestion = {
+  args: { asked: true, folded: true, unfolded: true },
+};
 
 /** The offer to make the session a project, behind the note. */
 export const Offer = { args: { offered: true } };

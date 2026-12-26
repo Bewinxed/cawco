@@ -54,7 +54,7 @@ import { store, stored } from "../../platform/storage";
 import { startFixWay } from "../harness-offer.svelte";
 import { connectionStore } from "../hub/socket.svelte";
 import type { BoardRow } from "../links";
-import { minimizedAsks } from "../minimized-asks.svelte";
+import { minimizedCards } from "../minimized-cards.svelte";
 import type { TaskSummary } from "../project-tasks";
 import type { ProjectRow } from "../projects";
 import { QUESTION_KEYS } from "../question";
@@ -507,9 +507,7 @@ export class CawLead {
     }
     this.tab = "assistant";
     this.draft.focusWanted = false;
-    for (const one of this.asks) {
-      minimizedAsks.set(one.request.requestId, false);
-    }
+    minimizedCards.raise(...this.asks.map((one) => one.request.requestId));
     // The card stands up over his composer before the keys can go to it.
     for (let tries = 0; tries < 90; tries += 1) {
       await new Promise((done) => requestAnimationFrame(done));

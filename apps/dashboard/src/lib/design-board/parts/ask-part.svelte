@@ -19,9 +19,14 @@
    * typed as a person types them; a minimized question stands folded to
    * its bar. Drawn once, in the graph's scheme.
    */
-  import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
+  import {
+    type ParkedDirection,
+    type ParkedPick,
+    parkedId,
+  } from "@cawco/core/parked";
   import { onMount, untrack } from "svelte";
-  import { minimizedAsks } from "#lib/cawco/minimized-asks.svelte.js";
+  import { minimizedCards } from "#lib/cawco/minimized-cards.svelte.js";
+  import { AskRun } from "#lib/cawco/transcript/ask-run.svelte.js";
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { ComposerDraft } from "#lib/cawco/transcript/composer-draft.svelte.js";
   import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
@@ -59,6 +64,10 @@
   /** A press the fixture answers with nothing: answering is the conversation's. */
   const nothing = () => null;
 
+  /** The run ask `id` stands first in, those behind it named alone. */
+  const runOf = (id: string, behind: readonly string[] = []) =>
+    new AskRun({ stands: () => true, waiting: () => [id, ...behind] });
+
   /** The ask `kind` names, as the conversation hands it to the composer. */
   function askOf(of: AskPartKind): ComposerAsk {
     if (of === "decision" || of === "directions") {
@@ -70,7 +79,9 @@
           askedBy: SESSIONS.asking,
         },
         asker: AGENT,
-        behind: [],
+        run: runOf(
+          parkedId(of === "decision" ? DECISION_CARD : TWO_DIRECTIONS)
+        ),
         choices: {},
         elsewhere: null,
         drawing: direction,
@@ -88,14 +99,19 @@
     const request = { ...made.request, requestId: `parts-${of}` };
     const asker = made.asker ?? AGENT;
     if (of === "minimized") {
-      minimizedAsks.set(request.requestId, true);
+      minimizedCards.fold(request.requestId);
     }
-    return { request, behind: made.behind, asker, onanswer: nothing };
+    return {
+      request,
+      run: runOf(request.requestId, made.behind),
+      asker,
+      onanswer: nothing,
+    };
   }
 
   const ask = untrack(() => askOf(kind));
 
-  // A minimized question is this browser's own keeping (minimized-asks),
+  // A minimized question is this browser's own keeping (minimized-cards),
   // which a page draws once its first paint lets go: the Shell lets go in
   // the app, and no Shell stands on the parts page, so this part does.
   onMount(() => {
