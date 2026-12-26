@@ -187,6 +187,7 @@ import {
   closedAgain,
   closedToGo,
   hadMode,
+  openedFor,
   ownPermissions,
   whileRead,
 } from "./closed-entries";
@@ -2494,14 +2495,17 @@ const markedIn = async (
   await forEach([...index], async ([path, { mode }]) => {
     const found = await statAt(pathIn(top, path));
     const given = mode === "100755" ? executable(plain) : plain;
-    if (found?.isFile() && permissionsOf(found) !== given) {
+    if (found?.isFile() && ownPermissions(pathIn(top, path), found) !== given) {
       marked.entries.push(path);
     }
   });
   await forEach([...foldersAbove(index.keys())], async (path) => {
     const found = await statAt(pathIn(top, path));
-    if (found?.isDirectory() && permissionsOf(found) !== executable(plain)) {
-      marked.folders.push([path, permissionsOf(found)]);
+    const mode = found?.isDirectory()
+      ? ownPermissions(pathIn(top, path), found)
+      : undefined;
+    if (mode !== undefined && mode !== executable(plain)) {
+      marked.folders.push([path, mode]);
     }
   });
   return marked;
@@ -2906,10 +2910,11 @@ const keepMarks = async (
     ...apart.flatMap(({ from, path }) => (from === "folder" ? [path] : [])),
     ...ignored.map(({ path }) => path),
   ];
-  const { attributes, modes: read } = await marksOf(bytesOf(clone), [
-    ...marked.entries,
-    ...copied,
-  ]);
+  const { attributes, modes: read } = await marksOf(
+    bytesOf(clone),
+    [...marked.entries, ...copied],
+    (entry) => hadMode(textOf(pathIn(bytesOf(clone), entry)))
+  );
   const known = new Set(read.map(([path]) => path));
   const modes = [
     ...read,
@@ -3896,22 +3901,80 @@ const isInRemade = async (top: Bytes, path: Bytes): Promise<boolean> => {
   return false;
 };
 
-/** The folders of workspace `workspace`'s clone that can't be opened (core closed-folders.ts), in words; undefined with none but CawCo's own stand-ins and what is in a folder a tool makes again. */
-const notOpenedIn = async (
+/** The folders of workspace `workspace`'s clone that can't be opened (core closed-folders.ts), and what the look for them failed at. */
+const closedIn = async (
   { path }: WorkspaceRef,
   access: CopyAccess
-): Promise<string | undefined> => {
-  const clone = access.at(path);
-  if (!(await lstat(clone).catch(unlessGone(undefined)))) {
-    return;
-  }
+): Promise<{ closed: Bytes[]; failed: string[] }> => {
   const { stderr, stdout } = await runInCopy(access, path, [
     "sh",
     "-c",
     closedFolders('printf "%s\\0" "$at"'),
   ]);
-  const closed = stdout.split("\0").filter(Boolean);
-  const failed = stderr.split("\n").filter(Boolean);
+  return {
+    closed: stdout.split("\0").filter(Boolean),
+    failed: stderr.split("\n").filter(Boolean),
+  };
+};
+
+/** Every folder of workspace `workspace`'s clone that can be, readable while the workspace is read (closed-entries.ts), and each file git lists as new or changed; what git ignores is kept as it is. */
+const openedToGit = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess
+): Promise<void> => {
+  const { id, path } = workspace;
+  const clone = access.at(path);
+  const opened = async (entry: Bytes): Promise<void> => {
+    const at = pathIn(bytesOf(clone), entry);
+    const found = await statAt(at);
+    if (found?.uid === BigInt(process.geteuid?.() ?? 0)) {
+      await openedFor(id, textOf(at), found);
+    }
+  };
+  const tried = new Set<Bytes>();
+  for (;;) {
+    // One that is open now may have others in it.
+    const { closed } = await closedIn(workspace, access);
+    const fresh = closed.filter((entry) => !tried.has(entry));
+    if (fresh.length === 0) {
+      break;
+    }
+    for (const entry of fresh) {
+      tried.add(entry);
+      await opened(entry);
+    }
+  }
+  for (const args of [
+    ["ls-files", "--others", "--exclude-standard", "-z"],
+    ["diff-files", "--name-only", "-z"],
+  ]) {
+    const { stdout } = await runInCopy(access, path, [
+      "git",
+      ...SAFE_GIT_FLAGS,
+      "-C",
+      path,
+      ...args,
+    ]);
+    for (const entry of stdout.split("\0").filter(Boolean)) {
+      await opened(entry);
+    }
+  }
+};
+
+/** The folders of workspace `workspace`'s clone that can't be opened, in words; undefined with none but CawCo's own stand-ins and what is in a folder a tool makes again. */
+const notOpenedIn = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess
+): Promise<string | undefined> => {
+  const { path } = workspace;
+  const clone = access.at(path);
+  if (!(await lstat(clone).catch(unlessGone(undefined)))) {
+    return;
+  }
+  if (await isClone(workspace, access)) {
+    await openedToGit(workspace, access);
+  }
+  const { closed, failed } = await closedIn(workspace, access);
   const denied = new Set(cloneDenies(clone).map((deny) => deny.path));
   const own: string[] = [];
   const others: string[] = [];
