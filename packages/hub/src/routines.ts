@@ -862,11 +862,19 @@ export const createRoutines = ({
   const leadOf = (routine: RoutineRow, run: RoutineRunRow): string =>
     `Routine “${routine.name}”, its ${slotLabel(run.slot, zoneOf(routine))} run${run.attempt > 1 ? ` (attempt ${run.attempt}: the last one failed)` : ""}.`;
 
-  /** When the routine's question was asked, so the person's answer since reaches its next run. */
+  /**
+   * When the routine's question was asked, so the person's answer since
+   * reaches its next run: its newest run that delivered asked it. The run
+   * being briefed is on the ledger already, a failed one before it left the
+   * answer to its retry, and the answer itself has let go of the routine's
+   * hold ({@link personWrote}).
+   */
   const askedAt = (routine: RoutineRow): number | undefined => {
-    const [newest] = store.runs(routine.id, 1);
-    return routine.held === "asked" || newest?.verdict === "ask"
-      ? newest?.startedAt.getTime()
+    const answered = store
+      .runs(routine.id, RUNS_READ)
+      .find((run) => run.state === "ended" && run.outcome === "delivered");
+    return answered?.verdict === "ask"
+      ? answered.startedAt.getTime()
       : undefined;
   };
 
