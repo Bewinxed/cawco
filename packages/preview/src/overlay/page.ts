@@ -1179,6 +1179,28 @@ function takesRoom(): boolean {
   return kind === "page" || kind === "preview";
 }
 
+/**
+ * The room under the page's foot, px, that what the host floats over it
+ * takes (the panel's tools, Changed since you looked among them), past any
+ * foot bar of the page's own (`cawco:page-foot`), so its last line scrolls
+ * clear of them: a document CawCo draws itself pads its own scroller by it
+ * (`--page-inset-foot`), any other takes it as it does the head's. A design's
+ * stage keeps it past its drawing, in the host's own `ground` (ink.ts
+ * `keepFoot`), fit in the next frame the window's size holds in
+ * (steady-frame.ts) and only for a room that changed: drawn here, every frame
+ * of a split's drag laid the page out mid-resize.
+ */
+function takeFootRoom(px: number, ground: string) {
+  const root = document.documentElement;
+  if (root.hasAttribute("data-cawco-head-room")) {
+    root.style.setProperty(PAGE_INSETS.foot, `${px}px`);
+  } else if (takesRoom()) {
+    givePageRoom({ foot: px });
+  } else if (keepFoot(px, ground)) {
+    steadyFrame(pins.draw);
+  }
+}
+
 /** Where the host last said the page stands ({@link takePlace}). */
 let stands: FramePlace = {};
 /** What of it the root's attributes say: written again once a morph has written the root as the new HTML has it. */
@@ -3364,19 +3386,13 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
     // What the host's chrome covers of the page (its Comments list, a
     // phone's card): a pin it opens is brought out from under it.
     "cawco:covered": (message) => pins.cover(coveredOf(message.boxes)),
-    // What the host's chrome floats over the page's foot (Changed since you
-    // looked), px: the page scrolls that much further, so its last line
-    // comes clear of it. Fit to the page in the next frame the window's size
-    // holds in (steady-frame.ts), and only for a room that changed: drawn
-    // here, every frame of a split's drag laid the page out mid-resize.
+    // What the host's chrome floats over the page's foot, px.
     "cawco:foot-room": (message) => {
       const px = typeof message.px === "number" ? message.px : 0;
-      const ground = typeof message.ground === "string" ? message.ground : "";
-      if (
-        keepFoot(Number.isFinite(px) ? Math.min(px, FOOT_ROOM_MOST) : 0, ground)
-      ) {
-        steadyFrame(pins.draw);
-      }
+      takeFootRoom(
+        Number.isFinite(px) ? Math.max(0, Math.min(px, FOOT_ROOM_MOST)) : 0,
+        typeof message.ground === "string" ? message.ground : ""
+      );
     },
     // The host's split is dragged across the page's window (`resizing`), or
     // let go: what reads the page after a resize waits for the drag's end

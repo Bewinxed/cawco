@@ -323,7 +323,7 @@
   /** The room the design graph's tools need under its drawing, px. */
   let graphFoot = $state(0);
   const pageCover = new PageCover({
-    graphFoot: () => (paneSheet.inGraph ? graphFoot : 0),
+    graphFoot: () => (paneSheet.inGraph ? graphFoot : null),
     inset: () => inset,
     resizing: () => !!split?.resizing,
     paneLayout,
@@ -1581,7 +1581,8 @@
      the head's edge effect stands over a framed page at rest, so the title
      and its glass read over whatever the page draws there, and a page's
      content starts clear of the head, inside its own scroll
-     (`place.headRoom`, overlay `takeHeadRoom`), an app on a preview too. At
+     (`place.headRoom`, overlay `takeHeadRoom`), an app on a preview too, and
+     ends clear of the tools. At
      the screen's foot a served page ends over the home indicator's room, as
      Safari lays out a page that asks for no more (`viewport-fit`): framed,
      it reads no inset of its own. A design graph's drawing runs to the

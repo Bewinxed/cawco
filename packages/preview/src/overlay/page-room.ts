@@ -69,6 +69,8 @@ const write = () => {
  */
 const readRoot = () => {
   const root = document.documentElement;
+  // Read with no room, a page scrolled into it is taken back to its own end.
+  const stood = scrollY;
   pageRoomRule.textContent = "";
   const style = getComputedStyle(root);
   const sides =
@@ -90,6 +92,9 @@ const readRoot = () => {
     const past = scrollHeight - clientHeight;
     unheld = past > 0 && past <= Math.ceil(roomRound());
     write();
+  }
+  if (scrollY < stood) {
+    scrollTo({ behavior: "instant", left: scrollX, top: stood });
   }
 };
 
