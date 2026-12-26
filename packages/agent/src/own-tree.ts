@@ -191,6 +191,8 @@ export interface Folder {
   symlink: (target: string, entry: string) => Promise<void>;
   /** The file or link `entry` gone. */
   unlink: (entry: string) => Promise<void>;
+  /** What the system is told the folder is, by which its answers name what is in it. */
+  way: string;
 }
 
 /** What a call about `entry` came to that answered `code`, one of {@link errnoName}; undefined, it did it. */
@@ -213,6 +215,7 @@ const under = (folder: FileHandle, way: string) => {
       open(at(entry), flags, mode),
     stat: (entry: string) =>
       lstat(at(entry), { bigint: true }).catch(unlessGone(undefined)),
+    way,
   };
 };
 
@@ -313,6 +316,17 @@ const namesOf = (path: string): string[] => {
   return names;
 };
 
+/** `error` of a call in an open folder, whose names begin with `way` there, with each as it is in the tree, where that folder is `over`. */
+const inTree = (error: unknown, way: string, over: string): unknown => {
+  if (error instanceof Error && "path" in error) {
+    const named = (text: string): string =>
+      text.replaceAll(`${way}/`, () => (over === "" ? "" : `${over}/`));
+    error.message = named(error.message);
+    error.path = typeof error.path === "string" ? named(error.path) : undefined;
+  }
+  return error;
+};
+
 /** `act` in the folder that the entry `path` of the tree at `root` is in, with its last name; `isMade`, each folder on the way that is missing is made. */
 export const inItsFolder = async <T>(
   root: string,
@@ -324,6 +338,7 @@ export const inItsFolder = async <T>(
   const last = names.pop() ?? "";
   let at = textName(await realpath(diskName(root), { encoding: "buffer" }));
   let folder = asFolder(await open(diskName(at), FOLDER), at);
+  let over = "";
   try {
     for (const name of names) {
       if (isMade) {
@@ -332,9 +347,12 @@ export const inItsFolder = async <T>(
       const next = await opened(folder, name, path, FOLDER);
       await folder.close();
       at = nameIn(at, name);
+      over = nameIn(over, name);
       folder = asFolder(next, at);
     }
     return await act(folder, last);
+  } catch (error) {
+    throw inTree(error, folder.way, over);
   } finally {
     await folder.close();
   }

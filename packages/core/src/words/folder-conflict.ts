@@ -99,6 +99,126 @@ const listed = (paths: readonly string[]): string =>
     ].join("\n")
   );
 
+/**
+ * What an error that stops a landing comes to: a `full` disk, or the
+ * account's share of it (`quota`); one that can only be read; an entry
+ * `closed` to CawCo, there or by the delegate itself (`ownClosed`); a disk that takes no `link`, no name so `long`, no such
+ * `name`, no file so `large`; one that `fails`; an entry `used` by something;
+ * too many files `open` on the computer; a file being written all the while
+ * (`writing`), or that `went` meanwhile; or any `other`.
+ */
+export type LandingStopSort =
+  | "closed"
+  | "fails"
+  | "full"
+  | "large"
+  | "link"
+  | "long"
+  | "name"
+  | "open"
+  | "other"
+  | "ownClosed"
+  | "quota"
+  | "readOnly"
+  | "used"
+  | "went"
+  | "writing";
+
+/** An error that stopped a landing. */
+export interface LandingStop {
+  /** Whether the landing before stopped there too, for the same. */
+  isAgain: boolean;
+  /** Where in the folder; none as the folder's own versions were saved. */
+  path: string | undefined;
+  /** The system's words. */
+  said: string;
+  sort: LandingStopSort;
+}
+
+/** What is wrong, `disk` the one it is about. */
+const stopWhy = ({ said, sort }: LandingStop, disk: string): string => {
+  switch (sort) {
+    case "closed":
+      return "CawCo may not open or change it there, as the file or the folder it is in is locked or belongs to another account";
+    case "fails":
+      return `${disk} answers with an error (${said})`;
+    case "full":
+      return `${disk} is full`;
+    case "large":
+      return `it is larger than ${disk} takes`;
+    case "link":
+      return `${disk} takes no links`;
+    case "long":
+      return `its name is longer than ${disk} takes`;
+    case "name":
+      return `${disk} doesn't take a name with these characters`;
+    case "open":
+      return "the computer has too many files open";
+    case "other":
+      return said;
+    case "ownClosed":
+      return "the permissions it has in your workspace let nobody read it";
+    case "quota":
+      return `CawCo's account has used up its share of ${disk}`;
+    case "readOnly":
+      return `${disk} can only be read`;
+    case "used":
+      return "something there is using it";
+    case "went":
+      return "it went or became something else as it was being landed";
+    case "writing":
+      return "it is being written all the time, so it can't be landed whole";
+    default:
+      return unhandled("stop", sort);
+  }
+};
+
+const GOES_ON = "call finish_item again, and the rest goes on from there";
+/** For what no one can put right from inside the workspace. */
+const byPerson = (act: string): string =>
+  `You can't put that right from your workspace: someone with access to the computer has to ${act}. After that ${GOES_ON}. Until then it stops there each time, so hand in \`blocked\` with this.`;
+/** For what may be over by itself. */
+const bySelf = (when: string, isAgain: boolean): string =>
+  `${when} ${GOES_ON}.${isAgain ? " If it stops there once more, hand in `blocked` with this." : ""}`;
+
+/** What gets a landing past what stopped it. */
+const stopNext = ({ isAgain, sort }: LandingStop): string => {
+  switch (sort) {
+    case "closed":
+      return byPerson("unlock it or let CawCo's account in");
+    case "fails":
+      return byPerson("see to the disk");
+    case "full":
+    case "quota":
+      return byPerson("make room there");
+    case "readOnly":
+      return byPerson("make it writable");
+    case "large":
+      return `Make it smaller or leave it out, then ${GOES_ON}.`;
+    case "link":
+      return `Put a file in its place or leave it out, then ${GOES_ON}.`;
+    case "long":
+    case "name":
+      return `Give it another name in your workspace, then ${GOES_ON}.`;
+    case "ownClosed":
+      return `Let its owner read it, then ${GOES_ON}.`;
+    case "open":
+      return bySelf("In a minute,", isAgain);
+    case "used":
+      return bySelf("Once it is let go,", isAgain);
+    case "went":
+      return bySelf("If it is as you want it now,", isAgain);
+    case "writing":
+      return `Stop what writes it, or keep it out of the folder's work, then ${GOES_ON}.`;
+    case "other":
+      return isAgain
+        ? "Calling finish_item again changes nothing by itself. If you can put it right in your workspace, do that first; if not, hand in `blocked` with this."
+        : `Now ${GOES_ON}.`;
+    default:
+      return unhandled("stop", sort);
+  }
+};
+
 export const folderConflictWords = {
   /**
    * What a delegate reads of a landing that conflicts held off (agent
@@ -137,15 +257,24 @@ export const folderConflictWords = {
     folder: string
   ): string =>
     `Landed in part: ${total === undefined ? "" : `${there} of `}${total ?? there} ${(total ?? there) === 1 ? "path" : "paths"} ${there === 1 ? "is" : "are"} in ${folder}.`,
-  /** What a delegate reads after the error that stopped its landing part way. */
-  stoppedPart: (part: LandedPart, folder: string): string =>
-    `${folderConflictWords.landedPart(part, folder)} Call finish_item again, and the rest goes on from there.`,
-  /** What a delegate reads of a file that something kept writing all the while it was to be landed. */
-  writing: (path: string): string =>
-    `${pathWords(path)} is being written all the time, so it can't be landed whole: stop what writes it, or keep it out of the folder's work.`,
-  /** What a delegate reads of a file of its own that was gone, or something else, by the time it was to be landed. */
-  other: (path: string): string =>
-    `${pathWords(path)} went or became something else in your workspace as it was being landed.`,
+  /** What a delegate reads of an error that stopped its landing: where, what is wrong there, how far it came, and what gets it further. */
+  stopped: (
+    stop: LandingStop,
+    part: LandedPart | undefined,
+    folder: string
+  ): string =>
+    [
+      stop.path === undefined
+        ? `Not landed: what this would replace in ${folder} couldn't be saved first, so nothing more there changed: ${stopWhy(stop, "the disk it is saved on")}.`
+        : `Landing stopped at ${pathWords(stop.path)}: ${stopWhy(stop, "the disk it goes to")}.`,
+      ...(stop.isAgain
+        ? ["The landing before stopped there too, for the same reason."]
+        : []),
+      part
+        ? folderConflictWords.landedPart(part, folder)
+        : `None of your changes is in ${folder} yet.`,
+      stopNext(stop),
+    ].join(" "),
   /** What a delegate reads in place of a landing: files were put back in its workspace, and no landing has said so yet. */
   unread: (lines: readonly string[], folder: string): string =>
     `Not landed yet: nothing more was written in ${folder}, as files were put back in your workspace. ${lines.join(" ")} See that they are as you want them, then call finish_item again.`,
@@ -204,7 +333,7 @@ export const folderConflictWords = {
     conflicts
       .map(
         (each) =>
-          `### ${pathWords(each.path)}\n\nIn ${folder} now:${versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}`
+          `### ${pathWords(each.path)}\n\n${each.again ? `Someone else ${isGone(each) ? "deleted" : "changed"} it in ${folder} again since you were last shown it.\n\n` : ""}In ${folder} now:${versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}`
       )
       .join("\n\n"),
   /** What a workspace made again says of them: nothing when there is none. */

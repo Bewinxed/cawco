@@ -77826,6 +77826,11 @@
         "description": "A path the delegate changed that its folder changed too since the\ndelegate's start: both versions, the person's (`yours`, the folder as it\nis now) and the delegate's, with no base to merge from.",
         "type": "object",
         "properties": {
+          "again": {
+            "description": "Whether the folder's version is another than the delegate was shown before. Absent when it is not, and from an agent of before it was told.",
+            "const": true,
+            "type": "boolean"
+          },
           "delegate": {
             "$ref": "#/components/schemas/ChangeVersion"
           },

@@ -151,7 +151,7 @@ export const roomSaid = async <T>(
 };
 
 /** The part of `error` the system gave: itself, or what caused it, with its code. */
-const systemPart = (error: unknown): unknown => {
+export const systemPart = (error: unknown): unknown => {
   let at = error;
   while (errnoCode(at) === undefined && at instanceof Error && at.cause) {
     at = at.cause;

@@ -1285,6 +1285,7 @@ export type ChangeVersionOutput = z.output<typeof ChangeVersionShape>;
 const WorkspaceConflictShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      again: z.literal(true).optional(),
       delegate: ChangeVersionShape.unwrap(),
       path: z.string(),
       yours: ChangeVersionShape.unwrap(),

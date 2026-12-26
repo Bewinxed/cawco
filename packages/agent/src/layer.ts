@@ -266,6 +266,10 @@ const HISTORY = {
   shown: ShownSchema.optional(),
   /** When the delegate's view of F began (epoch ms): what F had then, as it was then, is the delegate's to change. */
   started: z.number(),
+  /** The paths the delegate said its own version takes F's place at, each with F's version as it was shown it then ({@link HISTORY.shown}): it holds while F has that one, whatever a later hand-in names, until a landing ends whole. */
+  named: z.record(z.string(), z.string()).optional(),
+  /** Where an error stopped the last landing that got to F, and what it was: one that stops there again says so. */
+  stopped: z.object({ path: z.string(), why: z.string() }).optional(),
   /** What its landings wrote or made in F, by path, as they left it ({@link stampOf}): no one else's change while F has it so. */
   wrote: z.record(z.string(), z.string()).optional(),
 };
@@ -2987,7 +2991,7 @@ export const keepSince = async (
   layer: Layer,
   { changed, respelled }: Pick<ChangeSet, "changed" | "respelled">
 ): Promise<void> => {
-  const { base, going, kept, landings, modes, places, said } = layer;
+  const { base, going, kept, landings, modes, named, places, said } = layer;
   const scan = scanOf(layer, respelled);
   const had: string[] = [];
   for (const { change, path } of changed) {
@@ -2998,7 +3002,7 @@ export const keepSince = async (
       had.push(path);
     }
   }
-  const { shown, staging, started, wrote } = layer;
+  const { shown, staging, started, stopped, wrote } = layer;
   const was: Was = {};
   for (const { path } of base ? changed : []) {
     const tree = base ?? "";
@@ -3026,11 +3030,13 @@ export const keepSince = async (
       kept,
       landings,
       modes,
+      named,
       places,
       said,
       shown,
       staging,
       started,
+      stopped,
       wrote,
       ...(respelled.length > 0 ? { respelled } : {}),
       ...(base ? { was } : {}),

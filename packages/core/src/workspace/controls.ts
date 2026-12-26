@@ -353,6 +353,8 @@ export type ChangeVersion =
  * is now) and the delegate's, with no base to merge from.
  */
 export interface WorkspaceConflict {
+  /** Whether the folder's version is another than the delegate was shown before. Absent when it is not, and from an agent of before it was told. */
+  again?: true;
   delegate: ChangeVersion;
   path: string;
   yours: ChangeVersion;

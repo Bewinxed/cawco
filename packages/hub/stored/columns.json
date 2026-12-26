@@ -18950,6 +18950,10 @@
             "items": {
               "type": "object",
               "properties": {
+                "again": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "delegate": {
                   "anyOf": [
                     {

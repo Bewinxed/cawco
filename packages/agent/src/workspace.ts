@@ -207,7 +207,7 @@ import {
   foldersAbove,
   isRemade,
 } from "./folder-inventory";
-import { landChanges, readChanges } from "./folder-landing";
+import { keepNamed, landChanges, readChanges } from "./folder-landing";
 import { type Marks, marksOf, putMarks } from "./folder-marks";
 import { folderWorkOf } from "./folder-work";
 import { whatStandsAt } from "./found-folder";
@@ -4450,6 +4450,7 @@ const landNow = async (
   );
   if (read.first) {
     const { answer, lines: unread } = read.first;
+    await keepNamed(workspace.id, layer, replace, read.heard);
     console.info(
       `[workspace] ${workspace.id}: nothing of it landed in ${layer.folder} yet: its delegate reads first what was put back in it`
     );
