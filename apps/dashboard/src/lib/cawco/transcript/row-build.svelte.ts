@@ -161,14 +161,24 @@ export class RowBuild {
   /** Whether the rows on screen were built with a page before them (`Built.before`). */
   frozenBefore: boolean;
 
-  /** The rows already on screen, handed back unchanged: nothing moved, nothing ended. */
-  readonly STILL_BUILD = (): Built => ({
-    before: this.frozenBefore,
-    rows: this.frozen,
-    settled: this.frozenSettled,
-    shifted: false,
-    ended: null,
-  });
+  /**
+   * The last build, until its rows are the ones on screen (`frozen`). Svelte
+   * may ask for `built` again before then, in the same update, and nothing
+   * new has the same answer: given the rows still on screen instead, a page
+   * of older rows was in the list and out of it within one update, and a row
+   * drawn by its new place read past the list's end.
+   */
+  undrawn: Built | null = null;
+
+  /** The rows on screen, or on their way there, handed back unchanged: nothing moved, nothing ended. */
+  readonly STILL_BUILD = (): Built =>
+    this.undrawn ?? {
+      before: this.frozenBefore,
+      rows: this.frozen,
+      settled: this.frozenSettled,
+      shifted: false,
+      ended: null,
+    };
 
   /**
    * The second step of a change virtua has to take in two (see `build`):
@@ -336,13 +346,14 @@ export class RowBuild {
     const next = this.pending;
     this.pending = null;
     if (next && current) {
-      return {
+      this.undrawn = {
         before: this.#host.session.cursor !== null,
         rows: next.rows,
         settled: next.settled,
         shifted: frontOnly(this.frozen, next.rows),
         ended: null,
       };
+      return this.undrawn;
     }
     if (this.primed && current) {
       return this.STILL_BUILD();
@@ -410,7 +421,8 @@ export class RowBuild {
       return this.STILL_BUILD();
     }
     this.builtPrint = this.printOf();
-    return this.build();
+    this.undrawn = this.build();
+    return this.undrawn;
   }
 
   /**
@@ -611,6 +623,7 @@ export class RowBuild {
       this.frozen = next;
       this.frozenSettled = settled;
       this.frozenBefore = before;
+      this.undrawn = null;
       this.primed = true;
       // The append has landed: the rows on screen are the session's again, and
       // the indicator under them has nothing left to wait for.

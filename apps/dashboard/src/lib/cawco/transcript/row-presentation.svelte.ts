@@ -12,7 +12,6 @@ import {
   frameObserver,
 } from "#lib/platform/frame-observer.js";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
-import { track } from "#lib/platform/track.js";
 import { repeatedKey, reportRepeat } from "../repeated-keys";
 import type { SessionState } from "../stores/sessions.svelte";
 import { callId } from "./arrival-ledger.svelte";
@@ -169,8 +168,18 @@ export class RowPresentation {
     );
   }
 
-  /** The build the rows were last drawn from (`presentation`). */
-  drawnFrom: Built | null = null;
+  /**
+   * The last drawing and what it was made of: the build, the folds ended by
+   * then, and how many rows waited (`beginAt`). Svelte may ask for
+   * `presentation` twice in one update, and the same makings are the same
+   * drawing: worked out again, one took back its own `shifted`.
+   */
+  #last: {
+    readonly drawing: ReturnType<RowPresentation["draw"]>;
+    readonly from: Built;
+    readonly left: number;
+    readonly wait: number;
+  } | null = null;
 
   /**
    * THE LIST BEGINS WITH THE FIRST SCREEN'S ROWS. The block of the row a cold
@@ -183,9 +192,6 @@ export class RowPresentation {
    * move what they see.
    */
   #begins = $state<string | null>(null);
-
-  /** How many rows stood before the first one drawn, in the drawing before this. */
-  #waited = 0;
 
   /** The first screen begins with the row holding `block`. */
   beginAt(block: string): void {
@@ -218,22 +224,30 @@ export class RowPresentation {
   // indexes had not moved), so the turn's rows stood over one another until
   // a reload (the owner's "good morning", nightly 0.1.12-nightly.5855).
   readonly presentation = $derived.by(() => {
-    track(this.leftTick);
+    const left = this.leftTick;
     const from = this.#host.rowBuild.built;
-    const shifted = from.shifted && from !== this.drawnFrom;
-    this.drawnFrom = from;
-    const { rows, ended, settled } = from;
-    const wait = this.#waiting(rows);
-    const came = wait < this.#waited;
-    this.#waited = wait;
-    return untrack(() => ({
+    const wait = this.#waiting(from.rows);
+    const last = this.#last;
+    if (last?.from === from && last.left === left && last.wait === wait) {
+      return last.drawing;
+    }
+    const shifted = from.shifted && from !== last?.from;
+    const came = wait < (last?.wait ?? 0);
+    const drawing = untrack(() => this.draw(from, wait, shifted || came));
+    this.#last = { drawing, from, left, wait };
+    return drawing;
+  });
+
+  /** Build `from` drawn, its first `wait` rows still to come in front. */
+  draw({ rows, ended, settled }: Built, wait: number, shifted: boolean) {
+    return {
       ...(wait > 0
         ? this.withLeaving(rows.slice(wait), settled.slice(wait), ended)
         : this.withLeaving(rows, settled, ended)),
       waiting: rows.slice(0, wait),
-      shifted: shifted || came,
-    }));
-  });
+      shifted,
+    };
+  }
 
   /**
    * The rows as drawn: `next`, with the rows folding shut where they stood,
