@@ -187,23 +187,11 @@ interface IndexedSheet {
 
 /** Cached `@import` order per CSS entry; cleared whenever any stylesheet changes. */
 const sheetOrders = new Map<string, string[]>();
-/** Cached PostCSS declaration indexes keyed by `file\0offset`, verified against `text`. */
-const indexedSheets = new Map<string, IndexedSheet>();
+/** Cached PostCSS declaration indexes, of each parse by `file\0offset`, verified against `text`. */
+const indexedSheets = new WeakMap<CssParse, Map<string, IndexedSheet>>();
 
-/** Clears cached sheet import orders and PostCSS AST indexes when CSS changes. */
-export function forgetCss(file?: string): void {
-  sheetOrders.clear();
-  if (!file) {
-    indexedSheets.clear();
-    return;
-  }
-  const prefix = `${file}\0`;
-  for (const key of indexedSheets.keys()) {
-    if (key.startsWith(prefix)) {
-      indexedSheets.delete(key);
-    }
-  }
-}
+/** Clears cached sheet import orders when CSS changes. */
+export const forgetCss = (): void => sheetOrders.clear();
 
 function computeSheetOrder(entry: string, seen: Set<string>): string[] {
   if (seen.has(entry) || !existsSync(entry)) {
@@ -277,13 +265,15 @@ function indexSheet(
   offset: number
 ): IndexedSheet["byRule"] {
   const key = `${file}\0${offset}`;
-  const cached = indexedSheets.get(key);
+  const sheets = indexedSheets.get(parse) ?? new Map<string, IndexedSheet>();
+  indexedSheets.set(parse, sheets);
+  const cached = sheets.get(key);
   if (cached?.text === text) {
     return cached.byRule;
   }
   const byRule: IndexedSheet["byRule"] = new Map();
   collectDecls(parse(text, { from: file }), [], [], byRule);
-  indexedSheets.set(key, { text, byRule });
+  sheets.set(key, { text, byRule });
   return byRule;
 }
 
