@@ -12,27 +12,47 @@
    * turn thinking under them (LiveRow), what its delegates told it (Peer),
    * and the calls it made (ToolGroup).
    */
+  import { untrack } from "svelte";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import Delegate from "./Delegate.svelte";
+  import { disclosure } from "./disclosure.svelte";
   import LiveRow from "./LiveRow.svelte";
+  import MessageRow from "./MessageRow.svelte";
   import Peer from "./Peer.svelte";
   import ToolGroup from "./ToolGroup.svelte";
-  import { DELEGATED, MESSAGED, PEERS } from "./tool-blocks-fixture";
+  import {
+    DELEGATED,
+    MESSAGED,
+    PEERS,
+    UNDELIVERED,
+  } from "./tool-blocks-fixture";
 
   let {
     delegates = [],
     messages = [],
     peers = [],
+    open = false,
     thinking = false,
+    undelivered = false,
   }: {
     delegates?: (keyof typeof DELEGATED)[];
     messages?: (keyof typeof MESSAGED)[];
+    /** Its calls stand opened. */
+    open?: boolean;
     peers?: (keyof typeof PEERS)[];
     /** The orchestrator thinks on, under its newest call. */
     thinking?: boolean;
+    /** My message that no session read, last. */
+    undelivered?: boolean;
   } = $props();
+
+  untrack(() => {
+    for (const one of messages) {
+      disclosure(MESSAGED[one]).set(open);
+    }
+  });
 
   provideMarkdownFleet(() => liveMarkdown);
 </script>
@@ -50,6 +70,9 @@
     {/each}
     {#if messages.length > 0}
       <ToolGroup messages={messages.map((one) => MESSAGED[one])} />
+    {/if}
+    {#if undelivered}
+      <MessageRow agentName="Claude Code" message={UNDELIVERED} />
     {/if}
     {#if thinking}
       <LiveRow

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { sidecarOf, VIDEO_FILE } from "@cawco/core/attachments";
+  import { cawcoToolOf } from "@cawco/core/cawco-tools";
   import { parseReference } from "@cawco/core/references";
   import {
     hasBody as bodyFor,
@@ -9,6 +10,7 @@
     refusalOf,
     resultField,
   } from "@cawco/core/tool-presentation";
+  import { transcriptWords } from "@cawco/core/words/transcript";
   import { getContext, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
@@ -73,8 +75,11 @@
   import RegionBoundary from "../RegionBoundary.svelte";
   import type { Message } from "../types";
   import { useLedger } from "./arrivals.svelte";
-  import { disclosure } from "./disclosure.svelte";
+  import { disclosure, disclosureAt } from "./disclosure.svelte";
+  import FoldedWords from "./FoldedWords.svelte";
   import Messaged from "./Messaged.svelte";
+  import ReasonLine from "./ReasonLine.svelte";
+  import Refusal from "./Refusal.svelte";
   import TranscriptRow from "./Row.svelte";
   import Shot from "./Shot.svelte";
 
@@ -369,8 +374,12 @@
     {const fields = $derived(inputFields(m.metadata?.toolInput))}
     {const result = $derived(resultField(m.metadata?.toolResult))}
     {const toolInput = $derived(m.metadata?.toolInput)}
-    {const refusal = $derived(
-      d.expanded === "diff" && failed ? refusalOf(result) : undefined
+    {const refusal = $derived(failed ? refusalOf(result) : undefined)}
+    <!-- CawCo's words to the agent are markdown; a harness's are what the call printed. -->
+    {const refusedInProse = $derived(
+      refusal !== undefined &&
+        (m.metadata?.handoffKind !== undefined ||
+          cawcoToolOf(m.metadata?.toolName ?? "") !== undefined)
     )}
     {const hasBody = $derived(
       bodyFor(
@@ -387,16 +396,12 @@
       <span data-slot="rail-cell" class="rail-cell">
         <!-- The glyph sits in the one rail cell; a favicon and the glyph it
              gives way to (one that fails to load) share it, on the house's
-             glyph swap. A failed call carries its state on the glyph — the
-             completed row's done/failed cue, next to the running row's
-             breathing glyph in the live tool. -->
-        <!-- The tool family's hue (DESIGN.md, Identity: "Tool families",
-             tinting the tool glyph); a failed call's crimson over it, its
-             ink crossing over --duration-fast. -->
+             glyph swap, in the tool family's hue however the call went:
+             the danger ink is for what waits on the person, and a failed
+             call's agent has its answer. -->
         <span
           data-slot="glyph"
-          class="col-start-1 row-start-1 grid place-items-center {d.color} transition-[color] duration-(--duration-fast) ease-out data-err:text-danger"
-          data-err={failed || undefined}
+          class="col-start-1 row-start-1 grid place-items-center {d.color}"
           ><GlyphSwap
             shows={d.favicon && !brokenIcons.has(d.favicon) ? d.favicon : TOOL}
           >
@@ -466,6 +471,13 @@
           ><span>{d.chip}</span></Badge
         >
       {/if}
+      {#if d.failed}
+        <span
+          data-slot="failed"
+          class="flex-none font-normal text-tx-2"
+          in:factIn>{transcriptWords.callFailed}</span
+        >
+      {/if}
       <!-- One chain, so a fact arriving with its result fades in (Svelte plays
            a local intro only when a block that already ran switches). A fact
            is a measurement, not a verdict: it reads in --color-tx, the ink
@@ -510,12 +522,37 @@
         </p>
       {/if}
     {/snippet}
+    <!-- One field of a call's body, over its value; what it hands another
+         session is the agent's markdown, folded as a delegate's card folds it. -->
+    {#snippet field(name: string, text: string, more = 0)}
+      <div
+        data-slot="tool-group-field"
+        class="flex flex-col gap-inside min-w-0"
+      >
+        <span class="type-label text-tx-2">{name}</span>
+        {#if text === m.metadata?.handoffBrief}
+          <FoldedWords
+            disclosed={disclosureAt(m.instanceId, `${m.id}:brief`)}
+            lines={3}
+            source={text}
+          />
+        {:else}
+          <pre
+            class="max-h-75 overflow-auto type-code liga-none text-tx whitespace-pre-wrap break-word">{text}</pre>
+        {/if}
+        {#if more}
+          <span data-slot="more" class="type-meta text-tx-2"
+            >… {more.toLocaleString()} more chars</span
+          >
+        {/if}
+      </div>
+    {/snippet}
     <!-- The call opens its own line, so a run's rail grows one call at a time. -->
     <TranscriptRow id={callId(m)}>
       {#snippet children()}
         <!-- By its record's id, as a message's row is (MessageRow): what a
              seek to it finds it by (Transcript `recordDrawn`). -->
-        <div data-slot="row" data-err={failed || undefined} data-message={m.id}>
+        <div data-slot="row" data-message={m.id}>
           {#if d.expanded === "preview" && !failed}
             {const called = $derived(
               calledArtifact(
@@ -608,9 +645,11 @@
             {#if openFailed.has(callId(m))}
               <!-- What happened and the way back, under the row that asked;
                    the row itself is still the way to open it. -->
-              <p class="max-w-110 mb-items text-danger type-meta" role="alert">
-                Couldn't open {name}: {openFailed.get(callId(m))}
-              </p>
+              <ReasonLine
+                class="mt-0 mb-items max-w-110"
+                role="alert"
+                said="Couldn't open {name}: {openFailed.get(callId(m))}"
+              />
             {/if}
           {:else if m.metadata?.handoffKind === "handoff"}
             <Messaged message={m} tool={d} />
@@ -724,12 +763,11 @@
                         style:--diffs-inset={"var(--spacing-tool-group-diffs-inset)"}
                       >
                         {#if refusal}
-                          <p
-                            data-slot="refusal"
-                            class="ms-diffs-inset type-body text-danger wrap-anywhere"
-                          >
-                            {refusal}
-                          </p>
+                          <Refusal
+                            class="ms-diffs-inset"
+                            prose={refusedInProse}
+                            words={refusal}
+                          />
                         {/if}
                         <RegionBoundary face="line" part="changes">
                           <FileDiffs
@@ -745,26 +783,6 @@
                         input={toolInput}
                         result={m.metadata?.toolResult}
                       />
-                    {:else if d.expanded === "memory" && result}
-                      <!-- The disclosed payload — same anatomy as
-                           Prompt.svelte's permission fields. Its words hang
-                           at the row's text column; the well reaches out past
-                           them by its own padding. -->
-                      <div
-                        class={wellVariants({
-                          class:
-                            "flex flex-col gap-items mt-items mb-items ms-well-hang",
-                        })}
-                      >
-                        <div
-                          data-slot="tool-group-field"
-                          class="flex flex-col gap-inside min-w-0"
-                        >
-                          <span class="type-label text-tx-2">result</span>
-                          <pre
-                            class="max-h-75 overflow-auto type-code liga-none text-tx whitespace-pre-wrap break-word">{result.text}</pre>
-                        </div>
-                      </div>
                     {:else if d.expanded === "prose" && !failed}
                       <!-- A skill's arguments are the agent's own words to
                            it: prose at the text column, with no well around
@@ -773,38 +791,33 @@
                         <ToolProse source={proseOf(toolInput)} />
                       </div>
                     {:else}
-                      <div
-                        class={wellVariants({
-                          class:
-                            "flex flex-col gap-items mt-items mb-items ms-well-hang",
-                        })}
-                      >
-                        {#each fields as f (f.key)}
-                          <div
-                            data-slot="tool-group-field"
-                            class="flex flex-col gap-inside min-w-0"
-                          >
-                            <span class="type-label text-tx-2">{f.key}</span>
-                            <pre
-                              class="max-h-75 overflow-auto type-code liga-none text-tx whitespace-pre-wrap break-word">{f.text}</pre>
-                          </div>
-                        {/each}
-                        {#if result}
-                          <div
-                            data-slot="tool-group-field"
-                            class="flex flex-col gap-inside min-w-0"
-                          >
-                            <span class="type-label text-tx-2">result</span>
-                            <pre
-                              class="max-h-75 overflow-auto type-code liga-none text-tx whitespace-pre-wrap break-word">{result.text}</pre>
-                            {#if result.more}
-                              <span data-slot="more" class="type-meta text-tx-2"
-                                >… {result.more.toLocaleString()} more chars</span
-                              >
-                            {/if}
-                          </div>
-                        {/if}
-                      </div>
+                      {const printed = $derived(
+                        refusedInProse ? undefined : (refusal ?? result?.text)
+                      )}
+                      <!-- What it was called with, then what it printed.
+                           CawCo's refusal is a sentence, read first. -->
+                      {#if refusal && refusedInProse}
+                        <Refusal
+                          class="mt-inside mb-items ms-x-hang"
+                          prose
+                          words={refusal}
+                        />
+                      {/if}
+                      {#if fields.length > 0 || printed}
+                        <div
+                          class={wellVariants({
+                            class:
+                              "flex flex-col gap-items mt-items mb-items ms-well-hang",
+                          })}
+                        >
+                          {#each fields as f (f.key)}
+                            {@render field(f.key, f.text)}
+                          {/each}
+                          {#if printed}
+                            {@render field("result", printed, result?.more)}
+                          {/if}
+                        </div>
+                      {/if}
                     {/if}
                   </CollapsibleLazy>
                 </Collapsible.Content>

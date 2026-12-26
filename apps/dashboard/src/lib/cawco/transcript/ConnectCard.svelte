@@ -60,6 +60,7 @@
   import ConnectRow from "./ConnectRow.svelte";
   import { type ConnectFault, connectSignIns } from "./connect-sign-ins.svelte";
   import { connectAskOf } from "./rows";
+  import ReasonLine from "./ReasonLine.svelte";
   import ToolGroup from "./ToolGroup.svelte";
 
   const primary = claimPrimary();
@@ -408,13 +409,11 @@
           >
         {:else if declineRefused}
           <Unfold
-            ><p
-              data-slot="wait"
-              class="m-0 type-meta text-danger wrap-anywhere"
+            ><ReasonLine
+              class="mt-0"
               role="alert"
-            >
-              {declineRefused}
-            </p></Unfold
+              said={declineRefused}
+            /></Unfold
           >
         {/if}
         <!-- Connect at the start, a worded Not now at the end, in the kit's

@@ -16,6 +16,7 @@ import { sessionLink } from "@cawco/core/references";
 import { shortId } from "@cawco/core/short-id";
 import { MINUTE_MS } from "@cawco/core/time";
 import { usabilityFeedbackWords } from "@cawco/core/words/usability-feedback";
+import { workWords } from "@cawco/core/words/work";
 import {
   DELEGATES,
   SESSIONS,
@@ -223,7 +224,105 @@ const made = (
   },
 });
 
+/** Any other call, as it stands. */
+const called = (
+  key: string,
+  toolName: string,
+  toolInput: Record<string, unknown>,
+  toolStatus: "error" | "success",
+  toolResult: string
+): Message => ({
+  id: `blocks-${key}`,
+  instanceId: SESSIONS.asking,
+  type: "tool.use",
+  content: toolName,
+  timestamp: minutesAgo(3),
+  toolCallId: `toolu_blocks_${key}`,
+  metadata: { toolName, toolInput, toolStatus, toolResult },
+});
+
+/** A delegate the hub refused to start: no session came of it, so it is a row of its own. */
+const delegateRefused: Message = {
+  ...called(
+    "delegate-refused",
+    "mcp__cawco__delegate",
+    {
+      title: "Read the ledger's exports",
+      type: "reader",
+      prompt: BRIEF,
+    },
+    "error",
+    `${workWords.mayStartOnly("high", ["advisor", "browser"])} ${usabilityFeedbackWords.refusalLine}`
+  ),
+  type: "tool.handoff",
+};
+if (delegateRefused.metadata) {
+  delegateRefused.metadata.handoffKind = "delegate";
+  delegateRefused.metadata.handoffBrief = BRIEF;
+}
+
+/** My message its session never read: mine to send again. */
+export const UNDELIVERED: Message = {
+  id: "blocks-undelivered",
+  instanceId: SESSIONS.asking,
+  type: "user",
+  content: "Leave the ledger's old export where it is until Thursday.",
+  timestamp: minutesAgo(2),
+  state: "failed",
+  metadata: {
+    sendFailed: `nimbus-build-02 went offline before ${sessionLink(SESSIONS.asking, "this session")} read it.`,
+  },
+};
+
 export const MESSAGED = {
+  inputsRefused: messaged(
+    "inputs-refused",
+    `cawco:session/${SESSIONS.idle}`,
+    "error",
+    `${workWords.inputsNotTheirs(sessionLink(SESSIONS.idle, "Usage tracker cleanup"))} ${usabilityFeedbackWords.refusalLine}`
+  ),
+  shortRefused: messaged(
+    "short-refused",
+    `cawco:session/${SESSIONS.long}`,
+    "error",
+    "It ended an hour ago."
+  ),
+  linksRefused: called(
+    "links-refused",
+    "mcp__cawco__artifact_show",
+    { id: "ledger-empty", title: "Ledger, empty" },
+    "error",
+    `${sessionLink(SESSIONS.failed, "Reconcile the ledger export")} made it, and ${sessionLink(SESSIONS.unread, "Checkout returns 404 after payment")} holds it now. Read it there:\n\n\`\`\`sh\ncawco tool artifact_read --id ledger-empty --render\n\`\`\``
+  ),
+  delegateRefused,
+  commandFailed: called(
+    "command-failed",
+    "Bash",
+    {
+      command: "bun run typecheck",
+      description: "Check the types",
+    },
+    "error",
+    "Exit code 2\nsrc/ledger/export.ts(41,7): error TS2322: Type 'string | undefined' is not assignable to type 'string'."
+  ),
+  commandRan: called(
+    "command-ran",
+    "Bash",
+    { command: "git status --short", description: "See what changed" },
+    "success",
+    " M src/ledger/export.ts"
+  ),
+  editFailed: called(
+    "edit-failed",
+    "Edit",
+    {
+      file_path: "/home/me/cockpit/src/ledger/export.ts",
+      old_string: "const rows = read();",
+      new_string: "const rows = await read();",
+    },
+    "error",
+    "<tool_use_error>String to replace not found in file.\nString: const rows = read();</tool_use_error>"
+  ),
   artifactRefused: made(
     "artifact-refused",
     "error",

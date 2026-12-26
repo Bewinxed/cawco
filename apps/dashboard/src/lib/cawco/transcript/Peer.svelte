@@ -24,6 +24,7 @@
   import type { Message } from "../types";
   import { disclosure } from "./disclosure.svelte";
   import LineWords from "./LineWords.svelte";
+  import ReasonLine from "./ReasonLine.svelte";
   import {
     askProse,
     askShort,
@@ -251,13 +252,7 @@
       {/if}
     </p>
     {#if message.state === "failed" && meta.sendFailed}
-      <!-- Why it did not go, in MessageRow's own reason line. -->
-      <p
-        data-slot="reason"
-        class="mt-inside mb-0 type-meta text-danger rail-hang"
-      >
-        {meta.sendFailed}
-      </p>
+      <ReasonLine class="mt-inside rail-hang" said={meta.sendFailed} />
     {/if}
     <Collapsible.Content>
       <div data-slot="body" class="mt-items rail-hang">

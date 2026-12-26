@@ -62,3 +62,22 @@ export const ReachEnded = { args: { delegates: ["ended"] } };
 export const Artifacts = {
   args: { messages: ["artifactRefused", "artifactMade"] },
 };
+
+/** Calls that came back undone, among one that ran: the agent read each answer, so each is one quiet line. My own message that no session read stands out under them. */
+export const NotDone = {
+  args: {
+    messages: [
+      "inputsRefused",
+      "shortRefused",
+      "commandRan",
+      "linksRefused",
+      "delegateRefused",
+      "commandFailed",
+      "editFailed",
+    ],
+    undelivered: true,
+  },
+};
+
+/** The same, each opened on why. */
+export const NotDoneOpen = { args: { ...NotDone.args, open: true } };

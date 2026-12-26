@@ -73,9 +73,11 @@
   import DocThumb from "./DocThumb.svelte";
   import { disclosure } from "./disclosure.svelte";
   import { askLift, landing, liftsInto, replacing } from "./lift.svelte";
+  import LineWords from "./LineWords.svelte";
   import MessageSheet from "./MessageSheet.svelte";
   import ModePick from "./ModePick.svelte";
   import Peer from "./Peer.svelte";
+  import ReasonLine from "./ReasonLine.svelte";
   import Shot from "./Shot.svelte";
   import SystemLine from "./SystemLine.svelte";
   import {
@@ -1023,13 +1025,7 @@
               />
             {/if}
             {#if editError}
-              <p
-                data-slot="reason"
-                class="mt-items type-meta text-danger text-pretty"
-                role="alert"
-              >
-                {editError}
-              </p>
+              <ReasonLine class="mt-items" role="alert" said={editError} />
             {/if}
           </div>
         </div>
@@ -1126,7 +1122,8 @@
           style:--fail-delay={staggered(1)}
           class="grid grid-rows-shut opacity-0 data-open:grid-rows-open data-open:opacity-100 data-open:mt-items motion-safe:transition-[grid-template-rows,opacity,margin-block-start] motion-safe:duration-(--duration-slow) motion-safe:ease-out motion-safe:delay-(--fail-delay)"
         >
-          <div class="fold-item">
+          <!-- Its clip stands off its words by the room a chip's rim and shadow take. -->
+          <div class="fold-item -mx-items px-items">
             {#if failed || retried}
               <!-- Being sent again is not a failure: it says so in the meta
                    ink. -->
@@ -1137,7 +1134,9 @@
               >
                 {#if line === SENDING_AGAIN}
                   <span class="mark-cell"><LiveDot /></span>
-                {/if}<span class="min-w-0 wrap-anywhere">{line}</span>
+                {/if}<span class="min-w-0 wrap-anywhere"
+                  ><LineWords source={line ?? ""} /></span
+                >
               </p>
               <!-- The way back, right under why, at rest, as text buttons:
                    recovery is read and acted on, never a hover's. While what

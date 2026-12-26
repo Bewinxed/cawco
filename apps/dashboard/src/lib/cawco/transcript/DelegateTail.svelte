@@ -43,7 +43,7 @@
     note?: TailNote | null;
   } = $props();
 
-  /** A failed call's glyph ink, the transcript's (ToolGroup `.glyph.err`). */
+  /** A failed turn's glyph ink, the transcript's (SystemLine). */
   const FAILED_INK = "text-danger";
 
   /** Rows on screen, the height of the tail; one row's height, in px. */
@@ -118,8 +118,7 @@
       case "result.error":
       case "ui.error":
       case "ui.session_error":
-        // A failed turn, drawn as the transcript draws a failed tool row (its
-        // glyph in the failure ink) under the failure line's own title
+        // A failed turn: its glyph in the failure ink, and the failure line's own title
         // (SystemLine), with the error's own words: the harness's errors
         // where it gave them, else the line's.
         return {
