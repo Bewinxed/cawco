@@ -10,9 +10,8 @@
  * an older wire than the hub's (`WIRE_PROTOCOL`, cawco/hub/socket.svelte.ts
  * `olderThanHub`): it hears and sends nothing more, and says so with Update
  * now beside it, in a conversation's connection row or the connection band, and
- * beside whatever it could not read or do for it (ui/try-again). It used to reload
- * by itself 30 s after the last key, under whoever was reading it, and the
- * toast it stood aside for never reached him (tsk-66).
+ * beside whatever it could not read or do for it (ui/try-again), until it
+ * reloads by itself as the person's hand rests (update-toast).
  *
  * A reload at any moment is safe, since everything a person has in progress
  * comes back after it, save words no draft keeps ({@link unsavedWords}).

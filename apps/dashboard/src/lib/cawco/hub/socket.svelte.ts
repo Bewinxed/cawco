@@ -536,8 +536,8 @@ function boardVersionOf(message: unknown): number | null {
  *
  * An older page reads nothing more off the socket, the snapshot included,
  * sends nothing on it ({@link sendToHub}), and takes the new build as any
- * page does: by Update now, in what says it is out of date, or the idle
- * reload (updates/update-toast.svelte.ts), never under the person. It asks which build the
+ * page does: by itself once the person's hand rests, or by Update now, in
+ * what says it is out of date (updates/update-toast.svelte.ts). It asks which build the
  * dashboard runs until it serves another (`awaitNewerBuild`), as the hub may
  * restart into the new wire before the dashboard serves its build. The check used to sit at the end of the board handler, after
  * the frame was applied: the first change-only delta left `boardState.machines`

@@ -42,7 +42,10 @@
  * A page whose wire is older than the hub's (hub/socket.svelte.ts
  * `olderThanHub`) is offered it by what says it is out of date, its
  * conversation's connection row or the connection band, and gets no toast
- * beside it; its idle reload is this one. A page reloaded once for this build that
+ * beside it. It hears and sends nothing more, so there is nothing on it to
+ * stay for: it reloads by itself as soon as the person's hand rests
+ * ({@link handRests}). Owner, 2026-12-26: "if this page is out of date why
+ * don't you just auto reload". A page reloaded once for this build that
  * came back on its own build is not offered it again ({@link reloadedFor}):
  * the reload would only load this build again.
  */
@@ -58,6 +61,7 @@ import { IconDownload } from "#lib/icons.js";
 import {
   lastInputAt,
   leaveForBuild,
+  onInput,
   reloadedFor,
   unsavedWords,
 } from "#lib/platform/reload.svelte.js";
@@ -117,6 +121,12 @@ const away = (): boolean => {
   }
   return input === null || !ahead(input + view.awayAfterMs);
 };
+
+/** How long after the last key, press or scroll a page older than the hub waits before it reloads. */
+const HAND_RESTS_MS = 2000;
+
+/** The person's hand has rested since its last input, at `input`. */
+const handRests = (input: number): boolean => !ahead(input + HAND_RESTS_MS);
 
 /** A reload for the new build is on its way. */
 let going = false;
@@ -235,16 +245,34 @@ export function watchUpdateToast(): void {
     });
   });
 
-  // The idle reload: each time the page goes idle while a build is due.
+  /** The last input heard while words a reload would lose held it on a page older than the hub. */
+  let heldAt = $state(0);
+
+  // The idle reload: each time the page goes idle while a build is due; on a
+  // page older than the hub, once the person's hand rests.
   $effect(() => {
     const build = due;
-    if (build === null || !(inBackground() || away())) {
+    const older = connectionStore.olderWire;
+    if (
+      build === null ||
+      !(
+        inBackground() ||
+        away() ||
+        (older && handRests(Math.max(heldAt, lastInputAt() ?? 0)))
+      )
+    ) {
       return;
     }
-    untrack(() => {
+    return untrack(() => {
       if (!unsavedWords()) {
         detach(go(build, false), "go");
+        return;
       }
+      return older
+        ? onInput((at) => {
+            heldAt = at;
+          })
+        : undefined;
     });
   });
 }
