@@ -5,5 +5,8 @@
  * its class (`<id>-<strip>`) and its strips.
  */
 import type { FigureStrip } from "./figure";
+import { TASK_STRIPS } from "./tasks";
 
-export const FIGURES: { id: string; of: string; strips: FigureStrip[] }[] = [];
+export const FIGURES: { id: string; of: string; strips: FigureStrip[] }[] = [
+  { id: "dm-task", of: "Task", strips: TASK_STRIPS },
+];

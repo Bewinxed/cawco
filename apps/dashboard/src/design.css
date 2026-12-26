@@ -2348,7 +2348,14 @@
   box-sizing: content-box;
   background-image: linear-gradient(var(--chip-wash), var(--chip-wash));
   padding: var(--chip-room);
-  &:not(:has(> svg, > [data-slot="live-dot"], > [data-slot="agent-mark"])) {
+  &:not(
+    :has(
+      > svg,
+      > [data-slot="live-dot"],
+      > [data-slot="agent-mark"],
+      > [data-slot="task-mark"]
+    )
+  ) {
     padding-block: 0;
     padding-inline: var(--spacing-inside);
   }

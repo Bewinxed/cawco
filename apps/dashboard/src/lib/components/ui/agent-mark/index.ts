@@ -3,3 +3,4 @@ export {
   type AgentMarkState,
   default as AgentMark,
 } from "./agent-mark.svelte";
+export { default as TaskMark, type TaskMarkState } from "./task-mark.svelte";
