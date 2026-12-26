@@ -6,6 +6,7 @@
 import { readFile, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { readUpdateState } from "@cawco/core/binary-installation";
+import type { MachineCapability } from "@cawco/core/capabilities";
 import { makeFolder } from "@cawco/core/folders";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { currentKeeper } from "@cawco/core/keepers";
@@ -167,12 +168,24 @@ export const ownKeeperOwed = async (): Promise<boolean> => {
   return (await readUpdateState())?.keeperFailedVersion !== runtimeVersion;
 };
 
-/** Says, as the agent starts, what this machine needs before it can hold a delegate's workspace (host-needs.ts). */
-export const checkBoundaryHost = async (): Promise<void> => {
-  const needs = await hostWorkspaceNeeds();
-  if (!needs.available) {
-    console.warn(`[workspace] ${needs.reason}`);
+/** What the log last said of this machine: its refusal, or nothing while it can hold a delegate's workspace. */
+let saidNeeds = "";
+
+/** Logs what this machine can hold (host-needs.ts) when it is not what was last said: a machine that can is said only after it could not. */
+export const sayWorkspaceNeeds = (needs: MachineCapability): void => {
+  const now = needs.reason ?? "";
+  if (now === saidNeeds) {
+    return;
   }
+  saidNeeds = now;
+  console.warn(
+    `[workspace] ${now || "this machine can hold a delegate's workspace now"}`
+  );
+};
+
+/** As the agent starts: what this machine needs before it can hold a delegate's workspace. */
+export const checkBoundaryHost = async (): Promise<void> => {
+  sayWorkspaceNeeds(await hostWorkspaceNeeds());
 };
 
 /**
