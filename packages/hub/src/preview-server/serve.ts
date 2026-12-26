@@ -58,7 +58,11 @@ import {
   PREVIEW_ERRORS_PATH,
   PREVIEW_PING_PATH,
 } from "@cawco/core/preview/routes";
-import { sourceKeyOf, type Upstream } from "@cawco/core/preview/upstream";
+import {
+  sourceKeyOf,
+  sourceMachine,
+  type Upstream,
+} from "@cawco/core/preview/upstream";
 import {
   BUILT_PARAM,
   canvasOf,
@@ -692,6 +696,22 @@ export const createUpstreams = (env: Pick<ServeEnv, "link">) => {
             stop: { kind: "failed" },
           }))
       );
+    },
+    /** Machine `machineId` serves the listeners `upstreams` and no other: one kept for it that isn't among them is forgotten, so its next request asks where it is now. */
+    serving: (machineId: string, upstreams: readonly Upstream[]): void => {
+      for (const [key, at] of held) {
+        if (
+          sourceMachine(at.for) === machineId &&
+          !upstreams.some(
+            (one) =>
+              one.token === at.token &&
+              one.address === at.address &&
+              one.port === at.port
+          )
+        ) {
+          held.delete(key);
+        }
+      }
     },
     /** The listener at `at` didn't answer: forgotten here and at the hub, so the next request asks where it is now. */
     unreachable: (key: string, at: Upstream): void => {

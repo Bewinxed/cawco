@@ -8,7 +8,8 @@
  * - **The control link** ({@link CONTROL_PATH}): one WebSocket the preview
  *   server keeps open. The hub says when what the listeners stand on moved
  *   (`ports`: the port rows and the mode, which the server reads itself),
- *   the dashboards that may frame a preview, and the tailnet's certificate;
+ *   the dashboards that may frame a preview, the tailnet's certificate, and
+ *   what each machine's agent serves as it registers;
  *   the server says each origin's use and viewers,
  *   each pass's use, each bind refused, and each machine listener that
  *   didn't answer. Nothing a page waits on goes over it.
@@ -118,7 +119,9 @@ export type HubSays =
   /** The origins that may frame a preview, and hello its overlay (preview.ts `previewParents`). */
   | { type: "parents"; parents: string[] }
   /** The tailnet's HTTPS: every preview port's TLS twin serves with it; null while none. */
-  | { type: "tailnet"; serving: TailnetServing | null };
+  | { type: "tailnet"; serving: TailnetServing | null }
+  /** The listeners machine `machineId` serves, whole, as its agent registered: any other the server knows there is gone. */
+  | { type: "serving"; machineId: string; upstreams: Upstream[] };
 
 /** What the preview server says on the control link. */
 export type ServerSays =
@@ -161,20 +164,6 @@ const TailnetServingSchema = z.object({
   pair: z.object({ cert: z.string(), key: z.string() }),
 });
 
-const HubSaysSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("ports") }),
-  z.object({ type: z.literal("passes") }),
-  z.object({ type: z.literal("parents"), parents: z.array(z.string()) }),
-  z.object({
-    type: z.literal("tailnet"),
-    serving: TailnetServingSchema.nullable(),
-  }),
-]);
-
-/** Whether `said` is something the hub says on the control link. */
-export const isHubSays = (said: unknown): said is HubSays =>
-  HubSaysSchema.safeParse(said).success;
-
 /**
  * Whether `value` is an upstream as the hub's preview-service.ts made it and
  * said it: the server keeps one only while its `for` is what the origin's
@@ -188,6 +177,25 @@ const isUpstream = (value: unknown): value is Upstream =>
   isSourceKey(value.for);
 
 const UpstreamSchema = z.custom<Upstream>(isUpstream);
+
+const HubSaysSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("ports") }),
+  z.object({ type: z.literal("passes") }),
+  z.object({ type: z.literal("parents"), parents: z.array(z.string()) }),
+  z.object({
+    type: z.literal("tailnet"),
+    serving: TailnetServingSchema.nullable(),
+  }),
+  z.object({
+    type: z.literal("serving"),
+    machineId: z.string(),
+    upstreams: z.array(UpstreamSchema),
+  }),
+]);
+
+/** Whether `said` is something the hub says on the control link. */
+export const isHubSays = (said: unknown): said is HubSays =>
+  HubSaysSchema.safeParse(said).success;
 
 const ServerSaysSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("used"), key: z.string(), at: z.number() }),
