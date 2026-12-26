@@ -315,36 +315,40 @@ export async function uploadAssets(
       const name = basename(file);
       const what = `upload ${name}`;
       let draft = found;
-      return call(what, async (n) => {
-        // What --clobber did, and what an earlier attempt may have left.
-        if (n > 1) {
-          draft = await releaseById(draft.id);
-        }
-        await Promise.all(
-          draft.assets
-            .filter((row) => row.name === name)
-            .map((asset) =>
-              remove(
-                `remove asset ${name}`,
-                `${REPO}/releases/assets/${asset.id}`
+      return call(
+        what,
+        async (n) => {
+          // What --clobber did, and what an earlier attempt may have left.
+          if (n > 1) {
+            draft = await releaseById(draft.id);
+          }
+          await Promise.all(
+            draft.assets
+              .filter((row) => row.name === name)
+              .map((asset) =>
+                remove(
+                  `remove asset ${name}`,
+                  `${REPO}/releases/assets/${asset.id}`
+                )
               )
-            )
-        );
-        const uploads = draft.upload_url.replace(URI_TEMPLATE, "");
-        try {
-          return await request(
-            what,
-            "POST",
-            `${uploads}?name=${encodeURIComponent(name)}`,
-            {
-              file,
-              headers: ["Content-Type: application/octet-stream"],
-            }
           );
-        } catch (error) {
-          throw await sortUpload(what, n, error, draft.id, tag);
-        }
-      }, UPLOAD_PATIENCE);
+          const uploads = draft.upload_url.replace(URI_TEMPLATE, "");
+          try {
+            return await request(
+              what,
+              "POST",
+              `${uploads}?name=${encodeURIComponent(name)}`,
+              {
+                file,
+                headers: ["Content-Type: application/octet-stream"],
+              }
+            );
+          } catch (error) {
+            throw await sortUpload(what, n, error, draft.id, tag);
+          }
+        },
+        UPLOAD_PATIENCE
+      );
     })
   );
 }
