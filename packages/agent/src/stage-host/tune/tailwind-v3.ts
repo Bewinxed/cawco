@@ -475,6 +475,12 @@ export function isTailwind3(root: string): boolean {
   }
 }
 
+/** The reset v3's `@tailwind base` prints into the project's sheet, in no layer, as its package keeps it. */
+export const preflightOf = (root: string): string =>
+  createRequire(join(root, "package.json")).resolve(
+    `${TAILWIND}/lib/css/preflight.css`
+  );
+
 /** A module the project's `tailwindcss` keeps, CommonJS, its default export unwrapped. */
 const defaultOf = <T>(module: unknown): T =>
   (Predicate.isObject(module) && "default" in module
