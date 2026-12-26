@@ -402,6 +402,12 @@ export interface ReplacedKept {
   paths: string[];
 }
 
+/** Of `total` paths a workspace is to land, those that are `there`. */
+export interface LandedPart {
+  there: number;
+  total: number;
+}
+
 /** What {@link CONTROL_WORKSPACE_LAND} answers. */
 export interface WorkspaceLanded {
   /** This answer's id: what the hub says it has, at the next landing. None from an agent before it was asked. */
@@ -417,6 +423,8 @@ export interface WorkspaceLanded {
   kept?: ReplacedKept[];
   /** What stays of the folders the delegate deleted: someone put or changed it there since the delegate began. */
   left?: string[];
+  /** How far landings have come that are not whole yet: the paths in the folder, of all they are to put there. Absent when nothing is, with a finished landing, and from an agent of before it was counted. */
+  part?: LandedPart;
   /** What it left ({@link WorkspaceChanges} `refused`). */
   refused?: string[];
   /** What the delegate reads before anything lands, in words: files were put back in its workspace, and it was not told of them yet. Nothing landed, and the next landing goes on. Only to a hub that asked for it. */
