@@ -194,7 +194,7 @@ import {
   writtenBy,
   writtenPlainly,
 } from "./tailwind";
-import { isTailwind3 } from "./tailwind-v3";
+import { isTailwind3, preflightOf } from "./tailwind-v3";
 import { sourceText } from "./text";
 import { variantsPlaced } from "./variants";
 import { placedVueCalls } from "./vue-uses";
@@ -822,21 +822,23 @@ function searchedRule(
 ): Setter {
   const { link, longhand, owner, pin } = at;
   const set = link.set as Extract<TuneLink["set"], { kind: "rule" }>;
+  const asked = {
+    selector: set.selector,
+    nested: set.nested,
+    conditions: set.conditions,
+    longhand,
+  };
   const writable = unbuiltAll(
     ctx,
-    rulesMatching(ctx.css, ctx.host.root, {
-      selector: set.selector,
-      nested: set.nested,
-      conditions: set.conditions,
-      longhand,
-    }),
+    rulesMatching(ctx.css, ctx.host.root, asked),
     pin
   );
   if (!writable) {
+    const reset = isPackagesReset(ctx, set, asked);
     throw new Refused(
       refusalOf(
-        isReset(declaredAt(set)) ? "reset" : "no-rule",
-        isReset(declaredAt(set))
+        reset ? "reset" : "no-rule",
+        reset
           ? words.reset(set.property, set.selector)
           : words.notInProject(set.selector),
         ["pin"],
@@ -1000,7 +1002,7 @@ function ruleSetter(
     throw new Refused(refusalOf("no-tailwind", words.noTailwind, ["pin"], pin));
   }
   // A reset a package's sheet brings in (Tailwind's preflight through `@import "tailwindcss"`): no one's to edit.
-  if (isReset(declaredAt(set))) {
+  if (isPackagesReset(ctx, set, asked)) {
     throw new Refused(
       refusalOf("reset", words.reset(set.property, set.selector), ["pin"], pin)
     );
@@ -3418,6 +3420,23 @@ const declaredAt = (
   file: set.sheet ?? "",
   selector: set.selector,
 });
+
+/** Whether a rule the page names, found in no file of the project's, is the reset a package's sheet brings in: by what it is ({@link isReset}), or, for Tailwind v3's, which stands in no layer, by standing in the package's own. */
+function isPackagesReset(
+  { css, host, tw }: Ctx,
+  set: Extract<TuneLink["set"], { kind: "rule" }>,
+  asked: Asked
+): boolean {
+  if (isReset(declaredAt(set))) {
+    return true;
+  }
+  if (!(tw && isTailwind3(host.root))) {
+    return false;
+  }
+  const file = preflightOf(host.root);
+  const text = sourceText(file);
+  return declarationIn(css, file, text, text, 0, asked) !== null;
+}
 
 /** Whether a border width's line style hides it on every side of the part: its write goes with the style that shows it. */
 const lineHidden = ({ winner }: Part): boolean =>
