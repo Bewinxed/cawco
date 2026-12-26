@@ -32,16 +32,6 @@
 
   /** What the page keeps, by the card's id: as the overlay keeps it. */
   let kept = $state<Record<string, ChoiceEntry>>({});
-  $effect.pre(() => {
-    String(again);
-    const note = noted;
-    untrack(() => {
-      kept = {};
-      if (note) {
-        keep({ choice: card.id, pageHash: "page", note });
-      }
-    });
-  });
   /** The field CawCo's composer would stand over: here its place alone. */
   let writing = $state.raw<CardWriting | null>(null);
   /** A change kept as the overlay keeps one (core `changedEntry`). */
@@ -56,6 +46,16 @@
     };
     return Promise.resolve();
   };
+  $effect.pre(() => {
+    String(again);
+    const note = noted;
+    untrack(() => {
+      kept = {};
+      if (note) {
+        keep({ choice: card.id, pageHash: "page", note });
+      }
+    });
+  });
   setContext<DecisionHost>(DECISION_HOST, {
     bare: false,
     picks: () => kept,
