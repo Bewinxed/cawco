@@ -20,7 +20,8 @@
    * tab and is shared like one; a plain click opens it beside what it was
    * pressed in (`onopen`), or follows the link where nothing stands beside
    * it (the task's own page). The link is the title's, stretched over the
-   * card, so "+N" is a button over it and never inside it. The card is also
+   * card, so "+N" is a button over it and never inside it, and the card
+   * tints for its links' presses alone. The card is also
    * what a drag carries, and the one object a move flies: a card that
    * changes column travels there from where it was drawn (`land`), or from
    * the hand that dropped it (board-dnd's ghost).
@@ -87,6 +88,21 @@
     event.preventDefault();
     onopen(task.id);
   }
+
+  /**
+   * What each link of the card is: the title's, stretched over it, and each
+   * part with a tooltip, which stands above that one to be hovered. All are
+   * the card's one link to the browser (a plain press, ⌘ or Ctrl, a middle
+   * click, the context menu). Where a drag can carry the card, their own
+   * drag stands aside, so a drag from any of them lifts the card.
+   */
+  const cardLink = $derived({
+    onclick: open,
+    draggable: movable && !coarse() ? ("false" as const) : undefined,
+    "data-link": "",
+  });
+  /** A part above the stretched link: hovered for its title, pressed as the card is, and left out of the Tab order. */
+  const partLink = $derived({ ...cardLink, tabindex: -1 });
 </script>
 
 <LabelLine labels={task.labels} most={LABELS_SHOWN}>
@@ -94,7 +110,7 @@
     <div
       class={elevatedVariants({
         look: "inset",
-        press: true,
+        press: "link",
         class:
           "flex flex-col gap-inside px-inset pt-items pb-items text-tx transition-[background-color,opacity] duration-(--duration-fast) ease-out data-carried:invisible data-lifted:opacity-40 not-data-lifted:not-data-carried:group-data-moving/task:opacity-60 group-data-picked/task:bg-ui",
       })}
@@ -119,18 +135,22 @@
           >{task.id}</span
         >
         {#if task.problem}
-          <span
-            class="inline-flex text-tx-2 group-data-picked/task:text-accent"
+          <a
+            {...partLink}
+            {href}
+            class="relative z-1 inline-flex text-tx-2 group-data-picked/task:text-accent"
             title={task.problem}
           >
             <IconWarningTriangle aria-hidden="true" class="size-icon-16" />
             <span class="sr-only">{task.problem}</span>
-          </span>
+          </a>
         {/if}
         {#if flags.startProblem && !flags.live}
           <!-- Why the hub could not start it, newer than any failure before. -->
           <Badge
-            class="ml-auto"
+            {...partLink}
+            {href}
+            class="relative z-1 ml-auto"
             data-start-problem
             icon={IconWarningTriangle}
             title={flags.startProblem}
@@ -145,14 +165,11 @@
           </Badge>
         {/if}
       </span>
-      <!-- Where a drag can carry the card, the link's own drag stands aside,
-           so a drag from it lifts the card. -->
       <a
+        {...cardLink}
+        {href}
         aria-describedby="{uid}-head {uid}-status {uid}-foot"
         class="text-inherit no-underline rounded-inherit focus-inset-over after:absolute after:inset-0 after:rounded-inherit"
-        draggable={movable && !coarse() ? "false" : undefined}
-        {href}
-        onclick={open}
       >
         <span
           data-slot="title"
@@ -202,14 +219,20 @@
           {@attach measureLabels}
         >
           {#if task.todos.total > 0}
-            <TodoCount
+            <a
+              {...partLink}
+              {href}
+              class="relative z-1 inline-flex text-inherit no-underline"
               title="{task.todos.done} of {task.todos.total} to-dos done"
-              todos={task.todos}
-            />
+            >
+              <TodoCount todos={task.todos} />
+            </a>
           {/if}
           {#if waitsOn.length > 0}
-            <span
-              class="mark-line inline-flex min-w-0 items-center gap-inside"
+            <a
+              {...partLink}
+              {href}
+              class="mark-line relative z-1 inline-flex min-w-0 items-center gap-inside text-inherit no-underline"
               title={waitsOn
                 .map((wait) =>
                   wait.flag ? `Blocked: ${wait.label} ${wait.flag}` : wait.label
@@ -231,19 +254,21 @@
               {#if waitsOn.length > 1}
                 <span data-slot="num" class="num">+{waitsOn.length - 1}</span>
               {/if}
-            </span>
+            </a>
           {/if}
           {#each task.links as link (link.url)}
             <!-- A link's mark and ref: the card opens the task, so the pane's row is the link out. -->
-            <span
+            <a
+              {...partLink}
+              {href}
               data-slot="link"
-              class="mark-line inline-flex items-center mark-inside"
+              class="mark-line relative z-1 inline-flex items-center mark-inside text-inherit no-underline"
               title="{externalItemWords.source[link.source]} {externalItemWords
                 .kind[link.kind]} {link.ref}"
             >
               <ProviderLogo provider={link.source} size="meta" />
               <code class="type-code text-tx">{link.ref}</code>
-            </span>
+            </a>
           {/each}
           {@render labels()}
         </span>
