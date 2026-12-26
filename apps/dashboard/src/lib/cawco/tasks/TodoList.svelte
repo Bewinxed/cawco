@@ -8,6 +8,7 @@
    * landing do (§5.2), so nothing here moves a stage.
    */
   import { tick } from "svelte";
+  import PathWords from "#lib/cawco/PathWords.svelte";
   import type { LinkedTodo, Todo } from "#lib/cawco/project-tasks.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -170,9 +171,8 @@
     data-slot="todo"
     data-todo={ref}
     data-linked={marked === ref || undefined}
-    class="group flex items-center gap-items min-h-control-md ps-(--indent) rounded-sm transition-[background-color] duration-(--duration-base) ease-out data-linked:bg-ui"
+    class="group flex items-center gap-items min-h-control-md row-inset row-steps-by-depth rounded-sm transition-[background-color] duration-(--duration-base) ease-out data-linked:bg-ui"
     style:--depth={todo.depth}
-    style:--indent="calc(var(--depth, 0) * var(--spacing-icon-text))"
   >
     <Checkbox
       aria-label={todo.text}
@@ -214,7 +214,7 @@
         }}
         title="Edit this to-do"
       >
-        <span>{todo.text}</span>
+        <span><PathWords text={todo.text} /></span>
         {#if todo.promoted}
           <span class="flex-none type-code text-tx-2">→ {todo.promoted}</span>
         {/if}
@@ -236,7 +236,7 @@
     {/if}
   </li>
   {#if addingUnder === ref}
-    <li>{@render addForm(ref, todo.depth + 1)}</li>
+    <li class="px-inset">{@render addForm(ref, todo.depth + 1)}</li>
   {/if}
 {/snippet}
 
@@ -298,7 +298,9 @@
     <p class="type-meta text-danger" role="alert">{problem}</p>
   {/if}
   {#if todos.length > 0}
-    <ul class="flex flex-col m-0 p-0 list-none">
+    <!-- Out to the surface's edges, so a lit row's fill has its room round the
+         checkbox and the +, which stand on the pane's column. -->
+    <ul class="-mx-inset my-0 flex list-none flex-col p-0">
       {#each todos as todo (todo.path)}
         {@render row(todo)}
       {/each}

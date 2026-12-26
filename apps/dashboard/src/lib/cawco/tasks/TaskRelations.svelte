@@ -131,13 +131,15 @@
       variant="ghost"
       width="shrink"
     >
-      <span class="flex-none type-code text-tx-2">{id}</span>
-      {#if byId.get(id)}
-        <span
-          class="min-w-0 overflow-clip type-label text-tx text-ellipsis whitespace-nowrap"
-          >{byId.get(id)?.title}</span
-        >
-      {/if}
+      <span data-box class="flex min-w-0 items-baseline gap-items">
+        <span class="flex-none type-code text-tx-2">{id}</span>
+        {#if byId.get(id)}
+          <span
+            class="min-w-0 overflow-clip type-label text-tx text-ellipsis whitespace-nowrap"
+            >{byId.get(id)?.title}</span
+          >
+        {/if}
+      </span>
     </Button>
     {#if remove}
       <Button
@@ -209,7 +211,7 @@
   remove: ((id: string) => void) | null
 )}
   <div
-    class="grid grid-cols-(--edge-cols) items-box-start gap-items"
+    class="grid grid-cols-(--edge-cols) items-baseline gap-items"
     style:--edge-cols="var(--spacing-task-label) minmax(0, 1fr)"
   >
     <span class="pt-inside type-label text-tx-2">{name}</span>
@@ -217,7 +219,7 @@
       {#each ids as id (id)}
         {@render ref(id, remove ? () => remove(id) : undefined)}
       {:else}
-        <span class="pt-inside type-meta text-tx-2">None</span>
+        <span class="type-meta text-tx-2">None</span>
       {/each}
     </div>
   </div>
@@ -332,7 +334,7 @@
     </Popover.Root>
   </div>
   <div
-    class="grid grid-cols-(--edge-cols) items-box-start gap-items"
+    class="grid grid-cols-(--edge-cols) items-baseline gap-items"
     style:--edge-cols="var(--spacing-task-label) minmax(0, 1fr)"
   >
     <span class="pt-inside type-label text-tx-2">Waits on</span>
@@ -340,7 +342,7 @@
       {#each task.waits as one (one.target)}
         <div class="flex flex-col min-w-0">{@render wait(one)}</div>
       {:else}
-        <span class="pt-inside type-meta text-tx-2">None</span>
+        <span class="type-meta text-tx-2">None</span>
       {/each}
     </div>
   </div>
@@ -359,11 +361,11 @@
     <!-- Found in a pin's thread: the pin's own chip. -->
     {const drawn = $derived(referenceOf(task.foundInNamed.href))}
     <div
-      class="grid grid-cols-(--edge-cols) items-box-start gap-items"
+      class="grid grid-cols-(--edge-cols) items-baseline gap-items"
       style:--edge-cols="var(--spacing-task-label) minmax(0, 1fr)"
     >
       <span class="pt-inside type-label text-tx-2">Found in</span>
-      <span class="pt-inside min-w-0 type-label">
+      <span class="min-w-0 type-label">
         {#if drawn.draw === "element"}
           <drawn.element
             at={drawn.at}

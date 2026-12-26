@@ -63,6 +63,7 @@
   import { newestRead } from "#lib/platform/newest-read.js";
   import { track } from "#lib/platform/track.js";
   import { artifactNamed } from "../artifact-names.svelte";
+  import PathWords from "../PathWords.svelte";
   import {
     flagsOf,
     type LinkedTodo,
@@ -502,7 +503,7 @@
             }}
             title="Edit the title"
           >
-            {shown?.title ?? summary?.title ?? ""}
+            <PathWords text={shown?.title ?? summary?.title ?? ""} />
           </EditTrigger>
         </h2>
       {/if}

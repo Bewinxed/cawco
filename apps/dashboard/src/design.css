@@ -5555,6 +5555,11 @@
     background-color: var(--color-ui);
   }
 }
+/* A nested list's row steps in with its `--depth`, a mark and its gap a level
+   (theme.css `row-inset` reads the step). */
+@utility row-steps-by-depth {
+  --row-step: calc(var(--depth, 0) * var(--spacing-icon-text));
+}
 /* Two lit rows that touch read as one shape: each squares the corners it
    shares with the other. It stands on the element whose sibling the other
    row is: the row itself in a flat list, else its `li` or its box, which

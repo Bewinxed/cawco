@@ -12,8 +12,9 @@
    * few characters never stand alone. Never a link: Connect is the only way
    * it opens.
    */
+  import { addressRuns } from "../address-runs";
   import OriginText from "../OriginText.svelte";
-  import { addressParts, addressRuns } from "./connect-ask";
+  import { addressParts } from "./connect-ask";
 
   let { url }: { url: string } = $props();
   const parts = $derived(addressParts(url));
