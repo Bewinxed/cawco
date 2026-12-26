@@ -31,6 +31,19 @@ const LARGE_PASTE = 1200;
 // @limit measured: the person's longest send is 216 KiB of 9,512 (sent_message_bodies, 2026-09-28 to 2026-11-26)
 const TEXT_LIMIT = 1024 * 1024;
 
+/**
+ * The pictures of a message that went, as a draft holds them. A picture's
+ * filename does not survive the wire (`SendPayload.images` carries its
+ * `mediaType` and `data` only), so they are numbered rather than given a
+ * name they never had.
+ */
+export const picturesOf = ({ images = [] }: SendExtras): PendingImage[] =>
+  images.map((image, at) => ({
+    mediaType: image.mediaType,
+    data: image.data,
+    name: `Image ${at + 1}`,
+  }));
+
 /** base64 without the `data:` prefix — the wire shape images travel in. */
 function readImage(
   file: File,
@@ -609,11 +622,8 @@ export class ComposerDraft {
   }
 
   /**
-   * Puts a message that never left back, attachments and all.
-   *
-   * Image filenames do not survive the wire — `SendPayload.images` carries
-   * `mediaType` and `data` only — so restored images are numbered rather
-   * than given a name they never had.
+   * Puts a message back to be written on, attachments and all: one that
+   * never left, or one sent that is edited.
    */
   restore(text: string, extras: SendExtras = {}): void {
     // A queued message being edited here goes back as it was: these words
@@ -641,11 +651,7 @@ export class ComposerDraft {
           ]
         : []
     );
-    this.images = (extras.images ?? []).map((image, at) => ({
-      mediaType: image.mediaType,
-      data: image.data,
-      name: `Image ${at + 1}`,
-    }));
+    this.images = picturesOf(extras);
     this.focusWanted = true;
   }
 }

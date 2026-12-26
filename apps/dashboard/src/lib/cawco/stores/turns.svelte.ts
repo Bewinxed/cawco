@@ -14,6 +14,7 @@ import { unhandled } from "@cawco/core/unhandled";
 import { createContext } from "svelte";
 import { newId } from "#lib/platform/id.js";
 import { answered, ask, rereadHub, send } from "../hub/socket.svelte";
+import type { SendExtras } from "../send-store";
 import type { Message, Rows } from "../types";
 import { instanceIndex, machineAnswers } from "./board.svelte";
 import { canResend, canWithdraw, submitCommand } from "./commands.svelte";
@@ -325,14 +326,15 @@ export async function forkPointOf(
 /**
  * Says a turn again, differently. The session is started back up in place at
  * the answer before the edited message — same instance id, same SDK session,
- * its machine cutting the conversation there for good — and the new wording goes
+ * its machine cutting the conversation there for good — and the new wording,
+ * with what goes with it, goes
  * through as an ordinary turn, so everything the old one led to is gone from
  * both the screen and the session the next process reads back.
  */
 export async function editAndResend(
   instanceId: string,
   id: string,
-  content: string
+  said: { extras: SendExtras; text: string }
 ): Promise<Bounded<void>> {
   const target = session(instanceId);
   const { machineId } = target;
@@ -390,7 +392,7 @@ export async function editAndResend(
       case "answered":
         submitCommand(instanceId, machineId, {
           kind: "send",
-          intent: { text: content },
+          intent: said,
         });
         return rewound;
       default:

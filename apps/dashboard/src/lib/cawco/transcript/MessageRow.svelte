@@ -1,10 +1,6 @@
 <script lang="ts" module>
   import { traitsOf } from "@cawco/core/harness/traits";
-  import {
-    Button,
-    buttonVariants,
-    claimPrimary,
-  } from "#lib/components/ui/button/index.js";
+  import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
   import { accountMark, markColour } from "../mark";
 
   /** A strip button's box before the strip is built (`stripBuilt`): the kit's ghost `icon-sm`, as the Button draws it. */
@@ -22,7 +18,6 @@
     whileIdle,
   } from "#lib/components/ui/button/pending-content.svelte";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconCopy, IconFork, IconPenLine } from "#lib/icons.js";
@@ -48,14 +43,16 @@
     canWithdraw,
     discardUnreached,
     editFailed,
-    failedSendPayload,
     removeSend,
+    resentAttachments,
     restoreDraft,
     retryFailed,
     retryOf,
     retrySend,
+    sendPayloadOf,
   } from "../stores/commands.svelte";
   import { commandRecord } from "../stores/ledger.svelte";
+  import { harnessOfSession } from "../stores/row-acts.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
   import {
     editAndResend,
@@ -69,11 +66,16 @@
   import Who from "../turn/Who.svelte";
   /** Dispatches one stand-alone transcript message to its renderer by type. */
   import type { Message } from "../types";
-  import { liftedIds } from "./composer-draft.svelte";
+  import {
+    ComposerDraft,
+    liftedIds,
+    picturesOf,
+  } from "./composer-draft.svelte";
   import DocThumb from "./DocThumb.svelte";
   import { disclosure } from "./disclosure.svelte";
   import LineWords from "./LineWords.svelte";
   import { askLift, landing, liftsInto, replacing } from "./lift.svelte";
+  import MessageEdit from "./MessageEdit.svelte";
   import MessageSheet from "./MessageSheet.svelte";
   import ModePick from "./ModePick.svelte";
   import Peer from "./Peer.svelte";
@@ -88,8 +90,6 @@
   } from "./send-recovery.svelte";
   import Thinking from "./Thinking.svelte";
   import { queuedUntilBack } from "./waiting-send.svelte";
-
-  const primary = claimPrimary();
 
   let {
     message,
@@ -136,13 +136,16 @@
   /** Words to copy: a message of pictures alone has none. */
   const canCopy = $derived(!!message.content.trim());
   let editing = $state(false);
-  let editContent = $state("");
+  /** The message as it is edited: the words and what went with them. */
+  let editDraft = $state.raw(new ComposerDraft());
+  /** Its pictures are being read back from the hub. */
+  let editReading = $state(false);
   let editPending = $state(false);
   let forkPending = $state(false);
   let copying = $state(false);
   let copyFailed = $state(false);
   let editError = $state("");
-  let editor = $state<HTMLTextAreaElement | null>(null);
+  let editor = $state<HTMLElement | null>(null);
   /** The keyboard's focus is on one of the strip's buttons. */
   let stripFocused = $state(false);
   let sheetOpen = $state(false);
@@ -181,14 +184,42 @@
   }
 
   function startEditing(): void {
+    const draft = new ComposerDraft();
+    draft.harness = harnessOfSession(message.instanceId);
+    draft.restore(message.content, { attachments: resentAttachments(message) });
     openField(
       () => {
-        editContent = message.content;
+        editDraft = draft;
         editError = "";
         editing = true;
       },
-      () => editor
+      () => editor?.querySelector<HTMLElement>('[contenteditable="true"]')
     );
+    const gone = (message.metadata?.attachments ?? []).flatMap((one) =>
+      one.kind === "file" && !one.ref ? [one.name] : []
+    );
+    if (gone.length > 0) {
+      draft.notice = transcriptWords.editFilesGone(gone);
+    }
+    if (message.metadata?.images?.length) {
+      detach(readPictures(draft), "readPictures");
+    }
+  }
+
+  /** The pictures the message went with, back in `draft`: nothing is sent until they are there. */
+  async function readPictures(draft: ComposerDraft): Promise<void> {
+    editReading = true;
+    try {
+      const { extras } = await sendPayloadOf(message);
+      draft.images = [...picturesOf(extras), ...draft.images];
+    } catch {
+      draft.notice = transcriptWords.editUnread;
+    } finally {
+      // Cancelled and opened again, the newer edit waits for its own pictures.
+      if (draft === editDraft) {
+        editReading = false;
+      }
+    }
   }
 
   function cancelEditing(): void {
@@ -200,7 +231,7 @@
   }
 
   async function submitEdit(): Promise<void> {
-    if (!canEdit || editPending || !editContent.trim()) {
+    if (!canEdit || editPending || !editDraft.hasContent) {
       return;
     }
     editPending = true;
@@ -210,7 +241,10 @@
         boardStore.instanceIndex.byId.get(message.instanceId)?.machineId ?? "";
       answeredOr(
         machineId,
-        await editAndResend(message.instanceId, message.id, editContent.trim()),
+        await editAndResend(message.instanceId, message.id, {
+          extras: editDraft.extras(),
+          text: editDraft.text.trim(),
+        }),
         "whether the session went back to that turn is not known"
       );
       editing = false;
@@ -218,7 +252,11 @@
       // No mode is named for the restart a rewind is: the session's picker
       // asks for one at Send edited message, and the rewind goes on it.
       if (error instanceof ModeUnchosen) {
-        askMode("rewind", editSend, error.ask);
+        askMode(
+          "rewind",
+          editor?.querySelector<HTMLElement>('[data-slot="stop"]') ?? editor,
+          error.ask
+        );
         return;
       }
       editError = failureWords(error);
@@ -242,8 +280,6 @@
   } | null>(null);
   let modeOpen = $state(false);
   let modePending = $state(false);
-  /** Send edited message: a rewind's picker hangs from it. */
-  let editSend = $state<HTMLElement | null>(null);
   /** The row's Choose a mode: a send's picker hangs from it. */
   let modeButton = $state<HTMLElement | null>(null);
   function askMode(
@@ -317,15 +353,6 @@
     }
   }
 
-  function editKeydown(event: KeyboardEvent): void {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      cancelEditing();
-    } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
-      detach(submitEdit(), "submitEdit");
-    }
-  }
   const hidden = $derived(
     kind === "result.success" ||
       (kind === "assistant" && !message.content.trim())
@@ -502,9 +529,7 @@
    * it is being edited, or while its sheet is open: its well takes
    * the selection's fill (Well).
    */
-  const selected = $derived(
-    (stripFocused && strip) || editing || (sheetOpen && strip)
-  );
+  const selected = $derived((stripFocused && strip) || (sheetOpen && strip));
   /**
    * THE STRIP IS BUILT THE FIRST TIME THE TURN IS REACHED FOR.
    *
@@ -637,7 +662,7 @@
       newSession({
         machineId: action.machineId,
         ...(action.projectId ? { projectId: action.projectId } : {}),
-        prompt: await failedSendPayload(message),
+        prompt: await sendPayloadOf(message),
       });
     } catch {
       editError =
@@ -974,52 +999,16 @@
             {@attach morph()}
           >
             {#if editing}
-              <Textarea
-                aria-describedby={`${message.id}-edit-cost`}
-                aria-label={transcriptWords.editMessage}
-                disabled={editPending}
-                onkeydown={editKeydown}
+              <MessageEdit
+                draft={editDraft}
+                refused={editError}
+                instanceId={message.instanceId}
+                oncancel={cancelEditing}
+                onsend={() => detach(submitEdit(), "submitEdit")}
+                pending={editPending || modePending}
+                reading={editReading}
                 bind:ref={editor}
-                bind:value={editContent}
               />
-              <!-- What sending costs, said before the press (DESIGN.md, the
-                   Stay In Context Rule): the rewind replaces what follows. -->
-              <p
-                id={`${message.id}-edit-cost`}
-                data-slot="edit-cost"
-                class="mt-items type-meta text-tx-2 text-pretty"
-              >
-                Sending goes back to this message and replaces everything after
-                it in the conversation.
-              </p>
-              <div
-                data-slot="actions"
-                class="flex flex-wrap gap-items mt-items"
-              >
-                <Button
-                  data-slot="action"
-                  disabled={editPending}
-                  onclick={cancelEditing}
-                  size="xs"
-                  variant="neutral"
-                >
-                  {transcriptWords.cancelEdit}
-                </Button>
-                <Button
-                  aria-describedby={`${message.id}-edit-cost`}
-                  data-slot="action"
-                  disabled={!(canEdit && editContent.trim())}
-                  failed={!!editError}
-                  label={transcriptWords.sendEdited}
-                  onclick={submitEdit}
-                  pending={editPending || modePending}
-                  pendingGlyph="sending"
-                  pendingLabel="Sending…"
-                  size="xs"
-                  {primary}
-                  bind:ref={editSend}
-                />
-              </div>
             {:else}
               <MessageBody
                 personSaid={message.metadata?.personSaid}
@@ -1027,12 +1016,12 @@
                 source={shownContent}
               />
             {/if}
-            {#if editError}
+            {#if editError && !editing}
               <ReasonLine class="mt-items" role="alert" said={editError} />
             {/if}
           </div>
         </div>
-        {#if message.metadata?.attachments?.length || message.metadata?.images?.length}
+        {#if !editing && (message.metadata?.attachments?.length || message.metadata?.images?.length)}
           <div
             data-slot="chips"
             class="flex flex-wrap items-center gap-items mt-items"

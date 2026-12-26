@@ -1045,7 +1045,9 @@ export function retryOf(uuid: string): CommandRecord | null {
  * files by the hub's reference (a row drawn from the hub's record names
  * every file it carried by one).
  */
-function resentAttachments(message: Message): SendPayload["attachments"] {
+export function resentAttachments(
+  message: Message
+): SendPayload["attachments"] {
   return message.metadata?.attachments?.flatMap<SendAttachment>(
     (attachment) => {
       if (attachment.kind === "text") {
@@ -1058,10 +1060,11 @@ function resentAttachments(message: Message): SendPayload["attachments"] {
 }
 
 /**
- * A failed send as a send carries it — its words, texts, files and pictures,
- * from its record — for sending it again or starting a session with it.
+ * A send as it was carried — its words, texts, files and pictures, from its
+ * record — for sending it again, edited or as it was, or starting a session
+ * with it.
  */
-export async function failedSendPayload(
+export async function sendPayloadOf(
   message: Message
 ): Promise<{ text: string; extras: SendExtras }> {
   const images = await Promise.all(
@@ -1082,7 +1085,7 @@ export async function failedSendPayload(
  * this one, and every screen folds the old row away as the new one arrives.
  */
 export async function retryFailed(message: Message): Promise<void> {
-  const { text, extras } = await failedSendPayload(message);
+  const { text, extras } = await sendPayloadOf(message);
   retries[message.id] = submitCommand(
     message.instanceId,
     session(message.instanceId).machineId,
@@ -1296,7 +1299,7 @@ export function discardUnreached(commandId: string): void {
  * hub first; one that can't be read throws, and nothing moves.
  */
 export async function editFailed(message: Message): Promise<string> {
-  const { text, extras } = await failedSendPayload(message);
+  const { text, extras } = await sendPayloadOf(message);
   restoreComposer(message.instanceId, text, extras);
   return removeSend(message);
 }
