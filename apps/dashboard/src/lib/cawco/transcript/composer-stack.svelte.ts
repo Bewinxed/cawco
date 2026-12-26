@@ -1558,12 +1558,17 @@ export class StackPile {
  * (ComposerStack.svelte), the box of what stands in it stood in its `host`.
  * It hangs from the pill's top as a card of the piles does, the same raised
  * card, and moves by `translate` alone on a clock of its own: up out of the
- * pill to its box's height, straight from one height to the next (one menu
- * handing the card to another), and back down into the pill; its lift is
+ * pill to its box's height, and back down into the pill; its lift is
  * hidden while it moves and faded in as it lands. What stands in it stands
  * still while it moves (plan 4.5), its words uncovered as it rises and
  * covered as it folds: its host goes the other way on the same clock, cut
  * at the card's top.
+ *
+ * It is the one mover of its box's height, which has no motion of its own:
+ * standing, it stands at a new height in the frame that lays the box out at
+ * it, so its edge is the box's edge in every frame. A list that narrows as
+ * someone types changes height at every key, 60ms apart in a fast hand, and
+ * a glide long enough to read is still on its way at the next one.
  */
 export class OpenedCard {
   /** The surface whose box stands in it, while one does. */
@@ -1572,7 +1577,7 @@ export class OpenedCard {
   box: HTMLElement | null = null;
   /** Puts the box it holds away, as another takes the card. */
   release: (() => void) | null = null;
-  /** Its host's height as laid out, px: what it stands at. */
+  /** Its host's height as laid out, px, for what is laid out by it: told in the frame after the card stands at it (`sized`). */
   height = $state(0);
   /** Its surface's box is on its way out: it folds into the pill. */
   folding = $state(false);
@@ -1604,10 +1609,32 @@ export class OpenedCard {
     this.down = false;
   }
 
-  /** Where it lands, px over the pill's top. */
-  get to(): number {
-    return this.#to;
-  }
+  /**
+   * Its host's height, on the layout of the frame that changed it: the card
+   * stands at it in that frame's paint, a `translate` that resizes nothing,
+   * and `height` is written in the next frame's callbacks, as what reads it
+   * lays the page out (the transcript's foot under find's places).
+   */
+  readonly sized: Attachment<HTMLElement> = (node) => {
+    let tall = 0;
+    const sizes = frameObserver(
+      () => {
+        this.height = tall;
+      },
+      {
+        read: () => {
+          tall = node.offsetHeight;
+        },
+        inside: () => () => {
+          if (this.surface && !this.folding) {
+            this.go(tall);
+          }
+        },
+      }
+    );
+    sizes.observe(node);
+    return () => sizes.disconnect();
+  };
 
   /** How high its top is drawn now, px over the pill's top. */
   at(): number {
@@ -1615,10 +1642,11 @@ export class OpenedCard {
   }
 
   /**
-   * To `to` px over the pill's top, from where it is drawn: out of the pill
-   * or down into it on `--duration-slow`, from one height to another on
-   * `--duration-base` (plan 4.4), at once with less motion. Resolves to
-   * whether it landed there, no move after it begun meanwhile.
+   * To `to` px over the pill's top: out of the pill or down into it on
+   * `--duration-slow`; on its way up still and bound higher, on from where it
+   * is drawn on `--duration-base` (plan 4.4); at once from any other height,
+   * and with less motion. Resolves to whether it landed there, no move after
+   * it begun meanwhile.
    */
   go(to: number): Promise<boolean> {
     // In a hand, its new height is taken as the hand lets it go.
@@ -1640,6 +1668,8 @@ export class OpenedCard {
         : Promise.resolve(true);
     }
     const drawn = this.at();
+    const inPill = drawn < 0.5 || to < 0.5;
+    const glides = inPill || (this.#run !== null && to > drawn);
     this.stop();
     this.#standUp();
     this.#from = drawn;
@@ -1652,9 +1682,8 @@ export class OpenedCard {
     if (host) {
       host.style.translate = to > 0.5 ? "" : `0 ${-anchor}px`;
     }
-    const ms =
-      drawn < 0.5 || to < 0.5 ? dur("--duration-slow") : dur("--duration-base");
-    if (!motionOk.current || Math.abs(to - drawn) < 0.5) {
+    const ms = inPill ? dur("--duration-slow") : dur("--duration-base");
+    if (!(glides && motionOk.current) || Math.abs(to - drawn) < 0.5) {
       this.moving = false;
       return Promise.resolve(true);
     }
@@ -2279,8 +2308,8 @@ export class ComposerStack {
    * height and following it, and the card folds back into the pill as it
    * stops standing, the box going away once it is down. Standing again
    * while the card folds, the card turns back up from where it is drawn; a
-   * box shown while another folds takes the card from where it is drawn,
-   * straight to its own height.
+   * box shown while another folds takes the card from where it is drawn, up
+   * to its own height, or at once down to it.
    */
   straight(surface: StraightSurface): StraightStand {
     const { card } = this;
@@ -2431,7 +2460,7 @@ export class ComposerStack {
   /** How high the straight card of `kind` stands over the pill, where its move lands; 0 where none does. */
   cardRise(kind: OpenedKind): number {
     const { card } = this;
-    return card.surface?.kind === kind ? card.to : 0;
+    return card.surface?.kind === kind && !card.folding ? card.height : 0;
   }
 
   /**

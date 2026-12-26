@@ -17,8 +17,6 @@
    * The "@" and what follows stay plain text whatever it says.
    */
   import { TryAgain } from "#lib/components/ui/try-again/index.js";
-  import { morph } from "#lib/platform/motion/morph.svelte.js";
-  import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import type { StraightStand } from "../transcript/composer-stack.svelte";
   import FindRow from "./FindRow.svelte";
   import FindRowsBones from "./FindRowsBones.svelte";
@@ -78,7 +76,6 @@
   data-state="open"
   onmousedown={(event) => event.preventDefault()}
   role="presentation"
-  {@attach morph({ rows: true })}
 >
   <div
     {id}
@@ -86,7 +83,6 @@
     aria-label="Name a session or machine"
     role="listbox"
     {@attach phone ? swipe(ondismiss) : undefined}
-    {...reflow()}
   >
     {#if mention.answer.state === "unreached"}
       <p

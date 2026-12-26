@@ -195,12 +195,7 @@
           }
         };
       }}
-      {@attach frameSize(
-        (node: HTMLElement) => node.offsetHeight,
-        (value) => {
-          stack.card.height = value;
-        }
-      )}
+      {@attach stack.card.sized}
     ></div>
   </div>
 </div>
