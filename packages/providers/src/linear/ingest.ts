@@ -322,6 +322,7 @@ export const linearIssueRead = (raw: LinearRawIssue): Ingested => {
     events.push({
       ...base,
       ...doneBy(writer),
+      data: { closedAs: raw.state.type },
       key: eventKeys.closed("issue", ref.key, ms(closedAt)),
       kind: "issue.closed",
       at: ms(closedAt),
@@ -512,10 +513,7 @@ const linearMoved: NonNullable<LinearIngest["moved"]> = (revision, held) => {
       source: linearSource(item),
       key: eventKeys.reopened("issue", item.key, version),
       kind: "issue.reopened",
-      actor: snapshot.author && {
-        ...snapshot.author,
-        unvouched: snapshot.unvouched ?? null,
-      },
+      ...doneBy(snapshot.author),
       labels: snapshot.labels,
       branch: null,
       url: item.url,

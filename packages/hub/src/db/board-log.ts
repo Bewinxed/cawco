@@ -161,7 +161,7 @@ const LOGGED: readonly Logged[] = [
     table: "session_pulls",
     key: "instance_id",
     kind: "session",
-    except: ["checks_etag", "head"],
+    except: ["checks_etag", "checks_failed", "head"],
   },
   {
     name: "owed_moves",

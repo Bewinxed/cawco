@@ -7866,8 +7866,8 @@ export const taskLinks = sqliteTable(
  * session-items.ts, hub session-items.ts), which that session owns: by `git_post`, a
  * connection's tool that creates one, or a forge's CLI in its shell. Kept
  * under the project the session's records live in, so that project's poll
- * of the forge follows it (links.ts `readLinks`) while it is open and its
- * session, or one above it, is not archived, and each real update on it goes
+ * of the forge follows it (links.ts `readLinks`) while it is open, less
+ * often once its session and every one above it are archived, and each real update on it goes
  * to this session, or once it is over to the nearest open one above it
  * (triggers.ts). `head`, `checks`, `checks_etag` and `review` are where
  * a request's follow stands (providers `FollowMark`; null on an issue); `moved_at` is when the follow last found
@@ -7894,6 +7894,10 @@ export const sessionPulls = sqliteTable(
     checks: storedEnum(z.enum(CHECKS_STATES))("checks"),
     /** The ETags of its checks' last read (providers github/items.ts). */
     checksEtag: text("checks_etag"),
+    /** The names of the checks that failed on its head, as the last follow read them. */
+    checksFailed: storedJson(z.array(z.string()))("checks_failed")
+      .notNull()
+      .default([]),
     /** Its review decision as the last follow read it; null before one did. */
     review: storedEnum(z.enum(REVIEW_DECISIONS))("review"),
     movedAt: timestamp("moved_at"),

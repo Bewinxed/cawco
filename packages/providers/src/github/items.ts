@@ -650,6 +650,7 @@ const goneOf = (mark: FollowMark): Followed => ({
   head: mark.head,
   checks: mark.checks,
   checksEtag: mark.checksEtag,
+  checksFailed: mark.checksFailed,
   review: mark.review,
 });
 
@@ -702,8 +703,16 @@ const readWhole = Effect.fnUntraced(function* (
   };
 });
 
+/** What `mark` holds of a request's checks. */
+const heldChecks = ({ checks, checksEtag, checksFailed }: FollowMark) => ({
+  checks,
+  checksEtag,
+  checksFailed,
+});
+
 /**
- * An open request's checks on `head`, read again: their state and ETags,
+ * An open request's checks on `head`, read again: their state, the names of
+ * those that failed and their ETags,
  * and their end as an event when they ended (green or red) on a head or in
  * a state the mark did not hold; on a first follow, when they ended since it
  * reads from.
@@ -717,7 +726,7 @@ const followChecks = Effect.fnUntraced(function* (
   const moved = head !== mark.head;
   const found = yield* readChecks(at, head, moved ? null : mark.checksEtag);
   if (found.kind === "unchanged") {
-    return { checks: mark.checks, checksEtag: mark.checksEtag, events: [] };
+    return { ...heldChecks(mark), events: [] };
   }
   const ended = found.checks.state;
   const news =
@@ -728,7 +737,12 @@ const followChecks = Effect.fnUntraced(function* (
     (ended === "green" || ended === "red") && news
       ? [checksEvent(at.item, pull, head, { ...found.checks, state: ended })]
       : [];
-  return { checks: ended, checksEtag: found.etag, events: raised };
+  return {
+    checks: ended,
+    checksEtag: found.etag,
+    checksFailed: found.checks.failed,
+    events: raised,
+  };
 });
 
 /** A request's review decision as GitHub says it now; undefined when its answer says none the hub knows. */
@@ -804,7 +818,7 @@ const followPull = Effect.fnUntraced(function* (
   const checks =
     head && open
       ? yield* followChecks(at, mark, head, pull)
-      : { checks: mark.checks, checksEtag: mark.checksEtag, events: [] };
+      : { ...heldChecks(mark), events: [] };
   const review = open
     ? yield* followReview(at, mark, whole !== null)
     : mark.review;
@@ -814,6 +828,7 @@ const followPull = Effect.fnUntraced(function* (
     head,
     checks: checks.checks,
     checksEtag: checks.checksEtag,
+    checksFailed: checks.checksFailed,
     review,
   };
   return followed;

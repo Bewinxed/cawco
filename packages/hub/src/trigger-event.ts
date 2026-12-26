@@ -102,6 +102,6 @@ export interface TriggerEvent {
   title?: string;
   /** What happened, one line with the thing's link. */
   what: string;
-  /** Who did it: "you", a session's link, "the hub". */
+  /** Who did it: "you", a session's link, "the hub"; empty when `what` says all that is known of it. */
   who: string;
 }

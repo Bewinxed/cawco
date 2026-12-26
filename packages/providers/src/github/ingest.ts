@@ -558,6 +558,7 @@ const issueRead = (
           {
             ...base,
             ...doneBy(author, outsideActorOf(only.by, undefined)),
+            data: { label: only.label },
             key: eventKeys.labeled("issue", String(one.number), only.label),
             kind: "issue.labeled",
             at: only.at,

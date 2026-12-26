@@ -5,10 +5,10 @@
  * update on it to its owner (event-routes.ts), and by the board, which lays
  * the requests on their session's row.
  *
- * An item is followed while it is open and a session that owns it, or one
- * above that session, is not archived (its status `discarded`): what
+ * An item is followed while it is open, whoever is left to hear of it: what
  * happens on an archived session's item is told to the nearest open session
- * above it (triggers.ts), and with none left nothing is read for it.
+ * above it (triggers.ts), and with every one of them archived it is recorded
+ * on the item, which is then read less often (links.ts `QUIET_MS`).
  */
 
 import { isOneOf } from "@cawco/core/one-of";
@@ -34,6 +34,7 @@ import type { ForgeOfProject } from "./task-links";
 export interface ItemMark {
   checks: ChecksState | null;
   checksEtag: string | null;
+  checksFailed: string[];
   head: string | null;
   review: ReviewDecision | null;
 }
@@ -65,14 +66,15 @@ const pullState = (state: ItemRow["state"]): SessionPull["state"] => {
 
 export interface SessionItemsDb {
   /**
-   * The project's items on `forge` that someone may still hear of
-   * ({@link heard}): the items the poll follows there.
+   * The project's items on `forge` its sessions own, each with whether
+   * someone may still hear of it ({@link heard}): the items the poll follows
+   * there.
    */
   readonly followed: (
     projectId: string,
     forge: { host: string; provider: ProviderId }
-  ) => ItemRow[];
-  /** Each project and forge with an item someone may still hear of: where the poll's follows go. */
+  ) => { heard: boolean; item: ItemRow }[];
+  /** Each project and forge with an item a session owns: where the poll's follows go. */
   readonly forges: () => ForgeOfProject[];
   /** Where the follow of item `itemId` stands, and from when it is told; undefined when no session owns it. */
   readonly markOf: (itemId: string) => OwnedMark | undefined;
@@ -94,10 +96,12 @@ export interface SessionItemsDb {
   readonly owners: (projectId: string, url: string) => string[];
   /** The follow of item `itemId` moved to `mark`; `moved`: what its owners' rows show of it changed, so their rows are laid again. */
   readonly setMark: (itemId: string, mark: ItemMark, moved: boolean) => void;
+  /** Whether sessions own item `itemId` and each of them, and every one above it, is archived: what happens on it is told to no one. */
+  readonly unheard: (itemId: string) => boolean;
 }
 
 /** The session that owns an item, or one above it (its `parent_instance_id`, and up), is not archived. */
-const heard = sql`EXISTS (
+const heard = sql<number>`EXISTS (
   WITH RECURSIVE line(id) AS (
     SELECT ${sessionPulls.instanceId}
     UNION SELECT below.parent_instance_id FROM line JOIN ${instances} AS below ON below.id = line.id
@@ -144,19 +148,19 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
   },
   followed: (projectId, forge) => {
     const rows = db
-      .selectDistinct({ item: externalItems })
+      .select({ item: externalItems, heard: sql<number>`max(${heard})` })
       .from(sessionPulls)
       .innerJoin(externalItems, eq(externalItems.id, sessionPulls.itemId))
       .where(
         and(
           eq(sessionPulls.projectId, projectId),
           eq(externalItems.provider, forge.provider),
-          sql`lower(${externalItems.host}) = lower(${forge.host})`,
-          heard
+          sql`lower(${externalItems.host}) = lower(${forge.host})`
         )
       )
+      .groupBy(externalItems.id)
       .all();
-    return rows.map((row) => row.item);
+    return rows.map((row) => ({ item: row.item, heard: row.heard === 1 }));
   },
   forges: () =>
     db
@@ -167,7 +171,6 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
       })
       .from(sessionPulls)
       .innerJoin(externalItems, eq(externalItems.id, sessionPulls.itemId))
-      .where(heard)
       .all()
       .flatMap((row) =>
         isOneOf(FORGE_IDS, row.provider)
@@ -181,6 +184,7 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
         head: sessionPulls.head,
         checks: sessionPulls.checks,
         checksEtag: sessionPulls.checksEtag,
+        checksFailed: sessionPulls.checksFailed,
         review: sessionPulls.review,
       })
       .from(sessionPulls)
@@ -219,6 +223,12 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
         .all();
       return made.length > 0;
     }),
+  unheard: (itemId) =>
+    db
+      .select({ heard: sql<number | null>`max(${heard})` })
+      .from(sessionPulls)
+      .where(eq(sessionPulls.itemId, itemId))
+      .get()?.heard === 0,
   setMark: (itemId, mark, moved) => {
     db.update(sessionPulls)
       .set({ ...mark, ...(moved ? { movedAt: new Date() } : {}) })

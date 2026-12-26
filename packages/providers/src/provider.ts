@@ -160,6 +160,25 @@ export interface ItemRevision {
   version: string;
 }
 
+/** Every kind of event a provider makes of an item; a line says each (core words/outside-events.ts). A kind added here has its line to write. */
+export const OUTSIDE_EVENT_KINDS = [
+  "comment.created",
+  "discussion.created",
+  "discussion_comment.created",
+  "issue.closed",
+  "issue.labeled",
+  "issue.opened",
+  "issue.reopened",
+  "item",
+  "pr.checks",
+  "pr.closed",
+  "pr.merged",
+  "pr.opened",
+  "pr.reopened",
+  "review.submitted",
+] as const;
+export type OutsideEventKind = (typeof OUTSIDE_EVENT_KINDS)[number];
+
 /**
  * One thing that happened to an item, under its natural key, with the
  * fields a route matches and a model reads (the hub's stored payload).
@@ -191,7 +210,7 @@ export interface SourceEvent {
    * `comment:991`, `<record id>:<version>`).
    */
   key: string;
-  /** `issue.opened`, `pr.merged`, `comment.created`, `item`. */
+  /** One of {@link OUTSIDE_EVENT_KINDS}, or a generic webhook's own type (`invoice.paid`). */
   kind: string;
   labels: string[];
   /** The issue's, pull request's or discussion's number. */
@@ -416,6 +435,8 @@ export interface FollowMark {
   checks: ChecksState | null;
   /** The ETags of the last read of its checks, as the provider keeps them; null before any. */
   checksEtag: string | null;
+  /** The names of its checks that failed. */
+  checksFailed: string[];
   etag: string | null;
   head: string | null;
   /** Its review decision; null before a follow read one. */
@@ -429,6 +450,7 @@ export interface FollowMark {
 export interface Followed {
   checks: ChecksState | null;
   checksEtag: string | null;
+  checksFailed: string[];
   events: SourceEvent[];
   head: string | null;
   read: ItemRead;

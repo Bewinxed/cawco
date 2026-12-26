@@ -17358,6 +17358,12 @@
       "red"
     ]
   },
+  "session_pulls.checks_failed": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
   "session_pulls.review": {
     "type": "string",
     "enum": [

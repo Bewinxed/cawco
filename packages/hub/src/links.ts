@@ -37,7 +37,8 @@
  *   not the project watches its repository ({@link markIn}).
  * - **An item a session owns** (db session-items.ts: a request or an issue
  *   it opened) is read as a link's item is, through the same poll, while it
- *   is open and its session, or one above it, is not archived: followed, where its forge's
+ *   is open, once an hour when its session and every one above it are
+ *   archived ({@link QUIET_MS}): followed, where its forge's
  *   items have a follow (providers `Items.follow`), so what happened on it
  *   since (a person's comment or review, its merge or close, its checks
  *   ending) goes through the door as events; else read alone, its merge or
@@ -48,7 +49,7 @@
  */
 import { actorNamed, type ExternalComment } from "@cawco/core/external-items";
 import { isOneOf } from "@cawco/core/one-of";
-import { secondsOf } from "@cawco/core/time";
+import { MINUTE_MS, secondsOf } from "@cawco/core/time";
 import { TRACKERS } from "@cawco/core/trackers";
 import { unhandled } from "@cawco/core/unhandled";
 import type { WaitTarget } from "@cawco/core/wait-targets";
@@ -93,6 +94,8 @@ const COMMENT_DEPTH = 2;
 /** Links read from one forge in one poll at most; the next poll reads on. */
 // @limit measured: a page; the next poll reads on, and the log says how many were left. 20 is the links read from one forge in one poll
 const READS_PER_POLL = 20;
+/** How long an open item stands between reads once no session is left to hear of it: its state stays true for the lists that show it, at a read an hour. */
+const QUIET_MS = 60 * MINUTE_MS;
 const HASH = /^#/u;
 const DIGITS = /^\d+$/u;
 
@@ -247,6 +250,9 @@ const itemsOf = (rows: LinkedItem[]): ItemRow[] => [
 ];
 
 export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
+  /** When each item was last read, whatever came of it, by its id: what paces one only archived sessions own. A restart reads it at once. */
+  const lastRead = new Map<string, number>();
+
   /** A comment filed before, edited on its source since (its `editedAt` past the one kept): its entry rewritten; nothing else. */
   const rewrite = async (
     projectId: string,
@@ -448,7 +454,8 @@ export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
    * issue and every Actions run not yet green, the
    * longest since read first, read again each poll (no event says a draft was marked ready or a run
    * completed). A synced issue is one of them like any other: what a read
-   * finds goes through the door to the sync.
+   * finds goes through the door to the sync. One only archived sessions own is
+   * due again {@link QUIET_MS} after its last read, whatever came of it.
    */
   const dueItems = (
     projectId: string,
@@ -463,8 +470,15 @@ export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
       );
     const linked = itemsOf(rows);
     const known = new Set(linked.map((item) => item.id));
-    const followed = db.sessionItems.followed(projectId, forge);
-    const items = [...linked, ...followed.filter(({ id }) => !known.has(id))];
+    const since = Date.now() - QUIET_MS;
+    const followed = db.sessionItems
+      .followed(projectId, forge)
+      .filter(
+        ({ heard, item }) =>
+          !known.has(item.id) &&
+          (heard || (lastRead.get(item.id) ?? 0) <= since)
+      );
+    const items = [...linked, ...followed.map(({ item }) => item)];
     const unread = items.filter(
       (item) => item.readAt === null || item.problem !== null
     );
@@ -534,7 +548,8 @@ export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
     if (Result.isFailure(followed)) {
       return { events: [], outcome: Result.fail(followed.failure) };
     }
-    const { read, events, head, checks, checksEtag, review } = followed.success;
+    const { read, events, head, checks, checksEtag, checksFailed, review } =
+      followed.success;
     const shown =
       checks !== mark.checks ||
       review !== mark.review ||
@@ -543,7 +558,10 @@ export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
           read.revision.snapshot.title !== item.title));
     return {
       events,
-      marked: { mark: { head, checks, checksEtag, review }, moved: shown },
+      marked: {
+        mark: { head, checks, checksEtag, checksFailed, review },
+        moved: shown,
+      },
       outcome: Result.succeed(read),
     };
   };
@@ -568,6 +586,7 @@ export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
           mark: {
             checks: null,
             checksEtag: null,
+            checksFailed: [],
             head: null,
             review: null,
             toldFrom,
@@ -647,6 +666,7 @@ export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
       );
     }
     for (const item of due.slice(0, READS_PER_POLL)) {
+      lastRead.set(item.id, Date.now());
       const read = await readOne(item, items, client, requestMs);
       events.push(...read.events);
       if (read.marked) {

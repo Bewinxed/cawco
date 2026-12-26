@@ -19,7 +19,8 @@
  *   the person lets them through or drops them ({@link Outsiders.answer}).
  *   Switching the project's triggers on never lets one through. A bot's
  *   comment or review that no route takes is not asked about: let through,
- *   it would reach no one (event-routes.ts), so it stays on its item.
+ *   it would reach no one (event-routes.ts), so it stays on its item; so
+ *   does anyone's on an item whose sessions, and all above them, are archived.
  * - **`start`.** Their event goes on as anyone's: routes, then the session
  *   responsible for its item, reading their words inside the untrusted-data block
  *   (inbound-event.ts `eventData`), as every event's.
@@ -72,7 +73,7 @@ const firstLine = (text: string | null): string => {
 export interface OutsidersDeps {
   /** The project's events left to run, run again (intake.ts `again`): one let through goes to routes, then a trigger, as it would have. */
   readonly again: (projectId: string) => void;
-  readonly db: Pick<DbShape, "ingress" | "intake" | "project">;
+  readonly db: Pick<DbShape, "ingress" | "intake" | "project" | "sessionItems">;
   /** The offers in Needs you changed: every dashboard hears the list (offers-waiting.ts `changed`). */
   readonly offersChanged: () => void;
   /** Whether a route of the project's takes an event (event-routes.ts `routed`). */
@@ -171,7 +172,10 @@ export const createOutsiders = ({
       return true;
     }
     const { event } = arrived;
-    if (botWrote(event.kind, event.author) && !routed(arrived)) {
+    const reachesNoOne =
+      botWrote(event.kind, event.author) ||
+      (row.itemId !== null && db.sessionItems.unheard(row.itemId));
+    if (reachesNoOne && !routed(arrived)) {
       return false;
     }
     db.ingress.setEvent(row.id, { routedTo: HELD_OUTSIDER });

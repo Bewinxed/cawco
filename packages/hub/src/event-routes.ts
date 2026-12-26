@@ -49,6 +49,7 @@ import { unhandled } from "@cawco/core/unhandled";
 import type { WaitTarget } from "@cawco/core/wait-targets";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { externalItemWords } from "@cawco/core/words/external-items";
+import { outsideEventWords } from "@cawco/core/words/outside-events";
 import { taskLinkWords } from "@cawco/core/words/task-links";
 import { botWrote } from "@cawco/providers/bots";
 import { CONNECTOR_MIN_S } from "@cawco/providers/connection/descriptor";
@@ -199,22 +200,6 @@ const matches = (route: EventRouteRow, event: InboundEvent): boolean => {
     .join("\n")
     .slice(0, MATCH_TEXT_MAX);
   return re2(route.regex).test(text);
-};
-
-/** Who sent an event, as a trigger's line names it: its provider, and where. */
-const sourceName = (source: string): string => {
-  const [provider = "", ...rest] = source.split(":");
-  const where = rest.join(":");
-  switch (provider) {
-    case "github":
-      return `GitHub (${where})`;
-    case "conn":
-      return `The connector poll ${where}`;
-    case "hook":
-      return `Relay ${where}`;
-    default:
-      return source;
-  }
 };
 
 /** Who acts: you (the dashboard), or a session through its tools. */
@@ -457,9 +442,13 @@ export const createEventRoutes = ({
     );
   };
 
+  /** The mirror row of the item an event is on; undefined for an event on none. */
+  const itemOf = (row: InboundEventRow) =>
+    row.itemId ? db.intake.item(row.itemId) : undefined;
+
   /** The URL of the item an event is on: its mirror row's, else the event's own; null for an event on none. */
   const itemUrl = (row: InboundEventRow, event: InboundEvent): string | null =>
-    (row.itemId ? db.intake.item(row.itemId) : undefined)?.url ?? event.url;
+    itemOf(row)?.url ?? event.url;
 
   /** Whether a session of the project opened the event's item. */
   const openedHere = (row: InboundEventRow, event: InboundEvent): boolean => {
@@ -549,13 +538,11 @@ export const createEventRoutes = ({
     taskId: string | null
   ): Promise<void> => {
     const url = itemUrl(row, event);
-    const from = sourceName(row.source);
     const title = taskId ? await taskTitle(row.projectId, taskId) : undefined;
     const task =
       taskId && title !== undefined
         ? { id: taskId, name: taskLink(row.projectId, taskId, title) }
         : undefined;
-    const on = task ? ` on ${task.name}` : "";
     const routed = await trigger(row.projectId, {
       kind: "inbound-event",
       thing: {
@@ -564,9 +551,19 @@ export const createEventRoutes = ({
         name: url ?? `${row.source} ${row.deliveryKey}`,
       },
       ...(task ? { task: task.id } : {}),
-      what: `${from} sent ${row.kind}${on}${event.url ? ` (${event.url})` : ""}.`,
+      what: outsideEventWords.line(
+        {
+          ...event,
+          kind: row.kind,
+          source: row.source,
+          item: itemOf(row) ?? null,
+          url: event.url ?? url,
+        },
+        task?.name
+      ),
       delta: eventData(row),
-      who: row.source,
+      // The line says who, where the service does.
+      who: "",
       at: row.receivedAt,
     });
     switch (routed.to) {
