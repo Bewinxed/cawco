@@ -194,8 +194,11 @@ interface Unbuildable {
   why: string;
 }
 
-/** One kept before 2026-12-26 because its toolchain made no build says no such words, so it doesn't read, and the design is built. */
-const UnbuildableSchema: z.ZodType<Unbuildable> = z.object({ why: z.string() });
+/** One kept before 2026-12-27 says no `at`, so it doesn't read and the design is built once more: many were given up for faults of CawCo's own, its pages gone before a project's plugins read them, a plugin of the project's that looked for its app in a design. */
+const UnbuildableSchema: z.ZodType<Unbuildable> = z.object({
+  at: z.number(),
+  why: z.string(),
+});
 
 /** Why no build of design `id` is asked any more (design-backfill.ts); null for one never found so. */
 export function unbuildable(id: string): Unbuildable | null {
@@ -215,6 +218,9 @@ export function keepUnbuildable(id: string, said: Unbuildable | null): void {
     return;
   }
   makeFolderSync(UNBUILDABLE);
-  writeFileSync(`${unbuildablePath(id)}.part`, JSON.stringify(said));
+  writeFileSync(
+    `${unbuildablePath(id)}.part`,
+    JSON.stringify({ ...said, at: Date.now() })
+  );
   renameSync(`${unbuildablePath(id)}.part`, unbuildablePath(id));
 }

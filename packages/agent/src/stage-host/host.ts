@@ -71,6 +71,7 @@ import { stripVTControlCharacters } from "node:util";
 import { QUIET_MS } from "@cawco/core/bounded";
 import { type CodePlace, placeAskedIn } from "@cawco/core/code-place";
 import { intoHead } from "@cawco/core/html-head";
+import { isRecord } from "@cawco/core/is-record";
 import {
   linkedFolder as linkedFolderFrom,
   linkedRebundle,
@@ -2576,7 +2577,9 @@ const BUILDS_DIR = join(OWN_DIR, "builds");
  * plugin out of the build, which writes a build's pages (Astro 7.5
  * `vite-plugin-html`).
  *
- * A plugin of the project's own that makes its app's build reads
+ * A plugin of the project's own that looks for its app in what is built, and
+ * refuses a design's build for having none, is passed over there
+ * ({@link LAST_HOOKS}); one that would change what a design draws reads
  * `CAWCO_STAGE` to stand aside, as one does for Storybook's `STORYBOOK`.
  */
 const APP_ALONE = new Set([
@@ -2643,9 +2646,52 @@ async function flatPlugins(list: unknown): Promise<ConfigPlugin[]> {
   return got && typeof got === "object" ? [got as ConfigPlugin] : [];
 }
 
-/** What a build reads of a config's plugin: its name. */
-interface ConfigPlugin {
-  name?: unknown;
+/** What a build reads of a config's plugin: its name, and its hooks by theirs. */
+type ConfigPlugin = Record<string, unknown>;
+
+/**
+ * The hooks a bundler calls once every module is compiled: a plugin counts,
+ * checks or cuts what its app came to in them. A design's build holds none
+ * of the app's own entries, so one of the project's that finds them missing
+ * throws there ("Kit's start entry was not found": 288 of a night's failed
+ * builds, 2026-12-26, of designs whose every component had compiled). What
+ * it throws is noted and the build goes on without it; a file that doesn't
+ * compile fails before, in the hooks that read and transform it.
+ */
+const LAST_HOOKS = [
+  "buildEnd",
+  "outputOptions",
+  "renderStart",
+  "generateBundle",
+  "writeBundle",
+  "closeBundle",
+];
+
+/** `plugin`'s last hooks ({@link LAST_HOOKS}) kept from failing a design's build, in place: this process makes one build and ends. */
+function kindAtLast(plugin: ConfigPlugin): ConfigPlugin {
+  for (const name of LAST_HOOKS) {
+    const hook = plugin[name];
+    const own = isRecord(hook) ? hook.handler : hook;
+    if (typeof own !== "function") {
+      continue;
+    }
+    const passed = (error: unknown): null => {
+      say("note", {
+        message: `${String(plugin.name)} is passed over in a design's build: its ${name} says ${error instanceof Error ? error.message : String(error)}`,
+      });
+      return null;
+    };
+    const handler = function kept(this: unknown, ...given: unknown[]) {
+      try {
+        const came: unknown = Reflect.apply(own, this, given);
+        return came instanceof Promise ? came.catch(passed) : came;
+      } catch (error) {
+        return passed(error);
+      }
+    };
+    plugin[name] = isRecord(hook) ? { ...hook, handler } : handler;
+  }
+  return plugin;
 }
 
 /**
@@ -3277,9 +3323,9 @@ async function buildCanvas(
     Number.parseInt(bundler.version, 10) < 8
       ? "rollupOptions"
       : "rolldownOptions";
-  const own = (await flatPlugins(config.plugins)).filter(
-    (one) => !(typeof one.name === "string" && APP_ALONE.has(one.name))
-  );
+  const own = (await flatPlugins(config.plugins))
+    .filter((one) => !(typeof one.name === "string" && APP_ALONE.has(one.name)))
+    .map(kindAtLast);
   const out: BuiltRead = {
     bundle: {},
     documents: { canvas: null, page: null },
