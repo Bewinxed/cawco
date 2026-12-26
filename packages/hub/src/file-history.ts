@@ -30,6 +30,7 @@ import type {
   FileRestored,
   FileToucher,
 } from "@cawco/core/file-history";
+import { SESSION_TRAILER, sessionLinkIn } from "@cawco/core/references";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortSha } from "@cawco/core/short-id";
@@ -39,12 +40,8 @@ import type { DbShape } from "./db";
 import type { PlaceRow } from "./db/projects";
 import type { HubLifetimeShape } from "./lifetime";
 
-/** The trailer a landed commit links its session by (landing.ts `LOGS_TRAILER`). */
-const LOGS_TRAILER = "Agent-Logs-Url";
 /** The trailer a restore's commit names the copy it brought back by. */
 const RESTORED_TRAILER = "CawCo-Restored-From";
-/** The session a logs link names: `/session/<id>`. */
-const SESSION_IN_URL = /\/session\/([^/?#]+)/u;
 /** A full commit name, SHA-1's or SHA-256's, or a short one. */
 const COMMIT = /^[0-9a-f]{4,64}$/u;
 /** How long one read or restore may run on its machine. */
@@ -175,7 +172,7 @@ const historyCommand = (path: string, count: number): string =>
     `printf '%s\\n%s\\n%s\\n' "$b" "$f" "$(git config user.email)"`,
     `p=${shellQuote(path)}; t=refs/remotes/origin/$b`,
     copiesAcrossRenames(
-      `git log --max-count=${count} ${shellQuote(`--format=%H%x1f%aI%x1f%an%x1f%ae%x1f%(trailers:key=${LOGS_TRAILER},valueonly,separator=%x1d)%x1f%s%x1e`)}`
+      `git log --max-count=${count} ${shellQuote(`--format=%H%x1f%aI%x1f%an%x1f%ae%x1f%(trailers:key=${SESSION_TRAILER},valueonly,separator=%x1d)%x1f%s%x1e`)}`
     ),
   ].join("\n");
 
@@ -316,7 +313,7 @@ export const createFileHistory = (deps: FileHistoryDeps) => {
   const touchersOf = (copies: ReadCopy[], own: string): FileCopy[] => {
     const sessionOf = (links: string[]) =>
       links
-        .map((url) => ({ url, id: SESSION_IN_URL.exec(url)?.[1] }))
+        .map((url) => ({ url, id: sessionLinkIn(url)?.id }))
         .findLast((link) => link.id !== undefined);
     const linked = copies.map((copy) => sessionOf(copy.links));
     const ids = [

@@ -18,6 +18,7 @@
  *   said" is active the moment it lands.
  */
 import { LET_GO } from "@cawco/core/let-go";
+import { sessionLinkIn } from "@cawco/core/references";
 import { findSecretWords } from "@cawco/core/words/find-secrets";
 import { SvelteSet } from "svelte/reactivity";
 import {
@@ -237,7 +238,10 @@ export class FinderState {
   #settle: ReturnType<typeof setTimeout> | null = null;
   #clock: ReturnType<typeof setInterval> | null = null;
 
-  parsed = $derived(parse(this.text));
+  /** The session link the field holds whole, as pasted from a commit; null for any other words. */
+  linked = $derived(sessionLinkIn(this.text));
+  /** A pasted link is asked for as its session's id, which the names answer. */
+  parsed = $derived(parse(this.linked?.id ?? this.text));
   /** Who said it, with "me" typed counting as You. */
   by = $derived.by((): FindBy | null => {
     if (this.parsed.me) {

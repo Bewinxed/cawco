@@ -15,8 +15,9 @@
  *   placeholder until the copy pass names it), numbered when that name is
  *   taken. Who made it is decided as file history decides it (hub
  *   file-history.ts) from the last commit on HEAD that touched the path:
- *   the session its `Agent-Logs-Url` trailer names (every landing stamps
- *   one, landing.ts); else, run by a session (`CAWCO_INSTANCE_ID`), that
+ *   the session its `Agent-Logs-Url` trailer links, in either form
+ *   (references.ts `SESSION_LINK_PATTERN`; every landing stamps one,
+ *   landing.ts); else, run by a session (`CAWCO_INSTANCE_ID`), that
  *   session, when the commit is on no remote-tracking branch (its own work,
  *   not yet landed: a session's own `git merge origin/main`); else the
  *   person, when its author is the repository's own git email; else the
@@ -41,6 +42,7 @@
  * outlives the binary that wrote it, and a path to one build would go stale
  * at the next update.
  */
+import { SESSION_LINK_PATTERN, SESSION_TRAILER } from "./references";
 import { shellQuote } from "./shell-quote";
 import { keptBothWords } from "./words/kept-both";
 
@@ -123,9 +125,6 @@ for (const suffix of [
   }
 }
 
-/** The trailer every landed commit links its session by (hub landing.ts `LOGS_TRAILER`). */
-const LOGS_TRAILER = "Agent-Logs-Url";
-
 /** How many characters of a session's id name it in a copy's name. */
 const SESSION_CHARS = 8;
 
@@ -152,7 +151,7 @@ export type KeptMaker =
 const makerLines = (): string[] => [
   'h=$(git log -1 --format=%H HEAD -- "$p" 2>/dev/null) || h=',
   "l=",
-  `if [ -n "$h" ]; then l=$(git log -1 --format="%(trailers:key=${LOGS_TRAILER},valueonly)" "$h" | sed -n "s|.*/session/\\([^/?]*\\).*|\\1|p" | tail -n 1) || l=; fi`,
+  `if [ -n "$h" ]; then l=$(git log -1 --format="%(trailers:key=${SESSION_TRAILER},valueonly)" "$h" | sed -nE "s,${SESSION_LINK_PATTERN}.*,\\2,p" | tail -n 1) || l=; fi`,
   // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion in the driver's script, for sh to expand, not this string.
   'if [ -z "$l" ] && [ -n "${CAWCO_INSTANCE_ID:-}" ] && [ -n "$h" ] && [ -z "$(git for-each-ref --contains "$h" refs/remotes 2>/dev/null)" ]; then l=$CAWCO_INSTANCE_ID; fi',
   'me=$(git config user.email | tr "[:upper:]" "[:lower:]") || me=',

@@ -3,6 +3,7 @@ import type { CommandResult } from "@cawco/core/commands/controls";
 import { fenced } from "@cawco/core/fence";
 import type { CheckoutMove, LandsMode } from "@cawco/core/injected";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { referenceHref } from "@cawco/core/references";
 import { ORIGIN_AS_SET, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { knowsNotControl } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
@@ -487,11 +488,6 @@ export interface LandingsHub {
    * its link (linked.ts `reportLines`); empty when it made none.
    */
   readonly madeLines: (item: WorkItemRow) => string;
-  /**
-   * Where a reader opens a session in the dashboard: the link a pull request
-   * carries back, and each landed commit's `Agent-Logs-Url` trailer.
-   */
-  readonly sessionUrl: (instanceId: string) => string;
   /** A task's title as its project's index has it: a pull request's title. */
   readonly taskTitle?: (
     projectId: string,
@@ -542,7 +538,6 @@ export const createLandingRun = ({
   madeLines,
   published,
   report,
-  sessionUrl,
   taskTitle,
   uiMocks,
   update,
@@ -807,7 +802,7 @@ export const createLandingRun = ({
           taken = await takeMocks(workspace, item);
         },
       },
-      logsUrl: sessionUrl(item.instanceId),
+      instanceId: item.instanceId,
       turn: turnOf(item),
       onStepOut: (words) => {
         stepped.push(words);
@@ -927,11 +922,8 @@ export const createLandingRun = ({
    * by that one, in words for a reader who knows nothing of CawCo; one it
    * repeats is left out, whatever findings went with it, as none are here.
    */
-  const pullRequestBody = (item: WorkItemRow, summary: string): string => {
-    const what = item.taskId
-      ? `an attempt at the task “${item.title}”`
-      : `work item ${shortId(item.id)}`;
-    return [
+  const pullRequestBody = (item: WorkItemRow, summary: string): string =>
+    [
       summary.trim(),
       ...unrepeated(
         (db.workItemTexts(item.id).handedIn ?? [])
@@ -939,9 +931,11 @@ export const createLandingRun = ({
           .map((one) => ({ headline: one.headline, summary: one.summary })),
         { headline: "", summary }
       ).map((one) => `${workWords.earlierNotes}\n\n${one.summary.trim()}`),
-      `This is ${what}; its report and transcript: ${sessionUrl(item.instanceId)}`,
+      workWords.pullRequestFrom(
+        item.taskId ? item.title : null,
+        referenceHref("session", item.instanceId)
+      ),
     ].join("\n\n");
-  };
   /**
    * The commit the hub last pushed to `item`'s own branch
    * ({@link landingBranch}): the newest branch landing of every attempt at
@@ -998,7 +992,7 @@ export const createLandingRun = ({
     const pushed = await pushBranch(base, branch, {
       last: lastBranchPush(item),
       lifetime,
-      logsUrl: sessionUrl(item.instanceId),
+      instanceId: item.instanceId,
       run: runIn(workspace, item),
       skip: db.workItemOutputs(item.id),
       stopped: landingStopped(item),

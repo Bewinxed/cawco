@@ -14,13 +14,17 @@
   import { conversationHref } from "./links";
   import SessionCard from "./SessionCard.svelte";
   import { boardStore } from "./stores/board.svelte";
+  import { atMoment } from "./transcript/open-at.svelte";
 
   let {
+    at,
     id,
     panelId,
     panel,
     title,
   }: {
+    /** The moment its "Open session" opens at, for a link that names one. */
+    at?: string;
     /** The session. */
     id: string;
     /** The panel's element id, which the chip's `aria-controls` names. */
@@ -44,7 +48,7 @@
   {#snippet children(shown)}
     <SessionCard
       id={shown}
-      open={conversationHref(shown, boardStore.instanceIndex)}
+      open={atMoment(conversationHref(shown, boardStore.instanceIndex), at)}
     />
   {/snippet}
 </HoverPanel>

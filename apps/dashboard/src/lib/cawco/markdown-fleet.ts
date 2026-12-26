@@ -13,6 +13,8 @@ import type { Skill } from "./skill-chips";
 
 /** What a reference's element is given: the id `find` answered, its kind, and the link's written label. */
 export interface ElementProps {
+  /** A session link's moment (`?at=`), where it opens; none for any other. */
+  at?: string;
   id: string;
   kind: ReferenceKind;
   label?: string;
@@ -23,6 +25,7 @@ export type Drawn =
   | { draw: "link" }
   | { draw: "label" }
   | {
+      at?: string;
       draw: "element";
       element: Component<ElementProps>;
       id: string;

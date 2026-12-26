@@ -23,6 +23,7 @@ import {
   keptFieldOf,
   keptPairOf,
 } from "@cawco/core/kept-both";
+import { referenceHref } from "@cawco/core/references";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortSha } from "@cawco/core/short-id";
 import { keptBothWords } from "@cawco/core/words/kept-both";
@@ -61,20 +62,21 @@ export const keptOnCommits = (stdout: string): KeptOnCommit[] =>
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 export interface KeptBothTasksDeps {
-  /** Where a session opens in the dashboard, and its title as the hub has it (null for one it no longer holds). */
-  readonly session: (instanceId: string) => {
-    title: string | null;
-    url: string;
-  };
+  /** A session's title as the hub has it; null for one it no longer holds. */
+  readonly sessionTitle: (instanceId: string) => string | null;
   readonly tasks: Pick<Tasks, "create" | "list" | "stages">;
 }
 
-export const createKeptBothTasks = ({ session, tasks }: KeptBothTasksDeps) => {
+export const createKeptBothTasks = ({
+  sessionTitle,
+  tasks,
+}: KeptBothTasksDeps) => {
   /** A session as the task names it, linked. */
   const sessionToucher = (instanceId: string): FileToucher => ({
     kind: "session",
     instanceId,
-    ...session(instanceId),
+    title: sessionTitle(instanceId),
+    url: referenceHref("session", instanceId),
   });
 
   /** Who made the sibling, as the task names them. */

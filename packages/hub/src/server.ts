@@ -9844,9 +9844,7 @@ export const createServer = (
       madeLines: madeLinesOf,
       // A landing's pull request goes through the write door (writes.ts).
       writes: writeDoor,
-      // What a pull request an attempt opens links back to and is titled by.
-      sessionUrl: (instanceId) =>
-        `${dashboardUrl(registry)}/session/${instanceId}`,
+      // What a pull request an attempt opens is titled by.
       taskTitle: (projectId, taskId) =>
         db.taskStanding(projectId, taskId)?.title,
       // Both copies a landing kept go to the person as tasks (kept-both-tasks.ts).
@@ -10352,11 +10350,8 @@ export const createServer = (
   // Both copies a landing kept, filed for the person (kept-both-tasks.ts).
   const keptBothTasks = createKeptBothTasks({
     tasks,
-    session: (instanceId) => ({
-      url: `${dashboardUrl(registry)}/session/${instanceId}`,
-      title:
-        db.getInstancesByIds([db.instanceIdOf(instanceId)])[0]?.title ?? null,
-    }),
+    sessionTitle: (instanceId) =>
+      db.getInstancesByIds([db.instanceIdOf(instanceId)])[0]?.title ?? null,
   });
   // A project file's older copies, read where it is checked out (file-history.ts).
   const fileHistory = createFileHistory({
