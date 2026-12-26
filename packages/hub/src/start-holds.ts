@@ -38,6 +38,7 @@ export type StartHoldsContext = Pick<
   | "binaryUpdateStates"
   | "db"
   | "forgetPending"
+  | "releaseParked"
   | "holdSignedOut"
   | "lifetime"
   | "machineCalls"
@@ -382,6 +383,17 @@ export const createStartHolds = (
     resumeSpawn(agent, machineId, row, false);
   };
 
+  /** Session `instanceId` can't start, for `why`: what it was sent fails, with what its row offers back (`refusal`), unless it waits for a sign-in. */
+  const notStarted = (
+    instanceId: string,
+    why: string,
+    refusal?: Parameters<typeof ctx.forgetPending>[4]
+  ): void => {
+    if (!ctx.holdSignedOut(instanceId)) {
+      ctx.forgetPending(instanceId, why, false, "none", refusal);
+    }
+  };
+
   /**
    * Launches a session's process again on its own conversation, on the
    * settings it last ran with and the account its row names: a wake for a
@@ -420,20 +432,16 @@ export const createStartHolds = (
     // send's gate (launches.ts `wakeOf`).
     const wake = launches.wakeOf(machineId, row, relaunch, "claim");
     if ("refused" in wake) {
-      if (ctx.holdSignedOut(instanceId)) {
-        return;
-      }
-      ctx.forgetPending(
-        instanceId,
-        wake.refused.reason,
-        false,
-        "none",
-        wake.refused.refusal
-      );
+      notStarted(instanceId, wake.refused.reason, wake.refused.refusal);
       return;
     }
     const { plan, settled } = wake;
     const revive = settled.payload;
+    // The process a relaunch replaces ends its turn first, which a prompt
+    // would hold for good: its answer goes to the one after.
+    if (relaunch) {
+      ctx.releaseParked(instanceId);
+    }
     // A relaunch replaces the process; what the old one had parked is over.
     // What it was handed and never read its machine hands back once it has
     // stopped it, for this one ({@link takeBack}).
@@ -463,9 +471,7 @@ export const createStartHolds = (
     );
     // It may run on no account: what it was sent fails, saying why, as a wake no account can take does.
     if (sent instanceof ElysiaStatus) {
-      if (!ctx.holdSignedOut(instanceId)) {
-        ctx.forgetPending(instanceId, sent.response.detail, false, "none");
-      }
+      notStarted(instanceId, sent.response.detail);
       return;
     }
     // What a move ended with its old process, said to this one first.

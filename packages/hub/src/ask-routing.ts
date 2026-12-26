@@ -415,6 +415,34 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
           parked.payload.routedTo !== "parent"
       );
 
+  /** Prompt `parked` kept as the hub's own ask (server.ts `keepPrompt`) and refused at its process, in words saying where it waits: the turn it held goes on. */
+  const release = (parked: ArrivingAsk): void => {
+    if (!ctx.keepPrompt(parked)) {
+      return;
+    }
+    const words = ctx.hubAsks.waitsWords(parked.requestId ?? "");
+    if (words !== undefined) {
+      detach(
+        ctx.withdrawPrompt(parked, words),
+        `prompt ${parked.requestId} released`
+      );
+    }
+  };
+
+  /**
+   * Every prompt session `instanceId`'s process waits on, released as it is
+   * to start again: its machine lets the turn end first, which waits on the
+   * prompt, and an answer the hub took meanwhile would go to the process
+   * after it. One opened since is answered where it stands.
+   */
+  const releaseParked = (instanceId: string): void => {
+    for (const parked of ctx.pending.list().filter(holding)) {
+      if (parked.instanceId === instanceId) {
+        release(parked);
+      }
+    }
+  };
+
   /**
    * THE RULE FOR WHAT A PROMPT HOLDS: an approval that waits on the person
    * blocks the one call it is about, never its session's turn, unless they
@@ -444,15 +472,8 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
         .map(({ instanceId }) => instanceId)
     );
     for (const parked of held) {
-      if (!(goesOn.has(parked.instanceId) && ctx.keepPrompt(parked))) {
-        continue;
-      }
-      const words = ctx.hubAsks.waitsWords(parked.requestId ?? "");
-      if (words !== undefined) {
-        detach(
-          ctx.withdrawPrompt(parked, words),
-          `prompt ${parked.requestId} released`
-        );
+      if (goesOn.has(parked.instanceId)) {
+        release(parked);
       }
     }
     const unread = ctx.pending.list().find((parked) => {
@@ -1166,6 +1187,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     settleRefusal,
     askRefusal,
     ownsPermission,
+    releaseParked,
     releaseTurns,
     escalateRoutedAsks,
     forward,

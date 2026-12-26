@@ -1186,6 +1186,8 @@ export interface ClosureContext {
   releaseHeld: (id: string) => void;
   releaseOne: (send: SentMessageRow) => void;
   releaseOwed: (of: { instanceId: string } | { machineId: string }) => void;
+  /** ask-routing.ts `releaseParked`: every prompt a session's process waits on, kept by the hub and refused there, as the session is to start again. */
+  releaseParked: (instanceId: string) => void;
   /** Reads what each harness's prompt holds again (ask-routing.ts `releaseTurns`). */
   releaseTurns: () => void;
   removalOf: (account: Account) => { moving: number; staying: number };
