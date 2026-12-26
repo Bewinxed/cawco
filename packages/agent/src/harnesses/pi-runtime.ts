@@ -149,6 +149,7 @@ import {
   type QuietNote,
   quietNoteOf,
   resolvePiModel,
+  SEND_ENTRY,
   textOf,
   toBlocks,
 } from "./pi-services";
@@ -1656,7 +1657,11 @@ class PiSession implements HarnessSession {
         const sent = this.#reading;
         if (sent && message.role === "user") {
           this.#reading = undefined;
-          // pi appends after notifying listeners, in the same synchronous run.
+          // pi appends after notifying listeners, in the same synchronous run:
+          // what is written here stands right above the message in its file.
+          this.#session.sessionManager.appendCustomEntry(SEND_ENTRY, {
+            uuid: sent,
+          });
           queueMicrotask(() =>
             this.#ctx.frame({
               type: "system",
