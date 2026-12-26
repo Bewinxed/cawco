@@ -56,6 +56,7 @@
   import { appear, revealOn } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
+  import LateModule from "#lib/platform/LateModule.svelte";
   import { frameIn, hostOf } from "#lib/platform/lone-frame.svelte.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
@@ -1697,7 +1698,7 @@
          meanwhile. A component artifact's frame stands in its design graph's
          stage (the graph's chrome round it, the panel's DOM). -->
     {#if paneSheet.inGraph && paneSheet.graph}
-      {const DesignGraph = $derived((await designGraphModule()).default)}
+      {const graph = $derived(paneSheet.graph)}
       <!-- Covered at 1% opacity, never none, or the browser gives the stage's
            page one animation frame a second and its drawing takes that much
            longer (decisions/host/embed-boot.svelte.ts `UNSHOWN`).
@@ -1712,59 +1713,63 @@
              takes its room on its own page (DesignGraph). What it holds (the
              person's dial values, their states, what they brought in front)
              is its artifact's: another artifact's graph starts with none. -->
-        {#key paneSheet.graph.artifactId}
-          <DesignGraph
-            bind:foot={graphFoot}
-            bind:head={paneSheet.graphHead}
-            changesTools={changesBar}
-            modeTools={modeBar}
-            {modeCompact}
-            page={paneSheet.graph.page}
-            ask={paneSheet.graph.ask}
-            files={paneSheet.graph.files}
-            frame={frameTags}
-            inspector={paneSheet.inspector}
-            link={paneSheet.graph.link}
-            keptDials={paneSheet.keptDials}
-            artifactId={paneSheet.graph.artifactId}
-            memory={graphMemory(paneSheet.graph.artifactId)}
-            keptTuned={paneSheet.keptTuned}
-            startFace={paneSheet.startFace}
-            ondials={(values) => {
-              // His dial values are the artifact's: its doc's `dials`, which
-              // the panel's Send counts and artifact_read answers.
-              const refused = paneDoc.doc?.keep("dials", values);
-              if (refused) {
-                paneNotice.say({ message: refused, again: null });
-              }
-            }}
-            picked={paneSheet.keptPick}
-            onpick={(key) => {
-              // His pick among a design's directions is the artifact's: its doc's `picked`, which artifact_read answers.
-              const refused = paneDoc.doc?.keep("picked", key);
-              if (refused) {
-                paneNotice.say({ message: refused, again: null });
-              }
-            }}
-            ontuned={(records) => {
-              // His tuning of every move is the artifact's: its doc's `tuned` map, which artifact_read answers.
-              const refused = paneDoc.doc?.keepTuned(records);
-              if (refused) {
-                paneNotice.say({ message: refused, again: null });
-              }
-            }}
-            spec={paneSheet.graph.spec}
-            stale={paneDoc.linkDown !== null}
-            tune={tuneFace}
-            tuning={paneTune.on}
-            ontune={(on) => {
-              // The face closed from its own glyph turns Tune off.
-              if (!on && paneTune.on) {
-                paneTune.setOn(false);
-              }
-            }}
-          />
-        {/key}
+        <LateModule load={designGraphModule}>
+          {#snippet children({ default: DesignGraph })}
+            {#key graph.artifactId}
+              <DesignGraph
+                bind:foot={graphFoot}
+                bind:head={paneSheet.graphHead}
+                changesTools={changesBar}
+                modeTools={modeBar}
+                {modeCompact}
+                page={graph.page}
+                ask={graph.ask}
+                files={graph.files}
+                frame={frameTags}
+                inspector={paneSheet.inspector}
+                link={graph.link}
+                keptDials={paneSheet.keptDials}
+                artifactId={graph.artifactId}
+                memory={graphMemory(graph.artifactId)}
+                keptTuned={paneSheet.keptTuned}
+                startFace={paneSheet.startFace}
+                ondials={(values) => {
+                  // His dial values are the artifact's: its doc's `dials`, which
+                  // the panel's Send counts and artifact_read answers.
+                  const refused = paneDoc.doc?.keep("dials", values);
+                  if (refused) {
+                    paneNotice.say({ message: refused, again: null });
+                  }
+                }}
+                picked={paneSheet.keptPick}
+                onpick={(key) => {
+                  // His pick among a design's directions is the artifact's: its doc's `picked`, which artifact_read answers.
+                  const refused = paneDoc.doc?.keep("picked", key);
+                  if (refused) {
+                    paneNotice.say({ message: refused, again: null });
+                  }
+                }}
+                ontuned={(records) => {
+                  // His tuning of every move is the artifact's: its doc's `tuned` map, which artifact_read answers.
+                  const refused = paneDoc.doc?.keepTuned(records);
+                  if (refused) {
+                    paneNotice.say({ message: refused, again: null });
+                  }
+                }}
+                spec={graph.spec}
+                stale={paneDoc.linkDown !== null}
+                tune={tuneFace}
+                tuning={paneTune.on}
+                ontune={(on) => {
+                  // The face closed from its own glyph turns Tune off.
+                  if (!on && paneTune.on) {
+                    paneTune.setOn(false);
+                  }
+                }}
+              />
+            {/key}
+          {/snippet}
+        </LateModule>
       </div>
     {:else}
       {@render frameTags()}

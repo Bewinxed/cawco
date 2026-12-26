@@ -3,9 +3,7 @@
    * A project's page, loaded as a project's tab first draws it: its views
    * (the board's flow, the calendar, the tables, the media players) are
    * 2.7 MB of source no conversation draws, which the session page loaded
-   * and ran before its first frame. The server awaits it as it draws a
-   * project's tab (the template's `await`), so its first paint stands as
-   * before, and the page keeps the server's while it loads.
+   * and ran before its first frame (LateModule).
    */
   const projectPage = () => import("../project/ProjectPage.svelte");
 </script>
@@ -34,6 +32,7 @@
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
   import { styleRan } from "#lib/platform/motion/style-ran.js";
+  import LateModule from "#lib/platform/LateModule.svelte";
   import OwnRoot from "#lib/platform/served-root/OwnRoot.svelte";
   import ServedRoot from "#lib/platform/served-root/ServedRoot.svelte";
   import { servedPrefix } from "#lib/platform/served-root/served-root.js";
@@ -589,14 +588,17 @@
                  once (project-seed.ts). -->
             {#if shown}
               {const projectId = $derived(projectOfTab(paneId) ?? "")}
-              {const ProjectPage = $derived((await projectPage()).default)}
               <div class="flex min-h-0 min-w-0 flex-1 flex-col under-bar-float">
                 <RegionBoundary face="page" part="page">
-                  <ProjectPage
-                    front={isActive && seen}
-                    {projectId}
-                    seed={seedFor(projectId)}
-                  />
+                  <LateModule load={projectPage}>
+                    {#snippet children({ default: ProjectPage })}
+                      <ProjectPage
+                        front={isActive && seen}
+                        {projectId}
+                        seed={seedFor(projectId)}
+                      />
+                    {/snippet}
+                  </LateModule>
                 </RegionBoundary>
               </div>
             {/if}
