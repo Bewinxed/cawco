@@ -6,11 +6,16 @@ import {
   type CommentAttachment,
   eachFileOnce,
   type Pin,
+  type Said,
 } from "@cawco/core/comments/model";
 import { field, type MatchEntry, matchOf, parse } from "@cawco/core/find-match";
 import { pinName } from "@cawco/core/pin-name";
+import { newId } from "#lib/platform/id.js";
 import { readAs } from "../find/mention.svelte";
-import type { PendingFile } from "../transcript/composer-draft.svelte";
+import type {
+  DraftContent,
+  PendingFile,
+} from "../transcript/composer-draft.svelte";
 
 /** The words a pin is found by (Find's engine, core find-match): its number, its words, where it stands, and whether it is open. */
 const searchEntry = (pin: Pin): MatchEntry => ({
@@ -90,6 +95,8 @@ export const attachedTo = (pin: Pin): CommentAttachment[] =>
 
 /** The next comment's draft, beside the replies' (by pin id): comment-drafts.svelte.ts. */
 export const NEXT_COMMENT = "next";
+/** Send all's note, the one kept beside the comments held. */
+export const HELD_NOTE = "held";
 
 /** What a comment carries, from the files its draft held: each the hub has, as the doc keeps it. */
 export const commentAttachments = (files: PendingFile[]): CommentAttachment[] =>
@@ -109,3 +116,18 @@ export const commentAttachments = (files: PendingFile[]): CommentAttachment[] =>
         ]
       : []
   );
+
+/** {@link commentAttachments} the other way: what was said back in a draft, each file the hub has by its reference. */
+export const saidDraft = ({ attachments = [], text }: Said): DraftContent => ({
+  canvas: null,
+  files: attachments.map(({ kind, ...file }) => ({
+    ...file,
+    ...(kind === "file" ? {} : { as: kind }),
+    ...(kind === "image" ? { preview: file.ref } : {}),
+    id: newId(),
+    progress: 1,
+  })),
+  images: [],
+  text,
+  texts: [],
+});

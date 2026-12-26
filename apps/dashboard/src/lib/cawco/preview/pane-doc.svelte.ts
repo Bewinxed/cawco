@@ -9,6 +9,7 @@ import {
   pinHeld,
   type RefusedReplies,
   type RefusedWrites,
+  type Said,
   withKeptReplies,
 } from "@cawco/core/comments/model";
 import { hasPinParts } from "@cawco/core/comments/validate";
@@ -21,7 +22,7 @@ import { previewWords } from "@cawco/core/words/preview";
 import { typedWords } from "@cawco/core/words/typed-words";
 import { untrack } from "svelte";
 import { z } from "zod";
-import { ThreadEntrySchema } from "#lib/cawco/stored-shapes.js";
+import { SaidSchema, ThreadEntrySchema } from "#lib/cawco/stored-shapes.js";
 import { graceWhile } from "#lib/platform/grace-while.svelte.js";
 import { readJson, unstore, writeJson } from "#lib/platform/storage.js";
 import { holdArtifact, noteArtifact } from "../artifact-names.svelte";
@@ -92,7 +93,7 @@ export class PaneDoc {
    * the held comments still held and the note as written, ready to send
    * again. Kept on the device; a reload keeps it.
    */
-  sendRefused = $state.raw<{ note: string; why: string } | null>(null);
+  sendRefused = $state.raw<{ note: Said; why: string } | null>(null);
 
   /** What the person wrote and hasn't sent, as this device holds it (unsent-store.ts): what a page's own storage kept before the update core unsent-words.ts names, and what they typed on the page that couldn't go back. */
   #kept = $state.raw<UnsentDraft[]>([]);
@@ -263,7 +264,7 @@ export class PaneDoc {
   readonly heldCount = $derived(this.pins.filter(pinHeld).length);
 
   /** Send all: every held comment and reply let go in one write with the note; the hub's next delivery carries them (core `sendHeld`). */
-  readonly sendHeldNow = (note: string): string | null => {
+  readonly sendHeldNow = (note: Said): string | null => {
     if (!this.doc) {
       return previewWords.lostComments.sent;
     }
@@ -361,7 +362,16 @@ export class PaneDoc {
       );
       this.sendRefused = readJson(
         sendRefusedKey(id),
-        z.object({ note: z.string(), why: z.string() }).nullable(),
+        z
+          .object({
+            // Its words alone, as a tab before notes took files kept them.
+            note: z.union([
+              SaidSchema,
+              z.string().transform((text) => ({ text })),
+            ]),
+            why: z.string(),
+          })
+          .nullable(),
         null
       );
       // A chip naming this artifact, a pin or a card of it reads it live from here.
@@ -485,7 +495,7 @@ export class PaneDoc {
   }
 
   /** `next` as the pane keeps it, on the device too. */
-  keepSendRefused(id: string, next: { note: string; why: string } | null) {
+  keepSendRefused(id: string, next: { note: Said; why: string } | null) {
     this.sendRefused = next;
     if (next) {
       writeJson(sendRefusedKey(id), next);

@@ -11675,7 +11675,8 @@ export const createServer = (
     },
     // The person's note, their words alone with the page beside them for
     // the agent; or their act, CawCo's notice of it.
-    tell: (instance, said, uuid) => sendYours(instance, said, { uuid }),
+    tell: (instance, said, uuid, carried) =>
+      sendYours(instance, said, { uuid, carried }),
     // The person on a page whose session takes no input: a trigger on it (triggers.ts).
     trigger: (projectId, event) => triggers.route(projectId, event),
     // The send's own record: unread while pending, then the turn that read

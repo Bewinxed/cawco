@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { Said } from "@cawco/core/comments/model";
   import { detach } from "@cawco/core/detach";
-  import { commentEntry, commentParts } from "@cawco/core/task-comment-files";
+  import { commentParts } from "@cawco/core/task-comment-files";
   import { commentWords } from "@cawco/core/words/comments";
   import { waitWords } from "@cawco/core/words/waits";
-  import { untrack } from "svelte";
   /**
    * A task's activity: what was said about it (its `## Comments`) and what
    * happened to it (its file's history, task-history.ts), in one stream,
@@ -32,10 +31,7 @@
   import tasksActivityBones from "#lib/components/ui/skeleton/bones/tasks-activity.bones.json";
   import tasksActivityEmptyBones from "#lib/components/ui/skeleton/bones/tasks-activity.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { failureWords, unreachable } from "#lib/platform/hub-read.js";
-  import { idForWords, type SentWords } from "#lib/platform/id.js";
   import CommentComposer from "../preview/CommentComposer.svelte";
-  import { type HeldDraft, holdBox } from "../preview/comment-drafts.svelte";
   import RowFault from "../RowFault.svelte";
   import { type Reader, readerSkills } from "../reader-skills.svelte";
   import { setSkills, skillsOf } from "../skill-chips";
@@ -43,6 +39,7 @@
     type ActivityLine,
     type ActivityPiece,
   } from "./ActivityStream.svelte";
+  import { TaskCommenting } from "./task-comment.svelte";
 
   let {
     projectId,
@@ -74,7 +71,7 @@
       | { id: string; kind: "live"; session: string }
       | { kind: "resumes" }
       | null;
-    /** Writes the comment said, under the id this box chooses for it (`sendComment`); throws the hub's refusal. */
+    /** Writes the comment said, under the id this box chooses for it; throws the hub's refusal. */
     oncomment: (said: Said, id: string) => Promise<void>;
   } = $props();
 
@@ -88,48 +85,10 @@
   setSkills(() => heardSkills);
 
   /** Your comment on this task, kept across a reload as a page's is. */
-  let held = $state.raw<HeldDraft | null>(null);
-  /** Its box's name, one value however often the task is read again. */
-  const box = $derived(`task-comment:${projectId}:${taskId}`);
-  $effect.pre(() => {
-    const named = box;
-    const mine = untrack(() => holdBox(named));
-    held = mine;
-    return () => mine.release();
-  });
-  let commenting = $state(false);
-  let commentRefused = $state("");
-  /** The comment never reached the hub: its line offers Send again. */
-  let commentAgain = $state(false);
-  /** What a comment that did not go through said, and its id: the same again is the same comment. */
-  let unsent: SentWords | null = null;
-  /** The comment goes; a refusal puts all of it back, with the hub's reason over it. */
-  async function sendComment({ draft, keeping }: HeldDraft, comment: Said) {
-    commenting = true;
-    commentRefused = "";
-    commentAgain = false;
-    unsent = idForWords(
-      unsent,
-      commentEntry(comment.text, comment.attachments)
-    );
-    try {
-      await oncomment(comment, unsent.id);
-      unsent = null;
-      draft.settle();
-      keeping.end();
-    } catch (error) {
-      if (draft.unsent) {
-        draft.fill(draft.unsent);
-        draft.settle();
-      }
-      commentAgain = unreachable(error);
-      commentRefused = commentAgain
-        ? "Your comment may not have gone: the hub didn't answer. It's back in the field. Send again once the hub answers, and it goes once."
-        : failureWords(error);
-    } finally {
-      commenting = false;
-    }
-  }
+  const commenting = new TaskCommenting(
+    () => `task-comment:${projectId}:${taskId}`,
+    (comment, id) => oncomment(comment, id)
+  );
 
   const who = (name: string) => (name === "you" ? "You" : name);
 
@@ -300,19 +259,19 @@
     />
   </SkeletonOf>
   <div data-slot="composer" class="flex flex-col gap-inside">
-    {#if held}
-      {const mine = $derived(held)}
+    {#if commenting.held}
+      {const box = $derived(commenting.held)}
       <CommentComposer
         action="Comment"
-        draft={mine.draft}
-        onchange={() => mine.keeping.changed()}
+        draft={box.draft}
+        onchange={() => box.keeping.changed()}
         onsubmit={(said) => {
-          detach(sendComment(mine, said), "sendComment");
+          detach(commenting.send(said), "sendComment");
         }}
         placeholder={commentWords.taskHint}
-        sendAgain={commentAgain}
-        sendError={commentRefused}
-        sending={commenting}
+        sendAgain={commenting.again}
+        sendError={commenting.refused}
+        sending={commenting.sending}
         to={reader}
       />
     {/if}

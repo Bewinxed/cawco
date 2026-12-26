@@ -6,7 +6,7 @@ import { untrack } from "svelte";
 import { reportError } from "#lib/platform/error-report.js";
 import { afterPaint } from "../workspace/warm.svelte";
 import type { CommentDrafts } from "./comment-drafts.svelte";
-import { NEXT_COMMENT } from "./comment-rows";
+import { HELD_NOTE, NEXT_COMMENT } from "./comment-rows";
 import type { PaneSubject } from "./pane-subject.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
 
@@ -84,6 +84,13 @@ export class CommentKit {
   readonly nextDraft = $derived.by(() =>
     this.drafts && this.#deps.paneSubject.artifactId
       ? this.drafts.draft(NEXT_COMMENT)
+      : null
+  );
+
+  /** Send all's note, with the comments held. */
+  readonly noteDraft = $derived.by(() =>
+    this.drafts && this.#deps.paneSubject.artifactId
+      ? this.drafts.draft(HELD_NOTE)
       : null
   );
 

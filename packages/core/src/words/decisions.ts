@@ -46,8 +46,7 @@ export const decisionsWords = {
   makeTasks: "Make tasks",
   making: "Making tasks…",
   /** The docked note for the session that wrote the page. */
-  note: "Add a note…",
-  noteLabel: "Add a note for the session",
+  noteHint: { full: "Add a note for the session", short: "Add a note" },
   /** A card's own note: its act (`what` the card names it, else a note), its field's name, its placeholder. */
   addNote: (what: string) => `Add ${what}`,
   aNote: "a note",

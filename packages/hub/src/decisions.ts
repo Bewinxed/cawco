@@ -46,7 +46,11 @@
  */
 
 import type { ChoiceEntry } from "@cawco/core/choices";
-import { SEND_WRITES_MAX } from "@cawco/core/comments/model";
+import {
+  eachFileOnce,
+  type Said,
+  SEND_WRITES_MAX,
+} from "@cawco/core/comments/model";
 import {
   type AfterLinks,
   cardDecided,
@@ -82,6 +86,8 @@ import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { Artifacts } from "./artifacts/service";
 import type { ArtifactTaker } from "./artifacts/taker";
 import type { WriteKeyring } from "./artifacts/write-key";
+import { CarriedFiles } from "./carried-files";
+import { commentAttachment } from "./comment-attachment";
 import type { ArtifactRow } from "./db/artifacts";
 import type { PublicInstanceRow } from "./db/instances";
 import { DECISION_OWN_WORDS, DECISION_TIMES } from "./db/migration-names";
@@ -102,7 +108,7 @@ import {
 } from "./project-folder";
 import type { ProblemsOf } from "./refusal";
 import type { Tasks } from "./tasks";
-import type { TriggerEvent } from "./trigger-event";
+import type { Carried, TriggerEvent } from "./trigger-event";
 import type { Routed } from "./triggers";
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/u;
@@ -446,7 +452,9 @@ export interface DecisionsDeps {
   tell: (
     instance: InstanceRow,
     said: PersonsSend,
-    uuid: string
+    uuid: string,
+    /** The pictures and files that came with them. */
+    carried?: Carried
   ) => string | undefined;
   /** A trigger on a page whose session takes no input now, to the router (triggers.ts `route`): who took it, or why none did. */
   trigger: (projectId: string, event: TriggerEvent) => Promise<Routed>;
@@ -956,7 +964,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
     name: string,
     what: string,
     delta: string,
-    said: PersonsSend
+    said: PersonsSend,
+    carried?: Carried
   ): TriggerEvent => ({
     kind: "person-request",
     thing: {
@@ -966,7 +975,10 @@ export const createDecisions = (deps: DecisionsDeps) => {
     },
     what,
     delta,
-    ...(said.by === "you" ? { personSaid: [said.words] } : {}),
+    ...(said.by === "you"
+      ? { personSaid: said.personSaid ?? [said.words] }
+      : {}),
+    ...(carried ? { carried } : {}),
     who: "you",
     ...(read.writer
       ? { own: { kind: "said", to: read.writer.instanceId, said } }
@@ -1498,19 +1510,27 @@ export const createDecisions = (deps: DecisionsDeps) => {
     return { read, problems };
   };
 
-  /** The person's note on page `name`: said to the session that hears it, as their own words, or to Caw. */
+  /** The person's note on page `name`: said to the session that hears it, as their own words with what they attached, or to Caw. */
   const noted = async (
     projectId: string,
     name: string,
     read: DecisionPageRead,
     to: ReturnType<typeof heardBy>,
-    words: string
+    { attachments, text }: Said
   ) => {
+    const files = new CarriedFiles();
+    const words = files.said(text, attachments);
+    const { carried } = files;
     const page = `They wrote it on the decision page “${read.title}” (decisions/${name}/).`;
-    const said: PersonsSend = { by: "you", words, note: page };
+    const said: PersonsSend = {
+      by: "you",
+      words,
+      personSaid: text ? [text] : [],
+      note: page,
+    };
     if ("instance" in to) {
       const refused = untaken(
-        deps.tell(to.instance, said, crypto.randomUUID())
+        deps.tell(to.instance, said, crypto.randomUUID(), carried)
       );
       if (refused) {
         return refused;
@@ -1526,7 +1546,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
         name,
         `The person wrote a note on the decision page “${read.title}”. ${handedToCaw(read)}`,
         words,
-        said
+        said,
+        carried
       )
     );
     const refused = unrouted(routed);
@@ -1670,14 +1691,14 @@ export const createDecisions = (deps: DecisionsDeps) => {
     /**
      * The person's send on a page: I'm done picking (no words), the page's
      * Send, which decides it (through the artifact's Send, which applies a
-     * setup page's Setup too, whoever hears it); or a note (words), said to
-     * its session as the person's own words and never a Send of the page.
+     * setup page's Setup too, whoever hears it); or a note (words, or files
+     * alone), said to its session as the person's own words and never a Send of the page.
      * Its session hears it; an ended one's goes to Caw.
      */
     async send(
       projectId: string,
       name: string,
-      text: string | undefined,
+      note: Said,
       writes?: { keyring: WriteKeyring; sent: string }
     ) {
       const found = await find(projectId, name);
@@ -1706,10 +1727,13 @@ export const createDecisions = (deps: DecisionsDeps) => {
           });
         }
       }
-      const words = text?.trim() || undefined;
       const to = heardBy(read);
-      if (words) {
-        return await noted(projectId, name, read, to, words);
+      const said = {
+        text: note.text.trim(),
+        attachments: eachFileOnce(note.attachments ?? []),
+      };
+      if (said.text || said.attachments.length > 0) {
+        return await noted(projectId, name, read, to, said);
       }
       return await sendPage(projectId, name, read, read.artifactId, to);
     },
@@ -1974,6 +1998,8 @@ export const decisionRoutes = (
       {
         body: t.Object({
           text: t.Optional(t.String()),
+          /** What the note carries, each uploaded first (`POST /api/files`). */
+          attachments: t.Optional(t.Array(commentAttachment)),
           writes: t.Optional(
             t.String({
               maxLength: SEND_WRITES_MAX,
@@ -1987,7 +2013,7 @@ export const decisionRoutes = (
         decisions.send(
           params.id,
           params.name,
-          body.text,
+          { text: body.text ?? "", attachments: body.attachments ?? [] },
           body.writes === undefined
             ? undefined
             : { sent: body.writes, keyring: keyringOf(request) }

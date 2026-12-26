@@ -7,6 +7,7 @@
  */
 import type { ArtifactDoes, ArtifactKind } from "./artifact-kinds";
 import type { Changed } from "./changed-things";
+import type { CommentAttachment } from "./comments/model";
 import type { MapChange, MapDoc } from "./doc-maps";
 import type { HeldSends, SentTo } from "./held-sends";
 import type { PageFaultsKept } from "./page-faults";
@@ -109,6 +110,8 @@ export interface ChangedItem {
 /** The person's note with what they held, kept until the delivery that carries them (`meta.heldNote`). */
 export interface HeldNote {
   at: string;
+  /** What it carries, stored on the hub by reference. */
+  attachments?: CommentAttachment[];
   text: string;
 }
 

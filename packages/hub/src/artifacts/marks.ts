@@ -16,7 +16,7 @@ import {
   unheardEntries,
   writeDelivery,
 } from "@cawco/core/comments/model";
-import { docMeta, getMeta, setMeta } from "@cawco/core/doc-meta";
+import { docMeta, getMeta, type HeldNote, setMeta } from "@cawco/core/doc-meta";
 import type { SendTaken } from "@cawco/core/held-sends";
 import {
   artifactCommentsNotice,
@@ -35,6 +35,7 @@ import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import {
   askedAgainLine,
   elsewhereSection,
+  notedFilesLine,
   notedLine,
 } from "@cawco/core/words/comment-lines";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
@@ -368,7 +369,9 @@ export const createMarks = (ctx: MarksContext) => {
         (entry) => entry.by === "person" && !entry.held
       ),
     }));
-    const files = carryAttachments(
+    const files = new CarriedFiles();
+    carryAttachments(
+      files,
       said,
       (pin) => held.picture(row.id, pin.id) ?? undefined
     );
@@ -489,10 +492,10 @@ export const createMarks = (ctx: MarksContext) => {
    * crop, in the order attached. A picture's number is its place in the message.
    */
   const carryAttachments = (
+    files: CarriedFiles,
     said: { entries: ThreadEntry[]; pin: Pin }[],
     crop: (of: Pin) => string | undefined
-  ): CarriedFiles => {
-    const files = new CarriedFiles();
+  ): void => {
     for (const { entries, pin } of said) {
       const picture = crop(pin);
       if (picture) {
@@ -502,8 +505,14 @@ export const createMarks = (ctx: MarksContext) => {
         files.add(entry.attachments);
       }
     }
-    return files;
   };
+  /** The person's note with the comments they held, as its delivery's own section: its words, and what it carries. */
+  const noteSection = (
+    { attachments, text }: HeldNote,
+    files: CarriedFiles
+  ): string[] => [
+    files.said(text.trim() ? notedLine(text) : notedFilesLine, attachments),
+  ];
   /** Each owed pin's section of artifact `artifact`, its link with it, what it carries named as the delivery carries it. */
   const pinSections = (
     artifact: string,
@@ -631,12 +640,15 @@ export const createMarks = (ctx: MarksContext) => {
       return "nothing";
     }
     const url = ctx.addressOf(id, doc);
-    const files = carryAttachments(
+    // The person's note with what they held goes with the first delivery that carries any of it, ahead of them.
+    const note = only || owed.length === 0 ? undefined : heldNoteOf(doc);
+    const files = new CarriedFiles();
+    const noted = note ? noteSection(note, files) : [];
+    carryAttachments(
+      files,
       owed.map((pin) => ({ pin, entries: unheardEntries(pin) })),
       (pin) => held.picture(id, pin.id) ?? undefined
     );
-    // The person's note with what they held goes with the first delivery that carries any of it.
-    const note = only ? undefined : heldNoteOf(doc);
     const { by, elsewhere } = whoseWord(
       row,
       instance,
@@ -645,7 +657,7 @@ export const createMarks = (ctx: MarksContext) => {
     const worked = questionsWorked(row, instance, owed);
     const marks = [
       ...(elsewhere ? [elsewhereSection(elsewhere, row.id)] : []),
-      ...(note && owed.length > 0 ? [notedLine(note.text)] : []),
+      ...noted,
       ...pinSections(
         row.id,
         owed,
@@ -680,7 +692,7 @@ export const createMarks = (ctx: MarksContext) => {
       return outcome;
     }
     untakenMarks.delete(id);
-    if (note && owed.length > 0) {
+    if (note) {
       noteHeard(id, note.at);
     }
     const inked = owed.flatMap((pin) =>

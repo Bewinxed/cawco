@@ -84,7 +84,7 @@
   import CoverState from "./CoverState.svelte";
   import { ChangeTour, lineOfActivity } from "./change-tour.svelte";
   import { CommentKit } from "./comment-kit.svelte";
-  import { NEXT_COMMENT } from "./comment-rows";
+  import { HELD_NOTE, NEXT_COMMENT } from "./comment-rows";
   import { downStatesAhead, downStatesModule } from "./down-states-module";
   import { frameNode } from "./frame-node.svelte";
   import {
@@ -1419,7 +1419,16 @@
       bind:this={rail}
       down={paneDoc.linkDown}
       held={paneDoc.heldCount}
-      onsendheld={paneDoc.sendHeldNow}
+      note={commentKit.noteDraft}
+      noteTo={{ session: instanceId }}
+      onnote={() => commentKit.drafts?.changed(HELD_NOTE)}
+      onsendheld={(said) => {
+        const refused = paneDoc.sendHeldNow(said);
+        if (refused === null) {
+          commentKit.drafts?.discard(HELD_NOTE);
+        }
+        return refused;
+      }}
       onsendrefusedclosed={() => {
         if (paneSubject.artifactId) {
           paneDoc.keepSendRefused(paneSubject.artifactId, null);

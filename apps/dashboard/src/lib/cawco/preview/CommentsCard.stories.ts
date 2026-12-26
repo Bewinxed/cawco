@@ -4,6 +4,7 @@
  * on a phone the sheet that stands in its place, its list, bar and thread
  * the product's own on stand-in comments, no store read.
  */
+import tabIcon from "#lib/assets/brand/tab-icon-working.png";
 import CommentsCardFrame from "./comments-card-frame.svelte";
 
 export default {
@@ -51,5 +52,50 @@ export const Searching = {
 /** A comment's thread open beside the list, longer than the card: it scrolls between its title and its reply; on a phone in the sheet, Close and Back leading its bar. */
 export const ThreadOpen = {
   args: { threaded: true },
+  parameters: { viewport: 1440 },
+};
+
+const HOLDING = [
+  {
+    held: true,
+    on: "Pricing table",
+    said: ["The second column wraps at 1280."],
+  },
+  {
+    held: true,
+    on: "Monthly or annual, the switch over the plans",
+    said: ["Say how much annual saves before I press it."],
+  },
+  { on: "Footer", said: ["The links are one step too grey."] },
+];
+
+/** Two comments held: Send, with their count, ends the bar; pressed, the note to go with them unfolds under it. */
+export const Holding = {
+  args: { comments: HOLDING },
+  parameters: { viewport: 1440 },
+};
+
+/** Send all the hub wouldn't keep: the note stands open again, its words and its picture as they were, and why over them. */
+export const NoteRefused = {
+  args: {
+    comments: HOLDING,
+    refused: {
+      note: {
+        attachments: [
+          {
+            height: 512,
+            kind: "image",
+            mediaType: "image/png",
+            name: "pricing-1280.png",
+            ref: tabIcon,
+            size: 48_213,
+            width: 780,
+          },
+        ],
+        text: "/frontend-design first, then these two together: they are the same row at 1280.",
+      },
+      why: "This page's comments hold 4,198,400 of 4,198,400 bytes, so they hold no more. Resolve or delete a comment, then try again.",
+    },
+  },
   parameters: { viewport: 1440 },
 };

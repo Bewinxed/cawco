@@ -42,6 +42,9 @@ const NOTED = "- My note with these comments: ";
 /** A delivery's line for the person's note with the comments they held and sent together. */
 export const notedLine = (text: string): string => saidLine(NOTED, text);
 
+/** What stands over the files the person sent with the comments they held, where they wrote no note. */
+export const notedFilesLine = "- With all of these comments:";
+
 /** A delivery's line for what an update changed under a comment the agent didn't answer: its element, before and after. */
 export const askedAgainLine = (item: ChangedItem): string =>
   `- Your update changed ${item.element ?? "it"}${item.before === undefined ? "" : ` from ${JSON.stringify(item.before)}`} to ${JSON.stringify(item.after ?? item.label)}${item.moved ? ", and moved it" : ""}.`;

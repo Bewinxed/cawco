@@ -5,7 +5,6 @@
  * the brief of a session started on the task says some of them
  * ({@link BriefSays}).
  */
-import { attachedLines } from "@cawco/core/comments/deliver";
 import { commentParts } from "@cawco/core/task-comment-files";
 import { CarriedFiles } from "./carried-files";
 import type { TaskPiece } from "./db/stored-types";
@@ -17,10 +16,7 @@ export type BriefSays = (piece: TaskPiece) => boolean;
 /** The person's comment `entry` as a message says it: their words, then a line for each thing it carries, which `files` takes along. */
 export const commentSaid = (entry: string, files: CarriedFiles): string => {
   const { attachments, words } = commentParts(entry);
-  files.add(attachments);
-  return [words, ...attachedLines(attachments, files.rides)]
-    .filter(Boolean)
-    .join("\n");
+  return files.said(words, attachments);
 };
 
 /** What the person wrote of comments `entries`: their words, and nothing of one that is files alone. */

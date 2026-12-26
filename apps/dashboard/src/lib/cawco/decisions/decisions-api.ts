@@ -3,6 +3,7 @@
  * plain requests: the project page's Decisions tab reads and acts through
  * them. Each refusal is thrown in the hub's own words.
  */
+import type { Said } from "@cawco/core/comments/model";
 import type {
   DecisionPageRead,
   DecisionSent,
@@ -31,23 +32,23 @@ export async function readDecision(
  * I'm done picking (no words), the page's Send, carrying what a frame open
  * on page `artifactId` in this tab shows that the hub isn't known to hold
  * (open-pages.ts; with none open, the hub's doc is what goes); or a note
- * (words), said to its session as the person's words, never a Send: its
+ * (its words and what it carries), said to its session as the person's words, never a Send: its
  * session hears it, or Caw.
  */
 export async function sendDecision(
   projectId: string,
   name: string,
   artifactId: string | null,
-  text?: string
+  note?: Said
 ): Promise<DecisionSent> {
   const writes =
-    text || !artifactId ? undefined : await openPageWrites(artifactId);
+    note || !artifactId ? undefined : await openPageWrites(artifactId);
   return await hubData(
     hub.api
       .projects({ id: projectId })
       .decisions({ name })
       .send.post({
-        ...(text ? { text } : {}),
+        ...(note ?? {}),
         ...(writes ? { writes } : {}),
       })
   );
