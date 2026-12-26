@@ -1498,6 +1498,7 @@ export const createServer = (
     observeTurn: () => observeTurn,
     projectOffers: () => projectOffers,
     readAccountUsageNow: () => readAccountUsageNow,
+    useAccountReset: () => useAccountReset,
     providerRetries: () => providerRetries,
     readLaunchDirs: () => readLaunchDirs,
     recordSessionAddress: () => recordSessionAddress,
@@ -2358,6 +2359,7 @@ export const createServer = (
     publishStalls,
     publishUsage,
     readAccountUsageNow,
+    useAccountReset,
     rebalanceNotices,
     syncAccounts,
   } = createAccountProbes(ctx);

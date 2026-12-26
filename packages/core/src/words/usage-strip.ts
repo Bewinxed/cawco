@@ -18,6 +18,9 @@ export const usageStripWords = {
   /** What an account's time runs to: the limit ("5-hour", "week") that stops new sessions on it. */
   untilStopped: (limit: string) =>
     `until its ${limit} limit stops new sessions`,
+  /** Under the day and time a week runs out at its pace, and the reset it falls short of. */
+  weekRunsOut: (resets: string) =>
+    `its week runs out at this pace, before its reset ${resets}`,
   stopped: (limit: string) => `its ${limit} limit stops new sessions`,
   /** Accounts that stand about level and trade new sessions every few minutes. */
   takeTurns: (names: readonly string[], from: string, to: string) =>

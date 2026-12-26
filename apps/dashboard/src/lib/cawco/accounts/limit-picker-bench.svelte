@@ -321,6 +321,7 @@
       })),
       pending: [],
       readings: [],
+      offers: [],
       rebalances: [],
       routing: [],
       signins: ACCOUNTS.map((one) => ({

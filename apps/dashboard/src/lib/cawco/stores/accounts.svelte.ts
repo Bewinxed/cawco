@@ -14,6 +14,7 @@ import type {
   AccountKind,
   AccountProvider,
   AccountReading,
+  AccountResetUse,
   AccountSetupStep,
   AccountSignin,
   AccountSigninAnswer,
@@ -29,7 +30,11 @@ import type {
 } from "@cawco/core/accounts";
 import type { AccountHue } from "@cawco/core/accounts/kinds";
 import type { AgyAccountRecord } from "@cawco/core/harness/agy-account";
-import type { UsageLimitsResponse } from "@cawco/core/usage/types";
+import type {
+  LimitOffers,
+  LimitReset,
+  UsageLimitsResponse,
+} from "@cawco/core/usage/types";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
@@ -75,6 +80,8 @@ export interface AccountsView {
   codexSignins: { accountId: string; machineId: string }[];
   /** Accounts a provider refused for want of credit, by the model provider (hub account-marks.ts). */
   credit: AccountCredit[];
+  /** Each account's unused resets, and what its provider says of its limits. */
+  offers: ({ accountId: string } & LimitOffers)[];
   /** Sign-ins started on a machine and not finished: the link or code each showed. */
   pending: PendingAccountSignin[];
   /** Each account's freshest reading: its windows, plan and extra usage. */
@@ -338,6 +345,24 @@ export const readUsageNow = (
   | { kind: "read"; machineId: string; reading: ProviderAccountReading }
   | { kind: "unread"; why: string }
 > => hubData(hub.api.accounts({ id })["usage-read"].post());
+
+/**
+ * Uses one of an account's unused resets, under the id it was read with:
+ * what came of it. The accounts and their windows are read again after it.
+ * One nothing was sent for is thrown in the hub's words.
+ */
+export const useReset = (
+  id: string,
+  reset: Pick<LimitReset, "id" | "request">
+): Promise<AccountResetUse> =>
+  accountsWrite(
+    hubData(
+      hub.api
+        .accounts({ id })
+        .resets({ reset: reset.id })
+        .use.post({ request: reset.request })
+    )
+  );
 
 /**
  * Checks now whether Claude Code still refuses an account it refused

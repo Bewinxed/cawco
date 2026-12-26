@@ -21,6 +21,7 @@ import {
   CONTROL_READ_ACCOUNT_USAGE,
   CONTROL_READ_HOME_CREDENTIALS,
   CONTROL_SET_PROVIDER_KEY,
+  CONTROL_USE_ACCOUNT_RESET,
   UNLOCK_KEYCHAIN,
 } from "@cawco/core/accounts/controls";
 import { ARTIFACT_PICTURE } from "@cawco/core/artifact-picture";
@@ -433,6 +434,7 @@ import {
   dueProviderAccounts,
   machineGoKey,
   readAccountUsage,
+  useAccountReset,
 } from "./provider-usage";
 import {
   forgetRevoked,
@@ -1021,6 +1023,9 @@ const registerProviderAccounts = (
   supervisor.declareControl(
     CONTROL_READ_ACCOUNT_USAGE,
     async (id) => (await readAccountUsage(id, ports)) ?? null
+  );
+  supervisor.declareControl(CONTROL_USE_ACCOUNT_RESET, (id, reset, request) =>
+    useAccountReset(id, reset, request, ports)
   );
   supervisor.declareControl(CONTROL_READ_HOME_CREDENTIALS, () =>
     readHomeCredentials(ports)

@@ -14,6 +14,7 @@
 import {
   accountNames,
   type CarrySpan,
+  CHATGPT_PROVIDER,
   type ProviderForecast,
 } from "@cawco/core/accounts";
 import { AGY_PROVIDER } from "@cawco/core/harness/agy-account";
@@ -31,6 +32,7 @@ import { speakingReading } from "../usage";
 import {
   antigravityRings,
   type ClaudeRings,
+  chatgptRings,
   claudeRings,
   openCodeRing,
   type RingAccount,
@@ -133,6 +135,27 @@ const claude = $derived.by((): ClaudeRings | null => {
   return shown.length > 0 ? { ...rings, accounts: shown } : null;
 });
 
+/** ChatGPT's accounts as rings; none without a reading of their windows. */
+const chatgpt = $derived.by((): RingAccount[] => {
+  const view = accountsStore.accounts;
+  const read = (view?.accounts ?? [])
+    .filter((account) => account.provider === CHATGPT_PROVIDER)
+    .flatMap((account) => {
+      const reading = view?.readings.find(
+        (one) => one.accountId === account.id
+      );
+      return reading && reading.windows.length > 0
+        ? [{ account, reading }]
+        : [];
+    });
+  return chatgptRings(
+    read,
+    boardStore.runningInstances,
+    nowRead(),
+    claude?.accounts.map((ring) => ring.hue) ?? []
+  );
+});
+
 const openCode = $derived.by((): RingAccount | null => {
   const reading = speakingReading(usageStore.openCodeGoLimits)?.reading;
   if (!reading || reading.windows.length === 0) {
@@ -146,8 +169,8 @@ const openCode = $derived.by((): RingAccount | null => {
         (row.status === "running" || row.status === "starting")
     ),
     nowRead(),
-    // Shown beside Claude's accounts: never in a hue one of them wears.
-    claude?.accounts.map((ring) => ring.hue) ?? []
+    // Shown beside these: never in a hue one of them wears.
+    [...(claude?.accounts ?? []), ...chatgpt].map((ring) => ring.hue)
   );
 });
 
@@ -180,7 +203,7 @@ const antigravity = $derived.by((): RingAccount[] => {
       : [];
   });
   return antigravityRings(read, boardStore.runningInstances, nowRead(), [
-    ...(claude?.accounts.map((ring) => ring.hue) ?? []),
+    ...[...(claude?.accounts ?? []), ...chatgpt].map((ring) => ring.hue),
     ...(openCode ? [openCode.hue] : []),
   ]);
 });
@@ -189,6 +212,10 @@ export const usage = {
   /** Claude's accounts as Rings, and the carry answer; null without a reading. */
   get claude() {
     return claude;
+  },
+  /** ChatGPT's accounts as rings; empty without a reading. */
+  get chatgpt() {
+    return chatgpt;
   },
   /** Opencode Go's plan as one ring; null without a reading. */
   get openCode() {

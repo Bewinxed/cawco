@@ -3,7 +3,9 @@
   /**
    * An account's key: one line per window, the 5-hour (the disc) first,
    * then the week (the rim), then opencode's month: glyph | label | value |
-   * reset. The label and value columns are fixed, so values line up down a
+   * reset. A glyph is centred under its account's dot, so the label stands
+   * under the account's name and the value under the tile's figure. The
+   * label and value columns are fixed, so values line up down a
    * tile and across the tiles in a row; their figures are in the code
    * role, the mono at the line's 13, at the column's weight.
    */
@@ -30,7 +32,7 @@
 <div
   class="mark-line type-meta num grid grid-cols-(--key-cols) items-center gap-x-items gap-y-inside"
   style:--c={ring.color}
-  style:--key-cols={"auto calc(var(--spacing) * 13) calc(var(--spacing) * 21) minmax(0, 1fr)"}
+  style:--key-cols={"calc(var(--spacing) * 2) calc(var(--spacing) * 12) calc(var(--spacing) * 18) minmax(0, 1fr)"}
 >
   {#each rows as row (row.id)}
     {#if row.glyph === "rim"}
@@ -40,7 +42,7 @@
       <svg
         data-slot="glyph"
         aria-hidden="true"
-        class="group/glyph block data-stale:opacity-40"
+        class="group/glyph block justify-self-center data-stale:opacity-40"
         height="10"
         viewBox="0 0 10 10"
         width="10"

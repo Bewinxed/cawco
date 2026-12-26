@@ -6309,6 +6309,144 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/LimitNoticeGroup`.
+    public enum LimitNoticeGroup: OpenEnum {
+        case session
+        case weekly
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "session": self = .session
+            case "weekly": self = .weekly
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .session: "session"
+            case .weekly: "weekly"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.session, .weekly]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/LimitResetOutcome`.
+    public enum LimitResetOutcome: OpenEnum {
+        case alreadyUsed
+        case cooldown
+        case gone
+        case notNeeded
+        case refused
+        case unknown
+        case used
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "already-used": self = .alreadyUsed
+            case "cooldown": self = .cooldown
+            case "gone": self = .gone
+            case "not-needed": self = .notNeeded
+            case "refused": self = .refused
+            case "unknown": self = .unknown
+            case "used": self = .used
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .alreadyUsed: "already-used"
+            case .cooldown: "cooldown"
+            case .gone: "gone"
+            case .notNeeded: "not-needed"
+            case .refused: "refused"
+            case .unknown: "unknown"
+            case .used: "used"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.alreadyUsed, .cooldown, .gone, .notNeeded, .refused, .unknown, .used]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/LimitResetWaits`.
+    public enum LimitResetWaits: OpenEnum {
+        case cooldown
+        case needsLimit
+        case otherLimit
+        case paused
+        case unavailable
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "cooldown": self = .cooldown
+            case "needs-limit": self = .needsLimit
+            case "other-limit": self = .otherLimit
+            case "paused": self = .paused
+            case "unavailable": self = .unavailable
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .cooldown: "cooldown"
+            case .needsLimit: "needs-limit"
+            case .otherLimit: "other-limit"
+            case .paused: "paused"
+            case .unavailable: "unavailable"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.cooldown, .needsLimit, .otherLimit, .paused, .unavailable]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/LinkKind`.
     public enum LinkKind: OpenEnum {
         case discussion

@@ -20,6 +20,8 @@
  *   (open-network.ts);
  * - sign-ins: accounts, connections, MCP servers, tools, OpenRouter,
  *   GitHub's CLI, and the keys they keep;
+ * - an account's unused reset, used: it can't be undone, and no session or
+ *   rule spends one (account-probes.ts `useAccountReset`);
  * - where a project's work lives: a folder made, copied or pointed at for
  *   it, a project made with one, and a folder that exists connected to it,
  *   but for the project's own Caw, which connects one the person asks it to
@@ -58,6 +60,7 @@ const PUT_AWAY = "Putting away a session's away note is the person's alone.";
 const REACHABLE = "Opening CawCo to the network is the person's alone.";
 const PAIRING = "Pairing and the person's devices are the person's alone.";
 const SIGN_IN = "A sign-in, and the keys it keeps, is the person's alone.";
+const RESET = "Using an account's reset is the person's alone.";
 const PASSKEY = "Passkeys are the person's alone.";
 const TAKEOVER = "Only the person takes over a browser.";
 const FORGET = "Only the person forgets a browser's sign-ins.";
@@ -128,6 +131,11 @@ const PERSON_ACTS: readonly PersonAct[] = [
   { method: "*", path: /^\/api\/accounts\/move-login$/u, words: SIGN_IN },
   { method: "*", path: /^\/api\/accounts\/home-credentials$/u, words: SIGN_IN },
   { method: "*", path: /^\/api\/accounts\/[^/]+\/key$/u, words: SIGN_IN },
+  {
+    method: "*",
+    path: /^\/api\/accounts\/[^/]+\/resets\/[^/]+\/use$/u,
+    words: RESET,
+  },
   {
     method: "*",
     path: /^\/api\/accounts\/[^/]+\/machines\/[^/]+\/(?:codex-)?signin(?:\/.*)?$/u,

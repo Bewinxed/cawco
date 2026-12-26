@@ -21,7 +21,7 @@
 
 <svg
   aria-hidden="true"
-  class="inline-block flex-none align-middle"
+  class="inline-block flex-none justify-self-center align-middle"
   data-week-left={left}
   height="10"
   viewBox="0 0 10 10"

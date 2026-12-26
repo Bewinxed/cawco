@@ -167,6 +167,13 @@ export const CONTROL_FORGET_CODEX_LOGIN = "forgetCodexLogin";
  * store on the machine.
  */
 export const CONTROL_READ_ACCOUNT_USAGE = "readAccountUsage";
+/**
+ * Machine control (args: account id, the reset's id, the id its use is sent
+ * under, core usage/types.ts `LimitReset`): uses one of the account's unused
+ * resets, on the person's own press alone, and reads its windows anew.
+ * Answers an {@link AccountResetUse}.
+ */
+export const CONTROL_USE_ACCOUNT_RESET = "useAccountReset";
 export const CONTROL_FORGET_PROVIDER_ACCOUNT = "forgetProviderAccount";
 
 /**

@@ -1,3 +1,4 @@
+import { CONTROL_USE_ACCOUNT_RESET } from "@cawco/core/accounts/controls";
 import { RESOLVE_PERMISSION, WITHDRAW_PERMISSION } from "@cawco/core/ask-tools";
 import { ANSWER_ACTS, type AskAnswer } from "@cawco/core/asks";
 import type { HubEnvelope } from "@cawco/core/envelopes";
@@ -142,6 +143,10 @@ const hubOwnedControl = (method: string): string | undefined => {
     // The raw inspection carries a connector's keys; a dashboard reads it
     // masked, through POST /api/agents/:machineId/inspect.
     return `${method} is the hub's to send. Read a machine's config with POST /api/agents/:machineId/inspect.`;
+  }
+  if (method === CONTROL_USE_ACCOUNT_RESET) {
+    // The person's own press, through the route that keeps it theirs (person-acts.ts).
+    return `${method} is the hub's to send. An account's reset is used with POST /api/accounts/:id/resets/:reset/use.`;
   }
   if (HUB_WORKSPACE_CONTROLS.has(method)) {
     return `${method} is the hub's to send. A workspace retires on its own once its work lands; a held one is discarded with POST /api/workspaces/:id/archive and discard: true.`;

@@ -1,5 +1,6 @@
 import type {
   AccountReport,
+  AccountResetUse,
   PendingAccountSignin,
   ProviderAccountReading,
   ProviderSigninChallenge,
@@ -10,6 +11,7 @@ import {
   CONTROL_CHECK_ACCOUNT,
   CONTROL_PROBE_ACCOUNT,
   CONTROL_READ_ACCOUNT_USAGE,
+  CONTROL_USE_ACCOUNT_RESET,
 } from "@cawco/core/accounts/controls";
 import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
 import { makeJoin } from "@cawco/core/effect/join";
@@ -485,6 +487,21 @@ export const createAccountProbes = (ctx: AccountProbesContext) => {
     });
   };
 
+  /** The connected machines `accountId` is signed in on. */
+  const machinesOf = (accountId: string): string[] => [
+    ...new Set(
+      ctx.db.accounts
+        .signins()
+        .filter(
+          (one) =>
+            one.accountId === accountId &&
+            one.state === "signed-in" &&
+            ctx.registry.agent(one.machineId) !== undefined
+        )
+        .map((one) => one.machineId)
+    ),
+  ];
+
   /**
    * One account's windows read now, from its provider's usage endpoint on a
    * connected machine it is signed in on, each tried in turn until one
@@ -503,19 +520,7 @@ export const createAccountProbes = (ctx: AccountProbesContext) => {
     | { kind: "read"; machineId: string; reading: ProviderAccountReading }
     | { kind: "unread"; why: string }
   > => {
-    const machines = [
-      ...new Set(
-        ctx.db.accounts
-          .signins()
-          .filter(
-            (one) =>
-              one.accountId === accountId &&
-              one.state === "signed-in" &&
-              ctx.registry.agent(one.machineId) !== undefined
-          )
-          .map((one) => one.machineId)
-      ),
-    ];
+    const machines = machinesOf(accountId);
     const named = ctx.accountWords(accountId);
     const whys: string[] = [];
     for (const machineId of machines) {
@@ -560,8 +565,48 @@ export const createAccountProbes = (ctx: AccountProbesContext) => {
     return { kind: "unread", why };
   };
 
+  /**
+   * Uses one of `accountId`'s unused resets, on the person's own press alone
+   * (the one caller is its route, person-acts.ts), sent to one connected
+   * machine it is signed in on, and to no second: a machine that didn't
+   * answer may have sent it (`unknown`). The windows read after it are the
+   * account's at once, its bench lifted with them. Undefined, and nothing
+   * sent, with no such machine.
+   */
+  const useAccountReset = async (
+    accountId: string,
+    reset: string,
+    request: string
+  ): Promise<AccountResetUse | undefined> => {
+    const [machineId] = machinesOf(accountId);
+    if (!machineId) {
+      return;
+    }
+    const answer = await ctx.machineCalls.callAgent(
+      machineId,
+      CONTROL_USE_ACCOUNT_RESET,
+      [accountId, reset, request]
+    );
+    const used: AccountResetUse =
+      answer.kind === "answered" && answer.value.ok
+        ? answer.value.result
+        : { outcome: "unknown", reading: null };
+    console.info(
+      `[accounts] the person used a reset of ${ctx.accountWords(accountId)} from ${ctx.machineName(machineId)}: ${used.outcome}`
+    );
+    if (
+      used.reading &&
+      !used.reading.error &&
+      noteProviderReading(ctx.db, machineId, used.reading)
+    ) {
+      publishUsage(machineId);
+    }
+    return used;
+  };
+
   return {
     readAccountUsageNow,
+    useAccountReset,
     catalogFaults,
     pendingSignins,
     pendingKey,

@@ -86,6 +86,21 @@ export const CrunchOpened = {
   },
 };
 
+/** An offer runs, my accounts hold resets, and I pressed the meter. */
+export const OffersOpened = {
+  // The whole sidebar, with the room its list opens in.
+  parameters: { crop: { selector: '[data-slot="meter-room"]' } },
+  args: { fleet: "offers", opened: true },
+  async beforeEach() {
+    standFleet("offers", {
+      accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
+      forecast: await import("./forecast.svelte"),
+      limits: await import("../stores/usage.svelte"),
+    });
+  },
+};
+
 /** Nothing can start now: the first account is back in 1h 10m. */
 export const NothingLeft = {
   args: { fleet: "out" },

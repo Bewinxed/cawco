@@ -4,7 +4,8 @@
    * when new sessions stop and come back, then each Claude account with its
    * two limits, what is left of each and when it starts again. The one
    * new sessions start on says so, and one none starts on, naming the
-   * limit; one
+   * limit; one whose week runs out at its pace before it resets says when,
+   * first; how many unused resets it has; one
    * whose reading is out of date says how old it is; then the
    * sign-in Claude needs where it has no limits to show, and each
    * provider whose reading failed. Each other plan is an account here, as
@@ -13,16 +14,22 @@
   import { usageMeterWords } from "@cawco/core/words/usage-meter";
   import { Button } from "#lib/components/ui/button/index.js";
   import { DotLane } from "#lib/components/ui/dot-chart/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { IconKey } from "#lib/icons.js";
   import { limits } from "./limits.svelte";
+  import Notices from "./Notices.svelte";
+  import type { ShownNotice } from "./offers";
   import type { Charge } from "./runway";
 
   let {
     charges,
     phrase,
     back,
+    notices,
   }: {
     charges: Charge[];
+    /** What the provider says of the limits, once over them all. */
+    notices: ShownNotice[];
     /** The row's own words, leading what is under them. */
     phrase: string;
     /** Which account is back after a stop, and when. */
@@ -38,6 +45,7 @@
         <p class="num type-meta text-tx-2">{back}</p>
       {/if}
     </div>
+    <Notices {notices} />
     <ul
       class="rows-grid gap-x-items gap-y-items"
       style:--row-cols="auto minmax(0, 1fr) auto auto"
@@ -62,6 +70,16 @@
               >
             {/if}
           </span>
+          {#if charge.runsOut || charge.resets}
+            <Facts class="col-span-full" figures="tabular">
+              {#if charge.runsOut}
+                <span class="text-tx">{charge.runsOut}</span>
+              {/if}
+              {#if charge.resets}
+                <span>{charge.resets}</span>
+              {/if}
+            </Facts>
+          {/if}
           {#if charge.estimate}
             <span class="col-span-full type-meta text-tx-2"
               >{charge.estimate}</span

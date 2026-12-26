@@ -97,6 +97,74 @@ export interface LimitWindow {
 }
 
 /**
+ * Why an unused reset can't be used now: `needs-limit`, it works only at a
+ * limit it clears; `other-limit`, the account is at a limit it doesn't
+ * clear; `cooldown`, another was just used; `paused` and `unavailable`, the
+ * provider's word and no more.
+ */
+export const LIMIT_RESET_WAITS = [
+  "needs-limit",
+  "other-limit",
+  "cooldown",
+  "paused",
+  "unavailable",
+] as const;
+export type LimitResetWait = (typeof LIMIT_RESET_WAITS)[number];
+
+/** Unused resets an account holds: each clears its limits once, at the person's own press. */
+export interface LimitReset {
+  /** The limits it clears; none where the provider named only ones CawCo doesn't know. */
+  clears: Pick<LimitWindow, "group" | "scopeLabel">[];
+  /** When it can last be used, epoch ms; null when nothing names an end. */
+  endsAt: number | null;
+  /** It takes what its model used back off the week over every model. */
+  givesBackWeek: boolean;
+  /** The provider's id for it. */
+  id: string;
+  /** How many of it are left. */
+  left: number;
+  /**
+   * The id its use is sent under, made from the reset as it was read (agent
+   * usage/resets.ts `requestOf`): every press on the same unused reset sends
+   * the same one, so a lost answer is never a second use.
+   */
+  request: string;
+  /** Null: it can be used now. */
+  waits: LimitResetWait | null;
+}
+
+/** What the provider says of a limit in its own words, like an offer that changes the count. */
+export interface LimitNotice {
+  group: "session" | "weekly";
+  text: string;
+}
+
+/** What a provider has on an account's limits beside their use. */
+export interface LimitOffers {
+  notices: LimitNotice[];
+  resets: LimitReset[];
+}
+
+/**
+ * How a reset's use ended. `used`: it cleared its limits. `already-used`: it
+ * was used before, by this press's first sending or elsewhere. Nothing was
+ * used in `not-needed` (at no limit it clears), `cooldown` (another was just
+ * started), `gone` (no longer offered) and `refused` (never reached the
+ * provider, or it turned the sign-in away). `unknown`: no answer says
+ * whether it was.
+ */
+export const LIMIT_RESET_OUTCOMES = [
+  "used",
+  "already-used",
+  "not-needed",
+  "cooldown",
+  "gone",
+  "refused",
+  "unknown",
+] as const;
+export type LimitResetOutcome = (typeof LIMIT_RESET_OUTCOMES)[number];
+
+/**
  * The OpenCode Go plan's three windows, read from
  * `GET https://opencode.ai/zen/go/v1/usage` with the machine's `opencode-go`
  * key. Absent (null) on a machine with no Go key. `stale` is set when a read

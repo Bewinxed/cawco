@@ -1,9 +1,12 @@
 <script lang="ts" module>
+  import type { LimitReset } from "@cawco/core/usage/types";
   import type { Part, RingAccount, TileFigure } from "./rings";
 
   /** One account's tile: its ring, its figure, and its sentence. */
   export interface LimitsTile {
     figure: TileFigure;
+    /** Its unused resets; none on a plan whose provider gives none. */
+    resets: LimitReset[];
     ring: RingAccount;
     say: Part[];
   }
@@ -17,11 +20,13 @@
 </script>
 
 <script lang="ts">
+  import type { AccountResetUse } from "@cawco/core/accounts";
   import type { InstanceRow } from "@cawco/core/protocol";
   import {
     LogoClaude as ClaudeIcon,
     LogoAntigravity,
   } from "@cawco/icons/marks";
+  import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconKey, IconRefresh } from "#lib/icons.js";
@@ -29,7 +34,10 @@
   import OpenCodeLogo from "../OpenCodeLogo.svelte";
   import { projectsStore } from "../stores/projects.svelte";
   import { money } from "../usage";
+  import AccountResets from "./AccountResets.svelte";
   import Figure from "./Figure.svelte";
+  import Notices from "./Notices.svelte";
+  import type { ShownNotice } from "./offers";
   import Rings from "./Rings.svelte";
   import RingsKey from "./RingsKey.svelte";
   import { nameFields } from "./rings";
@@ -37,7 +45,8 @@
 
   /**
    * What the Limits card shows once the forecast is read: the lead, one tile
-   * per Claude account, then opencode's plan and the fleet's spend, then
+   * per Claude account, its unused resets in it, then ChatGPT's accounts the
+   * same way, then opencode's plan and the fleet's spend, then
    * each Antigravity account's model groups. Takes
    * its figures and sentences worked out (LimitsBlock.svelte), so the piece
    * can be drawn alone (the skeleton's fixture) and live.
@@ -46,26 +55,35 @@
     lead,
     stale,
     delegate,
+    notices,
     claudeTiles,
     claudeUnknown,
     extraText,
+    chatgpt,
     openCode,
     antigravity,
     spend,
+    onuse,
   }: {
     lead: LimitsLead | null;
     /** Claude's reading is out of date. */
     stale: boolean;
     /** Where new delegates go, and why. */
     delegate: { name: string; why: string } | null;
+    /** What Anthropic says of the limits now. */
+    notices: ShownNotice[];
     /** Null where there is no Claude tile. */
     claudeTiles: LimitsTile[] | null;
     claudeUnknown: { reason: string; signIn: boolean } | null;
     extraText: string;
+    /** Each ChatGPT account. */
+    chatgpt: LimitsTile[];
     openCode: LimitsTile | null;
     /** Each Antigravity account's model groups, a tile each. */
     antigravity: LimitsTile[];
     spend: { all: number; today: number; week: number } | null;
+    /** The person used one of an account's resets. */
+    onuse: (accountId: string, reset: LimitReset) => Promise<AccountResetUse>;
   } = $props();
 
   const titleOf = (row: InstanceRow) =>
@@ -115,12 +133,7 @@
   </div>
 {/snippet}
 
-{#snippet tile(
-  ring: RingAccount,
-  index: number,
-  figure: TileFigure,
-  say: Part[]
-)}
+{#snippet tile({ ring, figure, resets, say }: LimitsTile, index: number)}
   <!-- An account stands on the card itself, parted from the row above by
        the hairline: the stat well is the one card-in-card (DESIGN.md, The
        Frame Recesses Rule). -->
@@ -166,6 +179,7 @@
       <Words parts={say} />
     </p>
     <RingsKey {ring} />
+    <AccountResets onuse={(reset) => onuse(ring.id, reset)} {resets} {ring} />
     {@render running(ring)}
   </div>
 {/snippet}
@@ -225,13 +239,14 @@
       </Tip>
     {/if}
   </div>
+  <Notices {notices} />
   {#if claudeTiles}
     <div
       data-slot="grid"
       class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
     >
       {#each claudeTiles as one, i (one.ring.id)}
-        {@render tile(one.ring, i, one.figure, one.say)}
+        {@render tile(one, i)}
       {/each}
     </div>
     {#if extraText}
@@ -256,6 +271,26 @@
     </div>
   {/if}
 
+  {#if chatgpt.length > 0}
+    <div class="mark-line type-label flex items-center gap-items text-tx">
+      <span
+        data-slot="glyph"
+        aria-hidden="true"
+        class="inline-flex size-icon-16"
+        data-box><ProviderLogo provider="openai" size="fill" /></span
+      >
+      <span data-slot="name">ChatGPT</span>
+    </div>
+    <div
+      data-slot="grid"
+      class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
+    >
+      {#each chatgpt as one, i (one.ring.id)}
+        {@render tile(one, i)}
+      {/each}
+    </div>
+  {/if}
+
   {#if openCode || (spend && spend.all > 0)}
     <div class="mark-line type-label flex items-center gap-items text-tx">
       <span
@@ -271,7 +306,7 @@
         data-slot="grid"
         class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
       >
-        {@render tile(openCode.ring, 0, openCode.figure, openCode.say)}
+        {@render tile(openCode, 0)}
       </div>
     {/if}
     {#if spend && spend.all > 0}
@@ -304,7 +339,7 @@
       class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
     >
       {#each antigravity as one, i (one.ring.id)}
-        {@render tile(one.ring, i, one.figure, one.say)}
+        {@render tile(one, i)}
       {/each}
     </div>
   {/if}

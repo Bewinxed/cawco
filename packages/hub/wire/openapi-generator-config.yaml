@@ -152,6 +152,9 @@ typeOverrides:
     JevTroubleRoute: OpenEnums.JevTroubleRoute
     KeepAliveTtl: OpenEnums.KeepAliveTtl
     LandsMode: OpenEnums.LandsMode
+    LimitNoticeGroup: OpenEnums.LimitNoticeGroup
+    LimitResetOutcome: OpenEnums.LimitResetOutcome
+    LimitResetWaits: OpenEnums.LimitResetWaits
     LinkKind: OpenEnums.LinkKind
     LinkMode: OpenEnums.LinkMode
     LinkedKind: OpenEnums.LinkedKind

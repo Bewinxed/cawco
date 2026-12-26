@@ -3,7 +3,8 @@
  * (`/api/accounts`, its forecast, its limit readings), for the sidebar
  * usage meter's states file: six with plenty of room, six about to run
  * out, six that just did, ten with room, one account, an account signed
- * out, a fleet with only other plans, and one with nothing signed in. Each
+ * out, a fleet with only other plans, one with nothing signed in, and one
+ * whose accounts hold unused resets while an offer runs. Each
  * fleet's spans and stops are what the hub's own walk
  * (packages/hub/src/forecast.ts `carrySequence`, `carryStops`) answers for
  * its readings, ending a turn at the account's reserve.
@@ -20,16 +21,32 @@ import {
 } from "@cawco/core/accounts";
 import type { AccountHue } from "@cawco/core/accounts/kinds";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
-import type { LimitWindow, UsageLimitsResponse } from "@cawco/core/usage/types";
+import type {
+  LimitReset,
+  LimitWindow,
+  UsageLimitsResponse,
+} from "@cawco/core/usage/types";
 import type { AccountsView } from "../stores/accounts.svelte";
+// Anthropic's own words, as its setting carried them on 2026-12-27.
+import NOTICE from "./anthropic-notice.txt?raw";
 
 /** One limit: percent used, when it starts again (ms from now), and its pace in percent an hour. */
 type Limit = [used: number, resetsIn: number, pace?: number];
 
+/** Unused resets an account holds: what each clears, how many are left, when they end (ms from now), and why one can't be used now. */
+interface SeedReset {
+  clears: readonly ("session" | "weekly")[];
+  endsIn: number;
+  left: number;
+  waits?: LimitReset["waits"];
+}
+
 interface Seed {
-  five: Limit;
+  /** None on an account whose plan has no 5-hour window. */
+  five?: Limit;
   hue: AccountHue;
   name: string;
+  resets?: SeedReset[];
   /** How long ago its reading came, ms; two minutes when not said. */
   seen?: number;
   week: Limit;
@@ -39,6 +56,8 @@ interface Fleet {
   claude: Seed[];
   /** opencode Go's 5-hour window, where the fleet has the plan. */
   go?: Limit;
+  /** What Anthropic says of the week, as its setting carries it. */
+  notice?: string;
   /** The accounts sessions run on now, one live session each, the first two if the board has them. */
   running?: string[];
   /** The account signed in on no machine. */
@@ -57,6 +76,7 @@ export type FleetKind =
   | "alone"
   | "crunch"
   | "none"
+  | "offers"
   | "out"
   | "plans"
   | "plenty"
@@ -379,6 +399,67 @@ const FLEETS: Record<FleetKind, Fleet> = {
     ],
   },
   none: { claude: [], spans: [], stops: [] },
+  offers: {
+    notice: NOTICE,
+    claude: [
+      {
+        name: "Personal",
+        hue: "orange",
+        week: [69, 4 * DAY_MS + at(18), 1.6],
+        resets: [{ clears: ["weekly"], left: 1, endsIn: 12 * DAY_MS }],
+      },
+      {
+        name: "Work",
+        hue: "blue",
+        five: [41, at(2, 25), 14],
+        week: [66, 3 * DAY_MS + at(17), 1.2],
+        resets: [
+          { clears: ["session"], left: 1, endsIn: DAY_MS + at(6) },
+          { clears: ["weekly"], left: 2, endsIn: 12 * DAY_MS },
+        ],
+      },
+      {
+        name: "Studio",
+        hue: "violet",
+        five: [39, at(1, 25)],
+        week: [100, 2 * DAY_MS + at(6)],
+        resets: [{ clears: ["weekly"], left: 1, endsIn: 12 * DAY_MS }],
+      },
+      {
+        name: "Research",
+        hue: "green",
+        five: [20, at(3, 25), 5],
+        week: [23, 4 * DAY_MS, 0.4],
+        resets: [
+          {
+            clears: ["session", "weekly"],
+            left: 1,
+            endsIn: 9 * DAY_MS,
+            waits: "needs-limit",
+          },
+        ],
+      },
+      {
+        name: "Client",
+        hue: "cyan",
+        five: [43, at(1, 5)],
+        week: [57, 2 * DAY_MS, 0.5],
+        resets: [{ clears: ["weekly"], left: 1, endsIn: 12 * DAY_MS }],
+      },
+      {
+        name: "Nightly",
+        hue: "rose",
+        five: [12, at(3, 45)],
+        week: [36, 5 * DAY_MS],
+      },
+    ],
+    running: ["Personal", "Work"],
+    spans: [["Personal", at(5)]],
+    stops: [
+      ["Work", at(2, 25), "session"],
+      ["Studio", 0, "weekly_all"],
+    ],
+  },
   plans: { claude: [], go: [36, at(1, 25)], spans: [], stops: [] },
 };
 
@@ -404,12 +485,12 @@ const forecastOf = (seed: Seed, now: number): AccountForecast => {
   return {
     accountId: idOf(seed.name),
     bindingWindow:
-      seed.week[0] > seed.five[0]
+      seed.week[0] > (seed.five?.[0] ?? 0)
         ? { kind: "weekly_all", scopeLabel: null }
         : { kind: "session", scopeLabel: null },
     lastSeenAt: now - (seed.seen ?? 2 * MINUTE_MS),
     windows: [
-      window("session", "session", seed.five),
+      ...(seed.five ? [window("session", "session", seed.five)] : []),
       window("weekly_all", "weekly", seed.week),
     ],
   };
@@ -431,8 +512,20 @@ const accountOf = (seed: Seed, order: number, now: number): Account => ({
   sessionReservePct: ACCOUNT_RESERVE.sessionPct,
 });
 
+/** An account's unused resets, as its provider's reading gives them. */
+const resetsOf = (seed: Seed, now: number): LimitReset[] =>
+  (seed.resets ?? []).map((reset, i) => ({
+    clears: reset.clears.map((group) => ({ group, scopeLabel: null })),
+    endsAt: now + reset.endsIn,
+    givesBackWeek: false,
+    id: `reset-${seed.name.toLowerCase()}-${i}`,
+    left: reset.left,
+    request: `use-${seed.name.toLowerCase()}-${i}-${reset.left}`,
+    waits: reset.waits ?? null,
+  }));
+
 /** A fleet's accounts, their forecast and the limits read, as the hub answers them at `now`. */
-function runwayFleet(
+export function runwayFleet(
   kind: FleetKind,
   now: number
 ): {
@@ -499,6 +592,11 @@ function runwayFleet(
       codexLeaving: [],
       codexSignins: [],
       credit: [],
+      offers: fleet.claude.map((seed) => ({
+        accountId: idOf(seed.name),
+        notices: fleet.notice ? [{ group: "weekly", text: fleet.notice }] : [],
+        resets: resetsOf(seed, now),
+      })),
       pending: [],
       readings: [],
       rebalances: [],

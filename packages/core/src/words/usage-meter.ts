@@ -13,6 +13,8 @@ export const usageMeterWords = {
   /** When no account takes a new session any more, at today's pace. */
   runsOut: (time: string, short: boolean) =>
     short ? `Runs out in ${time}` : `Runs out in about ${time}`,
+  /** Under an account whose week runs out at its pace before its reset. */
+  weekRunsOut: (when: string) => `Week runs out ${when}`,
   /** Nothing in the next five hours runs out. */
   lasts5h: "Lasts 5h or more",
   /** Every account is at its limit: when the first is back. */

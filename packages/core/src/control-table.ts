@@ -15,6 +15,7 @@ import type {
   AccountJoinedOn,
   AccountKind,
   AccountProbe,
+  AccountResetUse,
   AccountSigninAnswer,
   HomeCredential,
   HomeLogin,
@@ -613,6 +614,10 @@ interface ControlTable {
   /** The machine's login keychain unlocked (macOS): answers the machine's word on Claude. */
   unlockKeychain: Entry<[password: string], AuthState | null>;
   updateCawco: Entry<[ask?: UpdateAsk | null], UpdateReport>;
+  useAccountReset: Entry<
+    [account: string, reset: string, request: string],
+    AccountResetUse
+  >;
   verifySessionCredential: Unread<[]>;
   withdrawPermission: Unread<[requestId: string, reason: string]>;
   withdrawSend: Entry<[uuid: string], SendWithdrawal>;

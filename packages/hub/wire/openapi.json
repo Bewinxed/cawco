@@ -1855,6 +1855,90 @@
         }
       }
     },
+    "/api/accounts/{id}/resets/{reset}/use": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "request"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiAccountsByIdResetsByResetUse",
+        "responses": {
+          "200": {
+            "description": "postApiAccountsByIdResetsByResetUse 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResetUse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiAccountsByIdResetsByResetUse 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiAccountsByIdResetsByResetUse404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "postApiAccountsByIdResetsByResetUse 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiAccountsByIdResetsByResetUse409"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiAccountsByIdResetsByResetUse 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiAccountsByIdResetsByResetUse422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/accounts/{id}/usage-read": {
       "post": {
         "parameters": [
@@ -40085,6 +40169,21 @@
           "loggedIn"
         ]
       },
+      "AccountResetUse": {
+        "description": "What came of using one of an account's resets, and the account's windows read anew after it; null when nothing read them.",
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/LimitResetOutcome"
+          },
+          "reading": {
+            "$ref": "#/components/schemas/ProviderAccountReading"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
       "AccountSetupStep": {
         "type": "string",
         "enum": [
@@ -56954,6 +57053,128 @@
           "pr"
         ]
       },
+      "LimitNotice": {
+        "description": "What the provider says of a limit in its own words, like an offer that changes the count.",
+        "type": "object",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/LimitNoticeGroup"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "group",
+          "text"
+        ]
+      },
+      "LimitNoticeGroup": {
+        "type": "string",
+        "enum": [
+          "session",
+          "weekly"
+        ]
+      },
+      "LimitOffers": {
+        "description": "What a provider has on an account's limits beside their use.",
+        "type": "object",
+        "properties": {
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitNotice"
+            }
+          },
+          "resets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitReset"
+            }
+          }
+        },
+        "required": [
+          "notices",
+          "resets"
+        ]
+      },
+      "LimitReset": {
+        "description": "Unused resets an account holds: each clears its limits once, at the person's own press.",
+        "type": "object",
+        "properties": {
+          "clears": {
+            "description": "The limits it clears; none where the provider named only ones CawCo doesn't know.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "group": {
+                  "type": "string"
+                },
+                "scopeLabel": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "group"
+              ]
+            }
+          },
+          "endsAt": {
+            "description": "When it can last be used, epoch ms; null when nothing names an end.",
+            "type": "number"
+          },
+          "givesBackWeek": {
+            "description": "It takes what its model used back off the week over every model.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The provider's id for it.",
+            "type": "string"
+          },
+          "left": {
+            "description": "How many of it are left.",
+            "type": "number"
+          },
+          "request": {
+            "description": "The id its use is sent under, made from the reset as it was read (agent\nusage/resets.ts `requestOf`): every press on the same unused reset sends\nthe same one, so a lost answer is never a second use.",
+            "type": "string"
+          },
+          "waits": {
+            "$ref": "#/components/schemas/LimitResetWaits",
+            "description": "Null: it can be used now."
+          }
+        },
+        "required": [
+          "clears",
+          "givesBackWeek",
+          "id",
+          "left",
+          "request"
+        ]
+      },
+      "LimitResetOutcome": {
+        "type": "string",
+        "enum": [
+          "already-used",
+          "cooldown",
+          "gone",
+          "not-needed",
+          "refused",
+          "unknown",
+          "used"
+        ]
+      },
+      "LimitResetWaits": {
+        "type": "string",
+        "enum": [
+          "cooldown",
+          "needs-limit",
+          "other-limit",
+          "paused",
+          "unavailable"
+        ]
+      },
       "LimitWindow": {
         "description": "One plan window, whoever meters it. `group` names how long the window runs:\n`session` is a 5-hour window (Claude's `five_hour`, OpenCode Go's `rolling`),\n`weekly` runs 7 days, `monthly` runs one calendar month to `resetsAt`.\n`percent` is the share USED, 0–100 (it can pass 100).",
         "type": "object",
@@ -66412,6 +66633,10 @@
           },
           "error": {
             "type": "string"
+          },
+          "offers": {
+            "$ref": "#/components/schemas/LimitOffers",
+            "description": "The account's unused resets and its provider's notices; absent from an agent that reads none."
           },
           "plan": {
             "type": "string"
@@ -92704,6 +92929,34 @@
               "$ref": "#/components/schemas/AccountCredit"
             }
           },
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "accountId": {
+                  "type": "string"
+                },
+                "notices": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LimitNotice"
+                  }
+                },
+                "resets": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LimitReset"
+                  }
+                }
+              },
+              "required": [
+                "accountId",
+                "notices",
+                "resets"
+              ]
+            }
+          },
           "pending": {
             "type": "array",
             "items": {
@@ -92744,6 +92997,7 @@
           "codexLeaving",
           "codexSignins",
           "credit",
+          "offers",
           "pending",
           "readings",
           "rebalances",
@@ -147594,6 +147848,177 @@
           "status",
           "title",
           "type"
+        ]
+      },
+      "postApiAccountsByIdResetsByResetUse404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-account"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiAccountsByIdResetsByResetUse409": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-machine"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiAccountsByIdResetsByResetUse422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
         ]
       },
       "postApiAccountsByIdUsageRead200": {

@@ -65,7 +65,7 @@ export interface HubContext
     >,
     Pick<
       ReturnType<typeof createAccountProbes>,
-      "freshAccountReports" | "readAccountUsageNow"
+      "freshAccountReports" | "readAccountUsageNow" | "useAccountReset"
     >,
     Pick<
       ReturnType<typeof createAccountSignin>,

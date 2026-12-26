@@ -9,18 +9,20 @@
    * the time until nothing can carry your new sessions and that in one
    * sentence; then one tile per Claude account in carrying order, each its
    * double dial (the disc its 5-hour window, the rim its week, filled with
-   * what is left), its figure, a sentence, its key and the sessions running
-   * on it; then opencode's plan the same way, then each Antigravity model
+   * what is left), its figure, a sentence, its key, its unused resets and the
+   * sessions running on it; then ChatGPT's accounts and opencode's plan the same way, then each Antigravity model
    * group.
    *
    * Live: the forecast is read whenever the hub says an account moved
    * (usage/forecast.svelte.ts), and the words move on once a minute.
    */
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { accountsStore, useReset } from "../stores/accounts.svelte";
   import { usageStore } from "../stores/usage.svelte";
   import { claudeGap, extraUsageLine } from "../usage";
   import { startForecast, usage } from "./forecast.svelte";
   import LimitsView, { type LimitsTile } from "./LimitsView.svelte";
+  import { noticesOn, resetsOn } from "./offers";
   import {
     delegateTip,
     leadSentence,
@@ -35,6 +37,7 @@
   onMount(startForecast);
 
   const claude = $derived(usage.claude);
+  const chatgpt = $derived(usage.chatgpt);
   const openCode = $derived(usage.openCode);
   const antigravity = $derived(usage.antigravity);
   const now = $derived(usage.now);
@@ -69,7 +72,7 @@
           say: leadSentence(claude, now),
         };
       }
-      const plan = openCode ?? antigravity[0];
+      const plan = chatgpt[0] ?? openCode ?? antigravity[0];
       if (plan) {
         const go = openCodeFigure(plan, now);
         return {
@@ -88,15 +91,32 @@
       ? claude.accounts.map((ring): LimitsTile => ({
           ring,
           figure: tileFigure(ring, claude, now),
+          resets: resetsOn(accountsStore.accounts, ring.id, now),
           say: tileSentence(ring, claude, now),
         }))
       : null
+  );
+  const notices = $derived(
+    noticesOn(
+      accountsStore.accounts,
+      claude?.accounts.map((ring) => ring.id) ?? [],
+      now
+    )
+  );
+  const chatgptTiles = $derived(
+    chatgpt.map((ring): LimitsTile => ({
+      ring,
+      figure: openCodeFigure(ring, now),
+      resets: resetsOn(accountsStore.accounts, ring.id, now),
+      say: openCodeSentence(ring, now),
+    }))
   );
   const openCodeTile = $derived(
     openCode
       ? {
           ring: openCode,
           figure: openCodeFigure(openCode, now),
+          resets: [],
           say: openCodeSentence(openCode, now),
         }
       : null
@@ -105,6 +125,7 @@
     antigravity.map((ring): LimitsTile => ({
       ring,
       figure: openCodeFigure(ring, now),
+      resets: [],
       say: openCodeSentence(ring, now),
     }))
   );
@@ -144,6 +165,9 @@
       {delegate}
       {extraText}
       {lead}
+      {notices}
+      chatgpt={chatgptTiles}
+      onuse={useReset}
       openCode={openCodeTile}
       antigravity={antigravityTiles}
       {spend}
