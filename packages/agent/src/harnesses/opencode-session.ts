@@ -148,7 +148,7 @@ import type {
   RunningCommand,
   SessionControls,
 } from "../harness";
-import { cannot } from "../harness";
+import { cannot, HeldProcessRefused } from "../harness";
 import { forgetLaunchSkills } from "../launch-skills";
 import { hostedEntry } from "../mcp-host";
 import { MCP_CONNECT_MS } from "../mcp-status";
@@ -167,6 +167,7 @@ import {
 import { opencodeCompactsAt } from "./compaction-points";
 import { credentialControls } from "./credential-controls";
 import {
+  answerOf,
   assertPluginLoaded,
   at,
   errorTag,
@@ -178,6 +179,7 @@ import {
   notTaken,
   type OpencodeClient,
   opencodeSlashCommands,
+  pluginGone,
   readOpencode,
   SEND_NOW_METADATA,
   type ServerLife,
@@ -499,6 +501,10 @@ const deny = (action: string): OpencodeRule => ({
   resource: "*",
   effect: "deny",
 });
+
+/** Why a workspace's session gets no further, CawCo's plugin not seen to run in its folder. */
+const unguardedWords = (why: string): string =>
+  `OpenCode does not run CawCo's plugin in this folder (${why}), and a workspace's session runs nothing without it.`;
 
 /**
  * OpenCode 2.0's denial of each tool a denied-tool list names (the fleet
@@ -1279,6 +1285,55 @@ export class OpencodeSession implements HarnessSession {
   /** Nothing it holds for later, so no start of it to say. */
   heldSince(): number | undefined {
     return undefined;
+  }
+
+  /** Whether CawCo's plugin keeps what it does inside a workspace. */
+  get bounded(): boolean {
+    return this.#ctx.workspace !== undefined;
+  }
+
+  /** Why CawCo's plugin is not seen to run in its folder now; undefined when it is. */
+  #pluginGone(): Promise<string | undefined> {
+    return askOpencode((options) =>
+      pluginGone(this.#client, this.#directory, options)
+    )
+      .then((read) => answerOf(read, "whether CawCo's plugin runs"))
+      .catch(errorText);
+  }
+
+  /**
+   * CawCo's plugin runs in its folder no longer: it ends here, refused for
+   * good, with `why`, and its subagents, `children`, with it. OpenCode itself
+   * refuses each call of it from the first, as a subagent's end wakes the
+   * session that started it, by a rule its next start replaces
+   * ({@link #applySettings}).
+   */
+  async unguarded(why: string, children: readonly string[]): Promise<void> {
+    const sessionID = this.#opencodeSessionId();
+    // Nothing it does from here is a turn of its own: its end is the refusal.
+    this.#lifetime.abort();
+    this.#clearStallTimer();
+    this.#turnOpen = false;
+    this.#onRelease();
+    const ended = await Promise.allSettled([
+      this.#client.session.update({ sessionID, permissions: [deny("*")] }),
+      ...children.map((child) =>
+        this.#client.session.interrupt({ sessionID: child })
+      ),
+    ]);
+    ended.push(...(await Promise.allSettled([this.interrupt()])));
+    for (const one of ended) {
+      if (one.status === "rejected") {
+        console.warn(
+          `[opencode] ${this.instanceId}: ending it without CawCo's plugin: ${errorText(one.reason)}`
+        );
+      }
+    }
+    this.#ctx.refused?.(
+      new HeldProcessRefused(
+        `${unguardedWords(why)} The session was stopped; its next message starts it again.`
+      )
+    );
   }
 
   /** Its server runs the one OpenCode version CawCo runs, checked as it starts. */
@@ -2660,12 +2715,28 @@ export class OpencodeSession implements HarnessSession {
     if (asked.id.startsWith(SAVE_ASK_PREFIX)) {
       return;
     }
-    if (this.#seenGates.has(asked.id) || this.#resolvedGates.has(asked.id)) {
+    const known = () =>
+      this.#seenGates.has(asked.id) || this.#resolvedGates.has(asked.id);
+    if (known()) {
+      return;
+    }
+    // The call waits on this answer: a workspace's session gets none that
+    // lets it run unless CawCo's plugin is seen to run as it is given.
+    const gone = this.bounded ? await this.#pluginGone() : undefined;
+    if (known()) {
       return;
     }
     this.#seenGates.add(asked.id);
     if (asked.source) {
       this.#askedCalls.add(asked.source.id);
+    }
+    if (gone !== undefined) {
+      this.#replyPermission(
+        asked.id,
+        { decision: "reject", message: unguardedWords(gone) },
+        { outcome: "withdrawn" }
+      );
+      return;
     }
     // OpenCode asks; the daemon is where a session's mode is enforced. An
     // ask a rule of the person's (or their organization's policy, `required`)
@@ -4724,13 +4795,26 @@ export class OpencodeSession implements HarnessSession {
     };
   }
 
-  /** A session an earlier agent launched still holds its credential in the store the plugin reads. */
+  /**
+   * A session an earlier agent launched still holds its credential in the
+   * store the plugin reads. Where it works stays as its start recorded it: a
+   * session taken back is placed by its folder, which another workspace may
+   * hold since. Until 0.1.23 one a build before 0.1.12 started has none on
+   * record, and is given its own.
+   */
   async #verifyCredential(): Promise<{ credential: string }> {
-    const credential =
-      readOpencodeCredentials()[this.#opencodeSessionId()]?.credential;
-    if (!credential) {
+    const sessionId = this.#opencodeSessionId();
+    const held = readOpencodeCredentials()[sessionId];
+    if (!held?.credential) {
       throw new Error("This OpenCode session holds no session credential.");
     }
+    if (held.workspace === undefined) {
+      storeOpencodeCredential(sessionId, {
+        ...held,
+        workspace: this.#ctx.workspace ?? null,
+      });
+    }
+    const { credential } = held;
     await acknowledgeSessionCredential(credential);
     console.info(`[opencode] held credential verified ${this.instanceId}`);
     return { credential };
