@@ -94,7 +94,7 @@ export const reachWords = {
   messages: MESSAGES,
   grants: GRANTS,
   /**
-   * The server's instructions, after how a thing is named (core
+   * What every session launches with, after how a thing is named (core
    * references.ts `REFERENCE_GUIDANCE`): how a tool takes it back, and the
    * reach rule in one sentence.
    */

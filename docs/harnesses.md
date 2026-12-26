@@ -171,10 +171,12 @@ outside the gate. A server that waits on the person's sign-in is loaded by
 no session (`fleet-mcp-set.ts` `loadedMcpAt`): dialled, it answers 503,
 which a harness tells its model is a server that failed. The hub names it in
 the documents every launch carries instead (hub `launches.ts`
-`launchInstructions`), and the sign-in brings it as a server added. A new
-harness gives its model those documents (`SpawnPayload.instructions`): what
-CawCo's MCP server says of itself, Codex cuts to one line and pi never
-shows.
+`launchInstructions`), and the sign-in brings it as a server added. What CawCo
+tells a session of its place and of CawCo's tools is one of those documents
+too (hub `delegation-tools.ts` `sessionGuidance`), and a new harness gives its
+model all of them (`SpawnPayload.instructions`). CawCo's MCP server says
+nothing of itself: of a server's instructions Codex shows its model one line,
+pi and Antigravity none, and OpenCode reads one text for all its sessions.
 Claude Code, pi and OpenCode take one in place (`fleetMcpChanged`); a
 harness that fixes a session's servers as it starts (Antigravity, Codex) is
 started again on its conversation at its next rest, through `StartedMcp`

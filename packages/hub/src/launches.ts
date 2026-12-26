@@ -105,6 +105,7 @@ export type LaunchesContext = Pick<
   ClosureContext,
   | "connectAsks"
   | "db"
+  | "guidanceFor"
   | "harnessReportOf"
   | "hubAsks"
   | "identities"
@@ -312,9 +313,11 @@ export const createLaunches = (ctx: LaunchesContext) => {
    * documents for its role, delegate type, model and project, as the fleet
    * says them now (memory-scopes.ts), then its project's memory index, the
    * rules every session of the project keeps (memory.ts `indexOf`), as the
-   * folder says them now, then the fleet's MCP servers that wait on the
-   * person's sign-in. They are here, and not in the instructions of CawCo's
-   * MCP server, because this is what every harness gives its model. A
+   * folder says them now, then what CawCo tells it of its place here and of
+   * CawCo's tools (delegation-tools.ts `sessionGuidance`), then the fleet's
+   * MCP servers that wait on the person's sign-in. All of it is here, and
+   * none in the instructions of CawCo's MCP server, because this is what
+   * every harness gives its model. A
    * running session keeps what it launched with,
    * and a compaction keeps it as it keeps the rest. Its project's documents
    * for its folder are placed there already: in a checkout as its rows
@@ -343,6 +346,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
       ...(index
         ? [{ path: projectRulesWords.indexInstructionPath, content: index }]
         : []),
+      ctx.guidanceFor(stored),
       ...(waiting.length > 0
         ? [
             {

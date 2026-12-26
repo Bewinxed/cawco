@@ -45,6 +45,7 @@ import type {
   FleetSyncReport,
   MarketplaceLink,
   MarketplaceRead,
+  SessionInstruction,
 } from "@cawco/core/fleet";
 import type { FleetItems } from "@cawco/core/fleet-items";
 import type { FleetMcpServerView } from "@cawco/core/fleet-secrets";
@@ -601,6 +602,8 @@ export interface ClosureContext {
     since: string,
     signal: AbortSignal
   ) => Promise<GitChanges>;
+  /** What CawCo tells a session as it launches (delegation-mcp.ts `guidanceFor`). */
+  guidanceFor: (row: InstanceRow) => SessionInstruction;
   handMoveRefusal: (row: StoredRow, account: Account) => string | undefined;
   handoffs: Map<string, { from: string; at: number }>;
   harnessConfigDelete: (

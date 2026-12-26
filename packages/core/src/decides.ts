@@ -315,7 +315,7 @@ export const kindName = (
   id: string | null
 ): string => kindOf(fleet, id)?.name ?? id ?? decidesWords.noKind;
 
-/** One sentence every session is told: what CawCo's MCP instructions and the decision-page skill say. */
+/** One sentence every session is told: what it launches with (hub delegation-tools.ts `sessionGuidance`) and the decision-page skill say. */
 export const DECIDES_RULE =
   "A choice the code, the docs, practice and their earlier picks leave open is a decision card with its kind, which the hub settles by the project's decision rules: the work that depends on it waits on the card, and the rest goes on. A choice already made stays made: before a card, search for it with find (in a project, its decided pages' logs are decisions/<page>/log.md, by folder_read) and apply what you find.";
 

@@ -1714,17 +1714,19 @@ const CAW_TITLE =
   "This session is its project's Caw. Its title is its focus, what you are on now, read in the sidebar beside Caw's mark under the project's name: as a turn starts on an ask, task or report that moves your focus, call set_title with the new one, like 'Measure Arabic encoders for reader'.";
 
 /**
- * The server's instructions for one session, from what it can be listed;
- * `caw` for a project's conversation ({@link CAW_TITLE}). Not every harness
- * shows them to its model (Codex shows their first line, pi none): what
- * every session has to know goes in what it launches with (launches.ts
- * `launchInstructions`).
+ * What CawCo tells one session of its place here and of CawCo's tools, from
+ * what it can be listed; `caw` for a project's conversation ({@link
+ * CAW_TITLE}). It is one of the documents the session launches with
+ * (launches.ts `launchInstructions`), and CawCo's MCP server says nothing
+ * of itself: of a server's instructions Codex shows its model the first
+ * line, pi and Antigravity none, and OpenCode reads them before it has a
+ * session, so it gave each one the same.
  */
-export function handoffInstructions(
+export function sessionGuidance(
   view: Pick<ToolView, "mayStart">,
   listable: Listable,
   kinds: readonly Kind[],
-  caw = false
+  caw: boolean
 ): string {
   const { names } = listable;
   // How a session names another in its words (core references.ts): the
@@ -1759,9 +1761,6 @@ export function handoffInstructions(
   // (`delegate`'s answer names it, work-items.ts `warmOwner`);
   // once it is cold, the asking session weighs its own next turn against a
   // fresh delegate's first turn (the owner's rule as restated 2026-11-30).
-  // Claude Code cuts a server's instructions at 4,096 characters
-  // (code.claude.com/docs/en/mcp, "For MCP server authors"), so what the
-  // seat must read comes first and the block stays well inside the cap.
   return [
     ...(caw ? [CAW_TITLE] : []),
     "This session orchestrates: it plans and decides. Work goes first to the session that holds its context: while that session is warm, it takes the work; once it is cold, you weigh your own next turn against a fresh delegate's first turn (delegate_list gives both) and make it yourself or delegate it, each delegate with a concrete deliverable. `owns` keeps two items from overlapping; a screen's design session owns it whole, its behaviour and the person's pins on it included. Reports arrive by themselves, so independent parent work keeps moving. Finished work goes to the person as it is; a review runs when they ask for one. CawCo's delegate is not the harness's own subagents, which do not resolve CawCo's types.",
