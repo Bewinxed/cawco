@@ -7,13 +7,13 @@
 // and the harnesses load inside the verbs that run them.
 import "@cawco/core/no-huge-pages";
 import "@cawco/core/runtime-dir";
-import { CONFIG_PATH } from "@cawco/agent/config";
 import { toHttpBase } from "@cawco/agent/discovery";
 import { isServiceId } from "@cawco/agent/service-manager/units";
 import { readUpdateState, SERVICE_IDS } from "@cawco/core/binary-installation";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { detach } from "@cawco/core/detach";
 import { INSTALLER_CONTRACT } from "@cawco/core/install";
+import { CONFIG_PATH } from "@cawco/core/machine-config";
 import {
   hubCredentialSocket,
   hubDbPath,

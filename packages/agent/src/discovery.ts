@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
+import { readConfig, writeConfig } from "@cawco/core/machine-config";
 import { CAWCO_HUB_PORT } from "@cawco/core/ports";
 import { CAWCO_MDNS_TYPE } from "@cawco/core/protocol";
 import { hostEnvironment } from "@cawco/core/session-env";
@@ -9,7 +10,6 @@ import { hubClient } from "@cawco/hub/client";
 import { Bonjour, type Service } from "bonjour-service";
 import { Effect } from "effect";
 import { z } from "zod";
-import { readConfig, writeConfig } from "./config";
 import { runPromise } from "./daemon-runtime";
 
 /**

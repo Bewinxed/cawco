@@ -11,7 +11,6 @@
     "./host-needs": "./src/boundary/host-needs.ts",
     "./machine-capabilities": "./src/machine-capabilities.ts",
     "./claude-settings": "./src/claude-settings.ts",
-    "./config": "./src/config.ts",
     "./daemon": "./src/daemon.ts",
     "./discovery": "./src/discovery.ts",
     "./machine-fetch": "./src/machine-fetch.ts",

@@ -1,5 +1,5 @@
-import { writeConfig } from "@cawco/agent/config";
 import { hubIdAt } from "@cawco/agent/discovery";
+import { writeConfig } from "@cawco/core/machine-config";
 
 /**
  * The hub this install joins, kept in the machine's `config.json` as the

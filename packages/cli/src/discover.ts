@@ -1,4 +1,3 @@
-import { CONFIG_PATH, readConfig, writeConfig } from "@cawco/agent/config";
 import {
   browseMdns,
   firstToAnswer,
@@ -9,6 +8,11 @@ import {
   toWsUrl,
 } from "@cawco/agent/discovery";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
+import {
+  CONFIG_PATH,
+  readConfig,
+  writeConfig,
+} from "@cawco/core/machine-config";
 import { CAWCO_HUB_PORT } from "@cawco/core/ports";
 import { CAWCO_MDNS_TYPE } from "@cawco/core/protocol";
 import { unhandled } from "@cawco/core/unhandled";
