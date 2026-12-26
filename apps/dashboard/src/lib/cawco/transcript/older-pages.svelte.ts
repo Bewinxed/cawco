@@ -97,10 +97,12 @@ export class OlderPages {
    * a page at a time, until it can scroll or the conversation's start is in
    * hand.
    *
-   * `ahead` counts the rows virtua holds in front of the list while a touch
-   * scroll moves (`held`) only as far as the room before the list reaches
-   * (`olderRoom`): past it they stand above the scroller's top, where no
-   * scroll reaches them until virtua writes its held scroll at rest.
+   * `ahead` counts every row virtua holds in front of the list while a touch
+   * scroll moves (`held`): they are drawn, and the reader scrolls through
+   * them before the first one. Counted only as far as the room before the
+   * list reaches, a reader far up it was always short of rows, and each page
+   * read stood past the room as well: all ten pages of a conversation were
+   * read in one run of flicks.
    *
    * Asked from the reader's scrolling and again once a page has landed (the
    * rows in front may still be too few), never before the list is drawn,
@@ -127,7 +129,7 @@ export class OlderPages {
       return;
     }
     this.readHeld();
-    const ahead = above + Math.min(this.held, this.olderRoom);
+    const ahead = above + this.held;
     const viewport = list.getViewportSize();
     if (ahead >= this.lead(viewport)) {
       return;
@@ -262,13 +264,25 @@ export class OlderPages {
     this.speed = this.speed * (1 - SPEED_WEIGHT) + now * SPEED_WEIGHT;
   }
 
-  /** The scroll came to rest (virtua's scroll end): no speed, and nothing held in front. */
+  /**
+   * The scroll came to rest (virtua's scroll end): no speed, and nothing held
+   * in front.
+   *
+   * THE ROOM GOES AT A REST THAT HOLDS NOTHING. What virtua held it writes
+   * behind this call, as one scroll, and that scroll comes to rest in its
+   * turn: the room goes then, where the view stands read with that write in
+   * it. Let go at the first rest, the room's own write (`putBack`) came after
+   * virtua's, from where the view had stood before it, and took it back:
+   * 64,948px, the reader put at the conversation's first turn.
+   */
   rested(): void {
     this.speed = 0;
     this.#last = null;
-    this.#letRoomGo(() => {
-      this.roomHeld = false;
-    });
+    if (this.held === 0) {
+      this.#letRoomGo(() => {
+        this.roomHeld = false;
+      });
+    }
     this.readHeld();
   }
 
