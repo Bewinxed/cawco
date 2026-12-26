@@ -135,11 +135,23 @@
    * and the deck's card on the deck, parked by its distance from the focused
    * group, with the branches and their dividers put out of the layout
    * (`contents`, hidden). Two fingers move between them (deck.svelte.ts).
+   * While the server's paint stands the stylesheet says which it is
+   * (`narrow:`), as it does which group shows: boxes that came only once the
+   * page had asked its line were a change of `display` around everything in
+   * the group, which WebKit builds again for it, its scrollers with it, and
+   * a conversation flicked as its page loaded stopped dead there.
    * Drawn by a deck component of its own once the page had asked its line,
    * every group was built again after the first paint, its tabs and its
    * composer with it. Null while the server's paint stands.
    */
   const deck = $derived(firstRender.held ? null : layoutPolicy.deck);
+  /** What a box of the deck is drawn as: `served` by the stylesheet's own side while the server's paint stands, `carded` on the deck, and no layout of its own on the grid. */
+  const boxed = <T,>(served: string, carded: T): T | string => {
+    if (deck === null) {
+      return served;
+    }
+    return deck ? carded : "contents";
+  };
   const stack = createDeck(
     () => [...grid.leaves],
     () => grid.focusedLeafId
@@ -272,9 +284,10 @@
            ancestor. -->
       <div
         data-slot="pane-deck-card"
-        class={deck === true
-          ? "absolute inset-0 flex min-h-0 min-w-0 will-change-transform delta-minus-1:transform-(--park-up) delta-0:transform-(--park-here) delta-1:transform-(--park-down) data-card-hidden:pointer-events-none data-card-hidden:invisible"
-          : "contents"}
+        class={boxed(
+          "contents narrow:absolute narrow:inset-0 narrow:flex narrow:min-h-0 narrow:min-w-0 narrow:will-change-transform narrow:transform-(--park-here)",
+          "absolute inset-0 flex min-h-0 min-w-0 will-change-transform delta-minus-1:transform-(--park-up) delta-0:transform-(--park-here) delta-1:transform-(--park-down) data-card-hidden:pointer-events-none data-card-hidden:invisible"
+        )}
         data-card-hidden={(deck === true &&
           (delta === null || Math.abs(delta) > 1)) ||
           undefined}
@@ -287,20 +300,22 @@
         <div
           data-pane-lift
           data-lifted={(deck === true && deckLift.on) || undefined}
-          class={deck === true
-            ? [
-                "relative flex min-h-0 min-w-0 flex-auto rounded-none transform-(--lift-rest) will-change-transform motion-safe:transition-[transform,border-radius] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out motion-safe:data-lifted:corner-lift motion-safe:data-lifted:transform-(--lift-up) motion-safe:data-lifted:duration-(--duration-base) motion-safe:data-lifted:ease-out motion-reduce:transition-off before:pointer-events-none before:absolute before:inset-0 before:rounded-lg before:opacity-0 before:transition-[opacity] before:duration-(--duration-slow) before:ease-in-out before:will-change-opacity data-lifted:before:opacity-100 data-lifted:before:duration-(--duration-base) data-lifted:before:ease-out motion-reduce:before:transition-off",
-                edgeVariants({ layer: "under" }),
-              ]
-            : "contents"}
+          class={boxed(
+            "contents narrow:relative narrow:flex narrow:min-h-0 narrow:min-w-0 narrow:flex-auto narrow:transform-(--lift-rest) narrow:will-change-transform",
+            [
+              "relative flex min-h-0 min-w-0 flex-auto rounded-none transform-(--lift-rest) will-change-transform motion-safe:transition-[transform,border-radius] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out motion-safe:data-lifted:corner-lift motion-safe:data-lifted:transform-(--lift-up) motion-safe:data-lifted:duration-(--duration-base) motion-safe:data-lifted:ease-out motion-reduce:transition-off before:pointer-events-none before:absolute before:inset-0 before:rounded-lg before:opacity-0 before:transition-[opacity] before:duration-(--duration-slow) before:ease-in-out before:will-change-opacity data-lifted:before:opacity-100 data-lifted:before:duration-(--duration-base) data-lifted:before:ease-out motion-reduce:before:transition-off",
+              edgeVariants({ layer: "under" }),
+            ]
+          )}
           style:--lift-rest="scale(1)"
           style:--lift-up="scale(var(--press-scale))"
         >
           <div
             data-slot="clip"
-            class={deck === true
-              ? "flex min-h-0 min-w-0 flex-auto overflow-hidden fold-flat rounded-inherit"
-              : "contents"}
+            class={boxed(
+              "contents narrow:flex narrow:min-h-0 narrow:min-w-0 narrow:flex-auto narrow:overflow-hidden narrow:fold-flat",
+              "flex min-h-0 min-w-0 flex-auto overflow-hidden fold-flat rounded-inherit"
+            )}
           >
             {@render drawGroup(leaf, {
               deck: deck === true,
@@ -314,6 +329,7 @@
     <Resizable.PaneGroup
       data-grid-group
       deck={deck === true}
+      narrowDeck={deck === null}
       direction={drawn.dir === "h" ? "horizontal" : "vertical"}
       onLayoutChange={(sizes) => {
         if (!ghost) {
@@ -349,6 +365,7 @@
           data-shares={shares ? "" : undefined}
           minSize={grid.minSize}
           narrowAway={sides && !holdsFocus(kid)}
+          narrowDeck={deck === null && holdsFocus(kid)}
           style={shares
             ? `--share:${shares.to[i]};--share-from:${shares.from[i]}`
             : undefined}
@@ -369,9 +386,10 @@
        keep them equal. -->
   <div
     data-slot="pane-grid"
-    class={deck === true
-      ? "relative flex min-h-0 min-w-0 flex-auto touch-pan-x touch-pan-y overflow-hidden fold-flat"
-      : "contents"}
+    class={boxed(
+      "contents narrow:relative narrow:flex narrow:min-h-0 narrow:min-w-0 narrow:flex-auto narrow:touch-pan-x narrow:touch-pan-y narrow:overflow-hidden narrow:fold-flat",
+      "relative flex min-h-0 min-w-0 flex-auto touch-pan-x touch-pan-y overflow-hidden fold-flat"
+    )}
     style:--park-up="translate3d(0, calc(-100% - var(--spacing-items)), 0)"
     style:--park-here="translate3d(0, 0, 0)"
     style:--park-down="translate3d(0, calc(100% + var(--spacing-items)), 0)"

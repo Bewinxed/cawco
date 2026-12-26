@@ -671,6 +671,7 @@
     hosted={gridView.hosts(leaf.id) &&
       (place.sides ? "wide" : screenLine.narrow === false)}
     {leaf}
+    sides={place.sides && workspace.focusedLeafId === leaf.id}
     swipeable={(place.deck || coarse.current) &&
       workspace.focusedLeafId === leaf.id}
   />

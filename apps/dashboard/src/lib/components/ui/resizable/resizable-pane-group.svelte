@@ -8,6 +8,8 @@
       height: { shrink: "min-h-0" },
       /** A box of no layout of its own while the grid stands as the deck (PaneGrid `deck`): its groups' cards stand on the deck itself, over paneforge's inline flex. */
       deck: { true: "contents!" },
+      /** The same on the narrow side of the app's line alone (`narrow:`), while the server's paint stands (PaneGrid `sides`). */
+      narrowDeck: { true: "narrow:contents!" },
     },
   });
 
@@ -26,6 +28,7 @@
     class: className,
     height,
     deck,
+    narrowDeck,
     ...restProps
   }: PaneGroupProps &
     ResizablePaneGroupLooks & {
@@ -36,7 +39,7 @@
 <PaneGroup
   class={cn(
     "flex h-full w-full data-[direction=vertical]:flex-col",
-    resizablePaneGroupVariants({ height, deck }),
+    resizablePaneGroupVariants({ height, deck, narrowDeck }),
     className
   )}
   data-slot="resizable-pane-group"

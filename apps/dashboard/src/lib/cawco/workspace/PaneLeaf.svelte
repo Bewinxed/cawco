@@ -70,6 +70,16 @@
     /** Only the phone's single group takes the swipe. */
     swipeable = false,
     /**
+     * The group in front, in the server's paint, before the page can say
+     * whether its tabs are swiped (`swipeable`): the stylesheet does, under a
+     * finger or on the narrow side, and the tab in front stands on the layer
+     * it will move on from the first paint. Given it only by the page, WebKit
+     * moved the scroller in it from one layer to another, and a conversation
+     * flicked as its page loaded stopped there (586 to 781px of a flick, 1,670
+     * to 1,989 with the layer there from the start; iOS 27.3).
+     */
+    sides = false,
+    /**
      * The top bar is drawing this group's tabs, and the group draws none of
      * its own; `"wide"`, only on the wide side of the narrow line, the group
      * drawing its own on the narrow side (the server's paint, before the
@@ -79,6 +89,7 @@
   }: {
     leaf: LeafNode;
     swipeable?: boolean;
+    sides?: boolean;
     hosted?: boolean | "wide";
   } = $props();
 
@@ -500,6 +511,7 @@
     <div
       data-slot="stack"
       data-swipe={parks || undefined}
+      data-sides={sides || undefined}
       class="group/stack relative flex min-h-0 min-w-0 flex-auto overflow-hidden fold-flat"
       style:--park-left="translate3d(-100%, 0, 0)"
       style:--park-here="translate3d(0, 0, 0)"
@@ -551,7 +563,7 @@
           data-pane-hidden={!(shown || laidOut) || undefined}
           data-offscreen={!shown || undefined}
           data-slot="pane"
-          class="travels travels-from-side absolute inset-0 flex group-data-swipe/stack:not-data-pane-hidden:not-data-pane-settling:will-change-transform group-data-swipe/stack:delta-minus-1:transform-(--park-left) group-data-swipe/stack:delta-0:transform-(--park-here) group-data-swipe/stack:delta-1:transform-(--park-right) data-pane-hidden:clipped-away data-pane-hidden:content-visibility-hidden data-pane-settling:invisible"
+          class="travels travels-from-side absolute inset-0 flex group-data-swipe/stack:not-data-pane-hidden:not-data-pane-settling:will-change-transform group-data-swipe/stack:delta-minus-1:transform-(--park-left) group-data-swipe/stack:delta-0:transform-(--park-here) group-data-swipe/stack:delta-1:transform-(--park-right) group-data-sides/stack:delta-0:narrow:will-change-transform group-data-sides/stack:delta-0:narrow:transform-(--park-here) group-data-sides/stack:delta-0:coarse:will-change-transform group-data-sides/stack:delta-0:coarse:transform-(--park-here) data-pane-hidden:clipped-away data-pane-hidden:content-visibility-hidden data-pane-settling:invisible"
           data-delta={delta}
           data-pane={paneId}
           inert={shown && !isActive && paneId !== outgoing}
