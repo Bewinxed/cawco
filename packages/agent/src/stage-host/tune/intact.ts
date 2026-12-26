@@ -25,7 +25,7 @@ type CssNode = ReturnType<CssParse>;
 
 /** The project's parsers and PostCSS, loaded once a root. */
 const kept = new Map<string, Promise<{ css: CssParse; parsers: Parsers }>>();
-const readersOf = (root: string) => {
+export const readersOf = (root: string) => {
   let had = kept.get(root);
   if (!had) {
     const { resolve } = createRequire(join(root, "package.json"));

@@ -404,6 +404,10 @@ const ELEMENTS = new Set([
   "JSXOpeningElement",
 ]);
 
+/** Whether `node` is an element or a component's use, whole: a JSX one's opening tag alone isn't. */
+export const isTag = (node: Node): boolean =>
+  TAGS.has(node.type) && node.type !== "JSXOpeningElement";
+
 /** The tag whose node starts at `offset` of a file among `kinds`: a JSX element's opening tag stands for it. */
 function tagAt(code: Code, offset: number, kinds: Set<string>): Node | null {
   const roots = code.fragment ? [code.fragment] : code.programs;

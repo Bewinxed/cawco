@@ -34,6 +34,7 @@ import {
   isRemoveStep,
   longhandOf,
   pageSteps,
+  placesIn,
   plannedText,
   planOf,
   planWritesCssValue,
@@ -88,11 +89,13 @@ import {
   type TuneSide,
   type TuneSideFallback,
   type TuneSideValue,
+  type TuneSinceAsk,
   type TuneSource,
   type TuneStamp,
   type TuneStep,
   type TuneStepName,
   type TuneTakesAsk,
+  type TuneTexts,
   type TuneTraced,
   type TuneTracedWinner,
   type TuneUnread,
@@ -190,6 +193,7 @@ import {
   STAMP_ATTRIBUTE,
   snippetPlaces,
   stampOf,
+  usesTold,
 } from "./tune-choose";
 import { type ClassTest, turnedTests } from "./tune-class-text";
 import { sameOn, topLevel } from "./tune-color";
@@ -291,6 +295,8 @@ const AGENT_WAIT_MS = 10 * 60 * 1000;
 const KEPT_SETTLE_MS = 3000;
 /** How often they are read meanwhile. Ours: a few frames. */
 const KEPT_READ_MS = 100;
+/** How long the page is given to draw an update whose modules have run, ms, where the element looked for doesn't show as it did. Ours: React's refresh draws within a frame or two on a calm machine. */
+const REDRAWN_MS = 1000;
 /** The longest a written change's check goes unanswered, ms: an update begun and landed ({@link KEPT_WAIT_MS}), an old drawing its update takes out gone (as long again), and the settle after the last update ({@link KEPT_SETTLE_MS}). Past it, the check answers from what it has: a sweep's keeps went unanswered past 25 s on a machine loaded to 250. A change the page hasn't the write of by then is unchecked (`late`). */
 const KEPT_ANSWER_MS = 2 * KEPT_WAIT_MS + KEPT_SETTLE_MS;
 /** How long after a reloaded page's load its saved check reads the elements. Ours: past the stage's first draw. */
@@ -1353,12 +1359,15 @@ function* drawnBySteps(
 }
 
 /** `el`'s place among the elements its line draws: where it is found again once the page draws it anew. */
-function* placeSteps(el: Element, root: string): Steps<number> {
+function* placeSteps(
+  el: Element,
+  root: string
+): Steps<NonNullable<Stood["place"]>> {
   const own = lineKeyOf(el, root);
   const drawn = own
     ? yield* stampedSteps(own, root, CSS.escape(el.localName))
     : [];
-  return Math.max(0, drawn.indexOf(el));
+  return { among: drawn.length, at: Math.max(0, drawn.indexOf(el)) };
 }
 
 /** Each property's steps as the page names them, where the host gives none (core `pageSteps`). */
@@ -1386,6 +1395,10 @@ const inPackage = (file: string): boolean => file.includes("node_modules/");
 /** What a line's key begins with where it is a use site's, for an element a library draws there. */
 const USE = "use:";
 const USE_SITE = /^use:/u;
+/** A line's key: its use site's or its own, its file, its line and its column. */
+const LINE_KEY = /^(use:)?(.+):(\d+):(\d+)$/u;
+/** The key of a line an edit took away: no element's. */
+const GONE_LINE = "-";
 
 /**
  * An element's line as a key, by which it is found again after its page
@@ -1504,12 +1517,18 @@ interface BoxAsked {
 interface Stood {
   /** The class text it carried. */
   classes: string | null;
-  /** Its line ({@link lineKeyOf}); null for one no line of the project's draws. */
+  id: string;
+  /** Its line ({@link lineKeyOf}), as the page's files stand: an edit that moves it moves this ({@link Chosen.read}). Null for one no line of the project's draws. */
   key: string | null;
-  /** Its child index at each level, from its document down; null for one in a shadow root. */
+  /** Its child index at each level, from its document down; null for one in a shadow root, or once an edit may have moved it. */
   path: number[] | null;
-  /** Its place among the elements its line draws; null until it is read. */
-  place: number | null;
+  /** Its place among the elements its line draws, and how many those are; null until it is read. */
+  place: { among: number; at: number } | null;
+  /** Whether its node is known to draw it still: not once an edit of its file or of one it is used in has landed, until it is found again. */
+  sure: boolean;
+  text: string | null;
+  /** The keys of the uses it is drawn through, innermost first, as the page's files stand. */
+  uses: string[];
 }
 
 /** What a pick answers: the ask it is of, the element held already it reads anew (`again`), where the one pressed stood, and by when it answers whatever the page does (epoch ms): as long again as its sheets are waited for ({@link READY_MS}), each read of it seconds long on a starved machine. */
@@ -1517,6 +1536,8 @@ interface Picked {
   again: Chosen | null;
   ask: number;
   by: number;
+  /** When it was pressed, epoch ms. */
+  from: number;
   stood: Stood;
 }
 
@@ -1524,6 +1545,8 @@ interface Chosen {
   /** The element whose stamp the host is asked with: the chosen one, else its nearest stamped ancestor; null for none. */
   anchor: Element | null;
   ask: TuneAsk | null;
+  /** Whether an edit has moved its line since it was read, so the panel names it by the old one: it is read again. */
+  behind: boolean;
   /** Its box as last laid out, for a corner rounder than half of it, which shows as that. */
   box?: BoxAsked;
   /** Writes whose first drawing didn't move the element (proof 4), by part and scope (`2:line`): the agent's now, with why. */
@@ -1609,46 +1632,140 @@ const atPath = (doc: Document, path: number[], tag: string): Element | null => {
   return at?.localName === tag ? at : null;
 };
 
+/** `place` where `at` stands, by the file its page names it by; as it is for none. */
+const placedAs = <T extends TuneStamp>(place: T, at: TuneStamp | undefined) =>
+  at ? { ...place, column: at.column, line: at.line } : place;
+
+/** Whether `place` stands at `at`'s line and column. */
+const isAt = (place: TuneStamp, at: TuneStamp | undefined): boolean =>
+  place.line === at?.line && place.column === at.column;
+
+/** `place` at where an edit moved it. */
+const movedTo = (
+  place: TuneStamp,
+  { column, line }: Pick<TuneStamp, "column" | "line">
+): void => {
+  place.line = line;
+  place.column = column;
+  placeKeys.delete(place);
+};
+
+/** The key of the line an element `ask` names stands on ({@link lineKeyOf}), told as `was` was: by its own place, or its use site's. */
+const lineOfAsk = (
+  was: string | null,
+  ask: Pick<TuneAsk, "calls" | "stamp">
+): string | null => {
+  if (was === null) {
+    return null;
+  }
+  const use = USE_SITE.test(was)
+    ? ask.calls.find((call) => !inPackage(call.file))
+    : undefined;
+  return use ? `${USE}${keyOf(use, "")}` : keyOf(ask.stamp, "");
+};
+
+/** The keys of the uses `el` is drawn through, innermost first. */
+const usesOf = (el: Element): string[] =>
+  callsOf(el).map((call) => callKey(call, ""));
+
 /** Where `el` stands, but for its place among its line's, which is read in steps ({@link placeSteps}). */
 const stoodOf = (el: Element): Stood => ({
   classes: el.getAttribute("class"),
+  id: el.id,
   key: lineKeyOf(el, ""),
   path: isA(el.getRootNode(), "Document") ? pathOf(el) : null,
   place: null,
+  sure: true,
+  text: el.textContent,
+  uses: usesOf(el),
 });
 
+/** Whether `el` shows as the chosen one did where it stood: its id, its classes and its words. */
+const showsAsStood = (el: Element, { classes, id, text }: Stood): boolean =>
+  el.id === id &&
+  el.getAttribute("class") === classes &&
+  el.textContent === text;
+
+/** Whether `el` is drawn through `uses`, as far as the page says what it is drawn through ({@link usesTold}). */
+const drawnThrough = (el: Element, uses: readonly string[]): boolean =>
+  !usesTold(el) || usesOf(el).join() === uses.join();
+
 /**
- * The element that stands for `el`: itself while it is on the page. Once the
- * page has drawn it anew (a hot update, a render), the one at its path that
- * its own line draws, or its file where an edit moved the line; else the one
- * its line draws at its place. One that no line drew is known by its path,
- * tag and classes alone. Null where none stands for it.
+ * The element that stands for `el`, at the line it stood on as the files
+ * stand now: itself while that line draws it and no edit has landed since
+ * ({@link Stood.sure}). A node that stays on the page may be another
+ * element's since: Vue and React write a new line's text and attributes, or
+ * another use's of the same component, into the node that stood at its
+ * index. Else, of those the line draws through its uses, the only one, the
+ * one that shows as it did, the one at its path, or the one at its place
+ * where the line draws as many. One that no line drew is known by its path,
+ * tag and classes alone. Null where none stands for it, or which does can't
+ * be told.
  */
-function* standsForSteps(
-  el: Element,
-  { classes, key, path, place }: Stood
-): Steps<Element | null> {
-  if (el.isConnected) {
+function* standsForSteps(el: Element, stood: Stood): Steps<Element | null> {
+  const { classes, key, path, place } = stood;
+  const at = path && atPath(el.ownerDocument, path, el.localName);
+  if (key === null) {
+    if (el.isConnected) {
+      return el;
+    }
+    return at?.getAttribute("class") === classes ? at : null;
+  }
+  const now = el.isConnected ? lineKeyOf(el, "") : null;
+  // A React element's place goes with code hot-updated since: it is known by how it shows.
+  if (
+    stood.sure
+      ? now === key || (el.isConnected && !now && showsAsStood(el, stood))
+      : false
+  ) {
     return el;
   }
-  const at = path && atPath(el.ownerDocument, path, el.localName);
-  const alike = at?.getAttribute("class") === classes;
-  const now = at && lineKeyOf(at, "");
-  if (key === null) {
-    return alike ? at : null;
+  const drawn = (yield* stampedSteps(key, "", CSS.escape(el.localName))).filter(
+    (one) => drawnThrough(one, stood.uses)
+  );
+  const alike = drawn.filter((one) => showsAsStood(one, stood));
+  const [only] = alike.length === 1 ? alike : drawn;
+  if (only && (drawn.length === 1 || alike.length === 1)) {
+    return only;
   }
-  const byFile = now && stampOf(at)?.file === stampOf(el)?.file ? at : null;
-  if (now === key || (byFile && alike)) {
+  if (at && drawn.includes(at)) {
     return at;
   }
-  const drawn = yield* stampedSteps(key, "", CSS.escape(el.localName));
-  const [one, ...others] = drawn;
-  return (
-    drawn[place ?? -1] ??
-    byFile ??
-    // Its place unread, or past what its line draws now: one of several may be another item's.
-    (others.length === 0 ? (one ?? null) : null)
-  );
+  return place?.among === drawn.length ? (drawn[place.at] ?? null) : null;
+}
+
+/** What tells an element that drew anew from every other of its file, the surest first: all it shows, its id, its words. */
+const SHOWN: ((el: Element, stood: Stood) => boolean)[] = [
+  showsAsStood,
+  (el, { id }) => id !== "" && el.id === id,
+  (el, { text }) => Boolean(text?.trim()) && el.textContent === text,
+];
+
+/**
+ * The element that stands for `el`, pressed while an edit of its file was
+ * on its way to the page: the line it stood on is the old text's, which no
+ * one read, so it is known by what it shows. Itself, or the one of its file
+ * that shows the same ({@link SHOWN}); null where that is none, or several.
+ */
+function* showsForSteps(el: Element, stood: Stood): Steps<Element | null> {
+  if (el.isConnected && showsAsStood(el, stood)) {
+    return el;
+  }
+  const file = stampOf(el)?.file;
+  const others: Element[] = [];
+  for (const one of matching(CSS.escape(el.localName))) {
+    if (stampOf(one)?.file === file) {
+      others.push(one);
+    }
+    yield;
+  }
+  for (const shows of SHOWN) {
+    const [one, more] = others.filter((each) => shows(each, stood));
+    if (one) {
+      return more ? null : one;
+    }
+  }
+  return null;
 }
 
 /**
@@ -1734,9 +1851,15 @@ function* replacedSteps(
   );
 }
 
+/** Whether nothing says line `key` doesn't draw `el`: a node that stays on the page may draw another line's element since. */
+const mayBeOf = (el: Element, key: string, root: string): boolean => {
+  const line = key === "" ? null : lineKeyOf(el, root);
+  return line === null || line === key;
+};
+
 /**
  * A kept change's elements now: those the check was made on while they
- * stand and nothing has drawn their line anew, else the ones standing in
+ * stand for their line and nothing has drawn it anew, else the ones standing in
  * their places once the update that drew them anew has taken the old ones
  * out (a hot update remounts a component, and a React element it drew may
  * keep no place of its own to be found again by until a reload), where
@@ -1766,15 +1889,9 @@ function* keptNowSteps(
   }
   const now: Element[] = [];
   for (const [at, { el, path, tag }] of els.entries()) {
-    if (el.isConnected) {
-      now.push(el);
-      continue;
-    }
     yield;
-    const placed = atPath(el.ownerDocument, path, tag);
-    const was = kept.each[at]?.key ?? "";
-    const key = placed ? lineKeyOf(placed, root) : null;
-    if (!placed || (was !== "" && key !== null && key !== was)) {
+    const placed = el.isConnected ? el : atPath(el.ownerDocument, path, tag);
+    if (!(placed && mayBeOf(placed, kept.each[at]?.key ?? "", root))) {
       return null;
     }
     now.push(placed);
@@ -1862,6 +1979,8 @@ interface KeptCheck {
   id: string;
   /** Every change of the keep, those with no check of their own too: a longhand any of them is for is the keep's own. */
   kept: TuneChange[];
+  /** The texts the places of its elements are of, as a trace read them: an edit that lands meanwhile moves their lines ({@link TuneSinceAsk}). */
+  texts: TuneTexts;
   /** Why a declaration a change gives can't be told to count on an element it moves (tune-holds.ts `undecided`): the check can't say whether the keep shows. */
   undecided: string | null;
 }
@@ -2113,11 +2232,20 @@ function keptCheckOf(text: string | null): KeptCheck | null {
         id: said.id,
         changes: kept as KeptCheck["changes"],
         kept: all as TuneChange[],
+        texts: textsOf(said.texts),
         undecided: typeof said.undecided === "string" ? said.undecided : null,
         ...(said.again === true ? { again: true as const } : {}),
       }
     : null;
 }
+
+/** A check's texts read back; none for any other shape. */
+const textsOf = (value: unknown): TuneTexts =>
+  Object.fromEntries(
+    Object.entries(fieldsOf(value)).flatMap(([file, version]) =>
+      typeof version === "string" ? [[file, version]] : []
+    )
+  );
 
 /** One field's sides grouped by the declaration that sets each (one part per group). */
 function sidesBySetter(
@@ -4030,16 +4158,16 @@ export function startTune(deps: TuneDeps) {
     }
     askBox(el);
     openRead = mine;
-    const stood = stoodOf(el);
+    const picked: Picked = {
+      again,
+      ask,
+      by,
+      from: Date.now(),
+      stood: stoodOf(el),
+    };
     const newest = () => mine === reads;
     // One the page takes out is read no further: every style of it is empty, and nothing it says is true.
-    readAndOffer(
-      ladder,
-      rung,
-      el,
-      { again, ask, by, stood },
-      () => newest() && el.isConnected
-    )
+    readAndOffer(ladder, rung, el, picked, () => newest() && el.isConnected)
       .catch((error: unknown) => {
         if (el.isConnected && !again) {
           // A defect in a later task: said, the marks left standing. Of one read again by itself, what was said of it stands.
@@ -4051,9 +4179,7 @@ export function startTune(deps: TuneDeps) {
         return !el.isConnected;
       })
       .then((anew) =>
-        anew && newest()
-          ? chooseAnew(ladder, rung, { again, ask, by, stood }, newest)
-          : undefined
+        anew && newest() ? chooseAnew(ladder, rung, picked, newest) : undefined
       )
       .finally(() => {
         if (openRead === mine) {
@@ -4076,14 +4202,15 @@ export function startTune(deps: TuneDeps) {
   const chooseAnew = async (
     ladder: Element[],
     rung: number,
-    { again, ask, by, stood }: Picked,
+    picked: Picked,
     newest: () => boolean
   ): Promise<void> => {
+    const { again, ask, by, stood } = picked;
     const el = ladder[rung];
     const until = Date.now() + KEPT_SETTLE_MS;
     let now: Element | null = null;
     while (el && !now && newest() && Date.now() < until) {
-      now = await sliced(standsForSteps(el, stood), newest);
+      now = await standingAnew(el, picked, newest);
       if (!now) {
         await waited(KEPT_READ_MS);
       }
@@ -4108,6 +4235,26 @@ export function startTune(deps: TuneDeps) {
             ),
       });
     }
+  };
+
+  /** The element that stands for `el`, drawn anew as it was read: of one read before, the one at its place, followed; of one pressed just now, the one at its line, or, once an update landed under the press, the one that shows as it did. */
+  const standingAnew = async (
+    el: Element,
+    { again, from, stood }: Picked,
+    live: () => boolean
+  ): Promise<Element | null> => {
+    if (!again) {
+      const landed = updates.landedAt >= from;
+      return sliced(
+        landed ? showsForSteps(el, stood) : standsForSteps(el, stood),
+        live
+      );
+    }
+    if ((await follow(again)) === "lost") {
+      lose(again);
+      return null;
+    }
+    return sliced(standsForSteps(el, again.stood), live);
   };
 
   /** The ladder of `el`, which stands for rung `rung` of `ladder`, as the page draws it now: the rungs under it, where they stand in it still, then its own out. */
@@ -4178,23 +4325,252 @@ export function startTune(deps: TuneDeps) {
       await readAnew(one);
     }
   };
-  /** `one` read again where the page has set it anew ({@link setAnew}), or drawn it anew: what was read of the one it took out, and what hears that one's writes, says nothing of the one that stands for it now. */
+  /** `one` read again where the page has set it anew ({@link setAnew}), or drawn it anew, or an edit has moved its line: what was read of the one it took out, and what hears that one's writes, says nothing of the one that stands for it now. */
   const readAnew = async (one: Chosen): Promise<void> => {
-    const { el, generation, stood } = one;
-    if (el.isConnected) {
-      if (setAnew(one) || generationOf(el) !== generation) {
-        reselect(one.id, { again: one, ask: 0 });
-      }
+    const { generation } = one;
+    if ((await follow(one)) === "lost") {
+      lose(one);
       return;
     }
-    const now = await sliced(
-      standsForSteps(el, stood),
-      () => inUse(one) && openRead === null && one.el === el
-    );
-    if (now) {
-      standsAs(one, now);
-      reselect(one.id, { again: one, ask: 0 });
+    const { el } = one;
+    const live = () => inUse(one) && openRead === null && one.el === el;
+    const now = await sliced(standsForSteps(el, one.stood), live);
+    if (!(now && live())) {
+      return;
     }
+    if (now !== el) {
+      standsAs(one, now);
+    }
+    if (
+      now !== el ||
+      one.behind ||
+      setAnew(one) ||
+      generationOf(el) !== generation
+    ) {
+      const { ladder, rung } = ladderAt(now, one.ladder, one.rung);
+      choose(ladder, rung, 0, one);
+    }
+  };
+
+  /**
+   * Where the places of `texts` stand now (core `TuneSinceAsk`), once the
+   * page draws the files that `shown` names as they are; null where nothing
+   * was written since, or it can't be told yet: a file someone is typing
+   * in, a page its dev server hasn't told, a host that doesn't answer.
+   */
+  const sinceOf = async (
+    since: TuneSinceAsk,
+    shown: (file: string) => boolean
+  ): Promise<NonNullable<TuneTraced["since"]> | null> => {
+    const answer = await traceOf({
+      across: true,
+      attributeClasses: null,
+      calls: [],
+      classes: [],
+      declared: [],
+      since,
+      stamp: since.places[0] ?? { column: 0, file: "", line: 0 },
+      tag: "",
+      utilities: null,
+      width: 0,
+      winners: [],
+    });
+    const now = "code" in answer ? null : answer.since;
+    if ("code" in answer || !now || now.files.length === 0) {
+      return null;
+    }
+    /** How far the page's clock is ahead of the one the files were written by. */
+    const ahead = answer.written ? Date.now() - answer.written.now : 0;
+    const due = now.files.filter(({ file }) => shown(file));
+    const has = () =>
+      !viteHeard ||
+      due.every(
+        ({ at, file }) =>
+          performance.timeOrigin > at + ahead || updates.brought(file, at, null)
+      );
+    const until = Date.now() + KEPT_SETTLE_MS;
+    while (!has() && Date.now() < until) {
+      await waited(KEPT_READ_MS);
+    }
+    return has() ? now : null;
+  };
+
+  /** Once the page draws the element that stood at `el` where `stood` says it does now, as it showed: a framework draws an update after its modules have run (React's refresh a frame on), and until then that line's element is another. An edit of its own tag (`touched`) may have changed its classes; one whose words or classes the page changed meanwhile is taken as it stands after {@link REDRAWN_MS}. With whether the page draws the line at all: an element it is told of none of is another's, one of a part that isn't shown is none's. */
+  const redrawn = async (
+    el: Element,
+    stood: Stood,
+    touched: boolean
+  ): Promise<{ drawn: boolean; el: Element | null }> => {
+    const until = Date.now() + REDRAWN_MS;
+    const tag = CSS.escape(el.localName);
+    for (;;) {
+      // Each one's places read to their end: a render makes React's elements anew.
+      const line = stood.key
+        ? await sliced(stampedSteps(stood.key, "", tag))
+        : [];
+      await placesRead(line);
+      const now = await sliced(standsForSteps(el, stood));
+      const classes = touched ? now?.getAttribute("class") : stood.classes;
+      const shows =
+        now && showsAsStood(now, { ...stood, classes: classes ?? null });
+      if (shows || Date.now() > until) {
+        return { drawn: now !== null || line.length > 0, el: now };
+      }
+      await waited(KEPT_READ_MS);
+    }
+  };
+
+  /** What an edit did with a chosen element's place: nothing, or moved it (`moved`: what is held of it says where it stands now); or took it away, wrote in its tag while a step waits on it, or left which it is untold (`lost`). */
+  type Went = "lost" | "moved" | "stays";
+  /** Each chosen element's place being followed now. */
+  const following = new WeakMap<Chosen, Promise<Went>>();
+  /** When each was last followed, by the page's count of updates landed. */
+  const followedAt = new WeakMap<Chosen, number>();
+
+  /**
+   * A chosen element's place, and every other its trace named, followed to
+   * where they stand once a file is written: by the host, from the text the
+   * trace read to the text there now, never by a line number, which an edit
+   * above it makes a neighbour's.
+   */
+  const follow = (one: Chosen): Promise<Went> => {
+    const under = following.get(one);
+    if (under) {
+      return under;
+    }
+    if (viteHeard && followedAt.get(one) === updates.landedAt) {
+      return Promise.resolve("stays");
+    }
+    const run = followNow(one).finally(() => {
+      following.delete(one);
+    });
+    following.set(one, run);
+    return run;
+  };
+
+  const followNow = async (one: Chosen): Promise<Went> => {
+    const { landedAt } = updates;
+    const since = await placesSinceRead(one);
+    followedAt.set(one, landedAt);
+    if (!since) {
+      return "stays";
+    }
+    const { isOwn, now, read, uses, was } = since;
+    const [place, ...others] = now.places;
+    if (!place || others.slice(0, uses.length).includes(null)) {
+      return "lost";
+    }
+    if (place.touched && held.has(one.id) && !askedOfAgent(one)) {
+      return "lost";
+    }
+    for (const { file, version } of now.files) {
+      read.texts[file] = version;
+    }
+    const moved =
+      place.touched ||
+      was.some((each, at) => !isAt(each, now.places[at]?.stamp));
+    return moved || now.files.some(({ file }) => isOwn(file))
+      ? await placedAnew(one, since, { moved, touched: place.touched })
+      : "stays";
+  };
+
+  /** `one` found again where its places stand `since` an edit of its files, and every place held of it put there. */
+  const placedAnew = async (
+    one: Chosen,
+    {
+      ask,
+      now,
+      uses,
+      was,
+    }: NonNullable<Awaited<ReturnType<typeof placesSinceRead>>>,
+    { moved, touched }: { moved: boolean; touched: boolean }
+  ): Promise<Went> => {
+    const toOf = (place: TuneStamp) => now.places[was.indexOf(place)]?.stamp;
+    const calls = ask.calls.map((call) =>
+      uses.includes(call) ? placedAs(call, toOf(call)) : call
+    );
+    const stamp = placedAs(ask.stamp, now.places[0]?.stamp);
+    const stood = {
+      ...one.stood,
+      key: lineOfAsk(one.stood.key, { calls, stamp }),
+      path: moved ? null : one.stood.path,
+      sure: false,
+      uses: calls.map((call) => callKey(call, "")),
+    };
+    const { drawn, el } = await redrawn(one.el, stood, touched);
+    if (drawn && !el) {
+      return "lost";
+    }
+    movedTo(ask.stamp, stamp);
+    for (const each of was) {
+      movedTo(each, toOf(each) ?? { column: 0, line: -1 });
+    }
+    one.stood = { ...stood, sure: el !== null };
+    const another = el !== null && el !== one.el;
+    if (another) {
+      standsAs(one, el);
+    }
+    if (!(another || moved)) {
+      return "stays";
+    }
+    one.stamped = new Map();
+    one.behind = true;
+    gatesGone(one);
+    return "moved";
+  };
+
+  /** Whether the agent is asked for a change of `one` that it hasn't answered: an edit of the element's own tag is the one waited for. */
+  const askedOfAgent = (one: Chosen): boolean =>
+    [...checking.values()].some(
+      ({ by, id }) => by === "agent" && id === one.id
+    );
+
+  /** Where the places held of a chosen element stand now ({@link sinceOf}): its own, its uses', then every other its trace names (`was`, in that order); null where no file of them was written since. */
+  const placesSinceRead = async (one: Chosen) => {
+    const { ask, traced } = one;
+    const read = traced?.read;
+    if (!(ask && read)) {
+      return null;
+    }
+    // A Vue use site its page names by its file alone has no line to move.
+    const uses = ask.calls.filter(({ line }) => line > 0);
+    const was = [
+      read.stamp,
+      ...uses,
+      ...placesIn(one.parts.map((part) => part.traced)),
+    ];
+    const files = [read.stamp, ...ask.calls].map(({ file }) =>
+      fileFrom(file, one.root)
+    );
+    /** Whether `file` is one the element is written or used in: what the page draws of it is the edit's once that has landed. */
+    const isOwn = (file: string) => files.some((each) => file.endsWith(each));
+    const places = was.map(({ column, file, line }) => ({
+      column,
+      file,
+      line,
+    }));
+    const now = await sinceOf({ places, texts: read.texts }, isOwn);
+    return now && { ask, isOwn, now, read, uses, was };
+  };
+
+  /** A chosen element whose place an edit took or left untold: let go, its steps with it, and the panel told why. */
+  const lose = (one: Chosen): void => {
+    const { ask, el, id, root } = one;
+    undraw(id);
+    chosen.delete(id);
+    rewritten.delete(one);
+    if (markedId === id) {
+      markedId = null;
+      marks.mark(null);
+    }
+    const at = ask
+      ? placeWords(ask.stamp, ask.calls)
+      : (lineKeyOf(el, root) ?? el.localName);
+    deps.post(TUNE_SELECTED, {
+      ask: 0,
+      own: id,
+      refusal: refusalOf("changed", words.changed(at)),
+    });
   };
 
   /** The build that stands for the sheets `el` is styled by, by its generation; null where they have changed since the last. */
@@ -4546,6 +4922,7 @@ export function startTune(deps: TuneDeps) {
         : traced.scales;
     // Its places read by now, a React page's too: its line is known.
     stood.key = lineKeyOf(el, "");
+    stood.uses = usesOf(el);
     stood.place = await sliced(placeSteps(el, ""), live);
     if (!scales || stood.place === null || !(await between(live))) {
       return !el.isConnected;
@@ -4809,6 +5186,7 @@ export function startTune(deps: TuneDeps) {
     }
     const holds = new Holds();
     return {
+      behind: false,
       demoted: new Map(),
       reachedAt: mounts.count,
       fallbacks: new Map(),
@@ -8389,17 +8767,33 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
+  /** A chosen element's changes drawn again on the one that stands for it now, its place followed first; what is waited on is let go with it where an edit took it. */
+  const redrawOne = async (id: string): Promise<void> => {
+    const one = chosen.get(id);
+    const how = one ? await follow(one) : "stays";
+    const next = latest.get(id);
+    if (!(one && next)) {
+      return;
+    }
+    if (how === "lost") {
+      lose(one);
+      return;
+    }
+    standsAs(one, standingOf(one) ?? one.el);
+    // Said to the panel again: what it moves may have changed with the sheets.
+    const again = next.again || held.get(id)?.ask === next.ask;
+    preview(id, { ...next, again });
+    if (one.behind) {
+      rewritten.add(one);
+      readRewritten();
+    }
+  };
+
   /** Every chosen element drawn again: its reach found anew and its gates read again (after the page's sheets changed, or a drawn element was replaced). */
   const redraw = () => {
     landingLeft();
-    for (const [id, next] of [...latest]) {
-      const one = chosen.get(id);
-      if (one) {
-        standsAs(one, standingOf(one) ?? one.el);
-        // Said to the panel again: what it moves may have changed with the sheets.
-        const again = next.again || held.get(id)?.ask === next.ask;
-        preview(id, { ...next, again });
-      }
+    for (const id of latest.keys()) {
+      redrawOne(id).catch(() => undefined);
     }
     hearSheetsAnew();
     lastLanded = Date.now();
@@ -8875,16 +9269,60 @@ export function startTune(deps: TuneDeps) {
     reading: KeptReading,
     live: () => boolean
   ): Promise<KeptRead[] | null> => {
+    await followCheck(check);
     await frames.settled();
     return live()
       ? sliced(checkKeptSteps(check, reading), live, frames.settled)
       : null;
   };
 
+  /** When each check's lines were last followed, by the page's count of updates landed. */
+  const checkFollowedAt = new WeakMap<KeptCheck, number>();
+  /** The lines a keep's check finds its elements by, followed as a pick's are ({@link follow}), once the page draws them as they stand: an edit above them that lands before the check answers makes each a neighbour's. */
+  const followCheck = async (check: KeptCheck): Promise<void> => {
+    const { landedAt } = updates;
+    if (viteHeard && checkFollowedAt.get(check) === landedAt) {
+      return;
+    }
+    checkFollowedAt.set(check, landedAt);
+    const each = check.changes.flatMap((one) => one.each);
+    const lines = [...new Set(each.map(({ key }) => key))].flatMap((key) => {
+      const [, use = "", file, line, column] = key.match(LINE_KEY) ?? [];
+      return file === undefined
+        ? []
+        : [
+            {
+              key,
+              place: { column: Number(column), file, line: Number(line) },
+              use,
+            },
+          ];
+    });
+    const now = await sinceOf(
+      { places: lines.map(({ place }) => place), texts: check.texts },
+      (file) => lines.some(({ place }) => file.endsWith(place.file))
+    );
+    if (!now) {
+      return;
+    }
+    const followed = new Map(
+      lines.map(({ key, use }, at) => {
+        const to = now.places[at];
+        return [key, to ? `${use}${stampKey(to.stamp)}` : GONE_LINE];
+      })
+    );
+    for (const one of each) {
+      one.key = followed.get(one.key) ?? one.key;
+    }
+    for (const { file, version } of now.files) {
+      check.texts[file] = version;
+    }
+  };
+
   /** The checks with no answer yet, by their ask, whose edit each waits for: what the page puts in is heard from its start ({@link holdDrawn}), and let go as it is answered. */
   const checking = new Map<
     number,
-    { by: "tune" | "agent"; release: () => void }
+    { by: "tune" | "agent"; id: string; release: () => void }
   >();
   const checkOver = (ask: number) => {
     checking.get(ask)?.release();
@@ -9465,6 +9903,7 @@ export function startTune(deps: TuneDeps) {
         ask,
         id: one.id,
         kept: changes,
+        texts: { ...one.traced?.read?.texts },
         undecided: doubt.why,
         changes: made,
       },
@@ -9603,8 +10042,9 @@ export function startTune(deps: TuneDeps) {
       }
     }
     // What the page puts in from here on: the update that carries the write may draw the element's line anew beside the old drawing, which is never read.
-    checking.set(ask, { by, release: holdDrawn(documents()) });
+    checking.set(ask, { by, id, release: holdDrawn(documents()) });
     const always = () => true;
+    await follow(one);
     while (await takenAgain(one)) {
       // Who each change moves, where its drawing hasn't found it yet (kept before it was drawn), and what stands beside it.
       await gatesOf(one, changes);
@@ -9707,6 +10147,7 @@ export function startTune(deps: TuneDeps) {
     const awaits = (now: KeptRead[]) =>
       now.some((each) => each.settling || each.unread === "late");
     async function readLanded() {
+      await followCheck(check);
       // The page has every write: what it shows is its own from here on, and read as it stands.
       if (
         landing.has(ask) &&
@@ -10080,26 +10521,32 @@ export function startTune(deps: TuneDeps) {
     });
   };
 
-  /** Element `id` read again: where the page drew it anew (a kept change's update), the element its line draws at its place. */
-  const reselect = (
+  /** Element `id` read again, or the rung beside it: where the page drew it anew (a kept change's update), the element its line draws at its place. */
+  const reselect = async (
     id: string,
-    { again = null, ask }: { again?: Chosen | null; ask: number },
+    ask: number,
     step?: "parent" | "child"
-  ) => {
+  ): Promise<void> => {
+    const refused = (why: string) =>
+      deps.post(TUNE_SELECTED, { ask, refusal: refusalOf("no-element", why) });
     const one = chosen.get(id);
     if (!one) {
-      deps.post(TUNE_SELECTED, {
-        ask,
-        refusal: refusalOf("no-element", words.noElement(id)),
-      });
+      refused(words.noElement(id));
+      return;
+    }
+    const before = reads;
+    const how = await follow(one);
+    if (before !== reads) {
+      // A press came first.
+      return;
+    }
+    if (how === "lost") {
+      lose(one);
       return;
     }
     const el = standingOf(one);
     if (!el) {
-      deps.post(TUNE_SELECTED, {
-        ask,
-        refusal: refusalOf("no-element", leftWords(one)),
-      });
+      refused(leftWords(one));
       return;
     }
     const { ladder, rung } = ladderAt(el, one.ladder, one.rung);
@@ -10108,7 +10555,7 @@ export function startTune(deps: TuneDeps) {
     } else if (step === "child" && rung > 0) {
       choose(ladder, rung - 1, ask);
     } else {
-      choose(ladder, rung, ask, again);
+      choose(ladder, rung, ask);
     }
   };
 
@@ -10141,7 +10588,7 @@ export function startTune(deps: TuneDeps) {
     /** The element at a point of the viewport, chosen; or a chosen one read again. */
     select: (said: TuneSelect) => {
       if ("id" in said) {
-        reselect(said.id, { ask: said.ask }, said.step);
+        reselect(said.id, said.ask, said.step).catch(() => undefined);
         return;
       }
       const { x, y, ask } = said;
