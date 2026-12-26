@@ -129,6 +129,7 @@ export interface ScrollPinHost {
   readonly whole: {
     readonly keepWhole: () => boolean;
     readonly keepSeen: () => void;
+    readonly roomsGrew: () => number;
     readonly see: (offset: number | null) => void;
   };
 }
@@ -208,25 +209,63 @@ export class ScrollPin {
   #turnUntil = 0;
 
   /**
+   * Until when a pane beside the one worked in is held at its end
+   * (`pinned`), performance.now(): what moved the end was no row coming in,
+   * but the pane itself. Its width changed and its rows wrap again (`#turn`),
+   * or its list took the first screen's place (`placed`). A row that comes
+   * in before then is followed too.
+   */
+  #endUntil = 0;
+
+  /**
+   * Whether the view stood at the end before the delivery under way, whose
+   * view got `shrank` px shorter. Asked inside virtua's observer: rows
+   * measured anew are not in the list's height as laid out yet, only the
+   * composer's room is.
+   */
+  #stoodAtEnd(shrank: number): boolean {
+    const node = this.scroller;
+    return (
+      !!node &&
+      this.atBottom &&
+      Math.abs(
+        this.tailTop(node) -
+          shrank -
+          this.#host.whole.roomsGrew() -
+          node.scrollTop
+      ) <= TAIL_SLACK
+    );
+  }
+
+  /**
    * The scroller changed its width (a phone turned, its pane resized): what
    * the reader saw stays seen, and their place is held over the frames the
    * rows take to wrap again (KeptPlace `holdTurn`). Heard where virtua hears
    * the rows resize, since a turn need not scroll at all.
    */
-  #turn(): void {
+  #turn(shrank: number): void {
+    const until = performance.now() + TURN_HOLD_MS;
     this.#turned = true;
-    this.#turnUntil = performance.now() + TURN_HOLD_MS;
+    this.#turnUntil = until;
+    if (
+      this.#host.visible &&
+      (performance.now() < this.#endUntil || this.#stoodAtEnd(shrank))
+    ) {
+      this.#endUntil = until;
+    }
     // A flick let go before the turn is over: what scrolls from here is the
     // turn's and virtua's, never its momentum's (a turn ends it), and taken
     // for the reader's (`FLING_MS`), virtua's corrections for the rows
     // wrapped again moved the reader's place to wherever they passed (a
     // turn 158ms after a flick, Chromium at 390). A finger still down keeps
-    // its scroll.
+    // its scroll. A tail put off for that input is read behind this turn
+    // (`onresize`), and owed no more.
     if (this.inputOff !== undefined) {
       clearTimeout(this.inputOff);
       this.inputOff = undefined;
       this.inputOn = false;
       this.touchScroll = false;
+      this.#tailOwed = false;
     }
     this.#host.whole.keepSeen();
     if (this.#host.landed && !this.atBottom) {
@@ -319,15 +358,25 @@ export class ScrollPin {
     this.inputOn = true;
   }
 
+  /**
+   * The tail was to be read under the reader's input, whose scroll a write
+   * would end: read once that input is over (`inputEnds`). Only then: a
+   * view the page itself took off the tail (a sign-in's card brought into
+   * view) still counts as at it, and a press there moves nothing.
+   */
+  #tailOwed: boolean;
+
   /** The input ended: what it scrolls is the reader's for `FLING_MS` more. */
   inputEnds(): void {
     clearTimeout(this.inputOff);
     this.inputOff = setTimeout(() => {
       this.inputOn = false;
       this.inputOff = undefined;
-      // The tail the first screen's reader left alone (`pinBottom`).
-      if (!this.#host.shown && this.pinned()) {
-        this.pinNext();
+      if (this.#tailOwed) {
+        this.#tailOwed = false;
+        if (this.pinned()) {
+          this.pinNext();
+        }
       }
     }, FLING_MS);
   }
@@ -954,6 +1003,7 @@ export class ScrollPin {
     // A finger on the first screen, or just off it: its scroll may be on its
     // way, held back by the page's own start, and a write would end it.
     if (!this.#host.shown && this.inputOn) {
+      this.#tailOwed = true;
       return;
     }
     const { bottom, was, view } = tail;
@@ -1059,13 +1109,18 @@ export class ScrollPin {
    * as long as the reader stays; a pane beside it (the grid) holds it only
    * until its list is first drawn — its landing, which no scroll of virtua's
    * chases for it any more — and from then on keeps where it stands while
-   * its rows come in on the scheduler's turns, as it always has.
+   * its rows come in on the scheduler's turns, as it always has. What is no
+   * row coming in leaves it at its end all the same (`#endUntil`): split in
+   * two, a pane's rows wrapped again on the way to its new width, and the
+   * one beside stood 36 to 72px short of its newest row for good.
    */
   readonly pinned = (): boolean =>
     this.#host.landed &&
     this.atBottom &&
     !this.#host.jumper.jumping &&
-    (this.#host.active || !this.#host.shown);
+    (this.#host.active ||
+      !this.#host.shown ||
+      performance.now() < this.#endUntil);
 
   /**
    * A PANE PUT AWAY AT ITS TAIL IS LAID OUT AT ITS TAIL.
@@ -1154,15 +1209,15 @@ export class ScrollPin {
    * `keepPlace`'s.
    */
   onresize = (): void => {
-    const width = this.scroller?.clientWidth ?? 0;
-    if (this.#width !== 0 && width !== this.#width) {
-      this.#turn();
-    }
-    this.#width = width;
-    this.#host.keeper.putInTurn();
     const view = this.list?.getViewportSize() ?? 0;
     const shrank = this.viewSeen > 0 ? this.viewSeen - view : 0;
     this.viewSeen = view;
+    const width = this.scroller?.clientWidth ?? 0;
+    if (this.#width !== 0 && width !== this.#width) {
+      this.#turn(shrank);
+    }
+    this.#width = width;
+    this.#host.keeper.putInTurn();
     if (!this.pinned()) {
       if (this.awayAtTail()) {
         this.landAway();
@@ -1229,6 +1284,21 @@ export class ScrollPin {
 
   pinAsked: boolean;
 
+  /**
+   * The list has taken the first screen's place (ListLanding
+   * `drawAtLanding`). Laid over that screen, its own padding (ListWhole
+   * `spare`) was no part of what the scroller scrolls; now it is, and the
+   * tail is read again, in this frame.
+   */
+  placed(): void {
+    this.#endUntil = performance.now() + TURN_HOLD_MS;
+    if (this.inputOn) {
+      this.#tailOwed = true;
+    } else if (this.pinned()) {
+      this.pinNext();
+    }
+  }
+
   pinNext(): void {
     const mark = this.pinMark;
     if (!mark) {
@@ -1261,6 +1331,7 @@ export class ScrollPin {
     this.touchScroll = false;
     this.showing = false;
     this.pinAsked = false;
+    this.#tailOwed = false;
 
     $effect(() => {
       if (!this.#host.visible) {
