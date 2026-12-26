@@ -24,45 +24,61 @@
  *  - macOS: `caffeinate -i -w <agent pid>` (ss64.com/mac/caffeinate.html:
  *    "-i Create an assertion to prevent the system from idle sleeping." and
  *    "-w … Once the process exits, the assertion is also released.");
- *  - Linux: `systemd-inhibit --what=idle:sleep --mode=block-weak` around
- *    `tail --pid=<agent pid> -f /dev/null` (systemd-inhibit(1): block-weak "is
- *    not enforced against operations initiated by … those owned by the user
- *    that also owns the inhibitor lock", so the person's own suspend still
- *    works; tail(1): "--pid … terminate after process ID, PID dies").
- *    Where KDE's `kde-inhibit` is installed, the tail runs under
- *    `kde-inhibit --power` too: Plasma's PowerDevil suspends an idle machine
- *    itself, as the person, and reads logind's locks of mode "block" alone
- *    (powerdevilpolicyagent.cpp `checkLogindInhibitions`: `if
- *    (activeInhibition.mode != QLatin1String("block")) { continue; }`), so a
- *    block-weak lock holds nothing there. kde-inhibit takes PowerDevil's own
- *    inhibition for as long as its command runs ("closing our DBus
- *    connection will release everything automatically", kde-cli-tools
- *    kdeinhibit/main.cpp), and that one holds automatic suspend only: "Explicit
- *    user interaction, such as pressing the suspend button or closing the lid
- *    are never blocked by us" (Kai Uwe Broulik, kde-core-devel, 2025-09-17).
- *    With no Plasma session it warns and runs the tail all the same.
+ *  - Linux: `systemd-inhibit --what=idle` around `tail --pid=<agent pid> -f
+ *    /dev/null` (tail(1): "--pid … terminate after process ID, PID dies").
+ *    - `idle` alone, which stops logind's IdleAction (logind-core.c
+ *      `manager_get_idle_hint`) and nothing the person does. A `sleep` lock of
+ *      any mode refuses the suspend key where logind handles it, the person's
+ *      own lock included (logind-action.c "Refusing %s operation, %s is
+ *      inhibited"; SuspendKeyIgnoreInhibited=no), and polkit denies one to a
+ *      user with no session (inhibit-block-sleep, allow_any "no").
+ *    - block-weak where logind has it, else block. Our logind is asked, by the
+ *      property that came with the mode (org.freedesktop.login1(5):
+ *      BlockWeakInhibited "added in version 257"): the installed tool can be
+ *      newer than the logind that runs. swayidle, hypridle and Plasma read
+ *      `block` alone, so under block-weak their screens still lock and sleep;
+ *      before 257 they stay on while there is work, as there is no weaker lock.
+ *    - The desktops that suspend an idle computer themselves, as the person,
+ *      don't ask logind, so theirs is taken too, for as long as the tail runs:
+ *      GNOME's `gnome-session-inhibit --inhibit suspend` (gsd-power-manager.c
+ *      `idle_configure` reads the session's InhibitedActions alone; without
+ *      `idle` the screen still blanks and locks) and KDE's `kde-inhibit
+ *      --power` ("Explicit user interaction, such as pressing the suspend
+ *      button or closing the lid are never blocked by us", Kai Uwe Broulik,
+ *      kde-core-devel, 2025-09-17). Which of them runs is read off this user's
+ *      bus while there is work, and the hold is taken anew when that changes:
+ *      an agent starts with the computer, before anyone logs in, and its work
+ *      can outlast a session. The new hold stands before the old one goes.
+ *    - GNOME before 50 on systemd 257 or later has no hold: its session passes
+ *      the inhibitor on to logind as a `block` on sleep (gsm-systemd.c), which
+ *      that logind refuses the person's own Suspend on (systemd NEWS 257: it
+ *      "now always obeys block inhibitor locks, where previously it ignored
+ *      locks taken by the caller"; GNOME/gnome-session#143).
  * It runs as its own process group, ended whole when the work is done. Where
- * the primitive is not there (no `systemd-inhibit`, or a Linux without
- * logind, which it refuses on), this piece does not start, said in one line.
+ * the primitive is not there (no `systemd-inhibit`, a Linux without logind,
+ * which it refuses on, or that GNOME), nothing is held, said in one line, and
+ * tried again at each reading of what runs.
  *
  * Why: on 2026-10-20 the owner's Mac idle-slept at 19:33 with fleet work
  * pending, and a landing waited on its iOS build until
  * someone woke it.
  */
 
-import { spawn } from "node:child_process";
-import { OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
+import { detach } from "@cawco/core/detach";
 import { shortId } from "@cawco/core/short-id";
-import { type Pid, spawnedPid } from "@cawco/core/signal";
-import { newTail, saidTail, writeTail } from "@cawco/core/words/helpers";
 import { Effect, Schedule } from "effect";
-import { endGroup, holdCommand } from "./awake-hold";
+import {
+  type Hold,
+  holdCommand,
+  NO_SLEEPERS,
+  readSleepers,
+  takeHold,
+} from "./awake-hold";
 import { updateRunning } from "./binary-update";
 import { workspacesWithCommands } from "./boundary/processes";
 import { letGo } from "./daemon-runtime";
 import { commandsRunning } from "./hub-command";
 import { runsWorking } from "./leak-watch";
-import { toolEnv } from "./tools";
 
 /**
  * How often live work is looked at. Our call: the shortest idle sleep macOS
@@ -71,12 +87,12 @@ import { toolEnv } from "./tools";
  */
 const LOOK_MS = 10_000;
 
-/** The hold while it stands: its process group's leader, and whether the agent ended it. */
-interface Hold {
-  ended: boolean;
-  leader: Pid;
-  since: number;
-}
+/**
+ * How often what the hold depends on is read again while there is work. Our
+ * call: the desktops' idle suspend counts from the last input, so one a
+ * person has just logged in to is held long before it would suspend.
+ */
+const READ_MS = 60_000;
 
 /** Words for a list, at most `shown` of it named. */
 const named = (items: readonly string[], shown = 3): string =>
@@ -92,8 +108,14 @@ const named = (items: readonly string[], shown = 3): string =>
 export const keepAwakeWhileWorking = (
   turns: () => Promise<readonly string[]>
 ): void => {
-  let hold: Hold | undefined;
-  /** Why this machine has no hold, once said: nothing is tried again. */
+  /** The hold that stands, since when, and the reading it was taken on. */
+  let held: { hold: Hold; on: string; since: number } | undefined;
+  /** What the hold depends on, as last read; `at` 0 has it read at the next look. */
+  let sleepers = NO_SLEEPERS;
+  let readAt = 0;
+  /** Whether that reading was tried and refused: nothing is tried again before the next one. */
+  let tried = false;
+  /** The last refusal, said once until it changes or a hold stands. */
   let refused: string | undefined;
   /** The last look's failure, said once until it changes. */
   let failed: string | undefined;
@@ -123,81 +145,70 @@ export const keepAwakeWhileWorking = (
     ];
   };
 
-  const take = (why: string): void => {
-    const argv = holdCommand(why, process.pid);
-    if (!Array.isArray(argv)) {
-      refused = argv.none;
-      console.warn(
-        `[awake] this computer is not kept awake while it works: ${refused}`
-      );
+  /** Lets the standing hold go; its end is then no news. */
+  const letHoldGo = (): void => {
+    const { hold } = held ?? {};
+    held = undefined;
+    hold?.end();
+  };
+
+  /** Takes the hold for what `on` read, the standing one let go only once it stands or can't be had. */
+  const take = async (why: string, on: string): Promise<void> => {
+    const argv = holdCommand(why, process.pid, sleepers);
+    const hold = Array.isArray(argv)
+      ? await takeHold(argv)
+      : { refused: argv.none };
+    if ("refused" in hold) {
+      tried = true;
+      if (!Array.isArray(argv)) {
+        letHoldGo();
+      }
+      if (hold.refused !== refused) {
+        ({ refused } = hold);
+        console.warn(
+          `[awake] this computer is not kept awake while it works: ${refused}`
+        );
+      }
       return;
     }
-    const [file = "", ...args] = argv;
-    const child = spawn(file, args, {
-      detached: true,
-      env: toolEnv(),
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-    const stderr = newTail();
-    child.stderr?.on("data", (chunk: Buffer) => {
-      writeTail(stderr, chunk.toString("utf8"), OUTPUT_TAIL_KEPT);
-    });
-    const leader = spawnedPid(child);
-    const mine: Hold | undefined = leader
-      ? { ended: false, leader, since: Date.now() }
-      : undefined;
-    hold = mine;
-    /** The hold ended without the agent ending it: refused (it exited, or never started), or signalled by someone else, and taken again on the next look. */
-    const gone = (how: string, refusal: boolean): void => {
-      if (mine?.ended || refused) {
-        return;
-      }
-      if (hold === mine) {
-        hold = undefined;
-      }
-      if (!refusal) {
-        // What is left of its group (Linux's tail) goes with it.
-        if (mine) {
-          endGroup(mine.leader);
+    refused = undefined;
+    const since = held?.since ?? Date.now();
+    letHoldGo();
+    const mine = { hold, on, since };
+    held = mine;
+    console.info(`[awake] keeping this computer awake: ${why}`);
+    detach(
+      hold.ended.then((how) => {
+        if (held === mine) {
+          held = undefined;
+          // What it stood on may have gone with it.
+          readAt = 0;
+          console.warn(`[awake] the hold ${how}; the next look takes it again`);
         }
-        console.warn(
-          `[awake] the hold ${file} ${how}; the next look takes it again`
-        );
-        return;
-      }
-      refused = `${file} ${how}${stderr.text.trim() ? `: ${saidTail(stderr).trim()}` : ""}`;
-      console.warn(
-        `[awake] this computer is not kept awake while it works: ${refused}`
-      );
-    };
-    child.on("error", (error) =>
-      gone(`could not start (${error.message})`, true)
+      }),
+      "awake"
     );
-    child.on("exit", (_code, signal) => {
-      if (signal) {
-        gone(`was ended by ${signal}`, false);
-      }
-    });
-    // A refusal is read once its stderr is whole: a hold that exits on its own
-    // started no child, so its stderr closes with it.
-    child.on("close", (code, signal) => {
-      if (!signal) {
-        gone(`exited ${code}`, true);
-      }
-    });
-    if (mine) {
-      console.info(`[awake] keeping this computer awake: ${why}`);
+  };
+
+  /** Holds for `why`, on what the hold depends on now. */
+  const holdFor = async (why: string): Promise<void> => {
+    if (Date.now() - readAt >= READ_MS) {
+      sleepers = await readSleepers(sleepers);
+      readAt = Date.now();
+      tried = false;
+    }
+    const on = JSON.stringify(sleepers);
+    if (held?.on !== on && !tried) {
+      await take(why, on);
     }
   };
 
   const release = (): void => {
-    if (!hold) {
+    if (!held) {
       return;
     }
-    const { leader, since } = hold;
-    hold.ended = true;
-    hold = undefined;
-    endGroup(leader);
+    const { since } = held;
+    letHoldGo();
     console.info(
       `[awake] no live work is left after ${Math.round((Date.now() - since) / 60_000)} min, so this computer's own sleep settings apply again`
     );
@@ -207,9 +218,9 @@ export const keepAwakeWhileWorking = (
     try {
       const now = await work();
       failed = undefined;
-      if (now.length > 0 && !hold && !refused) {
-        take(now.join("; "));
-      } else if (now.length === 0) {
+      if (now.length > 0) {
+        await holdFor(now.join("; "));
+      } else {
         release();
       }
     } catch (error) {
