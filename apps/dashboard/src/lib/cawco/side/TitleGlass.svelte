@@ -14,13 +14,6 @@
 
 <div class="flex min-w-0 max-w-full [&>[data-slot=tools]]:min-w-0">
   <BarGlass form="group">
-    <!-- A second coat of the glass under the words: one coat is made for
-         symbols (3:1), and by night over a white page left words at 2.9:1
-         on a phone. Two hold them past 4.5:1 there. -->
-    <div
-      aria-hidden="true"
-      class="pointer-events-none absolute inset-0 -z-1 rounded-inherit glass-here"
-    ></div>
     {@render children()}
   </BarGlass>
 </div>

@@ -436,6 +436,7 @@
 
 {#if page}
   <PageSurface
+    data-glass-coated
     backTo={page.backTo}
     data-file-page
     label={fileCardWords.label}

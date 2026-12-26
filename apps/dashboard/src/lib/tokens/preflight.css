@@ -75,6 +75,9 @@
 :where(:where(.icon-swap:not(.lead-words)))::before,
 :where(:where(.lead-mark:not(.lead-words)))::before,
 :where(:where(.mark-icon:not(.lead-words)))::before,
+:where(
+  :where([data-glass-coated]) .in-data-glass-coated\:before\:glass-coat
+)::before,
 :where(:where([data-in-hand]) .in-data-in-hand\:before\:bg-tx-2)::before,
 :where(
   :where([data-variant="flat"]) .in-variant-flat\:before\:absolute

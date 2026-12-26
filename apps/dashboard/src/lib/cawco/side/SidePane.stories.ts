@@ -14,3 +14,6 @@ export default {
 
 /** A page open beside the conversation. */
 export const PageBeside = {};
+
+/** An app that paints itself white: by night, the head's symbols read over it. */
+export const WhitePageBeside = { args: { whitePage: true } };

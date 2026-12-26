@@ -11,11 +11,14 @@
   let {
     title,
     subtitle,
+    whitePage = false,
   }: {
     /** What the panel shows, its head's title. */
     title: string;
     /** The line under the title. */
     subtitle?: string;
+    /** The page is someone's app that paints itself white in either scheme. */
+    whitePage?: boolean;
   } = $props();
 </script>
 
@@ -36,7 +39,8 @@
       {title}
     >
       <div
-        class="flex size-full flex-col gap-items ground-here p-inset pt-side-room"
+        class="flex size-full flex-col gap-items ground-here p-inset pt-side-room data-white:scheme-light data-white:bg-system-canvas"
+        data-white={whitePage || undefined}
       >
         <p class="m-0 type-title text-tx">This week</p>
         <p class="m-0 type-body text-tx-2">
