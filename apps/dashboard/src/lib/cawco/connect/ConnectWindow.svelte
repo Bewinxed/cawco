@@ -251,7 +251,9 @@
    * As it opens: reopened from its row on a desk it comes out of the row's
    * box, the reverse of its flight; then the focus goes to its first field
    * (or, back from the output's sheet, its Open output), unless the person
-   * has already put it somewhere inside.
+   * has already put it somewhere inside. Under a finger, or on a step with no
+   * field, it goes to the first button: a field would raise the keyboard over
+   * the sheet.
    */
   async function arrive(node: HTMLElement): Promise<void> {
     await tick();
@@ -279,11 +281,13 @@
           row.style.visibility = "";
         });
     }
-    const first = node.querySelector<HTMLElement>(
-      connect.backFromOutput
-        ? "[data-output-opener]"
-        : "[data-autofocus], input:not([type=hidden]), [data-slot=pages] button"
-    );
+    const at = (part: string) => node.querySelector<HTMLElement>(part);
+    const field = matchMedia("(pointer: fine)").matches
+      ? (at("[data-autofocus]") ?? at("input:not([type=hidden])"))
+      : null;
+    const first = connect.backFromOutput
+      ? at("[data-output-opener]")
+      : (field ?? at("[data-slot=pages] button"));
     connect.backFromOutput = false;
     if (!node.contains(document.activeElement)) {
       first?.focus({ preventScroll: true });
