@@ -44,6 +44,7 @@
 </script>
 
 <script lang="ts">
+  import type { BrowserAskFrame } from "@cawco/core/act-asks";
   import { detach } from "@cawco/core/detach";
   import { askedOn } from "@cawco/core/element-asks";
   import { questionsOf } from "@cawco/core/question";
@@ -51,7 +52,7 @@
     PermissionResult,
     UserQuestion,
   } from "@cawco/core/session-messages";
-  import { askWords } from "@cawco/core/words/asks";
+  import { askWords, signInShareWords } from "@cawco/core/words/asks";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { elementAskWords } from "@cawco/core/words/element-asks";
   import {
@@ -123,6 +124,7 @@
   import { questionReads } from "./grown-ask.svelte";
   import { trimLeadingBlank } from "./present";
   import SetChangeTable from "./SetChangeTable.svelte";
+  import SignInShare from "./SignInShare.svelte";
   import { askPartsOf } from "./stack-floors";
 
   const primary = claimPrimary();
@@ -178,6 +180,10 @@
    * with no options of its own.
    */
   const browserAsk = $derived(request.browserAsk ?? null);
+  /** Who keeps the sign-in: the agent's ask, else its project, until the person picks. */
+  let share = $derived<NonNullable<BrowserAskFrame["share"]>["share"]>(
+    browserAsk?.share?.share ?? "project"
+  );
   /** What the hub refused the take-over with. */
   let takeRefused = $state<string | null>(null);
 
@@ -211,6 +217,9 @@
 
   /** What the card is, as its title and a screen reader name it. */
   const cardLabel = $derived.by(() => {
+    if (browserAsk?.share && browserAsk.site) {
+      return signInShareWords.title(asker, browserAsk.site);
+    }
     if (browserAsk) {
       return askWords.browserAskFrom(asker);
     }
@@ -977,6 +986,18 @@
           ><OriginText origin={browserAsk.origin} /></code
         >
       </p>
+      {#if browserAsk.share}
+        <div class="mt-groups mb-items">
+          <SignInShare
+            disabled={!answerable}
+            onchange={(next) => {
+              share = next;
+            }}
+            suggested={browserAsk.share}
+            value={share}
+          />
+        </div>
+      {/if}
       <!-- The person's own words for the agent, open under the origin:
            Deny sends them with the refusal. -->
       <AnswerField

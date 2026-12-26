@@ -5,6 +5,7 @@
  * grant offered beside it, a plan, and a browser the agent needs the person
  * in. PermissionRoom.stories.ts draws them on the real composer.
  */
+import type { BrowserAskFrame } from "@cawco/core/act-asks";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import type { PendingPermission } from "../stores/sessions.svelte";
 import { ASKED_FROM } from "./prompt-ask-fixture";
@@ -134,3 +135,32 @@ export const BROWSER = gate(
     },
   }
 );
+
+const SIGN_IN =
+  "Sign in so I can connect the bookings you asked for to your calendar.";
+
+const signIn = (share: BrowserAskFrame["share"]) =>
+  gate(
+    "mcp__cawco__browser_ask",
+    { origin: "https://accounts.google.com", reason: SIGN_IN, site: "Google" },
+    {
+      browserAsk: {
+        artifactId: "0c5d1f7e-2a64-4b1c-9d3e-5f8a7b6c4d21",
+        key: "project:cockpit",
+        machineId: "build-box",
+        origin: "https://accounts.google.com",
+        reason: SIGN_IN,
+        site: "Google",
+        share,
+      },
+    }
+  );
+
+/** A sign-in, kept by the project unless the person picks otherwise. */
+export const SIGN_IN_ASK = signIn({ share: "project" });
+
+/** A sign-in the agent asks to keep to itself. */
+export const SIGN_IN_ALONE = signIn({
+  share: "agent",
+  why: "I only need your calendar once.",
+});

@@ -8,7 +8,7 @@ import { commonWords } from "./common";
 
 export const askWords = {
   /** A browser ask's consequence, before the person hands it over. */
-  browserHeld: "No agent can see or use this browser until you hand it back.",
+  browserHeld: "No agent sees this until you hand it back.",
   /** The card's title, as a screen reader names it. */
   permissionFrom: (who: string) => `Permission request from ${who}`,
   questionFrom: (who: string) => `Question from ${who}`,
@@ -186,4 +186,23 @@ export const askWords = {
   /** A long command's toggle, either way. */
   wholeCommand: "Show the whole command",
   commandOnOneLine: "Show the command on one line",
+};
+
+/** Who keeps a sign-in made in an agent's browser. */
+export const signInShareWords = {
+  title: (who: string, site: string) =>
+    `${who} needs you to sign in to ${site}`,
+  label: "Who can use this sign-in",
+  name: {
+    agent: "This agent",
+    project: "This project",
+    everyone: "All projects",
+  },
+  /** What the pick changes, said under it. */
+  means: {
+    agent: "Signed out when this chat ends.",
+    project: "Its other agents won't need to ask you.",
+    everyone: "No agent will need to ask you again.",
+  },
+  suggested: (why: string) => `It asked for this: “${why}”`,
 };
