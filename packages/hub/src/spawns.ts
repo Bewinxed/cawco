@@ -309,6 +309,7 @@ export type SpawnsContext = Pick<
   | "ownMachineIdRead"
   | "settleMode"
   | "signinsFor"
+  | "signinsHeard"
   | "startHold"
   | "typeSettingsOf"
   | "unsignedHarness"
@@ -844,7 +845,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     // signed in to it, so nothing starts on it.
     const { harness } = payload;
     const report = ctx.harnessReportOf(machineId, harness);
-    if (!report) {
+    if (!(report && ctx.signinsHeard(harness, machineId))) {
       return {
         refusal: unreportedHarnessRefusal(ctx.machineName(machineId), harness),
       };

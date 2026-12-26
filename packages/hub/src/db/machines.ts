@@ -171,6 +171,12 @@ export interface MachinesDb {
     harness: string
   ) => PermissionMode | undefined;
   /**
+   * The accounts signed in for Codex on each machine that has said them, as
+   * it last did, through the hub's restart. A machine that never has is not
+   * among them.
+   */
+  readonly codexAccountsOn: () => ReadonlyMap<string, readonly string[]>;
+  /**
    * Forgets a machine's entry, its places and its current limit reading;
    * hidden session ownership remains until its stored delete decisions are
    * confirmed by that machine. Spend and limit history stay, because they
@@ -318,6 +324,11 @@ export interface MachinesDb {
     outcome: FleetSyncOutcome
   ) => void;
   readonly setAgentToolCell: (machineId: string, status: ToolStatus) => void;
+  /** The accounts signed in for Codex on the machine, in place of what it said before. Answers whether they moved. */
+  readonly setCodexAccounts: (
+    machineId: string,
+    accountIds: Iterable<string>
+  ) => boolean;
   /**
    * Pauses a machine until `until`, with what the pause stopped as it began,
    * or ends its pause (null, null); false when no such machine (machine-pause.ts).
@@ -692,6 +703,32 @@ export const machinesDb = (core: DbCore): MachinesDb => {
         .set({ machineCapabilities })
         .where(eq(agents.machineId, machineId))
         .run();
+    },
+    codexAccountsOn: () =>
+      new Map(
+        db
+          .select({ machineId: agents.machineId, said: agents.codexAccounts })
+          .from(agents)
+          .all()
+          .flatMap(({ machineId, said }) => (said ? [[machineId, said]] : []))
+      ),
+    setCodexAccounts: (machineId, accountIds) => {
+      const codexAccounts = [...new Set(accountIds)].toSorted();
+      return db.transaction((tx) => {
+        const row = tx
+          .select({ said: agents.codexAccounts })
+          .from(agents)
+          .where(eq(agents.machineId, machineId))
+          .get();
+        if (!row || Bun.deepEquals(row.said, codexAccounts)) {
+          return false;
+        }
+        tx.update(agents)
+          .set({ codexAccounts })
+          .where(eq(agents.machineId, machineId))
+          .run();
+        return true;
+      });
     },
     setAgentAuth: (machineId, auth) =>
       db
