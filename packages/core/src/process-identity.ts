@@ -20,6 +20,7 @@ import { dlopen, FFIType, read as readMemory } from "bun:ffi";
 import { readFileSync } from "node:fs";
 import { readdir, readFile, readlink } from "node:fs/promises";
 import { z } from "zod";
+import { unlessGone } from "./absent";
 import { hostEnvironment } from "./session-env";
 
 // ── macOS: libSystem ─────────────────────────────────────────────────────
@@ -620,9 +621,7 @@ const argsRoom = (): Uint8Array | null => {
  * to the first empty one. Undefined when the kernel refuses (another user's
  * process, without privileges; one that has exited).
  */
-const darwinArgs = (
-  pid: number
-): { argv: string[]; env: string[] } | undefined => {
+const darwinArgs = (pid: number): ProcessArgs | undefined => {
   const room = argsRoom();
   const raw = room ? sysctl([CTL_KERN, KERN_PROCARGS2, pid], room) : undefined;
   if (!raw || raw.length < 4) {
@@ -659,7 +658,8 @@ const darwinArgs = (
   for (let variable = next(); variable; variable = next()) {
     env.push(variable);
   }
-  return { argv, env };
+  // Every program is started with some: none at all is one withheld.
+  return { argv, env: env.length > 0 ? env : undefined };
 };
 
 /** A file a process holds: the disk it is on (`st_dev`), and its path as the kernel has it now, one character for each of its bytes (latin1), so no name is another's. Empty for one the kernel gives no path for, which one longer than `MAXPATHLEN` is. */
@@ -982,9 +982,7 @@ const linuxArgv = (pid: number): Promise<string[] | undefined> =>
   readFile(`/proc/${pid}/cmdline`, "utf8").then(nulStrings, () => undefined);
 
 /** Linux: a process's arguments and environment, from `/proc/<pid>/cmdline` and `environ`. */
-const linuxArgs = async (
-  pid: number
-): Promise<{ argv: string[]; env: string[] } | undefined> => {
+const linuxArgs = async (pid: number): Promise<ProcessArgs | undefined> => {
   const argv = await linuxArgv(pid);
   if (!argv) {
     return;
@@ -992,7 +990,7 @@ const linuxArgs = async (
   // Another user's environment is not ours to read; its arguments are.
   const env = await readFile(`/proc/${pid}/environ`, "utf8").then(
     nulStrings,
-    () => []
+    () => undefined
   );
   return { argv, env };
 };
@@ -1317,10 +1315,15 @@ export function parentPid(pid: number): number | undefined {
   return Number.isInteger(parent) ? parent : undefined;
 }
 
+/** What a process was started with. */
+export interface ProcessArgs {
+  argv: string[];
+  /** Undefined when it can't be read: another user's, or on macOS an Apple platform binary's, whose the kernel withholds. */
+  env: string[] | undefined;
+}
+
 /** A process's arguments and environment, or undefined when it is gone or not ours to read. */
-export function processArgs(
-  pid: number
-): Promise<{ argv: string[]; env: string[] } | undefined> {
+export function processArgs(pid: number): Promise<ProcessArgs | undefined> {
   return process.platform === "linux"
     ? linuxArgs(pid)
     : Promise.resolve(darwinArgs(pid));
@@ -1469,8 +1472,12 @@ export async function ownIdentity(): Promise<{
 /** A socket a process holds, as `/proc/<pid>/fd` links name it. */
 const SOCKET_LINK = /^socket:\[(\d+)\]$/u;
 
-/** A `lsof -Fn` line naming a listening TCP address: `n127.0.0.1:43663`. */
-const LSOF_LISTEN = /^n.*:(\d+)$/u;
+/** Where `lsof -F` begins a file of the process it named: `f`, its descriptor. */
+const LSOF_FILE = /^f/mu;
+/** A `lsof -Fn` line naming a TCP address: `n127.0.0.1:43663`. */
+const LSOF_ADDRESS = /^n.*:(\d+)$/u;
+/** A `lsof -FT` line of a listening socket. */
+const LSOF_LISTENS = "TST=LISTEN";
 
 /** `/proc/<pid>/status`'s resident set, in kB. */
 const VM_RSS = /^VmRSS:\s+(\d+) kB$/mu;
@@ -1633,45 +1640,24 @@ export async function treeCpuTimes(
 /** The whitespace between a `/proc/net/tcp` row's fields. */
 const PROC_NET_FIELDS = /\s+/u;
 
-/**
- * The TCP ports `pid` listens on: on Linux the LISTEN rows (`st` 0A) of its
- * network namespace's `/proc/<pid>/net/tcp{,6}` whose socket inode is one of
- * its own open descriptors; on macOS `lsof`'s listening TCP sockets of the
- * process. Empty when it is gone, listens on nothing, or is not ours to read.
- */
-export async function listeningPorts(pid: number): Promise<number[]> {
-  if (process.platform !== "linux") {
-    const ran = Bun.spawnSync(
-      ["lsof", "-nP", "-a", "-p", String(pid), "-iTCP", "-sTCP:LISTEN", "-Fn"],
-      { env: hostEnvironment() }
-    );
-    return [
-      ...new Set(
-        ran.stdout
-          .toString()
-          .split("\n")
-          .flatMap((line) => {
-            const port = LSOF_LISTEN.exec(line)?.[1];
-            return port ? [Number(port)] : [];
-          })
-      ),
-    ];
-  }
-  const fds = await readdir(`/proc/${pid}/fd`).catch((): string[] => []);
+/** Linux: {@link listeningPorts}; throws when a part of it can't be read. */
+const linuxListening = async (pid: number): Promise<number[]> => {
+  const fds = await readdir(`/proc/${pid}/fd`).catch(unlessGone([]));
+  const links = await Promise.all(
+    // A descriptor closed since it was listed is none.
+    fds.map((fd) => readlink(`/proc/${pid}/fd/${fd}`).catch(unlessGone("")))
+  );
   const inodes = new Set(
-    (
-      await Promise.all(
-        fds.map((fd) => readlink(`/proc/${pid}/fd/${fd}`).catch(() => ""))
-      )
-    ).flatMap((link) => {
+    links.flatMap((link) => {
       const inode = SOCKET_LINK.exec(link)?.[1];
       return inode ? [inode] : [];
     })
   );
   const ports = new Set<number>();
   for (const table of ["tcp", "tcp6"]) {
+    // No table for a kernel without IPv6.
     const text = await readFile(`/proc/${pid}/net/${table}`, "utf8").catch(
-      () => ""
+      unlessGone("")
     );
     for (const line of text.split("\n").slice(1)) {
       // sl, local_address, rem_address, st, …, inode (the tenth).
@@ -1684,6 +1670,50 @@ export async function listeningPorts(pid: number): Promise<number[]> {
     }
   }
   return [...ports];
+};
+
+/**
+ * macOS: {@link listeningPorts}, off all `lsof` holds of the process: asked
+ * for listening sockets alone, it says nothing and exits 1 both for a
+ * process with none and for one it could not read. Asked for everything, it
+ * names the process it read (`p<pid>`), then each file (`f`), a socket's
+ * address (`n`) and its state (`TST=`) with it.
+ */
+const darwinListening = (pid: number): number[] | undefined => {
+  const ran = Bun.spawnSync(
+    ["lsof", "-nP", "-w", "-p", String(pid), "-FpfnT"],
+    { env: hostEnvironment() }
+  );
+  const [named, ...files] = ran.stdout.toString().split(LSOF_FILE);
+  if (named?.trim() !== `p${pid}`) {
+    return darwinKinfo(pid) ? undefined : [];
+  }
+  const ports = files.flatMap((file) => {
+    const fields = file.split("\n");
+    const address = fields.find((field) => LSOF_ADDRESS.test(field));
+    const port = address && LSOF_ADDRESS.exec(address)?.[1];
+    return port && fields.includes(LSOF_LISTENS) ? [Number(port)] : [];
+  });
+  return [...new Set(ports)];
+};
+
+/**
+ * The TCP ports `pid` listens on: on Linux the LISTEN rows (`st` 0A) of its
+ * network namespace's `/proc/<pid>/net/tcp{,6}` whose socket inode is one of
+ * its own open descriptors; on macOS `lsof`'s listening TCP sockets of the
+ * process. Empty when it is gone or listens on nothing; undefined when that
+ * could not be read, which says neither.
+ */
+export async function listeningPorts(
+  pid: number
+): Promise<number[] | undefined> {
+  try {
+    return process.platform === "linux"
+      ? await linuxListening(pid)
+      : darwinListening(pid);
+  } catch {
+    // A table or a descriptor that can't be read, an `lsof` that isn't there.
+  }
 }
 
 /** A process a record names as its writer: its pid, its start, and the boot it ran in. */

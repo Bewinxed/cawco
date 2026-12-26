@@ -29,7 +29,7 @@ export const sessionServers = async (instanceId: string): Promise<number> => {
   const named = new Set<number>();
   await Promise.all(
     [...rows.keys()].map(async (pid) => {
-      if ((await processArgs(pid))?.env.includes(mark)) {
+      if ((await processArgs(pid))?.env?.includes(mark)) {
         named.add(pid);
       }
     })
@@ -44,7 +44,8 @@ export const sessionServers = async (instanceId: string): Promise<number> => {
   const serving = await Promise.all(
     [...commands.values()].map(async (pids) =>
       (await Promise.all(pids.map(listeningPorts))).some(
-        (ports) => ports.length > 0
+        // Ports that can't be read make it no server: it counts as work.
+        (ports) => ports !== undefined && ports.length > 0
       )
     )
   );

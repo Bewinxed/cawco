@@ -178,7 +178,7 @@ const marked = async (stack: string): Promise<number[]> => {
   const named = await Promise.all(
     rows.map(async (row) =>
       runners.includes(row.pid) ||
-      (await processArgs(row.pid))?.env.includes(line)
+      (await processArgs(row.pid))?.env?.includes(line)
         ? row.pid
         : undefined
     )

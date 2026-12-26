@@ -4946,7 +4946,7 @@ export class SessionSupervisor {
     }
     const hub = `${CAWCO_ENV.hubUrl}=`;
     const startedFor = (await processArgs(proc.pid))?.env
-      .find((variable) => variable.startsWith(hub))
+      ?.find((variable) => variable.startsWith(hub))
       ?.slice(hub.length);
     if (!startedFor || startedFor !== readEnv(CAWCO_ENV.hubUrl)) {
       return `it was started for ${startedFor ? `the hub at ${startedFor}` : "a hub it doesn't name"}`;

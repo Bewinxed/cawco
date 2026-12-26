@@ -48,7 +48,7 @@ export const markOf = async (
 ): Promise<{ command: string; tree: string } | undefined> => {
   const args = await processArgs(pid);
   const tree = args?.env
-    .find((variable) => variable.startsWith(MARK))
+    ?.find((variable) => variable.startsWith(MARK))
     ?.slice(MARK.length);
   return args && tree ? { command: args.argv.join(" "), tree } : undefined;
 };
