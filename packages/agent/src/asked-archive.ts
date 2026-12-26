@@ -19,6 +19,7 @@ import { lstat } from "node:fs/promises";
 import { unlessGone } from "@cawco/core/absent";
 import { recordedPool } from "@cawco/core/object-pool";
 import { foundWords } from "@cawco/core/words/found-folder";
+import { workWords } from "@cawco/core/words/work";
 import type {
   FoundFolder,
   WorkspaceArchive,
@@ -37,6 +38,7 @@ import { carryOutputs, outputsListed } from "./host-scratch";
 import { createdAt, cutMark, madeCut, ownCutProblem } from "./interrupted-cut";
 import { clonePath, type Layer, readLayer } from "./layer";
 import { removeTree } from "./remove-tree";
+import { errorText } from "./session-log";
 import { noRepositoryAt, straysIn } from "./stand-ins";
 import { ownerAt } from "./whose-folder";
 import { archiveWorkspace, clearedFor } from "./workspace";
@@ -94,14 +96,23 @@ const judged = async (ref: WorkspaceRef): Promise<FoundFolder | undefined> => {
   return found;
 };
 
-/** The path of a stage's clone free for a new one, when no record here says the last was cut there: judged as any put-away workspace's is, and what is CawCo's own removed. */
+/** The path of a stage's clone free for a new one, when no record here says the last was cut there: judged as any put-away workspace's is, and what is CawCo's own removed. Throws which folder stays, and why. */
 export const pathFreed = async (ref: WorkspaceRef): Promise<void> => {
   const there = await lstat(ref.path).catch(unlessGone(undefined));
-  if (there?.isDirectory()) {
-    await unused(ref);
+  if (!there) {
+    return;
   }
-  if (there && !(await judged(ref))) {
-    await removeTree(ref.path);
+  try {
+    if (there.isDirectory()) {
+      await unused(ref);
+    }
+    if (!(await judged(ref))) {
+      await removeTree(ref.path);
+    }
+  } catch (error) {
+    throw new Error(workWords.stillStands(ref.path, errorText(error)), {
+      cause: error,
+    });
   }
 };
 

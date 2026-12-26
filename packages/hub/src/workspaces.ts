@@ -3242,7 +3242,9 @@ export const createWorkspaces = ({
     const { machineId, path } = workspace;
     const [held] = guestHolds(workspace);
     if (held) {
-      throw new Error(workWords.stillStands(path, held.words));
+      throw new Error(
+        workWords.stillStands(path, foundWords.stays(held.words))
+      );
     }
     const answer = await call(machineId, CONTROL_WORKSPACE_ARCHIVE, [
       {

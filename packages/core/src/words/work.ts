@@ -7,6 +7,7 @@ import { quote } from "@cawco/providers/quote";
 import type { DelegateType } from "../delegate-types";
 import { unhandled } from "../unhandled";
 import { carryWords, type FolderCopy } from "./carry";
+import { capitalised } from "./helpers";
 
 /** What the `type` parameter says of one delegate type: its name, what it runs, and its own description. */
 export type TypeChoice = Pick<
@@ -792,15 +793,15 @@ export const workWords = {
   /** Why nothing goes on in a held workspace whose folder is no copy of its own any more, and how what it holds is saved. */
   copyBroken: (ws: string, path: string, holds: string) =>
     `Work can't go on in workspace ${ws}: ${path} is no git clone any more. It holds ${holds}. Clear it (discard_workspace with workspace: "${ws}") to save that.`,
-  /** Why a retired workspace is not made again: a folder stands at its `path`, and could not be moved out of the way (`why`). */
+  /** Why a retired workspace, or a stage's clone, is not made: a folder stands at its `path`, and could not be moved out of the way (`why`, a sentence of its own: words/found-folder.ts `stays`). */
   stillStands: (path: string, why: string) =>
-    `a folder stands at ${path}, where it would be made: ${why.replace(SENTENCE_END, "")}`,
+    `a folder already stands at ${path}, where it would be made. ${capitalised(why.replace(SENTENCE_END, ""))}.`,
   /** Such a `why`: its machine's agent can't judge what stands there. */
   olderLeaves: (machine: string) =>
-    `${machine} runs an older CawCo, which can't tell whose it is`,
+    `the CawCo on ${machine} is older and can't tell whose it is`,
   /** Why a message to a cleared workspace's session did not go: `why` it could not be made again, and where what it held is (hub work-items.ts `recutFor`). */
   notCutAgain: (ws: string, why: string, carry: string | null) =>
-    `Its workspace ${ws} retired and could not be cut again: ${why}${carry ? `${SENTENCE_END.test(why) ? "" : "."} What was saved of it is in ${carry}. Send this again once that is put right.` : ""}`,
+    `Its workspace ${ws} retired and could not be cut again: ${why}${carry ? `${SENTENCE_END.test(why) ? "" : "."} What was saved of ${ws} is in ${carry}. Send this again once that is put right.` : ""}`,
   /** The same for a reason that passes, a workspace that stands where nothing can look now among them: the message is kept, and the cut asked again until it goes. */
   cutAgainWaits: (ws: string, why: string) =>
     `Its workspace ${ws} can't be opened yet: ${why.replace(SENTENCE_END, "")}. What it was sent is kept, and CawCo keeps trying, so the session goes on by itself once that is over.`,
@@ -897,7 +898,7 @@ export const workWords = {
    * (hub work-items.ts `readyAgain`).
    */
   retryWaits: (ws: string, machine: string, why: string) =>
-    `The last attempt's workspace ${ws} on ${machine} can't be used right now: ${why.replace(SENTENCE_END, "")}. Its work is kept there, and nothing was started. Retry once that is over, or use task_start to begin again without that work.`,
+    `The last attempt's workspace ${ws} on ${machine} can't be used right now: ${why.replace(SENTENCE_END, "")}. That attempt's work is kept, and nothing was started. Retry once that is over, or use task_start to begin again without that work.`,
   /** Why a retry can't go on in its last attempt's workspace, ever, and where its work is (hub work-items.ts `reusable`). */
   retryFresh: {
     /** Its clone was deleted by something other than CawCo. */

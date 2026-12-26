@@ -57,7 +57,7 @@ export const saidTail = (tail: Tail): string =>
   tail.cut > 0 ? `… (${tail.cut} chars cut) ${tail.text}` : tail.text;
 
 /** `text` with its first letter a capital, as a sentence starts. */
-const capitalised = (text: string): string =>
+export const capitalised = (text: string): string =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
 /**

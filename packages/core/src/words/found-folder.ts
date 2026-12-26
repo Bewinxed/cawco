@@ -1,5 +1,7 @@
 /** Files found where a workspace's clone had been, which nobody can account for: moved whole to a folder of their own (agent found-folder.ts). */
 
+import { shortId } from "../short-id";
+
 /** Whose a folder is that stands where a workspace's clone goes, by its machine's records (agent whose-folder.ts). */
 export type FolderOwner =
   | { id: string; isAtWork: boolean; kind: "workspace" }
@@ -35,7 +37,9 @@ export const foundWords = {
     `whose the folder at ${path} is can't be read, so it was left alone: ${why}`,
   /** Why it stays: it is another's. */
   otherSession: "it is the folder another session works in",
-  otherClone: (id: string) => `it is ${cloneOf(id, false)}`,
+  /** A clone's path ends in its workspace's short id, so that is also the short id of the workspace it stands in the way of. */
+  otherClone: (id: string) =>
+    `it is the clone of another workspace with the same short id, ${shortId(id)}`,
   /** What stood there when it was no folder. */
   link: (to: string) => `a link to ${to}`,
   file: "a file",
@@ -47,9 +51,9 @@ export const foundWords = {
   programsInIt: (programs: string) => `it is in use by ${programs}`,
   mounted: (at: string) => `a disk is mounted in it (${at})`,
   otherDisk: (carries: string) =>
-    `it can't be moved to ${carries} in one step, as that is on another disk`,
+    `it can't be moved to ${carries} in one step from another disk`,
   /** The refusal those make: nothing was moved or deleted. */
-  stays: (why: string) => `it stays as it is, because ${why}`,
+  stays: (why: string) => `${why}, so it was left as it is`,
   /** The README beside it. */
   readme: ({
     from,
