@@ -464,7 +464,7 @@ const UNCARRIED_HEADERS = ["forwarded", "x-forwarded-for"];
 const LIST_SEPARATOR = /\s*,\s*/u;
 
 /** `headers`' first hop of `name`, as public-origin.ts reads it. */
-const firstHop = (headers: Headers, name: string): string | undefined =>
+export const firstHop = (headers: Headers, name: string): string | undefined =>
   headers.get(name)?.split(LIST_SEPARATOR)[0]?.trim() || undefined;
 
 /**

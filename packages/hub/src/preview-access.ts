@@ -95,7 +95,7 @@ import {
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
-import { gatedLineScript } from "@cawco/core/browser-gate";
+import { crossSiteRefusal, gatedLineScript } from "@cawco/core/browser-gate";
 import { loadOf } from "@cawco/core/page-writes";
 import {
   isPersonPass,
@@ -113,6 +113,7 @@ import { z } from "zod";
 import type { WriteGrant } from "./artifacts/write-key";
 import type { LivePass, PreviewPassesDb } from "./db/preview-passes";
 import { hubSecrets } from "./secret-box";
+import { firstHop } from "./tailnet-https";
 
 /** How long a ticket stands: a client spends it at once, in the load it was asked for. */
 const TICKET_MS = 60_000;
@@ -556,6 +557,35 @@ export const passOf = (
     }
   }
   return null;
+};
+
+/**
+ * Why the lock refuses `request`, whatever pass it carries: a preview answers
+ * its own pages alone (core browser-gate.ts `crossSiteRefusal`). Null for one
+ * a page of this origin made, a navigation (a dashboard's frame, a link), and
+ * a client that is no page, which says neither `Sec-Fetch-Site` nor `Origin`.
+ *
+ * The page's own is what the browser calls `same-origin`, whatever its
+ * `Origin` reads (a form's is `null` under `Referrer-Policy: no-referrer`).
+ * Where it says nothing (plain http, a socket), its `Origin` names the host
+ * and port this one was reached at, here or at the hop before (the agent's
+ * relay, hub-loopback.ts), a listener's own scheme being no part of it: an
+ * upgrade is read as it came (tailnet-https.ts `asReached`).
+ */
+export const strangersRequest = (request: Request): string | null => {
+  const { headers, method, url } = request;
+  const at = new URL(url);
+  const origin = headers.get("origin");
+  const from = origin === null ? undefined : URL.parse(origin)?.host;
+  const own =
+    headers.get("sec-fetch-site") === "same-origin" ||
+    from === at.host ||
+    (from !== undefined && from === firstHop(headers, "x-forwarded-host"));
+  return crossSiteRefusal(
+    method,
+    (name) => headers.get(name),
+    own && origin !== null ? origin : at.origin
+  );
 };
 
 /** What a kept file's key names. */

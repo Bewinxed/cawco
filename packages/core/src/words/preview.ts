@@ -14,6 +14,9 @@ export const previewWords = {
   lockedTitle: "Preview locked",
   lockedLine:
     "This preview opens from the CawCo dashboard or app. Open it there.",
+  /** What a request another page made is answered, for whoever reads that page's console. */
+  ownPagesOnly:
+    "This preview answers its own pages only. This request came from another page.",
   /** A preview the hub couldn't reach, and its line's end. */
   cantBeReached: "This preview can't be reached",
   tryingAgain: "Trying again by itself.",
