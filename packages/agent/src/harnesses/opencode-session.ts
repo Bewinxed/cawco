@@ -1463,6 +1463,8 @@ export class OpencodeSession implements HarnessSession {
   readonly instanceId: string;
   /** The CawCo account this session runs on, whose own server it runs in; undefined: the machine's. */
   readonly account: string | undefined;
+  /** The workspace it works in, on whichever server; undefined: none. */
+  readonly workspace: string | undefined;
   /**
    * The workspace whose Linux view's own server it runs in, for its account
    * (opencode.ts `#ensureView`); undefined: the account's or the machine's.
@@ -1643,6 +1645,7 @@ export class OpencodeSession implements HarnessSession {
   constructor(options: OpencodeSessionOptions) {
     this.instanceId = options.instanceId;
     this.account = options.account;
+    this.workspace = options.ctx.workspace;
     this.view = options.view;
     this.#ctx = options.ctx;
     this.#client = options.client;

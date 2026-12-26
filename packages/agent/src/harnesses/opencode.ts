@@ -1563,6 +1563,32 @@ const confirmMoved = async (
   }
 };
 
+/** `none` for a session its server holds no longer; any other failure stands. */
+const unlessGone =
+  <T>(none: T) =>
+  (error: unknown): T => {
+    if (notFound(error)) {
+      return none;
+    }
+    throw error;
+  };
+
+/** The newest message a server holds of a session, by its id and type; "empty" for a session with none. */
+const newestMessage = async (
+  client: OpencodeClient,
+  sessionID: string
+): Promise<string> => {
+  const {
+    data: [last],
+  } = answerOf(
+    await askOpencode((options) =>
+      client.message.list({ sessionID, order: "desc", limit: 1 }, options)
+    ),
+    `the last message of ${sessionID}`
+  );
+  return last ? `${last.id}/${last.type}` : "empty";
+};
+
 /** Every page of a server's sessions, root sessions only, filtered as `query` says. */
 const allSessions = async (
   client: OpencodeClient,
@@ -3398,10 +3424,15 @@ class OpencodeHarness implements Harness<"opencode"> {
   /**
    * The session handed to the active generation of its own server, once it
    * is at rest there. A config change makes a new generation of the same
-   * server, on the same database: the session is already there. While a
-   * subagent it left in the background has a turn on the old one, the session
-   * stays there ({@link #staying}), and what it is sent is read there: the
-   * subagent's end is told on that server.
+   * server, on the same database: the session is already there. A session on
+   * another home's server (another build ran it there, or it changed its
+   * account while a turn began) has its conversation brought home first.
+   *
+   * While work it left in the background runs on the old server, the session
+   * stays there ({@link #staying}), and what it is sent is read there: a
+   * subagent's end is told on that server alone, and so is a command's on
+   * another home's. Nothing keeps it on an account it was moved off: a
+   * subagent that still runs there is ended, as the move ended its turn.
    */
   #migrate(session: OpencodeSession): Promise<void> {
     const slot = this.#slotOf(session.account, session.view);
@@ -3430,7 +3461,15 @@ class OpencodeHarness implements Harness<"opencode"> {
           "This message wasn't sent: this session's OpenCode server is being replaced, and its last turn is still running on the old one. Send it again."
         );
       }
-      if (await this.#subagentRuns(old, sessionId)) {
+      const from = this.#slotOfGeneration(old);
+      const elsewhere = from !== undefined && from !== slot;
+      if (elsewhere && from.account !== slot.account) {
+        await endRuns(oldClient, sessionId);
+      } else if (
+        elsewhere
+          ? await this.#runsBehind(old, sessionId, session.workspace)
+          : await this.#subagentRuns(old, sessionId)
+      ) {
         this.#staying.set(session.instanceId, old.procId);
         return;
       }
@@ -3451,34 +3490,26 @@ class OpencodeHarness implements Harness<"opencode"> {
         session.directory,
         this.#lifetimeSignal()
       );
-      // Both generations read one database: the newest message each sees is
-      // the same, or the candidate has not caught up with the incumbent.
-      const histories = await Promise.all(
-        [oldClient, client].map(async (reader) =>
-          answerOf(
-            await askOpencode((options) =>
-              reader.message.list(
-                { sessionID: sessionId, order: "desc", limit: 1 },
-                options
-              )
-            ),
-            `the last message of ${sessionId}`
-          )
-        )
-      );
-      const settled = histories.map((history) => {
-        const [last] = history.data;
-        return last ? `${last.id}/${last.type}` : "empty";
-      });
-      if (settled[0] !== settled[1]) {
-        throw new Error(
-          "This message wasn't sent: this session's new OpenCode server hasn't caught up with its last turn yet. Send it again."
-        );
+      if (!elsewhere) {
+        // Both generations read one database: the newest message each sees is
+        // the same, or the candidate has not caught up with the incumbent.
+        const [before, after] = await Promise.all([
+          newestMessage(oldClient, sessionId),
+          newestMessage(client, sessionId),
+        ]);
+        if (before !== after) {
+          throw new Error(
+            "This message wasn't sent: this session's new OpenCode server hasn't caught up with its last turn yet. Send it again."
+          );
+        }
       }
       if (!(await idleOn())) {
         throw new Error(
           "This message wasn't sent: this session's OpenCode server is being replaced, and a turn started on the old one. Send it again."
         );
+      }
+      if (elsewhere) {
+        await this.#carryHome(session, sessionId, oldClient, client);
       }
       if (
         this.#sessions.get(session.instanceId) !== session ||
@@ -3531,6 +3562,97 @@ class OpencodeHarness implements Harness<"opencode"> {
     return running.length > 0;
   }
 
+  /**
+   * Whether `sessionId` of `workspace` left work running on `identity`: a
+   * subagent's turn, or a command of its or a subagent's in the background
+   * ({@link #runsOn}), of which one that names no session may be its, unless
+   * it is another workspace's.
+   */
+  async #runsBehind(
+    identity: ServerIdentity,
+    sessionId: string,
+    workspace: string | undefined
+  ): Promise<boolean> {
+    if (await this.#subagentRuns(identity, sessionId)) {
+      return true;
+    }
+    const runs = (await this.#runsOn(identity)).filter(
+      (run) => run.workspace === undefined || run.workspace === workspace
+    );
+    if (runs.length === 0) {
+      return false;
+    }
+    const children = await allSessions(this.#clientForGeneration(identity), {
+      parentID: sessionId,
+    });
+    const own = new Set([sessionId, ...children.map(({ id }) => id)]);
+    return runs.some(
+      ({ sessionID }) => sessionID === undefined || own.has(sessionID)
+    );
+  }
+
+  /**
+   * The server session `sessionId` of `workspace`, whose home is `to`, opens
+   * on while work it left in the background runs there: one of another home of
+   * its account's, where another build ran it and its conversation still is.
+   * It is brought home once that has ended ({@link #migrate}). Nothing for a
+   * session that goes to another account.
+   */
+  async #staysOn(
+    sessionId: string,
+    to: string,
+    workspace: string | undefined
+  ): Promise<ServerIdentity | undefined> {
+    const home = (await readHomes())[sessionId] ?? "";
+    const { account, view } = homeParts(home);
+    if (home === to || account !== homeParts(to).account) {
+      return;
+    }
+    const slot = this.#slotOf(account, view);
+    for (const identity of await slot.owner.liveGenerations()) {
+      if (
+        !isV1(identity) &&
+        (await this.#runsBehind(identity, sessionId, workspace))
+      ) {
+        return identity;
+      }
+    }
+  }
+
+  /**
+   * An attached session's conversation brought to its own server's database
+   * ({@link #bringHome}), from the server of another home it ran on. One its
+   * own server then can't read, or reads empty where it was not, is refused:
+   * the session never goes on without its history.
+   */
+  async #carryHome(
+    { account, view }: OpencodeSession,
+    sessionId: string,
+    from: OpencodeClient,
+    to: OpencodeClient
+  ): Promise<void> {
+    const before = await newestMessage(from, sessionId).catch(
+      unlessGone("gone")
+    );
+    try {
+      await this.#bringHome(sessionId, homeOf(account, view));
+    } catch (error) {
+      console.warn(
+        `[opencode] session ${sessionId} was not brought to ${homeName(homeOf(account, view))}: ${errorText(error)}`
+      );
+      throw new Error(
+        "This message wasn't sent: this conversation couldn't be brought to the session's new OpenCode server. Send it again. If that fails too, stop the session and start it again.",
+        { cause: error }
+      );
+    }
+    const after = await newestMessage(to, sessionId).catch(unlessGone("gone"));
+    if (after === "gone" || (after === "empty" && before !== "empty")) {
+      throw new Error(
+        "This message wasn't sent: this session's OpenCode server was replaced, and the new one can't read this conversation. Stop the session and start it again."
+      );
+    }
+  }
+
   async #prepareDispatch(
     session: OpencodeSession,
     forTurn: boolean
@@ -3539,11 +3661,19 @@ class OpencodeHarness implements Harness<"opencode"> {
       // The promise edge of the gate.
       await runPromise(this.#applyGate.await);
     }
+    const left = this.#sessionOwners.get(session.instanceId);
     // The account's server stopped for being idle, or went down, since the
-    // session last ran: it starts again, and the session goes to it. A
-    // message sent is an explicit attempt, as a session's start is: a start
-    // refused earlier is tried again for it (ServerStart).
-    if (session.account !== undefined || session.view !== undefined) {
+    // session last ran, or none ran yet as the session was taken back on
+    // another home's: it starts, and the session goes to it. A message sent
+    // is an explicit attempt, as a session's start is: a start refused
+    // earlier is tried again for it (ServerStart).
+    if (
+      session.account !== undefined ||
+      session.view !== undefined ||
+      (left &&
+        this.#slotOfGeneration(left) !==
+          this.#slotOf(session.account, session.view))
+    ) {
       await this.#ensureHome(homeOf(session.account, session.view), true);
     }
     // A send into a turn that runs on a server being replaced (an update's
@@ -4812,35 +4942,35 @@ class OpencodeHarness implements Harness<"opencode"> {
    * sign-ins for none). Like an account's it needs no machine's server:
    * what every start needs first is {@link #prepareStart}'s. A
    * generation started on the host while the view did not run (one that read
-   * or moved its sessions) runs no session: once the view runs, it is ended
-   * and one is started in the view before any session is opened there.
+   * or moved its sessions) runs no session: once the view runs, one is started
+   * in it before any session is opened there, and the other is retired. Nothing
+   * waits for its end: what asks here is itself what it would be kept for. A
+   * workspace without a view of its folder has its server on the host for good
+   * ({@link overlaySync}).
    */
-  #ensureView(
+  async #ensureView(
     view: string,
     account: string | undefined,
     attempt = false
   ): Promise<OpencodeClient> {
     const slot = this.#viewSlot(view, account);
     const { active } = slot.owner;
-    if (active && viewMember(view) && !inView(view, active.pid)) {
+    if (
+      active &&
+      overlaySync(view) &&
+      viewMember(view) &&
+      !inView(view, active.pid)
+    ) {
       slot.client = null;
-      slot.ready = slot.owner.endAll().then(
-        () => {
-          slot.ready = null;
-          return this.#ensureView(view, account, attempt);
-        },
-        (error: unknown) => {
-          slot.ready = null;
-          throw error;
-        }
-      );
+      slot.ready = null;
+      slot.applied = null;
       console.info(
-        `[opencode] ${slotName(slot)} server ${active.procId}/${active.pid} ran on the host while the view did not: ended, and one in the view takes its sessions`
+        `[opencode] ${slotName(slot)} server ${active.procId}/${active.pid} ran on the host while the view did not: one in the view takes its sessions`
       );
-      return slot.ready;
+      await slot.owner.retireActive();
     }
     if (slot.client) {
-      return Promise.resolve(slot.client);
+      return slot.client;
     }
     if (attempt && slot.ready && slot.owner.refusal) {
       return slot.ready.catch(() => this.#ensureView(view, account, true));
@@ -5573,14 +5703,17 @@ class OpencodeHarness implements Harness<"opencode"> {
   /**
    * `session`, whose server has ended, told what it ran there in the
    * background: asked of its home's next server, which its being told would
-   * start anyway. Opened again meanwhile, it is told as it is reconciled; one
-   * that can't be asked now, at its next start.
+   * start anyway, its conversation brought there first where another home has
+   * it. Opened again meanwhile, it is told as it is reconciled; one that can't
+   * be asked now, at its next start.
    */
   async #tellEndedWithServer(session: OpencodeSession): Promise<void> {
     try {
-      const client = await this.#ensureHome(
-        homeOf(session.account, session.view)
-      );
+      const home = homeOf(session.account, session.view);
+      const client = await this.#ensureHome(home);
+      if (session.sessionId) {
+        await this.#bringHome(session.sessionId, home);
+      }
       const now = this.#sessions.get(session.instanceId);
       if (!now || now === session) {
         await session.tellEndedWithServer(client);
@@ -6541,24 +6674,33 @@ class OpencodeHarness implements Harness<"opencode"> {
     // Asked before it takes its turn below: a silent server keeps its own
     // sessions waiting here, and none of the others' turns.
     const runner = await this.#runnerOf(resume.sessionKey, round.token);
+    const inspects =
+      spec.reattachOnly === "busy" || spec.reattachOnly === "inspect";
+    const account = spec.accountDir?.accountId;
+    const view = viewOf(ctx);
+    const stays =
+      runner || inspects
+        ? undefined
+        : await this.#staysOn(
+            resume.sessionKey,
+            homeOf(account, view),
+            ctx.workspace
+          );
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: custody check, inspection-only policy and cancellation belong to one recovery transaction
     return this.#withRecovery(async () => {
       // A turn running anywhere is reattached where it runs. At rest, the
       // session opens in the server of the account it runs on now (moved
-      // there first when its database is another server's).
-      const account = spec.accountDir?.accountId;
-      const view = viewOf(ctx);
-      if (
-        !runner &&
-        (spec.reattachOnly === "busy" || spec.reattachOnly === "inspect")
-      ) {
+      // there first when its database is another server's), or where a
+      // work it left in the background still runs.
+      if (!runner && inspects) {
         return;
       }
-      if (!runner) {
+      const elsewhere = runner ?? stays;
+      if (!elsewhere) {
         await this.#ensureHome(homeOf(account, view));
         await this.#bringHome(resume.sessionKey, homeOf(account, view));
       }
-      const identity = runner ?? this.#slotOf(account, view).owner.active;
+      const identity = elsewhere ?? this.#slotOf(account, view).owner.active;
       if (!identity) {
         throw new Error("no OpenCode server is running for it");
       }
@@ -6595,7 +6737,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       }
       const activity = this.#activity(identity);
       activity.bind(resume.sessionKey, ctx.instanceId);
-      if (spec.reattachOnly === "busy" || spec.reattachOnly === "inspect") {
+      if (inspects) {
         if (!running) {
           return;
         }
@@ -7291,17 +7433,22 @@ class OpencodeHarness implements Harness<"opencode"> {
       // comes to rest and moves, and it is read at the turn's next step. A
       // turn that ends between that check and the admission is a turn
       // started there, which the server's retirement waits out. One that
-      // stays there for work it left behind (#staying) holds nothing.
+      // stays there for work it left behind (#staying) holds nothing, nor
+      // one on another home's server while its own has none: its send starts
+      // that one.
       isConfigGateHeld: (joinsTurn) => {
         if (this.#applyGate !== null) {
           return true;
         }
-        const on = this.#sessionOwners.get(ctx.instanceId)?.procId;
-        return (
-          !joinsTurn &&
-          on !== slot.owner.active?.procId &&
-          (on === undefined || on !== this.#staying.get(ctx.instanceId))
-        );
+        const on = this.#sessionOwners.get(ctx.instanceId);
+        const to = slot.owner.active;
+        if (joinsTurn || on?.procId === to?.procId) {
+          return false;
+        }
+        if (on && !to && this.#slotOfGeneration(on) !== slot) {
+          return false;
+        }
+        return !on || on.procId !== this.#staying.get(ctx.instanceId);
       },
       readActivity: () =>
         this.#sessionBusy(sessionId, this.#sessionOwners.get(ctx.instanceId)),
