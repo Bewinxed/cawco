@@ -30,7 +30,7 @@
     { value: "draw", label: "Draw", icon: IconPen },
   ] as const;
 
-  // The story's tab until a press picks another (house/follows-props).
+  // The story's tab until a press picks another.
   let value = $derived<string>(chosen);
 </script>
 

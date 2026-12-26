@@ -87,7 +87,7 @@ import {
 import type { PutAway } from "./db/stored-types";
 import { handleId } from "./handles";
 import { boardTitle } from "./labels";
-import { type HubLifetimeShape, soon } from "./lifetime";
+import type { HubLifetimeShape } from "./lifetime";
 import type { MachineCall } from "./machine-answers";
 import {
   COMMIT_UNCARRIED,
@@ -118,6 +118,7 @@ import {
 } from "./put-away";
 import { isProblem } from "./refusal";
 import { createSettleTries } from "./settle-tries";
+import { soon } from "./soon";
 import type { MocksTree, UiMocks } from "./ui-mocks";
 import { LIVE } from "./work-item-state";
 

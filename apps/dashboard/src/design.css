@@ -600,7 +600,7 @@
      as the `border-ui-2` utility, it also declared super-corners' outer
      border colour on every element, which nothing here draws. A rule only
      for the elements a border is drawn on would name nothing Blink can file
-     it under (universal-key-check.ts). */
+     it under. */
   * {
     border-color: var(--color-ui-2);
   }
@@ -4606,7 +4606,7 @@
     padding: var(--mark-py) var(--mark-px);
   }
   /* `mark-icon` on the box's marks, one selector to a kind, so each is
-     filed under what it names (universal-key-check.ts). */
+     filed under what it names. */
   :where(&) > :where(svg),
   :where(&) > :where(img),
   :where(&) > :where(.mark-icon),
@@ -4687,14 +4687,14 @@
    which names no element, every element on the page was the rule's to
    test and an anchor of its own, so each press restyled the root and every
    ancestor of what it pressed (tab-return 1c, "Affected by :has()" on the
-   pane's column, the shell, body and html; `bun run lint` asks for it). A
+   pane's column, the shell, body and html). A
    run that truncates clips with `overflow: clip`: Gecko does not trim a
    scroll container. */
 @utility mark-line {
   /* mark-text's two declarations, written out: applied here, its own
      `:where(&)` wrapped this whole selector, and Blink reads no ancestor
      inside the compound it files a rule under, so every element it
-     restyled tested the rule (universal-key-check.ts). */
+     restyled tested the rule. */
   :where(&)
     > :where(
       :not(svg, img, .rail-cell, .icon-swap, .mark-cell, .mark-icon, [data-box])

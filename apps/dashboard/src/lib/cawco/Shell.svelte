@@ -1050,8 +1050,7 @@
      on purpose: under the drawer's line the server's rail (hidden there by
      its `hidden desk:flex`) is dropped as the page hydrates, through
      Svelte's block repair, rather than hydrated for a frame. It is stored
-     nowhere, so nothing the reader kept is lost, and it is never seen. The
-     probe kit holds it to that (tabs-region-errors (g)). */
+     nowhere, so nothing the reader kept is lost, and it is never seen. */
   /** The wide screen's rail is drawn (true), the drawer's (false), or both stand to the stylesheet (null, the server's paint). */
   const railed = $derived(
     screenLine.drawer === null ? null : !screenLine.drawer

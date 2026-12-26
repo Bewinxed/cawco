@@ -91,7 +91,7 @@
     })
   );
   // The story's open thread, until a press opens another (it follows the
-  // story's args while mounted: house/follows-props).
+  // story's args while mounted).
   let current = $derived<string | null>(threaded ? "p-1" : null);
   const reading = $derived(pins.find((pin) => pin.id === current));
   const draft = new ComposerDraft();

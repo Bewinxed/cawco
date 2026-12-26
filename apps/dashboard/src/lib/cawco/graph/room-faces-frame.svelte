@@ -50,7 +50,7 @@
   ]);
   const roomName = $derived(words.room(faces.map((one) => one.label)));
 
-  // The story's face until a press picks another (house/follows-props).
+  // The story's face until a press picks another.
   let face = $derived<Face>(chosen);
   let layer = $state<HTMLElement | null>(null);
 </script>

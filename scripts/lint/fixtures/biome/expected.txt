@@ -145,6 +145,8 @@ effect-runs-own/packages/hub/src/planted.ts:9:24 effect-runs-own
 effect-runs-own/packages/hub/src/planted.ts:10:21 effect-runs-own
 effect-runs-own/packages/hub/src/planted.ts:11:23 effect-runs-own
 effect-runs-own/packages/hub/src/planted.ts:12:22 effect-runs-own
+hub-microtasks-soon/packages/hub/src/planted.ts:6:1 hub-microtasks-soon
+hub-microtasks-soon/packages/hub/src/planted.ts:7:29 hub-microtasks-soon
 abort-with-reason/apps/dashboard/src/planted.ts:4:1 abort-with-reason
 abort-with-reason/apps/dashboard/src/planted.ts:5:1 abort-with-reason
 no-page-timeline-marks/apps/dashboard/src/planted.ts:3:1 no-page-timeline-marks

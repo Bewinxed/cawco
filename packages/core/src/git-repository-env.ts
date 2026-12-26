@@ -13,15 +13,15 @@
  * `guess_repository_type`: "Otherwise it is often bare") and writes
  * `core.bare = true` into the config every worktree of it shares. A push to
  * main from a linked worktree runs the pre-push hook's `bun run check --all`
- * under them (scripts/git-hooks/pre-push), and its git-door-words-check and
- * logs-trailer-check each `git init` a scratch repository: the checkout the
+ * under them (scripts/git-hooks/pre-push), and its git-door-words-check runs
+ * `git init` on a scratch repository: the checkout the
  * worktree belongs to then has `bare = true` at line 4 of its config and git
  * refuses every work-tree command there. /home/you/cockpit's did at
  * 09:31:30Z on 2026-11-10, a minute after a session pushed to main from
  * ~/.worktrees/cockpit-rail-float, a linked worktree of it, and every
  * delegate started there until it was set back worked in a view of the
- * live checkout (agent repo-top.ts). Run so, logs-trailer-check also
- * commits onto the caller's repository, as a fleet spec run as a
+ * live checkout (agent repo-top.ts). A check that commits
+ * in its scratch repository, run so, commits onto the caller's repository, as a fleet spec run as a
  * `git bisect run` step committed "init" onto the bisect's checkout
  * (2026-10-14).
  *

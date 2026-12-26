@@ -7,7 +7,7 @@
  * Tailwind's first rule resets the box of `*, ::after, ::before, ::backdrop,
  * ::file-selector-button`. `::before`, `::after` and `::backdrop` alone name
  * nothing Blink files a rule under, so it tested all three on every element
- * it restyled (universal-key-check.ts); in work item dab9f694's row bench,
+ * it restyled; in work item dab9f694's row bench,
  * taking the bare pseudo-elements out took an element's restyle from 8.05 to
  * 6.35 µs. A `::before` or `::after` box exists only while a rule gives it
  * `content`, and a `::backdrop` box only matters where a rule styles it; so

@@ -187,7 +187,7 @@ import {
   reportLine,
   statementOf,
 } from "./landing-run";
-import { type HubLifetimeShape, soon } from "./lifetime";
+import type { HubLifetimeShape } from "./lifetime";
 import {
   awayProblem,
   CUT_COMMIT_GONE,
@@ -211,6 +211,7 @@ import {
   sendHeld,
 } from "./send-held";
 import { sessionWord } from "./session-word";
+import { soon } from "./soon";
 import type { Todo } from "./task-file";
 import type { Tasks } from "./tasks";
 import { type Carried, PROJECT_ORIGIN } from "./trigger-event";

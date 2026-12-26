@@ -998,7 +998,7 @@
          on the field's line, what Enter or a tap takes, its words and its
          time in the selected ink; the reader's own draft on the line is not
          a pick and keeps the field's ink.
-         specificity-trap: `data-own` stands only on a draft, and the pick's
+         `data-own` stands only on a draft, and the pick's
          selected ink holds only off one (`not-data-draft`). -->
     <!-- svelte-ignore a11y_click_events_have_key_events: the field owns the keys for every row (aria-activedescendant) -->
     <!-- biome-ignore lint/a11y/useKeyWithClickEvents: the field owns the keys for every row (aria-activedescendant) -->
@@ -1043,7 +1043,7 @@
           {oneLine(entry.entry?.text ?? "")}
         {/if}
       </span>
-      <!-- specificity-trap: as the row's ink, `data-own` stands only on a draft. -->
+      <!-- As the row's ink, `data-own` stands only on a draft. -->
       <span
         data-slot="num"
         class="num type-meta text-tx-2 whitespace-nowrap transition-[color] duration-(--duration-fast) ease-out group-data-own/ghost:text-transparent group-aria-selected/ghost:group-not-data-draft/ghost:text-accent"

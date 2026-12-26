@@ -4,6 +4,7 @@
  */
 import { and, eq, or } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { soon } from "../soon";
 import { inArray } from "./in-array";
 import { sessionIdentities } from "./schema";
 import type { Tx } from "./tx";
@@ -69,8 +70,10 @@ export const revocations = (db: BunSQLiteDatabase): Revocations => {
   };
 
   const tellRevoked = (): void => {
-    const hashes = revokedAmong([...(noted ?? [])]);
+    const told = [...(noted ?? [])];
+    // Let go before the read, which may throw: noted still, no later one would be told.
     noted = undefined;
+    const hashes = revokedAmong(told);
     if (hashes.length === 0) {
       return;
     }
@@ -96,7 +99,7 @@ export const revocations = (db: BunSQLiteDatabase): Revocations => {
       }
       if (!noted) {
         noted = new Set();
-        queueMicrotask(tellRevoked);
+        soon(tellRevoked);
       }
       noted.add(hash);
     }

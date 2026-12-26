@@ -1,12 +1,11 @@
 /**
  * THE ONE WAY CawCo MAKES A FOLDER, AND THE MODE EACH OF ITS OWN GETS.
  *
- * Every folder CawCo makes goes through {@link makeFolder} or
+ * A folder CawCo makes goes through {@link makeFolder} or
  * {@link makeFolderSync}, which give each of CawCo's own folders they make
  * its mode by where it is ({@link folderMode}) whatever the process's umask,
- * set again where the umask took bits off. A bare `mkdir` is refused by lint
- * (scripts/lint/one-folder-maker.grit) everywhere in `packages/<pkg>/src/`
- * but here. A script CawCo writes that runs `mkdir` itself (a carry's steps,
+ * set again where the umask took bits off: a bare `mkdir` leaves the mode to
+ * the umask. A script CawCo writes that runs `mkdir` itself (a carry's steps,
  * a workspace's executor, a launchd job's start record) makes its folder
  * inside one of these, whose 0700 no other user passes; a launchd job that
  * starts before the agent ever ran may make `~/.cawco` itself, and the

@@ -43,7 +43,7 @@ export const windowResetAt = (
  * alternated between `…05:59:59.000Z` and `…06:00:00.000Z` on 2026-11-19),
  * so two readings name one window when their resets round to one minute.
  * Every compare of two resets goes through {@link sameReset}; the text is
- * never compared (lint: scripts/style-greps.ts).
+ * never compared.
  */
 export const resetMinute = (
   window: Pick<LimitWindow, "resetsAt">

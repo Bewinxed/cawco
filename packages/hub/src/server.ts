@@ -574,12 +574,7 @@ import { createLaunchAccounts } from "./launch-accounts";
 import { createLaunches } from "./launches";
 import { createLawTasks } from "./law-tasks";
 import { Laws } from "./laws";
-import {
-  HubLifetime,
-  type HubLifetimeShape,
-  type HubTimer,
-  soon,
-} from "./lifetime";
+import { HubLifetime, type HubLifetimeShape, type HubTimer } from "./lifetime";
 import {
   contextSize,
   liveWorkOf,
@@ -839,6 +834,7 @@ import { createSettling } from "./settling";
 import { createSetupPicksApply, isSetupPage, setupPicksOf } from "./setup";
 import { type ShownDeps, shownRefusal } from "./shown-files";
 import { FOLDER_CHANGED, folderOf, readCheckedFolder } from "./skills";
+import { soon } from "./soon";
 import { sourceFacts } from "./source-facts";
 import {
   awaitsItsName,
@@ -6320,9 +6316,7 @@ export const createServer = (
   const previewLink = Context.get(services, PreviewLink);
   onParents(previewLink.framedBy);
   // Said once the write that ended them has committed: the server reads the rows.
-  db.onPassesEnded(() =>
-    queueMicrotask(() => previewLink.say({ type: "passes" }))
-  );
+  db.onPassesEnded(() => soon(() => previewLink.say({ type: "passes" })));
   /** The origins whose pages kept the person's words before the update core unsent-words.ts names (unsent-origins.ts). */
   const unsentOrigins = createUnsentOrigins({
     db: db.previews,
@@ -6346,7 +6340,7 @@ export const createServer = (
       // a screen holding that port would load another origin there.
       letGo: (keys) => {
         const gone = new Set(keys);
-        queueMicrotask(() => {
+        soon(() => {
           for (const [instanceId, target] of previewTargets) {
             const key = frameKey(instanceId, target);
             if (key !== undefined && gone.has(key)) {
@@ -9587,7 +9581,7 @@ export const createServer = (
   const asksMoved = new Set<string>();
   const checkMoved = (instanceId: string): void => {
     if (asksMoved.size === 0) {
-      queueMicrotask(() => {
+      soon(() => {
         const moved = [...asksMoved];
         asksMoved.clear();
         for (const id of moved) {

@@ -18,8 +18,7 @@ export interface BackoffTries {
 /**
  * The house backoff (`@cawco/core/backoff`) as a {@link Schedule}, for
  * `Effect.retry` and `Effect.repeat`. It replaces a loop that holds a
- * `new Backoff(policy)`, calls `failed()` and sleeps the step's `ms`: the
- * ratchet's `backoff-loop` counts those, and its `timed-loop` the sleeps.
+ * `new Backoff(policy)`, calls `failed()` and sleeps the step's `ms`.
  *
  * Its nth delay is {@link backoffStep}'s wait for the nth failure in a row,
  * which is `backoffWait(policy, n)`: capped exponential, drawn between half

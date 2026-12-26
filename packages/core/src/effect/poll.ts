@@ -5,7 +5,7 @@ import { Clock, Duration, Effect, Schedule } from "effect";
  * answers something other than "not yet" or a deadline passes, and say
  * which. It replaces a loop that looks and sleeps (`while (…) { if (await
  * look()) …; await Bun.sleep(ms) }`, a timer that calls its own function
- * again): the ratchet's `timed-loop` counts those.
+ * again).
  *
  * It is `Effect.repeat` on `Schedule.spaced(every)`: the first look runs at
  * once, and each wait starts when the look before it ended. The deadline is

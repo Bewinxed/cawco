@@ -20,7 +20,7 @@
     open?: boolean;
   } = $props();
 
-  // Its story's own until pressed (house/follows-props).
+  // Its story's own until pressed.
   let shown = $derived(open);
 </script>
 

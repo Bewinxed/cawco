@@ -1,0 +1,12 @@
+language js
+
+// The hub defers work to the end of a step one way: soon (packages/hub/src/
+// soon.ts), which says a throw and goes on. What throws in a bare
+// `queueMicrotask` has no caller to hear it and ends the hub's process, and
+// every session's link with it. Named anywhere, called or handed on, it is
+// refused; soon.ts itself calls it.
+`queueMicrotask` as $hit where {
+  $filename <: includes "packages/hub/src/",
+  $filename <: not includes "packages/hub/src/soon.ts",
+  register_diagnostic(span=$hit, message="A throw in a bare queueMicrotask ends the hub's process: defer the work with soon(run) from packages/hub/src/soon.ts, which says the throw and goes on (scripts/lint/hub-microtasks-soon.grit).")
+}

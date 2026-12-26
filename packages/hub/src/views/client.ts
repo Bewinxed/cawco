@@ -13,6 +13,7 @@ import { standalone } from "@cawco/core/runtime";
 import { unhandled } from "@cawco/core/unhandled";
 import { Effect } from "effect";
 import type { HubLifetimeShape } from "../lifetime";
+import { soon } from "../soon";
 import type { ViewChanges } from "./changes";
 import type { StoredHeld } from "./stored";
 import {
@@ -198,7 +199,7 @@ export const createViewsThread = (deps: ViewsThreadDeps) => {
     // what the one that ended held of the machines is asked again.
     if (restartOwed) {
       restartOwed = false;
-      queueMicrotask(deps.restarted);
+      soon(deps.restarted);
     }
     return made;
   };

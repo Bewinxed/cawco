@@ -164,7 +164,7 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
    specificity of its own, so a state never outweighs hover: or focus:.
    Both ways stand in one :where(): two selectors under the variant became
    :is(a, b) under a second one (data-open:hover:), which Blink files
-   under no key (universal-key-check.ts). */
+   under no key, so it tests them on every element it restyles. */
 @custom-variant data-open {
   &:where([data-state="open"], [data-open]:not([data-open="false"])) {
     @slot;

@@ -34,8 +34,7 @@ const WORKER_URL = new URL("./host-build-worker.ts", import.meta.url);
 /**
  * The modules the process was started with `--preload`, which the build's
  * thread loads too: Bun runs a process's preloads on its main thread only,
- * so a plugin one registers (a scratch fleet's stand-ins, scripts/stand-ins
- * preload.ts) never reached the build, and the fleet's canvas page went
+ * so a plugin one registers (a scratch fleet's stand-ins) never reached the build, and the fleet's canvas page went
  * without its probe binding. A Worker's own `preload` option carries them.
  */
 const preloads = (): string[] =>

@@ -4,7 +4,6 @@
  * `builtById`): files under the artifacts root alone, no state of the hub's.
  */
 import {
-  mkdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -13,6 +12,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { StageBuiltSchema } from "@cawco/core/control-replies";
+import { makeFolderSync } from "@cawco/core/folders";
 import {
   type BuiltCanvas,
   CANVAS_CONTRACT,
@@ -181,7 +181,7 @@ export function keepUnbuildable(id: string, said: Unbuildable | null): void {
     rmSync(unbuildablePath(id), { force: true });
     return;
   }
-  mkdirSync(UNBUILDABLE, { recursive: true });
+  makeFolderSync(UNBUILDABLE);
   writeFileSync(`${unbuildablePath(id)}.part`, JSON.stringify(said));
   renameSync(`${unbuildablePath(id)}.part`, unbuildablePath(id));
 }

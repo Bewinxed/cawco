@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { chunksOf, isReadonlyArrayNonEmpty } from "effect/Array";
+import { soon } from "../soon";
 import { type ArtifactDraws, artifactDrawsDb } from "./artifact-draws";
 import { idStarts } from "./id-starts";
 import { inArray } from "./in-array";
@@ -1199,7 +1200,7 @@ export const artifactEvents = (db: BunSQLiteDatabase): ArtifactEvents => {
     artifactsWritten(gone.map((one) => one.id));
     if (!goneNoted) {
       goneNoted = new Map();
-      queueMicrotask(tellGone);
+      soon(tellGone);
     }
     for (const one of gone) {
       goneNoted.set(one.id, one);
@@ -1214,7 +1215,7 @@ export const artifactEvents = (db: BunSQLiteDatabase): ArtifactEvents => {
    * a microtask, as {@link tellGone}'s, so no transaction is open then.
    */
   const sourceMoved = (move: SourceMoved): void => {
-    queueMicrotask(() => {
+    soon(() => {
       for (const listener of movedListeners) {
         try {
           listener(move);

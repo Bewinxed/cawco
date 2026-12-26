@@ -44,7 +44,6 @@
 import { createHash } from "node:crypto";
 import {
   existsSync,
-  mkdirSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -53,6 +52,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { makeJoin } from "@cawco/core/effect/join";
+import { makeFolderSync } from "@cawco/core/folders";
 import { storiesMissing } from "@cawco/core/reserved-shape";
 import { shortId } from "@cawco/core/short-id";
 import { fileStoryRef } from "@cawco/core/stage";
@@ -200,8 +200,8 @@ export interface StageBuildsDeps {
 }
 
 export const createStageBuilds = (deps: StageBuildsDeps) => {
-  mkdirSync(BLOBS, { recursive: true });
-  mkdirSync(DROPPING, { recursive: true });
+  makeFolderSync(BLOBS);
+  makeFolderSync(DROPPING);
   /** Each build asked and not answered yet, by its artifact: an ask meanwhile joins it. */
   const running = makeJoin<string, BuildRan>();
   /** The designs whose files moved while a build of them ran, which may have read them before: built once more as it ends. */
