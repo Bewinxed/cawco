@@ -1,23 +1,30 @@
 <script lang="ts">
   /**
    * Who keeps the sign-in a person makes in an agent's browser: the asking
-   * agent alone, its project, or every project. Three worded segments,
+   * agent alone, whoever shares its browser (its project, or the other chats
+   * with no project on its machine), or every project. Three worded segments,
    * and under them what the picked one means, or why the agent suggests it.
    */
-  import type { SignInShare } from "@cawco/core/browser";
+  import type { BrowserSharers, SignInShare } from "@cawco/core/browser";
   import { signInShareWords } from "@cawco/core/words/asks";
-  import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
+  import Choice from "../config/Choice.svelte";
 
   let {
     value,
     onchange,
     suggested,
+    sharers,
+    machine,
     disabled = false,
   }: {
     value: SignInShare;
     onchange: (value: SignInShare) => void;
     /** What the agent asked for, and why. */
     suggested: { share: SignInShare; why?: string };
+    /** Who shares the agent's browser. */
+    sharers: BrowserSharers;
+    /** The machine the agent runs on, by its name. */
+    machine: string;
     disabled?: boolean;
   } = $props();
 
@@ -26,37 +33,26 @@
 </script>
 
 <div class="flex flex-col gap-items" data-slot="sign-in-share">
-  <span id="{id}-label" class="type-label text-tx"
+  <span aria-hidden="true" class="type-label text-tx"
     >{signInShareWords.label}</span
   >
-  <ToggleGroup.Root
-    class="self-start"
-    aria-describedby="{id}-means"
-    aria-labelledby="{id}-label"
-    {disabled}
-    type="single"
-    bind:value={
-      () => value,
-      (next) => {
-        const share = SHARES.find((one) => one === next);
-        if (share) {
-          onchange(share);
-        }
-      }
-    }
-  >
-    {#each SHARES as share (share)}
-      <ToggleGroup.Item value={share}
-        >{signInShareWords.name[share]}</ToggleGroup.Item
-      >
-    {/each}
-  </ToggleGroup.Root>
+  <Choice
+    describedby="{id}-means"
+    label={signInShareWords.label}
+    {onchange}
+    options={SHARES.map((share) => ({
+      disabled,
+      label: signInShareWords.name(share, sharers),
+      value: share,
+    }))}
+    {value}
+  />
   <p
     id="{id}-means"
     class="m-0 type-body text-pretty wrap-anywhere text-tx-2"
     aria-live="polite"
   >
-    {signInShareWords.means[value]}
+    {signInShareWords.means(value, sharers, machine)}
     {#if suggested.why && suggested.share === value}
       {signInShareWords.suggested(suggested.why)}
     {/if}

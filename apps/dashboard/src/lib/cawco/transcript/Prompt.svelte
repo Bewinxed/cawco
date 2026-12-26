@@ -44,7 +44,10 @@
 </script>
 
 <script lang="ts">
-  import type { SignInShare as SignInKeeper } from "@cawco/core/browser";
+  import {
+    type SignInShare as SignInKeeper,
+    sharersOf,
+  } from "@cawco/core/browser";
   import { detach } from "@cawco/core/detach";
   import { askedOn } from "@cawco/core/element-asks";
   import { questionsOf } from "@cawco/core/question";
@@ -107,7 +110,7 @@
     keepAskDraft,
     questionDrafts,
   } from "../ask-drafts.svelte";
-  import { sessionProjectName } from "../home/home-state.svelte";
+  import { machineName, sessionProjectName } from "../home/home-state.svelte";
   import Markdown from "../Markdown.svelte";
   import MessageBody from "../MessageBody.svelte";
   import OriginText from "../OriginText.svelte";
@@ -185,10 +188,6 @@
    * with no options of its own.
    */
   const browserAsk = $derived(request.browserAsk ?? null);
-  /** Who keeps the sign-in: the agent's ask, else its project, until the person picks. */
-  const share = $derived<SignInKeeper>(
-    draft.value.share ?? browserAsk?.share?.share ?? "project"
-  );
   async function takeOver(): Promise<void> {
     if (!(answerable && browserAsk)) {
       return;
@@ -354,6 +353,10 @@
   keepAskDraft(() => (asked ? draft : null));
   /** The answer it was given and that has not landed. */
   const sent = $derived(draft.sent);
+  /** Who keeps the sign-in: the agent's ask, else who shares its browser, until the person picks. */
+  const share = $derived<SignInKeeper>(
+    draft.value.share ?? browserAsk?.share?.share ?? "project"
+  );
   // The reader's selections, keyed by question text — the shape the tool reads.
   const answers = $derived(draft.value.answers);
 
@@ -977,10 +980,12 @@
         <div class="mt-groups mb-items">
           <SignInShare
             disabled={!answerable}
+            machine={machineName(browserAsk.machineId)}
             onchange={(next) => {
               draft.value.share = next;
               sent.takeRefused = null;
             }}
+            sharers={sharersOf(browserAsk.key)}
             suggested={browserAsk.share}
             value={share}
           />

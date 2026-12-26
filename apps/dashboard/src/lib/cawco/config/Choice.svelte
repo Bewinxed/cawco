@@ -17,8 +17,11 @@
     value,
     options,
     onchange,
+    describedby,
   }: {
     label: string;
+    /** The id of the line that says what the chosen one means, where one stands beside it. */
+    describedby?: string;
     value: T;
     options: { value: T; label: string; disabled?: boolean }[];
     onchange: (next: T) => void;
@@ -50,6 +53,7 @@
   {@attach chosenInView}
 >
   <ToggleGroup.Root
+    aria-describedby={describedby}
     aria-label={label}
     class="min-w-0 flex-initial"
     onValueChange={(next) => {

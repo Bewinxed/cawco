@@ -44,9 +44,9 @@ import type {
   CarriedSignIn,
   SignInShare,
 } from "@cawco/core/browser";
-import { BROWSER_SLOTS, SignInPageMoved } from "@cawco/core/browser";
+import { BROWSER_SLOTS, SignInPageMoved, sharersOf } from "@cawco/core/browser";
 import { lookUntil } from "@cawco/core/effect/poll";
-import { browserAskWords } from "@cawco/core/words/browser";
+import { signInShareWords } from "@cawco/core/words/asks";
 import { namedAndMore } from "@cawco/providers/names";
 import { z } from "zod";
 import { runPromise } from "../daemon-runtime";
@@ -311,10 +311,15 @@ export const openForSignIn = async (
   const { key, origin = "", requestId = "", signIn, workspaceId = "" } = args;
   const { relay } = (await readBrowser(asked)) ?? {};
   await startBrowser(ports, { key, ...(relay ? { relay } : {}) }).catch(
-    (error: unknown) => {
-      throw error instanceof NoBrowserPlace
-        ? new Error(browserAskWords.noPlace(BROWSER_SLOTS), { cause: error })
-        : error;
+    async (error: unknown) => {
+      if (error instanceof NoBrowserPlace) {
+        const shared = await sharedKeyOf(workspaceId, ports.machineId);
+        throw new Error(
+          signInShareWords.noPlace(BROWSER_SLOTS, sharersOf(shared)),
+          { cause: error }
+        );
+      }
+      throw error;
     }
   );
   const gate = gateOf(key);

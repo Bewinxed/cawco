@@ -11,13 +11,10 @@ import type {
   ListedBrowser,
   SignInShare,
 } from "@cawco/core/browser";
-import { askWords } from "@cawco/core/words/asks";
+import { askWords, signInShareWords } from "@cawco/core/words/asks";
 import { hub } from "#lib/platform/hub.js";
 import { failureWords, hubDone } from "#lib/platform/hub-read.js";
 import type { FrameOf } from "../hub/frames";
-
-/** A refusal that already says what to press next (core words `signInShareWords`): shown as it is. */
-const SAYS_NEXT = /\b(?:take over again|pick this project)\b/iu;
 
 const browsersState = $state<{
   /**
@@ -74,7 +71,7 @@ export async function takeOverBrowser(
     return null;
   } catch (error) {
     const why = failureWords(error);
-    if (SAYS_NEXT.test(why)) {
+    if (signInShareWords.saysNext(why)) {
       return why;
     }
     return `${askWords.cantTakeOver} ${error instanceof Error ? error.message : String(error)} ${askWords.stillWaiting}`;

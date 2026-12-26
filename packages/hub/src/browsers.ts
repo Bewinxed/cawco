@@ -66,6 +66,7 @@ import {
   type BrowserListFrame,
   type BrowserPasskeyAdvertArgs,
   type BrowserRow,
+  type BrowserSharers,
   type BrowserShieldArgs,
   type BrowserState,
   isBrowserKey,
@@ -77,6 +78,7 @@ import {
   type SharedBrowserKey,
   type SignInHandedBack,
   type SignInShare,
+  sharersOf,
 } from "@cawco/core/browser";
 import type { InstanceRow } from "@cawco/core/protocol";
 import {
@@ -206,7 +208,13 @@ export const createBrowsers = (deps: BrowsersDeps) => {
   /** Each hand-back whose browser its agents can't use yet, by machine and key: the origin and the ask its machine named, and what came of a sign-in. */
   const returning = new Map<
     string,
-    { origin: string | null; requestId?: string; signIn?: SignInHandedBack }
+    {
+      origin: string | null;
+      requestId?: string;
+      signIn?: SignInHandedBack;
+      /** It ended with its browser stopped in the person's hands. */
+      stopped: boolean;
+    }
   >();
   /** Each ask the person was told a sign-in's page opens elsewhere for, and the keeper it was told for: asked again, they go on with it. */
   const movedAsks = new Map<string, SignInShare>();
@@ -360,16 +368,27 @@ export const createBrowsers = (deps: BrowsersDeps) => {
         }
       : {};
 
-  /** The refusal of a sign-in `share` keeps on a machine whose agent would leave it with the whole project; undefined where it is kept as picked. */
-  const olderAgent = (machineId: string, share: SignInShare | undefined) =>
+  /** The refusal of a sign-in `share` keeps on a machine whose agent would leave it with everyone who shares its browser; undefined where it is kept as picked. */
+  const olderAgent = (
+    machineId: string,
+    share: SignInShare | undefined,
+    sharers: BrowserSharers
+  ) =>
     !share || share === "project" || keepsSignIns.has(machineId)
       ? undefined
       : problem(409, {
           code: "sign-in-agent-older",
-          detail: signInShareWords.olderMachine(deps.machineName(machineId)),
+          detail: signInShareWords.olderMachine(
+            deps.machineName(machineId),
+            sharers
+          ),
         });
 
-  const shield = async (machineId: string, args: BrowserShieldArgs) => {
+  const shield = async (
+    machineId: string,
+    args: BrowserShieldArgs,
+    sharers: BrowserSharers
+  ) => {
     const read = await deps.call(machineId, BROWSER_SHIELD, [args]);
     const refused =
       read.kind === "answered" && !read.value.ok
@@ -382,7 +401,8 @@ export const createBrowsers = (deps: BrowsersDeps) => {
         detail: signInShareWords.pageMoved(
           args.origin ?? "",
           refused.landed,
-          args.signIn.share
+          args.signIn.share,
+          sharers
         ),
       });
     }
@@ -444,12 +464,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
   const usable = (
     machineId: string,
     key: BrowserKey,
-    back: {
-      origin?: string | null;
-      requestId?: string;
-      signIn?: SignInHandedBack;
-      stopped: boolean;
-    }
+    back: { requestId?: string; stopped: boolean }
   ): void => {
     const at = liveKey(machineId, key);
     const kept = returning.get(at);
@@ -457,12 +472,12 @@ export const createBrowsers = (deps: BrowsersDeps) => {
     // A browser made for one sign-in names its ask itself, whichever word of
     // it comes first: its machine's frames go on naming it until it is gone.
     const requestId = back.requestId ?? kept?.requestId ?? signInAskOf(key);
-    const signIn = back.signIn ?? kept?.signIn;
+    const signIn = kept?.signIn;
     const said = {
-      origin: back.origin ?? kept?.origin ?? null,
+      origin: kept?.origin ?? null,
       ...(requestId ? { requestId } : {}),
       ...(signIn ? { signIn } : {}),
-      stopped: back.stopped,
+      stopped: kept?.stopped ?? back.stopped,
     };
     const ask = requestId ? deps.asks().get(requestId) : undefined;
     const session = ask && deps.instance(ask.instanceId);
@@ -736,6 +751,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
         origin: frame.origin ?? returning.get(at)?.origin ?? null,
         ...(frame.requestId ? { requestId: frame.requestId } : {}),
         ...(frame.signIn ? { signIn: frame.signIn } : {}),
+        stopped: frame.why === "stopped",
       });
       ended(frame.machineId, frame.key);
     },
@@ -815,22 +831,27 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       const { ask, machineId, session } = at;
       const workspaceId = session ? deps.workspaceOf(session) : undefined;
       const share = keeperOf(ask?.share, asked.share);
-      const older = olderAgent(machineId, share);
+      const sharers = ask ? sharersOf(ask.key) : "project";
+      const older = olderAgent(machineId, share, sharers);
       if (older) {
         return older;
       }
-      const row = await shield(machineId, {
-        key: ask?.pinned ?? key,
-        ...(workspaceId ? { workspaceId } : {}),
-        ...(ask
-          ? {
-              origin: ask.origin,
-              requestId: asked.requestId,
-              targetId: ask.targetId,
-              ...signInArgs(asked.requestId, share),
-            }
-          : {}),
-      });
+      const row = await shield(
+        machineId,
+        {
+          key: ask?.pinned ?? key,
+          ...(workspaceId ? { workspaceId } : {}),
+          ...(ask
+            ? {
+                origin: ask.origin,
+                requestId: asked.requestId,
+                targetId: ask.targetId,
+                ...signInArgs(asked.requestId, share),
+              }
+            : {}),
+        },
+        sharers
+      );
       if (row instanceof ElysiaStatus) {
         return row;
       }
@@ -845,7 +866,11 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       return { artifactId, row };
     },
 
-    /** The person hands `key` back: the ask's session is told the page's origin. */
+    /**
+     * The person hands `key` back: answered once their part is over. Its
+     * agents can use it, and the ask's session is told, as its machine's
+     * frame says its gate is open ({@link heard}).
+     */
     async handback(key: BrowserKey, named: string | undefined) {
       const machineId = machineOf(key, named);
       if (machineId instanceof ElysiaStatus) {
@@ -860,14 +885,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       if (back instanceof ElysiaStatus) {
         return back;
       }
-      // Answered with its gate open.
       ended(machineId, key);
-      usable(machineId, key, {
-        origin: back.origin,
-        ...(back.requestId ? { requestId: back.requestId } : {}),
-        ...(back.signIn ? { signIn: back.signIn } : {}),
-        stopped: false,
-      });
       return back;
     },
 

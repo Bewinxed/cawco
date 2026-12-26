@@ -21,6 +21,12 @@ export type BrowserKey =
 /** A browser several agents share: a project's, or the machine's for sessions outside any project. */
 export type SharedBrowserKey = `project:${string}` | `machine:${string}`;
 
+/** Who shares a {@link SharedBrowserKey}'s browser: a project's agents, or every chat with no project on a machine. */
+export type BrowserSharers = "project" | "projectless";
+
+export const sharersOf = (key: SharedBrowserKey): BrowserSharers =>
+  key.startsWith("machine:") ? "projectless" : "project";
+
 /** Who keeps a sign-in made in an agent's browser: the asking agent alone, its project (its machine's sessions outside any project, for one outside any), or every project. */
 export type SignInShare = "agent" | "project" | "everyone";
 

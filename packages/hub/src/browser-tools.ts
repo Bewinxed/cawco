@@ -314,7 +314,7 @@ const BROWSER_ASK_DEFINITION = defineTool(
         who: z
           .enum(["agent", "project", "everyone"])
           .describe(
-            "agent: you alone, until this chat ends. project: every agent of your project here. everyone: every project's agents."
+            "agent: you alone, until this chat ends. project: every agent of your project here, or, in a chat with no project, every such chat on this machine. everyone: every project's agents."
           ),
         why: z
           .string()

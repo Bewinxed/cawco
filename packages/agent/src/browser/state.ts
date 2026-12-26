@@ -18,10 +18,10 @@
  */
 import { randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
-import { errnoCode } from "@cawco/core/absent";
+import { errnoCode, unlessGone } from "@cawco/core/absent";
 import { readWithin } from "@cawco/core/bounded";
 import {
   BROWSER_SLOTS,
@@ -38,7 +38,13 @@ import {
 } from "@cawco/core/browser";
 import type { MediaPath } from "@cawco/core/capabilities";
 import { browserPorts } from "@cawco/core/env-ports";
-import { lockBy, openLockFile, unlock } from "@cawco/core/flock";
+import {
+  isStillAt,
+  lockBy,
+  openLockFile,
+  tryLock,
+  unlock,
+} from "@cawco/core/flock";
 import { makeFolder } from "@cawco/core/folders";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import {
@@ -327,8 +333,10 @@ export const browserDir = (key: BrowserKey): string =>
 export const chromiumDir = (key: BrowserKey): string =>
   join(cawcoDataDir(), "chromium", browserSlug(key));
 
+const RECORD_FILE = "record.json";
+
 const recordFile = (key: BrowserKey): string =>
-  join(browserDir(key), "record.json");
+  join(browserDir(key), RECORD_FILE);
 
 /** The record of `key`, or undefined when it has none (or it is damaged, said once in the log). */
 export const readBrowser = async (
@@ -355,11 +363,32 @@ export const writeBrowser = async (record: BrowserRecord): Promise<void> => {
   );
 };
 
-/** Deletes `key`'s dirs: its record, its lock, and its local Chromium's profile and output. */
+/** What a removed browser's dir is renamed to before it is deleted: no browser's name. */
+const GONE = ".gone-";
+
+/** Whether a change at `name` in the browsers' dir is a record's: one written, or a removed browser's gone. */
+export const isRecordChange = (name: string): boolean =>
+  name.startsWith(GONE) || name.endsWith(RECORD_FILE);
+
+/**
+ * Deletes `key`'s dirs, under its lock ({@link withBrowser}): its local
+ * Chromium's profile and output, then its record and the lock itself. Those
+ * go at once, by their dir's name, so whoever waits on the lock finds no
+ * browser here, and a new one's dir is never the one deleted. A dir an ended
+ * process left so goes too.
+ */
 export const forgetBrowser = async (key: BrowserKey): Promise<void> => {
+  await rm(chromiumDir(key), { recursive: true, force: true });
+  await rename(
+    browserDir(key),
+    join(browsersDir(), `${GONE}${randomBytes(8).toString("hex")}`)
+  ).catch(unlessGone(undefined));
+  const left = (await readdir(browsersDir())).filter((name) =>
+    name.startsWith(GONE)
+  );
   await Promise.all(
-    [browserDir(key), chromiumDir(key)].map((dir) =>
-      rm(dir, { recursive: true, force: true })
+    left.map((name) =>
+      rm(join(browsersDir(), name), { recursive: true, force: true })
     )
   );
 };
@@ -368,23 +397,15 @@ export const forgetBrowser = async (key: BrowserKey): Promise<void> => {
  * `key`'s record as `change` leaves it, written under its lock; undefined
  * when it has none.
  */
-export const changeBrowser = async (
+export const changeBrowser = (
   key: BrowserKey,
   change: (record: BrowserRecord) => BrowserRecord
-): Promise<BrowserRecord | undefined> => {
-  if (!(await readBrowser(key))) {
-    return;
-  }
-  return withBrowser(key, async () => {
-    const record = await readBrowser(key);
-    if (!record) {
-      return;
-    }
+): Promise<BrowserRecord | undefined> =>
+  withRecord(key, async (record) => {
     const next = change(record);
     await writeBrowser(next);
     return next;
   });
-};
 
 /** `key`'s browser is over: no door leads to it from here on, and it is removed (browsers.ts `removeOver`). */
 export const endBrowser = async (key: BrowserKey): Promise<void> => {
@@ -408,34 +429,96 @@ export class NoBrowserPlace extends Error {}
 const LOCK_WAIT_MS = 15 * 60_000;
 
 /**
- * Runs `work` holding the lock at `path`: a start takes minutes the first
+ * The lock file at `path`, open and held: a start takes minutes the first
  * time (the image), so a second caller waits for it rather than racing it.
+ * One deleted meanwhile, its browser removed ({@link forgetBrowser}), is
+ * opened again; its folder gone, that fails as any open there does.
  */
-const holding = async <T>(
-  path: string,
-  what: string,
-  work: () => Promise<T>
-): Promise<T> => {
-  const fd = openLockFile(path, true);
-  try {
-    if (!(await lockBy(fd, Date.now() + LOCK_WAIT_MS))) {
+const lockAt = async (path: string, what: string): Promise<number> => {
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    const fd = openLockFile(path, true);
+    if (!(await lockBy(fd, deadline))) {
+      unlock(fd);
       throw new Error(
         `${what} is held by another process of this machine for over ${LOCK_WAIT_MS / 60_000} minutes.`
       );
     }
+    if (isStillAt(fd, path)) {
+      return fd;
+    }
+    unlock(fd);
+  }
+};
+
+/** Runs `work`, then lets the lock held as `fd` go. */
+export const holding = async <T>(
+  fd: number,
+  work: () => Promise<T>
+): Promise<T> => {
+  try {
     return await work();
   } finally {
     unlock(fd);
   }
 };
 
-/** Runs `work` as the one process acting on `key`'s browser. */
+const lockFile = (key: BrowserKey): string => join(browserDir(key), "lock");
+
+/** `key`'s lock, held, its dir as it stands: a browser that has none has no lock to take. */
+const lockOf = (key: BrowserKey): Promise<number> =>
+  lockAt(lockFile(key), `The browser ${key}`);
+
+/** `key`'s lock taken now, its dir made when it has none; undefined while another holds it. */
+export const tryLockOf = async (
+  key: BrowserKey
+): Promise<number | undefined> => {
+  await makeFolder(browserDir(key), { mode: 0o700 });
+  const fd = openLockFile(lockFile(key), true);
+  if (tryLock(fd) && isStillAt(fd, lockFile(key))) {
+    return fd;
+  }
+  unlock(fd);
+};
+
+/** `key`'s lock, held, its dir made when it has none. */
+const lockMade = async (key: BrowserKey): Promise<number> => {
+  for (;;) {
+    await makeFolder(browserDir(key), { mode: 0o700 });
+    const fd = await lockOf(key).catch(unlessGone(undefined));
+    if (fd !== undefined) {
+      return fd;
+    }
+  }
+};
+
+/** Runs `work` as the one process acting on `key`'s browser, which it may make ({@link recordFor}). */
 export const withBrowser = async <T>(
   key: BrowserKey,
   work: () => Promise<T>
-): Promise<T> => {
-  await makeFolder(browserDir(key), { mode: 0o700 });
-  return holding(join(browserDir(key), "lock"), `The browser ${key}`, work);
+): Promise<T> => holding(await lockMade(key), work);
+
+/**
+ * Runs `work` on `key`'s record, as the one process acting on its browser;
+ * undefined when it has none. What acts on a browser that is there goes
+ * through here, so nothing it does late (a link that dropped, a tick) brings
+ * a removed one's record back.
+ */
+export const withRecord = async <T>(
+  key: BrowserKey,
+  work: (record: BrowserRecord) => Promise<T>
+): Promise<T | undefined> => {
+  if (!(await readBrowser(key))) {
+    return;
+  }
+  const fd = await lockOf(key).catch(unlessGone(undefined));
+  if (fd === undefined) {
+    return;
+  }
+  return holding(fd, async () => {
+    const record = await readBrowser(key);
+    return record && work(record);
+  });
 };
 
 /** Whether TCP `port` binds on every address now. */
@@ -524,8 +607,7 @@ export const slotted = async (
   }
   await makeFolder(browsersDir(), { mode: 0o700 });
   return holding(
-    join(browsersDir(), "slots.lock"),
-    "The browser ports",
+    await lockAt(join(browsersDir(), "slots.lock"), "The browser ports"),
     async () => {
       const taken = new Set((await allBrowsers()).map((one) => one.slot));
       for (let slot = 0; slot < BROWSER_SLOTS; slot += 1) {

@@ -139,14 +139,17 @@ export const BROWSER = gate(
 const SIGN_IN =
   "Sign in so I can connect the bookings you asked for to your calendar.";
 
-const signIn = (share: BrowserAskFrame["share"]) =>
+const signIn = (
+  share: BrowserAskFrame["share"],
+  key: BrowserAskFrame["key"] = "project:cockpit"
+) =>
   gate(
     "mcp__cawco__browser_ask",
     { origin: "https://accounts.google.com", reason: SIGN_IN, site: "Google" },
     {
       browserAsk: {
         artifactId: "0c5d1f7e-2a64-4b1c-9d3e-5f8a7b6c4d21",
-        key: "project:cockpit",
+        key,
         machineId: "build-box",
         origin: "https://accounts.google.com",
         reason: SIGN_IN,
@@ -158,6 +161,12 @@ const signIn = (share: BrowserAskFrame["share"]) =>
 
 /** A sign-in, kept by the project unless the person picks otherwise. */
 export const SIGN_IN_ASK = signIn({ share: "project" });
+
+/** A sign-in asked from a chat with no project. */
+export const SIGN_IN_NO_PROJECT = signIn(
+  { share: "project" },
+  "machine:build-box"
+);
 
 /** A sign-in the agent asks to keep to itself. */
 export const SIGN_IN_ALONE = signIn({

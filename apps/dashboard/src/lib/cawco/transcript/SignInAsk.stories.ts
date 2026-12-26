@@ -5,7 +5,11 @@
 import { askWords, signInShareWords } from "@cawco/core/words/asks";
 import { http } from "msw";
 import { standHub } from "#lib/cawco/hub/hub-fixture.js";
-import { SIGN_IN_ALONE, SIGN_IN_ASK } from "./gate-fixtures";
+import {
+  SIGN_IN_ALONE,
+  SIGN_IN_ASK,
+  SIGN_IN_NO_PROJECT,
+} from "./gate-fixtures";
 import ParkedPromptLive from "./parked-prompt-live.svelte";
 
 /** The person's events, as the stage plays them in a story's `play`. */
@@ -31,7 +35,8 @@ const takeover = http.post(
             detail: signInShareWords.pageMoved(
               "https://accounts.google.com",
               "https://www.google.com",
-              "agent"
+              "agent",
+              "project"
             ),
             status: 409,
           },
@@ -55,6 +60,9 @@ export default {
 
 /** An agent asks you to sign in: the whole project stays signed in unless you change it. */
 export const SignIn = {};
+
+/** An agent in a chat with no project asks: the other chats with no project on its machine stay signed in unless you change it. */
+export const NoProject = { args: { gate: SIGN_IN_NO_PROJECT } };
 
 /** The agent asked to keep it to itself, and says why. */
 export const AgentAsksForLess = { args: { gate: SIGN_IN_ALONE } };

@@ -192,14 +192,42 @@ const paramOf = (cookie: Cookie): CookieParam => ({
   ...(cookie.partitionKey ? { partitionKey: cookie.partitionKey } : {}),
 });
 
-/** A page of the daemon's own on `link`, each origin it opens answered with an empty document. */
-const blankPage = async (
-  link: CdpLink
-): Promise<{
+/** A page of the daemon's own in a browser, which opens any origin without asking its site. */
+interface BlankPage {
   close: () => Promise<void>;
+  /** Stands at `origin`, on an empty document. */
   open: (origin: string) => Promise<void>;
   session: string;
-}> => {
+}
+
+/** How many pages of the daemon's own a copy goes over a browser's origins on at once: our call, each a process of its own (site isolation). */
+const PAGES_AT_ONCE = 8;
+
+/** `work` on each of `items`, each on a page of the daemon's own, {@link PAGES_AT_ONCE} at once. */
+const onPages = async <T>(
+  link: CdpLink,
+  items: readonly T[],
+  work: (page: BlankPage, item: T) => Promise<void>
+): Promise<void> => {
+  const left = items.values();
+  await Promise.all(
+    Array.from({ length: Math.min(PAGES_AT_ONCE, items.length) }, async () => {
+      const page = await blankPage(link);
+      try {
+        for (const item of left) {
+          await work(page, item);
+        }
+      } finally {
+        // A browser that ended fails this too, so its end is never read as
+        // stores that did not carry.
+        await page.close();
+      }
+    })
+  );
+};
+
+/** A {@link BlankPage} on `link`: every request of the pages made on it is answered with an empty document. */
+const blankPage = async (link: CdpLink): Promise<BlankPage> => {
   // Behind the page in front, which the person may be watching.
   const { targetId } = await link.call("Target.createTarget", {
     url: "about:blank",
@@ -210,10 +238,7 @@ const blankPage = async (
   }
   const session = await link.attach(targetId);
   link.onEvent = (message) => {
-    if (
-      message.method === "Fetch.requestPaused" &&
-      message.sessionId === session
-    ) {
+    if (message.method === "Fetch.requestPaused") {
       link.post(
         "Fetch.fulfillRequest",
         {
@@ -222,7 +247,7 @@ const blankPage = async (
           responseHeaders: [{ name: "Content-Type", value: "text/html" }],
           body: "",
         },
-        session
+        message.sessionId
       );
     }
   };
@@ -252,7 +277,6 @@ const blankPage = async (
       }
     },
     close: async () => {
-      link.onEvent = () => undefined;
       await link.call("Target.closeTarget", { targetId });
     },
   };
@@ -394,55 +418,48 @@ export const readSignIns = async (
   const link = await CdpLink.open(devtools);
   try {
     const cookies = await cookiesWanted(link, wanted);
-    const page = await blankPage(link);
     const storage: SignIns["storage"] = [];
     const databases: SignIns["databases"] = [];
     const uncarried: Uncarried[] = [];
-    try {
-      for (const origin of originsOf(cookies, wanted)) {
-        try {
-          await page.open(origin);
-        } catch (error) {
-          uncarried.push(
-            failed(`${origin}'s localStorage and IndexedDB`, error)
-          );
-          continue;
-        }
-        // An origin the page did not land on (Chromium upgraded its http
-        // to https) has no frame holding its storage key: said, and passed.
-        const read = await link
-          .call(
-            "DOMStorage.getDOMStorageItems",
-            { storageId: storageId(origin) },
-            page.session
-          )
-          .catch((error: unknown) => {
-            console.info(
-              `[browser] ${origin}'s localStorage was not read: ${error instanceof Error ? error.message : String(error)}`
-            );
-          });
-        const entries = read?.entries;
-        const items = (Array.isArray(entries) ? entries : []).filter(
-          (entry): entry is [string, string] =>
-            Array.isArray(entry) &&
-            typeof entry[0] === "string" &&
-            typeof entry[1] === "string"
-        );
-        if (items.length > 0) {
-          storage.push({ origin, items });
-        }
-        const found = await readDatabases(link, page.session, origin).catch(
-          (error: unknown) => failed(`${origin}'s IndexedDB`, error)
-        );
-        if (typeof found === "string") {
-          databases.push({ origin, snapshot: found });
-        } else if (found) {
-          uncarried.push(found);
-        }
+    await onPages(link, originsOf(cookies, wanted), async (page, origin) => {
+      try {
+        await page.open(origin);
+      } catch (error) {
+        uncarried.push(failed(`${origin}'s localStorage and IndexedDB`, error));
+        return;
       }
-    } finally {
-      await page.close();
-    }
+      // An origin the page did not land on (Chromium upgraded its http
+      // to https) has no frame holding its storage key: said, and passed.
+      const read = await link
+        .call(
+          "DOMStorage.getDOMStorageItems",
+          { storageId: storageId(origin) },
+          page.session
+        )
+        .catch((error: unknown) => {
+          console.info(
+            `[browser] ${origin}'s localStorage was not read: ${error instanceof Error ? error.message : String(error)}`
+          );
+        });
+      const entries = read?.entries;
+      const items = (Array.isArray(entries) ? entries : []).filter(
+        (entry): entry is [string, string] =>
+          Array.isArray(entry) &&
+          typeof entry[0] === "string" &&
+          typeof entry[1] === "string"
+      );
+      if (items.length > 0) {
+        storage.push({ origin, items });
+      }
+      const found = await readDatabases(link, page.session, origin).catch(
+        (error: unknown) => failed(`${origin}'s IndexedDB`, error)
+      );
+      if (typeof found === "string") {
+        databases.push({ origin, snapshot: found });
+      } else if (found) {
+        uncarried.push(found);
+      }
+    });
     return {
       cookies: cookies
         .filter((cookie) => !cookie.partitionKeyOpaque)
@@ -493,22 +510,38 @@ export const writeSignIns = async (
     if (signIns.cookies.length > 0) {
       uncarried.push(...(await setCookies(link, signIns.cookies)));
     }
-    if (signIns.storage.length === 0 && signIns.databases.length === 0) {
-      return uncarried;
-    }
-    const page = await blankPage(link);
-    try {
-      for (const { origin, snapshot } of signIns.databases) {
-        try {
-          await page.open(origin);
-          await evaluate(link, page.session, idbWrite(snapshot), IDB_MS);
-        } catch (error) {
-          uncarried.push(failed(`${origin}'s IndexedDB`, error));
-        }
+    const snapshots = new Map(
+      signIns.databases.map(({ origin, snapshot }) => [origin, snapshot])
+    );
+    const stores = new Map(
+      signIns.storage.map(({ origin, items }) => [origin, items])
+    );
+    const origins = [...new Set([...snapshots.keys(), ...stores.keys()])];
+    await onPages(link, origins, async (page, origin) => {
+      const put = (what: string, work: () => Promise<unknown>) =>
+        work().catch((error: unknown) => {
+          uncarried.push(failed(`${origin}'s ${what}`, error));
+        });
+      const snapshot = snapshots.get(origin);
+      const items = stores.get(origin);
+      try {
+        await page.open(origin);
+      } catch (error) {
+        uncarried.push(
+          failed(
+            `${origin}'s ${[snapshot && "IndexedDB", items && "localStorage"].filter(Boolean).join(" and ")}`,
+            error
+          )
+        );
+        return;
       }
-      for (const { origin, items } of signIns.storage) {
-        try {
-          await page.open(origin);
+      if (snapshot) {
+        await put("IndexedDB", () =>
+          evaluate(link, page.session, idbWrite(snapshot), IDB_MS)
+        );
+      }
+      if (items) {
+        await put("localStorage", async () => {
           for (const [key, value] of items) {
             await link.call(
               "DOMStorage.setDOMStorageItem",
@@ -516,15 +549,9 @@ export const writeSignIns = async (
               page.session
             );
           }
-        } catch (error) {
-          uncarried.push(failed(`${origin}'s localStorage`, error));
-        }
+        });
       }
-    } finally {
-      // A browser that ended fails this too, so its end is never read as
-      // stores that did not carry.
-      await page.close();
-    }
+    });
     return uncarried;
   } finally {
     link.close();
@@ -564,9 +591,18 @@ const pagesOn = async (link: CdpLink, wanted: Wanted): Promise<OpenPage[]> => {
 };
 
 /**
+ * Every kind of storage a page keeps what it was signed in with in, cookies
+ * aside ({@link clearSignIns} drops those itself), as
+ * `Storage.clearDataForOrigin` takes them; a named storage bucket's contents
+ * go with its databases. Named one by one because "all" takes 173 ms an
+ * origin where these take 1 (Chromium 159, 2026-12-26, 40 origins).
+ */
+const SITE_STORES =
+  "file_systems,indexeddb,local_storage,service_workers,cache_storage";
+
+/**
  * Clears the sign-ins `wanted` names from the Chromium at `devtools`: their
- * cookies, and every kind of storage (service workers and caches among them)
- * at each origin their cookies, their open pages and `wanted.origins` name,
+ * cookies, and every kind of storage ({@link SITE_STORES}) at each origin their cookies, their open pages and `wanted.origins` name,
  * and the browser's HTTP cache, which keeps answers a site gave the signed-in
  * person. Cookies first, so nothing loaded from then on is signed in; then
  * each page open on those sites is left blank, so no script of one writes
@@ -585,23 +621,29 @@ export const clearSignIns = async (
     try {
       const dropCookies = async (): Promise<Cookie[]> => {
         const cookies = await cookiesWanted(link, wanted);
-        for (const { name, domain, path, partitionKey } of cookies) {
-          await link.call(
-            "Network.deleteCookies",
-            { name, domain, path, ...(partitionKey ? { partitionKey } : {}) },
-            page.session
-          );
-        }
+        // Asked together: Chromium answers each in its own time (124 ms on
+        // a busy machine), whatever the number under way.
+        await Promise.all(
+          cookies.map(({ name, domain, path, partitionKey }) =>
+            link.call(
+              "Network.deleteCookies",
+              { name, domain, path, ...(partitionKey ? { partitionKey } : {}) },
+              page.session
+            )
+          )
+        );
         return cookies;
       };
       const cookies = await dropCookies();
       const open = await pagesOn(link, wanted);
       const sessions = new Map<string, string>();
-      for (const { targetId, url } of open) {
-        const session = await link.attach(targetId);
-        sessions.set(session, url);
-        await link.call("Page.navigate", { url: "about:blank" }, session);
-      }
+      await Promise.all(
+        open.map(async ({ targetId, url }) => {
+          const session = await link.attach(targetId);
+          sessions.set(session, url);
+          await link.call("Page.navigate", { url: "about:blank" }, session);
+        })
+      );
       const origins = originsOf(cookies, {
         ...wanted,
         origins: [
@@ -612,7 +654,7 @@ export const clearSignIns = async (
       for (const origin of origins) {
         await link.call(
           "Storage.clearDataForOrigin",
-          { origin, storageTypes: "all" },
+          { origin, storageTypes: SITE_STORES },
           page.session
         );
       }

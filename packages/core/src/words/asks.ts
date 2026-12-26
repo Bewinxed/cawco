@@ -4,7 +4,7 @@
  * Take over. The dashboard and the app render them from here (the app as
  * `Words.Asks`, CawCoCore/Words.generated.swift).
  */
-import type { SignInShare } from "../browser";
+import type { BrowserSharers, SignInShare } from "../browser";
 import { commonWords } from "./common";
 
 /** An origin as a person reads it: its host. */
@@ -209,40 +209,80 @@ export const askWords = {
 };
 
 /** Who keeps a sign-in made in an agent's browser. */
+/** The browser an agent shares, by who it shares it with (core `sharersOf`): the middle one of who can use a sign-in. */
+const SHARED: Record<
+  BrowserSharers,
+  { all: string; browser: string; name: string }
+> = {
+  project: {
+    all: "the whole project",
+    browser: "this project's browser",
+    name: "This project",
+  },
+  projectless: {
+    all: "every chat with no project on it",
+    browser: "the browser of chats with no project",
+    name: "Chats with no project",
+  },
+};
+
+/** A refusal that says what to press next itself. */
+const SAYS_NEXT = new RegExp(
+  `\\b(?:take over again|pick (?:${Object.values(SHARED)
+    .map(({ name }) => name)
+    .join("|")}))\\b`,
+  "iu"
+);
+
 export const signInShareWords = {
   title: (who: string, site: string) =>
     `${who} needs you to sign in to ${site}`,
   label: "Who can use this sign-in",
-  name: {
-    agent: "This agent",
-    project: "This project",
-    everyone: "All projects",
-  },
-  /** What the pick changes, said under it. */
-  means: {
-    agent: "Signed out when this chat ends.",
-    project: "Its other agents won't need to ask you.",
-    everyone: "No agent will need to ask you again.",
-  },
+  name: (share: SignInShare, sharers: BrowserSharers): string =>
+    ({
+      agent: "This agent",
+      project: SHARED[sharers].name,
+      everyone: "All projects",
+    })[share],
+  /** What the pick changes, said under it; `machine`, the one the chat runs on. */
+  means: (
+    share: SignInShare,
+    sharers: BrowserSharers,
+    machine: string
+  ): string =>
+    ({
+      agent: "Signed out when this chat ends.",
+      project:
+        sharers === "project"
+          ? "Its other agents won't need to ask you."
+          : `Other chats with no project on ${machine} won't need to ask you.`,
+      everyone: "No agent will need to ask you again.",
+    })[share],
   suggested: (why: string) => `It asked for this: “${why}”`,
   /** The refusal of a take-over whose page opened elsewhere in the browser of those who keep the sign-in: said on the ask's card before anything is typed, where the pick still stands. */
   pageMoved: (
     asked: string,
     landed: string | null,
-    share: SignInShare
+    share: SignInShare,
+    sharers: BrowserSharers
   ): string => {
     const where =
-      share === "project" ? "this project's browser" : "a browser of its own";
+      share === "project" ? SHARED[sharers].browser : "a browser of its own";
     const opens = landed
       ? `In ${where}, ${hostOf(asked)} opens ${hostOf(landed)}`
       : `${hostOf(asked)} doesn't open in ${where}`;
     const instead =
       share === "project"
         ? "."
-        : ", or pick This project to keep the page the agent has open.";
+        : `, or pick ${SHARED[sharers].name} to keep the page the agent has open.`;
     return `${opens}, so a sign-in already started there may be lost. Take over again to go on${instead}`;
   },
   /** The refusal of a pick its machine's agent can't keep. */
-  olderMachine: (machine: string) =>
-    `${machine} runs an older CawCo, which would leave this sign-in with the whole project. Update it, or pick This project.`,
+  olderMachine: (machine: string, sharers: BrowserSharers) =>
+    `${machine} runs an older CawCo, which would leave this sign-in with ${SHARED[sharers].all}. Update it, or pick ${SHARED[sharers].name}.`,
+  /** The refusal of a sign-in that needs a browser of its own, on a machine that has none to give. */
+  noPlace: (most: number, sharers: BrowserSharers) =>
+    `This machine runs ${most} browsers at most, and each one is taken. Pick ${SHARED[sharers].name}, which needs no browser of its own.`,
+  /** Whether a take-over's refusal says what to press next itself: it is shown as it is. */
+  saysNext: (refusal: string): boolean => SAYS_NEXT.test(refusal),
 };

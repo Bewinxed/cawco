@@ -5,7 +5,7 @@ import { commonWords } from "./common";
 /** Who can use a sign-in besides the agent it was made for, as that agent is told it. */
 const KEEPERS: Record<SignInShare, string> = {
   agent:
-    "It is yours alone. You have a browser of your own from here, which your browser tool now reaches in place of your project's; what your project was signed in to elsewhere is copied into it, and it goes when this chat ends.",
+    "It is yours alone. You have a browser of your own from here, which your browser tool now reaches in place of the one you shared; what that one was signed in to elsewhere is copied into it, and it goes when this chat ends.",
   project: "Every agent that shares your browser can use it.",
   everyone:
     "Every project's agents can use it: it is in your browser now, and reaches the others as their browsers run.",
@@ -215,10 +215,7 @@ export const browserAskWords = {
   noPage: (origin: string) =>
     `You have no page open on ${origin} in your browser, so there is nothing to hand over. Open it with your browser tool (chrome-devtools), then call browser_ask again with that page in front.`,
   noBrowser: (origin: string) =>
-    `Your project's browser isn't running on this machine, so you have no page open on ${origin}. Open it with your browser tool (chrome-devtools), then call browser_ask again with that page in front.`,
-  /** The refusal of a take-over whose sign-in needs a browser of its own, on a machine that has none to give. */
-  noPlace: (most: number) =>
-    `This machine runs ${most} browsers at most, and each one is taken. Pick This project, which needs no browser of its own.`,
+    `Your browser isn't running on this machine, so you have no page open on ${origin}. Open it with your browser tool (chrome-devtools), then call browser_ask again with that page in front.`,
   pageClosed:
     "The page the agent asked about was closed before you took over. Decline it, so the agent knows to open the page again and ask again.",
 };

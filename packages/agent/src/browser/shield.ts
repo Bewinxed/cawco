@@ -67,6 +67,7 @@ import type { AgentPorts } from "../agent-ports";
 import { every, runFork } from "../daemon-runtime";
 import { fromPromise, type Rejected } from "../rejected";
 import {
+  bringNow,
   browserRows,
   browsersChanged,
   startBrowser,
@@ -104,8 +105,6 @@ import {
   changeBrowser,
   portsOf,
   readBrowser,
-  withBrowser,
-  writeBrowser,
 } from "./state";
 import { watchVisits } from "./visits";
 
@@ -495,20 +494,15 @@ const recordTakeover = async (
   key: BrowserKey,
   take: Held
 ) => {
-  await withBrowser(key, async () => {
-    const record = await readBrowser(key);
-    if (record) {
-      await writeBrowser({
-        ...record,
-        lastUsedAt: Date.now(),
-        takeover: {
-          by: take.workspaceId ?? null,
-          since: take.since,
-          ...(take.requestId ? { requestId: take.requestId } : {}),
-        },
-      });
-    }
-  });
+  await changeBrowser(key, (record) => ({
+    ...record,
+    lastUsedAt: Date.now(),
+    takeover: {
+      by: take.workspaceId ?? null,
+      since: take.since,
+      ...(take.requestId ? { requestId: take.requestId } : {}),
+    },
+  }));
   browsersChanged(ports);
 };
 
@@ -826,6 +820,11 @@ const reloadFront = async (
  * empties it, and gives control up again (`control/reset`), leaving nobody
  * hosting. A step that fails is said in the log and answered to the hub,
  * and the gate stays closed: the private period ends only whole.
+ *
+ * Answers once the person's part is over and kept: nobody holds the browser,
+ * and what they signed in to is in its record. Its gate opens after
+ * ({@link release}), when its agents have what is theirs, which takes as
+ * long as the project has sites; the hub tells the session as it does.
  */
 export const handBackBrowser = async (
   ports: ShieldPorts,
@@ -836,15 +835,24 @@ export const handBackBrowser = async (
   }
   // The daemon's own tries give way to the person's.
   dropHandBack(key);
-  return await turns.run(key, () => handBack(ports, key, "person"));
+  const over = Promise.withResolvers<BrowserHandback>();
+  turns
+    .run(key, () => handBack(ports, key, "person", over.resolve))
+    .catch(over.reject);
+  return await over.promise;
 };
 
-/** {@link handBackBrowser}'s work, in the browser's turn; `said`: how it came to be handed back, the person's Hand back or the daemon's own. */
+/**
+ * {@link handBackBrowser}'s work, in the browser's turn; `said`: how it came
+ * to be handed back, the person's Hand back or the daemon's own. `over`
+ * hears its answer once the person's part of it is.
+ */
 const handBack = async (
   ports: ShieldPorts,
   key: BrowserKey,
-  said: BrowserHandedBackFrame["why"]
-): Promise<BrowserHandback> => {
+  said: BrowserHandedBackFrame["why"],
+  over: (answer: BrowserHandback) => void = () => undefined
+): Promise<void> => {
   const take = held.get(key) ?? (await keptOf(key));
   const record = await readBrowser(key);
   const taken = signInOf(take);
@@ -901,11 +909,10 @@ const handBack = async (
         }
       : {}),
   };
-  await release(ports, key, answer, said);
+  await release(ports, key, answer, said, over);
   console.info(
     `[browser] ${key} handed back${origin ? ` on ${origin}` : ""}, its gate open`
   );
-  return answer;
 };
 
 /**
@@ -983,12 +990,13 @@ const restorePages = async (key: BrowserKey): Promise<void> => {
  * take-over forgotten here and in the browser's dir. The hand-back is told
  * first, whoever ended it (`said`): it carries the page's origin, which the
  * record's frame does not, and ends the passkey QR and the scan for the
- * phone's advert. The record is cleared and the gate opened in one step, so
- * its frame, last, says the browser is the agents' again (core `BrowserRow`
- * `closed`), and the hub tells the ask's session then. Until then it is
- * kept as handed back: a step that fails, or a daemon that restarts in
- * between, leaves the gate closed and the watch to finish it
- * ({@link watchOnce}). The take-over's view is
+ * phone's advert. The record is cleared next, which is the end of the
+ * person's part (`over`), and the gate opened once its agents have what is
+ * theirs, so its last frame says the browser is the agents' again (core
+ * `BrowserRow` `closed`), and the hub tells the ask's session then. Until
+ * the record is cleared it is kept as handed back: a step that fails, or a
+ * daemon that restarts in between, leaves the gate closed and the watch to
+ * finish it ({@link watchOnce}). The take-over's view is
  * ended and every page set to its window's size before the gate opens,
  * whichever way it ends: the layout its DevTools link set dies with the
  * link, a page a cut link left at its sharp picture's size is set right,
@@ -1001,7 +1009,8 @@ const release = async (
   ports: ShieldPorts,
   key: BrowserKey,
   answer: BrowserHandback,
-  said: BrowserHandedBackFrame["why"]
+  said: BrowserHandedBackFrame["why"],
+  over: (answer: BrowserHandback) => void = () => undefined
 ): Promise<void> => {
   const take = held.get(key);
   tellHub(ports, answer, said);
@@ -1023,6 +1032,15 @@ const release = async (
       ? { ...record, lastUsedAt: Date.now(), takeover: null }
       : record
   );
+  held.delete(key);
+  // One left behind is let go at the next start ({@link restoreShields}).
+  await rm(shieldFile(key), { force: true }).catch((error: unknown) =>
+    console.warn(
+      `[browser] ${key}'s ended take-over was not let go: ${why(error)}`
+    )
+  );
+  browsersChanged(ports);
+  over(answer);
   if (said !== "stopped") {
     await bringToAsker(ports, key, taken).catch((error: unknown) =>
       console.warn(
@@ -1031,13 +1049,6 @@ const release = async (
     );
   }
   gateOf(key)?.open(take?.workspaceId);
-  held.delete(key);
-  // One left behind is let go at the next start ({@link restoreShields}).
-  await rm(shieldFile(key), { force: true }).catch((error: unknown) =>
-    console.warn(
-      `[browser] ${key}'s ended take-over was not let go: ${why(error)}`
-    )
-  );
   browsersChanged(ports);
   if (taken) {
     await closeSignInPage(ports, key, taken).catch((error: unknown) =>
@@ -1253,17 +1264,16 @@ const giveUpHandBack = async (
   );
   try {
     await stopBrowser(ports, key);
-    await withBrowser(key, async () => {
-      const record = await readBrowser(key);
-      if (record?.state === "asleep") {
-        await writeBrowser({
-          ...record,
-          state: "failed",
-          why: browserFaultWords.handBackGaveUp,
-          handBackGaveUp: true,
-        });
-      }
-    });
+    await changeBrowser(key, (record) =>
+      record.state === "asleep"
+        ? {
+            ...record,
+            state: "failed",
+            why: browserFaultWords.handBackGaveUp,
+            handBackGaveUp: true,
+          }
+        : record
+    );
     browsersChanged(ports);
   } catch (stopped) {
     console.warn(
@@ -1378,7 +1388,9 @@ const tellHub = (
  * its view of its page started again, until the person hands back.
  * Its gate starts closed: the registry closes a gate it makes for a record
  * that holds a take-over (browsers.ts `gateFor`). A browser that stopped
- * meanwhile has its take-over released by the watch.
+ * meanwhile has its take-over released by the watch. An agent's own that was
+ * being brought its project's sign-ins as the last daemon ended is brought
+ * them now (browsers.ts `bringNow`).
  */
 export const restoreShields = async (ports: ShieldPorts): Promise<void> => {
   const keys: BrowserKey[] = [];
@@ -1388,6 +1400,11 @@ export const restoreShields = async (ports: ShieldPorts): Promise<void> => {
       if (kept) {
         await rm(shieldFile(record.key), { force: true });
       }
+      bringNow(ports, record.key).catch((error: unknown) =>
+        console.warn(
+          `[browser] ${record.key} was not brought its project's sign-ins; it is as it next starts: ${why(error)}`
+        )
+      );
       continue;
     }
     const { by, since, requestId } = record.takeover;
