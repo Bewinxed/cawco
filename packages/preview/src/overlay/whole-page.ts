@@ -4,12 +4,12 @@
  * point of it. Its box is all the page scrolls through, never less than its
  * window, so a press under a short page's content lies in it, and a point
  * kept as fractions of it lies on the page at every width. The room a host's
- * head takes over the page (head-room.ts) is no part of it: a point kept
- * without one stands on the same content under it.
+ * chrome takes round the page (page-room.ts) is no part of it: a point kept
+ * without it stands on the same content inside it.
  */
 import { type Box, inTop } from "./frames";
-import { roomOverHead } from "./head-room";
 import { roomUnderFoot } from "./ink";
+import { roomOverHead, roomRound } from "./page-room";
 import { pageSized } from "./reading";
 import { scrollerRound } from "./scrollers";
 import { hitsAt, isWhole } from "./trees";
@@ -39,6 +39,10 @@ const pageCarrier = (doc: Document): Element | null => {
 const roomIn = (doc: Document): number =>
   doc === document ? roomUnderFoot() : 0;
 
+/** The room the host's chrome takes round `doc`'s content, px: given this page's alone. */
+const roomAbout = (doc: Document): number =>
+  doc === document ? roomRound() : 0;
+
 /** The room a host's head takes over `doc`'s content, px: given this page's alone. */
 const roomOver = (doc: Document): number =>
   doc === document ? roomOverHead() : 0;
@@ -47,7 +51,7 @@ const roomOver = (doc: Document): number =>
 const heightIn = (doc: Document): number => {
   const root = doc.scrollingElement ?? doc.documentElement;
   return Math.max(
-    root.scrollHeight - roomIn(doc) - roomOver(doc),
+    root.scrollHeight - roomIn(doc) - roomAbout(doc),
     root.clientHeight
   );
 };

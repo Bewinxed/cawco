@@ -342,7 +342,7 @@ export const clipOf = (el: Element, own = false): DOMRect | null => {
 let positions = new WeakMap<Element, string>();
 
 /** `el`'s computed `position`, `el` of the top document, read once while the page's style stands ({@link positions}). */
-const positionOf = (el: Element): string => {
+export const positionOf = (el: Element): string => {
   let position = positions.get(el);
   if (position === undefined) {
     ({ position } = getComputedStyle(el));
