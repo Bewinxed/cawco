@@ -82,6 +82,7 @@ import {
 } from "./db/task-links";
 import type { WritesDb } from "./db/writes";
 import type { Arrived } from "./intake";
+import type { HubLifetimeShape } from "./lifetime";
 import type { AnyProblem } from "./refusal";
 import { intoFile } from "./sync";
 import type { LinkWaitState } from "./task-waits";
@@ -110,6 +111,8 @@ export interface LinksDeps {
     readonly taskLinks: TaskLinksDb;
     readonly writes: Pick<WritesDb, "comment" | "made">;
   };
+  /** The hub's lifetime: each request to a forge runs on it. */
+  readonly lifetime: Pick<HubLifetimeShape, "run">;
   /** A link's state or title moved: the project's tasks look again, so a wait on it settles (tasks.ts `waitsMoved`). */
   readonly linksMoved: (projectId: string) => void;
   readonly tasks: Pick<Tasks, "comment" | "editComment" | "get" | "update">;
@@ -243,7 +246,7 @@ const itemsOf = (rows: LinkedItem[]): ItemRow[] => [
   ...new Map(rows.map(({ item }) => [item.id, item])).values(),
 ];
 
-export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
+export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
   /** A comment filed before, edited on its source since (its `editedAt` past the one kept): its entry rewritten; nothing else. */
   const rewrite = async (
     projectId: string,
@@ -509,7 +512,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     marked?: { mark: ItemMark; moved: boolean };
     outcome: Result.Result<ItemRead, ProviderFailure>;
   }> => {
-    const followed = await Effect.runPromise(
+    const followed = await lifetime.run(
       Effect.result(
         follow(
           client,
@@ -595,7 +598,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
         ? await followOne(item, mark, items.follow, client, requestMs)
         : {
             events: [],
-            outcome: await Effect.runPromise(
+            outcome: await lifetime.run(
               Effect.result(items.read(client, item, item.etag, requestMs))
             ),
           };

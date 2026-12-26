@@ -15,6 +15,7 @@ declare const Effect: {
   runtime: () => unknown;
 };
 declare const runPromise: (effect: unknown) => Promise<unknown>;
+declare const ManagedRuntime: { make: (layer: unknown) => unknown };
 declare const work: { pipe: (step: unknown) => unknown };
 
 export const runCallbackBare = Effect.runCallback(work);
@@ -30,6 +31,7 @@ export const runSyncExitBare = Effect.runSyncExit(work);
 export const runSyncExitWithBare = Effect.runSyncExitWith(work);
 export const runSyncWithBare = Effect.runSyncWith(work);
 export const piped = work.pipe(Effect.runPromise);
+export const managed = ManagedRuntime.make(work);
 
 // Left alone: the agent's runner, and a member that runs nothing.
 export const own = runPromise(work);

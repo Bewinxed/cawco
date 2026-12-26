@@ -19,6 +19,7 @@ export const workspaceRoutes = (
     HubContext,
     | "hubAuth"
     | "identities"
+    | "lifetime"
     | "machineFiles"
     | "workspaceArchived"
     | "workspaceRetire"
@@ -106,6 +107,7 @@ export const workspaceRoutes = (
           const bytes = await treeFiles.file(params.id, query.path);
           return Buffer.isBuffer(bytes)
             ? await viewedFile(
+                ctx.lifetime,
                 query.path,
                 new Blob([new Uint8Array(bytes)]),
                 set.headers,

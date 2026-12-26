@@ -699,6 +699,7 @@ import {
   folderFileNames,
   folderFilePaths,
   folderHistory,
+  foldersRunOn,
   guardFolderFile,
   hasProjectFolder,
   listFolder,
@@ -1375,6 +1376,7 @@ export const createServer = (
     dir: dirname(DB_PATH),
     sleep: lifetime.sleep,
   });
+  foldersRunOn(lifetime);
   // The hub's services that are layers (hub-layer.ts), made once on its
   // lifetime from the four it was handed.
   const services = lifetime.build(
@@ -9613,6 +9615,7 @@ export const createServer = (
             : answer.value.result
         )
       ),
+    lifetime,
     live: (item) => isLive(item.state),
     markOf: (itemId) => db.sessionItems.markOf(itemId),
     mirrored: (ref) => db.taskLinks.mirrored(ref),
@@ -10267,6 +10270,7 @@ export const createServer = (
   // that link it, and its comments reach them as data, through one door.
   const links = createLinks({
     db,
+    lifetime,
     tasks,
     // A link's state moved: a wait on its pull request may settle, and the board redraws it.
     linksMoved: (projectId) => {
@@ -14185,7 +14189,7 @@ export const createServer = (
     }
     const key = `${machineId}\u0000${path}`;
     if (!fresh) {
-      return await Effect.runPromise(Cache.get(startFolders, key));
+      return await lifetime.run(Cache.get(startFolders, key));
     }
     const state = await folderOnMachine(machineId, path);
     Effect.runSync(Cache.set(startFolders, key, state));
@@ -14959,7 +14963,7 @@ export const createServer = (
   // A project and its files' copies, a statement of their own for its depth allowance.
   const projectFamilies = new Elysia().use([
     projectRoutes(ctx),
-    projectFileRoutes(fileHistory),
+    projectFileRoutes(fileHistory, lifetime),
   ]);
   // A session's name and its away note's Close, a statement of their own
   // for its depth allowance.
@@ -15008,7 +15012,7 @@ export const createServer = (
     pulseRoutes(ctx),
     followupStateRoutes(ctx),
     instanceTitleRoutes(ctx),
-    fileRoutes(),
+    fileRoutes(lifetime),
     sessionFamilies,
     pendingRoutes(ctx),
     personStopRoutes(ctx),

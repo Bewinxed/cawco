@@ -24,6 +24,7 @@ import {
 } from "@cawco/core/file-kinds";
 import { TEXT_MOST } from "@cawco/core/file-text";
 import { Effect } from "effect";
+import type { HubLifetimeShape } from "./lifetime";
 import { calculatedCopy } from "./office-copy";
 
 /** A blob's SHA-256, read a piece at a time so a large file never holds the hub. */
@@ -43,9 +44,10 @@ interface Headers {
 /**
  * The file named `name` as it is answered, its headers put in `headers`:
  * `bytes` as they are, or, for the viewer (`view`), a workbook's calculated
- * copy.
+ * copy, worked out on the hub's `lifetime`.
  */
 export const viewedFile = async (
+  lifetime: Pick<HubLifetimeShape, "run">,
   name: string,
   bytes: Blob,
   headers: Headers,
@@ -68,7 +70,7 @@ export const viewedFile = async (
   } else if (view && kind === "sheet") {
     const sha256 = await sha256Of(bytes);
     headers[FILE_READ_HEADER] = sha256;
-    const copy = await Effect.runPromise(
+    const copy = await lifetime.run(
       calculatedCopy(bytes, sha256).pipe(
         Effect.map(({ path }) => path),
         Effect.orElseSucceed(() => undefined)

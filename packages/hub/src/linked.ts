@@ -72,6 +72,7 @@ import {
   originRef,
   type RunOn,
 } from "./landed-diff";
+import type { HubLifetimeShape } from "./lifetime";
 import { landingBranch } from "./workspaces";
 
 export interface LinkedDeps {
@@ -82,6 +83,8 @@ export interface LinkedDeps {
     machineId: string,
     url: string
   ) => Effect.Effect<ForgeReadVerdict | undefined>;
+  /** The hub's lifetime: each read runs on it. */
+  readonly lifetime: Pick<HubLifetimeShape, "run">;
   /** Whether a work item is still live: its made things may yet change. */
   readonly live: (item: WorkItemRow) => boolean;
   /** Where the follow of the mirror's item `itemId` stands, its checks and review with it (db session-items.ts `markOf`). */
@@ -715,7 +718,7 @@ export const createLinked = (deps: LinkedDeps) => {
   return {
     /** What work item `id` made, read now, watched from now on; undefined for no such item. */
     made: (id: string): Promise<MadeView | undefined> =>
-      Effect.runPromise(
+      deps.lifetime.run(
         Effect.gen(function* () {
           const item = deps.workItem(id);
           if (!item) {
@@ -761,7 +764,7 @@ export const createLinked = (deps: LinkedDeps) => {
     },
     /** Work item `id` changed (a landing, its end): what it made read again at once, when a page watches it. */
     changed: (id: string): Promise<void> =>
-      Effect.runPromise(
+      deps.lifetime.run(
         Effect.gen(function* () {
           const item = deps.workItem(id);
           if (!(item && watched.has(id))) {
@@ -776,7 +779,7 @@ export const createLinked = (deps: LinkedDeps) => {
         })
       ),
     /** The mirror moved (a poll or a webhook): each watched item read again. */
-    mirrorMoved: (): Promise<void> => Effect.runPromise(rereadAll),
+    mirrorMoved: (): Promise<void> => deps.lifetime.run(rereadAll),
     /** The minute's pass (server.ts): each watched item read again; with no page connected, none is watched. */
     refresh: Effect.suspend(() => {
       if (deps.watching()) {

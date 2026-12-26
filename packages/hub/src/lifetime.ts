@@ -17,12 +17,10 @@ export type HubTimer = ReturnType<typeof setTimeout>;
 
 /**
  * THE ONE SHUTDOWN PATH. Everything a hub schedules for itself runs on its
- * lifetime: every `setTimeout` and `setInterval` in packages/hub/src is one of
- * {@link HubLifetimeShape.after}, {@link HubLifetimeShape.every} and
- * {@link HubLifetimeShape.sleep}, and every `queueMicrotask` is {@link soon}.
- * A step that gives the loop back between its pieces awaits next-turn.ts `nextTurn`.
- * A bare timer anywhere else in the hub's control loop is a lint error
- * (scripts/lint/hub-timers-named.grit).
+ * lifetime: every `setTimeout` and `setInterval` of the hub's control loop
+ * is one of {@link HubLifetimeShape.after}, {@link HubLifetimeShape.every} and
+ * {@link HubLifetimeShape.sleep}. A step that gives the loop back between its
+ * pieces awaits next-turn.ts `nextTurn`.
  * A read with a deadline waits on `readWithin` (@cawco/core/bounded) instead,
  * handed {@link HubLifetimeShape.signal} when the hub holds the wait.
  * What holds a resource gives its release to {@link HubLifetimeShape.onClose}.
@@ -49,7 +47,11 @@ export type HubTimer = ReturnType<typeof setTimeout>;
  *
  * Effect runs on the lifetime through {@link HubLifetimeShape.run} (an
  * effect a caller awaits) and {@link HubLifetimeShape.fork} (named work let
- * go): its fibers sleep on the lifetime's clock, whose every wait is one of
+ * go), never through Effect's own `Effect.runPromise` and its kin, which lint
+ * refuses (scripts/lint/effect-runs-own.grit): only index.ts, whose run builds
+ * the lifetime, calls one. A run that cannot wait (`Effect.runSync`, making or
+ * setting a cache) leaves close nothing to end, and needs no lifetime. The
+ * lifetime's fibers sleep on the lifetime's clock, whose every wait is one of
  * these timers, so `Effect.sleep`, `Effect.delay`, `Effect.timeout` and
  * every `Schedule` delay of `Effect.repeat` and `Effect.retry` (each reaches
  * `Clock.sleep`) is unref'd, named and stopped at close like the rest. A

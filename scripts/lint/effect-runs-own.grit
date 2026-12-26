@@ -1,0 +1,47 @@
+language js
+
+// Every effect the agent or the hub runs from outside an effect goes through
+// that program's own edge: the agent's runner (packages/agent/src/
+// daemon-runtime.ts), whose context is the agent's clock and logger, and the
+// hub's lifetime (packages/hub/src/lifetime.ts), whose close interrupts the
+// run. Effect's own `Effect.run*` has neither: a sleep, a timeout or a retry
+// in it holds the process open and goes on past the close.
+//
+// Left to call it: the two edges themselves; the hub's index.ts, whose run
+// builds the lifetime; and the preview server, a process of its own, whose
+// main fiber is its edge (preview-server/main.ts). In the hub a synchronous
+// run (`Effect.runSync`) is left alone everywhere: it cannot wait, so close
+// has nothing of it to end. The agent's own runner has one, for its logger.
+//
+// The same runs under another name are refused with them: a ManagedRuntime,
+// `Effect` renamed as it is imported, and anything from `effect/Effect` or
+// `effect/ManagedRuntime` (the house form imports `Effect` from `effect`).
+or {
+  `Effect.$run` as $hit where {
+    $run <: r"run(?:Fork|Callback|Promise|PromiseExit|Sync|SyncExit)(?:With)?",
+    or {
+      $filename <: includes "packages/agent/src/",
+      $run <: not r"runSync(?:Exit)?(?:With)?"
+    }
+  },
+  `ManagedRuntime.$_` as $hit,
+  `import $clause from $source` as $hit where {
+    or {
+      $source <: r"[\"']effect/(?:Effect|ManagedRuntime)[\"']",
+      and { $source <: r"[\"']effect[\"']", $clause <: r"(?s).*\bEffect\s+as\s.*" }
+    }
+  }
+} where {
+  or {
+    and {
+      $filename <: includes "packages/agent/src/",
+      $filename <: not includes "packages/agent/src/daemon-runtime.ts",
+      register_diagnostic(span=$hit, message="Effect's own run has neither the agent's clock nor its logger: call runPromise, runPromiseExit, runFork, runSync or runSyncExit from packages/agent/src/daemon-runtime.ts, or letGo, later or every for work nobody awaits (scripts/lint/effect-runs-own.grit).")
+    },
+    and {
+      $filename <: includes "packages/hub/src/",
+      $filename <: not r".*packages/hub/src/(?:lifetime\.ts|index\.ts|preview-server/.*)",
+      register_diagnostic(span=$hit, message="The hub's close does not end Effect's own run: call lifetime.run(effect) for one a caller awaits, or lifetime.fork(name, effect) for work let go (packages/hub/src/lifetime.ts, scripts/lint/effect-runs-own.grit).")
+    }
+  }
+}
