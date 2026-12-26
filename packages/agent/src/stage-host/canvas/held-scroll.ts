@@ -27,7 +27,7 @@
  * each width's document a story mounts in (frame-doc.ts), whose scroll
  * into view would otherwise scroll the page holding it too.
  */
-import { isA, styleOf } from "@cawco/core/realm";
+import { isA, styleOf, whenGone } from "@cawco/core/realm";
 
 /** The person's own presses and keys: what a page does inside one is theirs. */
 const PERSON_ACTS: ReadonlySet<string> = new Set([
@@ -222,6 +222,7 @@ export function holdPageScroll(win: Window & typeof globalThis): void {
     return;
   }
   held.add(win);
+  whenGone(win, () => held.delete(win));
   const page = {
     scroll: win.scroll,
     scrollTo: win.scrollTo,

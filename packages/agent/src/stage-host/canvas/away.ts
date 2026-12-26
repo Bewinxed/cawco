@@ -23,6 +23,7 @@
  */
 
 import { awaySaid } from "@cawco/core/page-wire";
+import { whenGone } from "@cawco/core/realm";
 
 /** The pane says it is away (core `CANVAS_AWAY`): its frames are held. */
 let away = false;
@@ -31,9 +32,10 @@ export const paneAway = () => away;
 
 /** Who hears the pane go away or come back, in the order they asked. */
 const heardAway = new Set<(away: boolean) => void>();
-/** Calls `heard` each time the page holding this one says its pane went away or came back. */
-export const onPaneAway = (heard: (away: boolean) => void): void => {
+/** Calls `heard` each time the page holding this one says its pane went away or came back; answers what ends that. */
+export const onPaneAway = (heard: (away: boolean) => void): (() => void) => {
   heardAway.add(heard);
+  return () => heardAway.delete(heard);
 };
 addEventListener("message", (event) => {
   const said =
@@ -87,7 +89,7 @@ export function holdAway(
     asked.delete(id);
     cancel(real ?? id);
   };
-  onPaneAway((said) => {
+  const letGo = onPaneAway((said) => {
     rest();
     if (said) {
       return;
@@ -103,4 +105,5 @@ export function holdAway(
     }
     held.clear();
   });
+  whenGone(win, letGo);
 }

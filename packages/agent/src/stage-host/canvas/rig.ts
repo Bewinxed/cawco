@@ -449,12 +449,21 @@ export function readerOf(page: Page): Reader {
     return { mounted, move };
   }
 
+  /** The width's document the rig draws in, once it is open. */
+  async function docReady(): Promise<Document> {
+    await page.ready;
+    if (!page.frame) {
+      throw new Error("[cawco] the reader's document isn't open");
+    }
+    return page.frame.doc;
+  }
+
   /** Every move of a section played off screen: what each fires, for the report. */
   async function playAll(section: Section): Promise<void> {
     const moves: MoveRender[] = [];
     for (const { to } of movesOf(section)) {
       await nextTask();
-      const body = storyBody((await page.ready).doc);
+      const body = storyBody(await docReady());
       const story = section.mod?.SHEET.stories.find((one) => one.name === to);
       const width = widthRead(story);
       page.sizeBody(body, width, page.fills(section, to));
@@ -505,7 +514,7 @@ export function readerOf(page: Page): Reader {
     story: Story,
     direction: Record<string, unknown> | undefined
   ) {
-    const body = storyBody((await page.ready).doc);
+    const body = storyBody(await docReady());
     page.dressBody(
       body,
       rigColumn(story),

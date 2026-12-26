@@ -542,7 +542,15 @@ async function readyTarget(
     },
     was?.mounted
   );
-  return { ready, target: { ...target, args: ready.spec.args } };
+  // As the document it mounts in says it: the one before it goes, and all it holds with it.
+  const now = resolveState(page, target.ref);
+  return {
+    ready,
+    target: {
+      ...("refused" in now ? target : now),
+      args: ready.spec.args,
+    },
+  };
 }
 
 /**

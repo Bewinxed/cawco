@@ -260,6 +260,9 @@ const sweepsOf = (
   return window.top === window ? files : [];
 };
 
+/** Lets go of the modules a story holds of its own, where it holds none: outside the page's closures, so a story that stands keeps nothing of the ask that mounted it. */
+const heldNothing = (): Promise<void> => Promise.resolve();
+
 /** A page a person uses (the panel): it draws, and reads nothing for the report. */
 export function boot(options: BootOptions): void {
   bootPage(options, null);
@@ -674,7 +677,7 @@ function framePage(
    * opens its drawing's only once a picture asks for it, after the rig's
    * has read its states files.
    */
-  const frameOpened = Promise.withResolvers<WidthFrame>();
+  const frameOpened = Promise.withResolvers<void>();
   const ready = frameOpened.promise;
   let openAsked = false;
   const open = () => {
@@ -685,7 +688,7 @@ function framePage(
     // Opened again where the stage was away as it loaded, as any load of it is ({@link fromStage}).
     fromStage(null, () => openFrame(holder, title)).then((one) => {
       stands(one);
-      frameOpened.resolve(one);
+      frameOpened.resolve();
     }, frameOpened.reject);
   };
   const frameHeard: ((opened: WidthFrame) => void)[] = [];
@@ -808,9 +811,11 @@ function framePage(
   let preview: StoryStands = {};
   let sharedFailed = false;
   const sharedLoaded: Promise<{ failure: SectionFailure } | null> = ready.then(
-    async (opened) => {
+    async () => {
       try {
-        preview = await fromStage(null, () => opened.entry.shared());
+        preview =
+          (await fromStage(null, async () => await frame?.entry.shared())) ??
+          {};
         return null;
       } catch (error) {
         heard(error);
@@ -1095,7 +1100,8 @@ function framePage(
   }
 
   async function drawnFrom(from: "build" | "live"): Promise<void> {
-    const was = (await ready) && frame;
+    await ready;
+    const was = frame;
     if (!(was && built)) {
       return;
     }
@@ -1134,7 +1140,8 @@ function framePage(
     section: Section,
     name: string
   ): Promise<Ready["frame"]> {
-    const was = frame;
+    /** The document that stands until this one is shown; none after, as what is mounted here keeps this call's words for as long as it stands. */
+    let was = frame;
     const seeded = seededIn(section).includes(name);
     const spent = seededHere || (seeded && mountedHere);
     mountedHere = true;
@@ -1166,9 +1173,14 @@ function framePage(
         stands(opened);
       },
       shown: () => {
+        if (!was) {
+          return;
+        }
+        const { el } = was;
         takePlace(opened, was);
+        was = null;
         // What the last story cleans up runs in its own document, which goes after it.
-        quietly(preparer.tidied().then(() => was.el.remove()));
+        quietly(preparer.tidied().then(() => el.remove()));
       },
     };
   }
@@ -1185,7 +1197,7 @@ function framePage(
     thrown.delete(`${section.file}|${name}`);
     const given: (() => unknown)[] = [];
     const cleanup = preparer.cleanupOf(given);
-    let release = () => Promise.resolve();
+    let release = heldNothing;
     let renewal: Ready["frame"];
     const loaded: Record<string, unknown> = {};
     const readied = (error?: PageError): Ready => ({

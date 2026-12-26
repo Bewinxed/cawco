@@ -881,8 +881,8 @@ export interface Page {
   quietly: (promise: Promise<unknown>) => void;
   /** The stage's own page's reader; null on every page a person uses. */
   readonly reader: Reader | null;
-  /** Its width's document opened: what its stories load and mount in. */
-  readonly ready: Promise<WidthFrame>;
+  /** Its width's document opened, which `frame` is from then on: never handed out here, as a promise keeps what it answered, and a build opens others after it. */
+  readonly ready: Promise<void>;
   /**
    * Story `name` of `section` made ready to mount, as Storybook does before
    * every mount: what stood in its place (`was`) cleaned up after, its

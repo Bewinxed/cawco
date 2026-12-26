@@ -102,6 +102,24 @@ export function* childElements(parent: ParentNode): Generator<Element> {
   }
 }
 
+/**
+ * Runs `run` once window `win` is gone for good: its frame taken out of its
+ * page, or gone on to another. Whatever page code keeps by a frame's window,
+ * its document or a node of it keeps that whole document, every module it
+ * ran with it, for as long as it is kept: each story opened on a phone held
+ * the app of the one before, until Safari ended the tab (2026-12-26). A page
+ * the browser puts away to come back to (`persisted`) isn't gone.
+ */
+export function whenGone(win: Window, run: () => void): void {
+  const left = (event: PageTransitionEvent) => {
+    if (!event.persisted) {
+      win.removeEventListener("pagehide", left);
+      run();
+    }
+  };
+  win.addEventListener("pagehide", left);
+}
+
 /** What `node` is drawn inside, as the browser composes it (css-scoping-1, "flattened element tree"): the slot it is given to, its parent, or its shadow root's host; null at its document's root. */
 export const drawnBy = (node: Node): Element | null =>
   (node as Partial<Element>).assignedSlot ??
@@ -137,16 +155,15 @@ export class MutationWatch {
     const doc = documentOf(node) ?? document;
     let one = this.#made.get(doc);
     if (!one) {
-      // A document whose frame went, or went on to another page, is let go.
-      for (const kept of this.#made.keys()) {
-        if (!kept.defaultView) {
-          this.#made.delete(kept);
-        }
-      }
       const view = viewOf(doc);
       const { call } = view.Function.prototype;
       one = new view.MutationObserver(call.bind(this.#heard, undefined));
       this.#made.set(doc, one);
+      const made = one;
+      whenGone(view, () => {
+        made.disconnect();
+        this.#made.delete(doc);
+      });
     }
     return one;
   }
@@ -191,6 +208,11 @@ export class SizeWatch {
     if (!one) {
       one = new view.ResizeObserver(this.#heard);
       this.#made.set(view, one);
+      const made = one;
+      whenGone(view, () => {
+        made.disconnect();
+        this.#made.delete(view);
+      });
     }
     return one;
   }
