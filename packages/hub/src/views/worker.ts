@@ -162,6 +162,8 @@ const startViews = (path: string) => {
       case "relist":
         await catalogs.relist(asked.arg);
         return { op: "relist", value: null };
+      case "usageSummary":
+        return { op: "usageSummary", value: db.usageSummary(asked.arg) };
       case "catalogMoved":
         await catalogs.moved(
           asked.arg.machineId,

@@ -244,6 +244,10 @@ export const createViewsThread = (deps: ViewsThreadDeps) => {
       ask({ op: "relist", arg }, (answer) =>
         answer.op === "relist" ? answer : undefined
       ),
+    usageSummary: (arg: ViewOps["usageSummary"]["arg"]) =>
+      ask({ op: "usageSummary", arg }, (answer) =>
+        answer.op === "usageSummary" ? answer : undefined
+      ),
     catalogMoved: (arg: ViewOps["catalogMoved"]["arg"]) =>
       ask({ op: "catalogMoved", arg }, (answer) =>
         answer.op === "catalogMoved" ? answer : undefined

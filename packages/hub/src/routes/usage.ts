@@ -7,11 +7,12 @@ import { usageLimits } from "../accounts";
 import { CapabilityCallsRefusal, capabilityCalls } from "../capability-calls";
 import { hidden } from "../hidden";
 import type { HubContext } from "../hub-context";
+import type { ViewsThread } from "../views/client";
 
-export const usageRoutes = ({
-  db,
-  spendNow,
-}: Pick<HubContext, "db" | "spendNow">) =>
+export const usageRoutes = (
+  { db, spendNow }: Pick<HubContext, "db" | "spendNow">,
+  views: Pick<ViewsThread, "usageSummary">
+) =>
   new Elysia()
     // ── Usage (USAGE-SPEC.md §6) ─────────────────────────────────────────────
     // The heavy data lives behind these reads; the socket only carries the small
@@ -82,7 +83,7 @@ export const usageRoutes = ({
         }),
       },
       ({ query }) =>
-        db.usageSummary({
+        views.usageSummary({
           since: query.since,
           until: query.until,
           harness: query.harness,

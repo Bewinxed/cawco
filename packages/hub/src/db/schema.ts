@@ -1659,6 +1659,21 @@ export const instances = sqliteTable(
     index("instances_turn_open")
       .on(table.turnOpenAt)
       .where(sql`${table.turnOpenAt} is not null`),
+    // A delegate type's sessions, whose first turns say what one costs
+    // (db/turn-usage.ts `firstTurnUsd`).
+    index("instances_delegate_type")
+      .on(table.delegateType, table.harness)
+      .where(sql`${table.delegateType} is not null`),
+    // The sessions whose type a project's catalog held, moved as it folds
+    // into another (db/fold-project.ts).
+    index("instances_delegate_type_project")
+      .on(table.delegateTypeProject)
+      .where(sql`${table.delegateTypeProject} is not null`),
+    // An account's sessions: a limit's moves and a sign-in's read them
+    // (db/instances.ts `instancesOnAccount`).
+    index("instances_account")
+      .on(table.accountId)
+      .where(sql`${table.accountId} is not null`),
   ]
 );
 
@@ -5233,6 +5248,8 @@ export const capabilityCalls = sqliteTable(
     }),
     // The window a count reads, and what suggestions read since a day.
     index("capability_calls_day").on(table.day),
+    // What sessions called lately (db/capability-calls.ts `bySession`).
+    index("capability_calls_last").on(table.lastAt),
   ]
 );
 
@@ -7366,6 +7383,10 @@ export const inboundEvents = sqliteTable(
     index("inbound_events_route")
       .on(table.routeId)
       .where(sql`${table.routeId} is not null`),
+    // A watch's delete sets its events' `watch_id` null by key.
+    index("inbound_events_watch")
+      .on(table.watchId)
+      .where(sql`${table.watchId} is not null`),
     // What waits by who it went to, across projects: outsiders' words held
     // for the person (intake.ts `heldOutsiders`).
     index("inbound_events_unhandled")

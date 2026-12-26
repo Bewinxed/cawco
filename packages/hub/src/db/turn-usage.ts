@@ -128,6 +128,9 @@ export const turnUsageDb = (db: BunSQLiteDatabase): TurnUsageDb => ({
       }
     });
   },
+  // The type's sessions first, by `instances_delegate_type`, then each one's
+  // turns by its id: `cross join` holds SQLite to that order (sqlite.org/
+  // lang_select.html), where with no statistics it walked every turn kept.
   firstTurnUsd: (delegateType, harness, forked) =>
     median(
       db
@@ -138,8 +141,8 @@ export const turnUsageDb = (db: BunSQLiteDatabase): TurnUsageDb => ({
               partition by ${turnUsage.instanceId}
               order by ${turnUsage.at}, ${turnUsage.resultId}
             ) as n
-          from ${turnUsage}
-          inner join ${instances} on ${instances.id} = ${turnUsage.instanceId}
+          from ${instances}
+          cross join ${turnUsage} on ${turnUsage.instanceId} = ${instances.id}
           where ${instances.delegateType} = ${delegateType}
             and ${instances.harness} = ${harness}
             and (${instances.forkedFrom} is not null) = ${forked ? 1 : 0}

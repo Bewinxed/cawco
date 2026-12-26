@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "46380f46-868c-46d9-8c21-babc8fdfcc7f",
+  "id": "f4e2b9eb-0433-4a80-ae46-957ee6ccd4c4",
   "prevId": "6f056e12-e229-4407-87b5-23e33608b800",
   "tables": {
     "acceptance_checks": {
@@ -2847,6 +2847,13 @@
           "name": "capability_calls_day",
           "columns": [
             "day"
+          ],
+          "isUnique": false
+        },
+        "capability_calls_last": {
+          "name": "capability_calls_last",
+          "columns": [
+            "last_at"
           ],
           "isUnique": false
         }
@@ -7538,6 +7545,14 @@
           "isUnique": false,
           "where": "\"inbound_events\".\"route_id\" is not null"
         },
+        "inbound_events_watch": {
+          "name": "inbound_events_watch",
+          "columns": [
+            "watch_id"
+          ],
+          "isUnique": false,
+          "where": "\"inbound_events\".\"watch_id\" is not null"
+        },
         "inbound_events_unhandled": {
           "name": "inbound_events_unhandled",
           "columns": [
@@ -8672,6 +8687,31 @@
           ],
           "isUnique": false,
           "where": "\"instances\".\"turn_open_at\" is not null"
+        },
+        "instances_delegate_type": {
+          "name": "instances_delegate_type",
+          "columns": [
+            "delegate_type",
+            "harness"
+          ],
+          "isUnique": false,
+          "where": "\"instances\".\"delegate_type\" is not null"
+        },
+        "instances_delegate_type_project": {
+          "name": "instances_delegate_type_project",
+          "columns": [
+            "delegate_type_project"
+          ],
+          "isUnique": false,
+          "where": "\"instances\".\"delegate_type_project\" is not null"
+        },
+        "instances_account": {
+          "name": "instances_account",
+          "columns": [
+            "account_id"
+          ],
+          "isUnique": false,
+          "where": "\"instances\".\"account_id\" is not null"
         }
       },
       "foreignKeys": {
