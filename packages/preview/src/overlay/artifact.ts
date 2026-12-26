@@ -699,6 +699,11 @@ export const artifact = {
       /** A folder preview's files' key (hub artifacts service `folderStamped`); null before. */
       folderKey: meta.get("folderKey") ?? null,
       revision: meta.get("revision") ?? null,
+      /** What a design's agent has been told of its errors (hub artifacts/marks.ts). */
+      errorsTold: {
+        heard: meta.get("errorsHeard") ?? [],
+        untaken: meta.get("errorsUntaken") !== undefined,
+      },
       /** When the session last changed it, a revision or a new ask; null before. */
       revisedAt: meta.get("revisedAt") ?? null,
       /** Its name, as the hub stamps it (artifacts service `stampMeta`); null before. */

@@ -168,7 +168,16 @@ const HEAD_END = "</head>";
 export async function graphPage(
   id: string,
   canvas: BuiltCanvas,
-  { files, query }: { files: readonly string[]; query: URLSearchParams }
+  {
+    files,
+    key,
+    query,
+  }: {
+    files: readonly string[];
+    /** Its build's key, which a story's throw is told with. */
+    key: string;
+    query: URLSearchParams;
+  }
 ): Promise<string> {
   const base = builtFilesBase(id);
   const [front = ""] = files;
@@ -176,6 +185,7 @@ export async function graphPage(
   const said = {
     root: canvas.root,
     built: {
+      key,
       sheets: Object.fromEntries(
         Object.entries(canvas.sheets).map(([file, name]) => [
           file,

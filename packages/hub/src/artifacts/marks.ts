@@ -87,7 +87,7 @@ const ERROR_HEADING: Record<NonNullable<StageError["kind"]>, string> = {
 const errorSection = (error: OwedError): string => {
   const at = `${error.file}${error.line ? `:${error.line}` : ""}${error.column ? `:${error.column}` : ""}`;
   return [
-    `## ${error.previewed ? "Threw in a Preview of" : ERROR_HEADING[error.kind ?? "compile"]} ${at}`,
+    `## ${error.previewed ? "Threw as drawn, in" : ERROR_HEADING[error.kind ?? "compile"]} ${at}`,
     `- ${stageErrorReason(error.message)}`,
     ...(error.frame ? ["```", error.frame, "```"] : []),
   ].join("\n");
@@ -662,6 +662,7 @@ export const createMarks = (ctx: MarksContext) => {
       if (owed.length > 0) {
         untakenMarks.add(id);
       }
+      errorsRefused(id, errors, outcome.reason);
       ctx.notSent(id, owed, outcome.reason);
       return outcome;
     }
@@ -752,7 +753,16 @@ export const createMarks = (ctx: MarksContext) => {
       const meta = docMeta(live);
       const already = meta.get("errorsHeard") ?? [];
       meta.set("errorsHeard", heardWith(already, errors.map(errorKey)));
+      meta.delete("errorsUntaken");
     });
+  };
+  /** No session took a delivery that carried these errors, `why` in words: they stay owed, and the page they stand on says so. */
+  const errorsRefused = (id: string, errors: OwedError[], why: string) => {
+    if (errors.length > 0) {
+      docs.transact(id, "hub", (live) => {
+        docMeta(live).set("errorsUntaken", why);
+      });
+    }
   };
   /** What the person saved from a sheet's inspector, or kept with Tune on a sheet's stage or a served preview, that the session has not heard: one section each. */
   const savesOwed = (row: ArtifactRow, doc: Doc): string[] =>

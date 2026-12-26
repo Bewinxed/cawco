@@ -116,9 +116,11 @@ export const stageRenderWords = {
   /** A story whose component still awaited what it draws with when the reader's wait for it ended (agent canvas page.ts `untilArrived`). */
   stillAwaits: (seconds: number) =>
     `Nothing of it was drawn after ${seconds} s: its component awaits something that has not answered.`,
-  /** An error met where a Preview shows a design's build, in the frame that draws `stories`. */
-  storyThrewPreviewed: (stories: readonly string[], message: string) =>
-    `Threw in the preview of ${stories.join(", ")}: ${message}`,
+  /** An error met where the person's panel or a Preview draws a design's build, in the frame that draws `stories`; none where its states file didn't load. */
+  buildThrew: (stories: readonly string[], message: string) =>
+    stories.length > 0
+      ? `Threw as ${stories.join(", ")} was drawn: ${message}`
+      : `Its states file didn't load: ${message}`,
   /** Where a sweep stood in a section, as the clause after "it was still". */
   step: (at: SweepAt): string => {
     switch (at.step) {

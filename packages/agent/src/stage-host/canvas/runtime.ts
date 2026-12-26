@@ -54,6 +54,7 @@ import {
   CANVAS_PLAN_ID,
   type CanvasSpec,
   canvasSpecOf,
+  fileStoryRef,
   MEASURE_PARAM,
   namedKept,
   type PageBy,
@@ -87,6 +88,7 @@ import {
 } from "@cawco/core/stage-graph";
 import { graphWords } from "@cawco/core/words/graph";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
+import { PAGE_FAILED, PAGE_MISSING } from "@cawco/preview/figures";
 import { invalidateCascade } from "@cawco/preview/overlay/tune-cascade";
 import { answerArg } from "./answer";
 import { holdAway } from "./away";
@@ -98,6 +100,7 @@ import {
   type StoryBody,
   wearScheme,
 } from "./body";
+import { type CardFault, faultCard } from "./fault";
 import { openFrame, takePlace } from "./frame-doc";
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";
@@ -109,9 +112,7 @@ import {
   type Bridge,
   type CanvasState,
   type Column,
-  detailsOf,
   FORCED,
-  fixingLine,
   type Mode,
   type Mounted,
   type MountSpec,
@@ -919,38 +920,40 @@ function framePage(
 
   /* --- Sections ----------------------------------------------------------- */
 
-  /** The card a section whose module didn't load says so in: the error formula's line, then its error and where it threw under Show details. */
-  function failedCard(section: Section, failure: SectionFailure): HTMLElement {
-    const { error, frame: code, kind } = failure;
-    const failed = document.createElement("div");
-    failed.className = "cawco-section-failed cawco-ui";
-    failed.dataset.cawcoFile = section.file;
-    failed.setAttribute("role", "alert");
-    const line = document.createElement("p");
-    line.className = "cawco-section-failed-line";
-    line.textContent = graphWords.sectionFailed[kind](section.name);
-    const details = detailsOf(error.message);
-    if (error.file) {
-      // Its place on one line: the path gives way inside, its line and column never.
-      const at = `:${error.line ?? 1}:${error.column ?? 1}`;
-      const place = document.createElement("p");
-      place.className = "cawco-section-failed-place";
-      place.title = `${error.file}${at}`;
-      const path = document.createElement("span");
-      path.textContent = error.file;
-      const lineColumn = document.createElement("span");
-      lineColumn.textContent = at;
-      place.append(path, lineColumn);
-      details.append(place);
+  /** Who the design's agent hears of a failure of `stories` from (fault.ts `CardFault.told`). */
+  const toldFrom = (stories: string[]): CardFault["told"] => {
+    if (by === "stage") {
+      return null;
     }
-    if (code) {
-      const pre = document.createElement("pre");
-      pre.className = "cawco-section-failed-frame";
-      pre.textContent = code;
-      details.append(pre);
-    }
-    failed.append(line, ...fixingLine(by, graphWords.agentTold), details);
-    return failed;
+    return built ? { build: built.key, stories } : "live";
+  };
+
+  /** What stands where a section that didn't load would, or its story that threw (page.ts `Page.failedCard`). */
+  function failedCard(
+    section: Section,
+    { error, frame: code, kind }: SectionFailure,
+    over?: { again: () => void; story: string }
+  ): HTMLElement {
+    const again = () => {
+      // What every story stands on is loaded once a document: a new page asks for it again.
+      if (sharedFailed) {
+        location.reload();
+      } else {
+        quietly(loadSection(section));
+      }
+    };
+    const card = faultCard({
+      again: over?.again ?? again,
+      code,
+      error,
+      figure: kind === "missing" ? PAGE_MISSING : PAGE_FAILED,
+      title: over
+        ? graphWords.mountFailed(section.name)
+        : graphWords.sectionFailed[kind](section.name),
+      told: toldFrom(over ? [fileStoryRef(section.file, over.story)] : []),
+    });
+    card.dataset.cawcoFile = section.file;
+    return card;
   }
 
   const widthOf = (story: Story, slot: WidthSlot): BodyWidth =>

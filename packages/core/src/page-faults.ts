@@ -42,6 +42,12 @@ export type PageFault =
       url: string;
     };
 
+/** A design's build as a frame draws it: its key, and the stories (`file:Story`) the frame draws of it. */
+export interface BuiltHere {
+  build: string;
+  stories: string[];
+}
+
 /** A fault as it reaches the hub: the artifact the page is, at the revision it was served. */
 export interface PageFaultReport {
   artifact: string;
@@ -78,6 +84,33 @@ export interface PageFaultsKept {
 
 /** A page's own host to the overlay, on the window: one {@link PageFault} as the event's `detail`. */
 export const PAGE_FAULT_EVENT = "cawco:page-fault";
+
+/**
+ * The design graph's canvas (agent stage-host canvas/fault.ts) to the
+ * overlay, on the window: a story or a states file of the design that
+ * couldn't be drawn. One drawn from a build goes to the design's agent from
+ * here; a live stage's own reader meets its errors and tells them itself, so
+ * one of a live stage is said with no build and goes nowhere. The overlay
+ * answers with {@link DESIGN_FAULTS_TOLD_EVENT}.
+ */
+export const DESIGN_FAULT_EVENT = "cawco:design-fault";
+export interface DesignFault {
+  built: BuiltHere | null;
+  fault: Extract<PageFault, { kind: "error" }>;
+}
+
+/** The overlay to the design graph's canvas, on the window: what the design's agent has been told, as its doc says now and at each change of it. */
+export const DESIGN_FAULTS_TOLD_EVENT = "cawco:design-faults-told";
+export interface DesignFaultsTold {
+  /** Each problem a session has heard, by its key, which ends in the error's message (`meta.errorsHeard`). */
+  heard: readonly string[];
+  /** No session took what is still owed (`meta.errorsUntaken`). */
+  untaken: boolean;
+}
+
+/** Whether the problem heard under `key` is the error that said `message`. */
+export const heardAs = (key: string, message: string): boolean =>
+  key.trimEnd().endsWith(message.trim());
 
 /** How many faults a revision keeps: past them the page is broken enough to read the first ones. */
 export const PAGE_FAULTS_KEPT = 20;

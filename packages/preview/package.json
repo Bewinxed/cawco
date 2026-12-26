@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./down-scene": "./src/down-scene.ts",
+    "./empty-page": "./src/empty-page.ts",
     "./encoding": "./src/encoding.ts",
+    "./figures": "./src/figures.ts",
     "./own-page": "./src/own-page.ts",
     "./proxy": "./src/proxy.ts",
     "./overlay/artifact": "./src/overlay/artifact.ts",

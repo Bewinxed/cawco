@@ -128,6 +128,8 @@ export interface DocMeta {
   drawnShapes: CanvasShapes["drawn"];
   /** A served artifact's page errors the agent has been told of. */
   errorsHeard: string[];
+  /** Why no session took the errors still owed, as their last delivery was refused; gone once one hears them. */
+  errorsUntaken: string;
   /** What a browser met drawing a page or preview at its revision now (core page-faults.ts, hub `pageFault`). */
   faults: PageFaultsKept;
   /**
@@ -266,6 +268,7 @@ export const META_WRITERS = {
   draft: "hub",
   drawnShapes: "hub",
   errorsHeard: "hub",
+  errorsUntaken: "hub",
   faults: "hub",
   folderKey: "hub",
   forkedAt: "hub",

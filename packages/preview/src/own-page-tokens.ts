@@ -2,6 +2,7 @@
 export const OWN_PAGE_TOKENS = `
 --body-size: 1rem;
 --color-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
+--color-on-accent: light-dark(oklch(100% 0 0), #100f0f);
 --color-tx: light-dark(oklch(17% 0 0), #cecdc3);
 --color-tx-2: light-dark(oklch(48% 0 0), #b7b5ac);
 --color-ui: light-dark(var(--day-ui), #282726);
@@ -21,18 +22,27 @@ export const OWN_PAGE_TOKENS = `
 --font-weight-normal: 400;
 --ground: light-dark(var(--day-ground), #100f0f);
 --ground-down: light-dark(var(--day-ground-down), #060505);
---ground-up: light-dark(oklch(99.0123% 0 95.2193), #1c1b1a);
 --leading-base: round(calc(var(--text-base) * 1.5), var(--spacing));
 --leading-code: round(calc(var(--text-sm) * 1.5), var(--spacing));
 --leading-lg: round(calc(var(--text-lg) * 1.25), var(--spacing));
 --lift-shadow: 0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+--neutral-0: oklch(0% 0 0);
+--neutral-100: oklch(100% 0 0);
+--neutral-30: oklch(29.5% 0 0);
+--neutral-48: oklch(48% 0 0);
+--neutral-50: oklch(50% 0 0);
+--neutral-70: oklch(70.5% 0 0);
+--neutral-85: oklch(84.6% 0 0);
+--press-scale: 0.97;
 --radius-sm: 8px;
 --ring-w: 1px;
 --sink-share: 0;
 --spacing: 0.25rem;
 --spacing-control-sm: calc(var(--spacing) * 8);
 --spacing-groups: calc(var(--spacing) * 4);
+--spacing-icon-16: calc(var(--spacing) * 4);
 --spacing-icon-20: calc(var(--spacing) * 5);
+--spacing-inside: calc(var(--spacing) * 1);
 --spacing-items: calc(var(--spacing) * 2);
 --sunk: var(--sunk-top), inset 0 2px 4px light-dark(oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))), oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000)));
 --sunk-ink: light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.5));

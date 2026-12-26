@@ -36,7 +36,6 @@ import {
 } from "@cawco/core/stage";
 import type { PartRead, StageDials } from "@cawco/core/stage-graph";
 import type { StageMeasuring } from "@cawco/core/stage-measure";
-import { shellWords } from "@cawco/core/words/shell";
 import { onPaneAway, paneAway } from "./away";
 import type { StoryBody } from "./body";
 import { stageScroll } from "./held-scroll";
@@ -259,37 +258,6 @@ export interface SectionFailure {
   kind: StageErrorKind;
 }
 
-/**
- * The line under a failure on a page the person sees (`by` anything but the
- * stage's own render, which its agent reads): what brings it back, the
- * agent's next save that works. None on the agent's own render.
- */
-export function fixingLine(by: PageBy, words: string): HTMLParagraphElement[] {
-  if (by === "stage") {
-    return [];
-  }
-  const line = document.createElement("p");
-  line.className = "cawco-failed-fixing";
-  line.textContent = words;
-  return [line];
-}
-
-/** The house's disclosure (dashboard RowFault) over `text`: Show details, its words saying what a press does. */
-export function detailsOf(text: string): HTMLDetailsElement {
-  const details = document.createElement("details");
-  const summary = document.createElement("summary");
-  summary.textContent = shellWords.showDetails;
-  details.addEventListener("toggle", () => {
-    summary.textContent = details.open
-      ? shellWords.hideDetails
-      : shellWords.showDetails;
-  });
-  const words = document.createElement("pre");
-  words.textContent = text;
-  details.append(summary, words);
-  return details;
-}
-
 /** What a live stage's width document hands the canvas page besides: its Vite's updates and its modules, each its page's own. */
 interface LiveEntry {
   /** The module at `url` (its `import.meta.url`) that the update now applying failed to run: its address on the stage, and an ask of what it threw, answered off the browser's own record of that import; null for one that runs now. */
@@ -327,7 +295,11 @@ export interface WidthFrame {
 /** What the canvas page's entry hands its runtime (host.ts `entryModule`); a story's own loads are each width's document's (frame-doc.ts `FrameEntry`). */
 export interface BootOptions {
   /** The page is drawn from a design's build, with no stage behind it (built.ts): where each states file's sheet is, by its file. None on a live stage's page. */
-  built?: { sheets: Readonly<Record<string, string>> };
+  built?: {
+    /** Its build's key, which a throw is told to its agent with (fault.ts). */
+    key: string;
+    sheets: Readonly<Record<string, string>>;
+  };
   /** The house faces' `@font-face` rules (the house set's, Source Sans 3 and Source Code Pro, and Nunito's), their files served beside the canvas. */
   faces: string;
   /** The toolchain root, absolute: dev paths are made relative to it. */
@@ -872,7 +844,12 @@ export interface Page {
   /** The page's own errors, the newest 20, and a line saying how many more there were. */
   errorsNow: () => PageError[];
   /** The card a section whose module didn't load says it in. */
-  failedCard: (section: Section, failure: SectionFailure) => HTMLElement;
+  /** What stands where a section that didn't load would, or its story `story` that threw (fault.ts): its Try again runs `again`. */
+  failedCard: (
+    section: Section,
+    failure: SectionFailure,
+    over?: { again: () => void; story: string }
+  ) => HTMLElement;
   readonly files: string[];
   /** Whether story `story` of `section` is drawn as tall as its screen. */
   fills: (section: Section, story: string) => boolean;

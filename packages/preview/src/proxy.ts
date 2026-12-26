@@ -32,8 +32,8 @@ import type { Server, WebSocketHandler } from "bun";
 import { defaultTreeAdapter, html as markup, parse, type Token } from "parse5";
 import { z } from "zod";
 import { downPage } from "./down-page";
+import { HTML_ESCAPED } from "./empty-page";
 import { keepsBytes, type SentPage, typeIn, typeSent } from "./encoding";
-import { HTML_ESCAPES } from "./own-page";
 
 /**
  * What stands before the overlay's tag ({@link injectOverlay}): white space,
@@ -488,7 +488,7 @@ const WHY_META = new RegExp(
   "u"
 );
 const HTML_UNESCAPES: Record<string, string> = Object.fromEntries(
-  Object.entries(HTML_ESCAPES).map(([char, escaped]) => [escaped, char])
+  Object.entries(HTML_ESCAPED).map(([char, escaped]) => [escaped, char])
 );
 
 /**

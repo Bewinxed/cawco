@@ -115,7 +115,7 @@ import {
 import { DAY_MS } from "@cawco/core/time";
 import { GATED_PAGE_WORDS } from "@cawco/core/words/browser";
 import { previewWords } from "@cawco/core/words/preview";
-import { ownPage } from "@cawco/preview/own-page";
+import { LOCK, ownPage } from "@cawco/preview/own-page";
 import { z } from "zod";
 import type { WriteGrant } from "./artifacts/write-key";
 import type { LivePass, PreviewPassesDb } from "./db/preview-passes";
@@ -704,11 +704,11 @@ const placeOf = (url: URL, next: string): string => {
 export const lockedResponse = (scripts = ""): Response =>
   new Response(
     ownPage({
-      mark: "lock",
+      line: previewWords.lockedLine,
       meta: '<meta name="cawco-preview-locked" content="1">',
       scripts: `${gatedLineScript("p", GATED_PAGE_WORDS.locked)}<script>if(window.parent!==window)window.parent.postMessage({type:${JSON.stringify(PREVIEW_LOCKED_MESSAGE)}},"*")</script>${scripts}`,
+      picture: LOCK,
       title: previewWords.lockedTitle,
-      words: previewWords.lockedLine,
     }),
     {
       status: 401,

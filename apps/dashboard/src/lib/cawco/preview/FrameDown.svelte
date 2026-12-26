@@ -12,11 +12,8 @@
 <script lang="ts">
   import type { PreviewDown } from "@cawco/core/preview/protocol";
   import { type DownNames, downState } from "@cawco/core/words/preview-down";
-  import {
-    type EmptyAct,
-    EmptyState,
-    type FigureScene,
-  } from "#lib/components/ui/empty/index.js";
+  import { downScene } from "@cawco/preview/down-scene";
+  import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
   import { appear } from "#lib/platform/arrives.js";
   import { cn } from "#lib/utils.js";
   import FaultDetails from "../fault/FaultDetails.svelte";
@@ -62,18 +59,6 @@
   } = $props();
 
   const said = $derived(downState(down, why, names));
-  /** Each hop's figure: the preview's window, dark, with the hop that failed drawn beside it. */
-  const SCENE: Record<PreviewDown, FigureScene> = {
-    server: "preview-server",
-    workspace: "preview-server",
-    machine: "preview-machine",
-    reach: "preview-machine",
-    hub: "preview-hub",
-    closed: "preview-gone",
-    gone: "preview-gone",
-    error: "page-failed",
-    crashed: "page-failed",
-  };
   /** A hop that is away is offline; the rest failed. */
   const kind = $derived(
     down === "machine" || down === "reach" || down === "hub"
@@ -114,7 +99,7 @@
       reads={false}
       {retrying}
       {retryingLabel}
-      scene={SCENE[down]}
+      scene={downScene(down)}
       {secondary}
       title={said.title}
     />
@@ -128,7 +113,7 @@
       line={said.line}
       more={details}
       {primary}
-      scene={SCENE[down]}
+      scene={downScene(down)}
       {secondary}
       title={said.title}
     />

@@ -93,9 +93,7 @@ const sheetsComing = (): Promise<unknown>[] =>
 function whyNot(ref: string, error: unknown): string {
   const { file, story } = storyRefOf(ref);
   if (error instanceof StoryRefused && error.kind === "load") {
-    return graphWords.sectionFailed.page(
-      sectionName(null, null, file ?? story)
-    );
+    return `${graphWords.sectionFailed.page(sectionName(null, null, file ?? story))}.`;
   }
   const said = quote(
     (error instanceof Error ? error.message : String(error)).trim()
@@ -224,7 +222,7 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
   if (!asked) {
     say({
       type: CANVAS_EMBED_FAILED,
-      why: graphWords.sectionFailed.page(document.title),
+      why: `${graphWords.sectionFailed.page(document.title)}.`,
     });
     return;
   }

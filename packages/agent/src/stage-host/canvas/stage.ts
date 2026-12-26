@@ -19,8 +19,8 @@
  * `cawco:stage-reach` brings the live instance to a state, which the page
  * answers `cawco:stage-reached` once it has settled; `cawco:stage-laid`
  * tells the panel the width the drawing needs, which its split gives the
- * stage; `cawco:stage-fault` says the component threw as it mounted, the
- * error formula drawn in the drawing's place with its own Try again.
+ * stage; `cawco:stage-fault` says the component threw as it mounted, its
+ * card (fault.ts) drawn in the drawing's place with its own Try again.
  *
  * Compare is read here too, where both drawings stand: `cawco:stage-compare`
  * names a state to compare the kept one with, which the page draws hidden
@@ -160,6 +160,7 @@ import { firstNames } from "@cawco/providers/names";
 import { rehearsed } from "./answer";
 import { drawingBody, markBody, type StoryBody, wearScheme } from "./body";
 import { differences, partsRead } from "./diff";
+import { removeCard } from "./fault";
 import { forcedPlace } from "./forced";
 import { paintedBy } from "./ground";
 import {
@@ -196,9 +197,7 @@ import { nameOf, thingOf } from "./names";
 import {
   type Column,
   canvasOf,
-  detailsOf,
   differInArgsAlone,
-  fixingLine,
   frameTick,
   heldPaused,
   land,
@@ -305,10 +304,6 @@ const SETTLE_MS = 1200;
 /** What a reader sees of a drawing besides its words: its controls and its pictures (stage.ts `inkOf`). */
 const INKED =
   "button, input, select, textarea, img, svg, canvas, video, [role=switch], [role=checkbox], [role=button]";
-/** Solar's close glyph (bold duotone), the error formula's mark (DESIGN.md, Icons): the dashboard's `IconError`. */
-const ERROR_GLYPH =
-  '<g fill="currentColor"><path d="M5.53717 19.5302C5.24427 19.8231 4.7694 19.8231 4.47651 19.5302C4.18361 19.2373 4.18361 18.7624 4.47651 18.4696L18.4764 4.46967C18.7693 4.17678 19.2442 4.17678 19.5371 4.46967C19.8299 4.76256 19.8299 5.23744 19.5371 5.53033L5.53717 19.5302Z" opacity=".5"/><path d="M4.46978 5.53033C4.17689 5.23744 4.17689 4.76256 4.46978 4.46967C4.76268 4.17678 5.23755 4.17678 5.53044 4.46967L19.5303 18.4696C19.8232 18.7624 19.8232 19.2373 19.5303 19.5302C19.2374 19.8231 18.7626 19.8231 18.4697 19.5302L4.46978 5.53033Z"/></g>';
-
 /** A measured move: `run` makes it, between the trace's marks; `ready` (a one-off press's) brings the hand to it before they open. */
 interface Pressing {
   ready: (() => Promise<void>) | null;
@@ -602,49 +597,6 @@ const layerHolds = new WeakMap<HTMLElement, LayersHeld>();
 /** Drawing `drawing`'s frame grown round its layers as they stand now, for a reading that wants it whole. */
 const layersNow = (drawing: Drawing) => layerHolds.get(drawing.body)?.now();
 
-/** The component threw as it mounted: the error formula's card, its own Try again (`again`), the error and where it threw under Show details. */
-function faultCard(
-  page: Page,
-  target: Target,
-  error: PageError,
-  again: () => void
-): HTMLElement {
-  const card = document.createElement("div");
-  card.className = "cawco-stage-failed cawco-ui";
-  card.setAttribute("role", "alert");
-  const head = document.createElement("p");
-  head.className = "cawco-stage-failed-head";
-  const glyph = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  glyph.setAttribute("viewBox", "0 0 24 24");
-  glyph.setAttribute("aria-hidden", "true");
-  glyph.innerHTML = ERROR_GLYPH;
-  const line = document.createElement("span");
-  line.textContent = words.mountFailed(target.section.name);
-  head.append(glyph, line);
-  const message = document.createElement("p");
-  message.className = "cawco-stage-failed-message";
-  message.textContent = error.message.split("\n")[0] ?? error.message;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = words.tryAgain;
-  button.addEventListener("click", again);
-  const details = detailsOf(
-    error.file
-      ? `${error.message}\n${error.file}:${error.line ?? 1}:${error.column ?? 1}`
-      : error.message
-  );
-  const actions = document.createElement("div");
-  actions.append(button);
-  card.append(
-    head,
-    message,
-    ...fixingLine(page.by, words.agentTold),
-    actions,
-    details
-  );
-  return card;
-}
-
 /**
  * A story's own outermost element in its drawing's body: past every box-less
  * wrapper a decorator mounts it in (the Svelte adapter mounts a decorated
@@ -840,9 +792,19 @@ export function bootStage(
   let firstUntil = 0;
   /** The drawing's width as the frame stands it, px (`laid`). */
   let drawnWidth = 0;
-  let fault: HTMLElement | null = null;
+  /** What stands where the drawing would, once its story threw, and why in words. */
+  let fault: { card: HTMLElement; why: string } | null = null;
   /** Each section's card saying it didn't load, by its file. */
   const failedCards = new Map<string, HTMLElement>();
+  /** States file `file`'s card taken off the page. */
+  const letGoFailed = (file: string) => {
+    const card = failedCards.get(file);
+    if (card) {
+      cardRead.unobserve(card);
+      removeCard(card);
+      failedCards.delete(file);
+    }
+  };
   /** The card saying why states file `file` isn't drawn brought into view, where one stands: the person picked it. */
   const showFailed = (file: string) =>
     failedCards.get(file)?.scrollIntoView({ block: "nearest" });
@@ -1047,7 +1009,8 @@ export function bootStage(
     }
     const rootStyle = document.documentElement.style;
     rootStyle.colorScheme = colorScheme;
-    const painted = paintedBy(drawing);
+    // What stands in the drawing's place is CawCo's, on its own ground.
+    const painted = cardInPlace() ? null : paintedBy(drawing);
     if (painted) {
       rootStyle.setProperty(STAGE_GROUND_VAR, painted);
     } else {
@@ -1108,19 +1071,50 @@ export function bootStage(
   /* --- The fault, and the drawing's place while it mounts ---------------- */
 
   function clearFault(): void {
-    fault?.remove();
+    if (fault) {
+      cardRead.unobserve(fault.card);
+      removeCard(fault.card);
+    }
     fault = null;
   }
 
-  /** The component threw as it mounted: the error formula in the drawing's place, its own Try again, the stack under Show details. */
+  /** The card of the drawing's place, where its story threw or its states file didn't load; null while it is drawn. */
+  const cardInPlace = (): HTMLElement | null =>
+    fault?.card ?? (live ? (failedCards.get(live.section.file) ?? null) : null);
+
+  /** A card in the drawing's place, told the panel as the drawing's own layout is, for the room its tools need under it: as it stands, and as its details open. */
+  const cardRead = new SizeWatch(() => {
+    const card = cardInPlace();
+    if (card) {
+      sayStands({
+        keeps: adapting() ? keptWidth() : null,
+        scale: 1,
+        tall: Math.ceil(card.getBoundingClientRect().height),
+        whole: 1,
+        width: drawnWidth,
+      });
+    }
+  });
+
+  /** The component threw as it mounted: its card (fault.ts) in the drawing's place. */
   function faulted(target: Target, error: PageError): void {
     clearFault();
     frame.hidden = true;
-    const card = faultCard(page, target, error, () => {
-      queue(() => open(target));
-    });
+    const card = page.failedCard(
+      target.section,
+      { error, frame: null, kind: "page" },
+      {
+        again: () => page.quietly(queue(() => open(target))),
+        story: target.story.name,
+      }
+    );
     canvas.append(card);
-    fault = card;
+    fault = {
+      card,
+      why: `${words.mountFailed(target.section.name)}: ${error.message}`,
+    };
+    ground();
+    cardRead.observe(card);
     tell(STAGE_FAULT, { on: target.ref, message: error.message });
     reread();
   }
@@ -1524,7 +1518,7 @@ export function bootStage(
     } else if (stood !== "acts") {
       answer(refusal(stood.refused));
     } else if (fault) {
-      answer(refusal(fault.textContent ?? ""));
+      answer(refusal(fault.why));
     } else {
       answer(await actOn(asking, target, play));
     }
@@ -1967,10 +1961,14 @@ export function bootStage(
       whole: wholeOf(drawn),
       width: drawn,
     };
-    const said = JSON.stringify(laidOut);
+    sayStands(laidOut);
+  }
+
+  function sayStands(stands: StageLaid): void {
+    const said = JSON.stringify(stands);
     if (said !== laidSaid) {
       laidSaid = said;
-      tell(STAGE_LAID, laidOut);
+      tell(STAGE_LAID, stands);
     }
   }
 
@@ -3720,7 +3718,7 @@ export function bootStage(
     viewOf(drawing).focus();
     await open(played.start);
     if (fault) {
-      return { refused: fault.textContent ?? "" };
+      return { refused: fault.why };
     }
     const ready = await passReady(realUser, ask, played.run);
     if ("refused" in ready) {
@@ -3964,8 +3962,7 @@ export function bootStage(
       }
     },
     shown: (section) => {
-      failedCards.get(section.file)?.remove();
-      failedCards.delete(section.file);
+      letGoFailed(section.file);
       // A measuring page reads nothing for the report and stands nowhere of its own: each load past the first is a save that landed while it measured.
       if (page.measuring) {
         if (shownOnce.has(section)) {
@@ -4001,7 +3998,7 @@ export function bootStage(
       if (page.measuring) {
         edits += 1;
       }
-      failedCards.get(section.file)?.remove();
+      letGoFailed(section.file);
       const card = page.failedCard(section, failure);
       failedCards.set(section.file, card);
       canvas.prepend(card);
@@ -4012,6 +4009,8 @@ export function bootStage(
       if (live?.section === section) {
         clearFault();
         frame.hidden = true;
+        ground();
+        cardRead.observe(card);
       }
     },
     threw: (body) => {

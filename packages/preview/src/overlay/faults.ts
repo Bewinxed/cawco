@@ -14,6 +14,9 @@
  */
 
 import {
+  type BuiltHere,
+  DESIGN_FAULT_EVENT,
+  type DesignFault,
   fitReport,
   PAGE_FAULT_EVENT,
   PAGE_FAULTS_KEPT,
@@ -22,12 +25,6 @@ import {
   sameFault,
 } from "@cawco/core/page-faults";
 import { KEPT_PATH, PREVIEW_ERRORS_PATH } from "@cawco/core/preview/routes";
-
-/** A design's build as this frame draws it: its key, and the stories (`file:Story`) its address asks for. */
-export interface BuiltHere {
-  build: string;
-  stories: string[];
-}
 
 /** The first frame of a stack that names its place: V8's `at … (url:line:col)` or `at url:line:col`, WebKit's and Gecko's `…@url:line:col`. */
 const FRAME_PLACE = /(?:\(|@|at )((?:https?|blob):[^\s()]+):(\d+):(\d+)\)?/u;
@@ -38,8 +35,13 @@ let to: {
   built?: BuiltHere | undefined;
   revision: number;
 } | null = null;
+/** A fault met, and the design's build it was met in where its page named one ({@link DESIGN_FAULT_EVENT}). */
+interface Met {
+  built?: BuiltHere | undefined;
+  fault: PageFault;
+}
 /** The faults met before {@link to} was known, and every fault sent: each once. */
-const met: PageFault[] = [];
+const met: Met[] = [];
 let sent = 0;
 
 /** An address as the fault names it: a path on the page's own origin, else the whole address; a kept file's (core `KEPT_PATH`) after its key, which is the person's; null for the page's own document. */
@@ -74,7 +76,7 @@ const messageOf = (thrown: unknown): string => {
 };
 
 /** Sends one fault, as the hub's error route takes a page's report. */
-function send(fault: PageFault): void {
+function send({ built = to?.built, fault }: Met): void {
   if (!to || sent >= PAGE_FAULTS_KEPT) {
     return;
   }
@@ -88,12 +90,10 @@ function send(fault: PageFault): void {
     userAgent: navigator.userAgent,
     fault: {
       artifact: to.artifact,
-      build: to.built?.build,
+      build: built?.build,
       revision: to.revision,
       fault:
-        fault.kind === "error"
-          ? { ...fault, stories: to.built?.stories }
-          : fault,
+        fault.kind === "error" ? { ...fault, stories: built?.stories } : fault,
     },
   };
   fetch(PREVIEW_ERRORS_PATH, {
@@ -125,15 +125,23 @@ async function withSource(fault: PageFault): Promise<PageFault> {
 
 /** A fault met: sent once, or held until the page knows where it goes. */
 function heard(found: PageFault): void {
-  withSource(found).then(heardWhole, () => undefined);
+  withSource(found).then(
+    (fault) => heardWhole({ fault }),
+    () => undefined
+  );
 }
 
-function heardWhole(fault: PageFault): void {
-  if (met.some((one) => sameFault(one, fault))) {
+function heardWhole(one: Met): void {
+  if (
+    met.some(
+      (had) =>
+        had.built?.build === one.built?.build && sameFault(had.fault, one.fault)
+    )
+  ) {
     return;
   }
-  met.push(fault);
-  send(fault);
+  met.push(one);
+  send(one);
 }
 
 /** An uncaught error or rejection as a fault: its message, and where it was thrown. */
@@ -265,6 +273,12 @@ export function watchFaults(): void {
       heard(detail);
     }
   });
+  addEventListener(DESIGN_FAULT_EVENT, (event) => {
+    const { built, fault } = (event as CustomEvent<DesignFault>).detail;
+    if (built) {
+      heardWhole({ built, fault });
+    }
+  });
 }
 
 /**
@@ -289,7 +303,7 @@ export function faultsGoTo(
     sent = 0;
     return;
   }
-  for (const fault of met) {
-    send(fault);
+  for (const one of met) {
+    send(one);
   }
 }

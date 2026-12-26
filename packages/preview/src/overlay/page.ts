@@ -41,6 +41,11 @@ import { keepIn, pageElementOf } from "@cawco/core/house-edge";
 import { CARDS_HOST, PAGE_INSETS } from "@cawco/core/house-root";
 import type { InkGroup } from "@cawco/core/ink";
 import {
+  DESIGN_FAULT_EVENT,
+  DESIGN_FAULTS_TOLD_EVENT,
+  type DesignFaultsTold,
+} from "@cawco/core/page-faults";
+import {
   type FramePlace,
   framePlaceOf,
   VIEW_SCREENS,
@@ -280,6 +285,18 @@ function aimFaults(): void {
   }
 }
 aimFaults();
+/** The design graph's canvas hears what its agent has been told, as it asks (a design that couldn't be drawn) and as that changes. */
+function errorsTold(): void {
+  if (artifact.kind() === "component") {
+    dispatchEvent(
+      new CustomEvent<DesignFaultsTold>(DESIGN_FAULTS_TOLD_EVENT, {
+        detail: artifact.meta().errorsTold,
+      })
+    );
+  }
+}
+addEventListener(DESIGN_FAULT_EVENT, errorsTold);
+errorsTold();
 // Before any listener that stops a press: a morph waits for every pointer up.
 watchPointers();
 
@@ -919,6 +936,7 @@ artifact.watch({
   },
   meta: () => {
     aimFaults();
+    errorsTold();
     placerNamed();
     republished();
     mediaMoved();
