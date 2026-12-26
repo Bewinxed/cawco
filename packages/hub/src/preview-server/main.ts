@@ -41,6 +41,7 @@ import { createTailnetDoors } from "../tailnet-doors";
 import { openHubLink } from "./link";
 import { createListeners } from "./listeners";
 import { createServe, createUpstreams } from "./serve";
+import { makeStanding } from "./standing";
 import { openPreviewStore } from "./store";
 import { type HubSays, KNOCK_PATH } from "./wire";
 
@@ -183,11 +184,17 @@ const previewServer = Effect.gen(function* () {
     return true;
   };
 
+  /** The sockets and event streams open on a pass, each until it ends. */
+  const standing = yield* makeStanding(store.passEnds);
+
   /** What the hub says. */
   const heard = (said: HubSays): void => {
     switch (said.type) {
       case "ports":
         letGo("preview listeners stood", stand);
+        return;
+      case "passes":
+        standing.moved();
         return;
       case "parents":
         if (said.parents.some((one) => !parents.includes(one))) {
@@ -310,6 +317,7 @@ const previewServer = Effect.gen(function* () {
     hostPattern: () => listeners.hostPattern(),
     watch,
     link,
+    standing,
     store,
   };
   const serve = createServe(env, createUpstreams(env));
@@ -384,6 +392,8 @@ const previewServer = Effect.gen(function* () {
   );
 
   link.onOpen(sayWatched);
+  // What the passes did while the hub had no link to say it on.
+  link.onOpen(standing.moved);
   yield* stand;
   // Its own socket, which says it stands (cli service.ts `probePreview`), and which a hub that listens knocks on.
   const own = previewServerSocket();

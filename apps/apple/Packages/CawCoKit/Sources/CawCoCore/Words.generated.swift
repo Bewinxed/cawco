@@ -2220,6 +2220,9 @@ public enum Words {
         /// The same, for a request whose page the browser left out: what it sent, and where it names the page.
         public static let pageUnnamed = "The browser didn't say which page sent this (Origin: null, as Referrer-Policy: no-referrer makes a form send). Open the preview on https or localhost, where it does."
 
+        /// Why an open page's socket closed: what let its browser in is over.
+        public static let passEnded = "This browser's pass to the preview ended."
+
         /// A preview the hub couldn't reach, and its line's end.
         public static let cantBeReached = "This preview can't be reached"
 

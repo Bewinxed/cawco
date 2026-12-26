@@ -154,6 +154,8 @@ export const openPreviewStore = (path = DB_PATH) => {
     settings: () => previews.settings(),
     /** The live pass `tokenHash` names that opens origin `key` (db/preview-passes.ts `live`). */
     live: passes.live,
+    /** When pass `id` ends; undefined once it is gone (db/preview-passes.ts `endOf`). */
+    passEnds: passes.endOf,
     /** The dashboard origins paired browser `deviceId`'s pages hold a key at (db/hub-auth.ts). */
     pageKeyOrigins: (deviceId: string): string[] =>
       pageKeys.all({ deviceId }).map(({ origin }) => origin),

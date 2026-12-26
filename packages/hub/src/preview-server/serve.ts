@@ -20,6 +20,7 @@ import { realpath, stat } from "node:fs/promises";
 import { join, posix, relative, sep } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { readWithin } from "@cawco/core/bounded";
+import { detach } from "@cawco/core/detach";
 import { makeJoin } from "@cawco/core/effect/join";
 import {
   FILE_VIEWER_ASSETS,
@@ -94,6 +95,7 @@ import {
   loadsDocument,
   notUpYet,
   type PreviewSocket,
+  type PreviewSocketEnd,
   pageHash,
   previewFailed,
   proxyHeaders,
@@ -166,6 +168,7 @@ import { builtBlob, graphHeld, heldBuild } from "../stage-builds-kept";
 import { composePage, type EmbedAt } from "./document";
 import { loadKeyed, wasKeyed } from "./keyed-loads";
 import { type HubLink, hubOrigin } from "./link";
+import type { Standing } from "./standing";
 import type { PreviewStore } from "./store";
 import {
   AGENT_VIEWER,
@@ -237,6 +240,8 @@ export interface ServeEnv {
   parentsBefore: () => readonly (readonly string[])[];
   /** Origin `key`'s port while it stands. */
   portOf: (key: string) => number | undefined;
+  /** What stays open on a pass, until it ends (standing.ts). */
+  standing: Standing;
   store: PreviewStore;
   /** A socket opened on origin `key`: a frame of it stands on a screen; the release, as it closes. */
   watch: (key: string) => () => void;
@@ -449,6 +454,9 @@ interface LoadedAs {
   unseen: boolean;
 }
 
+/** How a request goes on to its machine: `direct`, it came to an origin's own port, which no CDN stands before; and the pass it was asked with. */
+type RelayedAs = Pick<LoadedAs, "pass"> & { direct: boolean };
+
 /** A file's headers, `type` its content type: kept for good at its folder's key (`versioned`), never kept at any other address. */
 const fileHeaders = (
   versioned: string | null,
@@ -468,6 +476,9 @@ const scriptOf = (framed: boolean): typeof FRAMED_PATH | typeof OVERLAY_PATH =>
  * page a dashboard or another page frames is a navigation, which it leaves alone.
  */
 const OWN_PAGES_READ = ["cross-origin-resource-policy", "same-origin"] as const;
+
+/** A socket's close as its pass ends: a refusal closes with 4000 and its HTTP status (browser-routes.ts `refusalCode`), and the lock's is a 401. */
+const PASS_ENDED = 4401;
 
 /** The mark a ticketed document's answer carries to {@link framedBy}, which takes it off: framed by the dashboards alone. */
 const TICKETED_HEADER = "x-cawco-ticketed";
@@ -771,6 +782,56 @@ const sayViewer = (
 };
 
 export function createServe(env: ServeEnv, upstreams: Upstreams) {
+  /** A socket on origin `key`, opened on `pass`: a viewer of it, closed as that pass ends. */
+  const viewerOn =
+    (key: string, pass: LivePass | null) =>
+    (socket: PreviewSocketEnd): (() => void) => {
+      const left = env.watch(key);
+      const close = () => socket.close(PASS_ENDED, previewWords.passEnded);
+      if (!pass) {
+        close();
+        return left;
+      }
+      const release = env.standing.on(pass, close);
+      return () => {
+        release();
+        left();
+      };
+    };
+
+  /** `answer` as it came, but a stream of events, which ends as `pass` does. */
+  const whilePassed = (answer: Response, pass: LivePass | null): Response => {
+    if (!(
+      pass &&
+      answer.body &&
+      answer.headers.get("content-type")?.startsWith("text/event-stream")
+    )) {
+      return answer;
+    }
+    const events = answer.body.getReader();
+    const release = env.standing.on(pass, () => {
+      detach(events.cancel(), "a preview's events ended with their pass");
+    });
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        pull: async (to) => {
+          const { done, value } = await events.read();
+          if (done) {
+            release();
+            to.close();
+          } else {
+            to.enqueue(value);
+          }
+        },
+        cancel: (why) => {
+          release();
+          return events.cancel(why);
+        },
+      }),
+      answer
+    );
+  };
+
   /** The hub's origin on loopback, for a relayed request. */
   const hubAt = (path: string): string => `${hubOrigin()}${path}`;
 
@@ -827,7 +888,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       lock.domain === null ? url.href : url.href.replace(PLAIN_SCHEME, "https:")
     );
     headers.set(LOCK_HEADER, lock.domain ?? "port");
-    sayViewer(headers, url, passOf(request, lock, key), env.store);
+    const pass = passOf(request, lock, key);
+    sayViewer(headers, url, pass, env.store);
     if (asksUpgrade(request)) {
       const synced = url.pathname.match(ARTIFACT_PATH);
       const stored = url.pathname.match(STORE_PATH)?.[1];
@@ -842,7 +904,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       const refused = await upgradePreview(request, server, target, headers, {
         hop: "hub link",
         instanceId: key,
-        viewer: () => env.watch(key),
+        viewer: viewerOn(key, pass),
       });
       return refused && socketRefusal(refused);
     }
@@ -1451,7 +1513,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     server: Server<ListenerSocket>,
     key: string,
     at: Upstream,
-    direct: boolean
+    { direct, pass }: RelayedAs
   ): Promise<Response | undefined> {
     const url = new URL(request.url);
     const upstream = `${hostOf(at)}:${at.port}${url.pathname}${url.search}`;
@@ -1467,7 +1529,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
           hop: HOP,
           instanceId: key,
           nothingListens: () => upstreams.unreachable(key, at),
-          viewer: () => env.watch(key),
+          viewer: viewerOn(key, pass),
         }
       );
       return refused && socketRefusal(refused);
@@ -1498,7 +1560,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     server: Server<ListenerSocket>,
     key: string,
     row: MachineRow,
-    { framed, ticketed }: LoadedAs,
+    { framed, pass, ticketed }: LoadedAs,
     direct: boolean
   ): Promise<Response | undefined> {
     if (asksUpgrade(request) && !upstreams.held(key, row)) {
@@ -1517,10 +1579,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         reached.down === "reach" ? reached.error : undefined
       );
     }
-    const answer = await relay(request, server, key, reached.upstream, direct);
+    const as = { direct, pass };
+    const answer = await relay(request, server, key, reached.upstream, as);
     const served =
       answer && opens(request)
-        ? await afterGone(request, server, key, answer, direct)
+        ? await afterGone(request, server, key, answer, as)
         : answer;
     if (!served) {
       return;
@@ -1558,7 +1621,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     server: Server<ListenerSocket>,
     key: string,
     answer: Response,
-    direct: boolean
+    as: RelayedAs
   ): Promise<Response | undefined> {
     if (answer.status !== GONE_STATUS) {
       return answer;
@@ -1596,7 +1659,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         reached.down === "reach" ? reached.error : undefined
       );
     }
-    return relay(request, server, key, reached.upstream, direct);
+    return relay(request, server, key, reached.upstream, as);
   }
 
   /**
@@ -2505,7 +2568,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         framed.headers.set(...OWN_PAGES_READ);
       }
       return compressed(
-        framed,
+        whilePassed(framed, passOf(request, lock, key)),
         request.headers.get("accept-encoding"),
         `${key} ${request.url}`
       );
