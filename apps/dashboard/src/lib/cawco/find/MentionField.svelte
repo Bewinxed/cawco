@@ -774,11 +774,14 @@
     range.deleteContents();
     const node = document.createTextNode(text);
     range.insertNode(node);
-    range.setStartAfter(node);
+    // The line it opens is drawn (`tail`) before the caret is put on it:
+    // WebKit settles a caret as it is placed, and with no line there yet it
+    // stood before the newline, where the next letter typed went.
+    sync();
+    range.setStart(node, node.length);
     range.collapse(true);
     picked.removeAllRanges();
     picked.addRange(range);
-    sync();
     chipTyped();
     look();
     editor.dispatchEvent(new Event("input", { bubbles: true }));
