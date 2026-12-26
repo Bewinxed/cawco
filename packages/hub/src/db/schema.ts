@@ -486,6 +486,14 @@ export const agents = sqliteTable("agents", {
    * the machine has said them once; empty when it said none.
    */
   codexAccounts: storedJson(z.array(z.string()))("codex_accounts"),
+  /**
+   * The accounts, by id, a person signed out of Codex on the machine while a
+   * Codex session there still ran on them: Codex signs each out there once
+   * none does (hub account-carry.ts `leaveCodexHomes`).
+   */
+  codexLeaving: storedJson(z.array(z.string()))("codex_leaving")
+    .notNull()
+    .default([]),
   lastSeenAt: timestamp("last_seen_at"),
   createdAt: stampedNow("created_at"),
 });

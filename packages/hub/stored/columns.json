@@ -1094,6 +1094,12 @@
       "type": "string"
     }
   },
+  "agents.codex_leaving": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
   "agents.fleet": {
     "type": "object",
     "properties": {

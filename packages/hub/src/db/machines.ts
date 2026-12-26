@@ -176,6 +176,8 @@ export interface MachinesDb {
    * among them.
    */
   readonly codexAccountsOn: () => ReadonlyMap<string, readonly string[]>;
+  /** The accounts whose Codex sign-out waits on each machine for the Codex sessions there, through the hub's restart; no machine with none. */
+  readonly codexLeavingOn: () => ReadonlyMap<string, readonly string[]>;
   /**
    * Forgets a machine's entry, its places and its current limit reading;
    * hidden session ownership remains until its stored delete decisions are
@@ -329,6 +331,11 @@ export interface MachinesDb {
     machineId: string,
     accountIds: Iterable<string>
   ) => boolean;
+  /** The accounts whose Codex sign-out waits on the machine, in place of those that did. */
+  readonly setCodexLeaving: (
+    machineId: string,
+    accountIds: Iterable<string>
+  ) => void;
   /**
    * Pauses a machine until `until`, with what the pause stopped as it began,
    * or ends its pause (null, null); false when no such machine (machine-pause.ts).
@@ -712,6 +719,22 @@ export const machinesDb = (core: DbCore): MachinesDb => {
           .all()
           .flatMap(({ machineId, said }) => (said ? [[machineId, said]] : []))
       ),
+    codexLeavingOn: () =>
+      new Map(
+        db
+          .select({ machineId: agents.machineId, waiting: agents.codexLeaving })
+          .from(agents)
+          .all()
+          .flatMap(({ machineId, waiting }) =>
+            waiting.length > 0 ? [[machineId, waiting]] : []
+          )
+      ),
+    setCodexLeaving: (machineId, accountIds) => {
+      db.update(agents)
+        .set({ codexLeaving: [...new Set(accountIds)].toSorted() })
+        .where(eq(agents.machineId, machineId))
+        .run();
+    },
     setCodexAccounts: (machineId, accountIds) => {
       const codexAccounts = [...new Set(accountIds)].toSorted();
       return db.transaction((tx) => {

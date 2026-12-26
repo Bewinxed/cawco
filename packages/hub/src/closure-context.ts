@@ -466,7 +466,7 @@ export interface ClosureContext {
   ) => { accountId?: string } | { refusal: string };
   cloneForContinuation: SessionCallsDeps["cloneForContinuation"];
   closePreview: (instanceId: string) => { instanceId: string; state: "closed" };
-  /** Whether a Codex sign-out of the account on the machine waits for its sessions (account-signin.ts `codexLeaves`). */
+  /** Whether a Codex sign-out of the account on the machine waits for its sessions (account-signin.ts `codexLeaving`). */
   codexLeaving: (accountId: string, machineId: string) => boolean;
   coldWork: WorkItemCallsDeps["coldWork"];
   completeOn: (
@@ -745,7 +745,7 @@ export interface ClosureContext {
   keepCodex: (account: Account, machineId: string) => boolean;
   /**
    * A Codex sign-out of the account on the machine waits for its Codex
-   * sessions there (`waits`), or is over (account-signin.ts `codexLeaves`).
+   * sessions there (`waits`), or is over (account-signin.ts `codexLeaving`).
    */
   keepCodexLeave: (
     accountId: string,
@@ -1025,7 +1025,7 @@ export interface ClosureContext {
   parkForPerson: (envelope: ArrivingAsk, outlivesHub?: boolean) => void;
   passkeyRelay: ReturnType<typeof createPasskeyRelay>;
   pending: PendingShape;
-  /** Every Codex sign-out still waiting for its sessions (account-signin.ts `codexLeaves`). */
+  /** Every Codex sign-out still waiting for its sessions (account-signin.ts `codexLeaving`). */
   pendingCodexLeaves: () => { accountId: string; machineId: string }[];
   pendingInstalls: Map<
     string,

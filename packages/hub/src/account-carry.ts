@@ -682,7 +682,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
   };
   /**
    * Signs Codex out of each account's Codex home whose sign-out waited for
-   * the Codex sessions there (account-signin.ts `codexLeaves`), once none
+   * the Codex sessions there (account-signin.ts `codexLeaving`), once none
    * runs on it: Codex reads its `auth.json` again for every request, so a
    * sign-out under a turn fails that turn. A Codex session still up is put
    * to sleep at rest first, as {@link leaveOne} does; a machine away, or one
@@ -792,8 +792,8 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
    * Starts the tick that signs removed accounts out where processes kept
    * them ({@link leaveAccounts}): every `MOVE_TICK_MS` after the last pass
    * ended, one pass at a time, the first a tick from now; it stops once
-   * none is left. A hub that starts with one in its
-   * database starts it at once.
+   * none is left. The hub starts it as it starts, since what waits is in its
+   * database.
    */
   const tickLeaves = (): void => {
     const pass = Effect.suspend(() => {

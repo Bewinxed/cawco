@@ -4096,6 +4096,13 @@
       "when": 1798264348208,
       "tag": "0592_codex_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 593,
+      "version": "6",
+      "when": 1798264771431,
+      "tag": "0593_codex_leaving",
+      "breakpoints": true
     }
   ]
 }

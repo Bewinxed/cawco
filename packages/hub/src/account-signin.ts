@@ -125,52 +125,45 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
   const machineProviders = new Map<string, MachineProviderLists>();
 
   /**
-   * Codex sign-outs a person asked for while a Codex session on the account
-   * still ran on the machine, by machine: the account counts as signed out
-   * for Codex there at once ({@link codexBeat} keeps it out), and its Codex
-   * home is signed out once no Codex session there runs on it (account-carry.ts
-   * `leaveCodexHomes`), as an account's own sign-out waits for its sessions
-   * (`leaveAccounts`). Held in memory alone.
+   * Whether a Codex sign-out of `accountId` on `machineId` waits there: one a
+   * person asked for while a Codex session on the account still ran on the
+   * machine. The account counts as signed out for Codex there at once
+   * ({@link codexBeat} keeps it out), and its Codex home is signed out once
+   * no Codex session there runs on it (account-carry.ts `leaveCodexHomes`),
+   * as an account's own sign-out waits for its sessions (`leaveAccounts`).
    */
-  const codexLeaves = new Map<string, Set<string>>();
-
-  /** Whether a Codex sign-out of `accountId` on `machineId` waits there ({@link codexLeaves}). */
   const codexLeaving = (accountId: string, machineId: string): boolean =>
-    codexLeaves.get(machineId)?.has(accountId) ?? false;
+    ctx.db.codexLeavingOn().get(machineId)?.includes(accountId) ?? false;
 
   /**
    * A Codex sign-out of `accountId` on `machineId` waits for its sessions
-   * there ({@link codexLeaves}), or (`waits` false) is over.
+   * there ({@link codexLeaving}), or (`waits` false) is over.
    */
   const keepCodexLeave = (
     accountId: string,
     machineId: string,
     waits: boolean
   ): void => {
-    const now = new Set(codexLeaves.get(machineId));
+    const now = new Set(ctx.db.codexLeavingOn().get(machineId));
     if (waits) {
       now.add(accountId);
     } else {
       now.delete(accountId);
     }
-    if (now.size > 0) {
-      codexLeaves.set(machineId, now);
-    } else {
-      codexLeaves.delete(machineId);
-    }
+    ctx.db.setCodexLeaving(machineId, now);
   };
 
-  /** Every Codex sign-out still waiting for its sessions ({@link codexLeaves}). */
+  /** Every Codex sign-out still waiting for its sessions ({@link codexLeaving}). */
   const pendingCodexLeaves = (): { accountId: string; machineId: string }[] =>
-    [...codexLeaves].flatMap(([machineId, ids]) =>
-      [...ids].map((accountId) => ({ accountId, machineId }))
+    [...ctx.db.codexLeavingOn()].flatMap(([machineId, ids]) =>
+      ids.map((accountId) => ({ accountId, machineId }))
     );
 
   /**
    * A machine's beat on the accounts whose Codex home holds a sign-in there
    * (agent harnesses/codex-home.ts `codexSignedInAccounts`): kept in place
    * of all it said before, but for one whose sign-out waits ({@link
-   * codexLeaves}). Whether that changed what the hub holds.
+   * codexLeaving}). Whether that changed what the hub holds.
    */
   const codexBeat = (
     machineId: string,
@@ -184,7 +177,7 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
   /**
    * What a machine's answer to a Codex sign-in or sign-out just settled,
    * kept at once: its next beat says it again. A sign-in ends a sign-out
-   * still waiting there ({@link codexLeaves}).
+   * still waiting there ({@link codexLeaving}).
    */
   const noteCodexSignin = (
     accountId: string,
@@ -206,7 +199,7 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
    * that holds one, as far as each answers. One that doesn't drops the
    * home when it next names its stores (`unknownAccountsOf`). On `waitOn`,
    * the machines where a session still runs on the account, the sign-out
-   * waits for its Codex sessions there ({@link codexLeaves}), as the
+   * waits for its Codex sessions there ({@link codexLeaving}), as the
    * account's own store waits for its sessions (`leaveAccounts`).
    */
   const forgetCodexEverywhere = async (

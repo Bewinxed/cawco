@@ -1,0 +1,1 @@
+ALTER TABLE `agents` ADD `codex_leaving` text DEFAULT '[]' NOT NULL;
