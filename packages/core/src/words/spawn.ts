@@ -28,6 +28,9 @@ export interface StartRefused {
   waits: string;
 }
 
+/** What a start refused for nothing of the session's own leaves waiting. */
+const KEPT = "What it was sent is kept.";
+
 export const spawnWords = {
   /** Opens every line the hub logs of a start it refused. */
   refused: "[hub] refused spawn",
@@ -52,11 +55,20 @@ export const spawnWords = {
     `${spawnWords.signIn(accounts, machine, forWhat)} in ${configurePage("accounts")}`,
   /**
    * A start refused on its machine because the project checkout it runs in
-   * has no folder there (agent session.ts `workdirFor`): moved or removed by
-   * hand, never made again empty.
+   * has no folder there (agent start-folder.ts): moved or removed by hand, or
+   * on a disk that isn't there; never made again empty.
    */
   placeMissing: (path: string) =>
-    `The project's folder ${path} is missing, so the session didn't start. Put the folder back there, or start in another folder.`,
+    `The project's folder ${path} is missing, so the session didn't start. ${KEPT} Put the folder back, or change its path in the project's settings, and the session goes on by itself.`,
+  /** The same for a folder that is no project's: the one a session works in. `code`: the system's, for one it can't read rather than one that is gone. */
+  folderGone: (path: string, code?: string) =>
+    `The session's folder ${path} ${code ? `can't be read (${code})` : "is missing"}, so the session didn't start. ${KEPT} ${code ? "Once it can be read again" : "Put the folder back and"} the session goes on by itself, or continue it in a new session in another folder.`,
+  /** The same for a session that works in a workspace whose copy of the files at `path` was cleared once its work was over: nobody can put that back by hand. */
+  workspaceFolderGone: (path: string) =>
+    `The workspace this session worked in was closed, and its folder ${path} with it, so the session didn't start. ${KEPT} Continue it in a new session in another folder.`,
+  /** A message to a session still running in such a workspace, which was closed under it: that message is not kept. */
+  workspaceFolderLost: (path: string) =>
+    `The workspace this session works in was closed, and its folder ${path} with it, so it can't go on there. Continue it in a new session in another folder.`,
   /**
    * A start refused on its machine because the session's own folder at
    * `path` retired and the commit it stood on is in neither its repository
@@ -72,7 +84,7 @@ export const spawnWords = {
     `The session's folder ${path} can't be made again, so it didn't start: its commit ${commit} is no longer in ${root} or its remote. Bring that commit back there, or continue the session in a new one.${carry ? ` What the folder held is safe in ${carry}.` : ""}`,
   /** A session's own folder that went while it was idle, and the repository it would be cut from again deleted since; `kept`: where what CawCo kept of it is ({@link heldWords.keptIn}). */
   folderRepositoryGone: (path: string, root: string, kept: readonly string[]) =>
-    `The session's folder ${path} can't be made again, because its repository ${root} is gone. Put that back there, and the session opens again.${kept.length > 0 ? ` What only the folder had is safe: ${andList(kept)}.` : ""}`,
+    `The session's folder ${path} can't be made again, because its repository ${root} is gone. ${KEPT} Put that back there, and the session goes on by itself.${kept.length > 0 ? ` What only the folder had is safe: ${andList(kept)}.` : ""}`,
   /** A session's own folder that couldn't be put at its path, since `programs`, named when they are known, keep writing there. */
   folderPathTaken: (path: string, programs: readonly string[]) =>
     `A program keeps writing to ${path}, so the session's folder couldn't be put back there. ${programs.length > 0 ? `End ${andList(programs)}` : "End it"}, then try again.`,

@@ -9121,6 +9121,9 @@
           "model": {
             "type": "string"
           },
+          "newFolder": {
+            "type": "boolean"
+          },
           "options": {},
           "ownFolder": {
             "type": "object",

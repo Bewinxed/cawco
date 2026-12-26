@@ -416,13 +416,14 @@ interface WorkHolds {
 /**
  * Why a send waits, as its sender and the log are told: a stored
  * {@link SendHold}, or `stopping`, a stop given before it that has still to end
- * the session's process (`stopStands`), after which it goes to the next one.
- * That one is read off the stop each time and stored as `behind`: a rollback
+ * the session's process (`stopStands`), after which it goes to the next one,
+ * or `folder`, a folder that has to stand again (folders-back.ts).
+ * Those two are read off the session each time and stored as `behind`: a rollback
  * hands a pending send to the build before this one, which leaves out a whole
  * row with a value it does not know (db/undone-trial.ts), and only reads this
  * column to say why a send waited.
  */
-export type SendWait = SendHold | "stopping";
+export type SendWait = SendHold | "folder" | "stopping";
 
 type WorkHold = Extract<
   SendHold,
@@ -3236,7 +3237,7 @@ export const createSends = (ctx: SendsContext) => {
    */
   const keepHold = (record: SentMessageRow): SentMessageRow => {
     const hold = holdOf(record);
-    const kept = hold === "stopping" ? "behind" : hold;
+    const kept = hold === "stopping" || hold === "folder" ? "behind" : hold;
     if (!kept || kept === record.hold) {
       return record;
     }
@@ -3296,6 +3297,9 @@ export const createSends = (ctx: SendsContext) => {
     }
     if (stopStands(record.instanceId)) {
       return "stopping";
+    }
+    if (ctx.db.waitsForFolder(record.instanceId)) {
+      return "folder";
     }
     if (!ctx.db.owesSpawn(record.instanceId)) {
       return "behind";
@@ -3394,6 +3398,10 @@ export const createSends = (ctx: SendsContext) => {
       releaseOne(send);
     }
   };
+
+  /** Whether session `instanceId` is owed a send that asks it for a turn, not only what rides with the next one ({@link keptAtRest}). */
+  const owedTurn = (instanceId: string): boolean =>
+    ctx.db.owedSends({ instanceId }).some((send) => !keptAtRest(send));
 
   /**
    * THE PROCESS RULE: a session whose row came to claim a process has one to
@@ -3834,6 +3842,7 @@ export const createSends = (ctx: SendsContext) => {
     commandAwayWords,
     sessionSend,
     releaseOwed,
+    owedTurn,
     failWithSession,
     settleEnded,
     stopGiven,

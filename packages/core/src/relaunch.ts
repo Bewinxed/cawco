@@ -21,10 +21,11 @@ import { CONVERSATION_GONE, FORK_POINT_UNKEPT } from "./words/session-ends";
  * - `start-refused` — the hub would not restore it: its account or its
  *   settings cannot run on its machine (hub server.ts `restore`). It stays
  *   so, unrestored, until they can;
- * - `not-written` — a file its start needs could not be written on its
- *   machine: a full disk, or a folder that takes no write (agent
- *   disk-full.ts `startUnwritten`). Nothing of the session is at fault, so
- *   all it was sent waits for its next start.
+ * - `not-written` — its start needs what its machine could not give: a file
+ *   that could not be written, on a full disk or in a folder that takes no
+ *   write (agent disk-full.ts `startUnwritten`), or its own folder, gone
+ *   ({@link FailureKind} `folder-gone`). Nothing of the session is at fault,
+ *   so all it was sent waits for its next start.
  * A failure no producer typed has none. The hub stores it on the session's
  * row, and a rollback leaves out a whole row with a value the build before
  * can't read (hub db/undone-trial.ts): a kind added here would keep the
@@ -39,9 +40,13 @@ export type LastErrorKind =
  * `workspace-copy-broken`, the copy the session's workspace works in gone from
  * its machine or no copy of its own any more (agent boundary/ensure.ts
  * `refuseGone`). The hub says what that workspace held with the failure as it
- * hears it, and stores no kind of it.
+ * hears it, and stores no kind of it; or `folder-gone`, no folder standing
+ * where the session works (agent start-folder.ts). The hub files that as
+ * `not-written` and starts the session again once the folder stands (hub
+ * folders-back.ts).
  */
-export type FailureKind = LastErrorKind | "workspace-copy-broken";
+export type FailureKind =
+  LastErrorKind | "folder-gone" | "workspace-copy-broken";
 
 /** An error that carries its {@link FailureKind} from where it is made to the hub that files it. */
 export class KindedError extends Error {

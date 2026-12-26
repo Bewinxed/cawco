@@ -15,13 +15,19 @@ import type { ContinuationSource } from "./db/stored-types";
 /** Lines of git output the artifact index carries before it says how many it cut. */
 const GIT_LINES_SHOWN = 200;
 
+/** What git says of a continuation's source, or that its folder is gone. */
+export type SourceChanges = GitChanges | { repo: "gone" };
+
 /**
  * The artifact index's git section: what git itself says changed in the
  * source's directory since the session started — ground truth for edits no
  * tool call names (a heredoc, a script, a build). Verbatim, capped.
  */
-export function gitSection(changes: GitChanges, since: string): string {
+export function gitSection(changes: SourceChanges, since: string): string {
   const title = "### Git changes since this session started";
+  if (changes.repo === "gone") {
+    return `${title}\nnot known: the folder it worked in is gone`;
+  }
   if (changes.repo === false) {
     return `${title}\nnot a git repository`;
   }

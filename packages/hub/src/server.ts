@@ -534,6 +534,7 @@ import { FleetSync, warmHashes } from "./fleet-sync";
 import { createFleetWatch, type FleetWatch } from "./fleet-watch";
 import { createFolderMoves } from "./folder-moves";
 import { folderStandsOn } from "./folder-stands";
+import { watchFoldersGone } from "./folders-back";
 import { bareRepoPath, gitRemoteRoutes } from "./git-remote";
 import { handMoveOf } from "./hand-move";
 import { createHandedInputs } from "./handed-inputs";
@@ -1998,6 +1999,7 @@ export const createServer = (
     releaseLimitHeld,
     releaseOne,
     releaseOwed,
+    owedTurn,
     sendLines,
     sentFrame,
     sessionSend,
@@ -7216,6 +7218,14 @@ export const createServer = (
   // Locate folder: a project's checkout pointed at where its folder is now
   // (project-locate.ts); `merging` is read as a fold runs, once it is made.
   const projectLocate = createProjectLocate(ctx);
+  watchFoldersGone({
+    db,
+    lifetime,
+    machineCalls,
+    owedTurn: (...asked) => owedTurn(...asked),
+    registry,
+    wakeForSend: (...asked) => wakeForSend(...asked),
+  });
   // Connect existing folder: another folder of a project's, two projects
   // made one only with the person's yes (project-connect.ts).
   const projectConnect = createProjectConnect(ctx);

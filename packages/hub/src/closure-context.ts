@@ -83,11 +83,7 @@ import type {
   TabNamed,
 } from "@cawco/core/protocol";
 import type { ForkStart, LastErrorKind } from "@cawco/core/relaunch";
-import type {
-  EndedTask,
-  GitChanges,
-  MoveEnded,
-} from "@cawco/core/session/controls";
+import type { EndedTask, MoveEnded } from "@cawco/core/session/controls";
 import type {
   ModeAsk,
   NeutralMessage,
@@ -133,6 +129,7 @@ import type { CawRunsOnOf } from "./caw-runs-on";
 import type { CheckoutMocks } from "./checkout-mocks";
 import type { createConnectAsks } from "./connect-asks";
 import type { createConnections } from "./connections";
+import type { SourceChanges } from "./continuation-words";
 import type { DbShape } from "./db";
 import type { LoginMove } from "./db/accounts";
 import type { LimitCompaction, MovedLine } from "./db/at-limit";
@@ -600,7 +597,7 @@ export interface ClosureContext {
     where: SessionLocation,
     since: string,
     signal: AbortSignal
-  ) => Promise<GitChanges>;
+  ) => Promise<SourceChanges>;
   /** What CawCo tells a session as it launches (delegation-mcp.ts `guidanceFor`). */
   guidanceFor: (row: InstanceRow) => SessionInstruction;
   handMoveRefusal: (row: StoredRow, account: Account) => string | undefined;

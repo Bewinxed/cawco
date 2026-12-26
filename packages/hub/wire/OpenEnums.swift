@@ -3248,6 +3248,7 @@ public enum OpenEnums {
     /// `#/components/schemas/ErrorFrameLastErrorKind`.
     public enum ErrorFrameLastErrorKind: OpenEnum {
         case conversationGone
+        case folderGone
         case notWritten
         case restartLost
         case startRefused
@@ -3258,6 +3259,7 @@ public enum OpenEnums {
         public init(rawValue: String) {
             switch rawValue {
             case "conversation-gone": self = .conversationGone
+            case "folder-gone": self = .folderGone
             case "not-written": self = .notWritten
             case "restart-lost": self = .restartLost
             case "start-refused": self = .startRefused
@@ -3269,6 +3271,7 @@ public enum OpenEnums {
         public var rawValue: String {
             switch self {
             case .conversationGone: "conversation-gone"
+            case .folderGone: "folder-gone"
             case .notWritten: "not-written"
             case .restartLost: "restart-lost"
             case .startRefused: "start-refused"
@@ -3281,7 +3284,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.conversationGone, .notWritten, .restartLost, .startRefused, .workspaceCopyBroken]
+        public static let allCases: [Self] = [.conversationGone, .folderGone, .notWritten, .restartLost, .startRefused, .workspaceCopyBroken]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

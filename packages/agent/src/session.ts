@@ -341,6 +341,12 @@ import {
 } from "./sessiond-client";
 import { SpinOffs } from "./spin-offs";
 import {
+  folderGone,
+  mayMake,
+  refuseClosed,
+  refuseMissing,
+} from "./start-folder";
+import {
   dropStartedWith,
   keepStartedWith,
   startedOtherwise,
@@ -482,6 +488,13 @@ const holdInstructions = (
   });
   if (!verdict.ok) {
     throw new Error(verdict.reason);
+  }
+};
+
+/** Refuses a message to a session whose workspace was closed under it. */
+const refuseLost = async (placed: Placed | undefined): Promise<void> => {
+  if (placed?.workspace && placed.cwd && (await cloneRemoved(placed.cwd))) {
+    throw new Error(spawnWords.workspaceFolderLost(placed.cwd));
   }
 };
 
@@ -5605,6 +5618,7 @@ export class SessionSupervisor {
       };
     }
     await this.#freshenFolder(instanceId);
+    await refuseLost(this.#placed.get(instanceId));
     // Its process may have gone while the files were fetched.
     if (this.#noProcessFor(payload, keepAlive)) {
       return;
@@ -6372,10 +6386,10 @@ export class SessionSupervisor {
 }
 
 /**
- * The directory a spawn runs in, made when it may be: the folder of its own
- * `cut` makes a session that starts in a repository, else the one its spawn
- * names. Undefined for a probe that has nothing to find; a throw for a spawn
- * that has nowhere to run.
+ * The directory a spawn runs in: the folder of its own `cut` makes a session
+ * that starts in a repository, else the one its spawn names, made only for a
+ * session's first launch (start-folder.ts). Undefined for a probe that has
+ * nothing to find; a throw for a spawn that has nowhere to run.
  */
 async function workdirFor(
   payload: SpawnPayload,
@@ -6385,22 +6399,21 @@ async function workdirFor(
   const workspace = payload.workspace ?? payload.workplace?.workspace;
   // Every folder a spawn names is a MachinePath: the hub settled it.
   const asked = bootstrap ? await cloneRepo(bootstrap) : payload.cwd;
-  // A project checkout's folder is the person's: one that is gone was moved
-  // or removed by them, and an empty folder made at its path would hide
-  // that, so the start is refused.
-  if (
-    place &&
-    !(bootstrap || reattachOnly || workspace) &&
-    !(await isDirectory(place))
-  ) {
-    throw new Error(spawnWords.placeMissing(place));
+  const named = !(bootstrap || reattachOnly || workspace);
+  // A project checkout's folder is the person's, never made by a start once
+  // it has stood there.
+  if (named && place && !(await isDirectory(place))) {
+    throw folderGone(spawnWords.placeMissing(place));
+  }
+  const makes = mayMake(payload);
+  // Before a folder is cut for it: a folder that is gone inside another
+  // repository would be cut from that one.
+  if (named) {
+    await (makes ? refuseClosed(asked) : refuseMissing(asked));
   }
   const own = ownFolder && !reattachOnly ? await cut(asked) : undefined;
   const workdir = own ?? asked;
-  // A workspace's directory is its clone: one that is gone was removed
-  // after its work landed, and an empty folder made in its place would be
-  // a session resumed into nothing.
-  if (!(bootstrap || own || reattachOnly || workspace)) {
+  if (named && makes && !own) {
     await makeFolder(workdir);
   }
   if (await isDirectory(workdir)) {
@@ -6414,10 +6427,13 @@ async function workdirFor(
     return undefined;
   }
   // Refused as its boundary refuses it, before the start gets that far.
-  if (workspace && !(await isDirectory(workspace.path))) {
-    return await refuseGone(workspace);
+  if (payload.workspace && !(await isDirectory(payload.workspace.path))) {
+    return await refuseGone(payload.workspace);
   }
-  throw new Error(`working directory does not exist: ${workdir}`);
+  if (workspace && !(await isDirectory(workspace.path))) {
+    throw folderGone(spawnWords.workspaceFolderGone(workspace.path));
+  }
+  throw folderGone(spawnWords.folderGone(workdir));
 }
 
 /** The harness, when it keeps its children on sessiond ({@link KeeperCustody}). */

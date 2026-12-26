@@ -4469,6 +4469,7 @@ const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       keepAliveTurn: z.string().optional(),
       mayStart: MayStartShape.unwrap().optional(),
       model: z.string().optional(),
+      newFolder: z.boolean().optional(),
       options: z.unknown().optional(),
       ownFolder: z
         .object({

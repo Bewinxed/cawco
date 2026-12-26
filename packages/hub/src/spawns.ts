@@ -2210,6 +2210,8 @@ export const createSpawns = (ctx: SpawnsContext) => {
 
   /** What {@link goesOnIn} found kept on session `id`'s row, before its first spawn is made from that. */
   const passFolder = (id: string, { cwd, own, workplace }: GoesOnIn): void => {
+    // Another ran in it: it is there to go on in, never to be made.
+    ctx.db.noteLaunched(id);
     if (own) {
       ctx.db.recordScratchWorktree(id, own, cwd);
     }

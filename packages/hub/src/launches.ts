@@ -401,6 +401,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
       account = { accountDir: { accountId: where.accountId } };
     }
     const instructions = launchInstructions(stored);
+    ctx.db.noteLaunched(read.id);
     return {
       sessionCredential: ctx.identities.mint(read.id),
       ...account,
@@ -900,6 +901,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
       startingSet: _callerSet,
       place: _callerPlace,
       workplace: _callerWorkplace,
+      newFolder: _callerNewFolder,
       ...asked
     } = payload;
     const [read] = ctx.db.getInstancesByIds([payload.instanceId]);
@@ -960,6 +962,10 @@ export const createLaunches = (ctx: LaunchesContext) => {
       // The workspace it works in, or that it works in none.
       ...ctx.workItems.spawnPlace(row),
       ...(payload.reattachOnly ? where : {}),
+      newFolder:
+        !(payload.reattachOnly || payload.resume || goesOn) &&
+        row.kind !== "summariser" &&
+        ctx.db.neverLaunched(row.id),
       // A checkout's folder is the person's: its machine never makes it.
       ...placeHolding(read.machineId, payload.cwd),
     };

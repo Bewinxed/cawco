@@ -1308,6 +1308,20 @@ export const instances = sqliteTable(
     scratchWorktree: storedJson(ScratchWorktreeShape)("scratch_worktree"),
     /** Where a session with no work item works, as its machine read it at its first start (core `SessionWorkplace`); null: not read yet, or read on another machine than it is on now. */
     workplace: storedJson(SessionWorkplaceSchema)("workplace"),
+    /**
+     * Whether a launch of it was ever granted (launches.ts `grantLaunch`):
+     * until one is, no process of it has run anywhere, and its start may make
+     * the folder it names. Null: a row from before this was kept.
+     */
+    launched: integer("launched", { mode: "boolean" }),
+    /**
+     * Its last start was refused as no folder stands where it works (core
+     * relaunch.ts `folder-gone`): what it was sent waits, and it starts once
+     * one does (folders-back.ts). Cleared by its next start.
+     */
+    folderGone: integer("folder_gone", { mode: "boolean" })
+      .notNull()
+      .default(false),
     endReason: text("end_reason"),
     endRetryAt: timestamp("end_retry_at"),
     endAttempts: integer("end_attempts").notNull().default(0),
