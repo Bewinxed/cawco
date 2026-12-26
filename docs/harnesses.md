@@ -141,7 +141,9 @@ the session's own at every launch and before every send (core
 itself, which no send comes before, has those files held read-only in the
 workspace from its first session there on (`INSTRUCTIONS` `held`,
 `heldInstructions`; core `workspace-policy.ts` `workspaceDenies`), a missing
-one standing in as an empty read-only dir. Antigravity is that harness: its
+one standing in as an empty read-only dir, kept out of git's reach by the
+clone's `info/exclude` as CawCo's other stand-ins are (agent `stand-ins.ts`).
+Antigravity is that harness: its
 `AGENTS.md` and `GEMINI.md`, with each `@[label](path)` they include, are
 held, since agy builds a prompt when a background command ends or a
 one-time wake-up fires.

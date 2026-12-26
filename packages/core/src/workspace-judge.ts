@@ -1467,6 +1467,11 @@ const INSTRUCTIONS: Record<HarnessKind, InstructionFiles> = {
 export const instructionsHeld = (harness: HarnessKind): boolean =>
   INSTRUCTIONS[harness].held;
 
+/** The instruction files held so for any harness, by name at a clone's root. */
+export const HELD_INSTRUCTIONS: readonly string[] = Object.values(INSTRUCTIONS)
+  .filter(({ held }) => held)
+  .flatMap(({ names }) => names);
+
 /** `path` without `.` or `..` parts, as written: the folders a harness names on its way to it. */
 const lexical = (path: string): string => {
   const parts: string[] = [];
