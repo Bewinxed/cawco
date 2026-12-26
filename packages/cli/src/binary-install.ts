@@ -215,7 +215,7 @@ export async function setupBinary(
   // open (core migration-state.ts): said before anything is written, so an
   // install already here, and its hub, run on as they were.
   const unknown =
-    options.role === "hub" ? unknownMigrations(hubDbPath()) : undefined;
+    options.role === "hub" ? await unknownMigrations(hubDbPath()) : undefined;
   if (unknown) {
     throw new Error(unknown);
   }

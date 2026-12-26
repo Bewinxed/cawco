@@ -132,7 +132,7 @@ export interface ServiceSpec {
    * Asked before anything is written. A throw refuses the install outright: a
    * unit that could only crash-loop is never written.
    */
-  readonly check?: () => void;
+  readonly check?: () => void | Promise<void>;
   readonly command: readonly string[];
   /**
    * systemd `CPUWeight=`, for a service whose work yields to the person's

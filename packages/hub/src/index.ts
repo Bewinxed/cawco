@@ -139,7 +139,7 @@ export const startHub = async (): Promise<void> => {
   // (core migration-state.ts),
   // and why is kept beside it for `cawco status`; a start that opens it
   // removes that.
-  const unknown = unknownMigrations(DB_PATH);
+  const unknown = await unknownMigrations(DB_PATH);
   if (unknown) {
     await writeStateFile(hubStoppedPath(DB_PATH), `${unknown}\n`);
     console.error(`[hub] ${unknown}`);

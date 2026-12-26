@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { dirname } from "node:path";
+import { closeWal } from "@cawco/core/empty-wal";
 import { makeFolderSync } from "@cawco/core/folders";
 import { getTableName } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
@@ -120,7 +121,7 @@ import { type TurnUsageDb, turnUsageDb } from "./turn-usage";
 import { takeUpUndoneTrial } from "./undone-trial";
 import { type UsageDb, usageDb } from "./usage";
 import { type UsagePeriodsDb, usagePeriodsDb } from "./usage-periods";
-import { closeWal, useWal } from "./wal";
+import { useWal } from "./wal";
 import { type WritesDb, writesDb } from "./writes";
 
 /** The store's own members and the stores it wires in. */
@@ -436,7 +437,9 @@ const make = async (path: string): Promise<DbShape> => {
     ...core.artifactListeners,
     revokedAmong: core.revokedAmong,
     onCredentialsRevoked: core.onCredentialsRevoked,
-    close: () => closeWal(db.$client),
+    close: () => {
+      closeWal(db.$client);
+    },
     onPassesEnded: (listener) => {
       passListeners.push(listener);
     },

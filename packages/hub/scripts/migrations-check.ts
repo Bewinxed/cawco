@@ -84,6 +84,7 @@ import {
   contextLineOf,
   transcriptUserText,
 } from "@cawco/core/transcript-rules";
+import { hubDatabaseWords } from "@cawco/core/words/hub-database";
 import { getTableName, is } from "drizzle-orm";
 import {
   getTableConfig,
@@ -628,11 +629,7 @@ const identityCases = async (
         error instanceof Error ? error.message : String(error)
     );
     const time = new Date(row.createdAt).toISOString();
-    if (!(
-      refused?.includes("holds a migration this build of CawCo doesn't have") &&
-      // @limit measured: 12 hex characters are 48 bits of a hash; one database's stored rows share the namespace, so two collide after about 2^24 names
-      refused.includes(`written ${time}, hash ${row.hash.slice(0, 12)}`)
-    )) {
+    if (refused !== hubDatabaseWords.outOfCheckout(path)) {
       throw new Error(
         `case ${name}: a database holding a migration stamped ${time} that this build does not have was ${refused ? `refused with other words: ${refused}` : "opened"}`
       );
