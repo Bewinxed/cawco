@@ -589,7 +589,7 @@ const installedFor = async (
   });
   switch (workspaceIdKind(tree.ref.id)) {
     case "place":
-      await installStage(tree.ref, tree, root, quiet);
+      await installStage(tree.ref, tree, root, { quiet, required: true });
       return;
     // A design folder's `node_modules` only this makes, as a place's clone's.
     case "design":
@@ -612,13 +612,17 @@ const projectOf = (stage: Stage): ProjectAt => ({
 /**
  * A stage's project installed when what it installs from moved past
  * its install, or its `node_modules` went (stage-install.ts): a place's in
- * its stage clone, cut again or brought in step with its checkout first.
+ * its stage clone, cut again or brought in step with its checkout first. In a
+ * folder nothing names a package manager for, a place's served command runs
+ * as it is; its sheet's stage is refused.
  */
 const installFor = async (stage: Stage): Promise<void> => {
   switch (workspaceIdKind(stage.workspace.id)) {
     case "place": {
       const clone = await stageCloneOf(stage.workspace, stage.ports);
-      await installStage(stage.workspace, clone, stage.root);
+      await installStage(stage.workspace, clone, stage.root, {
+        required: stage.runs.kind === "sheet",
+      });
       return;
     }
     case "design":
