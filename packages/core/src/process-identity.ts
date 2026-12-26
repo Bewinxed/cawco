@@ -1315,6 +1315,19 @@ export function parentPid(pid: number): number | undefined {
   return Number.isInteger(parent) ? parent : undefined;
 }
 
+/** `/proc/<pid>/status`'s users, the one the process acts as second. */
+const ACTS_AS = /^Uid:\s+\d+\s+(\d+)/mu;
+
+/** The user a process acts as, by id; undefined when it is gone or can't be read. */
+export async function processUser(pid: number): Promise<number | undefined> {
+  if (process.platform !== "linux") {
+    return darwinKinfo(pid)?.uid;
+  }
+  const status = await readFile(`/proc/${pid}/status`, "utf8").catch(() => "");
+  const user = ACTS_AS.exec(status)?.[1];
+  return user === undefined ? undefined : Number(user);
+}
+
 /** What a process was started with. */
 export interface ProcessArgs {
   argv: string[];

@@ -30,9 +30,12 @@ import {
   commandLines,
   processArgs,
   processStart,
+  processUser,
 } from "@cawco/core/process-identity";
 import {
   identifiedPid,
+  isAlive,
+  listedPid,
   signalGroup,
   signal as signalPid,
 } from "@cawco/core/signal";
@@ -61,32 +64,58 @@ const stagingRoot = (): string => join(harnessStoresDir(), "moving");
 const there = async (path: string): Promise<boolean> =>
   (await lstat(path).catch(unlessGone(undefined))) !== undefined;
 
+/** The command line of an OpenCode server CawCo started, 1.x's and 2.0's alike (opencode.ts `serverLaunch`), whatever its binary's folder. */
+const OPENCODE_SERVER =
+  /(?:^|\/)opencode[^\s/]* serve --hostname=127\.0\.0\.1 --port=\d+(?:\s|$)/u;
+
+/** Whether a process that can't be read may be this user's: another user's can't be CawCo's. */
+const mayBeOurs = async (pid: number): Promise<boolean> => {
+  const user = await processUser(pid);
+  return user === undefined
+    ? isAlive(listedPid(pid))
+    : user === process.geteuid?.();
+};
+
 /**
  * Every process that runs on data home `home`: its `XDG_DATA_HOME` is that
  * dir. Each is an OpenCode server CawCo started for the account (only its own
  * user's processes say their environment), with its start, so a pid taken
- * since by another process is never signalled.
+ * since by another process is never signalled. `unread`: an OpenCode server
+ * started as CawCo's are, whose data home can't be read and which may be
+ * this user's, so it may write here. No other process counts: a program can
+ * keep its environment to itself, and on macOS Apple's do.
  */
 const serversOn = async (
   home: string
-): Promise<{ pid: number; start: string }[]> => {
-  const found: { pid: number; start: string }[] = [];
-  for (const { pid } of await commandLines()) {
+): Promise<{
+  servers: { pid: number; start: string }[];
+  unread: number[];
+}> => {
+  const servers: { pid: number; start: string }[] = [];
+  const unread: number[] = [];
+  for (const { pid, command } of await commandLines()) {
     if (pid === process.pid) {
       continue;
     }
-    const data = (await processArgs(pid))?.env
-      ?.find((entry) => entry.startsWith("XDG_DATA_HOME="))
+    const env = (await processArgs(pid))?.env;
+    if (!env) {
+      if (OPENCODE_SERVER.test(command) && (await mayBeOurs(pid))) {
+        unread.push(pid);
+      }
+      continue;
+    }
+    const data = env
+      .find((entry) => entry.startsWith("XDG_DATA_HOME="))
       ?.slice("XDG_DATA_HOME=".length);
     if (data === undefined || resolve(data) !== resolve(home)) {
       continue;
     }
     const start = await processStart(pid);
     if (start) {
-      found.push({ pid, start });
+      servers.push({ pid, start });
     }
   }
-  return found;
+  return { servers, unread };
 };
 
 /** Whether the process recorded as `pid` with start `start` still runs. */
@@ -121,22 +150,37 @@ const ended = (
     fromPromise(() => runs(pid, start))
   ).pipe(Effect.map((looked) => looked.kind === "found"));
 
+/** How long, and how often, a process that can't be read is looked at again before the start gives up. Ours: a read that failed for want of a moment's resources is over by then. */
+const UNREAD_LOOK = { deadlineMs: 5000, every: 500 } as const;
+
+/** A server on an account's data home that would not end, or a process that may be one, so the home cannot move. */
+class HomeHeld extends Schema.TaggedError<HomeHeld>()("HomeHeld", {
+  message: Schema.String,
+}) {}
+
 /**
  * Every server on `home` ended, so its database is still while it is
  * copied: SIGTERM, then SIGKILL after a grace, as a retired generation is
  * ended. Its sessions' records stay; the agent's start finds the server gone
  * and the next turn starts one on the new home.
  */
-/** A server on an account's data home that would not end, so the home cannot move. */
-class HomeHeld extends Schema.TaggedError<HomeHeld>()("HomeHeld", {
-  message: Schema.String,
-}) {}
-
 const endServersOn = Effect.fnUntraced(function* (
   home: string,
   account: string
 ) {
-  for (const { pid, start } of yield* fromPromise(() => serversOn(home))) {
+  const looked = yield* lookUntil(
+    {
+      ...UNREAD_LOOK,
+      until: ({ unread }: { unread: number[] }) => unread.length === 0,
+    },
+    fromPromise(() => serversOn(home))
+  );
+  if (looked.kind === "deadline") {
+    return yield* new HomeHeld({
+      message: `CawCo's agent didn't start: an OpenCode server it can't read (process ${looked.last.unread.join(", ")}) may still write account ${account}'s sessions in ${home}, which move to a new folder at this start. Nothing was changed. End process ${looked.last.unread.join(" and ")}, and the agent starts by itself. Don't restart the computer first: that can empty this folder.`,
+    });
+  }
+  for (const { pid, start } of looked.value.servers) {
     yield* Effect.logInfo(
       `[opencode] account ${account}'s server ${pid} runs on its data home in the runtime dir; ending it so the home moves still`
     );
