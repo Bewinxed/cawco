@@ -117,7 +117,8 @@
     "virtua@0.56.1": "patches/virtua@0.56.1.patch",
     "modern-screenshot@4.7.0": "patches/modern-screenshot@4.7.0.patch",
     "torph@0.2.0": "patches/torph@0.2.0.patch",
-    "paneforge@1.0.2": "patches/paneforge@1.0.2.patch"
+    "paneforge@1.0.2": "patches/paneforge@1.0.2.patch",
+    "svelte@5.63.0": "patches/svelte@5.63.0.patch"
   },
   "trustedDependencies": []
 }

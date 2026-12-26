@@ -217,7 +217,7 @@
     composerBindings,
     servedBindings,
   } from "./workspace/composer-dock.svelte";
-  import { drawnPanes, settleWhile } from "./workspace/dock.svelte";
+  import { paneDrawn, settleWhile } from "./workspace/dock.svelte";
   import { layoutPolicy } from "./workspace/layout-policy.svelte";
   import { workspaceOnScreen } from "./workspace/on-screen";
   import { workspace } from "./workspace/workspace.svelte";
@@ -1014,9 +1014,7 @@
     if (veiled) {
       return;
     }
-    const id = viewId;
-    drawnPanes.add(id);
-    return () => drawnPanes.delete(id);
+    return paneDrawn(viewId);
   });
 
   /**
