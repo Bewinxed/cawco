@@ -5891,14 +5891,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         ...rows.filter((row) => !waitsOnPerson(row)),
       ];
     },
-    /** Session `id`'s turn ended: each design it made or holds is built as that turn left it (stage-builds.ts), so a person who opens one next finds it so. */
+    /** Session `id`'s turn ended: each design it made or holds that this moved is built as it left it (stage-builds.ts `turned`), so a person who opens one next finds it so. */
     turnBuilt: (id: string): void => {
       const its = new Map(
         [...db.ofInstance(id), ...db.ofMaker(id)].map((row) => [row.id, row])
       );
       for (const row of its.values()) {
         if (row.kind === "component") {
-          deps.ensureBuild(row.id, "its session's turn ended");
+          deps.turnedBuild(row.id);
         }
       }
     },

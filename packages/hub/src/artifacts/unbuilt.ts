@@ -20,7 +20,9 @@
  * restarted under it) hands it over by itself ({@link Unbuilt.built}), and
  * one that fails then is told to its session as its stage's errors are
  * (marks.ts `errorsOwed`). A machine that is away leaves it marked, and is
- * asked again as it comes back ({@link Unbuilt.asked}).
+ * asked again as it comes back ({@link Unbuilt.asked}); so does a build that
+ * never got to its code, which is tried again by itself (stage-builds.ts
+ * `tryAgain`), and its session is woken for neither.
  *
  * A page is never made or changed to show a design that isn't built: its
  * write waits for the builds, and the read of each story its Previews name,
@@ -167,6 +169,13 @@ export const createUnbuilt = (ctx: UnbuiltContext) => {
       ]);
       const why = whyNot(standing);
       if (why !== null) {
+        if (!standing.built && standing.unstarted) {
+          return {
+            opened: false,
+            started: true,
+            why: artifactToolWords.unstarted(why),
+          };
+        }
         mark(row, { ...kept, why, heard: true });
         return {
           opened: false,
@@ -195,8 +204,9 @@ export const createUnbuilt = (ctx: UnbuiltContext) => {
       await handNow(row, inline);
       return;
     }
-    const away = !standing.built && standing.away === true;
-    if (!away && markOf(row)?.why !== why) {
+    // Nothing its session can mend: a machine that comes back is asked again, and a build that never began is tried again by itself.
+    const isWaiting = !standing.built && (standing.away || standing.unstarted);
+    if (!isWaiting && markOf(row)?.why !== why) {
       mark(row, { ...(inline ? { inline } : {}), why });
       ctx.marked(row.id);
     }

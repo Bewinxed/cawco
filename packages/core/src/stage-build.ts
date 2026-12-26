@@ -102,6 +102,8 @@ export const STAGE_BUILD = "stageBuild";
 /** What {@link STAGE_BUILD} is asked: the artifact, its states files (from the clone's root), and the build the hub holds of it. */
 export interface StageBuild {
   artifact: string;
+  /** Built only where a file it was built from has moved, or, where its last build failed for its code, where anything was written in its folder since: build `have`, or that failure, stands else, whichever version of CawCo made it. What a turn's end asks of every design its session has. */
+  edited?: true;
   files: string[];
   /** The key of the build the hub holds; none when it holds none. */
   have?: string;
@@ -233,19 +235,21 @@ export type BuiltStories = Record<string, Record<string, string>>;
  * What {@link STAGE_BUILD} answers: the hub's build still stands, its files
  * have `moved` from what it was built from (a `look`'s answer alone, naming
  * how they stand now, so two looks that differ had an edit between them), a
- * new one, why none could be made (`routeless`, said by an agent older than
- * 2026-12-26 alone, which builds no Astro or Nuxt project: it is asked again
- * once it is updated), or that its tree no longer stands on the
- * machine (`gone`: its workspace or stage clone retired), which a look
- * never cuts or brings back: the hub's last build stands, as for a machine
- * away.
+ * new one, why none could be made (`inCode`, where the design's own code is
+ * why: said by the machine alone, so a failure that doesn't say it, an older
+ * agent's among them, is never told a session as its code's; `routeless`,
+ * said by an agent older than 2026-12-26 alone, which builds no Astro or Nuxt
+ * project: it is asked again once it is updated), or
+ * that its tree no longer stands on the machine or is being put away
+ * (`gone`: its workspace or stage clone retired), which a look never cuts or
+ * brings back: the hub's last build stands, as for a machine away.
  */
 export type StageBuildAnswer =
   | { fresh: true }
   | { moved: string }
   | { busy: true }
   | { built: StageBuilt }
-  | { failed: string; routeless?: true }
+  | { failed: string; inCode?: true; routeless?: true }
   | { gone: string };
 
 /** The daemon's control method that reads files of a build the hub doesn't hold yet ({@link StageBuildFilesAsk}). */

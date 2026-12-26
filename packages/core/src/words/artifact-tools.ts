@@ -109,7 +109,10 @@ export const artifactToolWords = {
   /** A design whose build failed, so nothing put it before anyone (hub artifacts/unbuilt.ts): `why` in its stage's words. */
   unbuilt: (why: string) =>
     `its build failed, so its stories can't be drawn, and nobody has been shown it. ${stopped(why)} Fix that, then call artifact_show: it opens once its build is done.`,
-  /** The same, told to its session when no call of its waited on the build (hub artifacts/marks.ts `errorsOwed`). */
+  /** A design whose build failed with its machine not saying its code is why (core stage-build.ts `StageBuildAnswer` `inCode`): it is tried again by itself. */
+  unstarted: (why: string) =>
+    `its build didn't finish, so nobody has been shown it. ${stopped(why)} CawCo tries again by itself, and it opens once its build is done. If that reason is in its code, fix it there.`,
+  /** The same as `unbuilt`, told to its session when no call of its waited on the build (hub artifacts/marks.ts `errorsOwed`). */
   unbuiltTold: (why: string) =>
     `Its build failed, so it hasn't been shown to anyone. ${stopped(why)} It opens by itself once a build of it succeeds: fix that, then read it with artifact_read.`,
   /** A design shown already whose code no longer builds (hub artifacts/marks.ts `errorsOwed`): `why` in its stage's words. */

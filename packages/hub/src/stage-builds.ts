@@ -92,6 +92,8 @@ import {
 /** A hash the hub names a kept file by: sha256, hex. */
 const HASH = /^[0-9a-f]{64}$/u;
 
+/** When a build that never got to its design's code is asked again, each time longer: a machine too busy to install, a process killed under it. Ours. */
+const AGAIN_MS = [30_000, 120_000, 600_000];
 /** How often a build shown on an open page is looked at: an edit reaches its Previews within this and its build. Our call: the brief's "within seconds". */
 const LOOK_MS = 2000;
 /** Looks this near one another are one open's: a view gone longer opened anew. Our call: five looks. */
@@ -146,6 +148,30 @@ function keepFile(
   renameSync(`${kept}.part`, kept);
 }
 
+/** What kept a build from being made: its machine or workspace `away`; something else than its code, as far as its machine says (`unstarted`: its project's install, its build's process); or its `code`. */
+type Fault = "away" | "code" | "unstarted";
+
+/** What kept the build its machine `said` this of from being made, and why; null where nothing did. */
+const faultIn = (
+  said: StageBuildAnswer | StageCallRefused
+): { at: Fault; why: string } | null => {
+  if ("refused" in said) {
+    return { at: "away", why: said.refused };
+  }
+  if ("gone" in said) {
+    // Its workspace retired, never cut again for a look.
+    return { at: "away", why: said.gone };
+  }
+  if (!("failed" in said)) {
+    return null;
+  }
+  if (said.routeless) {
+    // Its machine's agent is older than such builds: nothing is said of its code, and it is asked again as a machine that comes back is.
+    return { at: "away", why: artifactToolWords.machineTooOld };
+  }
+  return { at: said.inCode ? "code" : "unstarted", why: said.failed };
+};
+
 /** What one ask of a build came to: why none was made, null where one stands. */
 export interface BuildRan {
   /** Its machine was away, or its workspace is gone: nothing was asked of its code. */
@@ -153,6 +179,8 @@ export interface BuildRan {
   /** A quiet build its machine had no room for: nothing began. */
   busy?: true;
   fault: string | null;
+  /** Its project didn't install, its build's process ended, or the asking failed: the fault says nothing of its code (core `StageBuildAnswer`). */
+  unstarted?: true;
 }
 
 /**
@@ -161,7 +189,14 @@ export interface BuildRan {
  * machine or workspace couldn't be asked.
  */
 export type BuildStanding =
-  { built: true } | { away?: true; built: false; why: string };
+  | { built: true }
+  | {
+      away?: true;
+      built: false;
+      /** Nothing says its code is why ({@link Fault}): it is tried again by itself, and its session isn't woken for it. */
+      unstarted?: true;
+      why: string;
+    };
 
 /** What a view needs of a design's build. */
 export interface BuildView {
@@ -214,14 +249,17 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   const reading = makeJoin<string, void>();
   /** When each artifact's build was last looked at and found standing or made: a look within {@link LOOK_MS} of it asks nothing. */
   const lookedAt = new Map<string, number>();
-  /** Why each artifact's last build failed, while it has none held. */
-  const failed = new Map<string, string>();
+  /** Why each artifact's last build failed, while it has none held, and what was at fault ({@link Fault}). */
+  const failed = new Map<string, { at: Fault; why: string }>();
   /** Why each artifact's stories were last not read, and when: said once, and a look asks again {@link READ_AGAIN_MS} on. */
   const notRead = new Map<string, { at: number; why: string }>();
   /** Each story (`file:Story`) a view asked to have read of each artifact's build, kept so a look asks again for one that couldn't be: a page may name one its graph does not. */
   const askedFor = new Map<string, Set<string>>();
   /** The artifacts whose first build is being made. */
   const first = new Set<string>();
+  /** How often each artifact's build was asked again since anyone last asked it ({@link tryAgain}), and those whose next ask waits. */
+  const tries = new Map<string, number>();
+  const retrying = new Set<string>();
 
   /** The design graph `row` names whose stories other views draw from its build: a project's states files, never a design folder's pages, which only its own graph shows. */
   const builtSheet = (row: ArtifactRow | undefined) => {
@@ -470,23 +508,28 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
   };
 
-  /** What an ask of artifact `id`'s build came to, kept: `fault`, why none was made, stands as its media's word only while it has no build `after` it; the pages showing it told where that moved. */
+  /** What an ask of artifact `id`'s build came to, kept: `fault`, why none was made, and what was `at` fault, stands as its media's word only while it has no build `after` it; the pages showing it told where that moved. */
   const settled = (
     id: string,
     fault: string | null,
-    after: HeldBuild | null
+    after: HeldBuild | null,
+    at: Fault = "code"
   ): BuildRan => {
-    const was = failed.get(id) ?? null;
+    const was = failed.get(id)?.why;
     const wasFirst = first.delete(id);
     if (fault === null || after) {
       failed.delete(id);
     } else {
-      failed.set(id, fault);
+      failed.set(id, { at, why: fault });
     }
-    if (wasFirst || was !== (failed.get(id) ?? null)) {
+    if (wasFirst || was !== failed.get(id)?.why) {
       deps.moved(id);
     }
-    return { fault };
+    return {
+      fault,
+      ...(at === "away" ? { away: true } : {}),
+      ...(at === "unstarted" ? { unstarted: true } : {}),
+    };
   };
 
   /** The stories artifact `id`'s graph names, those a view asked for ({@link askedFor}), and those an older build left with no size (core `StageBuilt.unsized`), read behind whoever asked, where any never was ({@link read}); one its machine couldn't read just now waits out {@link READ_AGAIN_MS}, or the next view opened ({@link opened}). */
@@ -561,19 +604,31 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     return ran;
   };
 
-  /** Artifact `id`'s build, of the files at `at`, asked of its machine: `quiet`, in the machine's line. */
-  const asked = (id: string, at: BuiltAt, quiet = false) => {
+  /** Artifact `id`'s build, of the files at `at`, asked of its machine: `quiet`, in the machine's line; `edited`, only where one of them moved. */
+  const asked = (
+    id: string,
+    at: BuiltAt,
+    {
+      edited = false,
+      quiet = false,
+    }: { edited?: boolean; quiet?: boolean } = {}
+  ) => {
     const held = heldBuild(id);
     return deps.build(at.workspace, {
       artifact: id,
       files: at.files,
+      ...(edited ? { edited } : {}),
       ...(held ? { have: held.built.key } : {}),
       ...(quiet ? { quiet } : {}),
     });
   };
 
   /** Artifact `id`'s build asked of its machine now, and what came of it ({@link came}). */
-  const buildNow = async (id: string, why: string): Promise<BuildRan> => {
+  const buildNow = async (
+    id: string,
+    why: string,
+    edited = false
+  ): Promise<BuildRan> => {
     const sheet = graphOf(id);
     if (!sheet) {
       return { fault: null };
@@ -582,7 +637,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       first.add(id);
       deps.moved(id);
     }
-    return await came(id, why, sheet, await asked(id, sheet));
+    return await came(id, why, sheet, await asked(id, sheet, { edited }));
   };
 
   /** What artifact `id`'s machine `said` of its build, of the files at `sheet`, kept: its session told where its code doesn't build any more, whatever build stands. */
@@ -597,33 +652,26 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     if ("busy" in said) {
       return { busy: true, fault: null };
     }
-    if ("refused" in said) {
-      // Its machine away or its workspace gone: the build held stands, as the owner picked.
-      return { ...settled(id, said.refused, held), away: true };
-    }
-    if ("gone" in said) {
-      // Its tree retired on the machine, never cut again for a look: the build held stands.
-      return { ...settled(id, said.gone, held), away: true };
-    }
-    if ("failed" in said && said.routeless) {
-      // Its machine's agent is older than such builds: nothing is said of its code, and it is asked again as a machine that comes back is.
-      return {
-        ...settled(id, artifactToolWords.machineTooOld, held),
-        away: true,
-      };
-    }
-    if ("failed" in said) {
-      console.warn(`[stage-builds] ${shortId(id)} (${why}): ${said.failed}`);
-      // One nobody is at work on tells no one: its next view says so.
-      if (held && !quiet) {
-        deps.failing(id, said.failed);
+    const fault = faultIn(said);
+    if (fault) {
+      const { at, why: words } = fault;
+      if (at !== "away") {
+        console.warn(`[stage-builds] ${shortId(id)} (${why}): ${words}`);
       }
-      return settled(id, said.failed, held);
+      // Its session hears of its own code alone, and one nobody is at work on tells no one: its next view says so.
+      if (at === "code" && held && !quiet) {
+        deps.failing(id, words);
+      }
+      if (at === "unstarted" && !quiet) {
+        tryAgain(id);
+      }
+      // The build held stands, as the owner picked.
+      return settled(id, words, held, at);
     }
     lookedAt.set(id, Date.now());
     deps.failing(id, null);
-    if ("fresh" in said || "moved" in said) {
-      // Its machine had no browser as it was built, and may have one now.
+    if (!("built" in said)) {
+      // The one held stands. Its machine had no browser as it was built, and may have one now.
       readAsked(id);
       return settled(id, null, held);
     }
@@ -664,9 +712,11 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     if (!sheet) {
       return { fault: null };
     }
-    const said = await asked(id, sheet, true).catch((error: unknown) => ({
-      refused: error instanceof Error ? error.message : String(error),
-    }));
+    const said = await asked(id, sheet, { quiet: true }).catch(
+      (error: unknown) => ({
+        refused: error instanceof Error ? error.message : String(error),
+      })
+    );
     return await joined(id, why, () => came(id, why, sheet, said, true));
   };
 
@@ -680,11 +730,15 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       run().catch((error: unknown): BuildRan => {
         const words = error instanceof Error ? error.message : String(error);
         console.warn(`[stage-builds] ${shortId(id)} (${why}): ${words}`);
-        failed.set(id, words);
+        failed.set(id, { at: "unstarted", why: words });
+        tryAgain(id);
         deps.moved(id);
-        return { fault: words };
+        return { fault: words, unstarted: true };
       })
     );
+    if (!ran.unstarted) {
+      tries.delete(id);
+    }
     if (buildAgain.delete(id)) {
       deps.lifetime.fork(
         "a design built again",
@@ -696,11 +750,53 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
 
   /** Artifact `id`'s files have moved, or may have: its build made current as they stand now, one more made after any that was under way. */
   const changed = async (id: string, why: string): Promise<void> => {
+    tries.delete(id);
     if (running.isRunning(id)) {
       buildAgain.add(id);
       return;
     }
     await ensure(id, why, true);
+  };
+
+  /**
+   * Artifact `id`'s session ended a turn: built where that moved one of its
+   * files, or it has no build its graph is drawn from; one whose code failed
+   * is tried again once something was written where its session works. Never
+   * for a newer CawCo alone: a build of an older one draws as it did, and the first turn
+   * after an update built every design its session ever made (2026-12-26:
+   * twenty at once).
+   */
+  const turned = async (id: string, why: string): Promise<void> => {
+    const sheet = graphOf(id);
+    if (!sheet) {
+      return;
+    }
+    tries.delete(id);
+    if (running.isRunning(id)) {
+      buildAgain.add(id);
+      return;
+    }
+    // One held that this CawCo's canvas can't draw is made anew, edited or not.
+    const edited = !heldBuild(id) || graphBuildOf(sheet.row) !== null;
+    await joined(id, why, () => buildNow(id, why, edited));
+  };
+
+  /** Artifact `id`'s build, which failed with nothing said of its code, asked again {@link AGAIN_MS} on, longer each time; past the last, its next edit, turn or view asks, and begins the count anew. */
+  const tryAgain = (id: string): void => {
+    const tried = tries.get(id) ?? 0;
+    const wait = AGAIN_MS[tried];
+    if (wait === undefined || retrying.has(id)) {
+      return;
+    }
+    tries.set(id, tried + 1);
+    retrying.add(id);
+    deps.lifetime.after("a design's build tried again", wait, () => {
+      retrying.delete(id);
+      deps.lifetime.fork(
+        "a design's build tried again",
+        Effect.promise(() => ensure(id, "its last build never ended", true))
+      );
+    });
   };
 
   /**
@@ -827,6 +923,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     if (lacking(id, stories)?.length === 0) {
       return { built: true };
     }
+    tries.delete(id);
     const underWay = running.isRunning(id);
     let ran = await ensure(id, why, true);
     if (underWay && lacking(id, stories)?.length !== 0) {
@@ -840,6 +937,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       built: false,
       why: ran.fault ?? artifactToolWords.buildLacks(left ?? []),
       ...(ran.away ? { away: true } : {}),
+      ...(ran.unstarted ? { unstarted: true } : {}),
     };
   };
 
@@ -868,8 +966,10 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         ...(held.built.widths ? { widths: held.built.widths } : {}),
       };
     }
-    const why = failed.get(id);
-    return why === undefined ? { state: "building" } : { state: "failed", why };
+    const fault = failed.get(id);
+    return fault === undefined
+      ? { state: "building" }
+      : { state: "failed", why: fault.why };
   };
 
   // Each design graph an open page shows, looked at while it is open: an edit reaches its Previews. The timer is the pace, so each of its looks is made: the last one was answered a moment after its tick, less than LOOK_MS before the next.
@@ -884,6 +984,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
 
   return {
     changed,
+    turned,
     /** Artifact `id` built where nobody waits on it (design-backfill.ts). */
     quietly,
     standing,

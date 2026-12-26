@@ -5724,6 +5724,12 @@ export const createServer = (
         Effect.promise(() => stageBuilds.changed(id, why))
       );
     },
+    turnedBuild: (id) => {
+      lifetime.fork(
+        "a turn's designs built",
+        Effect.promise(() => stageBuilds.turned(id, "its session's turn ended"))
+      );
+    },
     builtMedia: (id) => stageBuilds.media(id),
     builtSheets: (id) => stageBuilds.sheets(id),
     buildStanding: (id, why, view) => stageBuilds.standing(id, why, view),
