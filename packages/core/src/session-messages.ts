@@ -1242,6 +1242,8 @@ export interface NeutralSystemMessage {
   // `compact_result` says it.
   compact_metadata?: {
     trigger?: "manual" | "auto";
+    /** The `/compact` that asked for it named a focus, and the harness takes none (Codex). */
+    focus_untaken?: boolean;
     pre_tokens?: number;
     result?: "success" | "failed";
     error?: string;

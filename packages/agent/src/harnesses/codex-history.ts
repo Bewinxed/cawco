@@ -277,11 +277,11 @@ const toolEntries = (
   return entries;
 };
 
-/** One item of a thread as its stored entries; `turnEnd` on the turn's last answer. */
+/** One item of a thread as its stored entries; `turnEnd` on the turn's last answer, `compacted` what a compaction in its turn was made by. */
 const itemEntries = (
   threadId: string,
   item: V2.ThreadListItem,
-  turnEnd: boolean
+  { compacted, turnEnd }: { compacted: "auto" | "manual"; turnEnd: boolean }
 ): SessionMessage[] => {
   if (item.type === "userMessage") {
     return [
@@ -331,7 +331,7 @@ const itemEntries = (
           type: "system",
           subtype: "compact_boundary",
           uuid: item.id,
-          compact_metadata: { trigger: "manual" },
+          compact_metadata: { trigger: compacted },
         },
         item.completedAtMs
       ),
@@ -373,8 +373,14 @@ const turnEntries = (
     turn.status === "completed"
       ? turn.items.findLast((item) => item.type === "agentMessage")?.id
       : undefined;
+  // A `/compact` is a turn of its own that holds the compaction alone.
+  const compacted = turn.items.every(
+    (item) => item.type === "contextCompaction"
+  )
+    ? "manual"
+    : "auto";
   const entries = turn.items.flatMap((item) =>
-    itemEntries(threadId, item, item.id === lastAnswer)
+    itemEntries(threadId, item, { compacted, turnEnd: item.id === lastAnswer })
   );
   entries.push(...backgroundEntries(threadId, turn));
   if (turn.status === "failed" && turn.error) {

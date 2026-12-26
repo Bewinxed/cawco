@@ -1582,6 +1582,7 @@ const ContextLineShape = /* @__PURE__ */ builtOnUse(() =>
       z.object({
         kind: z.literal("compacted"),
         failed: z.literal(true).optional(),
+        focusUntaken: z.literal(true).optional(),
         filed: FilingStageShape.unwrap().nullable(),
         harness: HarnessKindShape.unwrap(),
         tokens: z.number().nullable(),
