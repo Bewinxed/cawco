@@ -285,6 +285,7 @@ import {
 import { type NotesSaid, notesSaid } from "./notes-said";
 import { pictureNamed, type ShowsReads, showsSent } from "./option-shows";
 import { answersReplaced } from "./overwrite";
+import { errorsOwed } from "./owed";
 import { createPageStore } from "./page-store";
 import { folderProblem, folderWeight } from "./preview-folder";
 import { CARD_KEY, commentedOn, type Question, stillAsked } from "./questions";
@@ -863,8 +864,6 @@ const createdExtras = ({
 export const createArtifacts = (deps: ArtifactServiceDeps) => {
   const { db, docs } = deps;
   const store = createPageStore(deps.root);
-  /** When any artifact last changed under the hubs before this one, read before this one changes any; undefined with none. */
-  const lastTouched = db.lastTouched();
   const {
     above,
     beyond,
@@ -2946,14 +2945,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   const {
     askAgain,
     bursts,
+    coming,
     delivering,
-    errorsOwed,
     errorsSendMoved,
     held,
     marked,
     personMarked,
     retry,
-    untakenMarks,
+    resumeOwed,
   } = createMarks({
     get addressOf() {
       return addressOf;
@@ -3374,6 +3373,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     ].map((id) => ({ id }));
   };
 
+  /** Artifact `id` made `owner`'s: a new holder, which can take what none before it did. */
+  const takenOver = (id: string, owner: string): ArtifactRow => {
+    const row = stillThere(db.update(id, { instanceId: owner }), id);
+    marked(id);
+    return row;
+  };
   /**
    * A page or preview put in the owner's panel: the one of that kind and
    * name it has, its source moved and its revision with it, or a new one;
@@ -3402,9 +3407,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     // or a tree's preview whose holder acts no more (lands): made again
     // here, it is this panel's, its doc and picks kept.
     const moved = found && found.instanceId !== owner.id;
-    const before = moved
-      ? stillThere(db.update(found.id, { instanceId: owner.id }), found.id)
-      : found;
+    const before = moved ? takenOver(found.id, owner.id) : found;
     const movedFrom = moved ? (found.instanceId ?? undefined) : undefined;
     if (before) {
       const holding = holdNext(maker, before);
@@ -9177,18 +9180,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     },
 
     /**
-     * After a restart: each artifact changed within the last day the hub ran
-     * has its delivery scheduled again, so the person's marks and a sheet's
-     * saves and errors written just before it went down still go (nothing
-     * owed, nothing goes), however long it was down: the day is counted back
-     * from the last change it kept ({@link lastTouched}). Every page answered whole and not sent
-     * goes too ({@link sendIfWhole}), to whoever holds it now.
+     * After a restart: each artifact whose row says it owes its session
+     * something not yet tried, or whose doc was written by a build that
+     * keeps no such word (db/artifacts.ts `marksToDeliver`), has its
+     * delivery scheduled again, so the person's marks and a sheet's saves
+     * and errors written just before it went down still go, however long it
+     * was down, and no other doc is loaded for them. Every page answered
+     * whole and not sent goes too ({@link sendIfWhole}), to whoever holds it
+     * now.
      */
     resumeMarks: async (): Promise<void> => {
-      const since = lastTouched ? lastTouched.getTime() - DAY_MS : 0;
-      for (const row of db.touchedSince(new Date(since))) {
-        marked(row.id);
-      }
+      resumeOwed(db.marksToDeliver());
       // A page answered whole goes, however long ago: one whose writer had
       // ended waited for a holder before (sendAnswered). Read, it settles.
       // Only a row that asks the person can be, and each is read on a turn
@@ -9268,21 +9270,25 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     /**
      * Session `instanceId`'s status moved: running, it is told what the
      * person sent on its artifacts that no session took (their answers,
-     * {@link answersUntaken}; their marks, marks.ts `untakenMarks`), which
-     * no project holds. What a project holds goes to it the same way
-     * (triggers.ts `statusMoved`).
+     * {@link answersUntaken}; their marks, its rows say, db/artifacts.ts
+     * `marksOf`), which no project holds. What a project holds goes to it
+     * the same way (triggers.ts `statusMoved`).
      */
     statusMoved: (instanceId: string): void => {
-      if (untaken.size + untakenMarks.size === 0) {
-        return;
-      }
       if (deps.instance(instanceId)?.status !== "running") {
         return;
       }
+      const owed = db.marksOf(instanceId);
+      for (const id of owed) {
+        if (!coming(id)) {
+          marked(id);
+        }
+      }
+      if (untaken.size === 0) {
+        return;
+      }
       for (const row of db.ofInstance(instanceId)) {
-        if (untakenMarks.has(row.id)) {
-          marked(row.id);
-        } else if (untaken.has(row.id)) {
+        if (untaken.has(row.id) && !owed.includes(row.id)) {
           answersNow(row.id);
         }
       }
@@ -9332,7 +9338,6 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         if (of.picks) {
           answersUntaken(id, why);
         }
-        untakenMarks.add(id);
       } else if (now) {
         docs.transact(id, "hub", (live) => holdAgain(live, of));
       }

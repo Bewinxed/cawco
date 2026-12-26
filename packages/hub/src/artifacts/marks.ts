@@ -2,13 +2,10 @@ import {
   entryLines,
   pinDelivery,
   pinStandsOn,
-  withoutHeld,
 } from "@cawco/core/comments/deliver";
 import {
   heldNoteOf,
   type Pin,
-  pinReady,
-  pinUnsent,
   readPin,
   readPins,
   stampHeard,
@@ -49,15 +46,11 @@ import type { HubTimer } from "../lifetime";
 import type { ArtifactQuestion, ArtifactServiceDeps } from "./deps";
 import { directionsOf } from "./facts";
 import { heldPictures } from "./held-pictures";
+import { errorKey, errorsOwed, marksDigest, pinsOwed, savesOwed } from "./owed";
 import type { createPageStore } from "./page-store";
 import { servedOf, sheetOf } from "./served";
 import type { MarksDelivery, MarksOutcome } from "./shapes";
-import {
-  heardFromBuild,
-  heardWith,
-  type OwedError,
-  storyErrorsOwed,
-} from "./story-errors";
+import { heardWith, type OwedError } from "./story-errors";
 import { warned } from "./warned";
 
 /**
@@ -67,11 +60,6 @@ import { warned } from "./warned";
  */
 export const linkOfPin = (artifact: string, pin: Pin): string =>
   pinLink(artifact, pin.number, pinName(pin));
-
-/** A section's problem as a delivery has heard it: the same one again is not news. */
-const errorKey = (error: OwedError): string =>
-  error.previewed ??
-  `${error.kind}:${error.file}:${error.line}:${error.column}:${error.message}`;
 
 /** Of the problems `heard` of a design, those its stage still stands on (`staged`): what is left of them once a new build of it is drawn. */
 export const heardStanding = (
@@ -236,8 +224,25 @@ export const createMarks = (ctx: MarksContext) => {
   const bursts = new Map<string, { first: number; timer: HubTimer }>();
   const held = heldPictures(deps.root);
   const delivering = new Set<string>();
-  /** The artifacts whose last delivery of the person's marks no one took: tried again as their session next runs (artifacts/service.ts `statusMoved`). */
-  const untakenMarks = new Set<string>();
+  /** A start's deliveries still to come ({@link resumeOwed}), and what has come of those that had something to carry. */
+  let resumed:
+    { delivered: number; owed: number; waiting: Set<string> } | undefined;
+  /** What came of artifact `id`'s delivery, counted when a start waits on it; the start's one line once the last has. */
+  const came = (id: string, outcome: MarksOutcome | "nothing") => {
+    if (!resumed?.waiting.delete(id)) {
+      return;
+    }
+    if (outcome !== "nothing") {
+      resumed.owed += 1;
+      resumed.delivered += outcome.ok ? 1 : 0;
+    }
+    if (resumed.waiting.size === 0) {
+      console.log(
+        artifactToolWords.marksResumed(resumed.owed, resumed.delivered)
+      );
+      resumed = undefined;
+    }
+  };
   const marked = (id: string, quiet = MARKS_QUIET_MS) => {
     const now = Date.now();
     const burst = bursts.get(id);
@@ -257,7 +262,14 @@ export const createMarks = (ctx: MarksContext) => {
         deps.lifetime.fork(
           "artifact marks delivered",
           warned(
-            () => deliverMarks(id),
+            () =>
+              deliverMarks(id).then(
+                (outcome) => came(id, outcome),
+                (error: unknown) => {
+                  came(id, { ok: false, reason: String(error) });
+                  throw error;
+                }
+              ),
             `[artifacts] ${id}: the person's marks and the sheet's saves and errors were not delivered`
           ).pipe(
             Effect.andThen(
@@ -278,23 +290,12 @@ export const createMarks = (ctx: MarksContext) => {
    * changes have stood quiet {@link COMMENTS_QUIET_MS} ({@link marked}).
    */
   const personMarked = (id: string) => marked(id, COMMENTS_QUIET_MS);
-  /**
-   * What of the person's marks on an artifact's doc the session has not
-   * heard: each pin ready to go (core `pinReady`, which holds back an apps'
-   * tap pin until its words are written; until tsk-59), by number, what the
-   * person holds left out (core `withoutHeld`); with every stroke group,
-   * moved ones too, by id, for the ink a pin stands on. Ink goes only with
-   * its comment: a group no pin stands on is never owed (the owner's pick,
-   * 2026-11-11: "Only when you comment on it").
-   */
+  /** An artifact's marks as a delivery reads them: every pin, those owed ({@link pinsOwed}), and every stroke group, moved ones too, by id, for the ink a pin stands on. */
   const marksOwed = (doc: Doc) => {
     const pins = [...readPins(doc).values()];
     return {
       pins,
-      owed: pins
-        .map(withoutHeld)
-        .filter((pin) => pinUnsent(pin) && pinReady(pin))
-        .sort((a, b) => a.number - b.number),
+      owed: pinsOwed(pins),
       groups: {
         ...Object.fromEntries(doc.getMap<InkGroup>("moved").entries()),
         ...Object.fromEntries(doc.getMap<InkGroup>("ink").entries()),
@@ -631,6 +632,16 @@ export const createMarks = (ctx: MarksContext) => {
     }
     const instance = holder(row);
     const doc = docs.doc(id);
+    // What it owes as this delivery reads it, kept on its row: a set tried
+    // and not taken is told apart from one written since.
+    const tried = marksDigest(row, doc, docs.pins(id).values());
+    db.setMarksOwed(id, tried);
+    /** This delivery of everything owed done with: what of that very set is still owed (no one took it, or its errors are held on the project, which no session has) is tried once per change, not at every start. It goes as its session next runs, with the person's next mark, or by their Try again, which tries one comment alone and so says nothing of the set. */
+    const leave = () => {
+      if (!only) {
+        db.marksTried(id, tried);
+      }
+    };
     const all = marksOwed(doc);
     const { pins, groups } = all;
     // A comment's Try again carries that comment alone.
@@ -672,11 +683,16 @@ export const createMarks = (ctx: MarksContext) => {
     ];
     // A sheet's saves and compile errors go on the person's marks' own
     // channel; its errors alone are the stage's, to the sheet's maker.
-    const outcome = await deps.deliverMarks(instance, row, {
-      ...worded(row, by, { marks, errors, saves }),
-      images: files.images,
-      attachments: files.attachments,
-    });
+    const outcome = await deps
+      .deliverMarks(instance, row, {
+        ...worded(row, by, { marks, errors, saves }),
+        images: files.images,
+        attachments: files.attachments,
+      })
+      .catch((error: unknown) => {
+        leave();
+        throw error;
+      });
     sayDelivery(row, {
       pins: owed,
       errors: errors.length,
@@ -685,14 +701,11 @@ export const createMarks = (ctx: MarksContext) => {
       outcome,
     });
     if (!outcome.ok) {
-      if (owed.length > 0) {
-        untakenMarks.add(id);
-      }
       errorsRefused(id, errors, outcome);
       ctx.notSent(id, owed, outcome.reason);
+      leave();
       return outcome;
     }
-    untakenMarks.delete(id);
     if (note) {
       noteHeard(id, note.at);
     }
@@ -721,52 +734,8 @@ export const createMarks = (ctx: MarksContext) => {
       owed.map((pin) => pin.id),
       new Set(pins.map((pin) => pin.id))
     );
+    leave();
     return outcome;
-  };
-  /** The build's failure its session has yet to hear: a design's that waits on its first (unbuilt.ts), where no call of its heard it, or one's whose last build stands. */
-  const unbuiltOwed = (row: ArtifactRow, doc: Doc): OwedError[] => {
-    const unbuilt = getMeta(doc, "unbuilt");
-    const unbuildable = getMeta(doc, "unbuildable");
-    let message: string | undefined;
-    if (unbuilt) {
-      message =
-        unbuilt.why === undefined || unbuilt.heard
-          ? undefined
-          : artifactToolWords.unbuiltTold(unbuilt.why);
-    } else if (unbuildable !== undefined) {
-      message = artifactToolWords.unbuildableTold(unbuildable);
-    }
-    const file = sheetOf(row)?.files[0] ?? "";
-    return message === undefined
-      ? []
-      : [
-          {
-            column: null,
-            file,
-            frame: null,
-            kind: "page",
-            line: null,
-            message,
-            sheets: [file],
-          },
-        ];
-  };
-  /** The sheet's errors the session has not heard: its stage's, its build's ({@link unbuiltOwed}), and those its stories threw where a Preview shows them (story-errors.ts). */
-  const errorsOwed = (row: ArtifactRow, doc: Doc): OwedError[] => {
-    if (row.kind !== "component") {
-      return [];
-    }
-    const meta = docMeta(doc);
-    const stage = meta.get("stage");
-    const already = new Set(meta.get("errorsHeard") ?? []);
-    const staged = stage?.errors ?? [];
-    return [
-      ...[...staged, ...unbuiltOwed(row, doc)].filter(
-        (error) =>
-          !(already.has(errorKey(error)) || heardFromBuild(error, already))
-      ),
-      ...storyErrorsOwed(row.id, meta.get("faults"), staged, already),
-    ];
   };
   /** A delivery carried these errors: the session has them, unread while their message is ({@link errorsSendMoved}). Held on the project, no session has them, and they stay owed. */
   const errorsHeard = (
@@ -852,11 +821,6 @@ export const createMarks = (ctx: MarksContext) => {
       });
     }
   };
-  /** What the person saved from a sheet's inspector, or kept with Tune on a sheet's stage or a served preview, that the session has not heard: one section each. */
-  const savesOwed = (row: ArtifactRow, doc: Doc): string[] =>
-    row.kind === "component" || row.kind === "preview"
-      ? (getMeta(doc, "saves") ?? [])
-      : [];
   /** A delivery carried these saves: the session has heard them. */
   const savesHeard = (id: string, saves: string[]) => {
     if (saves.length === 0) {
@@ -912,16 +876,30 @@ export const createMarks = (ctx: MarksContext) => {
         ])
       : artifactSavesNotice(row, [...saves, ...errors.map(errorSection)]);
 
+  /** Whether a delivery of artifact `id` is coming or on its way. */
+  const coming = (id: string): boolean => bursts.has(id) || delivering.has(id);
+  /** After a start: each of `ids` has its delivery scheduled, and what came of them is said once. */
+  const resumeOwed = (ids: readonly string[]) => {
+    if (ids.length === 0) {
+      console.log(artifactToolWords.marksResumed(0, 0));
+      return;
+    }
+    resumed = { delivered: 0, owed: 0, waiting: new Set(ids) };
+    for (const id of ids) {
+      marked(id);
+    }
+  };
+
   return {
     askAgain,
     bursts,
+    coming,
     delivering,
-    errorsOwed,
     errorsSendMoved,
     held,
     marked,
     personMarked,
+    resumeOwed,
     retry,
-    untakenMarks,
   };
 };

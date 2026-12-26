@@ -95,6 +95,7 @@ import {
 } from "./doc-parts";
 import { drawsOut } from "./draws-out";
 import { createGate, type Gate, type Refuses } from "./gate";
+import { marksDigest } from "./owed";
 import {
   type Shed,
   type ShedInput,
@@ -222,6 +223,14 @@ interface Loaded {
   retired: { bytes: Uint8Array; read: Retired } | null;
   /** Its log holds what its doc dropped as it loaded (draws-out.ts): a load's change is kept by the snapshot alone. */
   stale: boolean;
+}
+
+/** What one transaction of a doc wrote, as its update is kept. */
+interface Changed {
+  elements: Map<string, CanvasAuthor>;
+  /** It moved a part Needs you's facts, and what the doc owes, are read from. */
+  facts: boolean;
+  keys: string[];
 }
 
 /** A doc's pins whole, kept as it takes each transaction: what {@link ArtifactDocs.pins} hands out. */
@@ -585,14 +594,22 @@ export const createArtifactDocs = (deps: {
     entry: Loaded,
     update: Uint8Array,
     origin: unknown,
-    changed: { keys: string[]; elements: Map<string, CanvasAuthor> }
+    changed: Changed
   ) => {
     const client = clientOf(origin);
     const by: CanvasAuthor = client && !client.agent ? "person" : "agent";
-    deps.db.append(id, update, {
-      ...Object.fromEntries(changed.keys.map((key) => [key, by])),
-      ...Object.fromEntries(changed.elements),
-    });
+    deps.db.append(
+      id,
+      update,
+      {
+        ...Object.fromEntries(changed.keys.map((key) => [key, by])),
+        ...Object.fromEntries(changed.elements),
+      },
+      {
+        moved: changed.facts,
+        read: (row) => marksDigest(row, entry.doc, entry.pins.read().values()),
+      }
+    );
     for (const other of entry.clients) {
       if (other !== client) {
         other.send(update);
@@ -646,7 +663,8 @@ export const createArtifactDocs = (deps: {
       MAPS.map((name) => [doc.getMap(name), name])
     );
     // What a transaction changed, read before its update is emitted.
-    let changed: { keys: string[]; elements: Map<string, CanvasAuthor> } = {
+    let changed: Changed = {
+      facts: false,
       keys: [],
       elements: new Map(),
     };
@@ -660,12 +678,14 @@ export const createArtifactDocs = (deps: {
     });
     doc.on("afterTransaction", (transaction: Transaction) => {
       const keys = mapKeysOf(transaction, roots);
-      if (FACT_MAPS.some((name) => keys.has(name))) {
+      const facts = FACT_MAPS.some((name) => keys.has(name));
+      if (facts) {
         stamped += 1;
         stamps.set(id, stamped);
       }
       entry.pins.touched(keys);
       changed = {
+        facts,
         // A component's tuned timing reads as the one `tuned` entry of its state (core tuned.ts `tunedEntryOf`): a change to it is that key's.
         keys: [
           ...(keys.get("state") ?? []),

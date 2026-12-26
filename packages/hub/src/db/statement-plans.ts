@@ -80,6 +80,7 @@ const LARGE: ReadonlySet<string> = new Set(LARGE_TABLES);
  * its rows (every page of a project) is none.
  */
 const QUEUES: ReadonlySet<string> = new Set([
+  "artifacts_marks_to_deliver",
   "artifacts_may_wait",
   "inbound_events_unprocessed",
   "instances_ends_owed",

@@ -334,6 +334,9 @@ export const artifactToolWords = {
   /** The hub's log: marks the person made that no session took. */
   marksOwed: (id: string, reason: string) =>
     `[artifacts] ${id}: the person's marks reached no one, and stay owed: ${reason}`,
+  /** The hub's log, once after a start: of the artifacts that owed their sessions marks, how many were delivered and how many stay owed. */
+  marksResumed: (owed: number, delivered: number) =>
+    `[artifacts] marks owed at the start: ${owed}, delivered ${delivered}, left ${owed - delivered}`,
   /** The hub's log: the hub's own send of a page's answers, which no session took, and when it tries again (null: it gave up, and the page tells the person). */
   answersUntaken: (id: string, why: string, againMs: number | null) =>
     `[artifacts] ${id}: no session took the person's answers (${why}); ${againMs === null ? "no more tries, the page says so" : `trying again in ${Math.round(againMs / 1000)} s`}`,

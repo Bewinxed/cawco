@@ -7,7 +7,6 @@ import {
   desc,
   eq,
   gt,
-  gte,
   isNotNull,
   isNull,
   or,
@@ -57,7 +56,10 @@ export const projectPage = sql`${artifacts.kind} = 'page' and ${artifacts.projec
  * written by that read and by the trigger every write of the row fires
  * (schema.ts `artifacts.mayWait`), read through {@link ArtifactsDb.mayWait}.
  */
-export type ArtifactRow = Omit<StoredArtifact, SourceColumn | "mayWait"> & {
+export type ArtifactRow = Omit<
+  StoredArtifact,
+  SourceColumn | "mayWait" | "owedSeq" | "marksOwed" | "marksTried"
+> & {
   source: PreviewSource;
 };
 
@@ -125,6 +127,9 @@ export const artifactOf = ({
   sourceServeCwd,
   sourcePin: _sourcePin,
   mayWait: _mayWait,
+  owedSeq: _owedSeq,
+  marksOwed: _marksOwed,
+  marksTried: _marksTried,
   ...row
 }: StoredArtifact): ArtifactRow => {
   const path = sourcePath === null ? {} : { path: sourcePath };
@@ -202,6 +207,12 @@ export interface SourceMoved {
   to: SourceKey | null;
 }
 
+/** What an update's doc owes its session (artifacts/owed.ts `marksDigest`): read when the update `moved` a part that says so, or the row was not judged at its last seq. */
+export interface OwedRead {
+  moved: boolean;
+  read: (row: ArtifactRow) => string | null;
+}
+
 /** An artifact's update log as its compaction weighs it (artifacts/docs.ts `logOwesSnapshot`): how many updates, their bytes, and the first's (the snapshot it started from, when it was compacted). */
 export interface LogSize {
   bytes: number;
@@ -217,13 +228,15 @@ export interface ArtifactsDb {
   /**
    * Appends one update to an artifact's log at the artifact's next seq, and
    * moves the row's seq, the keys it changed (a page's `state` keys, a
-   * canvas's element ids) with who changed each, and `updatedAt` with it, in
-   * one transaction; the seq it was kept at.
+   * canvas's element ids) with who changed each, `updatedAt`, and what the
+   * doc owes its session ({@link OwedRead}), in one transaction; the seq it
+   * was kept at.
    */
   readonly append: (
     id: string,
     update: Uint8Array,
-    changed: Record<string, "person" | "agent">
+    changed: Record<string, "person" | "agent">,
+    owed: OwedRead
   ) => number;
   /**
    * The session's artifact of that kind and name, not held: an agent's
@@ -299,10 +312,19 @@ export interface ArtifactsDb {
   readonly idAfter: (after: string | null) => string | undefined;
   /** The ids of {@link ArtifactsDb.ofInstance}'s rows, in its order. */
   readonly idsOfInstance: (instanceId: string) => string[];
-  /** When any artifact last changed; undefined with none kept. */
-  readonly lastTouched: () => Date | undefined;
   /** Artifact `id`'s log as its compaction weighs it, read by key without its updates' bytes. */
   readonly logSize: (id: string) => LogSize;
+  /** The artifacts session `instanceId` holds or made that owe marks, none a held next version. */
+  readonly marksOf: (instanceId: string) => string[];
+  /**
+   * The artifacts a start delivers: each that owes marks not yet tried, and
+   * each whose doc moved since the hub last judged it (schema.ts
+   * `artifacts.owedSeq`), none a held next version, by
+   * `artifacts_marks_to_deliver`.
+   */
+  readonly marksToDeliver: () => string[];
+  /** The marks of artifact `id`'s set `tried` were not taken: a start leaves them until the set changes. */
+  readonly marksTried: (id: string, tried: string | null) => void;
   /**
    * The artifacts that may wait on the person (schema.ts
    * `artifacts.mayWait`), oldest first, off `artifacts_may_wait`, none a held
@@ -368,6 +390,8 @@ export interface ArtifactsDb {
   readonly retired: (id: string) => Uint8Array | null;
   /** What a workspace on one of `machineIds` serves, oldest first, by its machine; none a held next version. */
   readonly servedOn: (machineIds: ReadonlySet<string>) => ArtifactRow[];
+  /** What artifact `id`'s doc, read as it stands, owes its session. */
+  readonly setMarksOwed: (id: string, owed: string | null) => void;
   /**
    * Replaces each log with its `snapshot`, a new doc holding the old one's
    * live content alone, and keeps its `retired`, the record of what it let
@@ -389,8 +413,6 @@ export interface ArtifactsDb {
     revision: string | null;
     show: string | null;
   }[];
-  /** Every artifact whose doc took an update (or that changed) at or after `at`. */
-  readonly touchedSince: (at: Date) => ArtifactRow[];
   /** Session `instanceId`'s panel shows nothing. */
   readonly unshow: (instanceId: string) => void;
   /** Every artifact with no title: one made before titles were kept (artifact-titles.ts). */
@@ -569,7 +591,7 @@ export const artifactsDb = (
     .prepare();
 
   return {
-    append: (id, update, changed) =>
+    append: (id, update, changed, owed) =>
       db.transaction((tx) => {
         const row = tx
           .select()
@@ -593,7 +615,14 @@ export const artifactsDb = (
             .run();
         }
         tx.update(artifacts)
-          .set({ seq, updatedAt: new Date() })
+          .set({
+            seq,
+            updatedAt: new Date(),
+            owedSeq: seq,
+            ...(owed.moved || row.owedSeq !== row.seq
+              ? { marksOwed: owed.read(artifactOf(row)) }
+              : {}),
+          })
           .where(eq(artifacts.id, id))
           .run();
         return seq;
@@ -645,7 +674,7 @@ export const artifactsDb = (
     compactAt: (id, seq, snapshot, changed) =>
       db.transaction((tx) => {
         const row = tx
-          .select({ seq: artifacts.seq })
+          .select({ seq: artifacts.seq, owedSeq: artifacts.owedSeq })
           .from(artifacts)
           .where(eq(artifacts.id, id))
           .get();
@@ -660,8 +689,12 @@ export const artifactsDb = (
           .values({ artifactId: id, seq: at, update: snapshot })
           .run();
         if (changed) {
+          // A snapshot says what the log said: judged before, judged still.
           tx.update(artifacts)
-            .set({ seq: at })
+            .set({
+              seq: at,
+              ...(row.owedSeq === seq ? { owedSeq: at } : {}),
+            })
             .where(eq(artifacts.id, id))
             .run();
         }
@@ -1054,20 +1087,55 @@ export const artifactsDb = (
           show,
           artifact: artifactOf(artifact),
         })),
-    lastTouched: () =>
+    marksTried: (id, tried) => {
+      if (tried === null) {
+        return;
+      }
+      db.update(artifacts)
+        .set({ marksTried: tried })
+        .where(and(eq(artifacts.id, id), eq(artifacts.marksOwed, tried)))
+        .run();
+    },
+    marksOf: (instanceId) =>
       db
-        .select({ at: artifacts.updatedAt })
+        .select({ id: artifacts.id })
         .from(artifacts)
-        .orderBy(desc(artifacts.updatedAt))
-        .limit(1)
-        .get()?.at,
-    touchedSince: (at) =>
-      db
-        .select()
-        .from(artifacts)
-        .where(and(gte(artifacts.updatedAt, at), isNull(artifacts.heldFor)))
+        .where(
+          and(
+            or(
+              eq(artifacts.instanceId, instanceId),
+              eq(artifacts.madeBy, instanceId)
+            ),
+            isNull(artifacts.heldFor),
+            isNotNull(artifacts.marksOwed)
+          )
+        )
         .all()
-        .map(artifactOf),
+        .map(({ id }) => id),
+    marksToDeliver: () =>
+      db
+        .select({ id: artifacts.id })
+        .from(artifacts)
+        .where(
+          and(
+            isNull(artifacts.heldFor),
+            sql`(${artifacts.owedSeq} <> ${artifacts.seq} or (${artifacts.marksOwed} is not null and ${artifacts.marksOwed} is not ${artifacts.marksTried}))`
+          )
+        )
+        .orderBy(artifacts.createdAt)
+        .all()
+        .map(({ id }) => id),
+    setMarksOwed: (id, owed) => {
+      db.update(artifacts)
+        .set({ marksOwed: owed, owedSeq: sql`${artifacts.seq}` })
+        .where(
+          and(
+            eq(artifacts.id, id),
+            sql`(${artifacts.owedSeq} <> ${artifacts.seq} or ${artifacts.marksOwed} is not ${owed})`
+          )
+        )
+        .run();
+    },
     unshow: (instanceId) => {
       db.delete(shownPreviews)
         .where(eq(shownPreviews.instanceId, instanceId))

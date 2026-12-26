@@ -6547,6 +6547,21 @@ export const artifacts = sqliteTable(
      * `artifacts_may_wait`, not every one.
      */
     mayWait: integer("may_wait", { mode: "boolean" }).notNull().default(true),
+    /**
+     * The `seq` its doc stood at when the hub last judged what it owes
+     * ({@link marksOwed}). Behind `seq`, a build that keeps no such word
+     * wrote the doc (one rolled back to), and a start reads it again.
+     */
+    owedSeq: integer("owed_seq").notNull().default(0),
+    /**
+     * What it owes its session, the person's marks and a sheet's saves and
+     * errors, as a short name of the set (artifacts/owed.ts `marksDigest`),
+     * written with each update the doc takes; null when nothing. So a start
+     * learns what to deliver without loading a doc.
+     */
+    marksOwed: text("marks_owed"),
+    /** The set of {@link marksOwed} last tried and not taken: a start leaves it until the set changes. */
+    marksTried: text("marks_tried"),
   },
   (table) => [
     index("artifacts_instance").on(table.instanceId, table.createdAt),
@@ -6565,10 +6580,14 @@ export const artifacts = sqliteTable(
       .on(table.sourcePlace)
       .where(sql`${table.sourcePlace} is not null`),
     index("artifacts_machine_dir").on(table.machineId, table.sourceDir),
-    // The pages, oldest first, among every kind (db/artifacts.ts `pages`), and
-    // what a restart owes a delivery (`touchedSince`).
+    // The pages, oldest first, among every kind (db/artifacts.ts `pages`).
     index("artifacts_kind").on(table.kind, table.createdAt),
-    index("artifacts_updated").on(table.updatedAt),
+    // What a start owes a delivery (db/artifacts.ts `marksToDeliver`).
+    index("artifacts_marks_to_deliver")
+      .on(table.createdAt)
+      .where(
+        sql`${table.heldFor} is null and (${table.owedSeq} <> ${table.seq} or (${table.marksOwed} is not null and ${table.marksOwed} is not ${table.marksTried}))`
+      ),
     index("artifacts_may_wait")
       .on(table.createdAt)
       .where(sql`${table.mayWait} = 1 and ${table.heldFor} is null`),
