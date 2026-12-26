@@ -513,22 +513,30 @@ export function safeMatch(el: Element, selector: string): boolean {
 
 const SELECTOR_BOUNDARY = /[\s,.:[>+~){#]/u;
 
-/** Whether `selector` contains class token `.${name}` at a token boundary (so `.text-tx` does not match `.text-tx-2`). */
-export function selectorHasClass(selector: string, name: string): boolean {
+/** `selector` split round each class token `.${name}` in it, at a token boundary (so `.text-tx` is none of `.text-tx-2`'s). */
+function splitAtClass(selector: string, name: string): string[] {
   const token = `.${CSS.escape(name)}`;
-  let from = 0;
-  for (;;) {
-    const at = selector.indexOf(token, from);
-    if (at === -1) {
-      return false;
-    }
-    const next = selector[at + token.length];
+  const out: string[] = [];
+  let start = 0;
+  for (let at = selector.indexOf(token); at !== -1;) {
+    const end = at + token.length;
+    const next = selector[end];
     if (next === undefined || SELECTOR_BOUNDARY.test(next)) {
-      return true;
+      out.push(selector.slice(start, at));
+      start = end;
     }
-    from = at + token.length;
+    at = selector.indexOf(token, end);
   }
+  return [...out, selector.slice(start)];
 }
+
+/** Whether `selector` contains class `name`. */
+export const selectorHasClass = (selector: string, name: string): boolean =>
+  splitAtClass(selector, name).length > 1;
+
+/** `selector` with class `name` as `:scope`, which `matches()` takes for the element asked: what the rule says of it but the class. */
+export const withoutClass = (selector: string, name: string): string =>
+  splitAtClass(selector, name).join(":scope");
 
 /** Each selector's answer of {@link ancestorClassesOf}: a pick asks it of the same few for every part. */
 const ancestorsKept = new Map<string, readonly string[]>();
