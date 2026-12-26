@@ -549,6 +549,9 @@ const tellDrawn = (live: Doc): (() => void) => {
   return () => elements.unobserveDeep(tell);
 };
 
+/** Where the canvas looks. */
+type SceneView = Pick<AppState, "scrollX" | "scrollY" | "zoom">;
+
 /** The zoom a drawing fitted to the view may take. The brief's numbers. */
 const FIT_ZOOM = { min: 0.25, max: 1.5 };
 
@@ -573,15 +576,15 @@ export const sceneInView = (api: ExcalidrawImperativeAPI): boolean => {
 /**
  * Fits the drawing to the view: its box ({@link sceneBox}, the margin round
  * it) centred, the zoom held to {@link FIT_ZOOM}; the view moves, never an
- * element. An empty canvas stays at the origin, zoom 1. Whether it did: not
+ * element. An empty canvas stays at the origin, zoom 1. The view it set: none
  * with nothing drawn, nor in a frame its host shows nowhere, which has no
  * size to fit to.
  */
-export const fitScene = (api: ExcalidrawImperativeAPI): boolean => {
+export const fitScene = (api: ExcalidrawImperativeAPI): SceneView | null => {
   const box = sceneBox(api);
   const { width, height } = api.getAppState();
   if (!(box && width > 0 && height > 0)) {
-    return false;
+    return null;
   }
   const room = 2 * box.margin;
   const zoom = Math.min(
@@ -594,17 +597,18 @@ export const fitScene = (api: ExcalidrawImperativeAPI): boolean => {
       )
     )
   );
+  const view: SceneView = {
+    // Library gap: Excalidraw's branded zoom, held to its bounds above (as
+    // rail.tsx `zoomTo`).
+    zoom: { value: zoom as AppState["zoom"]["value"] },
+    scrollX: width / (2 * zoom) - box.cx,
+    scrollY: height / (2 * zoom) - box.cy,
+  };
   api.updateScene({
-    appState: {
-      // Library gap: Excalidraw's branded zoom, held to its bounds above (as
-      // rail.tsx `zoomTo`).
-      zoom: { value: zoom as AppState["zoom"]["value"] },
-      scrollX: width / (2 * zoom) - box.cx,
-      scrollY: height / (2 * zoom) - box.cy,
-    },
+    appState: view,
     captureUpdate: CaptureUpdateAction.NEVER,
   });
-  return true;
+  return view;
 };
 
 /**
