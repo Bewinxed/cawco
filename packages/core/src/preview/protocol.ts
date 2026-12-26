@@ -88,6 +88,15 @@ export type PreviewSource =
     }
   | { page: string };
 
+/** What brings a stopped server back: a stage starts it again by itself, or the person does. */
+export type ServerBack = "restarting" | "start";
+
+/** {@link ServerBack} for the server `source` names: a stage serves a sheet's and a recorded command's ({@link PreviewSource}), any other was started by hand. */
+export const serverBackOf = (source: PreviewSource): ServerBack =>
+  "port" in source && source.workspace && (source.stage || source.serve)
+    ? "restarting"
+    : "start";
+
 /** Every reason a preview's page can say it can't be drawn ({@link PreviewDown}). */
 export const PREVIEW_DOWNS = [
   "server",

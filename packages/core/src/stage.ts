@@ -23,6 +23,7 @@ import type {
   PreviewDown,
   PreviewSource,
   PreviewUnavailable,
+  ServerBack,
 } from "./preview/protocol";
 import { FRAMED_PARAM } from "./preview/routes";
 import type { SectionPlan } from "./section-plan";
@@ -270,6 +271,8 @@ export type DecisionMedia = {
   kind: string;
   /** That version's revision: its frame loads again when it moves. */
   revision: number;
+  /** What brings its server back once it stops, which the Preview's down state says; none for a version no server serves. */
+  server?: ServerBack;
   /** A design graph's shapes as embeds said them and as its stage drew its stories: a Preview's skeleton stands at them. */
   shapes?: CanvasShapes;
   /** A design graph's build, which its Previews draw from (stage-build.ts); none for a design folder, or anything else the hub builds nothing of. */

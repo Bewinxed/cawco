@@ -8,6 +8,7 @@
   import { mouseMoves } from "@cawco/core/mouse-moves";
   import { named } from "@cawco/core/named";
   import { pinName } from "@cawco/core/pin-name";
+  import { serverBackOf } from "@cawco/core/preview/protocol";
   import { STAGE_READY_MS } from "@cawco/core/stage";
   import { browserWords } from "@cawco/core/words/browser";
   import { commentWords } from "@cawco/core/words/comments";
@@ -599,7 +600,9 @@
   const artifactName = $derived(paneSubject.artifact?.title ?? "");
 
   /** What brings a stopped server back, for its down state's line: its stage starts it again by itself, or the person starts it. */
-  const serverBack = $derived(paneSubject.served ? "restarting" : "start");
+  const serverBack = $derived(
+    paneSubject.source && serverBackOf(paneSubject.source)
+  );
   /** A down state's ways back, as the kit's empty state draws them. */
   interface DownWays {
     byHand?: EmptyAct;

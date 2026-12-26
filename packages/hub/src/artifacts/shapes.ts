@@ -15,7 +15,11 @@ import type { HoldCause } from "@cawco/core/held-sends";
 import type { InkGroup } from "@cawco/core/ink";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { PageFault } from "@cawco/core/page-faults";
-import type { FolderWeight, ShownFailure } from "@cawco/core/preview/protocol";
+import type {
+  FolderWeight,
+  ServerBack,
+  ShownFailure,
+} from "@cawco/core/preview/protocol";
 import type { PreviewAddress } from "@cawco/core/preview/routes";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type {
@@ -88,6 +92,8 @@ export interface ServedMedia {
   kind: ArtifactKind;
   /** That version's revision: a Preview of a server loads again when it moves (a server made again on another port). */
   revision: number;
+  /** What brings its server back once it stops (core `DecisionMedia.server`). */
+  server?: ServerBack;
   shapes?: CanvasShapes;
 }
 

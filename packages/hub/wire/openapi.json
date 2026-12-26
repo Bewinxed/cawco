@@ -69389,6 +69389,10 @@
             "description": "That version's revision: a Preview of a server loads again when it moves (a server made again on another port).",
             "type": "number"
           },
+          "server": {
+            "$ref": "#/components/schemas/ServedMediaServer",
+            "description": "What brings its server back once it stops (core `DecisionMedia.server`)."
+          },
           "shapes": {
             "$ref": "#/components/schemas/CanvasShapes",
             "description": "A design graph's shapes as a decision page's media carries them, so a\nPreview's skeleton stands at its picture's own shape from its first paint\n(dashboard decisions host Preview.svelte):\n- `said`: what an embed of it said at rest, by who drew it, the\n  stories its Preview names and the width it names ({@link saidKey}), as a\n  Preview heard it and told beside its page\n  (`/__cawco/page/<page>/shape`);\n- `drawn`: each story's rest frame as the stage's render report has it,\n  for a Preview no embed has said yet."
@@ -69398,6 +69402,13 @@
           "id",
           "kind",
           "revision"
+        ]
+      },
+      "ServedMediaServer": {
+        "type": "string",
+        "enum": [
+          "restarting",
+          "start"
         ]
       },
       "ServerStageState": {

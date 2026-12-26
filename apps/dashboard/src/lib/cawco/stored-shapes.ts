@@ -1214,6 +1214,11 @@ const McpFieldsShape = /* @__PURE__ */ builtOnUse(() =>
 export const McpFieldsSchema = McpFieldsShape;
 export type McpFieldsOutput = z.output<typeof McpFieldsShape>;
 
+const ServerBackShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["restarting", "start"])
+);
+export type ServerBackOutput = z.output<typeof ServerBackShape>;
+
 const EmbedShapeShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({ h: z.number(), w: z.number().nullable() })
 );
@@ -1291,6 +1296,7 @@ const DecisionMediaShape = /* @__PURE__ */ builtOnUse(() =>
       id: z.string(),
       kind: z.string(),
       revision: z.number(),
+      server: ServerBackShape.unwrap().optional(),
       shapes: CanvasShapesShape.unwrap().optional(),
       build: MediaBuildShape.unwrap().optional(),
       files: z.string().optional(),

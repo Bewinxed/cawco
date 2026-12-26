@@ -8,6 +8,7 @@
 <script lang="ts">
   import { commonWords } from "@cawco/core/words/common";
   import { decisionsWords } from "@cawco/core/words/decisions";
+  import type { DownNames } from "@cawco/core/words/preview-down";
   import { Button } from "#lib/components/ui/button/index.js";
   import { IconRefresh } from "#lib/icons.js";
   import FrameDown from "../../preview/FrameDown.svelte";
@@ -16,11 +17,14 @@
   let {
     fault,
     name,
+    names,
     onretry,
   }: {
     fault: EmbedFault;
     /** What the page calls the preview. */
     name: string;
+    /** What the page knows of where the preview is served, for a down state's words. */
+    names?: DownNames;
     onretry: () => void;
   } = $props();
 </script>
@@ -29,6 +33,7 @@
   <FrameDown
     class="size-full rounded-xs overflow-y-auto fold-room-0"
     hop={fault}
+    {names}
     {onretry}
   />
 {:else}
