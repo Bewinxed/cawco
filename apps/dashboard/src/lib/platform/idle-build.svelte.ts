@@ -28,10 +28,10 @@ const CHUNK = 1;
  */
 const START_MS = 5000;
 
-/** Runs `then` once the page is idle; answers how to call it off. */
-export function whenIdle(then: () => void): () => void {
+/** Runs `then` once the page is idle, or after `timeout` ms where it never is; answers how to call it off. */
+export function whenIdle(then: () => void, timeout?: number): () => void {
   if (typeof requestIdleCallback === "function") {
-    const handle = requestIdleCallback(then);
+    const handle = requestIdleCallback(then, { timeout });
     return () => cancelIdleCallback(handle);
   }
   let task: ReturnType<typeof setTimeout> | undefined;

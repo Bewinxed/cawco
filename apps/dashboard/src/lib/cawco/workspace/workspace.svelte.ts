@@ -26,9 +26,11 @@ import { TAB_NAMES_PER_ASK, type TabNamed } from "@cawco/core/protocol";
 import { untrack } from "svelte";
 import { on } from "svelte/events";
 import { SvelteSet } from "svelte/reactivity";
+import { z } from "zod";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
+import { isLeaving, toldWhileHere } from "#lib/platform/leaving.js";
 import {
   APP_SCREEN_PREF,
   asPref,
@@ -36,7 +38,13 @@ import {
   WORKSPACE_CTX_PREF,
   WORKSPACE_PREF,
 } from "#lib/platform/prefs.js";
-import { store, stored as storedIn } from "#lib/platform/storage.js";
+import {
+  readJson,
+  store,
+  stored as storedIn,
+  unstore,
+  writeJson,
+} from "#lib/platform/storage.js";
 import { browser } from "$app/env";
 import { goto } from "$app/navigation";
 import { navigating } from "$app/state";
@@ -428,8 +436,63 @@ export function contextOf(sessionId: string): SessionContext | null {
  * second time before its frame did. With no frame coming (the page hidden)
  * nothing is drawn to wait for, and it is written at once — so is what was
  * waiting on a frame when the page was hidden, which no frame will come for.
+ * A page too busy to be idle writes it `WRITE_WITHIN_MS` after the gesture
+ * has landed.
  */
-const unwritten: { url: string; mode: "push" | "replace" }[] = [];
+const unwritten: Unwritten["moves"] = [];
+
+/** How long a busy page may keep an address from the bar, ms. Our call: a page streaming a turn may not be idle for many seconds, and an address copied then named the tab before. */
+const WRITE_WITHIN_MS = 1000;
+
+/**
+ * The addresses on their way to the bar, kept with the one it stands at
+ * (`at`) in this browser tab's own storage until they are written. A reload
+ * asks for the address the bar has, and a write as the page goes changes
+ * nothing about that (Chromium and WebKit, measured): a tab closed or left a
+ * moment before came back in front. The page the reload brings takes them up
+ * where they stood (`startWorkspace`).
+ */
+const UNWRITTEN_KEY = "cawco.unwritten";
+const unwrittenKept = z.object({
+  at: z.string(),
+  moves: z.array(
+    z.object({ url: z.string(), mode: z.enum(["push", "replace"]) })
+  ),
+});
+type Unwritten = z.infer<typeof unwrittenKept>;
+
+/** Keeps the addresses still on their way, or that none are: after every change to them. */
+function keepUnwritten(): void {
+  if (unwritten.length === 0) {
+    unstore("session", UNWRITTEN_KEY);
+    return;
+  }
+  const kept: Unwritten = { at: location.href, moves: unwritten };
+  writeJson(UNWRITTEN_KEY, kept, "session");
+}
+
+/**
+ * What the page before this one had not written, when this one is its reload
+ * at the same address. A link, a typed address or Back opens the address it
+ * names, and another window has storage of its own.
+ */
+function leftUnwritten(): Unwritten["moves"] {
+  const kept = readJson(
+    UNWRITTEN_KEY,
+    unwrittenKept.nullable(),
+    null,
+    "session"
+  );
+  const [load] = performance.getEntriesByType("navigation");
+  return load instanceof PerformanceNavigationTiming &&
+    load.type === "reload" &&
+    kept?.at === location.href
+    ? kept.moves
+    : [];
+}
+
+/** The tab this page's load came back to (`leftUnwritten`): the reader's own, whatever the server landed on. */
+let returned: string | null = null;
 
 /** The page's address: the last one on its way to the bar, else the bar's. */
 function address(): URL {
@@ -442,15 +505,30 @@ function address(): URL {
  */
 let choseAt = 0;
 
-function writeUrls(): void {
-  for (const { url, mode } of unwritten.splice(0)) {
-    try {
-      goto(url, { shallow: true, replace: mode === "replace" });
-    } catch {
-      // Before the router is ready the URL is already correct — this is a
-      // no-op, not a failure.
-    }
+async function writeUrls(): Promise<void> {
+  if (isLeaving()) {
+    // Too late for the bar: they stay kept for the page a reload brings,
+    // and are written if this one comes back.
+    await toldWhileHere(() => detach(writeUrls(), "writeUrls"));
+    return;
   }
+  // Settled, whatever the router says: before it is ready the URL is already
+  // correct, and a refusal is a no-op, not a failure.
+  await Promise.allSettled(
+    unwritten
+      .splice(0)
+      .map(({ url, mode }) =>
+        goto(url, { shallow: true, replace: mode === "replace" })
+      )
+  );
+  keepUnwritten();
+}
+
+/** The addresses waiting, written once no gesture moves and the page is idle. */
+function writeSoon(): void {
+  whenStill(() =>
+    whenIdle(() => detach(writeUrls(), "writeUrls"), WRITE_WITHIN_MS)
+  );
 }
 
 function project(sessionId: string | null, mode: "push" | "replace"): void {
@@ -470,13 +548,15 @@ function project(sessionId: string | null, mode: "push" | "replace"): void {
   const last = unwritten.at(-1);
   if (last && mode === "replace") {
     last.url = url;
+    keepUnwritten();
     return;
   }
   unwritten.push({ url, mode });
+  keepUnwritten();
   if (document.hidden) {
-    writeUrls();
+    detach(writeUrls(), "writeUrls");
   } else if (unwritten.length === 1) {
-    whenStill(() => whenIdle(writeUrls));
+    writeSoon();
   }
 }
 
@@ -601,7 +681,7 @@ export const workspace = {
     // This store's own writes are navigations too, each a shallow `goto`.
     const underWay = untrack(() => navigating.type);
     if (underWay !== null && underWay !== "goto") {
-      writeUrls();
+      detach(writeUrls(), "writeUrls");
     }
   },
 
@@ -780,6 +860,16 @@ export const workspace = {
    */
   overtaken(): void {
     unwritten.length = 0;
+    keepUnwritten();
+  },
+
+  /**
+   * The tab a reload came back to, its address not written before it
+   * (`leftUnwritten`): in front by the reader's hand, where the server,
+   * which knew the bar's address alone, may have landed on it itself.
+   */
+  get returned(): string | null {
+    return returned;
   },
 
   /**
@@ -1016,7 +1106,8 @@ export const workspace = {
    * `landed`: the tabs the server put in front of the board's address on a
    * desk, as `fillGroups` and `land` would ((app)/+layout.server.ts
    * `landOnDesk`): the address is replaced with the one in front, as theirs
-   * is. Whether it landed: the Shell then has no address to follow.
+   * is, unless a reload left addresses to write (`leftUnwritten`), which are
+   * the reader's. Whether it landed: the Shell then has no address to follow.
    */
   serve(
     served: WorkspaceV1 | null,
@@ -1038,7 +1129,9 @@ export const workspace = {
     if (landed.length === 0) {
       return false;
     }
-    project(focused().active, "replace");
+    if (unwritten.length === 0) {
+      project(focused().active, "replace");
+    }
     return true;
   },
 
@@ -1055,12 +1148,21 @@ export const workspace = {
  * The workspace, started: its open tabs held open in the working set and
  * followed for frames (follows.svelte.ts), and the URLs a hidden page will
  * draw no frame for written at once, with the Home Screen app's screen in
- * front kept for its next launch. The app starts it once (start.ts
+ * front kept for its next launch, and the addresses the page before a
+ * reload had not written taken up (`leftUnwritten`). The app starts it once (start.ts
  * `startApp`); importing this module starts none of it. Until then the
  * working set refuses a visit by name, no tab is followed, and a URL waits
  * for its frame. Returns its stop.
  */
 export function startWorkspace(): () => void {
+  if (unwritten.length === 0) {
+    unwritten.push(...leftUnwritten());
+    keepUnwritten();
+    if (unwritten.length > 0) {
+      returned = tabOfPath(address().pathname) ?? null;
+      writeSoon();
+    }
+  }
   const release = workingSet.holdOpen(() => workspace.openIds);
   const unfollow = followTabs({
     get openIds() {
@@ -1074,7 +1176,7 @@ export function startWorkspace(): () => void {
       return;
     }
     const { pathname, search } = address();
-    writeUrls();
+    detach(writeUrls(), "writeUrls");
     // The Home Screen app keeps the screen in front for its next launch
     // (prefs.ts `APP_SCREEN_PREF`): going to the background is the last
     // moment iOS lets it run before it may close it, with no pagehide.
