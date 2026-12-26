@@ -1091,7 +1091,7 @@ export function bootStage(
         scale: 1,
         tall: Math.ceil(card.getBoundingClientRect().height),
         whole: 1,
-        width: drawnWidth,
+        width: drawnWidth || windowRoom(),
       });
     }
   });

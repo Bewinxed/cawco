@@ -13,14 +13,17 @@
   import { commentWords } from "@cawco/core/words/comments";
   import { notSent } from "@cawco/core/words/held-sends";
   import { previewWords } from "@cawco/core/words/preview";
-  import { downState } from "@cawco/core/words/preview-down";
   import { sheetWords } from "@cawco/core/words/sheet";
   import { shellWords } from "@cawco/core/words/shell";
   import { sideWords } from "@cawco/core/words/side";
   import { waitWords } from "@cawco/core/words/waits";
   import { onDestroy, type Snippet, untrack } from "svelte";
   import { on } from "svelte/events";
-  import { BarItem, BarSegments } from "#lib/components/ui/bar-glass/index.js";
+  import {
+    BarGlass,
+    BarItem,
+    BarSegments,
+  } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import PendingContent, {
     whileIdle,
@@ -37,6 +40,7 @@
     IconComment,
     IconExternal,
     IconGlobe,
+    IconHistory,
     IconInteract,
     IconLock,
     IconMonitor,
@@ -75,7 +79,7 @@
   import type CommentRail from "./CommentRail.svelte";
   import CommentsButton from "./CommentsButton.svelte";
   import CommentsCard from "./CommentsCard.svelte";
-  import CoverState, { type CoverWaiting } from "./CoverState.svelte";
+  import CoverState from "./CoverState.svelte";
   import { ChangeTour, lineOfActivity } from "./change-tour.svelte";
   import { CommentKit } from "./comment-kit.svelte";
   import { NEXT_COMMENT } from "./comment-rows";
@@ -501,77 +505,29 @@
       !paneGraph.drawsBuild &&
       well.kind !== "ready",
   });
-  /** The well's state as it is drawn: no down state while the last build stands in the page's place, which the cover's line says instead. */
-  const wellShown = $derived<WellState>(
-    lastDrawing.stands && well.kind !== "loading" ? { kind: "ready" } : well
+  /** The last build is what he sees: drawn, with the live page neither drawn nor on its way. */
+  const buildStays = $derived(
+    lastDrawing.stands && well.kind !== "ready" && well.kind !== "loading"
   );
-  /** Try again, by what kept the page from being shown; none where only its session or its machine brings it back. */
-  const triesAgain = $derived.by((): PaneLineSaid["again"] => {
-    switch (well.kind) {
-      case "unopened":
-        return {
-          onclick: () => {
-            previewReach.addressTries += 1;
-          },
-          pending: previewReach.addressAsking,
-        };
-      case "unreached":
-        return {
-          onclick: () => {
-            previewReach.probe += 1;
-          },
-          pending: previewReach.probing,
-        };
-      case "down":
-        return downWays.onretry
-          ? { onclick: previewFrame.retry, pending: previewFrame.retrying }
-          : undefined;
-      case "loading":
-        return paneSubject.opening
-          ? { onclick: pressAgain }
-          : { onclick: previewFrame.retry, pending: previewFrame.retrying };
-      case "never-drawn":
-      case "not-loaded":
-      case "ready":
-      case "stage-error":
-      case "unrecorded":
-        return { onclick: previewFrame.retry, pending: previewFrame.retrying };
-      default:
-        return well satisfies never;
-    }
-  });
+  /** The well's state as it is drawn: no down state while the last build stands in the page's place. */
+  const wellShown = $derived<WellState>(buildStays ? { kind: "ready" } : well);
   /**
-   * Why the last build still stands in the live page's place; null while it
-   * doesn't, or while the live one is on its way. A hop Try again can't
-   * bring back (its machine away, its version gone) is named, for that is
-   * what the person can act on; any other is that it didn't load.
+   * What he sees is older than what its agent made since, and nothing newer
+   * comes by itself: its code doesn't build as it stands (core doc-meta.ts
+   * `unbuildable`), and its live stage isn't what draws it.
    */
-  const stoodFor = $derived.by((): CoverWaiting | null => {
-    if (
-      !lastDrawing.stands ||
-      well.kind === "ready" ||
-      well.kind === "loading"
-    ) {
-      return null;
-    }
-    return {
-      line:
-        well.kind === "down" && !triesAgain
-          ? sheetWords.lastBuildFor(
-              downState(well.down, previewFrame.downWhy, {
-                machine: downMachine,
-              }).title
-            )
-          : sheetWords.lastBuild,
-      still: true,
-    };
-  });
+  const older = $derived(
+    !!paneDoc.view?.unbuildable &&
+      (paneGraph.drawsBuild ? paneGraph.live !== "live" : buildStays)
+  );
   /** What the cover says while the page is on its way. */
   const waiting = $derived(well.kind === "loading" ? well.waiting : null);
-  /** What the cover's line says: the page on its way, or why the last build stands; null once the live page does. */
-  const coverSays = $derived(waiting ?? stoodFor);
+  /** Try again of a page on its way: a press the hub hasn't answered is asked anew, and any other loads again. */
+  const coverAgain = $derived(
+    paneSubject.opening ? () => pressAgain() : previewFrame.retry
+  );
   /** The cover is seen: the page on its way, with something to say of it or not yet, or the last build in its place. */
-  const coverSeen = $derived(well.kind === "loading" || stoodFor !== null);
+  const coverSeen = $derived(well.kind === "loading" || buildStays);
   /**
    * A cover stands over the page (the loading cover, or a down state's):
    * what it covers paints nothing meanwhile. Every layer in the well is
@@ -1548,8 +1504,26 @@
   </SideSurface>
 {/if}
 
-<!-- Changed since you looked: a glass among the tools over the drawing's foot (ChangesTag). -->
+<!-- What the drawing is to its agent's work now, a glass among the tools over
+     its foot: older than it, or changed since he looked (ChangesTag). -->
 {#snippet changesBar()}
+  {#if older}
+    <BarGlass form="group" title={sheetWords.olderWhy}>
+      <p
+        class="mark-line m-0 inline-flex items-center mark-inside px-items type-label text-tx-2"
+        data-slot="older-version"
+      >
+        <IconHistory
+          aria-hidden="true"
+          class="size-icon-16 flex-none"
+          data-box
+        />
+        <span class="whitespace-nowrap max-phone:sr-only"
+          >{sheetWords.older}</span
+        >
+      </p>
+    </BarGlass>
+  {/if}
   {#if changeTour.changeStops.length > 0 && !paneSubject.isCanvas}
     <ChangesTag
       at={changeTour.tour ? changeTour.tourAt : null}
@@ -1632,10 +1606,12 @@
   <div
     class={[
       "absolute inset-0 no-scrollbar overflow-auto fold-room-0 scheme-light scheme-dark:scheme-dark ground-here motion-safe:transition-[translate] motion-safe:duration-(--duration-fast) motion-safe:ease-out",
-      lastDrawing.stands ? "pointer-events-auto" : "opacity-1",
+      lastDrawing.stands
+        ? well.kind !== "ready" && "pointer-events-auto"
+        : "opacity-1",
       lastDrawing.stands &&
-        well.kind === "ready" &&
-        "pointer-events-none -translate-y-cover-line",
+        well.kind !== "loading" &&
+        "-translate-y-cover-line",
     ]}
     data-scheme={theme.resolved}
     data-slot="last-drawing"
@@ -1863,13 +1839,13 @@
       >
         {#if coverSeen}
           <div class="flex min-h-control-sm items-center">
-            {#if coverSays}
+            {#if waiting}
               <CoverState
-                onretry={triesAgain?.onclick}
-                retrying={waiting && stageCover.awaited !== "hub"
-                  ? false
-                  : triesAgain?.pending}
-                waiting={coverSays}
+                onretry={coverAgain}
+                retrying={stageCover.awaited === "hub" &&
+                  !paneSubject.opening &&
+                  previewFrame.retrying}
+                {waiting}
               />
             {/if}
           </div>

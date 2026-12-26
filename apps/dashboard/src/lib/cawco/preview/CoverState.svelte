@@ -1,11 +1,9 @@
 <script lang="ts" module>
-  /** What the line says of the page on its way, or of what stands in its place. */
+  /** What the line says of the page on its way. */
   export interface CoverWaiting {
     /** It has outlasted what it usually takes. */
     late?: boolean;
     line: string;
-    /** Nothing is on its way: the line says what stands, with no live mark. */
-    still?: boolean;
     /** How long it usually takes, in words, where that is known. */
     usual?: string;
   }
@@ -16,8 +14,7 @@
    * The preview's line while the page is on its way (PreviewPane
    * `stageWaiting`): the live mark, what is on its way and how long that
    * usually takes. Past that, it says in their place that it is late, with
-   * Try again. Where the page didn't come, it says what stands in its place,
-   * with Try again where that helps.
+   * Try again.
    */
   import { previewWords } from "@cawco/core/words/preview";
   import { sheetWords } from "@cawco/core/words/sheet";
@@ -43,11 +40,11 @@
   data-slot="cover-state"
 >
   <p class="mark-line m-0 flex min-w-0 items-start gap-items">
-    {#if !waiting.still}
-      <span class="mark-cell"><LiveDot /></span>
-    {/if}<span class="min-w-0">{late ? sheetWords.late : waiting.line}</span>
+    <span class="mark-cell"><LiveDot /></span><span class="min-w-0"
+      >{late ? sheetWords.late : waiting.line}</span
+    >
   </p>
-  {#if onretry && (late || waiting.still)}
+  {#if onretry && late}
     <!-- The cover takes no press; its way back does. -->
     <span class="pointer-events-auto inline-flex">
       <TryAgain

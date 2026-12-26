@@ -3025,13 +3025,11 @@ public enum Words {
         /// In their place once the wait has outlasted that, beside Try again.
         public static let late = "Taking longer than usual"
 
-        /// The panel's line over a design's last build, standing because the live one didn't load, beside Try again.
-        public static let lastBuild = "This is the last build"
+        /// Among the tools over a design's last build once its code, as its agent left it, doesn't build: what he sees is older than that.
+        public static let older = "Older version"
 
-        /// That line where Try again can't bring the live one back: `why`, a title with no full stop.
-        public static func lastBuildFor(why: String) -> String {
-            "\(why). This is the last build."
-        }
+        /// Its tooltip: why no newer one is here.
+        public static let olderWhy = "The newest version doesn't build yet."
 
         /// The app's compile error card's title (SheetStage.swift), before the error's `file:line:column`. The web's frame says its own failures (stage-host canvas).
         public static let errorTitle = "Doesn't compile:"

@@ -935,8 +935,8 @@ function framePage(
     over?: { again: () => void; story: string }
   ): HTMLElement {
     const again = () => {
-      // What every story stands on is loaded once a document: a new page asks for it again.
-      if (sharedFailed) {
+      // A document runs a module once, whatever came of it: what every story stands on, and a build's states file, which has one address, load again in a new page.
+      if (sharedFailed || built) {
         location.reload();
       } else {
         quietly(loadSection(section));
