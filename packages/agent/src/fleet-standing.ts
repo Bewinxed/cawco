@@ -16,7 +16,6 @@
  */
 import { join } from "node:path";
 import {
-  type FleetMcpConfig,
   type FleetMcpServer,
   type FleetMemoryDoc,
   type FleetPlugin,
@@ -30,11 +29,11 @@ import {
   itemKindOf,
   reportKeyOf,
 } from "@cawco/core/fleet-items";
-import { HOSTED_PREFIX } from "@cawco/core/gateway-paths";
 import { placedMemoryDir } from "@cawco/core/paths/claude";
 import { fleetMemoriesDir, fleetMemoryFile } from "@cawco/core/paths/fleet";
 import { type FleetMcpSet, readFleetMcpSet } from "./fleet-mcp-set";
 import { type FleetPlaceSet, placeSets } from "./fleet-place-set";
+import { isHosted } from "./host-key";
 
 type Unknown = Pick<PlacedFleetConfig, "places" | "unknown">;
 
@@ -99,11 +98,6 @@ const textAt = async (path: string): Promise<string | undefined> => {
   const file = Bun.file(path);
   return (await file.exists()) ? await file.text().catch(() => "") : undefined;
 };
-
-/** Whether `config` dials the agent's own gateway for a server it ran itself (mcp-host.ts). */
-const isHosted = (config: FleetMcpConfig): boolean =>
-  "url" in config &&
-  (URL.parse(config.url)?.pathname.startsWith(HOSTED_PREFIX) ?? false);
 
 /** The servers of `servers` named in `names`, each a row that launches as it was last launched. */
 const standingServers = (

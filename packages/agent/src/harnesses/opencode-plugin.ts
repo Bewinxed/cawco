@@ -34,8 +34,8 @@ import {
   harnessMcpUrl,
   OPEN_ITEMS_TOOL,
 } from "../delegation";
+import { hostKeyFiles } from "../host-key";
 import { readJsonOrLeave, writeJson } from "../json-file";
-import { hostKeyFiles } from "../mcp-host";
 import { MCP_CONNECT_MS } from "../mcp-status";
 import { CAWCO_PLUGIN_ID, SEND_NOW_METADATA } from "./opencode-client";
 import { opencodeCredentialFiles } from "./opencode-credentials";

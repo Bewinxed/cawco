@@ -43,7 +43,7 @@ import {
 import { processArgs } from "@cawco/core/process-identity";
 import { writeStateFileSync } from "@cawco/core/state-file";
 import { startedWith } from "./harnesses/command-env";
-import { hostKey } from "./mcp-host";
+import { hostKey } from "./host-key";
 import { newestOf } from "./newest-file";
 import { onTrial } from "./on-trial";
 import {
