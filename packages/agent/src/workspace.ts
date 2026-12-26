@@ -27,6 +27,8 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
+import { cloneDenies } from "@cawco/core/clone-denies";
+import { closedFolders } from "@cawco/core/closed-folders";
 import type { CommandResult } from "@cawco/core/commands/controls";
 import type { ControlArgs } from "@cawco/core/control-table";
 import { lockWhenFree, openDirLock, unlock } from "@cawco/core/flock";
@@ -3841,6 +3843,51 @@ const refusedClone = async (
   return await gitRefusal(workspace, access);
 };
 
+/** Whether the entry `path` of the clone at `top` is in a folder that a tool makes again (folder-inventory.ts). */
+const isInRemade = async (top: Bytes, path: Bytes): Promise<boolean> => {
+  for (const over of foldersAbove([path])) {
+    if (await isRemade(pathIn(top, over))) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/** The folders of workspace `workspace`'s clone that can't be opened (core closed-folders.ts), in words; undefined with none but CawCo's own stand-ins and what is in a folder a tool makes again. */
+const notOpenedIn = async (
+  { path }: WorkspaceRef,
+  access: CopyAccess
+): Promise<string | undefined> => {
+  const clone = access.at(path);
+  if (!(await lstat(clone).catch(unlessGone(undefined)))) {
+    return;
+  }
+  const { stderr, stdout } = await runInCopy(access, path, [
+    "sh",
+    "-c",
+    closedFolders('printf "%s\\0" "$at"'),
+  ]);
+  const closed = stdout.split("\0").filter(Boolean);
+  const failed = stderr.split("\n").filter(Boolean);
+  const denied = new Set(cloneDenies(clone).map((deny) => deny.path));
+  const own: string[] = [];
+  const others: string[] = [];
+  for (const entry of closed) {
+    const at = pathIn(bytesOf(clone), entry);
+    if (denied.has(textOf(at)) || (await isInRemade(bytesOf(clone), entry))) {
+      continue;
+    }
+    const isOwn = (await statAt(at))?.uid === BigInt(process.geteuid?.() ?? 0);
+    (isOwn ? own : others).push(pathWords(join(path, textOf(entry))));
+  }
+  if (own.length + others.length > 0) {
+    return heldWords.closed(own, others);
+  }
+  // The look says a line of its own for each folder it can't go into: any more are of something it could not read.
+  const [why] = failed.slice(closed.length);
+  return why === undefined ? undefined : heldWords.unlooked(why);
+};
+
 /**
  * {@link closeClone} once nothing runs in the copy but what reads it: what
  * it holds read ({@link holding}), then kept, or carried away and removed.
@@ -3866,7 +3913,10 @@ const readAndClose = async (
     // A git clone CawCo does not run git in is held, with why, for a
     // discard as for a keep: nothing of it can be read or carried, and only
     // a change to the clone itself lets it go.
-    const refused = await refusedClone(workspace, access);
+    // So is one with a folder nobody here can open: git says nothing of it.
+    const refused =
+      (await refusedClone(workspace, access)) ??
+      (await notOpenedIn(workspace, access));
     if (refused) {
       return {
         carry: null,

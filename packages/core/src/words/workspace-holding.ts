@@ -78,6 +78,23 @@ export const heldWords = {
     ),
   /** The folder itself is Locked in the Finder, or its access list forbids something. */
   folderLocked: "a lock on the folder itself",
+  /** Why a clone is not read ({@link WorkspaceHolding} `refused`): folders in it that can't be opened, each by its whole path, those of another user with whose. */
+  closed: (own: readonly string[], others: readonly string[]) =>
+    [
+      ...(own.length > 0
+        ? [
+            `${namedAndMore(own)} can't be opened with the permissions ${own.length === 1 ? "it has" : "they have"} (\`chmod -R u+rwX\` opens ${own.length === 1 ? "it" : "them"})`,
+          ]
+        : []),
+      ...(others.length > 0
+        ? [
+            `${namedAndMore(others)} can't be opened, as ${others.length === 1 ? "it belongs" : "they belong"} to another user (\`sudo chown -R\` to yours opens ${others.length === 1 ? "it" : "them"}, or delete ${others.length === 1 ? "it" : "them"} with sudo)`,
+          ]
+        : []),
+    ].join(", and "),
+  /** The same, where the look itself failed: in the system's words. */
+  unlooked: (why: string) =>
+    `not all of its folders could be gone into (${why})`,
   /** Neither tracked, untracked nor ignored as git tells it. */
   unlisted: (paths: readonly string[]) =>
     countedNamed(paths, "entry git doesn't list", "entries git doesn't list"),
