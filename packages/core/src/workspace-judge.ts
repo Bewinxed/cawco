@@ -597,7 +597,8 @@ const judge = (policy: Policy, path: string, access: Access): Verdict => {
  * Whether `policy` lets a harness `access` `real`, a real path that `path`
  * names. Reads: the deeper of the deepest `denyRead` and `allowRead` entry
  * over it decides, a tie denies. Writes: a `denyWrite` entry over it refuses,
- * and so does no `allowWrite` entry over it.
+ * and so does no `allowWrite` entry over it, or a deeper `denyRead` one: what
+ * is hidden in a folder that is written is not written.
  */
 const judgeReal = (
   policy: Policy,
@@ -634,7 +635,11 @@ const judgeReal = (
       `${named} lies in ${denied}, which this workspace never writes: the host reads it outside any boundary. ${elsewhere(policy)}`
     );
   }
-  if (deepest(policy.allowWrite, real) === undefined) {
+  const written = deepest(policy.allowWrite, real);
+  if (
+    written === undefined ||
+    (deepest(policy.denyRead, real)?.length ?? 0) > written.length
+  ) {
     return refused(
       `${named} is outside what this workspace writes. ${elsewhere(policy)}`
     );
