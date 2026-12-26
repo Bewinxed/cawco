@@ -208,15 +208,24 @@
            wraps under a line clamp, a -webkit-box the trim does not reach:
            it is a box there (`data-box`), its lines whole and unpadded, and
            its row of the grid grows with them. -->
+      <!-- The box a cut name is uncovered through as its column widens
+           (motion/rows `data-flip-cell`). -->
       <span
-        data-slot="title"
-        data-box={phone || undefined}
-        class="min-w-0 overflow-clip leading-icon-20 text-ellipsis whitespace-nowrap text-tx type-label group-data-phone/row:line-clamp-2 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-20 group-data-phone/row:font-medium group-data-phone/row:whitespace-normal group-data-phone/row:type-body group-data-phone/row:line-clamp-std-2"
-        title={tip}
-        {@attach said(titleRuns, shown)}
-      ></span>
+        class="mark-line flex min-w-0 items-baseline overflow-clip fold-flat"
+        data-box
+        data-flip-cell="cut"
+      >
+        <span
+          data-slot="title"
+          data-box={phone || undefined}
+          class="min-w-0 overflow-clip leading-icon-20 text-ellipsis whitespace-nowrap text-tx type-label group-data-phone/row:line-clamp-2 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-20 group-data-phone/row:font-medium group-data-phone/row:whitespace-normal group-data-phone/row:type-body group-data-phone/row:line-clamp-std-2"
+          title={tip}
+          {@attach said(titleRuns, shown)}
+        ></span>
+      </span>
       {#if ago}
         <span
+          data-flip-cell
           data-slot="num"
           class="flex-none leading-icon-16 text-tx-2 type-meta num group-data-phone/row:@max-sm/find-row:ms-auto"
           aria-hidden="true"
@@ -238,7 +247,11 @@
         data-box
       >
         {#if row.project}
-          <span class="flex min-w-0 @sm/find-row:ps-groups" data-box>
+          <span
+            class="flex min-w-0 @sm/find-row:ps-groups"
+            data-box
+            data-flip-cell
+          >
             {@render marked(
               row.project,
               IconFolder,
@@ -252,6 +265,7 @@
             inProjects ? "@sm/find-row:col-start-2" : "@sm/find-row:col-span-2",
           ]}
           data-box
+          data-flip-cell
         >
           {#each facts as fact, at (fact)}
             {#if at === 0 && onMachine}
