@@ -6,8 +6,8 @@
    * diff loads the library.
    */
   import { fileChanges } from "@cawco/core/tool-presentation";
+  import { parsePatchFiles } from "@pierre/diffs/parse-patch";
   import DiffView from "./DiffView.svelte";
-  import { diffLibrary } from "./diff-library";
 
   let {
     input,
@@ -25,9 +25,7 @@
     patch !== undefined &&
       changes.length > 0 &&
       changes.every((change) => !(change.oldContent || change.newContent))
-      ? (await diffLibrary())
-          .parsePatchFiles(patch)
-          .flatMap((parsed) => parsed.files)
+      ? parsePatchFiles(patch).flatMap((parsed) => parsed.files)
       : null
   );
 </script>

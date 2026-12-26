@@ -19,18 +19,6 @@ const AWAITS = new Map([
     "src/lib/platform/served-root/ServedRoot.svelte",
     "awaits on the server alone: a browser has no `serverRender`",
   ],
-  [
-    "src/lib/components/features/DiffView.svelte",
-    "a diff keeps no room before its library is in: a card opened with it would open empty, then jump",
-  ],
-  [
-    "src/lib/components/features/DiffModal.svelte",
-    "opened from a diff already drawn, so its library is in",
-  ],
-  [
-    "src/lib/components/features/FileDiffs.svelte",
-    "draws DiffView, which waits for the same library",
-  ],
 ]);
 
 const FUNCTION = /Function/u;

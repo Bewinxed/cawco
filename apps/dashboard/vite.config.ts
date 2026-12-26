@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import type http from "node:http";
 import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   BROWSER_HEADERS,
   crossSiteRefusal,
@@ -66,6 +67,10 @@ const BUILD_OUT = ".build-next";
 const DEV_HUB = process.env.CAWCO_DEV_HUB_URL;
 /** tldts by its package name alone (`resolve.alias` below). */
 const TLDTS = /^tldts$/u;
+/** The files of @pierre/diffs that read a change, each by the name src/diff-parser.d.ts gives it (`resolve.alias` below). */
+const DIFF_PARSER = fileURLToPath(
+  new URL("node_modules/@pierre/diffs/dist/utils/", import.meta.url)
+);
 /** The hub's socket, as the browser opens it on this server. */
 const HUB_SOCKET = /^\/ws(?:[/?]|$)/u;
 
@@ -575,7 +580,23 @@ export default defineConfig(({ command }) => {
        * keep Svelte's server code out of the client (vite-plugin-svelte
        * warns of it).
        */
-      alias: [{ find: TLDTS, replacement: "tldts/dist/index.esm.min.js" }],
+      alias: [
+        { find: TLDTS, replacement: "tldts/dist/index.esm.min.js" },
+        // The diff library's parser alone, which a page reads a change's room
+        // with before its first diff (features/DiffRuler). The package
+        // publishes one door, and a named import through it brought the whole
+        // library, 2.1 MB, into every page: Rolldown (1.4.0) keeps a module
+        // both a page and a late import reach in one chunk. By their files
+        // the two are 40 KB.
+        {
+          find: "@pierre/diffs/parse-file",
+          replacement: `${DIFF_PARSER}parseDiffFromFile.js`,
+        },
+        {
+          find: "@pierre/diffs/parse-patch",
+          replacement: `${DIFF_PARSER}parsePatchFiles.js`,
+        },
+      ],
     },
     optimizeDeps: {
       /**
@@ -640,6 +661,10 @@ export default defineConfig(({ command }) => {
         // workspace's checkout had it), the first server render ends in
         // "Cannot find package '~icons'".
         "@cawco/icons",
+        // The diff parser's own packages (`resolve.alias`): bundled with it,
+        // since the server finds only the dashboard's own beside it.
+        "diff",
+        "@pierre/patches",
       ],
     },
   };

@@ -92,6 +92,15 @@ const houseLook = (host: Element) => ({
 });
 
 /**
+ * A wrapped diff has no sideways scroller, so no room for one's track is
+ * taken off its foot (the library measures the browser's): it is as deep as
+ * its head everywhere, which its room is kept by (DiffRuler).
+ */
+const NO_TRACK = `:host {
+  --diffs-scrollbar-gutter-override: 0px;
+}`;
+
+/**
  * A FileDiff on the house theme, in the scheme of the box it is drawn in
  * (`host`), told again on every switch of the app's theme. Call it inside an
  * effect (an attachment): the switch is followed for as long as that effect
@@ -104,6 +113,7 @@ export function houseDiff(
   const diff = new FileDiff<undefined, undefined>({
     ...layout,
     ...houseLook(host),
+    unsafeCSS: `${CODE_FACE}\n${NO_TRACK}`,
   });
   $effect(() => {
     diff.setThemeType(schemeOf(host, theme.resolved));
