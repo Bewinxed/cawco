@@ -50,6 +50,7 @@ import { pageDocName, tendDeviceDocs } from "@cawco/core/doc-link";
 import type { MapDoc } from "@cawco/core/doc-maps";
 import { mapsOf, PIN_MAPS } from "@cawco/core/doc-maps";
 import { docMeta } from "@cawco/core/doc-meta";
+import type { Taken } from "@cawco/core/doc-swap";
 import { pageWaits } from "@cawco/core/held-sends";
 import type { InkGroup } from "@cawco/core/ink";
 import { pageByOf } from "@cawco/core/stage";
@@ -167,11 +168,7 @@ export interface ArtifactHold {
 }
 
 /** Hears doc `generation`'s whole state, then each change to it, as the worker says them (doc-wire.ts `replica`). */
-type Replica = (
-  generation: number,
-  update: Uint8Array,
-  taken?: Uint8Array
-) => void;
+type Replica = (generation: number, update: Uint8Array, taken?: Taken) => void;
 
 /**
  * What a canvas's host page takes from the overlay: the doc's hold now and

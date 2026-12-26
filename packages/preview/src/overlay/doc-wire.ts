@@ -17,6 +17,7 @@
  */
 
 import type { ChoiceChange } from "@cawco/core/choices";
+import type { Taken } from "@cawco/core/doc-swap";
 
 /** One write to a mirrored map: a key set to a plain value, or deleted. */
 export type WriteOp =
@@ -152,13 +153,12 @@ export type FromWorker =
   | { keys: string[]; reason: string; type: "unkept" }
   /**
    * Doc `generation`'s whole state, or one change to it, for the page's
-   * replica. `taken`, where it took a replaced doc's place: the record (core
-   * doc-swap.ts `retire`) of all the worker held of that one, which it holds
-   * now; what the page wrote there past it is the page's to carry.
+   * replica. `taken`, where it took a replaced doc's place: what the page
+   * wrote on that one past it is the page's to carry.
    */
   | {
       generation: number;
-      taken?: Uint8Array;
+      taken?: Taken;
       type: "replica";
       update: Uint8Array;
     }

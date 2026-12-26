@@ -43,6 +43,7 @@ import { docMeta, getMeta } from "@cawco/core/doc-meta";
 import {
   carryOver,
   docSwap,
+  heldDoc,
   MESSAGE_REPLACED,
   type Retired,
   retiredFrom,
@@ -461,7 +462,7 @@ export function joinArtifact(
     return new IndexeddbPersistence(deviceDocName(artifactId), into);
   }
 
-  let doc = new Doc();
+  let doc = heldDoc();
   let kept = keepOnDevice(doc);
   let provider = join(doc);
   let stalls = watchStalls(provider);
@@ -642,7 +643,7 @@ export function joinArtifact(
     kept = null;
     swap.drop();
     doc.destroy();
-    doc = new Doc();
+    doc = heldDoc();
     const fresh = doc;
     (refusedCopy?.clearData() ?? Promise.resolve())
       .catch(() => undefined)
