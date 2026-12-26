@@ -4996,6 +4996,54 @@
     }
   }
 }
+/* A diff's room before the library that draws it is in (DiffRuler): its own
+   lines in the columns the library's sheet lays them in (@pierre/diffs
+   dist/style.js, wrapped), so they wrap where the drawn ones will. The line
+   numbers' column is their digits with two characters before and one after,
+   and its 2px edge; a split's halves keep a hairline each between them. A
+   cut line ends in the library's button for the rest of it. */
+@utility diff-ruler {
+  --diff-numbers: calc((var(--diff-digits) + 3) * 1ch + 2px);
+  display: grid;
+  grid-template-columns: var(--diff-numbers) minmax(0, 1fr);
+  padding-block: var(--diff-gap);
+  overflow-wrap: anywhere;
+  tab-size: 2;
+  white-space: pre-wrap;
+  &[data-split] {
+    grid-template-columns:
+      var(--diff-numbers) minmax(0, 1fr)
+      calc(var(--diff-numbers) + 1px) minmax(0, 1fr);
+  }
+  & > [data-cell] {
+    grid-column: 2;
+    padding-inline: 1ch;
+  }
+  & > [data-cell="before"] {
+    border-inline-end: 1px solid transparent;
+  }
+  & > [data-cell="after"] {
+    grid-column: 4;
+  }
+  & > [data-bar] {
+    grid-column: 1 / -1;
+    block-size: var(--diff-bar);
+    margin-block: var(--diff-gap);
+  }
+  & > [data-bar="first"] {
+    margin-block-start: 0;
+  }
+  & > [data-bar="last"] {
+    margin-block-end: 0;
+  }
+  & [data-cut] {
+    display: inline-block;
+    block-size: calc(1lh * 0.6);
+    inline-size: calc(1lh * 1.1);
+    margin-inline: calc(1ch / 2);
+    vertical-align: calc(1lh * -0.1);
+  }
+}
 /* A list's row folding shut behind what flew out of it (`data-flown`: the
    stop tray's), and giving back the gap over it, before its list lets it go:
    the row is the track, its content the clip. With less motion it fades

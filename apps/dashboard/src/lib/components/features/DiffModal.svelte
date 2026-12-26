@@ -13,58 +13,41 @@
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { crossIn, crossOut } from "#lib/platform/arrives.js";
+  import LateModule from "#lib/platform/LateModule.svelte";
   import DiffLayoutSwitch from "./DiffLayoutSwitch.svelte";
-  import { fileName, languageOf } from "./diff-language";
-  import { diffLayout } from "./diff-layout.svelte";
-  import { diffLibrary } from "./diff-library";
+  import { type DiffStyle, diffLayout } from "./diff-layout.svelte";
+  import { type DiffLibrary, diffLibrary } from "./diff-library";
 
   interface Props {
-    fileDiff?: FileDiffMetadata;
+    /** The change, as the library reads it. */
+    fileDiff: FileDiffMetadata;
     filePath: string;
-    newContent: string;
-    oldContent: string;
     onClose: () => void;
   }
 
-  let { filePath, oldContent, newContent, onClose, fileDiff }: Props = $props();
-  const { houseDiff, parseDiffFromFile } = await diffLibrary();
+  let { filePath, onClose, fileDiff }: Props = $props();
   // The parent unmounts us on `onClose`, so the close runs through the
   // dialog first and only hands back once its exit has finished.
   let open = $state(true);
 
   /** Draws the diff into a layer in `style`, and clears it when the layer goes. */
-  const drawn = (style: "unified" | "split") => (layer: HTMLElement) => {
-    const lang = languageOf(filePath);
-    const name = fileName(filePath);
-    const diff = houseDiff(layer, {
-      disableFileHeader: true,
-      diffStyle: style,
-      expandUnchanged: !fileDiff?.isPartial,
-      hunkSeparators: "line-info",
-    });
-    diff.render({
-      ...(fileDiff
-        ? { fileDiff }
-        : {
-            oldFile: { name, contents: oldContent, lang },
-            newFile: { name, contents: newContent, lang },
-          }),
-      containerWrapper: layer,
-    });
-    return () => diff.cleanUp();
-  };
+  const drawn =
+    ({ houseDiff }: DiffLibrary, style: DiffStyle) =>
+    (layer: HTMLElement) => {
+      const diff = houseDiff(layer, {
+        disableFileHeader: true,
+        diffStyle: style,
+        expandUnchanged: !fileDiff.isPartial,
+        hunkSeparators: "line-info",
+      });
+      diff.render({ containerWrapper: layer, fileDiff });
+      return () => diff.cleanUp();
+    };
 
   const stats = $derived.by(() => {
-    const name = fileName(filePath);
-    const parsed =
-      fileDiff ??
-      parseDiffFromFile(
-        { name, contents: oldContent },
-        { name, contents: newContent }
-      );
     let additions = 0;
     let deletions = 0;
-    for (const hunk of parsed.hunks) {
+    for (const hunk of fileDiff.hunks) {
       additions += hunk.additionLines;
       deletions += hunk.deletionLines;
     }
@@ -114,18 +97,22 @@
         class: "relative flex-auto min-h-0 overflow-auto fold-flat",
       })}
     >
-      {#key diffLayout.style}
-        <div
-          data-slot="layer"
-          class="min-h-full"
-          style:--diffs-font-size="var(--text-base)"
-          style:--diffs-line-height="var(--leading-base)"
-          style:--diffs-bg-separator-override="var(--ground-down)"
-          in:crossIn
-          out:crossOut
-          {@attach drawn(diffLayout.style)}
-        ></div>
-      {/key}
+      <LateModule load={diffLibrary}>
+        {#snippet children(library)}
+          {#key diffLayout.style}
+            <div
+              data-slot="layer"
+              class="min-h-full"
+              style:--diffs-font-size="var(--text-base)"
+              style:--diffs-line-height="var(--leading-base)"
+              style:--diffs-bg-separator-override="var(--ground-down)"
+              in:crossIn
+              out:crossOut
+              {@attach drawn(library, diffLayout.style)}
+            ></div>
+          {/key}
+        {/snippet}
+      </LateModule>
     </div>
   </Dialog.Content>
 </Dialog.Root>

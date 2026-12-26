@@ -3,15 +3,15 @@
   import { waitWords } from "@cawco/core/words/waits";
   /**
    * A diff inline, in a box up to 400px tall, with a button that opens it
-   * full size. The library draws nothing until its highlighter has loaded
-   * (the first diff of a page waits for it), so the body stands its
-   * skeleton at the height the rows will take (the hunks' rows at the
-   * library's 20px line, under the cap), the rows drawn unseen under it,
-   * and hands its place to them once they have drawn; any difference in
-   * height tweens. A diff that fails to draw says why in the box, with a
-   * retry.
+   * full size. The library that draws it loads with the page's first diff
+   * (diff-library.ts), and draws nothing until its highlighter has too, so
+   * the body stands its skeleton over the diff's own lines, unseen
+   * (DiffRuler), at the height the rows will take from the first frame, and
+   * hands its place to them once they have drawn. A diff that fails to draw
+   * says why in the box, with a retry.
    */
   import type { FileDiffMetadata } from "@pierre/diffs";
+  import { parseDiffFromFile } from "@pierre/diffs/parse-file";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import pickersDiffBones from "#lib/components/ui/skeleton/bones/pickers-diff.bones.json";
@@ -21,12 +21,14 @@
   import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
+  import LateModule from "#lib/platform/LateModule.svelte";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import DiffLayoutSwitch from "./DiffLayoutSwitch.svelte";
   import DiffModal from "./DiffModal.svelte";
+  import DiffRuler from "./DiffRuler.svelte";
   import { fileName, languageOf } from "./diff-language";
   import { type DiffStyle, diffLayout } from "./diff-layout.svelte";
-  import { diffLibrary } from "./diff-library";
+  import { type DiffLibrary, diffLibrary } from "./diff-library";
 
   const primary = claimPrimary();
 
@@ -55,25 +57,12 @@
     cap = "calc(var(--spacing) * 100)",
     named = true,
   }: Props = $props();
-  const { houseDiff, isHighlighterLoaded, parseDiffFromFile } =
-    await diffLibrary();
   let showModal = $state(false);
-  /**
-   * The rows are in the box. With the highlighter loaded (every diff after
-   * the page's first) the library draws as it is asked, so there is nothing
-   * to stand in for.
-   */
-  let drawn = $state(isHighlighterLoaded());
+  /** The rows are in the box. */
+  let drawn = $state(false);
   let failure = $state<string | null>(null);
   /** Bumped by Retry: the box is drawn again from scratch. */
   let attempt = $state(0);
-
-  /** The library's row height, the bar over the lines it leaves out and the gap round it, the padding round its rows; the scroller's foot; the box's height before it scrolls. */
-  const ROW = 20;
-  const BAR = 32;
-  const GAP = 8;
-  const FOOT = 9;
-  const CAP = 400;
 
   /**
    * Both sides as drawn. Where both end their last line alike with no
@@ -100,73 +89,58 @@
     };
   });
 
-  /** The height the drawn rows will take, in the layout they draw in: none where the two sides are the same. */
-  const expected = $derived.by(() => {
-    const { additionLines, hunks, isPartial } =
-      fileDiff ?? parseDiffFromFile(files.oldFile, files.newFile);
-    if (hunks.length === 0) {
-      return 0;
-    }
-    const split = diffLayout.style === "split";
-    const rows = hunks.reduce(
-      (sum, hunk) =>
-        sum + (split ? hunk.splitLineCount : hunk.unifiedLineCount),
-      0
-    );
-    // A bar stands over the lines left out before a hunk, a gap off it on
-    // each side that has rows, and one after the last hunk of a whole file.
-    const bars = hunks.reduce(
-      (sum, { collapsedBefore }, at) =>
-        sum + (collapsedBefore > 0 ? BAR + (at === 0 ? GAP : 2 * GAP) : 0),
-      0
-    );
-    const last = hunks.at(-1);
-    const after =
-      last &&
-      !isPartial &&
-      last.additionStart + last.additionCount - 1 < additionLines.length
-        ? GAP + BAR
-        : 0;
-    return Math.min(CAP, 2 * GAP + rows * ROW + bars + after + FOOT);
-  });
+  /** The change as the library reads it: what its room is kept from, and what is drawn. */
+  const parsed = $derived(
+    fileDiff ?? parseDiffFromFile(files.oldFile, files.newFile)
+  );
+  /** Lines enough to fill the box: all of them where nothing cuts it, else far more than its cap holds. */
+  const most = $derived(cap === "none" ? Number.POSITIVE_INFINITY : 100);
 
   /**
    * Draws the diff into the box in the person's layout (unified until they
    * choose split in its head); `drawn` once it has a height.
    */
-  const draw = (_attempt: number, style: DiffStyle) => (box: HTMLElement) => {
-    const diff = houseDiff(box, {
-      diffStyle: style,
-      disableFileHeader: true,
-    });
-    // In the next frame (frameObserver): drawn, the box stops holding its
-    // expected height. The rows' own element tells it: the box has its
-    // foot's padding before it has a row, and let go of that early it shuts
-    // to the padding and the rows then land at once.
-    const sizes = frameObserver(() => {
-      const rows = box.firstElementChild;
-      if (
-        expected === 0 ||
-        (rows instanceof HTMLElement && rows.offsetHeight > 0)
-      ) {
-        drawn = true;
-        sizes.disconnect();
-      }
-    });
-    try {
-      diff.render({
-        ...(fileDiff ? { fileDiff } : files),
-        containerWrapper: box,
+  const draw =
+    ({ houseDiff, isHighlighterLoaded }: DiffLibrary, style: DiffStyle) =>
+    (box: HTMLElement) => {
+      const diff = houseDiff(box, {
+        diffStyle: style,
+        disableFileHeader: true,
       });
-      sizes.observe(box.firstElementChild ?? box);
-    } catch (caught) {
-      failure = failureWords(caught);
-    }
-    return () => {
-      sizes.disconnect();
-      diff.cleanUp();
+      // In the next frame (frameObserver): drawn, the box stops holding its
+      // expected height. The rows' own element tells it: the box has its
+      // foot's padding before it has a row, and let go of that early it shuts
+      // to the padding and the rows then land at once.
+      const sizes = frameObserver(() => {
+        const rows = box.firstElementChild;
+        if (
+          parsed.hunks.length === 0 ||
+          (rows instanceof HTMLElement && rows.offsetHeight > 0)
+        ) {
+          drawn = true;
+          sizes.disconnect();
+        }
+      });
+      try {
+        diff.render({
+          containerWrapper: box,
+          fileDiff: parsed,
+        });
+        // With the highlighter loaded (every diff after the page's first) the
+        // library draws as it is asked: there is nothing to stand in for.
+        if (isHighlighterLoaded()) {
+          drawn = true;
+        } else {
+          sizes.observe(box.firstElementChild ?? box);
+        }
+      } catch (caught) {
+        failure = failureWords(caught);
+      }
+      return () => {
+        sizes.disconnect();
+        diff.cleanUp();
+      };
     };
-  };
 
   function retry() {
     failure = null;
@@ -222,8 +196,9 @@
     </div>
   {/if}
 
-  <!-- The rows lay out unseen under the skeleton, at the height they will
-       take, and it hands its place to them once they have drawn. -->
+  <!-- The rows lay out unseen under the skeleton, which stands at the height
+       they will take (DiffRuler) and hands its place to them once they have
+       drawn. -->
   <div data-slot="body" class="relative grid" {@attach morph()}>
     {#if failure}
       <div
@@ -239,11 +214,18 @@
         >
       </div>
     {:else}
-      <div
-        class="row-start-1 col-start-1 min-w-0"
-        style:height={drawn ? undefined : `${expected}px`}
-      >
+      <div class="row-start-1 col-start-1 grid min-w-0">
+        {#if !drawn}
+          <!-- In a box as the rows': the same cap, the same room at its foot. -->
+          <div
+            class="row-start-1 col-start-1 min-w-0 kit-edge-fade-block overflow-clip"
+            style:max-block-size={cap}
+          >
+            <DiffRuler diff={parsed} {most} layout={diffLayout.style} />
+          </div>
+        {/if}
         <SkeletonOf
+          class="row-start-1 col-start-1 min-w-0"
           label={waitWords.diff}
           bones={pickersDiffBones}
           fill
@@ -251,13 +233,17 @@
           mounted
           place="pickers:diff"
         >
-          {#key `${attempt}:${diffLayout.style}`}
-            <div
-              class="kit-edge-fade-block min-w-0 overflow-auto"
-              style:max-block-size={cap}
-              {@attach draw(attempt, diffLayout.style)}
-            ></div>
-          {/key}
+          <LateModule load={diffLibrary}>
+            {#snippet children(library)}
+              {#key `${attempt}:${diffLayout.style}`}
+                <div
+                  class="kit-edge-fade-block min-w-0 overflow-auto"
+                  style:max-block-size={cap}
+                  {@attach draw(library, diffLayout.style)}
+                ></div>
+              {/key}
+            {/snippet}
+          </LateModule>
         </SkeletonOf>
       </div>
     {/if}
@@ -266,10 +252,8 @@
 
 {#if showModal}
   <DiffModal
-    {fileDiff}
+    fileDiff={parsed}
     {filePath}
-    newContent={sides.new}
-    oldContent={sides.old}
     onClose={() => {
       showModal = false;
     }}
