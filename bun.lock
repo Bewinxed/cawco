@@ -236,7 +236,7 @@
     },
     "packages/cli": {
       "name": "@cawco/cli",
-      "version": "0.1.22",
+      "version": "0.1.23",
       "bin": {
         "cawco": "./src/cli.ts",
       },
