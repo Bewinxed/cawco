@@ -63,7 +63,10 @@ import {
 import { unhandled } from "@cawco/core/unhandled";
 import { WIRE_PENDING, WireAssembler } from "@cawco/core/wire";
 import { FetchInterceptor } from "@mswjs/interceptors/fetch";
-import { WebSocketInterceptor } from "@mswjs/interceptors/WebSocket";
+import {
+  type WebSocketData,
+  WebSocketInterceptor,
+} from "@mswjs/interceptors/WebSocket";
 import { createDecoder, readVarUint } from "lib0/decoding";
 import {
   createEncoder,
@@ -128,17 +131,23 @@ export interface StoryHub {
  * kept on the page under a symbol of its own, as the interceptors keep the
  * globals they replace: a states file's stories can each load this module
  * afresh, and a second copy taking the network again finds the page's
- * WebSocket already replaced (@mswjs/interceptors PatchesRegistry).
+ * WebSocket already replaced (@mswjs/interceptors PatchesRegistry). The
+ * sockets' listeners go on with that one take, and the page may outlive an
+ * edit to this module (a design's stage keeps its page), so they answer
+ * nothing themselves: each connection goes to the `meet` and `meetDoc` of
+ * the copy that stood the hub last.
  */
 interface Stand {
   hub: StoryHub;
+  meet: typeof meet;
+  meetDoc: typeof meetDoc;
   taken: ReturnType<typeof takeNetwork> | null;
 }
 const STAND = Symbol.for("cawco.story-hub");
 const page = globalThis as typeof globalThis & { [STAND]?: Stand };
 /** The page's stand, made the first time a story asks for it. */
 const standOf = (): Stand => {
-  page[STAND] ??= { hub: {}, taken: null };
+  page[STAND] ??= { hub: {}, meet, meetDoc, taken: null };
   return page[STAND];
 };
 
@@ -330,36 +339,42 @@ export function letGoOnClose(client: SocketClient): void {
   });
 }
 
-/** The page's socket to the hub, answered as the hub answers it: its clients that stand open, and its handler. */
-function hubSocket(): { open: Set<SocketClient>; socket: WebSocketHandler } {
-  const open = new Set<SocketClient>();
-  const link = ws.link(HUB_SOCKET);
-  const socket = link.addEventListener("connection", ({ client }) => {
-    open.add(client);
-    client.addEventListener("close", () => open.delete(client));
-    letGoOnClose(client);
-    const reach = standOf().hub.reach ?? "reached";
-    if (reach === "closed") {
-      client.close();
+/** One connection of the page's socket to the hub, answered as the hub answers it; `open` holds it while it stands. */
+function meet(client: SocketClient, open: Set<SocketClient>): void {
+  open.add(client);
+  client.addEventListener("close", () => open.delete(client));
+  letGoOnClose(client);
+  const reach = standOf().hub.reach ?? "reached";
+  if (reach === "closed") {
+    client.close();
+    return;
+  }
+  const parts = new WireAssembler();
+  const reply = (message: unknown) => client.send(JSON.stringify(message));
+  client.addEventListener("message", (event) => {
+    // Let go of ({@link hubLetsGo}): nothing it sends arrives.
+    if (!open.has(client)) {
       return;
     }
-    const parts = new WireAssembler();
-    const reply = (message: unknown) => client.send(JSON.stringify(message));
-    client.addEventListener("message", (event) => {
-      // Let go of ({@link hubLetsGo}): nothing it sends arrives.
-      if (!open.has(client)) {
-        return;
-      }
-      const message = parts.take(JSON.parse(String(event.data)));
-      if (message !== WIRE_PENDING) {
-        take(message, reply);
-      }
-    });
-    if (reach === "reached") {
-      // Sent once the socket stands open: the board is the hub's first word.
-      setTimeout(() => reply(board()));
+    const message = parts.take(JSON.parse(String(event.data)));
+    if (message !== WIRE_PENDING) {
+      take(message, reply);
     }
   });
+  if (reach === "reached") {
+    // Sent once the socket stands open: the board is the hub's first word.
+    setTimeout(() => reply(board()));
+  }
+}
+
+/** The page's socket to the hub: its clients that stand open, and its handler. */
+function hubSocket(): { open: Set<SocketClient>; socket: WebSocketHandler } {
+  const open = new Set<SocketClient>();
+  const socket = ws
+    .link(HUB_SOCKET)
+    .addEventListener("connection", ({ client }) => {
+      standOf().meet(client, open);
+    });
   return { open, socket };
 }
 
@@ -369,9 +384,8 @@ const DOC_SOCKET = /\/ws\/artifact\/[^/]+\/(?<artifact>[^/?]+)/u;
 /** y-websocket's sync message type (its server's `messageSync`, hub artifacts/sync.ts). */
 const MESSAGE_SYNC = 0;
 
-/** Each artifact's doc on this hub, by its id: one a page, as the hub keeps one. */
-const docs = new Map<string, Doc>();
-const docOf = (artifact: string): Doc => {
+/** The doc of artifact `artifact` among `docs`, made the first time it is asked for. */
+const docOf = (docs: Map<string, Doc>, artifact: string): Doc => {
   const doc = docs.get(artifact) ?? new Doc();
   docs.set(artifact, doc);
   return doc;
@@ -387,50 +401,58 @@ const syncMessage = (
   return encoder;
 };
 
-/** An artifact's doc socket, synced as the hub syncs it. */
-const docSocket = (): WebSocketHandler =>
-  ws.link(DOC_SOCKET).addEventListener("connection", ({ client }) => {
-    letGoOnClose(client);
-    const artifact = DOC_SOCKET.exec(client.url.pathname)?.groups?.artifact;
-    if (!artifact) {
+/** One connection of an artifact's doc socket, synced as the hub syncs it, with the doc `docs` holds for it. */
+function meetDoc(client: SocketClient, docs: Map<string, Doc>): void {
+  letGoOnClose(client);
+  const artifact = DOC_SOCKET.exec(client.url.pathname)?.groups?.artifact;
+  if (!artifact) {
+    return;
+  }
+  const doc = docOf(docs, decodeURIComponent(artifact));
+  const syncFrom = (bytes: Uint8Array) => {
+    const decoder = createDecoder(bytes);
+    // Awareness and the hub's own kinds go unanswered, as the hub answers none of them.
+    if (readVarUint(decoder) !== MESSAGE_SYNC) {
       return;
     }
-    const doc = docOf(decodeURIComponent(artifact));
-    const syncFrom = (bytes: Uint8Array) => {
-      const decoder = createDecoder(bytes);
-      // Awareness and the hub's own kinds go unanswered, as the hub answers none of them.
-      if (readVarUint(decoder) !== MESSAGE_SYNC) {
-        return;
-      }
-      const reply = syncMessage((encoder) =>
-        readSyncMessage(decoder, encoder, doc, null)
-      );
-      // A step 2 or an update the doc took asks nothing back.
-      if (length(reply) > 1) {
-        client.send(toUint8Array(reply));
-      }
-    };
-    client.addEventListener("message", ({ data }) => {
-      if (data instanceof Blob) {
-        detach(
-          data.arrayBuffer().then((bytes) => syncFrom(new Uint8Array(bytes))),
-          "story hub doc"
-        );
-      } else if (typeof data !== "string") {
-        syncFrom(
-          ArrayBuffer.isView(data)
-            ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-            : new Uint8Array(data)
-        );
-      }
-    });
-    // Sent once the socket stands open, as the hub opens with its step 1.
-    setTimeout(() =>
-      client.send(
-        toUint8Array(syncMessage((encoder) => writeSyncStep1(encoder, doc)))
-      )
+    const reply = syncMessage((encoder) =>
+      readSyncMessage(decoder, encoder, doc, null)
     );
+    // A step 2 or an update the doc took asks nothing back.
+    if (length(reply) > 1) {
+      client.send(toUint8Array(reply));
+    }
+  };
+  client.addEventListener("message", (event) => {
+    const data = event.data as WebSocketData;
+    if (data instanceof Blob) {
+      detach(
+        data.arrayBuffer().then((bytes) => syncFrom(new Uint8Array(bytes))),
+        "story hub doc"
+      );
+    } else if (typeof data !== "string") {
+      syncFrom(
+        ArrayBuffer.isView(data)
+          ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+          : new Uint8Array(data)
+      );
+    }
   });
+  // Sent once the socket stands open, as the hub opens with its step 1.
+  setTimeout(() =>
+    client.send(
+      toUint8Array(syncMessage((encoder) => writeSyncStep1(encoder, doc)))
+    )
+  );
+}
+
+/** The hub's doc sockets, with each artifact's doc by its id: one a page, as the hub keeps one. */
+function docSocket(): WebSocketHandler {
+  const docs = new Map<string, Doc>();
+  return ws.link(DOC_SOCKET).addEventListener("connection", ({ client }) => {
+    standOf().meetDoc(client, docs);
+  });
+}
 
 /**
  * Pictures the story's `http` answers: an `<img>` loads past the
@@ -563,6 +585,8 @@ export async function standHub(story: StoryHub): Promise<void> {
   const reach = story.reach ?? "reached";
   const before = stand.hub.reach ?? "reached";
   stand.hub = story;
+  stand.meet = meet;
+  stand.meetDoc = meetDoc;
   stand.taken ??= takeNetwork();
   const { doc, network, open, socket } = await stand.taken;
   network.resetHandlers(
