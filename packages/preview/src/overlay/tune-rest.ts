@@ -39,13 +39,14 @@ import {
 } from "./tune-cascade-names";
 import {
   type Answer,
+  type AskLink,
+  askingSteps,
   chainOf,
   type Link,
   pointedLonghands,
   pointerSets,
   type Read,
   type ReadEnv,
-  readManySteps,
   rootOf,
 } from "./tune-cascade-read";
 import {
@@ -161,10 +162,15 @@ export function measuredAt(
   }
 }
 
-/** One read of values at rest: what it finds of a name on an element stands for the read. Its work is steps a slicer cuts apart: each read of the cascade (a marking of a chain and its restyle) and each box measured is one, so a value made of others, read through each of them, spans tasks. */
+/** A name asked of on an element. */
+type Asked = readonly [at: Element, name: string];
+
+/** One read of values at rest: what it finds of a name on an element stands for the read. Its work is steps a slicer cuts apart: each name read of the cascade and each box measured is one, so a value made of others, read through each of them, spans tasks. */
 class RestReader {
   private readonly env: ReadEnv;
   private readonly kept = new Map<Element, Map<string, string | null>>();
+  /** What sets each name it read, by element ({@link linksRead}). */
+  private readonly links = new Map<Element, Map<string, Link | null>>();
   private readonly outside: ShadowRoot;
   private readonly said: { el: Element; read: Read } | null;
   /** By element, whether each rule of a pick state stands on its chain, and on it alone: every name asked about in one step meets the same rules, each matched once ({@link movedNow}). */
@@ -221,26 +227,83 @@ class RestReader {
         );
   }
 
-  /** What sets `name` on `at` at rest; null where the read can't tell. A read of the cascade it makes is a step. */
-  private *linkOf(at: Element, name: string): Steps<Link | null> {
-    const custom = name.startsWith("--");
-    const root = rootOf(at);
-    if (custom && !this.builtAt(at)?.customs.has(name)) {
-      this.wanted.push({ name, root });
+  /** What sets `name` on `at` at rest where no marking is needed to tell: what this read found, or the pick's own; null where none can; undefined for one still to read. */
+  private toldOf(at: Element, name: string): Link | null | undefined {
+    const had = this.links.get(at)?.get(name);
+    if (had !== undefined) {
+      return had;
+    }
+    if (name.startsWith("--") && !this.builtAt(at)?.customs.has(name)) {
+      const root = rootOf(at);
+      if (!this.wanted.some((one) => one.name === name && one.root === root)) {
+        this.wanted.push({ name, root });
+      }
       return null;
     }
-    let answer =
+    const answer =
       at === this.said?.el ? this.said.read.answers.get(name) : undefined;
     if (answer === undefined) {
-      answer = (yield* readManySteps(this.env, [at], [name], {
-        off: null,
-        trial: false,
-      }))
-        .get(at)
-        ?.answers.get(name);
+      return;
+    }
+    return answer.kind === "chain" ? (answer.links[0] ?? null) : null;
+  }
+
+  /** What sets each of `asked` where that is told already, and, put after it, each name its value is made of that the pointer moves, where it is held; those still to read are returned. */
+  private unreadOf(asked: Asked[]): Asked[] {
+    const unread: Asked[] = [];
+    // A list's walk reaches what is added on the way.
+    for (const one of asked) {
+      const link = this.toldOf(...one);
+      if (link === undefined) {
+        unread.push(one);
+      } else {
+        this.madeFrom(asked, one, link);
+      }
+    }
+    return unread;
+  }
+
+  /** Put in `asked`: what the value `link` gives a name is made of, as far as the pointer moves it now. */
+  private madeFrom(asked: Asked[], [at, name]: Asked, link: Link | null) {
+    const ask = link && declaredAtRest(name, link);
+    const holder = link?.holder ?? at;
+    for (const one of ask ? readsOf(ask) : []) {
+      if (
+        this.moves(holder, one) &&
+        !asked.some(([el, had]) => el === holder && had === one)
+      ) {
+        asked.push([holder, one]);
+      }
+    }
+  }
+
+  /**
+   * What sets each of `names` on `at`, and each name their values are made
+   * of that the pointer moves, read in one marking of the chain. Each
+   * marking, and its taking off, waits for a frame, 57 to 82 ms on the
+   * dashboard's New Session in WebKit: with a marking for each name, a pick
+   * of its machine chip made 67, 7.8 s of the 12.4 it took.
+   */
+  private *linksRead(at: Element, names: readonly string[]): Steps<void> {
+    const unread = this.unreadOf(names.map((name): Asked => [at, name]));
+    if (unread.length > 0) {
+      yield* askingSteps(this.env, at, (linkOf) =>
+        this.linksFrom(unread, linkOf)
+      );
+    }
+  }
+
+  /** {@link linksRead}'s reads while the chain stands marked, a name a step. */
+  private *linksFrom(asked: Asked[], linkOf: AskLink): Steps<void> {
+    for (const one of asked) {
+      const [at, name] = one;
+      const told = this.toldOf(at, name);
+      const link = told === undefined ? linkOf(at, name) : told;
+      const kept = this.links.get(at) ?? new Map<string, Link | null>();
+      this.links.set(at, kept.set(name, link));
+      this.madeFrom(asked, one, link);
       yield;
     }
-    return answer?.kind === "chain" ? (answer.links[0] ?? null) : null;
   }
 
   /** What `name` computes on `at` at rest; null where the read can't tell. */
@@ -256,7 +319,8 @@ class RestReader {
     }
     // Met again on its own way (a custom property that names itself): nothing it can be told by.
     kept.set(name, null);
-    const link = yield* this.linkOf(at, name);
+    yield* this.linksRead(at, [name]);
+    const link = this.toldOf(at, name) ?? null;
     const ask = link ? declaredAtRest(name, link) : null;
     const holder = link?.holder ?? at;
     const value = ask
@@ -279,6 +343,7 @@ class RestReader {
       if (due.length === 0) {
         return out;
       }
+      yield* this.linksRead(at, due);
       for (const name of due) {
         out.set(name, yield* this.value(at, name));
       }
