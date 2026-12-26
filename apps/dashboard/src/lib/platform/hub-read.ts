@@ -5,6 +5,7 @@ import { toolWords } from "@cawco/core/words/tools";
 import { streamResponse } from "@elysia/eden/treaty2";
 import { z } from "zod";
 import { hubWire } from "./hub-wire.svelte";
+import { newerBuild } from "./served-build.svelte";
 /**
  * A read from the hub that says how it ended: the value, or the status the
  * hub answered and its own words. Loads use it so a failed read is carried to
@@ -813,8 +814,19 @@ export const misread = (error: unknown): boolean =>
   !unreachable(error);
 
 /**
+ * What a browser says of a part of the page that didn't load as it was first
+ * wanted: a chunk an `import()` asked for (Chromium, Firefox, Safari), or its
+ * stylesheet (Vite's preload).
+ */
+const NOT_LOADED =
+  /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS/u;
+
+/**
  * Why something failed, in the one wording every surface shows: a request
- * that never reached the hub says so ({@link HUB_UNREACHABLE}); an answer
+ * that never reached the hub says so ({@link HUB_UNREACHABLE}); a part of the
+ * page that didn't load, once the dashboard serves another build, that the
+ * page is out of date: its build's files are kept for the one update after
+ * it (serve.ts `earlier`); an answer
  * this page can't use because the hub runs another version says that
  * ({@link misread}), wherever its shape was met; anything else
  * is the thrower's own words, the hub's refusals already in the formula.
@@ -822,6 +834,9 @@ export const misread = (error: unknown): boolean =>
 export function failureWords(error: unknown): string {
   if (unreachable(error)) {
     return HUB_UNREACHABLE;
+  }
+  if (newerBuild() !== null && NOT_LOADED.test(String(error))) {
+    return shellWords.staleRefused;
   }
   if (misread(error)) {
     return hubFailureWords.otherVersion;
@@ -832,14 +847,17 @@ export function failureWords(error: unknown): string {
 /**
  * Whether `said`, why something failed as a surface words it, is that this
  * page is too old for the hub, whose answer or act it was ({@link bodyOf},
- * {@link misread}; hub/socket.svelte.ts `sendToHub`), and its update is there
- * to press: the same again fails the same.
+ * {@link misread}; hub/socket.svelte.ts `sendToHub`), or for the files it
+ * loads late ({@link NOT_LOADED}, in the browser's words where the newer
+ * build was heard of after them), and its update is there to press: the same
+ * again fails the same.
  */
 export const updateMends = (said: string): boolean =>
-  hubWire.mustUpdate() &&
-  [shellWords.staleRefused, hubFailureWords.otherVersion].some((words) =>
-    said.includes(words.replace(FINAL_STOP, ""))
-  );
+  newerBuild() !== null &&
+  (NOT_LOADED.test(said) ||
+    [shellWords.staleRefused, hubFailureWords.otherVersion].some((words) =>
+      said.includes(words.replace(FINAL_STOP, ""))
+    ));
 
 /** {@link failureWords} without its closing stop, for a sentence of the caller's that carries it. */
 export function failureClause(error: unknown): string {

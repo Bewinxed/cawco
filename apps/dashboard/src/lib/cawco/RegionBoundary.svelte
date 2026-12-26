@@ -21,6 +21,7 @@
     barOver = false,
     as = "div",
     chrome,
+    onerror,
     children,
   }: {
     /** Which part it is: what its face calls it and what it says is safe. */
@@ -32,6 +33,8 @@
     as?: "div" | "li";
     /** The part's own head around its face. */
     chrome?: Snippet<[Snippet]>;
+    /** The part stopped: its face stands in its place now. */
+    onerror?: () => void;
     children: Snippet;
   } = $props();
 
@@ -44,6 +47,7 @@
   caw={animatedCaw}
   {chrome}
   {face}
+  {onerror}
   kept={"kept" in words ? words.kept : undefined}
   what={words.what}
 >

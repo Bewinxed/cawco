@@ -37,6 +37,7 @@ import {
 } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { reportError } from "#lib/platform/error-report.js";
+import { failureWords } from "#lib/platform/hub-read.js";
 import { dur } from "../../platform/motion/curves.svelte";
 import { namedArtifactsOf, readArtifacts } from "../files/files.svelte";
 import { LIVE_REPLY as LIVE } from "../markdown-blocks";
@@ -257,8 +258,10 @@ export const inlineBlocksHere = (): ConversationBlocks | undefined =>
  * (TranscriptBlock): a transcript with no block loads none of it.
  */
 export const loadedBlock = $state<{
+  /** Why it didn't load, in words, until it is asked for again. */
+  fault: string | null;
   InlineBlock: Component<ComponentProps<typeof InlineBlock>> | null;
-}>({ InlineBlock: null });
+}>({ fault: null, InlineBlock: null });
 let asked = false;
 
 /** Loads InlineBlock once; {@link loadedBlock} holds it when it has come. */
@@ -267,13 +270,16 @@ export const loadInlineBlock = (): void => {
     return;
   }
   asked = true;
+  loadedBlock.fault = null;
   import("./InlineBlock.svelte")
     .then((module) => {
       loadedBlock.InlineBlock = module.default;
     })
     .catch((error: unknown) => {
-      // Told, and the next block that comes near the view asks again.
+      // Told, and asked again by the next block that comes near the view, or
+      // by hand where one stands (TranscriptBlock).
       asked = false;
+      loadedBlock.fault = failureWords(error);
       reportError(error);
     });
 };

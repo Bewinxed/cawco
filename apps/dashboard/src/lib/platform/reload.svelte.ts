@@ -21,7 +21,7 @@ import { detach } from "@cawco/core/detach";
 import { PERSONS_INPUT, personsInput } from "@cawco/core/preview/routes";
 import { on } from "svelte/events";
 import { version } from "$app/env";
-import { leaveThePage } from "./leaving";
+import { isLeaving, leaveThePage } from "./leaving";
 import { newerBuild } from "./served-build.svelte";
 import { store, stored } from "./storage";
 
@@ -231,13 +231,18 @@ export const updateNow = (): void => {
  * reloaded for ({@link RELOADED_FOR}), then the page reloads, at the address
  * it stands on. `chosen`: the person asked for it, so it goes even where the
  * mark is not kept; by itself it does not, and answers false, as it could
- * otherwise go round.
+ * otherwise go round. A page already going goes where it was going: hidden as
+ * it leaves, it reads as idle, and a reload then took the person back to the
+ * page they had just left by a link.
  */
 export async function leaveForBuild(
   running: string,
   chosen: boolean
 ): Promise<boolean> {
   await Promise.allSettled([...flushes].map((flush) => flush()));
+  if (isLeaving()) {
+    return false;
+  }
   store("session", RELOADED_FOR, changeTo(running));
   if (!(chosen || reloadedFor(running))) {
     return false;

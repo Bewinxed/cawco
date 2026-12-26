@@ -84,81 +84,56 @@
 
   const rebuild = new Rebuild();
 
+  /**
+   * What the part threw, its face drawn beside the boundary rather than in
+   * its `failed` snippet: after an `await` in the part rejects, Svelte
+   * (5.63.0) mounts that snippet with none of its effects run, and the face's
+   * buttons stood with no words in them. Null until the boundary says it
+   * threw: a face the server drew is the snippet's until then.
+   */
+  let stopped = $state.raw<{ error: unknown; reset: () => void } | null>(null);
+
   function onerror(error: unknown, reset: () => void) {
     console.error(`[cawco] ${what} stopped after the error above`);
     rebuild.threw(detailsOf(error));
+    stopped = { error, reset };
     heard?.(error, reset);
   }
 </script>
 
-<svelte:boundary {onerror}>
-  <RegionHeld />
-  {@render children()}
-  {#snippet failed(thrown, reset)}
-    {const details = $derived(detailsOf(thrown))}
-    {const retry = () => {
-      rebuild.tried();
-      reset();
-    }}
-    {#snippet fault()}
-      {#if face === "panel" || face === "page" || face === "card"}
-        <RegionFault
-          again={rebuild.again}
-          {details}
-          {kept}
-          {question}
-          onreload={reloadPage}
-          onretry={retry}
-          {caw}
-          room={face}
-          {what}
-        />
-      {:else if face === "composer"}
-        <!-- On the composer's pill, where the pill stood: the dock's foot,
+{#snippet standing(thrown: unknown, reset: () => void)}
+  {const details = $derived(detailsOf(thrown))}
+  {const retry = () => {
+    rebuild.tried();
+    stopped = null;
+    reset();
+  }}
+  {#snippet fault()}
+    {#if face === "panel" || face === "page" || face === "card"}
+      <RegionFault
+        again={rebuild.again}
+        {details}
+        {kept}
+        {question}
+        onreload={reloadPage}
+        onretry={retry}
+        {caw}
+        room={face}
+        {what}
+      />
+    {:else if face === "composer"}
+      <!-- On the composer's pill, where the pill stood: the dock's foot,
              its width and its narrow screen's edges (Composer `dock`). -->
+      <div
+        class="pointer-events-none absolute inset-x-0 bottom-dock-foot flex justify-center"
+        data-safe-bottom
+      >
         <div
-          class="pointer-events-none absolute inset-x-0 bottom-dock-foot flex justify-center"
-          data-safe-bottom
-        >
-          <div
-            class={dockShellVariants({
-              class:
-                "pointer-events-auto w-composer-w min-w-0 px-inset max-desk:mx-items max-desk:w-auto max-desk:flex-1",
-            })}
-          >
-            <LineFault
-              again={rebuild.again}
-              {details}
-              onreload={reloadPage}
-              onretry={retry}
-              {caw}
-              {what}
-            />
-          </div>
-        </div>
-      {:else if face === "strip"}
-        <div
-          data-bar-over={barOver || undefined}
-          class={wellVariants({
+          class={dockShellVariants({
             class:
-              "relative z-1 flex min-h-control-md min-w-0 flex-none items-center px-inset max-desk:data-bar-over:pt-bar-room",
+              "pointer-events-auto w-composer-w min-w-0 px-inset max-desk:mx-items max-desk:w-auto max-desk:flex-1",
           })}
-          style:--bar-room={"var(--spacing-fault-boundary-bar-room)"}
         >
-          <div class="min-w-0 flex-1">
-            <LineFault
-              again={rebuild.again}
-              {details}
-              onreload={reloadPage}
-              onretry={retry}
-              strip
-              {caw}
-              {what}
-            />
-          </div>
-        </div>
-      {:else}
-        <svelte:element this={as} class="block w-full min-w-0 px-items">
           <LineFault
             again={rebuild.again}
             {details}
@@ -167,13 +142,58 @@
             {caw}
             {what}
           />
-        </svelte:element>
-      {/if}
-    {/snippet}
-    {#if chrome}
-      {@render chrome(fault)}
+        </div>
+      </div>
+    {:else if face === "strip"}
+      <div
+        data-bar-over={barOver || undefined}
+        class={wellVariants({
+          class:
+            "relative z-1 flex min-h-control-md min-w-0 flex-none items-center px-inset max-desk:data-bar-over:pt-bar-room",
+        })}
+        style:--bar-room={"var(--spacing-fault-boundary-bar-room)"}
+      >
+        <div class="min-w-0 flex-1">
+          <LineFault
+            again={rebuild.again}
+            {details}
+            onreload={reloadPage}
+            onretry={retry}
+            strip
+            {caw}
+            {what}
+          />
+        </div>
+      </div>
     {:else}
-      {@render fault()}
+      <svelte:element this={as} class="block w-full min-w-0 px-items">
+        <LineFault
+          again={rebuild.again}
+          {details}
+          onreload={reloadPage}
+          onretry={retry}
+          {caw}
+          {what}
+        />
+      </svelte:element>
+    {/if}
+  {/snippet}
+  {#if chrome}
+    {@render chrome(fault)}
+  {:else}
+    {@render fault()}
+  {/if}
+{/snippet}
+
+<svelte:boundary {onerror}>
+  <RegionHeld />
+  {@render children()}
+  {#snippet failed(thrown, reset)}
+    {#if stopped === null}
+      {@render standing(thrown, reset)}
     {/if}
   {/snippet}
 </svelte:boundary>
+{#if stopped}
+  {@render standing(stopped.error, stopped.reset)}
+{/if}

@@ -70,6 +70,7 @@
    * idea.
    */
   import PageThumb from "../preview/PageThumb.svelte";
+  import RegionBoundary from "../RegionBoundary.svelte";
   import type { Message } from "../types";
   import { useLedger } from "./arrivals.svelte";
   import { disclosure } from "./disclosure.svelte";
@@ -727,11 +728,13 @@
                             {refusal}
                           </p>
                         {/if}
-                        <FileDiffs
-                          input={toolInput}
-                          patch={m.metadata?.toolDiff}
-                          toolName={m.metadata?.toolName}
-                        />
+                        <RegionBoundary face="line" part="changes">
+                          <FileDiffs
+                            input={toolInput}
+                            patch={m.metadata?.toolDiff}
+                            toolName={m.metadata?.toolName}
+                          />
+                        </RegionBoundary>
                       </div>
                     {:else if d.expanded === "memory" && !failed}
                       <MemoryBody

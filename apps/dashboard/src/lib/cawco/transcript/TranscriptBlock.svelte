@@ -25,6 +25,7 @@
   import { readArtifacts } from "../files/files.svelte";
   import type { MarkdownBlockProps } from "../markdown-blocks";
   import { openInPanel } from "../preview/open-in-panel";
+  import RowFault from "../RowFault.svelte";
   import { revealPreview } from "../stores/previews.svelte";
   import {
     type BlockPlace,
@@ -191,6 +192,11 @@
       class={["my-groups", room === undefined ? "h-44" : "h-(--room)"]}
       data-slot="inline-block-room"
       style:--room={room === undefined ? undefined : `${room}px`}
-    ></figure>
+    >
+      {#if wanted}<RowFault
+          again={loadInlineBlock}
+          reason={loadedBlock.fault}
+        />{/if}
+    </figure>
   {/if}
 </div>

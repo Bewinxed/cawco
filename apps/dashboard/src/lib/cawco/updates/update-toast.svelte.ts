@@ -51,6 +51,7 @@ import { detach } from "@cawco/core/detach";
 import { AWAY_AFTER_DEFAULT_MS } from "@cawco/core/notifications";
 import { updatesWords } from "@cawco/core/words/updates";
 import { type Component, untrack } from "svelte";
+import { on } from "svelte/events";
 import { createSubscriber } from "svelte/reactivity";
 import { claimPrimary, primaryLook } from "#lib/components/ui/button/index.js";
 import { IconDownload } from "#lib/icons.js";
@@ -60,7 +61,10 @@ import {
   reloadedFor,
   unsavedWords,
 } from "#lib/platform/reload.svelte.js";
-import { newerBuild } from "#lib/platform/served-build.svelte.js";
+import {
+  checkServedBuild,
+  newerBuild,
+} from "#lib/platform/served-build.svelte.js";
 import { toast } from "#lib/platform/toasts.js";
 import { connectionStore } from "../hub/socket.svelte";
 import { person } from "../person.svelte";
@@ -116,8 +120,13 @@ const away = (): boolean => {
 
 /** A reload for the new build is on its way. */
 let going = false;
-/** The toast was put away (Update when idle, or swiped): it is not put up again on this page. */
-let waived = false;
+/**
+ * The toast was put away (Update when idle, or swiped): it is not put up
+ * again on this page, until a part of the page wanted for the first time
+ * doesn't load ({@link watchUpdateToast}): its build's files are gone, and
+ * the update alone brings it.
+ */
+let waived = $state(false);
 
 async function go(build: string, chosen: boolean): Promise<void> {
   if (going) {
@@ -186,6 +195,15 @@ export function offer(
 
 /** Runs the toast and the idle reload; called inside the root layout's update watch (`$effect.root`). */
 export function watchUpdateToast(): void {
+  // Vite's word for an `import()` that failed, whoever asked for it and
+  // whether or not it says so (vite.dev/guide/build, "Load Error Handling").
+  $effect(() =>
+    on(window, "vite:preloadError", () => {
+      waived = false;
+      detach(checkServedBuild(), "checkServedBuild");
+    })
+  );
+
   /** The build the page is offered, or null. */
   const due = $derived.by(() => {
     const build = newerBuild();
@@ -201,6 +219,7 @@ export function watchUpdateToast(): void {
     const build = due;
     const said = release;
     const older = connectionStore.olderWire;
+    const putAway = waived;
     const minutes = Math.round(
       (person.view?.awayAfterMs ?? AWAY_AFTER_DEFAULT_MS) / 60_000
     );
@@ -210,7 +229,7 @@ export function watchUpdateToast(): void {
       } else if (older) {
         // What says the page is out of date offers it, in one place.
         toast.dismiss(UPDATE_TOAST);
-      } else if (!waived) {
+      } else if (!putAway) {
         offer(minutes, said === null ? null : JSON.parse(said));
       }
     });

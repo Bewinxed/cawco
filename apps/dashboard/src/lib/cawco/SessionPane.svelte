@@ -976,7 +976,11 @@
    * stands under it measuring its rows (TranscriptWaiting). It hands its
    * place to rows already in place, and nothing under it moves.
    */
-  const veiled = $derived(!(prestart || namedState) && (waiting || !shown));
+  /** The transcript stopped on an error: what stands in its place is its fault, never the skeleton of rows to come. Until it is drawn again. */
+  let stopped = $state(false);
+  const veiled = $derived(
+    !(prestart || namedState || stopped) && (waiting || !shown)
+  );
   // Hidden while its transcript is built and not yet drawn, the pane is still
   // laid out, so the transcript can measure and draw before its tab is
   // chosen (dock.svelte.ts `settling`). Not before: a pane waiting for its
@@ -2683,7 +2687,12 @@
         <TranscriptWaiting drawn={visible || mounted} loading={veiled}>
           {#if mounted}
             <div class="flex h-full min-h-0 flex-auto flex-col">
-              <RegionBoundary part="transcript">
+              <RegionBoundary
+                onerror={() => {
+                  stopped = true;
+                }}
+                part="transcript"
+              >
                 <Transcript
                   bind:this={transcript}
                   {agentName}
@@ -2697,6 +2706,7 @@
                   }}
                   onshown={(drawn) => {
                     shown = drawn;
+                    stopped &&= !drawn;
                   }}
                   {footMove}
                   parkedHeight={writable ? parkedRoom : 0}
