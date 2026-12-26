@@ -134,13 +134,10 @@ export const heldAccountWords = (one: HeldAccount, now: number): string => {
   }
 };
 
-/**
- * The way on of a session no account can take while `others` hold one that
- * would, once signed in on its machine; undefined when none does.
- */
-export const signInWayOn = (
+/** The accounts of `others` that would take the session once signed in, and where; undefined when none would. */
+const opened = (
   others: readonly { account: { name: string }; reason: HeldReason }[]
-): string | undefined => {
+): { forWhat: string; machine: string; names: string[] } | undefined => {
   const open = others.flatMap(({ account, reason }) =>
     reason.kind === "signin" && reason.open
       ? [{ name: account.name, ...reason.open }]
@@ -148,13 +145,62 @@ export const signInWayOn = (
   );
   const [first] = open;
   return (
-    first &&
-    spawnWords.signInWithRoom(
-      open.map((one) => one.name),
-      first.machine,
-      first.forWhat
-    )
+    first && {
+      forWhat: first.forWhat,
+      machine: first.machine,
+      names: open.map((one) => one.name),
+    }
   );
+};
+
+/**
+ * The way on of a session no account can take while `others` hold one that
+ * would, once signed in on its machine; undefined when none does.
+ */
+export const signInWayOn = (
+  others: readonly { account: { name: string }; reason: HeldReason }[]
+): string | undefined => {
+  const open = opened(others);
+  return (
+    open && spawnWords.signInWithRoom(open.names, open.machine, open.forWhat)
+  );
+};
+
+/**
+ * What a session held on its refused sign-in waits until, when another
+ * account would take it too: whichever gets it going said first. Undefined
+ * when its own account signing in again is the one way.
+ */
+export const signedOutUntil = (
+  move: Extract<AccountMove, { kind: "signed-out" }>
+): string | undefined => {
+  const open = opened(move.accounts ?? []);
+  if (!open) {
+    return;
+  }
+  const again = `${move.account.name} is signed in again`;
+  const other = `${open.names.join(" or ")} is signed in${open.forWhat} on ${open.machine}`;
+  return move.spentUntil === undefined
+    ? `${again}, or ${other}`
+    : `${other}, or ${again} and its limit resets at ${clockWords(move.spentUntil)}`;
+};
+
+/** A refused sign-in in words: the line says the sign-in that gets it going, the second line every one that does. */
+const signedOutWords = (
+  move: Extract<AccountMove, { kind: "signed-out" }>
+): { line: string; detail: string } => {
+  const { name } = move.account;
+  const open = opened(move.accounts ?? []);
+  const until = signedOutUntil(move);
+  return {
+    line:
+      open && move.spentUntil !== undefined
+        ? `${spawnWords.signIn(open.names, open.machine, open.forWhat)}: ${name}’s sign-in was refused`
+        : `Sign in to ${name} again: its sign-in was refused`,
+    detail: until
+      ? `What it is sent waits until ${until}, in ${configurePage("accounts")}`
+      : `No other account can take it, so what it is sent waits until ${name} is signed in again in ${configurePage("accounts")}`,
+  };
 };
 
 /**
@@ -601,10 +647,7 @@ export const accountMoveWords = (
     case "stopped":
       return stoppedWords(move, now);
     case "signed-out":
-      return {
-        line: `Sign in to ${move.account.name} again: its sign-in was refused`,
-        detail: `No other account can take it, so what it is sent waits until ${move.account.name} is signed in again in ${configurePage("accounts")}`,
-      };
+      return signedOutWords(move);
     case "ended":
       return endedWords(move.by);
     case "unmoved":

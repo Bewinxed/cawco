@@ -40,13 +40,16 @@ export const spawnWords = {
    */
   notSignedIn: (harness: string, machine: string) =>
     `${harness} isn't signed in on ${machine}. Sign in to it in ${configurePage("accounts")}.`,
+  /** "Sign spare in on macbook": `accounts`, any one of which will do; `forWhat`, " for Codex". */
+  signIn: (accounts: readonly string[], machine: string, forWhat: string) =>
+    `Sign ${accounts.join(" or ")} in${forWhat} on ${machine}`,
   /** The way on of a refusal for want of room, where `accounts` have room and are only signed out there; `forWhat`, " for Codex". No full stop: more may follow. */
   signInWithRoom: (
     accounts: readonly string[],
     machine: string,
     forWhat: string
-  ) =>
-    `Sign ${accounts.join(" or ")} in${forWhat} on ${machine} in ${configurePage("accounts")}`,
+  ): string =>
+    `${spawnWords.signIn(accounts, machine, forWhat)} in ${configurePage("accounts")}`,
   /**
    * A start refused on its machine because the project checkout it runs in
    * has no folder there (agent session.ts `workdirFor`): moved or removed by

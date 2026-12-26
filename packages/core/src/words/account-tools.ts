@@ -184,17 +184,25 @@ export const accountMoveWords = {
     from: string,
     reason: string,
     window: string | null,
-    room: readonly string[]
+    room: readonly string[],
+    /** The way on where no account has room signed in and one would once signed in; null when none would. */
+    signIn: string | null
   ) =>
-    `${title} stays on ${from}: ${reason}${window ? ` (its ${window} window)` : ""}. ${room.length > 0 ? `Accounts with room: ${room.join(", ")}.` : "No account has room for it now."}`,
+    `${title} stays on ${from}: ${reason}${window ? ` (its ${window} window)` : ""}. ${room.length > 0 ? `Accounts with room: ${room.join(", ")}.` : `${signIn ?? "No account has room for it now"}.`}`,
   /** The router reads no account for the session. */
   unread: (title: string) =>
     `${title} runs on no account the router reads, so account_move can't price a move of it.`,
   /** The move went, or waits for its turn's end: its words, then the price. */
   moved: (said: string, price: string) => `${said} ${price}`,
   /** The decided price and the next best. */
-  price: (usd: string, shape: string, next: string | null) =>
-    `The router priced it at ${usd} (${shape})${next ? `; the next-best account is ${next}` : "; no other account would take it"}.`,
+  price: (
+    usd: string,
+    shape: string,
+    next: string | null,
+    /** As a refusal's: said in place of "no other account would take it". */
+    signIn: string | null
+  ) =>
+    `The router priced it at ${usd} (${shape})${next ? `; the next-best account is ${next}.` : `; ${signIn ? `no other account signed in there would take it. ${signIn}.` : "no other account would take it."}`}`,
   /** The next-best account and its price. */
   next: (account: string, usd: string) => `${account} at ${usd}`,
 };
