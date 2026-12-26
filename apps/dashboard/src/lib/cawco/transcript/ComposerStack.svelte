@@ -152,7 +152,7 @@
   <div
     data-slot="stack-opened"
     data-up={stack.card.up || undefined}
-    class="absolute inset-x-0 top-full z-9 h-full overflow-clip fold-flat not-data-up:clipped-away"
+    class="absolute inset-x-0 top-full z-9 h-full not-data-up:clipped-away"
     {@attach (node: HTMLElement) => {
       stack.card.el = node;
       return () => {
@@ -182,21 +182,26 @@
         ></div>
       </div>
     </div>
-    <div
-      class={stepVariants({
-        step: "up",
-        class: "pointer-events-auto absolute stack-pill top-0 flex flex-col",
-      })}
-      data-coming-in={stack.card.coming || undefined}
-      {@attach (node: HTMLElement) => {
-        stack.card.host = node;
-        return () => {
-          if (stack.card.host === node) {
-            stack.card.host = null;
-          }
-        };
-      }}
-      {@attach stack.card.sized}
-    ></div>
+    <!-- What stands in it, cut at the card's top while the card comes up over
+         it: a clip of its own, so the ground's ring, drawn round the card,
+         is whole. -->
+    <div class="absolute inset-0 overflow-clip fold-flat">
+      <div
+        class={stepVariants({
+          step: "up",
+          class: "pointer-events-auto absolute stack-pill top-0 flex flex-col",
+        })}
+        data-coming-in={stack.card.coming || undefined}
+        {@attach (node: HTMLElement) => {
+          stack.card.host = node;
+          return () => {
+            if (stack.card.host === node) {
+              stack.card.host = null;
+            }
+          };
+        }}
+        {@attach stack.card.sized}
+      ></div>
+    </div>
   </div>
 </div>
