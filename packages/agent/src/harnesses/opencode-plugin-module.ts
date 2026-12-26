@@ -135,6 +135,7 @@ import { ASKED_BY_RULE } from "./opencode-rules";
 export interface PluginSettings {
   /** The Chrome DevTools MCP server's name, which a location of no workspace launches none of. */
   chromeDevtools: string;
+  commandAsideAfterMs: number;
   /** Every place the file of this agent's OpenCode sessions' credentials, by session, may be: the newest is read. */
   credentialsFiles: readonly string[];
   /** The fleet's hooks and OpenCode plugins as the agent's last sync wrote them. */
@@ -1104,6 +1105,59 @@ const moveAside = (sessionID: string): void => {
 const textOf = (result: ToolResult | undefined): string =>
   textOfBlocks(contentOf(result ?? {}));
 let asideCount = 0;
+// The sends that steer each session and are not read yet, by OpenCode session
+// id, each by its inbox id: the inbox is read between steps alone, so a shell
+// call that begins with one there would hold it up until it ends.
+const steersUnread = new Map<string, Set<string>>();
+// Each session's permissions waiting for their answer. OpenCode asks from
+// inside the call, so one that waits has begun and its command has not: moved
+// aside, the model would hear that it runs, and the question would go.
+const asksOpen = new Map<string, Set<string>>();
+const moveForSteers = (sessionID: string): void => {
+  if (steersUnread.has(sessionID) && !asksOpen.has(sessionID)) {
+    moveAside(sessionID);
+  }
+};
+// As a command begins: its call, or the answer it waited on.
+const moveOnceBegun = (sessionID: string): ReturnType<typeof setTimeout> =>
+  setTimeout(() => moveForSteers(sessionID), settings.commandAsideAfterMs);
+type ServerEvent =
+  ReturnType<Context["event"]["subscribe"]> extends AsyncIterable<infer Event>
+    ? Event
+    : never;
+const heardEvent = (event: ServerEvent): void => {
+  if (event.type === "session.inbox.enqueued") {
+    const { inboxID, item, sessionID } = event.data;
+    if (
+      item.type === "user" &&
+      item.payload.metadata?.[settings.sendNowMetadata] === true
+    ) {
+      const unread = steersUnread.get(sessionID) ?? new Set<string>();
+      steersUnread.set(sessionID, unread.add(inboxID));
+      moveForSteers(sessionID);
+    }
+  } else if (
+    event.type === "session.inbox.delivered" ||
+    event.type === "session.inbox.cancelled"
+  ) {
+    const { inboxID, sessionID } = event.data;
+    const unread = steersUnread.get(sessionID);
+    if (unread?.delete(inboxID) && unread.size === 0) {
+      steersUnread.delete(sessionID);
+    }
+  } else if (event.type === "permission.asked") {
+    const { id, sessionID } = event.data;
+    const open = asksOpen.get(sessionID) ?? new Set<string>();
+    asksOpen.set(sessionID, open.add(id));
+  } else if (event.type === "permission.replied") {
+    const { requestID, sessionID } = event.data;
+    const open = asksOpen.get(sessionID);
+    if (open?.delete(requestID) && open.size === 0) {
+      asksOpen.delete(sessionID);
+      moveOnceBegun(sessionID);
+    }
+  }
+};
 // The `shell` `base` is, which a send that steers the session moves aside
 // (marked by the agent's `sendNowMetadata`): its call answers at once, in words
 // that name no one, while the command runs on, its own abort no longer the
@@ -1142,9 +1196,12 @@ const asideShell = (base: ToolInfo, session: Context["session"]): ToolInfo => ({
     asideShells.set(context.sessionID, moves);
     return await new Promise((resolve, reject) => {
       const settle = (): void => {
+        clearTimeout(began);
         moves.delete(move);
         if (moves.size === 0) {
           asideShells.delete(context.sessionID);
+          // One cut while it asked is answered by no one.
+          asksOpen.delete(context.sessionID);
         }
         context.signal.removeEventListener("abort", forward);
       };
@@ -1191,6 +1248,7 @@ const asideShell = (base: ToolInfo, session: Context["session"]): ToolInfo => ({
         );
       };
       moves.add(move);
+      const began = moveOnceBegun(context.sessionID);
       running.then(
         (result) => {
           if (moved) {
@@ -1532,9 +1590,9 @@ const listOpenItems = async (
   });
 };
 
-// A send of the person's own words admitted to a session's inbox moves its
-// running shell commands aside, so the turn's next step reads it; a
-// compaction's end lists the session's open items.
+// A send that steers a session, admitted to its inbox, moves its running shell
+// commands aside, so the turn's next step reads it; a compaction's end lists
+// the session's open items.
 const watchEvents = (ctx: Context, directory: string): AbortController => {
   const events = new AbortController();
   const watch = async (): Promise<void> => {
@@ -1542,13 +1600,7 @@ const watchEvents = (ctx: Context, directory: string): AbortController => {
       for await (const event of ctx.event.subscribe({
         signal: events.signal,
       })) {
-        if (
-          event.type === "session.inbox.enqueued" &&
-          event.data?.item?.type === "user" &&
-          event.data.item.payload?.metadata?.[settings.sendNowMetadata] === true
-        ) {
-          moveAside(event.data.sessionID);
-        }
+        heardEvent(event);
         if (
           event.type === "session.compaction.ended" &&
           typeof event.data?.sessionID === "string"

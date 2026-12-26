@@ -17,6 +17,7 @@ import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import type { StartingSet } from "@cawco/core/delegate-types";
 import { deniedToolsOn, inStartingSet } from "@cawco/core/delegate-types";
 import {
+  COMMAND_ASIDE_AFTER_MS,
   CONTROL_REFRESH_CAWCO_TOOLS,
   EFFORT_READ,
   isQuietNote,
@@ -227,6 +228,9 @@ class PiShells {
     ended: () => undefined,
   };
 
+  /** Whether a send that steers the session waits to be read: a command that began with one there moves aside for it too. */
+  steerWaits: () => boolean = () => false;
+
   get running(): number {
     return this.#foreground.size;
   }
@@ -290,7 +294,13 @@ class PiShells {
         this.report.moved(taskId, command);
         Deferred.doneUnsafe(outcome, Exit.succeed({ exitCode: 0 }));
       });
+      const began = setTimeout(() => {
+        if (this.steerWaits()) {
+          this.#foreground.get(taskId)?.();
+        }
+      }, COMMAND_ASIDE_AFTER_MS);
       const settled = () => {
+        clearTimeout(began);
         this.#foreground.delete(taskId);
         this.#background.delete(taskId);
         parent?.removeEventListener("abort", abort);
@@ -1445,6 +1455,8 @@ class PiSession implements HarnessSession {
   /** Its shell commands, which a send moves to the background. */
   readonly #shells: PiShells;
   readonly #unread: string[] = [];
+  /** Those among them that steer the session (core `movesCommands`). */
+  readonly #steers = new Set<string>();
   #reading: string | undefined;
   /** What the turn's requests spent so far: its answers' and any compaction's. */
   #turnUsage: ModelTurnUsage[] = [];
@@ -1608,6 +1620,7 @@ class PiSession implements HarnessSession {
     this.#fleetMcp = fleetMcp;
     this.#runtime = runtime;
     this.#shells = shells;
+    shells.steerWaits = () => this.#steers.size > 0;
     shells.report = {
       moved: (taskId, command) =>
         ctx.frame({
@@ -1636,6 +1649,7 @@ class PiSession implements HarnessSession {
         const read =
           event.message.role === "user" ? this.#unread.shift() : undefined;
         if (read) {
+          this.#steers.delete(read);
           this.#reading = read;
         }
         break;
@@ -2008,6 +2022,9 @@ class PiSession implements HarnessSession {
       mimeType: image.mediaType,
     }));
     this.#unread.push(message.uuid);
+    if (movesCommands(message)) {
+      this.#steers.add(message.uuid);
+    }
     this.#setBusy(true);
     const streaming = this.#session.isStreaming;
     this.#session
@@ -2104,6 +2121,7 @@ class PiSession implements HarnessSession {
     if (at >= 0) {
       this.#unread.splice(at, 1);
     }
+    this.#steers.delete(uuid);
     if (!this.#session.isStreaming) {
       this.#setBusy(false);
     }
