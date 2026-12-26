@@ -61,7 +61,7 @@ export const CANVAS_CONTRACT = 1;
  */
 export interface BuiltCanvas {
   contract: number;
-  /** The page of a width's document (agent canvas/frame-doc.ts), its entry handing the canvas the framework's adapter, the app's styles and each states file. */
+  /** The page of a width's document (agent canvas/frame-doc.ts), its entry handing the canvas the adapter, the app's styles and each states file. */
   document: string;
   /** What each states file's load needs at once, by its file, and what every one stands on: asked for as the canvas page is served, so its document waits on one round of requests. */
   loads: { ground: string[]; sections: Record<string, string[]> };
@@ -85,7 +85,7 @@ export interface CanvasBuildOutput {
   inputs: string[];
   /** What a page draws the stories in itself by. */
   page: BuiltForPage;
-  /** Every file all its stories stand on, whichever one is drawn: the framework's adapter, the app's global styles and its preview file. */
+  /** Every file all its stories stand on, whichever one is drawn: the app's global styles and its preview file. */
   shared: string[];
   /** What its stories' stylesheets do to one another's drawings in one document. */
   sheets: BuiltSheets;
@@ -241,9 +241,10 @@ export type BuiltStories = Record<string, Record<string, string>>;
 /**
  * What {@link STAGE_BUILD} answers: the hub's build still stands, its files
  * have `moved` from what it was built from (a `look`'s answer alone, naming
- * how they stand now, so two looks that differ had an edit between them), a new one, why none could be made (`routeless`: its toolchain has no build
- * route, so none ever is, and its live graph is the one view of it), or
- * that its tree no longer stands on the
+ * how they stand now, so two looks that differ had an edit between them), a
+ * new one, why none could be made (`routeless`, said by an agent older than
+ * 2026-12-26 alone, which builds no Astro or Nuxt project: it is asked again
+ * once it is updated), or that its tree no longer stands on the
  * machine (`gone`: its workspace or stage clone retired), which a look
  * never cuts or brings back: the hub's last build stands, as for a machine
  * away.

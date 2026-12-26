@@ -16,9 +16,8 @@
  * What came of one that can't be built is kept ({@link unbuildable}): its
  * code doesn't build any more, tried in three passes, or its version can't be cut
  * again. It is not tried again, by this nor by a view of it, which says so
- * instead; its agent working on it builds it as any other. One whose
- * toolchain makes no build keeps its live stage. A design that has
- * a graph is done, so a hub started again goes on with the rest.
+ * instead; its agent working on it builds it as any other. A design that
+ * has a graph is done, so a hub started again goes on with the rest.
  */
 import { shortId } from "@cawco/core/short-id";
 import { previewWords } from "@cawco/core/words/preview";
@@ -87,10 +86,6 @@ export const createDesignBackfill = (deps: DesignBackfillDeps): void => {
       return "later";
     }
     if (ran.fault === null) {
-      return "done";
-    }
-    if (ran.routeless) {
-      keepUnbuildable(id, { routeless: true });
       return "done";
     }
     const failed = (failures.get(id) ?? 0) + 1;

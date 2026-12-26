@@ -87,8 +87,17 @@ const notice = async (): Promise<string> => {
 const CORE_DIST = /@code-inspector[/\\]core[/\\]dist[/\\]index\.mjs$/u;
 const CLIENT_READ =
   /(\w+) = (\w+)\.resolve\(\w+, "\.\/client\.(?:umd|iife)\.js"\), (\w+) = \w+\.readFileSync\(\1, "utf-8"\)/gu;
-const noClient: Bun.BunPlugin = {
-  name: "code-inspector-no-client",
+/**
+ * It loads Vue's compiler by a name it holds in a variable, which no bundler
+ * follows: asked for from beside the host, a project whose packages aren't
+ * hoisted (bun's isolated installs, pnpm) has none there, and its Vue
+ * elements went unstamped, their pins with no line. The bundle holds that
+ * compiler already, for its node types, and names it here.
+ */
+const VUE_COMPILER = "@vue/compiler-dom";
+const COMPILER_READ = /import\(\s*\/\* @vite-ignore \*\/\s*(\w+)\s*\)/gu;
+const ownCore: Bun.BunPlugin = {
+  name: "code-inspector-core",
   setup(build) {
     build.onLoad({ filter: CORE_DIST }, async ({ path }) => {
       const source = await readFile(path, "utf8");
@@ -98,8 +107,18 @@ const noClient: Bun.BunPlugin = {
           `@code-inspector/core reads its client in ${reads} places this build knows, not 2: read its dist/index.mjs again.`
         );
       }
+      const named = [...source.matchAll(COMPILER_READ)].filter(([, name]) =>
+        source.includes(`const ${name} = "${VUE_COMPILER}"`)
+      );
+      if (named.length !== 1) {
+        throw new Error(
+          `@code-inspector/core loads ${VUE_COMPILER} in ${named.length} places this build knows, not 1: read its dist/index.mjs again.`
+        );
+      }
       return {
-        contents: source.replace(CLIENT_READ, '$1 = "", $3 = ""'),
+        contents: source
+          .replace(CLIENT_READ, '$1 = "", $3 = ""')
+          .replace(named[0]?.[0] ?? "", `import("${VUE_COMPILER}")`),
         loader: "js",
       };
     });
@@ -229,7 +248,7 @@ export async function buildStageHost(): Promise<string> {
     format: "esm",
     minify: true,
     banner: await notice(),
-    plugins: [noClient, oneCompiler],
+    plugins: [ownCore, oneCompiler],
     external: [...PEERS, `${LINKER_BINDING}*`],
     define: {
       __SVELTE_SHIMS__: JSON.stringify(await svelteShims()),

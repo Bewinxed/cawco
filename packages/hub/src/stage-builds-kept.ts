@@ -156,13 +156,13 @@ export function graphKeyOf(
 const UNBUILDABLE = join(BUILDS, "unbuildable");
 const unbuildablePath = (id: string): string => join(UNBUILDABLE, `${id}.json`);
 
-/** Why no build of a design is asked any more: its code or its version, in the words its view says it by; none where its toolchain makes no build (`routeless`), and its live stage draws it. */
-export type Unbuildable = { why: string } | { routeless: true };
+/** Why no build of a design is asked any more: its code or its version, in the words its view says it by. */
+interface Unbuildable {
+  why: string;
+}
 
-const UnbuildableSchema: z.ZodType<Unbuildable> = z.union([
-  z.object({ why: z.string() }),
-  z.object({ routeless: z.literal(true) }),
-]);
+/** One kept before 2026-12-26 because its toolchain made no build says no such words, so it doesn't read, and the design is built. */
+const UnbuildableSchema: z.ZodType<Unbuildable> = z.object({ why: z.string() });
 
 /** Why no build of design `id` is asked any more (design-backfill.ts); null for one never found so. */
 export function unbuildable(id: string): Unbuildable | null {

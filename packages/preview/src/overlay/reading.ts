@@ -87,7 +87,8 @@ export function readWith(deps: ReadingDeps): void {
   ({ embeds, pageHash, placed, sheet } = deps);
 }
 
-const INSPECTOR_PATH = /^(.*):(\d+):(\d+)$/u;
+/** An element's stamp, its place and then its tag, where the stage stamped it (agent stage-host `stamp`). */
+const INSPECTOR_PATH = /^(.*?):(\d+):(\d+)(?::[\w.$-]+)?$/u;
 
 /** A computed colour with no alpha: the element paints nothing with it. */
 export const CLEAR = /^(?:transparent|rgba\(.*,\s*0\)|.*\/\s*0\))$/u;

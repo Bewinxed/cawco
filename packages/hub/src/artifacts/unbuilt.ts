@@ -98,11 +98,9 @@ export const createUnbuilt = (ctx: UnbuiltContext) => {
     ),
   });
 
-  /** Why design `row`, its build standing as `standing`, isn't the person's yet; null when it is: a toolchain that makes no build keeps its live graph, which a pick in the composer isn't drawn from. */
-  const whyNot = (row: ArtifactRow, standing: BuildStanding): string | null =>
-    standing.built || (standing.routeless && row.pick !== "quick")
-      ? null
-      : standing.why;
+  /** Why a design whose build stands as `standing` isn't the person's yet; null when it is. */
+  const whyNot = (standing: BuildStanding): string | null =>
+    standing.built ? null : standing.why;
 
   /** Design `row` handed over as its create would have: opened in its maker's panel, parked in the composer, kept for its reply (`inline`), or handed up. */
   const handNow = (
@@ -167,7 +165,7 @@ export const createUnbuilt = (ctx: UnbuiltContext) => {
         // Its own caller hears what it threw.
         ready?.().catch(() => undefined),
       ]);
-      const why = whyNot(row, standing);
+      const why = whyNot(standing);
       if (why !== null) {
         mark(row, { ...kept, why, heard: true });
         return {
@@ -191,7 +189,7 @@ export const createUnbuilt = (ctx: UnbuiltContext) => {
     inline: boolean,
     standing: BuildStanding
   ): Promise<void> => {
-    const why = whyNot(row, standing);
+    const why = whyNot(standing);
     if (why === null) {
       unmark(row);
       await handNow(row, inline);

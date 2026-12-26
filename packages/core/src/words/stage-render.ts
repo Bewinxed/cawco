@@ -11,6 +11,7 @@ import type {
   PartStood,
   PartUse,
   SectionUndrawn,
+  StageFramework,
   StripRead,
   SweepAt,
 } from "../stage";
@@ -38,6 +39,19 @@ const componentSaid = ({ at, file, name }: PartUse): string =>
 /** One use of a name several share: how it is named alone, then what tells it apart. */
 const useSaid = (name: string, at: number, one: PartStood): string =>
   `${name}#${at + 1}: ${boxSaid(one.box)}${one.component?.at ? `, called at ${one.component.at}` : ""}${one.text ? `, "${one.text}"` : ""}`;
+
+const FRAMEWORK_NAMES: Record<StageFramework, string> = {
+  svelte: "Svelte",
+  vue: "Vue",
+  react: "React",
+  solid: "Solid",
+  preact: "Preact",
+};
+/** `Svelte or React`. */
+const eitherOf = (frameworks: readonly StageFramework[]): string =>
+  new Intl.ListFormat("en", { type: "disjunction" }).format(
+    frameworks.map((one) => FRAMEWORK_NAMES[one])
+  );
 
 export const stageRenderWords = {
   /** A read's asks its state's page answers nothing to: a stage served by a daemon from before them. */
@@ -93,15 +107,18 @@ export const stageRenderWords = {
   /** A story whose drawing threw on a page, as the stage tells its agent: the story by its export, then the browser's error. */
   storyThrew: (story: string, message: string) =>
     `Story ${story} threw as it drew: ${message}`,
+  /** A story whose component file `file` could be any of a project's frameworks: an index that hands the component on, say. */
+  frameworkUnsaid: (file: string, among: readonly StageFramework[]) =>
+    `${file} could be ${eitherOf(among)}. Import the component from its own file.`,
+  /** A story whose JSX component file `file` the project's config gives to none, or to more than one, of its JSX frameworks. */
+  jsxUnsaid: (file: string, among: readonly StageFramework[], config: string) =>
+    `${file} could be ${eitherOf(among)}. Set include for each in ${config}.`,
   /** A story whose component still awaited what it draws with when the reader's wait for it ended (agent canvas page.ts `untilArrived`). */
   stillAwaits: (seconds: number) =>
     `Nothing of it was drawn after ${seconds} s: its component awaits something that has not answered.`,
   /** An error met where a Preview shows a design's build, in the frame that draws `stories`. */
   storyThrewPreviewed: (stories: readonly string[], message: string) =>
     `Threw in the preview of ${stories.join(", ")}: ${message}`,
-  /** Why a design of a project on `toolchain` has no build: only Vite's own config has a build route (stage-host host.ts `buildCanvas`). */
-  routeless: (toolchain: string) =>
-    `${toolchain} projects have no build for a decision page or a reply yet, only a live design graph.`,
   /** Where a sweep stood in a section, as the clause after "it was still". */
   step: (at: SweepAt): string => {
     switch (at.step) {

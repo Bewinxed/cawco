@@ -92,7 +92,7 @@ export interface StoryStands {
   parameters?: unknown;
 }
 
-/** The project's framework, as it mounts one story (host.ts `ADAPTERS`). */
+/** How a page mounts one story, by its own framework (host.ts `ADAPTER`). */
 export interface Adapter {
   mountStory: (
     target: HTMLElement,
@@ -303,7 +303,7 @@ interface LiveEntry {
   pageModule: (address: string) => Promise<unknown>;
 }
 
-/** What a width's document hands the canvas page as its entry runs (host.ts `entryModule`; a build's, `frameModule`, by core stage-build.ts `CANVAS_CONTRACT`): its framework's adapter, and its loads. */
+/** What a width's document hands the canvas page as its entry runs (host.ts `entryModule`; a build's, `frameModule`, by core stage-build.ts `CANVAS_CONTRACT`): its adapter, and its loads. */
 export interface FrameEntry {
   adapter: Adapter;
   /** A live stage's; none in a build, which nothing updates. */

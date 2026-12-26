@@ -34,9 +34,10 @@ import { withoutUndefined } from "./without-undefined";
 import { workspaceIdKindOf } from "./workspace-id";
 
 /**
- * The frameworks a stage mounts a component with: what the daemon hands its
- * host (agent stage.ts, `CAWCO_STAGE_FRAMEWORK`), each with its own adapter
- * there (stage-host host.ts).
+ * The frameworks a stage mounts a component with, each with its own adapter
+ * (stage-host host.ts). The daemon hands its host those the project has
+ * (agent stage.ts, `CAWCO_STAGE_FRAMEWORKS`), and each story is drawn by its
+ * component's own (stage-host frameworks.ts).
  */
 const STAGE_FRAMEWORKS = ["svelte", "vue", "react", "solid", "preact"] as const;
 export type StageFramework = (typeof STAGE_FRAMEWORKS)[number];

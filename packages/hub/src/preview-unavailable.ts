@@ -116,7 +116,7 @@ export const createPreviewUnavailable = (deps: PreviewUnavailableDeps) => {
     }
     // One whose code doesn't build any more is asked of no stage again.
     const known = row.kind === "component" ? unbuildable(row.id) : null;
-    if (known && "why" in known) {
+    if (known) {
       return { down: "gone", why: known.why };
     }
     const { workspace } = row.source;

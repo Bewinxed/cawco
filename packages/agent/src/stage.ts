@@ -276,7 +276,7 @@ import {
 import { userBun } from "./user-bun";
 import { keepPlace, workspaceRefs } from "./workspace-records";
 
-/** The package each framework a sheet mounts is installed as, in the order a project's are read. */
+/** The package each framework a sheet mounts is installed as. */
 const FRAMEWORK_PACKAGES: readonly (readonly [StageFramework, string])[] = [
   ["svelte", "svelte"],
   ["vue", "vue"],
@@ -423,8 +423,6 @@ type Runs =
   | {
       /** A design folder's (stage-design.ts): its pages served, no story mounted, every compile error its own. */
       readonly design: boolean;
-      /** The framework a story mounts on; none in a design folder that names none. */
-      readonly framework: StageFramework | null;
       readonly kind: "sheet";
       readonly kit: boolean;
       readonly runtime: string;
@@ -789,6 +787,12 @@ const dependencyNames = (root: string, top: string): Set<string> => {
   return names;
 };
 
+/** Each framework a project that depends on `names` has. */
+const frameworksOf = (names: ReadonlySet<string>): StageFramework[] =>
+  FRAMEWORK_PACKAGES.flatMap(([framework, name]) =>
+    names.has(name) ? [framework] : []
+  );
+
 /** The toolchain a dir names, by its files, among `named`. */
 const namedIn = <Name extends string>(
   dir: string,
@@ -963,7 +967,7 @@ function newStage(found: StagePlace): Stage {
 
 /**
  * The stage a story file runs on: the nearest toolchain root above it (a
- * Vite, Astro or Nuxt config's dir), its framework, runtime and port. A
+ * Vite, Astro or Nuxt config's dir), its runtime and port. A
  * toolchain a sheet does not run on is refused by name.
  */
 function stageFor(tree: Tree, story: string, rootOnly = false): StagePlace {
@@ -990,10 +994,8 @@ function stageFor(tree: Tree, story: string, rootOnly = false): StagePlace {
   }
   const dir = relative(top, root) || ".";
   const deps = dependencyNames(root, top);
-  const framework =
-    FRAMEWORK_PACKAGES.find(([, name]) => deps.has(name))?.[0] ?? null;
   const design = workspaceIdKind(tree.ref.id) === "design";
-  if (!(framework || design)) {
+  if (!(design || frameworksOf(deps).length > 0)) {
     throw new StageRefusal(
       `${dir}'s package.json names none of Svelte, Vue, React, Solid or Preact, the frameworks a sheet mounts. ${AS_PAGE}`
     );
@@ -1038,7 +1040,6 @@ function stageFor(tree: Tree, story: string, rootOnly = false): StagePlace {
     runs: {
       kind: "sheet",
       design,
-      framework,
       kit,
       runtime,
       toolchain,
@@ -1670,7 +1671,13 @@ const commandOf = (stage: Stage): [string, Record<string, string>] =>
           ...HOST_RUNTIME_ENV,
           CAWCO_STAGE: "1",
           CAWCO_STAGE_PORT: String(stage.port),
-          CAWCO_STAGE_FRAMEWORK: stage.runs.framework ?? "",
+          // Read as it starts: an install may have brought another.
+          CAWCO_STAGE_FRAMEWORKS: frameworksOf(
+            dependencyNames(
+              stage.root,
+              resolve(stage.root, relative(stage.dir, "."))
+            )
+          ).join(","),
           CAWCO_STAGE_DESIGN: stage.runs.design ? "1" : "0",
           CAWCO_STAGE_KIT: stage.runs.kit ? "1" : "0",
           CAWCO_STAGE_TOOLCHAIN: stage.runs.toolchain,
@@ -2806,13 +2813,7 @@ async function buildNow(
     workspace,
     ask
   );
-  const { root, runs } = stageFor(tree, at, pages);
-  if (runs.kind === "sheet" && runs.toolchain !== "vite") {
-    return {
-      failed: stageRenderWords.routeless(sheetWords.toolchains[runs.toolchain]),
-      routeless: true,
-    };
-  }
+  const { root } = stageFor(tree, at, pages);
   const kept = await buildRecord(root, ask.artifact);
   if (stands && reads.host === host && kept?.built.key === reads.key) {
     return { built: kept.built };

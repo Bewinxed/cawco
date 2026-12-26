@@ -14,9 +14,9 @@
  *
  * Its environment: `CAWCO_STAGE=1`, which a config reads to know it runs on
  * a stage (as Storybook's `STORYBOOK`); `CAWCO_STAGE_PORT`, the port it
- * listens on, on the boundary's loopback; `CAWCO_STAGE_FRAMEWORK`, whose
- * mount function each story's frame uses (none in a design folder that names
- * none); `CAWCO_STAGE_DESIGN=1` for a design folder's (agent stage-design.ts),
+ * listens on, on the boundary's loopback; `CAWCO_STAGE_FRAMEWORKS`, those the
+ * project has, comma between, each story drawn by its component's own
+ * (frameworks.ts); `CAWCO_STAGE_DESIGN=1` for a design folder's (agent stage-design.ts),
  * whose canvas frames its pages; `CAWCO_STAGE_KIT=1` for SvelteKit;
  * `CAWCO_STAGE_TOOLCHAIN`, which toolchain it starts. With
  * `CAWCO_STAGE_BUILD=1` it is no stage but one build's own process, which
@@ -47,6 +47,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   watch,
@@ -156,7 +157,6 @@ import {
 } from "@cawco/core/stored-shapes";
 import { otherStatesName } from "@cawco/core/ui-mocks";
 import { lastLines } from "@cawco/core/words/helpers";
-import { sheetWords } from "@cawco/core/words/sheet";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { transformCode } from "@code-inspector/core";
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
@@ -180,6 +180,7 @@ import {
 } from "./build-sheets";
 import { compiledOnce, type ResolvedConfig } from "./compiled-once";
 import { answerDocgen, DOCGEN_CHILD, holdCheckers, propsOf } from "./docgen";
+import { compiledRead, frameworkOf, JSX_FILE } from "./frameworks";
 import {
   type ImportLiteral,
   importLiterals,
@@ -197,6 +198,14 @@ import {
   REGISTRY_ADDRESS,
   releaseLinks,
 } from "./link";
+import {
+  loadedNuxt,
+  type Nuxt,
+  type NuxtKit,
+  nuxtApp,
+  nuxtConfigModule,
+} from "./nuxt-app";
+import { publicFiles } from "./public-files";
 import {
   codeWordOf,
   readStoryFile,
@@ -349,24 +358,15 @@ interface Astro {
   }>;
 }
 
-/** What the stage uses of a Nuxt instance: its options, its dev server (nitro's), its end. */
-interface Nuxt {
-  close: () => Promise<void>;
-  options: { css: string[]; srcDir: string };
-  server?: {
-    listen: (
-      port: number,
-      options: object
-    ) => Promise<{ address: { port: number } | null; server: Server }>;
-  };
-}
-
-/** The project's own Nuxt Kit (`nuxt/kit`), as the stage uses it (nuxt.com/docs/api/kit/programmatic). */
-interface NuxtKit {
-  addVitePlugin: (plugins: object[], options: { server: boolean }) => void;
-  buildNuxt: (nuxt: Nuxt) => Promise<void>;
-  defineNuxtModule: (module: object) => unknown;
-  loadNuxt: (options: object) => Promise<Nuxt>;
+/** What the stage uses of the project's `astro/config`: the Vite config its Astro runs on. */
+interface AstroConfigs {
+  getViteConfig: (
+    vite: object,
+    astro: object
+  ) => (env: {
+    command: "build";
+    mode: string;
+  }) => Promise<Record<string, unknown>>;
 }
 
 /** A toolchain once it serves: its port, what it is, how it ends, and the files it starts again for. */
@@ -448,13 +448,10 @@ const environed = <T>(value: T | undefined, name: string): T => {
 };
 /** A design folder's stage (`CAWCO_STAGE_DESIGN=1`, agent stage-design.ts): its canvas frames its pages ({@link servePages}). */
 const design = process.env.CAWCO_STAGE_DESIGN === "1";
-/** The framework a story mounts on; a design folder may name none. */
-const framework: StageFramework | null = design
-  ? (stageFrameworkOf(process.env.CAWCO_STAGE_FRAMEWORK) ?? null)
-  : environed(
-      stageFrameworkOf(process.env.CAWCO_STAGE_FRAMEWORK),
-      "CAWCO_STAGE_FRAMEWORK"
-    );
+/** Every framework the project has. */
+const frameworks: StageFramework[] = (process.env.CAWCO_STAGE_FRAMEWORKS ?? "")
+  .split(",")
+  .flatMap((one) => stageFrameworkOf(one) ?? []);
 const toolchain = environed(
   stageToolchainOf(process.env.CAWCO_STAGE_TOOLCHAIN),
   "CAWCO_STAGE_TOOLCHAIN"
@@ -500,34 +497,58 @@ function entryOf(
   );
 }
 
-/**
- * The project's own copy of `name` (its `subpath` export: `nuxt/kit` is
- * `nuxt`'s `./kit`), found from the toolchain root up (a workspace's
- * packages hoist); Node takes `import.meta.resolve`'s parent only behind a
- * flag, so the walk is the stage's own.
- */
-function projectPackage(
-  name: string,
-  subpath = "."
-): { href: string; version: string } {
-  for (let dir = root; ; dir = dirname(dir)) {
-    const pkg = join(dir, "node_modules", name, "package.json");
-    if (existsSync(pkg)) {
-      const json = JSON.parse(readFileSync(pkg, "utf8"));
-      const entry = entryOf(json, subpath);
-      if (!entry) {
-        throw new Error(`${name} exports no ${subpath} under ${dir}`);
-      }
-      return {
-        href: pathToFileURL(join(dirname(pkg), entry)).href,
-        version: String(json.version),
-      };
+/** Package `name`'s folder as code in `from` finds it, its links followed: from there up, as Node walks (a workspace's packages hoist; Node takes `import.meta.resolve`'s parent only behind a flag, so the walk is the stage's own). */
+function packageFolder(from: string, name: string): string {
+  for (let dir = from; ; dir = dirname(dir)) {
+    const folder = join(dir, "node_modules", name);
+    if (existsSync(join(folder, "package.json"))) {
+      return realpathSync(folder);
     }
     if (dirname(dir) === dir) {
-      throw new Error(`${name} is not installed under ${root}`);
+      throw new Error(`${name} is not installed under ${from}`);
     }
   }
 }
+
+/** What an ES import of the package in `folder` (its `subpath` export: `nuxt/kit` is `nuxt`'s `./kit`) loads, and its version. */
+function packageEntry(
+  folder: string,
+  subpath = "."
+): { href: string; version: string } {
+  const manifest = JSON.parse(
+    readFileSync(join(folder, "package.json"), "utf8")
+  );
+  const entry = entryOf(manifest, subpath);
+  if (!entry) {
+    throw new Error(`${manifest.name} exports no ${subpath} in ${folder}`);
+  }
+  return {
+    href: pathToFileURL(join(folder, entry)).href,
+    version: String(manifest.version),
+  };
+}
+
+/** The packages each toolchain runs its Vite through, each found from the one before it, the first from the project, which may not list the Vite itself. */
+const VITE_THROUGH: Record<StageToolchain, string[]> = {
+  vite: [],
+  astro: ["astro"],
+  nuxt: ["nuxt", "@nuxt/vite-builder"],
+};
+/** The Vite the project's toolchain runs. */
+const toolchainVite = (): { href: string; version: string } =>
+  packageEntry(
+    packageFolder(
+      VITE_THROUGH[toolchain].reduce<string>(packageFolder, root),
+      "vite"
+    )
+  );
+
+/** The project's own copy of `name`, found from the toolchain root. */
+const projectPackage = (
+  name: string,
+  subpath?: string
+): { href: string; version: string } =>
+  packageEntry(packageFolder(root, name), subpath);
 
 /** Package `name`'s real folder when it is linked (core linked-rebundle.ts `linkedFolder`), found from the project's root up. */
 const linkedFolder = (name: string): string | null =>
@@ -734,6 +755,13 @@ let server: DevServer | undefined;
 /** How an import of `importer` (absolute) resolves to a file on disk: null when it resolves to nothing there. */
 type Resolve = (source: string, importer: string) => Promise<string | null>;
 
+/** What reading a states file asks of the project's modules: the live stage's dev server ({@link LIVE_MODULES}), or a build's own plugin context, in a process with no dev server. */
+interface Modules {
+  /** File `file` (absolute) compiled as a page is served it; throws its compile error. */
+  compile: (file: string) => Promise<unknown>;
+  resolve: Resolve;
+}
+
 /** An import of `importer` (absolute) resolved as the project's Vite does (its aliases: `#lib`, `$lib`, `@/`), from the root; null when it resolves to nothing on disk. */
 async function resolved(
   source: string,
@@ -746,18 +774,23 @@ async function resolved(
   return file && existsSync(file) ? file : null;
 }
 
+const LIVE_MODULES: Modules = {
+  compile: async (file) =>
+    await server?.environments.client.transformRequest(addressOf(file)),
+  resolve: resolved,
+};
+
 /**
  * A story file's sheet without its props: its stories (each its export's
  * name, 1-based place and args) and its meta, and each component its stories
  * mount, by its file, under the name the file imports it by. What a
  * section's module carries ({@link sectionModule}): no draw waits on docgen.
- * Its imports resolved by the live stage's dev server, or by a build's own
- * plugin context in a build's process, which has no dev server.
+ * Its imports resolved by `modules`.
  */
 async function sheetOf(
   file: string,
   text?: string,
-  resolveImport: Resolve = resolved
+  modules: Modules = LIVE_MODULES
 ): Promise<{
   mounted: Map<string, string>;
   sheet: Omit<SheetRead, "components">;
@@ -777,7 +810,7 @@ async function sheetOf(
         const source = name ? read.imports.get(name) : undefined;
         return [
           name,
-          source ? await resolveImport(source, abs) : null,
+          source ? await modules.resolve(source, abs) : null,
         ] as const;
       })
     )
@@ -819,6 +852,78 @@ async function sheetOf(
       },
     },
   };
+}
+
+/** The framework of file `file` (absolute), by the one rule (frameworks.ts). */
+const ownFramework = (
+  file: string,
+  modules: Modules
+): Promise<StageFramework> =>
+  frameworkOf(file, {
+    ...modules,
+    config: `${toolchain}.config`,
+    frameworks,
+    named: (one) => relative(root, one),
+  });
+
+/** The lines of a section's module that say which framework's adapter draws each story of `sheet`, states file `file`'s: its component's own ({@link frameworkOf}), and, for one that names none, the states file's. */
+async function storyMounts(
+  file: string,
+  { meta, stories }: Omit<SheetRead, "components">,
+  modules: Modules
+): Promise<string> {
+  const by = await Promise.all(
+    stories.map(async ({ component, name }) => {
+      const drawn =
+        component ?? meta.component ?? relative(root, storyAt(file));
+      return [
+        name,
+        await ownFramework(resolve(root, drawn), modules).catch(
+          (error: unknown) => {
+            throw new StoryRefusal({
+              message: error instanceof Error ? error.message : String(error),
+            });
+          }
+        ),
+      ] as const;
+    })
+  );
+  const imports = [...new Set(by.map(([, framework]) => framework))].map(
+    (framework) =>
+      `import { mountStory as ${framework} } from "${VIRTUAL_STAGE}adapter-${framework}.js";`
+  );
+  const mounts = by.map(
+    ([name, framework]) =>
+      `${JSON.stringify(name)}: { framework: "${framework}", mount: ${framework} }`
+  );
+  return `import { drawnBy } from "${VIRTUAL_STAGE}adapter.js";
+${imports.join("\n")}
+drawnBy(${JSON.stringify(file)}, { ${mounts.join(", ")} });
+`;
+}
+
+/**
+ * The project's preview file as a page stands every story in it. Its
+ * decorators are written for one framework, and in a project with several
+ * they wrap that one's stories alone: a React provider holds no Svelte
+ * component. A preview file that reaches no component, or several
+ * frameworks', says none, and its decorators wrap every story.
+ */
+async function previewModule(modules: Modules): Promise<string | null> {
+  const file = previewFile();
+  if (!file) {
+    return null;
+  }
+  const framework =
+    frameworks.length > 1
+      ? await ownFramework(file, modules).catch(() => null)
+      : null;
+  return `import * as module from ${JSON.stringify(file)};
+import { decoratesOnly } from "${VIRTUAL_STAGE}adapter.js";
+const preview = module.default ?? module;
+decoratesOnly(${JSON.stringify(framework)}, preview.decorators);
+export default preview;
+`;
 }
 
 /**
@@ -1357,6 +1462,20 @@ function globalStyles(): string[] {
   return [...new Set(styles)];
 }
 
+/** The one adapter a page mounts every story through: each section's module says which framework's draws its stories ({@link storyMounts}), found by the states file the page marks the story's body with (canvas body.ts `markBody`); the preview file's decorators are left off the stories of another framework than theirs ({@link previewModule}). */
+const ADAPTER = `const stories = new Map();
+const only = new Map();
+export const drawnBy = (file, by) => { stories.set(file, { ...stories.get(file), ...by }); };
+export const decoratesOnly = (framework, decorators) => {
+  if (framework && Array.isArray(decorators)) for (const one of decorators) only.set(one, framework);
+};
+export function mountStory(target, s, failed) {
+  const { framework, mount } = stories.get(target.dataset.cawcoFile)[s.context.id];
+  const decorators = s.decorators.filter((one) => (only.get(one) ?? framework) === framework);
+  return mount(target, { ...s, decorators }, failed);
+}
+`;
+
 /**
  * Each framework's own mount function, as one `mountStory(target, story,
  * failed)` answering `unmount` and `update(props)`: `update` changes the
@@ -1439,16 +1558,14 @@ function mountSvelte(target, { Component, props = {}, child }, context, hears) {
   if (!Boundary) hears.arrived();
   return () => unmount(instance);
 }`,
-  vue: `import { createApp, h, reactive } from "vue";
+  vue: `import { h, reactive } from "vue";
+import { mountApp } from "${VIRTUAL_STAGE}vue-app.js";
 export function mountStory(target, s, failed) {
   const args = reactive({ ...s.args });
   s.context.args = args;
   let story = () => s.render ? s.render(args, s.context) : { render: () => h(s.component, args) };
   for (const decorator of s.decorators) { const inner = story; story = () => decorator(inner, s.context); }
-  const app = createApp(story());
-  app.config.errorHandler = (error) => failed(error);
-  app.mount(target);
-  return { unmount: () => app.unmount(), update(next) { Object.assign(args, next); } };
+  return { ...mountApp(story(), target, failed), update(next) { Object.assign(args, next); } };
 }`,
   react: `import { createElement } from "react";
 import { flushSync } from "react-dom";
@@ -1537,6 +1654,16 @@ const solidParts = (): string =>
   Number.parseInt(projectPackage("solid-js").version, 10) < 2
     ? SOLID_1
     : SOLID_2;
+
+/** The adapter's Vue half in any project but Nuxt's, whose stories each stand in a Nuxt app ({@link nuxtApp}): a bare Vue app. */
+const VUE_APP = `import { createApp } from "vue";
+export function mountApp(root, target, failed) {
+  const app = createApp(root);
+  app.config.errorHandler = (error) => failed(error);
+  app.mount(target);
+  return { unmount: () => app.unmount() };
+}
+`;
 
 /**
  * The boundary each Svelte story is mounted in: what the story throws once
@@ -1630,7 +1757,7 @@ function previewFile(): string | null {
  * stage's own page's reader.ts, bundled into this host) draws and reads;
  * and with `frame` in its address, a width's document, in which every
  * story is drawn. A width's document hands the page its entry
- * (`__cawcoFrame`): the framework's adapter, the app's global styles and
+ * (`__cawcoFrame`): the adapter, the app's global styles and
  * the project's preview file ({@link previewFile}: its decorators every
  * story's outermost), loaded once as the page asks (`shared`), and each
  * section's module as it is asked for. None is imported statically: a save
@@ -1729,8 +1856,7 @@ function sharedLoad(): string {
 ${styles}
 ${
   preview
-    ? `      const preview = await import(${JSON.stringify(preview)});
-      return preview.default ?? preview;`
+    ? `      return (await import("${VIRTUAL_STAGE}preview.js")).default;`
     : "      return {};"
 }
     }`;
@@ -1755,13 +1881,15 @@ ${
  */
 async function sectionModule(file: string): Promise<string> {
   const abs = storyAt(file);
-  const sheet: SectionSheet = { ...(await sheetOf(file)).sheet, file };
+  const read = (await sheetOf(file)).sheet;
+  const mounts = await storyMounts(file, read, LIVE_MODULES);
+  const sheet: SectionSheet = { ...read, file };
   // The page asks for it once its section has loaded (OWN_PATH); a walk that fails says so then.
   // Ahead of the ask only where one is likely, by the file's own words: the walk reads every module it reaches.
   if (readFileSync(abs, "utf8").includes("beforeEach")) {
     ownSetOf(file).catch(() => undefined);
   }
-  return `import * as module from ${JSON.stringify(abs)};
+  return `${mounts}import * as module from ${JSON.stringify(abs)};
 export const SHEET = ${JSON.stringify(sheet)};
 export { module };
 if (import.meta.hot) {
@@ -2375,8 +2503,9 @@ async function serveCanvas(
 /**
  * A design graph's states files built for every view a person has of them
  * (core stage-build.ts): the project's own Vite's `build` in development
- * mode, from the project's own config with every one of its plugins but
- * SvelteKit's app build ({@link KIT_APP_BUILD}), and the stage's own: the
+ * mode, from the project's own config as its toolchain resolves it
+ * ({@link BUILD_CONFIGS}) with every one of its plugins but those that make
+ * its app alone ({@link APP_ALONE}), and the stage's own: the
  * same plugins, stand-ins and adapter the live stage serves, and stories
  * mounted by the canvas page's own rules, so a story draws from the build as
  * the stage draws it. Three entries: the width document the design graph's
@@ -2389,16 +2518,25 @@ async function serveCanvas(
 const BUILDS_DIR = resolve(root, ".cawco/stage/builds");
 
 /**
- * SvelteKit's plugins that make the app's own build (its client and server
+ * A toolchain's plugins that make its app and no design, left out of a
+ * stage's build by name.
+ *
+ * SvelteKit's that make the app's own build (its client and server
  * entries, the adapter's output, the service worker) or guard its server
- * modules from that client, left out of a stage's build by name as
- * Storybook's SvelteKit framework leaves them out of its own (its preset's
- * `vite-plugin-sveltekit-compile` and `-guard`); Kit's setup, its aliases
- * and virtual modules stay. Read for Kit 3.5's names. A plugin of the
- * project's own that makes its app's build reads `CAWCO_STAGE` to stand
- * aside, as one does for Storybook's `STORYBOOK`.
+ * modules from that client, as Storybook's SvelteKit framework leaves them
+ * out of its own (its preset's `vite-plugin-sveltekit-compile` and
+ * `-guard`); Kit's setup, its aliases and virtual modules stay. Read for
+ * Kit 3.5's names.
+ *
+ * Astro's that makes a component of each HTML file and takes Vite's own HTML
+ * plugin out of the build, which writes a build's pages (Astro 7.5
+ * `vite-plugin-html`).
+ *
+ * A plugin of the project's own that makes its app's build reads
+ * `CAWCO_STAGE` to stand aside, as one does for Storybook's `STORYBOOK`.
  */
-const KIT_APP_BUILD = new Set([
+const APP_ALONE = new Set([
+  "astro:html",
   "vite-plugin-sveltekit-adapter",
   "vite-plugin-sveltekit-compile",
   "vite-plugin-sveltekit-guard",
@@ -2457,7 +2595,7 @@ interface ConfigPlugin {
 
 /**
  * What a build exports to the pages that show it (canvas/mount.ts):
- * `mountStory`, over the framework's adapter, the app's global styles and
+ * `mountStory`, over the adapter, the app's global styles and
  * preview file, and each story's section reached by a literal `import()`,
  * which the bundler makes a chunk of.
  */
@@ -2489,7 +2627,7 @@ drawPage();
 
 /**
  * A build's width document's entry (canvas/frame-doc.ts), as
- * {@link entryModule} is a live one's: the framework's adapter, the app's
+ * {@link entryModule} is a live one's: the adapter, the app's
  * global styles and preview file, and each states file whole, reached by a
  * literal `import()` the bundler makes a chunk of. The canvas that opens it
  * is CawCo's own (core stage-build.ts `BuiltCanvas`), so what this hands it
@@ -2540,31 +2678,35 @@ const STORY_QUERY = "cawco-story";
  * writes, its states file cut to its meta and that story
  * ({@link storyOnly}), so the bundler makes a chunk of each story's own
  * components and the frame of one story loads no other's. Its sheet's
- * components are resolved by the build itself (`resolveImport`).
+ * components are resolved and compiled by the build itself (`modules`).
  */
 async function storySection(
   file: string,
   story: string,
-  resolveImport: Resolve
+  modules: Modules
 ): Promise<string> {
   const problem = sectionProblem(file);
   if (problem) {
     throw new Error(problem);
   }
-  const sheet: SectionSheet = {
-    ...(await sheetOf(file, undefined, resolveImport)).sheet,
+  const read = (await sheetOf(file, undefined, modules)).sheet;
+  const mounts = await storyMounts(
     file,
-  };
+    { ...read, stories: read.stories.filter(({ name }) => name === story) },
+    modules
+  );
+  const sheet: SectionSheet = { ...read, file };
   const cut = `${storyAt(file)}?${STORY_QUERY}=${encodeURIComponent(story)}`;
-  return `import * as module from ${JSON.stringify(cut)};
+  return `${mounts}import * as module from ${JSON.stringify(cut)};
 export const SHEET = ${JSON.stringify(sheet)};
 export { module };
 `;
 }
 
-/** What a build's `load` uses of its plugin context (Rolldown's `PluginContext`): an import resolved by the build's own plugins and aliases, and a file of its own written beside the build's. */
+/** What a build's `load` uses of its plugin context (Rolldown's `PluginContext`): an import resolved by the build's own plugins and aliases, a module compiled by them, and a file of its own written beside the build's. */
 interface BuildContext {
   emitFile: (file: { name: string; source: string; type: "asset" }) => string;
+  load: (module: { id: string }) => Promise<unknown>;
   resolve: (source: string, importer: string) => Promise<{ id: string } | null>;
 }
 
@@ -2578,10 +2720,11 @@ interface BuildContext {
 async function builtSection(
   context: BuildContext,
   file: string,
-  resolveImport: Resolve,
+  modules: Modules,
   sheets: BuiltRead["sheets"]
 ): Promise<string> {
-  const { mounted, sheet } = await sheetOf(file, undefined, resolveImport);
+  const { mounted, sheet } = await sheetOf(file, undefined, modules);
+  const mounts = await storyMounts(file, sheet, modules);
   const components = await Promise.all(
     [...mounted].map(([component, name]) => propsOf(component, name))
   );
@@ -2593,7 +2736,7 @@ async function builtSection(
       source: JSON.stringify({ ...sheet, components } satisfies SheetRead),
     })
   );
-  return `import * as module from ${JSON.stringify(storyAt(file))};
+  return `${mounts}import * as module from ${JSON.stringify(storyAt(file))};
 export const SHEET = ${JSON.stringify({ ...sheet, file } satisfies SectionSheet)};
 export { module };
 `;
@@ -2614,17 +2757,36 @@ function builtPlugin(
     // After every config hook: the build is served under the artifact's address, whatever base the project names.
     config: {
       order: "post" as const,
-      handler: () => ({
-        base: ask.base,
-        // Its page names its files by that address; they name one another by their place beside each other, so they load from whatever address the hub serves them under.
-        experimental: {
-          renderBuiltUrl: (
-            _file: string,
-            { hostType }: { hostType: "css" | "html" | "js" }
-          ) => (hostType === "html" ? undefined : { relative: true }),
-        },
-        ...(kit ? { define: KIT_BUILT } : {}),
-      }),
+      handler: ({ publicDir }: { publicDir?: string | false }) => {
+        // Nuxt serves its layers' itself and gives its Vite none; else as the project's config and its plugins name it (SvelteKit's `static/`), Vite's default where none does.
+        const own = publicDir === false ? [] : [publicDir ?? "public"];
+        out.public.from(
+          nuxtOptions
+            ? nuxtOptions._layers.map(({ cwd }) => join(cwd, "public"))
+            : own.map((folder) => resolve(root, folder))
+        );
+        return {
+          base: ask.base,
+          // None of the bundler's: what the design's code names of it the build holds itself (public-files.ts).
+          publicDir: false,
+          // Its page names its files by that address; they name one another by their place beside each other, so they load from whatever address the hub serves them under.
+          experimental: {
+            renderBuiltUrl: (
+              _file: string,
+              { hostType }: { hostType: "css" | "html" | "js" }
+            ) => (hostType === "html" ? undefined : { relative: true }),
+          },
+          ...(kit ? { define: KIT_BUILT } : {}),
+        };
+      },
+    },
+    // Its scripts as their frameworks compiled them, and its stylesheets before Vite makes scripts of them.
+    transform(code: string, id: string) {
+      if (id.includes(`${sep}node_modules${sep}`) || id.includes("cawco:")) {
+        return null;
+      }
+      const named = out.public.named(code);
+      return named === code ? null : { code: named, map: null };
     },
     resolveId(id: string) {
       return [VIRTUAL, VIRTUAL_STORY, VIRTUAL_STAGE].some((one) =>
@@ -2634,20 +2796,27 @@ function builtPlugin(
         : null;
     },
     load(this: BuildContext, id: string) {
+      const modules: Modules = {
+        compile: (component) => this.load({ id: component }),
+        resolve: async (source, importer) => {
+          const file = (await this.resolve(source, importer))?.id.split("?")[0];
+          return file && existsSync(file) ? file : null;
+        },
+      };
       if (id.startsWith(`\0${VIRTUAL_STAGE}`)) {
-        return stageModule(id.slice(VIRTUAL_STAGE.length + 1), false);
+        return stageModule(id.slice(VIRTUAL_STAGE.length + 1), modules, false);
       }
-      const resolveImport: Resolve = async (source, importer) => {
-        const file = (await this.resolve(source, importer))?.id.split("?")[0];
-        return file && existsSync(file) ? file : null;
+      const refused = (error: unknown): never => {
+        out.refused ??= error;
+        throw error;
       };
       const named = storyOfId(id);
       if (named) {
-        return storySection(named.file, named.story, resolveImport);
+        return storySection(named.file, named.story, modules).catch(refused);
       }
       const section = sectionOfId(id);
       if (section !== null) {
-        return builtSection(this, section, resolveImport, out.sheets);
+        return builtSection(this, section, modules, out.sheets).catch(refused);
       }
       const [file = id, query = ""] = id.split("?");
       const story = new URLSearchParams(query).get(STORY_QUERY);
@@ -2713,6 +2882,10 @@ interface BuiltRead {
   /** Its pages: the width's document its graph's canvas opens, and the page a Preview draws in. */
   documents: { canvas: string | null; page: string | null };
   inputs: Set<string>;
+  /** The public files its code names. */
+  public: ReturnType<typeof publicFiles>;
+  /** What the first section that couldn't be one threw: said as it is, where the bundler's own error wraps it. */
+  refused?: unknown;
   /** The file of each states file's sheet: as it is written, by its reference; once the build ends, by its name. */
   sheets: Map<string, string>;
 }
@@ -2749,16 +2922,10 @@ function closureIn(
 
 /**
  * The states files a build asks for (from the toolchain root), or a design
- * folder's pages, checked: refused for a toolchain whose build route is
- * unverified (Astro, Nuxt), for a name that is no build folder, and for a
- * file that is no states file, or no page, or isn't written.
+ * folder's pages, checked: refused for a name that is no build folder, and
+ * for a file that is no states file, or no page, or isn't written.
  */
 function buildFiles(ask: CanvasBuildAsk): string[] {
-  if (toolchain !== "vite") {
-    throw new StoryRefusal({
-      message: stageRenderWords.routeless(sheetWords.toolchains[toolchain]),
-    });
-  }
   if (!BUILD_NAME.test(ask.name)) {
     throw new StoryRefusal({ message: `${ask.name} names no build folder.` });
   }
@@ -2785,6 +2952,149 @@ function buildFiles(ask: CanvasBuildAsk): string[] {
     return file;
   });
 }
+
+/** A Vite config, as a build takes it from its toolchain. */
+interface BuildConfig {
+  build?: object;
+  environments?: Record<string, object>;
+  plugins?: unknown;
+  [option: string]: unknown;
+}
+
+/** What a build is made with: the project's Vite, its config as its toolchain resolves it for a build, and every file that config was read from. */
+interface ToolchainBuild {
+  bundler: ReturnType<typeof toolchainVite>;
+  config: BuildConfig;
+  files: string[];
+}
+
+const TOOLCHAIN_CONFIG = /^(?:astro|nuxt)\.config\.[cm]?[jt]s$/u;
+
+/**
+ * The toolchain's config in each of `folders` (a Nuxt project's layers each
+ * have one), and every file of the project's it imports, for a toolchain
+ * that names none: bundled by its own Vite, as Vite reads its own config's
+ * (`loadConfigFromFile` answers its `dependencies`), and nothing written.
+ */
+async function configRead(
+  { href, version }: ToolchainBuild["bundler"],
+  folders: string[]
+): Promise<string[]> {
+  const files = folders.flatMap((folder) =>
+    readdirSync(folder)
+      .filter((name) => TOOLCHAIN_CONFIG.test(name))
+      .map((name) => join(folder, name))
+  );
+  if (files.length === 0) {
+    return [];
+  }
+  const vite: ViteBuilds = await import(href);
+  const read = new Set(files);
+  await vite.build({
+    configFile: false,
+    root,
+    logLevel: "silent",
+    plugins: [
+      {
+        name: "cawco:config-read",
+        buildEnd(this: { getModuleIds: () => IterableIterator<string> }) {
+          for (const id of this.getModuleIds()) {
+            if (isAbsolute(id) && existsSync(id)) {
+              read.add(id);
+            }
+          }
+        },
+      },
+    ],
+    build: {
+      ssr: true,
+      write: false,
+      [Number.parseInt(version, 10) < 8 ? "rollupOptions" : "rolldownOptions"]:
+        {
+          input: files,
+          external: (id: string) => !(id.startsWith(".") || isAbsolute(id)),
+        },
+    },
+  });
+  return [...read];
+}
+
+/**
+ * Each toolchain's config for a build of a design into `folder`, in
+ * development mode: Vite's own `loadConfigFromFile`; Astro's
+ * `getViteConfig` ("Use Astro to generate a fully resolved Vite config",
+ * its `astro/config`, what its docs give a test runner), its integrations'
+ * plugins among it; and the client's config that Nuxt's builder is about to
+ * build, taken as Storybook's Nuxt framework takes it: in the builder's
+ * last hook before it runs Vite, which is thrown out of there.
+ */
+const BUILD_CONFIGS: Record<
+  StageToolchain,
+  (folder: string) => Promise<ToolchainBuild>
+> = {
+  async vite() {
+    const bundler = toolchainVite();
+    const vite: ViteBuilds = await import(bundler.href);
+    const configFile = CONFIGS.map((name) => resolve(root, name)).find(
+      existsSync
+    );
+    const loaded = configFile
+      ? await vite.loadConfigFromFile(
+          {
+            command: "build",
+            mode: "development",
+            isSsrBuild: false,
+            isPreview: false,
+          },
+          configFile,
+          root,
+          "warn"
+        )
+      : null;
+    return {
+      bundler,
+      config: loaded?.config ?? {},
+      files: loaded ? [loaded.path, ...loaded.dependencies] : [],
+    };
+  },
+  async astro() {
+    process.env.ASTRO_TELEMETRY_DISABLED = "1";
+    const bundler = toolchainVite();
+    const astro: AstroConfigs = await import(
+      projectPackage("astro", "./config").href
+    );
+    const config = await astro.getViteConfig(
+      {},
+      { root, cacheDir: CACHE_DIR, logLevel: "warn" }
+    )({ command: "build", mode: "development" });
+    return { bundler, config, files: await configRead(bundler, [root]) };
+  },
+  async nuxt(folder) {
+    const bundler = toolchainVite();
+    const nuxtKit: NuxtKit = await import(projectPackage("nuxt", "./kit").href);
+    const nuxt = await loadedNuxt(nuxtKit, root, {
+      buildDir: join(folder, "nuxt"),
+      cacheDir: CACHE_DIR,
+    });
+    nuxtOptions = nuxt.options;
+    const taken = Promise.withResolvers<BuildConfig>();
+    nuxt.hook("vite:configResolved", (resolving, { isClient }) => {
+      if (isClient) {
+        taken.resolve(resolving);
+        throw new Error("Its config is taken: this build is the stage's.");
+      }
+    });
+    nuxtKit
+      .buildNuxt(nuxt)
+      .then(
+        () => taken.reject(new Error("Nuxt built this project without Vite.")),
+        taken.reject
+      );
+    const config = await taken.promise;
+    const layers = nuxt.options._layers.map(({ cwd }) => cwd);
+    return { bundler, config, files: await configRead(bundler, layers) };
+  },
+};
 
 /**
  * States files `ask.files` ({@link buildFiles}) built ({@link BUILDS_DIR}):
@@ -2813,88 +3123,100 @@ async function buildCanvas(
   const stories = Object.fromEntries(
     read.map((one) => [one.file, one.stories.map((story) => story.name)])
   );
+  // Before its entries, which import what a Nuxt's config names as the app's styles.
+  const {
+    bundler,
+    config,
+    files: configFiles,
+  } = await BUILD_CONFIGS[toolchain](folder);
+  const vite: ViteBuilds = await import(bundler.href);
+  await lexerReady();
   writeFileSync(join(source, "mount.js"), mountModule(stories));
   writeFileSync(join(source, "page.js"), pageModule);
   writeFileSync(join(source, "page.html"), canvasPage("./page.js"));
   writeFileSync(join(source, "frame.js"), frameModule(files));
   writeFileSync(join(source, "frame.html"), canvasPage("./frame.js"));
-  const { href, version } = projectPackage("vite");
-  const vite: ViteBuilds = await import(href);
   // The bundler's own options: Vite 8 names them for Rolldown, an older Vite reads `rollupOptions` alone, and given no input there builds the project's index.html.
   const bundlerOptions =
-    Number.parseInt(version, 10) < 8 ? "rollupOptions" : "rolldownOptions";
-  const configFile = CONFIGS.map((name) => resolve(root, name)).find(
-    existsSync
-  );
-  const loaded = configFile
-    ? await vite.loadConfigFromFile(
-        {
-          command: "build",
-          mode: "development",
-          isSsrBuild: false,
-          isPreview: false,
-        },
-        configFile,
-        root,
-        "warn"
-      )
-    : null;
-  const config = loaded?.config ?? {};
+    Number.parseInt(bundler.version, 10) < 8
+      ? "rollupOptions"
+      : "rolldownOptions";
   const own = (await flatPlugins(config.plugins)).filter(
-    (one) => !(typeof one.name === "string" && KIT_APP_BUILD.has(one.name))
+    (one) => !(typeof one.name === "string" && APP_ALONE.has(one.name))
   );
   const out: BuiltRead = {
     bundle: {},
     documents: { canvas: null, page: null },
     inputs: new Set(),
+    public: publicFiles(ask.base),
     sheets: new Map(),
   };
   const sheets = noSheets();
-  const userBuild = (config.build ?? {}) as Record<string, unknown>;
-  await vite.build({
-    ...config,
-    configFile: false,
-    root,
-    mode: "development",
-    cacheDir: CACHE_DIR,
-    clearScreen: false,
-    logLevel: "warn",
-    publicDir: false,
-    plugins: [
-      ...own,
-      uiMocks(root),
-      ...(framework === "svelte" ? [svelteKept()] : [stamp()]),
-      cawcoStandIns(),
-      builtPlugin(ask, { canvas: "/frame.html", page: "/page.html" }, out),
-      sheetReader(sheets, storyOfId),
-    ],
-    build: {
-      ...userBuild,
-      outDir,
-      emptyOutDir: true,
-      copyPublicDir: false,
-      manifest: false,
-      sourcemap: false,
-      reportCompressedSize: false,
-      watch: null,
-      modulePreload: { polyfill: false },
-      [bundlerOptions]: {
-        // "avoids compiling unused re-export modules in side-effect-free barrel modules" (rolldown.rs/in-depth/lazy-barrel-optimization): a story of one tooltip compiled every component of bits-ui, 427 of its 742 modules. A barrel not marked so is loaded whole, its side effects run. Rolldown's alone, from 1.0.0-rc.3: every released Vite 8 has it (8.0.0 came with rc.9), and a prerelease may hold an older one, which warns of a key it doesn't know.
-        ...(bundlerOptions === "rolldownOptions" && !version.includes("-")
-          ? { experimental: { lazyBarrel: true } }
-          : {}),
-        input: {
-          mount: join(source, "mount.js"),
-          page: join(source, "page.html"),
-          frame: join(source, "frame.html"),
+  await vite
+    .build({
+      ...config,
+      // What the app's own environments build (their entries, their folders) is not this build's.
+      environments: Object.fromEntries(
+        Object.entries(config.environments ?? {}).map(([name, options]) => [
+          name,
+          { ...options, build: undefined },
+        ])
+      ),
+      configFile: false,
+      root,
+      mode: "development",
+      cacheDir: CACHE_DIR,
+      clearScreen: false,
+      logLevel: "warn",
+      plugins: [
+        ...own,
+        uiMocks(root),
+        svelteKept(),
+        stamp(),
+        compiledRead(toolchainVite().href, frameworks.length > 1),
+        cawcoStandIns(),
+        builtPlugin(ask, { canvas: "/frame.html", page: "/page.html" }, out),
+        sheetReader(sheets, storyOfId),
+      ],
+      build: {
+        ...config.build,
+        outDir,
+        emptyOutDir: true,
+        copyPublicDir: false,
+        manifest: false,
+        sourcemap: false,
+        reportCompressedSize: false,
+        // Its stylesheets as they are written, as the live stage serves them: for an older browser, a `light-dark()` is written out as rules that ask the system's scheme, never the one a drawing wears.
+        cssTarget: "esnext",
+        watch: null,
+        modulePreload: { polyfill: false },
+        [bundlerOptions]: {
+          // "avoids compiling unused re-export modules in side-effect-free barrel modules" (rolldown.rs/in-depth/lazy-barrel-optimization): a story of one tooltip compiled every component of bits-ui, 427 of its 742 modules. A barrel not marked so is loaded whole, its side effects run. Rolldown's alone, from 1.0.0-rc.3: every released Vite 8 has it (8.0.0 came with rc.9), and a prerelease may hold an older one, which warns of a key it doesn't know.
+          ...(bundlerOptions === "rolldownOptions" &&
+          !bundler.version.includes("-")
+            ? { experimental: { lazyBarrel: true } }
+            : {}),
+          input: {
+            // By the name of a Nuxt client's own entry, which its builder's plugins look for.
+            entry: join(source, "mount.js"),
+            page: join(source, "page.html"),
+            frame: join(source, "frame.html"),
+          },
+          // `mountStory` stays exported under its name, for a page beside the build's own to import. Its chunks import one another by their hashed names, so a page that stays open through an edit evaluates again what the edit reached and what imports it, and shares the rest.
+          preserveEntrySignatures: "exports-only",
         },
-        // `mountStory` stays exported under its name, for a page beside the build's own to import. Its chunks import one another by their hashed names, so a page that stays open through an edit evaluates again what the edit reached and what imports it, and shares the rest.
-        preserveEntrySignatures: "exports-only",
       },
-    },
-  });
-  // The config and every file it loads: a build of another config is another build.
-  for (const file of loaded ? [loaded.path, ...loaded.dependencies] : []) {
+    })
+    .catch((error: unknown) => {
+      throw out.refused ?? error;
+    });
+  out.public.write(outDir);
+  for (const [place, file] of out.public.held) {
+    out.inputs.add(file);
+    out.bundle[place] = { type: "asset", source: "" };
+  }
+  // A build of another config is another build.
+  for (const file of configFiles) {
     out.inputs.add(resolve(root, file));
   }
   const { mount, ...built } = builtOf(out, stories);
@@ -2903,7 +3225,8 @@ async function buildCanvas(
     canvas: canvasOfBuild(out, files),
     sheets: builtSheets(sheets, stories),
     page: {
-      anyOrigin: worksFromAnyOrigin(out.bundle),
+      // A public file is named by its address on the page's own origin.
+      anyOrigin: out.public.held.size === 0 && worksFromAnyOrigin(out.bundle),
       mount,
       // One whose viewport the reader can't follow names one all the same.
       screens: read.flatMap((one) =>
@@ -2958,7 +3281,7 @@ async function buildPages(
     cacheDir: CACHE_DIR,
     clearScreen: false,
     logLevel: "warn",
-    plugins: framework === null || framework === "svelte" ? [] : [stamp()],
+    plugins: [stamp()],
     build: {
       outDir,
       emptyOutDir: true,
@@ -3131,6 +3454,8 @@ function builtOf(
       closureIn(read.bundle, one, true)
     ),
     ...read.sheets.values(),
+    // Named by their content in the code of the stories that show them.
+    ...read.public.held.keys(),
     ...[...chunkOf.values()].flatMap((one) =>
       closureIn(read.bundle, one, true)
     ),
@@ -3630,16 +3955,13 @@ async function keyedModule(
 const INLINE_MAP =
   /\n\/\/# sourceMappingURL=data:application\/json;(?:charset=utf-8;)?base64,([A-Za-z0-9+/=]+)\s*$/u;
 
-/** The stage's answer at `address` over a request to itself, keyed at `key`; the answer as it came when it is an error. */
+/** The stage's answer at `address` over a request to itself, at the port the whole toolchain serves on (the Vite inside Astro and Nuxt has no server of its own), keyed at `key`; the answer as it came when it is an error. */
 async function askedOfItself(
   dev: DevServer,
   req: IncomingMessage,
   key: string,
   address: string
 ): Promise<Keyed | Response> {
-  const listening = dev.httpServer?.address();
-  const stagePort =
-    typeof listening === "object" && listening ? listening.port : 0;
   const headers: Record<string, string> = {};
   for (const name of ["accept", "sec-fetch-dest", "user-agent"]) {
     const value = req.headers[name];
@@ -3647,7 +3969,7 @@ async function askedOfItself(
       headers[name] = value;
     }
   }
-  const answer = await fetch(`http://127.0.0.1:${stagePort}${address}`, {
+  const answer = await fetch(`http://${HOST}:${port}${address}`, {
     headers,
   });
   if (answer.status !== 200) {
@@ -5252,8 +5574,9 @@ function watchStory(file: string): void {
 /** The canvas's own module `name` (`cawco:stage/<name>`), compiled for development (the live stage's) or production (a build's); null for a name it has none of. */
 function stageModule(
   name: string,
+  modules: Modules,
   dev = true
-): string | Promise<string> | null {
+): string | Promise<string | null> | null {
   switch (name) {
     case "entry.js":
       return entryModule("runtime.js");
@@ -5265,20 +5588,31 @@ function stageModule(
       return CANVAS_READER;
     case "story.js":
       return CANVAS_STORY;
+    case "preview.js":
+      return previewModule(modules);
     case "adapter.js":
-      return framework ? ADAPTERS[framework] : null;
+      return ADAPTER;
     case "solid.js":
       return solidParts();
+    case "vue-app.js":
+      return toolchain === "nuxt"
+        ? nuxtApp(`${VIRTUAL_STAGE}nuxt-config.js`)
+        : VUE_APP;
+    case "nuxt-config.js":
+      return nuxtOptions ? nuxtConfigModule(nuxtOptions) : null;
     case "svelte-props.js":
       return svelteProps(dev);
     case "svelte-boundary.js":
       return svelteBoundary(dev);
     case "module-runner.js":
       return server ? moduleRunnerModule(server) : null;
-    default:
-      return null;
+    default: {
+      const framework = stageFrameworkOf(name.match(FRAMEWORK_ADAPTER)?.[1]);
+      return framework ? ADAPTERS[framework] : null;
+    }
   }
 }
+const FRAMEWORK_ADAPTER = /^adapter-(\w+)\.js$/u;
 
 /** The story files (from the root) whose sheets import `file`, read up Vite's module graph. */
 const sheetsOf = (file: string): string[] => {
@@ -5590,7 +5924,7 @@ function cawcoStage() {
     },
     load(id: string) {
       if (id.startsWith(`\0${VIRTUAL_STAGE}`)) {
-        return stageModule(id.slice(VIRTUAL_STAGE.length + 1));
+        return stageModule(id.slice(VIRTUAL_STAGE.length + 1), LIVE_MODULES);
       }
       if (!id.startsWith(`\0${VIRTUAL}`)) {
         return null;
@@ -5828,13 +6162,15 @@ async function stampTransform(code: string, id: string) {
     escapeTags: [],
     pathType: "absolute",
   });
-  const prefix = `data-insp-path="${root}${sep}`;
   return stamped === code
     ? null
-    : { code: stamped.split(prefix).join('data-insp-path="'), map: null };
+    : { code: stamped.replace(STAMPED_FROM, ""), map: null };
 }
-
-const JSX_FILE = /\.[jt]sx$/u;
+/** The toolchain root ahead of a stamp's place, wherever the stamp stands: an attribute's value, or, on a component's root, what its caller's stamp goes before (`{props["data-insp-path"] || "…"}`). */
+const STAMPED_FROM = new RegExp(
+  `${RegExp.escape(`${root}${sep}`)}(?=[^"'\`\\s]+:\\d+:\\d+:)`,
+  "gu"
+);
 
 /** A Kit stub's id: `cawco:kit/navigation`. */
 const KIT_STUB = "cawco:kit/";
@@ -6347,7 +6683,7 @@ async function appListening(): Promise<number> {
     logLevel: "warn",
     plugins: [
       uiMocks(root),
-      ...(framework === "svelte" ? [svelteKept()] : []),
+      svelteKept(),
       cawcoStandIns(),
       {
         name: "cawco:stage-app-only",
@@ -6385,7 +6721,9 @@ const plugins = () => [
   cawcoStage(),
   stageHot(),
   linkedRebundle(),
-  ...(framework === "svelte" ? [svelteKept()] : [stamp()]),
+  svelteKept(),
+  stamp(),
+  compiledRead(toolchainVite().href, frameworks.length > 1),
   cawcoStandIns(),
   appRoutes(),
 ];
@@ -6532,12 +6870,7 @@ async function startAstro(): Promise<Started> {
 }
 
 /**
- * The project's Nuxt, from its own config, by Nuxt Kit's `loadNuxt` with
- * CawCo's module in `overrides` ("Configuration applied above every layer,
- * including the root project's own nuxt.config", nuxt.com/docs/api/kit/
- * programmatic), then `buildNuxt`. The module adds the stage's plugins to
- * the client's Vite (`addVitePlugin`, `server: false`: a plugin Kit scopes
- * to several environments has its `configureServer` ignored by Vite). Nitro's
+ * The project's Nuxt (nuxt-app.ts `loadedNuxt`), then `buildNuxt`. Nitro's
  * dev server listens on the stage's port, as `nuxi dev`'s does; Vite's HMR
  * socket rides the same server (`server.hmr.server`, as `nuxi dev` sets it),
  * so a preview of the port carries it.
@@ -6547,40 +6880,20 @@ async function startNuxt(): Promise<Started> {
   // The project's own Nuxt Kit (as Svelte's, {@link svelteProps}).
   const nuxtKit: NuxtKit = await import(href);
   let http: Server | undefined;
-  const cawcoNuxtModule = nuxtKit.defineNuxtModule({
-    meta: { name: "cawco:stage" },
-    setup() {
-      nuxtKit.addVitePlugin(
-        [
-          ...plugins(),
-          {
-            name: "cawco:stage-hmr",
-            // Before Nuxt's own config hook, which picks a port of its own
-            // (24678 on) for the socket unless it finds a server set.
-            enforce: "pre",
-            config: () => ({
-              server: { hmr: { server: http, overlay: false } },
-            }),
-          },
-        ],
-        { server: false }
-      );
-    },
-  });
-  const nuxt = await nuxtKit.loadNuxt({
-    cwd: root,
-    dev: true,
-    overrides: {
-      modules: [cawcoNuxtModule],
-      vite: { cacheDir: CACHE_DIR },
-      // Chrome DevTools Workspaces ("Default: `true`", nuxt.com/docs/api/
-      // nuxt-config): its `chrome-workspace.json` goes into
-      // node_modules/.cache/nuxt, and its route hands the project's root path
-      // to whoever views the preview. A sheet is no workspace to map.
-      experimental: { chromeDevtoolsProjectSettings: false },
-      // A stage reports nothing anywhere: no telemetry from a boundary.
-      telemetry: false,
-    },
+  const nuxt = await loadedNuxt(nuxtKit, root, {
+    cacheDir: CACHE_DIR,
+    vitePlugins: () => [
+      ...plugins(),
+      {
+        name: "cawco:stage-hmr",
+        // Before Nuxt's own config hook, which picks a port of its own
+        // (24678 on) for the socket unless it finds a server set.
+        enforce: "pre",
+        config: () => ({
+          server: { hmr: { server: http, overlay: false } },
+        }),
+      },
+    ],
   });
   nuxtOptions = nuxt.options;
   if (!nuxt.server) {
