@@ -18,17 +18,11 @@ import { writeStateFileSync } from "@cawco/core/state-file";
 import { leftMountPoint, mountedAnywhere } from "./mount-table";
 import { newestOf } from "./newest-file";
 
-/**
- * The system's codes for a place that takes no write now: no room, no share of
- * it left, no right to, or a file where its folder goes (EEXIST, ENOTDIR),
- * left by a sandbox that still holds it ({@link keepPrivatePlaces}).
- */
+/** The system's codes for a place that takes no write now: no room, no share of it left, no right to. */
 const TAKES_NONE: ReadonlySet<string | undefined> = new Set([
   "EACCES",
   "EDQUOT",
-  "EEXIST",
   "ENOSPC",
-  "ENOTDIR",
   "EPERM",
   "EROFS",
 ]);
@@ -36,6 +30,10 @@ const TAKES_NONE: ReadonlySet<string | undefined> = new Set([
 /** Whether `error` says a place took no write, for want of room or of the right. */
 export const takesNoWrite = (error: unknown): boolean =>
   TAKES_NONE.has(errnoCode(error));
+
+/** Whether `error` says a file stands where a private place's folder goes: one a sandbox left and still holds ({@link keepPrivatePlaces}). */
+const heldAsFile = (error: unknown): boolean =>
+  errnoCode(error) === "EEXIST" || errnoCode(error) === "ENOTDIR";
 
 /** Every place private file `name` may be, the one to use first. */
 export const privatePlaces = (name: string): string[] =>
@@ -101,7 +99,7 @@ export const writePrivate = (name: string, data: string): string => {
       makeFolderSync(dirname(file), { mode: 0o700 });
       writeStateFileSync(file, data, { mode: 0o600 });
     } catch (error) {
-      if (!takesNoWrite(error)) {
+      if (!(takesNoWrite(error) || heldAsFile(error))) {
         throw error;
       }
       refused ??= error;
