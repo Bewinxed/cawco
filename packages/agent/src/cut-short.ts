@@ -77,6 +77,8 @@ import {
   readmeOf,
 } from "./carry";
 import { openedFor, ownPermissions, whileRead } from "./closed-entries";
+import { tagsAt } from "./entry-tags";
+import type { FileAttribute } from "./file-attributes";
 import { putMarks } from "./folder-marks";
 import {
   ensureView,
@@ -126,6 +128,8 @@ interface Earlier {
   modes: ReadonlyMap<Bytes, number>;
   /** The folders those files and links are in: what of the folder's own stood there as a file was deleted. */
   over: ReadonlySet<Bytes>;
+  /** And the tags (entry-tags.ts). */
+  tags: ReadonlyMap<Bytes, readonly FileAttribute[]>;
   /** What its list of deletions reads as, when it can't be trusted (carry.ts `deletedIn`). */
   unsure: readonly string[];
   written: ReadonlySet<Bytes>;
@@ -139,6 +143,7 @@ const NOTHING_EARLIER: Earlier = {
   links: new Map(),
   over: new Set(),
   modes: new Map(),
+  tags: new Map(),
   unsure: [],
   written: new Set(),
 };
@@ -161,6 +166,7 @@ const readEarlier = async (carry: string): Promise<Earlier> => {
     links,
     over: new Set(written.flatMap(foldersOver)),
     modes: new Map(marks?.modes),
+    tags: new Map(marks?.attributes),
     unsure,
     written: new Set(written),
   };
@@ -306,6 +312,7 @@ const cutShortRead = async (
     }
   }
   newer.push(...(await foldersNewer(layer, earlier, work.folders)));
+  newer.push(...(await tagsNewer(layer, earlier, work.tagged)));
   // A folder made where the carry deleted one: the folder itself has one there too, so no change says so.
   for (const path of earlier.deleted) {
     const isCarried = earlier.folders.has(path) || earlier.over.has(path);
@@ -342,6 +349,23 @@ const foldersNewer = async (
       earlier.over.has(path) &&
       !(await statAt(pathIn(bytesOf(layer.folder), path)));
     if (!(isKept || isEmptied)) {
+      newer.push(path);
+    }
+  }
+  return newer;
+};
+
+/** Of `tagged`, those with a tag of the delegate's that the carry does not have so. */
+const tagsNewer = async (
+  layer: Layer,
+  earlier: Earlier,
+  tagged: FolderWork["tagged"]
+): Promise<Bytes[]> => {
+  const newer: Bytes[] = [];
+  for (const path of tagged.map(bytesOf)) {
+    const [at] = await ownOf(layer, path);
+    const had = new Map(earlier.tags.get(path));
+    if (tagsAt(at).some(([name, value]) => had.get(name) !== value)) {
       newer.push(path);
     }
   }

@@ -160,6 +160,8 @@ import {
   whileRead,
 } from "./closed-entries";
 import { runPromise } from "./daemon-runtime";
+import { tagsAt, tagsOver, tagsOwed } from "./entry-tags";
+import type { FileAttribute } from "./file-attributes";
 import { isLockedAt } from "./file-locks";
 import { FRAMEWORK_NAMES } from "./folder-inventory";
 import {
@@ -217,6 +219,9 @@ const ShownSchema = z.record(
   })
 );
 
+/** An entry's tags (entry-tags.ts). */
+const TagsSchema = z.array(z.tuple([z.string(), z.string()]));
+
 /** What a workspace's landings did and what they told it (folder-landing.ts): kept with its carry too, for the workspace made again. */
 const HISTORY = {
   /** What landed and its base could not take (a copy): taken from F before the change set is read again, or a later deletion of it would be no change. */
@@ -236,7 +241,8 @@ const HISTORY = {
    * (folder-landing.ts): the paths they put in F, in order, the first `told`
    * of them in an answer that sent the rest back, and what they left; and
    * `back`, the files that someone had deleted in F and the delegate settled
-   * to have there; and `locked`, what stays as F has it, being locked there.
+   * to have there; `locked`, what stays as F has it, being locked there; and
+   * `untagged`, those whose tags F has otherwise yet.
    */
   landings: z
     .object({
@@ -245,6 +251,7 @@ const HISTORY = {
       left: z.array(z.string()),
       locked: z.array(z.string()).optional(),
       told: z.number(),
+      untagged: z.array(z.string()).optional(),
     })
     .optional(),
   /**
@@ -257,6 +264,8 @@ const HISTORY = {
     .optional(),
   /** The permissions F's folders had as the delegate's view of them began, or as its landings left them, by path ({@link foldersIn}): others are someone's own since. */
   modes: z.record(z.string(), z.number()).optional(),
+  /** Their tags (entry-tags.ts), the same way: of those that had any; and those of each file and folder as a landing left it there. One that `landed` or `wrote` has and this has not was put there by a CawCo from before tags landed ({@link tagsBoth}). */
+  tags: z.record(z.string(), TagsSchema).optional(),
   /**
    * Folders of F's known to be the ones the delegate's view is of, by path
    * ({@link placeOf}): F itself and each disk mounted in it, from the start,
@@ -280,6 +289,8 @@ const HISTORY = {
 const LayerSchema = z.object({
   /** Copy: the folder's start, an APFS clone the change set is read against. Absent for a clone. */
   base: z.string().optional(),
+  /** Copy: when it and its base stood whole (epoch ms): what has not changed since is as the folder had it. None from an agent before it was noted. */
+  cloned: z.number().optional(),
   /** The folder the workspace was made from, at its real path; none on record for a clone. */
   folder: z.string(),
   form: LayerFormSchema,
@@ -2060,6 +2071,7 @@ export const makeLayer = async (
   const linked = await cloneFolder(folder, path, base);
   const made: Layer = {
     ...layer,
+    cloned: Date.now(),
     ...(linked ? { modules: "linked" as const } : {}),
   };
   await writeLayer(id, made);
@@ -2529,6 +2541,8 @@ const begunAs = (
 
 /** One entry of a tree, as the change set compares it. */
 interface Entry {
+  /** When anything of it changed last, its tags among it; none in a record of one. */
+  ctimeNs?: bigint;
   kind: "file" | "link" | "dir" | "other";
   mode: number;
   mtimeNs: bigint;
@@ -2552,6 +2566,7 @@ const entryAt = async (path: string): Promise<Entry | undefined> => {
     kind = "file";
   }
   return {
+    ctimeNs: info.ctimeNs,
     kind,
     // biome-ignore lint/suspicious/noBitwiseOperators: a mode's permission bits
     mode: Number(info.mode & 0o7777n),
@@ -2559,6 +2574,18 @@ const entryAt = async (path: string): Promise<Entry | undefined> => {
     size: Number(info.size),
   };
 };
+
+/** A file or link of a copy, and when anything of it changed last. */
+interface CopiedFile {
+  ctimeNs: bigint | undefined;
+  path: string;
+}
+
+/** Whether nothing of an entry of the delegate's, changed last at `ctimeNs`, has changed since its copy stood whole; false where that is not noted. */
+const isUntouched = ({ cloned }: Layer, ctimeNs: bigint | undefined): boolean =>
+  cloned !== undefined &&
+  ctimeNs !== undefined &&
+  Number(ctimeNs) / 1e6 < cloned;
 
 /** What the file or link at `path` says: a link's target, a file's bytes hashed; undefined for anything else, or what can't be read. */
 const contentAt = async (path: string): Promise<string | undefined> => {
@@ -2716,7 +2743,8 @@ const sameEntry = (now: Entry | undefined, then: Entry | undefined): boolean =>
  * or link whose kind, size, time or mode differs, or that the base lacks, is
  * written; each the copy lacks is deleted. Where the copy has a folder in
  * place of a link, the base has nothing under it: what the link leads to is
- * no part of either.
+ * no part of either. `files` is every file and link the copy has: one the
+ * same by all that may have another tag.
  *
  * A name that differs from the base's only as a disk takes two spellings for
  * one entry is no deletion of one and a new other. Where the disk of F, at
@@ -2729,8 +2757,14 @@ const copyChanges = async (
   path: string,
   { base, folder }: { base: string; folder: string },
   skip: (rel: string) => boolean
-): Promise<Pick<Walk, "changes" | "folders"> & { respelled: Respelled[] }> => {
+): Promise<
+  Pick<Walk, "changes" | "folders"> & {
+    files: CopiedFile[];
+    respelled: Respelled[];
+  }
+> => {
   const changes: ChangedPath[] = [];
+  const files: CopiedFile[] = [];
   const folders: string[] = [];
   const respelled: Respelled[] = [];
   /** The change at `rel`, `then` its path in the base when that has its folder, whose last name is `was` where it is respelled; what stands there in the copy, and the base's folder there when it has one too. */
@@ -2738,7 +2772,7 @@ const copyChanges = async (
     rel: string,
     basedAt: string | undefined,
     was: string | undefined
-  ): Promise<{ basedAt?: string; isFolder: boolean }> => {
+  ): Promise<{ basedAt?: string; ctimeNs?: bigint; isFolder: boolean }> => {
     const [now, then] = await Promise.all([
       entryAt(nameIn(path, rel)),
       basedAt === undefined ? undefined : entryAt(nameIn(base, basedAt)),
@@ -2764,7 +2798,7 @@ const copyChanges = async (
       await readable(id, nameIn(path, rel), now);
       changes.push({ path: rel, change: "write" });
     }
-    return { isFolder };
+    return { ctimeNs: now?.ctimeNs, isFolder };
   };
   /** The names of the copy's folder `dir` that spell one of `gone` anew, each with that one and whether F's disk has the two apart. */
   const anewIn = async (
@@ -2834,11 +2868,13 @@ const copyChanges = async (
       const entry = await one(rel, basedAt, was);
       if (entry.isFolder) {
         await down(rel, entry.basedAt);
+      } else {
+        files.push({ ctimeNs: entry.ctimeNs, path: rel });
       }
     }
   };
   await down("", "");
-  return { changes, folders, respelled };
+  return { changes, files, folders, respelled };
 };
 
 /** The mount of a view whose upper has what the delegate wrote at `target`: the deepest that holds it. */
@@ -2949,7 +2985,7 @@ export const keepSince = async (
       had.push(path);
     }
   }
-  const { shown, staging, started, wrote } = layer;
+  const { shown, staging, started, tags, wrote } = layer;
   const was: Was = {};
   for (const { path } of base ? changed : []) {
     const tree = base ?? "";
@@ -2982,12 +3018,19 @@ export const keepSince = async (
       shown,
       staging,
       started,
+      tags,
       wrote,
       ...(respelled.length > 0 ? { respelled } : {}),
       ...(base ? { was } : {}),
     } satisfies z.infer<typeof SinceSchema>)
   );
 };
+
+/** What F's folders had for tags as the work `file` was written of began. */
+export const tagsBegun = async (
+  file: string
+): Promise<Record<string, FileAttribute[]>> =>
+  (await readRecord(file, SinceSchema))?.tags ?? {};
 
 /** The entries `file` keeps as spelled anew ({@link keepSince}), a folder before what is in it. */
 export const respelledSince = async (file: string): Promise<Respelled[]> =>
@@ -3204,8 +3247,20 @@ export interface ChangeSet {
   refused: string[];
   /** What the delegate spelled anew: a file is in `changed` too. */
   respelled: Respelled[];
+  /** The files and folders F has too that the delegate tagged, each with the tags to set there: what a file says is as F has it. */
+  tagged: Tagged[];
+  /** What F's files and folders had for tags as the view began ({@link HISTORY.tags}). */
+  tags: Record<string, FileAttribute[]>;
   /** Folders with other permissions in F than the delegate's, where nothing tells who changed them, or that are locked there: F's stay. */
   unsure: string[];
+  /** Entries whose tags F has otherwise than the delegate, and keeps (entry-tags.ts `tagsOwed`). */
+  untagged: string[];
+}
+
+/** An entry of F, and tags of the delegate's to set on it. */
+export interface Tagged {
+  path: string;
+  tags: FileAttribute[];
 }
 
 /** `candidates` as they may land in `folder`: a file or link that a folder took the place of stays when anything in that folder is refused. */
@@ -3283,6 +3338,7 @@ const readChangeSet = async (id: string, layer: Layer): Promise<ChangeSet> => {
   let candidates: ChangedPath[];
   let folders: string[] = [];
   let respelled: Respelled[] = [];
+  let files: CopiedFile[] = [];
   const stays: string[] = [];
   if (layer.form === "overlay") {
     const all = await Promise.all(
@@ -3301,6 +3357,7 @@ const readChangeSet = async (id: string, layer: Layer): Promise<ChangeSet> => {
   } else if (layer.base) {
     ({
       changes: candidates,
+      files,
       folders,
       respelled,
     } = await copyChanges(
@@ -3368,14 +3425,154 @@ const readChangeSet = async (id: string, layer: Layer): Promise<ChangeSet> => {
     own.filter((_, at) => differ[at]),
     refuses
   );
+  const rewritten = new Set([...changed.map(({ path }) => path), ...refused]);
+  const same = [
+    ...own.map(({ path }) => path),
+    // What landed is no change of its again, but for tags no landing dealt with.
+    ...spared.flatMap(({ change, path }, at) =>
+      since[at] && change === "write" && !layer.tags?.[path] ? [path] : []
+    ),
+    ...files.flatMap(({ ctimeNs, path }) =>
+      isUntouched(layer, ctimeNs) ? [] : [path]
+    ),
+  ].filter((path) => !rewritten.has(path));
   return {
     changed,
     refused,
     respelled,
     ...(await foldersIn(id, scan, folders, refuses)),
+    ...(await taggedIn(id, scan, [...new Set([...folders, ...same])], refuses)),
     made: await emptyIn(layer, folders, changed, refuses),
     left: stays.sort(),
   };
+};
+
+/** The tags of F's entry at `path`; undefined where its owner has closed it. */
+export const readableTags = (path: string): FileAttribute[] | undefined => {
+  try {
+    return tagsAt(bytesOf(path));
+  } catch (error) {
+    if (String(error).endsWith(`errno ${EACCES}`)) {
+      return;
+    }
+    throw error;
+  }
+};
+/** What the system answers of an entry one may not read (errno(3)). */
+const EACCES = 13;
+
+/** Whether a landing put the file, or made the folder, that F has or had at `rel`. */
+const isPutThere = ({ landed, wrote }: Layer, rel: string): boolean =>
+  landed?.[rel] !== undefined ||
+  Boolean(wrote?.[rel]?.startsWith(FOLDER_STAMP));
+
+/** What the delegate's and F's file or folder at `rel`, `info` in F, have for tags, and what it had as the delegate began: noted by a landing; none, where a landing from before tags landed put it and it is as that left it; or a copy's base's, or F's own while that is unchanged. Undefined where the two are no such pair. */
+const tagsBoth = async (id: string, scan: Scan, rel: string, info: Found) => {
+  const { begun, layer } = scan;
+  const from = delegateFile(layer, rel);
+  const found = from
+    ? await lstat(diskName(from), { bigint: true }).catch(() => undefined)
+    : undefined;
+  if (
+    !(from && found && (info.isFile() || info.isDirectory())) ||
+    isUntouched(layer, found.ctimeNs) ||
+    found.isDirectory() !== info.isDirectory() ||
+    found.isFile() !== info.isFile()
+  ) {
+    return;
+  }
+  await openedFor(id, from, found);
+  const mine = tagsAt(bytesOf(from));
+  const theirs = readableTags(nameIn(layer.folder, rel));
+  if (!theirs) {
+    return;
+  }
+  const noted = layer.tags?.[rel];
+  if (!noted && isPutThere(layer, rel)) {
+    const began = isWrote(scan, rel, info) ? [] : undefined;
+    return { isSame: false, mine, began, theirs };
+  }
+  if (layer.base) {
+    const had = nameIn(layer.base, begun(rel));
+    const then = await lstat(diskName(had), { bigint: true }).catch(
+      () => undefined
+    );
+    return {
+      isSame: then !== undefined && then.birthtimeNs === found.birthtimeNs,
+      mine,
+      began: noted ?? (then && tagsAt(bytesOf(had))),
+      theirs,
+    };
+  }
+  const isBegunWith = info.isDirectory()
+    ? !isSince(layer, info.ctimeNs)
+    : (await fileStands(scan, rel, info)) !== "other";
+  return {
+    isSame: layer.form === "overlay" && isCopiedUp(from),
+    mine,
+    began: noted ?? (isBegunWith ? theirs : undefined),
+    theirs,
+  };
+};
+
+/** Of `paths`, entries the delegate has something at, those F has too that it tagged and may write ({@link ChangeSet} `tagged`, `untagged`), and what each had for tags as the view began. */
+const taggedIn = async (
+  id: string,
+  scan: Scan,
+  paths: readonly string[],
+  refuses: Refuses
+): Promise<Pick<ChangeSet, "tagged" | "tags" | "untagged">> => {
+  const tagged: Tagged[] = [];
+  const tags: ChangeSet["tags"] = {};
+  const untagged: string[] = [];
+  const { folder, going = [], tags: noted } = scan.layer;
+  const put = new Set(
+    going.flatMap(({ change, path }) => (change === "write" ? [path] : []))
+  );
+  /** Whether a landing cut short had put F's entry there, or made it: it had no tags of its own. */
+  const isCut = async (path: string, info: Found): Promise<boolean> =>
+    info.isDirectory()
+      ? !noted?.[path] && (await isMadeByCut(id, scan.layer, path, info))
+      : put.has(path);
+  for (const path of paths) {
+    const info = await entryIn(folder, path);
+    const found = info && (await tagsBoth(id, scan, path, info));
+    if (!found || found.mine.length + found.theirs.length === 0) {
+      continue;
+    }
+    const both = (await isCut(path, info))
+      ? { ...found, isSame: false, began: [] }
+      : found;
+    if (both.began && info.isDirectory()) {
+      tags[path] = [...both.began];
+    }
+    const { owed, stays } = tagsOwed(both);
+    if (owed.length + Number(stays) === 0 || (await refuses(path))) {
+      continue;
+    }
+    if (owed.length > 0) {
+      tagged.push({ path, tags: owed });
+    }
+    if (stays) {
+      untagged.push(path);
+    }
+  }
+  return { tagged, tags, untagged };
+};
+
+/** The tags F's file at `rel` has once the delegate's is in its place ({@link tagsOver}). */
+export const tagsToBe = async (
+  id: string,
+  scan: Scan,
+  rel: string
+): Promise<FileAttribute[]> => {
+  const info = await entryIn(scan.layer.folder, rel);
+  const both = info && (await tagsBoth(id, scan, rel, info));
+  if (both) {
+    return tagsOver(both);
+  }
+  const from = delegateFile(scan.layer, rel);
+  return from ? tagsAt(bytesOf(from)) : [];
 };
 
 /** The folders of `respelled` that F still has by another name, each a path the delegate wrote: what is in one is no part of that. */
@@ -3733,12 +3930,23 @@ const isCutShort = async (
   );
 };
 
+/** Whether F's folder `rel`, `info` now, was made since the delegate's start by a landing cut short ({@link isCutShort}). Not known of one made nobody knows when. */
+const isMadeByCut = async (
+  id: string,
+  layer: Layer,
+  rel: string,
+  info: Found
+): Promise<boolean> =>
+  info.birthtimeNs > 0n &&
+  layer.started > 0 &&
+  isSince(layer, info.birthtimeNs) &&
+  (await isCutShort(id, layer, rel));
+
 /**
  * Whether F's folder `rel`, `info` now, is one that a landing begun by an
  * agent of 0.1.22 or before had made and left when it was cut short, as it
  * made it: that noted no permissions ({@link HISTORY.modes}). It made each
- * with those a new folder has, so one with others was given them since. Not
- * known of one made nobody knows when.
+ * with those a new folder has, so one with others was given them since.
  */
 const isMadeByOlder = async (
   id: string,
@@ -3747,12 +3955,9 @@ const isMadeByOlder = async (
   info: Found
 ): Promise<boolean> =>
   layer.staging === undefined &&
-  info.birthtimeNs > 0n &&
-  layer.started > 0 &&
-  isSince(layer, info.birthtimeNs) &&
   // biome-ignore lint/suspicious/noBitwiseOperators: a umask takes bits off
   modeOf(info) % 0o1000 === (0o777 & ~process.umask()) &&
-  (await isCutShort(id, layer, rel));
+  (await isMadeByCut(id, layer, rel, info));
 
 /** What F's folder `rel`, `info` now, had for permissions as the delegate's view of it began ({@link foldersIn}); undefined where nothing tells. */
 const modeThen = async (
@@ -4225,20 +4430,24 @@ export interface FolderWork {
   /** What F's folders had for permissions as the view began. */
   modes: ChangeSet["modes"];
   respelled: ChangeSet["respelled"];
+  /** Each file and folder F has too that is changed in its tags, by its path. */
+  tagged: string[];
+  /** What F's folders had for tags as the view began. */
+  tags: ChangeSet["tags"];
 }
 
 /** {@link FolderWork} of workspace `id`: what it holds, and what its carry saves. */
 export const workOf = async (id: string, layer: Layer): Promise<FolderWork> => {
-  const { changed, folders, made, modes, respelled } = await changeSetOf(
-    id,
-    layer
-  );
+  const { changed, folders, made, modes, respelled, tagged, tags } =
+    await changeSetOf(id, layer);
   return {
     anew: await foldersAnew(layer, respelled),
     changed,
     folders: foldersAs({ folders, made }),
     modes,
     respelled,
+    tagged: tagged.map(({ path }) => path),
+    tags,
   };
 };
 
@@ -4246,8 +4455,11 @@ export const workOf = async (id: string, layer: Layer): Promise<FolderWork> => {
 export const foldersAs = ({
   folders,
   made,
-}: Pick<ChangeSet, "folders" | "made">): ChangedPath[] =>
-  [...folders.map(({ path }) => path), ...made].map((path) => ({
+}: {
+  folders: readonly { path: string }[];
+  made: readonly string[];
+}): ChangedPath[] =>
+  [...new Set([...folders.map(({ path }) => path), ...made])].map((path) => ({
     change: "write",
     path,
   }));

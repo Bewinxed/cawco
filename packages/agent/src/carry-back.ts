@@ -603,7 +603,8 @@ export const putChangesBack = async (
   const { alone, deleted, marks, part, respelled } = saved;
   const count = part.files.size + part.links.size + deleted.length;
   let conflicts: WorkspaceConflict[] = [];
-  if (count + alone.length + respelled.length > 0) {
+  const tagged = marks?.attributes.length ?? 0;
+  if (count + alone.length + respelled.length + tagged > 0) {
     const put = await laid(workspace, carry, saved);
     left.push(...put.left);
     const own = put.own.map(textOf);
@@ -611,12 +612,16 @@ export const putChangesBack = async (
     const now = await changesNow(workspace.id);
     const held = new Set([...own, ...respelled.map(({ path }) => path)]);
     // Its marks set those of a folder; a build before 2026-12-26 lists none.
-    const folders = new Set(
-      [...alone, ...(marks?.modes ?? []).map(([path]) => path)].map(textOf)
+    const marked = new Set(
+      [
+        ...alone,
+        ...(marks?.modes ?? []).map(([path]) => path),
+        ...(marks?.attributes ?? []).map(([path]) => path),
+      ].map(textOf)
     );
     const strayed = [
       ...now.changed.filter(({ path }) => !held.has(path)),
-      ...now.folders.filter(({ path }) => !folders.has(path)),
+      ...now.marked.filter(({ path }) => !marked.has(path)),
     ];
     if (strayed.length > 0) {
       throw new Error(

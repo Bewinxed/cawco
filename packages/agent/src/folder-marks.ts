@@ -28,7 +28,8 @@ import {
   type Stat,
   statAt,
 } from "./byte-names";
-import { attributesOf, isAccess, setAttribute } from "./file-attributes";
+import { tagsAt } from "./entry-tags";
+import { isAccess, setAttribute } from "./file-attributes";
 
 /** What entries of a folder have, each by its path in it as bytes, the folder itself by none. */
 export const MarksSchema = z.object({
@@ -82,7 +83,7 @@ export const marksOf = async (
     }
     if (!modes.has(entry)) {
       modes.set(entry, had(entry) ?? permissionsOf(found));
-      const own = attributesOf(at);
+      const own = tagsAt(at);
       if (own.length > 0) {
         attributes.push([entry, own]);
       }

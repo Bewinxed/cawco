@@ -8245,6 +8245,7 @@ const WorkspaceLandedShape = /* @__PURE__ */ builtOnUse(() =>
       refused: z.array(z.string()).optional(),
       unread: z.array(z.string()).optional(),
       unsure: z.array(z.string()).optional(),
+      untagged: z.array(z.string()).optional(),
     }),
     "WorkspaceLanded",
     "packages/core/src/workspace/controls.ts"

@@ -47,7 +47,7 @@ const hasBit = (bits: number, bit: number): boolean =>
   Math.floor(bits / bit) % 2 === 1;
 
 /** Those of `flags` a person sets. */
-const theirsOf = (flags: number): number =>
+export const theirsOf = (flags: number): number =>
   THEIR_FLAGS.reduce((sum, bit) => (hasBit(flags, bit) ? sum + bit : sum), 0);
 
 /** `struct attrlist` (<sys/attr.h>) asking for `ATTR_CMN_OBJTYPE` (0x8) and `ATTR_CMN_FLAGS` (0x40000): `bitmapcount` 5, `reserved`, `commonattr`, then four more words, 24 bytes. */
