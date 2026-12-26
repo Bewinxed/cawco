@@ -268,7 +268,12 @@ import {
   writeStageHost,
 } from "./stage-host/build";
 import { statesFileAt } from "./stage-host/ui-mocks";
-import { installMoved, installProject, type ProjectAt } from "./stage-install";
+import {
+  installMoved,
+  installProject,
+  installStanding,
+  type ProjectAt,
+} from "./stage-install";
 import { StageRefusal, WorkspaceNotHere } from "./stage-refusal";
 import {
   acrossRestarts,
@@ -464,6 +469,8 @@ interface Stage {
   errors: StageError[];
   /** The reads of it in flight, each told of each chunk its process writes: a sign of its life ({@link askStage}). */
   readonly hearers: Set<() => void>;
+  /** The install its last start read its project on (stage-install.ts `installStanding`); none before it, or for a project no manager names. */
+  installedOn?: string;
   readonly key: string;
   /** The last request, viewer, agent read or warm-up: its idle time counts from here. */
   lastUse: number;
@@ -640,9 +647,9 @@ const installFor = async (stage: Stage): Promise<string | undefined> => {
   }
 };
 
-/** Whether a stage's project moved past its install; a look that fails is no move, and the start after says why. */
+/** Whether a stage's project moved past the install the stage started on, one a build made as it started ({@link installedFor}) included; a look that fails is no move, and the start after says why. */
 const depsMoved = (stage: Stage): Promise<boolean> =>
-  installMoved(projectOf(stage)).catch(() => false);
+  installMoved(projectOf(stage), stage.installedOn).catch(() => false);
 
 /**
  * Whether a sheet stage runs in place stage clone `id` (starting, waking or
@@ -2258,7 +2265,10 @@ const starting = Effect.fnUntraced(function* (
     // A machine that can't make its workspace says so before anything of it
     // is made, in words that name the preview.
     await refuseShortOfWorkspace("preview", "walls");
-    return installFor(stage);
+    const said = await installFor(stage);
+    // Read before its process starts: one that lands after is another, and the stage starts again on it.
+    stage.installedOn = await installStanding(projectOf(stage));
+    return said;
   }).pipe(Effect.catch((error) => refusedStart(stage, error.message)));
   // Before its port is looked for: which network that is in, the boundary's
   // own or the loopback it shares (macOS, or inside another boundary), is told

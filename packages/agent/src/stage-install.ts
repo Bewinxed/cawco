@@ -18,8 +18,8 @@
  *   own and the workspace's) is hashed at each install and kept with the workspace
  *   ({@link RECORD}); a start or wake whose hash differs, or whose folder
  *   has no `node_modules`, installs first ({@link installProject}), and a
- *   live stage whose hash moves is installed and started again
- *   ({@link installMoved}, read by stage.ts);
+ *   live stage whose hash moves, from the install it started on, is
+ *   installed and started again ({@link installMoved}, read by stage.ts);
  * - the install runs inside the stage's boundary by that manager, its
  *   failure thrown with the installer's last lines, which the stage shows as
  *   its error;
@@ -289,10 +289,14 @@ const readInstalled = async (id: string): Promise<Record<string, string>> =>
 export const forgetInstalls = (id: string): Promise<void> =>
   rm(recordOf(id), { force: true });
 
+/** The folder `install` of the project at `at` is kept by in {@link RECORD}. */
+const keyOf = (at: ProjectAt, install: Install): string =>
+  relative(at.boundary.path, install.dir) || ".";
+
 /** How `install`, the project at `at`, installs, and whether its folder stands installed from the inputs it has now. */
 const lookAt = async (at: ProjectAt, install: Install) => {
   const command = at.design ? plainInstall(install) : frozenInstall(install);
-  const key = relative(at.boundary.path, install.dir) || ".";
+  const key = keyOf(at, install);
   const inputs = await inputsOf(at.boundary.id, install, command);
   const current =
     (await readInstalled(at.boundary.id))[key] === inputs &&
@@ -300,14 +304,32 @@ const lookAt = async (at: ProjectAt, install: Install) => {
   return { install, command, key, inputs, current };
 };
 
-/**
- * Whether the project at `at` no longer stands installed from what it
- * installs from: a file it reads moved since its install ({@link inputsIn}),
- * or its `node_modules` went. False for a folder no manager names.
- */
-export const installMoved = async (at: ProjectAt): Promise<boolean> => {
+/** The install the project at `at` stands on, by the hash of what it installed from; none for one never installed here, or that no manager names. */
+export const installStanding = async (
+  at: ProjectAt
+): Promise<string | undefined> => {
   const install = await installOf(at);
-  return install !== null && !(await lookAt(at, install)).current;
+  return install
+    ? (await readInstalled(at.boundary.id))[keyOf(at, install)]
+    : undefined;
+};
+
+/**
+ * Whether the project at `at` no longer stands on install `on`
+ * ({@link installStanding}): a file it installs from moved since
+ * ({@link inputsIn}), installed anew by now or not, or its `node_modules`
+ * went. False for a folder no manager names.
+ */
+export const installMoved = async (
+  at: ProjectAt,
+  on: string | undefined
+): Promise<boolean> => {
+  const install = await installOf(at);
+  if (!install) {
+    return false;
+  }
+  const { current, inputs } = await lookAt(at, install);
+  return !current || inputs !== on;
 };
 
 /** Each folder looked at and installed now, by boundary: an ask meanwhile joins it. What stands installed is read inside it, so none installs again on a look the install before it has outdated. */
