@@ -32,6 +32,9 @@ import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { ROOT, repoFiles } from "./lib/repo-files";
 
+/** @public The options and ignores `bun fmt` reads, which no import reaches; scripts/check.ts reads this off the syntax (lib/check-inputs.ts). */
+export const checkReads = ["**/.prettierrc", ".prettierignore"];
+
 /** The first stable Bun with `bun fmt` (bun.com/blog/bun-v1.4.4). */
 const FIRST_FMT = "1.4.4";
 

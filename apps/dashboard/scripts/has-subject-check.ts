@@ -39,10 +39,6 @@ import {
   rel,
 } from "./lib/house-css";
 
-// Read at run time beyond its imports (lib/house-css.ts); check.ts keys the
-// check on them.
-export const checkReads = ["apps/dashboard/", "node_modules/"];
-
 const CUSTOM_VARIANT = /@custom-variant\s+([\w-]+)/gu;
 /** What a probe utility under a custom variant is: one that always compiles. */
 const PROBE = "block";

@@ -15,13 +15,13 @@
  * each such name to the copy the root package.json declares, from either
  * store layout.
  *
- * For each tracked `tsconfig*.json` (but the shared base and paths, which
- * include nothing) this runs `golar tsc --listFilesOnly --traceResolution`
- * (the TypeScript `bun run check` checks with, from the repository's root,
- * where its config is),
- * which builds the program without checking it, and reads every
- * "successfully resolved to '<path>'" line of the trace. A path outside the
- * checkout fails the check, named with the import and the file that made it.
+ * For each project (lib/projects.ts) this reads the build info `golar tsc -b`
+ * left as it checked the project (`bun run check` runs this after it): the files of its
+ * program, each one a name in it resolved to. A file outside the checkout
+ * fails the check, and only then is the project's program built again
+ * (`golar tsc --listFilesOnly --traceResolution`), to name the import and the
+ * file that made it. Tracing every project on every run was 165 CPU-seconds
+ * (2026-12-26) of work the type check had just done.
  * Inside means under the root, under the folder the checkout's
  * `node_modules` links to where it is a link, or under a store entry the checkout's
  * `node_modules/.bun` links to: with bun's global virtual store a package
@@ -37,8 +37,8 @@
  * importing `leaky` that only a `node_modules` above it holds, must fail it
  * and name that path.
  *
- * `bun scripts/resolution-check.ts`, in `bun run check` after `svelte-kit
- * sync` (the dashboard's project extends the config the sync writes).
+ * `bun scripts/resolution-check.ts`, in `bun run check` after the
+ * type check.
  */
 import { realpathSync } from "node:fs";
 import {
@@ -52,12 +52,10 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { configOf, projects } from "./lib/projects";
 
 const ROOT = await realpath(join(import.meta.dir, ".."));
 const GOLAR = join(ROOT, "node_modules/.bin/golar");
-/** Configs projects extend, which check nothing themselves. */
-const SHARED = ["tsconfig.base.json", "tsconfig.paths.json"];
-
 const HEADER =
   /^======== Resolving (?:module '(?<module>[^']+)' from|type reference directive '(?<type>[^']+)', containing file) '(?<from>[^']+)'/u;
 const RESOLVED = /successfully resolved to '(?<path>[^']+)'/u;
@@ -113,6 +111,43 @@ const within = (path: string, folders: string[]): boolean => {
   return folders.some((folder) => at === folder || at.startsWith(folder + sep));
 };
 
+const JSON_FILE = /\.json$/u;
+/** The build info `golar tsc` writes for `project`, as TypeScript names it: where the config says, else its own name under `outDir`. */
+const buildInfoOf = (root: string, project: string): string => {
+  const config = join(root, project);
+  const { options } = configOf(project, root);
+  return (
+    options.tsBuildInfoFile ??
+    join(
+      options.outDir ?? dirname(config),
+      basename(config).replace(JSON_FILE, ".tsbuildinfo")
+    )
+  );
+};
+
+/** TypeScript's own libraries, which build info names by their bare names. */
+const LIBRARY = /^lib\.[\w.]*d\.ts$/u;
+
+/** Whether the program `project`'s build info records holds a file outside `folders`. */
+const reachesOut = async (
+  root: string,
+  project: string,
+  folders: string[]
+): Promise<boolean> => {
+  const path = buildInfoOf(root, project);
+  const info = Bun.file(path);
+  if (!(await info.exists())) {
+    throw new Error(
+      `${project}: no build info at ${path}, which \`golar tsc -b\` writes as it checks the project`
+    );
+  }
+  const { fileNames } = (await info.json()) as { fileNames: string[] };
+  return fileNames.some(
+    (name) =>
+      !(LIBRARY.test(name) || within(resolve(dirname(path), name), folders))
+  );
+};
+
 /** The imports `project` (a tsconfig under `root`) resolves outside `root`. */
 const leaksOf = async (
   root: string,
@@ -135,11 +170,6 @@ const leaksOf = async (
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  // A config others extend and which includes nothing itself
-  // (packages/agent/tsconfig.browser.json) imports nothing.
-  if (code !== 0 && out.includes("error TS18003: No inputs were found")) {
-    return [];
-  }
   if (code !== 0) {
     throw new Error(
       `golar tsc --project ${project} --listFilesOnly exited ${code}\n${err}${out
@@ -183,14 +213,22 @@ const leaksIn = (
   return crossings.length > 0 ? crossings : all;
 };
 
-const leaksUnder = async (
-  root: string,
-  projects: string[]
-): Promise<Leak[]> => {
+const leaksUnder = async (root: string, among: string[]): Promise<Leak[]> => {
   const folders = await insides(root);
   return (
     await Promise.all(
-      projects.map((project) => leaksOf(root, project, folders))
+      among.map(async (project) => {
+        if (!(await reachesOut(root, project, folders))) {
+          return [];
+        }
+        const leaks = await leaksOf(root, project, folders);
+        if (leaks.length === 0) {
+          throw new Error(
+            `${project}: its program holds a file outside the checkout, and its trace names no import that made it`
+          );
+        }
+        return leaks;
+      })
     )
   ).flat();
 };
@@ -232,6 +270,8 @@ const selfTest = async (): Promise<void> => {
           moduleResolution: "bundler",
           noEmit: true,
           types: [],
+          incremental: true,
+          tsBuildInfoFile: "tsconfig.tsbuildinfo",
         },
         include: ["*"],
       })
@@ -244,6 +284,11 @@ const selfTest = async (): Promise<void> => {
       join(checkout, "App.svelte"),
       '<script lang="ts">\n  import { leaky } from "leaky-component";\n</script>\n\n<p>{leaky}</p>\n'
     );
+    // Its own type check, as the repository's ran before this.
+    await Bun.$`${GOLAR} tsc --project ${join(checkout, "tsconfig.json")}`
+      .cwd(ROOT)
+      .quiet()
+      .nothrow();
     const found = await leaksUnder(checkout, ["tsconfig.json"]);
     for (const name of ["leaky", "leaky-component"]) {
       const expected = join(dir, "node_modules", name, "index.d.ts");
@@ -274,14 +319,10 @@ const pathsOf = async (config: string): Promise<Paths | undefined> =>
 const targets = (config: string, paths: Paths, name: string): string =>
   (paths[name] ?? []).map((to) => resolve(ROOT, dirname(config), to)).join();
 
-const tracked = (
-  await Bun.$`git -C ${ROOT} ls-files -- tsconfig*.json **/tsconfig*.json`.text()
-)
-  .split("\n")
-  .filter((path) => path && !SHARED.some((shared) => path.endsWith(shared)));
+const checked = projects();
 const sharedPaths = (await pathsOf("tsconfig.paths.json")) ?? {};
 const dropped: string[] = [];
-for (const project of tracked) {
+for (const project of checked) {
   const own = await pathsOf(project);
   if (own === undefined) {
     continue;
@@ -304,7 +345,7 @@ if (dropped.length > 0) {
   );
   process.exit(1);
 }
-const outside = await leaksUnder(ROOT, tracked);
+const outside = await leaksUnder(ROOT, checked);
 for (const leak of outside) {
   console.error(describe(ROOT, leak));
 }
@@ -315,5 +356,5 @@ if (outside.length > 0) {
   process.exit(1);
 }
 console.log(
-  `resolution-check: ${tracked.length} TypeScript projects resolve every module inside the checkout`
+  `resolution-check: ${checked.length} TypeScript projects resolve every module inside the checkout`
 );

@@ -27,7 +27,10 @@ import { compile as compileSvelte } from "svelte/compiler";
 import { repoFiles } from "../../../scripts/lib/repo-files";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
-export const checkReads = ["apps/dashboard/src/"];
+export const checkReads = [
+  "apps/dashboard/src/",
+  "apps/dashboard/typography.config.ts",
+];
 
 const ROOT = join(import.meta.dir, "..");
 const SRC = join(ROOT, "src");

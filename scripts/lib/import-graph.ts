@@ -11,7 +11,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
-import { parsed } from "./parse-source";
+import { keptByText } from "./kept-by-text";
+import { parsed, parsedScripts } from "./parse-source";
 import { ROOT } from "./repo-files";
 import { fileAt, targetOf } from "./workspace-imports";
 
@@ -46,54 +47,80 @@ const importIsTypeOnly = (node: ts.ImportDeclaration): boolean => {
   );
 };
 
-/** The specifiers `source` names, each with whether it is a type alone or loaded on demand. */
-const specifiersOf = (source: ts.SourceFile): Import[] => {
+/** What a call or a type written anywhere in a file names a module by; a declaration stands at its top, or in a module block. */
+const NESTED = /\b(?:import|require)\s*\(/u;
+
+/** What names a module in `node`, when it is one that does: its specifier, and whether it is a type alone or loaded on demand. */
+const naming = (
+  node: ts.Node
+): { dynamic?: true; literal: ts.Node; typeOnly: boolean } | undefined => {
+  if (ts.isImportDeclaration(node)) {
+    return { literal: node.moduleSpecifier, typeOnly: importIsTypeOnly(node) };
+  }
+  if (ts.isExportDeclaration(node)) {
+    return (
+      node.moduleSpecifier && {
+        literal: node.moduleSpecifier,
+        typeOnly: node.isTypeOnly,
+      }
+    );
+  }
+  if (ts.isImportEqualsDeclaration(node)) {
+    return ts.isExternalModuleReference(node.moduleReference)
+      ? {
+          literal: node.moduleReference.expression,
+          typeOnly: node.isTypeOnly,
+        }
+      : undefined;
+  }
+  if (ts.isImportTypeNode(node)) {
+    return ts.isLiteralTypeNode(node.argument)
+      ? { literal: node.argument.literal, typeOnly: true }
+      : undefined;
+  }
+  if (!(ts.isCallExpression(node) && node.arguments[0])) {
+    return;
+  }
+  const [literal] = node.arguments;
+  if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    return { literal, typeOnly: false, dynamic: true };
+  }
+  return ts.isIdentifier(node.expression) && node.expression.text === "require"
+    ? { literal, typeOnly: false }
+    : undefined;
+};
+
+/** The specifiers `file` (its text `text`) names, each with whether it is a type alone or loaded on demand. */
+const specifiersIn = (file: string, text: string): Import[] => {
+  const nested = NESTED.test(text);
+  const source = nested ? parsed(file, text) : parsedScripts(file, text);
   const found: Import[] = [];
-  const add = (literal: ts.Node, typeOnly: boolean, dynamic = false): void => {
-    if (ts.isStringLiteralLike(literal)) {
+  const visit = (node: ts.Node): void => {
+    const named = naming(node);
+    if (named && ts.isStringLiteralLike(named.literal)) {
+      const at = named.literal.getStart(source);
       found.push({
-        specifier: literal.text,
-        typeOnly,
-        dynamic,
-        line:
-          source.getLineAndCharacterOfPosition(literal.getStart(source)).line +
-          1,
+        specifier: named.literal.text,
+        typeOnly: named.typeOnly,
+        dynamic: named.dynamic ?? false,
+        line: source.getLineAndCharacterOfPosition(at).line + 1,
       });
     }
-  };
-  const visit = (node: ts.Node): void => {
-    if (ts.isImportDeclaration(node)) {
-      add(node.moduleSpecifier, importIsTypeOnly(node));
-    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
-      add(node.moduleSpecifier, node.isTypeOnly);
-    } else if (
-      ts.isImportEqualsDeclaration(node) &&
-      ts.isExternalModuleReference(node.moduleReference)
-    ) {
-      add(node.moduleReference.expression, node.isTypeOnly);
-    } else if (ts.isImportTypeNode(node)) {
-      const { argument } = node;
-      if (ts.isLiteralTypeNode(argument)) {
-        add(argument.literal, true);
-      }
-    } else if (
-      ts.isCallExpression(node) &&
-      node.arguments.length > 0 &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) &&
-          node.expression.text === "require"))
-    ) {
-      add(
-        node.arguments[0] as ts.Expression,
-        false,
-        node.expression.kind === ts.SyntaxKind.ImportKeyword
-      );
+    if (nested || ts.isSourceFile(node) || ts.isModuleBlock(node)) {
+      ts.forEachChild(node, visit);
+    } else if (ts.isModuleDeclaration(node) && node.body) {
+      visit(node.body);
     }
-    ts.forEachChild(node, visit);
   };
   visit(source);
   return found;
 };
+
+const specifiersOf = keptByText(
+  "imports",
+  ["import-graph.ts", "parse-source.ts"],
+  specifiersIn
+);
 
 /** The imports of `file` (its text `text`), each resolved within `present`. */
 export const importsOf = (
@@ -101,7 +128,7 @@ export const importsOf = (
   text: string,
   present: ReadonlySet<string>
 ): Import[] =>
-  specifiersOf(parsed(file, text)).map((found) => {
+  specifiersOf(file, text).map((found) => {
     const target = targetOf(file, found.specifier);
     const landed = target === undefined ? undefined : fileAt(target, present);
     return landed === undefined ? found : { ...found, file: landed };

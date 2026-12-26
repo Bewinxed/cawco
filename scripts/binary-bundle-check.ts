@@ -18,23 +18,50 @@
  *
  *   bun scripts/binary-bundle-check.ts
  */
+import { existsSync, realpathSync } from "node:fs";
+import { join, relative } from "node:path";
 import { bundled } from "../packages/core/src/bundled";
 import {
   type BinaryVariant,
   binaryBundle,
   binaryEntries,
 } from "./build-binary";
+import { ROOT } from "./lib/repo-files";
 
 // Read at run time beyond its imports: the binaries' closures, whose
-// entries are paths to it (the packages, the dashboard's server and tokens,
-// scripts/binary and scripts/lib), and pi's workers from the install;
-// check.ts keys the check on them.
+// entries are paths to it, and pi's workers from the install; check.ts keys
+// the check on them. A bundle that reads a file outside them fails
+// ({@link unsaid}).
 export const checkReads = [
-  "apps/dashboard/",
+  "apps/dashboard/inherited-relay.ts",
+  "apps/dashboard/package.json",
+  "apps/dashboard/public-origin.ts",
+  "apps/dashboard/serve.ts",
+
+  "apps/dashboard/src/lib/tokens/",
   "packages/",
-  "scripts/",
+  "scripts/binary/",
+  "scripts/lib/",
   "node_modules/",
 ];
+
+/** The repository's files a bundle read that {@link checkReads} does not name, in words: a change to one would leave this check unrun. */
+const unsaid = (inputs: readonly string[]): string[] =>
+  inputs
+    .filter((path) => existsSync(join(ROOT, path)))
+    .map((path) => relative(ROOT, realpathSync(join(ROOT, path))))
+    .filter(
+      (path) =>
+        !(
+          path.startsWith("..") ||
+          path.includes("node_modules/") ||
+          checkReads.some((read) => path === read || path.startsWith(read))
+        )
+    )
+    .map(
+      (path) =>
+        `The binaries read ${path}, which checkReads (scripts/binary-bundle-check.ts) does not name: name it there.`
+    );
 
 const ASSETS_SOURCE =
   "export const binaryAssets = {};\nexport const publishedHashes = {};";
@@ -74,28 +101,36 @@ async function leftAtTheTop(
 }
 
 const started = performance.now();
-const failed = (
-  await Promise.all(
-    Object.entries(VARIANTS).map(async ([name, variant]) => {
-      try {
-        const bundle = binaryBundle({
-          ...variant,
-          assetsSource: ASSETS_SOURCE,
-          version: "0.0.0-check",
-          commit: "check",
-        });
-        const { outputs } = await bundled(`The ${name} binary`, {
-          entrypoints: binaryEntries(variant).map(([, module]) => module),
-          target: "bun",
-          ...bundle,
-        });
-        return await leftAtTheTop(name, outputs, bundle.external ?? []);
-      } catch (error) {
-        return [error instanceof Error ? error.message : String(error)];
-      }
-    })
-  )
-).flat();
+const failed = [
+  ...new Set(
+    (
+      await Promise.all(
+        Object.entries(VARIANTS).map(async ([name, variant]) => {
+          try {
+            const bundle = binaryBundle({
+              ...variant,
+              assetsSource: ASSETS_SOURCE,
+              version: "0.0.0-check",
+              commit: "check",
+            });
+            const { metafile, outputs } = await bundled(`The ${name} binary`, {
+              entrypoints: binaryEntries(variant).map(([, module]) => module),
+              target: "bun",
+              metafile: true,
+              ...bundle,
+            });
+            return [
+              ...(await leftAtTheTop(name, outputs, bundle.external ?? [])),
+              ...unsaid(Object.keys(metafile?.inputs ?? {})),
+            ];
+          } catch (error) {
+            return [error instanceof Error ? error.message : String(error)];
+          }
+        })
+      )
+    ).flat()
+  ),
+];
 const seconds = ((performance.now() - started) / 1000).toFixed(1);
 const count = Object.keys(VARIANTS).length;
 if (failed.length > 0) {

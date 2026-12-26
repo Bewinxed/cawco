@@ -44,8 +44,9 @@ import { formatText } from "../../../scripts/fmt";
 import { writeOrCheck } from "./lib/generated";
 import { dayCss, groundAt, nightCss } from "./lib/ladder";
 
-// Read at run time beyond its imports; check.ts keys the check on them.
-export const checkReads = ["apps/dashboard/src/lib/tokens/theme.css"];
+// Read at run time beyond its imports, the files it makes among them;
+// check.ts keys the check on them.
+export const checkReads = ["apps/dashboard/src/lib/tokens/"];
 
 const DASHBOARD = join(import.meta.dir, "..");
 const OUT = "src/lib/tokens/screen-edges.css";

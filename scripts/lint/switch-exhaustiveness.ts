@@ -35,6 +35,9 @@ import {
   TypeFlags,
 } from "golar/unstable-tsgo";
 
+/** What a file this rule can report on holds: any other is asked no type (golar.config.ts). */
+export const SWITCHES = /\bswitch\b/u;
+
 /** Whether `type` carries any of `flags`. */
 const is = (type: Type, ...flags: TypeFlags[]): boolean =>
   // biome-ignore lint/suspicious/noBitwiseOperators: TypeFlags is a bit set

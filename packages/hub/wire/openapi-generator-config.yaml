@@ -72,6 +72,7 @@ typeOverrides:
     ContinuationJobStage: OpenEnums.ContinuationJobStage
     ContinueStep: OpenEnums.ContinueStep
     ControlResultFrameReason: OpenEnums.ControlResultFrameReason
+    CreatedState: OpenEnums.CreatedState
     DamagedRowRemedy: OpenEnums.DamagedRowRemedy
     DecisionSentTo: OpenEnums.DecisionSentTo
     DecisionState: OpenEnums.DecisionState
@@ -106,7 +107,6 @@ typeOverrides:
     FolderMoveProgressFramePhase: OpenEnums.FolderMoveProgressFramePhase
     ForgePollViewProvider: OpenEnums.ForgePollViewProvider
     FormName: OpenEnums.FormName
-    FrameState: OpenEnums.FrameState
     FsEntryKind: OpenEnums.FsEntryKind
     GetApiAccountsPlacement200Strategy: OpenEnums.GetApiAccountsPlacement200Strategy
     GetApiAsksByIdShown404Code: OpenEnums.GetApiAsksByIdShown404Code

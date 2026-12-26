@@ -48,6 +48,7 @@ import { formatText, formattedAlike } from "./fmt";
 export const checkReads = [
   "packages/core/",
   "assets/",
+  "apps/apple/Packages/CawCoKit/Sources/CawCoDesign/Resources/Fonts/",
   "apps/dashboard/src/house-faces/",
 ];
 

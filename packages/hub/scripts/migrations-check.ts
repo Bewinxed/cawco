@@ -1,9 +1,9 @@
 /**
- * `bun run migrations:check` in packages/hub (part of the root typecheck):
+ * `bun run migrations:check` in packages/hub (part of `bun run check`):
  * every migration applies to a realistic database, and the hub opened on it
  * answers. The database is fixtures/realistic-db.sqlite.gz (fixture-db.ts),
  * or with `--fixture lists` fixtures/lists-db.sqlite.gz (fixture-db.ts
- * `--lists`; the package's script runs both): a seeded scratch fleet's, at
+ * `--lists`; `bun run migrations:check:lists`): a seeded scratch fleet's, at
  * a published nightly's schema, so every
  * migration added since runs over real row shapes, as it will on a hub
  * updating from that nightly. A table the fixture had rows in must still
@@ -96,13 +96,14 @@ import { type TitleSource, titleFor, titlesSaid } from "../src/artifact-titles";
 import type { OwnedOp, OwnedRow } from "../src/db/owned-rows";
 import { type OwnerKind, ownerOf } from "../src/db/owner-columns";
 import { PROGRAM_FILE } from "../src/decision-program";
+import { textsAt } from "./git-texts";
 import { hubInProcess, writeFixtureKey } from "./hub-in-process";
 import { baseRefOf } from "./openapi-inputs";
 import { type Baseline, newestNightly, nightliesAhead } from "./shipped";
 import { storedRows, storedRowsReport } from "./stored-rows";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
-export const checkReads = ["packages/hub/"];
+export const checkReads = ["packages/core/src/", "packages/hub/"];
 
 /** Every page doc's picks read as the hub reads them (core `choiceEntryProblem`): how many, and each one that is not a choice. */
 const docChoices = (
@@ -456,6 +457,10 @@ const frozenBases = (nightly: Baseline | undefined): Map<string, string> => {
   return bases;
 };
 
+/** Migration `tag`'s SQL as `commit` holds it, as git names it. */
+const sqlAt = (commit: string, tag: string): string =>
+  `${commit}:packages/hub/drizzle/${tag}.sql`;
+
 /**
  * A MIGRATION ON MAIN IS FROZEN. Every entry of the journal at the base (the
  * merge-base with origin/main, or `--base`) and at the newest published
@@ -491,6 +496,10 @@ const editedMigrations = (
       continue;
     }
     const then = JournalTags.parse(JSON.parse(text)).entries;
+    const sqlThen = textsAt(
+      HUB,
+      then.map(({ tag }) => sqlAt(commit, tag))
+    );
     for (const entry of then) {
       const now = byWhen.get(entry.when);
       if (!now) {
@@ -499,7 +508,7 @@ const editedMigrations = (
         );
         continue;
       }
-      if (!sqlEdited(commit, entry.tag, now.tag)) {
+      if (!sqlEdited(sqlThen.get(sqlAt(commit, entry.tag)), now.tag)) {
         continue;
       }
       const why = excused(commit, entry.tag);
@@ -524,14 +533,10 @@ const editedMigrations = (
   };
 };
 
-/** Whether `nowTag`'s SQL here differs from `tag`'s at `commit` (false when that commit has no such file). */
-const sqlEdited = (commit: string, tag: string, nowTag: string): boolean => {
-  const sqlThen = gitOut(["show", `${commit}:packages/hub/drizzle/${tag}.sql`]);
-  return (
-    sqlThen !== undefined &&
-    sqlThen !== readFileSync(join(HUB, "drizzle", `${nowTag}.sql`), "utf8")
-  );
-};
+/** Whether `nowTag`'s SQL here differs from what a commit held (false when it held no such file). */
+const sqlEdited = (then: string | undefined, nowTag: string): boolean =>
+  then !== undefined &&
+  then !== readFileSync(join(HUB, "drizzle", `${nowTag}.sql`), "utf8");
 
 /** SQL that makes, alters, drops or renames something: a migration without it runs again on a finished schema. */
 const SCHEMA_CHANGE = /\b(CREATE|ALTER|DROP|RENAME)\b/iu;
@@ -2061,7 +2066,9 @@ try {
   if (twins.length) {
     throw new Error(twins.join("\n"));
   }
-  const thawed = editedMigrations(journal);
+  // Of the journal, not of a database: asked once, by the run no fixture is named for.
+  const thawed =
+    fixtureAt < 0 ? editedMigrations(journal) : { problems: [], said: "" };
   if (thawed.problems.length) {
     throw new Error(thawed.problems.join("\n"));
   }
@@ -2296,7 +2303,9 @@ try {
     cases.push(await restoreCase());
   }
   const seeded = [...before.rows.values()].reduce((sum, n) => sum + n, 0);
-  console.log(`migrations:check: ${cases.join("; ")}; ${thawed.said}`);
+  console.log(
+    `migrations:check: ${[...cases, thawed.said].filter(Boolean).join("; ")}`
+  );
   console.log(
     `migrations:check: ${after.migrations - before.migrations} migration${after.migrations - before.migrations === 1 ? "" : "s"} applied over ${seeded} ${GIVEN ? "rows of the given database" : `${FIXTURE_NAME} fixture rows`}; the hub answered ${answers.join(", ")}; ${shapes.checked} stored rows in ${shapes.columns} columns (${shapes.sets} of them closed sets of text) are their shape; ${choices.checked} picks in page docs are a choice's shape; ${markersSaid(markers)}; ${titlesSaid(counts)}, none left untitled; ${((performance.now() - started) / 1000).toFixed(1)} s`
   );

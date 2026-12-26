@@ -12,17 +12,18 @@
  * path or imports one by a computed name, and a check with no script that is
  * an installed tool. `node_modules/` matches no file of the repository; it
  * stands for the files the install read (lib/installed.ts `INSTALL_READS`,
- * the lockfile and the patches), which say what is installed while the
+ * the lockfile and the patches) and the shared map of names
+ * (tsconfig.paths.json). The first say what is installed while the
  * install's own record matches them (check.ts stops on `installedOrExit`
  * before reading any pass). A check that greps or parses the repository's
  * own files with the platform alone reads none, and a change of package
  * leaves its pass standing.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
-import { join } from "node:path";
+import { dirname, join, normalize } from "node:path";
 import ts from "typescript";
-import { importsOf } from "./import-graph";
+import { type Import, importsOf } from "./import-graph";
 import { INSTALL_READS } from "./installed";
 import { parsed } from "./parse-source";
 import { ROOT } from "./repo-files";
@@ -75,6 +76,9 @@ const declaredReads = (file: string, text: string): string[] => {
 /** The read that stands for the installed packages ({@link filesOf}). */
 const INSTALLED = "node_modules/";
 
+/** What decides which package a name loads: the install, and the names mapped to the root's own copies. */
+const PACKAGES_READ = [...INSTALL_READS, "tsconfig.paths.json"];
+
 /** A check's inputs: the files of its import closure and its declared reads. */
 export interface Inputs {
   /** The files and folders (ending `/`) and globs its modules declare, {@link INSTALLED} when it loads an installed package. */
@@ -83,7 +87,47 @@ export interface Inputs {
   modules: Set<string>;
 }
 
-/** The inputs of the script `entries`, within `present` (the repository's files). */
+/** The file an import of anything but code names (`import theme from "./theme.css" with { type: "text" }`), when it is one of `present`: the module graph follows code alone. */
+const assetAt = (
+  file: string,
+  specifier: string,
+  present: ReadonlySet<string>
+): string | undefined => {
+  const path = normalize(join(dirname(file), specifier));
+  return specifier.startsWith(".") && present.has(path) ? path : undefined;
+};
+
+/** What one module says it loads and reads. */
+interface Says {
+  declared: string[];
+  imports: Import[];
+}
+
+/**
+ * What each module says, read once a process: the checks' closures share most
+ * of theirs, and one parse a check a module was 13 of the 26 CPU-seconds a run
+ * with nothing to check took before it started (2026-12-26).
+ */
+const said = new Map<string, Says>();
+const saysOf = (file: string, present: ReadonlySet<string>): Says => {
+  const known = said.get(file);
+  if (known) {
+    return known;
+  }
+  const text = readFileSync(join(ROOT, file), "utf8");
+  const says = {
+    declared: text.includes("checkReads") ? declaredReads(file, text) : [],
+    imports: importsOf(file, text, present),
+  };
+  said.set(file, says);
+  return says;
+};
+
+/**
+ * The inputs of the script `entries`, within `present`: the repository's
+ * files, and those a change took away, so a module gone is still named by
+ * what loaded it.
+ */
 export const inputsOf = (
   entries: readonly string[],
   present: ReadonlySet<string>
@@ -98,17 +142,18 @@ export const inputsOf = (
       continue;
     }
     inputs.modules.add(file);
-    if (!(CODE.test(file) && present.has(file))) {
+    if (!(CODE.test(file) && existsSync(join(ROOT, file)))) {
       continue;
     }
-    const text = readFileSync(join(ROOT, file), "utf8");
-    inputs.declared.push(...declaredReads(file, text));
-    for (const edge of importsOf(file, text, present)) {
+    const { declared, imports } = saysOf(file, present);
+    inputs.declared.push(...declared);
+    for (const edge of imports) {
       if (edge.typeOnly) {
         continue;
       }
-      if (edge.file) {
-        queue.push(edge.file);
+      const landed = edge.file ?? assetAt(file, edge.specifier, present);
+      if (landed) {
+        queue.push(landed);
       } else if (
         isPackage(edge.specifier) &&
         !inputs.declared.includes(INSTALLED)
@@ -126,7 +171,7 @@ export const filesOf = (inputs: Inputs, files: readonly string[]): string[] => {
     return [...files];
   }
   const reads = inputs.declared.includes(INSTALLED)
-    ? [...inputs.declared, ...INSTALL_READS]
+    ? [...inputs.declared, ...PACKAGES_READ]
     : inputs.declared;
   const globs = reads
     .filter((path) => path.includes("*"))

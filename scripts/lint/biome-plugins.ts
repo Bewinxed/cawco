@@ -19,7 +19,9 @@
  *   "Error(s) during loading of plugins"), in any reporter's words;
  * - a planted finding is missing, or one is found that is not planted;
  * - Biome reports anything but a plugin's finding there (a parse error, an
- *   unused suppression: the plugin did not fire where it was told to).
+ *   unused suppression: the plugin did not fire where it was told to);
+ * - biome.jsonc turns on a rule that reads types which biome-typed.ts does
+ *   not run, or none it lists.
  */
 import {
   existsSync,
@@ -31,6 +33,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { biomeLint } from "../lib/biome-run";
+import { TYPED_RULES } from "./biome-typed";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = ["scripts/lint/", "biome.jsonc"];
@@ -45,7 +48,11 @@ interface Config {
   css?: unknown;
   html?: unknown;
   javascript?: unknown;
-  overrides?: { plugins?: Loaded[] }[];
+  overrides?: {
+    includes?: string[];
+    linter?: { rules?: Record<string, Record<string, unknown>> };
+    plugins?: Loaded[];
+  }[];
   plugins?: Loaded[];
 }
 const config = Bun.JSONC.parse(
@@ -125,6 +132,64 @@ const run = async ({
   }
   return found;
 };
+
+/* The rules that ask for a type, as biome-typed.ts lists them. */
+const BIOME = join(ROOT, "node_modules/.bin/biome");
+const said = async (...argv: string[]): Promise<string> =>
+  await Bun.$`${BIOME} ${argv}`.cwd(ROOT).quiet().nothrow().text();
+const RULE = /^\s*([a-z0-9]+\/\w+)\s*$/gmu;
+const TYPES_DOMAIN = /^- Name: types$/mu;
+/** The rules a config turns on everywhere, as Biome reads it: the one under `at`, else biome.jsonc. */
+const rulesOn = async (at?: string): Promise<string[]> => {
+  const rules = [
+    ...(
+      await said("rage", "--linter", ...(at ? [`--config-path=${at}`] : []))
+    ).matchAll(RULE),
+  ].map(([, rule]) => rule as string);
+  if (rules.length === 0) {
+    problems.push("`biome rage --linter` names no rule that is on");
+  }
+  return rules;
+};
+const typesOnly = join(scratch, "types-domain");
+mkdirSync(typesOnly, { recursive: true });
+writeFileSync(
+  join(typesOnly, "biome.json"),
+  JSON.stringify({
+    root: true,
+    linter: { rules: { preset: "none" }, domains: { types: "all" } },
+  })
+);
+const readsTypes = new Set(await rulesOn(typesOnly));
+/** Whether `rule` reads types. A domain leaves its nursery rules out, so Biome is asked of each of those by name. */
+const isTyped = async (rule: string): Promise<boolean> =>
+  rule.startsWith("nursery/")
+    ? TYPES_DOMAIN.test(await said("explain", rule.slice("nursery/".length)))
+    : readsTypes.has(rule);
+/** Each rule biome.jsonc turns on, everywhere or in an override. */
+const turnedOn = new Set([
+  ...(await rulesOn()),
+  ...(config.overrides ?? []).flatMap(({ linter }) =>
+    Object.entries(linter?.rules ?? {}).flatMap(([group, rules]) =>
+      Object.entries(rules)
+        .filter(([, level]) => level !== "off")
+        .map(([name]) => `${group}/${name}`)
+    )
+  ),
+]);
+const typedOn = (
+  await Promise.all(
+    [...turnedOn].map(async (rule) => ((await isTyped(rule)) ? [rule] : []))
+  )
+)
+  .flat()
+  .sort();
+const typedListed = [...TYPED_RULES].sort();
+if (typedOn.join() !== typedListed.join()) {
+  problems.push(
+    `biome.jsonc turns on these rules that read types: ${typedOn.join(", ")}; TYPED_RULES (scripts/lint/biome-typed.ts) lists ${typedListed.join(", ")}`
+  );
+}
 
 const found = (await Promise.all(plugins.map(run))).flat();
 rmSync(scratch, { recursive: true, force: true });

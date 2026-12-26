@@ -12,7 +12,7 @@
 import { resolve } from "node:path";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
-export const checkReads = ["packages/"];
+export const checkReads = ["**/*.ts", "**/*.js"];
 
 const ROOT = resolve(import.meta.dir, "..");
 const MADE = String.raw`new\s+(Docker|Dockerode|Modem)\s*\(`;

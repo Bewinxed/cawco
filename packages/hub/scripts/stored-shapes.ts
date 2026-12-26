@@ -29,11 +29,17 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import ts from "typescript";
+import { declaredHost, makeDeclarations } from "./hub-declarations";
 
-// Read at run time beyond its imports; check.ts keys the check on them.
+// Read at run time beyond its imports; check.ts keys the check on them, and
+// the dashboard's own run on the dashboard's source beside them.
 export const checkReads = [
   "packages/",
-  "apps/dashboard/src/",
+  "golar.config.ts",
+  "scripts/fmt.ts",
+  "scripts/lib/",
+  "**/.prettierrc",
+  ".prettierignore",
   "tsconfig.base.json",
   "tsconfig.paths.json",
 ];
@@ -194,19 +200,24 @@ for (const file of listed) {
   }
 }
 
+const compilerOptions: ts.CompilerOptions = {
+  ...config.options,
+  composite: false,
+  noEmit: true,
+  ...(DASHBOARD
+    ? {
+        // The page's DOM; `#lib/*` resolves by the dashboard's package.json `imports`.
+        lib: ["lib.esnext.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
+      }
+    : {}),
+};
+/** The installed packages a stored type is declared by or made with: one of another fails as a type with no declaration, until its package is named here. */
+const PACKAGES = ["@modelcontextprotocol/sdk", "zod"];
+makeDeclarations();
 const program = ts.createProgram(
   DASHBOARD ? programFiles : [SCHEMA, ...programFiles, ...SDK_TYPES],
-  {
-    ...config.options,
-    composite: false,
-    noEmit: true,
-    ...(DASHBOARD
-      ? {
-          // The page's DOM; `#lib/*` resolves by the dashboard's package.json `imports`.
-          lib: ["lib.esnext.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
-        }
-      : {}),
-  }
+  compilerOptions,
+  declaredHost(ts, compilerOptions, config, PACKAGES)
 );
 const checker = program.getTypeChecker();
 
@@ -859,7 +870,9 @@ const queriedOf = (node: ts.TypeQueryNode): string => {
   if (type.isStringLiteral()) {
     return `z.literal(${JSON.stringify(type.value)})`;
   }
-  return checker.isTypeAssignableTo(type, checker.getStringType())
+  // A value of a package PACKAGES does not name reads as `any`, which passes for a string.
+  return type !== checker.getAnyType() &&
+    checker.isTypeAssignableTo(type, checker.getStringType())
     ? "z.string()"
     : refuse(node, "a typeof that is no string");
 };

@@ -35,6 +35,7 @@ import ts from "typescript";
  */
 export const checkReads = [
   "packages/core/src/",
+  "packages/providers/src/",
   "apps/apple/Packages/CawCoKit/Sources/",
   "apps/dashboard/src/",
 ];

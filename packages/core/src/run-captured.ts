@@ -33,6 +33,12 @@ export interface Ran {
   stdout: string;
 }
 
+/** A command {@link runLive} ran to its end, with what it cost. */
+export interface RanLive extends Ran {
+  /** The CPU time, in seconds, that it and every process it waited on spent (`wait4`'s rusage); what it left behind unwaited is not in it. */
+  cpuSeconds: number;
+}
+
 /** `spawn`'s child; a spawn of `program` that failed because folder `cwd` is not there throws naming the folder. */
 const spawnedIn = async <T>(
   program: string | undefined,
@@ -396,11 +402,11 @@ export const runLive = async (
     line?: (text: string) => void;
     signal?: AbortSignal;
   }
-): Promise<Bounded<Ran>> => {
+): Promise<Bounded<RanLive>> => {
   const { input, keep = "whole", line } = options;
   // Ends once the group's run has settled, however it ended; none ran yet.
   let gone: Fiber.Fiber<unknown> = Effect.runFork(Effect.void);
-  const read = (signal: AbortSignal, alive: () => void): Promise<Ran> => {
+  const read = (signal: AbortSignal, alive: () => void): Promise<RanLive> => {
     // The tether holds stdin, so text for it is piped in by a shell of the
     // group's own, from a variable the command it runs does not see.
     const fed =
@@ -465,7 +471,13 @@ export const runLive = async (
       // Ended by the caller's let-go: its abort, not what the group said as
       // it was killed (readWhileLive throws it on; a quiet spell's is its own).
       signal.throwIfAborted();
-      return { code, signalCode: child.signalCode, stdout, stderr };
+      return {
+        code,
+        cpuSeconds: Number(child.resourceUsage()?.cpuTime.total ?? 0) / 1e6,
+        signalCode: child.signalCode,
+        stdout,
+        stderr,
+      };
     });
   };
   try {

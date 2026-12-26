@@ -706,12 +706,15 @@ import type { TailnetServing } from "./tailnet-https";
  *    as every page has since 84.
  * 147: what a workspace did not get back is said without the mark of what was
  *    noted for an older build, which its machine now settles by name.
+ * 148: the bytes are 147's. The record says what four answers always held,
+ *    which it wrote as any object: `/api/pulses`, `/api/handoffs`, a machine's
+ *    `/api/binary-updates/machines` state and the fleet's `unpushable` words.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 147;
+export const WIRE_PROTOCOL = 148;
 
 /**
  * The hub's wire on each web answer it gives, whatever the answer (a refusal,

@@ -51,9 +51,10 @@ const markupExpressions = (node: unknown, out: Spanned[]): void => {
  * each expression of its markup in place, everything else blanked, so a line
  * number is the file's own. Each markup expression is wrapped in parentheses
  * on the delimiter or space that holds its place (a `{const …}` declaration
- * with semicolons), so they read as a statement each.
+ * with semicolons), so they read as a statement each. Without `markup`, the
+ * `<script>` blocks alone.
  */
-const scriptOf = (file: string, text: string): string => {
+const scriptOf = (file: string, text: string, markup: boolean): string => {
   if (!SVELTE.test(file)) {
     return text;
   }
@@ -67,6 +68,9 @@ const scriptOf = (file: string, text: string): string => {
     const body = match[1] ?? "";
     const at = (match.index ?? 0) + match[0].indexOf(body);
     keep(at, at + body.length);
+  }
+  if (!markup) {
+    return out.join("");
   }
   const expressions: Spanned[] = [];
   markupExpressions(
@@ -82,12 +86,19 @@ const scriptOf = (file: string, text: string): string => {
   return out.join("");
 };
 
-/** A file's syntax tree, a component's scripts in place. */
-export const parsed = (file: string, text: string): ts.SourceFile =>
+const treeOf = (file: string, text: string): ts.SourceFile =>
   ts.createSourceFile(
     SVELTE.test(file) ? `${file}.ts` : file,
-    scriptOf(file, text),
+    text,
     ts.ScriptTarget.Latest,
     true,
     file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   );
+
+/** A file's syntax tree, a component's scripts and its markup's expressions in place. */
+export const parsed = (file: string, text: string): ts.SourceFile =>
+  treeOf(file, scriptOf(file, text, true));
+
+/** {@link parsed} without a component's markup, whose own parse costs more than the rest: for what only a script can hold, a declaration. */
+export const parsedScripts = (file: string, text: string): ts.SourceFile =>
+  treeOf(file, scriptOf(file, text, false));

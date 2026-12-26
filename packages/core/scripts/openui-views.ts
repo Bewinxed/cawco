@@ -28,7 +28,7 @@ import { z } from "zod";
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = [
   "packages/core/",
-  "packages/hub/skills/decision-page/",
+  "packages/hub/skills/",
   "apps/*/package.json",
   "packages/*/package.json",
 ];

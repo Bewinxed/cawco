@@ -17,7 +17,7 @@ import { writeOrCheck } from "./lib/generated";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = [
-  "apps/dashboard/src/lib/cawco/transcript/",
+  "apps/dashboard/src/lib/",
   "apps/dashboard/scripts/first-measure.entry.ts",
 ];
 

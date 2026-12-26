@@ -22,6 +22,7 @@
 import { GATE_PREFIX, HOSTED_PREFIX } from "@cawco/core/gateway-paths";
 import { ts } from "typescript-json-schema";
 import { BYTE_CALLS } from "../src/client";
+import { textsAt } from "./git-texts";
 import { NOT_HUB } from "./not-hub";
 
 /** The agent's source, from the repository's root. */
@@ -444,6 +445,12 @@ const builtCalls = (
     .flatMap(hubPathsIn);
 };
 
+/** What a file that builds a hub call holds: a hub root's word, whole or in a piece of the path, or a name the client goes by. A file with none of them is not parsed. */
+const MAY_CALL = new RegExp(
+  `\\b(?:${[HUB_ROOT, CLIENT_MAKER, CLIENT_TYPE, ...ROUTES_ONLY].join("|")})\\b`,
+  "u"
+);
+
 /** One hub call a file builds, and where (`file:line`). */
 interface CallSite {
   pattern: string;
@@ -463,27 +470,30 @@ const callsIn = (source: SourceFile): CallSite[] => {
   }
   const { path, text } = source;
   const calls: CallSite[] = [];
+  callsOf.set(source, calls);
+  if (!MAY_CALL.test(text)) {
+    return calls;
+  }
   const record = (pattern: string, line: number): void => {
     if (!NOT_HUB.some((one) => one.file === path && one.pattern === pattern)) {
       calls.push({ pattern, site: `${path}:${line}` });
     }
   };
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const lineOf = (node: ts.Node): number =>
+    file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
   const visit = (node: ts.Node): void => {
-    const line =
-      file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
     for (const { pattern, lines } of builtCalls(file, node)) {
-      record(pattern, line + lines);
+      record(pattern, lineOf(node) + lines);
     }
     const route =
       ts.isExpression(node) && isClientRoot(node) ? edenRoute(node) : undefined;
     if (route) {
-      record(route, line);
+      record(route, lineOf(node));
     }
     ts.forEachChild(node, visit);
   };
   visit(file);
-  callsOf.set(source, calls);
   return calls;
 };
 
@@ -498,11 +508,10 @@ export const agentCalls = (files: SourceFile[]): AgentCalls => {
   return calls;
 };
 
-const git = (cwd: string, args: string[], stdin?: string): Buffer => {
+const git = (cwd: string, args: string[]): Buffer => {
   const run = Bun.spawnSync(["git", ...args], {
     env: process.env,
     cwd,
-    stdin: stdin === undefined ? undefined : new TextEncoder().encode(stdin),
     stderr: "pipe",
   });
   if (run.exitCode !== 0) {
@@ -537,18 +546,7 @@ export const agentSourceAt = (cwd: string, commit: string): SourceFile[] => {
     `${path}\0${sha}`;
   const unread = listed.filter((one) => !sources.has(keyOf(one)));
   if (unread.length) {
-    const shas = new Set(unread.map(({ sha }) => sha));
-    const out = git(cwd, ["cat-file", "--batch"], `${[...shas].join("\n")}\n`);
-    const texts = new Map<string, string>();
-    let at = 0;
-    while (at < out.length) {
-      const end = out.indexOf(10, at);
-      const [sha, , size] = out.subarray(at, end).toString().split(" ");
-      const start = end + 1;
-      const length = Number(size);
-      texts.set(sha as string, out.subarray(start, start + length).toString());
-      at = start + length + 1;
-    }
+    const texts = textsAt(cwd, [...new Set(unread.map(({ sha }) => sha))]);
     for (const one of unread) {
       sources.set(keyOf(one), {
         path: one.path,

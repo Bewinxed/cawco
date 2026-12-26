@@ -43,6 +43,8 @@ const EXTENSIONS = /\.(?:ts|tsx|mts|cts|js|mjs|cjs|svelte)$/u;
 
 /** `.claude` as a path segment or a file stem, not as part of a longer word. */
 export const CLAUDE_PATH = /(?:^|[^\w.-])\.claude(?![\w-])/u;
+/** What a file that names one holds, in its code or a comment: any other is not parsed. */
+const NAMED = ".claude";
 
 interface Hit {
   file: string;
@@ -92,6 +94,9 @@ const HTML_COMMENT = /<!--[\s\S]*?-->/gu;
 const hitsIn = (path: string): Hit[] => {
   const file = relative(ROOT, path);
   const text = readFileSync(path, "utf8");
+  if (!text.includes(NAMED)) {
+    return [];
+  }
   const hits: Hit[] = [];
   const scripts: { at: number; body: string }[] = [];
   if (path.endsWith(".svelte")) {

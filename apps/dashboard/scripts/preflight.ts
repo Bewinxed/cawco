@@ -46,10 +46,6 @@ import {
 import { writeOrCheck } from "./lib/generated";
 import { fullSelector, readHouseCss } from "./lib/house-css";
 
-// Read at run time beyond its imports (lib/house-css.ts); check.ts keys the
-// check on them.
-export const checkReads = ["apps/dashboard/", "node_modules/"];
-
 const OUT = "src/lib/tokens/preflight.css";
 const DASHBOARD = join(import.meta.dir, "..");
 const TAILWIND_PREFLIGHT = createRequire(

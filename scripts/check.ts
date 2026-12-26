@@ -6,8 +6,7 @@
  *                                 origin/main (committed, staged, unstaged
  *                                 and untracked; a mock file against what
  *                                 the tree was given,
- *                                 lib/mocks-changed.ts), and every file that
- *                                 imports it
+ *                                 lib/mocks-changed.ts), and what it reaches
  *   bun run check --base <ref>    the same against another base
  *   bun run check --all           the whole tree
  *   bun run check --dry           name what it would run, and stop
@@ -17,12 +16,15 @@
  *
  * 1. The house faces, then one `svelte-kit sync` (the dashboard's generated
  *    tsconfig and each route's `$types`, which everything after reads).
- * 2. The affected set: each changed file, every file that imports it (a
- *    relative path, `#name` through its package's `imports`, or
- *    `@cawco/<name>` through that package's `exports`), every file that
- *    imports one of those, and so on, read off the imports as they stand. A
- *    change to any tsconfig, the lockfile, a manifest, a patch, Golar's
- *    config, a lint rule, Biome's config or this runner reaches everything.
+ * 2. What the change reaches. A verdict follows from what its check reads,
+ *    so a check that reads nothing the change changed gives the one it gave
+ *    at the base, where it passed, and does not run. A rule that judges files
+ *    apart is given the ones it could judge otherwise (lib/reach.ts): the
+ *    changed ones for a rule that reads a file alone; what imports them too,
+ *    within the dashboard, for the design rules; and what reads a type that
+ *    moved, however far up, for a rule that asks for one. A change to a
+ *    rule, or to what runs it, has it judge every file, and one to this
+ *    runner runs every check over everything.
  * 3. Type errors: `golar tsc -b` over every TypeScript project (the root
  *    tsconfig.json names them), as `bun run typecheck` runs it. The
  *    libraries are `composite` and write their declarations to
@@ -34,11 +36,13 @@
  *    the libraries only `.d.ts`. Each project's `.tsbuildinfo` skips it
  *    while its inputs are unchanged, and an install of other packages starts
  *    them all afresh (lib/installed.ts `recordInstall`).
+ *    The hub and what it imports go first, as the checks that read their
+ *    declarations wait on them.
  * 4. Lint: Golar's rules (switch exhaustiveness, the design rules) and
- *    Biome, over the affected files, each skipped when the files it would
- *    read are byte for byte those of its last pass.
- * 5. The house and artifact checks, each run when the files it reads
- *    (its declared inputs) differ from those of its last pass.
+ *    Biome, each skipped when the files it would read are byte for byte
+ *    those of its last pass.
+ * 5. The house and artifact checks, each skipped when the files it reads
+ *    (its declared inputs) are those of a pass before.
  * 6. Formatting: `bun fmt --check`.
  *
  * Every pass a step skips by is written by that step's own pass, under
@@ -69,7 +73,7 @@ import "../packages/core/src/git-repository-env";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { gitShort } from "../packages/core/src/git-short";
 import {
@@ -85,9 +89,11 @@ import { type Check, runChecks } from "./lib/checks";
 import { diskRoomOrExit } from "./lib/disk-room";
 import { installedOrExit } from "./lib/installed";
 import { mocksChanged } from "./lib/mocks-changed";
+import { importedBy, importsAmong, retyped } from "./lib/reach";
 import { repoFiles } from "./lib/repo-files";
 import { besideOf, isMockFile } from "./lib/ui-mocks";
-import { targetOf } from "./lib/workspace-imports";
+import { packageOf } from "./lib/workspace-imports";
+import type { LintLists } from "./lint/golar-lint";
 
 const FLAGS = `bun run check: checks what changed since the branch left origin/main
   --base <ref>  what changed since <ref>
@@ -186,69 +192,34 @@ const git = async (...argv: string[]): Promise<string | undefined> => {
 const lines = (text: string | undefined): string[] =>
   (text ?? "").split("\n").filter(Boolean);
 
-/** A change here can change any verdict. */
-const EVERYTHING = [
-  /(^|\/)tsconfig[^/]*\.json$/u,
-  /(^|\/)package\.json$/u,
-  /^bun\.lock$/u,
-  /^bunfig\.toml$/u,
-  /^patches\//u,
-  /^golar\.config\.ts$/u,
-  /^biome\.jsonc$/u,
+/** What decides which checks run and over what: a change here lets none of them be passed over by what a change reaches. */
+const RUNNER = [
   /^scripts\/check\.ts$/u,
-  /^scripts\/lib\/checks\.ts$/u,
-  /^scripts\/lib\/repo-files\.ts$/u,
-  /^scripts\/lib\/ui-mocks\.ts$/u,
-  /^scripts\/lib\/mocks-changed\.ts$/u,
-  /^scripts\/lib\/workspace-imports\.ts$/u,
-  /^scripts\/lint\//u,
+  /^packages\/hub\/scripts\/git-texts\.ts$/u,
+  /^scripts\/lib\/(?:check-inputs|checks|import-graph|kept-by-text|mocks-changed|parse-source|reach|repo-files|shape|ui-mocks|workspace-imports)\.ts$/u,
 ];
-const CODE = /\.(?:[cm]?[jt]sx?|svelte)$/u;
 const TSCONFIG = /(^|\/)tsconfig[^/]*\.json$/u;
 const MANIFEST = /(^|\/)package\.json$/u;
-const TYPESCRIPT_FILE = /\.[cm]?tsx?$/u;
-const STEM = /(?:\.d)?\.[cm]?[jt]sx?$/u;
-const SPECIFIER =
-  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|<reference\s+path=)["']([^"'\n]+)["']/gu;
+/** What an install reads (lib/installed.ts): a change may put another version of any package in `node_modules`. */
+const INSTALL = /^(?:bun\.lock$|bunfig\.toml$|patches\/)/u;
+/** What decides how a file's types are read besides its imports: a change here re-judges every file by its types. */
+const TYPES = [TSCONFIG, MANIFEST, INSTALL];
+/** Biome's rules, and what they are run by. */
+const BIOME_CONFIG = ["scripts/lint/*.grit", "node_modules/"];
+const BIOME_RULES = [
+  /^biome\.jsonc$/u,
+  /^scripts\/lint\/[^/]*\.grit$/u,
+  INSTALL,
+];
+const CODE = /\.(?:[cm]?[jt]sx?|svelte)$/u;
+const TYPESCRIPT_FILE = /\.(?:[cm]?tsx?|svelte)$/u;
 
 /* ---------------------------------------------------------- the tree */
 
 const files = repoFiles();
 const present = new Set(files);
 
-/** A path as its importers name it: without the extension an import may leave off. */
-const stemOf = (path: string): string => path.replace(STEM, "");
-/** Each file stem, and the files that import it; each file's specifiers. */
-const importers = new Map<string, Set<string>>();
-const specifiers = new Map<string, string[]>();
-await Promise.all(
-  files
-    .filter((path) => CODE.test(path))
-    .map(async (file) => {
-      const text = await Bun.file(join(ROOT, file))
-        .text()
-        .catch(() => "");
-      const named: string[] = [];
-      for (const [, specifier] of text.matchAll(SPECIFIER)) {
-        named.push(specifier as string);
-        const target = targetOf(file, specifier as string);
-        if (target) {
-          const stem = stemOf(target);
-          const set = importers.get(stem) ?? new Set();
-          set.add(file);
-          importers.set(stem, set);
-        }
-      }
-      specifiers.set(file, named);
-    })
-);
-const importersOf = (path: string): string[] => {
-  const stem = stemOf(path);
-  return [
-    ...(importers.get(stem) ?? []),
-    ...(basename(stem) === "index" ? (importers.get(dirname(stem)) ?? []) : []),
-  ];
-};
+const imports = await importsAmong(files);
 
 /* ---------------------------------------------------------- the change */
 
@@ -256,6 +227,10 @@ const base =
   baseArg ??
   (await git("merge-base", "HEAD", "origin/main"))?.trim() ??
   (await git("merge-base", "HEAD", "main"))?.trim();
+/** The files git holds in neither the base nor the index: new, and not yet added. */
+const untracked = ALL
+  ? []
+  : lines(await git("ls-files", "--others", "--exclude-standard"));
 const changed = ALL
   ? []
   : [
@@ -265,40 +240,52 @@ const changed = ALL
             ? await git("diff", "--name-only", "--no-renames", base)
             : undefined
         ),
-        ...lines(await git("ls-files", "--others", "--exclude-standard")),
+        ...untracked,
         ...mocksChanged(),
       ]),
     ];
-const everything =
-  ALL ||
-  !base ||
-  changed.some((path) => EVERYTHING.some((rule) => rule.test(path)));
-
-/** Every changed file and every file that imports one, however far up. */
-const reached = new Set<string>(everything ? files : changed);
-if (!everything) {
-  for (const path of reached) {
-    for (const importer of importersOf(path)) {
-      reached.add(importer);
-    }
-  }
-}
+/** Whether a changed file is one of `rules`. */
+const changes = (rules: readonly RegExp[]): boolean =>
+  changed.some((path) => rules.some((rule) => rule.test(path)));
+/** Every check runs, over every file, but where its own pass on these inputs stands. */
+const everything = ALL || !base || changes(RUNNER);
+/** Every file a rule that asks for a type has to judge: what changed, and what reads a type that moved. */
+const retypedFiles =
+  everything || changes(TYPES) || !base
+    ? "everything"
+    : retyped(base, changed, files, imports);
+const typed = new Set(retypedFiles === "everything" ? files : retypedFiles);
+/** The changed files that are there. */
+const changedNow = new Set(changed.filter((path) => present.has(path)));
 
 /* ---------------------------------------------------------- stamps */
 
+/** Each file's content as its hash, read once a run: most checks read most of the tree. */
+const digests = new Map<string, Promise<string>>();
+const digestOf = (path: string): Promise<string> => {
+  const known = digests.get(path);
+  if (known) {
+    return known;
+  }
+  const digest = Bun.file(join(ROOT, path))
+    .bytes()
+    .then(
+      (bytes) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
+      () => "gone"
+    );
+  digests.set(path, digest);
+  return digest;
+};
 /** A key over these files' paths and contents (a missing file counts as gone). */
 const keyOf = async (paths: string[], ...more: string[]): Promise<string> => {
   const hash = createHash("sha256");
   for (const extra of more) {
     hash.update(extra).update("\0");
   }
-  for (const path of [...paths].sort()) {
-    hash.update(path).update("\0");
-    const file = Bun.file(join(ROOT, path));
-    hash.update(
-      (await file.exists()) ? new Uint8Array(await file.arrayBuffer()) : "gone"
-    );
-    hash.update("\0");
+  const sorted = [...paths].sort();
+  const contents = await Promise.all(sorted.map(digestOf));
+  for (const [at, path] of sorted.entries()) {
+    hash.update(`${path}\0${contents[at]}\0`);
   }
   return hash.digest("hex");
 };
@@ -309,9 +296,12 @@ const passed = async (name: string, key: string): Promise<boolean> => {
   return (await file.exists()) && (await file.text()).split("\n").includes(key);
 };
 
-/** The tree's files under these folders or named exactly. */
+/** The tree's files and those the change took away, which what read them still names. */
+const known = new Set([...files, ...changed]);
+
+/** Those of them under these folders or named exactly. */
 const under = (...prefixes: string[]): string[] =>
-  files.filter((path) =>
+  [...known].filter((path) =>
     prefixes.some((prefix) =>
       prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix
     )
@@ -328,9 +318,9 @@ const inputsFor = (
   entries: readonly string[],
   more: readonly string[] = []
 ): { declared: string[]; files: string[] } => {
-  const inputs = inputsOf(entries, present);
+  const inputs = inputsOf(entries, known);
   inputs.declared.push(...more);
-  return { declared: inputs.declared, files: filesOf(inputs, files) };
+  return { declared: inputs.declared, files: filesOf(inputs, [...known]) };
 };
 
 /* ---------------------------------------------------------- the plan */
@@ -350,63 +340,95 @@ const checks: Check[] = [
     after: FACES,
   },
 ];
+/** The checks that passed on these very inputs before. */
 const skipped: string[] = [];
+/** The checks that read nothing this change changed. */
+const unreached: string[] = [];
 
 /**
  * The type check. It writes every project's declarations under `.tsbuild/`,
  * which a check reading those projects' references reads ({@link Gated.after}).
  */
 const TSC = "golar tsc -b";
-checks.push({
-  name: TSC,
+/** The hub and all it imports first: what reads their declarations starts while the rest is checked. */
+const HUB_TYPES = `${TSC} packages/hub`;
+const tsc = (name: string, after: string, ...named: string[]): Check => ({
+  name,
   dir: ROOT,
-  argv: [join(ROOT, "node_modules/.bin/golar"), "tsc", "-b", ...TSC_FLAGS],
-  after: SYNC,
+  argv: [
+    join(ROOT, "node_modules/.bin/golar"),
+    "tsc",
+    "-b",
+    ...TSC_FLAGS,
+    ...named,
+  ],
+  after,
 });
+checks.push(tsc(HUB_TYPES, SYNC, "packages/hub"), tsc(TSC, HUB_TYPES));
 
-/* Lint: Golar's rules, then Biome, over the affected files. */
-/** The list of files this run's Golar lint reads, for as long as the run lasts: a file, as the dashboard's paths together are longer than the 128 KiB Linux lets one environment string hold. */
-const LINT_LIST = join(STAMPS, `golar-lint-${process.pid}.files`);
+/* Lint: Golar's rules, then Biome, each over the files its kind of rule has to judge again. */
+/** The lists of files this run's Golar lint reads, for as long as the run lasts: a file, as the dashboard's paths together are longer than the 128 KiB Linux lets one environment string hold. */
+const LINT_LIST = join(STAMPS, `golar-lint-${process.pid}.json`);
 /** Golar's lint run: the script and what it reads (its config, rules, patches and stylesheets declare theirs). */
 const GOLAR_LINT = "scripts/lint/golar-lint.ts";
 // The files golar.config.ts lints, as one pattern no narrower than its globs:
-// golar.config.ts keeps only those its globs name of the list it is handed.
+// golar.config.ts keeps only those its globs name of the lists it is handed.
 const LINTED =
   /^(?:(?:packages\/|apps\/(?!apple\/)).*\.(?:ts|tsx|svelte)|scripts\/.*\.ts|site\/src\/.*\.ts)$/u;
 /** The files the design rules read (golar.config.ts `designed`), a mock file by its place beside its component. */
 const DESIGNED = /^apps\/dashboard\/src\/.*\.(?:ts|svelte)$/u;
-/** The dashboard's stylesheets, whose classes and tokens the design rules judge by. */
-const DASHBOARD_CSS = /^apps\/dashboard\/src\/.*\.css$/u;
-// The design rules judge a class by the dashboard's stylesheets (its theme,
-// its `@utility`s, its class selectors): a change to one re-judges every
-// file they read, or a token taken away leaves its classes drawing nothing
-// unseen.
-const restyled = changed.some((p) => DASHBOARD_CSS.test(besideOf(p)));
-const linted = files.filter(
-  (p) =>
-    LINTED.test(besideOf(p)) &&
-    present.has(p) &&
-    (reached.has(p) || (restyled && DESIGNED.test(besideOf(p))))
-);
+const designed = (path: string): boolean => DESIGNED.test(besideOf(path));
+/**
+ * What the design rules judge every file by: the dashboard's stylesheets (its
+ * theme, its `@utility`s, its class selectors, the config app.css names) and
+ * the icons' names (lint/design/icon-cut.mjs). A change to one re-judges every
+ * file they read, or a token taken away leaves its classes drawing nothing
+ * unseen.
+ */
+const JUDGED_BY =
+  /^(?:apps\/dashboard\/(?:src\/.*\.css|typography\.config\.ts)|packages\/icons\/src\/index\.ts)$/u;
+const rejudged = changed.some((p) => JUDGED_BY.test(besideOf(p)));
 {
+  /** Golar's config, and every rule and module it loads. */
+  const rules = inputsOf(["golar.config.ts", GOLAR_LINT], known).modules;
+  const toLint = (paths: Iterable<string>): string[] =>
+    [...paths].filter((p) => LINTED.test(besideOf(p)) && present.has(p));
+  const whole =
+    everything || changes([INSTALL]) || changed.some((p) => rules.has(p));
+  const lists: LintLists = {
+    changed: toLint(changed),
+    // Of what a file imports they read the dashboard's own.
+    design: toLint(
+      new Set([
+        ...changed,
+        ...(rejudged
+          ? files.filter(designed)
+          : importedBy(changed, imports, designed)),
+      ])
+    ),
+    types: toLint(typed),
+  };
+  const linted = whole
+    ? toLint(files)
+    : [...new Set(Object.values(lists).flat())];
   const key = await keyOf(
-    [...linted, ...inputsFor([GOLAR_LINT]).files],
-    everything ? "all" : ""
+    [...linted, ...inputsFor([GOLAR_LINT, "golar.config.ts"]).files],
+    whole ? "all" : JSON.stringify(lists)
   );
-  if (linted.length === 0 && !everything) {
+  if (linted.length === 0) {
     skipped.push("golar lint (no file it reads changed)");
   } else if (await passed("golar-lint", key)) {
     skipped.push(`golar lint (${linted.length} files, as they passed)`);
   } else {
-    if (!(everything || DRY)) {
-      writeFileSync(LINT_LIST, linted.join("\n"));
+    if (!(whole || DRY)) {
+      writeFileSync(LINT_LIST, JSON.stringify(lists));
       process.once("exit", () => rmSync(LINT_LIST, { force: true }));
     }
     checks.push({
-      name: `golar lint (${linted.length} files)`,
+      name: `golar lint (${whole ? "every file" : `${lists.changed.length} changed, ${lists.design.length} by the design rules, ${lists.types.length} by their types`})`,
       dir: ROOT,
       argv: [BUN, GOLAR_LINT],
-      env: everything ? {} : { CAWCO_CHECK_FILES: LINT_LIST },
+      env: whole ? {} : { CAWCO_CHECK_FILES: LINT_LIST },
       after: SYNC,
       stamp: { file: stampFile("golar-lint"), key },
     });
@@ -414,49 +436,71 @@ const linted = files.filter(
 }
 const BIOME_READS =
   /\.(?:[cm]?[jt]sx?|svelte|json|jsonc|css|html|grit|vue|astro|graphql|md)$/u;
-const biomed = [...reached].filter(
-  (p) => BIOME_READS.test(p) && present.has(p)
-);
 /** Biome over `paths`, unless they passed as they are: a stamp of its own, by `name`. */
 const biome = async (
   name: string,
   paths: string[],
-  argv: string[]
+  argv: string[],
+  every: boolean
 ): Promise<void> => {
-  // "workspace modules": a pass from before a workspace's node_modules was a
-  // folder of its own is none of this one's.
-  const key = await keyOf(paths, everything ? "all" : "", "workspace modules");
-  const stamp = stampFile(name);
-  if (paths.length === 0 && !everything) {
-    skipped.push(`${name} check (no file it reads changed)`);
+  const key = await keyOf(
+    [...paths, ...inputsFor(["biome.jsonc"], BIOME_CONFIG).files],
+    every ? "all" : ""
+  );
+  if (paths.length === 0) {
+    skipped.push(`${name} (no file it reads changed)`);
   } else if (await passed(name, key)) {
-    skipped.push(`${name} check (${paths.length} files, as they passed)`);
+    skipped.push(`${name} (${paths.length} files, as they passed)`);
   } else {
     checks.push({
-      name: everything
-        ? `${name} check (every file)`
-        : `${name} check (${paths.length} files)`,
+      name: `${name} (${every ? "every file" : `${paths.length} files`})`,
       dir: ROOT,
-      argv: [...argv, ...(everything ? [] : paths)],
-      stamp: { file: stamp, key },
+      argv: [...argv, ...(every ? [] : paths)],
+      stamp: { file: stampFile(name), key },
     });
   }
 };
-await biome(
-  "biome",
-  biomed.filter((p) => !isMockFile(p)),
-  [
-    join(ROOT, "node_modules/.bin/biome"),
-    "check",
-    "--no-errors-on-unmatched",
-    "--files-ignore-unknown=true",
-  ]
-);
-// The mock files apart: git ignores them, so Biome does unless told not to.
-await biome("biome mocks", biomed.filter(isMockFile), [
-  BUN,
-  "scripts/lint/biome-mocks.ts",
-]);
+{
+  const every = everything || changes(BIOME_RULES);
+  /** The packages whose manifest changed: what their files may import is read off it. */
+  const manifests = new Set(
+    changed.filter((p) => MANIFEST.test(p)).map((p) => packageOf(p).dir)
+  );
+  const judged = files.filter(
+    (p) =>
+      BIOME_READS.test(p) &&
+      (every ||
+        changedNow.has(p) ||
+        (manifests.size > 0 && CODE.test(p) && manifests.has(packageOf(p).dir)))
+  );
+  await biome(
+    "biome check",
+    judged.filter((p) => !isMockFile(p)),
+    [
+      join(ROOT, "node_modules/.bin/biome"),
+      "check",
+      "--no-errors-on-unmatched",
+      "--files-ignore-unknown=true",
+    ],
+    every
+  );
+  // The mock files apart: git ignores them, so Biome does unless told not to.
+  await biome(
+    "biome check, mocks",
+    judged.filter(isMockFile),
+    [BUN, "scripts/lint/biome-mocks.ts"],
+    every
+  );
+  const alone = new Set(judged);
+  await biome(
+    "biome's rules that read types",
+    [...typed].filter(
+      (p) => CODE.test(p) && present.has(p) && !(alone.has(p) || isMockFile(p))
+    ),
+    [BUN, "scripts/lint/biome-typed.ts"],
+    false
+  );
+}
 
 /* The house and artifact checks, each keyed by what its script reads. */
 interface Gated {
@@ -469,13 +513,17 @@ interface Gated {
   after?: string;
   argv: string[];
   dir?: string;
+  /** The files it judges each alone, by their paths: handed the ones that changed, while nothing else it reads did. */
+  each?: RegExp;
   /** The scripts it runs: its inputs are their import closure and what they declare with `export const checkReads = [...]` (lib/check-inputs.ts). */
   entries: string[];
   /** A state beside its files that its verdict depends on, as text. */
-  extra?: (declared: string[]) => Promise<string[]>;
+  extra?: () => Promise<string[]>;
   /** Reads beside its scripts', for a check that is a tool with no script of its own (`node_modules/` for an installed one) or that reads the tree's shape. */
   files?: () => string[];
   name: string;
+  /** Which of these files there are is an input too, whatever they hold. */
+  paths?: RegExp;
 }
 const bun = (script: string, ...rest: string[]): Gated => ({
   name: [script, ...rest].join(" "),
@@ -522,13 +570,14 @@ const shippedBases = (): Promise<string[]> => {
     return Promise.resolve([`${String(error)} ${crypto.randomUUID()}`]);
   }
 };
-const tsconfigs = files.filter((p) => TSCONFIG.test(p));
-const manifests = files.filter((p) => MANIFEST.test(p));
+const code = [...known].filter((p) => CODE.test(p));
+const tsconfigs = [...known].filter((p) => TSCONFIG.test(p));
+const manifests = [...known].filter((p) => MANIFEST.test(p));
 const gated: Gated[] = [
   {
     ...bun("scripts/case-clash-check.ts"),
     // Its input is the list of paths alone.
-    extra: async () => [files.join("\n")],
+    paths: /^/u,
   },
   // Imports run one way: no cycle, and the kit reaches no module that
   // itself reaches the kit (what a specifier alone says is Biome's).
@@ -558,7 +607,10 @@ const gated: Gated[] = [
   bun("apps/dashboard/scripts/lib-import-check.ts"),
   // What the compiler says of each component: a style rule it prunes, any
   // syntax Svelte has deprecated, and a value the page never hears change.
-  bun("apps/dashboard/scripts/svelte-compiled-check.ts"),
+  {
+    ...bun("apps/dashboard/scripts/svelte-compiled-check.ts"),
+    each: /\.svelte$/u,
+  },
   // The release build's layers guard, over the house's sheets unbundled.
   bun("apps/dashboard/scripts/ladder-steps-check.ts"),
   bun("apps/dashboard/scripts/css-layers-check.ts"),
@@ -590,9 +642,6 @@ const gated: Gated[] = [
   bun("packages/hub/scripts/skills-check.ts"),
   bun("scripts/house-faces.ts", "--check"),
   bun("scripts/tool-answer-check.ts"),
-  // Every hub route answers a value Eden can type: a Response or unknown
-  // only from a protocol endpoint whose client is not ours.
-  bun("scripts/route-answers-check.ts"),
   bun("scripts/icon-imports-check.ts"),
   bun("scripts/docker-client-check.ts"),
   bun("scripts/browser-image-check.ts"),
@@ -600,8 +649,13 @@ const gated: Gated[] = [
   // workspace-judge.ts's own copy of CawCo's tool prefixes is core's.
   bun("scripts/cawco-prefix-check.ts"),
   bun("scripts/patched-dependencies-check.ts"),
-  // Each Biome plugin reports its planted mistakes and nothing else.
+  // Each Biome plugin and each of Golar's rules reports its planted mistakes
+  // and nothing else.
   bun("scripts/lint/biome-plugins.ts"),
+  {
+    ...bun(GOLAR_LINT, "--proof"),
+    entries: [GOLAR_LINT, "golar.config.ts"],
+  },
   bun("scripts/token-contrast-check.ts"),
   // The dark scheme's Flexoki hues are Flexoki's published steps.
   bun("scripts/flexoki-dark-check.ts"),
@@ -612,16 +666,26 @@ const gated: Gated[] = [
   // code alone; its verdict is over the diff from the base, so keyed by it.
   { ...bun("scripts/apple-hold-check.ts"), extra: async () => [base ?? ""] },
   bun("scripts/preview-tab-check.ts"),
-  { ...run("packages/hub", "openapi:check"), extra: shippedBases },
+  // The hub's record of its wire, and every route answering a value Eden can
+  // type, both read off the declarations the type check writes.
+  {
+    ...run("packages/hub", "openapi:check"),
+    after: HUB_TYPES,
+    extra: shippedBases,
+  },
   // Its freeze holds every migration to the base and the newest nightly.
   { ...run("packages/hub", "migrations:check"), extra: shippedBases },
-  // The types it reads come through packages/hub/tsconfig.json, which
-  // extends tsconfig.base.json, which extends tsconfig.paths.json, and from
-  // the installed packages (TypeScript, @types/node, the MCP SDK, zod),
-  // which bun.lock pins.
-  // Its stored-compat step holds each stored column's shape to the base
-  // and the newest nightly as well.
-  { ...run("packages/hub", "stored-shapes:check"), extra: shippedBases },
+  run("packages/hub", "migrations:check:lists"),
+  // The types they read are the declarations the type check writes, and the
+  // installed packages' (TypeScript, the MCP SDK, zod), which bun.lock pins.
+  { ...run("packages/hub", "stored-shapes:check"), after: HUB_TYPES },
+  {
+    ...run("packages/hub", "stored-shapes:check:dashboard"),
+    after: HUB_TYPES,
+    files: () => under(`${DASHBOARD}/src/`),
+  },
+  // Each stored column's shape held to the base and the newest nightly.
+  { ...run("packages/hub", "stored-compat:check"), extra: shippedBases },
   run("packages/hub", "roles:check"),
   run("packages/core", "openui:check"),
   // The dashboard and the Apple apps read every tool call the same way: the
@@ -653,25 +717,15 @@ const gated: Gated[] = [
     ...bun("scripts/typecheck-coverage.ts"),
     // Which files there are, and the projects that hold them.
     files: () => tsconfigs,
-    extra: async () => [
-      files.filter((p) => TYPESCRIPT_FILE.test(p)).join("\n"),
-    ],
+    paths: TYPESCRIPT_FILE,
   },
   {
     ...bun("scripts/resolution-check.ts"),
-    // `golar tsc --listFilesOnly` resolves a project's references to the
-    // declarations the type check writes under `.tsbuild/` (the only two
-    // checks of a run that open anything there, read under strace).
+    // The type check's own record of each project's program.
     after: TSC,
     // What resolves: the installed packages, every tsconfig and manifest,
-    // and every file's import specifiers.
-    files: () => ["node_modules/", ...tsconfigs, ...manifests],
-    extra: async () => [
-      [...specifiers]
-        .map(([file, named]) => `${file}:${named.join(",")}`)
-        .sort()
-        .join("\n"),
-    ],
+    // and what the code imports.
+    files: () => [...code, ...tsconfigs, ...manifests, "node_modules/"],
   },
   {
     // Dead files, exports, types and dependencies (knip.ts), over every
@@ -682,7 +736,8 @@ const gated: Gated[] = [
     // What it reads: the code, every manifest and tsconfig, its config, and
     // the installed packages (itself among them).
     files: () => [
-      ...files.filter((p) => CODE.test(p) || p.endsWith(".css")),
+      ...code,
+      ...[...known].filter((p) => p.endsWith(".css")),
       ...tsconfigs,
       ...manifests,
       "knip.ts",
@@ -700,11 +755,48 @@ const gated: Gated[] = [
     files: () => [...under("packages/jsonl-parser/"), "node_modules/"],
   },
 ];
+/** The files that came or went: what a check that reads which files there are is reached by. */
+const listed = [
+  ...untracked,
+  // Of a mock file only that it changed is known.
+  ...changed.filter(isMockFile),
+  ...lines(
+    base
+      ? await git(
+          "diff",
+          "--name-only",
+          "--no-renames",
+          "--diff-filter=AD",
+          base
+        )
+      : undefined
+  ),
+];
 for (const check of gated) {
   const inputs = inputsFor(check.entries, check.files?.() ?? []);
+  const { each, paths } = check;
+  const reads = new Set(inputs.files);
+  const touched = changed.filter((path) => reads.has(path));
+  const alone =
+    !everything && each && touched.every((path) => each.test(path))
+      ? touched.filter((path) => present.has(path))
+      : undefined;
+  if (
+    alone
+      ? alone.length === 0
+      : !(
+          everything ||
+          touched.length > 0 ||
+          listed.some((path) => paths?.test(path))
+        )
+  ) {
+    unreached.push(check.name);
+    continue;
+  }
   const key = await keyOf(
     inputs.files,
-    ...(await (check.extra?.(inputs.declared) ?? []))
+    ...(paths ? [files.filter((path) => paths.test(path)).join("\n")] : []),
+    ...(await (check.extra?.() ?? []))
   );
   if (await passed(check.name, key)) {
     skipped.push(check.name);
@@ -713,7 +805,7 @@ for (const check of gated) {
   checks.push({
     name: check.name,
     dir: join(ROOT, check.dir ?? "."),
-    argv: check.argv,
+    argv: [...check.argv, ...(alone ?? [])],
     after: check.after ?? SYNC,
     stamp: { file: stampFile(check.name), key },
   });
@@ -728,13 +820,18 @@ checks.push({
 
 /* ---------------------------------------------------------- the run */
 
-let scope = `${changed.length} changed file(s) since ${base && gitShort(ROOT, base)}, ${reached.size} reached`;
+let scope = `${changed.length} changed file(s) since ${base && gitShort(ROOT, base)}`;
 if (ALL) {
   scope = "the whole tree (--all)";
 } else if (everything) {
-  scope = `the whole tree: ${base ? "a change reaches all of it" : "no base to compare with"}`;
+  scope = `the whole tree: ${base ? "the check itself changed" : "no base to compare with"}`;
 }
 console.log(`check: ${scope}`);
+if (unreached.length > 0) {
+  console.log(
+    `check: ${unreached.length} read nothing that changed: ${unreached.join(", ")}`
+  );
+}
 if (skipped.length > 0) {
   console.log(
     `check: ${skipped.length} unchanged since their last pass: ${skipped.join(", ")}`
@@ -753,7 +850,13 @@ await runChecks(
   "check",
   checks,
   AT_ONCE,
-  skipped.length > 0
-    ? ` (${skipped.length} more unchanged since their last pass)`
-    : ""
+  [
+    unreached.length > 0 ? `${unreached.length} read nothing that changed` : "",
+    skipped.length > 0
+      ? `${skipped.length} unchanged since their last pass`
+      : "",
+  ]
+    .filter(Boolean)
+    .map((said) => `; ${said}`)
+    .join("")
 );
