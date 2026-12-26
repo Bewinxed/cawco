@@ -20,9 +20,11 @@
  * - a command (`type: "command"`) goes to the story's `command`, then is
  *   acked `applied`, as the hub acks a command its machine carried out;
  * - a control, an `fs` op and a start (`verb: "control" | "fs" | "spawn"`)
- *   are answered by the story's `control`, `fs` and `spawn`, at the request
- *   they answer (socket.svelte.ts `settle`, as the page's own reader
- *   settles a `control_result`): a throw refuses it in its words;
+ *   are answered by the story's `control`, `fs` and `spawn`, in a
+ *   `control_result` on the socket that asked, as the hub answers it: a
+ *   throw refuses it in its words. Never settled from here: the socket's
+ *   handler is one copy of this module's for the whole page, and a request
+ *   waits in the ledger of the copy that sent it;
  * - an artifact's doc socket (`/ws/artifact/<session>/<artifact>`,
  *   preview/artifact-doc.ts `joinArtifact`) syncs as the hub's does (hub
  *   artifacts/sync.ts): its step 1 on connecting, a step 2 to each of the
@@ -162,18 +164,26 @@ const board = (): FrameEnvelope<"instances"> => ({
   },
 });
 
-/** Answers the request `requestId` waits on with what `answer` makes of it, or its refusal. */
+/** Answers request `requestId` of machine `machineId`, on the socket `reply` sends on, with what `answer` makes of it, or its refusal. */
 async function answerAt(
+  reply: (message: unknown) => void,
+  machineId: string,
   requestId: string,
   answer: () => unknown
 ): Promise<void> {
+  const say = (said: { ok: boolean; result?: unknown; error?: string }) =>
+    reply({
+      verb: "frames",
+      machineId,
+      payload: { kind: "control_result", requestId, ...said },
+    } satisfies FrameEnvelope<"control_result">);
   try {
-    const result = await answer();
-    settle(requestId, (waiter) => waiter.resolve(result));
+    say({ ok: true, result: await answer() });
   } catch (error) {
-    settle(requestId, (waiter) =>
-      waiter.reject(error instanceof Error ? error : new Error(String(error)))
-    );
+    say({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 }
 
@@ -215,7 +225,7 @@ function take(message: unknown, reply: (message: unknown) => void): void {
     case "control": {
       const { payload } = message;
       detach(
-        answerAt(payload.requestId, () =>
+        answerAt(reply, message.machineId, payload.requestId, () =>
           hub.control
             ? hub.control(message.machineId, payload.method, payload.args ?? [])
             : null
@@ -227,7 +237,7 @@ function take(message: unknown, reply: (message: unknown) => void): void {
     case "fs": {
       const { payload } = message;
       detach(
-        answerAt(payload.requestId, () => {
+        answerAt(reply, message.machineId, payload.requestId, () => {
           if (!hub.fs) {
             throw new Error(`ENOENT: ${payload.path} does not exist`);
           }
@@ -240,7 +250,7 @@ function take(message: unknown, reply: (message: unknown) => void): void {
     case "spawn":
       if (message.requestId) {
         detach(
-          answerAt(message.requestId, () =>
+          answerAt(reply, message.machineId, message.requestId, () =>
             hub.spawn?.(message.machineId, message)
           ),
           "story hub spawn"
@@ -257,15 +267,24 @@ function take(message: unknown, reply: (message: unknown) => void): void {
 }
 
 /**
- * This hub's wiring of the page's socket: a command's ack to the ledger,
- * as the client's own reader takes it; the board and the rest to nothing,
- * so the stores hold what the story seeded.
+ * This hub's wiring of the page's socket: a command's ack to the ledger and a
+ * request's answer to whoever waits on it, as the client's own reader takes
+ * them; the board and the rest to nothing, so the stores hold what the story
+ * seeded.
  */
 const wiring = {
   take: (raw: unknown) => {
     const message = readHubMessage(raw);
-    if (message && !("verb" in message)) {
+    if (!message) {
+      return;
+    }
+    if (!("verb" in message)) {
       handleStreamMessage(streamState, streamHost, message);
+    } else if (message.payload.kind === "control_result") {
+      const { error, ok, requestId, result } = message.payload;
+      settle(requestId, (waiter) =>
+        ok ? waiter.resolve(result) : waiter.reject(new Error(error))
+      );
     }
   },
   onConnect: [],
