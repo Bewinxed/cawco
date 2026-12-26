@@ -29,6 +29,7 @@ import {
   worstFleetState,
 } from "@cawco/core/fleet";
 import { readingLines, shortDetail } from "@cawco/core/fleet-fault-reason";
+import { rowItemId } from "@cawco/core/fleet-items";
 import { secretValuesOf, withoutSecrets } from "@cawco/core/fleet-secrets";
 import type { FleetReportFrame } from "@cawco/core/frames";
 import { HOSTED_PREFIX } from "@cawco/core/gateway-paths";
@@ -105,8 +106,8 @@ import {
 } from "./fleet-unopened";
 import { type HarnessSession, runControl } from "./harness";
 import { harnesses, harness as harnessOf } from "./harnesses";
-import { isMachineAgent } from "./machine-agent";
 import { hostedEntry } from "./host-key";
+import { isMachineAgent } from "./machine-agent";
 import { type HostedConfig, mcpHost } from "./mcp-host";
 import { placeInstalls, syncInstalls } from "./mcp-install";
 import { resolveMcpLauncher } from "./mcp-launcher";
@@ -125,13 +126,12 @@ export interface FleetHost {
 }
 
 /**
- * The key a row's resolved launch is kept under (`#launcherOf`): a fleet
- * row's name, a project row's name and project, so every place of the
- * project launches it as its first did and a clone cut later resolves
- * nothing again.
+ * The key a row's resolved launch is kept under (`#launcherOf`), its item's
+ * id: a project's row has one for all its places, so every place launches it
+ * as its first did and a clone cut later resolves nothing again.
  */
 const launchKeyOf = (row: FleetMcpServer): string =>
-  row.placeId ? `${row.name}@project:${row.projectId ?? ""}` : row.name;
+  rowItemId("mcp", row.name, row.placeId ? (row.projectId ?? "") : undefined);
 
 /** Each placed copy that failed in `report`, in words: its section, its row and why. */
 const failedPlaced = (report: FleetSyncReport): string[] =>
@@ -647,9 +647,7 @@ export class FleetConverger {
       const result = await Promise.all(
         rows.map(async (row) => ({
           row,
-          launcher: row.enabled
-            ? await this.#launcherOf(launchKeyOf(row), row.config)
-            : undefined,
+          launcher: row.enabled ? await this.#launcherOf(row) : undefined,
         }))
       );
       return {
@@ -890,9 +888,10 @@ export class FleetConverger {
       )
     );
   }
-  /** One look of the machine's probes, in the fleet's turn; never rejects: what fails is said. */
+  /** One look of the machine's probes, and at the servers that couldn't launch ({@link #launchAgain}), in the fleet's turn; never rejects: what fails is said. */
   #healthTick(): Promise<void> {
     return this.#fleetTurn(async () => {
+      await this.#launchAgain();
       const [toolchain, have] = await Promise.all([
         probeToolchain(),
         fleetHoldings(),
@@ -968,12 +967,14 @@ export class FleetConverger {
    * and no npm error then disables a row that launches (`exactVersion`
    * failing turned a working server `enabled: false` until the next sync).
    * A row whose config changed, or whose launch failed, is resolved again;
-   * so is every row once per agent.
+   * so is every row once per agent. One that can't launch is kept as such
+   * ({@link #launchAgain}).
    */
   async #launcherOf(
-    key: string,
-    config: FleetMcpServer["config"]
+    row: FleetMcpServer
   ): Promise<Awaited<ReturnType<typeof resolveMcpLauncher>>> {
+    const { config } = row;
+    const key = launchKeyOf(row);
     const asked = JSON.stringify(config);
     const kept = this.#launched.get(key);
     const launched = kept?.launcher;
@@ -995,10 +996,55 @@ export class FleetConverger {
     );
     if ("config" in launcher) {
       this.#launched.set(key, { asked, launcher });
+      this.#unlaunched.delete(key);
     } else {
       this.#launched.delete(key);
+      this.#unlaunched.set(key, row);
     }
     return launcher;
+  }
+  /**
+   * The rows that couldn't launch here when last asked, by their item's id
+   * ({@link launchKeyOf}): no registry to install one from, or a command not
+   * on the machine yet.
+   */
+  readonly #unlaunched = new Map<string, FleetMcpServer>();
+  /**
+   * Each row that couldn't launch, asked again; the ones that can now are
+   * owed to the next converge, which gives them to the machine and to every
+   * session that runs without them. Nothing else asks for them: no row moved
+   * at the hub, so no delta brings a converge.
+   */
+  async #launchAgain(): Promise<void> {
+    const asked = [...this.#unlaunched.values()];
+    if (asked.length === 0) {
+      return;
+    }
+    const back = await placeInstalls(async () => {
+      const result = await Promise.all(
+        asked.map(async (row) => ({
+          row,
+          launcher: await this.#launcherOf(row),
+        }))
+      );
+      return {
+        dirs: result.flatMap(({ launcher }) =>
+          "dir" in launcher && launcher.dir ? [launcher.dir] : []
+        ),
+        result: result.flatMap(({ launcher, row }) =>
+          "config" in launcher ? [row] : []
+        ),
+      };
+    });
+    for (const row of back) {
+      this.#convergeIds.add(launchKeyOf(row));
+    }
+    if (back.length > 0) {
+      console.info(
+        `[fleet] ${back.map(({ name }) => name).join(", ")}: launches here now, and is given to the sessions`
+      );
+      this.convergeSoon();
+    }
   }
   /**
    * The fleet's MCP rows and each project's placed copies as this machine
@@ -1014,13 +1060,13 @@ export class FleetConverger {
     incoming: PlacedFleetConfig,
     hosted: { name: string; config: HostedConfig }[]
   ): Promise<Pick<PlacedFleetConfig, "mcp" | "placedMcp">> {
+    // Every row is asked below: one gone or turned off since is no longer owed.
+    this.#unlaunched.clear();
     const resolveAll = (rows: FleetMcpServer[]) =>
       Promise.all(
         rows.map(async (row) => ({
           row,
-          launcher: row.enabled
-            ? await this.#launcherOf(launchKeyOf(row), row.config)
-            : undefined,
+          launcher: row.enabled ? await this.#launcherOf(row) : undefined,
         }))
       );
     const launched = await syncInstalls(
