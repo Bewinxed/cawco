@@ -33,6 +33,7 @@ import { iconCuts } from "./icon-cut.mjs";
 import { iconSizes } from "./icon-size.mjs";
 import { keyedPositions } from "./keyed-position.mjs";
 import { awaitsAsDrawn } from "./late-module.mjs";
+import { leavingReads } from "./leaving-read.mjs";
 import { framesByHand } from "./lone-frame.mjs";
 import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, listedAs, modelOf, reportAt } from "./model.mjs";
@@ -447,6 +448,7 @@ const FIND = {
   "house/one-primary": onePrimary,
   "house/typed-property-read": typedPropertyReads,
   "house/teardown-own-state": teardownOwnState,
+  "house/leaving-read": leavingReads,
   "house/no-arbitrary-length": arbitraryLengths,
   "house/no-color-share": colorShares,
   "house/no-level-by-hand": levelsByHand,
