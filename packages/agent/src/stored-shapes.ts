@@ -361,6 +361,7 @@ const ServerIdentityShape = /* @__PURE__ */ builtOnUse(() =>
       pid: z.number(),
       procId: z.string(),
       startedAt: z.string(),
+      stray: z.literal(true).optional(),
       url: z.string(),
       v1: z.literal(true).optional(),
     }),

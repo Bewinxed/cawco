@@ -240,6 +240,7 @@ import {
   answerOf,
   assertPluginLoaded,
   at,
+  backgroundRuns,
   CAWCO_MCP_SERVER,
   endRun,
   endRuns,
@@ -3755,29 +3756,34 @@ class OpencodeHarness implements Harness<"opencode"> {
     }
     const activity = this.#activity(identity);
     const client = this.#clientForGeneration(identity);
+    /**
+     * What a session may have left running in the background of one no record
+     * named, or of one on record under a name this build doesn't write, as
+     * another release's is. One that won't say throws, and is let be.
+     */
+    const background = async (): Promise<string | undefined> => {
+      if (!identity.stray && opencodeServerServes(identity.procId)) {
+        return;
+      }
+      const bornMs = await this.#serverOwner.startedAtMs(identity);
+      const runs = answerOf(
+        await askOpencode((options) => backgroundRuns(client, bornMs, options)),
+        "what runs in the background"
+      );
+      return runs.length > 0
+        ? `${runs.length} background command(s) run on it`
+        : undefined;
+    };
     const first = await activity.sample(client, true);
-    const firstWhy = unread(first) ?? pending();
+    const firstWhy = unread(first) ?? pending() ?? (await background());
     if (firstWhy) {
       return firstWhy;
     }
     await Bun.sleep(2000);
     const second = await activity.sample(client, true);
-    const secondWhy = unread(second);
+    const secondWhy = unread(second) ?? (await background());
     if (secondWhy) {
       return secondWhy;
-    }
-    // One of a name this build doesn't write may be a later release's: the
-    // commands its sessions left in the background would end with it.
-    if (!opencodeServerServes(identity.procId)) {
-      const jobs = answerOf(
-        await askOpencode((options) =>
-          client.experimental.job.list({ status: "running" }, options)
-        ),
-        "what runs in the background"
-      );
-      if (jobs.length > 0) {
-        return `${jobs.length} background command(s) run on it`;
-      }
     }
     if (
       this.#slotOfGeneration(identity)?.owner.active?.procId !== identity.procId

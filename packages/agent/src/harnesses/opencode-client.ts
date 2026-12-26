@@ -338,6 +338,49 @@ export const subagentsRunning = async (
   return held.flatMap((one) => (one?.parentID === sessionID ? [one] : []));
 };
 
+/** Something a server runs in the background, outside any turn; `sessionID`, the session that left it, when one is named. */
+export interface BackgroundRun {
+  id: string;
+  sessionID: string | undefined;
+}
+
+/**
+ * What `client`'s server runs in the background now, `bornMs` its process's
+ * start. A command is asked of the server itself: it is the server's child,
+ * in a location the server has loaded, and only that server's `shell.list`
+ * there names it. `job.list` alone is no answer: it reads the database's
+ * rows, a neighbour's on the same database too, and one whose server died
+ * under it stays `running` for good, as only OpenCode's own managed server
+ * sweeps them (2.6.7: core/src/job/list.ts, session/execution/restart.ts;
+ * seen with a server killed under a `sleep`). It names each command's
+ * session, and what no other call lists (an image or a video being made, a
+ * script), of which one started before this server can't be its own. A
+ * subagent runs a turn, which `session.active` says.
+ */
+export const backgroundRuns = async (
+  client: OpencodeClient,
+  bornMs: number,
+  options: { signal: AbortSignal }
+): Promise<BackgroundRun[]> => {
+  const loaded = await client.debug.location.list(options);
+  const [jobs, ...shells] = await Promise.all([
+    client.experimental.job.list({ status: "running" }, options),
+    ...loaded.map(async ({ directory }) => {
+      const listed = await client.shell.list(at(directory), options);
+      return listed.data;
+    }),
+  ]);
+  const sessionOf = new Map(jobs.map((job) => [job.id, job.sessionID]));
+  return [
+    ...shells.flat().map(({ id }) => ({ id, sessionID: sessionOf.get(id) })),
+    ...jobs.flatMap(({ id, kind, sessionID, time }) =>
+      kind !== "shell" && kind !== "subagent" && time.started >= bornMs
+        ? [{ id, sessionID }]
+        : []
+    ),
+  ];
+};
+
 /** Interrupts what session `sessionID` runs, and waits until it has ended: OpenCode answers an interrupt before the run it cuts is over. */
 export const endRun = async (
   client: OpencodeClient,
