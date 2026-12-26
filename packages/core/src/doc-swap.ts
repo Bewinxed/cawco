@@ -25,6 +25,7 @@
  * replacement the device slept through. It goes on in the doc it holds
  * until the hub's is whole ({@link docSwap}).
  */
+
 import {
   createDecoder,
   type Decoder,
@@ -40,6 +41,8 @@ import {
 import { uint32 } from "lib0/random";
 import {
   AbstractType,
+  ContentAny,
+  ContentType,
   Doc,
   decodeStateVector,
   decodeUpdate,
@@ -54,6 +57,7 @@ import {
   Array as YArray,
   Map as YMap,
 } from "yjs";
+import type { CanvasEntry } from "./canvas";
 
 /**
  * y-websocket's message type for the hub's word that the doc a socket
@@ -71,17 +75,31 @@ export const MESSAGE_REPLACED = 4;
  */
 export const DOC_REPLACED = 4409;
 
+/** Where a canvas element stands in its list value (y-excalidraw's), its id with it. */
+const LIST_ID_KEY = "el";
+
+/** Where a canvas element's list value says who made it, set once (core canvas.ts `CanvasEntry.made`). */
+const MADE_KEY = "made" satisfies keyof CanvasEntry;
+
 /** The deletions a doc holds, as Yjs decodes them. */
 type DeleteSet = ReturnType<typeof decodeUpdate>["ds"];
 
 /** What the hub let go each time it replaced an artifact's doc. */
 export interface Retired {
+  /** Readers that carried what they held onto the current doc already: what they wrote there stands as this device's own. */
+  carriers?: readonly number[];
   /** Every deletion the replaced docs held, to the last clock each held. */
   deletes: DeleteSet;
   /** The client that wrote the current doc's live content (the newest replacement's). */
   founder: number;
   /** Every client the replaced docs held, each to the furthest clock any of them held. */
   vector: Map<number, number>;
+}
+
+/** All one reader held of a replaced doc, which it carried onto the new one, told to another reader that wrote on the old one too: its record ({@link retire}), and `by`, the client that carried it. */
+export interface Taken {
+  by: number;
+  record: Uint8Array;
 }
 
 /** A replacement's record as bytes: what the hub keeps and what {@link MESSAGE_REPLACED} carries. */
@@ -134,6 +152,43 @@ export const retire = (
   }
   return encodeRetired(vector, mergeUpdates([was.deletes, deletes]), founder);
 };
+
+/** Whether `item` is a value of a root list. */
+const isListValue = (item: Item): boolean =>
+  item.parentSub === null &&
+  item.parent instanceof AbstractType &&
+  item.parent._item === null;
+
+/**
+ * A doc for a reader to hold. Yjs empties a deleted item, and with it which
+ * element an erased list value was; this one empties it to its id
+ * ({@link listIdOf}), so an erase the hub never took can be carried
+ * ({@link carryOver}), a reload of the device's copy between or not. The id
+ * is some 60 bytes; the element whole, a long stroke's points in it, was 4 KB.
+ */
+export const heldDoc = (): Doc =>
+  new Doc({
+    gcFilter: (item) => {
+      if (item.content instanceof ContentType && isListValue(item)) {
+        return false;
+      }
+      const { parent, parentSub } = item;
+      const id =
+        parentSub === LIST_ID_KEY &&
+        parent instanceof AbstractType &&
+        parent._item?.deleted &&
+        isListValue(parent._item) &&
+        parent._map.get(LIST_ID_KEY) === item
+          ? listIdOf(parent)
+          : undefined;
+      if (id === undefined) {
+        return true;
+      }
+      // Yjs's own emptying (Item.gc), to the id rather than to nothing.
+      item.content = new ContentAny([{ id }]);
+      return false;
+    },
+  });
 
 /** A record of nothing let go: a doc the hub never replaced. */
 export const neverRetired = (): Retired => ({
@@ -222,7 +277,7 @@ export const docSwap = () => {
       drop();
       newest = asked === retired.founder;
       asked = null;
-      const doc = new Doc();
+      const doc = heldDoc();
       clearOfRetired(doc, retired);
       next = { doc, retired };
       return doc;
@@ -363,9 +418,12 @@ export const rebuilt = (doc: Doc): Doc | null => {
   return fresh;
 };
 
-/** The id a root list's value is kept by: a canvas element's (y-excalidraw's `Y.Map` of `el`), none for any other. */
+/** The id a root list's value is kept by: a canvas element's (y-excalidraw's `Y.Map` of `el`), none for any other. Read off the item, so an erased value in a {@link heldDoc} still has it. */
 const listIdOf = (value: unknown): string | undefined => {
-  const el = value instanceof YMap ? value.get("el") : undefined;
+  const el: unknown =
+    value instanceof YMap
+      ? value._map.get(LIST_ID_KEY)?.content.getContent().at(-1)
+      : undefined;
   return typeof el === "object" &&
     el !== null &&
     "id" in el &&
@@ -389,6 +447,8 @@ const itemAt = (doc: Doc, vector: Map<number, number>, id: ID) => {
 
 /** The root entries a device's writes touched: each root map's keys, each root list's values (their root-level items), by root name. */
 interface Touched {
+  /** The ids of root list values erased, by root name. */
+  erased: Map<string, Set<string>>;
   keys: Map<string, Set<string>>;
   values: Map<string, Set<Item>>;
 }
@@ -420,7 +480,11 @@ const touchEntry = (doc: Doc, touched: Touched, item: Item) => {
 
 /** The root entries of `doc` that hold an item past `known`, each client's clock the hub took to. */
 const writtenPast = (doc: Doc, known: Map<number, number>): Touched => {
-  const touched: Touched = { keys: new Map(), values: new Map() };
+  const touched: Touched = {
+    erased: new Map(),
+    keys: new Map(),
+    values: new Map(),
+  };
   for (const [client, structs] of doc.store.clients) {
     const from = known.get(client) ?? 0;
     const last = structs.at(-1);
@@ -441,10 +505,24 @@ const writtenPast = (doc: Doc, known: Map<number, number>): Touched => {
   return touched;
 };
 
+/** The items of a root list, from its `_start`, the deleted ones too, in order. */
+const itemsOf = ({ _start }: { _start: Item | null }): Item[] => {
+  const items: Item[] = [];
+  for (let item = _start; item !== null; item = item.right) {
+    items.push(item);
+  }
+  return items;
+};
+
+/** The id of the value list item `item` holds ({@link listIdOf}). */
+const idIn = (item: Item): string | undefined =>
+  listIdOf(item.content.getContent().at(-1));
+
 /**
- * The root map keys `stale` deleted that the hub holds undeleted, added to
- * `touched`: the replaced docs' deletions don't name the item, or `fresh`
- * (its state vector `freshVector`) holds it live.
+ * The root map keys and root list values `stale` deleted that the hub holds
+ * undeleted, added to `touched`: the replaced docs' deletions don't name the
+ * item, or `fresh` (its state vector `freshVector`) holds it live. A list
+ * value erased and put back stands in `stale` again, and is none of them.
  */
 const deletedUnsent = (
   stale: Doc,
@@ -463,8 +541,18 @@ const deletedUnsent = (
     return true;
   };
   for (const [name, type] of stale.share) {
-    if (!(type instanceof YMap)) {
-      continue;
+    const items = itemsOf(type);
+    const standing = new Set(
+      items.filter((item) => !item.deleted).map((item) => idIn(item))
+    );
+    for (const item of items) {
+      const id = item.deleted && unsent(item.id) ? idIn(item) : undefined;
+      if (id !== undefined && !standing.has(id)) {
+        touched.erased.set(
+          name,
+          (touched.erased.get(name) ?? new Set()).add(id)
+        );
+      }
     }
     for (const [key, item] of type._map) {
       if (item.deleted && unsent(item.id)) {
@@ -474,10 +562,20 @@ const deletedUnsent = (
   }
 };
 
+/** Whose writes on the new doc a device's deletion may take: those it was made knowing of. */
+interface Seen {
+  /** The clients that wrote the old doc's content onto the new one: the replacement's, and any reader's that carried. */
+  copied: ReadonlySet<number>;
+  staleVector: Map<number, number>;
+}
+
+/** Whether the live item `now` of the new doc stands as the replacement or a carry wrote it, or as the device saw it: nobody wrote it since. */
+const asSeen = ({ copied, staleVector }: Seen, now: Item): boolean =>
+  !now.deleted && (copied.has(now.id.client) || reaches(staleVector, now.id));
+
 /**
  * Key `key` of root map `name` written onto `fresh` as `stale` holds it:
- * its value, or its deletion where `fresh`'s value stands as the
- * replacement wrote it (`founder`) or as `stale` saw it (`staleVector`).
+ * its value, or its deletion where `fresh`'s value stands {@link asSeen}.
  * Whether it wrote.
  */
 const carryKey = (
@@ -485,7 +583,7 @@ const carryKey = (
   fresh: Doc,
   name: string,
   key: string,
-  seen: { founder: number; staleVector: Map<number, number> }
+  seen: Seen
 ): boolean => {
   const from = stale.getMap(name);
   const into = fresh.getMap(name);
@@ -497,18 +595,20 @@ const carryKey = (
     return copied !== null;
   }
   const now = into._map.get(key);
-  if (
-    now &&
-    !now.deleted &&
-    (now.id.client === seen.founder || reaches(seen.staleVector, now.id))
-  ) {
+  if (now && asSeen(seen, now)) {
     into.delete(key);
     return true;
   }
   return false;
 };
 
-/** Root list `name`'s values `item` holds written onto `fresh`, each in place of `fresh`'s of the same id, else at its end. How many it wrote. */
+/**
+ * Root list `name`'s values `item` holds written onto `fresh`: each onto
+ * `fresh`'s of the same id, as an edit of it, else at its end. One edited
+ * stays whoever made it's (the hub refuses an update that says otherwise),
+ * though the device's was erased and put back, a new value there. How many
+ * it wrote.
+ */
 const carryValues = (fresh: Doc, name: string, item: Item): number => {
   const into = fresh.getArray(name);
   let carried = 0;
@@ -518,19 +618,42 @@ const carryValues = (fresh: Doc, name: string, item: Item): number => {
       continue;
     }
     const id = listIdOf(value);
-    const at =
+    const standing =
       id === undefined
-        ? -1
-        : into.toArray().findIndex((one) => listIdOf(one) === id);
-    if (at >= 0) {
-      into.delete(at, 1);
-      into.insert(at, [copied.value]);
+        ? undefined
+        : into.toArray().find((one) => listIdOf(one) === id);
+    if (standing instanceof YMap && value instanceof YMap) {
+      for (const [key, inner] of value.entries()) {
+        if (!(key === MADE_KEY && standing.has(key))) {
+          standing.set(key, copyOf(inner)?.value);
+        }
+      }
     } else {
       into.push([copied.value]);
     }
     carried += 1;
   }
   return carried;
+};
+
+/** Root list `name`'s values of `ids`, erased on the device, erased from `fresh` where they stand {@link asSeen}. How many it erased. */
+const carryErased = (
+  fresh: Doc,
+  name: string,
+  ids: ReadonlySet<string>,
+  seen: Seen
+): number => {
+  const into = fresh.getArray(name);
+  const gone = itemsOf(into)
+    .filter((item) => !item.deleted)
+    .flatMap((item) => item.content.getContent().map(() => item))
+    .flatMap((item, at) =>
+      ids.has(idIn(item) ?? "") && asSeen(seen, item) ? [at] : []
+    );
+  for (const at of gone.reverse()) {
+    into.delete(at, 1);
+  }
+  return gone.length;
 };
 
 /**
@@ -544,11 +667,10 @@ const carryValues = (fresh: Doc, name: string, item: Item): number => {
  * device's own unsent write. Each such item, nested or not, carries its
  * whole root entry across, when that entry still stands in `stale`: a root
  * map's key, or a root list's value (a canvas element, by its id). A key
- * `stale` deleted is carried as its deletion when the hub holds that item
- * undeleted, and only onto a value that stands as the replacement wrote it
- * or as the device last saw it, so it never deletes what another wrote
- * since. A list value the device deleted is not carried: Yjs has emptied
- * the deleted item, so its id can't be read again.
+ * or a list value `stale` deleted is carried as its deletion when the hub
+ * holds that item undeleted, and only onto a value that stands as the
+ * replacement wrote it or as the device last saw it, so it never deletes
+ * what another wrote since. A list value's needs a {@link heldDoc}.
  *
  * `only`, when given, names the root maps and lists carried.
  */
@@ -569,8 +691,8 @@ export const carryOver = (
   }
   const touched = writtenPast(stale, known);
   deletedUnsent(stale, fresh, freshVector, retired, touched);
-  const seen = {
-    founder: retired.founder,
+  const seen: Seen = {
+    copied: new Set([retired.founder, ...(retired.carriers ?? [])]),
     staleVector: decodeStateVector(encodeStateVector(stale)),
   };
   let carried = 0;
@@ -580,6 +702,9 @@ export const carryOver = (
       for (const key of keys) {
         carried += carryKey(stale, fresh, name, key, seen) ? 1 : 0;
       }
+    }
+    for (const [name, ids] of [...touched.erased].filter(wanted)) {
+      carried += carryErased(fresh, name, ids, seen);
     }
     for (const [name, items] of [...touched.values].filter(wanted)) {
       for (const item of items) {

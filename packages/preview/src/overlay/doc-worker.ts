@@ -55,12 +55,14 @@ import { getMeta } from "@cawco/core/doc-meta";
 import {
   carryOver,
   docSwap,
+  heldDoc,
   MESSAGE_REPLACED,
   neverRetired,
   oneDoc,
   type Retired,
   retire,
   retiredFrom,
+  type Taken,
 } from "@cawco/core/doc-swap";
 import {
   sealedWrites,
@@ -196,7 +198,7 @@ let writing = false;
 
 // ---- The doc ---------------------------------------------------------------
 
-let doc = new Doc();
+let doc = heldDoc();
 let generation = 0;
 /** The page's last write batch applied to the doc. */
 let seq = 0;
@@ -346,7 +348,7 @@ const watch = (own: Doc, at: number) => {
 watch(doc, generation);
 
 /** The doc's whole state for the page's replica, when it asked for it; `taken`, what was carried onto it of the one it took the place of. */
-const handReplica = (taken?: Uint8Array) => {
+const handReplica = (taken?: Taken) => {
   if (replicating) {
     handed = generation;
     post({
@@ -485,7 +487,7 @@ const replaceDoc = (at: number) => {
   // Its device copy lets go with it (y-indexeddb destroys on the doc's destroy).
   doc.destroy();
   hubHolds = new Map();
-  const fresh = new Doc();
+  const fresh = heldDoc();
   watch(fresh, at);
   doc = fresh;
   generation = at;
@@ -753,7 +755,10 @@ const takeNext = (from: WebsocketProvider) => {
   }
   carryOver(stale, fresh, retired, CARRIED);
   // The page carries what it wrote on the old one that never came here (canvas-host replica.ts).
-  handReplica(retire(stale, retired.founder, null));
+  handReplica({
+    by: fresh.clientID,
+    record: retire(stale, retired.founder, null),
+  });
   stale.destroy();
   post({
     type: "replaced",

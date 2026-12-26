@@ -16,14 +16,16 @@
 import {
   carryOver,
   clearOfRetired,
+  heldDoc,
   readRetired,
   retire,
+  type Taken,
 } from "@cawco/core/doc-swap";
 import type {
   ArtifactGlobal,
   ArtifactHold,
 } from "@cawco/preview/overlay/artifact";
-import { applyUpdate, Doc } from "yjs";
+import { applyUpdate, type Doc } from "yjs";
 
 /** The doc as the canvas binds it: the overlay's hold, with this page's replica of the doc. */
 export interface CanvasHold extends ArtifactHold {
@@ -44,7 +46,7 @@ declare global {
 
 const shared = window.cawcoArtifact;
 
-let doc = new Doc();
+let doc = heldDoc();
 let generation = 0;
 let last: ArtifactHold | null = null;
 const holders = new Set<(hold: CanvasHold) => void>();
@@ -89,7 +91,7 @@ const docFor = (at: number): boolean => {
     return false;
   }
   doc.destroy();
-  doc = new Doc();
+  doc = heldDoc();
   generation = at;
   doc.on("update", sendOf(at));
   return true;
@@ -101,11 +103,13 @@ const docFor = (at: number): boolean => {
  * anything binds that one, so it is written once, and again for what the
  * binding still on `stale` writes until it is made anew (scene.ts).
  */
-const carryFrom = (stale: Doc, taken: Uint8Array) => {
-  let record = readRetired(taken);
+const carryFrom = (stale: Doc, taken: Taken) => {
+  let record = readRetired(taken.record);
   clearOfRetired(doc, record);
+  // What the overlay and this page carried is the person's own to erase.
+  const carriers = [taken.by, doc.clientID];
   const carry = () => {
-    carryOver(stale, doc, record, CARRIED);
+    carryOver(stale, doc, { ...record, carriers }, CARRIED);
     record = readRetired(retire(stale, record.founder, null));
   };
   carry();
