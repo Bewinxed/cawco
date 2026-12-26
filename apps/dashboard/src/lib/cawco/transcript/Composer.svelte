@@ -470,10 +470,12 @@
 
   /* ---- the `/` and `@` menu ------------------------------------------- */
 
+  let menuList = $state<HTMLElement | null>(null);
   const menu = new SlashMenu({
     commands: () => commands,
     draft: () => draft,
     field: () => field,
+    list: () => menuList,
     mentionField: () => mentionField,
     onmenu: () => onmenu?.(),
     shown: () => slashStand.shown,
@@ -1981,7 +1983,7 @@
         <div
           data-slot="menu"
           class={[
-            "data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-0 data-away:top-0 max-h-menu-room overflow-hidden fold-flat p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-menu-room [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:py-0 [&_[data-slot=command-group]]:py-inside [&_[data-command-group]+[data-command-group]]:border-t [&_[data-command-group]+[data-command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-items [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-inside [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
+            "data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-0 data-away:top-0 flex max-h-menu-room flex-col overflow-hidden fold-flat p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-menu-room [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:py-0 [&_[data-slot=command-group]]:py-inside [&_[data-command-group]+[data-command-group]]:border-t [&_[data-command-group]+[data-command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-items [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-inside [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
           ]}
           data-side="top"
           data-state="open"
@@ -1993,7 +1995,7 @@
           {@attach slashStand.keep}
         >
           <Command.Root loop shouldFilter={false} bind:value={menu.highlight}>
-            <Command.List>
+            <Command.List bind:ref={menuList}>
               {#each menu.sections as section (section.key)}
                 <Command.Group heading={section.heading}>
                   {#each section.entries as entry (entry.id)}

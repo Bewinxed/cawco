@@ -101,6 +101,8 @@ export interface SlashMenuParts {
   commands: () => AvailableCommand[];
   draft: () => ComposerDraft;
   field: () => HTMLDivElement | null;
+  /** The list, which scrolls. */
+  list: () => HTMLElement | null;
   mentionField: () => ReturnType<typeof MentionField> | undefined;
   /** Fired when the `/` menu opens, so the session can be re-asked what it has. */
   onmenu: () => void;
@@ -146,9 +148,9 @@ export class SlashMenu {
     }
     return { query, from: start };
   });
-  /** Every command, as a row: what a `/` alone opens on. */
-  readonly #rows: Entry[] = $derived.by(() =>
-    this.#parts.commands().map((command) => ({
+  /** Every command, as a row, in the order the list draws them: what a `/` alone opens on. */
+  readonly #rows: Entry[] = $derived.by(() => {
+    const rows = this.#parts.commands().map((command) => ({
       id: `/${command.name}`,
       insert: `/${command.name}`,
       // The source is the section heading now, so the row shows the short
@@ -162,8 +164,17 @@ export class SlashMenu {
       ),
       kind: command.type,
       source: command.source,
-    }))
-  );
+    }));
+    const placed = rows.map((row) => ({ row, at: sectionMeta(row) }));
+    return placed
+      .sort(
+        (a, b) =>
+          a.at.rank - b.at.rank ||
+          a.at.sub.localeCompare(b.at.sub) ||
+          a.at.heading.localeCompare(b.at.heading)
+      )
+      .map(({ row }) => row);
+  });
   /** The rows the token typed matches, each the same row `#rows` holds. */
   readonly entries = $derived.by((): Entry[] => {
     const active = this.token;
@@ -197,8 +208,8 @@ export class SlashMenu {
   /**
    * The entries cut into titled sections, by source — one heading per plugin
    * and per MCP server, with skills and built-ins under their family name —
-   * ordered skills, plugins (by name), built-ins, MCP servers. A section with
-   * no rows is never emitted.
+   * in the order the rows stand (`#rows`). A section with no rows is never
+   * emitted.
    */
   readonly sections = $derived.by((): Section[] => {
     if (this.listed.length === 0) {
@@ -206,7 +217,7 @@ export class SlashMenu {
     }
     const groups = new Map<
       string,
-      { heading: string; rank: number; sub: string; entries: Entry[] }
+      { heading: string; rank: number; entries: Entry[] }
     >();
     for (const entry of this.listed) {
       const meta = sectionMeta(entry);
@@ -217,23 +228,15 @@ export class SlashMenu {
         groups.set(meta.key, {
           heading: meta.heading,
           rank: meta.rank,
-          sub: meta.sub,
           entries: [entry],
         });
       }
     }
-    return [...groups.values()]
-      .sort(
-        (a, b) =>
-          a.rank - b.rank ||
-          a.sub.localeCompare(b.sub) ||
-          a.heading.localeCompare(b.heading)
-      )
-      .map((group) => ({
-        key: `${group.rank}:${group.heading}`,
-        heading: group.heading,
-        entries: group.entries,
-      }));
+    return [...groups.values()].map((group) => ({
+      key: `${group.rank}:${group.heading}`,
+      heading: group.heading,
+      entries: group.entries,
+    }));
   });
   readonly open = $derived(!this.dismissed && this.entries.length > 0);
   /**
@@ -278,20 +281,26 @@ export class SlashMenu {
       }
     });
 
-    // The highlight follows the list: a query that filters the selected row away
-    // must not leave Enter pointing at something that is no longer on screen.
-    // Opened, it starts on the first row, as a list built for this open
-    // would: the kept list still holds the row the last open ended on.
-    let shown = false;
+    // What is typed lights its first match, as the @ menu's does (MentionState
+    // `type`), opened included: the row lit for other words may still match,
+    // far down the list. New commands under the same words leave the row the
+    // person moved to lit, while it is there. Enter picks the lit row, so it
+    // is brought into view each time the list changes.
+    let typed: string | null = null;
     $effect(() => {
-      const opens = this.open && !shown;
-      shown = this.open;
-      if (!this.open) {
-        return;
-      }
-      if (opens || !this.entries.some((entry) => entry.id === this.highlight)) {
-        this.highlight = this.entries[0].id;
-      }
+      const { entries } = this;
+      const query = this.open ? (this.token?.query ?? null) : null;
+      untrack(() => {
+        const changed = query !== typed;
+        typed = query;
+        if (query === null) {
+          return;
+        }
+        if (changed || !entries.some(({ id }) => id === this.highlight)) {
+          this.highlight = entries[0].id;
+        }
+        this.#bringIntoView();
+      });
     });
   }
 
@@ -335,6 +344,33 @@ export class SlashMenu {
     const at = this.entries.findIndex((entry) => entry.id === this.highlight);
     const next = (at + by + this.entries.length) % this.entries.length;
     this.highlight = this.entries[next].id;
+    this.#bringIntoView();
+  }
+
+  /**
+   * Scrolls the list, and nothing round it, to its lit row: the first with
+   * its heading. The kit's Command scrolls only to a row it lit itself.
+   */
+  #bringIntoView(): void {
+    const list = this.#parts.list();
+    if (!list) {
+      return;
+    }
+    if (this.highlight === this.entries[0]?.id) {
+      list.scrollTop = 0;
+      return;
+    }
+    const row = list.querySelector(`#${this.domIds.get(this.highlight)}`);
+    if (!row) {
+      return;
+    }
+    const box = list.getBoundingClientRect();
+    const { bottom, top } = row.getBoundingClientRect();
+    if (top < box.top) {
+      list.scrollTop -= box.top - top;
+    } else if (bottom > box.bottom) {
+      list.scrollTop += bottom - box.bottom;
+    }
   }
 
   /**
