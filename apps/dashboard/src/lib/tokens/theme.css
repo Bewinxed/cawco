@@ -2395,22 +2395,25 @@
    out, up to its own cap where it has one, the spacing token named:
    `stack-held-ask-room`, `stack-held-recap-room`, and one that scrolls
    down to its last whole line in that cap (`--stack-fold`, which it
-   measures: stack-floors.ts `foldOf`). Clamped here, so the
+   measures: stack-floors.ts `foldOf`). Its least (`--stack-least`) is never
+   more than it stands at by itself: a question whose first answer is past
+   its cap measured a least taller than the card, and a hand that took it by
+   its grip made it that tall, over the whole pane. Clamped here, so the
    first paint (first-measure.ts) and the page draw it alike from the same
    lengths; with no height of the person's, `--stack-held` is invalid
    (design.css @property) and the card's own height stands. */
 @utility stack-held {
-  --stack-held: max(
-    var(--stack-floor, 0px),
-    min(var(--stack-h), var(--stack-room))
-  );
+  --stack-least: var(--stack-floor, 0px);
+  --stack-held: max(var(--stack-least), min(var(--stack-h), var(--stack-room)));
   block-size: var(--stack-held, auto);
 }
 @utility stack-held-* {
-  --stack-held: max(
+  --stack-least: min(
     var(--stack-floor, 0px),
-    min(var(--stack-h), var(--stack-room))
+    var(--stack-fold, 100cqb),
+    --value(--spacing-*)
   );
+  --stack-held: max(var(--stack-least), min(var(--stack-h), var(--stack-room)));
   block-size: var(--stack-held, auto);
   max-block-size: var(
     --stack-held,
@@ -2528,8 +2531,9 @@
       /* The person's height (`--stack-h`, StackCard), else the default; never
          under the question with one answer and its foot (`--stack-floor`),
          nor past the room over the pill. */
+      --stack-least: min(var(--stack-floor, 0px), var(--ask-max));
       block-size: clamp(
-        var(--stack-floor, 0px),
+        var(--stack-least),
         var(--stack-h, --theme(--spacing-ask-room-wide)),
         var(--ask-max)
       );

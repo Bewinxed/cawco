@@ -1107,6 +1107,7 @@
             {@attach turned}
           >
             <p
+              data-needs="asks"
               data-slot="lede"
               class="min-w-0 type-body text-tx max-w-measure wrap-anywhere text-pretty"
               id="{claimId}-q{qi}"

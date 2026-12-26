@@ -9,7 +9,7 @@
  * is built from this file.
  */
 
-/** The lines of what is read that always show. */
+/** The lines of what is read, and of a question's own words, that always show. */
 const LINES = 3;
 /** The lines of what stands under the answer that show, its gap with them, so it reads as more to scroll to. */
 const PEEK = 2;
@@ -17,6 +17,8 @@ const PEEK = 2;
 export interface AskParts {
   /** The question with its every answer: its own column where it stands beside what is read (theme.css `ask-columns`). */
   answer?: HTMLElement | null;
+  /** The question's own words, over its answers. */
+  asks?: HTMLElement | null;
   /** Between the card's title and its foot, which stand whatever it holds. */
   body: HTMLElement;
   card: HTMLElement;
@@ -69,31 +71,43 @@ const firstAnswerEnd = (answer: HTMLElement): number => {
     : contentEnd(answer);
 };
 
+/** What `words` holds past its first lines, px: what it gives where a card is short of room, scrolled to. */
+const pastLines = (words: HTMLElement | null | undefined): number =>
+  words
+    ? Math.max(
+        0,
+        words.offsetHeight -
+          Math.min(
+            words.scrollHeight,
+            LINES * Number.parseFloat(getComputedStyle(words).lineHeight)
+          )
+      )
+    : 0;
+
 /**
  * The least a card in one column stands whole at: its title and foot
  * (`around`), and its body down to its first answer and that answer's foot,
  * or all of it with none to pick (a permission's); what is read over that
- * answer kept at its first lines, as the card's own cap keeps it.
+ * answer, and the question's own words, each kept at its first lines, as the
+ * card's own cap keeps it.
  */
 const oneColumnFloor = (
   around: number,
   body: HTMLElement,
-  read: HTMLElement | null | undefined
+  over: (HTMLElement | null | undefined)[]
 ): number => {
   const first = body.querySelector<HTMLElement>(ANSWERS);
   const end = first
     ? endOf(first, body) +
       Number.parseFloat(getComputedStyle(body).paddingBottom)
     : contentEnd(body);
-  const gives =
-    read && endOf(read, body) <= end
-      ? read.offsetHeight -
-        Math.min(
-          read.scrollHeight,
-          LINES * Number.parseFloat(getComputedStyle(read).lineHeight)
-        )
-      : 0;
-  return Math.ceil(around + end - Math.max(0, gives));
+  let gives = 0;
+  for (const words of over) {
+    if (words && endOf(words, body) <= end) {
+      gives += pastLines(words);
+    }
+  }
+  return Math.ceil(around + end - gives);
 };
 
 /**
@@ -112,6 +126,7 @@ const oneColumnRead = (card: HTMLElement, read: HTMLElement): number =>
       );
 
 export const needsOf = ({
+  asks,
   card,
   body,
   read,
@@ -128,7 +143,9 @@ export const needsOf = ({
     return {
       answer: around + answer.scrollHeight + footHeight,
       read: around + read.scrollHeight,
-      floor: around + firstAnswerEnd(answer) + footHeight,
+      floor: Math.ceil(
+        around + firstAnswerEnd(answer) - pastLines(asks) + footHeight
+      ),
     };
   }
   if (through) {
@@ -139,12 +156,12 @@ export const needsOf = ({
     return {
       answer: around + end + bodyFoot,
       read: Math.min(rest, PEEK * Number.parseFloat(lineHeight)),
-      floor: oneColumnFloor(around, body, read),
+      floor: oneColumnFloor(around, body, [read, asks]),
     };
   }
   return {
     answer: around + body.scrollHeight - (read?.offsetHeight ?? 0),
-    floor: oneColumnFloor(around, body, read),
+    floor: oneColumnFloor(around, body, [read, asks]),
     read: read ? oneColumnRead(card, read) : 0,
   };
 };
@@ -154,6 +171,8 @@ export type AskNeeds = ReturnType<typeof needsOf>;
 
 /** The options a pick's card shows, with what each shows: what its answer needs in view (ParkedPrompt, `data-needs-through`). */
 const THROUGH = '[data-slot="option-card"], [data-slot="option-group"]';
+/** A pick's own question, over its options (ui/option-group). */
+const PICK_ASKS = '[data-slot="option-question"]';
 /** What a decision card's options share, drawn under them: judged with them, so the answer needs it too. */
 const SHARED = '[data-slot="decision-media"]';
 
@@ -171,6 +190,7 @@ export function askPartsOf(card: HTMLElement): AskParts | null {
   }
   return {
     answer: part("answer"),
+    asks: part("asks") ?? body.querySelector<HTMLElement>(PICK_ASKS),
     body,
     card,
     foot: part("foot"),
