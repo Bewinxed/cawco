@@ -114,6 +114,10 @@ export const madeFoldersPath = (): string =>
 export const seenFoldersPath = (): string =>
   join(cawcoDataDir(), "seen-folders.json");
 
+/** Every folder of a person's a workspace has written in, by its real path (written-folders.ts). */
+export const writtenFoldersPath = (): string =>
+  join(cawcoDataDir(), "written-folders.json");
+
 /**
  * Each tool CawCo installed on this machine, by tool id: where the copy it
  * put on is, with which method, which version and when (agent tools.ts

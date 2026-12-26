@@ -5,20 +5,24 @@
  * copied in is told from what was written there by the hash of the copy
  * ({@link Placed}): one still so goes with the folder and comes again from the
  * checkout, and any other is its session's to keep.
+ *
+ * A file is copied from the checkout itself (core workspace-policy.ts
+ * `checkoutFiles`) to its own place in the folder, and what is copied is what
+ * was read of it, once.
  */
-import {
-  chmod,
-  copyFile,
-  lstat,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  stat,
-} from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
-import { makeFolder } from "@cawco/core/folders";
+import { lstat, readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { errnoCode } from "@cawco/core/absent";
 import { isSecretFileName } from "@cawco/core/paths/host-policy";
+import {
+  SECRET_MOST_MB,
+  type SecretLeft,
+} from "@cawco/core/words/secret-files";
+import {
+  type CheckoutFile,
+  checkoutFiles,
+  foldersWritten,
+} from "@cawco/core/workspace-policy";
 import {
   bytesOf,
   filesUnder,
@@ -27,6 +31,13 @@ import {
   unlessNotThere,
 } from "./byte-names";
 import { type Git, gitLive } from "./git/run";
+import {
+  clearBeside,
+  makeOwn,
+  NotOwn,
+  type OwnFile,
+  readOwn,
+} from "./own-tree";
 import { PACKAGE_TREES } from "./package-trees";
 
 /**
@@ -50,41 +61,105 @@ const ownSecretsIn = async (repoRoot: string, git: Git): Promise<string[]> => {
     ":(glob)**/*.env",
     ":(glob)**/*.env.*"
   );
-  const files = listed.split("\0").filter(isOwnSecret);
-  const stands = await Promise.all(
-    files.map(
-      async (file) =>
-        (await stat(join(repoRoot, file)).catch(() => undefined))?.isFile() ??
-        false
-    )
-  );
-  return files.filter((_, at) => stands[at]);
+  return listed.split("\0").filter(isOwnSecret);
 };
+
+/** A secret file as it was read, once (own-tree.ts `readOwn`): what is copied. */
+interface Read extends OwnFile {
+  hash: string;
+}
+
+/** Why a secret file is not copied (core `SecretLeft`). */
+type Unread = Pick<
+  SecretLeft,
+  "leads" | "linked" | "shared" | "store" | "unread"
+>;
+
+/** The secret file `file` of the checkout at `root` as it is to be copied, or why it isn't; undefined when no regular file is there. */
+type SourceOf = (
+  root: string,
+  file: string
+) => Promise<Read | Unread | undefined>;
+
+/** A {@link SourceOf} for one cut: what the machine's records say of its checkouts is read once for all their files, with the first. */
+export const sourcesOfCut = (): SourceOf => {
+  let written: ReturnType<typeof foldersWritten> | undefined;
+  const checkouts = new Map<string, ReturnType<typeof checkoutFiles>>();
+  const filesOf = async (root: string) => {
+    written ??= foldersWritten();
+    return await checkoutFiles(root, await written);
+  };
+  return async (root, file) => {
+    const files = checkouts.get(root) ?? filesOf(root);
+    checkouts.set(root, files);
+    return await readAt(await (await files)(file));
+  };
+};
+
+/** What is copied of the file that is `at`, or why nothing is ({@link SourceOf}). */
+const readAt = async (at: CheckoutFile): Promise<Read | Unread | undefined> => {
+  const shared = at.isShared ? { shared: true as const } : {};
+  if ("leads" in at) {
+    return { leads: at.leads, ...shared };
+  }
+  if ("store" in at) {
+    return { store: at.store };
+  }
+  if ("round" in at) {
+    return { unread: "round" };
+  }
+  try {
+    const read = await readOwn(
+      "/",
+      at.real.slice(1),
+      SECRET_MOST_MB * 1024 * 1024
+    );
+    // On Linux a workspace's own mount keeps it from naming a file outside.
+    if (
+      read &&
+      read.names > 1 &&
+      at.isShared &&
+      process.platform === "darwin"
+    ) {
+      return { linked: true, ...shared };
+    }
+    return (
+      read && {
+        ...read,
+        hash: new Bun.CryptoHasher("sha256").update(read.bytes).digest("hex"),
+      }
+    );
+  } catch (error) {
+    if (error instanceof NotOwn) {
+      return error.why === "changed" || error.why === "large"
+        ? { unread: error.why }
+        : undefined;
+    }
+    if (errnoCode(error) === "EACCES") {
+      return { unread: "closed" };
+    }
+    throw error;
+  }
+};
+
+/** The checkout at `root`'s own secret files that a folder cut from it gets a copy of. */
+const copiedFrom = async (
+  root: string,
+  git: Git,
+  sourceOf: SourceOf
+): Promise<string[]> => {
+  const files = await ownSecretsIn(root, git);
+  const sources = await Promise.all(files.map((file) => sourceOf(root, file)));
+  return files.filter((_, at) => isRead(sources[at]));
+};
+
+const isRead = (source: Read | Unread | undefined): source is Read =>
+  source !== undefined && "bytes" in source;
 
 /** Whether `file`, a path in a checkout, is a secret file of the repository's own: none of a package's or a build's. */
 export const isOwnSecret = (file: string): boolean =>
   isSecretFileName(basename(file)) &&
   !file.split("/").some((part) => PACKAGE_TREES.has(part));
-
-/** {@link ownSecretsIn} copied into the new clone at the same paths with the same modes. */
-export const copyOwnSecrets = async (
-  repoRoot: string,
-  path: string,
-  git: Git
-): Promise<void> => {
-  for (const file of await ownSecretsIn(repoRoot, git)) {
-    await copyWithMode(join(repoRoot, file), join(path, file));
-  }
-};
-
-/** `from` copied to `to` with its mode, the folder it goes in made. */
-const copyWithMode = async (from: string, to: string): Promise<void> => {
-  const { mode } = await stat(from);
-  await makeFolder(dirname(to));
-  await copyFile(from, to);
-  // chmod(2) takes the permission bits of a whole st_mode.
-  await chmod(to, mode);
-};
 
 /** The hash of the file at `path`, or that something else stands there, which is no file CawCo placed; undefined when nothing does. */
 export const hashAt = async (path: string): Promise<string | undefined> => {
@@ -97,18 +172,55 @@ export const hashAt = async (path: string): Promise<string | undefined> => {
     : "no file";
 };
 
-/** What each of `sources`, a file by its path in the folder it is copied to, is copied as: a link, as what it leads to. */
-const comingOf = async (
-  sources: ReadonlyMap<string, string>
-): Promise<Placed> =>
-  Object.fromEntries(
-    await Promise.all(
-      [...sources].map(async ([file, source]) => [
-        file,
-        (await hashAt(await realpath(source))) ?? OWN,
-      ])
-    )
-  );
+/** What the first thing on the way to `file` in the folder at `path` is called there that is no folder; undefined with none. */
+const standsOnWay = async (
+  path: string,
+  file: string
+): Promise<string | undefined> => {
+  const parts = file.split("/").slice(0, -1);
+  for (const [at] of parts.entries()) {
+    const way = parts.slice(0, at + 1).join("/");
+    const found = await statAt(bytesOf(join(path, way)));
+    if (!found) {
+      return;
+    }
+    if (!found.isDirectory()) {
+      return way;
+    }
+  }
+};
+
+/** The secret files in the folder `kept`, what is kept of a retired folder. */
+const keptSecretsIn = async (
+  kept: string
+): Promise<{ file: string; from: string }[]> =>
+  (await filesUnder(bytesOf(kept))).flatMap((found) => {
+    const file = shown(found);
+    return !file.endsWith("/") && bytesOf(file) === found && isOwnSecret(file)
+      ? [{ file, from: kept }]
+      : [];
+  });
+
+/** Each file of `roots` as it is in the folder it names there, the checkout `from` or what is kept of one put away, and those that are not copied, but for what `deleted` has. */
+const readOf = async (
+  from: string,
+  roots: ReadonlyMap<string, string>,
+  deleted: Placed,
+  sourceOf: SourceOf
+): Promise<{ sources: Map<string, Read>; without: SecretLeft[] }> => {
+  const sources = new Map<string, Read>();
+  const without: SecretLeft[] = [];
+  for (const [file, root] of roots) {
+    const source = await sourceOf(root, file);
+    if (isRead(source)) {
+      sources.set(file, source);
+    } else if (source && !(file in deleted)) {
+      const kept = root === from ? {} : { kept: true as const };
+      without.push({ ...source, ...kept, file, from });
+    }
+  }
+  return { sources, without };
+};
 
 /**
  * Every secret file a folder is known to have had, by its path
@@ -131,7 +243,8 @@ export const OWN = "";
  * hash, else what `before` says of it. `instead` is a folder whose files go
  * in place of the checkout's: the kept ones of a retired folder this one is
  * forked from. Never one of `deleted`, which the session deleted: it stays in
- * the answer, so the next retirement knows it too.
+ * the answer, so the next retirement knows it too. `without`: those that
+ * are no part of the checkout, or that have no place in the folder.
  */
 export const placeSecrets = async (
   from: string,
@@ -141,61 +254,62 @@ export const placeSecrets = async (
     deleted = [],
     instead,
     noted,
+    sourceOf = sourcesOfCut(),
   }: {
     before?: Placed;
     deleted?: readonly string[];
     instead?: string;
     /** Told what is about to be placed, before the first is. */
     noted?: (placed: Placed) => Promise<void>;
+    /** Shared with what else the cut asks of the same checkouts. */
+    sourceOf?: SourceOf;
   } = {}
-): Promise<Record<string, string>> => {
-  const sources = new Map(
-    (await ownSecretsIn(from, gitLive())).map((file) => [
-      file,
-      join(from, file),
-    ])
+): Promise<{ placed: Record<string, string>; without: SecretLeft[] }> => {
+  const roots = new Map(
+    [
+      ...(await ownSecretsIn(from, gitLive())).map((file) => ({ file, from })),
+      ...(instead ? await keptSecretsIn(instead) : []),
+    ].map((one) => [one.file, one.from])
   );
-  for (const found of instead ? await filesUnder(bytesOf(instead)) : []) {
-    const file = shown(found);
-    if (
-      instead &&
-      !file.endsWith("/") &&
-      bytesOf(file) === found &&
-      isOwnSecret(file)
-    ) {
-      sources.set(file, join(instead, file));
-    }
-  }
   const placed: Record<string, string> = Object.fromEntries(
     deleted.map((file) => [file, OWN])
   );
-  await noted?.({ ...(await comingOf(sources)), ...placed });
-  const making = `${path}.cawco-secret`;
+  const { sources, without } = await readOf(from, roots, placed, sourceOf);
+  const coming = [...sources].map(([file, { hash }]) => [file, hash] as const);
+  await noted?.({ ...Object.fromEntries(coming), ...placed });
+  // Its session isn't let in yet, so nobody writes in the folder.
+  for (const file of new Set([
+    ...sources.keys(),
+    ...Object.keys(before ?? {}),
+  ])) {
+    await clearBeside(path, file);
+  }
   for (const [file, source] of sources) {
     const target = join(path, file);
-    const there = await hashAt(target);
+    const way = await standsOnWay(path, file);
+    const there = way === undefined ? await hashAt(target) : undefined;
     if (there === undefined && file in placed) {
       continue;
     }
+    if (way !== undefined) {
+      without.push({ file, from, way });
+      continue;
+    }
     if (there === undefined) {
-      await copyWithMode(source, making);
-      const hash = await hashAt(making);
-      await makeFolder(dirname(target));
-      await rename(making, target);
-      if (hash) {
-        placed[file] = hash;
-      }
+      await makeOwn(path, file, {
+        bytes: source.bytes,
+        mode: source.mode,
+      });
+      placed[file] = source.hash;
       continue;
     }
     const known = before?.[file];
-    const hash =
-      known !== OWN && there === (await hashAt(source)) ? there : known;
+    const hash = known !== OWN && there === source.hash ? there : known;
     if (hash !== undefined) {
       placed[file] = hash;
     }
   }
-  await rm(making, { force: true });
-  return placed;
+  return { placed, without };
 };
 
 /**
@@ -208,16 +322,16 @@ export const stillPlaced = async (
   path: string,
   placed: Placed
 ): Promise<string[]> => {
+  const sourceOf = sourcesOfCut();
   const found = await Promise.all(
     Object.entries(placed).map(async ([file, hash]) => {
       const [here, there] = await Promise.all([
         lstat(join(path, file)).catch(unlessNotThere(undefined)),
-        // The file a link in the checkout names, as the cut copied it.
-        stat(join(root, file)).catch(unlessNotThere(undefined)),
+        sourceOf(root, file),
       ]);
       return here?.isFile() &&
-        there?.isFile() &&
-        here.mode === there.mode &&
+        isRead(there) &&
+        here.mode % 0o1000 === there.mode &&
         (await hashAt(join(path, file))) === hash
         ? [file]
         : [];
@@ -246,11 +360,12 @@ export const withOwnSecrets = async (
 export const deletedSecrets = async (
   root: string,
   path: string,
-  placed: Placed | undefined
+  placed: Placed | undefined,
+  sourceOf = sourcesOfCut()
 ): Promise<string[]> => {
   const files = placed
     ? Object.keys(placed)
-    : await ownSecretsIn(root, gitLive());
+    : await copiedFrom(root, gitLive(), sourceOf);
   const found = await Promise.all(
     files.map(async (file) =>
       (await statAt(bytesOf(join(path, file)))) ? [] : [file]
@@ -264,13 +379,14 @@ export const placedAsIn = async (
   root: string,
   path: string
 ): Promise<Placed> => {
+  const sourceOf = sourcesOfCut();
   const same = await Promise.all(
     (await ownSecretsIn(root, gitLive())).map(async (file) => {
       const [here, there] = await Promise.all([
         hashAt(join(path, file)),
-        hashAt(join(root, file)),
+        sourceOf(root, file),
       ]);
-      return here !== undefined && here === there
+      return here !== undefined && isRead(there) && here === there.hash
         ? [[file, here] as const]
         : [];
     })

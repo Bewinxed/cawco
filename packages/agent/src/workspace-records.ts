@@ -25,6 +25,7 @@ import {
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { borrowedObjectsOf } from "@cawco/core/workspace-policy";
+import { keepWritten } from "@cawco/core/written-folders";
 import { z } from "zod";
 import { reportDamaged } from "./damaged-records";
 import { ownFolderSync } from "./layer";
@@ -85,13 +86,15 @@ const keepingFolders = makeKeyedLock<string>();
  * its sandbox has written (core paths/workspace.ts
  * `workspacePlaceFoldersFile`) as the agent holds it, before its sandbox
  * runs: no workspace's policy takes evidence for a grant from a file there
- * from then on (core workspace-policy.ts `workspaceWritten`). Kept for good,
- * as what a sandbox wrote stays in the folder after it closes.
+ * from then on (core workspace-policy.ts `workspaceWritten`). Kept for good
+ * on the machine's own list too (core written-folders.ts), as what a sandbox
+ * wrote stays in the folder after it closes, and this record goes then.
  */
 export const keepPlaceFolder = (ref: WorkspaceRef): Promise<void> => {
   const keep = async (): Promise<void> => {
     const file = workspacePlaceFoldersFile(ref.id);
     const folder = await realpath(ref.path);
+    await keepWritten("place", [folder]);
     const kept = (await readRecord(file, z.array(z.string()))) ?? [];
     if (kept.includes(folder)) {
       return;

@@ -59,6 +59,7 @@ import type {
   WorkspaceConflict,
   WorkspaceLanded,
 } from "@cawco/core/workspace/controls";
+import { keepWritten } from "@cawco/core/written-folders";
 import { namedAndMore } from "@cawco/providers/names";
 import {
   bytesOf,
@@ -1070,6 +1071,7 @@ export const landChanges = async (
     )
   );
   const done = layer.landings ?? NOTHING_DONE;
+  await keepWritten("folder", [folder]);
   const saved = await withSaved(
     id,
     {

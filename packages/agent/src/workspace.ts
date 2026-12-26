@@ -81,6 +81,7 @@ import { UI_MOCKS_RECORD } from "@cawco/core/ui-mocks-record";
 import { carryWords } from "@cawco/core/words/carry";
 import { foundWords } from "@cawco/core/words/found-folder";
 import { cutShort } from "@cawco/core/words/helpers";
+import { secretWords } from "@cawco/core/words/secret-files";
 import { workWords } from "@cawco/core/words/work";
 import { heldWords, holdingWords } from "@cawco/core/words/workspace-holding";
 import type {
@@ -116,6 +117,7 @@ import {
   excludedPaths,
   IGNORED_STATUS,
 } from "@cawco/core/workspace-policy";
+import { keepWritten } from "@cawco/core/written-folders";
 import { namedAndMore } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
 import { Effect } from "effect";
@@ -127,6 +129,7 @@ import { refuseShortOfWorkspace } from "./boundary/host-needs";
 import { setProject } from "./boundary/looks";
 import { closeUnderWay, isStarting } from "./boundary/state";
 import { closeBoundary, removeWorkspaceDirs } from "./boundary/stop";
+import { tell } from "./boundary/tell";
 import { heldBy, runsIn } from "./boundary/watch";
 import {
   type Bytes,
@@ -732,6 +735,10 @@ const clearEachUnfinished = async (): Promise<void> => {
         continue;
       }
       const layer = await readLayer(id).catch(() => undefined);
+      if (layer?.kind === "folder") {
+        // A build from before the list landed there and noted nothing.
+        await keepWritten("folder", [layer.folder]);
+      }
       if (layer && !layer.made) {
         await archiveWorkspace({
           id,
@@ -1321,7 +1328,12 @@ const cutClone = async (
       upstream: cut && `origin/${base}`,
     });
     const unkept = carried ? await putCloneHistory(path, carried, plain) : [];
-    const placed = await secretsCopied(id, repoRoot, path, carried);
+    const { placed, without: lacking } = await secretsCopied(
+      id,
+      repoRoot,
+      path,
+      carried
+    );
     await placeFirst(id, path, { account, first, projectId });
     // The project's rows this agent holds, in the clone before its boundary
     // and first session start: nothing is asked of the hub, and the
@@ -1332,6 +1344,9 @@ const cutClone = async (
     await storesReady(id, gettingStores);
     const boundary = await ensureBoundary({ id, path });
     const back = await allPutBack({ id, path }, repoRoot, carried, placed);
+    for (const one of lacking) {
+      await tell(id, secretWords.left(one));
+    }
     const left = [
       ...carryRefused(cut?.carry, carried, without),
       ...unkept,
@@ -1383,17 +1398,17 @@ const secretsCopied = async (
   repoRoot: string,
   path: string,
   carried: Carried | undefined
-): Promise<Placed> => {
+): ReturnType<typeof placeSecrets> => {
   const before = carried && (await ignoredRecord(carried.folder));
   // Before any is there, so one a cut cut short left is known for CawCo's copy.
   const noted = (all: Placed): Promise<void> =>
     writeStateFile(secretsFile(id), JSON.stringify(all));
-  const placed = await placeSecrets(repoRoot, path, {
+  const { placed, without } = await placeSecrets(repoRoot, path, {
     deleted: before?.deleted,
     noted,
   });
   await noted(placed);
-  return placed;
+  return { placed, without };
 };
 
 /**

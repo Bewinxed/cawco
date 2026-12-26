@@ -78,7 +78,7 @@ import {
   resolve,
 } from "node:path";
 import { z } from "zod";
-import { unlessGone } from "./absent";
+import { errnoCode, unlessGone } from "./absent";
 import { binaryRoot } from "./binary-installation";
 import {
   CLONE_ALTERNATES,
@@ -110,6 +110,7 @@ import {
   userGitConfigDir,
 } from "./paths/host-policy";
 import { hubProjectsDir } from "./paths/hub";
+import { ownFoldersKeptDir } from "./paths/own-folder";
 import { workspaceScratchRoot, xdgDataHome } from "./paths/roots";
 import {
   workspaceAccountsFile,
@@ -138,6 +139,7 @@ import {
 } from "./workspace-judge";
 import { findProgram, hostJavaHome, startedPath } from "./workspace-needs";
 import { isVersionManager, readWorkspaceStores } from "./workspace-stores";
+import { writtenFolders } from "./written-folders";
 
 /**
  * Whether CawCo wrote an untracked path of a clone's and keeps it out of its
@@ -1336,6 +1338,29 @@ export const resolveAsFar = (path: string): string => {
   }
 };
 
+/** The credential store one of `paths`, each resolved, is in, but for what `opened` opens of it. */
+const storeHolding = (
+  paths: readonly string[],
+  opened: readonly string[]
+): string | undefined =>
+  credentialStores()
+    .map(resolveDenied)
+    .find((root) =>
+      paths.some(
+        (path) =>
+          within(path, root) &&
+          !opened.some((folder) => within(folder, root) && within(path, folder))
+      )
+    );
+
+/** On Linux, the host's runtime dir or log ({@link linuxHostPrivate}) one of `paths`, each resolved, is in. */
+const hostHolding = (paths: readonly string[]): string | undefined =>
+  process.platform === "darwin"
+    ? undefined
+    : linuxHostPrivate()
+        .map(resolveDenied)
+        .find((root) => paths.some((path) => within(path, root)));
+
 /**
  * Why a file may not leave its machine as a delegate's input (a `delegate`
  * or `handoff`'s `inputs`, copied into the delegate's `$TMPDIR/inputs/`),
@@ -1355,29 +1380,107 @@ export const inputDenial = (
   opened: readonly string[]
 ): string | undefined => {
   const paths = [resolveAsFar(named), real];
-  const inside = (roots: readonly string[]): string | undefined =>
-    roots
-      .map(resolveDenied)
-      .find((root) => paths.some((path) => within(path, root)));
-  const store = credentialStores()
-    .map(resolveDenied)
-    .find((root) =>
-      paths.some(
-        (path) =>
-          within(path, root) &&
-          !opened.some((folder) => within(folder, root) && within(path, folder))
-      )
-    );
+  const store = storeHolding(paths, opened);
   if (store) {
     return `${named} is in ${store}, a credential store no workspace reads`;
   }
   if (paths.some((path) => isSecretFileName(basename(path)))) {
     return `${named} is named as a secret file (.env and its kind), which no workspace reads outside its own clone`;
   }
-  const host = process.platform === "darwin" ? "" : inside(linuxHostPrivate());
+  const host = hostHolding(paths);
   return host
     ? `${named} is in ${host}, the host's sockets and logs, which no workspace reads; copy the lines the delegate needs into a file of your own and name that`
     : undefined;
+};
+
+/** Where a file of a checkout is, for a copy of it: at its `real` path, or no part of the checkout, `leads` the first place outside it that its name leads to. `isShared`: a workspace has written in the checkout, or may have. */
+export type CheckoutFile = { isShared: boolean } & (
+  { leads: string } | { real: string } | { round: true } | { store: string }
+);
+
+/** Every folder a workspace has written in, or a session's was kept in ({@link workspaceWritten}, written-folders.ts); undefined with either unread, where any may be one. */
+export const foldersWritten = async (): Promise<
+  readonly string[] | undefined
+> => {
+  try {
+    const [now, all] = await Promise.all([
+      workspaceWritten(homedir()),
+      writtenFolders(),
+    ]);
+    const kept = resolveReal(ownFoldersKeptDir(homedir()));
+    return [...now, ...all.map(({ folder }) => folder), kept];
+  } catch {
+    // Unread: whoever asks takes any folder for one.
+    return undefined;
+  }
+};
+
+/**
+ * Where a file of the checkout at `root` is, as a workspace may be given a
+ * copy of it. What lies in the checkout is its own, by whatever links its
+ * name leads there. What lies elsewhere is only when nobody but the person
+ * can have led it there: no link on the way is in a folder of `written`
+ * ({@link foldersWritten}). Neither is in a store, or a place of the host's,
+ * that every workspace is kept from; a checkout that lies in one itself is
+ * the person's to have there. An answer that it is no part tells nothing of
+ * what is there, nor whether anything is.
+ */
+export const checkoutFiles = async (
+  root: string,
+  written: readonly string[] | undefined
+): Promise<(file: string) => Promise<CheckoutFile>> => {
+  const top = await realpath(root);
+  const isShared =
+    written?.some((one) => within(top, one) || within(one, top)) ?? true;
+  const closed = [
+    ...credentialStores(),
+    ...(process.platform === "darwin" ? [] : linuxHostPrivate()),
+  ].map(resolveDenied);
+  const inside = closed.filter((one) => one !== top && within(one, top));
+  const resolveOutside = written && resolverOutside(written);
+  return async (file) => {
+    const at = join(top, file);
+    let isRound = false;
+    const found = await realpath(at).catch((error: unknown) => {
+      isRound = errnoCode(error) === "ELOOP";
+    });
+    // One that isn't there is told as one that is.
+    const end =
+      found === undefined
+        ? await ledTo(top, at)
+        : { isOut: !within(found, top), real: found };
+    if (isRound && !end.isOut) {
+      return { isShared, round: true };
+    }
+    if (!end.isOut) {
+      const store = inside.find((one) => within(end.real, one));
+      return store ? { isShared, store } : { isShared, real: end.real };
+    }
+    const way = await resolveOutside?.(at);
+    return way && !closed.some((one) => within(way, one))
+      ? { isShared, real: way }
+      : { isShared, leads: (await ledTo(top, at)).real };
+  };
+};
+
+/** Where `path`, in the folder `top`, leads by its links, whether anything is there or not: the first place outside it (`isOut`), or where they end in it. */
+const ledTo = async (
+  top: string,
+  path: string
+): Promise<{ isOut: boolean; real: string }> => {
+  let at = path;
+  for (let links = 0; links <= MAX_LINKS; links += 1) {
+    const next = join(resolveAsFar(dirname(at)), basename(at));
+    if (!within(next, top)) {
+      return { isOut: true, real: at };
+    }
+    const target = await readlink(next).catch(() => undefined);
+    if (target === undefined) {
+      return { isOut: false, real: next };
+    }
+    at = resolve(dirname(next), target);
+  }
+  return { isOut: false, real: at };
 };
 
 /** An account id as the hub mints it: one path component, never `.` or `..`. */

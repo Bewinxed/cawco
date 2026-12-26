@@ -966,6 +966,7 @@ import type {
   RuleWatchOutput,
   SchemeOutput,
   ScratchWorktreeOutput,
+  SecretLeftOutput,
   SectionRenderOutput,
   SectionUndrawnOutput,
   SectionUnloadedOutput,
@@ -1118,6 +1119,7 @@ import type {
   ReportedUsageBucket as ReportedUsageBucketType,
   UsageTokens as UsageTokensType,
 } from "./usage/types";
+import type { SecretLeft as SecretLeftType } from "./words/secret-files";
 import type {
   ItemEnd as ItemEndType,
   WorkItemState as WorkItemStateType,
@@ -1513,6 +1515,7 @@ prove<
     Same<OutputListedOutput, OutputListedType>,
     Same<OutputsListedOutput, OutputsListedType>,
     Same<OwedMoveWaitOutput, OwedMoveWaitType>,
+    Same<SecretLeftOutput, SecretLeftType>,
     Same<FolderBackOutput, FolderBackType>,
     Same<FolderLeftOutput, FolderLeftType>,
     Same<FolderCutOutput, FolderCutType>,

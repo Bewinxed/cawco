@@ -103,6 +103,7 @@ import {
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { UI_MOCKS, UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { UI_MOCKS_RECORD } from "@cawco/core/ui-mocks-record";
+import { secretWords } from "@cawco/core/words/secret-files";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { stageCloneId } from "@cawco/core/workspace-policy";
 import { type FSWatcher, watch } from "chokidar";
@@ -136,7 +137,7 @@ import {
 import { asThrown, fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
-import { copyOwnSecrets } from "./secret-files";
+import { placeSecrets } from "./secret-files";
 import { forgetInstalls, installProject } from "./stage-install";
 import { StageRefusal, WorkspaceNotHere } from "./stage-refusal";
 import { cloneHolding } from "./workspace-records";
@@ -747,8 +748,8 @@ const cutAfresh = async (
  * alternates file as the one line of the pool it borrows
  * ({@link lendingPool}, named in its record first), the checkout as its
  * `origin`, its HEAD fetched and checked out ({@link atHead}), its
- * uncommitted changes mirrored, its own secret files copied (workspace.ts
- * `copyOwnSecrets`). Its projects install as its stage first needs them
+ * uncommitted changes mirrored, its own secret files copied (secret-files.ts
+ * `placeSecrets`). Its projects install as its stage first needs them
  * ({@link installStage}).
  */
 const cut = (
@@ -804,10 +805,14 @@ const cut = (
         head,
         mirrored: [],
       });
-      await copyOwnSecrets(repo, boundary.path, git);
+      const { without } = await placeSecrets(repo, boundary.path);
+      const lacks = without.map(secretWords.left);
       return {
         kept,
-        said: `cut from ${repo} at ${shortSha(head)} with ${kept.mirrored.length} uncommitted path(s), ${lending ? `borrowing from the object pool ${lending.pool}` : "with a store of its own"}`,
+        said: [
+          `cut from ${repo} at ${shortSha(head)} with ${kept.mirrored.length} uncommitted path(s), ${lending ? `borrowing from the object pool ${lending.pool}` : "with a store of its own"}`,
+          ...lacks,
+        ].join("; "),
       };
     }
   );

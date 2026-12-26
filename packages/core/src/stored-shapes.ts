@@ -5228,6 +5228,25 @@ export const OwedMoveWaitSchema: z.ZodLazy<z.ZodType<OwedMoveWaitType>> =
   OwedMoveWaitShape;
 export type OwedMoveWaitOutput = z.output<typeof OwedMoveWaitShape>;
 
+const SecretLeftShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      file: z.string(),
+      from: z.string(),
+      kept: z.literal(true).optional(),
+      leads: z.string().optional(),
+      linked: z.literal(true).optional(),
+      shared: z.literal(true).optional(),
+      store: z.string().optional(),
+      unread: z.enum(["changed", "closed", "large", "round"]).optional(),
+      way: z.string().optional(),
+    }),
+    "SecretLeft",
+    "packages/core/src/words/secret-files.ts"
+  )
+);
+export type SecretLeftOutput = z.output<typeof SecretLeftShape>;
+
 const FolderBackShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -5239,6 +5258,7 @@ const FolderBackShape = /* @__PURE__ */ builtOnUse(() =>
       left: z.array(CarryLeftShape.unwrap()).optional(),
       missing: z.array(z.string()).optional(),
       unmarked: z.array(z.string()).optional(),
+      without: z.array(SecretLeftShape.unwrap()).optional(),
     }),
     "FolderBack",
     "packages/core/src/injected.ts"
@@ -5271,6 +5291,7 @@ export const FolderCutShape = /* @__PURE__ */ builtOnUse(() =>
       saved: z.string().optional(),
       stale: z.literal(true).optional(),
       unsaved: z.literal(true).optional(),
+      without: z.array(SecretLeftShape.unwrap()).optional(),
     }),
     "FolderCut",
     "packages/core/src/injected.ts"

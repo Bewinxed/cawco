@@ -15,6 +15,7 @@ import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { until } from "@cawco/core/until";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
+import { keepPlaceWritten } from "@cawco/core/written-folders";
 import { closeWorkspaceBrowsers, leaveOwnBrowser } from "../browser/gate";
 import { closeGithubDoor } from "../github-door";
 import { endStores } from "../host-stores";
@@ -358,6 +359,7 @@ const closeAll = async (ref: WorkspaceRef): Promise<void> => {
 export const removeWorkspaceDirs = async (id: string): Promise<void> => {
   unwatchLockfiles(id);
   await endStores(id);
+  await keepPlaceWritten(id);
   await removeTree(stateDir(id));
   await removeTree(scratchOf(id));
   forgetWorkspaceTmp(id);

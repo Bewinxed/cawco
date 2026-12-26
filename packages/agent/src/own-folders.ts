@@ -51,6 +51,7 @@ import type { ScratchWorktree } from "@cawco/core/protocol";
 import type { SpinOffHeld } from "@cawco/core/session/controls";
 import { shortId } from "@cawco/core/short-id";
 import { carryWords } from "@cawco/core/words/carry";
+import type { SecretLeft } from "@cawco/core/words/secret-files";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { heldWords, holdingWords } from "@cawco/core/words/workspace-holding";
 import type {
@@ -166,6 +167,7 @@ import {
   type Placed,
   placedAsIn,
   placeSecrets,
+  sourcesOfCut,
   stillPlaced,
   withOwnSecrets,
 } from "./secret-files";
@@ -1015,11 +1017,12 @@ export class OwnFolders {
       return;
     }
     let placed: Placed;
+    let without: SecretLeft[];
     try {
       if (like?.unsaved) {
         await layUnsaved(like.from, cutting, start.git);
       }
-      placed = await this.#secretsOf(cutting, root, like);
+      ({ placed, without } = await this.#secretsOf(cutting, root, like));
       await this.#placed(path, root, noted);
     } catch (error) {
       await this.#cuttingDropped(path, root);
@@ -1029,7 +1032,10 @@ export class OwnFolders {
     console.info(
       `[own-folders] ${path} cut from ${root} at ${start.cut.at.commit} in ${Date.now() - started} ms`
     );
-    return { cut: start.cut, placed };
+    return {
+      cut: { ...start.cut, ...(without.length > 0 ? { without } : {}) },
+      placed,
+    };
   }
 
   /** The secret files of the checkout a new folder at `path` is cut from placed in it: `root`'s own, or for one cut `like` another folder, that one's, its session's own among them when it is retired. */
@@ -1037,17 +1043,22 @@ export class OwnFolders {
     path: string,
     root: string,
     like: CutAt | undefined
-  ): Promise<Placed> {
+  ): Promise<{ placed: Placed; without: SecretLeft[] }> {
     if (like && (await isDirectory(like.from))) {
-      const placed = await placeSecrets(
+      const sources = sourcesOfCut();
+      const { placed, without } = await placeSecrets(
         (await repoTop(like.from)) ?? root,
-        path
+        path,
+        { sourceOf: sources }
       );
       // What the session it is like deleted, this one never had either.
-      const never = await deletedSecrets(root, path, undefined);
+      const never = await deletedSecrets(root, path, undefined, sources);
       return {
-        ...placed,
-        ...Object.fromEntries(never.map((file) => [file, OWN])),
+        placed: {
+          ...placed,
+          ...Object.fromEntries(never.map((file) => [file, OWN])),
+        },
+        without,
       };
     }
     const other = like && (await this.#holding(like.from));
@@ -1519,13 +1530,11 @@ export class OwnFolders {
     }
     const before = await this.#placedAt(path);
     const { deleted = [] } = stood;
-    const placed = await withOwnSecrets(
-      now,
-      await placeSecrets(root, now, {
-        ...(before ? { before } : {}),
-        deleted,
-      })
-    );
+    const { placed: copied, without } = await placeSecrets(root, now, {
+      ...(before ? { before } : {}),
+      deleted,
+    });
+    const placed = await withOwnSecrets(now, copied);
     if (now === path) {
       await clearLeftCut(path, this.#noted(path));
     } else {
@@ -1560,6 +1569,7 @@ export class OwnFolders {
       left: lost,
       missing,
       unmarked,
+      without,
       ...(moved ? { branch } : {}),
       ...(branchDeleted ? { branchDeleted: true as const } : {}),
       ...(commits ? { commits } : {}),

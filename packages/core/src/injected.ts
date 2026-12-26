@@ -35,6 +35,7 @@ import { unhandled } from "./unhandled";
 import { carryWords } from "./words/carry";
 import { folderConflictWords } from "./words/folder-conflict";
 import { folderViewWords } from "./words/folder-view";
+import { type SecretLeft, secretWords } from "./words/secret-files";
 import { workWords } from "./words/work";
 import {
   type CarryLeft,
@@ -341,6 +342,8 @@ export interface FolderCut {
   stale?: true;
   /** `cwd` is a checkout just copied here: it was cut at that one's commit, with its uncommitted changes laid on top. */
   unsaved?: true;
+  /** The secret files of the checkout that were not copied into it. */
+  without?: SecretLeft[];
 }
 
 /** What the system would not let CawCo move back into a session's own folder: each by its path there, and the folder all of it is in now. */
@@ -367,6 +370,8 @@ export interface FolderBack {
   missing?: string[];
   /** What is back without all it had besides its content: its permissions, an attribute (a Finder tag), its access list, its lock. */
   unmarked?: string[];
+  /** The secret files of the checkout that were not copied in again. */
+  without?: SecretLeft[];
 }
 
 /** Where a session's own folder starts, in its opening's words: the branch and commit. */
@@ -412,6 +417,7 @@ export const ownFolderLine = (cut: FolderCut): string => {
     leftBy,
     saved,
     unsaved,
+    without = [],
   } = cut;
   const came = [
     ...(leftBy
@@ -439,6 +445,7 @@ export const ownFolderLine = (cut: FolderCut): string => {
           `What was written at your folder's path while it was away is in ${andList(beside)}.`,
         ]
       : []),
+    ...without.map(secretWords.left),
   ];
   // Its cut was said already: only what differs since is.
   if (came.length > 0 && !at) {
@@ -483,6 +490,7 @@ const folderBackLine = ({
   left = [],
   missing = [],
   unmarked = [],
+  without = [],
 }: FolderBack): string =>
   [
     ...(branch
@@ -517,6 +525,7 @@ const folderBackLine = ({
           `The commits only your reflog named could not be put back in the repository; they are in ${commits}.`,
         ]
       : []),
+    ...without.map(secretWords.left),
     ...(left.length > 0 ? [carryWords.notPutBack(left).trim()] : []),
   ].join(" ");
 
