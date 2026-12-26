@@ -1568,7 +1568,11 @@
           elsewhere={drawn.elsewhere}
           item={drawn.item}
           onanswered={() => {
-            stack.showing?.cards.get(surface.id)?.answer();
+            const card = stack.showing?.cards.get(surface.id);
+            if (card) {
+              card.answer();
+              card.done = true;
+            }
             drawn.onanswered();
           }}
           piece={drawn.piece}

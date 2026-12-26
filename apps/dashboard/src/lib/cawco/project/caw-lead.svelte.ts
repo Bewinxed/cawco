@@ -50,6 +50,7 @@ import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { browser } from "$app/env";
 import { dur } from "../../platform/motion/curves.svelte";
+import { raisesKeyboard } from "../../platform/raises-keyboard";
 import { store, stored } from "../../platform/storage";
 import { startFixWay } from "../harness-offer.svelte";
 import { connectionStore } from "../hub/socket.svelte";
@@ -68,6 +69,7 @@ import { cawOf, configureCaw, projectsStore } from "../stores/projects.svelte";
 import type { BlockedRequest } from "../stores/sessions.svelte";
 import { isRetry } from "../tasks/retry";
 import { ComposerDraft } from "../transcript/composer-draft.svelte";
+import { focusIsLoose } from "../transcript/composer-stack.svelte";
 import { resetLabel } from "../usage";
 import { cawStartsOf, readCawAsk, setUpCaw } from "./conversation";
 
@@ -159,6 +161,7 @@ export class CawLead {
   }
   set open(next: boolean) {
     this.#open = next;
+    this.#pressed = next;
     if (!next) {
       this.#newWork = false;
     }
@@ -167,6 +170,8 @@ export class CawLead {
       store("local", openKey(id), next ? "1" : "0");
     }
   }
+  /** The person opened the panel, or went to his question in it, and has not landed yet: the page opens it by itself too ({@link arrive}). */
+  #pressed: boolean;
   /**
    * The seats standing now, oldest first ({@link seat}). Two stand at once
    * while one comes and the other goes (the head's slides out over
@@ -235,6 +240,7 @@ export class CawLead {
   #arrivedFor: string | null = null;
 
   constructor(page: CawPage) {
+    this.#pressed = false;
     this.#projectId = page.id;
     this.#row = page.project;
     this.#loadedOnline = page.machinesOnline;
@@ -482,6 +488,7 @@ export class CawLead {
    */
   async #bring(): Promise<void> {
     if (this.#open) {
+      this.#pressed = true;
       await this.landInPanel(false);
       return;
     }
@@ -494,11 +501,15 @@ export class CawLead {
    * on it). While he is asking something, on that question: Assistant in
    * front, every question of his minimized there standing up again, and
    * the keys in the first one's options, so a digit answers it (the
-   * board's own questions while it draws them, `setup-asks`). Otherwise,
+   * board's own questions while it draws them, `setup-asks`), where the
+   * person's own act brought them: a panel the page opened by itself takes
+   * no keys. Otherwise,
    * and on new work, the caret in his composer where `caret` says a
    * keyboard is at hand; words a suggestion put there stay in it either way.
    */
   async landInPanel(caret: boolean): Promise<void> {
+    const came = this.#pressed;
+    this.#pressed = false;
     if (this.#tookNewWork() || this.asks.length === 0) {
       if (caret) {
         this.draft.focusWanted = true;
@@ -508,9 +519,19 @@ export class CawLead {
     this.tab = "assistant";
     this.draft.focusWanted = false;
     minimizedCards.raise(...this.asks.map((one) => one.request.requestId));
-    // The card stands up over his composer before the keys can go to it.
+    // The card stands up over his composer before the keys can go to it. They
+    // go from what the person pressed, never from what they write in or went
+    // to since.
+    const held = document.activeElement;
+    if (!came || raisesKeyboard(held)) {
+      return;
+    }
     for (let tries = 0; tries < 90; tries += 1) {
       await new Promise((done) => requestAnimationFrame(done));
+      const now = document.activeElement;
+      if (now !== held && !focusIsLoose(now)) {
+        return;
+      }
       const option = document.querySelector<HTMLElement>(
         `:is([data-caw-panel], [data-slot="setup-asks"]) :is(${QUESTION_KEYS})`
       );

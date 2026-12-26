@@ -658,10 +658,11 @@
                 onclick={other.press}
                 value={OTHER}
               >
-                <!-- One line, as every option's keycap and name (Option.svelte): a tile's parts stand in its rows, one under another. -->
+                <!-- One line, as every option's keycap and name, the keycap last on the composer's card (Option.svelte): a tile's parts stand in its rows, one under another. -->
                 <span class="flex min-w-0 items-center gap-x-items">
                   {#if options.length < 9}<Kbd
                       aria-hidden="true"
+                      class={[host.bare && "order-1"]}
                       data-box
                       look="keycap"
                       reach="keyboard">{options.length + 1}</Kbd

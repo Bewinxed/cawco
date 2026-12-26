@@ -623,6 +623,9 @@ function travel(
       ];
 }
 
+/** How soon after an answer the next key is still part of giving it: an Enter out of habit follows within a few hundred ms. Our call. */
+const SAME_ACT_MS = 1000;
+
 /** The clock of a move `ms` long on the drawer's curve. */
 const clockOf = (ms: number): Animation => moveClock(ms, ease("--ease-drawer"));
 
@@ -707,6 +710,8 @@ export class StackEntry {
   keys: boolean;
   /** That key answered it here: the card after it may take the keys on. */
   answered: boolean;
+  /** Its answer was taken as given, so nothing more pressed in it changes that; until it is queued again. */
+  done: boolean;
   /** The focus was last in it, and has gone to nothing else since. */
   within: boolean;
   /** The focus is on its way to it, from the card before it or from its small form: it takes it once its controls do a press (`shown`, StackCard). */
@@ -738,6 +743,7 @@ export class StackEntry {
     this.shown = follows;
     this.keys = false;
     this.answered = false;
+    this.done = false;
     this.within = false;
     this.first = first;
     this.height = $state(first ? first.height : null);
@@ -1596,7 +1602,10 @@ export class StackPile {
       if (!sameSurface(card.surface, surface)) {
         card.surface = surface;
       }
-      card.leaving = false;
+      if (card.leaving) {
+        card.leaving = false;
+        card.done = false;
+      }
     }
   }
 
@@ -2171,6 +2180,8 @@ export class ComposerStack implements MenuStands {
     this.#parts = parts;
     this.#rising = false;
     this.left = false;
+    this.#back = null;
+    this.#cards = false;
     this.#firstCards = first
       ? { cards: first.cards, of: untrack(() => parts.showing()) }
       : null;
@@ -2295,6 +2306,7 @@ export class ComposerStack implements MenuStands {
         return;
       }
       const press = (event: PointerEvent) => {
+        this.#back = null;
         const { target } = event;
         const inside = target instanceof Element && shell.contains(target);
         if (inside && !target.closest('[data-slot="grown-halo"]')) {
@@ -2493,6 +2505,10 @@ export class ComposerStack implements MenuStands {
    * key was the stack's.
    */
   key(event: KeyboardEvent): boolean {
+    if (this.#leftOver(event)) {
+      event.preventDefault();
+      return true;
+    }
     if (this.#parts.shortcut(event)) {
       return true;
     }
@@ -3094,6 +3110,34 @@ export class ComposerStack implements MenuStands {
       next: goes ? next : undefined,
       walked,
     });
+    const field = this.#parts.field();
+    const back = gone.answered && !!field && document.activeElement === field;
+    this.#back = back ? performance.now() : null;
+    this.#cards = back;
+  }
+
+  /** When the message got the keys back by themselves from a card answered with a key, on the clock of an event's `timeStamp`, until the person does something there; else null. */
+  #back: number | null;
+  /** The key held down now went down for that card. */
+  #cards: boolean;
+
+  /**
+   * An Enter in the message that belongs to the answer just given: held down
+   * since, or pressed as the very next key within {@link SAME_ACT_MS} of it.
+   * It would send the words waiting there. Any other sends as ever.
+   */
+  #leftOver(event: KeyboardEvent): boolean {
+    if (event.repeat) {
+      return this.#cards && event.key === "Enter";
+    }
+    const back = this.#back;
+    this.#back = null;
+    this.#cards =
+      back !== null &&
+      event.key === "Enter" &&
+      !(event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) &&
+      event.timeStamp - back < SAME_ACT_MS;
+    return this.#cards;
   }
 
   /**

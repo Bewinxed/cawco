@@ -35,6 +35,7 @@
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
   import { optionLineOf } from "./option-line";
   import {
+    decisionHost,
     MEDIA_WIDTHS,
     type MediaWidths,
     PIECE_HOLDER,
@@ -80,6 +81,8 @@
   setContext<PieceNames>(PIECE_NAME, () =>
     plainReferences(String(props.label ?? id))
   );
+  /** On the composer's card its keycap stands at the row's end, as a question's does: it shows once its key works, and its room is no indent of the name. */
+  const capEnds = decisionHost().bare;
   const keycap = $derived((order?.().indexOf(id) ?? -1) + 1);
   const media = $derived(Array.isArray(props.media) ? props.media : []);
   const decision = getContext<(() => string) | undefined>("decision-id");
@@ -99,6 +102,17 @@
   /** The rows its tile spans: its name's and every words row the card has. */
   const words = $derived(Math.max(1, at.line));
 </script>
+
+<!-- The keycap stands in a cell one line tall, so it is centred on the name's first line however many the name runs to. -->
+{#snippet cap()}
+  {#if keycap > 0}
+    <span class="mark-cell type-label coarse:hidden"
+      ><Kbd aria-hidden="true" data-box look="keycap" reach="keyboard"
+        >{keycap}</Kbd
+      ></span
+    >
+  {/if}
+{/snippet}
 
 <!-- Its line, on its row of the card's. Plain words stand in the tile; words holding a `cawco:` reference or a link stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-inset`; its foot too, `pb-inset`), passing every press but their references' and links' to the tile. -->
 {#snippet lineWords(linked: boolean)}
@@ -133,33 +147,35 @@
     style="--words: {words}"
     value={id}
   >
-    <!-- The name sets the row's direction, the keycap standing on its start. -->
+    <!-- The name sets the row's direction, the keycap standing on its start, or at its end (`capEnds`). -->
     <span
-      class="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-items gap-y-inside justify-self-stretch"
+      class="flex w-full min-w-0 items-start gap-x-items justify-self-stretch"
       dir="auto"
     >
-      <!-- The keycap stands in a cell one line tall, so it is centred on the name's first line however many the name runs to. -->
-      <span class="flex min-w-0 items-start gap-x-items type-label">
-        {#if keycap > 0}<span class="mark-cell coarse:hidden"
-            ><Kbd aria-hidden="true" data-box look="keycap" reach="keyboard"
-              >{keycap}</Kbd
-            ></span
-          >{/if}<span class="min-w-0 text-pretty wrap-anywhere" id="{uid}-label"
-          ><Words still text={String(props.label ?? id)} /></span
-        >
-      </span>
-      {#if props.recommended === true || props.current === true}
-        <span class="flex flex-wrap items-center gap-inside">
-          {#if props.recommended === true}
-            <Badge id="{uid}-tag" variant="brand"
-              ><span>{decisionsWords.recommended}</span></Badge
-            >
-          {/if}
-          {#if props.current === true}
-            <Badge id="{uid}-now"><span>{decisionsWords.current}</span></Badge>
-          {/if}
+      <span
+        class="flex min-w-0 flex-auto flex-wrap items-start justify-between gap-x-items gap-y-inside"
+      >
+        <span class="flex min-w-0 items-start gap-x-items type-label">
+          {#if !capEnds}{@render cap()}{/if}
+          <span class="min-w-0 text-pretty wrap-anywhere" id="{uid}-label"
+            ><Words still text={String(props.label ?? id)} /></span
+          >
         </span>
-      {/if}
+        {#if props.recommended === true || props.current === true}
+          <span class="flex flex-wrap items-center gap-inside">
+            {#if props.recommended === true}
+              <Badge id="{uid}-tag" variant="brand"
+                ><span>{decisionsWords.recommended}</span></Badge
+              >
+            {/if}
+            {#if props.current === true}
+              <Badge id="{uid}-now"><span>{decisionsWords.current}</span></Badge
+              >
+            {/if}
+          </span>
+        {/if}
+      </span>
+      {#if capEnds}{@render cap()}{/if}
     </span>
     {@render lineWords(false)}
   </OptionGroupItem>

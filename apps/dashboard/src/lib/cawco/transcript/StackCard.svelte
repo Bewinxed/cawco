@@ -462,6 +462,12 @@
   style:--flow-order={pile.flows ? flowOrder(at) : undefined}
   style:--flow-order-folds={pile.flows ? flowOrder(folds) : undefined}
   onpointerdowncapture={() => entry.press(false)}
+  onclickcapture={(event) => {
+    if (entry.done) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }}
   onpointerdown={() => pile.settle()}
   onkeydowncapture={(event) => {
     if (entry.stale(event)) {
