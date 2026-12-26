@@ -61,7 +61,7 @@
     /** The session whose plan this is. */
     instanceId: string;
     onclose: () => void;
-    /** Its parts are up: the card stands whole in front. */
+    /** Its controls are the person's: the card stands whole in front. */
     shown?: boolean;
   } = $props();
 
@@ -133,15 +133,10 @@
   });
 </script>
 
-<!-- Its parts come up as the stack's card rises (`shown`) and fade as it
-     folds, as every card's on the stack do. -->
 <section
   data-slot="plan"
   aria-labelledby={titleId}
-  class={[
-    "relative flex stack-held-stack-room flex-col overflow-clip fold-flat head-fade-scope transition-fade-slide",
-    !shown && "opacity-0 motion-safe:translate-y-2",
-  ]}
+  class="relative flex stack-held-stack-room flex-col overflow-clip fold-flat head-fade-scope"
   style:--stack-h={hold?.height}
   style:--stack-floor={hold?.floorLength}
   style:--stack-fold={hold?.foldLength}

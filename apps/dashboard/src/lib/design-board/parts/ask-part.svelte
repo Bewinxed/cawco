@@ -133,7 +133,7 @@
       tries += 1;
       const other = [
         ...node.querySelectorAll<HTMLElement>(
-          '[data-prompt-shown] [data-slot="option"]'
+          '[data-slot="hitl"][data-state="open"] [data-slot="option"]'
         ),
       ].find((option) => option.textContent?.includes("Other"));
       if (!other) {
@@ -184,7 +184,11 @@
     let tries = 0;
     const step = () => {
       tries += 1;
-      if (!node.querySelector('[data-prompt-shown] [data-slot="option"]')) {
+      if (
+        !node.querySelector(
+          '[data-slot="hitl"][data-state="open"] [data-slot="option"]'
+        )
+      ) {
         frameId = tries < 120 ? requestAnimationFrame(step) : 0;
         return;
       }

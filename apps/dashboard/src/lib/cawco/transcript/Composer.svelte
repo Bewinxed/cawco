@@ -97,7 +97,6 @@
     type StackNote,
     type StackOffer,
     type StackRow,
-    type StackShown,
     type StackSurface,
     sameWidened,
     type Widened,
@@ -1483,7 +1482,7 @@
      (`--ask-max`, `--ask-column`). -->
 {#snippet stackBody(
   surface: StackSurface,
-  shown: StackShown,
+  shown: boolean,
   room: string,
   column: string
 )}
@@ -1491,7 +1490,7 @@
     <!-- The plan or the list of what waits, opened from the tray row: as
          tall as what it holds, up to all the room the stack has over the
          pill (`--stack-room`, StackCard's body), its body scrolling inside. -->
-    {@render surface.layer.body(shown === true)}
+    {@render surface.layer.body(shown)}
   {:else if fleet && surface.kind === "offer"}
     <!-- The project offer, or the project its answer joined: put away or
          answered, it goes down into the pill whole. -->
@@ -1499,7 +1498,6 @@
       instanceId={surface.conversation}
       joined={surface.joined}
       offer={surface.offer}
-      {shown}
     />
   {:else if fleet && surface.kind === "note"}
     <!-- The away note: at most its share of the column, its body scrolling
@@ -1540,7 +1538,7 @@
           onwords={drawn.onwords}
           pane={surface.conversation}
           run={drawn.run}
-          shown={shown === true || shown === "desk"}
+          {shown}
           workedOn={drawn.workedOn}
         />
       {:else}
@@ -1552,7 +1550,7 @@
           pane={surface.conversation}
           request={drawn.request}
           run={drawn.run}
-          shown={shown === true || shown === "desk"}
+          {shown}
           workedOn={drawn.workedOn}
         />
       {/if}

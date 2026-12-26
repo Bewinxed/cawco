@@ -16,11 +16,7 @@
   import type { Attachment } from "svelte/attachments";
   import { Elevated, stepVariants } from "#lib/components/ui/elevated/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import type {
-    ComposerStack,
-    StackShown,
-    StackSurface,
-  } from "./composer-stack.svelte";
+  import type { ComposerStack, StackSurface } from "./composer-stack.svelte";
   import StackCard from "./StackCard.svelte";
   import { heightOf } from "./stack-geometry";
 
@@ -42,9 +38,9 @@
     narrowing?: boolean;
     /** A surface's mark on its small form. */
     mark: Snippet<[surface: StackSurface]>;
-    /** A surface's whole form, told whether its parts are up and the room and column it has, each a length. */
+    /** A surface's whole form, told whether its controls are the person's and the room and column it has, each a length. */
     body: Snippet<
-      [surface: StackSurface, shown: StackShown, room: string, column: string]
+      [surface: StackSurface, shown: boolean, room: string, column: string]
     >;
     /** The swipe between conversations, which carries each pile with its pane; none where the composer is handed no group's panes. */
     swipe?: Attachment<HTMLElement>;

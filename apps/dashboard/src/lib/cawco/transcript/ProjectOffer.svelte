@@ -24,12 +24,7 @@
     answerProjectOffer,
     dismissProjectJoin,
   } from "../stores/offers.svelte";
-  import {
-    keepFloor,
-    partsShown,
-    type StackShown,
-    stackHold,
-  } from "./composer-stack.svelte";
+  import { keepFloor, stackHold } from "./composer-stack.svelte";
   import { FLOORS } from "./stack-floors";
 
   const primary = claimPrimary();
@@ -38,22 +33,17 @@
     instanceId,
     offer,
     joined,
-    shown = true,
   }: {
     instanceId: string;
     /** The offer standing; gone once it is answered. */
     offer: ProjectOfferSummary | undefined;
     /** What answering it joined: the card says so where the offer stood. */
     joined: ProjectOfferAccepted | undefined;
-    /** Its parts are up: the card stands whole in front. Behind, they fade under the small form that names it. */
-    shown?: StackShown;
   } = $props();
 
-  /** The card's row: its words on the pill's text edge, its answers a step in from its end, its parts fading as it stands whole or behind; its lines at its top, clear of the card's handle, where the person sized it taller. */
-  const card = $derived([
-    "flex flex-wrap content-start items-center justify-between gap-y-items gap-x-items pt-groups pb-items ps-inset pe-items stack-held transition-fade-slide",
-    partsShown(shown),
-  ]);
+  /** The card's row: its words on the pill's text edge, its answers a step in from its end; its lines at its top, clear of the card's handle, where the person sized it taller. */
+  const CARD =
+    "flex flex-wrap content-start items-center justify-between gap-y-items gap-x-items pt-groups pb-items ps-inset pe-items stack-held";
 
   /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
   const hold = stackHold();
@@ -114,7 +104,7 @@
        and a way to put the card away. -->
   <section
     bind:this={row}
-    class={card}
+    class={CARD}
     style:--stack-h={hold?.height}
     style:--stack-floor={hold?.floorLength}
     data-floor-of="offer"
@@ -152,7 +142,7 @@
 {:else if offer}
   <section
     bind:this={row}
-    class={card}
+    class={CARD}
     style:--stack-h={hold?.height}
     style:--stack-floor={hold?.floorLength}
     data-floor-of="offer"

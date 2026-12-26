@@ -133,7 +133,7 @@ export interface OfferSurface extends SurfaceCommon, StackOffer {
  * starts its move, and builds nothing (plan 5.1, rules 4 and 6).
  */
 export interface StackLayer {
-  /** Its whole form, told whether its parts are up. */
+  /** Its whole form, told whether its controls are the person's (StackCard `up`). */
   body: Snippet<[shown: boolean]>;
   /** Its chip on the tray row (its `data-slot`): the keys go back to it as it shuts from inside. */
   chip: string;
@@ -498,31 +498,6 @@ export const keepScroller = (
   );
 };
 
-/**
- * A card's parts are up (`true`), down (`false`), or, while its pile stands
- * where the page's HTML drew it, up on one kind of screen alone: `"desk"`,
- * the question that waited, which stands in front everywhere but a phone's
- * screen, where it folds to its bar; `"folds"`, the card a phone stands in
- * front in its place, behind it everywhere else (StackPile `foldsPlaces`,
- * variants.css `folds-arrival`).
- */
-export type StackShown = boolean | "desk" | "folds";
-
-/** A card's parts as `shown` says (AwayNoteCard, ProjectOffer): faded and a step down while down, on the screen they are down on. */
-export const partsShown = (shown: StackShown) => {
-  if (shown === true) {
-    return [];
-  }
-  if (shown === "desk") {
-    return ["folds-arrival:opacity-0 folds-arrival:motion-safe:translate-y-2"];
-  }
-  return [
-    "opacity-0 motion-safe:translate-y-2",
-    shown === "folds" &&
-      "folds-arrival:opacity-100 folds-arrival:translate-none",
-  ];
-};
-
 /** The away note standing on a conversation's pile (AwayNoteCard). */
 export interface StackNote {
   /** Put away: it stands, out of reach, until the transcript has drawn what it uncovers (SessionPane `standingNote`), and then goes. */
@@ -557,9 +532,9 @@ export interface StackConversation {
 }
 
 /**
- * An ask arriving puts away what the person opened from the tray row (plan
- * 4.3), once the pass that heard it is over: its owner's state is not that
- * effect's to write.
+ * An ask arriving, or a card pressed back up from its bar, puts away what
+ * the person opened from the tray row (plan 4.3), once the pass that heard
+ * it is over: its owner's state is not that effect's to write.
  */
 function putLayersAway(surfaces: readonly StackSurface[]): void {
   for (const surface of surfaces) {
@@ -658,7 +633,7 @@ export class StackEntry {
   /**
    * It was queued as its pile was built: it stood there before anything
    * was drawn, so it never rises (`StackPile.still`), and the card that
-   * will stand in front has its parts up from its first frame.
+   * will stand in front takes a press from its first frame.
    */
   readonly stood: boolean;
   /**
@@ -698,7 +673,7 @@ export class StackEntry {
   draws: RowDrawn | null;
   /** It is no longer queued: it goes down into the pill, and is gone once there. */
   leaving = $state(false);
-  /** Its parts are up: from its rise's cue until it folds or steps back. */
+  /** Its controls take a press: from its rise's cue until it folds or steps back. Its words are on it all the way (StackCard). */
   shown = $state(false);
   /** A hand is sizing it now. */
   sized = $state(false);
@@ -729,7 +704,7 @@ export class StackEntry {
   keys: boolean;
   /** The focus was last in it, and has gone to nothing else since. */
   within: boolean;
-  /** The focus is on its way to it, from the card before it or from its small form: it takes it once its parts are up (StackCard). */
+  /** The focus is on its way to it, from the card before it or from its small form: it takes it once its controls do a press (`shown`, StackCard). */
   takes = $state(false);
   /** The control of the card before it the keys walked with, by name (`data-walks`): they go to its own. */
   walked: string | undefined;
@@ -828,8 +803,8 @@ export class StackEntry {
 
   /**
    * To `to` px over the pill's top on its pile's clock (`ms` long on
-   * `easing`), from where it is drawn; with `whole`, its parts come up a
-   * `--duration-fast` into the move, as there is room for them. With `dip`
+   * `easing`), from where it is drawn; with `whole`, its controls take a press
+   * a `--duration-fast` into the move (`shown`). With `dip`
    * (the front card as the person brings another forward), down into the
    * pill for the first half of the move and up behind for the second, each
    * half on the move's curve.
@@ -948,9 +923,9 @@ export class StackEntry {
   }
 
   /**
-   * Its parts come up a `--duration-fast` into `run`, from the frame it
-   * starts on, its first: what comes up inside it comes up on frames a
-   * person sees.
+   * Its controls take a press a `--duration-fast` into `run`, from the frame
+   * it starts on, its first: a second tap on what brought it up falls on none
+   * of them as they pass under the finger.
    */
   #cueParts(run: Animation, to: number, ms: number): void {
     run.ready.then(
@@ -1086,7 +1061,11 @@ export class StackPile {
           (card.height !== null || (flows && card.stood))
       )
       .sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
-    const chosen = queued.find((card) => card.key === this.chosen);
+    // Opened from the tray row, it stands before the one brought forward too,
+    // which has the front again once it is shut.
+    const chosen =
+      queued.find((card) => opens(card.kind)) ??
+      queued.find((card) => card.key === this.chosen);
     return (
       chosen ? [chosen, ...queued.filter((card) => card !== chosen)] : queued
     ).map((card) => card.key);
@@ -1103,7 +1082,7 @@ export class StackPile {
   /**
    * The card that stands in front once the pile is measured: the first
    * queued by kind (nothing is brought forward before the pile is drawn).
-   * A card built with the pile has its parts up from its first frame when
+   * A card built with the pile takes a press from its first frame when
    * it is this one.
    */
   readonly ahead = $derived.by(() => {
@@ -1514,6 +1493,10 @@ export class StackPile {
     const arrives = surfaces.some(
       (surface) => surface.kind === "ask" && !this.cards.has(surface.id)
     );
+    const raised = surfaces.some(
+      (surface) =>
+        bars(surface) && !surface.folded && this.cards.get(surface.id)?.folded
+    );
     this.#hand(surfaces);
     this.#holdStill(surfaces);
     for (const card of this.cards.values()) {
@@ -1535,7 +1518,7 @@ export class StackPile {
       this.chosen = null;
     }
     // Built with the pile, an ask is no arrival: it stood there first.
-    if (arrives && this.#built) {
+    if ((arrives || raised) && this.#built) {
       putLayersAway(surfaces);
     }
     this.#built = true;

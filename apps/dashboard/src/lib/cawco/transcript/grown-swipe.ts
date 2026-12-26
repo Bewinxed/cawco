@@ -3,10 +3,10 @@
  * composer's stack (ComposerStack `drawer`) and the @ menu's in the stack's
  * straight card (ComposerStack `straight`). Pulled down, the
  * card and what draws it go with the finger as one (motion/drag `rides`),
- * its words fading as it sinks into the pill; let go, it folds away or
+ * its words whole on it until the pill's edge takes them; let go, it folds away or
  * stands back up, and it is dismissed once it has landed, so a finger
  * catches it until then. A card that no hand puts away gives a little and
- * comes back, its words whole. By the parts that size it (`sizes`), the same
+ * comes back. By the parts that size it (`sizes`), the same
  * pull makes it shorter first, down to its least.
  */
 import {
@@ -52,7 +52,6 @@ export const swipeAway =
     dragToDismiss({
       dismiss,
       edge: "bottom",
-      fade: dismiss && (() => card),
       hold: (on) => {
         // A second finger beside it is no pair for the deck of groups.
         holdingBy(card, on);

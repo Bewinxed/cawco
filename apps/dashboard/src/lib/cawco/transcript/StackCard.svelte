@@ -38,10 +38,8 @@
     holdStackCard,
     leastOf,
     type PutAway,
-    partsShown,
     type StackEntry,
     type StackPile,
-    type StackShown,
     type StackSizeKind,
     stackSizes,
   } from "./composer-stack.svelte";
@@ -68,29 +66,22 @@
     /** The pane's column over the pill, px (ComposerStack `column`). */
     column: number;
     mark: Snippet;
-    /** Its whole form's body, told whether its parts are up and the room and column it is laid out in, each a length. */
-    children: Snippet<[shown: StackShown, room: string, column: string]>;
+    /** Its whole form's body, told whether its controls are the person's and the room and column it is laid out in, each a length. */
+    children: Snippet<[shown: boolean, room: string, column: string]>;
   } = $props();
 
   const at = $derived(pile.placeOf(entry));
   /** Where it stands on a phone's screen while its pile flows: without the question that waited, which a phone folds to its bar (StackPile `foldsPlaces`). */
   const folds = $derived(pile.flows ? pile.foldsPlaceOf(entry) : at);
   /**
-   * Its parts are up: from its rise's cue while it stands whole; and, built
-   * with its pile, from its first frame where it stands in front, on a
-   * desk's screen or a phone's. It says when the person's focus and presses
-   * are its own; its words stand on it whatever it says, one piece with it,
+   * Its controls are the person's: from its rise's cue while it stands
+   * whole; and, built with its pile, from its first frame where it stands in
+   * front. Its words stand on it whatever this says, one piece with it,
    * covered and uncovered by the pill's edge as it moves.
    */
-  const up = $derived.by((): StackShown => {
-    if (!(entry.stood && !entry.placed)) {
-      return entry.shown && at.form === "whole";
-    }
-    if (at.form === "whole") {
-      return folds.form === "whole" ? true : "desk";
-    }
-    return folds.form === "whole" ? "folds" : false;
-  });
+  const up = $derived(
+    at.form === "whole" && (entry.shown || (entry.stood && !entry.placed))
+  );
 
   /** How tall its slot in the pile's flow is in `form`: its body's height whole, the small form's row, the edge, or none. */
   const SLOTS: Record<StackPlace["form"], string> = {
@@ -599,11 +590,10 @@
     {@attach drawer}
   >
     {@render children(up, roomLength, columnLength)}
+    <!-- None on the edge a third card shows, which is as deep as the handle. -->
     <div
-      class={[
-        "absolute inset-x-0 top-0 z-3 mx-auto w-fit transition-fade-slide",
-        partsShown(up),
-      ]}
+      class="absolute inset-x-0 top-0 z-3 mx-auto w-fit"
+      hidden={at.form === "edge"}
     >
       <CardHandle
         held={entry.sized}
@@ -626,12 +616,14 @@
     <!-- Its small form: as wide as the card it names, in by the step its
          depth takes, one kit row tall; while its pile flows, on the screen
          it is small on alone. It covers the head of the card it names, which
-         stands whole under it (`ground-here`). -->
+         stands whole under it, in the card's own ground (`ground-above`), and a head's controls that
+         stand lower than its row: its ground runs on under that row, behind
+         the card in front, seen only while the two move apart. -->
     <div
       class={stepVariants({
         step: "up",
         class: [
-          "absolute top-0 rounded-t-lg ground-here",
+          "absolute top-0 rounded-t-lg ground-above pb-items",
           INSETS[at.depth],
           at.form !== "small" && "hidden",
           folds !== at && [

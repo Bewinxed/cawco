@@ -383,19 +383,6 @@
     }
   }
 }
-/* An ask's card's parts are up (Prompt, ParkedPrompt `data-prompt-shown`):
-   `="desk"` while the server's page stands, up on every screen but one
-   that folds the question that waited to its bar (`folds-arrival`). */
-@custom-variant prompt-shown {
-  &:where([data-prompt-shown]:not([data-prompt-shown="desk"]) *) {
-    @slot;
-  }
-  @media not ((pointer: coarse) and (hover: none) and (width < 640px)) {
-    &:where([data-prompt-shown="desk"] *) {
-      @slot;
-    }
-  }
-}
 @custom-variant aside {
   &[data-aside]:not([data-aside="arriving"]) {
     @slot;

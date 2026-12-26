@@ -400,19 +400,6 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
     }
   }
 }
-/* An ask's card's parts are up (Prompt, ParkedPrompt \`data-prompt-shown\`):
-   \`="desk"\` while the server's page stands, up on every screen but one
-   that folds the question that waited to its bar (\`folds-arrival\`). */
-@custom-variant prompt-shown {
-  &:where([data-prompt-shown]:not([data-prompt-shown="desk"]) *) {
-    @slot;
-  }
-  @media not (${FOLDS_ARRIVAL_QUERY}) {
-    &:where([data-prompt-shown="desk"] *) {
-      @slot;
-    }
-  }
-}
 @custom-variant aside {
   &[data-aside]:not([data-aside="arriving"]) {
     @slot;
@@ -509,7 +496,7 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
 
 /** Names Tailwind or the house already give a variant, or begin a functional one. */
 const RESERVED =
-  /^(row-lit|row-over-lit|row-under-lit|hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|folds-arrival|grown|stack-up|prompt-shown|aside|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-heading|prose-block-heading|prose-item|prose-chip|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
+  /^(row-lit|row-over-lit|row-under-lit|hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|folds-arrival|grown|stack-up|aside|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-heading|prose-block-heading|prose-item|prose-chip|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
 
 interface Pair {
   attr: string;
