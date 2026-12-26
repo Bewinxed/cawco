@@ -791,6 +791,7 @@ import type {
   KeptCommandOutput,
   KeptMachineCapabilitiesOutput,
   KeptProcessOutput,
+  LandedPartOutput,
   LandsModeOutput,
   LastErrorKindOutput,
   LaunchGrantOutput,
@@ -1110,6 +1111,7 @@ import type {
   InputsLanded as InputsLandedType,
   InputsRead as InputsReadType,
   InputsRoom as InputsRoomType,
+  LandedPart as LandedPartType,
   OutputListed as OutputListedType,
   OutputRead as OutputReadType,
   OutputsCarried as OutputsCarriedType,
@@ -1670,6 +1672,7 @@ prove<
     Same<WorkspaceCheckoutOutput, WorkspaceCheckoutType>,
     Same<WorkspaceCommitOutput, WorkspaceCommitType>,
     Same<ReplacedKeptOutput, ReplacedKeptType>,
+    Same<LandedPartOutput, LandedPartType>,
     Same<WorkspaceLandedOutput, WorkspaceLandedType>,
     Same<WorkspaceSavedOutput, WorkspaceSavedType>,
   ]

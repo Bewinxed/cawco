@@ -1185,6 +1185,7 @@ export const createLandingRun = ({
       folder,
       kept,
       left,
+      part,
       refused,
       unsure,
     } = landing;
@@ -1199,7 +1200,7 @@ export const createLandingRun = ({
       return {
         kind: "retry",
         answer,
-        text: `${folderConflictWords.heldOff(conflicts, folder, changed)}${folderConflictWords.kept(kept, folder, machine)}`,
+        text: `${folderConflictWords.heldOff(conflicts, folder, changed, part)}${folderConflictWords.kept(kept, folder, machine)}`,
       };
     }
     const rest = `${folderConflictWords.back(back, folder)}${folderConflictWords.left(left, folder)}${folderConflictWords.kept(kept, folder, machine)}${folderConflictWords.refused(refused, folder)}${folderConflictWords.unsure(unsure, folder)}`;

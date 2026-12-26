@@ -50,9 +50,11 @@ import { join } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { saidPath } from "@cawco/core/path-words";
 import { carryWords } from "@cawco/core/words/carry";
+import { folderConflictWords } from "@cawco/core/words/folder-conflict";
 import type {
   ChangedPath,
   ChangeVersion,
+  LandedPart,
   WorkspaceChanges,
   WorkspaceConflict,
   WorkspaceLanded,
@@ -105,6 +107,7 @@ import {
   workOf,
   writeLayer,
 } from "./layer";
+import { errorText } from "./session-log";
 import {
   diskName,
   folderOf,
@@ -956,16 +959,29 @@ const asLast = (changed: readonly ChangedPath[]): ChangedPath[] => [
   ...new Map(changed.map((one) => [one.path, one])).values(),
 ];
 
+/** How far the landings of `layer` have come that are not whole yet, `owed` what is not in F; undefined where nothing is. */
+const partOf = (
+  { landings = NOTHING_DONE }: Layer,
+  owed: readonly Pick<ChangedPath, "path">[]
+): LandedPart | undefined => {
+  const open = new Set(owed.map(({ path }) => path));
+  const there = new Set(
+    landings.changed.map(({ path }) => path).filter((path) => !open.has(path))
+  ).size;
+  return there > 0 ? { there, total: there + open.size } : undefined;
+};
+
 /**
  * A landing's answer, kept as said (`layer.said`) before it is given:
  * finished, all that no report the hub has says; held off, what went since the
- * last answer it has.
+ * last answer it has, and how far that is, `owed` what is still to go.
  */
 const answered = async (
   id: string,
   layer: Layer,
   { refused, unsure }: Pick<ChangeSet, "refused" | "unsure">,
-  conflicts: readonly Conflict[]
+  conflicts: readonly Conflict[],
+  owed: readonly Pick<ChangedPath, "path">[]
 ): Promise<WorkspaceLanded> => {
   const { folder, kept, landings = NOTHING_DONE } = layer;
   const finished = conflicts.length === 0;
@@ -976,6 +992,7 @@ const answered = async (
     changed.flatMap(({ change, path }) => (change === "write" ? [path] : []))
   );
   const back = [...new Set(landings.back)].filter((one) => written.has(one));
+  const part = finished ? undefined : partOf(layer, owed);
   const answer = randomBytes(8).toString("hex");
   await writeLayer(id, {
     ...layer,
@@ -992,6 +1009,7 @@ const answered = async (
     folder,
     ...(kept ? { kept } : {}),
     ...(finished ? { left: [...new Set(landings.left)].sort() } : {}),
+    ...(part ? { part } : {}),
     ...(finished && back.length > 0 ? { back } : {}),
     refused: [...refused],
     ...(unsure.length > 0 ? { unsure: [...unsure] } : {}),
@@ -1038,7 +1056,10 @@ export const landChanges = async (
     (one) => !settled(layer, one, replaces)
   );
   if (open.length > 0) {
-    return await answered(id, layer, set, open);
+    return await answered(id, layer, set, open, [
+      ...set.changed,
+      ...set.respelled,
+    ]);
   }
   // A settled folder of F's goes whole for the delegate's file.
   const steps = await Promise.all(
@@ -1105,6 +1126,7 @@ export const landChanges = async (
     wrote,
   });
   let met: string | undefined;
+  let stopped: { error: unknown } | undefined;
   try {
     met = await landSteps(landing, steps, anew);
     if (met === undefined) {
@@ -1115,29 +1137,41 @@ export const landChanges = async (
       folders.push(...foldersAs(set));
       isWhole = true;
     }
-  } finally {
-    modes = { ...modes, ...(await opened(folder, landing.made)) };
-    folders.push(...(await landedNames(layer, anew)));
-    // Whatever stopped it: what it wrote is no one else's change.
+  } catch (error) {
+    stopped = { error };
+  }
+  modes = { ...modes, ...(await opened(folder, landing.made)) };
+  folders.push(...(await landedNames(layer, anew)));
+  // Whatever stopped it: what it wrote is no one else's change.
+  await writeLayer(id, now());
+  const landedNow = new Set([...folders, ...changed].map(({ path }) => path));
+  const missed = await landedInBase(
+    layer,
+    changed,
+    folders,
+    set.respelled.filter(({ path }) => landedNow.has(path))
+  );
+  if (missed.length > 0) {
+    behind = [...new Set([...behind, ...missed])];
     await writeLayer(id, now());
-    const landedNow = new Set([...folders, ...changed].map(({ path }) => path));
-    const missed = await landedInBase(
-      layer,
-      changed,
-      folders,
-      set.respelled.filter(({ path }) => landedNow.has(path))
-    );
-    if (missed.length > 0) {
-      behind = [...new Set([...behind, ...missed])];
-      await writeLayer(id, now());
+  }
+  if (stopped) {
+    const part = partOf(now(), still());
+    if (!part) {
+      throw stopped.error;
     }
+    throw new Error(
+      `${errorText(stopped.error)}\n${folderConflictWords.stoppedPart(part, folder)}`,
+      { cause: stopped.error }
+    );
   }
   return await answered(
     id,
     now(),
     { refused: [...set.refused, ...refused], unsure: set.unsure },
     // What was replaced is said again by the landing that finishes, which the parent reads.
-    met === undefined ? [] : [await conflictAt(now(), met)]
+    met === undefined ? [] : [await conflictAt(now(), met)],
+    still()
   );
 };
 
