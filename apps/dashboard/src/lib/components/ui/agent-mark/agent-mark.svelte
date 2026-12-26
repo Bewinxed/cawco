@@ -86,8 +86,8 @@
    * owner's pick on artifact 1bca6125): its 5×5 bitmap in square LEDs on a
    * lifted tile, playing what the agent is doing. Idle, one square blinks
    * like a cursor every 2s; working, the agent's own motion; thinking,
-   * sparks wander its dots; needing you, the mark holds, the LEDs wave over
-   * to an "!", and back; failed, the same with a cross; done, the same with
+   * sparks wander its dots; needing you, the mark holds, turns into an
+   * "!" a row at a time, and back; failed, the same with a cross; done, the same with
    * a check, once, and then the mark rests, breathing its lit squares on a
    * long beat (dot-matrix.css `dm-settled`); away, its machine is not there
    * to answer, and the mark stands dimmed and still in the text's second
@@ -137,7 +137,7 @@
       ? state
       : markOf(agent)
   );
-  /** Done plays its wave once from its start and rests: no loop to keep in step. */
+  /** Done turns into its check and back once from its start and rests: no loop to keep in step. */
   const once = $derived(state === "done");
   /** Said to a screen reader as an image when labelled; otherwise unseen by it. */
   const named = $derived(

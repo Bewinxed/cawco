@@ -12,7 +12,7 @@
    * marks itself out of view (motion/rest.ts `restOffscreen`) so a glyph
    * nobody sees runs no loop, and holds its rest
    * frame under reduced motion unless it keeps turning; a done or failed
-   * mark waves in once from its start, then breathes its lit squares on a
+   * mark is drawn in once from its start, then breathes its lit squares on a
    * long beat (dot-matrix.css `dm-settled`), still under reduced motion
    * and paused out of view as every loop is.
    */

@@ -1160,7 +1160,7 @@
      inert surface's (above) are held, not dropped: the tab restyles nothing
      while hidden, and the inert surface is in view, where a loop dropped
      would jump to its rest.
-     A settled dot-matrix mark (`dm-once`) carries no `loops`, its once wave
+     A settled dot-matrix mark (`dm-once`) carries no `loops`, its one play
      being an entrance, but its lit squares breathe in a loop of their own
      (dot-matrix.css `dm-settled`, on its `::after`), which goes the same way:
      left running, the design board's 28 settled marks off screen restyled

@@ -9,16 +9,18 @@
  * wandering (thinking), a comet round the rim (loading), an arrow flying
  * up through the grid and in again from its foot (sending), hands meeting
  * (connecting), a queue filling (queued); away holds a hollow ring, still;
- * needs you holds its "!" and blinks its dot, and done or failed
- * waves from it into a check or a cross once and holds.
+ * needs you holds its "!" and blinks its dot; done, the core's square goes
+ * and a check is written once, and failed, it grows once into a cross, and
+ * each holds.
  */
 import { orbit } from "./agents";
 import {
+  art,
   at,
   blink,
   ctx,
   type Frame,
-  glyphCells,
+  glyphOf,
   type Levels,
   lightUp,
   rimOf,
@@ -74,7 +76,12 @@ const HEART = 12;
 const INNER = [6, 7, 8, 13, 18, 17, 16, 11];
 const RIM = rimOf(N);
 
-/** Gears: a comet runs the rim clockwise while a light turns the inner ring the other way, a step for every two. */
+/**
+ * Gears: a comet runs the rim clockwise while a light turns the inner ring
+ * the other way, a step for every two. The two lights touch, against the
+ * language's rule of a clear square: without the inner one it is hard to
+ * tell from Loading, and the second light is what says work.
+ */
 function working(): Frame[] {
   const count = RIM.length;
   return Array.from({ length: count }, (_, i) => {
@@ -92,41 +99,19 @@ function working(): Frame[] {
   });
 }
 
-/** Loading: the comet round the rim, the inner ring breathing as it turns each corner. */
-const loading = (): Frame[] => orbit(ctx(N, lightUp(N, [...RIM, ...INNER])), 0);
+/** Loading: the comet round the rim, nothing inside it. */
+const loading = (): Frame[] => orbit(ctx(N, lightUp(N, RIM)), 0);
 
-/** An arrow pointing up: its head over a stem two rows long. */
-const ARROW: [number, number][] = [
-  [2, 0],
-  [1, 1],
-  [2, 1],
-  [3, 1],
-  [0, 2],
-  [2, 2],
-  [4, 2],
-  [2, 3],
-  [2, 4],
-];
+/** An arrow pointing up: its open head over a stem, clear of its tip. */
+const ARROW = art(["..#..", ".#.#.", "#.#.#", "..#..", "..#.."]);
 
-/**
- * Sending: the arrow flies up out of the grid a row a step, a dim trail
- * where it was, and comes in again from the foot, as a send goes out.
- */
-function sending(): Frame[] {
-  const placed = (top: number, level: number): [number, number][] =>
-    ARROW.flatMap(([x, y]): [number, number][] => {
-      const row = y + top;
-      return row >= 0 && row < N ? [[row * N + x, level]] : [];
-    });
-  const frames: Frame[] = [];
-  for (let top = N; top > -N; top -= 1) {
-    frames.push({
-      l: litWith([...placed(top + 1, 0.45), ...placed(top, 1)]),
-      d: 2 * TEMPO.step,
-    });
-  }
-  return frames;
-}
+/** Sending: the arrow flies up out of the grid a row a step and comes in again from the foot, as a send goes out. */
+const sending = (): Frame[] =>
+  Array.from({ length: 2 * N }, (_, step) => ({
+    // from under the foot, up past the top
+    l: ARROW.map((_level, i) => at(ARROW, i - (N - step) * N)),
+    d: 2 * TEMPO.step,
+  }));
 
 /** Thinking: sparks wander the whole grid, each leaving an afterglow. */
 const thinkingOf = (): Frame[] =>
@@ -187,18 +172,35 @@ const heart = (): Levels => lightUp(N, [HEART]);
 const BANG_DOT = (N - 1) * N + Math.floor((N - 1) / 2);
 
 /** Needs you: the "!" stands lit and only its dot blinks, once a beat (the owner's word on the row badges, 2026-11-30). */
-const needs = (): Frame[] =>
-  blink(lightUp(N, glyphCells(N, "bang")), [BANG_DOT]);
+const needs = (): Frame[] => blink(glyphOf(N, "bang"), [BANG_DOT]);
 
-/** Done or failed: the core's square holds, then the LEDs wave over to the mark once and it holds. */
-function drawn(kind: "check" | "cross"): Frame[] {
-  const mark = lightUp(N, glyphCells(N, kind));
-  return [
-    { l: heart(), d: 6 * TEMPO.step },
-    ...wave(whole(), heart(), mark),
-    { l: mark, d: TEMPO.glyph },
-  ];
-}
+/** Done or failed: the core's square holds, then the mark is drawn a step at a time, once, and it holds. */
+const drawn = (steps: Levels[], step: number, mark: Levels): Frame[] => [
+  { l: heart(), d: 6 * TEMPO.step },
+  ...steps.map((l) => ({ l, d: step })),
+  { l: mark, d: TEMPO.glyph },
+];
+
+/** Done: the check is written, down to its foot and up, as a hand writes it. */
+const done = (): Frame[] =>
+  drawn(
+    [
+      art([".....", ".....", ".....", "#....", "....."]),
+      art([".....", ".....", ".....", "#....", ".#..."]),
+      art([".....", ".....", ".....", "#.#..", ".#..."]),
+      art([".....", ".....", "...#.", "#.#..", ".#..."]),
+    ],
+    TEMPO.step,
+    glyphOf(N, "check")
+  );
+
+/** Failed: the core's square is the cross's middle, and its arms grow out of it. */
+const failed = (): Frame[] =>
+  drawn(
+    [art([".....", ".#.#.", "..#..", ".#.#.", "....."])],
+    1.5 * TEMPO.step,
+    glyphOf(N, "cross")
+  );
 
 /**
  * Away: the machine is not there to answer, so nothing moves. The ring
@@ -229,6 +231,7 @@ export const PATTERNS: Record<Status, Pattern> = {
   needs: { frames: needs(), rest: 0 },
   // the line full, as the wave starts to take it
   queued: { frames: queued(), rest: CELLS - 1 },
-  done: { frames: drawn("check"), rest: 1 + TEMPO.waveSteps, once: true },
-  failed: { frames: drawn("cross"), rest: 1 + TEMPO.waveSteps, once: true },
+  // each whole, as its last frame holds it
+  done: { frames: done(), rest: done().length - 1, once: true },
+  failed: { frames: failed(), rest: failed().length - 1, once: true },
 };

@@ -9,16 +9,16 @@
  */
 import {
   alternate,
+  art,
   at,
   blink,
   type Ctx,
   clamp,
   ctx,
   type Frame,
-  glyphCells,
+  glyphOf,
   type Levels,
   LIT_MIN,
-  lightUp,
   parse,
   sample,
   TAU,
@@ -42,6 +42,8 @@ export const AGENT_STATES = [
 export type AgentState = (typeof AGENT_STATES)[number];
 
 interface Agent {
+  /** Why it is drawn against a rule (language.ts), when it is: its bitmap is then read unchecked. */
+  bends?: string;
   bmp: string[];
   /** The square Idle blinks, as [x, y]: the eye or the core. */
   heart: [number, number];
@@ -213,6 +215,7 @@ export const AGENTS: Agent[] = [
     // a crow's head in profile, facing right: a round crown, the eye a gap,
     // a strong beak jutting two dots past the head with a dim wedge under
     // its base, cut off at the neck
+    bends: "a filled shape, not a line",
     bmp: CAW,
     heart: [1, 2],
     seed: 67,
@@ -229,6 +232,8 @@ export const AGENTS: Agent[] = [
   {
     key: "claude",
     // bright diagonals crossing at one core dot, dim rays on the axes between
+    bends:
+      "its dim squares close the middle; without them it is a cross, which says failed",
     bmp: ["#.+.#", ".#+#.", "++#++", ".#+#.", "#.+.#"],
     heart: [2, 2],
     seed: 11,
@@ -236,8 +241,8 @@ export const AGENTS: Agent[] = [
   },
   {
     key: "codex",
-    // `>_`
-    bmp: ["#....", ".#...", "..#..", ".#...", "#.###"],
+    // `>_`, a clear square between the two signs
+    bmp: ["#....", ".#...", "..#..", ".#...", "#..##"],
     heart: [4, 4],
     seed: 23,
     posed: true,
@@ -245,8 +250,9 @@ export const AGENTS: Agent[] = [
   },
   {
     key: "opencode",
-    // a frame with a dim core
-    bmp: ["#####", "#+++#", "#+++#", "#+++#", "#####"],
+    // its logo: a frame, its lower two rows filled dim, the row over them open
+    bends: "its core is a fill against the frame, as its logo's is",
+    bmp: ["#####", "#...#", "#+++#", "#+++#", "#####"],
     heart: [2, 2],
     seed: 37,
     work: (c) => orbit(c),
@@ -262,6 +268,8 @@ export const AGENTS: Agent[] = [
   {
     key: "gemini",
     // a bright core with dim tips
+    bends:
+      "its dim squares round it to a star; without them it is a plus sign, which says add",
     bmp: ["..+..", ".+#+.", "+###+", ".+#+.", "..+.."],
     heart: [2, 2],
     seed: 53,
@@ -281,8 +289,9 @@ export const AGENTS: Agent[] = [
  * The reader's own mark on their turns (Who), on an agent mark's tile at
  * its dot size: a person's head over their shoulders, the shoulders' ends
  * dim so they slope (the owner's pick on the parts page's calls,
- * 2026-12-04: "pixelated same style icon of the person"). It stands still:
- * the reader's turns are said, never at work.
+ * 2026-12-04: "pixelated same style icon of the person"). A filled shape,
+ * not a line, so read unchecked. It stands still: the reader's turns are
+ * said, never at work.
  */
 export const READER = parse([".###.", ".###.", ".....", "+###+", "#####"]);
 
@@ -301,7 +310,7 @@ export function agentFrames(
   agent: Agent,
   state: AgentState
 ): { frames: Frame[]; shape: Levels } {
-  const R = parse(agent.bmp);
+  const R = agent.bends ? parse(agent.bmp) : art(agent.bmp);
   const c = ctx(N, R);
   const raw = ((): Frame[] => {
     switch (state) {
@@ -319,15 +328,18 @@ export function agentFrames(
       case "thinking":
         return thinking(c, agent.seed, THINK);
       case "needs":
-        return alternate(c, R, lightUp(N, glyphCells(N, "bang")));
-      // finished: the LEDs wave over to a check and back, once, and the
-      // mark rests (dot-matrix.ts plays it once, `dm-once`)
+        return alternate(c, R, glyphOf(N, "bang"));
+      // finished: it turns into a check and back, once, and rests whole
+      // (dot-matrix.ts plays it once, `dm-once`)
       case "done":
-        return alternate(c, R, lightUp(N, glyphCells(N, "check")));
+        return [
+          ...alternate(c, R, glyphOf(N, "check")),
+          { l: R, d: TEMPO.step },
+        ];
       case "away":
         return [{ l: R.map((v) => v * AWAY_LEVEL), d: TEMPO.beat }];
       case "failed":
-        return alternate(c, R, lightUp(N, glyphCells(N, "cross")));
+        return alternate(c, R, glyphOf(N, "cross"));
     }
   })();
   // a dot of the shape that is lit stays at LIT_MIN or more; a dot outside

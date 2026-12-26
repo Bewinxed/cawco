@@ -5,8 +5,8 @@
   /**
    * The spinner (DESIGN.md, Spinner): the dot-matrix loading glyph in the
    * kit's dot-matrix language (tokens/dot-matrix.css), on the agent marks'
-   * 5×5 grid, a comet running round its rim a dot a step while its inner
-   * ring breathes: 2px squares on a 3px step (14px) in its 12px and 16px
+   * 5×5 grid, a comet running round its rim a dot a step, nothing inside
+   * it: 2px squares on a 3px step (14px) in its 12px and 16px
    * boxes, a row mark's 3px on 4px (19px) at 24px. It keeps turning under reduced motion (The
    * Reduced Motion Rule: an indeterminate spinner keeps turning).
    */
