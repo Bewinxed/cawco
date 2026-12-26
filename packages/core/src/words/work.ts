@@ -214,6 +214,9 @@ export const workWords = {
     `they come to ${needed}, and the disk they land on in ${machine} has ${free} free; free space there, or hand fewer files`,
   /** Who a write CawCo made into a session's workspace was for, when the person saved it (core injected.ts `withWrittenLine`). */
   writtenForPerson: "the person",
+  /** An input that is no such file by the time it is read: gone, or a link in its place. */
+  inputMoved: (named: string) =>
+    `${named} is no longer the file it was when it was named; name it again`,
   /**
    * An input that changed size between being named and being read (agent
    * inputs.ts `readInputs`): what was read of it would not be the file.

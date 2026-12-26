@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { lstat, readFile, stat } from "node:fs/promises";
+import { lstat, realpath, stat } from "node:fs/promises";
 import { basename, dirname, extname, resolve } from "node:path";
 import { boundedRead } from "@cawco/core/effect/bounded";
 import { makeFolder } from "@cawco/core/folders";
@@ -33,6 +33,7 @@ import {
   unexpandedVariable,
   writeKept,
 } from "./inputs";
+import { readOwn } from "./own-tree";
 
 const SIZE = /^(\d+)x(\d+)$/u;
 const activeOutputs = new Set<string>();
@@ -194,8 +195,18 @@ async function referenceImages(
         )
       );
     }
-    const bytes = await readFile(referencePath);
-    images.push({ bytes, mime: imageMime(bytes) });
+    // Where it was judged: whoever writes there may have put a link in its place since.
+    const read = await readOwn(
+      "/",
+      (bound ? referencePath : await realpath(referencePath)).slice(1),
+      provider.referenceBytes.each
+    );
+    if (!read) {
+      throw new Error(
+        imageGenerationWords.referenceRefused(`${referencePath} is gone`)
+      );
+    }
+    images.push({ bytes: read.bytes, mime: imageMime(read.bytes) });
   }
   return images;
 }

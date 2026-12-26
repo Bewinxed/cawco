@@ -12,17 +12,14 @@
  * writer also keeps a picture `artifact_read` drew where the session asks
  * (core `CONTROL_WORKSPACE_SAVE`).
  */
+import { createHash } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import {
   access,
   lstat,
-  open,
   readdir,
   readlink,
   realpath,
-  rename,
-  rm,
-  rmdir,
   stat,
 } from "node:fs/promises";
 import {
@@ -34,9 +31,8 @@ import {
   relative,
   resolve,
 } from "node:path";
-import { unlessGone } from "@cawco/core/absent";
+import { errnoCode, unlessGone } from "@cawco/core/absent";
 import type { ControlArgs } from "@cawco/core/control-table";
-import { readRange } from "@cawco/core/file-range";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
 import { workspaceScratchRoot } from "@cawco/core/paths/roots";
@@ -47,7 +43,6 @@ import {
   workspaceTmpDir,
 } from "@cawco/core/paths/workspace";
 import { shortId } from "@cawco/core/short-id";
-import { writeStateFile } from "@cawco/core/state-file";
 import type { RegisterAckPayload } from "@cawco/core/stream";
 import { workWords } from "@cawco/core/words/work";
 import {
@@ -73,7 +68,18 @@ import {
   projectFolderOf,
   resolveAsFar,
 } from "@cawco/core/workspace-policy";
+import { isNotThere } from "./byte-names";
+import {
+  clearOwn,
+  inItsFolder,
+  makeOwn,
+  NotOwn,
+  pieceOwn,
+  putOwn,
+  rangeOwn,
+} from "./own-tree";
 import { removeTree } from "./remove-tree";
+import { nameIn } from "./text-names";
 import { cloneHolding } from "./workspace-records";
 
 const within = (path: string, root: string): boolean =>
@@ -459,16 +465,23 @@ const namedOf = ({ name, named, mode, size }: Admitted): InputNamed => ({
 });
 
 /**
- * `length` bytes from `at` of input `one`, admitted at `size` (core
- * `readRange`), or a throw in words when it ends short of them, having
- * shrunk since.
+ * `length` bytes from `at` of input `one`, admitted at `size`, read at the
+ * very path it was judged at: its folders and it are no links there (own-tree.ts),
+ * since whoever writes them may put one in their place after. A throw in words
+ * when it is another file by now, or ends short of them, having shrunk since.
  */
 const inputRange = async (
   one: { named: string; real: string; size: number },
   at: number,
   length: number
 ): Promise<Buffer> => {
-  const range = await readRange(one.real, at, length);
+  const range = await rangeOwn("/", one.real.slice(1), at, length).catch(
+    (error: unknown) => {
+      throw error instanceof NotOwn || isNotThere(error)
+        ? new Error(workWords.inputMoved(one.named), { cause: error })
+        : error;
+    }
+  );
   if (range.length < length) {
     throw new Error(
       workWords.inputChanged(one.named, one.size, at + range.length)
@@ -650,7 +663,7 @@ const sweepScratch = async (
  */
 export const roomInputs = async (place: InputsPlace): Promise<InputsRoom> => {
   const { named, under } = await inputsUnder(place);
-  return { folder: named, free: await freeBytes(under.own) };
+  return { folder: named, free: await freeBytes(under.dir) };
 };
 
 /**
@@ -675,6 +688,9 @@ export const writeInputs = async (
   return { folder: named };
 };
 
+/** What the system answers of a folder that holds more, that is gone, or that is something else by now. */
+const STAYS = new Set(["EEXIST", "ENOENT", "ENOTDIR", "ENOTEMPTY"]);
+
 /**
  * {@link CONTROL_INPUTS_CLEAR}: each of `names`, and its part, taken out of
  * the inputs folder of `place`, then each folder they leave empty; a folder
@@ -689,21 +705,29 @@ export const clearInputs = async (
     if (nameProblem(name)) {
       continue;
     }
-    let folder = join(under.own, dirname(name));
-    if ((await realpath(folder).catch(() => undefined)) !== folder) {
-      continue;
-    }
-    await rm(join(folder, basename(name)), { force: true });
-    await rm(partOf(folder, name), { force: true });
-    while (folder !== under.own) {
-      const emptied = await rmdir(folder).then(
-        () => true,
-        () => false
-      );
-      if (!emptied) {
-        break;
+    const path = nameIn(under.at, name);
+    try {
+      await inItsFolder(under.root, path, false, async (folder, entry) => {
+        for (const one of [entry, partOf(entry)]) {
+          if ((await folder.stat(one))?.isDirectory() === false) {
+            await folder.unlink(one);
+          }
+        }
+      });
+      for (
+        let over = dirname(path);
+        over !== under.at && over !== ".";
+        over = dirname(over)
+      ) {
+        await inItsFolder(under.root, over, false, (folder, entry) =>
+          folder.removeFolder(entry)
+        );
       }
-      folder = dirname(folder);
+    } catch (error) {
+      // A folder that isn't the inputs' own any more, or that holds more: it stays.
+      if (!(error instanceof NotOwn || STAYS.has(errnoCode(error) ?? ""))) {
+        throw error;
+      }
     }
   }
   console.info(
@@ -719,104 +743,62 @@ export const clearInputs = async (
  */
 type Strays = "clear" | "refuse";
 
-/**
- * The folder `rel` (a file's folders, `.` for none) under `own`, the
- * written folder's real path, made one folder at a time, so no folder is
- * made through a link ({@link Strays}).
- */
-const ownFolder = async (
-  own: string,
-  rel: string,
-  strays: Strays
-): Promise<string> => {
-  let at = own;
-  for (const component of rel === "." ? [] : rel.split("/")) {
-    at = join(at, component);
-    const found = await lstat(at).catch(() => undefined);
-    if (found?.isDirectory()) {
-      continue;
-    }
-    if (found && strays === "refuse") {
-      throw new Error(
-        `${at} is ${found.isSymbolicLink() ? "a link" : "a file"}, not a folder, so nothing was written under it; name a path whose folders are folders`
-      );
-    }
-    if (found) {
-      await rm(at, { force: true });
-    }
-    await makeFolder(at, { mode: 0o700, exclusive: true });
-  }
-  return at;
-};
-
-/** Where {@link writeUnder} writes: `dir` as named, `own` its real path, `what` it is in words. */
+/** Where a file is written: at `at` (the empty path for none) in the tree at `root`, a folder the session can put no other in the place of; `dir` that folder, `what` it is in words. */
 interface Under {
+  at: string;
   dir: string;
-  own: string;
+  root: string;
   strays: Strays;
   what: string;
 }
 
-/**
- * Each file written under `dir`, at its name (a path when it keeps its
- * folders), replacing one there, and readable by its owner at least. The
- * workspace writes `dir`, so nothing there is followed: `dir`'s real path
- * and each file's folder's are checked before it is written ({@link
- * folderUnder}), and each file is written to a new name and renamed over the
- * old one (state-file.ts). THE ONE WRITER of a whole file CawCo puts where a
- * session asks: a picture `artifact_read` keeps ({@link savePicture}) and an
- * image `generate_image` makes ({@link writeKept}); its inputs go in pieces
- * ({@link writePiece}).
- */
-const writeUnder = async (
-  under: Under,
-  files: {
-    bytes: () => Promise<Buffer>;
-    /** Placed only where nothing is (state-file.ts `exclusive`). */
-    exclusive?: true;
-    mode: number;
-    name: string;
-  }[]
-): Promise<void> => {
-  for (const file of files) {
-    const folder = await folderUnder(under, file.name);
-    await writeStateFile(
-      join(folder, basename(file.name)),
-      await file.bytes(),
-      {
-        inPlace: true,
-        mode: ownMode(file.mode),
-        ...(file.exclusive ? { exclusive: true } : {}),
-      }
-    );
+/** What is no folder on the way to `path` of the tree at `root` gone, the first there is. */
+const strayGone = async (root: string, path: string): Promise<void> => {
+  const parts = path.split("/").slice(0, -1);
+  for (const [at] of parts.entries()) {
+    const over = parts.slice(0, at + 1).join("/");
+    const found = await lstat(join(root, over)).catch(unlessGone(undefined));
+    if (!found) {
+      return;
+    }
+    if (!found.isDirectory()) {
+      await clearOwn(root, over);
+      return;
+    }
   }
 };
 
 /**
- * The folder file `name` goes in under `under`, made one folder at a time
- * ({@link ownFolder}), once `under`'s real path and the folder's are what
- * they were: the checks {@link writeUnder} and {@link writePiece} make
- * before each file, as the workspace writes `dir` too.
+ * `write` for file `name` (a path when it keeps its folders) with its path
+ * in `under`'s tree. The session writes there too: `write` reaches the
+ * tree's own entry by each name on the way (own-tree.ts), and where one of
+ * them is no folder it is as {@link Strays} says.
  */
-const folderUnder = async (
-  { dir, own, strays, what }: Under,
-  name: string
-): Promise<string> => {
+const writtenUnder = async (
+  { at, dir, root, strays, what }: Under,
+  name: string,
+  write: (path: string) => Promise<void>
+): Promise<void> => {
   if (nameProblem(name)) {
     throw new Error(`"${name}" is not a file name`);
   }
-  if ((await realpath(dir)) !== own) {
+  const path = nameIn(at, name);
+  if (strays === "clear") {
+    await strayGone(root, path);
+  }
+  try {
+    await write(path);
+  } catch (error) {
+    if (!(error instanceof NotOwn)) {
+      throw error;
+    }
     throw new Error(
-      `${dir} is no longer ${what}, so nothing more was written there`
+      error.why === "link"
+        ? `${join(dir, dirname(name))} is not a folder of ${what} all the way, so nothing was written under it; name a path whose folders are folders`
+        : `${join(dir, name)} was not written: ${error.reason}`,
+      { cause: error }
     );
   }
-  const folder = await ownFolder(own, dirname(name), strays);
-  if ((await realpath(folder)) !== folder) {
-    throw new Error(
-      `${folder} is no longer inside ${what}, so nothing more was written there`
-    );
-  }
-  return folder;
 };
 
 /** A written file's mode: its own permission bits, and its owner's read and write. */
@@ -824,17 +806,16 @@ const ownMode = (mode: number): number =>
   // biome-ignore lint/suspicious/noBitwiseOperators: its own bits, and its owner's read and write
   (mode & 0o777) | 0o600;
 
-/** Where file `name` in `folder` is written before its last piece is in. */
-const partOf = (folder: string, name: string): string =>
-  join(folder, `.${basename(name)}.cawco-part`);
+/** What file `entry` is called in its folder before its last piece is in. */
+const partOf = (entry: string): string =>
+  `.${createHash("sha256").update(entry).digest("hex").slice(0, 32)}.cawco-part`;
 
 /**
- * One piece of an input appended to its file's part in its folder under
- * `under` ({@link folderUnder}): the first makes the part where nothing is,
- * each later one must start where the part ends, and the last flushes it
- * and renames it over the file of its name. A link put at the part's name
- * is refused, never written through. THE ONE WRITER of inputs, copied here
- * or carried from another machine.
+ * One piece of an input put at the end of its file's part in its folder
+ * under `under`: the first makes the part, each later one must start where
+ * the part ends, and the last flushes it and renames it over the file of its
+ * name. THE ONE WRITER of inputs, copied here or carried from another
+ * machine.
  */
 const writePiece = async (
   under: Under,
@@ -845,41 +826,20 @@ const writePiece = async (
     mode: number;
     name: string;
   }
-): Promise<void> => {
-  const folder = await folderUnder(under, piece.name);
-  const part = partOf(folder, piece.name);
-  if (piece.at === 0) {
-    await rm(part, { force: true });
-  }
-  // open(2)'s flags as one bit set: each its own bit, so their sum is it.
-  const handle = await open(
-    part,
-    constants.O_WRONLY +
-      constants.O_NOFOLLOW +
-      (piece.at === 0
-        ? constants.O_CREAT + constants.O_EXCL
-        : constants.O_APPEND),
-    0o600
-  );
-  try {
-    const { size } = await handle.stat();
-    if (size !== piece.at) {
+): Promise<void> =>
+  await writtenUnder(under, piece.name, async (path) => {
+    const held = await pieceOwn(under.root, path, {
+      at: piece.at,
+      bytes: piece.bytes,
+      half: partOf(basename(path)),
+      whole: piece.last ? ownMode(piece.mode) : undefined,
+    });
+    if (held !== piece.at) {
       throw new Error(
-        `${piece.name}'s part holds ${size} bytes where a piece at ${piece.at} goes, so it was not written whole`
+        `${piece.name}'s part holds ${held} bytes where a piece at ${piece.at} goes, so it was not written whole`
       );
     }
-    await handle.writeFile(piece.bytes);
-    if (piece.last) {
-      await handle.chmod(ownMode(piece.mode));
-      await handle.sync();
-    }
-  } finally {
-    await handle.close();
-  }
-  if (piece.last) {
-    await rename(part, join(folder, basename(piece.name)));
-  }
-};
+  });
 
 /**
  * Where `place`'s inputs land (core `InputsPlace`): the scratch dir they go
@@ -929,17 +889,20 @@ const inputsUnder = async (
   place: InputsPlace
 ): Promise<{ named: string; under: Under }> => {
   const { named, scratch, what } = await inputsHome(place);
-  const dir = join(scratch, INPUTS_DIR);
-  const found = await lstat(dir).catch(() => undefined);
-  if (found && !found.isDirectory()) {
-    await rm(dir, { force: true });
-  }
-  await makeFolder(dir, { mode: 0o700 });
+  await makeFolder(scratch, { mode: 0o700 });
+  const root = await realpath(scratch);
+  await inItsFolder(root, INPUTS_DIR, false, async (folder, entry) => {
+    if ((await folder.stat(entry))?.isDirectory() === false) {
+      await folder.unlink(entry);
+    }
+    await folder.makeFolder(entry, 0o700);
+  });
   return {
     named,
     under: {
-      dir,
-      own: join(await realpath(scratch), INPUTS_DIR),
+      at: INPUTS_DIR,
+      dir: join(scratch, INPUTS_DIR),
+      root,
       strays: "clear",
       what,
     },
@@ -1022,30 +985,30 @@ export const placeInWorkspace = (
 };
 
 /**
- * `bytes` written at `kept` ({@link writeUnder}), a link or a file where a
- * folder goes refused; `exclusive`, only where nothing is.
+ * `bytes` written at `kept`, whole and flushed, a link or a file where a
+ * folder goes refused; `exclusive`, only where nothing is. THE ONE WRITER of
+ * a whole file CawCo puts where a session asks: a picture `artifact_read`
+ * keeps ({@link savePicture}) and an image `generate_image` makes; its
+ * inputs go in pieces ({@link writePiece}).
  */
 export const writeKept = async (
   kept: Kept,
   bytes: Buffer,
   { exclusive, mode }: { exclusive?: true; mode: number }
-): Promise<void> =>
-  writeUnder(
-    {
-      dir: kept.root,
-      own: await realpath(kept.root),
-      strays: "refuse",
-      what: kept.what,
-    },
-    [
-      {
-        name: kept.rel,
-        mode,
-        bytes: () => Promise.resolve(bytes),
-        ...(exclusive ? { exclusive } : {}),
-      },
-    ]
+): Promise<void> => {
+  const root = await realpath(kept.root);
+  const under: Under = {
+    at: "",
+    dir: kept.root,
+    root,
+    strays: "refuse",
+    what: kept.what,
+  };
+  const made = { bytes, isFlushed: true, mode: ownMode(mode) };
+  await writtenUnder(under, kept.rel, (path) =>
+    exclusive ? makeOwn(root, path, made) : putOwn(root, path, made)
   );
+};
 
 /**
  * Core `CONTROL_WORKSPACE_SAVE`: the picture `artifact_read` drew, base64

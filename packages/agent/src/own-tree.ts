@@ -72,6 +72,7 @@ const OWN = isLinux ? constants.O_NOFOLLOW : O_NOFOLLOW_ANY;
 const READ = constants.O_RDONLY | constants.O_NONBLOCK | OWN;
 const WRITE = constants.O_WRONLY | constants.O_NONBLOCK | OWN;
 const NEW = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | OWN;
+const MORE = constants.O_WRONLY | constants.O_APPEND | OWN;
 // biome-ignore-end lint/suspicious/noBitwiseOperators: open(2) takes its flags as one bit set
 
 /** Why an entry is not one of the tree's that may be read or written: said to whoever asked for it. */
@@ -470,6 +471,27 @@ export const readOwn = (
     };
   }).catch(unlessGone(undefined));
 
+/** Up to `length` bytes of the regular file `path` of the tree at `root` from `at`: fewer only where it ends first. Throws a {@link NotOwn} for anything else, and ENOENT for nothing. */
+export const rangeOwn = (
+  root: string,
+  path: string,
+  at: number,
+  length: number
+): Promise<Buffer> =>
+  withOwn(root, path, async (file) => {
+    const range = Buffer.alloc(length);
+    let done = 0;
+    while (done < length) {
+      const left = length - done;
+      const { bytesRead } = await file.read(range, done, left, at + done);
+      if (bytesRead === 0) {
+        break;
+      }
+      done += bytesRead;
+    }
+    return range.subarray(0, done);
+  });
+
 /** How an entry comes to its place. */
 interface Laid {
   /**
@@ -790,6 +812,57 @@ export const putOwn = (
   inItsFolder(root, path, true, (folder, entry) =>
     laid(folder, entry, path, made)
   );
+
+/**
+ * One piece of the file `path` of the tree at `root`, which comes in several:
+ * `bytes` put at the end of what is there of it by the name `half`, which the
+ * first, `at` 0, makes; `whole`, on the last, the permissions it is given as
+ * it takes its name, in the place of the file or link that is there. Answers
+ * how much there was before: nothing is written where that is not `at`.
+ */
+export const pieceOwn = (
+  root: string,
+  path: string,
+  {
+    at,
+    bytes,
+    half,
+    whole,
+  }: {
+    at: number;
+    bytes: Buffer;
+    half: string;
+    whole: number | undefined;
+  }
+): Promise<number> =>
+  inItsFolder(root, path, true, async (folder, entry) => {
+    if (at === 0) {
+      await folder.unlink(half).catch(unless("ENOENT"));
+    }
+    try {
+      const file = await folder.open(half, at === 0 ? NEW : MORE, 0o600);
+      try {
+        const { nlink, size } = await file.stat();
+        if (nlink !== 1) {
+          throw new NotOwn(path, "names");
+        }
+        if (size !== at) {
+          return size;
+        }
+        await file.writeFile(bytes);
+        if (whole !== undefined) {
+          await file.chmod(permissions(whole));
+          await file.sync();
+          await folder.rename(half, entry, false);
+        }
+        return at;
+      } finally {
+        await file.close();
+      }
+    } catch (error) {
+      throw asOwn(path, error);
+    }
+  });
 
 /** The folder `entry` of `folder` open; undefined where it is there no more. */
 const entered = async (
