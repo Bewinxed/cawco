@@ -15,6 +15,7 @@
    * drawing of the element wearing it, at its real size.
    */
   import { untrack } from "svelte";
+  import LateModule from "#lib/platform/LateModule.svelte";
   import type { PaneQuestions } from "../preview/pane-questions.svelte";
   import { putAway } from "./put-away.svelte";
 
@@ -142,11 +143,12 @@
     {/each}
     {#if standing}
       <!-- Loaded where a question stands: most pages hold none. -->
-      {const QuestionFloat = $derived(
-        (await import("./QuestionFloat.svelte")).default
-      )}
       <div class="pointer-events-auto contents">
-        <QuestionFloat {walk} />
+        <LateModule load={() => import("./QuestionFloat.svelte")}>
+          {#snippet children({ default: QuestionFloat })}
+            <QuestionFloat {walk} />
+          {/snippet}
+        </LateModule>
       </div>
     {/if}
   </div>

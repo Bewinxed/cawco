@@ -35,6 +35,7 @@
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { topLayer } from "#lib/components/ui/top-layer.js";
   import { IconClose, IconDownload } from "#lib/icons.js";
+  import LateModule from "#lib/platform/LateModule.svelte";
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import {
     cameBack,
@@ -294,34 +295,32 @@
             class="flex h-dvh min-h-0 flex-col overflow-hidden rounded-sm fold-flat"
             data-slot="doc-file"
           >
-            <RegionBoundary part="files"
-              ><svelte:boundary>
-                {const Body = $derived(
-                  (await import("../files/viewer/FileBody.svelte")).default
-                )}
-                <Body
-                  kind={fileKind(doc.path)}
-                  path={doc.path}
-                  source={doc.source}
-                />
-                {#snippet pending()}{/snippet}
-              </svelte:boundary></RegionBoundary
-            >
+            <RegionBoundary part="files">
+              <LateModule
+                load={() => import("../files/viewer/FileBody.svelte")}
+              >
+                {#snippet children({ default: Body })}
+                  <Body
+                    kind={fileKind(doc.path)}
+                    path={doc.path}
+                    source={doc.source}
+                  />
+                {/snippet}
+              </LateModule>
+            </RegionBoundary>
           </div>
         {:else}
           <div data-slot="doc-body" class="min-h-0 overflow-auto fold-room-0">
             {#if extension === "md" || extension === "markdown"}
               <!-- The markdown loads when a document needs it: an artifact's own
                tab mounts the lightbox and seldom opens a document. -->
-              <RegionBoundary part="files"
-                ><svelte:boundary>
-                  {const Body = $derived(
-                    (await import("../MessageBody.svelte")).default
-                  )}
-                  <Body source={doc.content} />
-                  {#snippet pending()}{/snippet}
-                </svelte:boundary></RegionBoundary
-              >
+              <RegionBoundary part="files">
+                <LateModule load={() => import("../MessageBody.svelte")}>
+                  {#snippet children({ default: Body })}
+                    <Body source={doc.content} />
+                  {/snippet}
+                </LateModule>
+              </RegionBoundary>
             {:else if extension === "json"}
               <OutputBlock language="json" text={pretty(doc.content)} />
             {:else}

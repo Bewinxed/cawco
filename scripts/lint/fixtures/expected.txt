@@ -176,6 +176,9 @@ scripts/lint/fixtures/design/planted-house-elements.svelte:10:1 house/no-native-
 scripts/lint/fixtures/design/planted-house-elements.svelte:13:3 house/bar-item-from-kit
 scripts/lint/fixtures/design/planted-house-elements.svelte:16:3 house/bar-item-from-kit
 scripts/lint/fixtures/design/PlantedChip.svelte:7:1 house/one-chip
+scripts/lint/fixtures/design/planted-late-module.svelte:3:21 house/late-module
+scripts/lint/fixtures/design/planted-late-module.svelte:4:27 house/late-module
+scripts/lint/fixtures/design/planted-late-module.svelte:10:26 house/late-module
 scripts/lint/fixtures/design/planted-lone-frame.svelte:8:22 house/lone-frame
 scripts/lint/fixtures/design/planted-lone-frame.svelte:12:1 house/lone-frame
 scripts/lint/fixtures/design/planted-one-chip.svelte:6:14 house/one-chip

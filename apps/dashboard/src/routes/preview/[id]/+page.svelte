@@ -49,6 +49,7 @@
   import tabBones from "#lib/components/ui/skeleton/bones/files-preview-tab.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { reveal } from "#lib/platform/arrives.js";
+  import LateModule from "#lib/platform/LateModule.svelte";
   import { browser } from "$app/env";
   import { afterNavigate, goto, replaceState } from "$app/navigation";
   import { page } from "$app/state";
@@ -162,43 +163,53 @@
     class="flex h-dvh flex-col overflow-hidden fold-flat p-items"
   >
     {#if session.refused}
-      {const EmptyState = $derived((await downStatesModule()).EmptyState)}
+      {const refused = $derived(session.refused)}
       <div class="flex min-h-0 flex-1 flex-col" in:reveal>
-        <EmptyState
-          kind="failed"
-          line={session.refused}
-          primary={{ href: "/session", label: previewWords.tabBack }}
-          scene="artifact-failed"
-          title={previewWords.tabNotOpened}
-        />
+        <LateModule load={downStatesModule}>
+          {#snippet children({ EmptyState })}
+            <EmptyState
+              kind="failed"
+              line={refused}
+              primary={{ href: "/session", label: previewWords.tabBack }}
+              scene="artifact-failed"
+              title={previewWords.tabNotOpened}
+            />
+          {/snippet}
+        </LateModule>
       </div>
     {:else if session.late}
       <!-- The hub hasn't said what this tab shows: asked again by itself, or now. -->
-      {const EmptyState = $derived((await downStatesModule()).EmptyState)}
       <div class="flex min-h-0 flex-1 flex-col" in:reveal>
-        <EmptyState
-          pad="pane"
-          kind="offline"
-          line={previewWords.tryingAgain}
-          retry={() => session.follow(id)}
-          reads={false}
-          scene="preview-hub"
-          title={commentWords.hubAway}
-        />
+        <LateModule load={downStatesModule}>
+          {#snippet children({ EmptyState })}
+            <EmptyState
+              pad="pane"
+              kind="offline"
+              line={previewWords.tryingAgain}
+              retry={() => session.follow(id)}
+              reads={false}
+              scene="preview-hub"
+              title={commentWords.hubAway}
+            />
+          {/snippet}
+        </LateModule>
       </div>
     {:else if instanceId && preview?.artifact.kind === "browser"}
-      {const EmptyState = $derived((await downStatesModule()).EmptyState)}
       <div class="flex min-h-0 flex-1 flex-col" in:reveal>
-        <EmptyState
-          kind="failed"
-          line={previewWords.tabBrowserLine}
-          primary={{
-            href: session.sessionHref(instanceId),
-            label: previewWords.openSession(ownerName),
-          }}
-          scene="artifact-failed"
-          title={previewWords.tabBrowserTitle}
-        />
+        <LateModule load={downStatesModule}>
+          {#snippet children({ EmptyState })}
+            <EmptyState
+              kind="failed"
+              line={previewWords.tabBrowserLine}
+              primary={{
+                href: session.sessionHref(instanceId),
+                label: previewWords.openSession(ownerName),
+              }}
+              scene="artifact-failed"
+              title={previewWords.tabBrowserTitle}
+            />
+          {/snippet}
+        </LateModule>
       </div>
     {:else}
       <SkeletonOf

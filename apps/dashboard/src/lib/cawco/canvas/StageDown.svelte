@@ -5,6 +5,7 @@
   is only on its way to where it is served now.
 -->
 <script lang="ts">
+  import LateModule from "#lib/platform/LateModule.svelte";
   import { pageVisible } from "../page-visible.svelte";
   import { downStatesModule } from "../preview/down-states-module";
   import { FrameAgain } from "../preview/frame-again.svelte";
@@ -34,12 +35,16 @@
   {#if again.coming}
     <div class="absolute inset-0 ground-here"></div>
   {:else}
-    {const FrameDown = $derived((await downStatesModule()).FrameDown)}
-    <FrameDown
-      class="absolute inset-0"
-      down={stage.down.down}
-      onretry={() => stage.reload()}
-      why={stage.down.why}
-    />
+    {const { down, why } = $derived(stage.down)}
+    <LateModule load={downStatesModule}>
+      {#snippet children({ FrameDown })}
+        <FrameDown
+          class="absolute inset-0"
+          {down}
+          onretry={() => stage.reload()}
+          {why}
+        />
+      {/snippet}
+    </LateModule>
   {/if}
 {/if}
