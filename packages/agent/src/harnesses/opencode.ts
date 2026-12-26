@@ -1570,6 +1570,11 @@ class StillAtWork extends Schema.TaggedError<StillAtWork>()("StillAtWork", {
   message: Schema.String,
 }) {}
 
+/** A session that isn't handed on now: the server it is on didn't answer within its time. */
+class ServerSilent extends Schema.TaggedError<ServerSilent>()("ServerSilent", {
+  message: Schema.String,
+}) {}
+
 /** Refuses the move of session `ids[0]` while a turn of it, or of a subagent of its, `ids`, runs. */
 const refuseRunning = async (
   source: OpencodeClient,
@@ -3737,9 +3742,10 @@ class OpencodeHarness implements Harness<"opencode"> {
         console.warn(
           `[opencode] handoff ${session.instanceId}: ${old.procId}/${old.pid} didn't say whether its turn runs: ${asked.reason}`
         );
-        throw new Error(
-          "This message wasn't sent: this session's OpenCode server isn't answering. Send it again later."
-        );
+        throw new ServerSilent({
+          message:
+            "This message wasn't sent: this session's OpenCode server isn't answering. Send it again later.",
+        });
       }
       if (this.#handing.has(sessionId)) {
         return;
@@ -4074,6 +4080,9 @@ class OpencodeHarness implements Harness<"opencode"> {
           console.warn(
             `[opencode] handoff ${session.instanceId} deferred: ${errorText(error)}`
           );
+          if (error instanceof ServerSilent) {
+            session.heldBySilence();
+          }
         }
       })
     );

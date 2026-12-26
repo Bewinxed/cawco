@@ -193,6 +193,7 @@ import {
   type ServerLife,
   sessionIdOf,
   subagentsRunning,
+  unreachable,
   waitForMcp,
 } from "./opencode-client";
 import {
@@ -251,6 +252,16 @@ export const askOpencode = readOpencode;
  * last one ends.
  */
 const STALLED_TURN_MS = 3 * 60_000;
+
+/**
+ * How long OpenCode may take to take in what is sent before it is asked
+ * whether it answers at all ({@link OpencodeSession.#handedLate}). Ours:
+ * taking it in is a write to its database, done in well under a second.
+ */
+const HANDED_LATE_MS = 15_000;
+
+/** How often a prompt is sent when its connection breaks and the server answers again. Ours: one more is enough after a server stood still. */
+const PROMPT_TRIES = 3;
 
 const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 let lastIdMs = 0;
@@ -1593,6 +1604,8 @@ export class OpencodeSession implements HarnessSession {
   /** Armed while a turn waits on the provider without any server event; see STALLED_TURN_MS. */
   /** Ends the stall notice's wait, while one is armed. */
   #stallTimer: (() => void) | undefined;
+  /** When its server's silence was said; undefined since that server last gave a sign of life. */
+  #silenceSaid: number | undefined;
   /**
    * The events of a session reattached mid-turn, kept until its turn so far
    * is read back ({@link watchResumedTurn}): a call's end names neither its
@@ -1714,17 +1727,18 @@ export class OpencodeSession implements HarnessSession {
     // is. A skill that does not load fails the session with why, and every
     // send it was handed fails with it.
     let skillsLoaded: Promise<void> | undefined;
-    this.#handOver = async (send, forTurn = true) => {
-      const unconnected = await admitted;
-      return await options.handOver(forTurn, async () => {
-        await this.#sayUnconnected(unconnected);
-        await this.#applySettings();
-        await this.#syncInstructions();
-        skillsLoaded ??= this.#loadSkills(options.skills).catch(takesNoWork);
-        await skillsLoaded;
-        return await send();
+    this.#handOver = (send, forTurn = true) =>
+      this.#handedLate(async () => {
+        const unconnected = await admitted;
+        return await options.handOver(forTurn, async () => {
+          await this.#sayUnconnected(unconnected);
+          await this.#applySettings();
+          await this.#syncInstructions();
+          skillsLoaded ??= this.#loadSkills(options.skills).catch(takesNoWork);
+          await skillsLoaded;
+          return await send();
+        });
       });
-    };
   }
 
   /** A turn is open: the hub is owed its end (a `result` frame). Recorded on disk as well. */
@@ -1980,6 +1994,7 @@ export class OpencodeSession implements HarnessSession {
       return;
     }
     // Any event off the wire is a sign of life: only a truly silent turn trips the stall notice.
+    this.#silenceSaid = undefined;
     this.#noteServerActivity();
     if (passedOver(event)) {
       return;
@@ -4125,18 +4140,99 @@ export class OpencodeSession implements HarnessSession {
       STALLED_TURN_MS,
       Effect.sync(() => {
         this.#stallTimer = undefined;
-        if (!this.#waitsOnProvider) {
-          return;
-        }
-        this.#ctx.frame({
-          type: "system",
-          subtype: "provider_stalled",
-          session_id: this.sessionId ?? undefined,
-          content:
-            "Still waiting on the provider with no output — the turn is open and may yet complete. If this persists, interrupt and retry.",
-        });
+        detach(this.#sayStalled(), "sayStalled");
       })
     );
+  }
+
+  /** Whether OpenCode's server answers now, asked within its time. */
+  #serverAnswers(): Promise<boolean> {
+    return askOpencode((options) => this.#client.server.info(options)).then(
+      ({ kind }) => kind === "answered",
+      () => false
+    );
+  }
+
+  /**
+   * `send`, and a word in the session once OpenCode has not taken it in for
+   * {@link HANDED_LATE_MS} and answers nothing else either. It is not given up
+   * then: a server that stood still takes in what lies in its socket as it
+   * goes on, so a message said to be refused would be read after all, and
+   * twice once it was sent again. It stays on its way, those behind it owed,
+   * until the server answers or ends.
+   */
+  async #handedLate<A>(send: () => Promise<A>): Promise<A> {
+    let going = true;
+    const letGo = later(
+      "opencode handed late",
+      HANDED_LATE_MS,
+      Effect.sync(() => {
+        detach(
+          this.#serverAnswers().then((answers) => {
+            if (going && !answers && !this.#lifetime.signal.aborted) {
+              this.#sayServerSilent();
+            }
+          }),
+          "handedLate"
+        );
+      })
+    );
+    try {
+      return await send();
+    } finally {
+      going = false;
+      letGo();
+    }
+  }
+
+  /** What is held for it until it is handed on ({@link #drainQueue}) waits on a server that doesn't answer. */
+  heldBySilence(): void {
+    if (this.#queue.length > 0) {
+      this.#sayServerSilent();
+    }
+  }
+
+  /** Once, until the server gives a sign of life. */
+  #sayServerSilent(): void {
+    if (this.#silenceSaid !== undefined) {
+      return;
+    }
+    this.#silenceSaid = Date.now();
+    this.#ctx.frame({
+      type: "system",
+      subtype: "provider_stalled",
+      // One of its own: the same words said again later are said again.
+      uuid: crypto.randomUUID(),
+      session_id: this.sessionId ?? undefined,
+      content:
+        "OpenCode's server isn't answering. What was sent here waits, and goes on once it answers.",
+    });
+  }
+
+  /** Says the turn's silence, and whose it is: OpenCode's own, when it doesn't answer either, else the provider's. */
+  async #sayStalled(): Promise<void> {
+    const answers = await this.#serverAnswers();
+    // Something came, or the turn ended, while OpenCode was asked.
+    if (
+      this.#stallTimer !== undefined ||
+      !this.#waitsOnProvider ||
+      this.#lifetime.signal.aborted
+    ) {
+      return;
+    }
+    if (!answers) {
+      this.#sayServerSilent();
+      return;
+    }
+    this.#ctx.frame({
+      type: "system",
+      subtype: "provider_stalled",
+      // One of its own: the same words said again later are said again.
+      uuid: crypto.randomUUID(),
+      session_id: this.sessionId ?? undefined,
+      content:
+        "Still waiting on the provider with no output — the turn is open and may yet complete. If this persists, interrupt and retry.",
+    });
   }
 
   /** The turn waits on `id` (a parked ask, a running tool call): the provider is not the one silent. */
@@ -4372,7 +4468,7 @@ export class OpencodeSession implements HarnessSession {
     const handed = holdRestart("write", `prompt:${messageID}`);
     const now = this.#sendsNow.delete(messageID);
     try {
-      await this.#client.session.prompt({
+      await this.#promptOnce({
         sessionID: this.#opencodeSessionId(),
         id: messageID,
         text: marked,
@@ -4400,6 +4496,32 @@ export class OpencodeSession implements HarnessSession {
     } finally {
       handed();
       this.#drained(messageID);
+    }
+  }
+
+  /**
+   * `input` in the session's inbox, once. A connection that broke under it (a
+   * server that stood still closes the ones it kept waiting as it goes on)
+   * says nothing of whether it arrived, so it is sent again to a server that
+   * answers: OpenCode takes an id once ("Sending the same ID again returns
+   * the original item instead of adding a second one, so retries are safe").
+   */
+  async #promptOnce(
+    input: { id: string } & Parameters<OpencodeClient["session"]["prompt"]>[0]
+  ): Promise<void> {
+    for (let tries = 1; ; tries += 1) {
+      try {
+        await this.#client.session.prompt(input);
+        return;
+      } catch (error) {
+        if (
+          !unreachable(error) ||
+          tries === PROMPT_TRIES ||
+          (await this.#endedWithServer())
+        ) {
+          throw error;
+        }
+      }
     }
   }
 
@@ -4484,7 +4606,7 @@ export class OpencodeSession implements HarnessSession {
       await this.#handOver(async () => {
         const text = await this.#withSkillMarkers(words);
         this.#keptNotes.add(messageID);
-        await this.#client.session.prompt({
+        await this.#promptOnce({
           sessionID: this.#opencodeSessionId(),
           id: messageID,
           text,
