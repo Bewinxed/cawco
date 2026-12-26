@@ -64,6 +64,9 @@
    * may carry a control (an attachment's remove) and the chip keeps one
    * fill, one edge and one press.
    *
+   * In a line of words it runs the way its own name does, so the line round
+   * it takes its direction from the words beside it and never from the name.
+   *
    * Its layout is the part's, never its caller's: a `tray` chip's lead and
    * trail stand a step in from its ends, a glyph's box each, its parts a
    * step apart (an attachment's: its thumb or glyph, its name, its size and
@@ -176,6 +179,7 @@
     ),
   })}
   data-chip={variant}
+  dir={inline ? "auto" : undefined}
   {...rest}
 >
   {#if onpress && as === "span"}

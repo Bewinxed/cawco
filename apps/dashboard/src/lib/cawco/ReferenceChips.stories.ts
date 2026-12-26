@@ -75,6 +75,14 @@ export const PictureByItsPath = {
   args: { source: `The new mark is in:\n\n![Logo](${PICTURE})` },
 };
 
+/** Arabic words after a chip: the line runs from the right, the chip's own name from the left. */
+export const ArabicAfterAChip = {
+  args: {
+    source:
+      "[Tray chip overflow on a phone](cawco:task/cockpit/tsk-142) انتهى، والنتيجة في `main`.",
+  },
+};
+
 /** What an update did: something added, something updated, something deleted. */
 export const ChangedNewUpdatedGone = {
   args: {

@@ -693,6 +693,7 @@
     // to the attribute's name alone.
     span.setAttribute("data-mention-chip", "");
     span.dataset.chip = "inline";
+    span.dir = "auto";
     span.contentEditable = "false";
     span.dataset.mention = chip.serialised;
     span.dataset.copies = chip.serialised;
