@@ -2,8 +2,9 @@
  * What stands where a design would when it can't be drawn: a story that
  * threw, or a states file that didn't load. The house's empty state
  * (preview empty-page.ts), as the pane's own failures and a preview's down
- * page draw it: the figure, what couldn't be drawn, how its agent stands to
- * it, Try again, and the error's own words under Show details.
+ * page draw it: the figure, what couldn't be drawn, the file that is missing
+ * where the error names one, how its agent stands to it, Try again, and the
+ * error's own words under Show details.
  *
  * On a page a person uses, the error goes to the design's agent through the
  * overlay (core page-faults.ts), which answers what the agent has been told
@@ -68,12 +69,24 @@ const agentLine = (
 const saidOf = ({ column, file, line, message }: PageError): string =>
   file ? `${message}\n${file}:${line ?? 1}:${column ?? 1}` : message;
 
-/** `card`'s line kept to what the agent has been told, for as long as the card stands. */
-function followTold(card: HTMLElement, message: string): void {
+/** An import of a file that isn't there, as Vite's import analysis says it on a stage and Rolldown in a build: what was imported, and by which file. */
+const UNRESOLVED =
+  /(?:Failed to resolve import|Could not resolve) "([^"]+)" from "([^"]+)"/u;
+
+/** What `message` says is missing, in words; empty where it names nothing. */
+const missingLine = (message: string): string => {
+  const [, missing, from] = UNRESOLVED.exec(message) ?? [];
+  return missing && from ? graphWords.missingImport(missing, from) : "";
+};
+
+/** `card`'s line, `lead` and then what the agent has been told, kept so for as long as the card stands. */
+function followTold(card: HTMLElement, lead: string, message: string): void {
   const line = card.querySelector("p");
   const heard = (event: Event) => {
     const { detail } = event as CustomEvent<DesignFaultsTold>;
-    line?.replaceChildren(agentLine(detail, message));
+    line?.replaceChildren(
+      [lead, agentLine(detail, message)].filter(Boolean).join(" ")
+    );
   };
   addEventListener(DESIGN_FAULTS_TOLD_EVENT, heard);
   letGo.set(card, () => removeEventListener(DESIGN_FAULTS_TOLD_EVENT, heard));
@@ -93,16 +106,17 @@ export function faultCard(fault: CardFault): HTMLElement {
   card.dataset.slot = EMPTY_SLOT;
   card.className = "cawco-ui";
   card.setAttribute("role", "alert");
+  const lead = missingLine(error.message);
   card.innerHTML = emptyMarkup({
-    // An empty line stands for none until the overlay says how its agent stands.
-    line: "",
+    // What is missing at once; how its agent stands once the overlay says it.
+    line: lead,
     picture: figureBox(figure),
     title,
     ways: failedWays({ code, text: saidOf(error) }),
   });
   card.querySelector("[data-again]")?.addEventListener("click", again);
   if (told) {
-    followTold(card, error.message);
+    followTold(card, lead, error.message);
     dispatchEvent(
       new CustomEvent<DesignFault>(DESIGN_FAULT_EVENT, {
         detail: {

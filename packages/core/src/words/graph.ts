@@ -419,6 +419,9 @@ export const graphWords = {
     compile: (name: string) => `${name} doesn't build`,
     page: (name: string) => `${name} didn't load`,
   },
+  /** Under that title, before how its agent stands, where the error names a file that isn't there: what is missing, as the import writes it, and the file that imports it. */
+  missingImport: (missing: string, from: string) =>
+    `${from} imports ${missing}, which isn't there.`,
   /**
    * Under a section or a story that failed, on a page the person sees: how
    * its agent stands to it (hub marks.ts `errorsOwed`). `told`: a session
