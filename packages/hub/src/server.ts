@@ -4712,9 +4712,8 @@ export const createServer = (
       );
     }
   });
-  if (db.accounts.leaves().length > 0) {
-    tickLeaves();
-  }
+  // The sign-outs that waited for their sessions when the hub went.
+  tickLeaves();
 
   /** A PATCH changes the live harness first; its receipt files the stored mode. Why it did not, as the PATCH answers it. */
   const applyPermissionMode = async (row: InstanceRow, mode: string) => {
