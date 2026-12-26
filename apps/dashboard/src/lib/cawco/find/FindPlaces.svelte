@@ -92,11 +92,13 @@
       breathes: place.live,
       glyph: place.glyph,
       key: place.key,
+      // What the turn acted on (a call's command), as its line says it.
+      facts: place.word ? [place.word] : [],
       meta: [],
       reason: { source: "", parts: place.excerpt },
       secrets: secretsIn(place.excerpt),
       spoken: [place.title, place.word, words].filter(Boolean).join(", "),
-      state: { tone: place.live ? "live" : "quiet", word: place.word },
+      state: { tone: place.live ? "live" : "quiet", word: "" },
       title: place.title,
       titleParts: [{ matched: false, text: place.title }],
     };
@@ -310,7 +312,7 @@
            scrolls, as the find field names it. The listbox is as tall as
            its rows, up to the layer's cap (sizesToContent). -->
       <div
-        class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto p-rows fold-flat pt-0"
+        class="@container/find-row isolate flex min-h-0 flex-auto flex-col overflow-y-auto p-rows fold-flat pt-0"
         aria-label={findInWords.places}
         id={placesId(find.viewId)}
         onmousedown={keepField}

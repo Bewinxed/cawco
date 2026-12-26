@@ -561,6 +561,7 @@
 @custom-variant tone-done (&[data-tone="done"]);
 @custom-variant tone-fail (&[data-tone="fail"]);
 @custom-variant tone-live (&[data-tone="live"]);
+@custom-variant tone-off (&[data-tone="off"]);
 @custom-variant tone-ok (&[data-tone="ok"]);
 @custom-variant variant-flat (&[data-variant="flat"]);
 @custom-variant variant-list (&[data-variant="list"]);

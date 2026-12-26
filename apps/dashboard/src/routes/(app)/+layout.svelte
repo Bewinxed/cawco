@@ -12,6 +12,8 @@
   import CanvasStages from "#lib/cawco/canvas/CanvasStages.svelte";
   import { ensureConnected } from "#lib/cawco/client.svelte.js";
   import { GROUPS } from "#lib/cawco/config/sections.js";
+  import { providePlaces } from "#lib/cawco/find/place-marks.js";
+  import { livePlaces } from "#lib/cawco/find/place-marks-live.js";
   import Onboarding from "#lib/cawco/first-run/Onboarding.svelte";
   import { PREFETCHES as CAW_PREFETCHES } from "#lib/cawco/home/Caw.svelte";
   import {
@@ -64,6 +66,9 @@
   // Every message's markdown under the app draws its references and skill
   // chips from the live store (markdown-fleet.ts).
   provideMarkdownFleet(() => liveMarkdown);
+  // Every finder row under the app wears its project's and machine's own
+  // marks from the stores (find/place-marks.ts).
+  providePlaces(livePlaces);
 
   /**
    * Where toasts appear. A phone's bottom edge belongs to the composer, so

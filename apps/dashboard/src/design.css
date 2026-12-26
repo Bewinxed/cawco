@@ -2333,6 +2333,26 @@
   grid-template-columns: subgrid;
   align-items: center;
 }
+/* A list of finder rows (cawco/find FindRow): one grid every row spans and
+   reads its columns off (`--find-cols: subgrid`), the glyph, the title, the
+   project and what else tells it apart. The last two are as wide as the
+   widest value shown, up to a share of the list, and take nothing where no
+   row stands anything in them; the title has the rest. Its container
+   (`@container/find-row`) stands on this box or round it, never on a row,
+   which would size nothing. What else stands in the list spans it; a part
+   of the list with bones of its own (FindRowsBones) stands its rows on the
+   list's columns, so every part's names start on the same lines. */
+@utility find-rows {
+  --find-cols: subgrid;
+  display: grid;
+  grid-template-columns:
+    max-content minmax(0, 1fr)
+    fit-content(26%) fit-content(30%);
+  align-content: start;
+  & > :where(*) {
+    grid-column: 1 / -1;
+  }
+}
 /* An inline chip's raised section (ui/chip `chipSections`): its lead or its
    trail, one step above the chip with the step's own ring and shadow
    (`lift`), as every raised piece has; its ring parts it from the name. With

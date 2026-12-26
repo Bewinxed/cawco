@@ -6,8 +6,8 @@
    * ComposerStack `straight`), at its width, the card rising out of the
    * pill with it and folding back into it; its rows inset as a menu's
    * (`p-rows`).
-   * Flat rows in one group. Its rows are the finder's rows, whole: a long
-   * title clips on the desk only past the menu's width, and wraps on a phone.
+   * Flat rows in one group, up to eight (six on a phone), all in view: the finder's rows
+   * whole (FindRow), which lead with the title and draw state as a mark.
    * On a phone a finger swipes it down into the pill (`swipe`), the words
    * typed after the "@" staying as they are.
    * It is placed by the stack's card, which its box is stood in.
@@ -79,7 +79,7 @@
 >
   <div
     {id}
-    class="isolate flex flex-col p-rows empty:p-0"
+    class="@container/find-row find-rows isolate p-rows empty:p-0"
     aria-label="Name a session or machine"
     role="listbox"
     {@attach phone ? swipe(ondismiss) : undefined}
