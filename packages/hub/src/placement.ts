@@ -260,7 +260,11 @@ const runsOutBy = (
     how.now
   );
 
-/** An explicit pick: the account it names by id, nickname or email. */
+/**
+ * An explicit pick: the account it names by id, by the name the hub's lines
+ * give it (core `accountNameAmong`), or by its nickname, organization or
+ * email.
+ */
 export const namedIn = (
   accounts: readonly Account[],
   asked: string
@@ -269,8 +273,12 @@ export const namedIn = (
   return (
     accounts.find((account) => account.id === asked) ??
     accounts.find(
+      (account) => accountNameAmong(account, accounts).toLowerCase() === lower
+    ) ??
+    accounts.find(
       (account) =>
         account.label?.toLowerCase() === lower ||
+        account.identity?.organization?.toLowerCase() === lower ||
         account.email?.toLowerCase() === lower
     )
   );

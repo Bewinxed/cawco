@@ -42,9 +42,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { RUNNER_NAME } from "../packages/core/src/boundary-nesting";
 import { BROWSER_PORTS } from "../packages/core/src/browser";
 import { CLAUDE_DIR_NAME } from "../packages/core/src/claude-dirs";
 import {
+  commandLines,
   processArgs,
   processTable,
 } from "../packages/core/src/process-identity";
@@ -157,16 +159,28 @@ const WAY_OUT = [
  * A sessiond the agent detached (`setsid`) is reparented to init once this
  * machine ends without sweeping (a KILL to it or its process group), and
  * {@link descendants} never sees it again; its environment still names the
- * stack.
+ * stack. macOS shows no environment of a program of its own, and a boundary's
+ * runner is one (`/bin/bash`): each is known by its FIFO under the stack, the
+ * last of its arguments (agent boundary/state.ts `fifoOf`).
  */
 const marked = async (stack: string): Promise<number[]> => {
   const line = `${MARK}=${stack}`;
+  const runners = (await commandLines())
+    .filter(
+      ({ command }) =>
+        command.includes(` ${RUNNER_NAME} ${stack}/`) &&
+        command.endsWith(".fifo")
+    )
+    .map(({ pid }) => pid);
   const rows = (await processTable()).filter(
     (row) => row.pid !== process.pid && !row.state.startsWith("Z")
   );
   const named = await Promise.all(
     rows.map(async (row) =>
-      (await processArgs(row.pid))?.env.includes(line) ? row.pid : undefined
+      runners.includes(row.pid) ||
+      (await processArgs(row.pid))?.env.includes(line)
+        ? row.pid
+        : undefined
     )
   );
   return named.filter((pid): pid is number => pid !== undefined);

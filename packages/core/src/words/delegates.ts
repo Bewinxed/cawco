@@ -181,6 +181,10 @@ export const delegateAnswerWords = {
     `Its work item had ${ITEM_OVER[state] ?? `ended ${state}`}${error ? `: ${unstopped(error.split("\n")[0])}` : ""}.`,
   /** Refused: the ask is closed, or its session takes no turn again. */
   notRecorded: "Your answer was not recorded and nothing was sent.",
+  /** What the delegate reads of a call its parent denied. */
+  denied: "Your parent session denied this call, so it did not run.",
+  /** What it reads of a question its parent closed with no answer. */
+  dismissed: "Your parent session closed this question without answering it.",
 };
 
 /** Dollars as the hub says money: "$4.17". */
