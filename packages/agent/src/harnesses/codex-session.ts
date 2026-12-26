@@ -634,6 +634,9 @@ const goneThread = (error: unknown): never => {
     : error;
 };
 
+/** Why CawCo ends a session's commands itself: it was interrupted, or its work item ended. */
+type CommandsEnd = Parameters<typeof codexWords.commandStopped>[1];
+
 class CodexSession implements HarnessSession {
   readonly harness = "codex" as const;
   sessionId: string | null = null;
@@ -699,8 +702,8 @@ class CodexSession implements HarnessSession {
   >();
   /** The commands it left running past its last turn, by item id ({@link #readTerminals}). */
   readonly #terminals = new Map<string, string>();
-  /** The commands CawCo ends itself, by item id: their ends begin no turn ({@link #tellEnded}). */
-  readonly #ending = new Set<string>();
+  /** The commands CawCo ends itself, by item id, and why: their ends begin no turn ({@link #tellEnded}). */
+  readonly #ending = new Map<string, CommandsEnd>();
   /** Of {@link #ending}, those said ended as Codex ended them ({@link #endCommands}): an end Codex still says is not said twice. */
   readonly #endSaid = new Set<string>();
   /** What it is told of commands that ended while it was taken back, until it is attached. */
@@ -1624,7 +1627,8 @@ class CodexSession implements HarnessSession {
 
   /** A command of its own ended; one that ran on past its turn (`background`, or ended at rest) is its transcript's row too, the one a stored read gives it (codex-items.ts `backgroundEnd`). */
   #commandEnded(item: CommandItem, background: boolean): void {
-    const ending = this.#ending.delete(item.id);
+    const ending = this.#ending.get(item.id);
+    this.#ending.delete(item.id);
     if (!(background || this.#resting)) {
       return;
     }
@@ -1663,10 +1667,10 @@ class CodexSession implements HarnessSession {
    * waits on a build or a test run goes on with it. Codex keeps what the
    * command printed for a poll of its terminal and never tells the model it
    * ended (core `unified_exec/async_watcher.rs`: its end is an event for the
-   * client alone). One CawCo ended (`ending`, {@link #ending}) is put into
-   * the thread's history for its next turn instead.
+   * client alone). One CawCo ended (`ending`, {@link #ending}) is said as
+   * that, in the thread's history for its next turn.
    */
-  #tellEnded(item: CommandItem, ending: boolean): void {
+  #tellEnded(item: CommandItem, ending: CommandsEnd | undefined): void {
     const thread = this.sessionId;
     if (
       !(thread && this.#resting) ||
@@ -1680,10 +1684,10 @@ class CodexSession implements HarnessSession {
       item.exitCode === null || item.exitCode < 0
         ? ""
         : `Exit code ${item.exitCode}\n`;
-    const words = workWords.commandEnded(
-      item.command,
-      `${code}${outputTail(item.aggregatedOutput ?? "")}`
-    );
+    const printed = `${code}${outputTail(item.aggregatedOutput ?? "")}`;
+    const words = ending
+      ? codexWords.commandStopped(item.command, ending, printed)
+      : workWords.commandEnded(item.command, printed);
     if (this.#recall) {
       this.#endedAway.push(words);
       return;
@@ -2461,7 +2465,7 @@ class CodexSession implements HarnessSession {
     if (!threadId) {
       return;
     }
-    await this.#endCommands(threadId, async () => {
+    await this.#endCommands(threadId, "interrupted", async () => {
       if (turnId) {
         await this.#peer.request("turn/interrupt", { threadId, turnId });
       }
@@ -2469,17 +2473,18 @@ class CodexSession implements HarnessSession {
   }
 
   /**
-   * Every command it runs ended, once `first` is done, and none of their ends
-   * begins a turn. Codex ends a terminal it cleans and says no more of it
+   * Every command it runs ended for `why`, once `first` is done, and none of
+   * their ends begins a turn. Codex ends a terminal it cleans and says no more of it
    * (0.180.0: no `item/completed`), so the end of each it no longer lists is
    * said here: held as running, it kept the session from sleeping for good.
    */
   async #endCommands(
     threadId: string,
+    why: CommandsEnd,
     first: () => Promise<void> = () => Promise.resolve()
   ): Promise<void> {
     for (const id of this.#ownCommands()) {
-      this.#ending.add(id);
+      this.#ending.set(id, why);
     }
     await first();
     await this.#peer.request("thread/backgroundTerminals/clean", { threadId });
@@ -2513,7 +2518,7 @@ class CodexSession implements HarnessSession {
   /** {@link HarnessSession.endBackground}. */
   async endBackground(): Promise<void> {
     if (this.sessionId && !this.#state.exited) {
-      await this.#endCommands(this.sessionId);
+      await this.#endCommands(this.sessionId, "finished");
     }
   }
 

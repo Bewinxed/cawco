@@ -8,6 +8,18 @@ export const codexWords = {
     return `cawco: this workspace's boundary stopped and another was started, so what ran in it was cut off: ${commands.map((command) => `\`${command}\``).join(", ")}. Start ${it} again if you still need ${it}.`;
   },
   /**
+   * CawCo ended a command the session had running, one of the turn it cut or
+   * one kept from before, as it was interrupted or its work item ended:
+   * Codex's own word on an interrupt is that its commands may still run.
+   * `printed` is what is known of its end.
+   */
+  commandStopped: (
+    command: string,
+    why: "finished" | "interrupted",
+    printed: string
+  ) =>
+    `[CawCo] ${why === "interrupted" ? "The interrupt" : "Your work item's end"} also ended this command you had running: ${command}${printed ? `\n\n${printed}` : ""}`,
+  /**
    * How a command that has to last is run, in a session's instructions. Codex
    * ends what a command leaves behind it (openai/codex#70729, #10860), and
    * without a terminal a command it keeps can be lost while the model looks
