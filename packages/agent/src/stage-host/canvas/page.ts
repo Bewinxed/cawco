@@ -266,6 +266,8 @@ interface LiveEntry {
     module: string;
     thrown: () => Promise<{ error: unknown } | null>;
   };
+  /** The section of states file `file` held by this document on its stage, which hears of each save that reaches it (host.ts `SECTION_HELD`). */
+  hold: (file: string) => void;
   /** Vite's module runner, from the Vite serving the page. */
   moduleRunner: () => Promise<RunnerModule>;
   /** The page's one instance of the module at `address` on the stage: out of the document's packs (host link.ts), else imported at its address. */
@@ -283,15 +285,25 @@ export interface FrameEntry {
   shared: () => Promise<StoryStands>;
 }
 
-/** A width's document, open and its entry run (frame-doc.ts `openFrame`). */
+/** A width's document, open and its entry run (frame-doc.ts `openFrame`): one load of its iframe, which may load another. */
 export interface WidthFrame {
+  /** Its iframe loaded again; answers the document that comes. */
+  readonly again: () => Promise<WidthFrame>;
+  /** A load of it anew was asked for: Vite's, for what happened on the stage, or one behind the person's own hand in it. */
+  readonly asked: boolean;
   readonly doc: Document;
+  /** What `work`, code of the document's, answers; rejected with frame-doc.ts `DocumentWent` once the document goes, since it never answers then. */
+  readonly during: <T>(work: Promise<T>) => Promise<T>;
   /** The edition the stage served it at (core `EDITION_META`); null for a build's. */
   readonly edition: number | null;
   readonly el: HTMLIFrameElement;
   readonly entry: FrameEntry;
+  /** It went: its iframe loads another ({@link WidthFrame.next}), or was taken out. */
+  readonly gone: boolean;
   /** Where its drawings stand, one under another from its top. */
   readonly holder: HTMLElement;
+  /** The document that comes to stand in its iframe after it; rejected where that ran no entry. */
+  readonly next: Promise<WidthFrame>;
   readonly win: Window & typeof globalThis;
 }
 
@@ -748,6 +760,8 @@ declare global {
   /** The window events of the stage's HMR: its client module (host.ts) dispatches each as Vite's `import.meta.hot` hears it. */
   interface WindowEventMap {
     "cawco:after-update": CustomEvent<null>;
+    /** Vite loads the document again for what happened on the stage: a file it serves moved, or its server went (host.ts `entryModule`). */
+    "cawco:reloading": CustomEvent<null>;
     "cawco:section": CustomEvent<SectionModule>;
     /** A module an update names didn't run: its own address in the document, as it stood. */
     "cawco:update-failed": CustomEvent<string>;
@@ -885,7 +899,7 @@ export interface Page {
     ready: Ready,
     into: { error?: PageError }
   ) => Mounted | undefined;
-  /** Hears each width's document its stories come to mount in: the first as it opens, and in a build one opened anew for a seeded story. */
+  /** Hears each width's document its stories come to mount in: the first as it opens, one that comes as that loads itself anew, and in a build one opened anew for a seeded story. */
   onFrame: (heard: (opened: WidthFrame) => void) => void;
   /** Its width's document opened, if it isn't yet: a section's load opens it otherwise. */
   open: () => void;
@@ -893,7 +907,7 @@ export interface Page {
   ownArgsOf: (section: Section, name: string) => Record<string, unknown>;
   readonly plans: Record<string, SectionPlan>;
   quietly: (promise: Promise<unknown>) => void;
-  /** Its width's document opened, which `frame` is from then on: never handed out here, as a promise keeps what it answered, and a build opens others after it. */
+  /** Its width's document stands, which `frame` is from then on; pending while the first opens, and while one that went is followed by the next. Never handed out here, as a promise keeps what it answered. */
   readonly ready: Promise<void>;
   /**
    * Story `name` of `section` made ready to mount, as Storybook does before

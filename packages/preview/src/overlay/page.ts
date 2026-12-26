@@ -771,16 +771,24 @@ watchFrames(
     }
   }
 );
+/** The element Tune's face is on, by its id; null while on none. */
+let tuneMarked: string | null = null;
 // A sheet's stage swapped a component in place (its sheet module says so on
 // each Vite HMR update), or a decision page's host drew a revision of its
-// program (decision-host, naming the program's hash): every pin's anchor is
+// program (decision-host, naming the program's hash), or a stage drew its
+// state in another document (`anew`, stage-host stage.ts): every pin's anchor is
 // read again, its source and chain with it, and every option marked again
 // from the stored picks, which a re-render does not carry over.
 addEventListener("cawco:hmr", (event) => {
-  const hash = (event as CustomEvent<{ pageHash?: unknown } | null>).detail
-    ?.pageHash;
+  const { anew, pageHash: hash } =
+    (event as CustomEvent<{ anew?: unknown; pageHash?: unknown } | null>)
+      .detail ?? {};
   if (typeof hash === "string" && PAGE_HASH.test(hash)) {
     pageHash = hash;
+  }
+  if (anew === true && tuneMarked !== null) {
+    // Read again, it is the element its line draws now: the face stands on it, and draws the change not kept yet on it.
+    tune.select({ ask: 0, id: tuneMarked });
   }
   revisions += 1;
   // Drawn again by its own framework: a node may hold another part now.
@@ -3129,6 +3137,7 @@ function tuneAsks(): Record<string, (message: HostMessage) => void> {
     [TUNE_MARK]: (message) => {
       const said = tuneMarkOf(message);
       if (said) {
+        tuneMarked = said.id;
         tune.mark(said);
       }
     },

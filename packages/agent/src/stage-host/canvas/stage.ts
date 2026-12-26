@@ -160,6 +160,7 @@ import { drawingBody, markBody, type StoryBody, wearScheme } from "./body";
 import { differences, partsRead } from "./diff";
 import { removeCard } from "./fault";
 import { forcedPlace } from "./forced";
+import { DocumentWent } from "./frame-doc";
 import { paintedBy } from "./ground";
 import {
   type Covers,
@@ -334,6 +335,10 @@ interface Still {
   start: { x: number; y: number };
   w: number;
 }
+
+/** Whether the document `el` stood in went (page.ts `WidthFrame.gone`): a document in no window. */
+const wentWith = (el: Element): boolean =>
+  el.ownerDocument.defaultView === null;
 
 /** An animation a reach set off, as first seen: its element, its frames and its timing. */
 interface Taken {
@@ -566,9 +571,7 @@ function mountDrawing(
   holding: Holding
 ): Live {
   was?.mounted?.unmount();
-  uncrop(drawing.body);
-  layerHolds.get(drawing.body)?.release();
-  layerHolds.delete(drawing.body);
+  letGoHolds(drawing.body);
   ready.frame?.take();
   drawing.body.replaceChildren();
   dress();
@@ -606,6 +609,13 @@ function cropDrawing({ body, frame }: Drawing, { crop }: Story): void {
 
 /** Each drawing's frame held round its layers, by its body: let go as the body mounts anew or is taken down. */
 const layerHolds = new WeakMap<HTMLElement, LayersHeld>();
+
+/** What holds drawing body `body` and its frame to its story, let go: its crop, its layers. */
+function letGoHolds(body: HTMLElement): void {
+  uncrop(body);
+  layerHolds.get(body)?.release();
+  layerHolds.delete(body);
+}
 
 /** Drawing `drawing`'s frame grown round its layers as they stand now, for a reading that wants it whole. */
 const layersNow = (drawing: Drawing) => layerHolds.get(drawing.body)?.now();
@@ -695,9 +705,13 @@ export function bootStage(
   canvas.append(frame);
   const page = openPage(frame, words.drawingFrame);
   const { sections, state, view } = page;
-  // The drawing's body is made in each width's document it comes to stand in; every story mounts there.
+  // The drawing's body is made in each width's document it comes to stand in; every story mounts there. What stood in the last one went with it, or is taken down already.
   page.onFrame((opened) => {
     layoutRead.unobserve(drawing);
+    letGoHolds(drawing);
+    if (live) {
+      live = { ...live, mounted: undefined };
+    }
     drawing.remove();
     drawing = drawingBody(opened.doc);
     stage.body = drawing;
@@ -1028,7 +1042,7 @@ export function bootStage(
       holder,
       page.measuring ? MOVE_QUIET_MS : REST_MS,
       // A newer reach replaces this drawing: its rest is no one's to wait for.
-      () => holder === drawing && latest !== serving
+      () => (holder === drawing && latest !== serving) || wentWith(holder)
     );
   }
 
@@ -1163,6 +1177,11 @@ export function bootStage(
       if (fault || latest !== serving) {
         return;
       }
+      if (live && !live.mounted) {
+        // Its document went before it was played: drawn and played in the one that comes (`shown`), as the state asked for.
+        live = { ...live, ...target };
+        return;
+      }
       await landed(() => runPlay(play, target), {
         body: drawing,
         layers: () => layersOf(drawing),
@@ -1177,6 +1196,12 @@ export function bootStage(
       laid();
       tellDials(target);
       page.drew(target.section, target.story.name);
+    } catch (error) {
+      if (!(live && error instanceof DocumentWent)) {
+        throw error;
+      }
+      // Its document went as it was played: the same.
+      live = { ...live, ...target };
     } finally {
       playing = false;
       waiting.remove();
@@ -1247,6 +1272,11 @@ export function bootStage(
     // What stands stays drawn while the next is made ready, so a loader's wait leaves no gap.
     const made = await readyTarget(page, asked, live);
     const { target } = made;
+    if (!target.section.mod) {
+      // The document it was to stand in went, and its states file doesn't load in the one that came: its card says so, and it is drawn at this state once it does.
+      live = live && { ...live, ...target };
+      return;
+    }
     handled = false;
     holdHeight(true);
     posed = null;
@@ -1290,8 +1320,9 @@ export function bootStage(
     const crossing =
       !(!live || playing) && live.section !== target.section && moving();
     const { into, mounted } = crossing ? await crossFade(swap) : swap();
-    // A newer reach replaces this drawing: no one waits for it.
-    await untilArrived(mounted, () => latest !== serving);
+    const body = drawing;
+    // A newer reach replaces this drawing, or its document went: no one waits for it.
+    await untilArrived(mounted, () => latest !== serving || wentWith(body));
     if (into.error) {
       atRest = true;
       holdHeight(false);
@@ -1305,6 +1336,10 @@ export function bootStage(
     laid();
     await restOf(drawing);
     atRest = true;
+    if (wentWith(body)) {
+      // Drawn again as its section loads in the document that comes (`shown`), at the height it stood.
+      return;
+    }
     holdHeight(false);
     laid();
     tellDials(target);
@@ -1570,7 +1605,10 @@ export function bootStage(
 
   /** Whether the live instance stands at `ref` of `section`, mounted and unfaulted. */
   const standsAt = (section: Section, ref: StateRef): boolean =>
-    !!live && !fault && live.section === section && sameRef(live.ref, ref);
+    !!live?.mounted &&
+    !fault &&
+    live.section === section &&
+    sameRef(live.ref, ref);
 
   /**
    * Whether an instance mounted as story `as` of `section` can be set to
@@ -1635,7 +1673,7 @@ export function bootStage(
       return started;
     }
     if (
-      !live ||
+      !live?.mounted ||
       live.section !== target.section ||
       asking.from === null ||
       fault ||
@@ -1683,6 +1721,11 @@ export function bootStage(
         },
       };
     } catch (error) {
+      if (live && error instanceof DocumentWent) {
+        // Its document went as it played: the state asked for is what is drawn in the one that comes (`shown`), without its move.
+        live = { ...live, ...target };
+        return { move: null };
+      }
       const said = isA(error, "Error") ? error : new Error(String(error));
       return {
         move: null,
@@ -1700,20 +1743,23 @@ export function bootStage(
       written;
     inPlay = true;
     try {
-      const left = await runStoryPlay(play, {
-        args: live?.args ?? {},
-        body: drawing,
-        layers: layersOut,
-        loaded: live?.mounted?.loaded ?? {},
-        query: harnessWork,
-        update: (next) => {
-          live?.mounted?.update(next);
-          if (live) {
-            live.args = { ...live.args, ...next };
-          }
-        },
-        user: realUser,
-      });
+      // A document that goes takes its play with it.
+      const left = await page.frame?.during(
+        runStoryPlay(play, {
+          args: live?.args ?? {},
+          body: drawing,
+          layers: layersOut,
+          loaded: live?.mounted?.loaded ?? {},
+          query: harnessWork,
+          update: (next) => {
+            live?.mounted?.update(next);
+            if (live) {
+              live.args = { ...live.args, ...next };
+            }
+          },
+          user: realUser,
+        })
+      );
       if (live) {
         live.args = { ...target.args, ...left };
       }
@@ -1797,7 +1843,7 @@ export function bootStage(
    * height after), with every frame of the drawing in it.
    */
   function laid(): void {
-    if (!live || frame.hidden) {
+    if (!live?.mounted || frame.hidden) {
       return;
     }
     const slot = slotOf(live.story);
@@ -1968,7 +2014,8 @@ export function bootStage(
    * follows the window.
    */
   function readLaid(): void {
-    if (!live || frame.hidden) {
+    // Nothing stands in a document that has just come: the layout said last holds until its state is drawn there.
+    if (!live?.mounted || frame.hidden) {
       inkDue = false;
       return;
     }
@@ -3859,23 +3906,30 @@ export function bootStage(
         shownOnce.add(section);
         return;
       }
-      const now = live;
-      if (now?.section === section) {
-        // Its states file edited: the drawing stands at its state, from the module as it reads now.
-        const target = resolved(now.ref);
-        if (!("refused" in target)) {
-          page.quietly(queue(() => show(target, false)));
-        }
+      if (live?.section === section) {
+        // Its states file edited, or its document loaded anew: the drawing stands at its state, the one it stands at by its turn, from the module as it reads now.
+        page.quietly(
+          queue(async () => {
+            const target = live && resolved(live.ref);
+            if (target && !("refused" in target)) {
+              const anew = !live?.mounted;
+              await show(target, false);
+              // Every element is another where its document is: the overlay finds what it holds by its line again.
+              dispatchEvent(new CustomEvent("cawco:hmr", { detail: { anew } }));
+            }
+          })
+        );
       }
       standFirst(section);
     },
-    sourced: async () => {
-      const now = live;
-      const target = now ? resolved(now.ref) : null;
-      if (target && !("refused" in target)) {
-        await queue(() => show(target, false));
-      }
-    },
+    // Once each reach before it is done: the state it stands at then.
+    sourced: () =>
+      queue(async () => {
+        const target = live && resolved(live.ref);
+        if (target && !("refused" in target)) {
+          await show(target, false);
+        }
+      }),
     // Swapped in place by its framework: the drawing stays mounted.
     swapped: () => {
       if (page.measuring) {

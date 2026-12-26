@@ -1911,7 +1911,9 @@ function previewFile(): string | null {
  * `cawco:updates` with the modules an update names, before it applies (a
  * section that failed to load, among them, loads again),
  * `cawco:after-update` after any update, this page's or not (the canvas
- * lays its drawing out),
+ * lays its drawing out), `cawco:reloading` ahead of a load of the document
+ * that Vite makes for a file that moved or a server that went (never counted
+ * as the story's own, runtime.ts `documentWent`),
  * {@link SECTION_SWAPPED} with the sections a component's save reaches,
  * which its framework swaps in place and the page reads again off screen,
  * {@link SECTION_WRITTEN} with a states file found missing that is written
@@ -1941,15 +1943,19 @@ const sameModule = (address) => {
   return kept.length > 0 ? path + "?" + kept.join("&") : path;
 };
 if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PARAM)})) {
+  const hold = (file, fresh) => {
+    const edition = Number(document.querySelector('meta[name="${EDITION_META}"]')?.content);
+    import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file, key: BASE.slice(${JSON.stringify(MODULES_PATH)}.length), ...(edition && !fresh ? { edition } : {}) });
+  };
   window.__cawcoFrame = import("${VIRTUAL_STAGE}adapter.js").then(({ mountStory }) => ({
     adapter: { mountStory },
     shared: ${sharedLoad()},
     load: (file, fresh) => {
-      const edition = Number(document.querySelector('meta[name="${EDITION_META}"]')?.content);
-      import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file, key: BASE.slice(${JSON.stringify(MODULES_PATH)}.length), ...(edition && !fresh ? { edition } : {}) });
+      hold(file, fresh);
       return import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL}" + encodeURIComponent(file) + ".js" + (fresh ? "?t=" + Date.now() : ""));
     },
     live: {
+      hold,
       // The browser keeps what a module threw at its address, and Vite's client asks for an updated one at its own with the update's stamp.
       failed: (url) => {
         const address = sameModule(url);
@@ -1973,6 +1979,11 @@ if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PAR
       updates = payload.updates;
       dispatchEvent(new CustomEvent("cawco:updates", { detail: updates.map((one) => one.path) }));
     });
+    // A reload that names no file it is for (a dependency Vite found and prebundled) may be of the story's own making.
+    import.meta.hot.on("vite:beforeFullReload", ({ triggeredBy }) => {
+      if (triggeredBy) dispatchEvent(new CustomEvent("cawco:reloading"));
+    });
+    import.meta.hot.on("vite:ws:disconnect", () => dispatchEvent(new CustomEvent("cawco:reloading")));
     import.meta.hot.on("vite:afterUpdate", () => dispatchEvent(new CustomEvent("cawco:after-update")));
     import.meta.hot.on(${JSON.stringify(SECTION_WRITTEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_WRITTEN)}, { detail: data.file })));
     import.meta.hot.on(${JSON.stringify(SECTION_BEHIND)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_BEHIND)}, { detail: data.file })));

@@ -400,6 +400,9 @@ export const graphWords = {
   drawingFrame: "Drawing",
   /** The component threw as it rendered on the stage: the title where it would stand. */
   mountFailed: (name: string) => `${name} couldn't be drawn`,
+  /** Why a story that loads its own page anew as it is drawn is drawn no more (stage-host canvas runtime.ts), under its card's Show details and to its agent. */
+  keepsLoading: (times: number) =>
+    `Its page loaded again each time it was drawn, ${times} times in a row.`,
   /** A Preview's story names a crop (`parameters.crop`) that nothing it draws matches, said in its Preview's place: the selectors, as written. */
   cropFoundNothing: (story: string, selectors: readonly string[]) =>
     `its story ${story} crops to ${selectors.join(", ")}, which it doesn't draw.`,

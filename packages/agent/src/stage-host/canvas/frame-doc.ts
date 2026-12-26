@@ -9,6 +9,11 @@
  * page holds one per width it draws at; a width changed resizes its frame,
  * never loads it again.
  *
+ * Its document may load itself anew all the same: Vite reloads one for an
+ * edit no module takes and as its server comes back, and a story may ask it.
+ * Whatever made it, the document that stood is gone with all that ran in it,
+ * and the page is handed the one that comes ({@link WidthFrame.next}).
+ *
  * Its document holds the app's global styles and every module a story
  * imports; the canvas page's own code (the stage, the rig, the reads) runs
  * in the page and reaches into it: what it reads of a story's geometry it
@@ -16,6 +21,7 @@
  * frame's box (preview overlay frames.ts `rectOf`).
  */
 
+import { whenGone } from "@cawco/core/realm";
 import {
   EDITION_META,
   GENERATION_PARAM,
@@ -76,23 +82,139 @@ const editionOf = (doc: Document): number | null => {
   return said ? Number(said) : null;
 };
 
+/** What a wait on a width's document ends with once that document went: none of its code runs any more, so nothing it was asked ever answers. */
+export class DocumentWent extends Error {
+  constructor() {
+    super("[cawco] the width's document went: its frame loads another");
+  }
+}
+
+/** `address` of a width's document with no generation named: a document loaded again reads the files as they stand then, never as they stood when its page was served. */
+const ungenerated = (address: string): string => {
+  const at = new URL(address);
+  at.searchParams.delete(GENERATION_PARAM);
+  return at.href;
+};
+
 /**
- * A width's document opened in `holder`, as its last child:
- * resolved once its entry has run, rejected and taken out where it never did
- * (the document's own error, Vite's answer for an entry it couldn't serve,
- * or a stage that went away between the two). It stays where it is opened:
- * an iframe moved in the page loads its document again. `behind`: the
- * frame it is to take the place of ({@link takePlace}), which stands seen
- * until then.
+ * What a width's iframe is asked by its page: `next`, the document of its
+ * next load; `went`, which hears one go.
  */
-export function openFrame(
+interface FrameLoads {
+  again: () => Promise<WidthFrame>;
+  next: Promise<WidthFrame>;
+  went: (was: WidthFrame) => void;
+}
+
+/**
+ * The document that stands in `el` now, once its entry has run; rejected
+ * where it never did (the document's own error, Vite's answer for an entry
+ * it couldn't serve, or a stage that went away between the two), and with
+ * {@link DocumentWent} where it went first.
+ */
+async function standingIn(
+  el: HTMLIFrameElement,
+  { again, next, went }: FrameLoads
+): Promise<WidthFrame> {
+  // Null for the browser's own error page, which stands on another origin: asked of its window, it throws.
+  const doc = el.contentDocument;
+  const win = doc?.defaultView;
+  const entry = win?.__cawcoFrame;
+  if (!(win && entry && doc)) {
+    throw new Error(`[cawco] the width's document at ${el.src} ran no entry`);
+  }
+  let asked = false;
+  win.addEventListener("cawco:reloading", () => {
+    asked = true;
+  });
+  for (const hand of ["pointerdown", "keydown"] as const) {
+    win.addEventListener(
+      hand,
+      ({ isTrusted }) => {
+        asked ||= isTrusted;
+      },
+      { capture: true, passive: true }
+    );
+  }
+  let gone = false;
+  const waits = new Set<(why: DocumentWent) => void>();
+  const during = <T>(work: Promise<T>) =>
+    new Promise<T>((done, reject) => {
+      if (gone) {
+        reject(new DocumentWent());
+        return;
+      }
+      waits.add(reject);
+      work.then(done, reject).finally(() => waits.delete(reject));
+    });
+  let opened: WidthFrame | undefined;
+  whenGone(win, () => {
+    gone = true;
+    // Its page first: what a wait on it goes on to is the page as it is without it.
+    if (opened) {
+      went(opened);
+    }
+    // Nothing a window that went still names leads on to the documents after it.
+    opened = undefined;
+    for (const end of waits) {
+      end(new DocumentWent());
+    }
+    waits.clear();
+  });
+  const ran = await during(entry);
+  win.history.replaceState(
+    win.history.state,
+    "",
+    ungenerated(win.location.href)
+  );
+  // The app's page it opened with is no layer any story opens.
+  keepShell(doc);
+  // Where its drawings stand, one under another from its top (page-style.ts FRAME_CSS); the app's own page left empty beside it.
+  const holder = doc.createElement("div");
+  holder.id = "cawco-frame";
+  doc.body.prepend(holder);
+  opened = {
+    again,
+    get asked() {
+      return asked;
+    },
+    doc,
+    during,
+    edition: editionOf(doc),
+    el,
+    entry: ran,
+    get gone() {
+      return gone;
+    },
+    holder,
+    next,
+    win,
+  };
+  return opened;
+}
+
+/**
+ * A width's document opened in `holder`, as its last child: resolved once
+ * its entry has run, rejected and taken out where it never did
+ * ({@link standingIn}). It stays where it is opened: an iframe moved in the
+ * page loads its document again. `behind`: the frame it is to take the place
+ * of ({@link takePlace}), which stands seen until then. `went` hears each
+ * document of the iframe go, as it goes.
+ */
+export async function openFrame(
   holder: Element,
   title: string,
   {
     behind,
     files,
     live = false,
-  }: { behind?: HTMLIFrameElement; files?: string[]; live?: boolean } = {}
+    went,
+  }: {
+    behind?: HTMLIFrameElement;
+    files?: string[];
+    live?: boolean;
+    went: (was: WidthFrame) => void;
+  }
 ): Promise<WidthFrame> {
   const el = document.createElement("iframe");
   el.className = WIDTH_FRAME;
@@ -102,45 +224,38 @@ export function openFrame(
     el.toggleAttribute(BEHIND, true);
     el.style.cssText = behind.style.cssText;
   }
-  holder.append(el);
-  return new Promise((done, reject) => {
-    const fail = (error: unknown) => {
-      el.remove();
-      reject(error);
-    };
-    el.addEventListener(
-      "load",
-      () => {
-        // Null for the browser's own error page, which stands on another origin: asked of its window, it throws.
-        const doc = el.contentDocument;
-        const win = doc?.defaultView;
-        const entry = win?.__cawcoFrame;
-        if (!(win && entry && doc)) {
-          fail(
-            new Error(`[cawco] the width's document at ${el.src} ran no entry`)
-          );
-          return;
-        }
-        entry.then((ran) => {
-          // The app's page it opened with is no layer any story opens.
-          keepShell(doc);
-          // Where its drawings stand, one under another from its top (page-style.ts FRAME_CSS); the app's own page left empty beside it.
-          const into = doc.createElement("div");
-          into.id = "cawco-frame";
-          doc.body.prepend(into);
-          done({
-            el,
-            win,
-            doc,
-            edition: editionOf(doc),
-            entry: ran,
-            holder: into,
-          });
-        }, fail);
-      },
-      { once: true }
-    );
+  /** The document of the iframe's next load. */
+  let coming = Promise.withResolvers<WidthFrame>();
+  const again = () => {
+    const { promise } = coming;
+    el.src = ungenerated(el.src);
+    return promise;
+  };
+  el.addEventListener("load", async () => {
+    const here = coming;
+    coming = Promise.withResolvers();
+    const { promise: next } = coming;
+    // Said by whoever waits on it.
+    next.catch(() => undefined);
+    try {
+      here.resolve(await standingIn(el, { again, next, went }));
+    } catch (error) {
+      if (error instanceof DocumentWent) {
+        // Gone before it ever stood: what was waited on is the one after it.
+        here.resolve(next);
+      } else {
+        here.reject(error);
+      }
+    }
   });
+  const { promise: first } = coming;
+  holder.append(el);
+  try {
+    return await first;
+  } catch (error) {
+    el.remove();
+    throw error;
+  }
 }
 
 /** `opened`, opened behind `was`, seen in its place; `was` out of sight, for its page to take out once nothing of it runs. */

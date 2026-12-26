@@ -9,7 +9,7 @@
  * and WebKit, a sound with no picture before any press) refuses it as it
  * refuses the app, and the story stands as its component draws that.
  */
-import { isA, type viewOf } from "@cawco/core/realm";
+import { isA, type viewOf, whenGone } from "@cawco/core/realm";
 
 type Win = ReturnType<typeof viewOf>;
 
@@ -42,6 +42,8 @@ export function hush(win: Win, body: HTMLElement | null): () => void {
 function patched(win: Win): Hushed {
   const on: Hushed = { acting: null, all: false, bodies: new Set() };
   hushes.set(win, on);
+  // A frame's window outlives its document's load anew, whose players and voices are others.
+  whenGone(win, () => hushes.delete(win));
   const media = win.HTMLMediaElement.prototype;
   const muted = Object.getOwnPropertyDescriptor(media, "muted");
   /** Each element muted by us, with whether its story has it muted. */

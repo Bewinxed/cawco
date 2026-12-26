@@ -20,6 +20,8 @@
  * all that ever stands.
  */
 
+import { whenGone } from "@cawco/core/realm";
+
 /** Where a copy's code names itself (own.ts `ownPlace`): served by nothing, read back by the page. A number for each version of a module follows it, then the module's address. */
 export const RUNNER_CODE = "/@cawco/runner/";
 
@@ -191,11 +193,16 @@ function heldBy(win: Window & typeof globalThis): () => () => void {
   };
 }
 
+/** What stands on each window ({@link heldBy}), until its document goes: a frame that loads another keeps its window's name, with none of what was put on it. */
 const windows = new WeakMap<Window, () => () => void>();
 
 /** A story's own copy of its modules stands on window `win` from now until the answer is called: what its code adds there and leaves goes by this file's rule. */
 export function copyStands(win: Window & typeof globalThis): () => void {
-  const stands = windows.get(win) ?? heldBy(win);
-  windows.set(win, stands);
+  let stands = windows.get(win);
+  if (!stands) {
+    stands = heldBy(win);
+    windows.set(win, stands);
+    whenGone(win, () => windows.delete(win));
+  }
   return stands();
 }

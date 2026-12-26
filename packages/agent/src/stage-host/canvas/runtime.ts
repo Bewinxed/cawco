@@ -105,7 +105,7 @@ import {
   wearScheme,
 } from "./body";
 import { type CardFault, faultCard } from "./fault";
-import { openFrame, takePlace } from "./frame-doc";
+import { DocumentWent, openFrame, takePlace } from "./frame-doc";
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";
 import { pageError } from "./measure";
@@ -117,6 +117,7 @@ import {
   type CanvasState,
   type Column,
   FORCED,
+  type FrameEntry,
   type Mode,
   type Mounted,
   type MountSpec,
@@ -167,6 +168,16 @@ async function stageAnswers(base: string): Promise<void> {
     await new Promise((done) => setTimeout(done, STAGE_PING_MS));
   }
 }
+
+/**
+ * How many times in a row a story may load its own document anew before it
+ * is drawn no more, as a preview's down page loads itself (preview
+ * down-page.ts `LOADS_IN_A_ROW`): each load draws it again, and one that
+ * asks for the next as it is drawn would go round without end.
+ */
+const LOADS_IN_A_ROW = 3;
+/** How soon after a story ran its document's load anew is taken for its doing. Ours: past a slow story's first fetch, which may answer by loading the page. */
+const OWN_LOAD_MS = 10_000;
 
 /** A section module's address as an HMR update names it: `/@id/__x00__cawco:sheet/<the states file, encoded>.js`. */
 const SECTION_PATH = /cawco:sheet\/([^?]+)\.js(?:\?|$)/u;
@@ -276,6 +287,7 @@ interface Shared {
   readonly options: BootOptions;
   /** The pane's live args, by `file|story`. */
   readonly overrides: Map<string, Record<string, unknown>>;
+  readonly ownLoads: ReturnType<typeof ownLoads>;
   readonly pageErrors: () => PageError[];
   readonly params: URLSearchParams;
   readonly plans: Record<string, SectionPlan>;
@@ -294,6 +306,30 @@ interface Served {
   readonly page: Page;
   /** Its document's sheets rewritten again for the motion the view now asks. */
   readonly remotion: () => void;
+}
+
+/**
+ * How many documents in a row went as a story of each states file ran in
+ * them, with nothing else asking for the load ({@link LOADS_IN_A_ROW}): kept
+ * by the canvas page, past any one document, since the reader draws each
+ * read in one of its own.
+ */
+function ownLoads() {
+  const times = new Map<string, number>();
+  return {
+    /** The page draws other code from here on. */
+    clear: (): void => times.clear(),
+    /** `file`'s stories drawn once more, whatever they did: a save reached them, or the person asked. */
+    onceMore: (file: string): void => {
+      times.set(file, Math.min(times.get(file) ?? 0, LOADS_IN_A_ROW - 1));
+    },
+    refused: (file: string): boolean =>
+      (times.get(file) ?? 0) >= LOADS_IN_A_ROW,
+    /** A document went that a story of `file` ran in last, by its `own` doing or not. */
+    went: (file: string, own: boolean): void => {
+      times.set(file, own ? (times.get(file) ?? 0) + 1 : 0);
+    },
+  };
 }
 
 /** A document's errors, each as `said` reads it: the newest 20 kept, and a line saying how many more there were. */
@@ -400,6 +436,7 @@ export function bootPage(
     later,
     options,
     overrides: new Map(),
+    ownLoads: ownLoads(),
     pageErrors: errors.all,
     params,
     plans,
@@ -578,7 +615,8 @@ export function bootPage(
 
   window.__cawcoCanvas = state;
   // A page opened to measure a move reads nothing for the report: it loads its sections into the drawing's own width's document, where the move plays (stage.ts).
-  if (readerOf && options.saves && params.get(MEASURE_PARAM) !== "1") {
+  const { saves } = options;
+  if (readerOf && saves && params.get(MEASURE_PARAM) !== "1") {
     // The stage's own page reads the states files for the report in width's documents of their own, held in the page but never seen (rig.ts), apart from the drawing a picture stands at.
     const rig = document.createElement("div");
     rig.className = "cawco-rig";
@@ -587,7 +625,13 @@ export function bootPage(
     const reader = readerOf({
       heard,
       open: (reads) => open(rig, graphWords.drawingFrame, reads),
-      saves: options.saves,
+      saves: (held, told) =>
+        saves(held, (saved) => {
+          for (const file of saved.files) {
+            shared.ownLoads.onceMore(file);
+          }
+          told(saved);
+        }),
       state,
     });
     shared.reader = reader;
@@ -670,6 +714,19 @@ function framePage(
   /** Each section's newest ask of its whole sheet, by its file (`said`). */
   const sheetAsks = new Map<string, number>();
   let frame: WidthFrame | null = null;
+  const frameHeard: ((opened: WidthFrame) => void)[] = [];
+  /** The document on its way while none stands: its first, or the one after one that went ({@link documentWent}). */
+  let arriving = Promise.withResolvers<void>();
+  /** `opened` is the document its stories mount in from here on. */
+  const stands = (opened: WidthFrame) => {
+    frame = opened;
+    pageGround = null;
+    settle(opened);
+    for (const heardIt of frameHeard) {
+      heardIt(opened);
+    }
+    arriving.resolve();
+  };
   /**
    * The width's document, opened as its page starts where a person waits on
    * it (stage.ts), else the first time a section is loaded into it: a
@@ -677,8 +734,6 @@ function framePage(
    * opens its drawing's only once a picture asks for it, after the rig's
    * has read its states files.
    */
-  const frameOpened = Promise.withResolvers<void>();
-  const ready = frameOpened.promise;
   let openAsked = false;
   const open = () => {
     if (openAsked) {
@@ -687,23 +742,127 @@ function framePage(
     openAsked = true;
     // Opened again where the stage was away as it loaded, as any load of it is ({@link fromStage}).
     fromStage(null, () =>
-      openFrame(holder, title, reads ? { files: reads } : {})
-    ).then((one) => {
-      stands(one);
-      frameOpened.resolve();
-    }, frameOpened.reject);
-  };
-  const frameHeard: ((opened: WidthFrame) => void)[] = [];
-  /** `opened` is the document its stories mount in from here on. */
-  const stands = (opened: WidthFrame) => {
-    frame = opened;
-    settle(opened);
-    for (const heardIt of frameHeard) {
-      heardIt(opened);
-    }
+      openFrame(holder, title, {
+        ...(reads ? { files: reads } : {}),
+        went: documentWent,
+      })
+    ).then(stands, arriving.reject);
   };
   // A width's document that never opened is every section's failure, said in each section's place.
-  ready.catch(heard);
+  arriving.promise.catch(heard);
+
+  /** The story of the project's that ran last, whose section it is of, in which document and when. */
+  let ran: { at: number; on: WidthFrame; section: Section } | null = null;
+  const runs = (section: Section, on: WidthFrame) => {
+    ran = { at: performance.now(), on, section };
+  };
+  /** Refuses section `section` in words once its story has loaded that many documents anew: drawn again, it would go round without end. Held on the stage all the same by the document `entry` is of, so the save that mends it draws it. */
+  const refuseLoading = (section: Section, entry: FrameEntry) => {
+    if (shared.ownLoads.refused(section.file)) {
+      entry.live?.hold(section.file);
+      throw new Error(graphWords.keepsLoading(LOADS_IN_A_ROW));
+    }
+  };
+
+  /**
+   * A width's document went, and its iframe loads another in its place,
+   * whatever made it: Vite's reload for an edit no module takes, its server
+   * back after a restart, a story's own script. All that ran in it is gone:
+   * its modules, its runners, what stood mounted. The page that drew it
+   * stands, with its state, its args, its view and its dials, so each
+   * section that was loaded is loaded into the document that comes, and the
+   * mode draws its state again from there (`shown`), the one it draws
+   * first. One the reader reads in is let be: what it left is read in a
+   * document opened for it, of one edition whole (rig.ts).
+   */
+  function documentWent(was: WidthFrame): void {
+    if (ran?.on === was) {
+      shared.ownLoads.went(
+        ran.section.file,
+        !was.asked && performance.now() - ran.at < OWN_LOAD_MS
+      );
+      ran = null;
+    }
+    // One opened behind it is followed by whoever opened it ({@link renewed}).
+    if (was !== frame || reads) {
+      return;
+    }
+    const again = unloaded();
+    // One that ran no entry is asked for again, once the stage answers.
+    comes(
+      was,
+      was.next.catch(() => fromStage(null, was.again))
+    );
+    quietly(loadedAgain(again));
+  }
+
+  /** The page with nothing of the document it drew in: each section to be loaded into another. Answers those that were, the one drawn first. */
+  function unloaded(): Section[] {
+    preparer = new StoryPreparer(heard);
+    stoodHere = { plain: true, steady: true };
+    const drawn = new Set([...(mode()?.bodies() ?? [])].map((one) => one.file));
+    const again = sections
+      .filter((one) => one.loaded || one.failure)
+      .sort((a, b) => Number(drawn.has(b.file)) - Number(drawn.has(a.file)));
+    for (const section of sections) {
+      // One still loading goes on in the document that comes ({@link loadedInto}).
+      if (section.loaded) {
+        section.loading = undefined;
+      }
+      section.loaded = false;
+      section.mod = undefined;
+      section.own = undefined;
+    }
+    return again;
+  }
+
+  /** `again` loaded into the document that stands, each once the one before it has: the mode draws it as it is shown. */
+  async function loadedAgain(again: Section[]): Promise<void> {
+    for (const section of again) {
+      await loadSection(section, false);
+    }
+  }
+
+  /** `next`, the document that is to stand after `was`, on its way: none stands until it has come. */
+  function comes(was: WidthFrame, next: Promise<WidthFrame>): void {
+    const here = Promise.withResolvers<void>();
+    arriving = here;
+    here.promise.catch(heard);
+    sharedLoaded = sharedInto(here.promise);
+    next.then((one) => {
+      // Else another took its place meanwhile ({@link renewed}).
+      if (frame !== was) {
+        return;
+      }
+      stands(one);
+      if (one.el !== was.el) {
+        takePlace(one, was);
+        was.el.remove();
+      }
+    }, here.reject);
+  }
+
+  /** The page's document loaded anew, for what a document runs once, whatever came of it: what every story stands on, and a build's states file, which has one address. */
+  function loadAnew(): void {
+    if (!frame) {
+      // Its first never opened: the page has nothing yet to keep.
+      location.reload();
+      return;
+    }
+    // Asked for here, and none of a story's doing.
+    ran = null;
+    if (!frame.gone) {
+      frame.again().catch(() => undefined);
+      return;
+    }
+    // The one after it ran no entry.
+    comes(frame, fromStage(null, frame.again));
+    for (const section of sections) {
+      if (section.failure) {
+        quietly(loadSection(section, false));
+      }
+    }
+  }
 
   /**
    * What the stage says of a load that failed (core `SAID_PATH`), beside the
@@ -793,7 +952,7 @@ function framePage(
     try {
       return await load();
     } catch (error) {
-      if (await stageWords(file)) {
+      if (error instanceof DocumentWent || (await stageWords(file))) {
         throw error;
       }
       return await load();
@@ -808,25 +967,40 @@ function framePage(
    * section's place with the stage's words for it, and the page stays up.
    * Vite reloads the document on the next save that compiles where no module
    * of its graph accepts an edit to them; a sheet accepts its own and never
-   * ran here, so the next update reloads it (`cawco:updates`).
+   * ran here, so the next update loads it anew (`cawco:updates`).
    */
   let preview: StoryStands = {};
   let sharedFailed = false;
-  const sharedLoaded: Promise<{ failure: SectionFailure } | null> = ready.then(
-    async () => {
-      try {
-        preview =
-          (await fromStage(null, async () => await frame?.entry.shared())) ??
-          {};
-        return null;
-      } catch (error) {
-        heard(error);
-        sharedFailed = true;
-        return { failure: await loadFailure(error, null) };
+  const sharedInto = async (
+    stood: Promise<void>
+  ): Promise<{ failure: SectionFailure } | null> => {
+    try {
+      await stood;
+    } catch (error) {
+      return { failure: await loadFailure(error, null) };
+    }
+    const opened = frame;
+    if (!opened) {
+      // Said as it is loaded into ({@link loadedInto}).
+      return null;
+    }
+    try {
+      preview = await fromStage(null, () =>
+        opened.during(opened.entry.shared())
+      );
+      sharedFailed = false;
+      return null;
+    } catch (error) {
+      if (error instanceof DocumentWent) {
+        // The next one's, which whoever waits goes on in; none comes where the reader reads.
+        return reads ? null : await sharedLoaded;
       }
-    },
-    async (error: unknown) => ({ failure: await loadFailure(error, null) })
-  );
+      heard(error);
+      sharedFailed = true;
+      return { failure: await loadFailure(error, null) };
+    }
+  };
+  let sharedLoaded = sharedInto(arriving.promise);
 
   /* --- The CSS: interaction states and motion, rewritten as sheets come -- */
 
@@ -993,15 +1167,17 @@ function framePage(
     over?: { again: () => void; story: string }
   ): HTMLElement {
     const again = () => {
-      // A document runs a module once, whatever came of it: what every story stands on, and a build's states file, which has one address, load again in a new page.
-      if (sharedFailed || built) {
-        location.reload();
+      if (sharedFailed || built || !frame || frame.gone) {
+        loadAnew();
       } else {
         quietly(loadSection(section));
       }
     };
     const card = faultCard({
-      again: over?.again ?? again,
+      again: () => {
+        shared.ownLoads.onceMore(section.file);
+        (over?.again ?? again)();
+      },
       code,
       error,
       file: section.file,
@@ -1062,8 +1238,8 @@ function framePage(
   /** The sections a story of which threw since the section last loaded. */
   const threwSinceLoad = new Set<Section>();
 
-  /** What runs before each story's mount and after it; what a clean-up throws is a page error. */
-  const preparer = new StoryPreparer(heard);
+  /** What runs before each story's mount and after it; what a clean-up throws is a page error. Its document's: one that went took its clean-ups with it. */
+  let preparer = new StoryPreparer(heard);
 
   /** A story's failure as its frame and the report say it. */
   const threwIn = (section: Section, name: string, error: unknown) => {
@@ -1109,7 +1285,7 @@ function framePage(
   }
 
   async function drawnFrom(from: "build" | "live"): Promise<void> {
-    await ready;
+    await arriving.promise;
     const was = frame;
     if (!(was && built)) {
       return;
@@ -1117,6 +1293,7 @@ function framePage(
     const opened = await openFrame(holder, title, {
       behind: was.el,
       live: from === "live",
+      went: documentWent,
     });
     if (from === "live" && !opened.entry.live) {
       opened.el.remove();
@@ -1134,7 +1311,48 @@ function framePage(
       opened,
       built: from === "live" ? undefined : builtIn(opened.doc),
     };
+    // Other code than what kept loading its page, where any did.
+    shared.ownLoads.clear();
     await mode()?.sourced();
+    if (coming?.opened === opened) {
+      // Nothing stood drawn to be mounted in it, its states file not loaded or none reached yet.
+      const next = coming;
+      coming = undefined;
+      standsUndrawn(next);
+    }
+  }
+
+  /** `next`, the document the page draws from here on, stands with no story mounted in it first: its sections load there, and the mode draws or says what comes of them. */
+  function standsUndrawn(next: NonNullable<typeof coming>): void {
+    if (!frame) {
+      return;
+    }
+    const { opened } = next;
+    ({ built } = next);
+    const again = unloaded();
+    comes(frame, opened.gone ? opened.next : Promise.resolve(opened));
+    quietly(loadedAgain(again));
+  }
+
+  /** What every story stands on and `section` loaded into `opened`, a document behind the one that stands, and what its stories hold of their own on a live stage; answers it, or the one after it where it went meanwhile. */
+  async function loadedBehind(
+    section: Section,
+    opened: WidthFrame
+  ): Promise<WidthFrame> {
+    const { during, entry } = opened;
+    refuseLoading(section, entry);
+    try {
+      preview = await during(entry.shared());
+      runs(section, opened);
+      section.mod = namedOnly(await during(entry.load(section.file)));
+      await during(ownMade(section, undefined, opened));
+      return opened;
+    } catch (error) {
+      if (error instanceof DocumentWent) {
+        return await loadedBehind(section, await opened.next);
+      }
+      throw error;
+    }
   }
 
   /**
@@ -1150,7 +1368,7 @@ function framePage(
   async function renewed(
     section: Section,
     name: string
-  ): Promise<Ready["frame"]> {
+  ): Promise<(Ready["frame"] & { opened: WidthFrame }) | undefined> {
     /** The document that stands until this one is shown; none after, as what is mounted here keeps this call's words for as long as it stands. */
     let was = frame;
     const plain = !seededIn(section).includes(name);
@@ -1167,24 +1385,28 @@ function framePage(
       return;
     }
     coming = undefined;
-    const opened =
-      next?.opened ?? (await openFrame(holder, title, { behind: was.el }));
+    const opened = await loadedBehind(
+      section,
+      next?.opened ??
+        (await openFrame(holder, title, {
+          behind: was.el,
+          went: documentWent,
+        }))
+    );
     // Found since the page opened, as its document says it now.
     const now = next ? undefined : builtIn(opened.doc);
     if (built && now?.key === built.key) {
       built = { ...built, steady: now.steady };
     }
-    preview = await opened.entry.shared();
-    section.mod = namedOnly(await opened.entry.load(section.file));
+    const { mod, own } = section;
     if (next) {
       ({ built } = next);
-      await ownMade(section, undefined, opened);
       quietly(said(section));
     }
     stoodHere = { plain, steady: isSteady() };
     return {
+      opened,
       take: () => {
-        pageGround = null;
         // Any other states file is loaded into this one as it is next reached.
         for (const other of sections) {
           if (other !== section) {
@@ -1192,6 +1414,10 @@ function framePage(
             other.loading = undefined;
           }
         }
+        // Its own is loaded, whatever became of the one before it meanwhile.
+        Object.assign(section, { loaded: true, mod, own });
+        sharedFailed = false;
+        sharedLoaded = Promise.resolve(null);
         stands(opened);
       },
       shown: () => {
@@ -1207,20 +1433,72 @@ function framePage(
     };
   }
 
-  /** Story `name` of `section` made ready to mount (page.ts `Page.readyStory`). */
+  /** The document that stands, once one does. */
+  async function standingNow(): Promise<WidthFrame> {
+    await arriving.promise;
+    if (!frame) {
+      throw new Error("[cawco] no width's document stands");
+    }
+    return frame;
+  }
+
+  /**
+   * Story `name` of `section` made ready to mount (page.ts
+   * `Page.readyStory`), in the document that stands once it is: one that
+   * goes meanwhile takes what was made with it, so it is made again in the
+   * one that comes, once its section is loaded there.
+   */
   async function readyStory(
     section: Section,
     name: string,
     args: () => Record<string, unknown>,
     was?: Mounted
   ): Promise<Ready> {
-    await was?.cleanup();
-    await preparer.tidied();
+    let stood = was;
+    for (;;) {
+      const on = await standingNow();
+      try {
+        const made = await madeReady(on, section, name, args, stood);
+        if (made.frame || on === frame) {
+          return made;
+        }
+        // Another took its place meanwhile ({@link drawnFrom}).
+      } catch (error) {
+        if (reads || !(error instanceof DocumentWent)) {
+          throw error;
+        }
+      }
+      stood = undefined;
+      await loadSection(section);
+      if (section.failure && !section.mod) {
+        return {
+          cleanup: heldNothing,
+          error: section.failure.error,
+          loaded: {},
+          name,
+          release: heldNothing,
+          section,
+          spec: specFor(section, name, args()),
+        };
+      }
+    }
+  }
+
+  /** {@link readyStory} in the document `on`, or in one opened to take its place ({@link renewed}). */
+  async function madeReady(
+    on: WidthFrame,
+    section: Section,
+    name: string,
+    args: () => Record<string, unknown>,
+    was?: Mounted
+  ): Promise<Ready> {
+    await on.during(Promise.resolve(was?.cleanup()));
+    await on.during(preparer.tidied());
     thrown.delete(`${section.file}|${name}`);
     const given: (() => unknown)[] = [];
     const cleanup = preparer.cleanupOf(given);
     let release = heldNothing;
-    let renewal: Ready["frame"];
+    let renewal: Awaited<ReturnType<typeof renewed>>;
     const loaded: Record<string, unknown> = {};
     const readied = (error?: PageError): Ready => ({
       cleanup,
@@ -1234,17 +1512,28 @@ function framePage(
     });
     try {
       renewal = await renewed(section, name);
-      release = (await section.own?.fresh(name)) ?? release;
+      const { during } = renewal?.opened ?? on;
+      release =
+        (await during(Promise.resolve(section.own?.fresh(name)))) ?? release;
       const made = readied();
-      await preparer.prepare(
-        moduleOf(section, name),
-        name,
-        made.spec,
-        loaded,
-        given
+      await during(
+        preparer.prepare(
+          moduleOf(section, name),
+          name,
+          made.spec,
+          loaded,
+          given
+        )
       );
       return made;
     } catch (error) {
+      if (error instanceof DocumentWent) {
+        if (renewal?.opened.gone) {
+          // The one that was to take the place: the next its iframe loads does.
+          coming = { built, opened: await renewal.opened.next };
+        }
+        throw error;
+      }
       console.error(`[cawco] story ${name} was not made ready:`, error);
       await cleanup();
       return readied(threwIn(section, name, error));
@@ -1267,7 +1556,8 @@ function framePage(
       quietly(down());
       return;
     }
-    if (!frame) {
+    const on = frame;
+    if (!on || body.ownerDocument !== on.doc) {
       into.error = {
         message: `${section.file}: its width's document is not open`,
         file: section.file,
@@ -1284,26 +1574,26 @@ function framePage(
     };
     // Whose framework draws it goes by its states file (host.ts `ADAPTER`).
     body.dataset.cawcoFile = section.file;
+    runs(section, on);
     try {
-      const mounted = frame.entry.adapter.mountStory(
-        body,
-        made.spec,
-        (error) => {
-          threw(error);
-          later();
-          if (returned) {
-            mode()?.threw(body);
-          }
+      const mounted = on.entry.adapter.mountStory(body, made.spec, (error) => {
+        threw(error);
+        later();
+        if (returned) {
+          mode()?.threw(body);
         }
-      );
+      });
       returned = true;
       return {
         arrived: mounted.arrived,
         cleanup: made.cleanup,
         loaded,
         unmount: () => {
-          mounted.unmount();
-          quietly(down());
+          // A document that went took it down.
+          if (!on.gone) {
+            mounted.unmount();
+            quietly(down());
+          }
         },
         update: mounted.update,
       };
@@ -1426,52 +1716,72 @@ function framePage(
       shared.plans[section.file]?.seeds
     ) {
       // Once its document is open: the stage serves that first.
-      const own = ready.then(() => ownAnswerOf(section.file));
+      const own = arriving.promise.then(() => ownAnswerOf(section.file));
       // Said by whoever takes it, if any story of it needs one.
       own.catch(() => undefined);
       ownAsked.set(section, own);
     }
-    section.loading ??= (async () => {
-      const standing = await sharedLoaded;
-      if (standing || !frame) {
-        const failure = standing?.failure ?? {
-          kind: "page" as const,
-          frame: null,
-          error: {
-            message: `${section.file}: its width's document never opened`,
-            file: null,
-            line: null,
-            column: null,
-          },
-        };
-        failSection(section, failure);
-        later();
-        section.loading = undefined;
-        return;
-      }
-      const { entry } = frame;
-      threwSinceLoad.delete(section);
-      let loaded: SectionModule;
-      try {
-        loaded = await fromStage(section.file, async () => {
-          // One load's alone: a load tried again asks anew, since a save between them moved what the first was answered.
-          const own = ownAsked.get(section);
-          ownAsked.delete(section);
-          const mod = namedOnly(await entry.load(section.file, fresh));
-          section.mod = mod;
-          await ownMade(section, own);
-          return mod;
-        });
-      } catch (error) {
-        // Said on the section until it loads, never among the page's errors, which stand for good.
-        failSection(section, await loadFailure(error, section.file));
-        later();
-        section.loading = undefined;
-        return;
-      }
-      show(section, loaded);
-    })();
+    section.loading ??= loadedInto(section, fresh);
     return section.loading;
+  }
+
+  /** {@link loadSection}'s load, in the document that stands: one that goes meanwhile is followed to the one that comes. */
+  async function loadedInto(section: Section, fresh: boolean): Promise<void> {
+    const standing = await sharedLoaded;
+    const on = frame;
+    if (standing || !on) {
+      const failure = standing?.failure ?? {
+        kind: "page" as const,
+        frame: null,
+        error: {
+          message: `${section.file}: its width's document never opened`,
+          file: null,
+          line: null,
+          column: null,
+        },
+      };
+      failSection(section, failure);
+      later();
+      section.loading = undefined;
+      return;
+    }
+    const { during, entry } = on;
+    threwSinceLoad.delete(section);
+    let loaded: SectionModule;
+    try {
+      refuseLoading(section, entry);
+      runs(section, on);
+      loaded = await fromStage(section.file, async () => {
+        // One load's alone: a load tried again asks anew, since a save between them moved what the first was answered.
+        const own = ownAsked.get(section);
+        ownAsked.delete(section);
+        const mod = namedOnly(await during(entry.load(section.file, fresh)));
+        section.mod = mod;
+        await during(ownMade(section, own));
+        return mod;
+      });
+    } catch (error) {
+      if (on.gone) {
+        if (reads) {
+          section.loading = undefined;
+        } else {
+          await loadedInto(section, false);
+        }
+        return;
+      }
+      // Said on the section until it loads, never among the page's errors, which stand for good.
+      failSection(section, await loadFailure(error, section.file));
+      later();
+      section.loading = undefined;
+      return;
+    }
+    if (on !== frame) {
+      // Another document took its place, its section loaded there or on its way.
+      section.loading = undefined;
+      await loadSection(section, false);
+      return;
+    }
+    show(section, loaded);
   }
 
   /** The stories of a section a `beforeEach` sets up, their own or the meta's, read off the exports as they run: only these may hold modules of their own. */
@@ -1500,15 +1810,19 @@ function framePage(
     }
     const was = section.own;
     const stories = seededIn(section);
-    section.own =
-      (stories.length > 0
+    const made =
+      stories.length > 0
         ? await ownModulesOf(section.file, stories, {
             answer: asked ?? ownAnswerOf(section.file),
             pageModule: live.pageModule,
             runnerModule: live.moduleRunner,
             win: on.win,
           })
-        : null) ?? undefined;
+        : null;
+    if (on.gone) {
+      return;
+    }
+    section.own = made ?? undefined;
     await was?.close();
   }
 
@@ -1645,6 +1959,7 @@ function framePage(
     });
     /** A section that failed, or threw, loaded again as a save reaches it. */
     const loadAgain = (section: Section) => {
+      shared.ownLoads.onceMore(section.file);
       section.loaded = false;
       section.loading = undefined;
       quietly(
@@ -1834,7 +2149,7 @@ function framePage(
     win.addEventListener("cawco:updates", (event) => {
       updatesSeen += 1;
       if (sharedFailed) {
-        location.reload();
+        loadAnew();
         return;
       }
       const updated = new Set((event.detail ?? []).map(sectionOfPath));
@@ -1870,6 +2185,8 @@ function framePage(
     base,
     by,
     close: () => {
+      // Taken out here, and none of a story's doing.
+      ran = null;
       for (const section of sections) {
         quietly(section.own?.close() ?? Promise.resolve());
       }
@@ -1888,7 +2205,9 @@ function framePage(
     get frame() {
       return frame;
     },
-    ready,
+    get ready() {
+      return arriving.promise;
+    },
     onFrame: (heardIt) => {
       frameHeard.push(heardIt);
     },

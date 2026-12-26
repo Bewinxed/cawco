@@ -38,7 +38,7 @@
  * with the window for one of those is taken off (layers.ts `added`).
  */
 
-import { isA, MutationWatch, styleOf } from "@cawco/core/realm";
+import { isA, MutationWatch, styleOf, whenGone } from "@cawco/core/realm";
 import { screenHeight } from "@cawco/core/stage";
 import { holdsPositioned } from "./held-scroll";
 import { answerList, FAILS, HOLDS, ownText } from "./media-lists";
@@ -840,13 +840,14 @@ function selectorOf(rule: CSSStyleRule): string {
     : `${outer} ${rule.selectorText}`;
 }
 
-/** Each document held to its screen, by its window. */
+/** Each document held to its screen, by its window, until it goes: a frame that loads another keeps its window's name, and that one is held anew. */
 const held = new WeakMap<Window, ScreenHeld>();
 
 /** Window `win`'s document made ready to stand in its screen however tall its window grows, before any story's code runs in it. Once per window. */
 export function holdScreen(win: Win): void {
   if (!held.has(win)) {
     held.set(win, new ScreenHeld(win));
+    whenGone(win, () => held.delete(win));
   }
 }
 
