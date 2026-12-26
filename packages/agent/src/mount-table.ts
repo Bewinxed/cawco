@@ -4,7 +4,7 @@
  * text-names.ts alone, so the boundary's srt host, a plain Bun script, imports
  * it as the agent does.
  */
-import { readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
 import { textName } from "./text-names";
 
 /** A process's entry in `/proc`. */
@@ -74,6 +74,25 @@ export const mountPointsOf = (pid: number | string): Set<string> | undefined =>
     () => new Set(mountsIn(pid).map(({ at }) => at)),
     undefined
   );
+/**
+ * A mount point an earlier sandbox left on the host: bwrap makes one for an
+ * absent path with ensure_file(dest, 0444), and srt where it makes it itself
+ * (`makeableMountPoint`, `openSync(entry, 'wx', 0o444)` at 0.0.84), an empty
+ * regular file with no write bits and one link, which no checkout or writer
+ * makes. srt no longer tells one apart (0.0.84 has no
+ * `isStaleBwrapMountPoint`): one left at a deny path is an existing file to
+ * it, bound onto itself read-only and never removed, so whoever wants the
+ * path replaces it: the boundary's host at a stand-in's (boundary-host.ts
+ * `makeStandIn`), the agent at a folder of its own (private-files.ts
+ * `keepPrivatePlaces`).
+ */
+export const leftMountPoint = (stat: Stats): boolean =>
+  stat.isFile() &&
+  stat.size === 0 &&
+  // biome-ignore lint/suspicious/noBitwiseOperators: a file mode's write bits, none on a mount point bwrap left
+  (stat.mode & 0o222) === 0 &&
+  stat.nlink === 1;
+
 /**
  * Whether any mount namespace this user's processes are in holds a mount at
  * `path`, a real path: one table read per namespace. A sandbox's root is the
