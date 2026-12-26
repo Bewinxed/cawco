@@ -15,8 +15,12 @@ import {
   fleetLoadedDirs,
   fleetMcpInstallsDir,
 } from "@cawco/core/paths/fleet";
-import { darwinUserDirs } from "@cawco/core/paths/host-policy";
-import { workspacesDir, workspaceTmpDir } from "@cawco/core/paths/workspace";
+import { darwinUserDirs, isFileStore } from "@cawco/core/paths/host-policy";
+import {
+  closedNotesDir,
+  workspacesDir,
+  workspaceTmpDir,
+} from "@cawco/core/paths/workspace";
 import { HUB_PREVIEWS_ENV } from "@cawco/core/preview/hub-previews";
 import { standalone } from "@cawco/core/runtime";
 import type { ProcSpec } from "@cawco/core/sessiond";
@@ -459,6 +463,10 @@ const planFor = async (ref: WorkspaceRef, gen: string): Promise<Plan> => {
         [HUB_PREVIEWS_ENV]: hubPreviewsPath(),
         PATH: trustedPath(),
         [HOST_ENV.overlaid]: JSON.stringify(overlaid),
+        [HOST_ENV.closedFiles]: JSON.stringify(
+          policy.denyWrite.filter(isFileStore)
+        ),
+        [HOST_ENV.closedNotes]: closedNotesDir(),
         ...kindEnv(id, kind, policy.scratch),
       },
     },
@@ -470,18 +478,18 @@ const planFor = async (ref: WorkspaceRef, gen: string): Promise<Plan> => {
  * (core workspace-id.ts), by the env boundary-host.ts reads:
  * - A place is a person's own folder: srt resolves its own mandatory names
  *   against the host's working directory and makes a mount point for each
- *   one absent, so the host starts srt in the place's scratch dir, never in
- *   the place; and what each command leaves running goes with it
+ *   one absent, so the host never works in the place, and the runner starts in
+ *   its scratch dir; and what each command leaves running goes with it
  *   (`runnerText`).
  * - A design folder is the hub's folder of the design's files, no
  *   repository and no layer, which nothing of the host loads, so it gets no
- *   stand-ins: srt starts in its scratch dir, as a place's does, so none of
- *   srt's own mount points lands in it, and the host holds it as a folder,
+ *   stand-ins: its runner starts in its scratch dir, as a place's does, and
+ *   none of srt's own mount points lands in it, and the host holds it as a folder,
  *   never asking it for a `.git`.
  * - A stage clone or pin that is a copy of a folder in no repository (core
  *   object-pool.ts `copiedFolderSync`, stage-clone.ts `copyCut`) is held as
- *   a design folder is: CawCo's copy, no repository, srt started in its
- *   scratch dir.
+ *   a design folder is: CawCo's copy, no repository, its runner started in
+ *   its scratch dir.
  * - A clone that is a delegate's copy of a folder that is no repository is
  *   held as a folder too (layer.ts); any other clone, as the repository's.
  */

@@ -64,6 +64,7 @@ import {
   judgeScripts,
 } from "./hook-judge";
 import { settling } from "./judge-process";
+import { clearLeftNames } from "./left-names";
 import {
   NARROW_CAUSE_WORDS,
   NARROW_LOOK_MS,
@@ -662,7 +663,8 @@ let quietSweeps: Fiber.Fiber<never> | undefined;
 /**
  * Starts looking for quiet boundaries every {@link QUIET_SWEEP_MS}
  * ({@link sweepQuiet}), with what the daemon knows holds a workspace, and
- * then at every live workspace's judge ({@link judgesAnswer}); and on macOS
+ * then at every live workspace's judge ({@link judgesAnswer}); before them, at
+ * what sandboxes left at the names they close (left-names.ts); and on macOS
  * looks at each boundary's folder (watch.ts `watchCloneOf`). Once per agent.
  */
 export const watchQuietBoundaries = (given: BoundaryHolders): void => {
@@ -675,6 +677,13 @@ export const watchQuietBoundaries = (given: BoundaryHolders): void => {
     // Each macOS boundary's folder looked at too: a deletion its watchers
     // missed closes its boundary within a sweep (watch.ts `watchCloneOf`).
     lookAtEveryFolder();
+    try {
+      await clearLeftNames();
+    } catch (error) {
+      console.warn(
+        `[workspace] what sandboxes left at the names they close could not be looked at: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
     try {
       await sweepQuiet();
       await judgesAnswer((await procsHeld()).filter((proc) => proc.alive));

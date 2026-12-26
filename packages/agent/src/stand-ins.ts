@@ -60,25 +60,11 @@ import { z } from "zod";
 import { excludeStandIns, gitIn, infoExcludeOf } from "./checkout-exclude";
 import { runFork } from "./daemon-runtime";
 import { isGitDir } from "./git-dir";
-import { mountedAnywhere } from "./mount-table";
+import { leftMountPoint as isLeft, mountedAnywhere } from "./mount-table";
 
-/**
- * A mount point a sandbox left on the host, as the host tests it
- * (boundary-host.ts `leftMountPoint`): an empty regular file with no write
- * bits and one link, as bwrap makes one for an absent path
- * (`ensure_file(dest, 0444)`), and srt too where it makes it itself
- * (`makeableMountPoint`, `openSync(entry, 'wx', 0o444)` at 0.0.84).
- */
-const isMountPoint = (found: Stats): boolean =>
-  found.isFile() &&
-  found.size === 0 &&
-  // biome-ignore lint/suspicious/noBitwiseOperators: a file mode's write bits, none on a mount point bwrap left
-  (found.mode & 0o222) === 0 &&
-  found.nlink === 1;
-
-/** Whether a mount point a sandbox left is where a stand-in goes. An instruction file it holds is the person's or the project's, an empty one too. */
+/** Whether a mount point a sandbox left (mount-table.ts) is where a stand-in goes. An instruction file it holds is the person's or the project's, an empty one too. */
 const leftMountPoint = ({ found, held }: Pick<Found, "found" | "held">) =>
-  !held && isMountPoint(found);
+  !held && isLeft(found);
 
 /** A path CawCo stands in for at a clone; `held`, one of a harness's instruction files, held where one of its sessions ran (core workspace-policy.ts `heldDenies`). */
 interface StandIn extends CloneDeny {
