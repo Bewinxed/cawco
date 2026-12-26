@@ -124,6 +124,17 @@ export const transcriptWords = {
   /** An edit's controls. */
   cancelEdit: "Cancel edit",
   sendEdited: "Send edited message",
+  /** What sending one costs, before the press. */
+  editCost:
+    "Sending goes back to this message and replaces everything after it in the conversation.",
+  /** Its pictures are read back from the hub first. */
+  editReading: "Its pictures are still loading. Send once they show.",
+  /** Its pictures couldn't be read. */
+  editUnread:
+    "Couldn't load a picture it carried: the hub didn't give it. Cancel and edit again once the hub answers, or attach it here.",
+  /** Files the hub holds no copy of to send again, by name. */
+  editFilesGone: (names: string[]) =>
+    `CawCo has no copy of ${names.join(", ")} to send again. Attach ${names.length === 1 ? "it" : "them"} here if the message needs ${names.length === 1 ? "it" : "them"}.`,
   /** A send the hub refused, with what it said. */
   notSent: "Couldn't send that message.",
   /** A stored session's menu: its words carried into a new session. */

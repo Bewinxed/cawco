@@ -259,6 +259,7 @@
       kind: "parked",
       item,
       asker: AGENT,
+      from: null,
       run,
       choices: here ? { ...kept, picked: entry({ value: here.key }) } : kept,
       elsewhere: here?.said ?? null,
@@ -302,6 +303,10 @@
     if (request) {
       return {
         asker: request.presentation.asker,
+        from:
+          request.presentation.asker === AGENT
+            ? null
+            : request.presentation.asker,
         onanswer: () => {
           asked.add(request.requestId);
           return null;

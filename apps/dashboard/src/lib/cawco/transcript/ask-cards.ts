@@ -25,6 +25,8 @@ import type { AskRun } from "./ask-run.svelte";
 export interface PromptProps {
   /** Who asks, as the conversation names its agent ("Caw" in a project's conversation). */
   asker?: string;
+  /** The other session that asks it, by name (a delegate's ask, stood here); null where the conversation's own agent asks, whose mark says which it is. */
+  from?: string | null;
   /**
    * Submits this card's answer and hands back the id of the command it went
    * out as — what the wait line reads its stage from. `null` when nothing
@@ -68,6 +70,8 @@ export interface ParkedPromptProps {
   drawing: Snippet<[ParkedPick, ParkedDirection, AnswerHeard | undefined]>;
   /** It was answered where it lives while it stood here: what was picked there, said before the composer folds. */
   elsewhere?: string | null;
+  /** The other session that asks it, by name (a delegate's ask, stood here); null where the conversation's own agent asks, whose mark says which it is. */
+  from?: string | null;
   /** The item, as the hub listed it. */
   item: ParkedItem;
   /** Answered here: the composer folds back and the next comes in. */

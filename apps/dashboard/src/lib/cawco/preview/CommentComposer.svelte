@@ -56,6 +56,7 @@
     onsubmit,
     onhold,
     beside,
+    boxed = true,
     head,
     onchange,
     waits = false,
@@ -91,6 +92,8 @@
     onhold?: (said: Said) => void;
     /** What else its host does here, before the send glyph, where nothing is held (a decided page's Make tasks). */
     beside?: Snippet;
+    /** Its pill draws its own surface (Composer `boxed`). */
+    boxed?: boolean;
     /** A row of its host's own in the pill, over the field, where it says what the words are for and has no `chain` (a question's Other, its option's own row). */
     head?: Snippet;
     /** The draft's words or chips moved: the pane keeps them. */
@@ -215,6 +218,7 @@
     commands={readerSkills(to)}
     also={onhold ? hold : beside}
     onalso={(text) => onhold?.(saidIn(text))}
+    {boxed}
     {draft}
     flush
     lead={chain.length > 0 ? lead : head}

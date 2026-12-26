@@ -165,6 +165,7 @@
     onalso,
     action,
     flush = false,
+    boxed = true,
     optional = false,
     sends = "own",
     stackSwipe,
@@ -336,6 +337,8 @@
      * no dock foot under it, so its host is never sized from a measure.
      */
     flush?: boolean;
+    /** Its pill draws its own surface. Not where its host is one box round it already (a comment's sheet, a message being edited), which pads it: two edges, one in the other, read as a box in a box. */
+    boxed?: boolean;
     /**
      * Nothing has to be written for a send: what goes stands outside the
      * field (the comments held back), and the words are a note with it.
@@ -1532,6 +1535,7 @@
       {#if drawn.kind === "parked"}
         <fleet.ParkedPrompt
           asker={drawn.asker}
+          from={drawn.from}
           choices={drawn.choices}
           drawing={drawn.drawing}
           elsewhere={drawn.elsewhere}
@@ -1551,6 +1555,7 @@
       {:else}
         <fleet.Prompt
           asker={drawn.asker}
+          from={drawn.from}
           onanswer={drawn.onanswer}
           onminimize={askParksOf(drawn) ? () => askFold.fold() : undefined}
           ontaken={drawn.ontaken}
@@ -1984,12 +1989,18 @@
           ? "Meta+Shift+D Control+Shift+D"
           : undefined}
         aria-label={fieldHint.label}
-        class={dockShellVariants({
+        class={[
           // Its border goes clear by `border-color` alone (design.css
           // `border-clear`), never by a `border-*` colour's corner variable.
-          class:
-            "group/cin relative z-2 p-inset flex items-end gap-items data-over:edge-ink-accent data-lead:flex-wrap folds-line-items data-recalling:bg-transparent data-recalling:border-clear data-recalling:shadow-none data-recalling:backdrop-filter-none grown:bg-transparent grown:border-clear grown:shadow-none grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
-        })}
+          boxed
+            ? dockShellVariants({
+                class:
+                  "p-inset folds-line-items grown:bg-transparent grown:border-clear grown:shadow-none grown:backdrop-filter-none data-over:edge-ink-accent data-recalling:bg-transparent data-recalling:border-clear data-recalling:shadow-none data-recalling:backdrop-filter-none",
+              })
+            : // Its corner, which its controls' are counted from.
+              "rounded-xs",
+          "group/cin relative z-2 flex items-end gap-items data-lead:flex-wrap not-focus-within:touch-none not-focus-within:touch-callout-none",
+        ]}
         onclickcapture={press.onholdclick}
         oncontextmenu={press.onholdnative}
         onpointerdown={press.onholddown}

@@ -86,6 +86,7 @@
   let {
     item,
     asker = "the agent",
+    from = null,
     run,
     shown = false,
     choices,
@@ -354,15 +355,22 @@
     });
   });
 
+  /** What the card is and who asks, as a screen reader names it. */
+  const cardLabel = $derived(
+    item.kind === "directions"
+      ? words.pickFrom(asker)
+      : words.decisionFrom(asker)
+  );
   /** The asking session's mark (core parked.ts `askedBy`): its agent, playing what it is doing. */
   const askingMark = $derived(sessionAgentMark(item.askedBy));
   const title = $derived.by(() => {
     if (workedOn) {
       return changingWords.title(workedOn);
     }
-    return item.kind === "directions"
-      ? words.pickFrom(asker)
-      : words.decisionFrom(asker);
+    if (item.kind === "directions") {
+      return from ? words.pickFrom(from) : words.pick;
+    }
+    return from ? words.decisionFrom(from) : words.decision;
   });
 </script>
 
@@ -394,7 +402,7 @@
      body clips at the card's edge and its chips' rings and the directions'
      cards draw whole inside that padding. -->
 <section
-  aria-label={plainReferences(title)}
+  aria-label={workedOn ? plainReferences(title) : cardLabel}
   class="group/hitl @container/parked ask-columns relative flex stack-held-ask-room flex-col"
   data-reads={reads || undefined}
   data-slot="hitl"
@@ -423,7 +431,9 @@
     {:else}
       <AgentMark
         agent={askingMark.agent ?? ""}
+        aria-label={asker}
         class="flex-none"
+        title={asker}
         data-slot="glyph"
         size="dot"
         state={askingMark.state}

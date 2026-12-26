@@ -80,6 +80,7 @@
           askedBy: SESSIONS.asking,
         },
         asker: AGENT,
+        from: null,
         run: runOf(
           parkedId(of === "decision" ? DECISION_CARD : TWO_DIRECTIONS)
         ),
@@ -106,6 +107,7 @@
       request,
       run: runOf(request.requestId, made.behind),
       asker,
+      from: made.asker ?? null,
       onanswer: nothing,
     };
   }

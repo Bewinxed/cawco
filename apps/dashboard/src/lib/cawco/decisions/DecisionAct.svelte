@@ -18,6 +18,7 @@
     name,
     shown,
     artifactId,
+    docked = false,
     onacted,
     refusal = $bindable(null),
   }: {
@@ -27,6 +28,8 @@
     shown: DecisionPageSummary | DecisionPageRead | undefined;
     /** The page's artifact, whose open shows I'm done picking carries. */
     artifactId: string | null;
+    /** It stands in the docked composer's box, whose corner its own follows. */
+    docked?: boolean;
     /** The act went: the page is read again. */
     onacted: () => unknown;
     /** Why the last press didn't go, in the hub's words. */
@@ -70,7 +73,7 @@
     onclick={() => act(does)}
     pending={acting || shown?.state === "making"}
     {pendingLabel}
-    shape="inset"
+    shape={docked ? "inset" : undefined}
     size="composer"
   />
 {/if}

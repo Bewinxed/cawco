@@ -1,6 +1,7 @@
 <!--
   What stands beside a comment's pill over the page: its composer while it
-  is written (bare: the composer's own pill is its surface) and its thread
+  is written (bare: the composer's own pill is its surface, but in the foot
+  sheet, which is it) and its thread
   once it is (the raised card recipe: `--radius-lg`, the edge rule's
   one step `edge-flow`, 12px padding). One width for both,
   `--pin-card-reading-w` (two fifths of the well, 280 to 480px: the pin
@@ -744,14 +745,11 @@
         sheet &&
           elevatedVariants({
             look: "sheet",
-            class: ["fold-room-safe-foot", !bare && "pt-items"],
+            class: [
+              "fold-room-safe-foot",
+              bare ? "px-inset pt-inset" : "pt-items",
+            ],
           }),
-        // The composer's pill is the surface where it stands alone; in the
-        // sheet the sheet is, and the pill draws none in it: two edges, one
-        // under the other, read as a box in a box.
-        sheet &&
-          bare &&
-          "[&_[data-slot=cin]]:border-clear [&_[data-slot=cin]]:bg-transparent [&_[data-slot=cin]]:shadow-none [&_[data-slot=cin]]:backdrop-filter-none",
       ]}
       data-slot="pin-body"
       bind:this={body}

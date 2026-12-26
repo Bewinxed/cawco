@@ -50,6 +50,7 @@
   import tabBones from "#lib/components/ui/skeleton/bones/files-preview-tab.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { reveal } from "#lib/platform/arrives.js";
+  import { keyboardRoom } from "#lib/platform/keyboard.svelte.js";
   import LateModule from "#lib/platform/LateModule.svelte";
   import { browser } from "$app/env";
   import { afterNavigate, goto, replaceState } from "$app/navigation";
@@ -165,6 +166,7 @@
   <div
     data-slot="preview-tab"
     class="flex h-dvh flex-col overflow-hidden fold-flat p-items"
+    {@attach keyboardRoom}
   >
     {#if session.refused}
       {const refused = $derived(session.refused)}

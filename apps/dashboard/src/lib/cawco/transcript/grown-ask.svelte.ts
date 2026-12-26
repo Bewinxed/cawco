@@ -61,6 +61,8 @@ interface AskCommon {
   arriving?: "folds" | "stands";
   /** Who asks, as the conversation names its agent ("Caw" in a project's conversation). */
   asker: string;
+  /** The other session that asks it, by name; null where the conversation's own agent does. */
+  from: string | null;
   /** Its bar pressed while it stands folded by `arriving`, which no minimize of the reader's made. */
   onraise?: () => void;
   /** Every ask waiting with it, itself among them, and the walk between them. */

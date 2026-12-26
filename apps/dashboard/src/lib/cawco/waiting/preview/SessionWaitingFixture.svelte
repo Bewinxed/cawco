@@ -200,6 +200,7 @@
     return {
       request,
       asker: request.presentation.asker,
+      from: null,
       run,
       onanswer: () => {
         taken.add(request.requestId);

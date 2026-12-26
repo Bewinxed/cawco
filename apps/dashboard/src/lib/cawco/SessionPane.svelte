@@ -1739,6 +1739,7 @@
     kind: "parked",
     item,
     asker: from ?? agentName,
+    from,
     choices: parkedQueue.choicesOf(item),
     run,
     elsewhere: parkedQueue.elsewhereOf(item),
@@ -1877,6 +1878,7 @@
       ? {
           request: first.request,
           asker: first.under?.asker ?? agentName,
+          from: first.under?.asker ?? null,
           // Taken over from here, the browser opens in the panel of the
           // delegate that asked (hub browsers.ts `openPanel`): the person
           // goes there to see it.

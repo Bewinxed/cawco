@@ -7,7 +7,6 @@ import {
 } from "@cawco/core/ask-card";
 import type { AskedQuestion } from "@cawco/core/asks";
 import { artifactLink } from "@cawco/core/references";
-import { recommendedWords } from "@cawco/core/words/ask-lines";
 import { askWords } from "@cawco/core/words/asks";
 
 /** A run of backticks, which a fence round it outgrows. */
@@ -57,7 +56,8 @@ const shownMarkdown = (
  * What today's card reads before question `at` of ask `id`, in markdown
  * (`UserQuestion.context`): what changed since the person left, over the
  * first; an older row's own background; the thing itself, then each option
- * that shows one, under its label; and the recommendation with its reason.
+ * that shows one, under its label. The recommendation is the option's mark
+ * and its reason the card's, under the options (`recommend`).
  */
 const readFirst = (
   id: string,
@@ -66,7 +66,7 @@ const readFirst = (
   since: string | undefined
 ): string => {
   const question = asked.questions[at];
-  const { context, options, recommend, shows } = question;
+  const { context, options, shows } = question;
   return [
     at === 0 ? since : undefined,
     context,
@@ -76,7 +76,6 @@ const readFirst = (
         ? `**${linkWords(option.label)}**\n\n${shownMarkdown(option.shows, { ask: id, option: place, question: at })}`
         : undefined
     ),
-    recommend && recommendedWords(recommend),
   ]
     .filter(Boolean)
     .join("\n\n");

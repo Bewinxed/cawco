@@ -133,6 +133,7 @@
     return {
       kind: "parked",
       asker: ASKERS[id] ?? artifact.title,
+      from: null,
       run,
       item: pick,
       choices: choices[id] ?? {},
@@ -178,6 +179,7 @@
                 item: one.key,
                 ask: {
                   asker: one.title,
+                  from: null,
                   run,
                   request: one.request,
                   onanswer: () => {

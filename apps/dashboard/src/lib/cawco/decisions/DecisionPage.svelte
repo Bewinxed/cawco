@@ -376,6 +376,7 @@
 {#snippet primaryAct()}
   <DecisionAct
     artifactId={read?.artifactId ?? null}
+    docked
     {name}
     onacted={() => load(name)}
     {projectId}

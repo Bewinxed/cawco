@@ -14,7 +14,11 @@ const hostOf = (origin: string): string =>
 export const askWords = {
   /** A browser ask's consequence, before the person hands it over. */
   browserHeld: "Hidden from agents until you hand it back.",
-  /** The card's title, as a screen reader names it. */
+  /** The card's title where the conversation's own agent asks: its mark says who. */
+  permission: "Permission request",
+  question: "Question",
+  browserHelp: "Needs your help in the browser",
+  /** The same where another session asks, and as a screen reader names any. */
   permissionFrom: (who: string) => `Permission request from ${who}`,
   questionFrom: (who: string) => `Question from ${who}`,
   browserAskFrom: (who: string) => `${who} needs your help in the browser`,
@@ -230,6 +234,8 @@ const SAYS_NEXT = new RegExp(
 export const signInShareWords = {
   title: (who: string, site: string) =>
     `${who} needs you to sign in to ${site}`,
+  /** Its title where the conversation's own agent asks: its mark says who. */
+  ownTitle: (site: string) => `Needs you to sign in to ${site}`,
   label: "Who can use this sign-in",
   name: (share: SignInShare, sharers: BrowserSharers): string =>
     ({

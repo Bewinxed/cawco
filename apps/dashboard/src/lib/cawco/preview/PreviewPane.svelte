@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unsentChoices } from "@cawco/core/choices";
   import {
     type Pin,
     type PreviewMode,
@@ -1227,6 +1228,7 @@
     {const Composer = $derived(commentKit.kit.CommentComposer)}
     <Composer
       action="Comment"
+      boxed={!paneLayout.floatSheet}
       chain={pinComposer.composing.chain.map((one) =>
         pinName({ anchor: one.anchor, elements: one.elements })
       )}
@@ -1513,7 +1515,11 @@
   {#if decisionPage && paneSubject.fleet.decisionFoot}
     <LateModule load={paneSubject.fleet.decisionFoot}>
       {#snippet children({ default: DecisionFoot })}
-        <DecisionFoot {...decisionPage} />
+        <DecisionFoot
+          {...decisionPage}
+          unsent={!!paneDoc.view &&
+            unsentChoices(paneDoc.view.choices, paneDoc.view.sentAt) > 0}
+        />
       {/snippet}
     </LateModule>
   {/if}

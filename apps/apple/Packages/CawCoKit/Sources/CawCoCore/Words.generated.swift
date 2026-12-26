@@ -1357,6 +1357,20 @@ public enum Words {
 
         public static let sendEdited = "Send edited message"
 
+        /// What sending one costs, before the press.
+        public static let editCost = "Sending goes back to this message and replaces everything after it in the conversation."
+
+        /// Its pictures are read back from the hub first.
+        public static let editReading = "Its pictures are still loading. Send once they show."
+
+        /// Its pictures couldn't be read.
+        public static let editUnread = "Couldn't load a picture it carried: the hub didn't give it. Cancel and edit again once the hub answers, or attach it here."
+
+        /// Files the hub holds no copy of to send again, by name.
+        public static func editFilesGone(names: [String]) -> String {
+            "CawCo has no copy of \(names.joined(separator: ", ")) to send again. Attach \(names.count == 1 ? "it" : "them") here if the message needs \(names.count == 1 ? "it" : "them")."
+        }
+
         /// A send the hub refused, with what it said.
         public static let notSent = "Couldn't send that message."
 
@@ -1581,7 +1595,14 @@ public enum Words {
         /// A browser ask's consequence, before the person hands it over.
         public static let browserHeld = "Hidden from agents until you hand it back."
 
-        /// The card's title, as a screen reader names it.
+        /// The card's title where the conversation's own agent asks: its mark says who.
+        public static let permission = "Permission request"
+
+        public static let question = "Question"
+
+        public static let browserHelp = "Needs your help in the browser"
+
+        /// The same where another session asks, and as a screen reader names any.
         public static func permissionFrom(who: String) -> String {
             "Permission request from \(who)"
         }

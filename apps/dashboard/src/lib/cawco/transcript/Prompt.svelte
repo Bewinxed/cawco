@@ -46,6 +46,7 @@
 </script>
 
 <script lang="ts">
+  import { askCardOf, recommendedOf } from "@cawco/core/ask-card";
   import {
     type SignInShare as SignInKeeper,
     sharersOf,
@@ -144,6 +145,7 @@
     pane = "",
     onanswer,
     asker = "the agent",
+    from = null,
     run,
     shown = false,
     onminimize,
@@ -194,7 +196,7 @@
     });
   }
 
-  /** What the card is, as its title and a screen reader name it. */
+  /** What the card is and who asks, as a screen reader names it. */
   const cardLabel = $derived.by(() => {
     if (browserAsk?.share && browserAsk.site) {
       return signInShareWords.title(asker, browserAsk.site);
@@ -205,6 +207,24 @@
     return questions
       ? askWords.questionFrom(asking)
       : askWords.permissionFrom(who);
+  });
+
+  /**
+   * The card's title: what it is, with who asks only where that is not the
+   * conversation's own agent, whose mark beside it says so (DESIGN.md).
+   */
+  const titleWords = $derived.by(() => {
+    const other = request.subagent ? presentation.asker : from;
+    if (browserAsk?.share && browserAsk.site) {
+      return other ? cardLabel : signInShareWords.ownTitle(browserAsk.site);
+    }
+    if (browserAsk) {
+      return other ? cardLabel : askWords.browserHelp;
+    }
+    if (questions) {
+      return other ? cardLabel : askWords.question;
+    }
+    return other ? who : askWords.permission;
   });
 
   /** Names each question's lede, which labels its option group. */
@@ -260,7 +280,6 @@
   );
   /** The asking session's mark: its agent, playing what it is doing. */
   const askingMark = $derived(sessionAgentMark(request.instanceId));
-  /** Who asks and where: "Caw · cockpit". */
   /** Who asks, its project named only where it is not the conversation's own. */
   const who = $derived(askerLine(presentation, sessionProjectName(pane)));
 
@@ -353,6 +372,12 @@
   /** The question being answered, the one the card shows: several in one ask are answered one at a time. */
   const current = $derived(draft.value.current);
   const last = $derived(current >= (questions?.length ?? 1) - 1);
+  /** Why the asker recommends the option it marked, and what would change it; none where it gave no reason. */
+  const advice = $derived.by(() => {
+    const asks = questions && askCardOf(input)?.questions[current];
+    const recommended = asks && recommendedOf(asks);
+    return recommended?.why ? recommended : null;
+  });
 
   /**
    * A question's options are one kit option group (ui/option-group): one
@@ -863,7 +888,7 @@
 
 <!-- The title: what asks, and who, ended by its place among the asks
      waiting and its minimize (AskHeadControls). -->
-{#snippet title(text: string)}
+{#snippet title()}
   <h2
     data-ask-title
     class={[
@@ -882,7 +907,9 @@
       {:else}
         <AgentMark
           agent={askingMark.agent ?? ""}
+          aria-label={asker}
           class="flex-none"
+          title={asker}
           data-slot="glyph"
           size="dot"
           state={askingMark.state}
@@ -892,7 +919,7 @@
         data-slot="title"
         class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
         ><AskedWords
-          text={workedOn ? changingWords.title(workedOn) : text}
+          text={workedOn ? changingWords.title(workedOn) : titleWords}
         /></span
       >
     {/snippet}
@@ -946,7 +973,7 @@
 >
   {#if browserAsk}
     {#if seated !== "card"}
-      {@render title(cardLabel)}
+      {@render title()}
     {/if}
     <!-- What the agent needs the person for, as a question's text, and the
          page's origin in code type: the person checks where they will be
@@ -1061,7 +1088,7 @@
     </div>
   {:else if questions}
     {#if !seated}
-      {@render title(askWords.questionFrom(asking))}
+      {@render title()}
     {/if}
     <!-- Every box sizes to the card: the body, and what stands in it, may
          shrink below its words' longest run, which then wraps
@@ -1284,6 +1311,19 @@
             {primary}
           />
         {/if}
+        <!-- Why the option marked Recommended is, right under the options, as a
+             decision card says it: the mark names it, so the reason doesn't. -->
+        {#if advice}
+          <p
+            class="mt-items max-w-measure type-body text-tx-2 wrap-anywhere text-pretty"
+            data-slot="why"
+            dir="auto"
+          >
+            {advice.why}{#if advice.doubt}{" "}<bdi
+                >{decisionsWords.doubtLead}</bdi
+              >{" "}{advice.doubt}{/if}
+          </p>
+        {/if}
         <!-- Whether work waits on the answer: what is paused until it, or
            what the agent went ahead with meanwhile (core
            permission-presentation.ts `stanceOf`, the words the push
@@ -1345,7 +1385,7 @@
     {/if}
   {:else}
     {#if seated !== "card"}
-      {@render title(who)}
+      {@render title()}
     {/if}
     <!-- What will happen and why, then the command or the change itself: a
          grant is made on what runs, never on a sentence about it alone. The

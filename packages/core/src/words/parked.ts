@@ -5,7 +5,10 @@
  */
 
 export const parkedWords = {
-  /** The card's title, by what it asks and who asks it. */
+  /** The card's title, by what it asks, where the conversation's own agent asks it: its mark says who. */
+  pick: "Design pick",
+  decision: "Decision",
+  /** The same where another session asks, and as a screen reader names either. */
   pickFrom: (who: string) => `Design pick from ${who}`,
   decisionFrom: (who: string) => `Decision from ${who}`,
   /** The directions, as a screen reader names their group. */

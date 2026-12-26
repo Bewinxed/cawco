@@ -29,7 +29,7 @@
   them stands below (the house edge fade, `kit-edge-fade-block`), sharp at
   rest at the page's end.
 
-  Send is spent ("Sent", its check) while the hub's record says the person
+  Send is spent ("Sent", its check, a state and no button) while the hub's record says the person
   sent and has written nothing since (core `unsentChoices` over the doc's
   `meta.sentAt`, which the bridge's "sent" tells), so a reload keeps it;
   while its project holds that Send (core held-sends.ts) "Not sent", with what
@@ -196,16 +196,12 @@
   );
   /** What the spent Send waits for while its project holds it (core held-sends.ts), in words; null once a session has it. */
   const waits = $derived(spent ? sent.waits : null);
-  /** Send's label: what goes, or that it went (morphing through the same MorphText as its count). */
-  const sendLabel = $derived.by(() => {
-    if (spent) {
-      return decisionsWords.sent;
-    }
-    if (setupPage) {
-      return setupPageWords.send(setupName.now || String(props.title ?? ""));
-    }
-    return decisionsWords.sendAnswers(count);
-  });
+  /** Send's label: what goes (morphing through the same MorphText as its count). */
+  const sendLabel = $derived(
+    setupPage
+      ? setupPageWords.send(setupName.now || String(props.title ?? ""))
+      : decisionsWords.sendAnswers(count)
+  );
   /** What the page's live region says now. */
   let said = $state("");
   setContext("decision-page", {
@@ -375,26 +371,37 @@
       </p>
       <!-- Nothing to send while those answers wait: Send keeps its room, unseen, until a pick changes. -->
       <span class={waits ? "invisible" : undefined} data-box data-slot="send">
-        <Button
-          {primary}
-          aria-keyshortcuts="Meta+Enter Control+Enter"
-          data-cawco-send
-          data-send
-          disabled={!bridge()}
-          onclick={() => send("page-send")}
-          pending={sending}
-          size={coarse.current ? "lg" : "default"}
-          ><PendingContent
-            icon={spent ? IconTick : IconSend}
-            label={sendLabel}
+        {#if spent}
+          <!-- Done is a state, told as one: no button stands for what is over, and one comes back with the next change. -->
+          <p
+            class="mark-line type-label flex min-h-control-md items-center coarse:min-h-control-lg mark-inside text-tx-2"
+            data-slot="sent"
+            role="status"
+          >
+            <IconTick />{decisionsWords.sent}
+          </p>
+        {:else}
+          <Button
+            {primary}
+            aria-keyshortcuts="Meta+Enter Control+Enter"
+            data-cawco-send
+            data-send
+            disabled={!bridge()}
+            onclick={() => send("page-send")}
             pending={sending}
-          />{#if !spent}<KbdGroup aria-hidden="true" data-box
+            size={coarse.current ? "lg" : "default"}
+            ><PendingContent
+              icon={IconSend}
+              label={sendLabel}
+              pending={sending}
+            /><KbdGroup aria-hidden="true" data-box
               ><Kbd name={modifier} reach="keyboard" /><Kbd
                 name="↵"
                 reach="keyboard"
               /></KbdGroup
-            >{/if}</Button
-        >
+            ></Button
+          >
+        {/if}
       </span>
     </div>
   </footer>
