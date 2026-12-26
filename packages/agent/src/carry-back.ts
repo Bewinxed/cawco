@@ -554,10 +554,16 @@ export const laid = async (
   if (why !== undefined) {
     left.push({ at: changesOf(carry), what: carryWords.changedFiles, why });
   }
-  // A folder that stood there keeps its own, whatever the copy gave it.
-  await putMarks(top, { attributes: [], modes: over });
   await timesBack(files, top);
-  const closed = marks ? await putMarks(top, marks) : [];
+  // A folder that stood there keeps its own permissions, whatever the copy gave it, but where the carry says others.
+  const said = new Set(marks?.modes.map(([path]) => path));
+  const closed = await putMarks(top, {
+    attributes: marks?.attributes ?? [],
+    modes: [
+      ...over.filter(([path]) => !said.has(path)),
+      ...(marks?.modes ?? []),
+    ],
+  });
   // What stayed away for its way there is named already.
   const unmarked = closed.filter(
     ({ entry }) => !strays.some((path) => path.startsWith(`${entry}/`))

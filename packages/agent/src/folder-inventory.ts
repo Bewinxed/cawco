@@ -45,6 +45,7 @@ import {
   statAt,
 } from "./byte-names";
 import { type Apart, LOST_COMMITS } from "./carry";
+import { ownPermissions } from "./closed-entries";
 import {
   accessAttributes,
   attributesOf,
@@ -613,8 +614,11 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
   if (root) {
     found.seen.set("", topMark(root));
   }
-  if (root && permissionsOf(root) !== folderMode) {
-    found.modes.push(["", permissionsOf(root)]);
+  /** The permissions the entry `path`, `entry`, has of its own: a workspace of a folder over this one may have it open. */
+  const ownOf = (path: Bytes, entry: Stat): number =>
+    ownPermissions(path === "" ? top : pathIn(top, path), entry);
+  if (root && ownOf("", root) !== folderMode) {
+    found.modes.push(["", ownOf("", root)]);
   }
 
   /** What the entry `path`, whose locks are `locks`, has that is to be set on it again; `cut`: a cut makes it anew, with none of its attributes. */
@@ -662,8 +666,8 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
     }
     found.files.push([path, markOf(entry)]);
     const given = mode === "100755" ? folderMode : plain;
-    if (entry.isFile() && permissionsOf(entry) !== given) {
-      found.modes.push([path, permissionsOf(entry)]);
+    if (entry.isFile() && ownOf(path, entry) !== given) {
+      found.modes.push([path, ownOf(path, entry)]);
     }
   };
 
@@ -685,8 +689,8 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
     }
     if (tracked.has(path)) {
       found.folders.push(path);
-      if (permissionsOf(entry) !== folderMode) {
-        found.modes.push([path, permissionsOf(entry)]);
+      if (ownOf(path, entry) !== folderMode) {
+        found.modes.push([path, ownOf(path, entry)]);
       }
     }
     await walk(path, hidden);
