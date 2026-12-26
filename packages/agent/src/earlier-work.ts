@@ -54,7 +54,7 @@ import {
   readLayer,
   startedAt,
 } from "./layer";
-import { tellFirst } from "./read-first";
+import { listOf, tellFirst } from "./read-first";
 import { isUnspoken, leafOf } from "./text-names";
 
 /**
@@ -69,7 +69,7 @@ export const putEarlierWork = async (
   stayed: readonly CarryLeft[]
 ): Promise<CarryLeft[]> => {
   const left = [...stayed];
-  const back: { earlier: string; words: string }[] = [];
+  const back: { earlier: string; names: string[]; words: string }[] = [];
   const open = (await unsettledCarries(workspace.id)).filter(
     (one) => one !== carry
   );
@@ -77,7 +77,7 @@ export const putEarlierWork = async (
     const put = await putEarlier(workspace, earlier, carry);
     left.push(...put.left);
     if (put.words !== "") {
-      back.push({ earlier, words: put.words });
+      back.push({ earlier, names: put.names, words: put.words });
     }
   }
   const [first] = open;
@@ -96,14 +96,16 @@ export const putEarlierWork = async (
   const isLooseLeft = ({ what }: CarryLeft): boolean =>
     what === carryWords.looseWork;
   const loose = new Set(left.filter(isLooseLeft).map(({ at }) => at));
-  for (const [at, { earlier, words }] of back.entries()) {
+  for (const [at, { earlier, names, words }] of back.entries()) {
     await tellFirst(
       workspace.id,
       carryWords.earlierBack(
         earlier,
         words,
-        at === back.length - 1 ? [...loose] : []
-      )
+        at === back.length - 1 ? [...loose] : [],
+        listOf(workspace.id, names)
+      ),
+      names
     );
   }
   return left.filter((one) => !isLooseLeft(one));
@@ -112,15 +114,15 @@ export const putEarlierWork = async (
 /** One path of a carry, as the workspace and the folder stand to it: `there`, the folder has it so; `newer`, either has changed there since; `lacked`, neither. */
 type Stands = "lacked" | "newer" | "there";
 
-/** What the carry `earlier` has that the workspace lacks put in it: what stays there, and the `words` for what is back, none for nothing. */
+/** What the carry `earlier` has that the workspace lacks put in it: what stays there, what is back by path, and the `words` for it, none for nothing. */
 const putEarlier = async (
   workspace: WorkspaceRef,
   earlier: string,
   carry: string | undefined
-): Promise<{ left: CarryLeft[]; words: string }> => {
+): Promise<{ left: CarryLeft[]; names: string[]; words: string }> => {
   const layer = await readLayer(workspace.id);
   if (!layer) {
-    return { left: [], words: "" };
+    return { left: [], names: [], words: "" };
   }
   const since = sinceFile(earlier);
   const wentOn =
@@ -180,7 +182,7 @@ const putEarlier = async (
     those("lacked").filter((path) => !put.has(path)),
     carryWords.wentOnWithout
   );
-  return { left, words: backWords(work) };
+  return { left, names, words: backWords(work) };
 };
 
 /** Every file and link `saved` wrote or deleted. */

@@ -109,7 +109,7 @@ export const everyName = (paths: readonly string[]): string => {
 };
 
 /** How many paths {@link everyName} names before it counts the rest: as many as a landing's report lists (core folder-conflict.ts). */
-const NAMED = 50;
+export const NAMED = 50;
 
 /**
  * `script` run inside workspace `workspace`'s boundary, in its folder, with
