@@ -64,7 +64,7 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { frameSize } from "../platform/frame-observer";
-  import { deadlineIn, failureWords } from "../platform/hub-read";
+  import { failureWords } from "../platform/hub-read";
   import { cleanDetail } from "./command-detail";
   import type { AnswerHeard } from "./decisions/host/page.svelte";
   import { askFirst, firstAskLabel } from "./empty-asks";
@@ -157,10 +157,10 @@
     keepServedAway,
     keepServedPage,
     type ReadCause,
-    readFaultOf,
     readTranscript,
     reconnectingNow,
     type ServerTail,
+    servedFaultOf,
     waitsForHub,
   } from "./stores/transcript-reads.svelte";
   import { seededSession } from "./stores/transcripts.svelte";
@@ -743,14 +743,8 @@
    */
   const served = $derived(tail && !tail.ok && !readAnswered ? tail : null);
   const servedMissing = $derived(served?.status === 404);
-  /** The tail's reconnecting window as a deadline on this clock, made once per tail it came with. */
-  const servedUntil = $derived(
-    tail && !tail.ok ? deadlineIn(tail.reconnectingMs) : null
-  );
   const servedFault = $derived(
-    served && !servedMissing
-      ? readFaultOf(served, served.machineId, servedUntil)
-      : null
+    served && !servedMissing ? servedFaultOf(served) : null
   );
 
   /**

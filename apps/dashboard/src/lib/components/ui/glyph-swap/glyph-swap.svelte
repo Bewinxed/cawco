@@ -46,22 +46,30 @@
    * Each change of what the cell shows, with what it showed before, read
    * in the same pass that sees the change (so the turn's attributes and
    * the glyphs' `data-active` land together), and every glyph it has shown,
-   * in the order first shown.
+   * in the order first shown. The last turn stands while the cell shows the
+   * same glyph: Svelte may ask twice in one update, and asked again, a turn
+   * said nothing had changed.
    */
-  let last: { at: K | null } | null = null;
-  let turned = false;
-  let shown: K[] = [];
-  const turn = $derived.by(() => {
+  interface Turn {
+    readonly from: K | null;
+    readonly shown: readonly K[];
+    readonly to: K | null;
+    readonly turned: boolean;
+  }
+  let last: Turn | null = null;
+  const turn = $derived.by((): Turn => {
     const to = shows;
-    const from = last === null ? to : last.at;
-    last = { at: to };
-    if (from !== to) {
-      turned = true;
+    if (last?.to === to) {
+      return last;
     }
-    if (to !== null && !shown.includes(to)) {
-      shown = [...shown, to];
-    }
-    return { from, to, turned, shown };
+    const shown = last?.shown ?? [];
+    last = {
+      from: last === null ? to : last.to,
+      shown: to === null || shown.includes(to) ? shown : [...shown, to],
+      to,
+      turned: last !== null,
+    };
+    return last;
   });
   const alone = $derived(
     turn.from !== turn.to && (turn.from === null || turn.to === null)

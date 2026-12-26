@@ -215,8 +215,7 @@ export function keepServedPage(viewId: string, page: TranscriptPage): boolean {
  */
 export type ServerTail =
   | { ok: true; page: TranscriptPage; viewId: string }
-  | {
-      detail: string;
+  | (HubFailure & {
       /** The machine a 503 named as not connected, else null. */
       machineId: string | null;
       ok: false;
@@ -226,9 +225,8 @@ export type ServerTail =
        * deadline on the browser's clock once, as it takes the tail.
        */
       reconnectingMs: number | null;
-      status: number;
       viewId: string;
-    };
+    });
 
 /**
  * The hub's codes for a read its machine's harness CLI stands in the way of
@@ -248,7 +246,7 @@ const HARNESS_WAITS = new Set(["harness-refused", "harness-updating"]);
  * conversation is read through: a state of the machine too, read again once
  * it runs one CawCo runs, never a read that failed.
  */
-export function readFaultOf(
+function readFaultOf(
   failure: HubFailure,
   away: string | null,
   reconnectingUntil: number | null = null
@@ -268,6 +266,32 @@ export function readFaultOf(
   return failure.code === "harness-updating"
     ? { reason: "refused", updating: true, message, ...where }
     : { reason: "refused", message, ...where };
+}
+
+type RefusedTail = Extract<ServerTail, { ok: false }>;
+
+/** What each refused tail came to, made the first time it is read: its refusal, or its machine's deadline on this clock. */
+const refusedTails = new WeakMap<
+  RefusedTail,
+  { refusal: ReadFault | null; until: number | null }
+>();
+
+/**
+ * Why the server's read of this load was refused ({@link readFaultOf}). A
+ * refusal is one object for as long as its tail stands, as the store's own
+ * reads' are: the pane tells the read a block stood under from the next one
+ * by it. A machine away is said by its name as the board has it now.
+ */
+export function servedFaultOf(tail: RefusedTail): ReadFault {
+  let kept = refusedTails.get(tail);
+  if (!kept) {
+    kept = {
+      refusal: tail.machineId ? null : readFaultOf(tail, null),
+      until: deadlineIn(tail.reconnectingMs),
+    };
+    refusedTails.set(tail, kept);
+  }
+  return kept.refusal ?? readFaultOf(tail, tail.machineId, kept.until);
 }
 
 /** A read's machine away, as its fault says it ({@link readFaultOf}). */

@@ -141,18 +141,17 @@
   const CAW_SIZE = 136;
   const sinkId = `${detailsId}-keys`;
 
+  /** The name a view with none kept takes, one while it stands: a browser that keeps nothing would be given another each time it is asked. */
+  const minted = newId();
   /** The view's name for itself on the hub (its `?token`): one neko session per tab and artifact, kept through a reload. */
   const viewer = $derived.by(() => {
     const storeKey = `cawco-browser-viewer:${artifactId}`;
-    return untrack(() => {
-      const kept = stored("session", storeKey);
-      if (kept) {
-        return kept;
-      }
-      const made = newId();
-      store("session", storeKey, made);
-      return made;
-    });
+    const kept = stored("session", storeKey);
+    if (kept) {
+      return kept;
+    }
+    store("session", storeKey, minted);
+    return minted;
   });
 
   const mine = $derived(!!browser?.takeover);

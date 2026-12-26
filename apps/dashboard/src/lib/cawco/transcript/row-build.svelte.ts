@@ -69,7 +69,7 @@ export interface Built {
  * same task as the tab change — the dock's `appendChild`, the scroll
  * restore and a 256ms fold, all before the first paint — which is the
  * delay the reader felt as the tab sticking. Now the switch paints the
- * frozen rows as they are (`held`), and the catch-up runs after that paint
+ * frozen rows as they are, and the catch-up runs after that paint
  * as an APPEND: the fold restarts at the last turn before the old end, so
  * every row before it keeps its identity and the keyed each touches only
  * the rows that are actually new. The tail-follow effect below then rides
@@ -153,13 +153,24 @@ export interface RowBuildHost {
 export class RowBuild {
   readonly #host: RowBuildHost;
 
-  frozen: Row[] = [];
+  /** The build on screen, nothing moved and nothing ended in it since it was drawn. */
+  #drawn: Built = {
+    before: false,
+    rows: [],
+    settled: NO_ROWS,
+    shifted: false,
+    ended: null,
+  };
+
+  /** The rows on screen. */
+  get frozen(): Row[] {
+    return this.#drawn.rows;
+  }
 
   /** The rows `frozen` begins with as the fold keeps them (see `Built`). */
-  frozenSettled: Row[] = NO_ROWS;
-
-  /** Whether the rows on screen were built with a page before them (`Built.before`). */
-  frozenBefore: boolean;
+  get frozenSettled(): Row[] {
+    return this.#drawn.settled;
+  }
 
   /**
    * The last build, until its rows are the ones on screen (`frozen`). Svelte
@@ -168,17 +179,12 @@ export class RowBuild {
    * of older rows was in the list and out of it within one update, and a row
    * drawn by its new place read past the list's end.
    */
-  undrawn: Built | null = null;
+  #undrawn: Built | null = null;
 
-  /** The rows on screen, or on their way there, handed back unchanged: nothing moved, nothing ended. */
-  readonly STILL_BUILD = (): Built =>
-    this.undrawn ?? {
-      before: this.frozenBefore,
-      rows: this.frozen,
-      settled: this.frozenSettled,
-      shifted: false,
-      ended: null,
-    };
+  /** The rows on screen, or on their way there, handed back unchanged. */
+  #standing(): Built {
+    return this.#undrawn ?? this.#drawn;
+  }
 
   /**
    * The second step of a change virtua has to take in two (see `build`):
@@ -198,46 +204,29 @@ export class RowBuild {
   rebuildTick = $state(0);
 
   /**
-   * The switch flush, and the frame it paints: while this holds, the rows
-   * are the frozen ones whatever the session says. Raised by the build that
-   * first sees the rising edge of `visible` / `focused` with something to
-   * catch up on (see `hold`), let go once that flush has painted.
+   * Whether the pane stood in view and in focus as its rows were last brought
+   * up to date with the session. Noted once that has happened (the switch's
+   * effect), never by the build that asks.
    */
-  held: boolean;
+  #seenVisible = $state(false);
 
-  /** Bumped when the hold lets go: the build's dependency on the release. */
-  released = $state(0);
+  #seenFocused = $state(false);
 
-  /**
-   * How many times `visible` or `focused` has risen. A count rather than the
-   * two flags, so the build it feeds is invalidated by a rising edge alone: a
-   * pane leaving view is no reason to rebuild it inside that flush.
-   */
-  seenVisible: boolean;
+  /** The pane came into view or into focus, and its rows have not been brought up to date since. */
+  readonly #risen = $derived.by(
+    () =>
+      (this.#host.visible && !this.#seenVisible) ||
+      (this.#host.isFocused && !this.#seenFocused)
+  );
 
-  seenFocused: boolean;
-
-  rises = 0;
-
-  readonly risen = $derived.by(() => {
-    if (
-      (this.#host.visible && !this.seenVisible) ||
-      (this.#host.isFocused && !this.seenFocused)
-    ) {
-      this.rises += 1;
-    }
-    this.seenVisible = this.#host.visible;
-    this.seenFocused = this.#host.isFocused;
-    return this.rises;
-  });
-
-  /** The count the last build saw: a build that sees a higher one is the switch's. */
-  builtRises = 0;
+  /** The session has moved on from the rows as last built. */
+  readonly #behind = (): boolean =>
+    untrack(() => this.printOf() !== this.builtPrint);
 
   /**
    * From the switch until the append lands — what the tail indicator shows.
-   * Distinct from `held` because the fold itself happens after the hold is
-   * released, and the indicator should stay until it has.
+   * Longer than the hold itself: the fold happens after it ends, and the
+   * indicator should stay until it has.
    */
   catching = $state(false);
 
@@ -282,31 +271,21 @@ export class RowBuild {
   /** That note as the last build saw it. */
   builtNote: AwayNote | undefined;
 
+  // @kept the last build stands until it is drawn (`#undrawn`), and while the session says the same
   readonly built = $derived.by<Built>(() => {
     track(this.secondStep);
     track(this.fronted);
     // The switch flush paints what is already there; the catch-up comes
-    // after the paint, through the hold letting go.
-    if (this.risen !== this.builtRises) {
-      this.builtRises = this.risen;
-      if (
-        this.primed &&
-        !this.held &&
-        untrack(() => this.printOf() !== this.builtPrint)
-      ) {
-        this.hold();
-      }
-    }
-    track(this.released);
-    if (this.held) {
-      return this.STILL_BUILD();
+    // after the paint, once the rise has been answered (the switch's effect).
+    if (this.#risen && this.primed && this.#behind()) {
+      return this.#standing();
     }
     // Nobody sees it: nothing it holds is drawn again until it is shown,
     // whatever else moved meanwhile (the session, a step of a fold, a second
     // step, a page in front). The rise that shows it folds in all of it,
-    // behind that switch's paint (`hold`).
+    // behind that switch's paint.
     if (!(this.#host.visible || this.#host.isFocused) && this.primed) {
-      return this.STILL_BUILD();
+      return this.#standing();
     }
     // A pane born off screen would otherwise hold an empty transcript until it
     // was first looked at, so the first build never consults the tier.
@@ -340,74 +319,40 @@ export class RowBuild {
    * built afresh from the first.
    */
   rebuild = (): Built => {
+    const current = this.printOf() === this.builtPrint;
+    // Asked again before the last build was drawn: a second step waits for
+    // the first to be on screen.
+    if (current && this.#undrawn) {
+      return this.#undrawn;
+    }
     const caught = this.catchUp;
     this.catchUp = false;
-    const current = this.printOf() === this.builtPrint;
     const next = this.pending;
     this.pending = null;
     if (next && current) {
-      this.undrawn = {
+      this.#undrawn = {
         before: this.#host.session.cursor !== null,
         rows: next.rows,
         settled: next.settled,
         shifted: frontOnly(this.frozen, next.rows),
         ended: null,
       };
-      return this.undrawn;
+      return this.#undrawn;
     }
     if (this.primed && current) {
-      return this.STILL_BUILD();
+      return this.#standing();
     }
     return this.run(caught);
   };
 
-  /**
-   * The switch itself: the build that meets the rising edge of `visible` or
-   * `focused` holds the rows for this flush and schedules the catch-up behind
-   * its paint. It is the build that decides, not an `$effect.pre` ahead of
-   * it: in async mode Svelte runs a flush's dirty block effects (`{#if}`,
-   * `{#each}`) as it walks the tree and every `$effect.pre` after the walk,
-   * and those blocks read the rows. A pre-effect's hold came after the build
-   * it was meant to stop — a tab's whole history folded and shifted in
-   * front, and virtua's 4767px scroll correction written, inside the
-   * release of the swipe that opened it.
-   *
-   * `catching` is state, and a build may not write state: it goes up in the
-   * microtask behind this flush, before the paint.
-   *
-   * The delay is `requestAnimationFrame` THEN `setTimeout(0)`, not either
-   * alone. A rAF callback runs at the top of the next frame, before that
-   * frame paints, and Svelte flushes the state change it makes in a
-   * microtask right behind it — still before the paint, which is exactly the
-   * blocking this exists to avoid. `setTimeout(0)` alone is a macrotask the
-   * browser may run within the same frame interval, ahead of its rendering
-   * step. The pair pins the work to the far side of one real paint.
-   *
-   * Nothing is held when the print already matches: a pane whose rows are
-   * current simply becomes visible, with no indicator to flash.
-   */
-  hold(): void {
-    this.held = true;
-    queueMicrotask(() => {
-      this.catching = true;
-    });
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        this.held = false;
-        this.catchUp = true;
-        this.released += 1;
-      }, 0);
-    });
-  }
-
-  /** The next build is the catch-up behind a switch's paint (`hold`): what it appends is folded in steps (`foldInSteps`). */
+  /** The next build is the catch-up behind a switch's paint: what it appends is folded in steps (`foldInSteps`). */
   catchUp: boolean;
 
   run(caught = false): Built {
     if (this.stepping) {
       // What comes in live meanwhile is folded onto it once it is handed over.
       if (this.stepping.history === this.#host.session.history) {
-        return this.STILL_BUILD();
+        return this.#standing();
       }
       // The history moved on under the fold (another page in front, a read):
       // what it is now decides.
@@ -418,11 +363,11 @@ export class RowBuild {
       : null;
     if (steps) {
       this.foldInSteps(steps);
-      return this.STILL_BUILD();
+      return this.#standing();
     }
     this.builtPrint = this.printOf();
-    this.undrawn = this.build();
-    return this.undrawn;
+    this.#undrawn = this.build();
+    return this.#undrawn;
   }
 
   /**
@@ -433,8 +378,8 @@ export class RowBuild {
    * message in the task its page landed in (109–432ms of script on Safari,
    * a 188ms task on Chromium's trace: transcript-holds' wheel); a tab caught
    * up after a long absence folded all its session said meanwhile in the
-   * task behind the switch's paint (`hold`: 64–77ms frames on Safari). So
-   * the rows on screen stay as they are (`STILL_BUILD`), and the fold runs
+   * task behind the switch's paint (64–77ms frames on Safari). So
+   * the rows on screen stay as they are (`#standing`), and the fold runs
    * `STEP_MS` a task, each step once a frame has painted (web.dev,
    * "Optimize long tasks"; `requestAnimationFrame` then `setTimeout`, the
    * yield every engine has: `scheduler.yield` is not in Safari, MDN
@@ -534,8 +479,8 @@ export class RowBuild {
     // its sizes at ONE end per update, and with neither the rows on screen
     // lost their sizes, hid, and reappeared measured somewhere else (0.66
     // mid-turn at 1440). So the end goes first — the rows before it
-    // untouched, their sizes where they were — and the front a microtask
-    // later, as the shift it is. Both land before the paint.
+    // untouched, their sizes where they were — and the front once that is
+    // drawn, as the shift it is. Both land before the paint.
     if (landedNow && !shifted) {
       const was = tailStart(this.frozen);
       const now = tailStart(next);
@@ -547,9 +492,6 @@ export class RowBuild {
         frontOnly(this.frozen.slice(0, was), next.slice(0, now))
       ) {
         this.pending = { rows: next, settled };
-        queueMicrotask(() => {
-          this.secondStep += 1;
-        });
         return {
           before: this.#host.session.cursor !== null,
           rows: [...this.frozen.slice(0, was), ...next.slice(now)],
@@ -571,6 +513,15 @@ export class RowBuild {
     };
   }
 
+  /** The append has landed: the rows on screen are the session's again, and the indicator under them has nothing left to wait for. */
+  #caughtUp(): void {
+    untrack(() => {
+      if (!((this.#risen && this.#behind()) || this.stepping)) {
+        this.catching = false;
+      }
+    });
+  }
+
   readonly rows = $derived.by(() => this.built.rows);
 
   /**
@@ -582,11 +533,7 @@ export class RowBuild {
 
   constructor(host: RowBuildHost) {
     this.#host = host;
-    this.frozenBefore = false;
     this.primed = false;
-    this.held = false;
-    this.seenVisible = false;
-    this.seenFocused = false;
     this.catchUp = false;
 
     onDestroy(() => {
@@ -597,7 +544,7 @@ export class RowBuild {
      * Take a turn in the rotation while on screen and unfocused, beside the
      * pane being read, and give it back on focus. Hidden, it takes none: it
      * draws nothing until it is shown, and folds in what came meanwhile
-     * behind that switch's paint (`hold`). The fingerprint is every cheap
+     * behind that switch's paint. The fingerprint is every cheap
      * O(1) reading that means "there is something new to draw" —
      * deliberately not a deep comparison, because the point is to skip the
      * expensive build, not to do an expensive check first.
@@ -619,21 +566,74 @@ export class RowBuild {
     // $derived). An $effect runs after the derived is read but before the DOM
     // renders, so the bookkeeping stays in sync with what the Virtualizer sees.
     $effect(() => {
-      const { rows: next, settled, before } = this.built;
-      this.frozen = next;
-      this.frozenSettled = settled;
-      this.frozenBefore = before;
-      this.undrawn = null;
-      this.primed = true;
-      // The append has landed: the rows on screen are the session's again, and
-      // the indicator under them has nothing left to wait for.
-      if (!(this.held || this.stepping) && untrack(() => this.catching)) {
-        this.catching = false;
+      const { built } = this;
+      if (built !== this.#drawn) {
+        this.#drawn = { ...built, shifted: false, ended: null };
       }
+      if (built === this.#undrawn) {
+        this.#undrawn = null;
+      }
+      this.primed = true;
+      // Its first step is on screen: the second is handed over, before the paint.
+      if (this.pending && !this.#undrawn) {
+        untrack(() => {
+          this.secondStep += 1;
+        });
+      }
+      this.#caughtUp();
       // The update is in: what it moved starts where it was drawn.
       if (this.#host.slides.beforeMove) {
         untrack(this.#host.slides.slideMoves);
       }
+    });
+
+    /**
+     * The switch itself: a build that meets the rising edge of `visible` or
+     * `focused` with something to catch up on holds the rows for this flush,
+     * and the catch-up is set going here, behind its paint. It is the build
+     * that decides to hold, not an `$effect.pre` ahead of it: in async mode
+     * Svelte runs a flush's dirty block effects (`{#if}`, `{#each}`) as it
+     * walks the tree and every `$effect.pre` after the walk, and those
+     * blocks read the rows. A pre-effect's hold came after the build it was
+     * meant to stop — a tab's whole history folded and shifted in front, and
+     * virtua's 4767px scroll correction written, inside the release of the
+     * swipe that opened it.
+     *
+     * The delay is `requestAnimationFrame` THEN `setTimeout(0)`, not either
+     * alone. A rAF callback runs at the top of the next frame, before that
+     * frame paints, and Svelte flushes the state change it makes in a
+     * microtask right behind it — still before the paint, which is exactly
+     * the blocking this exists to avoid. `setTimeout(0)` alone is a
+     * macrotask the browser may run within the same frame interval, ahead of
+     * its rendering step. The pair pins the work to the far side of one real
+     * paint.
+     *
+     * Nothing is held when the print already matches: a pane whose rows are
+     * current simply becomes visible, with no indicator to flash.
+     */
+    $effect(() => {
+      const { isFocused, visible } = this.#host;
+      const seen = () => {
+        this.#seenVisible = visible;
+        this.#seenFocused = isFocused;
+      };
+      if (!(this.#risen && this.#behind())) {
+        seen();
+        this.#caughtUp();
+        return;
+      }
+      this.catching = true;
+      let task: ReturnType<typeof setTimeout> | undefined;
+      const frame = requestAnimationFrame(() => {
+        task = setTimeout(() => {
+          this.catchUp = true;
+          seen();
+        }, 0);
+      });
+      return () => {
+        cancelAnimationFrame(frame);
+        clearTimeout(task);
+      };
     });
   }
 }

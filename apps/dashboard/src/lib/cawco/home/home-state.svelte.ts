@@ -1172,8 +1172,8 @@ class Home {
 
   /**
    * The home's upkeep, which making it starts none of: Needs you's rows
-   * read as the hub is reached and as what they are made of moves, a
-   * mark's echo settled, and the looks the hub did not take sent again on
+   * read as the hub is reached and as what they are made of moves, when each
+   * session joined Working, a mark's echo settled, and the looks the hub did not take sent again on
    * a connection. Until it starts, the rows hold nothing and no look is
    * sent again. Returns its stop.
    */
@@ -1205,6 +1205,12 @@ class Home {
           .catch(() => {
             // The next move reads them again; Needs you keeps the last read.
           });
+      });
+      // Who joined Working and who left, once the list says so: never as the
+      // list is worked out, which Svelte may ask for more than once.
+      $effect(() => {
+        const rows = this.working;
+        untrack(() => noteWorking(rows));
       });
       // The hub's echo of a mark (a row's `seenAt` reaching it) drops it.
       $effect(() => {
@@ -1604,7 +1610,16 @@ function workingNow(): BoardRow[] {
   );
   // Ordered by when each joined Working this stint, newest first: a key
   // that never moves while it works, so two agents trading turns never
-  // swap places. Stamped on arrival, forgotten on leaving.
+  // swap places. One not noted yet has only just joined.
+  const joined = (row: BoardRow): number =>
+    enteredWorking.get(row.id) ??
+    boardStore.turnSince(row.id) ??
+    Number.POSITIVE_INFINITY;
+  return rows.sort((a, b) => joined(b) - joined(a) || a.id.localeCompare(b.id));
+}
+
+/** Notes when each of `rows` joined Working, and forgets those that left. */
+function noteWorking(rows: readonly BoardRow[]): void {
   const present = new Set(rows.map((row) => row.id));
   for (const id of enteredWorking.keys()) {
     if (!present.has(id)) {
@@ -1612,17 +1627,12 @@ function workingNow(): BoardRow[] {
     }
   }
   const at = Date.now();
-  for (const row of rows) {
-    if (!enteredWorking.has(row.id)) {
+  for (const { id } of rows) {
+    if (!enteredWorking.has(id)) {
       // Its turn's start when known (a page opened mid-turn), read once.
-      enteredWorking.set(row.id, boardStore.turnSince(row.id) ?? at);
+      enteredWorking.set(id, boardStore.turnSince(id) ?? at);
     }
   }
-  return rows.sort(
-    (a, b) =>
-      (enteredWorking.get(b.id) ?? at) - (enteredWorking.get(a.id) ?? at) ||
-      a.id.localeCompare(b.id)
-  );
 }
 
 /**
