@@ -21,6 +21,7 @@ import { basename } from "node:path";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { Effect, Fiber } from "effect";
+import { writeInstallSettings } from "./boundary/package-managers";
 import { runFork } from "./daemon-runtime";
 import { FILLED_LOCKFILES, fillFromFolder } from "./host-store-fill";
 import { overlaySync } from "./layer";
@@ -39,18 +40,28 @@ interface Watched {
 /** Each watched workspace, by id. */
 const watched = new Map<string, Watched>();
 
-/** Workspace `ref`'s folder filled from, once its lockfiles stand still for {@link SETTLE_MS}. */
+/**
+ * What workspace `ref`'s folder installs now made ready for: its own install
+ * settings, which follow its manifests (boundary/package-managers.ts
+ * `writeInstallSettings`), and the host's stores.
+ */
+const readyFor = async (ref: WorkspaceRef): Promise<void> => {
+  await writeInstallSettings(ref);
+  await fillFromFolder(ref.path);
+};
+
+/** Workspace `ref`'s folder filled from ({@link readyFor}), once its lockfiles stand still for {@link SETTLE_MS}. */
 const fillSoon = (ref: WorkspaceRef, one: Watched): void => {
   if (one.fill) {
     runFork(Fiber.interrupt(one.fill));
   }
   one.fill = runFork(
     Effect.sleep(SETTLE_MS).pipe(
-      Effect.andThen(fromPromise(() => fillFromFolder(ref.path))),
+      Effect.andThen(fromPromise(() => readyFor(ref))),
       Effect.catchTag("Rejected", (error) =>
         Effect.sync(() =>
           console.warn(
-            `[stores] ${ref.id}: the host's stores were not filled from ${ref.path}: ${error.message}`
+            `[stores] ${ref.id}: its install settings and the host's stores were not brought in step with ${ref.path}: ${error.message}`
           )
         )
       )

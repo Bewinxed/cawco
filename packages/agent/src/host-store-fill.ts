@@ -531,7 +531,7 @@ const fillCommand = async (
     case "pnpm": {
       const config = join(dir, "config");
       await mkdir(join(config, "pnpm"), { recursive: true });
-      const said = pnpmGlobalConfig(store.host);
+      const said = pnpmGlobalConfig(store.host, true);
       await writeFile(join(config, "pnpm", "config.yaml"), said.yaml);
       await writeFile(join(config, "pnpm", "rc"), said.rc);
       return {

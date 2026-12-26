@@ -2,6 +2,7 @@
 
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { PackageManager } from "@cawco/core/deps";
 import { hostPlaywrightBrowsers } from "@cawco/core/paths/host-policy";
 import { xdgDataHome } from "@cawco/core/paths/roots";
 import {
@@ -80,6 +81,21 @@ export const workspaceXdgDirs = (
     data: join(root, "data"),
     state: join(root, "state"),
   };
+};
+
+/**
+ * The global settings each package manager reads in workspace `id`, in its
+ * config home, by path: what CawCo writes there (boundary/package-managers.ts),
+ * and what decides an install's layout where the project's own says nothing.
+ */
+export const workspaceInstallSettings = (id: string) => {
+  const { config } = workspaceXdgDirs(id);
+  return {
+    npm: [],
+    pnpm: [join(config, "pnpm", "config.yaml"), join(config, "pnpm", "rc")],
+    yarn: [],
+    bun: [join(config, ".bunfig.toml")],
+  } as const satisfies Record<PackageManager, readonly string[]>;
 };
 
 /**

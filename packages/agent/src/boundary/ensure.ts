@@ -875,7 +875,7 @@ export const start = async (
   // Its lockfiles watched from here on, each change filling the host's
   // stores (lockfile-watch.ts).
   watchLockfiles(ref);
-  await makeDirs(ref.id);
+  await makeDirs(ref);
   await makeFolder(join(stateDir(ref.id), "boundaries"));
   // Its generation's dir is made here and nowhere else, and only by this
   // start: one already there is another start's, whose files this one
