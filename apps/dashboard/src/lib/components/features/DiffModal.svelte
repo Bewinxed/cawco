@@ -66,7 +66,7 @@
   >
     <header
       data-slot="head"
-      class="flex flex-wrap items-center justify-between gap-x-items gap-y-items py-items ps-inset pe-dialog-close-room border-b border-b-ui"
+      class="flex flex-wrap items-center justify-between gap-x-items gap-y-items py-items ps-inset pe-dialog-head-end border-b border-b-ui"
     >
       <div class="flex min-w-0 items-center gap-items">
         <div class="flex min-w-0 items-center gap-items">
@@ -85,9 +85,12 @@
           <span class="text-label-red">-{stats.deletions}</span>
         </div>
       </div>
-      <BarGlass form="group">
-        <DiffLayoutSwitch />
-      </BarGlass>
+      <!-- A phone draws no layout switch (DiffLayoutSwitch), so no glass to hold one. -->
+      <span class="hidden phone:flex">
+        <BarGlass form="group">
+          <DiffLayoutSwitch />
+        </BarGlass>
+      </span>
     </header>
 
     <div
