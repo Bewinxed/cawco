@@ -1,5 +1,43 @@
+diff --git a/src/internal/client/dom/blocks/each.js b/src/internal/client/dom/blocks/each.js
+index 16eac25..2739f68 100644
+--- a/src/internal/client/dom/blocks/each.js
++++ b/src/internal/client/dom/blocks/each.js
+@@ -41,8 +41,16 @@ import {
+ } from '../../reactivity/effects.js';
+ import { source, mutable_source, internal_set } from '../../reactivity/sources.js';
+ import { array_from, is_array } from '../../../shared/utils.js';
+-import { BRANCH_EFFECT, COMMENT_NODE, DESTROYED, EFFECT_OFFSCREEN, INERT } from '#client/constants';
++import {
++	BRANCH_EFFECT,
++	COMMENT_NODE,
++	DESTROYED,
++	DIRTY,
++	EFFECT_OFFSCREEN,
++	INERT
++} from '#client/constants';
+ import { queue_micro_task } from '../task.js';
++import { set_signal_status } from '../../reactivity/status.js';
+ import { get } from '../../runtime.js';
+ import { DEV } from 'esm-env';
+ import { derived_safe_equal } from '../../reactivity/deriveds.js';
+@@ -306,6 +314,15 @@ export function each(node, flags, get_collection, get_key, render_fn, fallback_f
+ 			// Until the block re-runs, its initial items are already in place.
+ 			if (runs === 1) return;
+ 
++			// The batch is about to remove the branch this block is in: its collection may be gone already, or hold
++			// items this block never made. If the branch comes back, the block runs again (as `BranchManager` does).
++			// Ours until sveltejs/svelte#19371 is fixed in a release (sveltejs/svelte#19708).
++			if (batch?.is_skipped(state.effect)) {
++				set_signal_status(state.effect, DIRTY);
++				discard(batch);
++				return;
++			}
++
+ 			// The effect doesn't necessarily re-run in a batch right before that batch commits
+ 			// (its view of the collection may not have changed), so we read the collection
+ 			// as the committing batch sees it rather than using the most recent block run's result
 diff --git a/src/internal/client/reactivity/batch.js b/src/internal/client/reactivity/batch.js
-index b274dd9..11c817f 100644
+index b274dd9..e21836e 100644
 --- a/src/internal/client/reactivity/batch.js
 +++ b/src/internal/client/reactivity/batch.js
 @@ -1937,7 +1937,17 @@ function infinite_loop_guard() {
