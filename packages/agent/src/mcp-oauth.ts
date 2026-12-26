@@ -28,7 +28,7 @@ import { HUB_AWAY_BOUND_MS, hubAwayNow, throughHubAway } from "./hub-away";
 import { PROOF_HEADER, proofHeaders } from "./hub-proof";
 import { fieldOf } from "./json-field";
 import { GATE_PATH, GATE_TOKEN_HEADER } from "./mcp-gate";
-import { type GateTarget, HOSTED_PATH, mcpHost, serve } from "./mcp-host";
+import { type GateTarget, HOSTED_PATH, mcpHost } from "./mcp-host";
 import {
   answeredNow,
   callerOf,
@@ -765,14 +765,14 @@ const upstreamOf = (request: Request, remote: Remote): URL | Response => {
 
 /**
  * An SSE server's stream with each `endpoint` event moved onto the gate
- * (`<gate path>?endpoint=<the server's endpoint>`), so the harness posts to
- * the gate, which adds the server's headers ({@link upstreamOf}). Every
- * other line passes as it came.
+ * (`dialed`, the URL the stream was asked at, with `endpoint=<the server's
+ * endpoint>` in its query), so the harness posts to the gate, which adds the
+ * server's headers ({@link upstreamOf}). Every other line passes as it came.
  */
 const endpointsOnGate = (
   body: ReadableStream<Uint8Array>,
   server: URL,
-  gatePath: string
+  dialed: URL
 ): ReadableStream<Uint8Array> => {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
@@ -785,7 +785,9 @@ const endpointsOnGate = (
       event = line.slice("event:".length).trim();
     } else if (event === "endpoint" && line.startsWith("data:")) {
       const named = new URL(line.slice("data:".length).trim(), server);
-      return `data: ${gatePath}?${SSE_ENDPOINT}=${encodeURIComponent(named.href)}`;
+      const posted = new URL(dialed);
+      posted.searchParams.set(SSE_ENDPOINT, named.href);
+      return `data: ${posted.pathname}${posted.search}`;
     }
     return line;
   };
@@ -866,7 +868,7 @@ async function passOn(
     response.body !== null;
   return new Response(
     sseStream && response.body
-      ? endpointsOnGate(response.body, upstream, new URL(request.url).pathname)
+      ? endpointsOnGate(response.body, upstream, new URL(request.url))
       : response.body,
     { status: response.status, headers: answerHeaders(response) }
   );
@@ -907,10 +909,8 @@ async function gateRoute(
   if ("refused" in target) {
     return target.refused;
   }
-  if ("hosted" in target) {
-    return hostedRoute(name, request, (forward) =>
-      serve(target.hosted, forward)
-    );
+  if ("answer" in target) {
+    return hostedRoute(name, request, target.answer);
   }
   const { remote } = target;
   if (remote.sse || !onGateway(remote.url)) {

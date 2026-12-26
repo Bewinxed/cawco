@@ -106,7 +106,11 @@ import { CODE_MODE_TOOL } from "@cawco/core/ask-tools";
 import { QUIET_MS } from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { type FleetMcpConfig, placeKeyOf } from "@cawco/core/fleet";
-import { folderGateId, PERSON_SIGN_IN_PREFIX } from "@cawco/core/gateway-paths";
+import {
+  folderGateId,
+  locationQuery,
+  PERSON_SIGN_IN_PREFIX,
+} from "@cawco/core/gateway-paths";
 import {
   type HookEvent,
   type HookVerdict,
@@ -1683,6 +1687,8 @@ type McpServer = ReturnType<McpEditor["list"]>[number][1];
 
 /** What a location reaches the fleet's servers by. */
 interface McpGate {
+  /** The location's folder, which each URL on the gate names. */
+  directory: string;
   /** The fleet's servers its gate runs on the host, or relays with their headers. */
   gated: Set<string>;
   /** Its gate: its workspace's, else its folder's (core `folderGateId`). */
@@ -1706,7 +1712,7 @@ const settleServer = (
     if (gate.key) {
       editor.set(name, {
         type: "remote",
-        url: `${settings.hubBase}${settings.gatePrefix}${encodeURIComponent(gate.id)}/${encodeURIComponent(name)}`,
+        url: `${settings.hubBase}${settings.gatePrefix}${encodeURIComponent(gate.id)}/${encodeURIComponent(name)}${locationQuery(gate.directory)}`,
         oauth: false,
         ...(timeout ? { timeout } : {}),
         headers: { Authorization: `Bearer ${gate.key}` },
@@ -1755,6 +1761,7 @@ const giveServers = (
     names.delete(settings.chromeDevtools);
   }
   const gate: McpGate = {
+    directory,
     gated: names,
     id: workspace ?? folderGateId(directory),
     key: hostKey(),

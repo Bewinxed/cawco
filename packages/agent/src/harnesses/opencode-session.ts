@@ -51,6 +51,7 @@ import {
 import { detach } from "@cawco/core/detach";
 import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
 import type { SessionInstruction } from "@cawco/core/fleet";
+import { locationQuery } from "@cawco/core/gateway-paths";
 import {
   EFFORT_READ,
   isQuietNote,
@@ -5157,7 +5158,7 @@ export class OpencodeSession implements HarnessSession {
       throw new Error("this session has no MCP gate");
     }
     const { url, headers } = hostedEntry(
-      `${gate.base}${encodeURIComponent(name)}`
+      `${gate.base}${encodeURIComponent(name)}${locationQuery(this.#directory)}`
     );
     return {
       type: "remote",

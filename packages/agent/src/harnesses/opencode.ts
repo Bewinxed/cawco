@@ -773,7 +773,7 @@ const fleetDigest = (fleet: Record<string, unknown>): string =>
  * gate, which runs it through the workspace's browser door; the plugin
  * removes it from every other location, whose gate is the folder's, shared
  * by its sessions. The read runs in the machine server's own location,
- * which no gate opens on, so it holds none to read.
+ * which is no workspace's, so it holds none to read.
  */
 const DOOR_ONLY: FleetItemState = {
   state: "applied",

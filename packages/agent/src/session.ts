@@ -301,7 +301,7 @@ import { endsWithSession, watchLeaks } from "./leak-watch";
 import { createLeftRunning } from "./left-running";
 import { LiveSessions } from "./live-sessions";
 import { measureMemoryRoom } from "./machine-room";
-import { type GateHome, mcpGateOf, mcpHost } from "./mcp-host";
+import { type GateHome, type GateMember, mcpGateOf, mcpHost } from "./mcp-host";
 import { retireInstalls } from "./mcp-install";
 import { onFleetMcpMoved } from "./mcp-status";
 import { gaugeGroup, gaugeTables } from "./memory";
@@ -914,40 +914,50 @@ const beatNameOf = (envelope: MachineInbound): string | undefined => {
   return undefined;
 };
 
+/** An MCP gate a session holds, with the folder of one that is no workspace's. */
+interface SessionGate {
+  readonly home?: GateHome;
+  readonly id: string;
+}
+
 /**
  * A session's MCP gate (mcp-gate.ts), which relays CawCo's server and each
  * remote fleet server with their headers and starts each fleet server with a
  * command at its first call, chrome-devtools through the gate id's browser
- * door: its workspace's when its boundary holds it, else its own, in its
- * folder: its place's, the session's, or the folder's when one server of
- * its harness runs a folder's MCP servers for all its sessions (core
- * `mcpPerFolder`). A fenced session takes no fleet server: its gate is its
- * own, with no folder, which relays CawCo's server alone.
+ * door: `workspace`'s, the one the session works in, else its own, in its
+ * folder: the session's, or the folder's when one server of its harness
+ * runs a folder's MCP servers for all its sessions (core `mcpPerFolder`). A
+ * fenced session takes no fleet server: its gate is its own, with no folder,
+ * which relays CawCo's server alone.
  */
 const gateOf = (
   spec: SpawnPayload,
   workdir: string,
-  place: string | undefined,
-  bounded: boolean
-): { home?: GateHome; id: string } => {
+  workspace: string | undefined
+): SessionGate => {
   if (spec.fence) {
     return { id: spec.instanceId };
   }
-  if (bounded && place) {
-    return { id: place };
+  if (workspace) {
+    return { id: workspace };
   }
-  const own = traitsOf(spec.harness).mcpPerFolder
-    ? folderGateId(workdir)
-    : spec.instanceId;
-  // A place's door keeps its project with its record; a session's own, here.
   return {
-    id: place ?? own,
+    id: traitsOf(spec.harness).mcpPerFolder
+      ? folderGateId(workdir)
+      : spec.instanceId,
     home: {
       path: workdir,
-      ...(spec.projectId && !place ? { projectId: spec.projectId } : {}),
+      ...(spec.projectId ? { projectId: spec.projectId } : {}),
     },
   };
 };
+
+/** What a session's process holds here while it runs, let go as it ends (`#letHoldGo`). */
+interface ProcessHold {
+  readonly credential: CredentialHolder;
+  readonly gate: string;
+  readonly member: GateMember;
+}
 
 export class SessionSupervisor {
   #stopSequence = 0;
@@ -1153,8 +1163,8 @@ export class SessionSupervisor {
   #hubTakesCredentialAsk: RegisterAckPayload["takesCredentialRelaunch"];
   /** The sessions whose process can't be read for how it was started, said once each. THE OLD WAY's (session-credential.ts). */
   readonly #unreadWay = new WeakSet<HarnessSession>();
-  /** Whose credential file each session's commands read, for one the hub replaces while it runs. */
-  readonly #credentialHolders = new Map<string, CredentialHolder>();
+  /** What each session's process holds, the last one it had. */
+  readonly #holds = new Map<string, ProcessHold>();
   /**
    * Each session's harness, and the pid and workspace of the boundary its
    * commands run in when it has one, as its last start or attach set them:
@@ -2860,11 +2870,33 @@ export class SessionSupervisor {
     }
   }
 
-  /** `instanceId`'s process has ended or is being ended ({@link LiveSessions.drop}): what it read its credential from goes once the hub has revoked that. */
+  /**
+   * `instanceId`'s process has ended or is being ended ({@link
+   * LiveSessions.drop}), or never came to be: what it held is let go. A
+   * session of a harness whose sessions share one process ends so too, asleep
+   * or stopped, while that process runs on.
+   */
   #processEnded(instanceId: string): void {
-    const holder = this.#credentialHolders.get(instanceId);
-    if (holder) {
-      letCredentialGo(holder);
+    const hold = this.#holds.get(instanceId);
+    if (hold) {
+      this.#letHoldGo(hold);
+    }
+  }
+
+  /**
+   * What a session's process held, let go: the file it read its credential
+   * from, once the hub has revoked that, and its MCP gate, whose processes
+   * end with the last session that holds it. The pages of the gate's browser
+   * door close then too, kept to open again as a session comes back; those of
+   * a session in a workspace close with its boundary (boundary/stop.ts).
+   */
+  #letHoldGo({ credential, gate, member }: ProcessHold): void {
+    letCredentialGo(credential);
+    const ended = mcpHost.leaveGate(gate, member);
+    if (credential.workspace === undefined) {
+      for (const id of ended) {
+        closeBrowserDoor(id);
+      }
     }
   }
 
@@ -3673,6 +3705,7 @@ export class SessionSupervisor {
         spill?.dir,
         grant?.sessionCredential
       );
+      launching = !spec.reattachOnly;
 
       if (spec.resume) {
         this.#resumable.set(instanceId, {
@@ -3696,7 +3729,6 @@ export class SessionSupervisor {
           throw new Error(refusal);
         }
       }
-      launching = !spec.reattachOnly;
       const started = launching
         ? await startsWith(workdir, spec.clean === true)
         : undefined;
@@ -3704,6 +3736,7 @@ export class SessionSupervisor {
         ? await adapter.reattach(spec, ctx)
         : await adapter.spawn(spill?.spec ?? spec, ctx);
       if (!session) {
+        this.#processEnded(instanceId);
         this.#recoveryUnavailable(
           spec,
           "The harness found no live session to reattach."
@@ -3827,6 +3860,7 @@ export class SessionSupervisor {
       ) {
         this.#failures.set(instanceId, error.message);
         warn(`custody ${instanceId} settled unattached: ${error.message}`);
+        this.#processEnded(instanceId);
         this.sink({
           kind: "recovery_unavailable",
           instanceId,
@@ -4039,7 +4073,7 @@ export class SessionSupervisor {
       boundary && place ? { boundary, workspace: place.id } : undefined,
       sessionCredential,
       recovery,
-      gateOf(spec, workdir, place?.id, boundary !== undefined),
+      gateOf(spec, workdir, place?.id),
       containerEnv,
       hostTmp
     );
@@ -4062,7 +4096,7 @@ export class SessionSupervisor {
     bounded: { boundary: Boundary; workspace: string } | undefined,
     sessionCredential: string | undefined,
     recovery: boolean,
-    gate: { home?: GateHome; id: string },
+    gate: SessionGate,
     containerEnv?: Readonly<Record<string, string>>,
     hostTmp?: string
   ): HarnessContext {
@@ -4073,11 +4107,11 @@ export class SessionSupervisor {
     // Every session reaches its MCP servers through its gate (mcp-gate.ts),
     // held while this process runs, which its token opens till then: the
     // gate's own processes end with the last one that holds it.
-    const gateMember = {
+    const member: GateMember = {
       instanceId,
       key: `${instanceId}:${processGeneration}`,
     };
-    mcpHost.joinGate(gate.id, gateMember, gate.home);
+    mcpHost.joinGate(gate.id, member, gate.home);
     this.#generations.set(instanceId, processGeneration);
     this.#placed.set(instanceId, {
       harness: adapter.kind,
@@ -4101,12 +4135,17 @@ export class SessionSupervisor {
       instanceId,
       ...(bounded ? { workspace: bounded.workspace } : {}),
     };
+    const hold: ProcessHold = {
+      credential: credentialHolder,
+      gate: gate.id,
+      member,
+    };
     // A process of the session before this one, whose end was never heard here.
-    const earlier = this.#credentialHolders.get(instanceId);
-    if (earlier && earlier.generation !== processGeneration) {
-      letCredentialGo(earlier);
+    const earlier = this.#holds.get(instanceId);
+    if (earlier && earlier.credential.generation !== processGeneration) {
+      this.#letHoldGo(earlier);
     }
-    this.#credentialHolders.set(instanceId, credentialHolder);
+    this.#holds.set(instanceId, hold);
     if (sessionCredential) {
       freshCredential(credentialHolder);
     }
@@ -4165,7 +4204,7 @@ export class SessionSupervisor {
         credentialEnv(credentialHolder, credential),
       ...(containerEnv ? { containerEnv } : {}),
       ...(hostTmp ? { hostTmp } : {}),
-      mcpGate: mcpGateOf(gate.id, gateMember),
+      mcpGate: mcpGateOf(gate.id, member),
       /**
        * The sessiond line the NEXT frame is derived from. Optional on purpose:
        * an adapter that does not read its frames off a ring never calls it,
@@ -4363,13 +4402,9 @@ export class SessionSupervisor {
       rejected: (uuid, error) => this.#reject(instanceId, uuid, error),
       emit: (envelope) => this.emit(envelope),
       closed: () => {
-        // A session outside any workspace browsed through a door of its own:
-        // its pages close with its process, as its browser tool's Chromium did.
-        mcpHost.leaveGate(gate.id, gateMember);
-        letCredentialGo(credentialHolder);
-        if (!bounded) {
-          closeBrowserDoor(instanceId);
-        }
+        // One never carried here, an attach whose process ended among them, is
+        // never dropped.
+        this.#letHoldGo(hold);
         // A dead process is never going to answer anything it asked.
         for (const [requestId, body] of this.#openAsks) {
           if (
@@ -6529,7 +6564,7 @@ export class SessionSupervisor {
     credential: string,
     install: () => Promise<Answer>
   ): Promise<Answer> {
-    const holder = this.#credentialHolders.get(instanceId);
+    const holder = this.#holds.get(instanceId)?.credential;
     const known = async () => {
       const before = sessionCredentialOf(instanceId);
       rememberCredential(instanceId, credential);

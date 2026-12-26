@@ -28,3 +28,21 @@ export const PERSON_SIGN_IN_PREFIX = "/opencode/sign-ins/";
 export const folderGateId = (directory: string): string =>
   // @limit measured: 24 hex characters are 96 bits of SHA-256; one gate id per folder an OpenCode location runs in on one machine, so two collide after about 2^48 names
   `dir-${createHash("sha256").update(directory).digest("hex").slice(0, 24)}`;
+
+/** The query key an OpenCode location's gate URL names its folder under. */
+const LOCATION_FOLDER = "folder";
+
+/**
+ * What an OpenCode location in `directory` puts after a server's path on its
+ * gate: its folder, which a gate's id alone doesn't say. The location
+ * dials its gate whenever it boots, with a session holding it or not, and a
+ * server whose first answer is a 404 OpenCode takes for gone: it drops the
+ * tools it had saved of it and does not dial it again by itself (2.6.7,
+ * packages/core/src/mcp/index.ts `gone`).
+ */
+export const locationQuery = (directory: string): string =>
+  `?${new URLSearchParams({ [LOCATION_FOLDER]: directory })}`;
+
+/** The folder of the OpenCode location that dialled `url` ({@link locationQuery}); none for any other caller's. */
+export const locationFolder = (url: URL): string | undefined =>
+  url.searchParams.get(LOCATION_FOLDER) ?? undefined;

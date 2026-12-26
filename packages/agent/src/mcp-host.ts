@@ -78,7 +78,8 @@
  * its roots ({@link gateLaunch}). So the process is the gate's alone, as
  * chrome-devtools needs, and runs outside any boundary its sessions' own
  * processes run in. It ends with the gate's last session
- * ({@link McpHost.leaveGate}).
+ * ({@link McpHost.leaveGate}), and one started while no session held the gate
+ * with the last answer it owes ({@link McpHost.gateTarget}).
  */
 
 import { createHash, createHmac } from "node:crypto";
@@ -89,7 +90,11 @@ import { readWithin } from "@cawco/core/bounded";
 import { canonicalJson } from "@cawco/core/canonical-json";
 import type { FleetMcpConfig } from "@cawco/core/fleet";
 import { makeFolderSync } from "@cawco/core/folders";
-import { HOSTED_PREFIX } from "@cawco/core/gateway-paths";
+import {
+  folderGateId,
+  HOSTED_PREFIX,
+  locationFolder,
+} from "@cawco/core/gateway-paths";
 import {
   type JsonRpcMessage,
   JsonRpcMessageSchema,
@@ -213,6 +218,9 @@ const startedFile = (): string => join(hostDir(), "started.json");
 /** The shared servers the last fleet sync named, each with its command ({@link McpHost.restore}). */
 const sharedFile = (): string => join(hostDir(), "shared.json");
 
+/** The gates each folder's location has dialled besides the folder's own, by the folder's gate id, while that one is held ({@link McpHost.gateTarget}). */
+const dialledFile = (): string => join(hostDir(), "dialled.json");
+
 /**
  * A config's key: its command, arguments and environment, whatever order
  * their keys come in. The kept set ({@link McpHost.restore}) is read through
@@ -226,8 +234,10 @@ const keyOf = (config: HostedConfig): string =>
  * Where a gate that is no workspace's runs its servers (a session outside
  * every workspace, or an OpenCode location outside one): the folder, and
  * the project its own browser door is kept beside. Named as its first
- * session joins ({@link McpHost.joinGate}); a workspace's gate reads its
- * folder from the workspace's record.
+ * session joins ({@link McpHost.joinGate}), and an OpenCode location's by
+ * each URL it dials too (core `locationFolder`), since it boots with no session
+ * holding its gate; a workspace's gate reads its folder from the workspace's
+ * record.
  */
 export interface GateHome {
   readonly path: string;
@@ -271,7 +281,7 @@ export const mcpGateOf = (gateId: string, member: GateMember): McpGate => ({
  * the gate holds; or a refusal.
  */
 export type GateTarget =
-  | { readonly hosted: Hosted }
+  | { readonly answer: (request: Request) => Promise<Response> }
   | {
       readonly remote: {
         readonly headers: Readonly<Record<string, string>>;
@@ -562,7 +572,7 @@ const gateLaunch = async (
 };
 
 /** One hosted server: its config, what it said last, and its process once a call needs it. */
-export class Hosted {
+class Hosted {
   readonly name: string;
   readonly key: string;
   readonly #keptFile: string;
@@ -603,11 +613,26 @@ export class Hosted {
 
   /** Its process, started, handshaken and listed when none runs; `cause` is what asked, for its start's log line. */
   child(cause: string): Promise<Child> {
-    this.#child ??= this.#start(cause).catch((error: unknown) => {
-      this.#child = undefined;
-      throw error;
-    });
-    return this.#child;
+    if (this.#child) {
+      return this.#child;
+    }
+    // One stopped as it started leaves the place to the start after it.
+    const starting: Promise<Child> = this.#start(cause).then(
+      (child) => {
+        if (this.#child === starting) {
+          this.#running = child;
+        }
+        return child;
+      },
+      (error: unknown) => {
+        if (this.#child === starting) {
+          this.#child = undefined;
+        }
+        throw error;
+      }
+    );
+    this.#child = starting;
+    return starting;
   }
 
   async #start(cause: string): Promise<Child> {
@@ -645,7 +670,6 @@ export class Hosted {
         lists: {},
       };
       await this.#list(child, Object.keys(LIST_METHODS));
-      this.#running = child;
       return child;
     } catch (error) {
       child.stop();
@@ -698,11 +722,21 @@ export class Hosted {
     return all;
   }
 
-  /** Its process ended: a config changed, it is no longer shared, its gate's last session ended, or the agent ends. */
-  stop(): void {
-    this.#running?.stop();
+  /** Its process ended, one still starting too: a config changed, it is no longer shared, no session holds its gate, or the agent ends. Whether it had one. */
+  stop(): boolean {
+    const child = this.#child;
+    if (this.#running) {
+      this.#running.stop();
+    } else {
+      // Ended as its start ends; a start that fails ends its own.
+      child?.then(
+        (up) => up.stop(),
+        () => undefined
+      );
+    }
     this.#running = undefined;
     this.#child = undefined;
+    return child !== undefined;
   }
 
   /**
@@ -819,6 +853,16 @@ const messagesOf = (
   return { batch, messages: messages.data };
 };
 
+/** A gate as this host keeps it. */
+interface HeldGate {
+  /** The requests its servers owe an answer. */
+  answering: number;
+  home: GateHome | undefined;
+  /** What holds it: sessions' processes, by key, and the gate of a folder whose location dials this one ({@link McpHost.gateTarget}), by id. */
+  readonly members: Set<string>;
+  readonly servers: Map<string, Hosted>;
+}
+
 /** The machine's shared servers, by name. */
 class McpHost {
   readonly #servers = new Map<string, Hosted>();
@@ -848,6 +892,7 @@ class McpHost {
    * at its first call, as ever.
    */
   restore(): void {
+    this.#restoreDialled();
     let kept: { name: string; config: HostedConfig }[];
     try {
       kept = parseRecord(
@@ -883,23 +928,84 @@ class McpHost {
     }
   }
 
-  /** Each gate's servers, by gate id, with the sessions that hold it ({@link joinGate}). */
-  readonly #gates = new Map<
-    string,
-    {
-      home: GateHome | undefined;
-      readonly members: Set<string>;
-      readonly servers: Map<string, Hosted>;
-    }
-  >();
+  /** Each gate, by its id, while a session holds it ({@link joinGate}) or a server of its own answers. */
+  readonly #gates = new Map<string, HeldGate>();
 
-  #gate(gateId: string) {
+  /** Gate `gateId`; dialled by the location of `folder`, whose own gate is another one held here, held by that one too. */
+  #gate(gateId: string, folder?: string): HeldGate {
     let gate = this.#gates.get(gateId);
     if (!gate) {
-      gate = { home: undefined, members: new Set(), servers: new Map() };
+      gate = {
+        answering: 0,
+        home: undefined,
+        members: new Set(),
+        servers: new Map(),
+      };
       this.#gates.set(gateId, gate);
     }
+    const location = folder === undefined ? gateId : folderGateId(folder);
+    if (location !== gateId && this.#gates.has(location)) {
+      gate.members.add(location);
+      const dialled = this.#dialled.get(location) ?? new Set();
+      if (!dialled.has(gateId)) {
+        this.#dialled.set(location, dialled.add(gateId));
+        this.#recordDialled();
+      }
+    }
     return gate;
+  }
+
+  /**
+   * The gates each folder's own gate holds, by its id. Kept on disk: a session
+   * taken back after an agent's restart holds them again as it joins, before
+   * its location dials one, and their browser doors' pages stood open
+   * meanwhile.
+   */
+  readonly #dialled = new Map<string, Set<string>>();
+
+  /** Read by the next agent alone: a disk that takes no write is said, and holds up no session's end. */
+  #recordDialled(): void {
+    try {
+      makeFolderSync(hostDir());
+      writeStateFileSync(
+        dialledFile(),
+        JSON.stringify(
+          Object.fromEntries(
+            [...this.#dialled].map(([location, ids]) => [location, [...ids]])
+          )
+        )
+      );
+    } catch (error) {
+      console.warn(
+        `[mcp-host] which gates each folder's sessions dial was not kept for the next agent: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  #restoreDialled(): void {
+    try {
+      const kept = parseRecord(
+        dialledFile(),
+        readFileSync(dialledFile(), "utf8"),
+        z.record(z.string(), z.array(z.string()))
+      );
+      for (const [location, ids] of Object.entries(kept)) {
+        this.#dialled.set(location, new Set(ids));
+      }
+    } catch {
+      // None kept: each is known again at its next call.
+    }
+  }
+
+  /** Where gate `gateId` that is no workspace's runs its servers: as its sessions named it, else in `folder`, the dialling location's, when the gate is that folder's. */
+  #homeOf(gateId: string, folder: string | undefined): GateHome | undefined {
+    const named = this.#gates.get(gateId)?.home;
+    if (named) {
+      return named;
+    }
+    return folder !== undefined && folderGateId(folder) === gateId
+      ? { path: folder }
+      : undefined;
   }
 
   /** Each member holding a gate, by its token's name ({@link tokenName}). */
@@ -921,26 +1027,103 @@ class McpHost {
     if (home) {
       gate.home = home;
     }
+    for (const id of this.#dialled.get(gateId) ?? []) {
+      this.#gate(id).members.add(gateId);
+    }
   }
 
   /**
    * A session's process no longer holds gate `gateId`: with the last one, the
-   * gate's processes end. A later call starts them again.
+   * gate's processes end. A later call starts them again. Answers the gates
+   * nothing holds any more: that one, and any its folder's location dialled.
    */
-  leaveGate(gateId: string, member: GateMember): void {
+  leaveGate(gateId: string, member: GateMember): string[] {
     this.#tokens.delete(tokenName(memberToken(gateId, member)));
     const gate = this.#gates.get(gateId);
     if (!gate?.members.delete(member.key) || gate.members.size > 0) {
-      return;
+      return [];
     }
-    for (const hosted of gate.servers.values()) {
-      hosted.stop();
+    return this.#end(gateId, gate);
+  }
+
+  /** `gate`'s server `name` on `config`: the one it has, or a new one, launched by `launch`, for a config that changed since. */
+  #serverOf(
+    gate: HeldGate,
+    name: string,
+    config: HostedConfig,
+    launch: () => Promise<Launch>
+  ): Hosted {
+    const held = gate.servers.get(name);
+    if (held?.key === keyOf(config)) {
+      return held;
+    }
+    held?.stop();
+    const hosted = new Hosted(
+      name,
+      config,
+      gateKeptFile(keyOf(config)),
+      launch
+    );
+    gate.servers.set(name, hosted);
+    return hosted;
+  }
+
+  /**
+   * `gate`, which nothing holds, ended with every process it runs, and each
+   * gate it alone held. The ids of all that ended. One that ended before, with
+   * a call still in flight, ends what that call started and no more: its id
+   * may be another gate's since, a session's that came back.
+   */
+  #end(gateId: string, gate: HeldGate): string[] {
+    const ended = [...gate.servers].flatMap(([name, hosted]) =>
+      hosted.stop() ? [name] : []
+    );
+    if (this.#gates.get(gateId) !== gate) {
+      return [];
     }
     this.#gates.delete(gateId);
-    if (gate.servers.size > 0) {
+    if (ended.length > 0) {
       console.info(
-        `[mcp-host] ${gateId}: its gate's last session ended, and its servers with it`
+        `[mcp-host] ${gateId}: no session holds its gate any more, and its servers ended with it: ${ended.join(", ")}`
       );
+    }
+    const dialled = this.#dialled.get(gateId);
+    if (!dialled) {
+      return [gateId];
+    }
+    this.#dialled.delete(gateId);
+    this.#recordDialled();
+    return [
+      gateId,
+      ...[...dialled].flatMap((id) => {
+        const held = this.#gates.get(id);
+        return held?.members.delete(gateId) && held.members.size === 0
+          ? this.#end(id, held)
+          : [];
+      }),
+    ];
+  }
+
+  /**
+   * One request answered by `hosted`, a server of `gate`. While no session
+   * holds the gate (a location booted for a status read, a turn that ran on
+   * through the agent's restart and has not been taken back), its servers run
+   * only as long as they owe an answer: the last one ends them.
+   */
+  async #answered(
+    gateId: string,
+    gate: HeldGate,
+    hosted: Hosted,
+    request: Request
+  ): Promise<Response> {
+    gate.answering += 1;
+    try {
+      return await serve(hosted, request);
+    } finally {
+      gate.answering -= 1;
+      if (gate.members.size === 0 && gate.answering === 0) {
+        this.#end(gateId, gate);
+      }
     }
   }
 
@@ -1032,12 +1215,18 @@ class McpHost {
    * reaches. CawCo's own server (`cawco`) is relayed for the member that
    * asks, with its session's credential. Any other `name` is the fleet's
    * server as the fleet's latest sync names it for the gate's folder
-   * (placed copies too: its workspace's, or the home its sessions named as
-   * they joined): one with a command served as a shared one is, by its own
-   * process for this gate, a config that changed since its process started
-   * ending it so the next call starts the new one; a remote one (streamable
-   * HTTP or SSE) relayed with its own headers. A gate no session holds and no workspace
-   * names has no folder, and reaches no fleet server.
+   * (placed copies too: its workspace's, the home its sessions named as
+   * they joined, or the one an OpenCode location's URL names): one with a
+   * command served as a shared one is, by its own process for this gate, a
+   * config that changed since its process started ending it so the next call
+   * starts the new one; a remote one (streamable HTTP or SSE) relayed with its
+   * own headers. A gate no session holds, no workspace names and no URL names
+   * has no folder, and reaches no fleet server.
+   *
+   * An OpenCode location dials the gate of the workspace that holds its
+   * folder, if one does, for every session there, one outside the workspace
+   * too, which holds the folder's own gate: that gate then holds the one
+   * dialled.
    */
   async gateTarget(
     ports: BrowserPorts,
@@ -1062,7 +1251,9 @@ class McpHost {
       const own = delegationMcp(caller.instanceId, credential);
       return { remote: { url: own.url, headers: own.headers ?? {} } };
     }
-    const home = this.#gates.get(id)?.home;
+    const folder =
+      caller === "host key" ? locationFolder(new URL(request.url)) : undefined;
+    const home = this.#homeOf(id, folder);
     const path =
       home?.path ?? (GATE_ID.test(id) ? await workspacePath(id) : undefined);
     if (!path) {
@@ -1073,16 +1264,11 @@ class McpHost {
     }
     const config = (await fleetMcpAt(path))[server];
     if (config && "command" in config) {
-      const gate = this.#gate(id);
-      let hosted = gate.servers.get(server);
-      if (hosted?.key !== keyOf(config)) {
-        hosted?.stop();
-        hosted = new Hosted(server, config, gateKeptFile(keyOf(config)), () =>
-          gateLaunch(ports, id, server, config, path, home)
-        );
-        gate.servers.set(server, hosted);
-      }
-      return { hosted };
+      const gate = this.#gate(id, folder);
+      const hosted = this.#serverOf(gate, server, config, () =>
+        gateLaunch(ports, id, server, config, path, home)
+      );
+      return { answer: (asked) => this.#answered(id, gate, hosted, asked) };
     }
     if (config && "url" in config) {
       return {
@@ -1101,10 +1287,7 @@ class McpHost {
 }
 
 /** One harness request to `hosted` (Streamable HTTP, answered as JSON with no session). */
-export const serve = async (
-  hosted: Hosted,
-  request: Request
-): Promise<Response> => {
+const serve = async (hosted: Hosted, request: Request): Promise<Response> => {
   if (request.method !== "POST") {
     // No stream to hold open, and no session to end.
     return new Response(null, { status: 405, headers: { Allow: "POST" } });
