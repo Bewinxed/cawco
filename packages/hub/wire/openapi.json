@@ -53523,6 +53523,21 @@
                 "enum": [
                   "signin"
                 ]
+              },
+              "open": {
+                "type": "object",
+                "properties": {
+                  "forWhat": {
+                    "type": "string"
+                  },
+                  "machine": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "forWhat",
+                  "machine"
+                ]
               }
             },
             "required": [

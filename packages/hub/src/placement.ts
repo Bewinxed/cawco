@@ -1491,6 +1491,8 @@ export interface AccountRow {
   read: boolean;
   /** Whether it is signed in on the session's machine. */
   signedIn: boolean;
+  /** It would take the session once signed in there ({@link signedOutWithRoom}). */
+  signInOpens: boolean;
   /** The windows that limit the session on it, with their paces ({@link Usage.carryWindows}). */
   windows: PacedWindow[];
 }
@@ -1523,6 +1525,7 @@ export const accountRows = (
   const usage = new Usage(input);
   const model = input.model ?? null;
   const { signedIn, allowed } = eligible(input);
+  const open = signedOutWithRoom(input);
   const listed = (list: string[] | null | undefined, id: string) =>
     !list || list.includes(id);
   return input.accounts
@@ -1550,6 +1553,7 @@ export const accountRows = (
         marked: usage.markOf(account.id),
         neverBackup: account.neverBackup,
         signedIn: signedIn.includes(account),
+        signInOpens: open.includes(account),
         notAllowedBy: allowed.includes(account) ? null : notAllowedBy,
         read: usage.read(account),
         benchedUntil: benched.length > 0 ? Math.max(...benched) : null,
@@ -1720,9 +1724,15 @@ export const place = (asked: PlacementInput): Placement => {
       ...(input.projectAccounts ?? []),
       ...(input.taskAccounts ?? []),
     ];
+    const none = `None of the accounts signed in on ${machine} (${signedIn.map((account) => name(account.id)).join(", ")}) is allowed here`;
+    const limit = `project or task limits this session to ${limits.map(name).join(", ")}.`;
+    const open = signedOutWithRoom(input).map((account) => name(account.id));
     return {
       ok: false,
-      refusal: `None of the accounts signed in on ${machine} (${signedIn.map((account) => name(account.id)).join(", ")}) is allowed here: the project or task limits this session to ${limits.map(name).join(", ")}.`,
+      refusal:
+        open.length > 0
+          ? `${none}. ${spawnWords.signInWithRoom(open, machine, signedInForWords(input.harness))}. The ${limit}`
+          : `${none}: the ${limit}`,
     };
   }
   // One account with room: no choice to make. Without room, the refusal.

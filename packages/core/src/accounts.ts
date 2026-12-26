@@ -1780,7 +1780,8 @@ export type WaitReason =
  */
 export type HeldReason =
   | { kind: "plan" }
-  | { kind: "signin" }
+  /** `open`: signing it in on that machine (`forWhat`: " for Codex") would have it take the session. */
+  | { kind: "signin"; open?: { forWhat: string; machine: string } }
   | { kind: "allowed"; by: "project" | "task" }
   | AccountMark
   | { kind: "benched" }

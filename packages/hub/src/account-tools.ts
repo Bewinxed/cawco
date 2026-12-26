@@ -23,6 +23,7 @@ import {
   dollarWords,
   heldAccountWords,
   OPTION_WORDS,
+  signInWayOn,
 } from "@cawco/core/words/account-lines";
 import {
   accountMoveWords,
@@ -403,8 +404,17 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
     const { decision, trigger } = outlook;
     const because = becauseWords(trigger, here, accounts, now);
     if (decision.kind === "wait") {
+      const wayOn =
+        decision.why === "full"
+          ? signInWayOn(
+              decision.accounts.map((one) => ({
+                account: { name: nameOf(one.accountId, accounts) },
+                reason: one.reason,
+              }))
+            )
+          : undefined;
       const why =
-        words.waitWhy[decision.why] +
+        (wayOn ?? words.waitWhy[decision.why]) +
         (decision.why === "full" ? othersWords(decision, accounts, now) : "");
       return words.held(atWords(decision.until, now), why, because);
     }

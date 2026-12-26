@@ -4821,6 +4821,21 @@
                             "kind": {
                               "type": "string",
                               "const": "signin"
+                            },
+                            "open": {
+                              "type": "object",
+                              "properties": {
+                                "forWhat": {
+                                  "type": "string"
+                                },
+                                "machine": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "forWhat",
+                                "machine"
+                              ]
                             }
                           },
                           "required": [
@@ -10354,6 +10369,21 @@
                         "kind": {
                           "type": "string",
                           "const": "signin"
+                        },
+                        "open": {
+                          "type": "object",
+                          "properties": {
+                            "forWhat": {
+                              "type": "string"
+                            },
+                            "machine": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "forWhat",
+                            "machine"
+                          ]
                         }
                       },
                       "required": [
@@ -12085,6 +12115,21 @@
                         "kind": {
                           "type": "string",
                           "const": "signin"
+                        },
+                        "open": {
+                          "type": "object",
+                          "properties": {
+                            "forWhat": {
+                              "type": "string"
+                            },
+                            "machine": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "forWhat",
+                            "machine"
+                          ]
                         }
                       },
                       "required": [

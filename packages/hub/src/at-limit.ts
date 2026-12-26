@@ -33,7 +33,11 @@ import {
   windowUsed,
   windowWords,
 } from "@cawco/core/usage/windows";
-import { clockWords, dayWords } from "@cawco/core/words/account-lines";
+import {
+  clockWords,
+  dayWords,
+  signInWayOn,
+} from "@cawco/core/words/account-lines";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { configurePage } from "@cawco/core/words/configure";
 import { Deferred, Effect, Schema } from "effect";
@@ -83,6 +87,7 @@ import {
   type PlacementInput,
   pacedOrder,
   pinnedOf,
+  signedInForWords,
 } from "./placement";
 import { createRebalancer, readProvider } from "./rebalance";
 import { LIMIT_ORIGIN } from "./session-word";
@@ -203,19 +208,30 @@ type Cause = "limit" | "refused-credential" | "extra-usage";
  * the price: another plan of its provider (core `isOnePlan`), not signed
  * in on its machine, not allowed by its project or task, refused its model
  * by its provider, benched, its limits never read, at its limit, or out of
- * the pinned strategy's backups.
+ * the pinned strategy's backups. A sign-in that is all it lacks is marked
+ * `open` (placement.ts `signInOpens`), for the decision to say whether it
+ * would then take the session.
  * Null when it can: what it has left is the floor test's (decide.ts).
  */
 const outOf = (
   row: AccountRow,
-  how: { otherPlan: boolean; pinned: string | null; strategy: string },
+  how: {
+    otherPlan: boolean;
+    pinned: string | null;
+    /** Where a sign-in of it would be made. */
+    signIn: { forWhat: string; machine: string };
+    strategy: string;
+  },
   now: number
 ): HeldReason | null => {
   if (how.otherPlan) {
     return { kind: "plan" };
   }
   if (!row.signedIn) {
-    return { kind: "signin" };
+    // Held out for the sign-in alone: nothing else would keep it out after.
+    const open =
+      row.signInOpens && !outOf({ ...row, signedIn: true }, how, now);
+    return { kind: "signin", ...(open ? { open: how.signIn } : {}) };
   }
   if (row.notAllowedBy) {
     return { kind: "allowed", by: row.notAllowedBy };
@@ -361,6 +377,10 @@ export const accountsRead = (
         {
           otherPlan: onePlan && account !== undefined && isOnePlan(account),
           pinned: strategy.pinned,
+          signIn: {
+            forWhat: signedInForWords(row.harness),
+            machine: how.machineName,
+          },
           strategy: strategy.kind,
         },
         now
@@ -576,7 +596,8 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   /**
    * Holds `row` until `until`, the earliest moment an account takes it
    * again; the line is written once per hold, and again when that moment
-   * moves (another account frees sooner, or a reading moved a reset). It
+   * moves (another account frees sooner, or a reading moved a reset) or the
+   * account a sign-in would open changes. It
    * names every other account and why it didn't take the session, or that
    * it could. A hold nothing has said a line for yet ({@link holdStops})
    * says its own.
@@ -591,9 +612,6 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     const latest = db.atLimit.latestEvent(row.id);
     const said =
       held && latest && latest.at >= (held.since ?? 0) ? latest : undefined;
-    if (said && held?.until === decision.until) {
-      return;
-    }
     const frees = decision.frees ? db.accounts.get(decision.frees) : undefined;
     const accounts = db.accounts.list();
     const named = decision.accounts.flatMap((one) => {
@@ -618,6 +636,16 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       why: lineWhy(decision.why),
       tokens: decision.tokens,
     };
+    // Said again when that moment moves, or the account to sign in does.
+    const wayOn = (move: AccountMove | null | undefined) =>
+      move?.kind === "waiting" ? signInWayOn(move.accounts ?? []) : undefined;
+    if (
+      said &&
+      held?.until === decision.until &&
+      wayOn(said.move) === wayOn(line)
+    ) {
+      return;
+    }
     // A look again at a reset still unnamed moves only its own moment,
     // which the line does not say: the line it wrote stands.
     const last = said?.move;

@@ -653,7 +653,8 @@ const optionsOn = (
  * the session's burn, a compaction on the account it leaves keeps that
  * one's floor, and the account does not run short with it (over twice the
  * look-ahead at a forecast or a wake; within the policy's wait at a limit,
- * a refused sign-in or extra usage).
+ * a refused sign-in or extra usage). One out for its sign-in alone keeps
+ * its `open` only where all of that holds once it is signed in.
  */
 const heldOf = (
   facts: DecideFacts,
@@ -661,10 +662,29 @@ const heldOf = (
   account: FactAccount,
   priced: { onSource: number; onTarget: number } | null
 ): Held => {
-  const { session, current, now, policy } = facts;
-  if (account.out) {
-    return { ok: false, reason: account.out };
+  const { out } = account;
+  if (!out) {
+    return heldSignedIn(facts, trigger, account, priced);
   }
+  if (out.kind !== "signin" || !out.open) {
+    return { ok: false, reason: out };
+  }
+  return {
+    ok: false,
+    reason: heldSignedIn(facts, trigger, account, priced).ok
+      ? out
+      : { kind: "signin" },
+  };
+};
+
+/** {@link heldOf} of an account signed in. */
+const heldSignedIn = (
+  facts: DecideFacts,
+  trigger: MoveTrigger,
+  account: FactAccount,
+  priced: { onSource: number; onTarget: number } | null
+): Held => {
+  const { session, current, now, policy } = facts;
   const target = holdsOn(account, priced?.onTarget ?? null);
   if (!target.ok) {
     return target;
@@ -728,7 +748,11 @@ const reasonOf = (mine: readonly MoveOption[]): HeldReason => {
       return { kind: "fits", carries: one.carries, leftPct: one.held.leftPct };
     }
   }
-  const [first] = mine;
+  // A shape a sign-in would open says so over one it wouldn't.
+  const opens = mine.find(
+    ({ held }) => !held.ok && held.reason.kind === "signin" && held.reason.open
+  );
+  const first = opens ?? mine[0];
   return first && !first.held.ok ? first.held.reason : { kind: "unread" };
 };
 

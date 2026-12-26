@@ -254,7 +254,10 @@ const HeldReasonShape = /* @__PURE__ */ builtOnUse(() =>
       z.object({ kind: z.literal("allowed"), by: z.enum(["project", "task"]) }),
       z.object({ kind: z.literal("reserve"), pct: z.number() }),
       z.object({ kind: z.literal("plan") }),
-      z.object({ kind: z.literal("signin") }),
+      z.object({
+        kind: z.literal("signin"),
+        open: z.object({ forWhat: z.string(), machine: z.string() }).optional(),
+      }),
       z.object({ kind: z.literal("benched") }),
       z.object({ kind: z.literal("unread") }),
       z.object({ kind: z.literal("limit") }),

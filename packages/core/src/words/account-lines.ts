@@ -5,6 +5,7 @@ import type {
   AccountMove,
   EndedBy,
   HeldAccount,
+  HeldReason,
   MoveBecause,
   MovePrice,
   MovePriceOption,
@@ -134,11 +135,35 @@ export const heldAccountWords = (one: HeldAccount, now: number): string => {
 };
 
 /**
+ * The way on of a session no account can take while `others` hold one that
+ * would, once signed in on its machine; undefined when none does.
+ */
+export const signInWayOn = (
+  others: readonly { account: { name: string }; reason: HeldReason }[]
+): string | undefined => {
+  const open = others.flatMap(({ account, reason }) =>
+    reason.kind === "signin" && reason.open
+      ? [{ name: account.name, ...reason.open }]
+      : []
+  );
+  const [first] = open;
+  return (
+    first &&
+    spawnWords.signInWithRoom(
+      open.map((one) => one.name),
+      first.machine,
+      first.forWhat
+    )
+  );
+};
+
+/**
  * Why a held session waits, under its line, at `now`: its reason, in the
  * words of each (no account can take it; its cache lasts past the reset; the
  * reset is near), then every other account and why it didn't take it, or
  * that it could, and the account that frees first and takes it before its
- * own resets. A line with no list (stored before holds named them) says its
+ * own resets. Where none can take it and one would once signed in, that is
+ * said first, in its place in the list. A line with no list (stored before holds named them) says its
  * reason alone.
  */
 const waitingDetail = (
@@ -154,7 +179,14 @@ const waitingDetail = (
   }
   const left = move.until - now;
   let lead = WAIT_WHY[move.why](tokens);
-  if (move.why === "full") {
+  let others = move.accounts;
+  const wayOn = move.why === "full" ? signInWayOn(move.accounts) : undefined;
+  if (wayOn) {
+    lead = wayOn;
+    others = move.accounts.filter(
+      ({ reason }) => !(reason.kind === "signin" && reason.open)
+    );
+  } else if (move.why === "full") {
     lead = "No account can take it now";
   } else if (move.why === "soon") {
     lead = `${move.account.name} resets${left > 0 ? ` in ${spanWords(left)}` : ""}, sooner than re-reading ${tokens} elsewhere is worth`;
@@ -163,7 +195,7 @@ const waitingDetail = (
     lead,
     ...(move.accounts.length === 0
       ? ["no other account is signed in for it"]
-      : move.accounts.map((one) => heldAccountWords(one, now))),
+      : others.map((one) => heldAccountWords(one, now))),
     then
   );
 };
