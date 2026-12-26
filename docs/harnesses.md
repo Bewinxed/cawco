@@ -81,7 +81,7 @@ carries it.
 **Workspace boundary, shell.** Every shell command of a work item runs
 through the workspace's executor, inside the boundary: Claude Code through
 its shell prefix (`CLAUDE_CODE_SHELL_PREFIX`), OpenCode through CawCo's
-plugin's `shell`, pi through `sessionBash`, Antigravity through the one `PreToolUse` hook
+plugin's `shell`, one tool in every folder that decides at each call, pi through `sessionBash`, Antigravity through the one `PreToolUse` hook
 CawCo writes into each session's agy dir (agent `harnesses/agy-hook.ts` `writeAgyHook`),
 whose session judge rewrites each `run_command` to the executor
 (`agy-judge.ts` `agyAnswer`). A harness that runs its tools itself proves
@@ -98,11 +98,31 @@ agy version (`agy-canary.ts` `agyHookHeld`, run by `agy-sessiond.ts`
 judged by the workspace's policy, whose table of each harness's file tools is
 `BUILT_INS` in the standalone judge; Antigravity's are judged by the same
 hook's judge (`BUILT_INS.agy`). A host that keeps the judge it started
-with (pi's, Antigravity's, OpenCode's server) records its gate form
+with (pi's, Antigravity's) records its gate form
 (`packages/agent/src/gate-form.ts`) and is relaunched at rest when the form
-changes. A harness that reads what lies in its temp dir runs a workspace
+changes; OpenCode's server does so for CawCo's plugin, which takes the judge
+the agent last wrote for the workspace at each call. A harness that reads what lies in its temp dir runs a workspace
 session on one of its own, outside the workspace (Antigravity: agent
 `agy-launch.ts` `agyLaunch`, its `bounded` launch).
+
+**Which workspace a session is in.** A process that runs one session is in
+the workspace it was started in, for its life. One that runs many (OpenCode's
+server, whose plugin is loaded once for each folder) asks at each use and
+keeps no answer: the agent's record of the session names its workspace, or
+none for a person's, and that workspace's own records name the folder it holds
+(`opencode-plugin-module.ts` `hereOf`). Both agree, or the call is refused in
+words the model reads; no record is refused too, and a subagent goes by the
+session that started it. The record is a file no workspace reads or writes
+(`opencode-credentials.ts`), written before a session's first prompt. A
+harness whose own tools run in its server, outside the boundary, has a list
+of those a workspace's session may call, each with its reason, and a tool of
+a later release is refused until it is read and put there (OpenCode:
+`OWN_TOOLS`; Antigravity: core `harness/agy.ts` `AGY_TOOLS`). A harness that
+can unload what holds a session while it runs is watched for it: the agent
+reads that CawCo's OpenCode plugin runs before it lets a workspace's command
+or edit go ahead (`opencode-session.ts` `#asked`) and each time OpenCode says
+a folder's plugins changed (`opencode.ts` `#holdGate`), and ends the session
+when it does not.
 
 **Clone denies (security).** Every config file the harness loads from a
 folder and runs on the host is emptied in a workspace: descriptor
@@ -239,6 +259,14 @@ Codex's `decline` and agy's `reject_once` carry none, so their adapters steer
 them into the turn. An approval grants the same call once, matched by core
 `asks.ts` `sameCall`: an input field the model words afresh each time, which
 runs nothing, is left out there. pi raises no prompt.
+
+A harness whose subagent asks in a session of its own (OpenCode, where the
+fleet allows its own subagents) raises the ask on the session the subagent
+works for, named by the frame's `subagent`: that session's mode, saved answers
+and denied commands settle it (`opencode-session.ts` `gate`; the plugin's
+`keepOwnRules`). An ask ends with the run it was raised in, and a session's
+end ends its subagents' runs first (`runEnded`; `opencode-client.ts`
+`endRuns`).
 
 A harness that can hold a call back asks; it is run on settings that never
 turn an ask into a refusal (Codex's Bypass, `codex-session.ts`
