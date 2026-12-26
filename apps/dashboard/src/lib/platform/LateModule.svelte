@@ -15,7 +15,7 @@
     load,
     children,
   }: {
-    /** The module, the same promise for every ask (an `import()`). */
+    /** The module: an `import()`, or what is read off one. */
     load: () => Promise<Module>;
     children: Snippet<[Module]>;
   } = $props();

@@ -32,6 +32,7 @@ import { barButtons, kbdByHand, nativePicks } from "./house-elements.mjs";
 import { iconCuts } from "./icon-cut.mjs";
 import { iconSizes } from "./icon-size.mjs";
 import { keyedPositions } from "./keyed-position.mjs";
+import { awaitsAsDrawn } from "./late-module.mjs";
 import { framesByHand } from "./lone-frame.mjs";
 import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, listedAs, modelOf, reportAt } from "./model.mjs";
@@ -364,6 +365,7 @@ function optionsFor(rule, file, feature) {
     case "house/no-recipe-outside-kit":
     case "house/one-chip":
       return { file };
+    case "house/late-module":
     case "house/lone-frame":
       return { feature, file };
     case "house/question-words":
@@ -434,6 +436,7 @@ const FIND = {
   "house/skip-hides-by-clip": skipHidesByClip,
   "house/no-svg-image": svgImages,
   "house/question-words": questionWords,
+  "house/late-module": awaitsAsDrawn,
   "house/lone-frame": framesByHand,
   "house/click-stop-follows-link": clickStops,
   "house/no-raw-class-values": rawClassValues,

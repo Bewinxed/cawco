@@ -1067,15 +1067,16 @@
 
 <!-- A browser's address, in the head's centre (BrowserAddress). -->
 {#snippet address(as: "bar" | "menu")}
-  {const BrowserAddress = $derived(
-    (await import("./BrowserAddress.svelte")).default
-  )}
-  <BrowserAddress
-    {as}
-    connecting={!paneBrowser.browserViewing}
-    mine={!!paneBrowser.browserRow?.takeover}
-    origin={paneBrowser.browserRow?.origin ?? null}
-  />
+  <LateModule load={() => import("./BrowserAddress.svelte")}>
+    {#snippet children({ default: BrowserAddress })}
+      <BrowserAddress
+        {as}
+        connecting={!paneBrowser.browserViewing}
+        mine={!!paneBrowser.browserRow?.takeover}
+        origin={paneBrowser.browserRow?.origin ?? null}
+      />
+    {/snippet}
+  </LateModule>
 {/snippet}
 {#snippet addressBar()}
   {@render address("bar")}
@@ -1296,8 +1297,11 @@
 {#snippet wakeCaw()}
   {const projectId = $derived(paneSubject.fleet.session(instanceId)?.projectId)}
   {#if projectId && paneSubject.fleet.wakeCaw}
-    {const CawWake = $derived((await paneSubject.fleet.wakeCaw()).default)}
-    <CawWake {projectId} />
+    <LateModule load={paneSubject.fleet.wakeCaw}>
+      {#snippet children({ default: CawWake })}
+        <CawWake {projectId} />
+      {/snippet}
+    </LateModule>
   {/if}
 {/snippet}
 <!-- The open thread, beside the comments card (CommentsCard `thread`, `hungPin`). -->
@@ -1549,14 +1553,15 @@
 <!-- Tune's Controls face (TuneFace), on a design graph or beside a served
      preview, loaded as Tune is first turned on. -->
 {#snippet tuneFace()}
-  {const TuneFace = $derived(
-    (await import("../graph/tune/TuneFace.svelte")).default
-  )}
-  <TuneFace
-    onretry={paneGraph.goLive}
-    session={tune}
-    starting={paneTune.starting}
-  />
+  <LateModule load={() => import("../graph/tune/TuneFace.svelte")}>
+    {#snippet children({ default: TuneFace })}
+      <TuneFace
+        onretry={paneGraph.goLive}
+        session={tune}
+        starting={paneTune.starting}
+      />
+    {/snippet}
+  </LateModule>
 {/snippet}
 
 <!-- The page runs to the card's top under the floating head, every page
@@ -1604,9 +1609,6 @@
      own. Once the live one is drawn beneath it, it moves up over the line to
      where that one stands, then goes, so nothing blank stands between. -->
 {#snippet lastBuild(drawing: LastDrawn)}
-  {const DirectionDrawing = $derived(
-    (await import("../graph/DirectionDrawing.svelte")).default
-  )}
   <div
     class={[
       "absolute inset-0 no-scrollbar overflow-auto fold-room-0 scheme-light scheme-dark:scheme-dark ground-here motion-safe:transition-[translate] motion-safe:duration-(--duration-fast) motion-safe:ease-out",
@@ -1638,20 +1640,25 @@
             width <= standInside && "px-groups",
           ]}
         >
-          <DirectionDrawing
-            args={drawing.args}
-            artifact={drawing.artifact}
-            bare
-            file={drawing.file}
-            follow={(heard) =>
-              followDrawing(instanceId, drawing.artifact, heard)}
-            name={drawing.name}
-            onstood={(stood) => lastDrawing.stood(drawing.artifact, stood)}
-            path={drawing.path}
-            story={drawing.story}
-            tell={(told) => tellDrawnShape(instanceId, drawing.artifact, told)}
-            {width}
-          />
+          <LateModule load={() => import("../graph/DirectionDrawing.svelte")}>
+            {#snippet children({ default: DirectionDrawing })}
+              <DirectionDrawing
+                args={drawing.args}
+                artifact={drawing.artifact}
+                bare
+                file={drawing.file}
+                follow={(heard) =>
+                  followDrawing(instanceId, drawing.artifact, heard)}
+                name={drawing.name}
+                onstood={(stood) => lastDrawing.stood(drawing.artifact, stood)}
+                path={drawing.path}
+                story={drawing.story}
+                tell={(told) =>
+                  tellDrawnShape(instanceId, drawing.artifact, told)}
+                {width}
+              />
+            {/snippet}
+          </LateModule>
         </div>
       {/key}
     {/if}
@@ -1678,21 +1685,23 @@
       bind:this={paneCanvas.canvasSlot}
     ></div>
   {:else if browserUp && paneSubject.artifact && paneSubject.fleet.browserView}
-    {const BrowserView = $derived(
-      (await paneSubject.fleet.browserView()).default
-    )}
     <!-- Its stream's view, from the host, loaded where a browser is shown:
          it brings the passkey relay and the app's socket. -->
-    <BrowserView
-      bind:this={paneBrowser.browserView}
-      addressAtFoot={!!sheet}
-      artifactId={paneSubject.artifact.id}
-      browser={paneBrowser.browserRow}
-      bind:form={paneBrowser.browserForm}
-      {instanceId}
-      machine={paneBrowser.browserMachine}
-      bind:viewing={paneBrowser.browserViewing}
-    />
+    {const artifactId = $derived(paneSubject.artifact.id)}
+    <LateModule load={paneSubject.fleet.browserView}>
+      {#snippet children({ default: BrowserView })}
+        <BrowserView
+          bind:this={paneBrowser.browserView}
+          addressAtFoot={!!sheet}
+          {artifactId}
+          browser={paneBrowser.browserRow}
+          bind:form={paneBrowser.browserForm}
+          {instanceId}
+          machine={paneBrowser.browserMachine}
+          bind:viewing={paneBrowser.browserViewing}
+        />
+      {/snippet}
+    </LateModule>
   {:else if !(previewReach.unopened || previewReach.unreached)}
     <!-- The frame loads once its origin answered the probe; the cover stands
          meanwhile. A component artifact's frame stands in its design graph's
@@ -1880,7 +1889,6 @@
   {#if wellShown.kind === "unopened"}
     <!-- The hub opened no origin for it (every preview port in use): its
          words, and Try again asks it again. -->
-    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       data-unopened
@@ -1888,92 +1896,101 @@
       role="alert"
       transition:appear
     >
-      <EmptyState
-        pad="pane"
-        kind="offline"
-        retry={() => {
-          previewReach.addressTries += 1;
-        }}
-        retrying={previewReach.addressAsking}
-        scene="preview-hub"
-        title={previewWords.notOpenedTitle}
-      >
-        {#snippet line()}
-          {wellShown.said}
+      <LateModule load={downStatesModule}>
+        {#snippet children({ EmptyState })}
+          <EmptyState
+            pad="pane"
+            kind="offline"
+            retry={() => {
+              previewReach.addressTries += 1;
+            }}
+            retrying={previewReach.addressAsking}
+            scene="preview-hub"
+            title={previewWords.notOpenedTitle}
+          >
+            {#snippet line()}
+              {wellShown.said}
+            {/snippet}
+          </EmptyState>
         {/snippet}
-      </EmptyState>
+      </LateModule>
     </div>
   {:else if wellShown.kind === "unreached"}
     <!-- This tab can't reach the preview's own origin: what failed, by its
          own cause, its fix, and where to switch how previews are reached. -->
-    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
       role="alert"
       transition:appear
     >
-      <EmptyState
-        pad="pane"
-        kind="offline"
-        retry={() => {
-          previewReach.probe += 1;
-        }}
-        reads={false}
-        retrying={previewReach.probing}
-        scene="preview-machine"
-        secondary={{
-          href: "/config/previews",
-          label: previewWords.previewSettings,
-        }}
-        title={previewWords.cantBeReached}
-      >
-        {#snippet line()}
-          {previewReach.unreachedBy?.said}
-          {previewWords.tryingAgain}
+      <LateModule load={downStatesModule}>
+        {#snippet children({ EmptyState })}
+          <EmptyState
+            pad="pane"
+            kind="offline"
+            retry={() => {
+              previewReach.probe += 1;
+            }}
+            reads={false}
+            retrying={previewReach.probing}
+            scene="preview-machine"
+            secondary={{
+              href: "/config/previews",
+              label: previewWords.previewSettings,
+            }}
+            title={previewWords.cantBeReached}
+          >
+            {#snippet line()}
+              {previewReach.unreachedBy?.said}
+              {previewWords.tryingAgain}
+            {/snippet}
+          </EmptyState>
         {/snippet}
-      </EmptyState>
+      </LateModule>
     </div>
   {:else if wellShown.kind === "stage-error"}
     {const staged = $derived(wellShown.staged)}
     <!-- The stage or the server didn't start, or failed its restarts: where the page would be. -->
-    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
       role="alert"
       transition:appear
     >
-      <EmptyState
-        pad="pane"
-        actionSize="sm"
-        kind="failed"
-        retry={previewFrame.retry}
-        reads={false}
-        retrying={previewFrame.retrying}
-        retryingLabel={sheetWords.tryingAgain}
-        scene="preview-server"
-        title={paneSubject.served
-          ? sheetWords.serverDownTitle(paneSubject.served.port)
-          : sheetWords.downTitle(staged.dir)}
-      >
-        {#snippet line()}
-          {staged.runs === "sheet"
-            ? sheetWords.downLine(sheetWords.toolchains[staged.toolchain])
-            : sheetWords.serverDownLine}
+      <LateModule load={downStatesModule}>
+        {#snippet children({ EmptyState })}
+          <EmptyState
+            pad="pane"
+            actionSize="sm"
+            kind="failed"
+            retry={previewFrame.retry}
+            reads={false}
+            retrying={previewFrame.retrying}
+            retryingLabel={sheetWords.tryingAgain}
+            scene="preview-server"
+            title={paneSubject.served
+              ? sheetWords.serverDownTitle(paneSubject.served.port)
+              : sheetWords.downTitle(staged.dir)}
+          >
+            {#snippet line()}
+              {staged.runs === "sheet"
+                ? sheetWords.downLine(sheetWords.toolchains[staged.toolchain])
+                : sheetWords.serverDownLine}
+            {/snippet}
+            {#snippet more()}
+              {#if staged.message}
+                <!-- The stage's own words, as RowFault folds a machine's: under Show details. -->
+                {@render stageDetailsToggle()}
+              {/if}
+              {@render stageDetailsText(staged.message)}
+            {/snippet}
+          </EmptyState>
         {/snippet}
-        {#snippet more()}
-          {#if staged.message}
-            <!-- The stage's own words, as RowFault folds a machine's: under Show details. -->
-            {@render stageDetailsToggle()}
-          {/if}
-          {@render stageDetailsText(staged.message)}
-        {/snippet}
-      </EmptyState>
+      </LateModule>
     </div>
   {:else if wellShown.kind === "never-drawn"}
     <!-- On its way past the time its stage is given: never an endless cover. -->
-    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
@@ -1981,47 +1998,50 @@
       role="alert"
       transition:appear
     >
-      <EmptyState
-        pad="pane"
-        actionSize="sm"
-        kind="failed"
-        retry={previewFrame.retry}
-        reads={false}
-        retrying={previewFrame.retrying}
-        retryingLabel={sheetWords.tryingAgain}
-        scene="preview-stalled"
-        secondary={paneGraph.drawsBuild
-          ? undefined
-          : {
-              destructive: true,
-              icon: IconTrash,
-              label: sheetWords.remove,
-              onclick: stageCover.removeShown,
-            }}
-        title={paneGraph.drawsBuild
-          ? sheetWords.buildNotLoadedTitle
-          : sheetWords.neverDrawnTitle}
-      >
-        {#snippet line()}
-          {paneGraph.drawsBuild
-            ? sheetWords.buildNotLoadedLine
-            : sheetWords.neverDrawnLine(
-                Math.round((stageCover.waitingFor ?? STAGE_READY_MS) / 1000)
-              )}
+      <LateModule load={downStatesModule}>
+        {#snippet children({ EmptyState })}
+          <EmptyState
+            pad="pane"
+            actionSize="sm"
+            kind="failed"
+            retry={previewFrame.retry}
+            reads={false}
+            retrying={previewFrame.retrying}
+            retryingLabel={sheetWords.tryingAgain}
+            scene="preview-stalled"
+            secondary={paneGraph.drawsBuild
+              ? undefined
+              : {
+                  destructive: true,
+                  icon: IconTrash,
+                  label: sheetWords.remove,
+                  onclick: stageCover.removeShown,
+                }}
+            title={paneGraph.drawsBuild
+              ? sheetWords.buildNotLoadedTitle
+              : sheetWords.neverDrawnTitle}
+          >
+            {#snippet line()}
+              {paneGraph.drawsBuild
+                ? sheetWords.buildNotLoadedLine
+                : sheetWords.neverDrawnLine(
+                    Math.round((stageCover.waitingFor ?? STAGE_READY_MS) / 1000)
+                  )}
+            {/snippet}
+            {#snippet more()}
+              {#if stageCover.stageSaid}
+                <!-- The stage's own last words, folded as the down stage's are. -->
+                {@render stageDetailsToggle()}
+              {/if}
+              {@render stageDetailsText(stageCover.stageSaid)}
+              <AskHere asker={stageCover.removeAsks} at="never-drawn-remove" />
+            {/snippet}
+          </EmptyState>
         {/snippet}
-        {#snippet more()}
-          {#if stageCover.stageSaid}
-            <!-- The stage's own last words, folded as the down stage's are. -->
-            {@render stageDetailsToggle()}
-          {/if}
-          {@render stageDetailsText(stageCover.stageSaid)}
-          <AskHere asker={stageCover.removeAsks} at="never-drawn-remove" />
-        {/snippet}
-      </EmptyState>
+      </LateModule>
     </div>
   {:else if wellShown.kind === "unrecorded"}
     <!-- Its server stopped, and no command to start it was kept: no Try again, only its session making it again. -->
-    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       data-down="unrecorded"
@@ -2029,41 +2049,47 @@
       role="alert"
       transition:appear
     >
-      <EmptyState
-        pad="pane"
-        actionSize="sm"
-        {...askAgain(
-          previewWords.unrecordedAskWords(paneSubject.artifact?.title ?? "")
-        )}
-        kind="failed"
-        scene="preview-gone"
-        title={previewWords.unrecordedTitle}
-      >
-        {#snippet line()}
-          {previewWords.unrecordedLine}
+      <LateModule load={downStatesModule}>
+        {#snippet children({ EmptyState })}
+          <EmptyState
+            pad="pane"
+            actionSize="sm"
+            {...askAgain(
+              previewWords.unrecordedAskWords(paneSubject.artifact?.title ?? "")
+            )}
+            kind="failed"
+            scene="preview-gone"
+            title={previewWords.unrecordedTitle}
+          >
+            {#snippet line()}
+              {previewWords.unrecordedLine}
+            {/snippet}
+          </EmptyState>
         {/snippet}
-      </EmptyState>
+      </LateModule>
     </div>
   {:else if wellShown.kind === "down"}
     <!-- What happened, why and the way back, where the page would be (every frame's down state): the hub's word before any frame, else the proxy's page in it. -->
-    {const FrameDown = $derived((await downStatesModule()).FrameDown)}
-    <FrameDown
-      actionSize="sm"
-      {...downWays}
-      class="absolute inset-0 pt-side-room"
-      down={wellShown.down}
-      names={{
-        machine: downMachine,
-        port: paneSubject.downPort,
-        server: serverBack,
-      }}
-      retrying={previewFrame.retrying}
-      retryingLabel={previewWords.reloading}
-      why={previewFrame.downWhy}
-    />
+    <LateModule load={downStatesModule}>
+      {#snippet children({ FrameDown })}
+        <FrameDown
+          actionSize="sm"
+          {...downWays}
+          class="absolute inset-0 pt-side-room"
+          down={wellShown.down}
+          names={{
+            machine: downMachine,
+            port: paneSubject.downPort,
+            server: serverBack,
+          }}
+          retrying={previewFrame.retrying}
+          retryingLabel={previewWords.reloading}
+          why={previewFrame.downWhy}
+        />
+      {/snippet}
+    </LateModule>
   {:else if wellShown.kind === "not-loaded"}
     <!-- The browser's own error page stands in the frame: said in words, with the way back. -->
-    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
@@ -2071,34 +2097,41 @@
       role="alert"
       transition:appear
     >
-      <EmptyState
-        pad="pane"
-        actionSize="sm"
-        kind="failed"
-        retry={previewFrame.retry}
-        reads={false}
-        retrying={previewFrame.retrying}
-        retryingLabel={previewWords.reloading}
-        scene="preview-machine"
-        secondary={frameRetry.secondary}
-        title={paneGraph.drawsBuild
-          ? sheetWords.buildNotLoadedTitle
-          : previewWords.notLoadedTitle}
-      >
-        {#snippet line()}
-          {paneGraph.drawsBuild
-            ? sheetWords.buildNotLoadedLine
-            : previewWords.notLoadedLine(paneSubject.ownerMachine.mid)}
+      <LateModule load={downStatesModule}>
+        {#snippet children({ EmptyState })}
+          <EmptyState
+            pad="pane"
+            actionSize="sm"
+            kind="failed"
+            retry={previewFrame.retry}
+            reads={false}
+            retrying={previewFrame.retrying}
+            retryingLabel={previewWords.reloading}
+            scene="preview-machine"
+            secondary={frameRetry.secondary}
+            title={paneGraph.drawsBuild
+              ? sheetWords.buildNotLoadedTitle
+              : previewWords.notLoadedTitle}
+          >
+            {#snippet line()}
+              {paneGraph.drawsBuild
+                ? sheetWords.buildNotLoadedLine
+                : previewWords.notLoadedLine(paneSubject.ownerMachine.mid)}
+            {/snippet}
+          </EmptyState>
         {/snippet}
-      </EmptyState>
+      </LateModule>
     </div>
   {/if}
   {#if previewFrame.picking}
-    {const PlacePick = $derived((await import("./PlacePick.svelte")).default)}
-    <PlacePick
-      oncancel={previewFrame.cancelPick}
-      onpick={previewFrame.pickedPlace}
-    />
+    <LateModule load={() => import("./PlacePick.svelte")}>
+      {#snippet children({ default: PlacePick })}
+        <PlacePick
+          oncancel={previewFrame.cancelPick}
+          onpick={previewFrame.pickedPlace}
+        />
+      {/snippet}
+    </LateModule>
   {/if}
   {#if pinThread.railSheetDrawn && commentKit.kit}
     {const ThreadSheet = $derived(commentKit.kit.ThreadSheet)}
