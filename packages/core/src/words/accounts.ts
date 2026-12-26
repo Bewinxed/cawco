@@ -449,7 +449,7 @@ export const accountsWords = {
     /** The floor under which a session moves whole, never compacted (core `AtLimit.moveWholeUnderK`). */
     over: "Move it whole if it’s under",
     kTokens: "k tokens",
-    /** How a session moving to another organization at its limit is made small, while its cache is warm (core `Compaction.atLimit`). */
+    /** How a session moving to another organization at its limit is made small, unless its cache is cold (core `Compaction.atLimit`). */
     atLimit: "Moved at its limit",
     /** What a move does with a cold cache (core `Compaction.coldMove`). */
     coldMove: "When its cache is cold",

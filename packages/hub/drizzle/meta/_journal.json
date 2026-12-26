@@ -4145,6 +4145,13 @@
       "when": 1798292831174,
       "tag": "0599_workspace_guest_told",
       "breakpoints": true
+    },
+    {
+      "idx": 600,
+      "version": "6",
+      "when": 1798293468151,
+      "tag": "0600_move_whole_under_600k",
+      "breakpoints": true
     }
   ]
 }

@@ -532,8 +532,10 @@ const runnable = (trigger: MoveTrigger): boolean =>
  * cold cache moves as the policy's `coldMove` says (whole, or priced
  * against compacting after the move; never compacted on the account it
  * leaves, never a summary). A warm one priced: ahead of a limit whole,
- * compacted before or after; at a limit as the policy's `atLimit` names it.
- * An unknown cache is not priced as warm: whole.
+ * compacted before or after; at a limit as the policy's `atLimit` names it,
+ * and one CawCo can't read the cache of (every harness's but Claude Code's)
+ * the same: what the policy names there is a choice, not a price. Ahead of
+ * a limit an unknown cache is not priced as warm: whole.
  */
 const shapesFor = (
   facts: DecideFacts,
@@ -555,11 +557,10 @@ const shapesFor = (
       ? ["whole", "compact-after"]
       : ["whole"];
   }
-  if (session.cache.kind === "unknown") {
-    return ["whole"];
-  }
   if (runnable(trigger)) {
-    return ["whole", "compact-before", "compact-after"];
+    return session.cache.kind === "warm"
+      ? ["whole", "compact-before", "compact-after"]
+      : ["whole"];
   }
   const named: Record<CompactMethod, Shape> = {
     summary: "summary",

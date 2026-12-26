@@ -759,7 +759,7 @@ public enum Words {
 
             public static let kTokens = "k tokens"
 
-            /// How a session moving to another organization at its limit is made small, while its cache is warm (core `Compaction.atLimit`).
+            /// How a session moving to another organization at its limit is made small, unless its cache is cold (core `Compaction.atLimit`).
             public static let atLimit = "Moved at its limit"
 
             /// What a move does with a cold cache (core `Compaction.coldMove`).
@@ -1075,7 +1075,7 @@ public enum Words {
 
                 public static let staleAfterHours = 24
 
-                public static let moveWholeUnderK = 200
+                public static let moveWholeUnderK = 600
 
                 public enum Compaction {
                     public static let coldMove = "whole"
