@@ -380,7 +380,8 @@ export const taskEntry = (
     updatedAt: Date;
   },
   project: { id: string; name: string } | null,
-  stageKind: StageKind | null
+  stageKind: StageKind | null,
+  lastAttemptFailed: boolean
 ): Entry => ({
   asked: new Set(KIND_WORDS.task),
   kin: 0,
@@ -399,6 +400,7 @@ export const taskEntry = (
     project,
     stage: task.stage,
     stageKind,
+    lastAttemptFailed,
     todos: { done: task.todosDone, total: task.todosTotal },
     lastActivity: task.updatedAt.getTime(),
     matched: [],

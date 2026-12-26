@@ -41,6 +41,7 @@ import {
   taskEntry,
 } from "../find-names";
 import { type RoutineTask, standingOf } from "../routine-standing";
+import { attemptFailed } from "../work-item-state";
 import type { Catalogs } from "./catalogs";
 import { VIEW_KINDS, type ViewChanges } from "./changes";
 import type { ViewMachine, ViewProject, ViewsDb } from "./read";
@@ -137,6 +138,8 @@ export const createFindIndex = (deps: FindIndexDeps) => {
   /** Each session's work items, and each delegating session's delegates' items. */
   const itemsOf = new Map<string, Set<string>>();
   const itemsUnder = new Map<string, Set<string>>();
+  /** Each task's attempts, by `<project>:<task>` ({@link attemptOn}). */
+  const attemptsAt = new Map<string, Set<string>>();
   /** Each ended work item's commits and files, parsed once per end. */
   const changes = new Map<string, ItemChanges>();
   const branches = new Map<string, string>();
@@ -196,6 +199,28 @@ export const createFindIndex = (deps: FindIndexDeps) => {
       }
     }
     return latest;
+  };
+
+  /** The task a work item is an attempt at, as {@link attemptsAt} names it; null for any other item. */
+  const attemptOn = (item: FindWorkItemRow): string | null =>
+    item.attempt && item.projectId && item.taskId
+      ? `${item.projectId}:${item.taskId}`
+      : null;
+
+  /** A task's newest attempt, in the order its project's are read in (db/project-work.ts `projectAttempts`). */
+  const lastAttemptAt = (task: TaskRow): FindWorkItemRow | undefined => {
+    let last: FindWorkItemRow | undefined;
+    for (const id of attemptsAt.get(`${task.projectId}:${task.id}`) ?? []) {
+      const item = items.get(id);
+      const later = item
+        ? item.createdAt.getTime() - (last?.createdAt.getTime() ?? 0) ||
+          (item.id > (last?.id ?? "") ? 1 : -1)
+        : -1;
+      if (item && later > 0) {
+        last = item;
+      }
+    }
+    return last;
   };
 
   /** A delegating session's newest report from one of its delegates. */
@@ -273,16 +298,22 @@ export const createFindIndex = (deps: FindIndexDeps) => {
       if (held) {
         conversationsOwed.add(held.instanceId);
         conversationsOwed.add(held.parentInstanceId);
+        // Its task says how its last attempt stands.
+        if (attemptOn(held) && held.projectId) {
+          tasksOwed.add(held.projectId);
+        }
       }
     }
     if (before) {
       takeFrom(itemsOf, before.instanceId, id);
       takeFrom(itemsUnder, before.parentInstanceId, id);
+      takeFrom(attemptsAt, attemptOn(before), id);
     }
     if (item) {
       items.set(id, item);
       addTo(itemsOf, item.instanceId, id);
       addTo(itemsUnder, item.parentInstanceId, id);
+      addTo(attemptsAt, attemptOn(item), id);
     } else {
       items.delete(id);
     }
@@ -736,13 +767,16 @@ export const createFindIndex = (deps: FindIndexDeps) => {
       }
       taskEntries.set(
         projectId,
-        tasks.map((task) =>
-          taskEntry(
+        tasks.map((task) => {
+          const kind = kinds?.get(task.stage) ?? null;
+          return taskEntry(
             task,
             projectOf(task.projectId),
-            kinds?.get(task.stage) ?? null
-          )
-        )
+            kind,
+            // Not said while the stages are unread: a done task's is no failure.
+            kinds !== undefined && attemptFailed(lastAttemptAt(task), kind)
+          );
+        })
       );
     }
     tasksOwed.clear();

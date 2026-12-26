@@ -50370,6 +50370,10 @@
             "description": "When it last moved, ms epoch; null when nothing says.",
             "type": "number"
           },
+          "lastAttemptFailed": {
+            "description": "Its newest attempt failed or was sent back unmet, and the task is still open (task-views.ts `TaskSummary.lastAttemptFailed`, the same rule): a new attempt clears it. Absent from a hub that doesn't say.",
+            "type": "boolean"
+          },
           "matched": {
             "description": "Which recognisers matched; empty for a kind word alone.",
             "type": "array",

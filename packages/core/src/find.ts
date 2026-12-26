@@ -648,6 +648,8 @@ export interface FindConversation extends FindBase {
 
 export interface FindTask extends FindBase {
   kind: "task";
+  /** Its newest attempt failed or was sent back unmet, and the task is still open (task-views.ts `TaskSummary.lastAttemptFailed`, the same rule): a new attempt clears it. Absent from a hub that doesn't say. */
+  lastAttemptFailed?: boolean;
   stage: string;
   /** Its stage's kind (`you`: it waits on you); null while the project's stages are unread or it names no stage of them. */
   stageKind: StageKind | null;

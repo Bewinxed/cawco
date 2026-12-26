@@ -511,21 +511,25 @@ const TASK_STATE: Record<StageKind, TaskMarkState> = {
 
 function taskRow(r: FindTask): Drawn {
   const kindWord = r.stageKind ? STAGE_KIND_WORD[r.stageKind] : undefined;
+  const standing = r.stageKind ? TASK_STATE[r.stageKind] : "idle";
   return {
     title: r.title,
     glyph: {
-      task: r.stageKind ? TASK_STATE[r.stageKind] : "idle",
+      task: r.lastAttemptFailed ? "failed" : standing,
       todos: r.todos,
     },
     breathes: false,
-    state: { word: kindWord ?? r.stage, tone: "quiet" },
+    state: {
+      word: r.lastAttemptFailed ? "Failed" : (kindWord ?? r.stage),
+      tone: "quiet",
+    },
     project: r.project?.name ?? null,
     projectId: r.project?.id,
     facts: [r.taskId],
     meta: words(
       r.taskId,
       r.project?.name,
-      kindWord ? r.stage : null,
+      kindWord || r.lastAttemptFailed ? r.stage : null,
       r.todos.total > 0 ? `${r.todos.done} of ${r.todos.total} to-dos` : null
     ),
     reason: null,

@@ -35,6 +35,7 @@ import {
   workspaces,
 } from "./schema";
 import { stepOpen } from "./session-plans";
+import { isTaskAttempt } from "./task-attempts";
 import { ITS_TASK, ROUTINE_NAME } from "./task-triggers";
 
 /** An artifact as the find engine reads it: its row, and whether the person changed any of its keys. */
@@ -85,6 +86,8 @@ export type FindInstanceRow = {
 const BRIEF_OPENING = 400;
 
 export interface FindWorkItemRow {
+  /** It is an attempt at its task (task-attempts.ts `isTaskAttempt`). */
+  attempt: boolean;
   brief: string;
   createdAt: Date;
   endedAt: Date | null;
@@ -99,6 +102,8 @@ export interface FindWorkItemRow {
   state: string;
   taskId: string | null;
   title: string;
+  /** Sent back unmet (work_items `unmetAt`). */
+  unmetAt: Date | null;
   workspaceId: string;
 }
 
@@ -427,6 +432,8 @@ export const findDb = (db: BunSQLiteDatabase): FindDb => ({
         workspaceId: workItems.workspaceId,
         createdAt: workItems.createdAt,
         endedAt: workItems.endedAt,
+        unmetAt: workItems.unmetAt,
+        attempt: sql<boolean>`coalesce(${isTaskAttempt()}, 0)`.mapWith(Boolean),
       })
       .from(workItems)
       .leftJoin(workItemTexts, eq(workItemTexts.workItemId, workItems.id))

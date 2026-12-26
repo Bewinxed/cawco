@@ -6,6 +6,7 @@ import {
   type VerifiedCheck,
   verifierParentId,
 } from "@cawco/core/triggers";
+import type { StageKind } from "@cawco/core/views";
 import type { WorkItemRow } from "./db/project-work";
 
 /**
@@ -103,3 +104,17 @@ export const LIVE: ReadonlySet<WorkItemRow["state"]> = new Set([
 
 /** Whether an item in `state` is live work: starting or running. */
 export const isLive = (state: WorkItemRow["state"]): boolean => LIVE.has(state);
+
+/**
+ * Whether a task stands failed: its newest attempt failed, or was sent back
+ * unmet (dispatch leaves the task to its starter, who retries it or moves
+ * on), and the task is not closed (`kind`, its stage's). The next attempt
+ * is its newest from the moment it starts, which clears it.
+ */
+export const attemptFailed = (
+  last: { state: string; unmetAt: Date | null } | undefined,
+  kind: StageKind | null
+): boolean =>
+  (last?.state === "failed" || !!last?.unmetAt) &&
+  kind !== "done" &&
+  kind !== "dropped";
