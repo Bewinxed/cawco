@@ -398,8 +398,8 @@ export function dragToDismiss({
     let moved = false;
     /** A drag just ended: the click it would end in is not a tap. */
     let dragged = false;
-    /** The frame its way in starts in. */
-    let entering = 0;
+    /** The frame its way in or out starts in. */
+    let setsOut = 0;
     /** What is kept on the page while it leaves: it and its scrim (`OUTGOING`). */
     let outgoing: HTMLElement[] = [];
 
@@ -523,13 +523,18 @@ export function dragToDismiss({
       const to = home();
       go("home", to, integrate(at - to, v * 1000));
     };
-    /** Off the screen, or folded to its rider's rest, at `v` px/ms: cut where it is there. */
-    const goOut = (v: number) => {
+    /** Off the screen, or folded to its rider's rest, at `v` px/ms: cut where it is there. `since` as {@link go}'s. */
+    const goOut = (v: number, since?: number) => {
       const gone = rider ? way - LANDED : edgeward();
       const aim = rider ? way : gone * AIM;
       const whole = integrate(at - aim, Math.max(v, 0) * 1000);
       const cut = whole.findIndex(({ x }) => x + aim >= gone);
-      go("away", aim, cut < 0 ? whole : whole.slice(0, Math.max(cut, 1) + 1));
+      go(
+        "away",
+        aim,
+        cut < 0 ? whole : whole.slice(0, Math.max(cut, 1) + 1),
+        since
+      );
     };
 
     /** The run is over. */
@@ -578,9 +583,16 @@ export function dragToDismiss({
       offScreen();
       letGo();
     };
-    /** Closed by its owner: it goes from where it is drawn. */
+    /**
+     * Closed by its owner: it goes from where it is drawn, its size read in
+     * the frame that draws its first step. Read as it closed, it styled what
+     * the same press had just put in the page and not yet shown (ui/top-layer
+     * `data-to-show`), which its own show styled again: New Session opened
+     * from the phone's sidebar restyled 771 elements in the press, not 461
+     * (Chromium).
+     */
     const leave = () => {
-      cancelAnimationFrame(entering);
+      cancelAnimationFrame(setsOut);
       cameIn(node);
       paused = [];
       const v = run.speed();
@@ -597,7 +609,6 @@ export function dragToDismiss({
         return;
       }
       phase = "idle";
-      measure();
       if (still()) {
         over();
         return;
@@ -607,16 +618,21 @@ export function dragToDismiss({
       for (const el of outgoing) {
         el.setAttribute(OUTGOING, "");
       }
-      if (v === 0) {
-        const to = edgeward();
-        go("away", to, eased(at - to, dur("--duration-base"), easeIn));
-      } else {
-        goOut(v);
-      }
+      // The frame on screen is its start.
+      const since = Number(document.timeline.currentTime ?? performance.now());
+      setsOut = requestAnimationFrame(() => {
+        measure();
+        if (v === 0) {
+          const to = edgeward();
+          go("away", to, eased(at - to, dur("--duration-base"), easeIn), since);
+        } else {
+          goOut(v, since);
+        }
+      });
     };
     /** Opened by its owner: it comes in from where it is drawn. */
     const come = () => {
-      cancelAnimationFrame(entering);
+      cancelAnimationFrame(setsOut);
       letGo();
       phase = "idle";
       heading = "home";
@@ -637,8 +653,8 @@ export function dragToDismiss({
       node.style.transform = away;
       cover(0);
       // The frame that lays it out and paints it, off its edge.
-      entering = requestAnimationFrame((drawn) => {
-        entering = requestAnimationFrame(() => {
+      setsOut = requestAnimationFrame((drawn) => {
+        setsOut = requestAnimationFrame(() => {
           measure();
           const to = home();
           go("home", to, eased(at - to, dur("--duration-slow")), drawn);
@@ -856,6 +872,7 @@ export function dragToDismiss({
 
     /** The surface is the finger's, from where it is drawn. */
     const take = () => {
+      cancelAnimationFrame(setsOut);
       phase = "dragging";
       holds?.(true);
       if (paused.length > 0) {
@@ -1053,7 +1070,6 @@ export function dragToDismiss({
       },
       restand: placeHome,
       take() {
-        cancelAnimationFrame(entering);
         cameIn(node);
         letGo();
         // The finger may have landed on the surface too, on its way out.
@@ -1098,7 +1114,7 @@ export function dragToDismiss({
       }
       phase = "gone";
       grips.delete(node);
-      cancelAnimationFrame(entering);
+      cancelAnimationFrame(setsOut);
       cameIn(node);
       run.drop();
       letGo();
