@@ -89,6 +89,7 @@ import {
   chmod,
   lstat,
   lutimes,
+  open as openFile,
   readFile,
   rename,
   rm,
@@ -205,6 +206,8 @@ const HISTORY = {
   behind: z.array(z.string()).optional(),
   /** The paths a landing is putting in F, on record before the first is touched: the next one counts what of them went when that one was cut short. */
   going: z.array(ChangedPathSchema).optional(),
+  /** What the files that landing is putting there are called until each is whole ({@link stagingName}). */
+  staging: z.string().optional(),
   /** The person's versions its landings replaced, each saved in a carry first, that no report the hub has named yet. */
   kept: z
     .array(z.object({ carry: z.string(), paths: z.array(z.string()) }))
@@ -2856,7 +2859,7 @@ export const keepSince = async (
   { changed, respelled }: Pick<ChangeSet, "changed" | "respelled">
 ): Promise<void> => {
   const { base, going, kept, landings, modes, places, said } = layer;
-  const { shown, started, wrote } = layer;
+  const { shown, staging, started, wrote } = layer;
   const was: Was = {};
   for (const { path } of base ? changed : []) {
     const tree = base ?? "";
@@ -2886,6 +2889,7 @@ export const keepSince = async (
       places,
       said,
       shown,
+      staging,
       started,
       wrote,
       ...(respelled.length > 0 ? { respelled } : {}),
@@ -3270,7 +3274,7 @@ export const changeSetOf = async (
     changed,
     refused,
     respelled,
-    ...(await foldersIn(scan, folders, refuses)),
+    ...(await foldersIn(id, scan, folders, refuses)),
     made: await emptyIn(layer, folders, changed, refuses),
     left: stays.sort(),
   };
@@ -3315,6 +3319,21 @@ export const delegateMode = async (
   return info?.isDirectory() ? modeOf(info) : undefined;
 };
 
+/** Whether the delegate made its folder at `rel`: it is no copy of one F had. */
+export const isDelegates = async (
+  layer: Layer,
+  rel: string
+): Promise<boolean> => {
+  if (layer.form !== "overlay") {
+    return (
+      layer.base !== undefined &&
+      (await entryAt(nameIn(layer.base, rel)))?.kind !== "dir"
+    );
+  }
+  const mine = delegateFile(layer, rel);
+  return mine !== undefined && !isCopiedUp(mine);
+};
+
 /** Of the delegate's `folders`, those it made with nothing in them that it wrote (`changed`): F has none there, or a file that goes. One that a landing made in F and that is gone from there is someone's own deletion since. */
 const emptyIn = async (
   layer: Layer,
@@ -3337,14 +3356,7 @@ const emptyIn = async (
     ) {
       return false;
     }
-    if (layer.form !== "overlay") {
-      return (
-        layer.base !== undefined &&
-        (await entryAt(nameIn(layer.base, path)))?.kind !== "dir"
-      );
-    }
-    const mine = delegateFile(layer, path);
-    return mine !== undefined && !isCopiedUp(mine);
+    return await isDelegates(layer, path);
   };
   const made: string[] = [];
   // The innermost come last: those over one of them are made with it.
@@ -3369,6 +3381,7 @@ const emptyIn = async (
  * tells, they are taken for the person's, and the folder is `unsure`.
  */
 const foldersIn = async (
+  id: string,
   scan: Scan,
   folders: readonly string[],
   refuses: Refuses
@@ -3388,7 +3401,16 @@ const foldersIn = async (
     ]);
     if (then === undefined) {
       if (mode !== undefined && mode !== modeOf(theirs)) {
-        unsure.push(path);
+        if (
+          (await isMadeByOlder(id, layer, path, theirs)) &&
+          !(await refuses(path))
+        ) {
+          // Noted, for a landing after this one is cut short too.
+          modes[path] = modeOf(theirs);
+          changed.push({ mode, path });
+        } else {
+          unsure.push(path);
+        }
       }
       continue;
     }
@@ -3401,7 +3423,7 @@ const foldersIn = async (
       mode !== undefined &&
       mode !== then &&
       modeOf(theirs) === then &&
-      ((await isBegun(scan, path)) || (await isCutShort(layer, path))) &&
+      ((await isBegun(scan, path)) || (await isCutShort(id, layer, path))) &&
       !(await refuses(path))
     ) {
       changed.push({ mode, path });
@@ -3414,23 +3436,204 @@ const foldersIn = async (
 const isBegun = async (scan: Scan, rel: string): Promise<boolean> =>
   !scan.mounted || (await foldersTo(scan, rel)).stands !== "other";
 
-/** Whether F's folder `rel` is one a landing cut short had made: it holds nothing but what that was putting there. */
-const isCutShort = async (
-  { folder, going = [] }: Layer,
-  rel: string
-): Promise<boolean> => {
-  const coming = new Set(
-    going.flatMap(({ path }) =>
-      path.startsWith(`${rel}/`)
-        ? [path.slice(rel.length + 1).split("/", 1)[0]]
+/** What a landing calls the file `name` beside its place in F until it is whole, `staging` that landing's own ({@link HISTORY.staging}). */
+export const stagingName = (name: string, staging: string): string =>
+  `.${name}.cawco-${staging}`;
+
+/** A {@link stagingName}, and the name it is of. */
+const STAGING = /^\.(?<leaf>.+)\.cawco-[0-9a-f]{8}$/su;
+
+/**
+ * What a landing cut short left in F of files it had not yet renamed into
+ * their places, by path; with `over`, only those in that folder. Such a file
+ * is known by the name on record. An agent of 0.1.22 or before put none there:
+ * then one with a name of that form is the landing's only if what it holds
+ * says so ({@link isBeginning}), and any other is someone's own and stays.
+ */
+export const halvesOf = async (
+  id: string,
+  layer: Layer,
+  over?: string
+): Promise<string[]> => {
+  const { folder, staging } = layer;
+  const writes = new Set(
+    (layer.going ?? []).flatMap(({ change, path }) =>
+      change === "write" && (over ?? folderOf(path)) === folderOf(path)
+        ? [path]
         : []
     )
   );
-  return (
-    coming.size > 0 &&
-    (await namesAt(nameIn(folder, rel))).every((name) => coming.has(name))
+  const halves: string[] = [];
+  if (staging !== undefined) {
+    for (const path of writes) {
+      const half = nameIn(folderOf(path), stagingName(leafOf(path), staging));
+      halves.push(...((await heldAt(folder, half)) ? [half] : []));
+    }
+    return halves;
+  }
+  for (const parent of new Set([...writes].map(folderOf))) {
+    if (parent !== "" && !(await heldAt(folder, parent))) {
+      continue;
+    }
+    for (const name of await namesAt(nameIn(folder, parent))) {
+      const path = nameIn(parent, STAGING.exec(name)?.groups?.leaf ?? "");
+      const half = nameIn(parent, name);
+      if (
+        writes.has(path) &&
+        !writes.has(half) &&
+        (await isBeginning(id, layer, half, path))
+      ) {
+        halves.push(half);
+      }
+    }
+  }
+  return halves;
+};
+
+/** How much of two files is read at once to compare them. */
+const COMPARED_BYTES = 1024 * 1024;
+
+/**
+ * Whether F's `half` is the delegate's file at `path`, whole or cut off
+ * ({@link writtenOf}), or the same link. Only one made after the work began
+ * can be the landing's. One with nothing of the file in it says nothing, so
+ * it is the landing's only if it was made after the landing's record was last
+ * written. What can't be read, or was made nobody knows when, is not known to
+ * be.
+ */
+const isBeginning = async (
+  id: string,
+  layer: Layer,
+  half: string,
+  path: string
+): Promise<boolean> => {
+  const theirs = delegateFile(layer, path);
+  if (theirs === undefined) {
+    return false;
+  }
+  const ours = nameIn(layer.folder, half);
+  const [had, has] = await Promise.all(
+    [ours, theirs].map((at) =>
+      lstat(diskName(at), { bigint: true }).catch(() => undefined)
+    )
+  );
+  const isSinceBegun =
+    had !== undefined &&
+    had.birthtimeNs > 0n &&
+    layer.started > 0 &&
+    isSince(layer, had.birthtimeNs);
+  if (!isSinceBegun) {
+    return false;
+  }
+  if (had.isSymbolicLink() && has?.isSymbolicLink()) {
+    return (await targetAt(ours)) === (await targetAt(theirs));
+  }
+  if (!(had.isFile() && has?.isFile()) || had.size > has.size) {
+    return false;
+  }
+  const written = await writtenOf(ours, theirs, Number(had.size));
+  if (written === 0) {
+    const noted = await lstat(layerFile(id), { bigint: true });
+    return had.birthtimeNs > noted.mtimeNs;
+  }
+  return written !== undefined;
+};
+
+/**
+ * How many bytes of the file at `whole` the one at `half`, `size` bytes long,
+ * begins with, where it has nothing but zeros after them: a big file is given
+ * its size before it is written, so one cut off ends in them. Undefined where
+ * it has something else, or one of the two can't be read.
+ */
+const writtenOf = async (
+  half: string,
+  whole: string,
+  size: number
+): Promise<number | undefined> => {
+  const files = await Promise.all(
+    [half, whole].map((at) =>
+      openFile(diskName(at), "r").catch(() => undefined)
+    )
+  );
+  let written: number | undefined;
+  try {
+    for (let from = 0; from < size; from += COMPARED_BYTES) {
+      const length = Math.min(COMPARED_BYTES, size - from);
+      const [mine, theirs] = await Promise.all(
+        files.map(async (file) => {
+          const into = Buffer.alloc(length);
+          const read = await file?.read(into, 0, length, from);
+          return read?.bytesRead === length ? into : undefined;
+        })
+      );
+      if (!(mine && theirs)) {
+        return;
+      }
+      if (written === undefined && mine.equals(theirs)) {
+        continue;
+      }
+      const same =
+        written === undefined
+          ? mine.findIndex((byte, at) => byte !== theirs[at])
+          : 0;
+      if (!mine.subarray(same).equals(Buffer.alloc(length - same))) {
+        return;
+      }
+      written ??= from + same;
+    }
+    return files.includes(undefined) ? undefined : (written ?? size);
+  } finally {
+    await Promise.all(files.map((file) => file?.close()));
+  }
+};
+
+/** Whether F's folder `rel` is one a landing cut short had made: it holds nothing but what that was putting there, whole or not yet, and what one cut short before it had. */
+const isCutShort = async (
+  id: string,
+  layer: Layer,
+  rel: string
+): Promise<boolean> => {
+  const nextUnder = (path: string): string | undefined =>
+    path.startsWith(`${rel}/`)
+      ? path.slice(rel.length + 1).split("/", 1)[0]
+      : undefined;
+  const coming = new Set(
+    [...(layer.going ?? []), ...(layer.landings?.changed ?? [])].map(
+      ({ path }) => nextUnder(path)
+    )
+  );
+  coming.delete(undefined);
+  if (coming.size === 0) {
+    return false;
+  }
+  for (const half of await halvesOf(id, layer, rel)) {
+    coming.add(leafOf(half));
+  }
+  return (await namesAt(nameIn(layer.folder, rel))).every((name) =>
+    coming.has(name)
   );
 };
+
+/**
+ * Whether F's folder `rel`, `info` now, is one that a landing begun by an
+ * agent of 0.1.22 or before had made and left when it was cut short, as it
+ * made it: that noted no permissions ({@link HISTORY.modes}). It made each
+ * with those a new folder has, so one with others was given them since. Not
+ * known of one made nobody knows when.
+ */
+const isMadeByOlder = async (
+  id: string,
+  layer: Layer,
+  rel: string,
+  info: Found
+): Promise<boolean> =>
+  layer.staging === undefined &&
+  info.birthtimeNs > 0n &&
+  layer.started > 0 &&
+  isSince(layer, info.birthtimeNs) &&
+  // biome-ignore lint/suspicious/noBitwiseOperators: a umask takes bits off
+  modeOf(info) % 0o1000 === (0o777 & ~process.umask()) &&
+  (await isCutShort(id, layer, rel));
 
 /** What F's folder `rel`, `info` now, had for permissions as the delegate's view of it began ({@link foldersIn}); undefined where nothing tells. */
 const modeThen = async (
