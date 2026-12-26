@@ -36,7 +36,9 @@
   /**
    * Location as a composer chip: where the session works, a repository
    * cloned for it or an existing folder, named on the chip and chosen in its
-   * popover (LocationSection). A repository is named `owner/name`, beside
+   * popover (LocationSection), or on a phone in a step of the sheet the form
+   * stands in (`step`, NewSessionForm), whose field, folders and act no
+   * popover has the room for over a keyboard. A repository is named `owner/name`, beside
    * GitHub's mark when it is on GitHub; a folder by its path. With a machine
    * picked and none set, Start waits on it: the chip leads with the
    * needs-you mark (NeedsDot).
@@ -72,7 +74,10 @@
     machineName,
     reading,
     informational,
+    step = false,
   }: {
+    /** It opens a step of its sheet, which its form draws: no popover here. */
+    step?: boolean;
     open: boolean;
     onchange: (open: boolean) => void;
     /** The location is set (Enter, or "Use this folder"); the popover closes. */
@@ -94,67 +99,86 @@
   const { picked, onGithub, label, empty } = $derived(
     placeLabel(mode, dir, repo)
   );
+  const chip = $derived(
+    chipVariants({
+      variant: "setting",
+      tone: empty ? "muted" : undefined,
+      // Never wider than its row: a long name ends in its ellipsis.
+      class: "min-w-0",
+    })
+  );
+  const says = $derived(spawnWords.location.chip(label));
 </script>
 
-<NsPopover
-  gap={2}
-  id="session-location"
-  label={spawnWords.location.chip(label)}
-  {onchange}
-  {onclosefocus}
-  {open}
-  triggerClass={chipVariants({
-    variant: "setting",
-    tone: empty ? "muted" : undefined,
-    // Never wider than its row: a long name ends in its ellipsis.
-    class: "min-w-0",
-  })}
-  tall
-  triggerData={{ "data-gives-way": true }}
-  width="calc(var(--spacing) * 100)"
->
-  {#snippet trigger()}
-    {#if empty && machineId}
-      <NeedsDot failed={asked} />
-    {:else if mode === "repo" && onGithub}
-      <ProviderLogo provider="github" />
-    {:else if mode === "repo"}
-      <FolderGit class="text-label-orange" />
-    {:else}
-      <FolderOpen class="text-label-orange" />
-    {/if}
-    <!-- A folder is a path, set in the mono face; a repository is a name.
-         The path stands on the chips' baseline: on the chip's own line
-         height, its capitals' middle where the chip's words have theirs,
-         then lowered by half what their cap height has over its own (the
-         root's face is the chip's). -->
-    <span
-      data-slot="chip-label"
-      class="min-w-0 truncate data-mono:type-code data-mono:leading-(--text-base)! data-mono:translate-y-mono-drop"
-      data-mono={(mode === "dir" && !empty) || undefined}
-      title={mode === "repo" ? picked : dir}
-      {@attach morph({ width: true, on: ["data-mono"] })}
-      >{#if mode === "dir" && !empty}<MiddleClip
-          text={label}
-        />{:else}{label}{/if}</span
-    >
-    <Down data-slot="chevron" />
-  {/snippet}
-  <LocationSection
-    {asked}
-    {dir}
-    {informational}
-    {locked}
-    {machineId}
-    {machineName}
-    {mode}
-    {oncommit}
-    {ondir}
-    {onmode}
-    {onoverride}
-    {onrepo}
-    {reading}
-    {repo}
-    shown={open}
-  />
-</NsPopover>
+{#snippet face()}
+  {#if empty && machineId}
+    <NeedsDot failed={asked} />
+  {:else if mode === "repo" && onGithub}
+    <ProviderLogo provider="github" />
+  {:else if mode === "repo"}
+    <FolderGit class="text-label-orange" />
+  {:else}
+    <FolderOpen class="text-label-orange" />
+  {/if}
+  <!-- A folder is a path, set in the mono face; a repository is a name.
+       The path stands on the chips' baseline: on the chip's own line
+       height, its capitals' middle where the chip's words have theirs,
+       then lowered by half what their cap height has over its own (the
+       root's face is the chip's). -->
+  <span
+    data-slot="chip-label"
+    class="min-w-0 truncate data-mono:type-code data-mono:leading-(--text-base)! data-mono:translate-y-mono-drop"
+    data-mono={(mode === "dir" && !empty) || undefined}
+    title={mode === "repo" ? picked : dir}
+    {@attach morph({ width: true, on: ["data-mono"] })}
+    >{#if mode === "dir" && !empty}<MiddleClip
+        text={label}
+      />{:else}{label}{/if}</span
+  >
+  <Down data-slot="chevron" />
+{/snippet}
+
+{#if step}
+  <button
+    type="button"
+    aria-label={says}
+    class={["hitbox pointer-coarse:hitbox:touch-area select-none", chip]}
+    data-gives-way
+    id="session-location"
+    onclick={() => onchange(true)}
+  >
+    {@render face()}
+  </button>
+{:else}
+  <NsPopover
+    gap={2}
+    id="session-location"
+    label={says}
+    {onchange}
+    {onclosefocus}
+    {open}
+    trigger={face}
+    triggerClass={chip}
+    tall
+    triggerData={{ "data-gives-way": true }}
+    width="calc(var(--spacing) * 100)"
+  >
+    <LocationSection
+      {asked}
+      {dir}
+      {informational}
+      {locked}
+      {machineId}
+      {machineName}
+      {mode}
+      {oncommit}
+      {ondir}
+      {onmode}
+      {onoverride}
+      {onrepo}
+      {reading}
+      {repo}
+      shown={open}
+    />
+  </NsPopover>
+{/if}

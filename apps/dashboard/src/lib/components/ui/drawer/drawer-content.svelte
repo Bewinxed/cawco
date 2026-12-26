@@ -249,6 +249,16 @@
         ) || 0
       : 0;
 
+  /**
+   * It stands on a keyboard by itself (platform/keyboard.svelte.ts, "Safari's
+   * pan"): a sheet on the screen's foot, which pads that foot by what the
+   * keyboard covers. Not one whose content keeps the foot clear itself
+   * (`pad` none).
+   */
+  const rides = $derived(
+    side === "bottom" && pad !== "none" && !(hosted || contained)
+  );
+
   /** A sheet that holds nothing is shut by no press and no focus outside it. */
   const keepOpen = (event: Event) => {
     if (!modal) {
@@ -297,6 +307,7 @@
           "[--sheet-room-rest:var(--spacing-sheet-head-room-side)] side-bottom:[--sheet-room-rest:var(--spacing-sheet-head-room)]",
         className
       )}
+      data-keyboard-rides={rides ? "" : undefined}
       data-placed={hosted || contained ? undefined : ""}
       data-safe-bottom
       data-slot="drawer-content"

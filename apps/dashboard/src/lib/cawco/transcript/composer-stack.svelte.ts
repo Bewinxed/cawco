@@ -35,6 +35,7 @@ import {
 import { GrownShape, type ShapeOptions, type ShapeSize } from "./grown";
 import type { ComposerAsk } from "./grown-ask.svelte";
 import { type Standing, swipeAway } from "./grown-swipe";
+import { goesWith, hasSetOut, moveClock, underWay } from "./move-clock";
 import {
   type AskNeeds,
   FLOORS,
@@ -560,9 +561,9 @@ function putLayersAway(surfaces: readonly StackSurface[]): void {
 export interface StackMove {
   /**
    * The move's clock: an animation with no target, its duration and easing
-   * the move's, started in the frame every card of the move starts in; or,
-   * while a keyboard falls, the dock's own transition, which the pill rides.
-   * A rider takes its start time once it is `ready`, and what is left of it.
+   * the move's (move-clock.ts); or, while a keyboard falls, the dock's own
+   * transition, which the pill rides. What goes with the move rides it
+   * (move-clock `goesWith`).
    */
   clock: Animation;
   easing: string;
@@ -627,39 +628,8 @@ function travel(
       ];
 }
 
-/** `run` started on `clock`'s start, so the two stand at one point of one curve: at once on a clock already running, else once it is ready. */
-function onClock(run: Animation, clock: Animation): void {
-  if (clock.playState === "running" && !clock.pending) {
-    run.startTime = clock.startTime;
-    return;
-  }
-  clock.ready.then(
-    () => {
-      if (run.playState === "running" && clock.startTime !== null) {
-        run.startTime = clock.startTime;
-      }
-    },
-    () => undefined
-  );
-}
-
 /** The clock of a move `ms` long on the drawer's curve. */
-function clockOf(ms: number): Animation {
-  const clock = new Animation(
-    new KeyframeEffect(null, null, {
-      duration: ms,
-      easing: ease("--ease-drawer"),
-    }),
-    document.timeline
-  );
-  clock.play();
-  // Started on this frame's time, never pending for the next: a card that
-  // rides it starts with it, and a move asked mid-way (a fold turned back
-  // into a rise) sets off in the frame it was asked in, from where the card
-  // stands, where a pending clock held it a frame on its old way.
-  clock.startTime = document.timeline.currentTime;
-  return clock;
-}
+const clockOf = (ms: number): Animation => moveClock(ms, ease("--ease-drawer"));
 
 /**
  * One card: the surface it draws (kept as it was while it leaves), its
@@ -845,17 +815,9 @@ export class StackEntry {
     // On a clock already running (a keyboard's fall, or the pile's own move
     // begun a frame or more before this card was asked), from where it is
     // drawn, in step with the clock: started on its start, from the place
-    // that stands it here now. On one starting this frame, on its start.
-    // Riding is a clock that set out before this frame: one made this frame
-    // starts on this frame's time too (`clockOf`), so it is a fresh move,
-    // set out on from where the card is drawn, and a bring-forward dips.
-    const now = document.timeline.currentTime;
-    const riding =
-      clock.playState === "running" &&
-      !clock.pending &&
-      clock.startTime !== null &&
-      now !== null &&
-      Number(clock.startTime) < Number(now);
+    // that stands it here now. On one still to set out it is a fresh move,
+    // from where the card is drawn, and a bring-forward dips.
+    const riding = hasSetOut(clock);
     const from = riding ? alongFrom(drawn, to, clock) : drawn;
     this.placed = true;
     this.stop();
@@ -879,13 +841,7 @@ export class StackEntry {
     // CSS can't: it starts on its pile's clock, or joins it part way from where it is drawn.
     const run = el.animate(...travel(from, to, ms, easing, dips));
     this.#dip = dips ? run : null;
-    if (clock.pending) {
-      this.#startOn(run, clock);
-    } else {
-      // On its clock's start: riding, from where it stands along it; fresh,
-      // on this frame with it.
-      run.startTime = clock.startTime;
-    }
+    goesWith(run, clock);
     this.#run = run;
     this.#landing += 1;
     this.moving = true;
@@ -931,18 +887,6 @@ export class StackEntry {
       return;
     }
     land();
-  }
-
-  /** `run` starts when its pile's `clock` does, on the same frame's time, whatever task made each. */
-  #startOn(run: Animation, clock: Animation): void {
-    clock.ready.then(
-      () => {
-        if (this.#run === run && clock.startTime !== null) {
-          run.startTime = clock.startTime;
-        }
-      },
-      () => undefined
-    );
   }
 
   /** A hand held its ground down: it stands back up with the card. */
@@ -2649,7 +2593,7 @@ export class ComposerStack {
         { duration: move.ms, easing: move.easing }
       );
       glide.onfinish = () => glide.cancel();
-      onClock(glide, move.clock);
+      goesWith(glide, move.clock);
     };
   }
 
@@ -3056,7 +3000,7 @@ export function rideTray(parts: TrayRideParts): void {
     to = next;
     node.style.translate = next > 0 ? `0 ${-next}px` : "";
     const clock = move?.clock;
-    const runs = !!clock && (clock.pending || clock.playState === "running");
+    const runs = !!clock && underWay(clock);
     if (!(
       move &&
       clock &&
@@ -3066,32 +3010,21 @@ export function rideTray(parts: TrayRideParts): void {
     )) {
       return;
     }
-    const riding = !clock.pending;
+    const riding = hasSetOut(clock);
     from = riding ? alongFrom(drawn, next, clock) : drawn;
     // CSS can't: it rides the pile's clock, from where it is drawn.
-    const ride = node.animate(
+    const goes = node.animate(
       [{ translate: `0 ${-from}px` }, { translate: `0 ${-next}px` }],
       { duration: move.ms, easing: move.easing }
     );
-    run = ride;
-    ride.onfinish = () => {
-      if (run === ride) {
+    run = goes;
+    goes.onfinish = () => {
+      if (run === goes) {
         run = null;
       }
-      ride.cancel();
+      goes.cancel();
     };
-    if (riding) {
-      ride.startTime = clock.startTime;
-      return;
-    }
-    clock.ready.then(
-      () => {
-        if (run === ride && clock.startTime !== null) {
-          ride.startTime = clock.startTime;
-        }
-      },
-      () => undefined
-    );
+    goesWith(goes, clock);
   };
 
   $effect(() => {

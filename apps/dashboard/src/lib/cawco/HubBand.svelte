@@ -58,6 +58,7 @@
   import { connectionWords } from "@cawco/core/words/connection";
   import { paneSaidWords } from "@cawco/core/words/pane-said";
   import { shellWords } from "@cawco/core/words/shell";
+  import { unbroken } from "@cawco/core/words/unbroken";
   import { onMount, untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
@@ -259,14 +260,6 @@
       ? "Retrying now"
       : `Retrying in ${retryIn}s`
   );
-
-  /**
-   * A build's name kept on one line: a word joiner (U+2060, zero width and
-   * read as nothing) after each hyphen, where a line may otherwise break
-   * ("9.9.9-" / "probe"), while the sentence around it still balances.
-   */
-  const unbroken = (version: string): string =>
-    version.replaceAll("-", "-\u2060");
 
   /** The words a refused page leads with, before the hub's address. */
   const REFUSED = "Can't reach the hub at";

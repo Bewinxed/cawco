@@ -21,6 +21,7 @@ import { modeRefusal } from "@cawco/core/harness/mode-refusal";
 import type { PermissionMode } from "@cawco/core/harness/modes";
 import { modeOn } from "@cawco/core/harness/modes";
 import type { MoveEstimate } from "@cawco/core/move";
+import type { FsEntry } from "@cawco/core/protocol";
 import { isGitUrl } from "@cawco/core/protocol";
 import type {
   MachineCheck,
@@ -193,6 +194,19 @@ const FOLDERS: Record<string, string[]> = {
   [BUILD]: ["/srv/cockpit", "/srv/northwind", "/home/robin", "~"],
   [STUDIO]: ["/srv/landing", "/Users/robin", "~", "~/code"],
 };
+
+/** What each of those folders holds. */
+const FOLDERS_IN: FsEntry[] = [
+  { name: ".cache", kind: "dir", size: 0 },
+  { name: ".config", kind: "dir", size: 0 },
+  { name: "cockpit", kind: "dir", size: 0, git: true },
+  { name: "cockpit-release-notes-and-screenshots-2026", kind: "dir", size: 0 },
+  { name: "design", kind: "dir", size: 0 },
+  { name: "northwind-storefront", kind: "dir", size: 0, git: true },
+  { name: "scripts", kind: "dir", size: 0 },
+  { name: "src", kind: "dir", size: 0 },
+  { name: "vendor", kind: "dir", size: 0 },
+];
 
 let seeded = false;
 
@@ -423,7 +437,7 @@ export const newSessionHub: StoryHub = {
   },
   fs: (machineId, op, path) => {
     if (op === "list" && FOLDERS[machineId]?.includes(path)) {
-      return [{ name: "src", kind: "dir", size: 0 }];
+      return FOLDERS_IN;
     }
     if (path.includes("unreadable")) {
       throw new Error("EACCES: permission denied");

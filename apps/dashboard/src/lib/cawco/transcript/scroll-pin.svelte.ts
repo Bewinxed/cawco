@@ -120,6 +120,8 @@ export interface ScrollPinHost {
     /** Rows wait to ride a change of the room under the list (SendSlides `footWas`). */
     readonly riding: boolean;
     readonly slideFoot: (read: FootRead | null, scrolled: number) => void;
+    /** How many rows are on their way to their places (SendSlides). */
+    readonly sliding: number;
   };
   /** The server's first screen stands in for the list, in this scroller. */
   readonly standsIn: boolean;
@@ -781,10 +783,38 @@ export class ScrollPin {
   tailTop(node: HTMLElement): number {
     const room = this.parkedRoom?.getBoundingClientRect().height ?? 0;
     return (
-      node.scrollHeight -
+      this.#laidHeight(node) -
       node.clientHeight -
       this.#drawnShort() -
       Math.max(0, room - this.#host.parkedHeight)
+    );
+  }
+
+  /**
+   * The scroller's height as laid out. Rows riding down to where a card left
+   * them, or up from there as one rises (SendSlides `slideFoot`), are drawn
+   * past the list's end, and the browser counts them in `scrollHeight`: a pin
+   * in the middle of a card's rise put the view as far past the tail as the
+   * card is tall, the conversation gone from under it for the frames until
+   * the next. The last box in its flow, before the dock stuck to its foot,
+   * never rides.
+   */
+  #laidHeight(node: HTMLElement): number {
+    const end = node.querySelector(
+      ':scope > [data-slot="dock"]'
+    )?.previousElementSibling;
+    if (this.#host.slides.sliding === 0 || !end) {
+      return node.scrollHeight;
+    }
+    return Math.max(
+      node.clientHeight,
+      Math.round(
+        end.getBoundingClientRect().bottom -
+          node.getBoundingClientRect().top -
+          node.clientTop +
+          node.scrollTop +
+          Number.parseFloat(getComputedStyle(node).paddingBottom)
+      )
     );
   }
 

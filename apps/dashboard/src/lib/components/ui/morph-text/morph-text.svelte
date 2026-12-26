@@ -39,6 +39,8 @@
    * sets a morph's words in one line that never breaks (its root is
    * `white-space: nowrap`, a line ending only where the text holds a line
    * break), so a paragraph lands without a morph and wraps as plain text.
+   * One that stood as a line before keeps torph's root, whose stylesheet
+   * stands outside every layer, so what makes it a paragraph is `!`.
    *
    * `still`: this change lands without a morph (a figure that changed because
    * the clock moved, not because something happened). So does a change in
@@ -163,7 +165,7 @@
   {#if browser}
     <TextMorph
       class={wrap
-        ? "block"
+        ? "block! whitespace-normal!"
         : ["align-baseline!", !steady && CUT].filter(Boolean).join(" ")}
       {disabled}
       duration={morphMs}

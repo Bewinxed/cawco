@@ -119,6 +119,7 @@
     GrownAsk,
   } from "./grown-ask.svelte";
   import { HarnessStart } from "./harness-start.svelte";
+  import { goesWith, moveClock } from "./move-clock";
   import { PressHold } from "./press-hold.svelte";
   import { QueuedEdit } from "./queued-edit.svelte";
   import { SlashMenu } from "./slash-menu.svelte";
@@ -1093,13 +1094,14 @@
       duration: dur("--duration-slow"),
       easing: ease("--ease-drawer"),
     };
+    // Made in the update that moves the cards, it sets out in the frame their
+    // own does, so the width turns with the card from its first frame.
+    const clock = moveClock(timing.duration, timing.easing);
     /** Element `el` drawn as it stands in a composer `width` px wide, from the width it is drawn at to the one it turns to. */
     const play = (el: Element, drawnAt: (width: number) => Keyframe) => {
       // CSS can't: it runs between two widths read off the page, on the stack's own start.
       const run = el.animate([drawnAt(before), drawnAt(after)], timing);
-      // On this frame's time, as the stack's clock starts (composer-stack
-      // `clockOf`), so the width turns with the card from its first frame.
-      run.startTime = document.timeline.currentTime;
+      goesWith(run, clock);
       run.onfinish = () => run.cancel();
       runs.push(run);
     };
@@ -1171,7 +1173,7 @@
     // A turn caught on its way (a card brought back as it folds, the next
     // one's width asked for) turns from the width it is drawn at now, never
     // from either end.
-    const caughtAt = turning.some((one) => one.playState === "running")
+    const caughtAt = turning.some((one) => one.playState !== "finished")
       ? box
           ?.querySelector('[data-slot="stack-ground"]')
           ?.getBoundingClientRect().width

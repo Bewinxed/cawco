@@ -15,6 +15,7 @@ import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { BLEED } from "#lib/platform/motion/rows.svelte.js";
 import type { Handoff, Ticket } from "./arrivals.svelte";
 import type { StackMove } from "./composer-stack.svelte";
+import { goesWith, underWay } from "./move-clock";
 import type { Fold, Row } from "./rows";
 import { rowsBox } from "./rows-box";
 
@@ -97,6 +98,8 @@ export interface SendSlidesHost {
   readonly parkedHeight: number;
   readonly pin: {
     readonly atBottom: boolean;
+    /** The scroll offset the pin last wrote; null once a reader has scrolled. */
+    readonly lastWrite: number | null;
     readonly list: VirtualizerHandle | undefined;
     readonly listing: HTMLElement | undefined;
     readonly parkedRoom: HTMLElement | undefined;
@@ -635,11 +638,7 @@ export class SendSlides {
       return;
     }
     const move = this.#host.footMove?.();
-    if (!(
-      move?.own &&
-      move.ms > 0 &&
-      (move.clock.pending || move.clock.playState === "running")
-    )) {
+    if (!(move?.own && move.ms > 0 && underWay(move.clock))) {
       return;
     }
     if (
@@ -773,7 +772,7 @@ export class SendSlides {
    */
   readFoot(): FootRead | null {
     const was = this.footWas;
-    const { listing, parkedRoom, scroller } = this.#host.pin;
+    const { lastWrite, listing, parkedRoom, scroller } = this.#host.pin;
     if (!(was && listing && parkedRoom && scroller)) {
       return null;
     }
@@ -811,9 +810,18 @@ export class SendSlides {
         scroller.scrollTop -
         (scroller.scrollHeight - scroller.clientHeight - grown)
     );
+    // How far the browser has moved every row since the pin's last write, the
+    // scroll's range having lost that much under a view at its end (the pill
+    // giving back a row as its card rises).
+    const clamped = Math.max(0, (lastWrite ?? 0) - scroller.scrollTop);
     const feet = new Map<HTMLElement, number>();
     for (const box of boxes) {
-      if (box.drawn <= end + 1) {
+      // One on its way already is seen where it was drawn, past the end too:
+      // taken for one that stood behind the card, it lost the way it had left
+      // as the card's height was read again in its rise.
+      if (this.#slides.get(box.node)?.size) {
+        feet.set(box.node, box.drawn - clamped);
+      } else if (box.drawn <= end + 1) {
         feet.set(box.node, box.drawn);
       }
     }
@@ -823,11 +831,7 @@ export class SendSlides {
   /** The rows' slide down into a card's room: on the composer's stack's move while it runs, else a fold's length. */
   #footTiming(): { clock: Animation | null; timing: KeyframeAnimationOptions } {
     const move = this.#host.footMove?.();
-    if (
-      move &&
-      move.ms > 0 &&
-      (move.clock.pending || move.clock.playState === "running")
-    ) {
+    if (move && move.ms > 0 && underWay(move.clock)) {
       return {
         clock: move.clock,
         timing: { duration: move.ms, easing: move.easing },
@@ -900,14 +904,7 @@ export class SendSlides {
       runs.delete(run);
     };
     if (clock) {
-      clock.ready.then(
-        () => {
-          if (run.playState === "running" && clock.startTime !== null) {
-            run.startTime = clock.startTime;
-          }
-        },
-        () => undefined
-      );
+      goesWith(run, clock);
     }
     run.finished.then(() => {
       settled();
@@ -1010,7 +1007,7 @@ export class SendSlides {
       const was = this.slidFrom.get(node);
       const item = node.parentElement;
       const slides = [...(this.#slides.get(node) ?? [])].filter(
-        (each) => each.playState === "running"
+        (each) => each.playState === "running" || each.playState === "paused"
       );
       if (was === undefined || !item || slides.length === 0) {
         this.slidFrom.delete(node);
@@ -1040,7 +1037,11 @@ export class SendSlides {
           duration: remaining,
           easing: timing?.easing,
           composite: "add",
-        }
+        },
+        // Still held with the stack's move: it sets out with it.
+        slides.some((each) => each.playState === "paused")
+          ? this.#footTiming().clock
+          : null
       );
     }
   }

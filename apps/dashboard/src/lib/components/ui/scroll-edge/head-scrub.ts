@@ -26,7 +26,10 @@ const lengthOf = (node: Element, name: string): number =>
  * size observer's delivery (no style or layout of their own), again as the
  * head resizes, as a scroller put in the scope since is first scrolled (a
  * file's comes with its bytes, after its head), and as the one it follows
- * leaves the page (the file read again). A head with no scope, or a scope
+ * leaves the page (the file read again). The one it follows is read again as
+ * it changes size: put away for another part of its surface (a sheet's step
+ * takes its form's place) it has no size, or is no longer marked, and nothing
+ * is under the head. A head with no scope, or a scope
  * with no scroller yet, stays clear until one scrolls under it.
  *
  * Run on the scroller's named scroll timeline instead, each layer was a
@@ -57,6 +60,8 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
   };
   /** Where the scroller stood, read in the delivery. */
   let at = 0;
+  /** How far the scroller followed stands scrolled under the head: 0 while it is put away (it has no box) or not marked. */
+  const under = () => (scroller?.matches(SCROLLERS) ? scroller.scrollTop : 0);
   /** The scrollers the last look passed over, and any met scrolling since: none is a reason to look again. */
   let met = new WeakSet<Element>();
   const sizes = frameObserver(() => write(at), {
@@ -81,13 +86,21 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
           break;
         }
       }
-      at = scroller?.scrollTop ?? 0;
+      at = under();
       if (scroller !== before) {
         leaving.disconnect();
+        own.disconnect();
         if (scroller) {
           leaving.observe(scroller);
+          own.observe(scroller);
         }
       }
+    },
+  });
+  /** The scroller followed, put away or brought back. */
+  const own = frameObserver(() => write(at), {
+    read: () => {
+      at = under();
     },
   });
   /** The scroller followed is gone: the head looks for the one in its place. */
@@ -105,7 +118,7 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
   let drawing = 0;
   const onscroll = (event: Event) => {
     if (scroller && event.target === scroller) {
-      at = scroller.scrollTop;
+      at = under();
       drawing ||= requestAnimationFrame(() => {
         drawing = 0;
         write(at);
@@ -127,6 +140,7 @@ export const headScrub: Attachment<HTMLElement> = (band) => {
     document.removeEventListener("scroll", onscroll, { capture: true });
     cancelAnimationFrame(drawing);
     leaving.disconnect();
+    own.disconnect();
     sizes.disconnect();
   };
 };
