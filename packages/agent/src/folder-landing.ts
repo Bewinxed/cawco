@@ -902,7 +902,7 @@ const isPut = async (
  * as F has what the delegate has ({@link isPut}).
  * It is that landing's, as one that finished notes its own: no one else's
  * change (`wrote`), the folders the delegate made with it, and in a copy's
- * base.
+ * base. The others stay `going`, until a landing ends whole.
  */
 const cutShort = async (
   layer: Layer,
@@ -915,8 +915,9 @@ const cutShort = async (
       went.push(change);
     }
   }
+  const still = layer.going?.filter((one) => !went.includes(one));
   if (went.length === 0) {
-    return { ...rest, landings };
+    return { ...rest, going: still, landings };
   }
   const landed = { ...layer.landed };
   const wrote = { ...layer.wrote };
@@ -943,6 +944,7 @@ const cutShort = async (
   return {
     ...rest,
     behind: behind.length > 0 ? behind : undefined,
+    going: still,
     landed,
     landings: { ...landings, changed: [...landings.changed, ...went] },
     wrote,
@@ -1081,13 +1083,19 @@ export const landChanges = async (
   const folders: ChangedPath[] = [];
   let modes = saved.modes ?? {};
   let behind = layer.behind ?? [];
+  let isWhole = false;
+  /** What of `going` is not in F yet. */
+  const still = (): ChangedPath[] => {
+    const there = new Set([...changed, ...folders].map(({ path }) => path));
+    return (saved.going ?? []).filter(({ path }) => !there.has(path));
+  };
   /** The layer as the steps so far left it. */
   const now = (): Layer => ({
     ...saved,
     behind: behind.length > 0 ? behind : undefined,
     modes,
-    going: undefined,
-    staging: undefined,
+    going: isWhole ? undefined : still(),
+    staging: isWhole ? undefined : saved.staging,
     landed,
     landings: {
       ...landings,
@@ -1105,6 +1113,7 @@ export const landChanges = async (
       }
       modes = { ...modes, ...(await opened(folder, set.folders)) };
       folders.push(...foldersAs(set));
+      isWhole = true;
     }
   } finally {
     modes = { ...modes, ...(await opened(folder, landing.made)) };
