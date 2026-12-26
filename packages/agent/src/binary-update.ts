@@ -30,6 +30,7 @@ import {
   binaryRoot,
   EXECUTABLE_IN_VERSION,
   helperIsLive,
+  inUnpackFolder,
   liveHelper,
   prune,
   pruneLine,
@@ -1941,33 +1942,32 @@ export class BinaryUpdater {
       installation.hubUrl
     );
     const directory = versionDirectory(manifest.version);
-    const work = `${directory}.partial-${crypto.randomUUID()}`;
     try {
-      // On macOS the signed CawCo Agent.app, exactly as the release signed it.
-      await makeFolder(work);
-      await Bun.$`tar -xzf ${archive} -C ${work} ${ARCHIVE_ENTRY}`
-        .env(hostEnvironment())
-        .quiet();
-      const binary = join(work, EXECUTABLE_IN_VERSION);
-      const extracted = await Bun.file(binary).bytes();
-      if (
-        extracted.byteLength !== artifact.binarySize ||
-        new Bun.CryptoHasher("sha256").update(extracted).digest("hex") !==
-          artifact.binarySha256
-      ) {
-        throw new Error(
-          "The extracted binary does not match the signed manifest"
-        );
-      }
-      await Bun.$`chmod 700 ${binary}`.env(hostEnvironment()).quiet();
-      await writeJsonAtomic(join(work, "release.json"), manifest);
-      await writeJsonAtomic(join(work, "release.signature.json"), {
-        signature: release.signature,
+      await inUnpackFolder(manifest.version, async (work) => {
+        // On macOS the signed CawCo Agent.app, exactly as the release signed it.
+        await Bun.$`tar -xzf ${archive} -C ${work} ${ARCHIVE_ENTRY}`
+          .env(hostEnvironment())
+          .quiet();
+        const binary = join(work, EXECUTABLE_IN_VERSION);
+        const extracted = await Bun.file(binary).bytes();
+        if (
+          extracted.byteLength !== artifact.binarySize ||
+          new Bun.CryptoHasher("sha256").update(extracted).digest("hex") !==
+            artifact.binarySha256
+        ) {
+          throw new Error(
+            "The extracted binary does not match the signed manifest"
+          );
+        }
+        await Bun.$`chmod 700 ${binary}`.env(hostEnvironment()).quiet();
+        await writeJsonAtomic(join(work, "release.json"), manifest);
+        await writeJsonAtomic(join(work, "release.signature.json"), {
+          signature: release.signature,
+        });
+        await rm(directory, { recursive: true, force: true });
+        await rename(work, directory);
       });
-      await rm(directory, { recursive: true, force: true });
-      await rename(work, directory);
     } finally {
-      await rm(work, { recursive: true, force: true });
       await rm(archive, { force: true });
     }
     this.#staged = manifest.version;

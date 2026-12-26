@@ -327,8 +327,7 @@ ${flavour.says}
   undo() {
     status=$?
     if [ "$INSTALLED" = 1 ]; then
-${flavour.reportsInstalled}      [ -z "$WORK" ] || rm -rf "$WORK"
-      [ "$status" = 0 ] || printf '\\nCawCo is installed. To open it, run: %s open\\n' "$BIN_LINK"
+${flavour.reportsInstalled}      [ "$status" = 0 ] || printf '\\nCawCo is installed. To open it, run: %s open\\n' "$BIN_LINK"
       return 0
     fi
 ${flavour.reportsEnd}    [ "$status" != 0 ] || return 0
@@ -541,12 +540,14 @@ ${flavour.checksChannel}
 
   # The release is fetched and unpacked beside the place its build goes to, so the program is put there by a rename and
   # needs its room once, on that disk. The folder is named by this run's process: what a run that was killed left goes
-  # first. A prune of the builds leaves it alone (binary-installation.ts \`sortFolders\`).
+  # first. It is held open while it is needed, by which a prune of the builds leaves it alone, and removes one that
+  # nothing holds (binary-installation.ts \`sortFolders\`).
   for left in "$ROOT"/versions/install.partial-*; do
     [ "\${left##*-}" != "$$" ] && kill -0 "\${left##*-}" 2>/dev/null || rm -rf "$left"
   done
   WORK="$ROOT/versions/install.partial-$$"
   mkdir -p "$WORK" || fail "$WORK could not be made. Nothing was installed."
+  exec 9<"$WORK"
   download() { said="$(curl -fsSL --retry 3 --connect-timeout 15 --max-filesize "$3" "$1" -o "$2" 2>&1)" || fail "could not download $1. $said"; }
   GITHUB_API_HEADER="X-GitHub-Api-Version: ${GITHUB_API_VERSION}"
 
@@ -631,6 +632,8 @@ ${flavour.checksChannel}
       && ln -sfn "versions/$VERSION" "$ROOT/keeper" \\
       && ln -sf "$ROOT/current/$EXE" "$BIN_LINK"
   } || fail "CawCo could not be put in its place, $ROOT. Nothing was installed."
+  exec 9<&-
+  rm -rf "$WORK"
   # What this build's setup takes of an installer: read from where it runs, nothing of it started yet. This first start
   # writes the build's own files beside it, and has no answer where the disk has no room for them; a build from before
   # it could answer has none either, and says nothing of a disk.

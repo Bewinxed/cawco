@@ -1,5 +1,5 @@
 /** Server-only install identity and durable update state of a binary install. */
-import type { Dirent } from "node:fs";
+import { closeSync, type Dirent, openSync } from "node:fs";
 import { readdir, readlink, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -331,7 +331,42 @@ interface PrunedPlace {
   removed: string[];
 }
 
-/** The folders in `dir`, sorted by `keep`; unfinished folders (`.partial`) are in neither, and stay. */
+/** What the name of a folder a build is unpacked in holds ({@link inUnpackFolder}, and the installer's own, install-script.ts). */
+const UNFINISHED = ".partial-";
+
+/** The unpack folders of this process: a descriptor tells every other one of them, and nothing tells it of its own. */
+const unpacking = new Set<string>();
+
+/**
+ * `work` run in a new folder beside build `version`'s, which goes when it
+ * ends. The folder is held open meanwhile, so a prune by any process knows
+ * one that is worked in from one whose process was killed ({@link sortFolders}).
+ */
+export async function inUnpackFolder(
+  version: string,
+  work: (folder: string) => Promise<void>
+): Promise<void> {
+  const folder = `${versionDirectory(version)}${UNFINISHED}${crypto.randomUUID()}`;
+  unpacking.add(folder);
+  try {
+    await makeFolder(folder);
+    const held = openSync(folder, "r");
+    try {
+      await work(folder);
+    } finally {
+      closeSync(held);
+    }
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+    unpacking.delete(folder);
+  }
+}
+
+/**
+ * The folders in `dir`, sorted by `keep`. One a build is unpacked in is no
+ * build: it is in neither while a live process holds it, and removed once
+ * none does, whatever its age.
+ */
 async function sortFolders(
   dir: string,
   keep: ReadonlySet<string>
@@ -339,13 +374,19 @@ async function sortFolders(
   const present = (
     await readdir(dir, { withFileTypes: true }).catch((): Dirent[] => [])
   )
-    .filter((entry) => entry.isDirectory() && !entry.name.includes(".partial"))
+    .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
+  const unfinished = present.filter((name) => name.includes(UNFINISHED));
+  const held = await foldersHeldOpen(unfinished.map((name) => join(dir, name)));
+  const workedIn = (name: string): boolean =>
+    held.has(join(dir, name)) || unpacking.has(join(dir, name));
   return {
     dir,
     kept: present.filter((name) => keep.has(name)),
-    removed: present.filter((name) => !keep.has(name)),
+    removed: present.filter((name) =>
+      unfinished.includes(name) ? !workedIn(name) : !keep.has(name)
+    ),
   };
 }
 
@@ -418,7 +459,8 @@ export interface PruneReport {
 }
 
 /**
- * Deletes the builds nothing keeps, and says what it removed and kept
+ * Deletes the builds nothing keeps, and each folder an unpack that was killed
+ * left ({@link sortFolders}), and says what it removed and kept
  * ({@link pruneLine}). In `versions/` and the runtime folders' root, every
  * build but those {@link keptBuilds} names: one rule for both, so a machine
  * that held hundreds of runtime folders is cleared by its next prune (the
