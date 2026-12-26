@@ -168,9 +168,9 @@ export const tuneWords = {
  */
 export const tuneFaceWords = {
   /** Nothing chosen yet, by the pointer that will choose: a mouse clicks… */
-  emptyClick: "Click anything on the drawing to tune it.",
+  emptyClick: "Click anything to tune it.",
   /** …and a finger taps. */
-  emptyTap: "Tap anything on the drawing to tune it.",
+  emptyTap: "Tap anything to tune it.",
   /** In their place while the design's stage starts, which Tune reads and writes its code by. */
   starting: "Starting Tune…",
   /** And where it didn't, over Try again. */
