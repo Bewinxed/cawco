@@ -96,7 +96,7 @@
     return wore;
   });
 
-  /** What a task in view waits on whose own row is not, and last the task the rows in view start in: pinned under the card's title (PlanPins), in the list's order. */
+  /** The tasks scrolled away that one still to come waits on, and last the one the rows in view start in: pinned under the card's title (PlanPins), in the list's order. */
   let out = $state.raw<readonly string[]>([]);
   /** The pinned task whose rows come next under them; null where a title does. */
   let heads = $state<string | null>(null);
@@ -149,16 +149,11 @@
       to: number;
       waits: string[];
     }[] = [];
-    let head = 0;
-    let room = 0;
     const measure = () => {
       const top =
         list.getBoundingClientRect().top -
         scroller.getBoundingClientRect().top +
         scroller.scrollTop;
-      // The title's band, which the body's first row clears by a gap.
-      head = Number.parseFloat(getComputedStyle(scroller).paddingTop) - 8;
-      room = scroller.clientHeight;
       const at = new Map(
         [...list.querySelectorAll<HTMLElement>("[data-line-at]")].map(
           (mark) => [mark.dataset.lineAt, mark.closest("li")] as const
@@ -177,29 +172,26 @@
       });
     };
     const take = () => {
-      const from = scroller.scrollTop + head;
-      const seen = titles.filter(
-        (one) => one.to > from && one.from < scroller.scrollTop + room - PIN_ROW
-      );
-      const wanted = new Set(seen.flatMap((one) => one.waits));
-      // A pinned row covers those under it, which then are out of view too.
-      const next: string[] = [];
-      /** Where the list comes out from under `rows` pinned ones. */
-      const foot = (pins: number) =>
-        pins === 0 ? from : scroller.scrollTop + PIN_TOP + pins * PIN_ROW;
+      const from = scroller.scrollTop;
+      /** Where the list comes out from under `pins` names. */
+      const foot = (pins: number) => from + PIN_TOP + pins * PIN_ROW;
+      // Gone is a title the next name would stand on: the name takes its
+      // place. At the list's top every title stands.
       const gone = (one: (typeof titles)[number], pins: number) =>
-        (one.from + one.to) / 2 < foot(pins);
+        from > 0 && (one.from + one.to) / 2 < foot(pins + 1);
+      // A line runs down past here from each its task still to come waits on.
+      const wanted = new Set(
+        titles.flatMap((one) => (gone(one, 0) ? [] : one.waits))
+      );
+      const next: string[] = [];
       for (const one of titles) {
         if (wanted.has(one.id) && gone(one, next.length)) {
           next.push(one.id);
         }
       }
       // The rows that come out under the names belong to the last title gone:
-      // it stands with them, or they read as the last name's.
-      const last =
-        next.length > 0
-          ? titles.findLast((one) => gone(one, next.length + 1))
-          : undefined;
+      // it stands with them, or they read as the last name's, or no one's.
+      const last = titles.findLast((one) => gone(one, next.length));
       const headed =
         last && last.end > last.to && last.end > foot(next.length)
           ? last.id
@@ -279,7 +271,11 @@
         >
           <div class="row-inset row-under flex flex-col ps-0">
             <button
-              class="group/row focus-inset relative flex items-start gap-items rounded-sm px-items row-tap text-start"
+              class={[
+                "group/row focus-inset relative flex items-start gap-items rounded-sm px-items row-tap text-start transition-opacity",
+                // Its name stands under the card's title: what is left of it here would say it twice.
+                pinned && out.includes(task.id) && "opacity-0",
+              ]}
               data-plan-row={task.id}
               onclick={() => onopentask(task.id)}
               type="button"

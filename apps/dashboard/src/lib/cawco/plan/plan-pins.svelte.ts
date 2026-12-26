@@ -1,7 +1,8 @@
 /**
- * The tasks the plan's card pins under its title (PlanPins): those a task in
- * view waits on whose own row has scrolled away, and last the one whose rows
- * come next in the list, so what stands under a name is always its own. The
+ * The tasks the plan's card pins under its title (PlanPins): those scrolled
+ * away that a task further down waits on, whose lines run on past, and last
+ * the one whose rows come next in the list, so what stands under a name is
+ * always its own. The
  * graph says which (PlanGraph), the card draws them over its list
  * (PlanLinePane), so what a task waits on is named wherever the list stands
  * and no row of it moves.
@@ -26,8 +27,8 @@ export interface Pin {
 
 /** A pinned task's row, in px: a line of small words and its air (PlanPins `h-5`). */
 export const PIN_ROW = 20;
-/** How far under the card's top they start, in px: in the air under its title's word (PlanPins `top-8`). */
-export const PIN_TOP = 32;
+/** How far under the card's top they start, in px: where the first row's words start at the list's top (PlanPins `top-14`). */
+export const PIN_TOP = 56;
 /** How far under them the list fades in, in px: their lines run over it, whole into the list's own. */
 export const PIN_FADE = 8;
 

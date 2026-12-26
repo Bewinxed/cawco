@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * What the tasks in view wait on, while its own rows are scrolled away:
+   * What the tasks further down wait on, while its own rows are scrolled away:
    * each pinned by name under the card's title, its mark on the rail and its
    * lines running down from it into the list's own; and last, in the titles'
    * ink, the task the rows under them belong to. It stands over the list,
@@ -49,16 +49,15 @@
 {#if pinned.pins.length > 0}
   <div
     aria-hidden="true"
-    class="absolute inset-x-0 top-8 z-1 flex flex-col row-lines"
+    class="absolute inset-x-0 top-14 z-1 flex flex-col row-lines"
     data-slot="plan-pins"
     style:--lines={pinned.gutter}
   >
     <div class="row-inset row-under relative flex flex-col ps-0">
-      <!-- The first starts beside Close, and ends before it. -->
       {#each pinned.pins as { heads, task } (task.id)}
         <span
           class={[
-            "relative flex h-5 items-center px-items type-meta transition-opacity first:pe-control-lg starting:opacity-0",
+            "relative flex h-5 items-center px-items type-meta transition-opacity starting:opacity-0",
             heads ? "text-tx" : "text-tx-2",
           ]}
           data-heads={heads || undefined}
