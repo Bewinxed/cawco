@@ -572,6 +572,8 @@ export interface StackMove {
   ms: number;
   /** The clock is the stack's own, to let go when the next move comes. */
   own: boolean;
+  /** How much taller the pill became as it was asked for, px, 0 once it is asked again: what stands over the pill moved up by that much with nothing else (ComposerStack `turnRow`). */
+  pill: number;
   to: number;
 }
 
@@ -733,6 +735,9 @@ export class StackEntry {
     this.draws = $state(surface.kind === "ask" ? surface.draws : null);
   }
 
+  /** How much taller the pill has just become under it, px, until it moves (ComposerStack `turnRow`). */
+  turned = 0;
+
   /**
    * How high its top is drawn now, px over the pill's top. A run that dips
    * into the pill is no line to read it off, so it is read as drawn: only
@@ -742,9 +747,9 @@ export class StackEntry {
     const run = this.#run;
     if (run && run === this.#dip && run.playState !== "finished" && this.el) {
       const [, drawn = "0"] = getComputedStyle(this.el).translate.split(" ");
-      return -Number.parseFloat(drawn) - this.held || 0;
+      return -Number.parseFloat(drawn) - this.held - this.turned || 0;
     }
-    return along(this.#from, this.#to, run) - this.held;
+    return along(this.#from, this.#to, run) - this.held - this.turned;
   }
 
   /** Where it lands. */
@@ -801,10 +806,12 @@ export class StackEntry {
       return null;
     }
     // Asked again for where it already goes: it goes on as it is, a hand's
-    // hold of it too.
+    // hold of it too. One that waits in the pill stays there as the pill's
+    // top moves.
     if (
       !dip &&
       this.placed &&
+      (this.turned === 0 || to === 0) &&
       whole === this.#whole &&
       Math.abs(to - this.#to) < 0.5
     ) {
@@ -812,6 +819,7 @@ export class StackEntry {
     }
     this.#whole = whole;
     const drawn = this.placed ? this.at() : this.start;
+    this.turned = 0;
     // On a clock already running (a keyboard's fall, or the pile's own move
     // begun a frame or more before this card was asked), from where it is
     // drawn, in step with the clock: started on its start, from the place
@@ -957,6 +965,24 @@ export class StackPile {
   dips: string | null = null;
   /** How far down a hand holds its top, px: its next move sets out from there, and one it has brought down into the pill is over at once. */
   pulled = 0;
+  /** How much taller the pill has just become under it, px, until its next move. */
+  #turned = 0;
+
+  /** The pill's top moves by `by` px under the pile: its next move sets out from where it is drawn over it (ComposerStack `turnRow`). */
+  turn(by: number): void {
+    this.#turned += by;
+    for (const card of this.cards.values()) {
+      card.turned += by;
+    }
+  }
+
+  /** The press that turned the pill's row is drawn. */
+  turned(): void {
+    this.#turned = 0;
+    for (const card of this.cards.values()) {
+      card.turned = 0;
+    }
+  }
   readonly #stack: ComposerStack;
   #move: StackMove | null = null;
   /** How many times the person has brought a card forward: each is a move of its own, its top changed or not. */
@@ -1259,7 +1285,12 @@ export class StackPile {
     const to = this.top;
     const turn = this.#turn;
     const held = this.#move;
-    if (held && held.to === to && this.#movedOn === turn) {
+    if (
+      held &&
+      held.to === to &&
+      this.#movedOn === turn &&
+      this.#turned === 0
+    ) {
       return held;
     }
     // A move asked again on its way (the card measured again in the frames
@@ -1274,12 +1305,13 @@ export class StackPile {
       held.clock.playState !== "finished" &&
       held.clock.playState !== "idle" &&
       this.#movedOn === turn &&
+      this.#turned === 0 &&
       Math.abs(to - held.to) >= 0.5 &&
       // The same way: a turn back (a fold asked while it rises) is a move
       // of its own, on its own clock.
       (to - held.from) * (held.to - held.from) > 0
     ) {
-      const retargeted = { ...held, to };
+      const retargeted = { ...held, pill: 0, to };
       this.#move = retargeted;
       this.#settle(retargeted);
       return retargeted;
@@ -1288,8 +1320,12 @@ export class StackPile {
     // behind, a fold and a rise in one, so on a fold's length.
     const turned = held !== null && this.#movedOn !== turn;
     this.#movedOn = turn;
-    const from = held ? along(held.from, held.to, held.clock) - this.pulled : 0;
+    const pill = this.#turned;
+    const from = held
+      ? along(held.from, held.to, held.clock) - this.pulled - pill
+      : 0;
     this.pulled = 0;
+    this.#turned = 0;
     if (held?.own) {
       held.clock.cancel();
     }
@@ -1312,6 +1348,7 @@ export class StackPile {
         from: to,
         ms: 0,
         own: true,
+        pill,
         to,
       };
     } else if (falling) {
@@ -1322,6 +1359,7 @@ export class StackPile {
         from: alongFrom(from, to, falling),
         ms: Number(timing?.duration ?? 0),
         own: false,
+        pill,
         to,
       };
     } else {
@@ -1335,6 +1373,7 @@ export class StackPile {
         from,
         ms,
         own: true,
+        pill,
         to,
       };
     }
@@ -1703,8 +1742,6 @@ export interface ComposerStackParts {
   pill: () => HTMLElement | undefined;
   /** How high the highest thing the composer draws stands over the dock's foot, px (DockFoot `drawn`). */
   reach: () => number;
-  /** The pill's own first row a press puts in or takes out (a minimized question's bar); none with none. */
-  row: () => HTMLElement | undefined;
   shell: () => HTMLElement | undefined;
   /** The keys that open what stands on the composer from anywhere in its group (the canvas's ⌘⇧D): whether `event` was one. */
   shortcut: (event: KeyboardEvent) => boolean;
@@ -1811,6 +1848,8 @@ export class ComposerStack {
   readonly #raises = $derived.by(() => this.#parts.conversations().length > 0);
   /** The step kept clear between the stack and the column's top (design.css `stack-clear`), px. */
   #gap = $state(0);
+  /** How tall a minimized question's bar stands on the pill, px, there or not. */
+  bar = $state(0);
   /** The keyboard's fall the room was last taken on, while it runs: what moves of the stack ride. */
   #falling: CSSTransition | null = null;
   /** A keyboard's rise is being taken: every move of it lands at once, with the pill. */
@@ -2036,7 +2075,6 @@ export class ComposerStack {
         read: () => {
           measured = this.#measure();
         },
-        inside: () => this.#carry(measured),
       }
     );
     // A composer that raises nothing (a task's, a comment's) measures
@@ -2544,7 +2582,6 @@ export class ComposerStack {
         dock,
         left: falling ? fallLeft(dock, falling) : 0,
         pill,
-        row: this.#parts.row(),
         shell,
       }),
       falling,
@@ -2553,55 +2590,43 @@ export class ComposerStack {
     };
   }
 
-  /** The cards' window (ComposerStack's `stack-window`): what a row of the pill coming or going carries back. */
-  cardsWindow: HTMLElement | null = null;
-
-  /** The pill's own first row's height as last taken (`#take`). */
-  #row = 0;
+  /** What the tray row, riding a pile, does as the pill's top moves under it (`rideTray`). */
+  turnTray: ((by: number) => void) | null = null;
 
   /**
-   * THE CARDS STAND AS A ROW OF THE PILL COMES OR GOES. A press puts a row
-   * in the pill or takes one out (a minimized question's bar, Composer `row`):
-   * the pill grows or gives back the row in the frame that draws the press,
-   * and the cards, which hang from its top, would move with it by the row in
-   * one frame. Read in that frame's delivery with the pill's own resize, the
-   * row's height against the one taken says so: the cards' window is carried
-   * back to where they stood and glides off over the pile's own move, on its
-   * clock, so the card's rise or fold and the window go as one. The pill
-   * growing as words wrap moves the row by nothing and carries nothing. Read
-   * in the press's flush instead, the shell laid the page out twice ahead of
-   * the frame, and the window waited for a card's move frame by frame (as
-   * many as six, the card standing still at the pill's top) before it set
-   * out.
+   * THE PILL TAKES A ROW, OR GIVES IT BACK, IN THE PRESS. A minimized
+   * question's bar (Composer `asked`) comes into the pill or leaves it with
+   * the press that folds the card or brings it back, so the pill's height is
+   * known there: the room is told now, before anything is laid out in it,
+   * and all that stands on the pill sets out from where it is drawn over the
+   * pill's new top. Read off the frame the press drew instead, the room came
+   * a frame late: a card rising was laid out in the room the bar had left it,
+   * measured 36px short and measured again, each time a new move with the
+   * rows behind it, and the cards stood over a pill already shorter, their
+   * sides open above it (iOS 27.3, 2026-12-26). Answers how much taller the
+   * pill is, px: 0 while the room was never read.
    */
-  #carry(room: Room | null): (() => void) | undefined {
-    if (!room || room.row === this.#row) {
-      return;
+  turnRow(stands: boolean): number {
+    if (!(this.laid && this.#raises)) {
+      return 0;
     }
-    // Taken here: a later round of this frame's delivery carries it no more.
-    this.#row = room.row;
-    const moved = room.base - this.base;
-    const win = this.cardsWindow;
-    const { move } = this;
-    if (!(win && move && move.ms > 0 && Math.abs(moved) >= 1)) {
-      return;
-    }
-    return () => {
-      // CSS can't: it glides off the height the pill gained, read off the page, on the pile's clock.
-      const glide = win.animate(
-        [{ translate: `0 ${moved}px` }, { translate: "0 0" }],
-        { duration: move.ms, easing: move.easing }
-      );
-      glide.onfinish = () => glide.cancel();
-      goesWith(glide, move.clock);
-    };
+    const by = stands ? this.bar : -this.bar;
+    this.base += by;
+    this.column -= by;
+    const { showing } = this;
+    showing?.turn(by);
+    this.turnTray?.(by);
+    // Only the moves this press asks for: what it moves nothing of stands on
+    // the pill as before.
+    queueMicrotask(() => showing?.turned());
+    return by;
   }
 
   #take(room: Room): void {
     this.laid = true;
     this.#gap = room.gap;
     this.base = room.base;
-    this.#row = room.row;
+    this.bar = room.bar;
     this.width = room.width;
     this.column = room.column;
     this.whole = room.whole;
@@ -2906,11 +2931,10 @@ export class ComposerStack {
     if (card.leaving || !card.placed) {
       return null;
     }
-    const shell = this.#parts.shell();
     return {
       height: () => card.height ?? 0,
       // The row an ask's bar adds to the pill, with the step under it.
-      leaves: shell && card.kind === "ask" ? barOf(shell) : 0,
+      leaves: card.kind === "ask" ? this.bar : 0,
       sink: (at) => {
         card.held = at;
         if (card.ground) {
@@ -2934,15 +2958,6 @@ export class ComposerStack {
       stands: () => !card.leaving && this.piles.get(pile.id) === pile,
     };
   }
-}
-
-/** How tall a minimized question's bar stands on the pill, px, the step under it with it. */
-function barOf(shell: HTMLElement): number {
-  const style = getComputedStyle(shell);
-  return (
-    Number.parseFloat(style.getPropertyValue("--spacing-row-compact")) +
-    Number.parseFloat(style.getPropertyValue("--spacing-items"))
-  );
 }
 
 /** What the tray row rides on. */
@@ -2973,6 +2988,8 @@ export function rideTray(parts: TrayRideParts): void {
   let run: Animation | null = null;
   /** How far a hand holds it off its ride, px down. */
   let held = 0;
+  /** How much taller the pill has just become under it, px (ComposerStack `turnRow`). */
+  let turned = 0;
 
   const carry = (at: number): void => {
     const node = parts.node();
@@ -2989,10 +3006,11 @@ export function rideTray(parts: TrayRideParts): void {
     lead: number | null
   ): void => {
     const next = move && lead !== null ? trayLift(move.to, lead) : 0;
-    if (Math.abs(next - to) < 0.5) {
+    if (Math.abs(next - to) < 0.5 && turned === 0) {
       return;
     }
-    const drawn = along(from, to, run) - held;
+    const drawn = along(from, to, run) - held - turned;
+    turned = 0;
     run?.cancel();
     run = null;
     carry(0);
@@ -3039,8 +3057,15 @@ export function rideTray(parts: TrayRideParts): void {
   $effect(() => {
     const { stack } = parts;
     stack.carryTray = carry;
+    stack.turnTray = (by) => {
+      turned += by;
+      queueMicrotask(() => {
+        turned = 0;
+      });
+    };
     return () => {
       stack.carryTray = null;
+      stack.turnTray = null;
       run?.cancel();
     };
   });

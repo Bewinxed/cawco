@@ -35,8 +35,10 @@ export interface FirstCard {
   needs?: FirstNeeds;
 }
 
-/** A composer's stack as the first paint measured it (stack-geometry.ts `readRoom`, and its window's row). */
+/** A composer's stack as the first paint measured it (stack-geometry.ts `readRoom`). */
 export interface FirstStack {
+  /** How tall a minimized question's bar stands on the pill, px. */
+  bar: number;
   base: number;
   /** Its cards, by key (`StackEntry.key`). */
   cards: Record<string, FirstCard>;
@@ -45,7 +47,6 @@ export interface FirstStack {
   foot: FirstFoot;
   /** The step kept clear under the column's top, px. */
   gap: number;
-  row: number;
   /** The small form's row, px. */
   strip: number;
   width: number;

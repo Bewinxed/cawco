@@ -255,7 +255,6 @@ function measure(composer: Composer): FirstStack {
     dock,
     left: 0,
     pill,
-    row: pill.querySelector<HTMLElement>('[data-slot="asked"]'),
     shell,
   });
   // How high the pile stands over the pill: its slots, as the flow stands them.

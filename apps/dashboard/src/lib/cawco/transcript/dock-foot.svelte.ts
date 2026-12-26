@@ -108,6 +108,12 @@ export class DockFoot {
       this.lift = value;
     }
   );
+  /** The pill takes a row or gives one back in the press that asks it to, `by` px: the panel is told now, and read as that once it is laid out (ComposerStack `turnRow`). */
+  turnRow(by: number): void {
+    this.panel += by;
+    this.track += by;
+  }
+
   readonly #parts: DockFootParts;
   /** Its sizes, all told (stack-geometry.ts `footOf`). */
   readonly #foot = $derived.by(() =>

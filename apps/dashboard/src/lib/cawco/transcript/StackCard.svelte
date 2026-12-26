@@ -106,6 +106,9 @@
    * sees. A question's columns are container queries over its whole card:
    * its column taken on every frame of find's line unfolding restyled all
    * 282 of its elements each frame, 80-120 ms at 4x (Chromium, 390).
+   * One built folded is laid out in the room it will stand in, which its bar
+   * on the pill gives back as it comes up: in the room the bar leaves, it
+   * stood 36px short on its first rise and was measured again on its way.
    */
   let laidIn: { column: number; room: number } | null = null;
   const kept = $derived.by(() => {
@@ -119,7 +122,8 @@
       laidIn.room === 0 ||
       (at.form === "whole" && !entry.leaving && at.top > 0)
     ) {
-      laidIn = { column, room };
+      const bar = entry.kind === "ask" && entry.folded ? stack.bar : 0;
+      laidIn = { column: column + bar, room: room + bar };
     }
     return laidIn;
   });
