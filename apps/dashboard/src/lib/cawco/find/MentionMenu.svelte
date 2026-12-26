@@ -85,10 +85,7 @@
     {@attach phone ? swipe(ondismiss) : undefined}
   >
     {#if mention.answer.state === "unreached"}
-      <p
-        class="m-0 px-inset py-items type-label font-normal text-tx-2"
-        data-flip
-      >
+      <p class="m-0 px-inset py-items type-label font-normal text-tx-2">
         Can't reach the hub. Nothing can be named until it's back.
         <TryAgain
           reads
@@ -100,10 +97,7 @@
         />
       </p>
     {:else if mention.answer.state === "refused"}
-      <p
-        class="m-0 px-inset py-items type-label font-normal text-tx-2"
-        data-flip
-      >
+      <p class="m-0 px-inset py-items type-label font-normal text-tx-2">
         {mention.answer.detail}
       </p>
     {:else if mention.candidates.length > 0 || late}
@@ -131,10 +125,7 @@
         {/each}
       </FindRowsBones>
     {:else if mention.answer.state === "ok"}
-      <p
-        class="m-0 px-inset py-items type-label font-normal text-tx-2"
-        data-flip
-      >
+      <p class="m-0 px-inset py-items type-label font-normal text-tx-2">
         No sessions for “{mention.answer.for}”
       </p>
     {/if}

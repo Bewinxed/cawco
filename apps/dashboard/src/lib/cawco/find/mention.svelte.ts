@@ -387,13 +387,6 @@ export class MentionState {
       .slice(0, MENU_ROWS);
   });
 
-  /** The answer is for the words typed now. */
-  current = $derived(
-    this.answer.state !== "idle" &&
-      this.answer.state !== "asking" &&
-      this.answer.for === this.words
-  );
-
   active = $derived(
     this.candidates.find((c) => `${c.kind}:${c.id}` === this.chosen) ??
       this.candidates[0] ??
