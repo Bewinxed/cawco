@@ -639,10 +639,13 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     return { ok: false, reason };
   };
   /** Who has the marks `record` carries: nobody yet while it is kept for its machine, which is away; else its record's session, as a continuation that went on for it has it. */
-  const heardOf = (record: SentMessageRow): MarksOutcome =>
-    ctx.awaySends.waits(record)
-      ? { held: true, ok: true }
-      : { ok: true, by: record.instanceId };
+  const heardOf = (record: SentMessageRow): MarksOutcome => {
+    const { mode, state, uuid } = record;
+    const send = state === "pending" ? { send: { mode, uuid } } : {};
+    return ctx.awaySends.waits(record)
+      ? { held: true, ok: true, ...send }
+      : { ok: true, by: record.instanceId, ...send };
+  };
 
   /**
    * {@link deliverArtifactMarks} to the session itself, under `origin` (the

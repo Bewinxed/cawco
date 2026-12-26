@@ -42,14 +42,21 @@ export interface CardFault {
   told: BuiltHere | "live" | null;
 }
 
-/** What the agent has been told of an error saying `message`, in words. */
+/** How the agent stands to an error saying `message`, in words: it has read it, reads it next, or only once a turn of its starts; else that it wasn't sent, and why. */
 const agentLine = (
-  { heard, untaken }: DesignFaultsTold,
+  { heard, unread = [], untaken }: DesignFaultsTold,
   message: string
 ): string => {
-  const { ended, owed, refused, told } = graphWords.agent;
-  if (heard.some((key) => heardAs(key, message))) {
-    return told;
+  const { ended, idle, next, owed, refused, told } = graphWords.agent;
+  const sent = heard.filter((key) => heardAs(key, message));
+  if (sent.length > 0) {
+    const inside = unread.filter(({ keys }) =>
+      keys.some((key) => sent.includes(key))
+    );
+    if (sent.some((key) => !inside.some(({ keys }) => keys.includes(key)))) {
+      return told;
+    }
+    return inside.every(({ waits }) => waits) ? idle : next;
   }
   if (untaken) {
     return untaken.ended ? ended : refused(untaken.why);

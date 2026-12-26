@@ -422,12 +422,16 @@ export const graphWords = {
   /**
    * Under a section or a story that failed, on a page the person sees: how
    * its agent stands to it (hub marks.ts `errorsOwed`). `told`: a session
-   * has heard it, and a save that mends it is drawn here. `owed`: none has
-   * yet. `ended`: its session takes no more input, and a comment goes to
+   * has read it, and a save that mends it is drawn here. `next`: it was sent
+   * it, and reads it as it gets to it. `idle`: it was sent it, and nothing
+   * starts a turn of its to read it in but the person: a comment does.
+   * `owed`: none was sent it yet. `ended`: its session takes no more input, and a comment goes to
    * whoever can. `refused`: a send to it was refused for `why`, a sentence.
    */
   agent: {
-    told: "Its agent was told. This updates once it's fixed.",
+    told: "Its agent knows. This updates once it's fixed.",
+    next: "Its agent reads this next.",
+    idle: "Its agent is idle. Comment to have it fixed.",
     owed: "Its agent hasn't been told yet.",
     ended: "Its agent has ended. Comment to have it fixed.",
     refused: (why: string) => `Its agent couldn't be told: ${why}`,
