@@ -7,10 +7,16 @@
 
 import { CONTINUATION_ORIGIN } from "@cawco/core/harness/kinds";
 import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
-import { and, asc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  isReadonlyArrayNonEmpty,
+  map,
+  type NonEmptyReadonlyArray,
+} from "effect/Array";
 import { handCalls } from "./capability-calls";
 import type { DbCore } from "./core";
 import { idList } from "./id-list";
+import { inArray } from "./in-array";
 import {
   conversationsOf,
   mayStartOf,
@@ -164,20 +170,16 @@ export const foldDb = (core: DbCore): FoldDb => {
       .from(instances)
       .where(eq(instances.id, survivorId))
       .get();
-    const formers =
-      formerIds.length > 0
-        ? tx
-            .select()
-            .from(instances)
-            .where(
-              and(
-                inArray(instances.id, [...formerIds]),
-                ne(instances.id, survivorId)
-              )
-            )
-            .all()
-        : [];
-    if (!survivor || formers.length === 0) {
+    const formers = isReadonlyArrayNonEmpty(formerIds)
+      ? tx
+          .select()
+          .from(instances)
+          .where(
+            and(inArray(instances.id, formerIds), ne(instances.id, survivorId))
+          )
+          .all()
+      : [];
+    if (!(survivor && isReadonlyArrayNonEmpty(formers))) {
       return undefined;
     }
     const members = [...formers, survivor].sort(
@@ -188,8 +190,8 @@ export const foldDb = (core: DbCore): FoldDb => {
       ...members.filter((member) => member.id !== survivorId),
       survivor,
     ];
-    const ids = members.map((member) => member.id);
-    const gone = formers.map((member) => member.id);
+    const gone = map(formers, (member) => member.id);
+    const ids: NonEmptyReadonlyArray<string> = [survivorId, ...gone];
     const continued = tx
       .select({
         id: limitEvents.id,
@@ -225,7 +227,7 @@ export const foldDb = (core: DbCore): FoldDb => {
     const told = continued
       .filter((event) => !kept.has(event.id))
       .map((event) => event.id);
-    if (told.length > 0) {
+    if (isReadonlyArrayNonEmpty(told)) {
       tx.delete(limitEvents).where(inArray(limitEvents.id, told)).run();
     }
     // Each former's own earlier conversations (one folded before), then the
@@ -264,7 +266,7 @@ export const foldDb = (core: DbCore): FoldDb => {
       .all()
       .filter((send) => owedAgain(send.reason ?? ""))
       .map((send) => send.uuid);
-    if (again.length > 0) {
+    if (isReadonlyArrayNonEmpty(again)) {
       tx.update(sentMessages)
         .set({
           state: "pending",
@@ -424,7 +426,7 @@ export const foldDb = (core: DbCore): FoldDb => {
         (member) => !["stopped", "discarded", "error"].includes(member.status)
       )
       .map((member) => member.id);
-    if (ending.length > 0) {
+    if (isReadonlyArrayNonEmpty(ending)) {
       tx.update(instances)
         .set({
           endIntent: "delete",

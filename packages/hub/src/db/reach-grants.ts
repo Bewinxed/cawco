@@ -5,8 +5,9 @@
  * (schema.ts `untoldWrites`).
  */
 import type { ReachRight } from "@cawco/core/reach-rights";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { inArray } from "./in-array";
 import { reachGrants, untoldWrites } from "./schema";
 
 /** One standing grant: who holds it, and what it lets them do. */

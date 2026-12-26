@@ -10,9 +10,10 @@ import {
 } from "@cawco/core/trackers";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { itemOfUrl } from "@cawco/providers/registry";
-import { and, count, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, count, eq, ne, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type { ItemRow } from "./external-items";
+import { inArray } from "./in-array";
 import { itemFor } from "./intake";
 import {
   externalItems,

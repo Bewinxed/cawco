@@ -15,6 +15,7 @@
 
 import { getTableName, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { map, type NonEmptyReadonlyArray } from "effect/Array";
 import { idList } from "./id-list";
 import { ownerKey } from "./owner-columns";
 import {
@@ -729,12 +730,12 @@ export const walkOwned = <O extends OwnedOp>(
 export const handRows = (
   tx: Tx,
   column: SQLiteColumn,
-  from: readonly string[],
+  from: NonEmptyReadonlyArray<string>,
   to: string,
-  { but, once }: { but?: readonly string[]; once: boolean }
+  { but, once }: { but?: NonEmptyReadonlyArray<string>; once: boolean }
 ): void => {
   const by = sql.identifier(column.name);
-  const named = sql`${by} IN (${idList(from.map((id) => ownerKey(column, id)))})`;
+  const named = sql`${by} IN (${idList(map(from, (id) => ownerKey(column, id)))})`;
   const besides = but ? sql` AND id NOT IN (${idList(but)})` : sql``;
   tx.run(
     sql`UPDATE OR IGNORE ${column.table} SET ${by} = ${ownerKey(column, to)} WHERE ${named}${besides}`

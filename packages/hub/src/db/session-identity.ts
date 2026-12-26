@@ -2,8 +2,9 @@
  * Session identities: each session's credential, by hash and by pending
  * install, and the revocations told once a write is done.
  */
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { inArray } from "./in-array";
 import { sessionIdentities } from "./schema";
 import type { Tx } from "./tx";
 

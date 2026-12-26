@@ -6,8 +6,10 @@
  */
 
 import type { InstanceStatus } from "@cawco/core/protocol";
-import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { isReadonlyArrayNonEmpty } from "effect/Array";
+import { inArray } from "./in-array";
 import { runsOnWork } from "./runs-on-work";
 import {
   delegateEvents,
@@ -76,7 +78,7 @@ const UNENDED = [
   "starting",
   "running",
   "sleeping",
-] satisfies InstanceStatus[];
+] as const satisfies InstanceStatus[];
 
 /**
  * The sessions with no work item `controllers` direct are the person's:
@@ -87,13 +89,15 @@ export const freeControlled = (
   tx: Pick<Tx, "update">,
   controllers: readonly string[]
 ): string[] =>
-  tx
-    .update(instances)
-    .set({ controlledBy: null })
-    .where(inArray(instances.controlledBy, [...controllers]))
-    .returning({ id: instances.id })
-    .all()
-    .map((row) => row.id);
+  isReadonlyArrayNonEmpty(controllers)
+    ? tx
+        .update(instances)
+        .set({ controlledBy: null })
+        .where(inArray(instances.controlledBy, controllers))
+        .returning({ id: instances.id })
+        .all()
+        .map((row) => row.id)
+    : [];
 
 /** What of `from`'s goes with the delegates `chosen` of it: their items, and every delegate and item of a group of theirs not yet reported. */
 const withGroups = (
@@ -164,22 +168,24 @@ export const controlDb = (db: BunSQLiteDatabase): ControlDb => {
     sessions: readonly string[],
     to: string
   ): MovedAsk[] =>
-    movedAsks(
-      tx
-        .update(delegateEvents)
-        .set({ parentInstanceId: to })
-        .where(
-          and(
-            waitingOn(from),
-            or(
-              inArray(delegateEvents.instanceId, [...sessions]),
-              sql`${delegateEvents.instanceId} IN (SELECT instance_id FROM ${workItems} WHERE id IN ${runsOnWork(sessions)})`
+    isReadonlyArrayNonEmpty(sessions)
+      ? movedAsks(
+          tx
+            .update(delegateEvents)
+            .set({ parentInstanceId: to })
+            .where(
+              and(
+                waitingOn(from),
+                or(
+                  inArray(delegateEvents.instanceId, sessions),
+                  sql`${delegateEvents.instanceId} IN (SELECT instance_id FROM ${workItems} WHERE id IN ${runsOnWork(sessions)})`
+                )
+              )
             )
-          )
+            .returning()
+            .all()
         )
-        .returning()
-        .all()
-    );
+      : [];
 
   /** The delegates of `from` that have not ended, by their rows and their live items. */
   const unended = (
@@ -222,20 +228,25 @@ export const controlDb = (db: BunSQLiteDatabase): ControlDb => {
     );
     const delegates = [...moved.delegates];
     const items = held.filter((item) => moved.items.has(item.id));
-    tx.update(instances)
-      .set({ parentInstanceId: to })
-      .where(
-        and(
-          eq(instances.parentInstanceId, from),
-          isNotNull(instances.workItemId),
-          inArray(instances.id, delegates)
+    if (isReadonlyArrayNonEmpty(delegates)) {
+      tx.update(instances)
+        .set({ parentInstanceId: to })
+        .where(
+          and(
+            eq(instances.parentInstanceId, from),
+            isNotNull(instances.workItemId),
+            inArray(instances.id, delegates)
+          )
         )
-      )
-      .run();
-    tx.update(workItems)
-      .set({ parentInstanceId: to })
-      .where(inArray(workItems.id, [...moved.items]))
-      .run();
+        .run();
+    }
+    const itemIds = [...moved.items];
+    if (isReadonlyArrayNonEmpty(itemIds)) {
+      tx.update(workItems)
+        .set({ parentInstanceId: to })
+        .where(inArray(workItems.id, itemIds))
+        .run();
+    }
     const workspaces = items.map((item) => item.workspaceId);
     const queued = tx
       .select()
@@ -296,12 +307,14 @@ export const controlDb = (db: BunSQLiteDatabase): ControlDb => {
     tx: Pick<Tx, "select">,
     controllers: readonly string[]
   ): string[] =>
-    tx
-      .select({ id: instances.id })
-      .from(instances)
-      .where(inArray(instances.controlledBy, [...controllers]))
-      .all()
-      .map((row) => row.id);
+    isReadonlyArrayNonEmpty(controllers)
+      ? tx
+          .select({ id: instances.id })
+          .from(instances)
+          .where(inArray(instances.controlledBy, controllers))
+          .all()
+          .map((row) => row.id)
+      : [];
 
   /** `sessions`, none with a work item, directed by `to`; the asks that waited on another go to it. */
   const moveStandalone = (
@@ -309,17 +322,13 @@ export const controlDb = (db: BunSQLiteDatabase): ControlDb => {
     sessions: readonly { controlledBy: string | null; id: string }[],
     to: string | null
   ): MovedAsk[] => {
+    const ids = sessions.map((one) => one.id);
+    if (!isReadonlyArrayNonEmpty(ids)) {
+      return [];
+    }
     tx.update(instances)
       .set({ controlledBy: to })
-      .where(
-        and(
-          inArray(
-            instances.id,
-            sessions.map((one) => one.id)
-          ),
-          isNull(instances.workItemId)
-        )
-      )
+      .where(and(inArray(instances.id, ids), isNull(instances.workItemId)))
       .run();
     return to === null
       ? []
@@ -330,10 +339,8 @@ export const controlDb = (db: BunSQLiteDatabase): ControlDb => {
 
   /** `ids`' rows as a handover reads them. */
   const rowsOf = (tx: Pick<Tx, "select">, ids: readonly string[]) =>
-    // Asked for none, SQLite walks the whole table to say so.
-    ids.length === 0
-      ? []
-      : tx
+    isReadonlyArrayNonEmpty(ids)
+      ? tx
           .select({
             controlledBy: instances.controlledBy,
             id: instances.id,
@@ -341,8 +348,9 @@ export const controlDb = (db: BunSQLiteDatabase): ControlDb => {
             workItemId: instances.workItemId,
           })
           .from(instances)
-          .where(inArray(instances.id, [...ids]))
-          .all();
+          .where(inArray(instances.id, ids))
+          .all()
+      : [];
 
   /** The delegates among `rows`, by the session each reports to. */
   const byParent = (rows: ReturnType<typeof rowsOf>) =>

@@ -1,8 +1,9 @@
 /** Folder moves' rows: a project's folder, files and all, on its way to another folder or machine (folder-moves.ts). */
 
 import type { FolderMoveStage } from "@cawco/core/folder-move";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { inArray } from "./in-array";
 import { folderMoves } from "./schema";
 import type { FolderMoveState } from "./stored-types";
 

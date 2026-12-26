@@ -22,7 +22,6 @@ import {
   exists,
   getTableColumns,
   gte,
-  inArray,
   isNotNull,
   isNull,
   ne,
@@ -31,7 +30,10 @@ import {
   sql,
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { isReadonlyArrayNonEmpty } from "effect/Array";
 import type { DbCore } from "./core";
+import { idStarts } from "./id-starts";
+import { inArray } from "./in-array";
 import { runsOnWork } from "./runs-on-work";
 import {
   instances,
@@ -102,11 +104,8 @@ export const projectWorkDb = (db: BunSQLiteDatabase): ProjectWorkDb => ({
       .where(
         or(
           eq(instances.projectId, projectId),
-          formerly.length > 0
-            ? and(
-                inArray(instances.id, [...formerly]),
-                isNull(instances.projectId)
-              )
+          isReadonlyArrayNonEmpty(formerly)
+            ? and(inArray(instances.id, formerly), isNull(instances.projectId))
             : undefined
         )
       )
@@ -794,7 +793,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         : db
             .select()
             .from(workspaces)
-            .where(sql`${workspaces.id} LIKE ${`${idOrPrefix}%`}`)
+            .where(idStarts(workspaces.id, idOrPrefix))
             .all();
     },
     workItemsNamed: (idOrPrefix) => {
@@ -808,7 +807,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         : db
             .select()
             .from(workItems)
-            .where(sql`${workItems.id} LIKE ${`${idOrPrefix}%`}`)
+            .where(idStarts(workItems.id, idOrPrefix))
             .all();
     },
     createWorkItem: ({ brief, outputs, owns, waitedOn, ...item }) =>
@@ -843,9 +842,8 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
       }),
     workItemPlaces: (ids) =>
       new Map(
-        ids.length === 0
-          ? []
-          : db
+        isReadonlyArrayNonEmpty(ids)
+          ? db
               .select({
                 id: workItems.id,
                 machineId: workspaces.machineId,
@@ -860,6 +858,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
               .flatMap(({ id, reason, ...place }) =>
                 reason ? [[id, { ...place, reason }] as const] : []
               )
+          : []
       ),
     workItem: (id) =>
       db.select().from(workItems).where(eq(workItems.id, id)).get(),
@@ -983,7 +982,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
       // the sessions above live work, never every session's row.
       const parents = new Map<string, string | null>();
       let next = [...new Set(live.map((item) => item.parent))];
-      while (next.length > 0) {
+      while (isReadonlyArrayNonEmpty(next)) {
         for (const row of db
           .select({ id: instances.id, parent: instances.parentInstanceId })
           .from(instances)
@@ -1157,23 +1156,23 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
     lastTurnWorkItems: () =>
       db.select().from(workItems).where(isNotNull(workItems.lastTurnAt)).all(),
     workItemsOfParents: (parentInstanceIds) =>
-      parentInstanceIds.length === 0
-        ? []
-        : db
+      isReadonlyArrayNonEmpty(parentInstanceIds)
+        ? db
             .select()
             .from(workItems)
             .where(inArray(workItems.parentInstanceId, parentInstanceIds))
             .orderBy(desc(workItems.createdAt))
-            .all(),
+            .all()
+        : [],
     itemSessionsOfParents: (parentInstanceIds) =>
-      parentInstanceIds.length === 0
-        ? []
-        : db
+      isReadonlyArrayNonEmpty(parentInstanceIds)
+        ? db
             .selectDistinct({ id: workItems.instanceId })
             .from(workItems)
             .where(inArray(workItems.parentInstanceId, parentInstanceIds))
             .all()
-            .map((row) => row.id),
+            .map((row) => row.id)
+        : [],
     itemsOnWorkOf: (sessions) =>
       sessions.length === 0
         ? []
@@ -1193,14 +1192,14 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
             .all()
             .map((row) => row.id),
     childIdsOfParents: (parentInstanceIds) =>
-      parentInstanceIds.length === 0
-        ? []
-        : db
+      isReadonlyArrayNonEmpty(parentInstanceIds)
+        ? db
             .select({ id: instances.id })
             .from(instances)
             .where(inArray(instances.parentInstanceId, parentInstanceIds))
             .all()
-            .map((row) => row.id),
+            .map((row) => row.id)
+        : [],
     delegatedItemsOf: (sessionId, { onPlan, since }) =>
       db
         .select()
@@ -1346,7 +1345,9 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
             eq(workspaces.host, false),
             or(
               inArray(workItems.state, ["starting", "running"]),
-              inArray(workItems.id, [...landing])
+              isReadonlyArrayNonEmpty(landing)
+                ? inArray(workItems.id, landing)
+                : undefined
             )
           )
         )

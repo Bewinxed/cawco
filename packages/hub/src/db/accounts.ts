@@ -36,9 +36,10 @@ import {
   sameReset,
   windowKey as windowSetKey,
 } from "@cawco/core/usage/windows";
-import { and, asc, eq, gt, gte, inArray, lte, max, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, lte, max, ne, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type { DbCore } from "./core";
+import { inArray } from "./in-array";
 import {
   accountBench,
   accountCatalogs,

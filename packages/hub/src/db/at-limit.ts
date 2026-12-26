@@ -1,9 +1,11 @@
 import type { AccountMove, AccountMoveKind } from "@cawco/core/accounts";
 import type { ContextFill, FiledRecords } from "@cawco/core/context-filing";
 import { AccountMoveSchema } from "@cawco/core/stored-shapes";
-import { and, asc, desc, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, lt, ne, or } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { isReadonlyArrayNonEmpty } from "effect/Array";
 import { StoredShapeError } from "../stored-json";
+import { inArray } from "./in-array";
 import {
   contextCompactions,
   contextRises,
@@ -596,15 +598,15 @@ export const atLimitDb = (db: BunSQLiteDatabase): AtLimitDb => ({
       .run();
   },
   events: (instanceIds) =>
-    instanceIds.length === 0
-      ? []
-      : db
+    isReadonlyArrayNonEmpty(instanceIds)
+      ? db
           .select()
           .from(limitEvents)
           .where(inArray(limitEvents.instanceId, instanceIds))
           .orderBy(asc(limitEvents.at))
           .all()
-          .flatMap((row) => readEvent(toLine(row))),
+          .flatMap((row) => readEvent(toLine(row)))
+      : [],
   latestEvent: (instanceId, kind) => {
     const row = db
       .select()
@@ -637,7 +639,7 @@ export const atLimitDb = (db: BunSQLiteDatabase): AtLimitDb => ({
       .flatMap((row) => readEvent(toLine(row)))
       .findLast((event) => waitsLine(event.move)),
   forget: (instanceIds) => {
-    if (instanceIds.length === 0) {
+    if (!isReadonlyArrayNonEmpty(instanceIds)) {
       return;
     }
     db.delete(limitHolds)

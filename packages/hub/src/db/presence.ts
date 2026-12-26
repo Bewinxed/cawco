@@ -1,7 +1,8 @@
 /** Who is at the hub: presence, push devices and what notifications are owed. */
 
-import { desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { desc, eq, gte, lt } from "drizzle-orm";
 import type { DbCore } from "./core";
+import { inArray } from "./in-array";
 import {
   notificationCleared,
   notificationSent,

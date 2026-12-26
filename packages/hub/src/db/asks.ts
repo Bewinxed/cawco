@@ -35,7 +35,6 @@ import {
   asc,
   desc,
   eq,
-  inArray,
   isNotNull,
   isNull,
   notInArray,
@@ -44,6 +43,7 @@ import {
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { z } from "zod";
 import type { DbCore } from "./core";
+import { inArray } from "./in-array";
 import { askPushes, asks, parkedAsks } from "./schema";
 
 type AskRow = typeof asks.$inferSelect;

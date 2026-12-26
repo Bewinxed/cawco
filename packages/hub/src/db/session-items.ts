@@ -21,9 +21,10 @@ import {
   type ProviderId,
   type ReviewDecision,
 } from "@cawco/providers/provider";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type { ItemRow } from "./external-items";
+import { inArray } from "./in-array";
 import { itemFor } from "./intake";
 import { externalItems, instances, sessionPulls } from "./schema";
 import type { ForgeOfProject } from "./task-links";

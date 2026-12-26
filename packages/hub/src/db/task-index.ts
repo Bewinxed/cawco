@@ -3,8 +3,9 @@
 import type { TaskLinkSummary } from "@cawco/core/external-items";
 import type { OfferedMode } from "@cawco/core/harness/modes";
 import type { RoutineTarget } from "@cawco/core/routine-kinds";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { DbCore } from "./core";
+import { inArray } from "./in-array";
 import {
   projects,
   projectTaskEdges,

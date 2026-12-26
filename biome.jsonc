@@ -56,6 +56,12 @@
       "path": "./scripts/lint/drizzle-one-door.grit",
       "includes": ["**/packages/hub/src/**"],
     },
+    // A list that may be empty never reaches a large table
+    // (packages/hub/src/db/in-array.ts).
+    {
+      "path": "./scripts/lint/in-array-names-some.grit",
+      "includes": ["**/packages/hub/src/**"],
+    },
     // An artifact's row goes through dropArtifacts alone, which ends its
     // preview origin (packages/hub/src/db/artifacts.ts).
     {

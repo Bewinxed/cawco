@@ -3,13 +3,18 @@ import {
   asc,
   eq,
   getTableColumns,
-  inArray,
   isNotNull,
   isNull,
   sql,
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import {
+  isReadonlyArrayNonEmpty,
+  type NonEmptyReadonlyArray,
+} from "effect/Array";
 import type { DbCore } from "./core";
+import { idStarts } from "./id-starts";
+import { inArray } from "./in-array";
 import { findable } from "./instances";
 import { startedInColumn } from "./own-folder";
 import {
@@ -119,7 +124,9 @@ export interface FindRoutineRow {
  */
 export interface FindDb {
   /** Every artifact, or these ids': what it is, whose, and whether the person changed any of its keys. */
-  readonly artifacts: (ids?: string[]) => FindArtifactRow[];
+  readonly artifacts: (
+    ids?: NonEmptyReadonlyArray<string>
+  ) => FindArtifactRow[];
   /**
    * The conversations the hub made for its own use that hold no one's own
    * words, by the session that made them, each as `machineId:sessionId`
@@ -128,31 +135,39 @@ export interface FindDb {
    * by its own words. By each harness session id it went by. Every one, or
    * those among these ids.
    */
-  readonly hubMade: (ids?: string[]) => Map<string, string[]>;
+  readonly hubMade: (
+    ids?: NonEmptyReadonlyArray<string>
+  ) => Map<string, string[]>;
   /** The ids of the sessions find holds whose id starts with `prefix` (hex and dashes only). */
   readonly idsByPrefix: (prefix: string) => string[];
   /** The conversations find reads ({@link findColumns}): every one, or these ids'. */
-  readonly instances: (ids?: string[]) => FindInstanceRow[];
+  readonly instances: (
+    ids?: NonEmptyReadonlyArray<string>
+  ) => FindInstanceRow[];
   /** Each session's plan step under way, by session: the title of the task the first in its list in progress names. Every session's, or these ids'. */
-  readonly planSteps: (ids?: string[]) => Map<string, string>;
+  readonly planSteps: (ids?: readonly string[]) => Map<string, string>;
   /** The person purged these sessions of `machineId` (their harness session ids) now. */
   readonly purge: (machineId: string, sessionIds: string[]) => void;
   /** Every purged session, or those of these machines, as `machineId:sessionId` (find.ts `purgedKey`). */
-  readonly purged: (machineIds?: string[]) => Set<string>;
+  readonly purged: (machineIds?: readonly string[]) => Set<string>;
   /** Each ended work item's result, or these ids': the commits and diffstat its report names. */
-  readonly results: (ids?: string[]) => { id: string; result: string | null }[];
+  readonly results: (
+    ids?: NonEmptyReadonlyArray<string>
+  ) => { id: string; result: string | null }[];
   /** Every routine, or these ids', with its newest ended run's outcome. */
-  readonly routines: (ids?: string[]) => FindRoutineRow[];
+  readonly routines: (ids?: NonEmptyReadonlyArray<string>) => FindRoutineRow[];
   /** Every project's indexed tasks, or these projects', each with its labels. */
   readonly tasks: (
-    projectIds?: string[]
+    projectIds?: readonly string[]
   ) => (typeof projectTasks.$inferSelect & {
     labels: string[];
   })[];
   /** Every work item, or these ids': what it was for and how it ended ({@link BRIEF_OPENING}). */
-  readonly workItems: (ids?: string[]) => FindWorkItemRow[];
+  readonly workItems: (
+    ids?: NonEmptyReadonlyArray<string>
+  ) => FindWorkItemRow[];
   /** Each workspace's branch, by its id: every one, or these ids'. */
-  readonly workspaceBranches: (ids?: string[]) => Map<string, string>;
+  readonly workspaceBranches: (ids?: readonly string[]) => Map<string, string>;
 }
 
 /** What a session id's prefix may hold: hex and dashes. */
@@ -204,14 +219,15 @@ export const findDb = (db: BunSQLiteDatabase): FindDb => ({
       ])
     );
     const machineOf = new Map(made.map((row) => [row.id, row.machineId]));
-    if (made.length > 0) {
+    const makers = [...machineOf.keys()];
+    if (isReadonlyArrayNonEmpty(makers)) {
       for (const { instanceId, sessionId } of db
         .select({
           instanceId: instanceConversations.instanceId,
           sessionId: instanceConversations.sessionId,
         })
         .from(instanceConversations)
-        .where(inArray(instanceConversations.instanceId, [...machineOf.keys()]))
+        .where(inArray(instanceConversations.instanceId, makers))
         .all()) {
         keys.get(instanceId)?.push(`${machineOf.get(instanceId)}:${sessionId}`);
       }
@@ -241,7 +257,7 @@ export const findDb = (db: BunSQLiteDatabase): FindDb => ({
       ? db
           .select({ id: instances.id })
           .from(instances)
-          .where(and(findable(), sql`${instances.id} LIKE ${`${prefix}%`}`))
+          .where(and(findable(), idStarts(instances.id, prefix)))
           .all()
           .map((row) => row.id)
       : [],

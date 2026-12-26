@@ -1,9 +1,11 @@
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { SessionOrigin } from "@cawco/core/protocol";
 import type { CapabilityKind } from "@cawco/core/suggest";
-import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import type { NonEmptyReadonlyArray } from "effect/Array";
 import { idList } from "./id-list";
+import { inArray } from "./in-array";
 import {
   agents,
   capabilityCalls,
@@ -87,7 +89,7 @@ export interface CapabilityCallsDb {
 /** The calls of the sessions `from` counted as `to`'s, in the caller's transaction: a day both called a name on is one row, both counts in it. */
 export const handCalls = (
   tx: Tx,
-  from: readonly string[],
+  from: NonEmptyReadonlyArray<string>,
   to: string
 ): void => {
   const theirs = sql`instance_id IN (${idList(from)})`;

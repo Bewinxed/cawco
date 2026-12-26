@@ -1,16 +1,9 @@
 /** Move rows: a session or workspace on its way to another machine. */
 
 import type { MoveStage } from "@cawco/core/move";
-import {
-  and,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  notInArray,
-  or,
-} from "drizzle-orm";
+import { and, eq, isNotNull, isNull, notInArray, or } from "drizzle-orm";
 import type { DbCore } from "./core";
+import { inArray } from "./in-array";
 import { moves, projects } from "./schema";
 import type { MoveState } from "./stored-types";
 

@@ -1654,6 +1654,11 @@ export const instances = sqliteTable(
     index("instances_spawn_owed")
       .on(table.machineId, table.owedAt)
       .where(sql`${table.owedSpawn} is not null`),
+    // The turns under way (db/sends.ts `turnsOpen`): a row leaves as its turn
+    // ends, so reading them costs what runs, never the table.
+    index("instances_turn_open")
+      .on(table.turnOpenAt)
+      .where(sql`${table.turnOpenAt} is not null`),
   ]
 );
 

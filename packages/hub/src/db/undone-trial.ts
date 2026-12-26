@@ -36,8 +36,9 @@ import { statSync } from "node:fs";
 import { readTrial, readUpdateState } from "@cawco/core/binary-installation";
 import { movedAside } from "@cawco/core/update-copies";
 import { trialWords } from "@cawco/core/words/undone-trial";
-import { and, eq, getTableName, inArray, sql } from "drizzle-orm";
+import { and, eq, getTableName, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { isReadonlyArrayNonEmpty } from "effect/Array";
 import { openDrizzle } from "./connection";
 import {
   putReadable,
@@ -46,6 +47,7 @@ import {
   rowsUnder,
   type SchemaTables,
 } from "./forget";
+import { inArray } from "./in-array";
 import { OWNED_ROWS, type OwnedRow } from "./owned-rows";
 import { artifacts, instances, workItems, workspaces } from "./schema";
 import { leaveUndone, takeCalls, takeDone } from "./trial-done";
@@ -174,7 +176,7 @@ const bringOver = (
   const here = new Set(idsOf(db.$client, "instances"));
   const ids = idsOf(trial.$client, "instances").filter((id) => !here.has(id));
   const came = { ended: 0, kept: 0, lost: [] as string[] };
-  if (ids.length === 0) {
+  if (!isReadonlyArrayNonEmpty(ids)) {
     return came;
   }
   const rows = rowsOf(trial, ids, new Set(idsOf(db.$client, "workspaces")));
