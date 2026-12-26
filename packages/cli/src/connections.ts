@@ -12,11 +12,11 @@
  * length and the connection's state; never the key.
  */
 
-import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { CONNECTION_NAME } from "@cawco/core/delegate-types";
 import { cutShort } from "@cawco/core/words/helpers";
 import { refusalText, unwrap } from "@cawco/hub/client";
 import { ownerCall } from "./owner";
+import { inSession } from "./session-credential";
 
 export class ConnectionKeyError extends Error {}
 
@@ -105,7 +105,7 @@ export const setConnectionKey = async (
   }
   // A key typed into a session's shell passes through the session, which is
   // the one place it must never be.
-  if (readEnv(CAWCO_ENV.instanceId) || readEnv(CAWCO_ENV.sessionCredential)) {
+  if (inSession()) {
     throw new ConnectionKeyError(
       "connections set-key runs in your own terminal, never inside a CawCo session: a key that passes through a session can land in its transcript"
     );

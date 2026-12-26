@@ -16,7 +16,8 @@
  * every workspace's state and scratch, the hub's database and project
  * folders, the machine key, browser profiles and session records: each root
  * and everything made in it is its user's alone, 0700, but for each
- * scratch dir (below). On 2026-11-13
+ * scratch dir (below) and the folder of a workspace's credential files, 0300
+ * ({@link SEARCHED}). On 2026-11-13
  * build-box's `~/.cawco` and `~/.cawco/tmp` were 0775, the mode
  * Ubuntu's umask 002 gave a folder made without one, and microsandbox refused
  * to keep its home beneath a group-writable folder. {@link keepFoldersPrivate}
@@ -67,14 +68,16 @@ import {
   writeFileSync,
 } from "node:fs";
 import { access } from "node:fs/promises";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { errnoCode } from "./absent";
 import {
+  CREDENTIALS_DIR_NAME,
   cawcoConfigDir,
   cawcoDataDir,
   cawcoHomeDir,
   darwinSocketRoot,
   hubDataDir,
+  READ_ONLY_DIR_NAME,
   workspaceScratchRoot,
 } from "./paths/roots";
 
@@ -87,6 +90,12 @@ const PRIVATE = 0o700;
  * session binds it into, written by its user alone (module doc).
  */
 const WORKING = 0o755;
+
+/**
+ * The folder of a workspace's credential files (agent session-credential.ts):
+ * its user goes to a file in it by its path, and lists nothing.
+ */
+const SEARCHED = 0o300;
 
 /** How deep below a root {@link keepFoldersPrivate} looks: as deep as {@link folderMode} names a mode of its own (a scratch dir, `~/.cawco/tmp/<id8>`). */
 // @limit measured: as deep as folderMode names a mode of its own (a scratch dir is two below its root)
@@ -161,6 +170,16 @@ const ownRoots = (): string[] => {
   ].map((root) => resolve(root));
 };
 
+/** Whether `at` is the folder of a workspace's credential files (paths/workspace.ts `workspaceCredentialsDir`). */
+const isCredentialsDir = (at: string): boolean => {
+  const readOnly = dirname(at);
+  return (
+    basename(at) === CREDENTIALS_DIR_NAME &&
+    basename(readOnly) === READ_ONLY_DIR_NAME &&
+    dirname(dirname(readOnly)) === resolve(cawcoHomeDir(), "workspaces")
+  );
+};
+
 /** Whether `path` is one of {@link ownRoots} or lies in one. */
 export const isOwnPath = (path: string): boolean => {
   const at = resolve(path);
@@ -169,6 +188,7 @@ export const isOwnPath = (path: string): boolean => {
 
 /**
  * The mode CawCo gives a folder at `path`: {@link WORKING} for a scratch dir,
+ * {@link SEARCHED} for the folder of a workspace's credential files,
  * {@link PRIVATE} for anything else that is CawCo's own ({@link isOwnPath}),
  * none for a folder that is not.
  */
@@ -176,6 +196,9 @@ const folderMode = (path: string): number | undefined => {
   const at = resolve(path);
   if (dirname(at) === resolve(workspaceScratchRoot())) {
     return WORKING;
+  }
+  if (isCredentialsDir(at)) {
+    return SEARCHED;
   }
   return isOwnPath(at) ? PRIVATE : undefined;
 };
@@ -195,7 +218,12 @@ export interface FolderOptions {
   mode?: number;
 }
 
-/** `mode` on folder `at`, through a handle that follows no link: a folder swapped for a link since is left alone. */
+/**
+ * `mode` on folder `at`, through a handle that follows no link: a folder
+ * swapped for a link since is left alone. One its owner may not read opens no
+ * handle: it is right when it has its mode ({@link SEARCHED}), and any other
+ * is the system's refusal, for the caller to say.
+ */
 const settle = (at: string, mode: number): boolean => {
   let fd: number;
   try {
@@ -204,8 +232,12 @@ const settle = (at: string, mode: number): boolean => {
       at,
       constants.O_RDONLY + constants.O_DIRECTORY + constants.O_NOFOLLOW
     );
-  } catch {
-    // Gone, or a link now: nothing of CawCo's to set.
+  } catch (error) {
+    const found = lstatSync(at, { throwIfNoEntry: false });
+    if (found?.isDirectory() && found.mode % 0o1000 !== mode) {
+      throw error;
+    }
+    // Gone, a link now, or right already: nothing of CawCo's to set.
     return false;
   }
   try {
@@ -230,8 +262,22 @@ const makeOne = (at: string, asked: number | undefined): void => {
     mkdirSync(at, asked === undefined ? undefined : { mode: asked });
     return;
   }
-  mkdirSync(at, { mode });
+  // Made its user's to open, so its own mode is set through a handle.
+  mkdirSync(at, { mode: PRIVATE });
   settle(at, mode);
+};
+
+/** Folder `path` of CawCo's own brought to its mode ({@link folderMode}), when it is there with another; one that can't be fails with its path. */
+export const keepFolderMode = (path: string): void => {
+  const mode = folderMode(path);
+  if (mode === undefined) {
+    return;
+  }
+  try {
+    settle(resolve(path), mode);
+  } catch (error) {
+    throw error instanceof Error ? Object.assign(error, { path }) : error;
+  }
 };
 
 /**

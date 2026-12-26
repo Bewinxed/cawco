@@ -4,9 +4,11 @@
  * open, whose Claude Code process ran a manual `/compact`, or whose process
  * holds other MCP servers than it should (another gateway port than its
  * agent serves on, the fleet's before a change) or can run no command in the
- * boundary its workspace has now, relaunched on its conversation between turns, and the hold on a boundary relaunch; and of
- * an account move's relaunch (`relaunchOnAccount`, `relaunchMoved`),
- * which starts only a session whose process worked (`processWorks`).
+ * boundary its workspace has now, or whose process was started before its
+ * credential had a file, relaunched on its conversation between turns, and the
+ * hold on a boundary relaunch; and of an account move's relaunch
+ * (`relaunchOnAccount`, `relaunchMoved`), which starts only a session whose
+ * process worked (`processWorks`).
  * Written to the machine's log only: no screen draws it, so it is not
  * written into the app (scripts/words-swift.ts).
  */
@@ -27,6 +29,10 @@ const RELAUNCH_FOR = {
   gateway: {
     tag: "gateway",
     onto: "onto its MCP servers and its boundary as they are now",
+  },
+  credential: {
+    tag: "credential",
+    onto: "onto the file its tools read its credential from",
   },
 } as const;
 

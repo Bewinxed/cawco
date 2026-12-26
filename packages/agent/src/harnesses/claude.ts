@@ -75,7 +75,6 @@ import {
   readWhileLive,
   readWithin,
 } from "@cawco/core/bounded";
-import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { askToolOn, cawcoToolOf } from "@cawco/core/cawco-tools";
 import { PROJECT_SKILLS } from "@cawco/core/claude-dirs";
 import {
@@ -417,6 +416,7 @@ import {
   type SDKSessionMessage,
   withHarnessNote,
 } from "./claude-transcript";
+import { identityEnv } from "./command-env";
 import { credentialControls } from "./credential-controls";
 import { keeperCustody } from "./keeper-custody";
 import { lastPromptAt } from "./last-prompt";
@@ -1678,6 +1678,7 @@ const sessionEnv = (
     HarnessContext,
     | "boundary"
     | "containerEnv"
+    | "credentialEnv"
     | "hostTmp"
     | "instanceId"
     | "sessionCredential"
@@ -1716,12 +1717,7 @@ const sessionEnv = (
   // Its container runtimes through its own doors (session-containers.ts):
   // what its work starts there stops as it ends.
   ...ctx.containerEnv,
-  // The session's shell acts as this session and no other: `cawco tool`
-  // there sends the credential its CawCo MCP sends.
-  [CAWCO_ENV.instanceId]: ctx.instanceId,
-  ...(ctx.sessionCredential
-    ? { [CAWCO_ENV.sessionCredential]: ctx.sessionCredential }
-    : {}),
+  ...identityEnv(ctx),
   // Said as root alone, whatever the agent's own env says ({@link
   // CLAUDE_ROOT_SANDBOX}).
   [CLAUDE_ROOT_SANDBOX]: root ? "1" : undefined,

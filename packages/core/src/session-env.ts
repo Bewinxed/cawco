@@ -49,7 +49,7 @@
  * install's concurrency.
  *
  * A session gets only the `CAWCO_*` variables its own tools read
- * ({@link SESSION_CAWCO_ENV}). The rest are CawCo's wiring (the keeper's
+ * ({@link SESSION_CAWCO_ENV}). The rest are CawCo's own wiring (the keeper's
  * socket, the machine id, the gateway's port, a server's launch flags) and
  * stay out, so a rig started from a session's shell names its own keeper and
  * hub rather than inheriting the live ones.
@@ -72,21 +72,39 @@ const HANDED_SOCKETS: readonly string[] = [
 ];
 
 /**
- * The `CAWCO_*` a session's own tools read, each by its reader:
- * - `CAWCO_INSTANCE_ID`, `CAWCO_SESSION_CREDENTIAL`: `cawco tool` acts as the
- *   session named, with its credential (cli/src/tools.ts `sessionOf`,
- *   `credentialHeader`).
+ * Who a session's tools act as: `cawco tool` and git there act as the session
+ * named, with its credential (cli/src/tools.ts `sessionOf`,
+ * cli/src/session-credential.ts). Each session is told its own as it starts
+ * (agent harnesses/command-env.ts `identityEnv`), and none ever comes to it
+ * from CawCo's own process, which may itself run in another session's shell.
+ */
+const SESSION_IDENTITY: readonly string[] = [
+  CAWCO_ENV.instanceId,
+  CAWCO_ENV.sessionCredentialFile,
+  // Goes in 0.1.23.
+  CAWCO_ENV.sessionCredential,
+];
+
+/**
+ * The rest of the `CAWCO_*` a session's own tools read, each by its reader:
  * - `CAWCO_HUB_URL`: `cawco tool` finds its hub by it first (cli/src/discover.ts
  *   `discoverHub`: `const explicit = hub ?? readEnv(CAWCO_ENV.hubUrl)`).
  * - `CAWCO_SESSIOND_TREE`: read by the session's keeper from the environment
  *   of whatever the session started, to tell it as the session's where the
  *   machine keeps no cgroups (core child-tree.ts `markOf`).
  */
-export const SESSION_CAWCO_ENV: readonly string[] = [
-  CAWCO_ENV.instanceId,
-  CAWCO_ENV.sessionCredential,
+export const SESSION_WIRING: readonly string[] = [
   CAWCO_ENV.hubUrl,
   CAWCO_ENV.sessiondTree,
+];
+
+/**
+ * Every `CAWCO_*` a session's own tools read.
+ * @public Read by scripts/binary/e2e-test.sh (`env_is_clean`), which knip can't see.
+ */
+export const SESSION_CAWCO_ENV: readonly string[] = [
+  ...SESSION_IDENTITY,
+  ...SESSION_WIRING,
 ];
 
 /** `env`'s defined entries that are not CawCo's own process's and that `keep` keeps. */
@@ -121,11 +139,27 @@ export const serverEnvironment = (
   env: Readonly<Record<string, string | undefined>>
 ): Record<string, string> => defined(env, (name) => !name.startsWith("CAWCO_"));
 
-/** `env` as a session gets it: the host's, with only the `CAWCO_*` its tools read. */
+/** `env` with, of the `CAWCO_*`, those `names` names. */
+const withCawco = (
+  env: Readonly<Record<string, string | undefined>>,
+  names: readonly string[]
+): Record<string, string> =>
+  defined(env, (name) => !name.startsWith("CAWCO_") || names.includes(name));
+
+/**
+ * `env`, CawCo's own process's, as a session is started with it: the host's,
+ * with only the wiring its tools read, and never who another session is. Who
+ * this one is goes over it ({@link SESSION_IDENTITY}).
+ */
 export const sessionEnvironment = (
   env: Readonly<Record<string, string | undefined>>
-): Record<string, string> =>
-  defined(
-    env,
-    (name) => !name.startsWith("CAWCO_") || SESSION_CAWCO_ENV.includes(name)
-  );
+): Record<string, string> => withCawco(env, SESSION_WIRING);
+
+/**
+ * `env`, that of a process which is one session's own (pi's host,
+ * Antigravity's), as it hands it on to the session's shells and hooks: who
+ * the session is stays in it.
+ */
+export const ownSessionEnvironment = (
+  env: Readonly<Record<string, string | undefined>>
+): Record<string, string> => withCawco(env, SESSION_CAWCO_ENV);

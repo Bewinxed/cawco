@@ -34,6 +34,7 @@ import {
 import { z } from "zod";
 import { ConnectionKeyError, pipedKey, typedKey } from "./connections";
 import { ownerCall } from "./owner";
+import { inSession } from "./session-credential";
 import { callTool, toolDoor } from "./tools";
 
 class RelayError extends Error {}
@@ -224,7 +225,7 @@ const setSecret = async (args: RelayArgs): Promise<string[]> => {
   if (!id) {
     throw new RelayError("set-secret needs the relay's id");
   }
-  if (readEnv(CAWCO_ENV.instanceId) || readEnv(CAWCO_ENV.sessionCredential)) {
+  if (inSession()) {
     throw new RelayError(
       "relay set-secret runs in your own terminal, never inside a CawCo session: a secret that passes through a session can land in its transcript"
     );

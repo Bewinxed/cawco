@@ -186,9 +186,10 @@ export const sessionSignalStagesOf = (ctx: SessionSignalsContext) => {
 
   const relaunchAsked = onSessionFrame(({ message }, frame, instanceId) => {
     // A session whose boundary hook fails open, whose Claude Code
-    // process ran a manual /compact, or whose process names
-    // another MCP gateway port, at a turn boundary: relaunched on
-    // its conversation when idle.
+    // process ran a manual /compact, whose process names another
+    // MCP gateway port, or whose process was started before its
+    // credential had a file, at a turn boundary: relaunched on its
+    // conversation when idle.
     const relaunchFor =
       frame.message.type === "system"
         ? RELAUNCH_SUBTYPES.get(frame.message.subtype)

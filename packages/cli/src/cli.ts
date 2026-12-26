@@ -33,6 +33,7 @@ import { discoverHub, findExistingHub, type Hub } from "./discover";
 import { ownerRead } from "./owner";
 import { pairingOff } from "./pairing";
 import { isServiceAction, SERVICE_ACTIONS, service } from "./service";
+import { sessionCredential } from "./session-credential";
 import {
   callTool,
   listTools,
@@ -82,7 +83,7 @@ Usage
                                           --record prints the hub's record as JSON, not
                                           the words, and fails when the tool has none
                                           (session: --session or CAWCO_INSTANCE_ID;
-                                          credential: CAWCO_SESSION_CREDENTIAL)
+                                          credential: in CAWCO_SESSION_CREDENTIAL_FILE)
   cawco refresh                           in a delegate's workspace: read its view of its
                                           folder again, as the folder is now
   cawco connections set-key <name> [--hub <url>]
@@ -836,7 +837,7 @@ const runBinaryPins = async (args: Args): Promise<number> => {
  * hub's git remote (git-credential(1), "custom helpers"), which each session
  * is configured with through env-only git config (agent git-credential.ts).
  * `get` answers with the session's own identity, its instance id and session
- * credential, from the environment the session's shell runs in; outside a
+ * credential (session-credential.ts); outside a
  * session (a checkout whose `origin` is the hub names this helper in its own
  * config), with this machine's, which the agent answers on its credential
  * socket (agent hub-git.ts). `store` and `erase` keep nothing. git hands the
@@ -848,7 +849,15 @@ const gitCredential = async (args: Args): Promise<number> => {
     return 0;
   }
   const instanceId = readEnv(CAWCO_ENV.instanceId);
-  const credential = readEnv(CAWCO_ENV.sessionCredential);
+  let credential: string | undefined;
+  try {
+    credential = sessionCredential();
+  } catch (error) {
+    console.error(
+      `cawco: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return 1;
+  }
   if (instanceId && credential) {
     process.stdout.write(`username=${instanceId}\npassword=${credential}\n`);
     return 0;

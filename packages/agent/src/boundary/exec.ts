@@ -12,7 +12,9 @@ import { boundedWhileLive } from "@cawco/core/effect/bounded";
 import { makeFolder } from "@cawco/core/folders";
 import { scratchGitEnv } from "@cawco/core/paths/roots";
 import {
+  CREDENTIAL_FILE_NAME,
   workspaceClaudeTmpDir,
+  workspaceCredentialsDir,
   workspacePolicyFile,
   workspaceRuntimeDir,
   workspaceTmpDir,
@@ -37,6 +39,7 @@ import {
 } from "../boundary-env";
 import { runPromise } from "../daemon-runtime";
 import { gitDoorEnv, gitHelperDirOf } from "../hub-git";
+import { settledTest } from "../on-trial";
 import type { SessiondClient } from "../sessiond-client";
 import { toolDoorOf } from "../tool-door";
 import { type PathRule, versionManagerPathRules } from "../version-managers";
@@ -428,6 +431,43 @@ ordered_path() {
 };
 
 /**
+ * Until 0.1.23, for a session on the old way (session-credential.ts): once
+ * this build's trial is over its commands read its credential from a file of
+ * the session's own, as every other's do, which this writes on the host. Its
+ * folder is named by a hash of the credential, which only its session has:
+ * the same at every call, another once it is replaced. A command whose file
+ * can't be written runs as it came, and so does every command while the build
+ * before may come back (on-trial.ts), to what it leaves running or to this
+ * very text. `named` as {@link settledTest} takes it.
+ */
+const ownCredentialFile = (id: string, named: boolean): string => {
+  const { sessionCredential, sessionCredentialFile } = CAWCO_ENV;
+  const all = shellQuote(workspaceCredentialsDir(id));
+  return `# A session a build up to 0.1.21 may have started: its commands read its credential from its file.
+if [ -n "\${${sessionCredential}:-}" ] && ${settledTest(named)}; then
+  own=$(printf 'cawco session credential %s' "$${sessionCredential}" | if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi 2>/dev/null)
+  own=\${own%% *}
+  if [ \${#own} = 64 ]; then
+    own=${all}/$own
+    if [ "$(cat "$own/${CREDENTIAL_FILE_NAME}" 2>/dev/null)" != "$${sessionCredential}" ]; then
+      (
+        umask 077
+        [ -d ${all} ] || mkdir ${all}
+        mkdir -p "$own" && printf %s "$${sessionCredential}" > "$own/.new.$$" && mv -f "$own/.new.$$" "$own/${CREDENTIAL_FILE_NAME}"
+      ) 2>/dev/null
+    fi
+    # Never listed, however it came to be there (core folders.ts).
+    [ -r ${all} ] && chmod 300 ${all} 2>/dev/null
+    if [ "$(cat "$own/${CREDENTIAL_FILE_NAME}" 2>/dev/null)" = "$${sessionCredential}" ]; then
+      export ${sessionCredentialFile}="$own/${CREDENTIAL_FILE_NAME}"
+      unset ${sessionCredential}
+    fi
+  fi
+fi
+`;
+};
+
+/**
  * The executor's text for the boundary whose host is `held.pid`, which it
  * signals (`kill -USR1`) and looks for (`kill -0`). Undefined for the form's
  * own text (plan.ts `planFor`), which is hashed and never run, and names no
@@ -536,7 +576,7 @@ req=$(mktemp -d ${shellQuote(held.scratch)}/.run.XXXXXX) || exit 126
 { printf '%s\\n' "$req" > "$mark"; } 2>/dev/null
 printf '%s' "$command" > "$req/cmd"
 pwd -P > "$req/cwd"
-# The caller's environment but its keeper's tree mark: what the command
+${ownCredentialFile(id, held.pid !== undefined)}# The caller's environment but its keeper's tree mark: what the command
 # leaves running is the boundary's, under the boundary's own mark, never
 # swept as the calling session's when that session's process ends.
 {

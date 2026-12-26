@@ -38,7 +38,10 @@ const environ = (await Bun.file(`/proc/${pid}/environ`).text())
     return env;
   }, {});
 const instanceId = environ.CAWCO_INSTANCE_ID;
-const credential = environ.CAWCO_SESSION_CREDENTIAL;
+const credentialFile = environ.CAWCO_SESSION_CREDENTIAL_FILE;
+const credential = credentialFile
+  ? (await Bun.file(credentialFile).text()).trim()
+  : environ.CAWCO_SESSION_CREDENTIAL;
 if (!(instanceId && credential)) {
   console.log(
     `done calls=0 failed=1 duringInstall=0: process ${pid} holds no session id or credential`

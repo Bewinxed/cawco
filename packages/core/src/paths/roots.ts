@@ -133,3 +133,9 @@ export const darwinSocketRoot = (): string => {
     .slice(0, 8);
   return join("/private/tmp", `cawco.${key}`);
 };
+
+/** The name of the folder that holds the folders sessions' credential files are in, one per session process, that hold nothing else (agent session-credential.ts). */
+export const CREDENTIALS_DIR_NAME = "as";
+
+/** The name of the part of a workspace's state dir a command inside its boundary reads (paths/workspace.ts `workspaceReadOnlyDir`). */
+export const READ_ONLY_DIR_NAME = "ro";

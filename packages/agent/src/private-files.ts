@@ -2,18 +2,22 @@
  * The files the agent hands a harness for as long as a session runs, each
  * its user's alone: what a Claude Code process is launched with
  * (claude-launch-files.ts), OpenCode's session credentials
- * (harnesses/opencode-credentials.ts) and the host key (mcp-host.ts).
+ * (harnesses/opencode-credentials.ts), the file each session outside a
+ * workspace reads its credential from (session-credential.ts) and the host
+ * key (mcp-host.ts).
  *
  * Each goes in the first of {@link sessionIdentityDirs} that takes it: the
  * runtime dir, which a reboot empties, or the one on disk while the runtime
  * dir is full or takes no write. A file is in one of them at a time, and
  * where a copy could not be taken away the newest is the one read.
  */
-import { readFileSync, rmSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { errnoCode } from "@cawco/core/absent";
+import { errnoCode, isGone } from "@cawco/core/absent";
 import { makeFolderSync } from "@cawco/core/folders";
 import { sessionIdentityDirs } from "@cawco/core/paths/cawco";
+import { CREDENTIALS_DIR_NAME } from "@cawco/core/paths/roots";
+import { CREDENTIAL_FILE_NAME } from "@cawco/core/paths/workspace";
 import { writeStateFileSync } from "@cawco/core/state-file";
 import { newestOf } from "./newest-file";
 
@@ -74,13 +78,124 @@ export const writePrivate = (name: string, data: string): string => {
   throw refused;
 };
 
-/** Removes `file`, one of {@link privatePlaces}; already gone is the end asked for, and one that can't be is said in the log. */
+/** Removes `file`, one of {@link privatePlaces}, or a folder of one whole; already gone is the end asked for, and one that can't be is said in the log. */
 export const dropPrivate = (file: string): void => {
   try {
-    rmSync(file, { force: true });
+    rmSync(file, { recursive: true, force: true });
   } catch (error) {
     console.warn(
       `[agent] could not remove ${file}: ${error instanceof Error ? error.message : String(error)}`
     );
+  }
+};
+
+/** Every file this agent wrote a session's credential in, a workspace's too. */
+const credentialFiles = new Set<string>();
+
+/** `file` holds a session's credential: it goes once the hub has revoked it ({@link dropRevokedCredentials}). */
+export const holdsCredential = (file: string): void => {
+  credentialFiles.add(file);
+};
+
+/** The files running processes read their credentials from, each with the revoked one it held when it would have gone. */
+const readByProcess = new Map<string, string | undefined>();
+
+/** A running process reads its credential from `file`: it stays till {@link processLetGo}, whatever is revoked meanwhile, as a new one may come into it. */
+export const processReads = (file: string): void => {
+  if (!readByProcess.has(file)) {
+    readByProcess.set(file, undefined);
+  }
+};
+
+/** The process that read `file` is gone, and the file with it when what it holds was revoked before. */
+export const processLetGo = (file: string): void => {
+  const revoked = readByProcess.get(file);
+  readByProcess.delete(file);
+  if (revoked !== undefined) {
+    dropRevokedCredentials(new Set([revoked]));
+  }
+};
+
+/** The credential file of each folder in `dir`; nothing when `dir` is not there. */
+const filesIn = (dir: string): string[] => {
+  try {
+    return readdirSync(dir).map((name) =>
+      join(dir, name, CREDENTIAL_FILE_NAME)
+    );
+  } catch (error) {
+    if (!isGone(error)) {
+      console.warn(
+        `[agent] ${dir} could not be read for revoked credentials: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    return [];
+  }
+};
+
+/**
+ * Removes each file of a session outside a workspace that holds none of
+ * `granting`, every credential that may still grant something, and that no
+ * running process reads: what an earlier agent left, whose credential the hub
+ * had revoked by then. How many went.
+ */
+export const dropLeftCredentials = (granting: ReadonlySet<string>): number => {
+  let gone = 0;
+  for (const file of privatePlaces(CREDENTIALS_DIR_NAME).flatMap(filesIn)) {
+    if (readByProcess.has(file)) {
+      continue;
+    }
+    try {
+      if (granting.has(readFileSync(file, "utf8"))) {
+        continue;
+      }
+    } catch (error) {
+      if (!isGone(error)) {
+        console.warn(
+          `[agent] ${file} could not be read, so it stays: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+      // A folder with no file in it yet may be about to get one.
+      continue;
+    }
+    dropPrivate(dirname(file));
+    gone += 1;
+  }
+  return gone;
+};
+
+/**
+ * Removes each file that holds one of `revoked`, as the hub names them once a
+ * session's process has ended: those this agent wrote, and those of sessions
+ * outside a workspace that an earlier agent did. One written over since with
+ * a credential that still grants stays, and so does one a running process
+ * reads, until it ends ({@link processLetGo}). One an earlier agent wrote in a
+ * workspace goes with that workspace, and grants nothing meanwhile.
+ */
+export const dropRevokedCredentials = (revoked: ReadonlySet<string>): void => {
+  const files = new Set([
+    ...credentialFiles,
+    ...privatePlaces(CREDENTIALS_DIR_NAME).flatMap(filesIn),
+  ]);
+  for (const file of files) {
+    try {
+      const held = readFileSync(file, "utf8");
+      if (!revoked.has(held)) {
+        continue;
+      }
+      if (readByProcess.has(file)) {
+        readByProcess.set(file, held);
+      } else {
+        dropPrivate(dirname(file));
+        credentialFiles.delete(file);
+      }
+    } catch (error) {
+      if (isGone(error)) {
+        credentialFiles.delete(file);
+      } else {
+        console.warn(
+          `[agent] ${file} could not be read for a revoked credential: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    }
   }
 };

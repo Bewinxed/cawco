@@ -39,6 +39,7 @@ import { type AskAnswer, FULL_SEND_ANSWER } from "@cawco/core/asks";
 import type { BackoffPolicy } from "@cawco/core/backoff";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import { readWithin } from "@cawco/core/bounded";
+import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { askToolOn } from "@cawco/core/cawco-tools";
 import {
   ANY_TYPE,
@@ -155,7 +156,10 @@ import { MCP_CONNECT_MS } from "../mcp-status";
 import { placedMemoryIn } from "../placed-memory";
 import { fromPromise } from "../rejected";
 import { holdRestart, withRestartHold } from "../restart";
-import { acknowledgeSessionCredential } from "../session-identity";
+import {
+  acknowledgeReplacement,
+  acknowledgeSessionCredential,
+} from "../session-identity";
 import {
   type AskedForm,
   answeredForm,
@@ -190,6 +194,7 @@ import {
 } from "./opencode-client";
 import {
   forgetOpencodeCredential,
+  type HeldCredential,
   readOpencodeCredentials,
   storeOpencodeCredential,
 } from "./opencode-credentials";
@@ -4642,7 +4647,7 @@ export class OpencodeSession implements HarnessSession {
    */
   readonly controls: SessionControls<"opencode"> = {
     ...credentialControls(
-      (credential) => this.#installCredential(credential),
+      (credential, initial) => this.#installCredential(credential, initial),
       () => this.#verifyCredential()
     ),
     [CONTROL_INTERRUPT]: () => this.interrupt(),
@@ -4888,24 +4893,88 @@ export class OpencodeSession implements HarnessSession {
   /**
    * The credential the plugin stamps into each CawCo call, recorded by
    * OpenCode session id and acknowledged with itself: a session this agent
-   * launched installs the one the hub minted for this spawn.
+   * launched installs the one the hub minted for this spawn, a running one
+   * the one it is given in its place ({@link #replaced}).
    */
   async #installCredential(
-    credential: string
+    credential: string,
+    initial: boolean
   ): Promise<SessionCredentialInstall> {
-    storeOpencodeCredential(this.#opencodeSessionId(), {
-      containerEnv: this.#ctx.containerEnv ?? {},
-      credential,
-      instanceId: this.instanceId,
-      tmp: this.#ctx.hostTmp ?? null,
-      workspace: this.#ctx.workspace ?? null,
-    });
-    await acknowledgeSessionCredential(credential);
+    const sessionId = this.#opencodeSessionId();
+    const before = initial ? undefined : readOpencodeCredentials()[sessionId];
+    storeOpencodeCredential(
+      sessionId,
+      before
+        ? this.#replaced(before, credential)
+        : {
+            containerEnv: this.#ctx.containerEnv ?? {},
+            credential,
+            credentialEnv: this.#ctx.credentialEnv?.(credential) ?? {},
+            instanceId: this.instanceId,
+            tmp: this.#ctx.hostTmp ?? null,
+            workspace: this.#ctx.workspace ?? null,
+          }
+    );
+    try {
+      await (initial
+        ? acknowledgeSessionCredential(credential)
+        : acknowledgeReplacement(credential));
+    } catch (error) {
+      // Not taken: a running session goes on with the one it had. One stopped
+      // meanwhile has no record any more, and gets none back.
+      if (readOpencodeCredentials()[sessionId]?.credential === credential) {
+        if (before) {
+          storeOpencodeCredential(sessionId, before);
+        } else {
+          forgetOpencodeCredential(sessionId);
+        }
+      }
+      throw error;
+    }
     return {
       installed: true,
       harness: "opencode",
       instanceId: this.instanceId,
     };
+  }
+
+  /**
+   * A running session's record with `credential` in place of the one it had:
+   * where it works, its doors and its scratch dir stay as its start recorded
+   * them. Refused where this agent took it back as another workspace's, whose
+   * credential files its commands don't read: it takes one at its next start.
+   */
+  #replaced(record: HeldCredential, credential: string): HeldCredential {
+    if (!this.#placedAsRecorded(record)) {
+      throw new Error(
+        "Live OpenCode credential installation refused: this machine places the session elsewhere than its record does. It takes one on its next start."
+      );
+    }
+    return {
+      ...record,
+      credential,
+      credentialEnv: this.#ctx.credentialEnv?.(credential) ?? {},
+    };
+  }
+
+  /** Whether this agent has the session where `record` says it works: a session taken back is placed by its folder, which another workspace may hold since. */
+  #placedAsRecorded(record: HeldCredential): boolean {
+    return record.workspace === (this.#ctx.workspace ?? null);
+  }
+
+  nameCredentialFile(): void {
+    const sessionId = this.#opencodeSessionId();
+    const held = readOpencodeCredentials()[sessionId];
+    if (
+      held &&
+      !held.credentialEnv?.[CAWCO_ENV.sessionCredentialFile] &&
+      this.#placedAsRecorded(held)
+    ) {
+      storeOpencodeCredential(sessionId, {
+        ...held,
+        credentialEnv: this.#ctx.credentialEnv?.(held.credential) ?? {},
+      });
+    }
   }
 
   /**

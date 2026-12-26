@@ -203,6 +203,17 @@ export const COMPACT_RELAUNCH = "compact_relaunch";
 export const GATEWAY_RELAUNCH = "gateway_relaunch";
 
 /**
+ * The `system` subtype an agent says, at a turn's end alone, for a session
+ * whose process was started before its credential had a file (agent
+ * session-credential.ts), once nothing it started still runs: the hub
+ * relaunches it onto its conversation between turns, as for {@link
+ * BOUNDARY_RELAUNCH}. One that rests is left alone until it works again. It
+ * never reaches a screen: a hub that doesn't know it is never sent it
+ * (stream.ts `RegisterAckPayload.takesCredentialRelaunch`). Goes in 0.1.23.
+ */
+export const CREDENTIAL_RELAUNCH = "credential_relaunch";
+
+/**
  * The `system` subtype an agent passes a Claude session's `rate_limit_event`
  * on in, its `rate_limit_info` as Claude Code reported it. The hub reads it as
  * the session's account's limit reading; it never reaches a screen.

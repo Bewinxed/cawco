@@ -62,6 +62,7 @@ import {
   CONTAINERS_ENDED,
   CONTAINERS_UNTRACKED,
   CONTROL_FORGET_CREDENTIALS,
+  CREDENTIAL_RELAUNCH,
   END_UNHEARD,
   isQuietNote,
   LEAK_ENDED,
@@ -298,11 +299,16 @@ import { retireInstalls } from "./mcp-install";
 import { onFleetMcpMoved } from "./mcp-status";
 import { gaugeGroup, gaugeTables } from "./memory";
 import { noticeMessage } from "./notices";
+import { onTrial } from "./on-trial";
 import { Outbox } from "./outbox";
 import { OwnFolders } from "./own-folders";
 import { startPreview, stopPreview } from "./preview";
 import { parseProcId, sessionOfProc } from "./proc-id";
-import { forgetRevoked, rememberCredential } from "./redaction";
+import {
+  forgetRevoked,
+  rememberCredential,
+  sessionCredentialOf,
+} from "./redaction";
 import { fromPromise, Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { arrive, holdNamed, keepAnswer, nameHeld } from "./request-record";
@@ -316,6 +322,15 @@ import {
   openContainerDoors,
   sessionsOwedEnding,
 } from "./session-containers";
+import {
+  type CredentialHolder,
+  credentialEnv,
+  freshCredential,
+  holdCredential,
+  letCredentialGo,
+  replaceCredential,
+  startedWay,
+} from "./session-credential";
 import { errorText, warn } from "./session-log";
 import {
   endProc,
@@ -1066,6 +1081,7 @@ export class SessionSupervisor {
   readonly #live = new LiveSessions({
     adopting: (instanceId) => this.#adopting.has(instanceId),
     sink: (frame) => this.sink(frame),
+    ended: (instanceId) => this.#processEnded(instanceId),
     forget: (instanceId) => this.#forgetProcess(instanceId),
   });
   /** Each harness's carry of its sessions between accounts ({@link Harness.carrier}). */
@@ -1107,6 +1123,12 @@ export class SessionSupervisor {
   /** What sessions left running that goes on without their process (kept-jobs.ts). */
   readonly #kept: KeptJobs;
   readonly #generations = new Map<string, string>();
+  /** Whether the hub knows {@link CREDENTIAL_RELAUNCH}: one that doesn't is never sent it. Goes in 0.1.23. */
+  #hubTakesCredentialAsk: RegisterAckPayload["takesCredentialRelaunch"];
+  /** The sessions whose process can't be read for how it was started, said once each. Goes in 0.1.23. */
+  readonly #unreadWay = new WeakSet<HarnessSession>();
+  /** Whose credential file each session's commands read, for one the hub replaces while it runs. */
+  readonly #credentialHolders = new Map<string, CredentialHolder>();
   /**
    * Each session's harness, and the pid and workspace of the boundary its
    * commands run in when it has one, as its last start or attach set them:
@@ -1619,6 +1641,7 @@ export class SessionSupervisor {
    * draw a running reply from its middle.
    */
   linkUp(ack: RegisterAckPayload): void {
+    this.#hubTakesCredentialAsk = ack.takesCredentialRelaunch;
     this.#outbox.linkUp(
       { delivered: ack.delivered ?? {}, hubEpoch: ack.hubEpoch },
       () => {
@@ -2671,6 +2694,14 @@ export class SessionSupervisor {
     }
   }
 
+  /** `instanceId`'s process has ended or is being ended ({@link LiveSessions.drop}): what it read its credential from goes once the hub has revoked that. */
+  #processEnded(instanceId: string): void {
+    const holder = this.#credentialHolders.get(instanceId);
+    if (holder) {
+      letCredentialGo(holder);
+    }
+  }
+
   /**
    * What the supervisor itself holds of a process that is gone, dropped with
    * it ({@link LiveSessions.drop}). Not its preview: a relaunch comes
@@ -3116,6 +3147,71 @@ export class SessionSupervisor {
       instanceId,
       harness: session.harness,
       message: { type: "system", subtype: COMPACT_RELAUNCH },
+    });
+  }
+
+  /**
+   * At a turn's end of a session on the old way (session-credential.ts),
+   * once no build that needs it can come back: asks the hub to relaunch it
+   * ({@link CREDENTIAL_RELAUNCH}) when nothing runs in its process that its
+   * end would take: no turn, ask, subagent or background command, and no
+   * command it left behind or that runs on without it. Otherwise it is asked
+   * again at its next turn's end. Goes in 0.1.23.
+   */
+  async #askCredentialRelaunch(
+    instanceId: string,
+    session: HarnessSession | null
+  ): Promise<void> {
+    if (
+      !session ||
+      this.#live.sessions.get(instanceId) !== session ||
+      onTrial()
+    ) {
+      return;
+    }
+    if (session.nameCredentialFile) {
+      session.nameCredentialFile();
+      return;
+    }
+    const pid = this.#hubTakesCredentialAsk
+      ? await session.processId()
+      : undefined;
+    const way = pid === undefined ? "new" : await startedWay(pid);
+    if (way === "unread" && !this.#unreadWay.has(session)) {
+      this.#unreadWay.add(session);
+      console.info(
+        `[credential] ${instanceId}: how its process was started can't be read, so if it was before its credential had a file, it stays that way until it is next started`
+      );
+    }
+    if (way !== "old") {
+      return;
+    }
+    const awake = await this.#awake(instanceId, session, {
+      keepAliveAside: true,
+    });
+    const { endsLeft, endsTasks, goesOn } = await this.#kept.takes(
+      instanceId,
+      session
+    );
+    if (
+      awake ||
+      endsLeft.length + endsTasks.length + goesOn.length > 0 ||
+      this.#kept.tasksOf(instanceId) > 0 ||
+      this.#queues.isBusy(instanceId)
+    ) {
+      console.info(
+        `[credential] ${instanceId}: its process was started before its credential had a file; it is replaced at a later turn's end, not now: ${awake?.why ?? "something it started still runs, or something sent to it is on its way"}`
+      );
+      return;
+    }
+    console.info(
+      `[credential] ${instanceId}: its process was started before its credential had a file and is at rest; the hub is asked to relaunch it`
+    );
+    this.#outbox.frame({
+      kind: "frame",
+      instanceId,
+      harness: session.harness,
+      message: { type: "system", subtype: CREDENTIAL_RELAUNCH },
     });
   }
 
@@ -3633,6 +3729,8 @@ export class SessionSupervisor {
     try {
       await launched?.stop();
       await endHeld(instanceId);
+      // Failed before there was a session, nothing says it closed.
+      this.#processEnded(instanceId);
     } catch (problem) {
       warn(
         `${instanceId}: its process could not be ended after its start failed: ${errorText(problem)}`
@@ -3778,6 +3876,21 @@ export class SessionSupervisor {
     // `holder`, a failure is of the attach, which the hub tries again. From
     // then on it is the session's own, as a started one's is.
     const takingBack = () => recovery && !holder.session;
+    const credentialHolder: CredentialHolder = {
+      generation: processGeneration,
+      instanceId,
+      ...(bounded ? { workspace: bounded.workspace } : {}),
+    };
+    // A process of the session before this one, whose end was never heard here.
+    const earlier = this.#credentialHolders.get(instanceId);
+    if (earlier && earlier.generation !== processGeneration) {
+      letCredentialGo(earlier);
+    }
+    this.#credentialHolders.set(instanceId, credentialHolder);
+    if (sessionCredential) {
+      freshCredential(credentialHolder);
+    }
+    holdCredential(credentialHolder);
     return {
       recordSessionAddress: (sessionId) => {
         const known = this.#addressAcknowledged.get(instanceId);
@@ -3828,6 +3941,8 @@ export class SessionSupervisor {
         : {}),
       ...(recovery ? { parkedAsks: this.#parkedAsks.get(instanceId) } : {}),
       ...(sessionCredential ? { sessionCredential } : {}),
+      credentialEnv: (credential) =>
+        credentialEnv(credentialHolder, credential),
       ...(containerEnv ? { containerEnv } : {}),
       ...(hostTmp ? { hostTmp } : {}),
       mcpGate: mcpGateOf(gate.id, gateMember),
@@ -3897,6 +4012,12 @@ export class SessionSupervisor {
               (error: unknown) =>
                 warn(
                   `asking ${instanceId}'s relaunch after its /compact failed: ${error}`
+                )
+            );
+            this.#askCredentialRelaunch(instanceId, holder.session).catch(
+              (error: unknown) =>
+                warn(
+                  `asking ${instanceId}'s relaunch onto its credential's file failed: ${error}`
                 )
             );
           }
@@ -4024,6 +4145,7 @@ export class SessionSupervisor {
         // A session outside any workspace browsed through a door of its own:
         // its pages close with its process, as its browser tool's Chromium did.
         mcpHost.leaveGate(gate.id, gateMember);
+        letCredentialGo(credentialHolder);
         if (!bounded) {
           closeBrowserDoor(instanceId);
         }
@@ -6068,23 +6190,48 @@ export class SessionSupervisor {
         return "started";
       }
     }
-    // A credential the hub installs in a live session is known before the
-    // process can print it, as a launch's is ({@link #granted}).
+    const run = () =>
+      runControl(session.controls, control.method, control.args);
     const installing = installOf(control);
-    if (installing) {
-      rememberCredential(instanceId, installing);
-    }
-    const answer = await runControl(
-      session.controls,
-      control.method,
-      control.args
-    );
+    const answer = await (installing
+      ? this.#installing(instanceId, installing, run)
+      : run());
     // Taken back, it starts no turn: the quiet notes behind it may go in.
     if (control.method === CONTROL_WITHDRAW_SEND && answer === "withdrawn") {
       this.#handed.get(instanceId)?.delete(control.args[0]);
       this.#storeNotes(instanceId);
     }
     return answer;
+  }
+
+  /**
+   * `install`, of `credential` the hub gives a live session in place of the
+   * one it has, with the file its commands read theirs from
+   * (session-credential.ts `replaceCredential`) and what its MCP gate sends:
+   * both have the new one before the process is asked, as the hub takes it by
+   * then, and the old one again when it is refused.
+   */
+  async #installing<Answer>(
+    instanceId: string,
+    credential: string,
+    install: () => Promise<Answer>
+  ): Promise<Answer> {
+    const holder = this.#credentialHolders.get(instanceId);
+    const known = async () => {
+      const before = sessionCredentialOf(instanceId);
+      rememberCredential(instanceId, credential);
+      try {
+        return await install();
+      } catch (error) {
+        if (before !== undefined) {
+          rememberCredential(instanceId, before);
+        }
+        throw error;
+      }
+    };
+    return await (holder
+      ? replaceCredential(holder, credential, known)
+      : known());
   }
 
   /** {@link installTool} of the tool the hub names, as it asked. */

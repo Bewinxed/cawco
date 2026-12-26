@@ -427,6 +427,7 @@ import {
   outbound,
   redactConsole,
   storedHashes,
+  sweepLeftCredentials,
 } from "./redaction";
 import { fromPromise, Rejected } from "./rejected";
 import { removalRefusal, removeFolder } from "./remove-folder";
@@ -2775,6 +2776,7 @@ const attach = (
               `custody recovered: ${supervisor.instanceIds.length} session(s) attached, ${adopted.length} taken back this time`
             )
           );
+          sweepLeftCredentials();
         }
         detach(reconnectAfterHubRestart(url, ack), "reconnectAfterHubRestart");
       };

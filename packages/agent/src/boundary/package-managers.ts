@@ -19,7 +19,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { makeFolder } from "@cawco/core/folders";
+import { keepFolderMode, makeFolder } from "@cawco/core/folders";
 import {
   sharedWorkspaceWrites,
   userGitConfigDir,
@@ -28,6 +28,7 @@ import {
   linkWorkspaceTmp,
   scratchSocketProblem,
   workspaceCacheHome,
+  workspaceCredentialsDir,
 } from "@cawco/core/paths/workspace";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { systemProgram } from "@cawco/core/workspace-needs";
@@ -86,12 +87,15 @@ export const makeDirs = async (id: string): Promise<void> => {
     [
       stateDir(id),
       roOf(id),
+      workspaceCredentialsDir(id),
       gitTemplateOf(id),
       scratchOf(id),
       ...inScratch.filter((path) => !planted.includes(path)),
       ...sharedWorkspaceWrites(),
     ].map((path) => makeFolder(path))
   );
+  // One that was there before gets its mode too.
+  keepFolderMode(workspaceCredentialsDir(id));
   await makeRuntimeDir(id);
   if (!planted.includes(xdg.config)) {
     await linkGitConfig(xdg.config);

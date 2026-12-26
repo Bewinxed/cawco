@@ -88,7 +88,7 @@ import { changeAgyPersonNote, readAgyNote } from "./agy-notes";
 import { scrubAgyStoreSoon } from "./agy-scrub";
 import { findAgyConversation } from "./agy-store";
 import { accountStore } from "./agy-store-files";
-import { commandEnv, movedGateway } from "./command-env";
+import { commandEnv, identityEnv, movedGateway } from "./command-env";
 import { hostSnapshot } from "./host-line";
 import { HostedSession } from "./hosted-session";
 import { sessionMemory } from "./session-memory";
@@ -734,6 +734,7 @@ export const spawnAgy = async (
       // environment comes whole in the start, never from here.
       env: {
         [CAWCO_ENV.mcpPort]: String(mcpGatewayPort()),
+        ...identityEnv(ctx),
         ...startedMcpEnv(fleet),
         ...(hubUrl ? { [CAWCO_ENV.hubUrl]: hubUrl } : {}),
       },

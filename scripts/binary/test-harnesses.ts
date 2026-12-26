@@ -47,6 +47,7 @@ import {
   noCarry,
   type SessiondAdoption,
 } from "../../packages/agent/src/harness";
+import { identityEnv } from "../../packages/agent/src/harnesses/command-env";
 import { neutralSubagentChange } from "../../packages/agent/src/harnesses/neutral-subagents";
 import { registryOf } from "../../packages/agent/src/harnesses/service";
 import { sessionOpened } from "../../packages/agent/src/harnesses/session-opened";
@@ -57,7 +58,6 @@ import {
   type SessiondClient,
 } from "../../packages/agent/src/sessiond-client";
 import { CONTROL_PROBE_ACCOUNT } from "../../packages/core/src/accounts/controls";
-import { CAWCO_ENV } from "../../packages/core/src/cawco-env";
 import { INSPECT_CONFIG } from "../../packages/core/src/fleet";
 import {
   CAPABILITIES_NONE,
@@ -491,15 +491,12 @@ for (const kind of HARNESSES) {
       const client = await keepers.current();
       await keepers.replaceElsewhere(procId, client);
       // A real session's env as the Claude harness gives it (claude.ts
-      // `sessionEnv`): the agent's own as a session gets it, the session's
-      // id, and its credential, so its shell's `cawco tool` acts as it. The
+      // `sessionEnv`): the agent's own as a session gets it, and who its
+      // shell's `cawco tool` acts as (command-env.ts `identityEnv`). The
       // keeper puts its own, as a session gets it, under.
       const env = {
         ...sessionEnvironment(process.env),
-        [CAWCO_ENV.instanceId]: ctx.instanceId,
-        ...(ctx.sessionCredential
-          ? { [CAWCO_ENV.sessionCredential]: ctx.sessionCredential }
-          : {}),
+        ...identityEnv(ctx),
       };
       await client.spawnProc(procId, {
         command: SESSION_COMMAND,

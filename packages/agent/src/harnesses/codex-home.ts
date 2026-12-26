@@ -39,7 +39,7 @@ import {
   codexFleetRoot,
   codexStoreDir,
 } from "@cawco/core/paths/harnesses";
-import { hostEnvironment } from "@cawco/core/session-env";
+import { sessionEnvironment } from "@cawco/core/session-env";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { ToolSpec } from "@cawco/core/tools";
@@ -104,8 +104,8 @@ const CODEX_OWN_ENV = [
 ] as const;
 
 /**
- * The environment `codex` runs with for account `accountId`: the host's,
- * its own sign-in variables gone, with what its launcher would have set
+ * The environment `codex` runs with for account `accountId`: the host's as a
+ * session is started with it, its own sign-in variables gone, with what its launcher would have set
  * (`codex.env`) and its home named.
  */
 export const codexEnv = (
@@ -113,7 +113,7 @@ export const codexEnv = (
   accountId: string,
   extra: Readonly<Record<string, string>> = {}
 ): Record<string, string> => {
-  const env = hostEnvironment();
+  const env = sessionEnvironment(process.env);
   for (const name of CODEX_OWN_ENV) {
     delete env[name];
   }

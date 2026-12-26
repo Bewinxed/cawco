@@ -10,41 +10,37 @@ import { sessionGitEnv } from "../git-credential";
 import type { HarnessContext } from "../harness";
 
 /**
+ * Who a session's commands act as, whatever its harness: `cawco tool` and git
+ * there act as this session and no other, on the credential its CawCo MCP
+ * sends (session-credential.ts).
+ */
+export const identityEnv = (
+  ctx: Pick<
+    HarnessContext,
+    "credentialEnv" | "instanceId" | "sessionCredential"
+  >
+): Record<string, string> => ({
+  [CAWCO_ENV.instanceId]: ctx.instanceId,
+  ...(ctx.sessionCredential
+    ? ctx.credentialEnv?.(ctx.sessionCredential)
+    : undefined),
+});
+
+/**
  * git reaching the hub's remote as this session (git-credential.ts), its
  * container runtimes through its own doors (session-containers.ts; none in a
  * workspace, whose boundary reaches no runtime), a host-scope delegate's
  * scratch dir as their `TMPDIR` (host-scratch.ts), and the session's own
- * identity, as a Claude session's shell has it (claude.ts `sessionEnv`):
- * `cawco tool` there acts as this session and sends the credential its CawCo
- * MCP sends. A workspace's commands run in its boundary, whose executor
- * gives them its scratch dir as `TMPDIR` and keeps the caller's identity.
+ * identity ({@link identityEnv}). A workspace's commands run in its
+ * boundary, whose executor gives them its scratch dir as `TMPDIR` and keeps
+ * the caller's identity.
  */
 export const commandEnv = (ctx: HarnessContext): Record<string, string> => ({
   ...sessionGitEnv(),
   ...ctx.containerEnv,
   ...(ctx.hostTmp ? { TMPDIR: ctx.hostTmp } : {}),
-  [CAWCO_ENV.instanceId]: ctx.instanceId,
-  ...(ctx.sessionCredential
-    ? { [CAWCO_ENV.sessionCredential]: ctx.sessionCredential }
-    : {}),
+  ...identityEnv(ctx),
 });
-
-/**
- * The session credential process `pid` was started with by
- * {@link commandEnv} for session `instanceId`, read from the process's own
- * environment, which the kernel shows its own user alone: where an agent
- * that takes the process back finds it, so it is kept nowhere else. None
- * for a process started for any other session.
- */
-export const startedCredential = async (
-  pid: number,
-  instanceId: string
-): Promise<string | undefined> => {
-  const held = await startedWith(pid);
-  return held(CAWCO_ENV.instanceId) === instanceId
-    ? held(CAWCO_ENV.sessionCredential)
-    : undefined;
-};
 
 /**
  * The MCP gateway port process `pid` was started to reach CawCo's tools on

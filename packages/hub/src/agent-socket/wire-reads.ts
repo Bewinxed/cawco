@@ -7,6 +7,7 @@ import type { FramePayload } from "@cawco/core/frames";
 import {
   BOUNDARY_RELAUNCH,
   COMPACT_RELAUNCH,
+  CREDENTIAL_RELAUNCH,
   GATEWAY_RELAUNCH,
 } from "@cawco/core/harness";
 import { isRecord } from "@cawco/core/is-record";
@@ -75,6 +76,7 @@ export const registerAck = (
     ...(tailnetHttps ? { tailnetHttps } : {}),
     // Or through the machine's SSH forward, the one way it reaches the hub.
     ...(sshForward ? { sshForward: true as const } : {}),
+    takesCredentialRelaunch: true,
     ...(unknownAccounts ? { unknownAccounts } : {}),
     sessions,
     instances,
@@ -147,6 +149,7 @@ export const keptBuild = (
 export const RELAUNCH_SUBTYPES: ReadonlyMap<string, RelaunchFor> = new Map([
   [BOUNDARY_RELAUNCH, "boundary"],
   [COMPACT_RELAUNCH, "compact"],
+  [CREDENTIAL_RELAUNCH, "credential"],
   [GATEWAY_RELAUNCH, "gateway"],
 ]);
 

@@ -44,6 +44,7 @@ import { launchedWith, skillsGoWith } from "../launch-skills";
 import { enterSpawn } from "../layer";
 import { procIdFor } from "../proc-id";
 import type { SessiondClient } from "../sessiond-client";
+import { identityEnv } from "./command-env";
 import { hostSnapshot } from "./host-line";
 import { HostedSession } from "./hosted-session";
 
@@ -345,12 +346,14 @@ export async function spawnPi(
       command: process.execPath,
       args: standalone ? ["pi-host"] : [host],
       cwd: ctx.cwd,
-      // Session credentials arrive solely via the request-scoped stdin control.
+      // Its tools' credential arrives solely via the request-scoped stdin
+      // control; its shells read theirs where `identityEnv` says.
       // The host reaches CawCo's tools through this agent's gateway, so it is
       // told this agent's port: the keeper's own environment may name another.
       env: {
         [CAWCO_ENV.mcpPort]: String(mcpGatewayPort()),
         ...(hubUrl ? { [CAWCO_ENV.hubUrl]: hubUrl } : {}),
+        ...identityEnv(ctx),
         // Its shells' git reaches the hub's remote as this session
         // (git-credential.ts).
         ...sessionGitEnv(),
