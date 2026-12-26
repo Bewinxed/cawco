@@ -23,6 +23,7 @@
  *
  * A built page stops at {@link PAGE_LIMIT}.
  */
+import { intoHead } from "@cawco/core/html-head";
 import { nulIn } from "@cawco/core/nul";
 import { ElysiaStatus } from "elysia";
 import { bundledSkills } from "./bundled-skills";
@@ -208,12 +209,6 @@ export const buildDecisionPage = async (
         )
     ),
   ];
-  if (paths.length > 0 && !page.includes("</head>")) {
-    return {
-      problem:
-        "page.html shows images but has no </head>, where the build places them once each. Start it from the kit's page.html.",
-    };
-  }
   /** Each image as a data: URI: a Caw still from the kit, else one beside page.html; undefined when it is neither. */
   const imageOf = async (path: string): Promise<string | undefined> => {
     if (path.startsWith("caw/")) {
@@ -257,15 +252,15 @@ export const buildDecisionPage = async (
           `img[${DRAWN}="${paths.indexOf(src)}"]{content:url("${images.get(src)}")}`
       )
       .join("\n");
-    page = page.replace("</head>", () => `<style>${rules}</style>\n</head>`);
+    page = intoHead(page, `<style>${rules}</style>\n`);
   }
 
   // The house icon where the page names none: in a tab of its own it asks
   // its origin for no `/favicon.ico`, which the origin doesn't serve.
   if (!NAMES_ICON.test(page)) {
-    page = page.replace(
-      "</head>",
-      () => `<link rel="icon" type="image/png" href="${PAGE_ICON}">\n</head>`
+    page = intoHead(
+      page,
+      `<link rel="icon" type="image/png" href="${PAGE_ICON}">\n`
     );
   }
   const size = Buffer.byteLength(page);

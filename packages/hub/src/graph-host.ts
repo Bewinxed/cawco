@@ -16,6 +16,7 @@
 import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
 import { houseFaceSheet } from "@cawco/core/house-faces";
+import { intoHead } from "@cawco/core/html-head";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { CANVAS_PLAN_ID, WIDTH_DOCUMENT_PARAM } from "@cawco/core/stage";
 import { type BuiltCanvas, builtFilesBase } from "@cawco/core/stage-build";
@@ -158,8 +159,6 @@ const firstLoads = ({ loads }: BuiltCanvas, front: string): string[] => [
   ...new Set([...loads.ground, ...(loads.sections[front] ?? [])]),
 ];
 
-const HEAD_END = "</head>";
-
 /**
  * The document of design `id`'s canvas `canvas`, asked at `query`: the page
  * itself, over the states files the address names; or, where it asks for a
@@ -195,9 +194,9 @@ export async function graphPage(
     },
   };
   if (query.has(WIDTH_DOCUMENT_PARAM)) {
-    return canvas.document.replace(
-      HEAD_END,
-      () => `${ahead}${scriptJson("cawco-built", said)}${HEAD_END}`
+    return intoHead(
+      canvas.document,
+      `${ahead}${scriptJson("cawco-built", said)}`
     );
   }
   const script = `${GRAPH_ASSETS}${await graphKey()}/${SCRIPT}`;

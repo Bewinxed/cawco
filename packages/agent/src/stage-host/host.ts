@@ -70,6 +70,7 @@ import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { QUIET_MS } from "@cawco/core/bounded";
 import { type CodePlace, placeAskedIn } from "@cawco/core/code-place";
+import { intoHead } from "@cawco/core/html-head";
 import {
   linkedFolder as linkedFolderFrom,
   linkedRebundle,
@@ -1994,30 +1995,8 @@ function canvasPage(entry: string): string {
  * "optional tags", html.spec.whatwg.org/multipage/syntax.html#optional-tags),
  * a parser opening each element on its own.
  */
-const HEAD_END = /<\/head\s*>/iu;
-const BODY_START = /<body\b[^>]*>/iu;
 const BODY_END = /<\/body\s*>/iu;
-const HTML_START = /<html\b[^>]*>/iu;
 const HTML_END = /<\/html\s*>/iu;
-const DOCTYPE = /<!doctype\b[^>]*>/iu;
-
-/**
- * `html` with `markup` at the end of its head, as Vite puts a plugin's head
- * tags (its `injectToHead`): before `</head>`; with none, before `<body>`;
- * with neither, after `<html>`, then after the doctype, then first. Each is
- * before any of the body's content, so a page with no head tags holds it
- * in the head its parser opens.
- */
-function intoHead(html: string, markup: string): string {
-  const before = [HEAD_END, BODY_START].find((tag) => tag.test(html));
-  if (before) {
-    return html.replace(before, (tag) => `${markup}${tag}`);
-  }
-  const after = [HTML_START, DOCTYPE].find((tag) => tag.test(html));
-  return after
-    ? html.replace(after, (tag) => `${tag}${markup}`)
-    : `${markup}${html}`;
-}
 
 const HEAD_START = /<head\b[^>]*>/iu;
 const FIRST_LOAD = /<(?:script|link)\b/iu;
