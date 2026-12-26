@@ -1855,7 +1855,11 @@
    virtua has mounted, from `--ground-from` to `--ground-to` and from
    `--ground-tail` to the list's end and down over all that follows it,
    which is a shadow, so it adds nothing to what the scroller scrolls
-   (MountedRows `ground`). The listing's own pseudo-elements, under its rows:
+   (MountedRows `ground`). It runs to the scroller's edges, past its padding
+   (`--inset`): the bones lie behind the scroller, not in it, so a scrollbar
+   that takes room (a Mac's with a mouse, Linux's, Windows') ends the rows
+   short of the bones' end by its width, and a strip of them stood beside
+   every message. The listing's own pseudo-elements, under its rows:
    painted in the tiles the rows are painted in, so where iOS has no tile yet
    there is no ground either and the bones behind show. A box of its own,
    one flat colour, got a layer of its own, there before the rows were. */
@@ -1863,7 +1867,7 @@
   @variant before {
     content: "";
     position: absolute;
-    inset-inline: 0;
+    inset-inline: calc(var(--inset) * -1);
     /* As far up as the rows are drawn, and never moving but with them: a
        browser counts a box whose edge moves as everything in it shifting. */
     --ground-top: min(0px, var(--ground-from));
@@ -1878,13 +1882,27 @@
   @variant after {
     content: "";
     position: absolute;
-    inset-inline: 0;
+    inset-inline: calc(var(--inset) * -1);
     top: var(--ground-tail);
     height: calc(var(--ground-end) - var(--ground-tail));
     z-index: -1;
     background-color: var(--ground);
     box-shadow: 0 0 0 100vmax var(--ground);
     clip-path: inset(0 0 -100vmax);
+    pointer-events: none;
+  }
+}
+/* A piece of the transcript that covers the bones by its own ground: that
+   ground on to the scroller's edges, as `rows-ground` runs, under what it
+   holds. */
+@utility ground-to-edges {
+  isolation: isolate;
+  @variant before {
+    content: "";
+    position: absolute;
+    inset: 0 calc(var(--inset) * -1);
+    z-index: -1;
+    background-color: var(--ground);
     pointer-events: none;
   }
 }

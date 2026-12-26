@@ -43,6 +43,7 @@
 )::before,
 :where(:is(.control))::before,
 :where(:is(.ec-now-indicator))::before,
+:where(:is(.ground-to-edges))::before,
 :where(:is(.hint-fit)[data-placeholder-full])::before,
 :where(
   :is(.prose)

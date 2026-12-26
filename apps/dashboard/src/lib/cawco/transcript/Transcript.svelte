@@ -926,7 +926,7 @@
       data-shown={shown || undefined}
       class={[
         "relative isolate not-data-shown:invisible clears-head has-data-retry:pb-groups",
-        older.strip !== "room" && "ground-here",
+        older.strip !== "room" && "ground-to-edges",
         firstRoom && "flex flex-auto flex-col",
       ]}
       style:--head-room={headRoom}
@@ -998,7 +998,7 @@
     <div
       class={[
         "relative",
-        servedFirst && "overflow-y-clip fold-flat ground-here",
+        servedFirst && "overflow-y-clip fold-flat ground-to-edges",
       ]}
       data-first-into={servedFirst && servedAs === "place"
         ? madeAt?.into
