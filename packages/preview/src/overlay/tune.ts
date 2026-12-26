@@ -173,6 +173,7 @@ import {
   ancestorClassesOf,
   safeMatch,
   selectorHasClass,
+  withoutClass,
 } from "./tune-cascade-selectors";
 import {
   callsOf,
@@ -1759,14 +1760,15 @@ interface KeptOn {
    */
   named?: { by: "class" | "id"; text: string };
   /**
-   * For a write in a rule's own declaration: that rule's selector, and how
-   * far up from the element the one matching it stood when the check was
-   * made (0 the element itself, more an ancestor it takes the value from).
-   * One that matches it no more after the keep left the rule by a state of
-   * its own (a band's tone), so the element is none the write moves.
+   * For a write in a rule: the selector of that rule, and of every other
+   * with its body, that matched when the check was made, and how far up
+   * from the element (0 the element itself, more an ancestor it takes the
+   * value from). One that matches none of them after the keep left the rule
+   * by a state of its own (a band's tone, a frame whose field lost focus as
+   * the update drew it anew), so the element is none the write moves.
    */
   stands?: { rule: string; up: number };
-  /** For a step that counts on the element only in a state it was in as it was kept (tune-holds.ts `stateOf`: a sub-menu's trigger while its layer is open): the selector that says so. Out of it, the element is none the write moves. */
+  /** For a step, or a class taken off, that counts on the element only in a state it was in as it was kept (tune-holds.ts `stateOf`: a sub-menu's trigger while its layer is open): the selector that says so. Out of it, the element is none the write moves. */
   state?: string;
   tag: string;
   values: [longhand: string, value: string][];
@@ -9054,26 +9056,26 @@ export function startTune(deps: TuneDeps) {
     return read;
   };
 
-  /** The page rule a change writes in its own declaration (an in-place step: a rule written in a file, a token's declaration); null for any other write, a Remove, and a rule under `@scope`, whose root `matches()` can't tell. */
-  const writtenRule = (
+  /** The page's rules a change's write is in, whatever it does there (a step in the declaration or in a rule after it, a declaration or a class of its `@apply` taken out): every one that has the body ({@link bodiesIn}). None for a write on an element, and none under `@scope`, whose root `matches()` can't tell. */
+  const writtenRules = (
     one: Chosen,
     p: number,
     change: TuneChange
-  ): Entry | null => {
+  ): Entry[] => {
     const part = one.parts[p];
-    const source = changeOfferOf(one, p, change.scope)?.sources[change.source];
-    if (
-      !part ||
-      isRemoveStep(change.step) ||
-      source?.preview.kind !== "in-place"
-    ) {
-      return null;
-    }
-    const setter = part.answer.links[part.traced?.link ?? 0]?.setter;
-    return setter?.kind === "rule" &&
-      setter.declaration.entry.scopes.length === 0
-      ? setter.declaration.entry
-      : null;
+    const step = writtenOf(one, p, change);
+    const reaches = step
+      ? [step.source.reach]
+      : (removeOfferOf(one, p, change.scope)?.sources[0]?.reach ?? []);
+    return part
+      ? reaches.flatMap((reach) =>
+          reach.kind === "rule"
+            ? bodiesIn(one, part, reach, step ? (part.traced?.link ?? 0) : 0)
+                .all.map(({ declaration }) => declaration.entry)
+                .filter(({ scopes }) => scopes.length === 0)
+            : []
+        )
+      : [];
   };
 
   /**
@@ -9151,16 +9153,20 @@ export function startTune(deps: TuneDeps) {
         };
   };
 
-  /** Where `el` stands in rule `entry`: on itself, or, for a value that inherits (`inherits`), the nearest ancestor it takes it from ({@link KeptOn.stands}); none where neither matches it (a variable's rule on the root, read below). */
+  /** Where `el` stands in one of `rules`: on itself, or, for a value that inherits (`inherits`), the nearest ancestor it takes it from ({@link KeptOn.stands}), in every one that matches there; none where none does (a variable's rule on the root, read below). */
   const holderIn = (
     el: Element,
-    entry: Entry,
+    rules: readonly Entry[],
     inherits: boolean
   ): { stands: NonNullable<KeptOn["stands"]> } | null => {
     let up = 0;
     for (let at: Element | null = el; at; at = outFrom(at, 1)) {
-      if (stands(at, entry)) {
-        return { stands: { rule: entry.whole, up } };
+      const here = at;
+      const on = rules.filter((entry) => stands(here, entry));
+      if (on.length > 0) {
+        return {
+          stands: { rule: on.map(({ whole }) => whole).join(", "), up },
+        };
       }
       if (!inherits) {
         return null;
@@ -9209,15 +9215,26 @@ export function startTune(deps: TuneDeps) {
     };
   };
 
-  /** For an element a change moves, the state its step counts in there now ({@link KeptOn.state}); none for a step that counts whatever its state, and a deletion. */
+  /** For an element a change moves, the state its step counts in there now ({@link KeptOn.state}), or the one the class it takes off does (`focus-visible:outline-accent`): out of it, neither the class nor what shows without it is what was drawn. None for one that counts whatever the state. */
   const stateNow = (one: Chosen, p: number, change: TuneChange) => {
     const step = writtenOf(one, p, change);
     const gives = step
       ? stepGives(step.source, { ...change, step: step.step })
       : null;
+    const gone = step
+      ? null
+      : removeOfferOf(one, p, change.scope)?.sources[0]?.gone;
+    const setter = one.parts[p]?.answer.links[0]?.setter;
+    const taken =
+      gone && setter?.kind === "rule"
+        ? withoutClass(setter.declaration.entry.whole, gone)
+        : ":scope";
     return (el: Element): Pick<KeptOn, "state"> => {
-      const state = gives ? one.holds.stateOf(el, gives) : null;
-      return state === null ? {} : { state };
+      if (gives) {
+        const state = one.holds.stateOf(el, gives);
+        return state === null ? {} : { state };
+      }
+      return taken !== ":scope" && safeMatch(el, taken) ? { state: taken } : {};
     };
   };
 
@@ -9322,7 +9339,7 @@ export function startTune(deps: TuneDeps) {
   ): Steps<KeptCheck["changes"][number]> {
     const p = partAtOf(one, change);
     const { beaten, covers, kind } = keptOffer(one, p, change);
-    const rule = writtenRule(one, p, change);
+    const rules = writtenRules(one, p, change);
     const inherits = setLonghands(change).every(inheritsLonghand);
     const stateIn = stateNow(one, p, change);
     const written =
@@ -9333,7 +9350,7 @@ export function startTune(deps: TuneDeps) {
       ...stateIn(el),
       ...bearsAt(el),
       ...(deps.asWritten ? { named: stampedBy(el) } : {}),
-      ...(rule ? holderIn(el, rule, inherits) : {}),
+      ...(rules.length > 0 ? holderIn(el, rules, inherits) : {}),
     });
     const each: KeptOn[] = [];
     const els: KeptEl[] = [];
