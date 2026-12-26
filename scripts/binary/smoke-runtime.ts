@@ -20,16 +20,18 @@ function required(name: string): string {
 if (verb === "smoke-stack") {
   await import("./smoke-stack");
 } else if (verb === "smoke-fixture") {
-  // An existing database exactly as a hub of the build before leaves it: the
-  // hub's own migrator (hub db/migrate.ts), its steps and their order, over
-  // every journal entry but the last, which the hub under test then applies.
+  // An existing database as a hub of the build before leaves it: the hub's
+  // own migrator (hub db/migrate.ts `migrateTo`), its steps and their order,
+  // over every journal entry but the last, which the hub under test then
+  // applies. What runs after the last migration is that hub's too: it reads
+  // tables the last entry may be the one to make.
   const { drizzle } = await import("drizzle-orm/bun-sqlite");
   const { journalEntries } =
     await import("../../packages/core/src/migration-state");
-  const { applyMigrations } = await import("../../packages/hub/src/db/migrate");
+  const { migrateTo } = await import("../../packages/hub/src/db/migrate");
   const path = required("CAWCO_DB_PATH");
   const db = drizzle(path);
-  await applyMigrations(db, db.$client, path, journalEntries().slice(0, -1));
+  await migrateTo(db, db.$client, path, journalEntries().slice(0, -1));
   db.$client.exec(
     "CREATE TABLE binary_history (value text); INSERT INTO binary_history VALUES ('preserved')"
   );
