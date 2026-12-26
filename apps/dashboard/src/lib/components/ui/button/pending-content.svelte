@@ -149,26 +149,27 @@
   /**
    * Derived as the work ends, in the same pass that sees `pending` turn
    * false: set from an effect instead, the slot drew its rest icon for one
-   * pass in between and swapped a glyph in and straight out again.
+   * pass in between and swapped a glyph in and straight out again. What an
+   * effect says is that work was drawn running (`ran`), until its end has
+   * been held.
    */
-  let running = false;
-  let ended = $derived.by<"done" | "failed" | null>(() => {
-    if (pending) {
-      running = true;
+  let ran = $state(false);
+  const ended = $derived.by<"done" | "failed" | null>(() => {
+    if (pending || !ran) {
       return null;
     }
-    if (!running) {
-      return null;
-    }
-    running = false;
     return failed ? "failed" : "done";
   });
   $effect(() => {
-    if (ended === null) {
+    if (pending) {
+      ran = true;
+      return;
+    }
+    if (!ran) {
       return;
     }
     const held = setTimeout(() => {
-      ended = null;
+      ran = false;
     }, holdMs());
     return () => clearTimeout(held);
   });

@@ -151,7 +151,7 @@
     failed: boolean;
     href: string;
     id: string;
-    /** The tab's key in the strip: its id and which arrival of that id it is (`arrivals`). */
+    /** The tab's key in the strip: its id and how often that id has left the strip (`departures`). */
     key: string;
     label: string;
     named: boolean;
@@ -180,7 +180,7 @@
     const name = project?.name ?? (served?.ok ? served.value : null);
     return {
       id,
-      key: `${id}:${arrivals.get(id) ?? 0}`,
+      key: `${id}:${departures.get(id) ?? 0}`,
       href: projectHref(projectId, workspace.projectSearchOf(projectId)),
       label: name ?? "Project",
       named: name !== null,
@@ -220,7 +220,7 @@
     const state = sessionStatusOf(id);
     return {
       id,
-      key: `${id}:${arrivals.get(id) ?? 0}`,
+      key: `${id}:${departures.get(id) ?? 0}`,
       href: conversationHref(id, boardStore.instanceIndex, {
         machineId: ctx?.machine,
         cwd: ctx?.cwd,
@@ -244,21 +244,17 @@
    * exit is cancelled and the element kept, still pinned where `leavingTab`
    * took it out of the flow — drawn over a neighbour at the place it was
    * closed from, and not taking clicks. Now the closing tab finishes leaving
-   * and the new one arrives where the strip puts it.
+   * and the new one arrives where the strip puts it. Counted once the strip
+   * is drawn without the tab (the effect by `noteOrder`), never as the tabs
+   * are worked out, which Svelte may ask for more than once.
    */
-  const arrivals = new Map<string, number>();
-  let present = new Set<string>();
+  const departures = new Map<string, number>();
+  // @kept where the tabs stood is read once for each change (`flip`), and the tabs are made without it
   const tabs = $derived.by(() => {
     const ids = leaf.tabs;
     // The strip's first word of a new order, before its each block lays it
     // out (`noteOrder`).
     untrack(() => noteOrder([...ids]));
-    for (const id of ids) {
-      if (!present.has(id)) {
-        arrivals.set(id, (arrivals.get(id) ?? 0) + 1);
-      }
-    }
-    present = new Set(ids);
     return ids.map(resolve);
   });
 
@@ -800,6 +796,7 @@
     handed: string | null;
     removed: boolean;
   } | null = null;
+  /** The strip's order as last drawn. */
   let lastTabs = untrack(() => [...leaf.tabs]);
   /** The two ids of a tab re-addressed in place. */
   const renamedOut = new Set<string>();
@@ -825,7 +822,6 @@
     if (prev.length === next.length && prev.every((id, i) => id === next[i])) {
       return;
     }
-    lastTabs = next;
     if (prev.length === next.length) {
       const moved = prev.flatMap((id, i) => (next[i] === id ? [] : [i]));
       if (moved.length === 1 && !prev.includes(next[moved[0]])) {
@@ -855,6 +851,12 @@
   $effect(() => {
     const next = [...leaf.tabs];
     untrack(() => {
+      for (const id of lastTabs) {
+        if (!next.includes(id)) {
+          departures.set(id, (departures.get(id) ?? 0) + 1);
+        }
+      }
+      lastTabs = next;
       const pending = flip;
       if (!pending) {
         return;
