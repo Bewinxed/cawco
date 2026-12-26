@@ -68,13 +68,16 @@ export const agyWords = {
   notAtRoot: "Antigravity must start at the clone's root.",
   /**
    * The account's hook check showed agy does not run CawCo's hook, or does
-   * not obey it (`why`), so no session on the account starts.
+   * not obey it (`why`), so no session on the account starts until another
+   * agy is put on, the same version included.
    */
   hookNotHeld: (why: string) =>
-    `Antigravity didn't follow the safety hook on this account (${why}).`,
+    `Antigravity didn't follow the safety hook (${why}). Update or reinstall Antigravity, then start again.`,
   /** The account's hook check could not finish (`why`); the next start runs it again. */
   hookUnchecked: (why: string) =>
     `Couldn't check the safety hook on this Antigravity account (${why}). Start again to retry.`,
+  /** agy's file changed between its account's hook check and a start of it. */
+  replaced: "Antigravity was replaced. Send again to restart.",
   /** A workspace command ran and agy did not say CawCo's hook rewrote it. */
   commandNotRewritten:
     "Session stopped. A command ran without the sandbox rewrite.",

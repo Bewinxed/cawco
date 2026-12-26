@@ -39,7 +39,7 @@ import { systemProgram } from "@cawco/core/workspace-needs";
 import { Effect, Schema } from "effect";
 import { readHeld } from "../provider-accounts";
 import { fromPromise, type Rejected } from "../rejected";
-import { toolGate, toolPath } from "../tools";
+import { binStamp, toolGate, toolPath } from "../tools";
 import { type AgySessionFleet, placeAgyFleet } from "./agy-fleet";
 import { agyJudgeEnv, writeAgyHook } from "./agy-hook";
 import { type AgyFolders, engineDenies } from "./agy-rules";
@@ -63,13 +63,34 @@ const refuse = (message: string) => new AgyStartRefused({ message });
 /** A start's own step that failed: the start refused in that step's words. */
 const refusedBy = Effect.mapError((error: Rejected) => refuse(error.message));
 
-/** The installed agy a start runs, and its version; refused in the gate's words when it is missing or older than CawCo runs. */
+/** The installed agy a start runs, its version and its very file (tools.ts `ToolGate`); refused in the gate's words when it is missing or older than CawCo runs. */
 export const agyToStart = Effect.fn("agyToStart")(function* () {
   const gate = yield* fromPromise(() => toolGate(AGY_SPEC)).pipe(refusedBy);
-  if (gate.refused || !gate.path) {
+  if (gate.refused || !(gate.path && gate.program)) {
     return yield* refuse(gate.words ?? `${AGY_SPEC.name} isn't installed.`);
   }
-  return { bin: gate.path, version: gate.version };
+  return { bin: gate.path, program: gate.program, version: gate.version };
+});
+
+/** The agy a start runs ({@link agyToStart}). */
+export type AgyToStart = Effect.Success<ReturnType<typeof agyToStart>>;
+
+/**
+ * Refused unless the agy at `launch`'s path is still the very one its hook
+ * check passed on (agy-canary.ts `agyHookHeld`): asked right before each
+ * start of agy in an account's home, a running session's own restart of it
+ * included.
+ */
+export const agyAsChecked = Effect.fn("agyAsChecked")(function* (
+  launch: AgyLaunch
+) {
+  if (launch.program === undefined) {
+    return;
+  }
+  const now = yield* Effect.promise(() => binStamp(launch.bin));
+  if (now !== launch.program) {
+    return yield* refuse(agyWords.replaced);
+  }
 });
 
 /** Account `accountId`'s record written, owner-only: what every launch on it reads ({@link readAgySignIn}). */
@@ -609,13 +630,13 @@ const ownTmp = (home: string, instanceId: string): string =>
  * starts when agy or the account's method cannot run it.
  */
 export const agyLaunch = Effect.fn("agyLaunch")(function* (
+  agy: AgyToStart,
   accountId: string,
   instanceId: string,
   extras: Readonly<Record<string, string>>,
   bounded: boolean,
   place: AgySessionPlace | undefined
 ): Effect.fn.Return<AgyLaunch, AgyStartRefused> {
-  const agy = yield* agyToStart();
   const signIn = yield* readAgySignIn(accountId);
   const home = yield* prepareAgyHome(accountId, signIn);
   const dir = place ? yield* prepareAgySession(accountId, home, place) : home;
@@ -631,6 +652,7 @@ export const agyLaunch = Effect.fn("agyLaunch")(function* (
   }
   const launch: AgyLaunch = {
     bin: agy.bin,
+    program: agy.program,
     args: agyArgs(dir, home),
     env: withCommandEnv(
       agyEnvironment(signIn, home, {

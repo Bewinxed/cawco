@@ -90,9 +90,9 @@ workspace command ran unjudged, or ran rewritten without agy's notice of
 the rewrite on its output (`agy-runtime.ts` `#proven`, `agy-frames.ts`
 `carriesHookNotice`). It also proves its hook holds on each account before
 a session there starts: one scratch prompt whose command the judge rewrites
-and whose write it denies, the verdict kept per account, sign-in method and
-agy version (`agy-canary.ts` `agyHookHeld`, run by `agy-sessiond.ts`
-`spawnAgy`).
+and whose write it denies, the verdict, pass or fail, kept per account,
+sign-in method and agy program, the very file, so a reinstall is checked anew
+(`agy-canary.ts` `agyHookHeld`, run by `agy-sessiond.ts` `spawnAgy`).
 
 **Workspace boundary, files.** Every file tool and its path arguments are
 judged by the workspace's policy, whose table of each harness's file tools is

@@ -693,8 +693,9 @@ export const spawnAgy = async (
     (own || !accountId
       ? agyOwnLaunch(ctx.instanceId, commandEnv(ctx))
       : agyHookHeld(accountId).pipe(
-          Effect.andThen(
+          Effect.flatMap((agy) =>
             agyLaunch(
+              agy,
               accountId,
               ctx.instanceId,
               commandEnv(ctx),

@@ -123,6 +123,12 @@ export type AgyMcpServer = InferOutput<typeof MCP_SERVER>;
  */
 const LAUNCH = object({
   bin: string(),
+  /**
+   * The very file at `bin` the account's hook check passed on (agent
+   * tools.ts `binStamp`), which each start of agy must still find there;
+   * absent for agy's own default home, where no hook of CawCo's runs.
+   */
+  program: optional(string()),
   args: array(string()),
   env: record(string(), string()),
   home: string(),
