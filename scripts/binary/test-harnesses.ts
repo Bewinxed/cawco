@@ -23,6 +23,12 @@
  * anyway, so no rig could see a machine that never got its first sync
  * (2026-10-22: two machines added over SSH, every session on them refused).
  *
+ * THE REAL CLAUDE ADAPTER RUNS TOO, on a machine whose agent is started with
+ * `CAWCO_TEST_CLAUDE=real` (e2e-test.sh `sign_in`): it takes the stub's place
+ * there, and its sessions are the Claude Code installed on the machine. A
+ * stub alone says nothing of what the adapter does at a session's start, as
+ * it takes one back, and at its end, where nightly 10715's agent ended.
+ *
  * Every adapter is a {@link Harness}, checked as one: an ability the daemon
  * reaches that the real adapters have and this stub does not is an optional
  * member of the interface, which this stub simply has none of (no provider
@@ -47,6 +53,7 @@ import {
   noCarry,
   type SessiondAdoption,
 } from "../../packages/agent/src/harness";
+import { claudeHarness } from "../../packages/agent/src/harnesses/claude";
 import { identityEnv } from "../../packages/agent/src/harnesses/command-env";
 import { neutralSubagentChange } from "../../packages/agent/src/harnesses/neutral-subagents";
 import { registryOf } from "../../packages/agent/src/harnesses/service";
@@ -95,101 +102,8 @@ type Session = Awaited<ReturnType<Harness["spawn"]>>;
  */
 const keepers = new KeeperPool();
 
-/** A line of a message the session runs as a tool call, as a model calls a tool its prompt names: `cawco tool <name> [json]`. */
-const TOOL_LINE = /^cawco tool (\S+)(?: (.+))?$/u;
-
-/** The command every session's process runs: what its exec'd argv[0] reads. */
+/** The command every session's process runs. */
 const SESSION_COMMAND = "sleep";
-
-/**
- * The environment this agent process handed `spawnProc` for each session it
- * started, by procId. A child's /proc environ is its keeper's until it execs,
- * so the environment a session was given is what was handed over, not what
- * /proc shows right after the spawn. A session this process adopted (it was
- * started by an agent before a restart) has none here.
- */
-const spawnedEnv = new Map<string, Record<string, string>>();
-
-/**
- * The environment of a session this agent process did not start, read once
- * off its held process: only once that process is the exec'd
- * {@link SESSION_COMMAND} (its argv[0] says so), for before its exec the
- * environ is still its keeper's. Else one line saying what the process is.
- */
-const heldEnvironment = async (
-  pid: number
-): Promise<{ env: Record<string, string> } | { line: string }> => {
-  const cmdline = await Bun.file(`/proc/${pid}/cmdline`)
-    .text()
-    .catch(() => undefined);
-  if (cmdline === undefined) {
-    return { line: `the session's process ${pid} is gone` };
-  }
-  const argv0 = cmdline.split("\0")[0] ?? "";
-  if (argv0.split("/").at(-1) !== SESSION_COMMAND) {
-    return {
-      line: `the session's process ${pid} runs ${JSON.stringify(argv0)}, not the exec'd ${SESSION_COMMAND}`,
-    };
-  }
-  const environ = await Bun.file(`/proc/${pid}/environ`)
-    .text()
-    .catch(() => undefined);
-  if (environ === undefined) {
-    return { line: `the session's process ${pid} is gone` };
-  }
-  return {
-    env: Object.fromEntries(
-      environ.split("\0").flatMap((pair) => {
-        const at = pair.indexOf("=");
-        return at > 0 ? [[pair.slice(0, at), pair.slice(at + 1)]] : [];
-      })
-    ),
-  };
-};
-
-/**
- * The tool calls `text` names, run one by one as the session itself: the
- * agent's own binary's `cawco tool`, in the session's own environment (its
- * id, its credential and its hub): the one this agent handed `spawnProc`
- * ({@link spawnedEnv}), or for a session adopted after a restart, its held
- * process's ({@link heldEnvironment}), so it acts with the credential it was
- * started with, as a real harness's process does. Each call's output, or its
- * error, is a line of the turn's answer; the turn ends after the last one, as
- * a model's ends after its tool calls.
- */
-const toolCalls = async (procId: string, text: string): Promise<string[]> => {
-  const calls = text.split("\n").flatMap((line) => {
-    const call = TOOL_LINE.exec(line.trim());
-    return call ? [call] : [];
-  });
-  if (calls.length === 0) {
-    return [];
-  }
-  const proc = await keepers.holding(procId);
-  if (!proc) {
-    return [`no keeper holds the session's process ${procId}`];
-  }
-  let env = spawnedEnv.get(procId);
-  if (!env) {
-    const held = await heldEnvironment(proc.pid);
-    if ("line" in held) {
-      return [held.line];
-    }
-    ({ env } = held);
-  }
-  const said: string[] = [];
-  for (const [, name, json] of calls) {
-    // tool answer: words (what the session's model would read, put in its turn)
-    const run = await Bun.$`${process.execPath} tool ${name} ${json ?? "{}"}`
-      .env(env)
-      .nothrow()
-      .quiet();
-    said.push(
-      `${name}: ${(run.exitCode === 0 ? run.stdout : run.stderr).toString().trim()}`
-    );
-  }
-  return said;
-};
 
 /**
  * The conversation a session runs on, as the Claude adapter's CLI names it:
@@ -252,9 +166,8 @@ function session(
     // A turn, as far as a session with no model takes one: the message goes
     // to its process through the keeper that holds it (the write is acked
     // only by a keeper that answers and holds that child alive), the session
-    // says it read it as it starts the turn, as a real harness does, makes
-    // the tool calls the message names ({@link toolCalls}), answers with the
-    // words it was sent and what each call said, and ends the turn.
+    // says it read it as it starts the turn, as a real harness does, answers
+    // with the words it was sent, and ends the turn.
     send: (message) => {
       const text =
         typeof message.message.content === "string"
@@ -270,10 +183,9 @@ function session(
             read: [message.uuid],
           });
         })
-        .then(() => toolCalls(procId, text))
         .then(
-          (said) => {
-            const answer = [`test answered: ${text}`, ...said].join("\n");
+          () => {
+            const answer = `test answered: ${text}`;
             ctx.frame({
               type: "assistant",
               uuid: crypto.randomUUID(),
@@ -293,7 +205,6 @@ function session(
     },
     stop: async () => {
       await endProc(client, procId);
-      spawnedEnv.delete(procId);
       ctx.closed?.();
     },
     withdrawPermission: () => undefined,
@@ -504,7 +415,6 @@ for (const kind of HARNESSES) {
         cwd: ctx.cwd,
         env,
       });
-      spawnedEnv.set(procId, env);
       return session(held, ctx.instanceId, ctx, client, opened(spec, ctx));
     },
     // The agent came back: the child is still there, on whichever keeper
@@ -528,7 +438,12 @@ for (const kind of HARNESSES) {
     renameSession: () => Promise.resolve(),
     tagSession: () => Promise.resolve(),
   };
-  registry.set(kind, adapter);
+  registry.set(
+    kind,
+    kind === "claude" && process.env.CAWCO_TEST_CLAUDE === "real"
+      ? claudeHarness
+      : adapter
+  );
 }
 /** What harnesses/index.ts exports, of these stand-ins (build-binary.ts proves it every export of that one's). */
 export const { harnesses, harness, HarnessesLayer } = registryOf(registry);

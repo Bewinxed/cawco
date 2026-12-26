@@ -134,8 +134,8 @@ if (verb === "keys") {
   // its release's manifest is written from), and its `binary-pins` (run from
   // it before the swap) finds nothing pinned to put on, as a build of this
   // tree does on the test's machines, which have no harness. Run as the hub,
-  // a mode first leaves the database or its disk as a build that then fails
-  // would, through the test's own runner and e2e-db-rows.ts (the machines have
+  // it first leaves the database or its disk as a build that then fails
+  // would (its mode), through the test's own runner and e2e-db-rows.ts (the machines have
   // no sqlite3), each step one a restarted hub may repeat:
   // - `migrates`: one applied migration newer than the build before it knows,
   //   and a row of the trial's (`e2e-trial-row`);
@@ -167,21 +167,19 @@ fi
     fallocate -l $((free - copy + 65536)) "$dir/e2e-filler"
   fi`,
   };
-  const step = mode ? asHub[mode] : undefined;
-  if (mode && !step) {
+  const step = asHub[mode];
+  if (!step) {
     throw new Error(`unknown broken-binary mode ${mode}`);
   }
   await writeFile(
     outFile,
-    step
-      ? `#!${systemProgram("sh")}
+    `#!${systemProgram("sh")}
 ${buildInfo}if [ "$1" = hub ]; then
   db="\${CAWCO_DB_PATH:-$HOME/.local/share/cawco/cawco.db}"
   ${step}
 fi
 exit 1
-`
-      : `#!${systemProgram("sh")}\n${buildInfo}exit 1\n`,
+`,
     { mode: 0o755 }
   );
 } else {

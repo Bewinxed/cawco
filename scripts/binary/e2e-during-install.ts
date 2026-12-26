@@ -1,6 +1,6 @@
 /**
- * Asks the hub to start sessions on a machine the moment its update phase becomes `installing`, and writes
- * down what each got. Run inside a container by the installed binary acting as bun (BUN_BE_BUN=1). It polls
+ * Asks the hub to start sessions on a machine from the moment its update phase becomes `installing` until it is no
+ * more, one every {@link START_EVERY_MS} (about a dozen over an install), and writes down what each got. Run inside a container by the installed binary acting as bun (BUN_BE_BUN=1). It polls
  * the hub's update state every 20 ms with no other sleep, so the window between the machine saying
  * `installing` and the restart it is about to cause is hit by construction, not by luck.
  *
@@ -24,6 +24,8 @@ import { refusalOf } from "./own-refusal";
 
 const [, , hub, machineId, prefix] = Bun.argv;
 const POLL_MS = 20;
+/** How far apart the starts go: the first at once, the others over the whole install, each side of the hub's restart. */
+const START_EVERY_MS = 1500;
 const ANSWER_MS = 150;
 const DEADLINE = Date.now() + 900_000;
 
@@ -126,6 +128,7 @@ let sawInstalling = false;
 let left = 0;
 let firstSeen = 0;
 let lastSeen = 0;
+let sentAt = 0;
 while (Date.now() < DEADLINE) {
   const before = await phase();
   let gone = false;
@@ -139,6 +142,10 @@ while (Date.now() < DEADLINE) {
         left = 0;
         firstSeen ||= Date.now();
         lastSeen = Date.now();
+        if (Date.now() - sentAt < START_EVERY_MS) {
+          break;
+        }
+        sentAt = Date.now();
         sent += 1;
         const id = `${prefix}-${sent}`;
         const { answer, refused } = await fire(id);
