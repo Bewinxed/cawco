@@ -103,6 +103,9 @@ export const heldWords = {
   /** Programs, and containers that have it mounted. */
   programs: (programs: readonly string[]) =>
     `${namedAndMore(programs)} running in it`,
+  /** Of the files it changed, after their count: those the person has deleted in its folder. */
+  goneSince: (paths: readonly string[], folder: string) =>
+    `${paths.length} of them deleted in ${folder} since the work began (${namedAndMore(paths)})`,
   /** What it holds changed between two readings of it. */
   meanwhile: "files written in it just now",
   /** Its machine would not put it away by itself: nothing makes it again. */

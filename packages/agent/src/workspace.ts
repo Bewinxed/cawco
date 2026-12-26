@@ -266,10 +266,12 @@ import {
   ownCutProblem,
 } from "./interrupted-cut";
 import {
+  type FolderWork as ChangeWork,
   caughtUp,
   endView,
   ensureView,
   finishRemoval,
+  goneSince,
   keepSince,
   type Layer,
   type LayerForm,
@@ -2642,11 +2644,20 @@ const holding = async (
     ) {
       return { ...NOTHING_APART, held: NOTHING_HELD };
     }
+    const work = await workOf(workspace.id, access.layer);
+    const gone = await goneSince(access.layer, work);
     return {
       ...NOTHING_APART,
       held: {
         ...NOTHING_HELD,
-        dirty: await workCount(workspace.id, access.layer),
+        dirty: countOf(work),
+        ...(gone.length > 0
+          ? {
+              also: [
+                heldWords.goneSince(gone.map(pathWords), access.layer.folder),
+              ],
+            }
+          : {}),
       },
     };
   }
@@ -3234,10 +3245,8 @@ const markedInCopy = async (
 };
 
 /** How much a folder workspace holds that its folder does not have: each file, link and folder one. */
-const workCount = async (id: string, layer: Layer): Promise<number> => {
-  const { anew, changed, folders } = await workOf(id, layer);
-  return anew.length + changed.length + folders.length;
-};
+const countOf = ({ anew, changed, folders }: ChangeWork): number =>
+  anew.length + changed.length + folders.length;
 
 /** The attributes and permissions of what the delegate wrote (`tree`) and of the folders it is in, by path in `folder`; but for a folder that has them there too, whose permissions are its own to change. */
 const writtenMarks = async (
@@ -3815,7 +3824,7 @@ const closedBefore = async (
     held: await keepHeld(workspace, access, {
       ...NOTHING_HELD,
       also: [carryWords.cutShortMissing],
-      dirty: await workCount(workspace.id, layer),
+      dirty: countOf(await workOf(workspace.id, layer)),
       notBack:
         unread === undefined
           ? carryWords.cutShortFailed(carry, failed)
@@ -3947,6 +3956,7 @@ const readAndClose = async (
     saved: { carry, forOlder, head },
   } = kept;
   const answer: WorkspaceArchived = {
+    ...(layer.kind === "folder" && held.also ? { also: held.also } : {}),
     carry,
     ...(forOlder.length > 0 ? { forOlder } : {}),
     ...(head ? { head } : {}),

@@ -829,8 +829,25 @@ const toSave = async (
   return [...held].filter((path) => !isIn(path));
 };
 
+/** The files F has no more that a landing puts back there, each settled by the delegate so. */
+const backBy = (
+  read: readonly { conflicts: readonly Conflict[]; step: Step }[]
+): string[] =>
+  read.flatMap(({ conflicts, step: { change } }) =>
+    change.change === "write" &&
+    conflicts.some(
+      ({ now, path }) => path === change.path && now.folder === "gone"
+    )
+      ? [change.path]
+      : []
+  );
+
 /** What landings did that no report the hub has says yet, when they did nothing. */
-const NOTHING_DONE = { changed: [], left: [], told: 0 };
+const NOTHING_DONE: NonNullable<Layer["landings"]> = {
+  changed: [],
+  left: [],
+  told: 0,
+};
 
 /**
  * `layer` as the hub knows its landings, which had the answer `heard` last
@@ -950,6 +967,13 @@ const answered = async (
 ): Promise<WorkspaceLanded> => {
   const { folder, kept, landings = NOTHING_DONE } = layer;
   const finished = conflicts.length === 0;
+  const changed = asLast(
+    finished ? landings.changed : landings.changed.slice(landings.told)
+  );
+  const written = new Set(
+    changed.flatMap(({ change, path }) => (change === "write" ? [path] : []))
+  );
+  const back = [...new Set(landings.back)].filter((one) => written.has(one));
   const answer = randomBytes(8).toString("hex");
   await writeLayer(id, {
     ...layer,
@@ -961,13 +985,12 @@ const answered = async (
   });
   return {
     answer,
-    changed: asLast(
-      finished ? landings.changed : landings.changed.slice(landings.told)
-    ),
+    changed,
     conflicts: conflicts.map(shownAs),
     folder,
     ...(kept ? { kept } : {}),
     ...(finished ? { left: [...new Set(landings.left)].sort() } : {}),
+    ...(finished && back.length > 0 ? { back } : {}),
     refused: [...refused],
     ...(unsure.length > 0 ? { unsure: [...unsure] } : {}),
   };
@@ -1023,10 +1046,12 @@ export const landChanges = async (
         : step
     )
   );
+  const done = layer.landings ?? NOTHING_DONE;
   const saved = await withSaved(
     id,
     {
       ...layer,
+      landings: { ...done, back: [...(done.back ?? []), ...backBy(read)] },
       going: [...anew, ...steps.map(({ change }) => change)],
       staging: newStaging(),
       modes: {

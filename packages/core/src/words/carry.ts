@@ -208,9 +208,10 @@ export const carryWords = {
     title: string,
     carry: string,
     machine: string,
-    copy: FolderCopy
+    copy: FolderCopy,
+    also: readonly string[] = []
   ) =>
-    `Workspace ${ws} of “${title}” retired: its work lands none, so the files it changed were saved to the carry ${carry} on ${machine} (its README says how to take each one back). ${goneWords("Its", copy)}; the folder itself is as it was. A handoff or a follow-up to it starts a new ${copy.form === "overlay" ? "view" : "copy"} with those files.`,
+    `Workspace ${ws} of “${title}” retired: its work lands none, so the files it changed${also.map((words) => `, ${words},`).join("")} were saved to the carry ${carry} on ${machine} (its README says how to take each one back). ${goneWords("Its", copy)}; the folder itself is as it was. A handoff or a follow-up to it starts a new ${copy.form === "overlay" ? "view" : "copy"} with those files.`,
   /** That notice's headline. */
   folderHeadline: (ws: string, carry: string, machine: string) =>
     `Workspace ${ws} retired; the files it changed are in the carry ${carry} on ${machine}.`,

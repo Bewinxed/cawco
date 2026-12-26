@@ -179,6 +179,8 @@ const SUBJECTS_READ = 5;
  * work that is nowhere else, its row held and `held` naming the work.
  */
 export interface ArchivedWorkspace {
+  /** What else its starter is told of the files in `carry` (core `WorkspaceArchived`). */
+  also?: readonly string[] | undefined;
   carry: string | null;
   held?: HeldWork;
   /** What of its clone git ignored that went into its carry (core `IgnoredSaved`). */
@@ -971,8 +973,11 @@ export const createWorkspaces = ({
    */
   const carryNotice = (
     workspace: WorkspaceRow,
-    carry: string,
-    ignored: IgnoredSaved | undefined
+    {
+      also,
+      carry,
+      ignored,
+    }: Pick<ArchivedWorkspace, "also" | "ignored"> & { carry: string }
   ): void => {
     const machine = machineName(db, workspace.machineId);
     const copy = folderCopyOf(workspace);
@@ -984,7 +989,8 @@ export const createWorkspaces = ({
               latest.title,
               carry,
               machine,
-              copy
+              copy,
+              also
             ),
             headline: carryWords.folderHeadline(
               shortId(workspace.id),
@@ -2112,6 +2118,7 @@ export const createWorkspaces = ({
       }) ?? workspace;
     workspaceChanged?.(archived);
     const closed: ArchivedWorkspace = {
+      also: answer.also,
       workspace: archived,
       carry,
       ignored: answer.ignored,
@@ -2684,7 +2691,7 @@ export const createWorkspaces = ({
       closed.carry &&
       !(noOne || closed.told || toldCarried(workspace, closed.workspace))
     ) {
-      carryNotice(closed.workspace, closed.carry, closed.ignored);
+      carryNotice(closed.workspace, { ...closed, carry: closed.carry });
     }
     const retired: Settled = { kind: "retired", carry: closed.carry };
     if (closed.missing) {

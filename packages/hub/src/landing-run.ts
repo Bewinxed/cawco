@@ -1176,8 +1176,17 @@ export const createLandingRun = ({
     if (!landing) {
       return { kind: "retry", text: folderConflictWords.olderAgent(machine) };
     }
-    const { answer, changed, conflicts, folder, kept, left, refused, unsure } =
-      landing;
+    const {
+      answer,
+      back,
+      changed,
+      conflicts,
+      folder,
+      kept,
+      left,
+      refused,
+      unsure,
+    } = landing;
     if (conflicts.length > 0) {
       return {
         kind: "retry",
@@ -1185,7 +1194,7 @@ export const createLandingRun = ({
         text: `${folderConflictWords.heldOff(conflicts, folder, changed)}${folderConflictWords.kept(kept, folder, machine)}`,
       };
     }
-    const rest = `${folderConflictWords.left(left, folder)}${folderConflictWords.kept(kept, folder, machine)}${folderConflictWords.refused(refused, folder)}${folderConflictWords.unsure(unsure, folder)}`;
+    const rest = `${folderConflictWords.back(back, folder)}${folderConflictWords.left(left, folder)}${folderConflictWords.kept(kept, folder, machine)}${folderConflictWords.refused(refused, folder)}${folderConflictWords.unsure(unsure, folder)}`;
     return {
       kind: "done",
       answer,

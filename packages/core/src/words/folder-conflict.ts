@@ -34,10 +34,24 @@ const versionWords = (version: ChangeVersion): string => {
   }
 };
 
-const alsoChanged = (count: number, where: string): string =>
-  count === 1
-    ? `a file you changed was also changed ${where}`
-    : `${count} files you changed were also changed ${where}`;
+/** Whether the folder has the file no more. */
+const isGone = ({ yours }: WorkspaceConflict): boolean => yours.kind === "gone";
+
+const alsoChanged = (
+  conflicts: readonly WorkspaceConflict[],
+  where: string
+): string => {
+  const gone = conflicts.filter(isGone).length;
+  const [files, were] =
+    conflicts.length === 1
+      ? ["a file", "was"]
+      : [`${conflicts.length} files`, "were"];
+  let done = "also changed";
+  if (gone > 0) {
+    done = gone === conflicts.length ? "deleted" : "also changed or deleted";
+  }
+  return `${files} you changed ${were} ${done} ${where}`;
+};
 
 /** What of `changed` was written and what deleted, counted. */
 const writtenAndDeleted = (changed: readonly ChangedPath[]): string => {
@@ -74,9 +88,21 @@ export const folderConflictWords = {
   ): string =>
     [
       landed.length > 0
-        ? `Landed in part: ${landed.length} ${landed.length === 1 ? "path" : "paths"} in ${folder}, ${writtenAndDeleted(landed)}. Then ${alsoChanged(conflicts.length, "there")} as it was being landed, so it and the rest were left.`
-        : `Not landed: ${alsoChanged(conflicts.length, `in ${folder}`)} since you started, so nothing was written there.`,
-      "Each is below as the folder has it now and as you left it; there is no common version to merge from. Settle each, then call finish_item again. Where the folder's version should stand, or both merged, write that at its path. Where yours should take the folder's place, a deletion too, name the path in finish_item's `replace`. Handing in the same version again settles nothing. What you replace is saved in a carry first.",
+        ? `Landed in part: ${landed.length} ${landed.length === 1 ? "path" : "paths"} in ${folder}, ${writtenAndDeleted(landed)}. Then ${alsoChanged(conflicts, "there")} as it was being landed, so it and the rest were left.`
+        : `Not landed: ${alsoChanged(conflicts, `in ${folder}`)} since you started, so nothing was written there.`,
+      [
+        "Each is below as the folder has it now and as you left it; there is no common version to merge from. Settle each, then call finish_item again.",
+        ...(conflicts.some(isGone)
+          ? [
+              "Where a file was deleted there and should stay so, delete yours too. Where it should come back, name the path in finish_item's `replace`.",
+            ]
+          : []),
+        ...(conflicts.every(isGone)
+          ? ["Handing in the same version again settles nothing."]
+          : [
+              "Where the folder's version should stand, or both merged, write that at its path. Where yours should take the folder's place, a deletion too, name the path in finish_item's `replace`. Handing in the same version again settles nothing. What you replace is saved in a carry first.",
+            ]),
+      ].join(" "),
       folderConflictWords.versions(conflicts, folder),
     ].join("\n\n"),
   /** What landed, counted: a landing can be thousands of paths, and the ones that need someone are named after it. */
@@ -86,6 +112,11 @@ export const folderConflictWords = {
     machine: string
   ): string =>
     `Landed: ${changed.length} ${changed.length === 1 ? "path" : "paths"} of this workspace's changes ${changed.length === 1 ? "is" : "are"} in ${folder} on ${machine}, ${writtenAndDeleted(changed)}.`,
+  /** What a landing put in the folder though someone had deleted it there: nothing when it put none. */
+  back: (paths: readonly string[] | undefined, folder: string): string =>
+    paths?.length
+      ? `\nBack in ${folder}, though deleted there since the work began:${listed(paths)}`
+      : "",
   /** What a landing left out: nothing when nothing was. */
   refused: (paths: readonly string[] | undefined, folder: string): string =>
     paths?.length
@@ -130,6 +161,6 @@ export const folderConflictWords = {
     folder: string
   ): string =>
     conflicts?.length
-      ? ` ${conflicts.length === 1 ? "A file you changed" : `${conflicts.length} files you changed`} may have changed in ${folder} too since you started. Yours is what you see at the path, and the folder keeps its own. Both are below.\n\n${folderConflictWords.versions(conflicts, folder)}\n`
+      ? ` ${conflicts.length === 1 ? "A file you changed" : `${conflicts.length} files you changed`} may have changed${conflicts.some(isGone) ? ", or been deleted," : ""} in ${folder} too since you started. Yours is what you see at the path, and the folder keeps its own. Both are below.\n\n${folderConflictWords.versions(conflicts, folder)}\n`
       : "",
 };
