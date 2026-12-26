@@ -235,15 +235,28 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
    * whatever port the origin moves to: loaded on a port its origin no
    * longer holds, its entry is sent on to where the origin stands now, and
    * the pass it sets follows the artifact's page there (preview.ts
-   * `movedOn`), as the person's tab goes to the artifact's own tab.
+   * `movedOn`), as the person's tab goes to the artifact's own tab. It
+   * enters while the session reads the artifact; one `handed` to it, or its
+   * own making, it needs no such right to.
    */
-  const browseAt = (instance: InstanceRow, row: ArtifactRow) => {
+  const browseAt = (
+    instance: InstanceRow,
+    row: ArtifactRow,
+    handed = false
+  ) => {
     const way = wayInto(row);
     if (way instanceof ElysiaStatus) {
       return way;
     }
     const { address, path, directions, scope } = way;
-    const entry = mintSessionTicket(instance.id, scope);
+    const entry = mintSessionTicket(
+      instance.id,
+      {
+        artifact: row.heldFor ?? row.id,
+        whileRead: !(handed || row.madeBy === instance.id),
+      },
+      scope
+    );
     const origin =
       address.origin ??
       previewRoute(address, new URL(dashboardUrl(ctx.registry)))?.origin;

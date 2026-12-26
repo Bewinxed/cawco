@@ -196,17 +196,25 @@ export interface Asker {
   page: string | null;
 }
 
-/** A session's ticket (`artifact_browse`). */
-const SessionTicketBodySchema = BaseBodySchema.extend({
+/** A ticket into the origins it names, a session's and a picture's alike. */
+const ScopedBodySchema = BaseBodySchema.extend({
   /** The session it was given to. */
   a: z.string(),
   /** The origins (their keys) its pass opens. */
   s: z.array(z.string()),
 });
+
+/** A session's ticket (`artifact_browse`). */
+const SessionTicketBodySchema = ScopedBodySchema.extend({
+  /** The artifact it was given for (db/schema.ts `previewPasses.artifactId`). */
+  w: z.string(),
+  /** Its session reads the artifact as it enters, or enters no more; absent for one it was handed, or made. */
+  r: z.literal(true).optional(),
+});
 type SessionTicketBody = z.infer<typeof SessionTicketBodySchema>;
 
 /** A picture's ticket ({@link mintPictureTicket}): `a` the session whose artifact it draws. */
-const PictureTicketBodySchema = SessionTicketBodySchema.extend({
+const PictureTicketBodySchema = ScopedBodySchema.extend({
   /** The one place it enters, a path on its origin: the artifact's. */
   p: z.string(),
 });
@@ -275,19 +283,23 @@ export const mintTicket = ({ deviceId, page }: Asker): PreviewTicket => {
 };
 
 /**
- * A ticket for session `instanceId`'s own browser, into the origins `scope`
- * names (their keys) alone: its pass lapses when the ticket would have,
- * {@link SESSION_PASS_MS} from now.
+ * A ticket for session `instanceId`'s own browser to open `artifact`, into
+ * the origins `scope` names (their keys) alone: its pass lapses when the
+ * ticket would have, {@link SESSION_PASS_MS} from now. `whileRead`: it enters
+ * only while its session reads the artifact ({@link PassLock.sessionReads}).
  */
 export const mintSessionTicket = (
   instanceId: string,
+  { artifact, whileRead }: { artifact: string; whileRead: boolean },
   scope: string[],
   now = Date.now()
 ): PreviewTicket => {
   const expiresAt = now + SESSION_PASS_MS;
   const body: SessionTicketBody = {
     a: instanceId,
+    ...(whileRead ? { r: true } : {}),
     s: scope,
+    w: artifact,
     n: randomBytes(16).toString("base64url"),
     i: now,
     e: expiresAt,
@@ -402,7 +414,9 @@ export type TicketRefusal =
   /** A session's or a picture's ticket spent on a name outside its scope, or a picture's on another place than its artifact's. */
   | "outside"
   /** A session's ticket whose session has ended. */
-  | "ended";
+  | "ended"
+  /** A session's ticket for an artifact it reads no more. */
+  | "unread";
 
 /**
  * The origins a session's ticket opens, its own first (the artifact's,
@@ -468,6 +482,8 @@ export interface PassLock extends PassCheck {
   passes: PreviewPassesDb;
   /** Whether session `instanceId` still runs: a session's ticket opens nothing once it ended. */
   sessionLive: (instanceId: string) => boolean;
+  /** Whether session `instanceId` reads artifact `artifactId` (artifacts service `reads`): what was granted may have been taken back since. */
+  sessionReads: (instanceId: string, artifactId: string) => boolean;
 }
 
 /** The prefix of each session's own pass cookie, `Secure` or over plain http: among the dashboard's names (core `DASHBOARD_COOKIE`). */
@@ -708,7 +724,12 @@ const passFor = (
     return {
       cookie,
       expiresAt,
-      held: { deviceId: null, instanceId, opens: scope },
+      held: {
+        artifactId: "w" in spending.session ? spending.session.w : null,
+        deviceId: null,
+        instanceId,
+        opens: scope,
+      },
       replacing: tokensUnder(request, (name) => name === cookie)[0] ?? null,
     };
   }
@@ -717,6 +738,7 @@ const passFor = (
     cookie,
     expiresAt: now + PASS_MS,
     held: {
+      artifactId: null,
       deviceId: spending.deviceId,
       instanceId: null,
       opens: "every" as const,
@@ -751,6 +773,24 @@ const refusedEntry = (
     : { refused, response: lockedResponse() };
 };
 
+/** Why `ticket`, a session's or a picture's, does not enter origin `key` now; null where it does. */
+const keptOut = (
+  ticket: SessionTicketBody | PictureTicketBody,
+  lock: PassLock,
+  key: string
+): TicketRefusal | null => {
+  if (!ticket.s.includes(key)) {
+    return "outside";
+  }
+  if (!("w" in ticket)) {
+    return null;
+  }
+  if (!lock.sessionLive(ticket.a)) {
+    return "ended";
+  }
+  return ticket.r && !lock.sessionReads(ticket.a, ticket.w) ? "unread" : null;
+};
+
 /**
  * `GET /__cawco/enter?ticket=…[&next=<path>]` on a held name or port (origin
  * `key`): a new pass, the one the browser presented under the same cookie
@@ -758,7 +798,7 @@ const refusedEntry = (
  * and still live, which stays; and a redirect to `next`, or a bare 204 when
  * it names none (an entry made beside a frame); else the locked page and
  * the refusal's word for the journal. A session's ticket enters only on a
- * name of its scope, and only while its session runs; a picture's on a name
+ * name of its scope, and only while its session runs and reads the artifact; a picture's on a name
  * of its scope, for its artifact's place alone, its session running or not.
  * A session's ticket spent already, loaded by the browser it let in, sends
  * it on to `next` and sets nothing ({@link refusedEntry}).
@@ -775,21 +815,15 @@ export const enter = (
   if ("refused" in spending) {
     return refusedEntry(request, ticket, spending.refused, lock, key, now);
   }
-  if ("session" in spending && !spending.session.s.includes(key)) {
-    return { response: lockedResponse(), refused: "outside" };
+  const kept = "session" in spending && keptOut(spending.session, lock, key);
+  if (kept) {
+    return { response: lockedResponse(), refused: kept };
   }
   const next = url.searchParams.get("next");
   const picture =
     "session" in spending && "p" in spending.session ? spending.session : null;
   if (picture && pathOf(placeOf(url, next ?? "/")) !== picture.p) {
     return { response: lockedResponse(), refused: "outside" };
-  }
-  if (
-    "session" in spending &&
-    !picture &&
-    !lock.sessionLive(spending.session.a)
-  ) {
-    return { response: lockedResponse(), refused: "ended" };
   }
   const secure = secureFor(request, lock);
   const pass = passFor(request, spending, now, secure, lock.hubId);

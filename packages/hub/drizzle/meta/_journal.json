@@ -4110,6 +4110,13 @@
       "when": 1798266490866,
       "tag": "0594_session_workplace",
       "breakpoints": true
+    },
+    {
+      "idx": 595,
+      "version": "6",
+      "when": 1798277592647,
+      "tag": "0595_preview_pass_artifact",
+      "breakpoints": true
     }
   ]
 }

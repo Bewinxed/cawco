@@ -36,6 +36,10 @@ export interface PreviewPassesDb {
     now: Date,
     key: string | undefined
   ) => LivePass | undefined;
+  /** Session `instanceId`'s passes, each with the artifact it was given for (null: a picture's). */
+  readonly ofSession: (
+    instanceId: string
+  ) => { artifactId: string | null; id: string }[];
   /**
    * A pass given at an entry, `replacing` (the token hash the browser
    * presented, if any) gone in the same write, and every lapsed pass with
@@ -118,6 +122,12 @@ export const previewPassesDb = (
       .get();
     return found && { ...found.pass, browser: found.kind === "browser" };
   },
+  ofSession: (instanceId) =>
+    db
+      .select({ artifactId: previewPasses.artifactId, id: previewPasses.id })
+      .from(previewPasses)
+      .where(eq(previewPasses.instanceId, instanceId))
+      .all(),
   person: (deviceId, now) =>
     db
       .select({ id: previewPasses.id })

@@ -143,9 +143,14 @@ export interface ArtifactServiceDeps {
   /**
    * Where session `instance`'s own browser opens artifact `row`, which it
    * may read (`artifact_browse`, preview-browse.ts `browseAt`): its address, behind
-   * a one-time entry and a pass of the session's own in host mode.
+   * a one-time entry and a pass of the session's own in host mode. `handed`:
+   * a file of the session's inputs, which it opens whatever else it reads.
    */
-  browse: (instance: InstanceRow, row: ArtifactRow) => Browsed | BrowseProblem;
+  browse: (
+    instance: InstanceRow,
+    row: ArtifactRow,
+    handed?: boolean
+  ) => Browsed | BrowseProblem;
   /** Whether design graph `id`'s build held does for `view` as it is (stage-builds.ts `shows`); true for anything the hub builds nothing of. */
   buildShows: (id: string, view: BuildView) => boolean;
   /** How design graph `id` stands for `view` from its build, once that is known (stage-builds.ts `standing`): at once where the build held does, else after a build of it, and a read of the stories the view shows where it needs one. */

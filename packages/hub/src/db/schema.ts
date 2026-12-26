@@ -5739,7 +5739,8 @@ export const ownerPageKeys = sqliteTable(
  * opened it and goes with that device: unpaired, or every device forgotten
  * as pairing turns off. One with no device is a trusted hub's browser,
  * known by its pass alone; those go as pairing turns on. A session's own
- * pass (`artifact_browse`) names its session, and goes with that session.
+ * pass (`artifact_browse`) names its session and the artifact it was given
+ * for, and goes with either, or with the grant that let its session read it.
  * Which origins a pass opens is `opens_every` and its rows in
  * {@link previewPassOrigins}, never its session: the person's opens every
  * one, a session's those its rows name.
@@ -5757,6 +5758,11 @@ export const previewPasses = sqliteTable(
     instanceId: sessionColumn("instance_id").references(() => instances.id, {
       onDelete: "cascade",
     }),
+    /** The artifact a session's pass was given for (never its next version held for another's panel): what its session reads it by. Null for the person's own, and a picture's. */
+    artifactId: text("artifact_id").references(
+      (): AnySQLiteColumn => artifacts.id,
+      { onDelete: "cascade" }
+    ),
     /** The person's pass, which opens every preview origin; a session's opens only the origins its {@link previewPassOrigins} rows name. */
     opensEvery: integer("opens_every", { mode: "boolean" })
       .notNull()
