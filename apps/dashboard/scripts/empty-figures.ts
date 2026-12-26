@@ -331,27 +331,6 @@ function inks(): string {
   return `.empty-figure {\n${found}\n}\n`;
 }
 
-const PATHS = /<path class="([^"]*)" d="([^"]*)"/gu;
-const WIDTH = /\swidth="([\d.]+)"/u;
-const VIEW = /viewBox="(\S+) \S+ (\S+)/u;
-const SHADE = /halo|glow/u;
-const POINTS = /(-?[\d.]+) -?[\d.]+/gu;
-
-/** `svg` pulled to its start by the room left before its first line, so what is drawn starts on the words' edge; a shadow or a glow is no edge. */
-function fromStart(svg: string): string {
-  const [, width = "0"] = WIDTH.exec(svg) ?? [];
-  const [, left = "0", across = "1"] = VIEW.exec(svg) ?? [];
-  const starts = [...svg.matchAll(PATHS)].flatMap(([, names = "", d = ""]) =>
-    SHADE.test(names) ? [] : [...d.matchAll(POINTS)].map(([, x]) => Number(x))
-  );
-  const room =
-    ((Math.min(...starts) - Number(left)) * Number(width)) / Number(across);
-  return svg.replace(
-    "<svg ",
-    `<svg style="margin-inline-start:${(-room).toFixed(1)}px" `
-  );
-}
-
 /** `page-failed` as `PAGE_FAILED`. */
 const constantOf = (scene: string) => scene.toUpperCase().replaceAll("-", "_");
 
@@ -381,7 +360,7 @@ await writeOrCheck({
       `export const FIGURE_CSS = ${JSON.stringify(inks() + STILL)};`,
       ...SERVED.map(
         (scene) =>
-          `export const ${constantOf(scene)} = ${JSON.stringify(fromStart(shipped(FIGURES[scene]())))};`
+          `export const ${constantOf(scene)} = ${JSON.stringify(shipped(FIGURES[scene]()))};`
       ),
       "",
     ].join("\n")
