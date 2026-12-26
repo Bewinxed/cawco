@@ -40,6 +40,8 @@
       floored: { true: "min-w-xs" },
       /** A box of no layout of its own while the grid stands as the deck (PaneGrid `deck`): its group's card stands on the deck itself, over paneforge's inline flex. */
       deck: { true: "contents!" },
+      /** The same on the narrow side of the app's line alone (`narrow:`), while the server's paint stands (PaneGrid `sides`). */
+      narrowDeck: { true: "narrow:contents!" },
       /**
        * It holds one box that is a layout root of its own (`contain:
        * strict`, as tall as the pane: Split's surface), so a change inside
@@ -67,6 +69,7 @@
     floored,
     turns,
     deck,
+    narrowDeck,
     rooted,
     children,
     ...restProps
@@ -93,6 +96,7 @@
       floored,
       turns,
       deck,
+      narrowDeck,
       rooted,
     }),
     className
