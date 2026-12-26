@@ -59,6 +59,7 @@ import {
 import {
   blankWorkspace,
   fillGroupsIn,
+  focusedIn,
   forgetIn,
   isTree,
   type LeafNode,
@@ -336,16 +337,8 @@ function place(leaf: LeafNode, sessionId: string): void {
   placeIn(leaf, sessionId);
 }
 
-/** The focused leaf, or the first one — `focusedLeaf` can name a closed leaf. */
-function focused(): LeafNode {
-  const named = leafById(held.focusedLeaf);
-  if (named) {
-    return named;
-  }
-  const [first] = leavesOf(held.root);
-  held.focusedLeaf = first.id;
-  return first;
-}
+/** The group the keyboard is in. */
+const focused = (): LeafNode => focusedIn(held);
 
 function settle(): void {
   const root = normalized(held.root, held.root);
