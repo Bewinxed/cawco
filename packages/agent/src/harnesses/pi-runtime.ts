@@ -2051,6 +2051,11 @@ class PiSession implements HarnessSession {
           // Said of every send: pi reads it only while a turn runs, and one
           // sent just before this may start its turn while pi prepares this.
           streamingBehavior: "steer",
+          preflightResult: (disposition) => {
+            if (disposition === "handled") {
+              this.#handled(message.uuid);
+            }
+          },
         }
       )
       .then(() => {
@@ -2065,6 +2070,42 @@ class PiSession implements HarnessSession {
         }
       })
       .catch((error: unknown) => this.#refused(message.uuid, error));
+  }
+
+  /**
+   * An extension took send `uuid` whole, as its command or in its `input`
+   * handler: pi stores no message for it and starts no turn on it, so it is
+   * said read here, and a result closes it unless a turn runs, one the
+   * extension began included, or another send is about to begin one.
+   */
+  #handled(uuid: string): void {
+    if (this.#letGo(uuid)) {
+      this.#ctx.frame({
+        type: "system",
+        subtype: MESSAGES_READ,
+        read: [uuid],
+        session_id: this.sessionId ?? undefined,
+      });
+    }
+    if (
+      this.#session.isStreaming ||
+      this.#unread.length > 0 ||
+      !piOpenTurns.has(this.#session.sessionId)
+    ) {
+      return;
+    }
+    const turnUsage = usageByModel(this.#turnUsage);
+    this.#turnUsage = [];
+    this.#setBusy(false);
+    this.#ctx.frame({
+      type: "result",
+      uuid: crypto.randomUUID(),
+      timestamp: new Date().toISOString(),
+      subtype: "success",
+      is_error: false,
+      turnUsage,
+      total_cost_usd: this.#costSoFar(turnUsage),
+    });
   }
 
   /**
@@ -2127,12 +2168,18 @@ class PiSession implements HarnessSession {
       );
   }
 
-  #refused(uuid: string, error: unknown): void {
+  /** Send `uuid` waits for pi to read it no more, though no message of it was: whether it did until now. */
+  #letGo(uuid: string): boolean {
+    this.#steers.delete(uuid);
     const at = this.#unread.indexOf(uuid);
     if (at >= 0) {
       this.#unread.splice(at, 1);
     }
-    this.#steers.delete(uuid);
+    return at >= 0;
+  }
+
+  #refused(uuid: string, error: unknown): void {
+    this.#letGo(uuid);
     if (!this.#session.isStreaming) {
       this.#setBusy(false);
     }
