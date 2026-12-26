@@ -256,6 +256,9 @@ const home = await import("../packages/agent/src/harnesses/codex-home");
 const rpc = await import("../packages/agent/src/harnesses/codex-rpc");
 const { codexNative } = await import("../packages/agent/src/codex-native");
 
+/** What a session with no boundary names for its commands (codex-session.ts). */
+const onHost = [{ environmentId: home.HOST_ENVIRONMENT, cwd: clone }];
+
 /** The native binary the `codex` installed above fronts, as a session starts it (codex-native.ts). */
 const codex = codexNative(codexBin);
 if (codex.kind !== "native") {
@@ -396,6 +399,7 @@ await scenario("config", async () => {
     cwd: clone,
     approvalPolicy: "never",
     sandbox: "danger-full-access",
+    environments: onHost,
   });
   await peer.request("turn/start", {
     threadId: thread.id,
@@ -428,6 +432,7 @@ await scenario("ask and restart", async () => {
     cwd: clone,
     approvalPolicy: "untrusted",
     sandbox: "danger-full-access",
+    environments: onHost,
   });
   await first.request("turn/start", {
     threadId: thread.id,
