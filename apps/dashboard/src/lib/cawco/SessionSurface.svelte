@@ -279,8 +279,11 @@
    * latest work (c3d33dce) marked that work seen with nobody there.
    */
   const picked = new SvelteSet<string>(
-    // The server's landing ((app)/+layout.server.ts `landOnDesk`) is the app's pick too.
-    untrack(() => page.data.landed ?? [])
+    // The server's landing ((app)/+layout.server.ts `landOnDesk`) is the
+    // app's pick too, but for the tab a reload came back to.
+    untrack(() =>
+      (page.data.landed ?? []).filter((id) => id !== workspace.returned)
+    )
   );
 
   /* ── Wide screens never show an empty detail if anything can be opened ──
@@ -417,6 +420,11 @@
     // nothing: that tab's address may still be on its way to the bar.
     if (navigation.type === "link" && workspace.choseSince(navigation.event)) {
       navigation.cancel();
+      return;
+    }
+    // A page that goes keeps what it had not written: a reload takes it up
+    // (workspace.svelte.ts `leftUnwritten`).
+    if (navigation.type === "leave") {
       return;
     }
     // The workspace's own writes are shallow; a step through history can be too.
