@@ -8,6 +8,7 @@ import {
   parseConnectionTool,
   startsAny,
 } from "@cawco/core/delegate-types";
+import type { SessionInstruction } from "@cawco/core/fleet";
 import { HARNESS_PLUGINS } from "@cawco/core/harness/kinds";
 import { GETTING_STORES, LONG_CALLS } from "@cawco/core/long-calls";
 import { syncSection } from "@cawco/core/loop-watch";
@@ -60,11 +61,11 @@ import {
 } from "./delegation-actions";
 import type { DelegationSends, SessionEmitted } from "./delegation-sends";
 import {
-  handoffInstructions,
   handoffTools,
   type Listable,
   listDelegateTypesTool,
   loadsUpfront,
+  sessionGuidance,
   type ToolView,
   type UpfrontFor,
 } from "./delegation-tools";
@@ -507,9 +508,9 @@ export function createDelegationMcp(options: {
   reach: ReachCalls;
   /** The board and the machines, read in the hub's own process (delegation-actions.ts). */
   fleet: Fleet;
-  /** Decision rules' kinds, listed in every session's instructions as it starts (core decides.ts `kindsLine`). */
+  /** Decision rules' kinds, listed in what every session launches with (core decides.ts `kindsLine`). */
   decidesKinds: () => readonly Kind[];
-  /** Whether `row` is its project's conversation, Caw (caw.ts `isProjectConversation`): its instructions say how it names itself. */
+  /** Whether `row` is its project's conversation, Caw (caw.ts `isProjectConversation`): what it launches with says how it names itself. */
   isCaw: (row: InstanceRow) => boolean;
   /** Every former id, by the id its session has now (db `formerIds`). */
   formerIds: () => Record<string, string>;
@@ -1659,68 +1660,45 @@ export function createDelegationMcp(options: {
   /**
    * What `bound` can be listed over its life (delegation-tools.ts
    * `Listable`): its role and leaf-ness are its start's, its project may
-   * come later, so its listing in a project and out of one. Unbound
-   * (OpenCode's shared discovery), the superset.
+   * come later, so its listing in a project and out of one.
    */
-  const listableOf = (bound: InstanceRow | undefined): Listable => {
-    const namesOf = (row: InstanceRow | undefined) =>
+  const listableOf = (bound: InstanceRow): Listable => {
+    const namesOf = (row: InstanceRow) =>
       listingOfActor(row).tools.map((tool) => tool.name);
-    const upfrontOf = (listed: string[]) =>
-      new Set(listed.filter((name) => loadsUpfront(name, upfrontFor(bound))));
-    if (!bound) {
-      const names = namesOf(undefined);
-      return {
-        names,
-        upfront: upfrontOf(names),
-      };
-    }
     const inside = namesOf({ ...bound, projectId: bound.projectId ?? "-" });
     const outside = namesOf({ ...bound, projectId: null });
     const names = [...new Set([...inside, ...outside])];
     return {
       names,
-      upfront: upfrontOf(names),
+      upfront: new Set(
+        names.filter((name) => loadsUpfront(name, upfrontFor(bound)))
+      ),
     };
   };
 
-  /** The server's instructions for the session `bound`; with none, shared discovery's, as {@link toolViewOf} lists its tools. */
-  const instructionsFor = (bound: InstanceRow | undefined): string =>
-    handoffInstructions(
-      { mayStart: bound ? bound.mayStart : [ANY_TYPE] },
-      listableOf(bound),
+  /** What CawCo tells session `row` as it launches (delegation-tools.ts `sessionGuidance`). */
+  const guidanceFor = (row: InstanceRow): SessionInstruction => ({
+    path: "CawCo, and this session's place in it",
+    content: sessionGuidance(
+      { mayStart: row.mayStart },
+      listableOf(row),
       options.decidesKinds(),
-      bound !== undefined && options.isCaw(bound)
-    );
+      options.isCaw(row)
+    ),
+  });
 
   /** Every MCP call running now, or answered a moment ago, that its harness can still cut (call-cuts.ts). */
   const cuts = createCallCuts(options.lifetime);
 
-  /** Whether a POST's body is (or, batched, holds) an `initialize`. */
-  const initializes = (body: unknown): boolean =>
-    (Array.isArray(body) ? body : [body]).some(
-      (message) =>
-        typeof message === "object" &&
-        message !== null &&
-        "method" in message &&
-        message.method === "initialize"
-    );
-
   /**
    * Every request carries its own actor; no connection state outlives it but
-   * its GET stream. Only an `initialize` is answered the instructions, which
-   * read the session's whole listing to name its groups.
+   * its GET stream. The server says no instructions of itself: what a
+   * session is told, it launches with ({@link guidanceFor}).
    */
-  const open = async (binding: string | null, initialize: boolean) => {
-    const bound = boundRow(binding);
+  const open = async (binding: string | null) => {
     const server = new Server(
       { name: "cawco", version: "1.0.0" },
-      {
-        capabilities: { tools: { listChanged: true } },
-        // A clean session's server says no instructions: its tools alone
-        // (core `SpawnPayload.clean`).
-        instructions:
-          initialize && !bound?.clean ? instructionsFor(bound) : undefined,
-      }
+      { capabilities: { tools: { listChanged: true } } }
     );
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
@@ -1877,7 +1855,7 @@ export function createDelegationMcp(options: {
     binding: string | null,
     request: Request
   ): Promise<Response> => {
-    const { transport, server } = await open(binding, false);
+    const { transport, server } = await open(binding);
     const response = await transport.handleRequest(request);
     if (!(response.ok && response.body)) {
       await server.close();
@@ -1926,11 +1904,7 @@ export function createDelegationMcp(options: {
         { Allow: "POST, GET" }
       );
     }
-    // A body not parsed here is read by the transport: it may be one.
-    const { transport, server } = await open(
-      binding,
-      parsedBody === undefined || initializes(parsedBody)
-    );
+    const { transport, server } = await open(binding);
     // Stateless SDK validation ignores old Mcp-Session-Id headers. Keep the
     // server alive until the POST SSE body completes, including long tools.
     const response = await transport.handleRequest(request, { parsedBody });
@@ -1982,5 +1956,6 @@ export function createDelegationMcp(options: {
     toolsMoved,
     toolInputsChanged,
     handoffAs,
+    guidanceFor,
   };
 }

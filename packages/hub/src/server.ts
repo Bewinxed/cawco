@@ -1845,6 +1845,7 @@ export const createServer = (
     claimAccount: () => claimAccount,
     checkoutMocks: () => checkoutMocks,
     connectAsks: () => connectAsks,
+    guidanceFor: () => delegationMcp.guidanceFor,
     cutTurn: () => cutTurn,
     forward: () => forward,
     installArgs: () => installArgs,
