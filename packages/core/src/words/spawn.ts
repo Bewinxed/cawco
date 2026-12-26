@@ -40,6 +40,13 @@ export const spawnWords = {
    */
   notSignedIn: (harness: string, machine: string) =>
     `${harness} isn't signed in on ${machine}. Sign in to it in ${configurePage("accounts")}.`,
+  /** The way on of a refusal for want of room, where `accounts` have room and are only signed out there; `forWhat`, " for Codex". No full stop: more may follow. */
+  signInWithRoom: (
+    accounts: readonly string[],
+    machine: string,
+    forWhat: string
+  ) =>
+    `Sign ${accounts.join(" or ")} in${forWhat} on ${machine} in ${configurePage("accounts")}`,
   /**
    * A start refused on its machine because the project checkout it runs in
    * has no folder there (agent session.ts `workdirFor`): moved or removed by
@@ -230,19 +237,31 @@ export const spawnWords = {
       harness: string,
       machine: string,
       reasons: readonly string[],
-      first: string | null
-    ): StartRefused => ({
-      refusal: [
-        `No ${harness} model on ${machine} can start now: none was picked, and no account can take one it lists.`,
-        ...reasons,
-        `Pick a model, sign in another account or top one up in ${configurePage("accounts")}${first ? `, or start it again ${first}` : ""}. Nothing was started.`,
-      ].join(" "),
-      waits: [
-        `No account can take a ${harness} model on ${machine} now.`,
-        ...reasons,
-        `Sign in another account or top one up in ${configurePage("accounts")}.`,
-      ].join(" "),
-    }),
+      first: string | null,
+      /** {@link signInWithRoom}'s way on, said before the reasons; null when no signed-out account has room. */
+      signIn: string | null
+    ): StartRefused => {
+      const again = first ? `, or start it again ${first}` : "";
+      return {
+        refusal: [
+          `No ${harness} model on ${machine} can start now: none was picked, and no account can take one it lists.`,
+          ...(signIn ? [`${signIn}${again}.`] : []),
+          ...reasons,
+          signIn
+            ? "Nothing was started."
+            : `Pick a model, sign in another account or top one up in ${configurePage("accounts")}${again}. Nothing was started.`,
+        ].join(" "),
+        waits: [
+          `No account can take a ${harness} model on ${machine} now.`,
+          ...(signIn
+            ? [`${signIn}.`, ...reasons]
+            : [
+                ...reasons,
+                `Sign in another account or top one up in ${configurePage("accounts")}.`,
+              ]),
+        ].join(" "),
+      };
+    },
     /** The harness there has not listed its models yet (`why`, the machine's words), so none can be named. */
     unread: (
       harness: string,

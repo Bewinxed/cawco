@@ -922,6 +922,18 @@ const explicitPick = (
   };
 };
 
+/** Whether the project's and the task's lists both allow account `id`. */
+const allowedBy = (input: PlacementInput, id: string): boolean =>
+  [input.projectAccounts, input.taskAccounts].every(
+    (list) => !list || list.includes(id)
+  );
+
+/** The project's account where it holds a start naming none ({@link projectPick}). */
+const projectHeld = (input: PlacementInput): Account | undefined =>
+  input.accounts.find(
+    (one) => one.id === input.projectAccount?.id && allowedBy(input, one.id)
+  );
+
 /**
  * The project's account, for a start that names none of its own: it starts
  * there as one naming it would, bench and reserve aside, and is refused
@@ -935,19 +947,12 @@ const projectPick = (
   signedIn: Account[],
   name: (id: string) => string
 ): Placement | undefined => {
-  const asked = input.projectAccount;
-  const account = input.accounts.find((one) => one.id === asked?.id);
-  const allows = (list: string[] | null | undefined) =>
-    !(list && account) || list.includes(account.id);
-  if (!(
-    account &&
-    allows(input.projectAccounts) &&
-    allows(input.taskAccounts)
-  )) {
+  const account = projectHeld(input);
+  if (!account) {
     return;
   }
   const machine = input.machineName ?? input.machineId;
-  const area = asked?.area ?? null;
+  const area = input.projectAccount?.area ?? null;
   if (!signedIn.includes(account)) {
     return {
       ok: false,
@@ -1163,15 +1168,9 @@ const eligible = (
         one.state === "signed-in"
     )
   );
-  const allows = (list: string[] | null | undefined, id: string) =>
-    !list || list.includes(id);
   return {
     signedIn,
-    allowed: signedIn.filter(
-      (account) =>
-        allows(input.projectAccounts, account.id) &&
-        allows(input.taskAccounts, account.id)
-    ),
+    allowed: signedIn.filter((account) => allowedBy(input, account.id)),
   };
 };
 
@@ -1228,6 +1227,33 @@ const planOf = (
   return typed && isOnePlan(typed) ? typed.id : pinnedId;
 };
 
+/** Whether {@link planOf}'s `plan` lets `account` be placed on: any but another one plan. */
+const onPlan = (account: Account, plan: string | undefined): boolean =>
+  !isOnePlan(account) || account.id === plan;
+
+/**
+ * The accounts the start would go on once signed in on its machine: not
+ * signed in there, its to go on (the one it named or its project holds it
+ * to, else any its lists and one plan allow), and read as having room.
+ */
+const signedOutWithRoom = (input: PlacementInput): Account[] => {
+  const { signedIn } = eligible(input);
+  const pinnedId = pinnedOf(input.routing[input.kind], input.accounts);
+  const plan = planOf(input, pinnedId);
+  const only = input.explicit
+    ? namedIn(input.accounts, input.explicit)
+    : projectHeld(input);
+  const out = input.accounts.filter(
+    (one) =>
+      !signedIn.includes(one) &&
+      (!only || one === only) &&
+      allowedBy(input, one.id) &&
+      onPlan(one, plan)
+  );
+  const { usage, candidates } = roomFor(input, out, pinnedId);
+  return candidates.filter((one) => usage.read(one));
+};
+
 /**
  * The strategies' part: drop the other plans ({@link planOf}), the benched,
  * the past-reserve and the spent ({@link roomFor}), prefer the delegate
@@ -1242,7 +1268,7 @@ const choose = (
   const choice = input.routing[input.kind];
   const pinnedId = pinnedOf(choice, input.accounts);
   const plan = planOf(input, pinnedId);
-  const placeable = allowed.filter((one) => !isOnePlan(one) || one.id === plan);
+  const placeable = allowed.filter((one) => onPlan(one, plan));
   const { usage, candidates } = roomFor(input, placeable, pinnedId);
   const outNote = placeable
     .filter((account) => !candidates.includes(account))
@@ -1346,7 +1372,7 @@ const refusalOf = (
   if (noRoom.length === 0 && others.length > 0) {
     return words.onlyOtherPlans(others.map((one) => name(one.id)));
   }
-  return noRoomRefusal(noRoom, usage, input.now);
+  return noRoomRefusal(input, noRoom, usage);
 };
 
 /** Why an account has no room now, as {@link noRoomRefusal} groups them. */
@@ -1359,16 +1385,18 @@ const NO_ROOM_GROUPS = [
 
 /**
  * Why nothing can start: no account it may run on has room now. In the
- * error formula (DESIGN.md, Voice): what happened, then the way on (the account
+ * error formula (DESIGN.md, Voice): what happened, then the way on (signing in
+ * one with room that is signed out on the machine, else the account
  * back first and when, in the words the account surfaces say a reset in, or
  * that no reading says when), then each account by why it has no room and
  * when it is back, the detail for whoever wants it.
  */
 const noRoomRefusal = (
+  input: PlacementInput,
   noRoom: Account[],
-  usage: Usage,
-  now: number
+  usage: Usage
 ): string => {
+  const { now } = input;
   // An account a provider refused the session's model, for want of credit
   // or the model not enabled, is named by that refusal: no reset brings it
   // back.
@@ -1387,9 +1415,20 @@ const noRoomRefusal = (
       first = { account, at };
     }
   }
-  const wayOn = first
+  const signedOut = signedOutWithRoom(input).map(usage.name);
+  let wayOn = first
     ? `${usage.name(first.account)} is back ${full.length > 1 ? "first, " : ""}in ${spanWords(first.at - now)} (${clockWords(first.at)}): start it again then, or sign in another account.`
     : "No reading says when one is back: sign in another account, or start it again once one resets.";
+  if (signedOut.length > 0) {
+    const signIn = spawnWords.signInWithRoom(
+      signedOut,
+      input.machineName ?? input.machineId,
+      signedInForWords(input.harness)
+    );
+    wayOn = first
+      ? `${signIn}, or start it again in ${spanWords(first.at - now)} (${clockWords(first.at)}), when ${usage.name(first.account)} is back.`
+      : `${signIn}.`;
+  }
   const groupOf = (account: Account): (typeof NO_ROOM_GROUPS)[number] => {
     if (usage.benched(account.id)) {
       return "Benched";
@@ -1412,6 +1451,7 @@ const noRoomRefusal = (
   return [
     "No account this session may run on has room for it now.",
     wayOn,
+    ...(signedOut.length > 0 ? [`Signed out: ${signedOut.join(", ")}.`] : []),
     ...groups,
     ...marked,
   ].join(" ");
@@ -1535,7 +1575,8 @@ export const accountRows = (
  * `room`: it can take it.
  */
 export type Standing =
-  | { kind: "signed-out" }
+  /** `room`: it would take the start once signed in there ({@link signedOutWithRoom}). */
+  | { kind: "signed-out"; room: boolean }
   | { kind: "not-allowed"; by: "project" | "task" }
   | { kind: "out-of-credit"; provider: string; reason: string; since: number }
   | { kind: "not-enabled"; model: string; reason: string; since: number }
@@ -1555,11 +1596,12 @@ export const standings = (
   const input = ofProvider(asked);
   const usage = new Usage(input);
   const { signedIn, allowed } = eligible(input);
+  const open = signedOutWithRoom(input);
   const listed = (list: string[] | null | undefined, id: string) =>
     !list || list.includes(id);
   const standingOf = (account: Account): Standing => {
     if (!signedIn.includes(account)) {
-      return { kind: "signed-out" };
+      return { kind: "signed-out", room: open.includes(account) };
     }
     if (!allowed.includes(account)) {
       return {
