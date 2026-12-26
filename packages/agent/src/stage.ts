@@ -1175,21 +1175,18 @@ const watchStage = (
   watchCpu(
     async () => {
       const executor = stage.child ? spawnedPid(stage.child) : undefined;
-      return await cpuTimesOf([
+      const pids = [
         ...(executor === undefined ? [] : [executor]),
         ...(await stagePids(stage.boundary.id, stage.key)),
-      ]);
+      ];
+      return new Map(
+        await Promise.all(
+          pids.map(async (pid) => [pid, (await cpuTimeUsed(pid)) ?? 0] as const)
+        )
+      );
     },
     alive,
     signal
-  );
-
-/** The CPU time each of `pids` has used. */
-const cpuTimesOf = async (pids: number[]): Promise<Map<number, number>> =>
-  new Map(
-    await Promise.all(
-      pids.map(async (pid) => [pid, (await cpuTimeUsed(pid)) ?? 0] as const)
-    )
   );
 
 /**
@@ -1383,29 +1380,17 @@ const hostRun = async (
 ): Promise<string> => {
   await writeHost(place);
   const [command, own] = hostCommand({ ...place, port: 0 }, place.runs);
-  const key = `${place.key}#${crypto.randomUUID()}`;
   const exported = Object.entries({
     ...own,
     ...env,
     NODE_ENV: "development",
-    // The agent's own work, found by it as a stage's is: a session's sweep leaves it, and its silence is no end while it compiles.
-    [CAWCO_ENV.stageServer]: key,
   }).map(([name, value]) => `export ${name}=${shellQuote(value)}\n`);
   const { exitCode, stderr, stdout } = await runHubCommand(
     place.root,
     `${before}${exported.join("")}${command} ${args.map(shellQuote).join(" ")}`,
     null,
     place.boundary,
-    {
-      heavy,
-      outputLimit: HOST_OUTPUT_LIMIT,
-      hears: (alive, signal) =>
-        watchCpu(
-          async () => cpuTimesOf(await stagePids(place.boundary.id, key)),
-          alive,
-          signal
-        ),
-    }
+    { heavy, outputLimit: HOST_OUTPUT_LIMIT }
   );
   if (exitCode !== 0) {
     throw new Error(
