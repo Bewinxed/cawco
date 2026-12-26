@@ -860,32 +860,34 @@
   {:else if item.t === "coverage"}
     <div
       data-slot="coverage"
-      class="flex items-center gap-items flex-none h-7 px-inset type-meta text-tx-2"
+      class="flex items-center gap-items flex-none min-h-7 py-inside px-inset type-meta text-tx-2"
       data-flip
     >
-      {#if finder.missing.length > 0}
-        <span data-slot="num" class="num"
-          >{answered} of {machines(machineCount)}</span
-        >
-        <span>{missingNames} didn't</span>
-      {/if}
-      {#if finder.indexing.length > 0}
-        <span
-          >{indexingNames}
-          {finder.indexing.length === 1 ? "is" : "are"} still indexing</span
-        >
-      {/if}
-      {#each finder.unread as machine (machine.machineId)}
-        <span
-          >{searchWords.unreadTranscripts(
-            machine.unreadTranscripts,
-            machine.name
-          )}</span
-        >
-      {/each}
-      {#if finder.droppedWord !== null}
-        <span>{searchWords.droppedWord(finder.droppedWord)}</span>
-      {/if}
+      <div class="flex min-w-0 flex-wrap gap-x-items">
+        {#if finder.missing.length > 0}
+          <span data-slot="num" class="num"
+            >{answered} of {machines(machineCount)}</span
+          >
+          <span>{missingNames} didn't</span>
+        {/if}
+        {#if finder.indexing.length > 0}
+          <span
+            >{indexingNames}
+            {finder.indexing.length === 1 ? "is" : "are"} still indexing</span
+          >
+        {/if}
+        {#each finder.unread as machine (machine.machineId)}
+          <span
+            >{searchWords.unreadTranscripts(
+              machine.unreadTranscripts,
+              machine.name
+            )}</span
+          >
+        {/each}
+        {#if finder.droppedWord !== null}
+          <span>{searchWords.droppedWord(finder.droppedWord)}</span>
+        {/if}
+      </div>
       <TryAgain
         reads
         pad="none"
