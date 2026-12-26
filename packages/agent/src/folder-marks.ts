@@ -50,7 +50,10 @@ const foldersOf = (path: Bytes): Bytes[] =>
     .map((_, at, parts) => parts.slice(0, at + 1).join("/"));
 
 /** Whether the way to `entry` of the folder at `dir` leads through a link, that folder's own name among it: past one, it is no entry of the folder, whatever stands there. */
-const isPastLink = async (dir: Bytes, entry: Bytes): Promise<boolean> => {
+export const isPastLink = async (
+  dir: Bytes,
+  entry: Bytes
+): Promise<boolean> => {
   for (const folder of entry === "" ? [] : ["", ...foldersOf(entry)]) {
     if ((await statAt(pathIn(dir, folder)))?.isSymbolicLink()) {
       return true;

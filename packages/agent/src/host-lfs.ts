@@ -18,6 +18,8 @@
  */
 
 import { spawn } from "node:child_process";
+import { lstat } from "node:fs/promises";
+import { join } from "node:path";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { boundedRead } from "@cawco/core/effect/bounded";
 import { machineId } from "@cawco/core/machine-id";
@@ -41,6 +43,10 @@ import { toHttpBase } from "./discovery";
 import { holdDeclaredSecret } from "./git/hub-credential";
 import { type DeclaredLfs, sameEndpoint } from "./git/lfs";
 import { provenFetch } from "./hub-proof";
+import { pathInside, readOwn } from "./own-tree";
+
+/** What git-lfs reads its settings from in a repository (git-lfs-config(5)). */
+const LFSCONFIG = ".lfsconfig";
 
 /** How long the hub may take to say where a project's large files live. Our choice. */
 const HUB_MS = 15_000;
@@ -50,6 +56,8 @@ const HELPER_MS = 15_000;
 /** Every key a `.lfsconfig` may name an endpoint by (git-lfs-config(5)). */
 const ENDPOINT_KEYS =
   "^(lfs\\.url|lfs\\.pushurl|remote\\..+\\.lfsurl|remote\\..+\\.lfspushurl)$";
+/** Every key by which a config file has git read another, as {@link ENDPOINT_KEYS}. */
+const INCLUDE_KEYS = "^(include|includeif\\..*)\\.path$";
 
 /**
  * Where project `projectId` declared its large files live, and its
@@ -154,25 +162,96 @@ export const workspaceProjectOf = async (
   return kept || undefined;
 };
 
-/** The endpoint values `git config <source> --get-regexp` reads from one `.lfsconfig`; none when it names none or is not there. */
-const endpointsIn = (clone: string, source: string[]): string[] => {
-  const read = Bun.spawnSync(
-    safeGitArgv(["config", ...source, "--get-regexp", ENDPOINT_KEYS]),
-    {
-      cwd: clone,
-      env: { ...hostEnvironment(), ...SAFE_GIT_ENV },
-      stdout: "pipe",
-      stderr: "ignore",
-    }
-  );
-  if (read.exitCode !== 0) {
-    return [];
+/** What stands for the endpoint of a `.lfsconfig` that is no file of the clone's own. */
+const OUTSIDE = "a file outside the repository";
+/** What stands for the endpoints of one that git can't read. */
+const UNREAD = "a file that git can't read";
+/** What stands for the endpoints of one that has git read another file (git-config(1), "Includes"), which may be any on this computer. */
+const INCLUDES = "a file that includes another";
+/** Those that stand for a `.lfsconfig` whose endpoints nobody can declare. */
+const UNDECLARABLE: readonly string[] = [OUTSIDE, UNREAD, INCLUDES];
+
+/** git in `clone` with `text` on its stdin: its stdout, empty where it finds nothing (exit 1, git-config(1)), and undefined where it fails. */
+const gitSaid = (
+  clone: string,
+  args: readonly string[],
+  text: Buffer
+): Buffer | undefined => {
+  const read = Bun.spawnSync(safeGitArgv([...args]), {
+    cwd: clone,
+    env: { ...hostEnvironment(), ...SAFE_GIT_ENV },
+    stdin: text,
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  return read.exitCode === 0 || read.exitCode === 1 ? read.stdout : undefined;
+};
+
+/** The endpoint values a `.lfsconfig` saying `text` names; none when it names none, {@link INCLUDES} for one with an include, which isn't followed, and {@link UNREAD} for one that git can't read. */
+const endpointsIn = (clone: string, text: Buffer): string[] => {
+  const asked = (keys: string) =>
+    gitSaid(
+      clone,
+      ["config", "--file", "-", "--no-includes", "--get-regexp", keys],
+      text
+    );
+  const said = asked(ENDPOINT_KEYS);
+  if (!said) {
+    return [UNREAD];
   }
-  return read.stdout
-    .toString()
-    .split("\n")
-    .map((line) => line.slice(line.indexOf(" ") + 1).trim())
-    .filter(Boolean);
+  return asked(INCLUDE_KEYS)?.length === 0
+    ? said
+        .toString()
+        .split("\n")
+        .map((line) => line.slice(line.indexOf(" ") + 1).trim())
+        .filter(Boolean)
+    : [INCLUDES];
+};
+
+/** The most a `.lfsconfig` is read of. */
+const LFSCONFIG_MOST = 1024 * 1024;
+
+/** What the `.lfsconfig` that git-lfs reads in `clone` says: the working tree's, else the index's, else HEAD's (git-lfs-config(5)). One that is no file of the clone's own is not read: it stands for an endpoint nobody declared. */
+const ownLfsconfig = async (clone: string): Promise<Buffer | string[]> => {
+  const isThere = await lstat(join(clone, LFSCONFIG)).then(
+    () => true,
+    () => false
+  );
+  if (!isThere) {
+    return lfsconfigAt(clone, "") ?? lfsconfigAt(clone, "HEAD") ?? [];
+  }
+  const path = pathInside(clone, LFSCONFIG);
+  const read =
+    path && (await readOwn(clone, path, LFSCONFIG_MOST).catch(() => undefined));
+  return read ? read.bytes : [OUTSIDE];
+};
+
+/** What `git cat-file --batch` says of a file before its bytes. */
+const BLOB = /^[0-9a-f]+ blob (\d+)$/u;
+const NEWLINE = 0x0a;
+
+/** What the `.lfsconfig` of `clone` says at the commit `treeish`, or in the index with none; undefined where there is none: a link to another file there is that one, as the checkout has it, and one that leads out is {@link OUTSIDE} (git-cat-file(1) `--follow-symlinks`). */
+const lfsconfigAt = (
+  clone: string,
+  treeish: string
+): Buffer | string[] | undefined => {
+  const said = gitSaid(
+    clone,
+    ["cat-file", "--batch", "--follow-symlinks"],
+    Buffer.from(`${treeish}:${LFSCONFIG}\n`)
+  );
+  if (!said) {
+    return [UNREAD];
+  }
+  const end = said.indexOf(NEWLINE);
+  const head = said.subarray(0, Math.max(end, 0)).toString();
+  if (head.startsWith("symlink ")) {
+    return [OUTSIDE];
+  }
+  const [, size] = BLOB.exec(head) ?? [];
+  return size === undefined
+    ? undefined
+    : said.subarray(end + 1, end + 1 + Number(size));
 };
 
 /**
@@ -184,18 +263,26 @@ const lfsconfigEndpoints = async (
   clone: string,
   treeishes: readonly string[]
 ): Promise<string[]> => {
-  const file = `${clone}/.lfsconfig`;
+  const read = [
+    ...treeishes.map((treeish) => lfsconfigAt(clone, treeish) ?? []),
+    await ownLfsconfig(clone),
+  ];
   return [
-    ...new Set([
-      ...treeishes.flatMap((treeish) =>
-        endpointsIn(clone, ["--blob", `${treeish}:.lfsconfig`])
-      ),
-      ...((await Bun.file(file).exists())
-        ? endpointsIn(clone, ["--file", file])
-        : []),
-    ]),
+    ...new Set(
+      read.flatMap((one) =>
+        Buffer.isBuffer(one) ? endpointsIn(clone, one) : one
+      )
+    ),
   ];
 };
+
+/** What the `.lfsconfig` that git-lfs reads in `clone` is, where that would have it read a file which isn't the clone's, or one git can't read; undefined for any other, and for none. */
+export const lfsconfigProblem = async (
+  clone: string
+): Promise<string | undefined> =>
+  (await lfsconfigEndpoints(clone, [])).find((one) =>
+    UNDECLARABLE.includes(one)
+  );
 
 /**
  * The first endpoint the clone's `.lfsconfig` names, at `treeishes` or in
@@ -286,7 +373,8 @@ export const noteRefused = async (
     `[host-lfs] ${root}: its .lfsconfig names ${endpoint}, which is neither its origin's LFS nor its project's declared one: its large files stay pointers, and nothing is fetched from there`
   );
   const hub = toHttpBase(process.env[CAWCO_ENV.hubUrl] ?? "");
-  if (!(hub && projectId)) {
+  // Neither is an endpoint that the project could declare.
+  if (!(hub && projectId) || UNDECLARABLE.includes(endpoint)) {
     return;
   }
   const machine = await machineId();

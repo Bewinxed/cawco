@@ -21,7 +21,7 @@ import {
 } from "node:fs/promises";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
-import { TREE_STORE_DIR } from "@cawco/core/claude-dirs";
+import { PROJECT_SKILLS, TREE_STORE_DIR } from "@cawco/core/claude-dirs";
 import {
   installedPluginsOf,
   type KnownMarketplace,
@@ -138,7 +138,8 @@ import { standingRowsOf, withStanding } from "./fleet-standing";
 import { expandHome } from "./fs";
 import { readJson, readOwnJson, UnreadJson, writeJson } from "./json-file";
 import { readMcpRuntime, readSettledOnce, withDownNamed } from "./mcp-status";
-import { markdownUnder } from "./placed-memory";
+import { inItsFolder, putOwn, takeOwn, wayInside } from "./own-tree";
+import { markdownUnder, placedDoc, placedMemoryWay } from "./placed-memory";
 import { removeOrSay } from "./remove-or-say";
 import { noRepositoryAt } from "./stand-ins";
 import { ClaudeFleetSidecarSchema } from "./stored-shapes";
@@ -148,8 +149,10 @@ import {
   carriedList,
   fleetFilesIn,
   heldHash,
+  ownTreePath,
   placeTree,
   removeTree,
+  type TreePath,
   UNREAD,
 } from "./tree-swap";
 import { cloneHolding } from "./workspace-records";
@@ -1511,7 +1514,7 @@ const writeSkill = async (
   root = SKILLS_DIR
 ): Promise<void> => {
   await placeTree(
-    join(root, skill.name),
+    ownTreePath(join(root, skill.name)),
     skill.files ?? [],
     carriedPaths(skill)
   );
@@ -1557,7 +1560,10 @@ const writeVendoredPlugin = async (
   if (unsafe) {
     throw new Error(`unsafe path ${unsafe.path}`);
   }
-  await placeTree(join(vendorDir(marketplace), "plugins", name), files);
+  await placeTree(
+    ownTreePath(join(vendorDir(marketplace), "plugins", name)),
+    files
+  );
   console.log(
     `[fleet] ${name}@${marketplace} written (${files.length} files, ${revisionOf(hash)})`
   );
@@ -1599,7 +1605,11 @@ const writeVendoredPlugins = async (
         await Promise.all(
           present
             .filter((name) => !wanted.includes(name))
-            .map((name) => removeOrSay(join(root, name), removeTree))
+            .map((name) =>
+              removeOrSay(join(root, name), (path) =>
+                removeTree(ownTreePath(path))
+              )
+            )
         );
       }
     )
@@ -1612,18 +1622,18 @@ const carriedPaths = (skill: FleetSkillPayload): string[] | undefined =>
   skill.files?.map(({ path }) => path);
 
 /**
- * Whether the skill at `dir`, whose carried files hash to `held`, is the
+ * Whether the skill at `at`, whose carried files hash to `held`, is the
  * fleet's copy and needs no write. One written before skills kept their
  * carried list is written once more when this sync carries its files, so it
  * gets one and is read by it from then on.
  */
 const holdsFleetCopy = async (
-  dir: string,
+  at: TreePath,
   skill: FleetSkillPayload,
   held: string | undefined
 ): Promise<boolean> =>
   held === skill.hash &&
-  !(skill.files && (await carriedList(dir)) === undefined);
+  !(skill.files && (await carriedList(at)) === undefined);
 
 /** A directory's files as they are on this disk, execute bits included. */
 const treeFiles = async (dir: string): Promise<SkillFile[]> => {
@@ -1714,7 +1724,7 @@ export const heldSkills = async (
   for (const name of names) {
     const skill = known.get(name);
     const hash = await heldHash(
-      join(dir, name),
+      ownTreePath(join(dir, name)),
       skill ? carriedPaths(skill) : undefined
     );
     if (hash) {
@@ -1764,7 +1774,7 @@ const readVendoredPlugins = async (): Promise<Record<string, string>> => {
   )) {
     const root = join(vendorDir(marketplace), "plugins");
     for (const name of await readdir(root).catch((): string[] => [])) {
-      const hash = await heldHash(join(root, name));
+      const hash = await heldHash(ownTreePath(join(root, name)));
       if (hash) {
         held[`${name}@${marketplace}`] = hash;
       }
@@ -1806,7 +1816,8 @@ export const syncSkillFiles = async (
   const held = await heldSkills(dir, Object.keys(sidecar), desired);
   const managed = await skillRecords(dir, sidecar, held, desired);
   for (const skill of desired) {
-    if (await holdsFleetCopy(join(dir, skill.name), skill, held[skill.name])) {
+    const at = ownTreePath(join(dir, skill.name));
+    if (await holdsFleetCopy(at, skill, held[skill.name])) {
       written[skill.name] = skill.hash;
       report[skill.name] = { state: "applied" };
       continue;
@@ -1888,7 +1899,7 @@ export const syncSkillFiles = async (
       continue;
     }
     try {
-      await removeTree(join(dir, name));
+      await removeTree(ownTreePath(join(dir, name)));
       report[name] = { state: "removed" };
     } catch (error) {
       written[name] = managed[name];
@@ -1916,9 +1927,17 @@ const deletedClone = async (cwd: string): Promise<boolean> =>
     () => true
   ));
 
-/** Why nothing is placed in the folder `cwd`: it is not on this machine, or it is a delegate workspace's deleted clone ({@link deletedClone}). */
+/** Where the placed skill `name` of the folder `cwd` is, in the folder that its `.claude/skills` really is; undefined where a link on the way leads out of `cwd`. */
+const placedSkillAt = (cwd: string, name: string): TreePath | undefined => {
+  const dir = wayInside(cwd, PROJECT_SKILLS);
+  return dir === undefined ? undefined : { root: cwd, way: join(dir, name) };
+};
+
+/** Why nothing is placed in the folder `cwd`, whose copies go to `dir`, `at` where that is a folder of it: `cwd` is not on this machine, it is a delegate workspace's deleted clone ({@link deletedClone}), or a link on the way to `dir` leads out of it. */
 const unplaceable = async (
-  cwd: string
+  cwd: string,
+  dir: string,
+  at: TreePath | string | undefined
 ): Promise<FleetItemState | undefined> => {
   if (!(await dirExists(cwd))) {
     return {
@@ -1932,6 +1951,13 @@ const unplaceable = async (
       state: "failed",
       cause: "no-checkout",
       detail: `${cwd} is a delegate workspace whose clone was deleted, so nothing is placed there; archiving the workspace takes the folder away`,
+    };
+  }
+  if (at === undefined) {
+    return {
+      state: "failed",
+      cause: "unwritable",
+      detail: `${dir} is no folder of ${cwd}: a link that leads out of it, a file or a closed folder is there or on the way there, so nothing is placed. Put an open folder in its place, or have the link lead to one inside ${cwd}`,
     };
   }
 };
@@ -1976,15 +2002,15 @@ const placeSkill = async (
   report: Record<string, FleetItemState>
 ): Promise<string | undefined> => {
   const key = placedKey(skill);
-  const refused = await unplaceable(cwd);
-  if (refused) {
-    report[key] = refused;
+  const at = placedSkillAt(cwd, skill.name);
+  const refused = await unplaceable(cwd, placedSkillsDir(cwd), at);
+  if (refused || !at) {
+    report[key] = refused ?? { state: "failed", cause: "unknown" };
     return recorded;
   }
-  const root = placedSkillsDir(cwd);
-  const dir = join(root, skill.name);
-  const disk = await heldHash(dir, carriedPaths(skill));
-  if (await holdsFleetCopy(dir, skill, disk)) {
+  const dir = join(cwd, at.way);
+  const disk = await heldHash(at, carriedPaths(skill));
+  if (await holdsFleetCopy(at, skill, disk)) {
     report[key] = { state: "applied" };
     return skill.hash;
   }
@@ -2021,10 +2047,10 @@ const placeSkill = async (
     return recorded;
   }
   try {
-    await writeSkill(skill, root);
+    await placeTree(at, skill.files, carriedPaths(skill));
     // The skill's link and the store of the trees behind it (tree-swap.ts).
     await excludeFromCheckout(cwd, dir);
-    await excludeFromCheckout(cwd, dirname(treeStoreOf(root)));
+    await excludeFromCheckout(cwd, dirname(treeStoreOf(dirname(dir))));
     report[key] = { state: "applied" };
     return skill.hash;
   } catch (error) {
@@ -2071,13 +2097,19 @@ const syncPlacedSkills = async (
     if (placed[key]) {
       continue;
     }
-    const dir = join(placedSkillsDir(record.cwd), record.name);
-    if (placedDirs.has(dir)) {
+    if (placedDirs.has(join(placedSkillsDir(record.cwd), record.name))) {
       continue;
     }
-    const disk = await heldHash(dir);
+    // None where the way there leads out of the folder by now.
+    const at = placedSkillAt(record.cwd, record.name);
+    const disk = at && (await heldHash(at));
     const edited = disk !== undefined && !!record.hash && disk !== record.hash;
-    if (await takeBackPlaced(key, edited, () => removeTree(dir), report)) {
+    const remove = async () => {
+      if (at) {
+        await removeTree(at);
+      }
+    };
+    if (await takeBackPlaced(key, edited, remove, report)) {
       placed[key] = record;
     }
   }
@@ -2102,21 +2134,24 @@ export const placedAsMade = async (cwd: string): Promise<string[]> => {
     if (!record.hash || (await real(record.cwd)) !== folder) {
       continue;
     }
-    const dir = join(placedSkillsDir(folder), record.name);
-    if ((await heldHash(dir)) === record.hash) {
+    const at = placedSkillAt(folder, record.name);
+    if (at && (await heldHash(at)) === record.hash) {
       // The skill's link, and what of the fleet's is in the tree it links
       // to (tree-swap.ts `fleetFilesIn`). Anything else in that tree (a note
       // someone added there) is theirs, not CawCo's.
-      made.push(dir, ...(await fleetFilesIn(dir)));
+      made.push(join(folder, at.way), ...(await fleetFilesIn(at)));
     }
   }
   for (const record of Object.values(placedMemory)) {
     if ((await real(record.cwd)) !== folder) {
       continue;
     }
-    const file = join(placedMemoryDir(folder), record.name);
-    if ((await fileHashAt(file)) === record.hash) {
-      made.push(file);
+    const way = placedMemoryWay(folder);
+    if (
+      way !== undefined &&
+      (await placedDocHash(folder, record.name)) === record.hash
+    ) {
+      made.push(join(folder, way, record.name));
     }
   }
   return made;
@@ -2125,6 +2160,13 @@ export const placedAsMade = async (cwd: string): Promise<string[]> => {
 /** The same hash the hub took of the same document: sha256 of its UTF-8 bytes. */
 export const hashText = (content: string): string =>
   new Bun.CryptoHasher("sha256").update(content).digest("hex");
+
+/** The same of the placed document `path` in the folder `cwd` ({@link placedDoc}). */
+const placedDocHash = (cwd: string, path: string): Promise<string | null> =>
+  placedDoc(cwd, path).then(
+    (text) => (text === undefined ? null : hashText(text)),
+    () => UNREAD
+  );
 
 /** What is really at a memory file or a hook's script: null for none, {@link UNREAD} for one that can't be read. */
 const fileHashAt = async (path: string): Promise<string | null> => {
@@ -2153,16 +2195,13 @@ export const placedCopiesIn = async (
       .filter(([key]) => key.endsWith(`@${placeId}`))
       .map(([, record]) => record);
   for (const skill of ofPlace(managed.placedSkills)) {
-    if (
-      (await heldHash(join(placedSkillsDir(path), skill.name))) === skill.hash
-    ) {
+    const at = placedSkillAt(path, skill.name);
+    if (at && (await heldHash(at)) === skill.hash) {
       return true;
     }
   }
   for (const doc of ofPlace(managed.placedMemory)) {
-    if (
-      (await fileHashAt(join(placedMemoryDir(path), doc.name))) === doc.hash
-    ) {
+    if ((await placedDocHash(path, doc.name)) === doc.hash) {
       return true;
     }
   }
@@ -2519,15 +2558,19 @@ const syncMemoryDocs = async (
  * Linux sandbox, and removed on the host it would leave the sandbox free to
  * make it again with documents of its own.
  */
-const pruneEmptyPlaced = async (cwd: string, path: string): Promise<void> => {
-  const root = placedMemoryDir(cwd);
-  for (
-    let dir = dirname(join(root, path));
-    dir !== root && dirname(dir) !== dir;
-    dir = dirname(dir)
-  ) {
-    // biome-ignore lint/suspicious/noEmptyBlockStatements: a folder still holding something stays
-    await rmdir(dir).catch(() => {});
+const pruneEmptyPlaced = async (
+  cwd: string,
+  way: string,
+  path: string
+): Promise<void> => {
+  for (let dir = dirname(path); dir !== "."; dir = dirname(dir)) {
+    await inItsFolder(
+      cwd,
+      join(way, dir),
+      false,
+      (folder, entry) => folder.removeFolder(entry)
+      // biome-ignore lint/suspicious/noEmptyBlockStatements: a folder still holding something stays
+    ).catch(() => {});
   }
 };
 
@@ -2551,13 +2594,14 @@ const placeMemoryDoc = async (
     report[key] = { state: "failed", cause: "unknown", detail: problem };
     return recorded;
   }
-  const refused = await unplaceable(cwd);
-  if (refused) {
-    report[key] = refused;
+  const way = placedMemoryWay(cwd);
+  const refused = await unplaceable(cwd, placedMemoryDir(cwd), way);
+  if (refused || way === undefined) {
+    report[key] = refused ?? { state: "failed", cause: "unknown" };
     return recorded;
   }
-  const file = join(placedMemoryDir(cwd), doc.path);
-  const disk = await fileHashAt(file);
+  const file = join(cwd, way, doc.path);
+  const disk = await placedDocHash(cwd, doc.path);
   if (disk === doc.hash) {
     report[key] = { state: "applied" };
     return doc.hash;
@@ -2579,8 +2623,12 @@ const placeMemoryDoc = async (
     return recorded;
   }
   try {
-    await writeStateFile(file, doc.content);
-    await excludeFromCheckout(cwd, placedMemoryDir(cwd));
+    await putOwn(cwd, join(way, doc.path), {
+      bytes: Buffer.from(doc.content),
+      isFlushed: true,
+      mode: 0o644,
+    });
+    await excludeFromCheckout(cwd, join(cwd, way));
     report[key] = { state: "applied" };
     return doc.hash;
   } catch (error) {
@@ -2627,14 +2675,17 @@ const syncPlacedMemory = async (
     if (placed[key]) {
       continue;
     }
-    const file = join(placedMemoryDir(record.cwd), record.name);
-    if (placedFiles.has(file)) {
+    if (placedFiles.has(join(placedMemoryDir(record.cwd), record.name))) {
       continue;
     }
-    const disk = await fileHashAt(file);
+    const disk = await placedDocHash(record.cwd, record.name);
     const remove = async () => {
-      await rm(file, { force: true });
-      await pruneEmptyPlaced(record.cwd, record.name);
+      // None where the way there leads out of the folder by now.
+      const way = placedMemoryWay(record.cwd);
+      if (way !== undefined) {
+        await takeOwn(record.cwd, join(way, record.name));
+        await pruneEmptyPlaced(record.cwd, way, record.name);
+      }
     };
     if (
       await takeBackPlaced(
@@ -4063,7 +4114,8 @@ export const fleetStatus = async (): Promise<FleetSyncReport> => {
     Object.entries(managed.placedSkills).map(
       async ([key, record]): Promise<[string, FleetItemState]> => {
         const dir = join(placedSkillsDir(record.cwd), record.name);
-        const disk = await heldHash(dir);
+        const at = placedSkillAt(record.cwd, record.name);
+        const disk = at && (await heldHash(at));
         if (disk === undefined) {
           return [
             key,
@@ -4108,7 +4160,7 @@ export const fleetStatus = async (): Promise<FleetSyncReport> => {
     ...Object.entries(managed.placedMemory).map(
       async ([key, record]): Promise<[string, FleetItemState]> => {
         const file = join(placedMemoryDir(record.cwd), record.name);
-        const fileHash = await fileHashAt(file);
+        const fileHash = await placedDocHash(record.cwd, record.name);
         return [
           key,
           fileHash === record.hash

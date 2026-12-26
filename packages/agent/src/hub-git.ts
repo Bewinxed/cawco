@@ -112,6 +112,7 @@ import { hostGh } from "./host-gh";
 import {
   declaredLfs,
   hostSigns,
+  lfsconfigProblem,
   noteRefused,
   undeclaredEndpoint,
   workspaceProjectOf,
@@ -373,6 +374,11 @@ const pushLfs = async (
   const gone = await noClone(ref);
   if (gone) {
     return gone;
+  }
+  // git-lfs runs outside the boundary, and reads what that file leads to.
+  const problem = await lfsconfigProblem(ref.path);
+  if (problem) {
+    return `the large files did not go: its .lfsconfig is ${problem}. Make it a file of the repository that names what it needs itself, then push again`;
   }
   const { code, out, err } = await runOnHost(
     ref,

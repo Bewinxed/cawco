@@ -23,27 +23,43 @@
  * it, and the next version takes such files along ({@link placeTree}).
  */
 import { createHash, randomUUID } from "node:crypto";
-import {
-  chmod,
-  copyFile,
-  lstat,
-  readdir,
-  readlink,
-  rename,
-  rm,
-  stat,
-  symlink,
-  utimes,
-} from "node:fs/promises";
-import { basename, dirname, join, relative, resolve } from "node:path";
-import { besideName, NAME_BYTES } from "@cawco/core/beside-name";
+import { existsSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
+import { NAME_BYTES } from "@cawco/core/beside-name";
 import { hashFiles } from "@cawco/core/file-hash";
 import type { SkillFile } from "@cawco/core/fleet";
 import { makeFolder } from "@cawco/core/folders";
 import { treeStoreOf } from "@cawco/core/paths/claude";
 import { shortId } from "@cawco/core/short-id";
-import { writeStateFile } from "@cawco/core/state-file";
 import { z } from "zod";
+import {
+  clearOwn,
+  inItsFolder,
+  isNoFile,
+  listOwn,
+  moveOwn,
+  pathInside,
+  putOwn,
+  readOwn,
+  withEntry,
+} from "./own-tree";
+
+/**
+ * Where a tree is read: the way `<dir>/<name>` to it from the folder `root`,
+ * which has the tree's store in it too. In a workspace's folder a session
+ * may write beside it, so every step goes from `root` by each folder on the
+ * way (own-tree.ts), and what leads out of `root` is no tree of CawCo's.
+ */
+export interface TreePath {
+  root: string;
+  way: string;
+}
+
+/** The tree at `path` in a folder of CawCo's own. */
+export const ownTreePath = (path: string): TreePath => {
+  const root = dirname(dirname(path));
+  return { root, way: relative(root, path) };
+};
 
 /**
  * The paths of the files the fleet carried for a tree, as a JSON list in the
@@ -82,143 +98,203 @@ const isTreeOf = (name: string, entry: string): boolean => {
 const isInside = (path: string): boolean =>
   path !== "" && !path.startsWith("/") && !path.split("/").includes("..");
 
-/** What a tree's carried list names; undefined for a tree that keeps none. */
-export const carriedList = async (
+/** The most a file of a tree is read of: past any the fleet carries. */
+const FILE_MOST = 256 * 1024 * 1024;
+
+/** The folder that `at` names, by its way in the root, past its link; undefined where none is, or one outside. */
+const treeOf = ({ root, way }: TreePath): string | undefined =>
+  pathInside(root, way);
+
+/** What the carried list of the tree in the folder `tree` of `root` names; undefined for a tree that keeps none. */
+const listIn = async (
+  root: string,
   tree: string
 ): Promise<string[] | undefined> => {
-  const listed: unknown = await Bun.file(join(tree, CARRIED))
-    .json()
-    .catch(() => undefined);
-  const paths = z.array(z.string()).safeParse(listed);
-  return paths.success ? paths.data : undefined;
+  const read = await readOwn(root, join(tree, CARRIED), FILE_MOST).catch(
+    () => undefined
+  );
+  try {
+    const listed: unknown = JSON.parse(read?.bytes.toString("utf8") ?? "");
+    const paths = z.array(z.string()).safeParse(listed);
+    return paths.success ? paths.data : undefined;
+  } catch {
+    // None there, or one that isn't CawCo's.
+    return undefined;
+  }
 };
 
-/** Every file and link under `root`, relative to it; the root itself followed. */
-const entriesUnder = async (root: string, prefix = ""): Promise<string[]> => {
-  const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+/** What a tree's carried list names; undefined for a tree that keeps none. */
+export const carriedList = async (
+  at: TreePath
+): Promise<string[] | undefined> => {
+  const tree = treeOf(at);
+  return tree === undefined ? undefined : await listIn(at.root, tree);
+};
+
+/** Every file and link in the folder `path` of `root`, relative to it. */
+const entriesUnder = async (
+  root: string,
+  path: string,
+  prefix = ""
+): Promise<string[]> => {
+  const entries = await listOwn(root, path).catch(() => []);
   const paths: string[] = [];
   for (const entry of entries) {
-    const path = `${prefix}${entry.name}`;
+    const inner = `${prefix}${entry.name}`;
     if (entry.isDirectory()) {
-      paths.push(...(await entriesUnder(join(root, entry.name), `${path}/`)));
+      paths.push(
+        ...(await entriesUnder(root, join(path, entry.name), `${inner}/`))
+      );
     } else if (entry.isFile() || entry.isSymbolicLink()) {
-      paths.push(path);
+      paths.push(inner);
     }
   }
   return paths;
 };
 
+/** The carried file `each` of the tree in the folder `tree` of `root`, as {@link heldHash} counts it; undefined for one that can't be read. */
+const heldFile = async (
+  root: string,
+  tree: string,
+  each: string
+): Promise<SkillFile | undefined> => {
+  const missing = {
+    path: `${each}\0missing`,
+    contentBase64: "",
+    executable: false,
+  };
+  const file = isInside(each) ? pathInside(root, join(tree, each)) : undefined;
+  if (file === undefined) {
+    return missing;
+  }
+  try {
+    const read = await readOwn(root, file, FILE_MOST);
+    return read
+      ? {
+          path: each,
+          contentBase64: read.bytes.toString("base64"),
+          // biome-ignore lint/suspicious/noBitwiseOperators: the execute bits of a stat mode are a mask, and the mask is the question
+          executable: (read.mode & 0o111) !== 0,
+        }
+      : missing;
+  } catch (error) {
+    return isNoFile(error) ? missing : undefined;
+  }
+};
+
 /**
- * The hash of the tree at `path` as it is on disk, in the hub's `hashFiles`,
+ * The hash of the tree at `at` as it is on disk, in the hub's `hashFiles`,
  * over exactly the files the fleet carried for it: its {@link CARRIED} list.
  * A tree written before trees kept one is read over `known`, the files the
  * fleet carries for it now, when the caller has them, and otherwise over
  * every file in it, as every tree was read before (so an edit made then still
  * reads as one). A carried file that is missing counts in it as missing,
  * never equal to the fleet's; one that can't be read makes the whole tree
- * {@link UNREAD}. Undefined when nothing is there.
+ * {@link UNREAD}, and so does a link that leads out of the root. Undefined
+ * when nothing is there.
  */
 export const heldHash = async (
-  path: string,
+  at: TreePath,
   known?: readonly string[]
 ): Promise<string | undefined> => {
-  if (!(await stat(path).catch(() => undefined))?.isDirectory()) {
-    return undefined;
+  const { root } = at;
+  const tree = treeOf(at);
+  if (tree === undefined) {
+    return existsSync(join(root, at.way)) ? UNREAD : undefined;
   }
-  const list = (await carriedList(path)) ?? known ?? (await entriesUnder(path));
+  const list =
+    (await listIn(root, tree)) ?? known ?? (await entriesUnder(root, tree));
   if (list.length === 0) {
     return undefined;
   }
   const files: SkillFile[] = [];
   for (const each of list) {
-    const file = join(path, each);
-    const found = isInside(each) ? stat(file) : Promise.reject();
-    const stats = await found.catch(() => undefined);
-    if (!stats?.isFile()) {
-      files.push({
-        path: `${each}\0missing`,
-        contentBase64: "",
-        executable: false,
-      });
-      continue;
-    }
-    const bytes = await Bun.file(file)
-      .bytes()
-      .catch(() => undefined);
-    if (!bytes) {
+    const file = await heldFile(root, tree, each);
+    if (!file) {
       return UNREAD;
     }
-    files.push({
-      path: each,
-      contentBase64: Buffer.from(bytes).toString("base64"),
-      // biome-ignore lint/suspicious/noBitwiseOperators: the execute bits of a stat mode are a mask, and the mask is the question
-      executable: (stats.mode & 0o111) !== 0,
-    });
+    files.push(file);
   }
   return hashFiles(files);
 };
 
+const FILE_MODE = 0o644;
+const PROGRAM_MODE = 0o755;
+
+/** When the file `path` of `root` was last changed, in whole seconds; undefined with none. */
+const secondOf = async (
+  root: string,
+  path: string
+): Promise<number | undefined> => {
+  const found = await inItsFolder(root, path, false, (folder, entry) =>
+    folder.stat(entry)
+  ).catch(() => undefined);
+  return found && Math.floor(Number(found.mtimeMs) / 1000);
+};
+
 /**
- * One file onto disk under `dir`, executable when its source was. Every
- * write is a fresh file in a fresh tree, so a bit that flipped off in the
- * source lands off here too.
+ * One file into the new tree `tree` of `root`, executable when its source
+ * was. Every write is a fresh file in a fresh tree, so a bit that flipped
+ * off in the source lands off here too.
+ *
+ * It gets a whole second of modification time other than the one the file
+ * has in `replaced`, the folder of the tree it replaces. What was built from
+ * the old file and is taken along (a `.pyc`, which Python takes as current
+ * while its source's whole-second mtime and size match) is then built again:
+ * on 2026-10-16 a module changed from v3 to v4 within one second, at one
+ * size, and the hook went on printing v3.
  */
-const writeTreeFile = async (dir: string, file: SkillFile): Promise<void> => {
-  await writeStateFile(
-    join(dir, file.path),
-    Buffer.from(file.contentBase64, "base64"),
-    file.executable ? { mode: 0o755 } : {}
+const writeTreeFile = async (
+  root: string,
+  { replaced, tree }: { replaced: string | undefined; tree: string },
+  file: SkillFile
+): Promise<void> => {
+  const second =
+    replaced === undefined
+      ? undefined
+      : await secondOf(root, join(replaced, file.path));
+  await putOwn(root, join(tree, file.path), {
+    bytes: Buffer.from(file.contentBase64, "base64"),
+    dress: async (made) => {
+      const { mtimeMs } = await made.stat();
+      if (Math.floor(mtimeMs / 1000) === second) {
+        await made.utimes(new Date(), second + 1);
+      }
+    },
+    isFlushed: true,
+    mode: file.executable ? PROGRAM_MODE : FILE_MODE,
+  });
+};
+
+/** The file or link `from` of `root` as `to` in the new tree, as it is. */
+const carryOver = (root: string, from: string, to: string): Promise<void> =>
+  withEntry(root, from, (made) =>
+    putOwn(
+      root,
+      to,
+      "link" in made
+        ? { link: made.link }
+        : { bytes: made.bytes, mode: made.mode % 0o1000 }
+    )
   );
-};
 
-/**
- * Gives `written` a whole second of modification time other than `replaced`'s,
- * the file of the same path in the tree it replaces. What was built from the
- * old file and is taken along (a `.pyc`, which Python takes as current while
- * its source's whole-second mtime and size match) is then built again: on
- * 2026-10-16 a module changed from v3 to v4 within one second, at one size,
- * and the hook went on printing v3.
- */
-const newerThan = async (written: string, replaced: string): Promise<void> => {
-  const before = await stat(replaced).catch(() => undefined);
-  if (!before) {
-    return;
-  }
-  const second = Math.floor(before.mtimeMs / 1000);
-  if (Math.floor((await stat(written)).mtimeMs / 1000) === second) {
-    await utimes(written, new Date(), second + 1);
-  }
-};
-
-/** One file or link of the current tree into the new one, as it is. */
-const carryOver = async (from: string, to: string): Promise<void> => {
-  await makeFolder(dirname(to));
-  const found = await lstat(from);
-  if (found.isSymbolicLink()) {
-    await symlink(await readlink(from), to);
-    return;
-  }
-  await copyFile(from, to);
-  // biome-ignore lint/suspicious/noBitwiseOperators: the permission bits of a stat mode are a mask
-  await chmod(to, found.mode & 0o7777);
-};
-
-/** Takes away every tree of `name` in `store` but `keep`. */
+/** Takes away every tree of `name` in the folder `store` of `root` but `keep`. */
 const dropTrees = async (
+  root: string,
   store: string,
   name: string,
   keep?: string
 ): Promise<void> => {
-  const entries = await readdir(store).catch((): string[] => []);
+  const entries = await listOwn(root, store).catch(() => []);
   await Promise.all(
     entries
-      .filter((entry) => entry !== keep && isTreeOf(name, entry))
-      .map((entry) => rm(join(store, entry), { recursive: true, force: true }))
+      .filter((entry) => entry.name !== keep && isTreeOf(name, entry.name))
+      .map((entry) => clearOwn(root, join(store, entry.name)))
   );
 };
 
 /**
- * `files` as the tree at `path` (`<dir>/<name>`), with their {@link CARRIED}
+ * `files` as the tree at `at` (`<dir>/<name>`), with their {@link CARRIED}
  * list, swapped in with one rename (module doc).
  *
  * What the current tree holds that the fleet did not carry (neither in its
@@ -227,11 +303,11 @@ const dropTrees = async (
  * last version carried and this one does not goes. A tree written before
  * trees kept a list is read with `known` as its list (the files the fleet
  * carries for it now); with neither, nothing of it is taken along. A plain
- * folder at `path`, from before trees were swapped, is moved into the store
+ * folder at `at`, from before trees were swapped, is moved into the store
  * first and goes with the old trees.
  */
 export const placeTree = async (
-  path: string,
+  at: TreePath,
   files: readonly SkillFile[],
   known?: readonly string[]
 ): Promise<void> => {
@@ -239,18 +315,22 @@ export const placeTree = async (
   if (reserved) {
     throw new Error(`unsafe path ${reserved.path}`);
   }
-  const dir = dirname(path);
-  const name = basename(path);
+  const { root, way } = at;
+  const dir = dirname(way);
+  const name = basename(way);
   const store = treeStoreOf(dir);
   const tree = join(store, treeName(name));
-  await Promise.all([makeFolder(tree), makeFolder(dir)]);
+  await makeFolder(root);
+  const replaced = treeOf(at);
   try {
     for (const file of files) {
-      await writeTreeFile(tree, file);
-      await newerThan(join(tree, file.path), join(path, file.path));
+      await writeTreeFile(root, { replaced, tree }, file);
     }
-    const before = (await carriedList(path)) ?? known;
-    if (before) {
+    const before =
+      replaced === undefined
+        ? undefined
+        : ((await listIn(root, replaced)) ?? known);
+    if (replaced !== undefined && before) {
       const fleet = new Set([...before, ...files.map((file) => file.path)]);
       // The folders the new files lie in, which no file taken along may be.
       const folders = new Set(
@@ -258,69 +338,68 @@ export const placeTree = async (
           file.path
             .split("/")
             .slice(0, -1)
-            .map((_, at, parts) => parts.slice(0, at + 1).join("/"))
+            .map((_, depth, parts) => parts.slice(0, depth + 1).join("/"))
         )
       );
       // A carried file's path holds a file, so nothing may go beneath it.
       const under = (each: string) =>
         each
           .split("/")
-          .some((_, at, parts) => fleet.has(parts.slice(0, at + 1).join("/")));
-      for (const each of await entriesUnder(path)) {
+          .some((_, depth, parts) =>
+            fleet.has(parts.slice(0, depth + 1).join("/"))
+          );
+      for (const each of await entriesUnder(root, replaced)) {
         if (each !== CARRIED && !under(each) && !folders.has(each)) {
-          await carryOver(join(path, each), join(tree, each));
+          await carryOver(root, join(replaced, each), join(tree, each));
         }
       }
     }
-    await writeStateFile(
-      join(tree, CARRIED),
-      `${JSON.stringify(files.map((file) => file.path))}\n`
+    await putOwn(root, join(tree, CARRIED), {
+      bytes: Buffer.from(`${JSON.stringify(files.map((file) => file.path))}\n`),
+      isFlushed: true,
+      mode: FILE_MODE,
+    });
+    const current = await inItsFolder(root, way, true, (folder, entry) =>
+      folder.stat(entry)
     );
-    const link = join(
-      dir,
-      besideName(name, `.cawco-${process.pid}-${shortId(randomUUID())}.tmp`)
-    );
-    await symlink(relative(dir, tree), link);
-    try {
-      const current = await lstat(path).catch(() => undefined);
-      if (current?.isDirectory()) {
-        await rename(path, join(store, treeName(name)));
-      }
-      await rename(link, path);
-    } catch (error) {
-      await rm(link, { force: true });
-      throw error;
+    if (current?.isDirectory()) {
+      await moveOwn(root, way, join(store, treeName(name)));
     }
+    await putOwn(root, way, { link: relative(dir, tree) });
   } catch (error) {
-    await rm(tree, { recursive: true, force: true });
+    // What went wrong first is what is said.
+    await clearOwn(root, tree).catch(() => undefined);
     throw error;
   }
-  await dropTrees(store, name, basename(tree));
+  await dropTrees(root, store, name, basename(tree));
 };
 
-/** The tree at `path` taken away: its link (or a plain folder) and its trees. */
-export const removeTree = async (path: string): Promise<void> => {
-  await rm(path, { recursive: true, force: true });
-  await dropTrees(treeStoreOf(dirname(path)), basename(path));
+/** The tree at `at` taken away: its link (or a plain folder) and its trees. */
+export const removeTree = async ({ root, way }: TreePath): Promise<void> => {
+  await clearOwn(root, way);
+  await dropTrees(root, treeStoreOf(dirname(way)), basename(way));
 };
 
-/** The tree the link at `path` points to; undefined for anything but a link. */
-const linkedTree = async (path: string): Promise<string | undefined> =>
-  (await lstat(path).catch(() => undefined))?.isSymbolicLink()
-    ? resolve(dirname(path), await readlink(path))
-    : undefined;
+/** The folder of the tree that the link at `at` leads to; undefined for anything but a link. */
+const linkedTree = async (at: TreePath): Promise<string | undefined> => {
+  const found = await inItsFolder(at.root, at.way, false, (folder, entry) =>
+    folder.stat(entry)
+  ).catch(() => undefined);
+  return found?.isSymbolicLink() ? treeOf(at) : undefined;
+};
 
 /** Python's own name for the bytecode of `<stem>.py`: `<stem>.<tag>.pyc`, or `.opt-N.pyc` (PEP 3147, PEP 488). */
 const BYTECODE = /^([^.]+)\.[^.]+(?:\.opt-\d+)?\.pyc$/u;
 
 /**
- * The bytecode Python made in `tree` of the files the fleet carried in it:
+ * The bytecode Python made in the folder `tree` of `root` of the files the fleet carried in it:
  * each `<dir>/__pycache__/<stem>.<tag>.pyc` (or `.opt-N.pyc`) whose
  * `<dir>/<stem>.py` is in `carried`, by its path in the tree. Made by
  * running the fleet's own code, so as much CawCo's as the source it was
  * built from. A `.pyc` of no carried source, and any other file, is not.
  */
 const carriedBytecode = async (
+  root: string,
   tree: string,
   carried: readonly string[]
 ): Promise<string[]> => {
@@ -337,9 +416,7 @@ const carriedBytecode = async (
   }
   const made: string[] = [];
   for (const [cache, sources] of stems) {
-    const entries = await readdir(join(tree, cache), {
-      withFileTypes: true,
-    }).catch(() => []);
+    const entries = await listOwn(root, join(tree, cache)).catch(() => []);
     for (const entry of entries) {
       const stem = BYTECODE.exec(entry.name)?.[1];
       if (entry.isFile() && stem !== undefined && sources.has(stem)) {
@@ -351,18 +428,21 @@ const carriedBytecode = async (
 };
 
 /**
- * Everything of the fleet's in the tree the link at `path` points to, by
- * full path: the files it carried, their list, and the bytecode Python made
- * of the carried sources ({@link carriedBytecode}). Nothing for a path that
- * is no link.
+ * Everything of the fleet's in the tree the link at `at` leads to, by full
+ * path: the files it carried, their list, and the bytecode Python made of
+ * the carried sources ({@link carriedBytecode}). Nothing for what is no
+ * link.
  */
-export const fleetFilesIn = async (path: string): Promise<string[]> => {
-  const tree = await linkedTree(path);
-  if (!tree) {
+export const fleetFilesIn = async (at: TreePath): Promise<string[]> => {
+  const tree = await linkedTree(at);
+  if (tree === undefined) {
     return [];
   }
-  const carried = (await carriedList(tree)) ?? [];
-  return [CARRIED, ...carried, ...(await carriedBytecode(tree, carried))].map(
-    (each) => join(tree, each)
-  );
+  const { root } = at;
+  const carried = (await listIn(root, tree)) ?? [];
+  return [
+    CARRIED,
+    ...carried,
+    ...(await carriedBytecode(root, tree, carried)),
+  ].map((each) => join(root, tree, each));
 };

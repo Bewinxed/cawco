@@ -523,6 +523,33 @@ export const foundInside = (
   }
 };
 
+/** Whether nothing is at `path`, whose folder is there. Throws where nobody may look, or a file is in the folder's place. */
+const isMissing = (path: string): boolean =>
+  lstatSync(diskName(path), { throwIfNoEntry: false }) === undefined;
+
+/** {@link pathInside} of a `path` that may not be there yet, or not all of it: what is missing goes on from what is there. Undefined where a link on the way leads out of the tree, to its root, or nowhere, and where a file or a closed folder is on the way. */
+export const wayInside = (root: string, path: string): string | undefined => {
+  let way = "";
+  const names = namesOf(path);
+  for (const [depth, name] of names.entries()) {
+    const next = nameIn(way, name);
+    try {
+      if (isMissing(nameIn(root, next))) {
+        return [next, ...names.slice(depth + 1)].join("/");
+      }
+    } catch {
+      // Nothing of the tree's can be there.
+      return undefined;
+    }
+    const inside = pathInside(root, next);
+    if (!inside) {
+      return;
+    }
+    way = inside;
+  }
+  return way;
+};
+
 /** The whole of the regular file `path` of the tree at `root`, one of `most` bytes at most; undefined where nothing is. Throws a {@link NotOwn} for anything else, and for one that changed as it was read. */
 export const readOwn = (
   root: string,
@@ -1337,6 +1364,18 @@ export const letRead = (root: string, path: string): Promise<void> =>
       await folder.setMode(entry, mode);
     }
   });
+
+/** The entry `path` of the tree at `root`, a folder with all that is in it, as `to`, where nothing is yet; the folders over that are made. */
+export const moveOwn = (
+  root: string,
+  path: string,
+  to: string
+): Promise<void> =>
+  inItsFolder(root, path, false, (folder, entry) =>
+    inItsFolder(root, to, true, (other, name) =>
+      folder.moveTo(entry, other, name)
+    )
+  );
 
 /** What is in the folder `path` of the tree at `root`, the empty path for `root` itself: each by its name and kind, a link as a link. Throws a {@link NotOwn} where something on the way there is no folder. */
 export const listOwn = (root: string, path: string): Promise<Dirent[]> =>

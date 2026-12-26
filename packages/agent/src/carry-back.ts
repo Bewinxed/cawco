@@ -58,7 +58,7 @@ import {
 import { type Carried, flagLists, leftInGitFolder } from "./clone-history";
 import { foldersAbove } from "./folder-inventory";
 import { changesNow } from "./folder-landing";
-import { type Marks, putMarks } from "./folder-marks";
+import { isPastLink, type Marks, putMarks } from "./folder-marks";
 import { unrestedWords } from "./git-rest";
 import { runHubCommand } from "./hub-command";
 import {
@@ -404,7 +404,7 @@ const timesBack = async (
 ): Promise<void> => {
   await forEach(files, async ([path, at]) => {
     const [kept, back] = await Promise.all([at, pathIn(top, path)].map(statAt));
-    if (kept && back?.isFile()) {
+    if (kept && back?.isFile() && !(await isPastLink(top, path))) {
       await timed(pathIn(top, path), kept);
     }
   });
@@ -419,7 +419,9 @@ const openedToOwn = async (
   const modes: Marks["modes"] = [];
   /** The folder at `path` open; whether one is there. */
   const open = async (path: Bytes): Promise<boolean> => {
-    const found = await statAt(pathIn(top, path));
+    const found = (await isPastLink(top, path))
+      ? undefined
+      : await statAt(pathIn(top, path));
     if (!found?.isDirectory()) {
       return false;
     }

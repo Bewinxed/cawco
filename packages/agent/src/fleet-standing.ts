@@ -29,11 +29,11 @@ import {
   itemKindOf,
   reportKeyOf,
 } from "@cawco/core/fleet-items";
-import { placedMemoryDir } from "@cawco/core/paths/claude";
 import { fleetMemoriesDir, fleetMemoryFile } from "@cawco/core/paths/fleet";
 import { type FleetMcpSet, readFleetMcpSet } from "./fleet-mcp-set";
 import { type FleetPlaceSet, placeSets } from "./fleet-place-set";
 import { isHosted } from "./host-key";
+import { placedDoc } from "./placed-memory";
 
 type Unknown = Pick<PlacedFleetConfig, "places" | "unknown">;
 
@@ -224,7 +224,7 @@ export const withStanding = async (
     Object.entries(
       standingRowsOf(config, { placed: "projectMemory" }, records.placedMemory)
     ).map(async ([key, { cwd, hash, name }]) => {
-      const content = await textAt(join(placedMemoryDir(cwd), name));
+      const content = await placedDoc(cwd, name).catch(() => undefined);
       return content === undefined
         ? []
         : [
