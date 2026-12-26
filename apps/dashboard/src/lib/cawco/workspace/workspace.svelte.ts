@@ -465,6 +465,13 @@ function project(sessionId: string | null, mode: "push" | "replace"): void {
         machineId: ctx?.machine,
         cwd: ctx?.cwd,
       });
+  // A replacement of an address not written yet is that address: a landing
+  // taken back (`unland`) never shows in the bar.
+  const last = unwritten.at(-1);
+  if (last && mode === "replace") {
+    last.url = url;
+    return;
+  }
   unwritten.push({ url, mode });
   if (document.hidden) {
     writeUrls();
@@ -749,6 +756,16 @@ export const workspace = {
   },
 
   /**
+   * A navigation of the reader's own is on its way (a link, Back): the
+   * addresses still waiting for the bar are older than it. Written behind
+   * it, they stood over its own: a conversation tapped as Home came up was
+   * in front under Home's address.
+   */
+  overtaken(): void {
+    unwritten.length = 0;
+  },
+
+  /**
    * Re-address a tab without moving it. A conversation opened by its session
    * id — an old link, a message from the phone — lives at its instance's
    * address once the instance list names one, the same address every link in
@@ -836,6 +853,17 @@ export const workspace = {
     landIn(held, sessionId);
     save();
     project(sessionId, "replace");
+  },
+
+  /**
+   * Take back what the app landed: the board is in front again, and the
+   * address names it. A landing replaces the board's address with its own
+   * (`land`, `serve`); left there with the board in front, Back from the
+   * next conversation led to the one landed, and a reload opened it.
+   */
+  unland(): void {
+    this.reveal(null);
+    project(null, "replace");
   },
 
   /**
