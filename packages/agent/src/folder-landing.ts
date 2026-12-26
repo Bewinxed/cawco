@@ -66,6 +66,7 @@ import {
   whileOpen,
 } from "./byte-names";
 import { carryFolder, copyWithLinks, flushedWhole } from "./carry";
+import { asItself, givenMode, openedWay, whileRead } from "./closed-entries";
 import {
   basedOn,
   type ChangeSet,
@@ -136,8 +137,13 @@ const versionOf = async (path: string | undefined): Promise<ChangeVersion> => {
   if (bytes > VERSION_TEXT_LIMIT) {
     return { kind: "large", bytes };
   }
-  const read = await readFile(diskName(path));
-  return read.includes(0)
+  const read = await readFile(diskName(path)).catch((error: unknown) => {
+    if (errnoCode(error) !== "EACCES") {
+      throw error;
+    }
+  });
+  // One of the folder's that its owner has closed: what it is, not what it says.
+  return read === undefined || read.includes(0)
     ? { kind: "binary", bytes }
     : { kind: "text", text: read.toString("utf8") };
 };
@@ -168,7 +174,7 @@ const contentStamp = async (layer: Layer, rel: string): Promise<string> => {
   if (!from || stamp === "gone" || stamp === "folder") {
     return stamp;
   }
-  const info = await lstat(diskName(from));
+  const info = asItself(from, await lstat(diskName(from), { bigint: true }));
   return createHash("sha256")
     .update(`${info.mode}\0`)
     .update(
@@ -370,7 +376,12 @@ export const changesNow = async (
 };
 
 /** Workspace `id`'s change set and its conflicts with F as it is now. Read only: what a landing asks of them it asks all the same. */
-export const readChanges = async (
+export const readChanges = (
+  id: string,
+  layer: Layer
+): Promise<WorkspaceChanges> => whileRead(id, () => changesRead(id, layer));
+
+const changesRead = async (
   id: string,
   layer: Layer
 ): Promise<WorkspaceChanges> => {
@@ -537,6 +548,7 @@ const MADE_MODE = 0o700;
 
 /** Each of `folders` in F given its permissions, the inmost first, since one may be closed to its owner too; answers each with what it has now, for {@link Layer} `modes`. */
 const opened = async (
+  id: string,
   folder: string,
   folders: readonly FolderMode[]
 ): Promise<Record<string, number>> => {
@@ -546,6 +558,7 @@ const opened = async (
     (a, b) => depth(b) - depth(a)
   )) {
     if ((await entryIn(folder, path))?.isDirectory()) {
+      await givenMode(id, nameIn(folder, path));
       await chmod(diskName(nameIn(folder, path)), mode);
       modes[path] = mode;
     }
@@ -682,7 +695,8 @@ const put = async (
   const { layer } = landing;
   const from = delegateFile(layer, rel) ?? "";
   const target = nameIn(layer.folder, rel);
-  const info = await lstat(diskName(from));
+  const info = asItself(from, await lstat(diskName(from), { bigint: true }));
+  const mode = Number(info.mode % 0o1_0000n);
   await makeUnder(landing, folderOf(rel));
   await inOwnFolder(landing, rel);
   const staging = diskName(
@@ -696,11 +710,8 @@ const put = async (
       if (info.isSymbolicLink()) {
         await symlink(diskName(await targetAt(from)), staging);
       } else {
-        await writeFile(staging, await readFile(diskName(from)), {
-          mode: info.mode,
-        });
-        // biome-ignore lint/suspicious/noBitwiseOperators: chmod(2) takes the permission bits
-        await chmod(staging, info.mode & 0o7777);
+        await writeFile(staging, await readFile(diskName(from)), { mode });
+        await chmod(staging, mode);
         await utimes(staging, info.atime, info.mtime);
       }
       await look(landing, rel, stands);
@@ -1004,7 +1015,15 @@ const answered = async (
  * each step is whole, and what F already has is no change. `heard` is the
  * last answer the hub has ({@link heardBy}).
  */
-export const landChanges = async (
+export const landChanges = (
+  id: string,
+  found: Layer,
+  replace: readonly string[],
+  heard: string | null
+): Promise<WorkspaceLanded> =>
+  whileRead(id, () => landRead(id, found, replace, heard));
+
+const landRead = async (
   id: string,
   found: Layer,
   replace: readonly string[],
@@ -1096,6 +1115,9 @@ export const landChanges = async (
     },
     wrote,
   });
+  for (const { change } of steps) {
+    await openedWay(id, folder, folderOf(change.path), true);
+  }
   let met: string | undefined;
   try {
     met = await landSteps(landing, steps, anew);
@@ -1103,11 +1125,11 @@ export const landChanges = async (
       for (const path of set.made) {
         await makeUnder(landing, path);
       }
-      modes = { ...modes, ...(await opened(folder, set.folders)) };
+      modes = { ...modes, ...(await opened(id, folder, set.folders)) };
       folders.push(...foldersAs(set));
     }
   } finally {
-    modes = { ...modes, ...(await opened(folder, landing.made)) };
+    modes = { ...modes, ...(await opened(id, folder, landing.made)) };
     folders.push(...(await landedNames(layer, anew)));
     // Whatever stopped it: what it wrote is no one else's change.
     await writeLayer(id, now());

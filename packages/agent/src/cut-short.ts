@@ -76,6 +76,7 @@ import {
   partAt,
   readmeOf,
 } from "./carry";
+import { openedFor, ownPermissions, whileRead } from "./closed-entries";
 import { putMarks } from "./folder-marks";
 import {
   ensureView,
@@ -176,7 +177,7 @@ const mineOf = (at: Bytes, found: Stat): Mine => {
   return found.isCharacterDevice() && found.rdev === 0n ? "deleted" : "entry";
 };
 
-const mineIn = async (layer: Layer): Promise<Map<Bytes, Mine>> => {
+const mineIn = async (id: string, layer: Layer): Promise<Map<Bytes, Mine>> => {
   const mine = new Map<Bytes, Mine>();
   for (const mount of layer.mounts ?? []) {
     const under = bytesOf(wayFrom(layer.folder, mount.at));
@@ -187,6 +188,9 @@ const mineIn = async (layer: Layer): Promise<Map<Bytes, Mine>> => {
         const found = await statAt(pathIn(upper, path));
         if (found) {
           mine.set(pathIn(under, path), mineOf(pathIn(upper, path), found));
+        }
+        if (found) {
+          await openedFor(id, textOf(pathIn(upper, path)), found);
         }
         if (found?.isDirectory()) {
           await look(path);
@@ -256,7 +260,13 @@ export interface CutShort {
 }
 
 /** Workspace `id`'s view `layer` read against the carry its archive's answer names; undefined when no answer is about it, as of any workspace that goes on. */
-export const cutShortOf = async (
+export const cutShortOf = (
+  id: string,
+  layer: Layer
+): Promise<CutShort | undefined> =>
+  whileRead(id, () => cutShortRead(id, layer));
+
+const cutShortRead = async (
   id: string,
   layer: Layer
 ): Promise<CutShort | undefined> => {
@@ -269,7 +279,7 @@ export const cutShortOf = async (
   }
   const { earlier, unread } = await earlierOf(answer.carry);
   const [mine, work, begun] = await Promise.all([
-    mineIn(layer),
+    mineIn(id, layer),
     workOf(id, layer),
     readRecord(putBackIn(stateOf(id)), PutBackSchema),
   ]);
@@ -323,11 +333,11 @@ const foldersNewer = async (
   const newer: Bytes[] = [];
   for (const one of folders) {
     const path = bytesOf(one.path);
-    const [, found] = await ownOf(layer, path);
+    const [at, found] = await ownOf(layer, path);
     const isKept =
       earlier.folders.has(path) &&
       found !== undefined &&
-      earlier.modes.get(path) === permissionsOf(found);
+      earlier.modes.get(path) === ownPermissions(at, found);
     const isEmptied =
       earlier.over.has(path) &&
       !(await statAt(pathIn(bytesOf(layer.folder), path)));
@@ -652,7 +662,8 @@ export const wholeForArchive = (
   id: string,
   layer: Layer,
   cut: CutShort
-): Promise<string[]> => turns.run(id, () => putTogether(id, layer, cut));
+): Promise<string[]> =>
+  whileRead(id, () => turns.run(id, () => putTogether(id, layer, cut)));
 
 /**
  * Workspace `id`'s view `layer` whole before anything goes on in it, a
@@ -661,20 +672,19 @@ export const wholeForArchive = (
  * was put back and what could not be.
  */
 export const wholeToGoOn = (id: string, layer: Layer): Promise<void> =>
-  turns.run(id, async () => {
-    const cut = await cutShortOf(id, layer);
-    const failed = cut ? await putTogether(id, layer, cut) : [];
-    if (cut?.answer.carry && cut.unread !== undefined) {
-      await tell(id, carryWords.cutShortUnread(cut.answer.carry, cut.unread));
-    }
-    if (failed.length > 0) {
-      await tell(
-        id,
-        carryWords.cutShortFailed(cut?.answer.carry ?? "", failed)
-      );
-    }
-    await tellPutBack(id, stateOf(id));
-  });
+  whileRead(id, () => turns.run(id, () => madeWhole(id, layer)));
+
+const madeWhole = async (id: string, layer: Layer): Promise<void> => {
+  const cut = await cutShortOf(id, layer);
+  const failed = cut ? await putTogether(id, layer, cut) : [];
+  if (cut?.answer.carry && cut.unread !== undefined) {
+    await tell(id, carryWords.cutShortUnread(cut.answer.carry, cut.unread));
+  }
+  if (failed.length > 0) {
+    await tell(id, carryWords.cutShortFailed(cut?.answer.carry ?? "", failed));
+  }
+  await tellPutBack(id, stateOf(id));
+};
 
 /** What the record in `dir`, workspace `id`'s state dir or the carry it was made again from, says was put back into its view told to its delegate; the record then goes from its state dir. */
 export const tellPutBack = async (id: string, dir: string): Promise<void> => {
