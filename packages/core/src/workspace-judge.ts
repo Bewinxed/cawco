@@ -9,7 +9,8 @@
  *
  * It imports only node's built-ins (and types, which Bun erases): the judge
  * runs it as a plain Bun script from the workspace's state dir, and
- * OpenCode's server imports that same copy (scripts/lint/standalone-scripts.grit).
+ * OpenCode's server, a Bun binary, imports that same copy
+ * (scripts/lint/standalone-scripts.grit).
  *
  * The policy has @anthropic-ai/sandbox-runtime's filesystem shape and
  * semantics (its README, "Filesystem Isolation"): reads are allowed unless
@@ -795,6 +796,8 @@ const BUILT_INS: Record<HarnessKind, Record<string, readonly Field[]>> = {
     ],
     Grep: [read("path", { defaultsToCwd: true, trims: true })],
     LS: [read("path", { trims: true })],
+    // Names a skill, not a path: what it loads is judged by {@link InstructionFiles.loader}.
+    Skill: [],
   },
   opencode: {
     shell: [],
@@ -941,7 +944,7 @@ const handedToHub = (policy: Policy, path: string): boolean => {
   }
 };
 
-/** The cawco tool a harness's tool name is: Claude Code's and Codex's `mcp__cawco__<tool>`, OpenCode's `cawco_<tool>`, agy's `mcp_cawco_<tool>`; none for pi's bare names. Its own copy of core cawco-tools.ts `cawcoToolPrefix`, as this file runs alone; scripts/cawco-prefix-check.ts holds the two alike. */
+/** The cawco tool a harness's tool name is: Claude Code's and Codex's `mcp__cawco__<tool>`, OpenCode's `cawco_<tool>`, agy's `mcp_cawco_<tool>`; none for pi's bare names. Its own copy of core cawco-tools.ts `cawcoToolPrefix`, as this file runs alone; scripts/judge-copies-check.ts holds the two alike. */
 export const CAWCO_PREFIX: Record<HarnessKind, string | undefined> = {
   claude: "mcp__cawco__",
   opencode: "cawco_",
@@ -1353,9 +1356,14 @@ const targets = (policy: Policy, call: Call): Target[] => {
 /**
  * Whether a harness may make `call`: the first path it names that the policy
  * refuses, said for the model with what was refused and why; allowed when
- * every path is. A call the judge cannot read is refused.
+ * every path is. A call the judge cannot read is refused. `trees` is what
+ * the caller's earlier calls keep, as {@link judgeInstructions}' is.
  */
-export const judgeCall = (policy: Policy, call: Call): Verdict => {
+export const judgeCall = (
+  policy: Policy,
+  call: Call,
+  trees?: SeenTrees
+): Verdict => {
   let session: Policy;
   let named: Target[];
   try {
@@ -1375,14 +1383,22 @@ export const judgeCall = (policy: Policy, call: Call): Verdict => {
     }
   }
   // A nested harness reads the instruction files of each folder down to a
-  // file it reads, edits or writes, as the call runs: a link made since the
-  // turn began is judged before the call reads through it.
-  return judgeInstructions(session, {
-    harness: call.harness,
-    cwd: call.cwd,
-    reading: named.map((target) => target.path),
-    refusing: call.tool,
-  });
+  // file it reads, edits or writes, and finds the skills there, as the call
+  // runs: a link made since the turn began is judged before the call reads
+  // through it. A call that loads a skill names none of its files, wherever
+  // it was found, so every one is judged, as before a turn.
+  return judgeInstructions(
+    session,
+    {
+      harness: call.harness,
+      cwd: call.cwd,
+      ...(INSTRUCTIONS[call.harness].loader === call.tool
+        ? {}
+        : { reading: named.map((target) => target.path) }),
+      refusing: call.tool,
+    },
+    trees
+  );
 };
 
 /**
@@ -1418,6 +1434,10 @@ interface InstructionFiles {
    * own includes.
    */
   readonly includes?: RegExp;
+  /** The tool its model loads a skill with, by its name. */
+  readonly loader?: string;
+  /** What else of a folder it puts in front of the model by itself. */
+  readonly loads: readonly Loaded[];
   /** Each name it reads from a folder, as a path from that folder. */
   readonly names: readonly string[];
   /**
@@ -1430,30 +1450,355 @@ interface InstructionFiles {
   readonly nested: boolean;
 }
 
+/** Which files of a folder a harness loads. */
+interface Files {
+  /** How many folders down it looks: 0, the folder's own files; absent, all the way. */
+  readonly depth?: number;
+  /** Whether it loads the file at this path from the folder. */
+  readonly loads: (path: string) => boolean;
+  /** Whether it stays out of a folder that is a link: a glob that is `**` and a file's name alone does (OpenCode's glob 13, run). */
+  readonly ownFolders?: boolean;
+  /** Whether it looks in a `node_modules` too, as OpenCode does for its commands and what a glob matches, and no other harness for anything. */
+  readonly packages?: boolean;
+  /** Each folder in it with a `SKILL.md` is one skill: that file alone is loaded, and nothing below it is looked at. */
+  readonly skills?: boolean;
+}
+
 /**
- * Each harness's instruction files. Claude Code: `CLAUDE.md`,
- * `CLAUDE.local.md` and `.claude/CLAUDE.md` (code.claude.com/docs/en/memory);
- * its `.claude/rules` keeps a linked rule from outside the project out on its
- * own (the probe's `cc-rules-symlink`, `cc-rules-dirlink`), as it does an
- * import. OpenCode 2.6.7: `AGENTS.md`, and `CLAUDE.md` in a folder that has
- * no `AGENTS.md` (packages/core/src/instruction-discovery.ts `filenames`),
+ * A file or folder a harness loads by itself and puts, whole or in part, in
+ * front of the model: listed as it starts (a skill's name and description),
+ * or loaded once it is used (its body). Like an instruction file it is read
+ * on the host, through any link, and no tool call names it.
+ */
+interface Loaded {
+  /**
+   * By path from the folder it is looked for in. Every one lies in what the
+   * harnesses' descriptors protect in a clone (clone-denies.ts
+   * `HARNESS_CONFIG`), which `scripts/judge-copies-check.ts` holds it to:
+   * this file runs alone and can't import them.
+   */
+  readonly at: string;
+  /** Which of a folder's files it loads; none for a file. */
+  readonly files?: Files;
+  /**
+   * From which folders: the session's alone (`folder`), each from there up
+   * to the clone's root (`up`), or each below them too that a file it reads
+   * lies under (`tree`, as {@link InstructionFiles.nested}).
+   */
+  readonly from: "folder" | "tree" | "up";
+  /** What else it loads that a config file names, link or not. */
+  readonly names?: (config: Config) => Iterable<InstructionFile>;
+}
+
+/** A config file as {@link Loaded.names} reads it. */
+interface Config {
+  /** The session's folder. */
+  readonly cwd: string;
+  /** The config file's own folder. */
+  readonly dir: string;
+  /** The folders from the clone's root down to the session's. */
+  readonly folders: readonly string[];
+  readonly home: string;
+  /** `path`, named by the config, as a file or folder of its harness's. */
+  readonly named: (path: string, files?: Files) => InstructionFile;
+  /** The text of the file at `path` as the workspace holds it; empty for one that can't be read. */
+  readonly read: (path: string) => string;
+  readonly text: string;
+}
+
+/** A Markdown file by its name, as each harness tells one: in small letters. */
+const MARKDOWN = /\.md$/u;
+const markdown: Files = { loads: (path) => MARKDOWN.test(path) };
+const markdownHere: Files = { ...markdown, depth: 0 };
+/** pi's and OpenCode's skills: a folder's `SKILL.md`, at any depth, and Markdown files beside such folders. */
+const skillsBelow: Files = { ...markdown, skills: true };
+
+/** A {@link Loaded} of the same `files` for each folder of `paths`. */
+const loadsIn = (
+  from: Loaded["from"],
+  files: Files,
+  ...paths: readonly string[]
+): Loaded[] => paths.map((at) => ({ at, files, from }));
+
+/** A web address, which a config may name in place of a file. */
+const namesWeb = (source: string): boolean =>
+  WEB_URL.test(source) && URL.canParse(source);
+
+/** An `{env:NAME}` in OpenCode's config: that variable of its server's, which has the agent's environment. */
+const OPENCODE_ENV = /\{env:([^}]+)\}/gu;
+/** A `{file:path}` in OpenCode's config, whose text takes its place. */
+const OPENCODE_FILE = /\{file:([^}]+)\}/gu;
+
+/**
+ * What an `opencode.json` names, as OpenCode 2.6.7 reads it
+ * (packages/core/src/config/variable.ts, config/plugin/instruction.ts and
+ * skill.ts, config/normalize.ts): each `{file:path}` from the config's
+ * folder, but one on a line commented out with `//`; each of its
+ * `instructions`, a path or a glob looked for from the session's folder up;
+ * and each folder of its `skills`, from the session's folder. OpenCode drops
+ * a config that does not parse whole, so such a one names nothing. Bun's
+ * reader takes every text OpenCode's does (compared on 2026-12-27, 31 broken
+ * and odd ones), and a few more.
+ */
+const opencodeNames = function* ({
+  cwd,
+  dir,
+  folders,
+  home,
+  named,
+  read: textAt,
+  text,
+}: Config): Generator<InstructionFile> {
+  const quoted = (value: string): string => JSON.stringify(value).slice(1, -1);
+  const source = text.replaceAll(OPENCODE_ENV, (_, name: string) =>
+    quoted(process.env[name] ?? "")
+  );
+  const files: InstructionFile[] = [];
+  let config = "";
+  let taken = 0;
+  for (const { 0: token, 1: path, index } of source.matchAll(OPENCODE_FILE)) {
+    const line = source.slice(source.lastIndexOf("\n", index - 1) + 1, index);
+    if (line.trimStart().startsWith("//")) {
+      continue;
+    }
+    const file = resolve(dir, expandHome(path, home));
+    files.push(named(file));
+    config += `${source.slice(taken, index)}${quoted(textAt(file).trim())}`;
+    taken = index + token.length;
+  }
+  let parsed: unknown;
+  try {
+    parsed = Bun.JSONC.parse(`${config}${source.slice(taken)}`);
+  } catch {
+    return;
+  }
+  yield* files;
+  const { instructions, skills } = isRecord(parsed) ? parsed : {};
+  for (const path of strings(instructions).filter((one) => !namesWeb(one))) {
+    const expanded = expandHome(path, home);
+    for (const base of isAbsolute(expanded) ? ["/"] : folders) {
+      yield* globbed(base, expanded, named);
+    }
+  }
+  for (const path of strings(isRecord(skills) ? skills.paths : skills).filter(
+    (one) => !namesWeb(one)
+  )) {
+    yield named(resolve(cwd, expandHome(path, home)), skillsBelow);
+  }
+};
+
+/** A glob's part from its first wildcard, an alternative in parentheses among them. */
+const WILD = /[*?[{(]/u;
+/** One `{a,b}` with none inside it. */
+const ALTERNATIVES = /\{([^{}]*,[^{}]*)\}/u;
+/** What a glob may say that Bun's matcher reads otherwise than OpenCode's (minimatch): `+(a|b)`, `[[:alpha:]]`, `{1..3}`. */
+const OTHER_DIALECT = /\(|\[:|\.\./u;
+
+/** `pattern`, each of its `{a,b}` written out. */
+const alternatives = (pattern: string): string[] => {
+  const found = ALTERNATIVES.exec(pattern);
+  return found
+    ? found[1]
+        .split(",")
+        .flatMap((one) =>
+          alternatives(
+            `${pattern.slice(0, found.index)}${one}${pattern.slice(found.index + found[0].length)}`
+          )
+        )
+    : [pattern];
+};
+
+/** What `pattern` names from folder `base`: a path, or each file a glob matches, in the folder before its first wildcard. A glob in another dialect than Bun's is taken to match every file there. */
+const globbed = function* (
+  base: string,
+  pattern: string,
+  named: Config["named"]
+): Generator<InstructionFile> {
+  for (const one of alternatives(pattern)) {
+    const parts = resolve(base, one).split("/");
+    const wild = parts.findIndex((part) => WILD.test(part));
+    if (wild < 0) {
+      yield named(parts.join("/"));
+      continue;
+    }
+    const below = parts.slice(wild);
+    const glob = new Bun.Glob(below.join("/"));
+    const any = OTHER_DIALECT.test(one);
+    const [first, last, ...more] = one.split("/");
+    yield named(parts.slice(0, wild).join("/") || "/", {
+      loads: (path) => any || glob.match(path),
+      packages: true,
+      ownFolders:
+        !any && first === "**" && last !== undefined && more.length === 0,
+      ...(any || below.includes("**") ? {} : { depth: below.length - 1 }),
+    });
+  }
+};
+
+/** How pi's settings begin a package's source that is no local path (1.11.0's utils/paths.js `isLocalPath`). */
+const REMOTE_SOURCE = /^\s*(?:npm|git|github|https?|ssh|builtin):/u;
+/** What a file may begin with that is no part of its JSON, and pi takes off. */
+const BYTE_ORDER_MARK = /^\uFEFF/u;
+/** An entry of pi's settings that turns others on or off, and names no path (its package-manager.js `isPattern`). */
+const PI_PATTERN = /^[!+-]|[*?]/u;
+
+/**
+ * What a `.pi/settings.json` names, as pi 1.11.0 reads it (its
+ * settings-manager.js, package-manager.js `resolve`): each path of its
+ * `skills` and `prompts`, a file or a folder of them, and the same two
+ * folders of each local package, all from `.pi`. pi reads plain JSON, and
+ * takes a file that does not parse as one that sets nothing.
+ */
+const piNames = function* ({
+  dir,
+  home,
+  named,
+  text,
+}: Config): Generator<InstructionFile> {
+  let settings: unknown;
+  try {
+    settings = JSON.parse(text.replace(BYTE_ORDER_MARK, ""));
+  } catch {
+    return;
+  }
+  if (!isRecord(settings)) {
+    return;
+  }
+  const { packages, prompts, skills } = settings;
+  const places = (path: string): string[] =>
+    opened(path, { bases: [dir], home, trims: true });
+  const listed = (value: unknown): string[] =>
+    strings(value).filter((path) => !PI_PATTERN.test(path));
+  for (const path of listed(
+    isRecord(skills) ? skills.customDirectories : skills
+  ).flatMap(places)) {
+    yield named(path, skillsBelow);
+  }
+  for (const path of listed(prompts).flatMap(places)) {
+    yield named(path, markdown);
+  }
+  const sources = (Array.isArray(packages) ? packages : []).flatMap(
+    (one: unknown) => strings(isRecord(one) ? one.source : one)
+  );
+  for (const path of sources
+    .filter((source) => !REMOTE_SOURCE.test(source))
+    .flatMap(places)) {
+    yield named(join(path, "skills"), skillsBelow);
+    yield named(join(path, "prompts"), markdown);
+  }
+};
+
+/**
+ * Each harness's instruction files, and what else it loads by itself. The
+ * second was probed on 2026-12-27 (the project's `assets/c78a0f74/probe`):
+ * each kind as a plain file, and by a link at the file and at each folder
+ * above it, one turn of the real CLI against a stand-in model. Every kind
+ * below reached the model through a link out of the clone.
+ *
+ * Claude Code 2.1.358 (run, and code.claude.com/docs/en/memory, /skills,
+ * /sub-agents, /output-styles): `CLAUDE.md`, `CLAUDE.local.md` and
+ * `.claude/CLAUDE.md`, and by default `AGENTS.md` and `.claude/AGENTS.md`
+ * where a folder has none of those. A link out at one is followed unless its
+ * own read limits (agent claude-reads.ts) stop it. It loads
+ * `.claude/skills/<name>/SKILL.md`, from a folder below once a file there is
+ * read, edited or written; `.claude/commands` and `.claude/agents` with
+ * their subfolders, the agents while its own subagents are on;
+ * `.claude/output-styles`, the one its settings pick; and
+ * `.claude/workflows/*.js`. A name in capitals (`X.MD`) or in `node_modules`
+ * it does not load. Its `.claude/rules` keeps a linked rule from outside the
+ * project out on its own (every form probed, with and without its read
+ * limits), as it does an import.
+ *
+ * OpenCode 2.6.7: `AGENTS.md`, and `CLAUDE.md` in a folder that has no
+ * `AGENTS.md` (packages/core/src/instruction-discovery.ts `filenames`),
  * reread when one changes, mid-turn (the probe's `oc-midturn-watch`). Both
  * are judged wherever they stand: a command may remove the `AGENTS.md` that
- * kept a linked `CLAUDE.md` unread. pi 1.11.0: the first of its candidates in
- * each folder (resource-loader.js `loadContextFileFromDir`). Codex 0.180.0:
- * `AGENTS.override.md`, then `AGENTS.md`, from the repository's root down to
- * its folder. agy 1.5.18: `AGENTS.md` and `GEMINI.md`, each with its
- * includes, from the session's folder up to the repository's root alone
- * (the project's `assets/cc1d4173/REPORT.md` and its include-controls
- * probe), read as each prompt is built, its own turns' included.
+ * kept a linked `CLAUDE.md` unread. It loads (2.6.7, run, and its
+ * packages/core/src/config) from the session's folder up: the skills of
+ * `.opencode`, `.claude` and `.agents`; `.opencode`'s agents, modes and
+ * commands; and its config, with the files that names ({@link
+ * opencodeNames}).
+ *
+ * pi 1.11.0: the first of its candidates in each folder (resource-loader.js
+ * `loadContextFileFromDir`). It loads (1.11.0, run, and its
+ * package-manager.js) the skills of `.agents` from the session's folder up,
+ * and from that folder's `.pi` its skills, prompts, `SYSTEM.md`,
+ * `APPEND_SYSTEM.md` and what its settings name ({@link piNames}).
+ *
+ * Codex 0.180.0: `AGENTS.override.md`, then `AGENTS.md`, from the
+ * repository's root down to its folder. Its skills (`.agents/skills`,
+ * `.codex/skills`; 0.180.0, run) it reads through the session's execution
+ * environment, inside the boundary, which refuses a link out.
+ *
+ * agy 1.5.18: `AGENTS.md` and `GEMINI.md`, each with its includes, from the
+ * session's folder up to the repository's root alone (the project's
+ * `assets/cc1d4173/REPORT.md` and its include-controls probe), read as each
+ * prompt is built, its own turns' included. Its skills, rules, agents and
+ * plugins, in `.agents` and the names it takes for it, and the paths their
+ * JSON files name, it takes from inside its folder alone (1.6.4, run: none
+ * came through a link out).
  */
 const INSTRUCTIONS: Record<HarnessKind, InstructionFiles> = {
   claude: {
-    names: ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"],
+    names: [
+      "CLAUDE.md",
+      "CLAUDE.local.md",
+      ".claude/CLAUDE.md",
+      "AGENTS.md",
+      ".claude/AGENTS.md",
+    ],
     nested: true,
     held: false,
+    loader: "Skill",
+    loads: [
+      ...loadsIn(
+        "tree",
+        { loads: () => false, skills: true, depth: 1 },
+        ".claude/skills"
+      ),
+      ...loadsIn(
+        "up",
+        markdown,
+        ".claude/commands",
+        ".claude/agents",
+        ".claude/output-styles"
+      ),
+      ...loadsIn(
+        "up",
+        { loads: (path) => path.endsWith(".js"), depth: 0 },
+        ".claude/workflows"
+      ),
+    ],
   },
-  opencode: { names: ["AGENTS.md", "CLAUDE.md"], nested: true, held: false },
+  opencode: {
+    names: ["AGENTS.md", "CLAUDE.md"],
+    nested: true,
+    held: false,
+    loads: [
+      ...loadsIn(
+        "up",
+        skillsBelow,
+        ".opencode/skills",
+        ".opencode/skill",
+        ".claude/skills",
+        ".agents/skills"
+      ),
+      ...loadsIn("up", markdown, ".opencode/agents", ".opencode/agent"),
+      ...loadsIn(
+        "up",
+        { ...markdown, packages: true },
+        ".opencode/commands",
+        ".opencode/command"
+      ),
+      ...loadsIn("up", markdownHere, ".opencode/modes", ".opencode/mode"),
+      ...[
+        "opencode.json",
+        "opencode.jsonc",
+        ".opencode/opencode.json",
+        ".opencode/opencode.jsonc",
+      ].map((at): Loaded => ({ at, from: "up", names: opencodeNames })),
+    ],
+  },
   pi: {
     names: [
       "AGENTS.override.md",
@@ -1464,19 +1809,38 @@ const INSTRUCTIONS: Record<HarnessKind, InstructionFiles> = {
     ],
     nested: false,
     held: false,
+    loads: [
+      ...loadsIn("up", skillsBelow, ".agents/skills"),
+      ...loadsIn("folder", skillsBelow, ".pi/skills"),
+      ...loadsIn("folder", markdown, ".pi/prompts"),
+      { at: ".pi/SYSTEM.md", from: "folder" },
+      { at: ".pi/APPEND_SYSTEM.md", from: "folder" },
+      { at: ".pi/settings.json", from: "folder", names: piNames },
+    ],
   },
   codex: {
     names: ["AGENTS.override.md", "AGENTS.md"],
     nested: false,
     held: false,
+    loads: [],
   },
   agy: {
     names: ["AGENTS.md", "GEMINI.md"],
     nested: false,
     includes: /@\[[^\]\n]*\]\(([^)\n]+)\)/gu,
     held: true,
+    loads: [],
   },
 };
+
+/** What {@link INSTRUCTIONS} loads besides instruction files, by its paths: `scripts/judge-copies-check.ts` holds each to what a clone protects. */
+export const LOADED_PATHS: readonly string[] = [
+  ...new Set(
+    Object.values(INSTRUCTIONS).flatMap(({ loads }) =>
+      loads.map(({ at }) => at)
+    )
+  ),
+];
 
 /** Whether `harness`'s instruction files are held read-only where its sessions run ({@link InstructionFiles.held}). */
 export const instructionsHeld = (harness: HarnessKind): boolean =>
@@ -1513,7 +1877,7 @@ const foldersDownTo = (clone: string, dir: string): string[] => {
   ];
 };
 
-/** The folders a nested harness may read instructions from on its way to `path`: down to it as written, and down to where it really is. */
+/** The folders a harness may read instructions from on its way to `path`: down to it as written, and down to where it really is. */
 const foldersRead = (policy: Policy, path: string): string[] => {
   const named = foldersDownTo(policy.clone, path);
   try {
@@ -1531,8 +1895,11 @@ const topOf = (name: string): string => name.split("/", 1)[0].toLowerCase();
 const NESTED_TOPS: readonly string[] = [
   ...new Set(
     Object.values(INSTRUCTIONS)
-      .filter(({ nested }) => nested)
-      .flatMap(({ names }) => names.map(topOf))
+      .flatMap(({ loads, names, nested }) => [
+        ...(nested ? names : []),
+        ...loads.filter(({ from }) => from === "tree").map(({ at }) => at),
+      ])
+      .map(topOf)
   ),
 ];
 
@@ -1778,11 +2145,15 @@ const realOrWhy = (policy: Policy, path: string): string => {
   }
 };
 
-/** An instruction file, or a file one includes. */
+/** A file a harness loads by itself, or a folder it loads files from. */
 interface InstructionFile {
   readonly file: string;
-  /** The instruction file that led to it: itself, or the one that includes it. */
+  /** The file that led to it: itself, or the one that names it. */
   readonly from: string;
+  /** The files it leads to in turn, each looked for as it is asked for: those it names, or those a folder holds. */
+  readonly leadsTo?: () => Iterable<InstructionFile>;
+  /** Its real path, where the folder it was found in tells it: it is there, and no link. */
+  readonly real?: string;
   /** Whether the person's own files name it: one in their folder, or what one of theirs that the delegate never wrote includes. */
   readonly theirs: boolean;
 }
@@ -1806,60 +2177,239 @@ const personLeads = (
   }
 };
 
-/** The files instruction file `one` includes, read as the workspace holds it; none when it can't be read. */
-const includedBy = (
+/** The text of `path`, read as the workspace holds it, and whether its delegate wrote it; none when it can't be read. */
+const heldText = (
   policy: Policy,
-  includes: RegExp,
-  one: InstructionFile
-): InstructionFile[] => {
+  path: string
+): { text: string; written: boolean } | undefined => {
   try {
-    const held = heldAt(policy, realIn(policy, one.file));
-    const theirs = personLeads(policy, one) && !held.written;
-    return [...readFileSync(held.at, "utf8").matchAll(includes)].flatMap(
-      (match) =>
-        against(match[1].trim(), [dirname(one.file)], policy.home).map(
-          (file) => ({ file, from: one.from, theirs })
-        )
-    );
+    const { at, written } = heldAt(policy, realIn(policy, path));
+    return { text: readFileSync(at, "utf8"), written };
   } catch {
-    return [];
+    // Not there, or closed to this process, as it is to the harness.
   }
+};
+
+/** Whether what `one` names, in its `text` as the workspace holds it, is named by the person whose folder this is. */
+const namedByPerson = (
+  policy: Policy,
+  one: Pick<InstructionFile, "file" | "theirs">,
+  written: boolean
+): boolean => personLeads(policy, one) && !written;
+
+/** An instruction file `file` of `harness`, with the files it includes, each read for its own includes. */
+const instructionFile = (
+  policy: Policy,
+  { includes }: Pick<InstructionFiles, "includes">,
+  one: Pick<InstructionFile, "file" | "from" | "theirs">
+): InstructionFile =>
+  includes
+    ? {
+        ...one,
+        leadsTo: () => {
+          const held = heldText(policy, one.file);
+          if (!held) {
+            return [];
+          }
+          const theirs = namedByPerson(policy, one, held.written);
+          return [...held.text.matchAll(includes)].flatMap((match) =>
+            against(match[1].trim(), [dirname(one.file)], policy.home).map(
+              (file) =>
+                instructionFile(
+                  policy,
+                  { includes },
+                  { file, from: one.from, theirs }
+                )
+            )
+          );
+        },
+      }
+    : one;
+
+/** What is in folder `dir` as the workspace sees it, by name: the person's own beside what a view's delegate wrote over them. */
+const entriesIn = (policy: Policy, dir: string): Dirent[] => {
+  const found = new Map<string, Dirent>();
+  try {
+    const real = realIn(policy, dir);
+    for (const at of new Set([real, heldAt(policy, real).at])) {
+      try {
+        for (const entry of readdirSync(at, { withFileTypes: true })) {
+          found.set(entry.name, entry);
+        }
+      } catch {
+        // No folder there: one of the two alone holds it, or a file stands there.
+      }
+    }
+  } catch {
+    // Leads nowhere.
+  }
+  return [...found.values()];
+};
+
+/** Whether `path`, a link, leads to a folder. */
+const leadsToFolder = (policy: Policy, path: string): boolean => {
+  try {
+    return statSync(heldAt(policy, realIn(policy, path)).at).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/** A skill's own file, in the folder that is the skill. */
+const SKILL = "SKILL.md";
+
+/** The skill that `folder`, a real path, is, and whether its file is a link; none for a folder with no {@link SKILL}. */
+const skillIn = (
+  policy: Policy,
+  folder: string
+): { linked: boolean } | undefined => {
+  const file = join(folder, SKILL);
+  try {
+    return { linked: linkAt(heldAt(policy, file).at, file) !== undefined };
+  } catch {
+    // No skill of its own: a folder of them, or of something else.
+  }
+};
+
+/**
+ * What a harness loads from the folder `one`, each entry as it is come to:
+ * a file it loads, and each folder it looks in, a link to one among them,
+ * which is judged before it is looked in. `at` is the folder's path from the
+ * one the harness names, and `seen` holds the folders looked in, so links in
+ * a circle end.
+ */
+const loadedFrom = function* (
+  policy: Policy,
+  files: Files,
+  one: Pick<InstructionFile, "file" | "from" | "real" | "theirs">,
+  at: readonly string[] = [],
+  seen = new Set<string>()
+): Generator<InstructionFile> {
+  const folder = one.real ?? realOrWhy(policy, one.file);
+  if (seen.has(folder)) {
+    return;
+  }
+  seen.add(folder);
+  /** The entry `name`, whose real path is told by the folder's own unless it is a link. */
+  const inIt = (name: string, linked: boolean) => {
+    const file = join(one.file, name);
+    return {
+      file,
+      from: one.from === one.file ? file : one.from,
+      theirs: one.theirs,
+      ...(linked ? {} : { real: join(folder, name) }),
+    };
+  };
+  const skill = files.skills ? skillIn(policy, folder) : undefined;
+  if (skill) {
+    yield inIt(SKILL, skill.linked);
+    return;
+  }
+  for (const entry of entriesIn(policy, one.file)) {
+    const linked = entry.isSymbolicLink();
+    const next = inIt(entry.name, linked);
+    const path = [...at, entry.name];
+    if (entry.isDirectory() || (linked && leadsToFolder(policy, next.file))) {
+      const looksIn =
+        (files.packages || entry.name !== "node_modules") &&
+        !(files.ownFolders && linked);
+      if (looksIn && at.length < (files.depth ?? Number.POSITIVE_INFINITY)) {
+        yield {
+          ...next,
+          leadsTo: () => loadedFrom(policy, files, next, path, seen),
+        };
+      }
+    } else if (files.loads(path.join("/"))) {
+      yield next;
+    }
+  }
+};
+
+/** What `loaded` names in folder `dir`, with all it leads to. */
+const loadedIn = (
+  policy: Policy,
+  { at, files, names }: Loaded,
+  dir: string,
+  session: Pick<Config, "cwd" | "folders">
+): InstructionFile => {
+  const file = join(dir, at);
+  const one = { file, from: file, theirs: true };
+  if (files) {
+    return { ...one, leadsTo: () => loadedFrom(policy, files, one) };
+  }
+  if (!names) {
+    return one;
+  }
+  return {
+    ...one,
+    leadsTo: () => {
+      const held = heldText(policy, file);
+      if (!held) {
+        return [];
+      }
+      const theirs = namedByPerson(policy, one, held.written);
+      return names({
+        ...session,
+        dir: dirname(file),
+        home: policy.home,
+        text: held.text,
+        read: (path) => heldText(policy, path)?.text ?? "",
+        named: (path, below) => {
+          const other = { file: path, from: file, theirs };
+          return below
+            ? { ...other, leadsTo: () => loadedFrom(policy, below, other) }
+            : other;
+        },
+      });
+    },
+  };
 };
 
 /**
  * The first of `files` that the harness may not put in the model's context:
  * one `policy` does not let the session read, unless the person leads it
- * there themselves ({@link personLeads}). Each it may is read for its
- * includes. None is there when nothing is at its path, as each is reached
+ * there themselves ({@link personLeads}). What each it may leads to comes
+ * next. None is there when nothing is at its path, as each is reached
  * through its own folder.
  */
 const firstUnread = (
   policy: Policy,
-  harness: InstructionFiles,
-  files: readonly InstructionFile[],
+  files: Iterable<InstructionFile>,
   seen: Set<string>
 ): (InstructionFile & { real: string }) | undefined => {
   for (const one of files) {
-    if (seen.has(one.file) || !presentIn(policy, one.file)) {
+    const { file, real } = one;
+    if (seen.has(file) || !(real ?? presentIn(policy, file))) {
       continue;
     }
-    seen.add(one.file);
-    if (!(judge(policy, one.file, "read").ok || personLeads(policy, one))) {
-      return { ...one, real: realOrWhy(policy, one.file) };
+    seen.add(file);
+    const verdict =
+      real === undefined
+        ? judge(policy, file, "read")
+        : judgeReal(policy, file, real, "read");
+    if (!(verdict.ok || personLeads(policy, one))) {
+      return { ...one, real: real ?? realOrWhy(policy, file) };
     }
-    const unread =
-      harness.includes &&
-      firstUnread(
-        policy,
-        harness,
-        includedBy(policy, harness.includes, one),
-        seen
-      );
+    const unread = one.leadsTo && firstUnread(policy, one.leadsTo(), seen);
     if (unread) {
       return unread;
     }
   }
 };
+
+/** The link in the workspace's clone by which `file` leads to a place the workspace does not read: the first on the way to it. None for one that is outside as it is named. */
+const linkOut = (policy: Policy, file: string): string | undefined =>
+  foldersDownTo(policy.clone, file).find((path) => {
+    try {
+      const { at } = heldAt(
+        policy,
+        join(realIn(policy, dirname(path)), basename(path))
+      );
+      return lstatSync(at).isSymbolicLink() && !judge(policy, path, "read").ok;
+    } catch {
+      return false;
+    }
+  });
 
 /** The longest name a file can have, in bytes (`NAME_MAX`, on Linux and macOS alike). */
 const NAME_MAX = 255;
@@ -1924,6 +2474,18 @@ const presentIn = (policy: Policy, path: string): boolean => {
   }
 };
 
+/** Whether `file` is in the workspace's clone, by its path as written or by where the folder it is in really is; one whose folder leads nowhere is taken to be. */
+const isInClone = (policy: Policy, file: string): boolean => {
+  if (within(lexical(file), policy.clone)) {
+    return true;
+  }
+  try {
+    return within(realIn(policy, dirname(file)), policy.clone);
+  } catch {
+    return true;
+  }
+};
+
 /**
  * Whether a harness may put instruction file `file`, which it found, in the
  * model's context: one outside the workspace's clone (a folder above it) is
@@ -1933,7 +2495,7 @@ const presentIn = (policy: Policy, path: string): boolean => {
  */
 export const instructionRead = (policy: Policy, file: string): boolean =>
   policy.protectConfig !== undefined ||
-  !within(lexical(file), policy.clone) ||
+  !isInClone(policy, file) ||
   judge(policy, file, "read").ok ||
   personLeads(policy, { file, theirs: true });
 
@@ -1969,9 +2531,10 @@ export interface InstructionsAt {
 
 /**
  * Whether the instruction files `at.harness` reads from the workspace's
- * clone are files the workspace reads: each, and each file it includes, at
- * its real path, by {@link judge}. The first that is not refuses, in one
- * sentence naming it and where it leads. In a folder workspace the folder is
+ * clone, and all else it loads from it by itself ({@link Loaded}), are files
+ * the workspace reads: each, and each file it includes or names, at its real
+ * path, by {@link judge}. The first that is not refuses, in words that name
+ * it, where it leads, and the link to mend. In a folder workspace the folder is
  * a person's, whose own instruction files go where they lead them, as in a
  * place: only what the delegate wrote, a link anywhere on the way included,
  * must stay in what the workspace reads ({@link personLeads}). Judged at a session's launch and
@@ -1994,28 +2557,51 @@ export const judgeInstructions = (
     return ALLOWED;
   }
   const harness = INSTRUCTIONS[at.harness];
-  /** The folders the harness reads on its way to a path, each looked at for every name. */
-  const passed = foldersDownTo(policy.clone, at.cwd);
-  let written: readonly LookedAt[] = [];
-  if (harness.nested && at.reading) {
-    passed.push(...at.reading.flatMap((path) => foldersRead(policy, path)));
-  } else if (harness.nested) {
-    written = foldersWritten(policy, trees);
+  /** The folders the harness reads on its way down to the session's, the last of them the session's own. */
+  const folders = foldersRead(policy, at.cwd);
+  /** Those it reads besides, below them. */
+  let below: readonly LookedAt[] = [];
+  if (harness.nested) {
+    below = at.reading
+      ? at.reading
+          .flatMap((path) => foldersRead(policy, path))
+          .map((dir) => ({ dir, tops: NESTED_TOPS }))
+      : foldersWritten(policy, trees);
   }
-  const every = harness.names.map(topOf);
-  const folders = [
-    ...passed.map((dir): LookedAt => ({ dir, tops: every })),
-    ...written,
-  ];
-  const files = folders.flatMap(({ dir, tops }) =>
-    harness.names
-      .filter((name) => tops.includes(topOf(name)))
-      .map((name) => {
+  /** The folders `path` is looked for in. */
+  const placesOf = (path: string, reach: Loaded["from"]): Iterable<string> => {
+    if (reach === "folder") {
+      return folders.slice(-1);
+    }
+    const top = topOf(path);
+    return new Set([
+      ...folders,
+      ...(reach === "tree"
+        ? below.filter(({ tops }) => tops.includes(top)).map(({ dir }) => dir)
+        : []),
+    ]);
+  };
+  const files = function* (): Generator<InstructionFile> {
+    for (const name of harness.names) {
+      for (const dir of placesOf(name, harness.nested ? "tree" : "up")) {
         const file = join(dir, name);
-        return { file, from: file, theirs: true };
-      })
-  );
-  const unread = firstUnread(policy, harness, files, new Set());
+        yield instructionFile(policy, harness, {
+          file,
+          from: file,
+          theirs: true,
+        });
+      }
+    }
+    for (const loaded of harness.loads) {
+      for (const dir of placesOf(loaded.at, loaded.from)) {
+        yield loadedIn(policy, loaded, dir, {
+          cwd: folders.at(-1) ?? at.cwd,
+          folders,
+        });
+      }
+    }
+  };
+  const unread = firstUnread(policy, files(), new Set());
   if (!unread) {
     const [link] = heldInstructions(policy, at.harness).links;
     return link === undefined
@@ -2024,12 +2610,19 @@ export const judgeInstructions = (
           `cawco: ${at.refusing} was refused: Antigravity takes its instructions only from files themselves, and ${link} is a link. ${unlinked(link)}`
         );
   }
+  const { file, from, real } = unread;
   const what =
-    unread.file === unread.from
-      ? `${unread.file} is an instruction file ${at.harness} reads on the host`
-      : `${unread.from}, an instruction file ${at.harness} reads on the host, includes ${unread.file}`;
+    file === from
+      ? `${at.harness} loads ${file} by itself`
+      : `${from} names ${file}, which ${at.harness} loads by itself`;
+  const link = linkOut(policy, file);
+  const wayOut =
+    link === undefined
+      ? `Have it name one inside ${policy.clone}.`
+      : `Put the file or folder in the place of the link ${link}, or have it lead to one inside ${policy.clone}.`;
+  const where = real === file ? "" : `it leads to ${real}, and `;
   return refused(
-    `cawco: ${at.refusing} was refused: ${what}, and it leads to ${unread.real}, which this workspace does not read, so remove it or point it at a file this workspace reads.`
+    `cawco: ${at.refusing} was refused: ${what}, but ${where}this workspace does not read that. ${wayOut}`
   );
 };
 

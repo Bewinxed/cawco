@@ -30,6 +30,14 @@ import type { Boundary } from "./state";
 const HOOKED_TOOLS =
   "^(Bash|Monitor|PowerShell|Read|Write|Edit|MultiEdit|NotebookEdit|NotebookRead|Glob|Grep|LS|LSP|Artifact|SendUserFile|EnterWorktree|mcp__.*)$";
 
+/**
+ * The tool that names no path but puts a skill's file, wherever the CLI
+ * found it, in front of the model (core workspace-judge.ts `Loaded`): the
+ * hook's other matcher, an entry beside {@link HOOKED_TOOLS}, whose words an
+ * earlier release knows a CLI's hook by when CawCo goes back to it.
+ */
+const SKILL_TOOL = "Skill";
+
 /** The hook's arguments before its script: perl's taint mode, which the script's own `#!` line names too. */
 const HOOK_ARGS = ["-T"];
 
@@ -43,7 +51,8 @@ const COMPACT_TRIGGERS = "manual|auto";
 
 /**
  * The `query()` options that bound a claude session, none for a session with
- * no boundary: flag settings with a PreToolUse hook on {@link HOOKED_TOOLS},
+ * no boundary: flag settings with a PreToolUse hook on {@link HOOKED_TOOLS}
+ * and {@link SKILL_TOOL},
  * and the hook events in the stream, which is how the session hears that the
  * hook failed. The CLI runs the hook itself, so it holds while the agent that
  * started the session restarts; a local settings file cannot turn it off,
@@ -91,7 +100,10 @@ export const claudeBoundaryOptions = (boundary: Boundary | undefined) => {
     settings: {
       disableAllHooks: false,
       hooks: {
-        PreToolUse: [{ matcher: HOOKED_TOOLS, hooks: [hook] }],
+        PreToolUse: [
+          { matcher: HOOKED_TOOLS, hooks: [hook] },
+          { matcher: SKILL_TOOL, hooks: [hook] },
+        ],
         PreCompact: [{ matcher: COMPACT_TRIGGERS, hooks: [hook] }],
       },
     },
@@ -125,14 +137,21 @@ const HOOK_COMMAND = /^'([^']+\/hook)' \|\| exit 2$/u;
 const QUOTED_WORD = /'((?:[^']|'\\'')*)'/gu;
 
 /**
- * A `PreCompact` entry on {@link COMPACT_TRIGGERS}: its command, still
- * JSON-quoted, and its exec form's `args`. The boundary's is the one that
- * runs the tools' hook; a project's placed hook may stand before it.
+ * An entry on `matcher`: its command, still JSON-quoted, and its exec form's
+ * `args`. The boundary's is the one that runs the tools' hook; a project's
+ * placed hook may stand before it.
  */
-const LAUNCHED_COMPACT_HOOK = new RegExp(
-  `"matcher":"${escapeRegExp(COMPACT_TRIGGERS)}","hooks":\\[\\{"type":"command","command":(${JSON_STRING}),"args":(\\[(?:${JSON_STRING}(?:,${JSON_STRING})*)?\\])`,
-  "gu"
-);
+const launchedOn = (matcher: string): RegExp =>
+  new RegExp(
+    `"matcher":"${escapeRegExp(matcher)}","hooks":\\[\\{"type":"command","command":(${JSON_STRING}),"args":(\\[(?:${JSON_STRING}(?:,${JSON_STRING})*)?\\])`,
+    "gu"
+  );
+
+/** The `PreCompact` entries on {@link COMPACT_TRIGGERS}. */
+const LAUNCHED_COMPACT_HOOK = launchedOn(COMPACT_TRIGGERS);
+
+/** The `PreToolUse` entries on {@link SKILL_TOOL}. */
+const LAUNCHED_SKILL_HOOK = launchedOn(SKILL_TOOL);
 
 const HOOK_EVENTS_FLAG = /(^| )--include-hook-events( |$)/u;
 
@@ -160,6 +179,13 @@ export interface LaunchedHook {
    * ({@link hookFailsOpen}).
    */
   readonly gatesFiles: boolean;
+  /**
+   * Whether the hook judges the skills the CLI loads too ({@link
+   * SKILL_TOOL}). One launched before it did lets a skill that a command
+   * linked out of the workspace mid-turn be loaded: such a CLI is relaunched
+   * onto the hook that judges them ({@link hookFailsOpen}).
+   */
+  readonly gatesSkills: boolean;
   /** What names the hook when it fails: in its own words, or the shell's when what it runs is gone. */
   readonly names: readonly string[];
   /**
@@ -188,13 +214,14 @@ export interface LaunchedHook {
   readonly reads?: ClaudeReads;
 }
 
-/** Whether `settings` run the hook `command` with `args` before each compaction too ({@link LAUNCHED_COMPACT_HOOK}). */
-const compactionHooked = (
+/** Whether `settings` run the hook `command` with `args` on `entries` too ({@link launchedOn}). */
+const hookedOn = (
+  entries: RegExp,
   settings: string,
   command: string,
   args: readonly string[]
 ): boolean =>
-  [...settings.matchAll(LAUNCHED_COMPACT_HOOK)].some(
+  [...settings.matchAll(entries)].some(
     ([, quoted, quotedArgs]) =>
       quoted !== undefined &&
       quotedArgs !== undefined &&
@@ -244,8 +271,9 @@ export const launchedHook = async (
     }
     return {
       events,
-      gatesCompaction: compactionHooked(settings, command, args),
+      gatesCompaction: hookedOn(LAUNCHED_COMPACT_HOOK, settings, command, args),
       gatesFiles,
+      gatesSkills: hookedOn(LAUNCHED_SKILL_HOOK, settings, command, args),
       names: [hook],
       needs: [],
       prefixed: true,
@@ -258,6 +286,7 @@ export const launchedHook = async (
       events,
       gatesCompaction: false,
       gatesFiles,
+      gatesSkills: false,
       names: [hook],
       needs: [],
       prefixed: false,
@@ -280,6 +309,7 @@ export const launchedHook = async (
     events,
     gatesCompaction: false,
     gatesFiles,
+    gatesSkills: false,
     names: [binary, verb],
     needs: [
       { path: binary, mode: constants.X_OK },
@@ -301,6 +331,7 @@ export const workspaceHook = (
         events: true,
         gatesCompaction: true,
         gatesFiles: true,
+        gatesSkills: true,
         names: [boundary.hook],
         needs: [],
         prefixed: true,
@@ -312,7 +343,8 @@ export const workspaceHook = (
  * Whether a CLI running `hook` lets a call outside the workspace's policy or
  * its rules: its hook runs what can go missing ({@link LaunchedHook.needs}),
  * it runs on shell tools alone ({@link LaunchedHook.gatesFiles}), it does
- * not run before a compaction ({@link LaunchedHook.gatesCompaction}), or the CLI
+ * not run before a compaction ({@link LaunchedHook.gatesCompaction}) or a
+ * skill's load ({@link LaunchedHook.gatesSkills}), or the CLI
  * runs its shell commands through no shell prefix of the workspace's
  * ({@link LaunchedHook.prefixed}), so its shell calls meet its permission
  * rules as the judge rewrote them, not as the model wrote them. Such a CLI
@@ -322,6 +354,7 @@ export const hookFailsOpen = (hook: LaunchedHook): boolean =>
   hook.needs.length > 0 ||
   !hook.gatesFiles ||
   !hook.gatesCompaction ||
+  !hook.gatesSkills ||
   !hook.prefixed;
 
 /** Why the hook a CLI was launched with ({@link launchedHook}) cannot be trusted to hold, if so. */

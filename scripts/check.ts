@@ -703,8 +703,9 @@ const gated: Gated[] = [
   bun("scripts/docker-client-check.ts"),
   bun("scripts/browser-image-check.ts"),
   bun("scripts/fixed-ports-check.ts"),
-  // workspace-judge.ts's own copy of CawCo's tool prefixes is core's.
-  bun("scripts/cawco-prefix-check.ts"),
+  // workspace-judge.ts's own copies of CawCo's tool prefixes and of the
+  // harnesses' project folders are core's.
+  bun("scripts/judge-copies-check.ts"),
   bun("scripts/patched-dependencies-check.ts"),
   // Each Biome plugin and each of Golar's rules reports its planted mistakes
   // and nothing else.

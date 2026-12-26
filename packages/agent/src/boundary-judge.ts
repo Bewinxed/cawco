@@ -28,7 +28,8 @@
  * calls — is judged by the workspace's policy (`workspace-judge.ts`, read
  * again for each call, since the agent writes it again as the machine
  * changes): each path it names that the policy refuses refuses the call,
- * with the reason the model reads.
+ * with the reason the model reads. A call that loads a skill names none:
+ * it is judged by every file the session loads from the clone by itself.
  *
  * The hook also runs before each compaction (`PreCompact`): Claude Code
  * reads its instruction files again once it has compacted, mid-turn, into
@@ -99,9 +100,11 @@ const {
 } = handed;
 
 /** The copy the agent wrote beside this script (`JUDGE_SCRIPT`). */
-const { judgeCall, judgeInstructions, readPolicy }: Judge = await import(
-  join(import.meta.dir, "workspace-judge.ts")
-);
+const { judgeCall, judgeInstructions, readPolicy, SeenTrees }: Judge =
+  await import(join(import.meta.dir, "workspace-judge.ts"));
+
+/** What the looks over the whole clone keep for the next, a skill's load and a compaction each asking one. */
+const trees = new SeenTrees();
 
 /** The tools whose command runs through the CLI's shell prefix; every other tool is judged. */
 const SHELL_TOOLS = new Set(["Bash", "Monitor"]);
@@ -148,11 +151,11 @@ const compaction = (cwd: unknown): string => {
   if (typeof cwd !== "string") {
     throw new Error("the compaction names no working directory");
   }
-  const verdict = judgeInstructions(readPolicy(policyFile), {
-    harness: "claude",
-    cwd,
-    refusing: "this compaction",
-  });
+  const verdict = judgeInstructions(
+    readPolicy(policyFile),
+    { harness: "claude", cwd, refusing: "this compaction" },
+    trees
+  );
   return verdict.ok ? `${JUDGE_ALLOWS}\n` : refuse(verdict.reason);
 };
 
@@ -218,16 +221,20 @@ const answer = (text: string, shellPrefix: string): string => {
     if (typeof input.cwd !== "string") {
       throw new Error("the call names no working directory");
     }
-    const verdict = judgeCall(readPolicy(policyFile), {
-      harness: "claude",
-      tool: input.tool_name,
-      input: call,
-      cwd: input.cwd,
-      transcript:
-        typeof input.transcript_path === "string"
-          ? input.transcript_path
-          : undefined,
-    });
+    const verdict = judgeCall(
+      readPolicy(policyFile),
+      {
+        harness: "claude",
+        tool: input.tool_name,
+        input: call,
+        cwd: input.cwd,
+        transcript:
+          typeof input.transcript_path === "string"
+            ? input.transcript_path
+            : undefined,
+      },
+      trees
+    );
     return verdict.ok ? `${JUDGE_ALLOWS}\n` : refuse(verdict.reason);
   } catch (error) {
     return refuse(
