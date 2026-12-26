@@ -27,6 +27,8 @@ import {
 import { shortId } from "@cawco/core/short-id";
 import {
   identifiedPid,
+  isAlive,
+  listedPid,
   signalGroup,
   signal as signalPid,
 } from "@cawco/core/signal";
@@ -732,6 +734,13 @@ export class OpencodeServerOwner {
     ];
   }
 
+  /** The recorded generations whose process is gone, by their OS identity: ended while nobody heard, as in a reboot. */
+  async deadGenerations(): Promise<ServerIdentity[]> {
+    const identities = this.generations;
+    const runs = await Promise.all(identities.map(serverRuns));
+    return identities.filter((_identity, index) => !runs[index]);
+  }
+
   /**
    * The recorded generations still running, by their OS identity
    * ({@link #runs}), whether a keeper still holds them or not: a turn runs on
@@ -1359,14 +1368,15 @@ const processEnd = Effect.fnUntraced(function* (end: {
 
 /**
  * The same process still runs, whoever holds it: its pid, with the start the
- * OS gave it when it was recorded. Unlike {@link #matches} this outlives the
- * keeper that started it.
+ * OS gave it when it was recorded, as a reboot hands old pids out again.
+ * Unlike {@link #matches} this outlives the keeper that started it. A start
+ * that can't be read says nothing: only a pid nobody has is then gone.
  */
 async function serverRuns(identity: ServerIdentity): Promise<boolean> {
-  return (
-    identity.startedAt !== "" &&
-    (await processStart(identity.pid)) === identity.startedAt
-  );
+  const start = await osProcessStart(identity.pid);
+  return start === undefined
+    ? isAlive(listedPid(identity.pid))
+    : start === identity.startedAt;
 }
 
 async function identify(
