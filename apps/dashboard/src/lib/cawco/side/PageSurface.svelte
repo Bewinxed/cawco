@@ -14,10 +14,10 @@
    * - then, at the trailing end, its own controls (`actions`).
    *
    * The head floats over the page (`--side-room`, the top bar's height),
-   * the scroll edge effect under it (HeadFade), whole behind a title, whose
-   * words stand on no glass of their own, as a sheet's; what it holds runs to its
-   * top, its scroller padding its top by the room (`pt-(--side-room)`) and
-   * naming the timeline the effect plays on, as in SideSurface.
+   * the scroll edge effect under it (HeadFade), whole behind the head, as a
+   * sheet's, so nothing scrolled shows behind Back or runs under a title's
+   * words; what it holds runs to its top, its scroller the one the
+   * effect follows (`head-fade-scroller-side-room`), as in SideSurface.
    */
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
@@ -56,15 +56,11 @@
   class="relative flex min-h-0 flex-1 flex-col head-fade-scope"
   style:--side-room="var(--spacing-bar-band)"
 >
-  {#if title}
-    <HeadFade
-      band="calc(var(--side-room) + var(--spacing-fade-run))"
-      solid="var(--side-room)"
-      tint={recessed ? "ground-below" : "ground-here"}
-    />
-  {:else}
-    <HeadFade band="var(--side-room)" tint="ground-here" />
-  {/if}
+  <HeadFade
+    band="calc(var(--side-room) + var(--spacing-fade-run))"
+    solid="var(--side-room)"
+    tint={recessed ? "ground-below" : "ground-here"}
+  />
   <header
     data-slot="page-head"
     class="absolute inset-x-0 top-0 z-2 flex h-bar-band items-center gap-items px-inset"

@@ -27,8 +27,8 @@
    * its groups capsules of glass in the head's room (`--side-room`, the
    * `c-head-room` token), what the card holds running to the card's top
    * beneath it. The content's scroller takes the room as its top padding
-   * (`pt-(--side-room)`, never a margin) and names the scroll timeline the
-   * head's scroll edge effect plays on (`head-fade-scroller`,
+   * and its scroll padding, never a margin, and is what the head's scroll
+   * edge effect follows (`head-fade-scroller-side-room`,
    * HeadFade under the head), so at rest its first line clears the head and
    * scrolled it blurs and fades beneath it on a soft edge, as a transcript
    * does under its pane's tabs, the glass reading over the rest. A page in
@@ -807,12 +807,18 @@
        the owner, 2026-12-26, on the glass it stood in: "why does the title
        card have a container around it? not HIG"), so the effect is what it
        reads over: a trace of what passes, out of focus, down to the title's
-       foot, gone by a step past the head. -->
+       foot, gone by a step past the head. With no title there is nothing for
+       a trace to pass behind but the controls, whose glass showed the words
+       going under it: the ground stands whole under the head, as a kit
+       sheet's does, and what passes fades in the run below it. -->
   <HeadFade
-    band="calc(var(--side-room) + var(--spacing-items))"
+    band="calc(var(--side-room) + var({hasName
+      ? '--spacing-items'
+      : '--spacing-fade-run'}))"
     ground={page?.ground}
     shown={framed ? page?.under === true : undefined}
-    titled
+    solid={hasName ? undefined : "var(--side-room)"}
+    titled={hasName}
     tint={recessed && !page ? "ground-below" : "ground-here"}
   />
   <header

@@ -134,6 +134,11 @@ export function landedOf(
   return [...new Set(shas)];
 }
 
+/** The to-do a press or an address opens its task at: another object is another press. */
+export interface LinkedTodo {
+  id: string;
+}
+
 /** One to-do, flat in file order; `depth` nests it. */
 export interface Todo {
   depth: number;

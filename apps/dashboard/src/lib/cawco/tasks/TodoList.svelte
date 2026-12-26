@@ -8,7 +8,7 @@
    * landing do (§5.2), so nothing here moves a stage.
    */
   import { tick } from "svelte";
-  import type { Todo } from "#lib/cawco/project-tasks.js";
+  import type { LinkedTodo, Todo } from "#lib/cawco/project-tasks.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { EditTrigger } from "#lib/components/ui/edit-trigger/index.js";
@@ -16,7 +16,7 @@
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
   import { IconPlus } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
 
   let {
@@ -27,8 +27,8 @@
     linked = null,
   }: {
     todos: Todo[];
-    /** The to-do a link named (`?todo=td-3` on the project page, a to-do's chip beside a conversation): brought into view and marked for a moment once it is drawn, once per link. */
-    linked?: string | null;
+    /** The to-do a link named (`?todo=td-3` on the project page, a to-do's chip beside a conversation): brought into view once it is drawn, once per press, and marked until the person's next press, key or scroll. */
+    linked?: LinkedTodo | null;
     ontick: (ref: string, done: boolean) => Promise<void>;
     onedit: (ref: string, text: string) => Promise<void>;
     onadd: (text: string, under?: string) => Promise<void>;
@@ -37,20 +37,21 @@
   /** A to-do is named by its id, or by its place when it has none. */
   const refOf = (todo: Todo): string => todo.id ?? todo.path;
 
-  let broughtFor: string | null = null;
+  let section = $state<HTMLElement>();
+  let broughtFor: LinkedTodo | null = null;
   let marked = $state<string | null>(null);
   $effect(() => {
-    const ref = linked;
     if (
-      !ref ||
-      broughtFor === ref ||
-      !todos.some((one) => refOf(one) === ref)
+      !linked ||
+      broughtFor === linked ||
+      !todos.some((one) => refOf(one) === linked.id)
     ) {
       return;
     }
-    broughtFor = ref;
+    broughtFor = linked;
+    const ref = linked.id;
     tick().then(() => {
-      const row = document.querySelector(`[data-todo="${CSS.escape(ref)}"]`);
+      const row = section?.querySelector(`[data-todo="${CSS.escape(ref)}"]`);
       if (row) {
         bringIntoView(row, {
           at: "third",
@@ -58,13 +59,27 @@
         });
       }
       marked = ref;
-      setTimeout(
-        () => {
-          marked = null;
-        },
-        dur("--duration-base") * 4
-      );
     });
+  });
+  // Marked until the person's next press, key or scroll, as a transcript's
+  // row a search opened at is (record-seek `letGo`): timed from the press,
+  // the mark was over by the time the sheet had risen and scrolled to it.
+  $effect(() => {
+    if (marked === null) {
+      return;
+    }
+    const letGo = () => {
+      marked = null;
+    };
+    const acts = ["pointerdown", "keydown", "wheel"] as const;
+    for (const act of acts) {
+      document.addEventListener(act, letGo, { capture: true, passive: true });
+    }
+    return () => {
+      for (const act of acts) {
+        document.removeEventListener(act, letGo, { capture: true });
+      }
+    };
   });
 
   /** Ticks shown before the hub has written them, by ref. */
@@ -270,7 +285,7 @@
   </form>
 {/snippet}
 
-<section class="flex flex-col gap-items">
+<section class="flex flex-col gap-items" bind:this={section}>
   <h3 class={sectionHeadVariants({ inset: "flush" })}>
     To-dos
     {#if todos.length > 0}

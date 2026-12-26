@@ -65,6 +65,7 @@
   import { artifactNamed } from "../artifact-names.svelte";
   import {
     flagsOf,
+    type LinkedTodo,
     linkTask,
     pollGitHub,
     readHistory,
@@ -130,7 +131,7 @@
     /** The switch between what stands beside a conversation (SideSplit). */
     switcher?: Snippet;
     /** The to-do it opens at: on Details, that to-do brought into view (TodoList `linked`). */
-    todo?: string | null;
+    todo?: LinkedTodo | null;
   } = $props();
 
   let task = $state<TaskView | null>(null);
@@ -196,7 +197,7 @@
   );
   /**
    * The switch's choice; null: Details at a to-do, else Review while there
-   * is one, else Details. Each task, and each to-do it is opened at, starts
+   * is one, else Details. Each task, and each press that opens it at a to-do, starts
    * unpicked.
    */
   let picked = $derived.by<"review" | "details" | null>(() => {

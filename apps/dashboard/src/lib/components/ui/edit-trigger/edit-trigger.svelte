@@ -17,6 +17,9 @@
    * - `cell`: a value in a list of keys and values (a task's own fields), the
    *   cell field's inset, wrapping anywhere.
    * - `todo`: a to-do's words in its list.
+   *
+   * Words longer than their line (a path, a link) break where they must, in
+   * every look but `heading`, which cuts its one line.
    */
   export const editTriggerVariants = tv({
     base: "select-none press-tint focus-inset cursor-text text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:enabled:bg-ui",
@@ -25,11 +28,11 @@
         heading:
           "block max-w-full overflow-hidden rounded-xs border border-transparent px-inside text-ellipsis text-inherit font-inherit",
         title:
-          "block w-bleed-inside -mx-inside rounded-sm p-inside type-title text-balance",
+          "block w-bleed-inside -mx-inside rounded-sm p-inside type-title text-balance wrap-anywhere",
         cell: "min-w-0 flex-auto rounded-sm px-items py-inside type-body wrap-anywhere",
         /* A to-do's words beside its checkbox: a done one muted and struck
            through (`data-done`), with what it became after it. */
-        todo: "flex min-w-0 flex-auto items-baseline gap-items rounded-xs p-inside type-body data-done:text-tx-2 data-done:line-through data-done:decoration-ui-2",
+        todo: "flex min-w-0 flex-auto items-baseline gap-items rounded-xs p-inside type-body wrap-anywhere data-done:text-tx-2 data-done:line-through data-done:decoration-ui-2",
       },
     },
     defaultVariants: { look: "cell" },

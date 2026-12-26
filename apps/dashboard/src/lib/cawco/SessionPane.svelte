@@ -446,6 +446,10 @@
       ? besideProblem.words
       : null
   );
+  /** The to-do its chip named, a new one at each press. */
+  const besideTodo = $derived(
+    besideDrawn?.todo ? { id: besideDrawn.todo } : null
+  );
   const besideReads = newestRead();
   async function readBeside(projectId: string): Promise<void> {
     const newest = besideReads.next();
@@ -2626,7 +2630,7 @@
       {switcher}
       taskId={besideDrawn.taskId}
       tasks={read.tasks}
-      todo={besideDrawn.todo}
+      todo={besideTodo}
     />
   {:else if besideDrawn && besideRefused}
     {const projectId = $derived(besideDrawn.projectId)}

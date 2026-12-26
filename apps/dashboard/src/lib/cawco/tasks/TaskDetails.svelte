@@ -23,6 +23,7 @@
     addTodo,
     attemptWord,
     changeTodo,
+    type LinkedTodo,
     type StagesView,
     type TaskHistoryEvent,
     type TaskLinks,
@@ -72,7 +73,7 @@
     /** The stages it may move to from where it is. */
     allowed: Set<string>;
     /** The to-do it opens at, brought into view (TodoList `linked`). */
-    todo: string | null;
+    todo: LinkedTodo | null;
     /** Why its session would not start; null when none failed. */
     startProblem: string | null;
     /** The hub's refusal of the last edge change; null when none. */

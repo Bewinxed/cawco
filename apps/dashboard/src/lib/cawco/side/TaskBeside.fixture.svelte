@@ -100,7 +100,7 @@
     ...flags,
     ...life,
     acceptance:
-      "- The address step is one screen at 390 wide, no scrolling past the fold to reach Continue.\n- A postcode that finds no address says so under the field and keeps what was typed.\n- The old two-step flow is deleted, not hidden behind a flag.",
+      '- The address step is one screen at 390 wide, no scrolling past the fold to reach Continue.\n- A postcode that finds no address says so under the field and keeps what was typed.\n- The old two-step flow is deleted, not hidden behind a flag.\n- Nothing under `apps/storefront/src/routes/checkout/address/lookup/PostcodeLookupResults.svelte` still reads `checkout.address.legacyTwoStepFlowEnabled`, and https://storefront.pantry-rewrite.internal/checkout/address?postcode=SW1A+1AA&step=lookup&source=saved-addresses opens on the one screen.\n\n```ts\nconst { street, town, county } = await courier.lookup(postcode, { country: "GB", timeout: 2_000 });\n```\n\n| Shopper | Opens on | Continue is reached | Lookup answers within |\n| --- | --- | --- | --- |\n| Signed in | Their default address | Without scrolling | 400 ms |\n| Guest | The postcode field | After the lookup | 400 ms |',
     checks: [],
     comments: [],
     createdAt: now - 3 * DAY_MS,
@@ -143,7 +143,11 @@
         "Say a postcode that finds nothing under its field, keeping what was typed",
         false,
       ],
-      ["td-5", "Delete the old two-step flow and its flag", false],
+      [
+        "td-5",
+        "Delete apps/storefront/src/routes/checkout/address/AddressTwoStepFlow.svelte and its flag",
+        false,
+      ],
     ].map(([id, text, done], at) => ({
       depth: 0,
       done: done === true,
@@ -274,6 +278,7 @@
     }
   });
   const drawn = $derived(beside ?? last);
+  const todo = $derived(drawn?.todo ? { id: drawn.todo } : null);
   let width = $state(0);
   const measure = frameSize(
     (node: HTMLElement) => node.clientWidth,
@@ -299,7 +304,7 @@
       {switcher}
       taskId={drawn.taskId}
       tasks={[summary]}
-      todo={drawn.todo}
+      {todo}
     />
   {:else if drawn}
     <FailedSurface onclose={() => putAway(VIEW)} {switcher} what="task">

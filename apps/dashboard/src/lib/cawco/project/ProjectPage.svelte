@@ -251,6 +251,9 @@
           shownUrl.origin
         )
   );
+  const todoNamed = $derived(here.searchParams.get("todo"));
+  /** The to-do the address names; the same one while the rest of it changes. */
+  const linkedTodo = $derived(todoNamed ? { id: todoNamed } : null);
   // What this page writes into the URL is kept for when it is shown again.
   $effect(() => {
     if (ownsUrl) {
@@ -2206,7 +2209,7 @@
             stages={board.stages}
             taskId={openTask}
             tasks={board.tasks}
-            todo={here.searchParams.get("todo")}
+            todo={linkedTodo}
           />
         </div>
       {:else}
@@ -2439,7 +2442,7 @@
       stages={board.stages}
       taskId={sideHeld.task}
       tasks={board.tasks}
-      todo={here.searchParams.get("todo")}
+      todo={linkedTodo}
     />
   {/if}
 {/snippet}

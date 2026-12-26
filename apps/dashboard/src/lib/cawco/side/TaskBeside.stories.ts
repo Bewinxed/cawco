@@ -15,3 +15,6 @@ export default {
 
 /** The task open beside the conversation, its preview behind the switch. */
 export const Live = { args: {} };
+
+/** The task opened at one of its to-dos, with no preview beside it. */
+export const AtTodo = { args: { standing: "todo", preview: false } };
