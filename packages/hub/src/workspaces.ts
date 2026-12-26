@@ -4608,7 +4608,7 @@ export const createWorkspaces = ({
       }
       return reason;
     }
-    const failed = `Workspace create on ${machineName(db, machineId)} failed after ${waited}s: ${reason}.`;
+    const failed = `Workspace create on ${machineName(db, machineId)} failed after ${waited}s: ${reason.replace(FULL_STOP, "")}.`;
     return pending
       ? `${failed} Discard of workspace ${id} is pending (${pending}); it will be retried when the machine next registers.`
       : `${failed} Workspace ${shortId(id)} was discarded; no clone or boundary was left.${foundIn(found, machineId)}`;

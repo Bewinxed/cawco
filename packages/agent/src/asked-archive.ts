@@ -9,8 +9,8 @@
  * 1. Only the folder CawCo cuts this workspace's clone in is touched
  *    (`~/.worktrees/<repo>-<id8>`). Any other path is the person's own, the
  *    folder a view is of among them, whatever the hub names.
- * 2. With a session or any program working in it, it stays, and nothing of
- *    theirs is ended.
+ * 2. Another workspace's clone, by this machine's records, and a folder a
+ *    session or any program works in stay, and nothing of theirs is ended.
  * 3. What is provably this workspace's own cut, holds no file, or holds only
  *    what CawCo writes goes, as a cut cut short always did.
  * 4. Anything else is moved whole out of the way (found-folder.ts).
@@ -38,6 +38,7 @@ import { createdAt, cutMark, madeCut, ownCutProblem } from "./interrupted-cut";
 import { clonePath, type Layer, readLayer } from "./layer";
 import { removeTree } from "./remove-tree";
 import { noRepositoryAt, straysIn } from "./stand-ins";
+import { otherAt } from "./whose-folder";
 import { archiveWorkspace, clearedFor } from "./workspace";
 
 /** Whether the folder at `ref`'s path is this workspace's own cut, or holds nothing of anyone's. What can't be read is not. */
@@ -58,8 +59,12 @@ const isOwn = async ({ id, path }: WorkspaceRef): Promise<boolean> => {
   );
 };
 
-/** Throws while a session or a program works in the folder at `ref`'s path. A boundary of the workspace's own is no user of it, and ends first. */
+/** Throws while the folder at `ref`'s path is another workspace's, or a session or a program works in it. A boundary of the workspace's own is no user of it, and ends first. */
 const unused = async (ref: WorkspaceRef): Promise<void> => {
+  const other = await otherAt(ref);
+  if (other) {
+    throw new Error(foundWords.stays(foundWords.otherClone(other.id)));
+  }
   // Read off the keepers alone: only a place's sessions are known by their hook.
   if (
     attachedIn(ref.id, ref.path, await procsHeld(), {
