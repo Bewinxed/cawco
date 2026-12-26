@@ -86,6 +86,7 @@ import { externalizeImages, mediaNameOf } from "./media";
 import { OWED_NOTICE_DAYS, owedNoticeEnd, unsentLine } from "./owed-ends";
 import { talksWithPerson } from "./roles";
 import { LIMIT_ORIGIN, sessionWord } from "./session-word";
+import { soon } from "./soon";
 import { unreachable } from "./unreachable";
 import { WatchedMap } from "./watched-map";
 
@@ -667,7 +668,7 @@ export const createSends = (ctx: SendsContext) => {
     // and what waited behind it goes (`stepEnded`).
     const plan = ctx.db.atLimit.compaction(row.instanceId);
     if (plan && ctx.stepUuids(plan).includes(row.uuid)) {
-      queueMicrotask(() => ctx.advanceCompaction(row.instanceId));
+      soon(() => ctx.advanceCompaction(row.instanceId));
     }
   };
 

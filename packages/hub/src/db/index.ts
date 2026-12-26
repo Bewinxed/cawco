@@ -6,6 +6,7 @@ import { Context, Effect, Layer } from "effect";
 import { DB_PATH } from "../config";
 import { hubId } from "../hub-id";
 import { HubLifetime } from "../lifetime";
+import { soon } from "../soon";
 import { nameStoredRowsFrom } from "../stored-json";
 import {
   type AcceptanceChecksDb,
@@ -387,7 +388,7 @@ const make = async (path: string): Promise<DbShape> => {
       return;
     }
     looking = true;
-    queueMicrotask(() => {
+    soon(() => {
       looking = false;
       if (!boardLog.logged()) {
         return;

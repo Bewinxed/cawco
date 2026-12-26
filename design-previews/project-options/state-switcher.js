@@ -1,9 +1,8 @@
 /**
  * The design previews' one state switcher: the `interfaces:state-machine`
  * skill's switcher (its switcher.md), markup, CSS and script in this one
- * file. Every preview switches its states through it, and nothing else:
- * `bun scripts/preview-switcher-check.ts` (in `bun run check`) refuses a
- * preview whose switcher is its own.
+ * file. Every preview switches its states through it, and nothing else: a
+ * folder served on its own carries a copy, byte for byte this one.
  *
  * Deliberately outside the design system: one dark neutral surface, the
  * system font stack, no project variables, the same over light and dark

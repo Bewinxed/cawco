@@ -59,6 +59,7 @@ import type { StreamMarksDb } from "./db/stream-marks";
 import type { HubLifetimeShape } from "./lifetime";
 import { refusalFrame } from "./registry";
 import type { createRelayControl } from "./relay-control";
+import { soon } from "./soon";
 import type { ControlResultFrame, StreamHubShape } from "./stream-shape";
 import {
   type ClientFrame,
@@ -381,7 +382,7 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
     ports.planSnapshot(sessionId, (plan) => deliver(socket, plan));
     // After this subscribe has run to its end, so nothing it starts is
     // sequenced inside it.
-    queueMicrotask(() => ports.followed(sessionId));
+    soon(() => ports.followed(sessionId));
 
     const ring = ringOf(sessionId);
     // A fresh join asks for nothing: history comes through the existing read

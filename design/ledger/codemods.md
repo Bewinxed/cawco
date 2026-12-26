@@ -5,7 +5,7 @@ Each codemod lives in `scripts/codemods/` and follows `icon-scale.ts`'s pattern:
 - `bun scripts/codemods/<name>.ts --dry` writes nothing and prints, per pattern, `from -> to  count`, then the findings it left unmapped, with their file:line and the reason.
 - Without `--dry`, it writes, and a second run changes nothing.
 - It reads class lists through the lint's own reader (`scripts/lint/design/classes.mjs` `sitesOf`, `tailwind.mjs` `splitVariants`), so it sees exactly what the rule sees, variants kept on the class they came with.
-- After a run, `bun run lint:held` lowers `held.json`. The run's commit holds the codemod, the rewrite, the lowered counts and any token it added to `theme.css`.
+- The run's commit holds the codemod, the rewrite and any token it added to `theme.css`.
 
 Each runs over the whole dashboard, one rule at a time. Counts below are this ledger's classifier at 74c28725a2; the dry run is the exact count.
 

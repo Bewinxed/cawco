@@ -3,7 +3,7 @@
    * The roster on a page's ground, its table held here: a hand-over moves
    * the tile and a put-back brings it home, and nothing is written to the
    * hub. A project's own kinds are the ones whose member differs from the
-   * fleet's. It follows its props while mounted (house/follows-props): the
+   * fleet's. It follows its props while mounted: the
    * design graph sets a state's args on the one live instance, so the
    * table and the open column are writable `$derived`s of their props,
    * overridden by a hand-over until the next state's args arrive.

@@ -35,6 +35,7 @@ import {
 } from "./open-items";
 import type { createSends } from "./sends";
 import { LIMIT_ORIGIN, sessionWord } from "./session-word";
+import { soon } from "./soon";
 import { unreachable } from "./unreachable";
 
 /** One of the hub's own lines in a session's transcript: a system frame under the line's own id. */
@@ -237,7 +238,7 @@ export const createCompaction = (ctx: CompactionContext) => {
     // Refused as it was taken: the compaction ends now, stopped, and what
     // waited behind it goes, never held for a step that went nowhere.
     if (sent instanceof ElysiaStatus || sent?.state === "failed") {
-      queueMicrotask(() => advanceCompaction(row.id));
+      soon(() => advanceCompaction(row.id));
     }
   };
 

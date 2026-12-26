@@ -11,6 +11,7 @@ import {
   Scope,
 } from "effect";
 import { makeScheduler, type SchedulerShape } from "./scheduler";
+import { guarded } from "./soon";
 
 /** A timer a hub's lifetime holds; stop it with {@link HubLifetimeShape.cancel}. */
 export type HubTimer = ReturnType<typeof setTimeout>;
@@ -20,7 +21,8 @@ export type HubTimer = ReturnType<typeof setTimeout>;
  * lifetime: every `setTimeout` and `setInterval` of the hub's control loop
  * is one of {@link HubLifetimeShape.after}, {@link HubLifetimeShape.every} and
  * {@link HubLifetimeShape.sleep}. A step that gives the loop back between its
- * pieces awaits next-turn.ts `nextTurn`.
+ * pieces awaits next-turn.ts `nextTurn`, and work left to the end of a step
+ * goes through soon.ts `soon`.
  * A read with a deadline waits on `readWithin` (@cawco/core/bounded) instead,
  * handed {@link HubLifetimeShape.signal} when the hub holds the wait.
  * What holds a resource gives its release to {@link HubLifetimeShape.onClose}.
@@ -64,7 +66,7 @@ export type HubTimer = ReturnType<typeof setTimeout>;
  * late.
  *
  * A run that throws fails that run alone: its error goes to the log with its
- * stack ({@link timerFailed}), and the hub, and every other timer, go on (an
+ * stack (soon.ts `guarded`), and the hub, and every other timer, go on (an
  * `every` keeps its schedule). A timer has no caller to hand the error to,
  * and the runtime ends the process on a throw no one catches: one publish
  * that met a bad row took the whole fleet's hub down that way.
@@ -139,16 +141,9 @@ export interface HubLifetimeShape {
   readonly sleep: (ms: number) => Promise<void>;
 }
 
-/** A timer's run threw: said in one line with its stack, the hub's own words before it. */
-const timerFailed = (error: unknown): void => {
-  console.error(
-    `[hub] a scheduled run failed, and only that run: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`
-  );
-};
-
 /**
  * A fiber's failure, `who` naming it: said in one line with its cause, the
- * hub's own words before it, as {@link timerFailed} says a timer's.
+ * hub's own words before it, as soon.ts says a timer's.
  */
 const fiberFailed = (who: string, cause: Cause.Cause<unknown>): void => {
   console.error(`[hub] ${who} failed, and only it: ${Cause.pretty(cause)}`);
@@ -168,15 +163,6 @@ const FiberName = Context.Reference<string | undefined>(
 /** The longest wait one timer holds (setTimeout's limit); a longer one is waited in parts. */
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
-/** `run`, its throw said rather than left to end the process. */
-const guarded = (run: () => void) => (): void => {
-  try {
-    run();
-  } catch (error) {
-    timerFailed(error);
-  }
-};
-
 /** `run`, named as the loop's work as it starts (core loop-watch.ts `doing`). */
 const named = (name: string, run: () => void) => {
   const work = `timer: ${name}`;
@@ -184,14 +170,6 @@ const named = (name: string, run: () => void) => {
     doing(work);
     run();
   };
-};
-
-/**
- * Runs `run` once the current step ends (a microtask), its throw said as a
- * timer's is: the hub's one way to defer work to the end of a step.
- */
-export const soon = (run: () => void): void => {
-  queueMicrotask(guarded(run));
 };
 
 export const makeLifetime = (): HubLifetimeShape => {

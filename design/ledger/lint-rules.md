@@ -4,7 +4,7 @@ Each rule is a Golar design rule in `scripts/lint/design/` (`FIND` in `index.mjs
 
 Each rule plants its mistakes in a fixture under `scripts/lint/fixtures/design/`. `bun scripts/lint/golar-lint.ts` fails unless every rule finds its planted mistakes and nothing else.
 
-A rule that lands with breaks still in the code seeds them in `held.json` (`bun run lint:held -- --seed`), is added to `HELD_RULES`, and drains through its codemod in the same commit or the next. Counts are at 74c28725a2.
+A rule lands with no breaks left in the code: its codemod drains them in the same commit. Counts are at 74c28725a2.
 
 "Feature code" below is every file under `src/` outside the kit (`src/lib/components/ui/`), `src/lib/tokens/` and the board's foundation sections (`src/lib/design-board/`), which draw the system itself.
 

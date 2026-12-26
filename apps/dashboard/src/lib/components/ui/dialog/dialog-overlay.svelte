@@ -13,7 +13,7 @@
    * says it is closed (the lightbox flying its picture home, `leaving`)
    * fades out then. One opened over another open scrim draws nothing of
    * its own (`data-stacked`, scrim-stack.ts): there is one scrim.
-   * specificity-trap: `leaving` fades out over `data-open` on purpose, the
+   * `leaving` fades out over `data-open` on purpose, the
    * scrim leaving while its dialog still says it is open.
    */
   export const scrimVariants = tv({

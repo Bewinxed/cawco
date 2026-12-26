@@ -29,7 +29,7 @@
   } = $props();
 
   // The story's chosen tab, until a press picks another (it follows the
-  // story's args while mounted: house/follows-props).
+  // story's args while mounted).
   let value = $derived(chosen);
 </script>
 

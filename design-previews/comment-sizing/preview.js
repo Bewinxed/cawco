@@ -4,7 +4,7 @@
  * where the chosen option puts it. Every comment part is the real
  * component's markup (parts.js, captured on 2026-10-25); option A's
  * card and composer are the product's own PinFloat, live (live-card/card.js,
- * built from the dashboard's source by apps/dashboard/scripts/comment-card.vite.ts):
+ * built from the dashboard's source as it stood then):
  * the thread's card hung from its pin's foot (HangCard), sliding out of it
  * and back, where it stands and how it keeps still as the page scrolls, all
  * the product's, never a copy; this file only tells it where the pill and

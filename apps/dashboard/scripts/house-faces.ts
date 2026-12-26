@@ -32,8 +32,8 @@
  * - the candidate face: nothing. No first paint sets it.
  *
  * Vite writes them as it starts (vite.config.ts `houseFaces`). Whatever
- * reads app.css without Vite (lint's Tailwind design-system checks:
- * specificity-trap, role-order) needs them first, so
+ * reads app.css without Vite (role-order.ts, which loads
+ * Tailwind's design system) needs them first, so
  * `bun apps/dashboard/scripts/house-faces.ts` writes them, first in
  * `bun run check`: a fresh checkout has none.
  */

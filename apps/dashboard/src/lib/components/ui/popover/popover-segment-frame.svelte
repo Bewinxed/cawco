@@ -30,8 +30,7 @@
     height: number;
   } = $props();
 
-  // The story's pick and open state, until a press changes them
-  // (house/follows-props).
+  // The story's pick and open state, until a press changes them.
   let value = $derived(picked);
   let opened = $derived(open);
 </script>

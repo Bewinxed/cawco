@@ -62,7 +62,7 @@
   } = $props();
 
   // The story's chosen mode, until a press picks another (it follows the
-  // story's args while mounted: house/follows-props).
+  // story's args while mounted).
   let mode = $derived(chosen);
 </script>
 

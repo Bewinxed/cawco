@@ -15,7 +15,7 @@
 //
 // The lengths a value may write as they are, the same in the grit rule:
 // `0`; a hairline and its double (`1px`, `2px`, either sign, the house
-// stroke widths, scripts/border-width-check.ts); one of the font's own
+// stroke widths); one of the font's own
 // units (`1em`, `1lh`, `1ex`, `1ch`, `1cap`, `1ic`), or a count of lines
 // (`2lh`); and a share of the viewport or the container (`100dvh`,
 // `55dvh`, `50cqb`), which is no fixed size, as a percentage is none.

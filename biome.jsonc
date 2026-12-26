@@ -272,6 +272,12 @@
       "path": "./scripts/lint/effect-runs-own.grit",
       "includes": ["**/packages/{hub,agent}/src/**"],
     },
+    // The hub defers work to the end of a step through soon, which says a
+    // throw instead of ending the process (packages/hub/src/soon.ts).
+    {
+      "path": "./scripts/lint/hub-microtasks-soon.grit",
+      "includes": ["**/packages/hub/src/**"],
+    },
   ],
   // Design mock-ups and their build scratch, not shipped code.
   // jsonl-parser is publishable and linted/formatted by oxlint/oxfmt instead.

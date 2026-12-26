@@ -5,8 +5,7 @@ import { Cache, type Context, Effect, Equal, Hash, type Option } from "effect";
  * every caller while it runs gets the same outcome, and the key is free
  * again the moment it ends. A failed run is not kept: the next caller starts
  * again. It replaces a map of promises that shares one in flight
- * (`m.get(k) ?? start()`, the promise set, deleted in `finally`): the
- * ratchet's `promise-map`.
+ * (`m.get(k) ?? start()`, the promise set, deleted in `finally`).
  *
  * Built on Effect's {@link Cache} with a time to live of zero for every
  * exit. `Cache.get` already shares concurrent lookups of one key ("Sharing

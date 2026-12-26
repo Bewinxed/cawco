@@ -468,6 +468,7 @@ import {
   CONTROL_OWN_FOLDER_REST,
   CONTROL_OWN_FOLDER_RETIRE,
   CONTROL_OWN_FOLDERS_POINT,
+  CONTROL_PLACE_PUSH,
   CONTROL_PLACE_REPO,
   CONTROL_REMOVE_FOLDER,
   CONTROL_REMOVE_FOLDER_REFUSAL,
@@ -488,8 +489,6 @@ import {
   CONTROL_WORKSPACE_PUT_AWAY,
   CONTROL_WORKSPACE_SAVE,
   CONTROL_WORKSPACE_WORK_END,
-  // Named apart, so this list is no copy of the agent's own (jscpd).
-  CONTROL_PLACE_PUSH as PLACE_PUSH,
 } from "./workspace/controls";
 
 /**
@@ -754,7 +753,7 @@ const CONTROLS = {
   [CONTROL_CLONE_HOLDING]: reply<WorkspaceRef | null>(
     WorkspaceRefSchema.nullable()
   ),
-  [PLACE_PUSH]: reply<PlacePush>(PlacePushSchema),
+  [CONTROL_PLACE_PUSH]: reply<PlacePush>(PlacePushSchema),
   [CONTROL_WORKSPACE_CHANGES]: reply<WorkspaceChanges>(WorkspaceChangesSchema),
   [CONTROL_WORKSPACE_LAND]: reply<WorkspaceLanded>(WorkspaceLandedSchema),
   [CONTROL_WORKSPACE_BOUNDARY]: z.number(),

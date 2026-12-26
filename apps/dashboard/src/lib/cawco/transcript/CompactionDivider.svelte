@@ -167,7 +167,7 @@
      turns from "Compacting…" to "Compacted" its box takes the new word's
      width at once and the letters leaving fade past its end: clipped
      across, never up or down, the word is its box throughout.
-     specificity-trap: a failed divider is disabled, so `hover:enabled:`
+     A failed divider is disabled, so `hover:enabled:`
      never holds beside `data-failed:`. -->
 <button
   data-compaction-divider-live={live || undefined}
