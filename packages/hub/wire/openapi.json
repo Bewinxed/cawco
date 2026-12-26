@@ -76757,6 +76757,11 @@
           "delegate": {
             "$ref": "#/components/schemas/ChangeVersion"
           },
+          "locked": {
+            "description": "The folder's is locked there, or can't be changed for another reason: no landing replaces or deletes it, whether or not it changed.",
+            "const": true,
+            "type": "boolean"
+          },
           "path": {
             "type": "string"
           },

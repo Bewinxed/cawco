@@ -1199,6 +1199,7 @@ const WorkspaceConflictShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       delegate: ChangeVersionShape.unwrap(),
+      locked: z.literal(true).optional(),
       path: z.string(),
       yours: ChangeVersionShape.unwrap(),
     }),
@@ -8240,6 +8241,7 @@ const WorkspaceLandedShape = /* @__PURE__ */ builtOnUse(() =>
       folder: z.string(),
       kept: z.array(ReplacedKeptShape.unwrap()).optional(),
       left: z.array(z.string()).optional(),
+      locked: z.array(z.string()).optional(),
       refused: z.array(z.string()).optional(),
       unread: z.array(z.string()).optional(),
       unsure: z.array(z.string()).optional(),

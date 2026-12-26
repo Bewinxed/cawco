@@ -240,6 +240,12 @@ export const isLocked = ({ acl, flags }: Locks): boolean =>
 export const isSystemLocked = ({ flags }: Locks): boolean =>
   SYSTEM_FLAGS.some((bit) => hasBit(flags, bit));
 
+/** Whether what stands at `path` is locked by anyone: a person, or the system. */
+export const isLockedAt = (path: Buffer): boolean => {
+  const locks = locksOf(path);
+  return locks !== undefined && (isLocked(locks) || isSystemLocked(locks));
+};
+
 /** `flags` in place of those a person sets on what stands at `at`: the system's own (a compressed file's) stay as they are. */
 const setFlags = (at: Buffer, flags: number): void => {
   const now = flagsAt(at)?.flags;

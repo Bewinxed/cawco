@@ -13,7 +13,13 @@ import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { workspaceStateDir, workspacesDir } from "@cawco/core/paths/workspace";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { z } from "zod";
-import { type Bytes, permissionsOf, type Stat, textOf } from "./byte-names";
+import {
+  type Bytes,
+  permissionsOf,
+  refusal,
+  type Stat,
+  textOf,
+} from "./byte-names";
 import { OWN_TIMES } from "./carry";
 import { diskName, nameIn } from "./text-names";
 
@@ -65,6 +71,10 @@ const modeOf = (info: BigIntStats): number => Number(info.mode % 0o1_0000n);
 const opening = (mode: number, wanted: number): number =>
   // biome-ignore lint/suspicious/noBitwiseOperators: chmod(2) takes the permission bits
   mode | wanted;
+
+/** Whether a file with the permissions `mode` can't be read by its owner. */
+export const isClosedFile = (mode: number): boolean =>
+  opening(mode, READ) !== mode;
 
 const statOf = (path: string): Promise<BigIntStats | undefined> =>
   lstat(diskName(path), { bigint: true }).catch(() => undefined);
@@ -215,7 +225,8 @@ export const openedFor = async (
       told(one);
     }
     await note(id, all);
-    await chmod(diskName(path), one.now);
+    // One that is locked stays as it is, and whoever touches it says so.
+    await chmod(diskName(path), one.now).catch(refusal);
     one.seen = String((await statOf(path))?.ctimeNs);
     one.since ||= one.seen;
     await note(id, all);
