@@ -14,7 +14,7 @@ import { Context, Effect, Layer } from "effect";
 import type { DbShape } from "./db";
 import { Db } from "./db";
 import type { PublicInstanceRow } from "./db/instances";
-import { readPeriods, usdPerPercent } from "./forecast";
+import { readSummary, usdPerPercent } from "./forecast";
 import type { Arrival } from "./placement";
 
 /**
@@ -26,7 +26,7 @@ import type { Arrival } from "./placement";
  * when its warm cache carries) plus an allowance for its next real turn, in
  * dollars, against every window of the target that bears on the session
  * (core `bearing`), each measured in dollars per percent from that
- * account's own periods of it (forecast.ts `usdPerPercent`, over the usage
+ * account's own latest use of it (forecast.ts `usdPerPercent`, over the usage
  * summary). A charge also carries the session's burn, so the run-out test
  * counts it arriving on its target ({@link AdmissionShape} `arrivals`) until its
  * cost shows there. The ledger of
@@ -118,7 +118,7 @@ const make = (db: DbShape) => {
 
   /**
    * Dollars per percent of one of `accountId`'s windows, from its own
-   * periods of it in the usage summary: a week measures as a session
+   * latest use of it in the usage summary: a week measures as a session
    * window does.
    */
   const perPctOf = (
@@ -128,7 +128,7 @@ const make = (db: DbShape) => {
   ): number | null =>
     usdPerPercent(
       { kind: window.kind, scopeLabel: window.scopeLabel },
-      readPeriods(db, [accountId], now),
+      readSummary(db, [accountId], now).costs,
       accountId
     );
 

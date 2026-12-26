@@ -151,7 +151,7 @@ export const accountPlacementRoutes = ({
           );
           const facts = JSON.stringify([
             read.accounts,
-            read.periods,
+            read.summary,
             [...read.running],
             read.arrivals.map((one) => [one.instanceId, one.accountId]),
             readings,
@@ -166,7 +166,7 @@ export const accountPlacementRoutes = ({
           const forecasts = accountForecasts(
             read.accounts,
             readings,
-            read.periods,
+            read.summary,
             read.running,
             now
           );

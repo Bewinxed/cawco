@@ -22,7 +22,7 @@ import {
   windowSpan,
 } from "@cawco/core/usage/windows";
 import type { DbShape } from "./db";
-import type { UsagePeriod } from "./db/usage-periods";
+import type { UsagePeriod, UsageSummary, WindowCost } from "./db/usage-periods";
 import { LOOK_AHEAD_MS } from "./decide";
 import { type Arrival, floorOf, place } from "./placement";
 import { planSize } from "./plan-size";
@@ -47,22 +47,23 @@ const HORIZON_MS = LOOK_AHEAD_MS;
 const LOOKBACK_MS = 8 * DAY_MS;
 
 /**
- * The periods of `accountIds` a forecast reads at `now`, as the readings of
- * the last {@link LOOKBACK_MS} draw them (db usage-periods.ts `periods`):
- * those read since, each from its first reading since.
+ * The usage summary of `accountIds` a forecast reads at `now`, as the
+ * readings of the last {@link LOOKBACK_MS} draw it (db usage-periods.ts
+ * `summary`): the periods read since, each from its first reading since, and
+ * what each window's latest use took.
  */
-export const readPeriods = (
+export const readSummary = (
   db: Pick<DbShape, "usagePeriods">,
   accountIds: readonly string[],
   now: number
-): UsagePeriod[] => db.usagePeriods.periods(accountIds, now - LOOKBACK_MS);
+): UsageSummary => db.usagePeriods.summary(accountIds, now - LOOKBACK_MS);
 
 const resetMs = (window: Pick<LimitWindow, "resetsAt">): number | null =>
   window.resetsAt ? Date.parse(window.resetsAt) : null;
 
-/** Whether `period` is of `accountId`'s window `window` (its kind and scope). */
+/** Whether `period`, or a cost, is of `accountId`'s window `window` (its kind and scope). */
 const ofWindow = (
-  period: UsagePeriod,
+  period: Pick<UsagePeriod, "accountId" | "kind" | "scopeLabel">,
   accountId: string,
   window: Pick<LimitWindow, "kind" | "scopeLabel">
 ): boolean =>
@@ -71,13 +72,55 @@ const ofWindow = (
   period.scopeLabel === window.scopeLabel;
 
 /**
+ * The fewest percent a window must have moved, summed over its periods,
+ * before what a percent costs is taken from it: a reading rounds to whole
+ * percents, so one or two of them say little.
+ */
+const MIN_PCT_MEASURED = 3;
+
+/**
+ * What one percent of `window` costs now, by `measure` of the turns CawCo
+ * saw in its latest use (db usage-periods.ts `WindowCost`). Null until that
+ * use is {@link MIN_PCT_MEASURED} percent, or where its turns measured none.
+ */
+const perPercent = (
+  cost: WindowCost | undefined,
+  measure: "tokens" | "usd"
+): number | null =>
+  cost && cost.percent >= MIN_PCT_MEASURED && cost[measure] > 0
+    ? cost[measure] / cost.percent
+    : null;
+
+/** The latest use of `accountId`'s `window`. */
+const costOf = (
+  window: Pick<LimitWindow, "kind" | "scopeLabel">,
+  costs: readonly WindowCost[],
+  accountId: string
+): WindowCost | undefined =>
+  costs.find((one) => ofWindow(one, accountId, window));
+
+/**
+ * What one percent of an account's window costs in dollars
+ * ({@link perPercent}): the `turn_usage` cost (Claude Code's own `costUSD`)
+ * of the turns in its latest use.
+ */
+export const usdPerPercent = (
+  window: Pick<LimitWindow, "kind" | "scopeLabel">,
+  costs: readonly WindowCost[],
+  accountId: string
+): number | null => perPercent(costOf(window, costs, accountId), "usd");
+
+/**
  * Percent per hour across the window's period that is open now (the period
  * of its reset minute, core `resetMinute`): from its first reading to its
- * latest. Null with fewer than two readings in it.
+ * latest, in percents as they cost now. What it moved before its latest use
+ * began was moved at whatever a percent took then, so that part is its
+ * turns' tokens at today's {@link perPercent}. Null with fewer than two
+ * readings in it.
  */
 const paceOf = (
   window: LimitWindow,
-  periods: readonly UsagePeriod[],
+  { costs, periods }: UsageSummary,
   accountId: string
 ): number | null => {
   const minute = resetMinute(window);
@@ -87,17 +130,19 @@ const paceOf = (
   if (!period || period.lastAt <= period.firstAt) {
     return null;
   }
-  return Math.max(
-    0,
-    (period.lastPercent - period.firstPercent) /
-      ((period.lastAt - period.firstAt) / HOUR_MS)
-  );
+  const cost = costOf(window, costs, accountId);
+  const perPct = perPercent(cost, "tokens");
+  const moved =
+    cost && perPct !== null && cost.from > period.firstAt
+      ? cost.percent + (period.tokens - cost.tokens) / perPct
+      : period.lastPercent - period.firstPercent;
+  return Math.max(0, moved / ((period.lastAt - period.firstAt) / HOUR_MS));
 };
 
 /** One window now: use, pace and when it runs out. */
 const windowForecast = (
   window: LimitWindow,
-  periods: readonly UsagePeriod[],
+  summary: UsageSummary,
   accountId: string,
   running: boolean,
   now: number
@@ -113,7 +158,7 @@ const windowForecast = (
     return { ...base, utilization: 0, pace: null };
   }
   // Nothing runs there: it is heading nowhere, a pace of zero, never unknown.
-  const pace = running ? paceOf(window, periods, accountId) : 0;
+  const pace = running ? paceOf(window, summary, accountId) : 0;
   const left = 100 - window.percent;
   const runsOutAt =
     pace && pace > 0 ? now + (Math.max(left, 0) / pace) * HOUR_MS : undefined;
@@ -164,54 +209,6 @@ const bindingWindow = (
 };
 
 /**
- * The fewest percent a window must have moved, summed over its periods,
- * before what a percent costs is taken from it: a reading rounds to whole
- * percents, so one or two of them say little.
- */
-const MIN_PCT_MEASURED = 3;
-
-/**
- * What one percent of an account's window costs, by `measure` of the turns
- * CawCo saw on it: over its periods (a usage summary row each), the percent
- * each moved from its first reading to its latest, laid beside the turns
- * recorded between them. A period that moved nothing, or whose turns
- * measured nothing, says nothing. Null until the window has moved
- * {@link MIN_PCT_MEASURED} percent across periods that measured anything.
- */
-const perPercent = (
-  window: Pick<LimitWindow, "kind" | "scopeLabel">,
-  periods: readonly UsagePeriod[],
-  accountId: string,
-  measure: "tokens" | "usd"
-): number | null => {
-  let pct = 0;
-  let measured = 0;
-  for (const period of periods) {
-    const spent = period[measure];
-    if (
-      ofWindow(period, accountId, window) &&
-      period.lastPercent > period.firstPercent &&
-      spent > 0
-    ) {
-      pct += period.lastPercent - period.firstPercent;
-      measured += spent;
-    }
-  }
-  return pct >= MIN_PCT_MEASURED ? measured / pct : null;
-};
-
-/**
- * What one percent of an account's window costs in dollars
- * ({@link perPercent}): the `turn_usage` cost (Claude Code's own `costUSD`)
- * of the turns in its periods.
- */
-export const usdPerPercent = (
-  window: Pick<LimitWindow, "kind" | "scopeLabel">,
-  periods: readonly UsagePeriod[],
-  accountId: string
-): number | null => perPercent(window, periods, accountId, "usd");
-
-/**
  * Each account's windows as placement and the one decision read them: the
  * pace of each (null on an account nothing runs on, as
  * {@link accountForecasts} has it) and what one percent of it costs in
@@ -222,12 +219,12 @@ export const usdPerPercent = (
 export const accountPaces = (
   accounts: Account[],
   readings: AccountReading[],
-  periods: readonly UsagePeriod[],
+  summary: UsageSummary,
   running: ReadonlySet<string>,
   now: number
 ): Map<string, WindowPace[]> =>
   new Map(
-    accountForecasts(accounts, readings, periods, running, now).map(
+    accountForecasts(accounts, readings, summary, running, now).map(
       (forecast) => [
         forecast.accountId,
         forecast.windows.map((window) => ({
@@ -235,9 +232,7 @@ export const accountPaces = (
           scopeLabel: window.scopeLabel,
           pace: window.pace,
           tokensPerPct: perPercent(
-            window,
-            periods,
-            forecast.accountId,
+            costOf(window, summary.costs, forecast.accountId),
             "tokens"
           ),
         })),
@@ -249,7 +244,7 @@ export const accountPaces = (
 export const accountForecasts = (
   accounts: Account[],
   readings: AccountReading[],
-  periods: readonly UsagePeriod[],
+  summary: UsageSummary,
   running: ReadonlySet<string>,
   now: number
 ): AccountForecast[] =>
@@ -262,7 +257,7 @@ export const accountForecasts = (
       reading?.windowKinds ?? null,
       now
     ).map((window) =>
-      windowForecast(window, periods, account.id, running.has(account.id), now)
+      windowForecast(window, summary, account.id, running.has(account.id), now)
     );
     return {
       accountId: account.id,
@@ -282,15 +277,15 @@ export interface CarryInput {
   forecasts: AccountForecast[];
   kind: "yours" | "delegates";
   now: number;
-  /** Each window's pace and what one percent of it takes ({@link accountPaces}), as {@link periods} give them. */
+  /** Each window's pace and what one percent of it takes ({@link accountPaces}), as {@link summary} gives them. */
   paces: AccountPaces;
-  periods: readonly UsagePeriod[];
   readings: AccountReading[];
   routing: ProviderRouting;
   /** The accounts with a session running. */
   running: ReadonlySet<string>;
   /** Accounts signed in on at least one machine. */
   signedIn: ReadonlySet<string>;
+  summary: UsageSummary;
 }
 
 /** One window of an account as the walk moves it. */
@@ -502,7 +497,7 @@ class Walk {
     this.#running = new Set(input.running);
     this.#paces = new Map(input.paces);
     this.#readings = new Map(input.readings.map((one) => [one.accountId, one]));
-    for (const period of input.periods) {
+    for (const period of input.summary.periods) {
       const own = this.#periods.get(period.accountId) ?? [];
       own.push(period);
       this.#periods.set(period.accountId, own);
@@ -534,7 +529,7 @@ class Walk {
               limit: 100 - floorOf(account, window.group),
               period: lapsed
                 ? undefined
-                : input.periods.find(
+                : input.summary.periods.find(
                     (one) =>
                       ofWindow(one, account.id, window) &&
                       one.resetMinute === minute
@@ -632,7 +627,11 @@ class Walk {
     this.#moved.add(id);
   }
 
-  /** `id`'s paces at `t`, read from the walk's readings as the hub reads them from its own ({@link accountPaces}). */
+  /**
+   * `id`'s paces at `t`, read from the walk's readings as the hub reads them
+   * from its own ({@link accountPaces}). What a percent costs stays as the
+   * hub measured it; a window it had no measure of takes the walk's.
+   */
   #pacesOf(id: string, t: number): WindowPace[] {
     const open = (this.#windows.get(id) ?? []).flatMap((window) =>
       window.period ? [window.period] : []
@@ -644,11 +643,21 @@ class Walk {
             ofWindow(one, id, each) && one.resetMinute === each.resetMinute
         )
     );
+    const measured = this.#input.summary.costs.filter(
+      (one) => one.accountId === id && perPercent(one, "tokens") !== null
+    );
+    const walked = open
+      .filter((one) => !measured.some((each) => ofWindow(each, id, one)))
+      .map((one) => ({
+        ...one,
+        from: one.firstAt,
+        percent: one.lastPercent - one.firstPercent,
+      }));
     return (
       accountPaces(
         this.#input.accounts.filter((one) => one.id === id),
         [...this.#readings.values()].filter((one) => one.accountId === id),
-        [...closed, ...open],
+        { costs: [...measured, ...walked], periods: [...closed, ...open] },
         this.#running,
         t
       ).get(id) ?? []

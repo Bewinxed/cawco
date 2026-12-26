@@ -16,7 +16,7 @@ import { usdWords } from "./admission";
 import { stoppedByCawOff } from "./caw-own";
 import type { DbShape } from "./db";
 import type { LimitHold } from "./db/at-limit";
-import type { UsagePeriod } from "./db/usage-periods";
+import type { UsageSummary } from "./db/usage-periods";
 import {
   type DecidedMove,
   type DecideFacts,
@@ -26,7 +26,7 @@ import {
   type MoveTrigger,
   runsShort,
 } from "./decide";
-import { accountPaces, readPeriods } from "./forecast";
+import { accountPaces, readSummary } from "./forecast";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
 import {
   type AtLimitPorts,
@@ -75,16 +75,16 @@ export interface ProviderRead {
   /** What a new session of each kind is expected to burn: its kind's sessions with turns then, averaged; null when none had any. */
   kinds: { delegates: number | null; yours: number | null };
   paces: AccountPaces;
-  /** The usage summary's periods {@link paces} were read from. */
-  periods: UsagePeriod[];
   /** The accounts with a session running. */
   running: ReadonlySet<string>;
+  /** The usage summary {@link paces} were read from. */
+  summary: UsageSummary;
 }
 
 /**
  * `provider`'s accounts read once for one decision or start: their paces
  * and what a percent of each window costs, from the usage summary
- * (forecast.ts `readPeriods`); what each session burns, from the turns of
+ * (forecast.ts `readSummary`); what each session burns, from the turns of
  * the last {@link BURN_SPAN_MS} (the turns' time index); and the burn
  * arriving on each account. `owed`: the sessions a move at their turn's end,
  * or a launch on its way, takes to an account (server.ts `owedMoves`,
@@ -188,7 +188,7 @@ export const readProvider = (
         ]
       : [];
   });
-  const periods = readPeriods(db, [...ids], now);
+  const summary = readSummary(db, [...ids], now);
   return {
     accounts,
     arrivals: [
@@ -200,12 +200,12 @@ export const readProvider = (
     paces: accountPaces(
       accounts,
       db.accounts.readings(),
-      periods,
+      summary,
       running,
       now
     ),
-    periods,
     running,
+    summary,
   };
 };
 
