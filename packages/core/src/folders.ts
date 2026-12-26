@@ -93,10 +93,11 @@ const WORKING = 0o755;
 const KEPT_DEPTH = 2;
 
 /**
- * What makes a scratch dir the project of a package manager run in it: each
- * takes the nearest folder above that has its marker, and with none in a
- * scratch dir that is the person's home. On 2026-12-26 an install run there
- * removed 879 of a person's packages.
+ * What makes a scratch dir the project of a tool run in it: each takes the
+ * nearest folder above that has its marker, and with none in a scratch dir
+ * that is the person's home. On 2026-12-26 an install run there removed 879
+ * of a person's packages. git is stopped by its environment instead
+ * (paths/roots.ts `scratchGitEnv`).
  *  - `package.json`: npm (`loadLocalPrefix`, @npmcli/config), pnpm, Yarn 1
  *    and `bun install` stop at the nearest one. `dependencies` is there for
  *    `bunx`, which passes over a package.json with no `name`, `workspaces` or
@@ -109,13 +110,23 @@ const KEPT_DEPTH = 2;
  *  - `yarn.lock`: Yarn 2 and later take the project above, and refuse the
  *    install, until the folder has one of its own. Its header lets `bun` read
  *    it without an error.
- * `package.json` last: a folder that has one is taken as done.
+ *  - `pyproject.toml`: `uv add`, `sync` and `run` take the nearest one above
+ *    as the project, and uv has no setting that stops that search for them
+ *    and not for every other folder.
  */
 const SCRATCH_MARKERS = [
+  ["package.json", `{\n  "private": true,\n  "dependencies": {}\n}\n`],
   ["pnpm-workspace.yaml", ""],
   ["yarn.lock", "# yarn lockfile v1\n"],
-  ["package.json", `{\n  "private": true,\n  "dependencies": {}\n}\n`],
+  ["pyproject.toml", `[project]\nname = "scratch"\nversion = "0"\n`],
 ] as const;
+
+/**
+ * `uv pip` reads no pyproject.toml to find where it installs: it takes the
+ * nearest `.venv` above. An empty one stops it there, saying it has no
+ * `pyvenv.cfg`, until `uv venv` or `uv sync` fills it.
+ */
+const SCRATCH_VENV = ".venv";
 
 /**
  * The roots of CawCo's own folders on this machine:
@@ -244,9 +255,9 @@ const placeNew = (path: string, text: string): void => {
 };
 
 /**
- * The scratch dir that is or holds `path` given its {@link SCRATCH_MARKERS},
- * when it is there and has no package.json: one of its own is kept, with no
- * marker added beside it, and a deleted one comes back.
+ * The scratch dir that is or holds `path` given each of its
+ * {@link SCRATCH_MARKERS} and its {@link SCRATCH_VENV} where nothing is at
+ * that name: one of its own is kept, and a deleted one comes back.
  */
 export const rootScratch = (path: string): void => {
   const root = workspaceScratchRoot();
@@ -255,14 +266,23 @@ export const rootScratch = (path: string): void => {
     return;
   }
   const dir = join(root, name);
-  if (
-    !lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() ||
-    lstatSync(join(dir, "package.json"), { throwIfNoEntry: false })
-  ) {
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
     return;
   }
   for (const [file, text] of SCRATCH_MARKERS) {
-    placeNew(join(dir, file), text);
+    if (!lstatSync(join(dir, file), { throwIfNoEntry: false })) {
+      placeNew(join(dir, file), text);
+    }
+  }
+  const venv = join(dir, SCRATCH_VENV);
+  if (!lstatSync(venv, { throwIfNoEntry: false })) {
+    try {
+      makeOne(venv, undefined);
+    } catch (error) {
+      if (errnoCode(error) !== "EEXIST") {
+        throw error;
+      }
+    }
   }
 };
 

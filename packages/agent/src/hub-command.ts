@@ -23,6 +23,7 @@ import {
 } from "@cawco/core/heavy-slots";
 import { recordedPool } from "@cawco/core/object-pool";
 import { lastOutput } from "@cawco/core/output-tail";
+import { scratchGitEnv } from "@cawco/core/paths/roots";
 import { workspaceScratchDir } from "@cawco/core/paths/workspace";
 import { watchTreeCpu } from "@cawco/core/run-captured";
 import {
@@ -961,6 +962,7 @@ const onHost = async (
         cmd,
         env: {
           ...SAFE_GIT_ENV,
+          ...scratchGitEnv(),
           GIT_LFS_SKIP_SMUDGE: "1",
           TMPDIR: workspaceScratchDir(workspace.id),
         },
