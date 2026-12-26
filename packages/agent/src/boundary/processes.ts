@@ -32,6 +32,7 @@ import {
   roOf,
   STOP_TIMEOUT_MS,
   stateDir,
+  WHITESPACE,
 } from "./state";
 
 /**
@@ -376,16 +377,25 @@ export const workProcesses = async (
   }
 };
 
-/**
- * The pid, inside workspace `id`'s boundary, of the command that process
- * `root` on the host (a harness's shell, or below it its executor) waits on
- * there: the number the session's own shell knows it by, which leads its
- * process group. Undefined when none is marked ({@link marksDirsOf}).
- */
-export const innerPidOf = async (
+const NS_PIDS = /^NSpid:\s+(.+)$/mu;
+
+/** Linux: process `pid`'s pid in each pid namespace it is in, outermost first (`/proc/<pid>/status`'s `NSpid`); none once it is gone. */
+export const nsPids = async (pid: number): Promise<number[]> =>
+  (
+    NS_PIDS.exec(
+      await readFile(`/proc/${pid}/status`, "utf8").catch(() => "")
+    )?.[1] ?? ""
+  )
+    .trim()
+    .split(WHITESPACE)
+    .filter(Boolean)
+    .map(Number);
+
+/** The command that process `root` on the host (a harness's shell, or below it its executor) waits on in workspace `id`'s boundary: the generation it runs in, and its pid there. Undefined when none is marked ({@link marksDirsOf}). */
+const commandBelow = async (
   id: string,
   root: number
-): Promise<number | undefined> => {
+): Promise<{ gen: string; pid: number } | undefined> => {
   const below = new Set([root]);
   const rows = await processLineage();
   for (let grew = true; grew;) {
@@ -410,9 +420,46 @@ export const innerPidOf = async (
         const request = await read(join(dir, String(pid)));
         const inner = request && Number(await read(join(request, "pid")));
         if (inner && Number.isSafeInteger(inner) && inner > 1) {
-          return inner;
+          return { gen, pid: inner };
         }
       }
+    }
+  }
+};
+
+/**
+ * The pid, inside workspace `id`'s boundary, of the command that process
+ * `root` on the host waits on there ({@link commandBelow}): the number the
+ * session's own shell knows it by, which leads its process group.
+ */
+export const innerPidOf = async (
+  id: string,
+  root: number
+): Promise<number | undefined> => (await commandBelow(id, root))?.pid;
+
+/**
+ * The same command by its pid on this host: what its CPU time is read under
+ * (hub-command.ts), since its processes are the runner's and never its
+ * executor's. Linux: the process of the sandbox that has that pid in the
+ * sandbox's own namespace; elsewhere there is one namespace. Undefined until
+ * it runs.
+ */
+export const hostPidOf = async (
+  id: string,
+  root: number
+): Promise<number | undefined> => {
+  const command = await commandBelow(id, root);
+  if (!command || walls() !== "bwrap") {
+    return command?.pid;
+  }
+  const place = await readPlace(id, command.gen);
+  if (!place) {
+    return;
+  }
+  const level = (await nsPids(place.inner)).length - 1;
+  for (const one of inTree(await processLineage(), place.inner)) {
+    if ((await nsPids(one.pid))[level] === command.pid) {
+      return one.pid;
     }
   }
 };

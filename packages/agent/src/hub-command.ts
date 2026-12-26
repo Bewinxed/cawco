@@ -25,7 +25,8 @@ import { recordedPool } from "@cawco/core/object-pool";
 import { lastOutput } from "@cawco/core/output-tail";
 import { scratchGitEnv } from "@cawco/core/paths/roots";
 import { workspaceScratchDir } from "@cawco/core/paths/workspace";
-import { watchTreeCpu } from "@cawco/core/run-captured";
+import { treeCpuTimes } from "@cawco/core/process-identity";
+import { watchCpu, watchTreeCpu } from "@cawco/core/run-captured";
 import {
   repositoryConfigProblem,
   SAFE_GIT_ENV,
@@ -43,6 +44,7 @@ import { Effect } from "effect";
 import type { AgentPorts } from "./agent-ports";
 import { whileSandboxDown } from "./boundary/control";
 import { ensureBoundary } from "./boundary/ensure";
+import { hostPidOf } from "./boundary/processes";
 import { agentCommandStarted } from "./boundary/work";
 import { runPromise } from "./daemon-runtime";
 import { fillLanded } from "./host-store-fill";
@@ -65,8 +67,6 @@ export class OutputOverflow extends Error {
 
 /** What a command the agent runs on its own account ({@link runHubCommand}) asks past the rest. */
 interface OwnRun {
-  /** Hears the command work where its own group doesn't show it: what it runs inside a boundary, whose processes are the runner's. Calls `alive` for each sign of life until `signal` aborts. */
-  readonly hears?: (alive: () => void, signal: AbortSignal) => void;
   /** Names a command that takes a heavy-work slot. */
   readonly heavy?: string;
   /** The most it may write, in bytes: {@link OUTPUT_LIMIT} when none is named. */
@@ -87,6 +87,29 @@ type Limit = number | null | undefined;
  * run-captured.ts `runLive`).
  */
 const KILL_AFTER_MS = QUIET_MS;
+
+/**
+ * Calls `alive` each beat that what executor `executor` runs inside workspace
+ * `id`'s boundary has spent CPU time (core `watchCpu`): a git read of a large
+ * tree, an install that links, a build, silent by nature. Its processes are
+ * the runner's, so the executor's own tree shows none of it.
+ */
+const watchInside = (
+  id: string,
+  executor: number,
+  alive: () => void,
+  signal: AbortSignal
+): void => {
+  let leader: number | undefined;
+  watchCpu(
+    async () => {
+      leader ??= await hostPidOf(id, executor);
+      return leader === undefined ? new Map() : await treeCpuTimes(leader);
+    },
+    alive,
+    signal
+  );
+};
 
 /** How long a cancel for a run not running yet is kept for that run to come up. */
 const EARLY_CANCEL_KEPT_MS = DAY_MS;
@@ -497,7 +520,7 @@ async function runCommand(
   timeoutMs: Limit,
   workspace: WorkspaceRef | null | undefined,
   named: Followed | undefined,
-  { hears, heavy, outputLimit = OUTPUT_LIMIT }: OwnRun = {}
+  { heavy, outputLimit = OUTPUT_LIMIT }: OwnRun = {}
 ): Promise<CommandResult> {
   if (named?.moves !== undefined) {
     if (!workspace) {
@@ -522,7 +545,6 @@ async function runCommand(
       cmd,
       env,
       outputLimit,
-      hears,
       timeoutMs,
       workspace,
       named,
@@ -562,7 +584,6 @@ interface Spawned {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
   readonly file: string;
-  readonly hears?: OwnRun["hears"];
   readonly named: Followed | undefined;
   readonly outputLimit: number;
   readonly timeoutMs: Limit;
@@ -577,7 +598,6 @@ const spawned = ({
   env,
   file,
   named,
-  hears,
   outputLimit,
   timeoutMs,
   workspace,
@@ -664,7 +684,14 @@ const spawned = ({
       if (leaderPid !== undefined) {
         watchTreeCpu(leaderPid, () => clock.heard(), cpuWatch.signal);
       }
-      hears?.(() => clock.heard(), cpuWatch.signal);
+      if (workspace && leaderPid !== undefined) {
+        watchInside(
+          workspace.id,
+          leaderPid,
+          () => clock.heard(),
+          cpuWatch.signal
+        );
+      }
       const collect = (into: Buffer[]) => {
         const scan = lines((line) => clock.line(line));
         return (chunk: Buffer) => {

@@ -3,7 +3,7 @@
  * work they reach, and the words that say so.
  */
 
-import { readdir, readFile, readlink } from "node:fs/promises";
+import { readdir, readlink } from "node:fs/promises";
 import { runtimeVersion } from "@cawco/core/runtime";
 import { cutShort } from "@cawco/core/words/helpers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
@@ -17,6 +17,7 @@ import { pathsOf } from "./plan";
 import {
   commandsOfWork,
   inTree,
+  nsPids,
   type Work,
   workProcesses,
   workRunning,
@@ -32,7 +33,6 @@ import {
   type Retiring,
   readPlace,
   readRetiring,
-  WHITESPACE,
 } from "./state";
 
 /**
@@ -330,20 +330,6 @@ export interface WorkProcess {
 
 /** How much of a stopped process's command line is said. Ours: a line's worth. */
 const COMMAND_SAID = 160;
-
-const NS_PIDS = /^NSpid:\s+(.+)$/mu;
-
-/** Linux: process `pid`'s pid in each pid namespace it is in, outermost first (`/proc/<pid>/status`'s `NSpid`); none once it is gone. */
-const nsPids = async (pid: number): Promise<number[]> =>
-  (
-    NS_PIDS.exec(
-      await readFile(`/proc/${pid}/status`, "utf8").catch(() => "")
-    )?.[1] ?? ""
-  )
-    .trim()
-    .split(WHITESPACE)
-    .filter(Boolean)
-    .map(Number);
 
 /**
  * What the work of workspace `id`'s generation `boundary` runs now, as
