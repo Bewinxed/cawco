@@ -161,6 +161,13 @@
   syntax: "*";
   inherits: false;
 }
+/* The least a hand makes it (theme.css `stack-held`): a length, so the
+   stack reads it in px (composer-stack.svelte.ts `StackEntry.least`). */
+@property --stack-least {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 @property --ask-read-share {
   syntax: "*";
   inherits: false;

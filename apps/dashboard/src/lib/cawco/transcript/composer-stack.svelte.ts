@@ -385,6 +385,16 @@ export const sameWidened = (a: Widened | null, b: Widened | null): boolean =>
     a?.of === b?.of &&
     a?.widest === b?.widest);
 
+/** The least the card in `body` is made by a hand, as the layout has it (theme.css `--stack-least`), px. */
+export const leastOf = (body: HTMLElement): number => {
+  const card = body.querySelector<HTMLElement>("[data-floor-of]");
+  return card
+    ? Number.parseFloat(
+        getComputedStyle(card).getPropertyValue("--stack-least")
+      ) || 0
+    : 0;
+};
+
 /** Puts a card away, as its own Close or minimize does; whether it went. */
 export type PutAway = () => boolean | Promise<boolean>;
 
@@ -665,6 +675,8 @@ export class StackEntry {
   readings = 0;
   /** The least it stands whole at, px, as its body measures it (`StackHold`): where a hand stops making it shorter. */
   floor: number;
+  /** The least a hand makes it, px: its `floor`, never more than it stands at by itself (theme.css `--stack-least`), as last laid out. */
+  least: number;
   /** How tall it stands at rest where it holds more than its room, px, as its body measures it (`StackHold`). */
   fold: number | null;
   /** It has something to read beside its answer, as its body tells it (`StackHold`). */
@@ -729,6 +741,7 @@ export class StackEntry {
     this.first = first;
     this.height = $state(first ? first.height : null);
     this.floor = $state(first ? first.floor : 0);
+    this.least = $state(first ? Math.min(first.floor, first.height) : 0);
     this.fold = $state(first ? first.fold : null);
     // Told from what it asks before its body says so (StackHold `reads`).
     this.reads = $state(surface.kind === "ask" && surface.reads);
@@ -762,6 +775,7 @@ export class StackEntry {
     if (this.body && !this.leaving) {
       this.readings += 1;
       this.height = heightOf(this.body);
+      this.least = leastOf(this.body);
     }
   }
 
@@ -2888,7 +2902,7 @@ export class ComposerStack {
           by,
           give: () => this.#gap,
           height: () => card.height ?? 0,
-          range: () => [card.floor, most()],
+          range: () => [card.least, most()],
           size: (px, kept) => {
             was ??= { px: stackSizes.of(card) ?? null };
             card.sized = !kept;

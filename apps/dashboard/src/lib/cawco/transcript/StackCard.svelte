@@ -24,8 +24,9 @@
   import { stepVariants } from "#lib/components/ui/elevated/index.js";
   import { CardHandle } from "#lib/components/ui/resizable/index.js";
   import { IconChevronUp } from "#lib/icons.js";
-  import { frameSize } from "#lib/platform/frame-observer.js";
+  import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
+  import { track } from "#lib/platform/track.js";
   import { written } from "#lib/platform/written.js";
   import type { RowDrawn } from "../decisions/host/row-drawn";
   import {
@@ -33,6 +34,7 @@
     firstControl,
     focusIsLoose,
     holdStackCard,
+    leastOf,
     type PutAway,
     partsShown,
     type StackEntry,
@@ -149,7 +151,7 @@
   };
 
   /** The most it is sized to: the room it is laid out in, never under its least. */
-  const most = $derived(Math.max(entry.floor, kept?.room ?? 0));
+  const most = $derived(Math.max(entry.least, kept?.room ?? 0));
   /** The card's own Close, where it knows how it goes (`StackHold`). */
   let ownClose = $state.raw<PutAway>();
   holdStackCard({
@@ -246,6 +248,28 @@
 
   /** It stands whole and stays: a hand sizes it. */
   const gripped = $derived(at.form === "whole" && !entry.leaving);
+  // The least a hand makes it, on the layout that has what it is worked out
+  // from: its floor and its fold resize no box as the card says them.
+  $effect(() => {
+    const { body, floor, fold } = entry;
+    track(floor, fold, kept);
+    if (!(gripped && body)) {
+      return;
+    }
+    let least = 0;
+    const reading = frameObserver(
+      () => {
+        entry.least = least;
+      },
+      {
+        read: () => {
+          least = leastOf(body);
+        },
+      }
+    );
+    reading.readNext();
+    return () => reading.disconnect();
+  });
   /** It stands whole with its parts up: its controls are the person's. */
   const standing = $derived(gripped && entry.shown);
   /**
@@ -557,7 +581,7 @@
         held={entry.sized}
         label={RESIZE[entry.kind]}
         max={most}
-        min={entry.floor}
+        min={entry.least}
         onreset={() => stack.size(entry, null)}
         onresize={(px) => stack.size(entry, px)}
         value={entry.height ?? 0}

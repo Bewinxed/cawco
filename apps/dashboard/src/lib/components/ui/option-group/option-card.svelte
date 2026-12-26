@@ -104,6 +104,7 @@
     <div class="flex min-w-0 items-start justify-between gap-items">
       <p
         class="m-0 max-w-measure type-label text-balance text-tx wrap-anywhere"
+        data-slot="option-question"
         id="{uid}-question"
       >
         {#if typeof question === "string"}{question}{:else}{@render question()}{/if}
