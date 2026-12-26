@@ -34,7 +34,8 @@ import { QUIET_MS } from "./bounded";
  * restarts the agent within its trial ({@link UPDATE_TRIAL_MS}), and the hub
  * with it on the hub's machine, so a connection that ended while its machine
  * installed an update, and every machine at the hub's start, gets the trial
- * before this.
+ * before this. A machine whose connection stands and says nothing is given the
+ * same, counted from its last word (hub machine-contact.ts).
  */
 export const RECONNECTING_MS = 60_000;
 
