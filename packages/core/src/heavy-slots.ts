@@ -125,7 +125,7 @@ if command -v ionice >/dev/null 2>&1; then ionice -c3 -p $$; fi
  * (never raised back: a run started at a lower priority keeps it), in the
  * idle I/O class on Linux, and out of darwin background on macOS
  * (`taskpolicy -B`), whoever put it there: what a heavy run does as it
- * starts (scripts/check.ts, the probe kit's slot.ts), so what it starts
+ * starts (scripts/check.ts), so what it starts
  * afterwards runs so too. Linux keeps a nice and an I/O priority per thread,
  * and a child takes the forking thread's.
  */

@@ -2,7 +2,7 @@
  * CawCo's file viewer: what a preview answers a frame's load of a file that
  * is no HTML page with (a PDF, an image, plain text, anything else), in
  * place of the bare file, so the overlay reaches it as it reaches any page
- * (preview-proxy.ts `injectOverlay`): Comment, Draw, the pins and the hello
+ * (preview proxy.ts `injectOverlay`): Comment, Draw, the pins and the hello
  * work over it by the same code, each mark standing on one of the viewer's
  * spots (file-spot.ts). The browser's own PDF viewer is a closed plugin
  * frame no script reaches, so a PDF is drawn by PDF.js (pdfjs-dist, as

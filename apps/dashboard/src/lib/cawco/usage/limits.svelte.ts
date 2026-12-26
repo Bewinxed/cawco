@@ -1,6 +1,6 @@
 /**
- * The limits as the meters name them, read once for both: the sidebar's
- * (Runway) and the phone home's strip (UsageMeter). Claude's accounts each
+ * The limits as the meter names them (Runway), read once for the sidebar
+ * and the phone home. Claude's accounts each
  * by one name, the plans beside them, and what stands where there is
  * nothing to draw: still on its way, the one thing to do about it, or why a
  * provider is missing.

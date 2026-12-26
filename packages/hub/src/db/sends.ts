@@ -188,7 +188,7 @@ export interface SendsDb {
   /** Keeps a pending send whole, as its machine was handed it. */
   readonly keepEnvelope: (uuid: string, envelope: HubEnvelope<"send">) => void;
   /**
-   * What `id` was last sent, for `list_sessions` (session-facts.ts): the
+   * What `id` was last sent, for `list_sessions` (session-list.ts): the
    * newest turn it read, and the person's newest message to it in any state
    * (when the person last interacted with it). Null for none.
    */

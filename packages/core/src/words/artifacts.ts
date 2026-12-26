@@ -10,7 +10,7 @@ import { commonWords } from "./common";
  * chain when that file is stale. So a word is changed here or nowhere.
  */
 export const artifactWords = {
-  // ── The title menu (preview/ArtifactMenu.svelte) ──
+  // ── The title menu ──
   /** The title of the person's own canvas, opened in the composer (hub artifacts service.ts `createDraft`); a second one is "Your canvas 2". */
   draftTitle: "Your canvas",
   /** The title of a decision page's Diagram opened as a canvas (hub server.ts `openDiagramAsCanvas`), `page` that page's title. */

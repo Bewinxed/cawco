@@ -2446,7 +2446,7 @@
   grid-auto-rows: minmax(max(var(--spacing-control-sm), 2lh), auto);
 }
 /* A box clipped at its block-end edge only, its other sides left whole: a
-   row of cells whose wrapped second row it hides (UsageMeter). */
+   row of cells whose wrapped second row it hides. */
 @utility clip-block-end {
   clip-path: inset(-100vw -100vw 0);
 }

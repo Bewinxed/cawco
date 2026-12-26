@@ -137,7 +137,7 @@ const VIEWPORT = { width: 1440, height: 900 };
 /**
  * The browser a render of `width` opens as: a read of a phone's width
  * (under core {@link FORMS}' tablet, as the canvas's frames answer a
- * phone, canvas/width.ts) opens as that phone, its screen upright
+ * phone, canvas/frame-doc.ts) opens as that phone, its screen upright
  * (`screenHeight`, 390×844) and its touch emulated, so the window answers
  * the device features a page reads off it as the frame does; any other,
  * the desk's {@link VIEWPORT} with a mouse.

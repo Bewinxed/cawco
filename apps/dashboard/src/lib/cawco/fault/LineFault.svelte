@@ -14,6 +14,7 @@
    * muted ink holds 4.40:1, so its ghost keeps the strong ink.
    */
   import { regionFaultWords } from "@cawco/core/words/region-fault";
+  import { untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import type { FaultCaw } from "./caw";
@@ -44,8 +45,8 @@
     onreload: () => void;
   } = $props();
 
-  // svelte-ignore state_referenced_locally: `open` only says how it starts.
-  let shown = $state(open);
+  // `open` only says how it starts.
+  let shown = $state(untrack(() => open));
   const detailsId = $props.id();
 </script>
 

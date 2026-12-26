@@ -65,7 +65,7 @@ export const endKeepingListed = (procId: string): void => {
 const cloneWatches = new Map<string, (() => void)[]>();
 
 /**
- * One watch of each folder that holds a watched folder (lifecycle.ts `watchCloneOf`),
+ * One watch of each folder that holds a watched folder ({@link watchCloneOf}),
  * shared by every boundary whose folder is in it, with each one's look:
  * clones are cut side by side in one folder, and one watch of it says every
  * entry that leaves.

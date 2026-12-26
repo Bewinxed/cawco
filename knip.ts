@@ -376,6 +376,8 @@ const config = {
         // scripts/check.ts
         "scripts/undeclared-properties-check.ts",
         // scripts/check.ts
+        "scripts/keyframes-clip-move-check.ts",
+        // scripts/check.ts
         "scripts/role-order.ts",
         "scripts/theme-alone.ts",
         // scripts/check.ts
@@ -412,11 +414,11 @@ const config = {
       entry: [
         // Never imported: `golar tsc -b` reads it, the drift proof of its stored-shapes.ts (packages/hub/scripts/stored-shapes.ts).
         "src/stored-shapes.proof.ts",
-        // Spawned as plain Bun by the boundary: src/boundary.ts; bundled for Linux at scripts/build-binary.ts.
+        // Spawned as plain Bun by the boundary: src/boundary/runner.ts; bundled for Linux at scripts/build-binary.ts.
         "src/boundary-host.ts",
-        // Run as plain Bun as each workspace's judge: src/boundary.ts.
+        // Run as plain Bun as each workspace's judge: src/boundary/hook-judge.ts.
         "src/boundary-judge.ts",
-        // Run as plain Bun by a macOS workspace's `log` shim: src/boundary.ts.
+        // Run as plain Bun by a macOS workspace's `log` shim: src/boundary/shims.ts.
         "src/boundary-log.ts",
         // A Worker started from its path: src/stores/client.ts.
         "src/stores/worker.ts",

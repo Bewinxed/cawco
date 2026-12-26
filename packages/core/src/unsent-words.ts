@@ -16,7 +16,7 @@
  * - the page at {@link UNSENT_PATH} (preview overlay/unsent.ts), opened
  *   unseen on each of them by the dashboard, which reads the old stores
  *   there and lets go of them once the dashboard has them on disk;
- * - the dashboard's unsent-words.svelte.ts, which opens it once per origin
+ * - the dashboard's preview/unsent-words.ts, which opens it once per origin
  *   and keeps the drafts until each is sent or deleted;
  * - a tab found at a page's own address, which goes by {@link UNSENT_PATH} to
  *   the artifact's own tab on the dashboard and brings along what its origin

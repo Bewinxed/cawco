@@ -838,7 +838,7 @@ export interface SectionRender {
   /** The content hash of the states file and every file of the project's its frames are drawn from, as they stood when the stage kept the report: an edit since the draw loads the section again, which draws and reports again. */
   hash: string;
   moves: MoveRender[];
-  /** What the canvas could not draw as asked: interaction selectors it could not force (§7.1), whose columns are not drawn, and width media it leaves to the window (canvas width.ts), which a frame's width does not answer. */
+  /** What the canvas could not draw as asked: interaction selectors it could not force (§7.1), whose columns are not drawn. */
   notForced: string[];
   title: string;
 }

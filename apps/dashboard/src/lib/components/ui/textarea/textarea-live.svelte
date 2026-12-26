@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The kit Textarea as a form holds it (Textarea.stories.ts): a routine's
+   * The kit Textarea as a form holds it (textarea-grows.stories.ts): a routine's
    * prompt with the fields a form stands under it, so a line the prompt
    * grows or gives up moves what stands below it.
    */

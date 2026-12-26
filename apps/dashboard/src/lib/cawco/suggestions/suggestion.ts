@@ -2,8 +2,7 @@ import type { SuggestionGlyph } from "@cawco/core/project-suggestions";
 
 /**
  * One thing to say to an agent: the sentence a press hands on, the glyph
- * for its kind of work, and why it is offered. A project's starters (hub
- * project-starters.ts) are this shape already.
+ * for its kind of work, and why it is offered.
  */
 export interface Suggestion {
   /** Its kind of work, drawn as that kind's Solar duotone glyph; none draws none. */

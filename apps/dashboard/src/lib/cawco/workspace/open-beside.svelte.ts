@@ -1,6 +1,6 @@
 /**
  * "Open in split view", the menu's door to what dragging a session row onto
- * a pane's edge already does: `workspace.split` (dnd.svelte `paneDropTarget`).
+ * a pane's edge already does: `workspace.split` (dnd.svelte.ts `paneDropTarget`).
  * The menu has no pointer position, so the edge is the one `mod+\` uses
  * (Shell): the new pane opens to the right of the focused group.
  *

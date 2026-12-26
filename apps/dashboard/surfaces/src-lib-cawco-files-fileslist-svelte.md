@@ -1,13 +1,13 @@
 ---
 version: 1
-slug: "src-lib-cawco-files-filesface-svelte"
-primary_target: "src/lib/cawco/files/FilesFace.svelte"
-related_targets: ["src/lib/cawco/files/FilesList.svelte","src/lib/cawco/files/FilesSheet.svelte"]
+slug: "src-lib-cawco-files-fileslist-svelte"
+primary_target: "src/lib/cawco/files/FilesList.svelte"
+related_targets: ["src/lib/cawco/files/FilesHere.svelte"]
 ---
 
 # Files: a session's artifacts and attachments
 
-The owner's picks for Files (`files/`, its face `FilesFace.svelte`).
+The owner's picks for Files (`files/`, its list `FilesList.svelte`).
 
 - Files is the one place to see every artifact and attachment of the conversation on screen, in two sections, Artifacts and Attachments.
 - On a desk it is a small item at the top right, the first of the glass group: a folder symbol (never a square-looking glyph), its count part of the group, never larger than the symbol. It never takes page control.

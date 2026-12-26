@@ -147,7 +147,6 @@ const INLINE_STYLES = {
   "src/lib/cawco/OlderRows.svelte": ["animation", "inline-size"],
   "src/lib/cawco/Shell.svelte": ["height"],
   "src/lib/cawco/UnlockKeychain.svelte": ["min-height"],
-  "src/lib/cawco/UsageMeter.svelte": ["flex-basis", "inset-inline-start"],
   "src/lib/cawco/accounts/StrategyFigure.svelte": ["height"],
   "src/lib/cawco/blocks/Block.svelte": ["grid-column"],
   "src/lib/cawco/config/ConfigRail.svelte": ["color"],
@@ -177,7 +176,6 @@ const INLINE_STYLES = {
     "opacity",
     "pointer-events",
   ],
-  "src/lib/cawco/spawn/ChoiceChip.svelte": ["color"],
   "src/lib/cawco/spawn/LocationSection.svelte": [
     "color",
     "opacity",
@@ -204,7 +202,6 @@ const INLINE_STYLES = {
     "transform",
   ],
   "src/lib/cawco/spawn/ProjectChip.svelte": ["color"],
-  "src/lib/cawco/spawn/Segmented.svelte": ["transform"],
   "src/lib/cawco/spawn/ToolChips.svelte": ["color"],
   "src/lib/cawco/spawn/TriggerMenu.svelte": ["color", "opacity", "transform"],
   "src/lib/cawco/tasks/TaskActivity.svelte": ["block-size"],
@@ -237,9 +234,7 @@ const INLINE_STYLES = {
     "transform",
   ],
   "src/lib/cawco/usage/History.svelte": ["animation"],
-  "src/lib/cawco/usage/Relay.svelte": ["flex-grow", "inset-inline-start"],
   "src/lib/cawco/usage/Rings.svelte": ["stroke-dashoffset"],
-  "src/lib/cawco/usage/SessionsCount.svelte": ["min-block-size"],
   "src/lib/cawco/usage/WeekMark.svelte": ["stroke-dashoffset"],
   "src/lib/cawco/usage/WhereItGoes.svelte": ["animation", "opacity"],
   "src/lib/cawco/views/canvas/TaskEdgeLine.svelte": [

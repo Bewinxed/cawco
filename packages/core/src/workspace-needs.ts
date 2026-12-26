@@ -124,7 +124,6 @@ const PROGRAMS = {
   },
   conda: { for: "asking where the host's conda is" },
   coredumpctl: { for: "the paths a Linux workspace is denied", os: "linux" },
-  curl: { for: "the probe kit's reach checks and stand-ins" },
   /**
    * Apple's, for `cp -c` (clonefile(2)), which GNU's cp, ahead of it on a
    * Homebrew PATH, has not. `/bin` is macOS's own: "System Integrity
@@ -136,14 +135,12 @@ const PROGRAMS = {
     os: "darwin",
     at: "/bin/cp",
   },
-  env: { for: "the probe kit's place probes" },
   find: {
     trusted: true,
     for: "a workspace's check for files linked elsewhere",
   },
   git: { for: "a workspace's checkout", before: "checkout", package: "git" },
   go: { for: "asking where the host's Go module cache is" },
-  grep: { for: "the probe kit's SSH box" },
   goenv: { for: "asking where the host's goenv keeps its versions" },
   ioreg: { for: "reading whether a Mac's screen is locked", os: "darwin" },
   /**
@@ -157,7 +154,6 @@ const PROGRAMS = {
   },
   jenv: { for: "asking where the host's jenv keeps its versions" },
   journalctl: { for: "the paths a Linux workspace is denied", os: "linux" },
-  kill: { for: "the probe kit's SSH box" },
   launchctl: {
     trusted: true,
     for: "a macOS workspace's walls, which deny it",
@@ -193,7 +189,6 @@ const PROGRAMS = {
   },
   pnpm: { for: "asking where the host's pnpm store is" },
   pyenv: { for: "asking where the host's pyenv keeps its versions" },
-  python3: { for: "the probe kit's Simulator driver", os: "darwin" },
   rbenv: { for: "asking where the host's rbenv keeps its versions" },
   rm: {
     trusted: true,
@@ -205,8 +200,6 @@ const PROGRAMS = {
     for: "a macOS workspace's walls",
     os: "darwin",
   },
-  security: { for: "the probe kit's keychain checks", os: "darwin" },
-  sed: { for: "the probe kit's SSH box" },
   setpriv: { trusted: true, for: "a preview's bridge", os: "linux" },
   setsid: { trusted: true, for: "a preview's bridge", os: "linux" },
   /**
@@ -219,7 +212,6 @@ const PROGRAMS = {
    * be either /bin/sh or /usr/bin/sh", sh(1)).
    */
   sh: { for: "every shell CawCo starts", at: "/bin/sh" },
-  sleep: { for: "the probe kit's held processes" },
   socat: {
     trusted: true,
     for: "a Linux workspace's network walls",
@@ -227,27 +219,13 @@ const PROGRAMS = {
     os: "linux",
     package: "socat",
   },
-  ssh: { for: "the probe kit's SSH checks" },
-  sshd: { for: "the probe kit's SSH targets" },
-  tail: { for: "the probe kit's SSH box" },
-  /**
-   * Windows' own, for ending a process with every process it started:
-   * "/T Ends the specified process and any child processes started by it"
-   * (learn.microsoft.com/windows-server/administration/windows-commands/taskkill).
-   */
-  taskkill: {
-    for: "ending a stopped Antigravity CLI image run's whole process tree",
-    os: "win32",
-  },
   true: { for: "the check for a sandbox around CawCo" },
-  uname: { for: "the probe kit's SSH target" },
   uv: { for: "asking where the host's uv cache is" },
   "xcode-select": {
     for: "finding the Xcode a macOS workspace builds with",
     os: "darwin",
   },
   xcrun: { for: "a macOS workspace's swift and xcodebuild", os: "darwin" },
-  zsh: { for: "the probe kit's file-event checks", os: "darwin" },
 } as const satisfies Record<string, Program>;
 
 /** A system program CawCo runs ({@link PROGRAMS}). */

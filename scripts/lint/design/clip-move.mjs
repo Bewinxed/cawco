@@ -19,7 +19,8 @@
 // - a `clipPath` written into an object after it is made, other than an
 //   element's `style`: a keyframe built so can't be read here, so a cut's
 //   keyframes are their own literal.
-// It reads no stylesheet: a CSS @keyframes that cuts and moves passes it.
+// A stylesheet's @keyframes, and a `<style>`'s, are read by
+// apps/dashboard/scripts/keyframes-clip-move-check.ts.
 import { eachNode } from "./model.mjs";
 
 const CLIP = new Set(["clipPath", "clip-path"]);

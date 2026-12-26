@@ -1,6 +1,6 @@
 /**
- * The New Session form's fleet (NewSession.stories.ts, the `/dev/new-session`
- * page): the sidebar's fleet (sidebar-fixture.ts: studio-mac and build-box
+ * The New Session form's fleet (the `/dev/new-session` page and the form's
+ * states files): the sidebar's fleet (sidebar-fixture.ts: studio-mac and build-box
  * online, nimbus-build-02 offline, cockpit checked out on build-box at
  * /srv/cockpit, caw-landing on studio-mac), each online machine reporting
  * its harnesses, two Claude accounts signed in on build-box with their

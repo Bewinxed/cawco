@@ -3,7 +3,7 @@ import type { InstanceStatus } from "@cawco/core/protocol";
 
 /**
  * What a write moved on the board, by the collection that lays it
- * (board-store.ts): a session's row (its id), the running delegates above a
+ * (board.ts): a session's row (its id), the running delegates above a
  * work item (its parent's id), a session's stop at its limit (its id), a
  * machine's facts, its status or its inventory (the machine's id), a former
  * id, a continuation job; and, for no collection, a session that gained a
