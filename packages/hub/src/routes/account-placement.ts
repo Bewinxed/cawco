@@ -1,4 +1,4 @@
-import type { Compaction, ProviderForecast } from "@cawco/core/accounts";
+import type { ProviderForecast, ProviderRouting } from "@cawco/core/accounts";
 import {
   CLAUDE_PROVIDER,
   routesOnePlan,
@@ -30,23 +30,6 @@ const strategyChoice = t.Object({
 });
 /** A compaction method (core `CompactMethod`), as the routing's policy names it. */
 const compactMethod = t.UnionEnum(COMPACT_METHODS);
-
-/**
- * The compaction policy a routing save asks for: what it sent, and the room
- * and the cold move saved before when it sent none (a tab from before either).
- */
-const compactionAsked = (
-  sent: Omit<Compaction, "coldMove" | "fileRoom"> & {
-    coldMove?: Compaction["coldMove"];
-    fileRoom?: number;
-  },
-  saved: Compaction
-): Compaction => ({
-  atLimit: sent.atLimit,
-  summarizer: sent.summarizer,
-  coldMove: sent.coldMove ?? saved.coldMove,
-  fileRoom: sent.fileRoom ?? saved.fileRoom,
-});
 
 export const accountPlacementRoutes = ({
   db,
@@ -121,11 +104,9 @@ export const accountPlacementRoutes = ({
               moveWholeUnderK: t.Integer({ minimum: 0 }),
               staleAfterHours: t.Integer({ minimum: 1 }),
               compaction: t.Object({
-                // A tab from before it sends none: it keeps the one saved.
-                coldMove: t.Optional(t.UnionEnum(COLD_MOVES)),
+                coldMove: t.UnionEnum(COLD_MOVES),
                 atLimit: compactMethod,
-                // A tab from before it sends none: it keeps the one saved.
-                fileRoom: t.Optional(t.Integer({ minimum: 0 })),
+                fileRoom: t.Integer({ minimum: 0 }),
                 summarizer: t.Object({
                   harness: harnessSchema,
                   model: t.String({ minLength: 1 }),
@@ -141,17 +122,9 @@ export const accountPlacementRoutes = ({
               return refused;
             }
           }
-          const saved = db.accounts.routing(params.provider).atLimit;
-          const routing = {
+          const routing: ProviderRouting = {
             provider: params.provider,
             ...body,
-            atLimit: {
-              ...body.atLimit,
-              compaction: compactionAsked(
-                body.atLimit.compaction,
-                saved.compaction
-              ),
-            },
           };
           db.accounts.setRouting(routing);
           return routing;

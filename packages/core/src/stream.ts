@@ -702,12 +702,14 @@ import type { TailnetServing } from "./tailnet-https";
  * 145: every web answer of the hub's says its wire ({@link HUB_WIRE_HEADER}).
  *    A page built for 145 takes an answer without it for another server's
  *    once it knows its hub is on 145 or later.
+ * 146: a routing save names its compaction policy's `coldMove` and `fileRoom`,
+ *    as every page has since 84.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 145;
+export const WIRE_PROTOCOL = 146;
 
 /**
  * The hub's wire on each web answer it gives, whatever the answer (a refusal,

@@ -664,6 +664,8 @@
                         },
                         "required": [
                           "atLimit",
+                          "coldMove",
+                          "fileRoom",
                           "summarizer"
                         ]
                       },
@@ -748,7 +750,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/putApiAccountsRoutingByProvider200"
+                  "$ref": "#/components/schemas/ProviderRouting"
                 }
               }
             }
@@ -248421,75 +248423,6 @@
           "status",
           "title",
           "type"
-        ]
-      },
-      "putApiAccountsRoutingByProvider200": {
-        "type": "object",
-        "properties": {
-          "atLimit": {
-            "type": "object",
-            "properties": {
-              "compaction": {
-                "$ref": "#/components/schemas/Compaction"
-              },
-              "move": {
-                "type": "boolean"
-              },
-              "moveWholeUnderK": {
-                "type": "number"
-              },
-              "staleAfterHours": {
-                "type": "number"
-              },
-              "waitMinutes": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "compaction",
-              "move",
-              "moveWholeUnderK",
-              "staleAfterHours",
-              "waitMinutes"
-            ]
-          },
-          "delegates": {
-            "type": "object",
-            "properties": {
-              "pinnedAccountId": {
-                "type": "string"
-              },
-              "strategy": {
-                "$ref": "#/components/schemas/PlacementStrategy"
-              }
-            },
-            "required": [
-              "strategy"
-            ]
-          },
-          "provider": {
-            "type": "string"
-          },
-          "yours": {
-            "type": "object",
-            "properties": {
-              "pinnedAccountId": {
-                "type": "string"
-              },
-              "strategy": {
-                "$ref": "#/components/schemas/PlacementStrategy"
-              }
-            },
-            "required": [
-              "strategy"
-            ]
-          }
-        },
-        "required": [
-          "atLimit",
-          "delegates",
-          "provider",
-          "yours"
         ]
       },
       "putApiAccountsRoutingByProvider400": {
