@@ -11,7 +11,6 @@ import type { CheckoutMove } from "@cawco/core/injected";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
 import { ownCommitsShell } from "@cawco/core/own-commits";
-import { pathWords } from "@cawco/core/path-words";
 import type { InstanceRow, InstanceStatus } from "@cawco/core/protocol";
 import { artifactLink, sessionLink } from "@cawco/core/references";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
@@ -317,23 +316,9 @@ const untoldLeft = (move: CheckoutMove | null): CarryLeft[] => {
   return [...(move.left ?? []), ...refused];
 };
 
-/** The files git `ignored` of a clone that went into its carry `at`, as a session is told of them where they are not put back. */
-const ignoredLeft = (
-  at: string | null | undefined,
-  ignored: IgnoredSaved | undefined
-): CarryLeft[] =>
-  at && ignored
-    ? [
-        {
-          at,
-          ignored: true,
-          what: carryWords.ignoredOnes(
-            namedAndMore(ignored.largest.map(({ path }) => pathWords(path)))
-          ),
-          why: carryWords.ignoredWait,
-        },
-      ]
-    : [];
+/** What of its carry an older build leaves there, as the machine that wrote it `answered`: told or passed over by `leftBehind`. */
+const notedLeft = ({ forOlder = [] }: WorkspaceArchived): CarryLeft[] =>
+  forOlder.map((one) => ({ ...one, ignored: true }));
 
 /** What of a workspace put away is missing, as its session is told once it goes on. */
 const missingLeft = (putAway: PutAway | null): CarryLeft[] => {
@@ -2121,7 +2106,7 @@ export const createWorkspaces = ({
         putAway,
         movedUntold: untoldAfter(workspace, [
           ...missingLeft(putAway),
-          ...ignoredLeft(again?.carry, answer.ignored),
+          ...notedLeft(answer),
         ]),
       }) ?? workspace;
     workspaceChanged?.(archived);
@@ -3967,7 +3952,7 @@ export const createWorkspaces = ({
     checkout: WorkspaceCheckout
   ): CarryLeft[] => {
     const untold = untoldLeft(workspace.movedUntold).filter(
-      ({ ignored }) => !(ignored && checkout.ignoredBack)
+      ({ ignored }) => !(ignored && checkout.tellsAll)
     );
     return distinct([...untold, ...(checkout.left ?? [])]);
   };

@@ -86,8 +86,23 @@ export const carryWords = {
   ignoredOnes: (named?: string) =>
     named ? `files git ignores (${named})` : "the files git ignores",
   somethingThere: "something else is there now",
-  /** Why they are not back in a clone made again by a CawCo that does not know a carry has them. */
-  ignoredWait: "they are in its ignored folder",
+  /** Why something is not back in a workspace made again by a CawCo from before a carry had this `part` of it. */
+  olderLeaves: (part: string) =>
+    `kept in ${part} there, which an older CawCo doesn't read`,
+  oddNames: (named: string) => `files whose names are no UTF-8 (${named})`,
+  oddDeleted: (named: string) =>
+    `files you deleted whose names are no UTF-8 (${named})`,
+  madeFolders: (named: string) => `folders you made (${named})`,
+  respelled: (named: string) => `the new spelling of folder names (${named})`,
+  untoldBack: "word of which files CawCo had put back for you",
+  /** Files git ignores that came back from an earlier carry, the clone put away since by an agent that keeps none. */
+  laterIgnored: (named: string) =>
+    `what you changed since in files git ignores (${named})`,
+  olderKeptNone:
+    "an older CawCo put your workspace away and kept none of them, so each is back as it was before that",
+  /** A part of a carry that a later build wrote and this one does not know. */
+  unknownPart: (name: string) => `what is in ${pathWords(name)}`,
+  laterBuild: "a newer CawCo saved it, and this one can't put it back",
   writtenMeanwhile:
     "a program wrote them while your clone was made again; yours are back",
   /** A secret file of the checkout's (`.env`) that both the delegate and the checkout changed. */
@@ -205,7 +220,7 @@ export const carryWords = {
       copy.form === "overlay"
         ? `Workspace ${id} worked on a private view of the folder ${copy.folder} and held ${words} when it was let go, on ${time}.`
         : `Workspace ${id} worked on a private copy ${copy.path} of the folder ${copy.folder} and held ${words} when it was let go, on ${time}.`,
-      "Each file it wrote is in `changes/` at the path it had there, and each it deleted is named in `deleted.json`.",
+      "Each file it wrote is in `changes/` at the path it had there, or in `changes.bytes/` where a name on it is no UTF-8, and each it deleted is named in `deleted.json`.",
       copy.form === "overlay"
         ? `The view is gone; ${copy.folder} itself is as it was.`
         : `The copy is gone; ${copy.folder} itself is as it was.`,

@@ -8123,6 +8123,7 @@ const WorkspaceArchivedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       carry: z.string().nullable(),
+      forOlder: z.array(CarryLeftShape.unwrap()).optional(),
       head: WorkspaceCutShape.unwrap().optional(),
       held: WorkspaceHoldingShape.unwrap().optional(),
       ignored: IgnoredSavedShape.unwrap().optional(),
@@ -8182,6 +8183,7 @@ const WorkspaceCheckoutShape = /* @__PURE__ */ builtOnUse(() =>
       path: z.string(),
       repoRoot: z.string(),
       restored: CarryRestoredShape.unwrap().optional(),
+      tellsAll: z.literal(true).optional(),
       tmp: z.string(),
     }),
     "WorkspaceCheckout",
