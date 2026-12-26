@@ -47,10 +47,27 @@ test_cache_in_use() {
 # The run dir (tmp dir and runroot, on the user's tmpfs) of the instance named NAME.
 podman_instance_run() { echo "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/cawco-proof-$1"; }
 
+# When process PID started, in the kernel's ticks since boot (proc(5), stat field 22, past a name that may hold spaces):
+# with its pid it is that process and no later one the pid was given to. Nothing when there is none.
+process_started() {
+  local stat
+  { stat=$(< "/proc/$1/stat"); } 2> /dev/null || return 1
+  read -ra stat <<< "${stat##*) }"
+  echo "${stat[19]}"
+}
+
+# Whether the script that made the instance of RECORD (`<run dir>.owner`) still runs.
+podman_owner_lives() {
+  local pid started
+  read -r pid started < "$1" && [[ $(process_started "$pid") == "$started" ]]
+}
+
 # podman_instance NAME ROOT [IMAGE_STORE]: writes the instance's config files beside ROOT and prints its command.
 podman_instance() {
   local name=$1 root=$2 images=${3:-} run
   run=$(podman_instance_run "$name")
+  # Whose it is, before there is anything to sweep: this script, by its pid and its start, then the instance's storage.
+  printf '%s %s\n%s\n' "$$" "$(process_started $$)" "$root" > "$run.owner"
   mkdir -p "$run/tmp" "$run/run" "$root"
   cat > "$root.containers.conf" <<CONF
 [containers]
@@ -84,7 +101,7 @@ CONF
 # The instance's run dir and config files, its storage kept (the image store's instance).
 podman_instance_closed() {
   local name=$1 root=$2
-  rm -rf "$(podman_instance_run "$name")" "$root.containers.conf" "$root.storage.conf" "$root.auth.json" "$root.run-dir" 2> /dev/null || true
+  rm -rf "$(podman_instance_run "$name")" "$(podman_instance_run "$name").owner" "$root.containers.conf" "$root.storage.conf" "$root.auth.json" "$root.run-dir" 2> /dev/null || true
 }
 
 TEST_SWEEP=$(dirname "$(realpath "${BASH_SOURCE[0]}")")/proof-sweep.sh

@@ -6,8 +6,9 @@
 # rootless mount namespace (a container's userdata/shm, the instance's rootless-netns), then DIR itself, removed from
 # inside the user namespace that wrote its files. Each run dir a DIR records (`<storage>.run-dir`, podman-instance.sh)
 # is swept with it: a release's staging names its own tests' instances exactly. --stale adds every `$XDG_RUNTIME_DIR/cawco-proof-<name>-<pid>` run
-# dir whose owner pid is not a live smoke-test or e2e-test script (the pid is gone, or reused by something else). One line per
-# thing ended. Only processes and mounts that name one of these dirs are touched: no other podman container of the
+# dir whose owner is gone: the process that made it, whatever script it runs, by the pid and the start time in
+# `<run dir>.owner` (podman-instance.sh). A dir with no such record is one of a checkout from before there was one, and its owner lives
+# while its pid is a smoke-test or e2e-test script. One line per thing ended. Only processes and mounts that name one of these dirs are touched: no other podman container of the
 # host is, and a live test's run dir is never taken with --stale.
 set -euo pipefail
 # `podman unshare` is the host's own podman's: a remote client has none (podman-instance.sh, THE HOST'S OWN PODMAN).
@@ -20,8 +21,13 @@ if [[ ${1:-} == --stale ]]; then
   for run in "$runtime"/cawco-proof-*-*; do
     pid=${run##*-}
     [[ $pid =~ ^[0-9]+$ ]] || continue
-    # The owner is alive only while that pid is still the test script that named the dir.
-    if [[ -r /proc/$pid/cmdline ]] && tr '\0' ' ' < "/proc/$pid/cmdline" 2> /dev/null | grep -qE 'smoke-test|e2e-test'; then
+    if [[ -f $run.owner ]]; then
+      # podman-instance.sh `process_started`, which a release that runs this text alone has not.
+      read -r pid started < "$run.owner" || continue
+      now=
+      { stat=$(< "/proc/$pid/stat"); } 2> /dev/null && read -ra stat <<< "${stat##*) }" && now=${stat[19]}
+      [[ $now != "$started" ]] || continue
+    elif [[ -r /proc/$pid/cmdline ]] && tr '\0' ' ' < "/proc/$pid/cmdline" 2> /dev/null | grep -qE 'smoke-test|e2e-test'; then
       continue
     fi
     dirs+=("$run")
@@ -98,4 +104,7 @@ if [[ -n $mounts ]]; then
   printf 'proof-sweep: unmounted %s\n' "${points[@]}"
 fi
 podman unshare rm -rf -- "${existing[@]}"
+for dir in "${existing[@]}"; do
+  [[ ${dir%/*} != "$runtime" ]] || rm -f -- "$dir.owner"
+done
 printf 'proof-sweep: removed %s\n' "${existing[@]}"
