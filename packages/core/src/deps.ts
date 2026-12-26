@@ -17,3 +17,18 @@ export const LOCKFILES = [
   "package-lock.json",
   "yarn.lock",
 ] as const;
+
+/**
+ * The settings each manager's install reads from the folder it installs in,
+ * beside the lockfile and the manifests: which packages it links and how it
+ * lays them out, which no lockfile says. pnpm's `.pnpmfile` is none of them:
+ * it is code, and `pnpm-lock.yaml` holds its checksum.
+ */
+export const INSTALL_SETTINGS: Readonly<
+  Record<PackageManager, readonly string[]>
+> = {
+  npm: [".npmrc"],
+  pnpm: ["pnpm-workspace.yaml", ".npmrc"],
+  yarn: [".yarnrc.yml", ".yarnrc", ".npmrc"],
+  bun: ["bunfig.toml", ".npmrc"],
+};
