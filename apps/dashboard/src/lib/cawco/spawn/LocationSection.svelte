@@ -184,7 +184,7 @@
     repoPath,
   } from "@cawco/core/protocol";
   import { spawnWords } from "@cawco/core/words/spawn";
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -218,6 +218,8 @@
     IconChevronUp as Up,
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
+  import { whenIdle } from "#lib/platform/idle-build.svelte.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { didntAnswer } from "../hub/control";
   import { TRY_AGAIN } from "../unanswered";
   import FormFoot from "./FormFoot.svelte";
@@ -265,6 +267,42 @@
     shown?: boolean;
   } = $props();
   const uid = $props.id();
+  /**
+   * The repository picker is built, and kept: with the form where it opens
+   * on a repository, else once the form has opened and the page is idle, or
+   * as Repository is pressed before then. Built with a form that opens on a
+   * folder, it was near half of what the opening ran, for nothing shown.
+   */
+  let picks = $state(untrack(() => mode === "repo"));
+  $effect.pre(() => {
+    if (mode === "repo") {
+      picks = true;
+    }
+  });
+  $effect(() => {
+    if (picks || !shown) {
+      return;
+    }
+    let cancel: (() => void) | undefined;
+    const opened = setTimeout(() => {
+      cancel = whenIdle(() => {
+        picks = true;
+      });
+    }, dur("--duration-slow"));
+    return () => {
+      clearTimeout(opened);
+      cancel?.();
+    };
+  });
+  /** What it last opened on: turned to Repository while open, the focus stays on the source just pressed. */
+  let openedOn = $state(untrack(() => mode));
+  let wasShown = untrack(() => shown);
+  $effect.pre(() => {
+    if (shown && !wasShown) {
+      openedOn = untrack(() => mode);
+    }
+    wasShown = shown;
+  });
   /** Its folders shrink to the sheet's room; with a repository's list over the field, all of it scrolls. */
   const fits = $derived(sheet && mode === "dir");
   function commitOnEnter(event: KeyboardEvent) {
@@ -567,15 +605,17 @@
 {#snippet parts()}
   <!-- Its column's gap back as it folds shut. -->
   <Fold clock="in-out" data-slot="repo" gap="groups" open={mode === "repo"}>
-    <RepoPicker
-      focus={mode === "repo" && (asked || !sheet)}
-      {machineId}
-      {machineName}
-      {oncommit}
-      {onrepo}
-      {repo}
-      {shown}
-    />
+    {#if picks}
+      <RepoPicker
+        focus={openedOn === "repo" && mode === "repo" && (asked || !sheet)}
+        {machineId}
+        {machineName}
+        {oncommit}
+        {onrepo}
+        {repo}
+        {shown}
+      />
+    {/if}
   </Fold>
 
   <div
