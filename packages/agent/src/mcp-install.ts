@@ -22,7 +22,8 @@
  * version that is not exact (`latest`, a range) is read from the registry at
  * the sync, never at a session's start. Every npm call is bounded
  * ({@link NPM_VIEW_MS}, {@link NPM_INSTALL_MS}): a registry that does not
- * answer fails its row in words, and the sync goes on. A dir no row names any more retires
+ * answer leaves the row on the install it has ({@link lastInstall}), and one
+ * with none fails in words, and the sync goes on. A dir no row names any more retires
  * once no session that could launch from it is left ({@link retireInstalls}).
  */
 import { readdir, readlink, rename, rm, stat } from "node:fs/promises";
@@ -362,18 +363,12 @@ const install = async (
 export type Installed =
   { bin: string; dir: string; version: string } | { failed: string };
 
-/**
- * `run`'s package installed at its exact version, once: a dir that holds it
- * already is used as it is; else npm installs it there now. `npm` is npm's
- * own (tools.ts `resolveBin`); `env` the row's own over the agent's, so a
- * row's npm settings (its registry) reach npm as they reached npx.
- */
-export const installed = async (
+/** `run`'s package installed at the version its spec is now: a dir that holds it already is used as it is; else npm installs it there now. */
+const installNow = async (
   npm: string,
   run: NpxRun,
-  rowEnv: Record<string, string> | undefined
+  env: Record<string, string | undefined>
 ): Promise<Installed> => {
-  const env = { ...toolEnv(), ...rowEnv };
   const version = await exactVersion(npm, run, env);
   if (typeof version !== "string") {
     return version;
@@ -381,7 +376,6 @@ export const installed = async (
   const dir = installDir(run.name, version);
   const found = await binOf(dir, run, version);
   if (found) {
-    await ensureHeld(dir);
     return { bin: found, dir, version };
   }
   await makeFolder(fleetMcpInstallsDir());
@@ -392,14 +386,72 @@ export const installed = async (
     return { failed };
   }
   const bin = await binOf(dir, run, version);
-  if (bin) {
-    await ensureHeld(dir);
-  }
   return bin
     ? { bin, dir, version }
     : {
         failed: `${run.name}@${version} has no bin ${run.command ? `named ${run.command}` : "npx would run"}. ${NPX_FORM}`,
       };
+};
+
+/** A spec that is a version range (`1`, `^1.2`, `>=2`), where any other word is a dist-tag. */
+const RANGE = /^[\d~^<>=*]/u;
+
+/** Whether `spec` may name `version`: a range by its own rule, `latest` any release, and a tag of the publisher's any version, as only the registry knows which. */
+const mayName = (spec: string, version: string): boolean => {
+  if (RANGE.test(spec)) {
+    return Bun.semver.satisfies(version, spec);
+  }
+  return spec !== "latest" || !version.includes("-");
+};
+
+/** The newest install of `run`'s package here that its spec may name. */
+const lastInstall = async (
+  run: NpxRun
+): Promise<Exclude<Installed, { failed: string }> | undefined> => {
+  const prefix = basename(installDir(run.name, ""));
+  const versions = (await entriesOf(fleetMcpInstallsDir()))
+    .filter((entry) => entry.startsWith(prefix))
+    .map((entry) => entry.slice(prefix.length))
+    .filter((version) => EXACT.test(version) && mayName(run.spec, version))
+    .sort((a, b) => Bun.semver.order(b, a));
+  for (const version of versions) {
+    const dir = installDir(run.name, version);
+    const bin = await binOf(dir, run, version);
+    if (bin) {
+      return { bin, dir, version };
+    }
+  }
+};
+
+/**
+ * `run`'s package installed at its exact version, once ({@link installNow}).
+ * One the registry doesn't answer for, or npm can't install now, is launched
+ * from the newest install here that its spec may name: every row is resolved
+ * anew once per agent, so an agent that restarted while the network was away
+ * took each server on `latest` from the machine, and from every session that
+ * ran it, though its install stood on the disk (2026-12-26). `npm` is npm's
+ * own (tools.ts `resolveBin`); `env` the row's own over the agent's, so a
+ * row's npm settings (its registry) reach npm as they reached npx.
+ */
+export const installed = async (
+  npm: string,
+  run: NpxRun,
+  rowEnv: Record<string, string> | undefined
+): Promise<Installed> => {
+  const now = await installNow(npm, run, { ...toolEnv(), ...rowEnv }).catch(
+    (error: unknown) => ({ failed: errorText(error) })
+  );
+  const got = "failed" in now ? ((await lastInstall(run)) ?? now) : now;
+  if ("failed" in got) {
+    return got;
+  }
+  if ("failed" in now) {
+    console.warn(
+      `[fleet-mcp] ${run.name}@${run.spec}: ${now.failed}; launched from its install here, ${got.version}`
+    );
+  }
+  await ensureHeld(got.dir);
+  return got;
 };
 
 /** What a dir no row names any more waits on: the sessions live when it stopped being named. */
