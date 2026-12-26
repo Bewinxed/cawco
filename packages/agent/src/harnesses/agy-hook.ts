@@ -48,7 +48,9 @@ import {
   type AgyAfterAnswer,
   type AgyAnswer,
   type AgyHookEvent,
+  type AgyInjection,
   agyHookEventOf,
+  injecting,
   NO_DECISION,
   UNREAD_EVENT,
 } from "./agy-judge";
@@ -77,10 +79,11 @@ const DECISION_HEAD = String.raw`\A\{"decision":"(?:allow|deny|force_ask)"`;
 
 /**
  * What its answer to any other event is: `{}` whole ({@link
- * AgyAfterAnswer}). Before a call agy reads `{}` as `allow` from 1.5.30, so
- * the hook passes it on only elsewhere.
+ * AgyAfterAnswer}), or words for the conversation ({@link AgyInjection}).
+ * Before a call agy reads `{}` as `allow` from 1.5.30, so the hook passes
+ * either on only elsewhere.
  */
-const NO_DECISION_WHOLE = String.raw`\A\{\}\z`;
+const AFTER_ANSWER = String.raw`\A\{(?:\}\z|"injectSteps":\[)`;
 
 /** The event a call about to run is handed under, as agy writes it. */
 const BEFORE_CALL = String.raw`"hookEventName"\s*:\s*"PreToolUse"`;
@@ -128,7 +131,7 @@ $answer = do { local $/ = "${JUDGE_ANSWER_END_PERL}"; <JUDGE> };
 defined $answer or deny("this session's judge answered nothing");
 $answer =~ s/${JUDGE_ANSWER_END_PERL}\\z//;
 close JUDGE;
-$answer =~ /${DECISION_HEAD}/ or ($call !~ /${BEFORE_CALL}/ and $answer =~ /${NO_DECISION_WHOLE}/)
+$answer =~ /${DECISION_HEAD}/ or ($call !~ /${BEFORE_CALL}/ and $answer =~ /${AFTER_ANSWER}/)
   or deny("this session's judge answered no decision");
 answer($answer);
 `;
@@ -300,6 +303,8 @@ export interface AgyAnswering {
     event: Extract<AgyHookEvent, { kind: "before" }>,
     line: string
   ) => Promise<AgyAnswer>;
+  /** What goes into conversation `conversationId` before the model call that starts; none for nothing. */
+  readonly injected?: (conversationId: string) => Promise<string | undefined>;
   /** Every other event, heard before agy goes on: it takes no decision. */
   readonly told: (
     event: Exclude<AgyHookEvent, { kind: "before" }>,
@@ -321,7 +326,7 @@ export const serveAgyJudge = Effect.fn("serveAgyJudge")(function* (
 ) {
   const answered = async (
     line: string
-  ): Promise<AgyAnswer | AgyAfterAnswer> => {
+  ): Promise<AgyAnswer | AgyAfterAnswer | AgyInjection> => {
     const event = agyHookEventOf(line);
     if (event === undefined) {
       return UNREAD_EVENT;
@@ -332,7 +337,11 @@ export const serveAgyJudge = Effect.fn("serveAgyJudge")(function* (
       );
     }
     await answer.told(event, line);
-    return NO_DECISION;
+    const words =
+      event.kind === "invocation"
+        ? await answer.injected?.(event.conversationId)
+        : undefined;
+    return words === undefined ? NO_DECISION : injecting(words);
   };
   yield* serveHookSocket(socket, "agy", async (line) =>
     JSON.stringify(await answered(line))

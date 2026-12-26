@@ -92,7 +92,11 @@ import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import { workWords } from "@cawco/core/words/work";
 import { Deferred, Exit, Option, Schema } from "effect";
 import { runPromise } from "../daemon-runtime";
-import { delegationMcp, MCP_SERVER_NAME } from "../delegation";
+import {
+  delegationMcp,
+  MCP_SERVER_NAME,
+  openItemsAfterCompaction,
+} from "../delegation";
 import { withFleetNamed } from "../fleet-named";
 import type {
   HarnessContext,
@@ -107,6 +111,7 @@ import { launchedWith, owedSkills, skillsGoWith } from "../launch-skills";
 import { type McpGate, throughMcpGate } from "../mcp-gate";
 import { MCP_CONNECT_MS } from "../mcp-status";
 import { procIdFor } from "../proc-id";
+import { sessionCredentialOf } from "../redaction";
 import { acknowledgeSessionCredential } from "../session-identity";
 import {
   KeeperRefused,
@@ -133,6 +138,7 @@ import {
   callId,
   codexCommandsOf,
   codexSkills,
+  endsCompacted,
   runningCalls,
   turnHolding,
 } from "./codex-history";
@@ -1097,11 +1103,25 @@ class CodexSession implements HarnessSession {
         environments: this.#environments(),
       }));
     }
+    if (resume) {
+      await this.#owesItems(thread.id);
+    }
     this.#adopted(thread);
     if (spec.effort) {
       this.#effort = spec.effort;
     }
     this.#launchSkills = launchedWith(ctx.instanceId, spec.skills);
+  }
+
+  /** Whether thread `threadId` ends in a compaction its hook owes the open items for ({@link CodexHook.owesItems}); one that can't be read owes none, said on the log. */
+  async #owesItems(threadId: string): Promise<void> {
+    try {
+      this.#hook?.owesItems(await endsCompacted(this.#peer, threadId));
+    } catch (error) {
+      console.warn(
+        `[codex] ${this.#ctx.instanceId}: whether its conversation ends in a compaction could not be read: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
   }
 
   /** The turn a fork is cut after: the one that holds the message it branches from, that message's answer whole; none for a fork of the whole thread. */
@@ -1255,6 +1275,7 @@ class CodexSession implements HarnessSession {
       await this.#place?.takenBack();
       return;
     }
+    await this.#owesItems(thread.id);
     await this.#peer.request(
       "thread/resume",
       {
@@ -1603,6 +1624,8 @@ class CodexSession implements HarnessSession {
           ...(this.#compacting?.focus ? { focus_untaken: true } : {}),
         },
       });
+      // Codex's process says this one to the hook itself.
+      this.#hook?.owesItems(false);
       this.#emit({ type: "system", subtype: "status", status: null });
       return;
     }
@@ -2983,6 +3006,12 @@ const hookPlaceOf = (
   const accountId = spec.accountDir?.accountId;
   return {
     cwd: ctx.cwd,
+    openItems: () =>
+      openItemsAfterCompaction(
+        "codex",
+        ctx.instanceId,
+        sessionCredentialOf(ctx.instanceId)
+      ),
     clean: spec.clean === true,
     fence: spec.fence === true,
     ...(ctx.boundary ? { boundary: ctx.boundary } : {}),

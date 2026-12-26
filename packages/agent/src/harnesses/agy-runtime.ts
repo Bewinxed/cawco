@@ -120,6 +120,7 @@ import {
   Semaphore,
 } from "effect";
 import { runPromise, runSync } from "../daemon-runtime";
+import { openItemsAfterCompaction } from "../delegation";
 import { withFleetNamed } from "../fleet-named";
 import type { SessionControls, TurnExtras } from "../harness";
 import { GATE_TOKEN_HEADER } from "../mcp-gate";
@@ -160,7 +161,7 @@ import {
   signInAcp,
   startAcp,
 } from "./agy-launch";
-import { type AgyHostNote, changeAgyHostNote } from "./agy-notes";
+import { type AgyHostNote, changeAgyHostNote, readAgyNote } from "./agy-notes";
 import {
   type AgySteps,
   closingStep,
@@ -436,6 +437,8 @@ class AgySession {
   #commands: SlashCommand[] = [];
   /** The last answer that named the session's config options: what thinking levels its model takes. */
   #options: unknown;
+  /** The step of the conversation's last compaction its open items were given after ({@link #itemsOwed}). */
+  #itemsAfter: number | undefined;
   /** The context as agy's last `usage_update` said it; what is used unknown once agy compacted it. */
   #context: { size: number; used?: number } | undefined;
   #stderr = "";
@@ -570,6 +573,10 @@ class AgySession {
             this.#noteWritten(line);
             return this.#fleet.before(call, judged);
           },
+          injected: (conversationId) =>
+            conversationId === this.sessionId
+              ? this.#itemsOwed()
+              : Promise.resolve(undefined),
           told: async (event, line) => {
             if (event.kind === "after") {
               this.#noteWritten(line);
@@ -754,6 +761,9 @@ class AgySession {
     const running = this.#pendingHere();
     if (this.sessionId && this.sessionId !== sessionId && running.length > 0) {
       this.#aside.set(this.sessionId, new Set(running));
+    }
+    if (this.sessionId !== sessionId) {
+      this.#itemsAfter = undefined;
     }
     if (this.sessionId && this.sessionId !== sessionId) {
       // What the one before it said is its own: named by its steps.
@@ -1344,6 +1354,42 @@ class AgySession {
     }
   }
 
+  /**
+   * The session's open items, once after each compaction of its
+   * conversation: for the model call that starts, by agy's hook, or in
+   * agy's own home, where none runs, for the next prompt. agy runs its hook
+   * before it compacts ahead of a model call, so a turn it compacts in
+   * makes one call without them (1.6.4). A `/compact` that starts is given
+   * none for a compaction before it: its own comes next.
+   */
+  async #itemsOwed(): Promise<string | undefined> {
+    const { sessionId } = this;
+    if (!sessionId) {
+      return;
+    }
+    const last = compactions(tailSteps(this.#steps(), sessionId)).at(-1)?.step
+      .step_index;
+    if (
+      last === undefined ||
+      last === this.#itemsAfter ||
+      (this.#turn?.compacting && last <= this.#turn.after)
+    ) {
+      return;
+    }
+    const given = await readAgyNote(sessionId);
+    this.#itemsAfter = last;
+    if (given.itemsAfter === last) {
+      return;
+    }
+    const items = await openItemsAfterCompaction(
+      "agy",
+      this.#start.spec.instanceId,
+      this.#start.sessionCredential
+    );
+    this.#note(sessionId, (note) => ({ ...note, itemsAfter: last }));
+    return items;
+  }
+
   /** The session no longer said to be compacting, where `turn` said it was. */
   #compactingEnded(turn: Turn): void {
     if (turn.compacting) {
@@ -1736,13 +1782,15 @@ class AgySession {
     );
   }
 
-  /** The fleet's `UserPromptSubmit` hooks on a send; none in agy's own home, which runs under its own settings. */
-  #promptHooks(
+  /** The fleet's `UserPromptSubmit` hooks on a send; none in agy's own home, which runs under its own settings and hooks, so the open items owed go with the send ({@link #itemsOwed}). */
+  async #promptHooks(
     text: string
   ): Promise<{ readonly refused: string } | { readonly context: string[] }> {
-    return this.#own
-      ? Promise.resolve({ context: [] })
-      : this.#fleet.prompted(text);
+    if (!this.#own) {
+      return await this.#fleet.prompted(text);
+    }
+    const items = this.#runsCompact(text) ? undefined : await this.#itemsOwed();
+    return { context: items === undefined ? [] : [reminderOf(items)] };
   }
 
   /** The fleet's `Stop` hooks on a turn that ended: a block's reason is sent as a prompt that starts another turn. */

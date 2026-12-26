@@ -24,7 +24,7 @@ export const harnessWords = {
     offered: readonly string[]
   ) =>
     `${harnessName(harness)} has no "${mode}" permission mode; it has ${offered.join(", ") || "none"}.`,
-  /** The context a compacted session gets in place of its open items when they could not be listed in time (agent claude.ts `#openItemsAfterCompaction`). */
+  /** The context a compacted session gets in place of its open items when they could not be listed in time (agent delegation.ts `openItemsAfterCompaction`). */
   openItemsUnlisted:
     "Your open items could not be listed after the compaction. Call open_items to list them.",
   /** Claude Code options a spawn carried that are not options of the shape the SDK takes (core claude-options.ts), with what does not read. */

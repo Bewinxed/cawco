@@ -196,10 +196,7 @@ export const createCompaction = (ctx: CompactionContext) => {
    *    ({@link COMPACT_FOCUS}), sent once the filing turn has ended. After
    *    the move, its summary reads the whole conversation, the one uncached
    *    read the move pays anyway; before it, it reads it warm. Every harness
-   *    lists the open items after it: Claude Code through the agent's
-   *    SessionStart hook on the `compact` source, pi on its
-   *    `compaction_end`, OpenCode through CawCo's plugin on its
-   *    `session.compaction.ended` (each reads the `open_items` tool).
+   *    lists the open items after it (open-items.ts, its doc).
    *
    * A filing at the session's context threshold ({@link fileAtThreshold},
    * the plan's `fill`) is step 1 alone: no `/compact` follows it, its

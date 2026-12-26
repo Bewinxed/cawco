@@ -529,7 +529,12 @@ await scenario("hook", async () => {
   await home.prepareHome(ACCOUNT, { untrust: [clone] });
   const held = { denied: ["Edit"], useInstead: {} };
   const hook = new hooks.CodexHook(
-    { clean: false, cwd: clone, fence: false },
+    {
+      clean: false,
+      openItems: () => Promise.resolve(""),
+      cwd: clone,
+      fence: false,
+    },
     held
   );
   await hook.serve("codex-check");
