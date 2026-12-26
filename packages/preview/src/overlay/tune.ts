@@ -11,7 +11,13 @@
  * a Vite CSS update is put back as the update lands (condition 4).
  */
 
-import { isA, MutationWatch, styleOf, viewOf } from "@cawco/core/realm";
+import {
+  isA,
+  MutationWatch,
+  styleOf,
+  viewOf,
+  whenGone,
+} from "@cawco/core/realm";
 import {
   emptyGripStates,
   isColorProperty,
@@ -3154,6 +3160,24 @@ export function startTune(deps: TuneDeps) {
     marks.hover(null);
   };
 
+  /** What is kept of document `doc`'s elements let go as it goes, since one element kept keeps its whole document: a chosen one stays by its line and place, which find it again in the document that comes (`reselect`). */
+  const letGoOf = (doc: Document) => {
+    for (const [id, one] of chosen) {
+      if (one.el.ownerDocument === doc) {
+        const el = document.createElement(one.el.localName);
+        chosen.set(id, { ...one, el, ladder: [], parts: [], rung: 0 });
+        drawn.delete(id);
+        fellTo.delete(id);
+      }
+    }
+    if (last?.el.ownerDocument === doc) {
+      last = null;
+    }
+    if (lastHoverTarget?.ownerDocument === doc) {
+      lastHoverTarget = null;
+    }
+  };
+
   /** The documents heard: each once, a frame's new document as it loads. */
   const heardDocs = new WeakSet<Document>();
   /**
@@ -3186,6 +3210,7 @@ export function startTune(deps: TuneDeps) {
     doc.documentElement.addEventListener("pointerleave", onLeave);
     hearSheets(view);
     marks.hear(view);
+    whenGone(view, () => letGoOf(doc));
   };
   hear(window);
 
