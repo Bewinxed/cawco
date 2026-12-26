@@ -233,7 +233,7 @@ type DecidedBoundary = z.infer<typeof DecidedBoundary>;
 /** Why an update decision ({@link BoundaryDecision}) went as it did: each names what held then, the rest none. */
 const UpdateReasons = z
   .object({
-    /** Its work's commands running, by executor pid (processes.ts `commandsIn`). */
+    /** Its work's commands running, by pid (processes.ts `workRunning`). */
     commands: z.array(z.number()).readonly(),
     /** Why its grant cannot be compared with this build's policy (narrowing.ts `unknownGrant`); null when it can. */
     grant: z.string().nullable(),

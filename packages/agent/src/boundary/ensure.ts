@@ -1342,6 +1342,13 @@ const closeIdle = async (seen: Seen[], id: string): Promise<boolean> => {
       left = true;
       continue;
     }
+    // Read again as it closes: what a Codex session's exec-server there
+    // starts passes no gate, so one may have begun since `seen`.
+    const begun = fate.why === "idle" ? await workLeft(id, old) : undefined;
+    if (begun && ownWork(begun)) {
+      left = true;
+      continue;
+    }
     await stopBoundary(id, old);
     await cleanGeneration(id, old);
     await rm(retiringFileOf(id, old), { force: true });
@@ -1401,7 +1408,7 @@ const olderFate = async (
         };
   }
   // A command still running there keeps it, whatever its work listens on and
-  // whoever listens there since (processes.ts `commandsIn`).
+  // whoever listens there since (processes.ts `workRunning`).
   const ports =
     work.commands.length > 0
       ? undefined
@@ -1488,7 +1495,7 @@ const restartStubbed = async (): Promise<void> => {
       // The wait is outside `starting`: an ensure under way meanwhile, a
       // tool call's from a command past the gate, never waits on it.
       await behindGate(ref.id, async () => {
-        const past = await commandsEnded(ref.id, held.gen);
+        const past = await commandsEnded(ref.id, held);
         if (past.length > 0) {
           noteStubbedCommands(entry, past);
           return;
@@ -1592,7 +1599,7 @@ const handOverStale = async (): Promise<void> => {
       // and hands it over under the same gate ({@link handOverWhenIdle}).
       // An ensure under way meanwhile, a tool call's, never waits on it.
       await behindGate(ref.id, async () => {
-        const past = await commandsEnded(ref.id, held.gen);
+        const past = await commandsEnded(ref.id, held);
         if (past.length > 0) {
           markKeptRunning(ref.id, { ...kept, commands: past });
           return;

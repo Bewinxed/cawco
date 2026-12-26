@@ -4,7 +4,11 @@
  * read.
  */
 import { GUARDED_CONFIG, protectedFindTests } from "@cawco/core/clone-denies";
-import { commandLines, processLineage } from "@cawco/core/process-identity";
+import {
+  commandLines,
+  type ProcessLineage,
+  processLineage,
+} from "@cawco/core/process-identity";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import { guardOf } from "./exec";
@@ -191,17 +195,33 @@ exit($moved ? 3 : 0);
 export const guardFiles = (id: string, gen: string): [string, string][] =>
   workspaceIdKindOf(id) === "place" ? [[guardOf(id, gen), placeGuard()]] : [];
 
-/** One process, as processes.ts `busyOld` reads it. */
+/** One process, as processes.ts `workRunning` reads it. */
 export interface Seen {
   readonly command: string;
+  /** Its process group, as `/proc/<pid>/stat` names it. */
+  readonly pgid: number;
   readonly pid: number;
   /** Its parent, as `/proc/<pid>/stat` names it, which any process may read. */
   readonly ppid: number;
 }
 
+/** The process table `rows` with each one's command line, of those `lines` read. */
+export const seenIn = (
+  rows: readonly ProcessLineage[],
+  lines: readonly { command: string; pid: number }[]
+): Seen[] => {
+  const commands = new Map(lines.map((line) => [line.pid, line.command]));
+  return rows.map((row) => ({
+    pgid: row.pgid,
+    pid: row.pid,
+    ppid: row.ppid,
+    command: commands.get(row.pid) ?? "",
+  }));
+};
+
 /**
  * Every process on the machine, read once for every workspace processes.ts
- * `busyOld` looks at; `read`, the command lines a look read a moment before
+ * `workRunning` looks at; `read`, the command lines a look read a moment before
  * (looks.ts `inUseNow`), where they are not read again.
  */
 export const snapshot = async (
@@ -211,10 +231,5 @@ export const snapshot = async (
     processLineage(),
     read ?? commandLines(),
   ]);
-  const commands = new Map(lines.map((line) => [line.pid, line.command]));
-  return rows.map((row) => ({
-    pid: row.pid,
-    ppid: row.ppid,
-    command: commands.get(row.pid) ?? "",
-  }));
+  return seenIn(rows, lines);
 };

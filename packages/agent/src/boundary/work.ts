@@ -23,12 +23,12 @@ import { leftBehind } from "../leak-watch";
 import { fromPromise, type Rejected } from "../rejected";
 import { commandsOf } from "./exec";
 import { walls } from "./outer";
-import type { Seen } from "./place-guard";
+import { type Seen, seenIn } from "./place-guard";
 import {
   answering,
+  execServers,
   executors,
   inBoundaries,
-  isExecServer,
   KILL_WAIT_MS,
   WORK_GRACE_MS,
   workProcesses,
@@ -177,44 +177,9 @@ const workOf = async (
 };
 
 /**
- * What a Codex session's commands run through, of the work `work`: its
- * exec-server and that one's executor (processes.ts `isExecServer`), the
- * shells above it, and what copies their streams, whose end is the server's
- * too. The commands below it each lead a group of their own, and none of
- * these does: what copies the server's output is its shell's child in the
- * runner's group (runner.ts `runnerText`, whose launch moves the shell alone).
- */
-const execServers = (
-  rows: ReadonlyMap<number, ProcessLineage>,
-  lines: readonly { command: string; pid: number }[],
-  work: ReadonlySet<number>
-): Set<number> => {
-  const held = new Set(
-    lines
-      .filter((line) => work.has(line.pid) && isExecServer(line.command))
-      .map((line) => line.pid)
-  );
-  for (const pid of [...held]) {
-    for (
-      let above = rows.get(pid)?.ppid;
-      above !== undefined && work.has(above);
-      above = rows.get(above)?.ppid
-    ) {
-      held.add(above);
-    }
-  }
-  for (const row of rows.values()) {
-    if (held.has(row.ppid) && row.pgid !== row.pid) {
-      held.add(row.pid);
-    }
-  }
-  return held;
-};
-
-/**
  * Every process of the work of each delegation workspace on this machine,
  * or of the workspaces `only` names, the boundary's own reading of it
- * (processes.ts `busyOld`): on Linux everything that descends from a generation's
+ * (processes.ts `workProcesses`): on Linux everything that descends from a generation's
  * sandbox init and was not there when its runner was ready ({@link inTree}),
  * and every executor on its way into one ({@link executors}), which runs on
  * the host as its session's shell's child; on macOS everything that answers
@@ -239,18 +204,14 @@ const workers = async (
     commandLines(),
   ]);
   const rows = new Map(lineage.map((row) => [row.pid, row]));
-  const seen: Seen[] = lineage.map((row) => ({
-    pid: row.pid,
-    ppid: row.ppid,
-    command: "",
-  }));
+  const seen = seenIn(lineage, lines);
   const bounded = inBoundaries(seen);
   const work = new Set(
     (
       await Promise.all(ids.map((id) => workOf(id, seen, rows, lines, bounded)))
     ).flat()
   );
-  const spared = goesOn ? execServers(rows, lines, work) : undefined;
+  const spared = goesOn ? execServers(seen, work) : undefined;
   const found = new Map<number, Worker>();
   for (const pid of work) {
     const row = rows.get(pid);

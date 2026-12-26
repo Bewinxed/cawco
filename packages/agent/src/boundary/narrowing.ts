@@ -15,11 +15,11 @@ import { walls } from "./outer";
 import { type Seen, snapshot } from "./place-guard";
 import { pathsOf } from "./plan";
 import {
-  commandsIn,
   commandsOfWork,
   inTree,
   type Work,
   workProcesses,
+  workRunning,
 } from "./processes";
 import { listeners, type RunningSandbox } from "./sandboxes";
 import { serversIn } from "./servers";
@@ -105,8 +105,9 @@ const workPorts = async (
 /**
  * What the work of workspace `id`'s running boundary `held` still runs,
  * read off `seen` (the process table now, unless a look read it already);
- * nothing once nothing does (processes.ts `busyOld`). Its work is every
- * process in it its runner did not start with ({@link workProcesses}), what
+ * nothing once nothing does (processes.ts `workRunning`). Its work is every
+ * process in it its runner did not start with ({@link workProcesses}), but
+ * what a Codex session runs its commands through, what
  * a command left behind with `&`, `nohup`, `setsid` or a double fork among
  * them, whatever its session or process group: on Linux each descends from
  * the sandbox's init, on macOS each answers to its generation's name. The
@@ -120,8 +121,11 @@ export const workLeft = async (
   seen?: Seen[]
 ): Promise<Work | undefined> => {
   const looked = seen ?? (await snapshot());
-  const marked = await commandsIn(looked, id, held.gen);
-  const running = await workProcesses(looked, id, held);
+  const { commands: marked, processes: running } = await workRunning(
+    looked,
+    id,
+    held
+  );
   if (marked.length === 0 && running.length === 0) {
     return;
   }
@@ -134,7 +138,7 @@ export const workLeft = async (
   const words = [
     ...(commands.length > 0
       ? [
-          `runs ${commands.length === 1 ? "a command" : `${commands.length} commands`} (executor ${commands.join(", ")})`,
+          `runs ${commands.length === 1 ? "a command" : `${commands.length} commands`} (pid ${commands.join(", ")})`,
         ]
       : []),
     ...(ports.length > 0 ? [`listens on ${ports.join(", ")}`] : []),
@@ -322,7 +326,7 @@ const nsPids = async (pid: number): Promise<number[]> =>
 
 /**
  * What the work of workspace `id`'s generation `boundary` runs now, as
- * processes.ts `busyOld` counts it: the processes the rest descend from (the work's
+ * processes.ts `workRunning` counts it: the processes the rest descend from (the work's
  * roots), a command's own rather than what runs it (processes.ts
  * `commandsOfWork`), as its commands saw them. Linux: each pid in the sandbox's own pid
  * namespace; macOS: the processes that answer to that generation's name,
