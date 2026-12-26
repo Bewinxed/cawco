@@ -9,6 +9,7 @@ import { detach } from "@cawco/core/detach";
 import { ASK_MESSAGES } from "@cawco/core/element-asks";
 import { pageSaid } from "@cawco/core/page-wire";
 import {
+  PAGE_POINTED_MESSAGE,
   PAGE_TOUCHED_MESSAGE,
   PREVIEW_LOCKED_MESSAGE,
 } from "@cawco/core/preview/routes";
@@ -255,6 +256,10 @@ export class PageWire {
     previewFrame.heard();
     if (event.data?.type === PAGE_TOUCHED_MESSAGE) {
       heardInput();
+      return;
+    }
+    if (event.data?.type === PAGE_POINTED_MESSAGE) {
+      paneKeys.pointed();
       return;
     }
     if (event.data?.type === PREVIEW_LOCKED_MESSAGE) {

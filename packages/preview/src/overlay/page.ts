@@ -180,7 +180,7 @@ import {
 import { scrollsContent } from "./scrollers";
 import { setResizing, steadyFrame } from "./steady-frame";
 import { overlayTop } from "./top-layer";
-import { hearTouches, tellTouched } from "./touch";
+import { hearMouse, hearTouches, tellTouched } from "./touch";
 import {
   beganOn,
   focusedIn,
@@ -737,6 +737,7 @@ watchFrames(
   () => placeMarks(false),
   (view) => {
     hearTouches(view);
+    hearMouse(view);
     finger.reach(view.document);
     if (view !== window) {
       tune.hear(view);
