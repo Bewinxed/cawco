@@ -1,6 +1,8 @@
 /** The person's hand on this page, told to the page holding it. */
 
+import { mouseMoves } from "@cawco/core/mouse-moves";
 import {
+  PAGE_POINTED_MESSAGE,
   PAGE_TOUCHED_MESSAGE,
   PERSONS_INPUT,
   personsInput,
@@ -35,3 +37,19 @@ export const hearTouches = (view: Window): void => {
     view.addEventListener(kind, touched, { capture: true, passive: true });
   }
 };
+
+const pointed = mouseMoves(() => {
+  if (window.parent !== window && !document.hasFocus()) {
+    window.parent.postMessage({ type: PAGE_POINTED_MESSAGE }, "*");
+  }
+});
+/**
+ * `view`'s page heard for the person's mouse moving over it, told to the
+ * parent while the focus is elsewhere: a dashboard's pane takes the keys by
+ * it (dashboard lent-keys.ts), and hears no move of its frame's itself.
+ */
+export const hearMouse = (view: Window): void =>
+  view.addEventListener("pointermove", pointed, {
+    capture: true,
+    passive: true,
+  });

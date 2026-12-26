@@ -5,6 +5,7 @@
     previewMode,
   } from "@cawco/core/comments/model";
   import { detach } from "@cawco/core/detach";
+  import { mouseMoves } from "@cawco/core/mouse-moves";
   import { named } from "@cawco/core/named";
   import { pinName } from "@cawco/core/pin-name";
   import { STAGE_READY_MS } from "@cawco/core/stage";
@@ -17,7 +18,8 @@
   import { shellWords } from "@cawco/core/words/shell";
   import { sideWords } from "@cawco/core/words/side";
   import { waitWords } from "@cawco/core/words/waits";
-  import { type Snippet, untrack } from "svelte";
+  import { onDestroy, type Snippet, untrack } from "svelte";
+  import { on } from "svelte/events";
   import { BarItem, BarSegments } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import PendingContent, {
@@ -364,6 +366,13 @@
     pinComposer,
     paneMode,
     pinThread,
+  });
+  // The mouse over what the pane itself draws on the page; the page's frame says its own moves (PageWire).
+  const overWell = mouseMoves(paneKeys.pointed);
+  onDestroy(paneKeys.away);
+  $effect(() => {
+    const { well } = paneLayout;
+    return well && on(well, "pointermove", overWell, { passive: true });
   });
   const paneBrowser = new PaneBrowser({
     instanceId: () => instanceId,

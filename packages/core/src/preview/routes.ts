@@ -128,6 +128,9 @@ export const personsInput = (event: Event): boolean =>
  */
 export const PAGE_TOUCHED_MESSAGE = "cawco:touched";
 
+/** A previewed page's overlay to its host, while the page has no focus: the person's mouse moved over it (mouse-moves.ts). */
+export const PAGE_POINTED_MESSAGE = "cawco:pointed";
+
 /** Where every previewed page loads the overlay from, on its own origin (preview proxy.ts `injectOverlay`). */
 export const OVERLAY_PATH = "/__cawco/overlay.js";
 /** Where a preview another page only shows loads its script from, in the overlay's place (preview overlay/framed.ts). */

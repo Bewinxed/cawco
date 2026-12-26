@@ -523,14 +523,14 @@ export class PinThread {
   }
 
   /**
-   * Pin `id` focused on the page, with `scroll` brought into view (`instant`
+   * Pin `id` (none: no pin) focused on the page, with `scroll` brought into view (`instant`
    * in one step). Its pill wears the focus ring only when the keyboard got
    * it there (`keyed`, by default the last input): an open or stepped-to pin
    * reached by a press is marked by its card and its row, never a ring
    * (DESIGN.md, The One Ring Rule).
    */
   focusPin(
-    id: string,
+    id: string | null,
     scroll: boolean,
     { instant = false, keyed = lastInput.current === "key" } = {}
   ) {
@@ -571,10 +571,10 @@ export class PinThread {
     this.#deps.previewFrame.post({ type: "cawco:track-pin", id: null });
   }
 
-  /** J and K: the next or the previous pin on the page, outlined and scrolled to. */
-  step(by: 1 | -1) {
+  /** J and K: the next or the previous pin on the page, outlined and scrolled to; whether there was one. */
+  step(by: 1 | -1): boolean {
     if (this.stepping.length === 0) {
-      return;
+      return false;
     }
     const at = this.stepping.findIndex((pin) => pin.id === this.focusedPin);
     const next =
@@ -586,6 +586,7 @@ export class PinThread {
     if (this.openPin) {
       this.openCard(next.id, "key");
     }
+    return true;
   }
 
   /** Pin `number`'s thread opened, when the page holds it; whether it did. */

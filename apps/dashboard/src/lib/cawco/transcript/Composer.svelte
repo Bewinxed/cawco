@@ -65,6 +65,7 @@
   import FindLine from "../find/FindLine.svelte";
   import MentionField from "../find/MentionField.svelte";
   import { carriesFiles } from "../internal-drag";
+  import { lendsKeys } from "../lent-keys";
   import type { PaneSaid } from "../pane-said.svelte";
   import { measureRoom } from "../presence";
   import type { SendExtras } from "../send-store";
@@ -2194,6 +2195,7 @@
               },
             })}
             {@attach swap.scrollCue}
+            {@attach !(flush || action) && lendsKeys}
           />
           {#if swap.flight}
             <!-- Each layer is its text and, drawn clear after it, the rest of

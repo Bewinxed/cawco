@@ -29,3 +29,26 @@ const APPLE =
 export function fieldKeeps(event: KeyboardEvent): boolean {
   return APPLE && event.ctrlKey && !event.metaKey && isTyping();
 }
+
+/**
+ * Whether `event`, pressed where no field has the focus, writes or edits in
+ * a field given the focus as it goes down: a character, a deletion, a paste,
+ * or the start of a composed one.
+ */
+export function writes(event: KeyboardEvent): boolean {
+  const { altKey, ctrlKey, key, metaKey } = event;
+  if ((metaKey || ctrlKey) && !altKey) {
+    return key.toLowerCase() === "v";
+  }
+  // AltGr reads as ⌃⌥ on Windows, and ⌥ types characters on Apple's systems.
+  const typesHeld =
+    event.getModifierState("AltGraph") || (APPLE && !(metaKey || ctrlKey));
+  if ((altKey || metaKey || ctrlKey) && !typesHeld) {
+    return false;
+  }
+  return (
+    event.isComposing ||
+    [...key].length === 1 ||
+    ["Backspace", "Delete", "Dead", "Process"].includes(key)
+  );
+}
