@@ -561,9 +561,12 @@ const treeOf = async (
  * The project of the toolchain root at or above `from` installed by its own
  * package manager when its lockfile moved past its install (stage-install.ts;
  * a place's in its stage clone, stage-clone.ts `installStage`), before the
- * stage reads what is installed. A stage running on that root installs on
- * its own wake instead, and starts again on what it installed ({@link wake}).
- * `quiet`: for a build nobody waits on.
+ * stage reads what is installed. Only a live stage's stands installed: one
+ * whose lockfile moved starts again, as at its own look ({@link healthLook}),
+ * and one on its way up installs first ({@link starting}). This joins that
+ * install, the stage's server not waited for: a build asked as an open panel
+ * woke its stage read a clone just cut again, before its install, as a
+ * project with no toolchain. `quiet`: for a build nobody waits on.
  */
 const installedFor = async (
   tree: Tree,
@@ -574,11 +577,16 @@ const installedFor = async (
   if (!root) {
     return;
   }
-  const running = stages.get(
+  const stage = stages.get(
     sheetKey(tree.ref.id, relative(tree.folder, root) || ".")
   );
-  if (running && running.status !== "asleep" && running.status !== "error") {
-    return;
+  if (stage?.status === "live") {
+    if (!(await depsMoved(stage))) {
+      return;
+    }
+    if (stage.status === "live") {
+      startAgain(stage, REINSTALLING);
+    }
   }
   const at = (design: boolean): ProjectAt => ({
     boundary: tree.boundary,
@@ -3105,11 +3113,6 @@ async function buildNow(
   const kept = await buildRecord(root, ask.artifact);
   if (kept && standing === kept.built.key) {
     return { built: kept.built };
-  }
-  // A stage up on this root installs its project itself, and starts again on it.
-  const running = stages.get(place.key);
-  if (running?.status === "live" && (await depsMoved(running))) {
-    await wake(running, `a build of ${ask.artifact}`);
   }
   await ensureBoundary(tree.boundary);
   wantMade(tree.boundary.id, compileDesigns);
