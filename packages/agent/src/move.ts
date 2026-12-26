@@ -23,6 +23,7 @@ import {
 import { homedir, hostname } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { errnoCode, unlessGone } from "@cawco/core/absent";
+import { besideName } from "@cawco/core/beside-name";
 import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
@@ -1122,7 +1123,10 @@ const MARKER = "cawco-move";
 
 /** The place the clone is made before it takes its name. */
 const cloneScratch = (path: string, jobId: string): string =>
-  join(dirname(path), `.${basename(path)}.cawco-move-${shortId(jobId)}`);
+  join(
+    dirname(path),
+    besideName(basename(path), `.cawco-move-${shortId(jobId)}`)
+  );
 
 /**
  * Leaves the clone as the source stood: on the source's branch at its HEAD,

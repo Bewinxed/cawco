@@ -105,6 +105,7 @@ import {
 import { constants, homedir, release } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
+import { besideName } from "@cawco/core/beside-name";
 import { cloneDenies } from "@cawco/core/clone-denies";
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
@@ -3575,15 +3576,8 @@ const isBegun = async (scan: Scan, rel: string): Promise<boolean> =>
   !scan.mounted || (await foldersTo(scan, rel)).stands !== "other";
 
 /** What a landing calls the file `name` beside its place in F until it is whole, `staging` that landing's own ({@link HISTORY.staging}). */
-export const stagingName = (name: string, staging: string): string => {
-  const whole = `.${name}.cawco-${staging}`;
-  return nameBytes(whole).length > NAME_BYTES
-    ? `.${createHash("sha256").update(nameBytes(name)).digest("hex")}.cawco-${staging}`
-    : whole;
-};
-
-/** The longest name an entry has, in bytes (limits.h `NAME_MAX`). */
-const NAME_BYTES = 255;
+export const stagingName = (name: string, staging: string): string =>
+  besideName(name, `.cawco-${staging}`);
 
 /** A {@link stagingName}, and the name it is of. */
 const STAGING = /^\.(?<leaf>.+)\.cawco-[0-9a-f]{8}$/su;

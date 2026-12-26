@@ -69,6 +69,7 @@ import {
 import { access } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { errnoCode } from "./absent";
+import { besideName } from "./beside-name";
 import {
   CREDENTIALS_DIR_NAME,
   cawcoHomeDir,
@@ -254,7 +255,10 @@ export const keepFolderMode = (path: string): void => {
  */
 const placeNew = (path: string, text: string): void => {
   // A name of its own, so one left by a cut-off write blocks no later one.
-  const temporary = `${path}.cawco-${crypto.randomUUID()}`;
+  const temporary = join(
+    dirname(path),
+    besideName(basename(path), `.cawco-${crypto.randomUUID()}`)
+  );
   writeFileSync(temporary, text, { flag: "wx", flush: true });
   try {
     linkSync(temporary, path);

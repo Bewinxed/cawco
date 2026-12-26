@@ -22,7 +22,7 @@
  * code made (`__pycache__`) or a person added (a `notes.md`) is no change to
  * it, and the next version takes such files along ({@link placeTree}).
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   chmod,
   copyFile,
@@ -36,6 +36,7 @@ import {
   utimes,
 } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { besideName, NAME_BYTES } from "@cawco/core/beside-name";
 import { hashFiles } from "@cawco/core/file-hash";
 import type { SkillFile } from "@cawco/core/fleet";
 import { makeFolder } from "@cawco/core/folders";
@@ -58,15 +59,24 @@ export const CARRIED = ".cawco-carried.json";
  */
 export const UNREAD = "unread";
 
-/** A tree of `name` in its store: the name and eight hex digits. */
-const treeName = (name: string): string => `${name}-${shortId(randomUUID())}`;
+const ID = /^[0-9a-f]{8}$/u;
+/** How long what follows a name in its trees' names is: `-` and the id. */
+const ID_ROOM = 9;
 
-const TREE_SUFFIX = /^[0-9a-f]{8}$/u;
+/** What `name`'s trees are called in its store before their id: `name`, or its hash where that leaves no room for one. */
+const stemOf = (name: string): string =>
+  Buffer.byteLength(name) + ID_ROOM <= NAME_BYTES
+    ? name
+    : createHash("sha256").update(name).digest("hex");
 
-const isTreeOf = (name: string, entry: string): boolean =>
-  entry.length === name.length + 9 &&
-  entry.startsWith(`${name}-`) &&
-  TREE_SUFFIX.test(entry.slice(name.length + 1));
+/** A tree of `name` in its store: {@link stemOf} it and eight hex digits. */
+const treeName = (name: string): string =>
+  `${stemOf(name)}-${shortId(randomUUID())}`;
+
+const isTreeOf = (name: string, entry: string): boolean => {
+  const stem = `${stemOf(name)}-`;
+  return entry.startsWith(stem) && ID.test(entry.slice(stem.length));
+};
 
 /** A path a tree's file may take: inside it, never out of it. */
 const isInside = (path: string): boolean =>
@@ -268,7 +278,7 @@ export const placeTree = async (
     );
     const link = join(
       dir,
-      `.${name}.cawco-${process.pid}-${shortId(randomUUID())}.tmp`
+      besideName(name, `.cawco-${process.pid}-${shortId(randomUUID())}.tmp`)
     );
     await symlink(relative(dir, tree), link);
     try {

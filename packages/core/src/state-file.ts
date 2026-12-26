@@ -39,6 +39,7 @@ import { link, open, readFile, rename, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { isGone } from "./absent";
+import { besideName, NAME_BYTES } from "./beside-name";
 import { makeFolder, makeFolderSync } from "./folders";
 import { shortId } from "./short-id";
 import { isAlive, listedPid } from "./signal-wall";
@@ -75,9 +76,6 @@ const DEFAULT_MODE = 0o666;
 // @limit external: a process id is at most 4194304 on Linux (PID_MAX_LIMIT, proc_sys_kernel(5)), 99998 on macOS
 export const TEMPORARY_ROOM = "..cawco-4194304-01234567.tmp".length;
 
-/** How many bytes a file's name may take (NAME_MAX, on Linux and APFS). */
-const NAME_BYTES = 255;
-
 /**
  * The name `<name><ext>` of a file this module writes, for a `name` as long
  * as what it names (a folder's encoded path): its hash in its place when the
@@ -91,12 +89,15 @@ export const fittingName = (name: string, ext: string): string =>
 const temporaryFor = (path: string, scratchDir?: string): string =>
   join(
     scratchDir ?? dirname(path),
-    `.${basename(path)}.cawco-${process.pid}-${shortId(randomUUID())}.tmp`
+    besideName(
+      basename(path),
+      `.cawco-${process.pid}-${shortId(randomUUID())}.tmp`
+    )
   );
 
 const TEMPORARY = /^\.(.+)\.cawco-(\d+)-[0-9a-f]{8}\.tmp$/u;
 
-/** The name of the file a temporary one of this module's is becoming; undefined for any other name. */
+/** The name of the file a temporary one of this module's is becoming, or that name's hash where it is too long for one ({@link besideName}); undefined for any other name. */
 export const stateTemporaryTarget = (name: string): string | undefined =>
   TEMPORARY.exec(name)?.[1];
 
