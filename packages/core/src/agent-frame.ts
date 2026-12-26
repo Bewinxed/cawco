@@ -471,7 +471,6 @@ export const frameReads = (frame: FramePayload): FrameReads => {
     requestId: textOf(said, "requestId"),
     errorVerb: textOf(said, "verb"),
     errorMessage: textOf(said, "message"),
-    endReason: textOf(said, "endReason"),
     lastErrorKind: textOf(said, "lastErrorKind"),
     running: said.running === true,
     sessionId: textOf(said, "sessionId"),

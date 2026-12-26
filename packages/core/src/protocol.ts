@@ -1510,6 +1510,12 @@ export interface InstanceRow {
   startingSet: import("./delegate-types").StartingSet | null;
   status: InstanceStatus;
   /**
+   * On a `stopping` row: why its machine couldn't end it at the last try, in
+   * words a person reads. The hub tries again by itself; null while no try
+   * was refused, and once it ended.
+   */
+  stopRefusal?: string | null;
+  /**
    * What the session is called: the owner's rename, else the name the session
    * gave itself (`set_title`) or was spawned under, else {@link derivedTitle}.
    */

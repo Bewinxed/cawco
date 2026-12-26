@@ -5,7 +5,7 @@
  * state: call it inside a `$derived` or a template.
  */
 import type { AgentMarkState } from "#lib/components/ui/agent-mark/index.js";
-import { STOPPED_LABEL, STOPPING_LABEL } from "../activity";
+import { isStopping, STOPPED_LABEL, stopLabel } from "../activity";
 import { liveMarkState } from "../find/find-rows";
 import {
   type NamedSession,
@@ -81,8 +81,13 @@ function statusOf(sessionId: string): Status {
   }
   // Its end is asked and its machine has not confirmed the process gone: in
   // flight, as StopTray says it, until the hub files it stopped.
-  if (row?.status === "stopping") {
-    return { label: STOPPING_LABEL, mark: null, tone: "quiet" };
+  const stop = stopLabel(row);
+  if (stop) {
+    return {
+      label: stop,
+      mark: isStopping(row) ? null : "idle",
+      tone: "quiet",
+    };
   }
   if (row?.status === "stopped") {
     return { label: STOPPED_LABEL, mark: "done", tone: "quiet" };

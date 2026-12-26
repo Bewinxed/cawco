@@ -166,8 +166,6 @@ export interface SessionKey {
 
 /** What the hub reads off any frame, whatever its kind. */
 export interface FrameReads {
-  /** An `error` frame's reason, when a stop was owed one. */
-  endReason: string | undefined;
   /** An `error` frame's words. */
   errorMessage: string | undefined;
   /** The `verb` an `error` frame is about. */

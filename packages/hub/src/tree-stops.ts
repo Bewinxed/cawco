@@ -373,9 +373,13 @@ export const createTreeStops = ({
       () => {
         // One a stop holds already keeps its place there. Started again since
         // its end was asked, it is running once more: this stop has its end
-        // asked anew, where the row's own would find it taken back.
+        // asked anew, where the row's own would find it taken back. So is
+        // the end of one stopped again by someone who waits on the answer.
         for (const { id } of reached) {
-          if (db.treeStops.get(id)?.endedAt && !endOnRecord(id)) {
+          if (
+            db.treeStops.get(id)?.endedAt &&
+            (!endOnRecord(id) || (requestId && id === rootId))
+          ) {
             db.treeStops.ended(id, null);
           }
         }

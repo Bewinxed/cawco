@@ -146,7 +146,7 @@
   import { landRegroup } from "../platform/motion/share.svelte";
   import AskHere from "./AskHere.svelte";
   import { stopWords } from "./accounts/switch.svelte";
-  import { STOPPING_LABEL } from "./activity";
+  import { isStopping, STOPPING_LABEL, stopLabel } from "./activity";
   import { Asker, type AskHereRequest } from "./ask-here.svelte";
   import { openPeek, peekable, peekTipOff } from "./home/peek.svelte";
   import { swipeToArchive } from "./home/swipe-archive";
@@ -275,8 +275,7 @@
    * (`stopping`, whoever asked it, from whichever client).
    */
   const pending = $derived(
-    act?.pending ??
-      (instance?.status === "stopping" ? STOPPING_LABEL : undefined)
+    act?.pending ?? (isStopping(instance) ? STOPPING_LABEL : undefined)
   );
 
   /**
@@ -429,7 +428,10 @@
         title={concluded}
         class={["session-row-title type-body", quiet && "font-normal"]}
         ><span class="sr-only"
-          >{pending ?? word ?? statusWord(instance, status)}:
+          >{pending ??
+            stopLabel(instance) ??
+            word ??
+            statusWord(instance, status)}:
         </span>
         {title}</span
       >

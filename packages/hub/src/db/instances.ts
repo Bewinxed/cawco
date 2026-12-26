@@ -198,7 +198,10 @@ export type PublicInstanceRow = Omit<
   | "freshStartAt"
   | "turnOpenAt"
   | "personStoppedAt"
->;
+> & {
+  /** {@link stopRefusalColumn}, on a row read for the board; a stored row carries none. */
+  stopRefusal?: string | null;
+};
 
 /**
  * A board row: a {@link PublicInstanceRow}, whether its work item is live
@@ -384,8 +387,15 @@ const {
   freshStartAt: _freshStartAt,
   turnOpenAt: _turnOpenAt,
   personStoppedAt: _personStoppedAt,
-  ...publicColumns
+  ...ownColumns
 } = wholeColumns;
+
+/** Why its machine refused the stop it still owes ({@link DbShape.noteStopRefused}); null while none was, and once it ended. */
+const stopRefusalColumn = sql<
+  string | null
+>`CASE WHEN ${instances.status} = 'stopping' AND ${instances.endAttempts} > 0 THEN ${instances.endReason} END`;
+
+const publicColumns = { ...ownColumns, stopRefusal: stopRefusalColumn };
 
 /**
  * The board's rows: each with whether its work item is live (starting or
@@ -940,7 +950,6 @@ export interface InstancesDb {
    */
   readonly noteDerivedTitle: (id: string, derivedTitle: string) => boolean;
   readonly noteEndFailure: (id: string, error: string) => void;
-  readonly noteEndReason: (id: string, reason: string) => void;
   /**
    * The effort the session's agent read back from its harness (`EFFORT_READ`),
    * as the harness named it: a level this build does not know is kept, and
@@ -968,6 +977,8 @@ export interface InstancesDb {
     /** The project holding a folder on a machine (server.ts `projectAtFolder`); default {@link DbShape.projectHolding}. */
     placeAt?: (machineId: string, cwd: string) => string | undefined
   ) => void;
+  /** A stop still owed was refused by its machine, in its words: what the row says while it is tried again ({@link stopRefusalColumn}). */
+  readonly noteStopRefused: (id: string, reason: string) => void;
   /**
    * The person wrote to the session at `at` (a send of theirs the hub
    * accepted): its `wroteAt`. False when the hub keeps no row for it.
@@ -1931,8 +1942,11 @@ export const instancesDb = (core: DbCore): InstancesDb => {
             !row.scratchWorktree &&
             next !== "discard";
           let confirmedAt = row.endIntent === next ? row.endConfirmedAt : null;
+          // An end asked again has not been refused yet.
+          let endReason = confirmedAt ? row.endReason : null;
           if (neverStarted) {
             confirmedAt = new Date();
+            endReason = "never started";
           }
           // The one place an end's status is filed: `stopping` until its
           // machine confirms the process gone ({@link confirmInstanceEnd}),
@@ -1951,7 +1965,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
             .set({
               endIntent: next,
               endConfirmedAt: confirmedAt,
-              endReason: neverStarted ? "never started" : row.endReason,
+              endReason,
               endRetryAt: null,
               endAttempts: 0,
               keepAliveEnabled: false,
@@ -1974,9 +1988,12 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           return ended;
         }
       ),
-    noteEndReason: (id, reason) => {
+    noteStopRefused: (id, reason) => {
       db.update(instances)
-        .set({ endReason: reason })
+        .set({
+          endReason: reason,
+          endAttempts: sql`${instances.endAttempts} + 1`,
+        })
         .where(
           and(
             eq(instances.id, id),
@@ -1999,6 +2016,8 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         tx.update(instances)
           .set({
             endConfirmedAt: new Date(),
+            // The tries of its stop; a transcript's deletion counts its own.
+            endAttempts: 0,
             ...(reason ? { endReason: reason } : {}),
             status: row.endIntent === "discard" ? "discarded" : "stopped",
           })

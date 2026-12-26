@@ -76,6 +76,8 @@ export const ROW_KEYS = [
   "queuedSends",
   "runningDelegates",
   "stalled",
+  // Why its stop has not gone through: without it the first paint said it was still stopping.
+  "stopRefusal",
   "concluded",
   "mayStart",
   "startingSet",

@@ -10,7 +10,7 @@ import type { CawStatus } from "@cawco/core/project-conversation";
 import { commonWords } from "@cawco/core/words/common";
 import { sessionStatusWords } from "@cawco/core/words/session-status";
 import type { AgentMarkState } from "#lib/components/ui/agent-mark/index.js";
-import { STOPPED_LABEL, STOPPING_LABEL } from "./activity";
+import { isStopping, STOPPED_LABEL, stopLabel } from "./activity";
 import { liveMarkState } from "./find/find-rows";
 import type { BoardRow } from "./links";
 import { agentState, cawState } from "./session-mark";
@@ -39,8 +39,9 @@ export function statusWord(
   instance: BoardRow | null | undefined,
   status: MarkStatus
 ): string {
-  if (instance?.status === "stopping") {
-    return STOPPING_LABEL;
+  const stop = stopLabel(instance);
+  if (stop) {
+    return stop;
   }
   if (instance?.stalled) {
     return STALLED_LABEL;
@@ -86,7 +87,7 @@ export function sessionStatus(
   // is done.
   if (
     instance.status === "sleeping" ||
-    instance.status === "stopping" ||
+    isStopping(instance) ||
     instance.status === "stopped"
   ) {
     return done ? "done" : "idle";

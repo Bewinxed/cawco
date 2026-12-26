@@ -110,7 +110,6 @@ const LOGGED: readonly Logged[] = [
     kind: "session",
     except: [
       "end_confirmed_at",
-      "end_reason",
       "scratch_worktree",
       "end_retry_at",
       "end_attempts",

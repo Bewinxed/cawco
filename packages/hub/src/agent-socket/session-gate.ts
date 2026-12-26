@@ -132,10 +132,7 @@ export const sessionGateStagesOf = (ctx: SessionGateContext) => {
       run.ownedSession?.endIntent &&
       agentFrame.processGeneration === ctx.processGeneration(run.ownedSession)
     ) {
-      const reason = agentFrame.endReason;
-      if (reason) {
-        ctx.db.noteEndReason(run.ownedSession.id, reason);
-      }
+      ctx.db.noteStopRefused(run.ownedSession.id, body.message);
     }
     if (body.kind === "error" && agentFrame.errorVerb === "stop") {
       if (message.instanceId) {

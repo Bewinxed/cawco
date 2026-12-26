@@ -626,7 +626,7 @@ export interface ControlResultFrame {
 }
 
 interface ErrorFrame {
-  /** Internal end-reconciliation evidence; never relayed to a client. */
+  /** Sent by agents from before a refused stop's `message` was said on its row; nothing reads it. */
   endReason?: string;
   instanceId?: string;
   /** Hub-originated routing failures (e.g. target machine offline). */

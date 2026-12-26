@@ -117,6 +117,28 @@ export const STOPPED_LABEL = "Stopped";
  */
 export const STOPPING_LABEL = "Stopping…";
 
+/** A stopping session whose machine couldn't end it yet (core `InstanceRow.stopRefusal`): why is said under its row, and the hub goes on trying. */
+export const STOP_REFUSED_LABEL = "Not stopped yet";
+
+interface Stopping {
+  status: string;
+  stopRefusal?: string | null;
+}
+
+/** Whether the row's stop is on its way: asked, and refused by no machine so far. */
+export const isStopping = (row: Stopping | null | undefined): boolean =>
+  row?.status === "stopping" && !row.stopRefusal;
+
+/** The word for a session whose end is asked and not confirmed; undefined for any other. */
+export const stopLabel = (
+  row: Stopping | null | undefined
+): string | undefined => {
+  if (row?.status !== "stopping") {
+    return;
+  }
+  return row.stopRefusal ? STOP_REFUSED_LABEL : STOPPING_LABEL;
+};
+
 /**
  * The sixth word, for a session whose process exited badly (`isFailed`). A row
  * carries it as its mark's dot (SessionMark), the word as its accessible name

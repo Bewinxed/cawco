@@ -34,7 +34,7 @@
   import { tickingClock } from "#lib/platform/motion/clock.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { formatDistanceToNow, formatDuration } from "#lib/utils/time.js";
-
+  import { stopLabel } from "../activity";
   import ErrorText from "../ErrorText.svelte";
   import { conversationHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
@@ -381,7 +381,12 @@
     }
     return phase === "reported" ? "done" : "idle";
   });
-  const phaseWord = $derived(phase === "blocked" ? "needs an answer" : phase);
+  const phaseWord = $derived.by(() => {
+    if (phase === "blocked") {
+      return "needs an answer";
+    }
+    return phase === "stopping" ? stopLabel(row)?.toLowerCase() : phase;
+  });
   /** The facts after its mark, before its clock: whom it reports to, or how many reports. */
   const reportsWords = $derived(
     report?.count
