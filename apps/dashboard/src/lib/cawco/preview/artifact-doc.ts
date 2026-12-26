@@ -131,6 +131,8 @@ export interface ArtifactView extends ArtifactChoices {
   stage: StageState | null;
   /** A component's tuned timing, every move's records (the doc's `tuned` map, core tuned.ts). */
   tuned: TunedRecord[];
+  /** Why its code doesn't build as its agent left it, while its last build stands (core doc-meta.ts `unbuildable`); null while it does. */
+  unbuildable: string | null;
   /** What the person sent of it that its project holds, and why (`meta.waits`, core held-sends.ts); null when it holds none. */
   waits: HeldSends | null;
 }
@@ -262,6 +264,7 @@ const viewOf = (doc: Doc): ArtifactView => {
     revisedAt: meta.get("revisedAt") ?? null,
     graph: meta.get("graph") ?? null,
     stage: meta.get("stage") ?? null,
+    unbuildable: meta.get("unbuildable") ?? null,
     tuned: tunedRecords(doc.getMap(TUNED_MAP).toJSON()),
     waits: waits ?? null,
   };

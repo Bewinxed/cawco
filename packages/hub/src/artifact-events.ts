@@ -21,7 +21,11 @@ import {
   parseArtifactResponses,
 } from "@cawco/core/injected";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
-import type { InstanceRow, SendPayload } from "@cawco/core/protocol";
+import {
+  ENDED_STATUSES,
+  type InstanceRow,
+  type SendPayload,
+} from "@cawco/core/protocol";
 import { artifactLink } from "@cawco/core/references";
 import { relaunchOf } from "@cawco/core/relaunch";
 import { shortId } from "@cawco/core/short-id";
@@ -101,6 +105,13 @@ const heardBy = (routed: Exclude<Routed, { to: "lost" }>): string =>
   routed.to === "owner" || routed.to === "fresh"
     ? routed.instanceId
     : routed.why;
+
+/** A delivery no session takes, since the one it is for has ended. */
+const HAS_ENDED = {
+  ok: false,
+  ended: true,
+  reason: noticeWords.sessionEnded,
+} as const satisfies MarksOutcome;
 
 export type ArtifactEventsContext = Pick<
   HubContext,
@@ -488,6 +499,14 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       session,
       (one) => ctx.inputRefusal(one.id, STAGE_ERRORS)?.reason
     );
+  /** What came of a stage's word for `holder`, which takes none now: that it has ended, or why it is refused; nothing when it takes it. */
+  const untaken = (holder: InstanceRow | undefined) => {
+    if (!holder || ENDED_STATUSES.has(holder.status)) {
+      return HAS_ENDED;
+    }
+    const reason = stageRefusal(holder);
+    return reason === undefined ? undefined : { ok: false as const, reason };
+  };
   /**
    * A sheet's compile errors alone, `holder`'s artifact: to the session
    * that made the sheet, whose workspace serves its stage and so can fix
@@ -523,13 +542,9 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     if (maker && makerRefused === undefined) {
       return told(maker, artifactErrorsNotice(artifact, errors, { previewed }));
     }
-    const refused = holder ? stageRefusal(holder) : noticeWords.sessionEnded;
-    if (!holder || refused !== undefined) {
-      return Promise.resolve({
-        ok: false,
-        ended: true,
-        reason: refused ?? noticeWords.sessionEnded,
-      });
+    const nobody = untaken(holder);
+    if (!holder || nobody) {
+      return Promise.resolve(nobody ?? HAS_ENDED);
     }
     return told(
       holder,

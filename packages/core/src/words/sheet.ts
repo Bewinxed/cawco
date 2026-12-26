@@ -34,10 +34,10 @@ export const sheetWords = {
   usualDraw: "Under 20 s",
   /** In their place once the wait has outlasted that, beside Try again. */
   late: "Taking longer than usual",
-  /** The panel's line over a design's last build, standing because the live one didn't load, beside Try again. */
-  lastBuild: "This is the last build",
-  /** That line where Try again can't bring the live one back: `why`, a title with no full stop. */
-  lastBuildFor: (why: string) => `${why}. This is the last build.`,
+  /** Among the tools over a design's last build once its code, as its agent left it, doesn't build: what he sees is older than that. */
+  older: "Older version",
+  /** Its tooltip: why no newer one is here. */
+  olderWhy: "The newest version doesn't build yet.",
   /** The app's compile error card's title (SheetStage.swift), before the error's `file:line:column`. The web's frame says its own failures (stage-host canvas). */
   errorTitle: "Doesn't compile:",
   /** The app's card's foot (SheetStage.swift): how many errors stand besides the first, and what happens next. */
