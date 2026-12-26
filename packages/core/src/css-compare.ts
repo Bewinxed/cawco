@@ -79,6 +79,14 @@ export const sameCondition = (condition: string): string =>
         RANGE_AS[operator]?.(feature, value) ?? _
     );
 
+/**
+ * The group rule Tailwind's build wraps a `color-mix()` value in, after a
+ * fallback (its polyfill, tailwindcss `lib.mjs`): the page has it, no file
+ * and no class's print (`candidatesToCss`) ever does.
+ */
+export const COLOR_MIX_POLYFILL =
+  "@supports (color: color-mix(in lab, red, red))";
+
 /** A rule's group rules that both sides have: a layer's own block left out, which a build may take off. */
 export const sameConditions = (conditions: readonly string[]): string[] =>
   conditions
