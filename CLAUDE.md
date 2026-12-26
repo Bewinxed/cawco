@@ -44,8 +44,7 @@ typed errors, and `Schema` where the server needs a schema. Retries and polls ar
 one key's work at a time is a `Semaphore` per key held in an `RcMap` (`PartitionedSemaphore` is
 a shared pool, not a per-key lock); a gate is a `Latch`; a caller that wants a promise gets one
 from `Effect.runPromise` at its edge. Load the `effect-ts` skill before writing it. The SvelteKit
-app stays as it is. `scripts/effect-ratchet.ts` (in `bun run check`) holds the hand-written
-locks, promise chains and timed loops left in these packages to their count.
+app stays as it is.
 
 ### Learning more about Effect
 

@@ -1,8 +1,7 @@
 /**
  * Runs `biome lint` as the checks that read its findings do: its JSON report
  * parsed, whatever stops a report named by the caller. Used to hold each
- * plugin's fixtures (lint/biome-plugins.ts) and to count a ratcheted plugin's
- * findings across the tree (escape-hatch-ratchet.ts).
+ * plugin's fixtures (lint/biome-plugins.ts).
  */
 import { join } from "node:path";
 import { ROOT } from "./repo-files";
