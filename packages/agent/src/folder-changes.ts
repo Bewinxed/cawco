@@ -16,9 +16,6 @@
  * (ui-mocks.ts), each against what the tree was given.
  */
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { errnoCode } from "@cawco/core/absent";
 import type { FolderWork, FolderWorkRead } from "@cawco/core/folder-work";
 import { gitPathOf, TOP_ASKED } from "@cawco/core/git-paths";
 import { ORIGIN_AS_SET, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
@@ -35,7 +32,9 @@ import { Effect } from "effect";
 import { runPromise } from "./daemon-runtime";
 import { folderWorkOf } from "./folder-work";
 import { OutputOverflow, runHubCommand } from "./hub-command";
+import { NotOwn, readOwn, readOwnLink } from "./own-tree";
 import { fromPromise } from "./rejected";
+import { isChanging, steady } from "./steady";
 import { mocksShown } from "./ui-mocks";
 import { cloneHolding } from "./workspace-records";
 
@@ -89,16 +88,27 @@ const fields = (out: string): string[] => {
 const isBinary = (bytes: Buffer): boolean =>
   bytes.subarray(0, BINARY_PROBE).includes(0);
 
-/** A working-tree file's bytes; null where there is none. */
-async function bytesAt(path: string): Promise<Buffer | null> {
+/** What the working tree at `root` has at `path`, as git compares it: a file's bytes, or where a link leads; null where there is neither. */
+async function bytesAt(root: string, path: string): Promise<Buffer | null> {
   try {
-    return await readFile(path);
+    const read = await steady(() => readOwn(root, path, PATCH_LIMIT));
+    return read?.bytes ?? null;
   } catch (error) {
-    if (errnoCode(error) === "ENOENT" || errnoCode(error) === "EISDIR") {
-      return null;
+    if (error instanceof NotOwn && error.why === "large") {
+      throw new Error(
+        `${path} is over ${PATCH_LIMIT / 1024 ** 2} MB, too large to show whole.`,
+        { cause: error }
+      );
     }
-    throw error;
+    if (!(error instanceof NotOwn) || isChanging(error)) {
+      throw error;
+    }
   }
+  return await readOwnLink(root, path).then(
+    (target) => Buffer.from(target),
+    // A folder, or a path through a link: no file of this tree's.
+    () => null
+  );
 }
 
 type Git = Awaited<ReturnType<typeof gitIn>>;
@@ -500,7 +510,7 @@ export async function folderFileSides(
       : `show ${shellQuote(`${base}:${from ?? path}`)}`
   );
   const before = shown.exitCode === 0 ? shown.stdout : "";
-  const after = await bytesAt(join(root, path));
+  const after = await bytesAt(root, path);
   if (after && isBinary(after)) {
     return { binary: true };
   }
