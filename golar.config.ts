@@ -24,7 +24,8 @@
  * the same code, the any-key rule (scripts/lint/any-key-said.ts) over the
  * files the switch check reads, the mock-import rule (scripts/lint/no-mock-import.ts)
  * over the same, and the throw rule (scripts/lint/success-throw-heard.ts) over
- * the dashboard's source, each with the fixtures that prove it (scripts/lint/fixtures). The
+ * the dashboard's source, the derived rule (scripts/lint/derived-writes-nothing.ts)
+ * over the same, each with the fixtures that prove it (scripts/lint/fixtures). The
  * files are those git tracks or would track, narrowed to the lists the
  * file at `CAWCO_CHECK_FILES` holds, one for each kind of rule, when it is
  * set, and to one part when `CAWCO_GOLAR_PART` names it (scripts/lint/
@@ -42,6 +43,7 @@ import { defineConfig } from "golar/unstable";
 import { mockFilesOf } from "./scripts/lib/ui-mocks.ts";
 import { anyKeySaid, TAKES_AN_OBJECT } from "./scripts/lint/any-key-said.ts";
 import { closedTextColumn } from "./scripts/lint/closed-text-column.ts";
+import { derivedWritesNothing } from "./scripts/lint/derived-writes-nothing.ts";
 import { edenAnswersRead } from "./scripts/lint/eden-answers-read.ts";
 import type { LintLists } from "./scripts/lint/golar-lint.ts";
 import { hubPathByHand } from "./scripts/lint/hub-path-by-hand.ts";
@@ -90,6 +92,8 @@ const FETCH_ALIAS_FIXTURES = `${LINT_FIXTURES}fetch-alias*.ts`;
 const MOCK_IMPORT_FIXTURES = `${LINT_FIXTURES}mock-import.ts`;
 /** The failure handlers beside a success handler whose throw they never hear. */
 const SUCCESS_THROW_FIXTURES = `${LINT_FIXTURES}success-throw.ts`;
+/** The writes in a `$derived` nobody gave a reason for. */
+const DERIVED_WRITES_FIXTURES = `${LINT_FIXTURES}derived-writes.ts`;
 /** The keys of any value whose schema leaves unsaid whether they may be missing. */
 const ANY_KEY_FIXTURES = `${LINT_FIXTURES}any-key.ts`;
 
@@ -361,6 +365,13 @@ export default defineConfig({
           ...planted(SUCCESS_THROW_FIXTURES),
         ],
         rules: [successThrowHeard],
+      },
+      {
+        files: [
+          ...globsOf(within("changed", designed)),
+          ...planted(DERIVED_WRITES_FIXTURES),
+        ],
+        rules: [derivedWritesNothing],
       },
     ],
   },

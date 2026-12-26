@@ -325,3 +325,7 @@ scripts/lint/fixtures/design/planted-glass-in-box.svelte:11:3 house/glass-in-box
 scripts/lint/fixtures/design/planted-glass-in-box.svelte:16:5 house/glass-in-box
 scripts/lint/fixtures/design/planted-glass-in-box.svelte:20:3 house/glass-in-box
 scripts/lint/fixtures/design/planted-glass-in-box.svelte:26:7 house/glass-in-box
+scripts/lint/fixtures/derived-writes.ts:9:33 house/derived-writes-nothing
+scripts/lint/fixtures/derived-writes.ts:11:5 house/derived-writes-nothing
+scripts/lint/fixtures/derived-writes.ts:46:5 house/derived-writes-nothing
+scripts/lint/fixtures/derived-writes.ts:74:5 house/derived-writes-nothing
