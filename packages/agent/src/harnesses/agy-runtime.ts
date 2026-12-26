@@ -143,7 +143,14 @@ import {
   promptAnswer,
   takesAppend,
 } from "./agy-frames";
-import { refusedCalls, stepRow, thinkingRow } from "./agy-history";
+import {
+  type AgyStep,
+  compactionRows,
+  compactions,
+  refusedCalls,
+  stepRow,
+  thinkingRow,
+} from "./agy-history";
 import { serveAgyJudge } from "./agy-hook";
 import type { AgyTurnEvent, AgySession as Judged } from "./agy-judge";
 import {
@@ -264,6 +271,10 @@ const STEP_MESSAGE = /^step-(\d+)$/u;
 interface Turn {
   /** The conversation's last step before it began (agy-outcome.ts `lastStep`), or before it went on in a new one ({@link AgySession.#setAside}). */
   after: number;
+  /** The step of its last compaction said ({@link AgySession.#sayCompacted}); none said yet. */
+  compacted?: number;
+  /** Set while the `/compact` that began it compacts. */
+  compacting?: true;
   /** The error agy ended it on, once it has. */
   error?: string;
   /** How many pictures its prompts carried. */
@@ -425,8 +436,8 @@ class AgySession {
   #commands: SlashCommand[] = [];
   /** The last answer that named the session's config options: what thinking levels its model takes. */
   #options: unknown;
-  /** The context as agy's last `usage_update` said it. */
-  #context: { size: number; used: number } | undefined;
+  /** The context as agy's last `usage_update` said it; what is used unknown once agy compacted it. */
+  #context: { size: number; used?: number } | undefined;
   #stderr = "";
   #stopped: boolean;
   /** The running agy's version, as its last `initialize` said it. */
@@ -874,7 +885,7 @@ class AgySession {
   }
 
   /** A turn of CawCo's begun: the session busy. */
-  #beginTurn(): void {
+  #beginTurn(): Turn {
     const { sessionId } = this;
     const turn: Turn = {
       after: sessionId ? lastStep(this.#steps(), sessionId) : -1,
@@ -889,6 +900,7 @@ class AgySession {
     if (this.#own) {
       this.#watchClosing(turn);
     }
+    return turn;
   }
 
   /** The calls still running: once no turn runs, what agy holds for later. */
@@ -1073,8 +1085,9 @@ class AgySession {
         this.#emit({ type: "raw", harness: "agy", message: update });
         return;
       // CawCo's own sends, which it says itself; agy's mode, which CawCo
-      // never sets; and what agy 1.5.18 does not send: compaction, its
-      // subagents (denied) and whole messages.
+      // never sets; and what agy 1.6.4 does not send: a compaction, which
+      // its step alone says ({@link #sayCompacted}), its subagents (denied)
+      // and whole messages.
       case "user_message_chunk":
       case "current_mode_update":
       case "compaction_update":
@@ -1255,6 +1268,10 @@ class AgySession {
       return;
     }
     this.#namePrompts();
+    const steps = this.sessionId
+      ? tailSteps(this.#steps(), this.sessionId)
+      : [];
+    this.#sayCompacted(steps, turn.step);
     const row =
       turn.step === undefined || !this.sessionId
         ? crypto.randomUUID()
@@ -1285,6 +1302,54 @@ class AgySession {
     }
     turn.thinking = "";
     turn.text = "";
+    this.#sayCompacted(steps);
+  }
+
+  /**
+   * The compactions agy made in the running turn, by its `steps`, that are
+   * not said yet, as the rows a transcript read back gives them
+   * (agy-history.ts): those before step `before`, else every one. What
+   * agy last said of the context is from before one with no reply after it,
+   * so it is unknown until agy says it again.
+   */
+  #sayCompacted(
+    steps: readonly AgyStep[],
+    before = Number.POSITIVE_INFINITY
+  ): void {
+    const { sessionId } = this;
+    const turn = this.#turn;
+    if (!(turn && sessionId)) {
+      return;
+    }
+    const after = turn.compacted ?? turn.after;
+    for (const made of compactions(steps)) {
+      const index = made.step.step_index;
+      if (index <= after || index >= before) {
+        continue;
+      }
+      const { boundary, summary } = compactionRows(sessionId, made);
+      this.#emit(boundary);
+      this.#emit(summary);
+      turn.compacted = index;
+      turn.said = true;
+      this.#compactingEnded(turn);
+      if (
+        !steps.some(
+          ({ step_index, type }) =>
+            type === "PLANNER_RESPONSE" && step_index > index
+        )
+      ) {
+        this.#context = this.#context && { size: this.#context.size };
+      }
+    }
+  }
+
+  /** The session no longer said to be compacting, where `turn` said it was. */
+  #compactingEnded(turn: Turn): void {
+    if (turn.compacting) {
+      turn.compacting = undefined;
+      this.#emit({ type: "system", subtype: "status", status: null });
+    }
   }
 
   /**
@@ -1663,6 +1728,14 @@ class AgySession {
     );
   }
 
+  /** Whether agy runs a prompt that says `text` as its own `/compact`. */
+  #runsCompact(text: string): boolean {
+    return (
+      commandIn(text.trimStart())?.name === "compact" &&
+      this.#commands.some(({ name }) => name === "compact")
+    );
+  }
+
   /** The fleet's `UserPromptSubmit` hooks on a send; none in agy's own home, which runs under its own settings. */
   #promptHooks(
     text: string
@@ -1703,7 +1776,11 @@ class AgySession {
     // one, its pending work running on (`assets/b5b3ca96/REPORT.md` §2).
     // Nothing is cancelled.
     if (!this.#turn) {
-      this.#beginTurn();
+      const turn = this.#beginTurn();
+      if (this.#runsCompact(wordsOf(blocks))) {
+        turn.compacting = true;
+        this.#emit({ type: "system", subtype: "status", status: "compacting" });
+      }
     }
     this.#prompts += 1;
     this.#unnamed.push({
@@ -1799,6 +1876,10 @@ class AgySession {
     if (!turn) {
       return;
     }
+    if (!turn.said) {
+      // A `/compact` alone is answered with no word but its compaction's step.
+      this.#sayCompacted(tailSteps(this.#steps(), sessionId));
+    }
     const empty = stopReason === "end_turn" && !turn.said;
     if (empty && this.#start.launch.methodId === "agent-platform") {
       if (again) {
@@ -1865,6 +1946,7 @@ class AgySession {
     await this.#openSession(undefined, this.#append);
     if (this.#turn && this.sessionId) {
       this.#turn.after = lastStep(this.#steps(), this.sessionId);
+      this.#turn.compacted = undefined;
     }
     this.#context = undefined;
     this.#carry =
@@ -1934,6 +2016,9 @@ class AgySession {
     const turn = this.#turn;
     const lastText = turn?.text ?? "";
     this.#flush();
+    if (turn) {
+      this.#compactingEnded(turn);
+    }
     const sessionId = this.sessionId ?? "";
     const turnUsage = this.#turnUsage();
     this.#emit({
@@ -1955,7 +2040,9 @@ class AgySession {
       ...(fault && !fault.atLimit && fault.providerFault
         ? { providerFault: true }
         : {}),
-      ...(this.#context ? { contextTokens: this.#context.used } : {}),
+      ...(this.#context?.used === undefined
+        ? {}
+        : { contextTokens: this.#context.used }),
       ...(stopReason === "cancelled" ? { stop_reason: "interrupted" } : {}),
       wakes: this.#wakes(),
       session_id: sessionId,
