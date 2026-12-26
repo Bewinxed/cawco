@@ -1276,6 +1276,10 @@
    (DockBox). */
 @utility stack-window {
   container-type: size;
+  /* The cut its `overflow: clip` makes, made again: Safari now and then
+     leaves that one out, and a card's foot stood over the field (iOS 27.3).
+     The overflow stays, since this alone lets what it cuts be scrolled to. */
+  clip-path: inset(0);
   block-size: var(--stack-column, calc(100cqb - 100%));
   --stack-reach: --spacing(6);
   inset-inline: calc(var(--stack-reach) * -1);
