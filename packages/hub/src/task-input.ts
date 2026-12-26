@@ -19,6 +19,9 @@
  *   puts it on its task (tasks.ts `placeTask`) until the step that records
  *   who has it (trigger-event.ts `taken`), so a hub that ends anywhere
  *   between tells it once it is back ({@link createTaskInput}'s `resume`).
+ *   A comment the brief of a session started on the task says is let go of
+ *   as that brief is recorded (dispatch.ts `startBriefed`, `startRun`), and
+ *   nothing goes while such a start is under way ({@link TaskTurns}).
  *   What waits in memory is the quiet spell alone. Their approval of a task
  *   is kept the same way, and goes its own ({@link TaskInputDeps.approved}).
  */
@@ -114,6 +117,30 @@ const inputEvent = (
   };
 };
 
+const keyOf = (projectId: string, taskId: string): string =>
+  `${projectId}\0${taskId}`;
+
+/**
+ * One task's turn: what the person wrote on it going to a session, or a
+ * session starting on it (dispatch.ts), one at a time. A start's brief is
+ * written from the task well before it is recorded, so a comment sent
+ * between the two would be told twice.
+ */
+export interface TaskTurns {
+  readonly run: <A>(
+    projectId: string,
+    taskId: string,
+    work: () => Promise<A>
+  ) => Promise<A>;
+}
+
+export const makeTaskTurns = (): TaskTurns => {
+  const turns = makeKeyedLock<string>();
+  return {
+    run: (projectId, taskId, work) => turns.run(keyOf(projectId, taskId), work),
+  };
+};
+
 export interface TaskInputDeps {
   /** The person's approval kept for a task goes on (task-approval.ts `tell`). */
   readonly approved: (projectId: string, taskId: string) => void;
@@ -126,10 +153,8 @@ export interface TaskInputDeps {
   /** A trigger on the task, to the router (triggers.ts `route`): who has it. */
   readonly route: (projectId: string, event: TriggerEvent) => Promise<Routed>;
   readonly tasks: Pick<Tasks, "get">;
+  readonly turns: TaskTurns;
 }
-
-const keyOf = (projectId: string, taskId: string): string =>
-  `${projectId}\0${taskId}`;
 
 export const createTaskInput = ({
   approved,
@@ -139,11 +164,10 @@ export const createTaskInput = ({
   quietMs = QUIET_MS,
   route,
   tasks,
+  turns,
 }: TaskInputDeps) => {
   /** Each task's quiet spell under way, by project and task. */
   const quiet = new Map<string, HubTimer>();
-  /** One task's pieces going at a time: those written meanwhile go after, alone. */
-  const sending = makeKeyedLock<string>();
 
   /**
    * What is owed on one task, a trigger on it; let go of as someone has it,
@@ -183,14 +207,14 @@ export const createTaskInput = ({
     }
   };
 
-  /** {@link send} in its task's turn, its failure logged: what it was to send is still owed. */
+  /** {@link send} in its task's turn, so pieces written meanwhile go after, alone; its failure logged: what it was to send is still owed. */
   const sendNext = (
     projectId: string,
     taskId: string,
     whileBarred = false
   ): void => {
-    sending
-      .run(keyOf(projectId, taskId), () => send(projectId, taskId, whileBarred))
+    turns
+      .run(projectId, taskId, () => send(projectId, taskId, whileBarred))
       .catch((error: unknown) =>
         console.warn(
           `[tasks] what you wrote on ${taskId} in ${projectId} is still owed: ${error instanceof Error ? error.message : String(error)}`

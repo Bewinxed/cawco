@@ -20,6 +20,12 @@ export interface TaskInputDb {
   readonly landed: (ids: readonly number[]) => void;
   /** Lets go of pieces: in the step that records who has them, or once they are on no task. */
   readonly letGo: (ids: readonly number[]) => void;
+  /** Lets go of the comments on task `taskId` that a new session's brief says, `said` when each was written, ms: in the transaction that records that brief. */
+  readonly letGoSaid: (
+    projectId: string,
+    taskId: string,
+    said: ReadonlySet<number>
+  ) => void;
   /** The pieces of `kinds` on task `taskId` owed to a session, oldest first. */
   readonly owedOn: (
     projectId: string,
@@ -46,6 +52,21 @@ export const taskInputDb = (db: BunSQLiteDatabase): TaskInputDb => ({
   letGo: (ids) => {
     db.delete(taskInput)
       .where(inArray(taskInput.id, [...ids]))
+      .run();
+  },
+  letGoSaid: (projectId, taskId, said) => {
+    db.delete(taskInput)
+      .where(
+        and(
+          eq(taskInput.projectId, projectId),
+          eq(taskInput.taskId, taskId),
+          eq(taskInput.kind, "comment"),
+          inArray(
+            taskInput.at,
+            [...said].map((written) => new Date(written))
+          )
+        )
+      )
       .run();
   },
   owedOn: (projectId, taskId, kinds) =>
