@@ -79,6 +79,7 @@ type OfTheSurvivor =
   | "owedSpawn"
   | "personStoppedAt"
   | "scratchWorktree"
+  | "workplace"
   | "spawnedAt"
   | "status"
   | "turnEndedAt"

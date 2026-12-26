@@ -146,6 +146,7 @@ const InputsPlace = union([
   object({
     cwd: text,
     session: pipe(text, regex(HUB_ID, controlWords.notSession)),
+    workplace: optional(object({ workspace: nullable(WorkspaceRef) })),
   }),
 ]);
 /** A host-scope workspace's scratch dir, by the workspace's id. */

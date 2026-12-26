@@ -140,6 +140,7 @@ import {
   SessionEndIntentSchema,
   SessionOriginSchema,
   SessionToolingSchema,
+  SessionWorkplaceSchema,
   SigninStateSchema,
   SpawnPayloadSchema,
   StreamRelayStateSchema,
@@ -1304,6 +1305,8 @@ export const instances = sqliteTable(
       .default(false),
     /** The folder of its own the session runs in, cut from the repository it was started in (core `ScratchWorktree`); null: it runs in its spawn's folder. */
     scratchWorktree: storedJson(ScratchWorktreeShape)("scratch_worktree"),
+    /** Where a session with no work item works, as its machine read it at its first start (core `SessionWorkplace`); null: not read yet, or read on another machine than it is on now. */
+    workplace: storedJson(SessionWorkplaceSchema)("workplace"),
     endReason: text("end_reason"),
     endRetryAt: timestamp("end_retry_at"),
     endAttempts: integer("end_attempts").notNull().default(0),

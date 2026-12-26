@@ -33,6 +33,7 @@ const FRAME_KINDS: ReadonlySet<string> = new Set(
     "error",
     "session_address",
     "scratch_worktree",
+    "session_workplace",
     "pulse",
     "work_item",
     "made.changed",

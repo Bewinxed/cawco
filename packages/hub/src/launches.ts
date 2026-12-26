@@ -899,6 +899,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
       clean: _callerClean,
       startingSet: _callerSet,
       place: _callerPlace,
+      workplace: _callerWorkplace,
       ...asked
     } = payload;
     const [read] = ctx.db.getInstancesByIds([payload.instanceId]);
@@ -956,7 +957,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
       ...ownFolderOf(payload, row, goesOn),
       processGeneration: ctx.processGeneration(stored),
       ...(stored.keepAliveTurn ? { keepAliveTurn: stored.keepAliveTurn } : {}),
-      // Its work item's boundary, or a host-scope one's scratch dir.
+      // The workspace it works in, or that it works in none.
       ...ctx.workItems.spawnPlace(row),
       ...(payload.reattachOnly ? where : {}),
       // A checkout's folder is the person's: its machine never makes it.

@@ -4891,6 +4891,25 @@ export class OpencodeSession implements HarnessSession {
   }
 
   /**
+   * The record of this session on `credential`, whole, as the agent has it
+   * placed: its workspace and the file its commands read their credential
+   * from there, or a session's in none its container doors and a host-scope
+   * delegate's `TMPDIR`. A workspace's has neither of those (session.ts
+   * `#sessionContext`): its boundary reaches no runtime and gives its own
+   * `TMPDIR`.
+   */
+  #recordOf(credential: string): HeldCredential {
+    return {
+      containerEnv: this.#ctx.containerEnv ?? {},
+      credential,
+      credentialEnv: this.#ctx.credentialEnv?.(credential) ?? {},
+      instanceId: this.instanceId,
+      tmp: this.#ctx.hostTmp ?? null,
+      workspace: this.#ctx.workspace ?? null,
+    };
+  }
+
+  /**
    * The credential the plugin stamps into each CawCo call, recorded by
    * OpenCode session id and acknowledged with itself: a session this agent
    * launched installs the one the hub minted for this spawn, a running one
@@ -4904,16 +4923,7 @@ export class OpencodeSession implements HarnessSession {
     const before = initial ? undefined : readOpencodeCredentials()[sessionId];
     storeOpencodeCredential(
       sessionId,
-      before
-        ? this.#replaced(before, credential)
-        : {
-            containerEnv: this.#ctx.containerEnv ?? {},
-            credential,
-            credentialEnv: this.#ctx.credentialEnv?.(credential) ?? {},
-            instanceId: this.instanceId,
-            tmp: this.#ctx.hostTmp ?? null,
-            workspace: this.#ctx.workspace ?? null,
-          }
+      before ? this.#replaced(before, credential) : this.#recordOf(credential)
     );
     try {
       await (initial
@@ -4941,8 +4951,9 @@ export class OpencodeSession implements HarnessSession {
   /**
    * A running session's record with `credential` in place of the one it had:
    * where it works, its doors and its scratch dir stay as its start recorded
-   * them. Refused where this agent took it back as another workspace's, whose
-   * credential files its commands don't read: it takes one at its next start.
+   * them. Refused where this agent took it back in no workspace and its
+   * record names one ({@link #verifyCredential} leaves that), whose commands
+   * don't read this one's credential files: it takes one at its next start.
    */
   #replaced(record: HeldCredential, credential: string): HeldCredential {
     if (!this.#placedAsRecorded(record)) {
@@ -4957,7 +4968,7 @@ export class OpencodeSession implements HarnessSession {
     };
   }
 
-  /** Whether this agent has the session where `record` says it works: a session taken back is placed by its folder, which another workspace may hold since. */
+  /** Whether this agent has the session where `record` says it works: not one taken back in none whose record names a workspace, nor one whose record is not looked at yet ({@link #verifyCredential}). */
   #placedAsRecorded(record: HeldCredential): boolean {
     return record.workspace === (this.#ctx.workspace ?? null);
   }
@@ -4980,10 +4991,12 @@ export class OpencodeSession implements HarnessSession {
 
   /**
    * A session an earlier agent launched still holds its credential in the
-   * store the plugin reads. Where it works stays as its start recorded it: a
-   * session taken back is placed by its folder, which another workspace may
-   * hold since. One a build before 0.1.12 started has none on record, and is
-   * given its own: that goes with THE OLD WAY (session-credential.ts).
+   * store the plugin reads. Where it works is the workspace it is taken back
+   * in (session.ts `#placeOf`: the hub's word, or its folder's where the hub
+   * has none), whatever its start recorded. Taken back in none, it stays as
+   * recorded: a record that names a workspace is never turned into none.
+   * One a build before 0.1.12 started has none on record, and is given its
+   * own: that goes with THE OLD WAY (session-credential.ts).
    */
   async #verifyCredential(): Promise<{ credential: string }> {
     const sessionId = this.#opencodeSessionId();
@@ -4991,11 +5004,11 @@ export class OpencodeSession implements HarnessSession {
     if (!held?.credential) {
       throw new Error("This OpenCode session holds no session credential.");
     }
-    if (held.workspace === undefined) {
-      storeOpencodeCredential(sessionId, {
-        ...held,
-        workspace: this.#ctx.workspace ?? null,
-      });
+    const { workspace } = this.#ctx;
+    if (workspace && held.workspace !== workspace) {
+      storeOpencodeCredential(sessionId, this.#recordOf(held.credential));
+    } else if (held.workspace === undefined) {
+      storeOpencodeCredential(sessionId, { ...held, workspace: null });
     }
     const { credential } = held;
     await acknowledgeSessionCredential(credential);

@@ -75,7 +75,7 @@ import {
   withWorkspaceLine,
 } from "@cawco/core/injected";
 import type { Made, NamedLink } from "@cawco/core/linked";
-import type { MachinePath } from "@cawco/core/machine-path";
+import { isMachinePath, type MachinePath } from "@cawco/core/machine-path";
 import type {
   InstanceRow,
   NamedSpawn,
@@ -116,6 +116,7 @@ import type {
   InputPiece,
   InputsPlace,
   InputWant,
+  SessionWorkplace,
   WorkspaceRef,
 } from "@cawco/core/workspace/controls";
 import {
@@ -4402,7 +4403,7 @@ export const createWorkItems = ({
     { now: string; was: string } | { was: string; why: string } | undefined
   > => {
     const held = await call(source.machineId, CONTROL_INPUTS_LIST, [
-      { session, cwd: source.cwd },
+      { session, cwd: source.cwd, ...workplaceWord(source) },
     ]);
     if ("refused" in held) {
       return {
@@ -4657,10 +4658,10 @@ export const createWorkItems = ({
 
   /**
    * Why a host-scope delegate may not run in `path` on `machineId`, in the
-   * words {@link hostProblem} refuses with, or nothing: a folder inside a
-   * clone is bounded to that clone's boundary whatever the spawn names (agent
-   * session.ts `#sessionContext`, workspace-records.ts `cloneHolding`), so
-   * host scope there would silently be no host scope. Inside a workspace the
+   * words {@link hostProblem} refuses with, or nothing: what stands in a
+   * clone is its workspace's to write, and a host-scope session, which the
+   * hub says is in none ({@link spawnPlace}), would run it on the machine
+   * itself. Inside a workspace the
    * hub holds a clone of on that machine (active or held), or one the
    * machine's own records hold ({@link CONTROL_CLONE_HOLDING}).
    */
@@ -5442,6 +5443,44 @@ export const createWorkItems = ({
         (item) =>
           db.workspacesNamed(item.workspaceId)[0]?.machineId === machineId
       );
+
+  /** What a spawn or an inputs ask of a session with no work item says of where it works: nothing while the hub has no word of it. */
+  const workplaceWord = ({
+    id,
+  }: Pick<InstanceRow, "id">): { workplace?: SessionWorkplace } => {
+    const workplace = db.workplaceOf(id);
+    return workplace ? { workplace } : {};
+  };
+
+  /** The workspaces standing on `machineId` whose own clone holds `path`. */
+  const clonesHolding = (
+    machineId: string,
+    path: MachinePath
+  ): WorkspaceRow[] =>
+    [
+      ...db.activeWorkspacesOn(machineId),
+      ...db.heldWorkspaces().filter((one) => one.machineId === machineId),
+    ].filter(
+      (one) =>
+        !(isHostFolder(one) || isSessionFolder(one)) &&
+        ownCopy(one) &&
+        (path === one.path || path.startsWith(`${one.path}/`))
+    );
+
+  /** {@link clonesHolding}, with the archived ones, whose clone may be gone. */
+  const clonesEverHolding = (
+    machineId: string,
+    path: MachinePath
+  ): WorkspaceRow[] => {
+    const above = path
+      .split("/")
+      .map((_, at, parts) => parts.slice(0, at + 1).join("/"))
+      .filter(isMachinePath);
+    return [
+      ...clonesHolding(machineId, path),
+      ...db.archivedWorkspacesAt(machineId, above).filter(ownCopy),
+    ];
+  };
 
   /** The item a session runs, when it runs one. */
   const itemOf = (
@@ -7201,7 +7240,7 @@ export const createWorkItems = ({
       if (!item) {
         const folder = await handInto(
           row.machineId,
-          { session: row.id, cwd: row.cwd },
+          { session: row.id, cwd: row.cwd, ...workplaceWord(row) },
           inputs,
           row
         );
@@ -7438,22 +7477,59 @@ export const createWorkItems = ({
     },
 
     /**
-     * Where every spawn of a session runs ({@link spawnOf}): a work item's
-     * workspace whose boundary bounds it ({@link workspaceOf}), or a
-     * host-scope item's workspace whose scratch dir is its `TMPDIR` (core
-     * `SpawnPayload.hostScratch`); neither for any other session.
+     * Where every spawn of a session runs, a launch's and a takeover's alike:
+     * a work item's workspace whose boundary bounds it ({@link workspaceOf});
+     * none for a host-scope item's, whose scratch dir is its `TMPDIR` (core
+     * `SpawnPayload.hostScratch`); for any other session what its machine
+     * read as it first started ({@link keepWorkplace}). Nothing while the hub
+     * has no word: a session not read yet, or one whose item's workspace it
+     * has no row of, is never said to be in none.
      */
     spawnPlace(
       row: InstanceRow
-    ): Pick<SpawnPayload, "hostScratch" | "workspace"> {
+    ): Pick<SpawnPayload, "hostScratch" | "workplace" | "workspace"> {
+      if (!row.workItemId) {
+        return workplaceWord(row);
+      }
       const item = itemOf(row);
       const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
       if (!workspace) {
         return {};
       }
       return isHostFolder(workspace)
-        ? { hostScratch: workspace.id }
+        ? { hostScratch: workspace.id, workplace: { workspace: null } }
         : { workspace: refOf(workspace) };
+    },
+
+    /**
+     * A machine read where session `row` works, which the hub had no word of
+     * (core `SessionWorkplace`): kept for the session's life, but where the
+     * hub's own records say the folder may not be the one it was started in,
+     * as for a session from before this was kept. Those are read in none
+     * where a clone of a workspace stands or stood (it may be that one's,
+     * its clone put away), and read in a clone cut after the session began.
+     * Its machine goes on reading the folder at each of their starts.
+     */
+    keepWorkplace(
+      row: NonNullable<ReturnType<DbShape["ownedInstance"]>>,
+      workplace: SessionWorkplace
+    ): void {
+      if (row.workItemId) {
+        return;
+      }
+      const { workspace } = workplace;
+      const doubted = workspace
+        ? db
+            .workspacesNamed(workspace.id)
+            .some((one) => one.createdAt > row.createdAt)
+        : clonesEverHolding(row.machineId, row.cwd).length > 0;
+      if (doubted) {
+        console.info(
+          `[hub] ${row.id}: its machine reads it in ${workspace ? `workspace ${shortId(workspace.id)}, cut after it began` : "no workspace, where one's clone has stood"}, so that is not kept`
+        );
+        return;
+      }
+      db.recordWorkplace(row.id, workplace);
     },
 
     /**
@@ -7493,15 +7569,7 @@ export const createWorkItems = ({
       machineId: string,
       path: MachinePath
     ): { projectId: string | undefined } | undefined {
-      const workspace = [
-        ...db.activeWorkspacesOn(machineId),
-        ...db.heldWorkspaces().filter((one) => one.machineId === machineId),
-      ].find(
-        (one) =>
-          !(isHostFolder(one) || isSessionFolder(one)) &&
-          ownCopy(one) &&
-          (path === one.path || path.startsWith(`${one.path}/`))
-      );
+      const [workspace] = clonesHolding(machineId, path);
       if (!workspace) {
         return undefined;
       }

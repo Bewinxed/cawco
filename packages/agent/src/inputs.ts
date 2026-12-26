@@ -885,8 +885,8 @@ const writePiece = async (
  * Where `place`'s inputs land (core `InputsPlace`): the scratch dir they go
  * under, the folder as the receiving session names it, and what it is in
  * words. A work item's workspace's is its scratch dir, its `TMPDIR`. A
- * session with no work item that works inside a workspace's clone runs in
- * that clone's boundary (session.ts `#sessionContext`), so it reads that
+ * session with no work item that works in a workspace runs in its boundary
+ * (session.ts `#placeOf`, whose rule this follows), so it reads that
  * workspace's; any other has its own (core `sessionScratchDir`), named by
  * its absolute path, as its `TMPDIR` is none of CawCo's.
  */
@@ -901,7 +901,9 @@ const inputsHome = async (
       what: `workspace ${asked.id}'s own inputs folder`,
     };
   }
-  const held = await cloneHolding(asked.cwd);
+  const held = asked.workplace
+    ? asked.workplace.workspace
+    : await cloneHolding(asked.cwd);
   if (held) {
     return {
       scratch: workspaceScratchDir(held.id),
