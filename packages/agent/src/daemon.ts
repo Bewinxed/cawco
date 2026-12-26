@@ -205,6 +205,7 @@ import {
   CONTROL_INPUTS_READ,
   CONTROL_INPUTS_ROOM,
   CONTROL_INPUTS_WRITE,
+  CONTROL_MOCKS_PLACE,
   CONTROL_OUTPUT_READ,
   CONTROL_OUTPUTS_CARRY,
   CONTROL_OWN_FOLDER_REST,
@@ -400,6 +401,7 @@ import { endOrphanedSignIns, endSignIns } from "./login";
 import { holdHubLink, isMachineAgent } from "./machine-agent";
 import { probeMachineCapabilities } from "./machine-capabilities";
 import { MEMORY_LOG_INTERVAL_MS, memoryLine } from "./memory";
+import { placeMocks } from "./mocks-place";
 import {
   moveCancel,
   moveClone,
@@ -4094,6 +4096,8 @@ const startDaemon = (rediscover = false) =>
     supervisor.declareControl(CONTROL_INPUTS_CLEAR, clearInputs);
     // A picture artifact_read drew, kept in a workspace here by the same writer.
     supervisor.declareControl(CONTROL_WORKSPACE_SAVE, savePicture);
+    // Story files in a checkout no workspace holds.
+    supervisor.declareControl(CONTROL_MOCKS_PLACE, placeMocks);
     // A project move's steps (move.ts). Each runs as this process's child, so
     // none starts behind a raised fence: held until it falls (`declareFencedControl`).
     supervisor.declareControl(CONTROL_MOVE_INSPECT, moveInspect);

@@ -77,6 +77,7 @@ import {
   pieceOwn,
   putOwn,
   rangeOwn,
+  removeOwn,
 } from "./own-tree";
 import { removeTree } from "./remove-tree";
 import { nameIn } from "./text-names";
@@ -707,13 +708,10 @@ export const clearInputs = async (
     }
     const path = nameIn(under.at, name);
     try {
-      await inItsFolder(under.root, path, false, async (folder, entry) => {
-        for (const one of [entry, partOf(entry)]) {
-          if ((await folder.stat(one))?.isDirectory() === false) {
-            await folder.unlink(one);
-          }
-        }
-      });
+      const part = nameIn(dirname(path), partOf(basename(path)));
+      for (const one of [path, part]) {
+        await removeOwn(under.root, one);
+      }
       for (
         let over = dirname(path);
         over !== under.at && over !== ".";

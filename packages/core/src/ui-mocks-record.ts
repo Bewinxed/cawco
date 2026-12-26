@@ -6,11 +6,53 @@
  * and a closing clone, a check's in its own). What differs is what the tree
  * changed ({@link mockChanges}): nothing else keeps it.
  */
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { UI_MOCKS_DIR } from "./ui-mocks";
 
 /** The record, from the tree's top. */
 export const UI_MOCKS_RECORD = ".cawco/ui-mocks.json";
+
+/** What a tree with story files has its git pass over: a line each in its `info/exclude`. */
+export const UI_MOCKS_EXCLUDED = [
+  `**/${UI_MOCKS_DIR}/`,
+  `/${UI_MOCKS_RECORD}`,
+  "/.rgignore",
+];
+/** What its `.rgignore` says, where it has none: git's status passes the files over, and a search (ripgrep, which the harnesses' run) finds them all the same. */
+export const UI_MOCKS_SEARCHED = `# CawCo: a search finds the story files, which git passes over.\n!.cawco/\n**/.cawco/*\n!**/${UI_MOCKS_DIR}/\n`;
+
+/** Git's name for a file of `bytes` (`git hash-object`), as `like` is one: by SHA-1, or by SHA-256 in a repository that names by it. */
+export const gitNameOf = (bytes: Uint8Array, like = ""): string =>
+  createHash(like.length === SHA256_NAME ? "sha256" : "sha1")
+    .update(`blob ${bytes.byteLength}\0`)
+    .update(bytes)
+    .digest("hex");
+const SHA256_NAME = 64;
+
+/** `name` as every spelling of it reads that a Mac's disk takes for one. */
+const folded = (name: string): string =>
+  name.normalize("NFD").toUpperCase().toLowerCase().normalize("NFD");
+
+/**
+ * THE ONE RULE of what is written in a tree, or taken out of it, as a story
+ * file, wherever its path came from: the record itself, or a path under a
+ * folder of them, with nothing of git's or an install's on the way.
+ */
+export const isStoryPath = (path: string): boolean => {
+  const parts = path.split("/");
+  const isPlain = parts.every(
+    (part) =>
+      part !== "" &&
+      part !== "." &&
+      part !== ".." &&
+      !["node_modules", ".git"].includes(folded(part))
+  );
+  return (
+    path === UI_MOCKS_RECORD ||
+    (isPlain && `/${path}`.includes(`/${UI_MOCKS_DIR}/`))
+  );
+};
 
 const RecordSchema = z.object({
   /** The commit of its project's folder on the hub it was given its files from. */

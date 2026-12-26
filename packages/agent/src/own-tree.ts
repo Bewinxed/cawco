@@ -977,6 +977,21 @@ export const clearOwn = async (root: string, path: string): Promise<void> => {
   }
 };
 
+/** The file or link `path` of the tree at `root` gone; a folder stays, and where the way there is no folder of the tree's there is nothing. */
+export const removeOwn = async (root: string, path: string): Promise<void> => {
+  try {
+    await inItsFolder(root, path, false, async (folder, entry) => {
+      if ((await folder.stat(entry))?.isDirectory() === false) {
+        await folder.unlink(entry);
+      }
+    });
+  } catch (error) {
+    if (!(error instanceof NotOwn || errnoCode(error) === "ENOENT")) {
+      throw error;
+    }
+  }
+};
+
 /** What is in the folder `path` of the tree at `root`, the empty path for `root` itself: each by its name and kind, a link as a link. Throws a {@link NotOwn} where something on the way there is no folder. */
 export const listOwn = (root: string, path: string): Promise<Dirent[]> =>
   inItsFolder(root, nameIn(path, "_"), false, (folder) => folder.entries());

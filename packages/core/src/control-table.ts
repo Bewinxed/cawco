@@ -204,6 +204,7 @@ import type {
   InputsRead,
   InputsRoom,
   InputWant,
+  MocksGiven,
   OutputNamed,
   OutputRead,
   OutputsCarried,
@@ -464,6 +465,7 @@ interface ControlTable {
   listSessions: Entry<[ask?: SessionListAsk | null], NeutralSessionInfo[]>;
   listTools: Entry<[], ToolStatus[]>;
   mcpServerStatus: Entry<[], McpServerStatus[]>;
+  mocksPlace: Unread<[top: string, given: MocksGiven]>;
   modelCatalog: Entry<[], ModelInfo[]>;
   moveCancel: Entry<[jobId: string], MoveCancelled>;
   moveClone: Entry<[request: MoveCloneRequest], MoveCloned>;

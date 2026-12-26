@@ -98,6 +98,7 @@ import {
   laid,
   NotOwn,
   type ReadEntry,
+  removeOwn,
   withEntry,
 } from "./own-tree";
 import { errorText } from "./session-log";
@@ -726,26 +727,11 @@ const takeReplaced = async (
 /** What sets one landing's {@link stagingName}s apart from any other's. */
 const newStaging = (): string => randomBytes(4).toString("hex");
 
-/** The file `half` of the folder `folder` gone, one a landing had not finished; where no such file is there, nothing is. */
-const halfGone = async (folder: string, half: string): Promise<void> => {
-  try {
-    await inItsFolder(folder, half, false, async (over, entry) => {
-      if ((await over.stat(entry))?.isDirectory() === false) {
-        await over.unlink(entry);
-      }
-    });
-  } catch (error) {
-    if (!(error instanceof NotOwn || errnoCode(error) === "ENOENT")) {
-      throw error;
-    }
-  }
-};
-
 /** What a landing of workspace `id` cut short left in its folder of files it had not renamed into their places gone from there ({@link halvesOf}). */
 const halvesCleared = async (id: string, layer: Layer): Promise<void> => {
   for (const half of await halvesOf(id, layer)) {
     await whileOpen({
-      act: () => halfGone(layer.folder, half),
+      act: () => removeOwn(layer.folder, half),
       folders: [bytesOf(nameIn(layer.folder, folderOf(half)))],
     });
   }

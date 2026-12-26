@@ -1147,6 +1147,30 @@ export interface InputsRoom extends InputsLanded {
  */
 export const CONTROL_WORKSPACE_SAVE = "workspaceSave";
 
+/**
+ * A project's story files put in place in a checkout that no workspace
+ * holds (agent mocks-place.ts): args `[the checkout's top, {@link
+ * MocksGiven}]`. In a workspace a command in its boundary does it (hub
+ * ui-mocks.ts `placing`). Only the hub sends it.
+ */
+export const CONTROL_MOCKS_PLACE = "mocksPlace";
+
+/**
+ * What one {@link CONTROL_MOCKS_PLACE} puts in place, some of a tree's files:
+ * contents in base64, paths from the checkout's top, each with git's name for
+ * what stood there as the hub read it (null for nothing), so that one a
+ * session wrote meanwhile stops it. All of a tree's come in several, the
+ * record with the last (hub ui-mocks.ts `inCalls`).
+ */
+export interface MocksGiven {
+  /** Each file that is written there; the record alone is written whatever was there. */
+  files: { content: string; path: string; was?: string | null }[];
+  /** What was given of files the checkout has otherwise: kept in its repository's store, by git's name for each. */
+  given: string[];
+  /** The files that go. */
+  gone: { path: string; was: string }[];
+}
+
 /** What {@link CONTROL_WORKSPACE_SAVE} answers: the path written, in the session's own terms (`$TMPDIR/…` in its scratch dir); or why not, in words. */
 export type WorkspaceSaved = { path: string } | { refused: string };
 

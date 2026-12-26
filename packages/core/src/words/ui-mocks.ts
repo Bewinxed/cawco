@@ -35,6 +35,17 @@ export const uiMocksWords = {
   /** Why the folder does not take them. */
   unkept: (why: string) =>
     `the project's folder did not take its story files: ${why}`,
+  /** A tree's story files that another writer changed as they were read: nothing was put in place. */
+  moved: (path: string) =>
+    `the story files in ${path} were written as they were read`,
+  /** Why a checkout's own story files are not the newest. */
+  unplaced: (path: string, why: string) =>
+    `the story files were not put in ${path}: ${why}`,
+  /** A path that is no story file, named among them. */
+  notStory: (path: string) => `${path} is no story file's path`,
+  /** To the hub's log, once for each machine: its agent can't put them in a checkout yet. */
+  olderAgent: (machine: string) =>
+    `${machine} runs an older CawCo: the story files in the folders its sessions work in stay as they are until it is updated`,
   /** The report's line on files that wait for their branch or pull request. */
   waits: (base: string) =>
     `Its story files stay in its workspace, and are kept once ${base} has this work.`,

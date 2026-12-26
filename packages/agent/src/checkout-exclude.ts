@@ -138,6 +138,23 @@ export const mergeExclude = async (
   }
 };
 
+/** `lines` in the `info/exclude` of the checkout `dir` lies in, each once, after what it says. */
+export const excludeLines = async (
+  dir: string,
+  lines: readonly string[]
+): Promise<void> => {
+  const exclude = await excludeFileOf(dir);
+  const now = await Bun.file(exclude)
+    .text()
+    .catch(() => "");
+  const has = new Set(now.split("\n").map((line) => line.trim()));
+  const lacked = lines.filter((line) => !has.has(line));
+  if (lacked.length > 0) {
+    const lead = now === "" || now.endsWith("\n") ? "" : "\n";
+    await writeStateFile(exclude, `${now}${lead}${lacked.join("\n")}\n`);
+  }
+};
+
 /**
  * Keeps a file cawco wrote into a checkout out of its status (a project
  * hook's `.claude/settings.json`): one line

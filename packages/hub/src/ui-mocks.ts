@@ -22,21 +22,31 @@ import { join } from "node:path";
 import type { CommandResult } from "@cawco/core/commands/controls";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
+import { knowsNotControl } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId } from "@cawco/core/short-id";
-import { inFolder, inTree, UI_MOCKS, UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
+import { inFolder, inTree, UI_MOCKS } from "@cawco/core/ui-mocks";
 import {
+  isStoryPath,
   type MockChange,
   mockChangeLines,
   mockChanges,
   readLook,
+  UI_MOCKS_EXCLUDED,
   UI_MOCKS_LOOK,
   UI_MOCKS_RECORD,
+  UI_MOCKS_SEARCHED,
   type UiMocksLook,
   type UiMocksRecord,
 } from "@cawco/core/ui-mocks-record";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
-import type { InputsPlace, WorkspaceRef } from "@cawco/core/workspace/controls";
+import {
+  CONTROL_MOCKS_PLACE,
+  FOLDER_FILE_LIMIT,
+  type InputsPlace,
+  type MocksGiven,
+  type WorkspaceRef,
+} from "@cawco/core/workspace/controls";
 import { HTTPError } from "elysia";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
@@ -113,11 +123,7 @@ const MOVED = 3;
 /** Files read by one command: their names stay far under what one argument may hold (landing-run.ts `MAX_ARG_STRLEN`). */
 const READ_AT_ONCE = 100;
 
-/** Git's status passes the files over, and a search (ripgrep, which the harnesses' run) finds them all the same. */
-const EXCLUDED = [`**/${UI_MOCKS_DIR}/`, `/${UI_MOCKS_RECORD}`, "/.rgignore"];
-const SEARCHED = `# CawCo: a search finds the story files, which git passes over.\n!.cawco/\n**/.cawco/*\n!**/${UI_MOCKS_DIR}/\n`;
-
-/** What puts files sent to `from` in place at `top`: nothing, unless the tree's mock files are still as they were read. */
+/** What puts files sent to `from` in place at `top`, in a workspace's boundary (a checkout's are put there by its machine's agent, core `CONTROL_MOCKS_PLACE`): nothing, unless the tree's mock files are still as they were read. */
 const placing = (from: string, top: string): string =>
   [
     `(from=${from}; trap 'rm -rf "$from"' EXIT`,
@@ -125,8 +131,8 @@ const placing = (from: string, top: string): string =>
     `${UI_MOCKS_LOOK} > "$from/now" || exit`,
     `cmp -s "$from/now" "$from/was" || exit ${MOVED}`,
     'exclude=$(git rev-parse --git-path info/exclude) && mkdir -p "$(dirname "$exclude")" || exit',
-    `for line in ${EXCLUDED.map(shellQuote).join(" ")}; do grep -qxF -- "$line" "$exclude" 2>/dev/null || printf '\\n%s\\n' "$line" >> "$exclude" || exit; done`,
-    `[ -e .rgignore ] || [ -L .rgignore ] || printf %s ${shellQuote(SEARCHED)} > .rgignore || exit`,
+    `for line in ${UI_MOCKS_EXCLUDED.map(shellQuote).join(" ")}; do grep -qxF -- "$line" "$exclude" 2>/dev/null || printf '\\n%s\\n' "$line" >> "$exclude" || exit; done`,
+    `[ -e .rgignore ] || [ -L .rgignore ] || printf %s ${shellQuote(UI_MOCKS_SEARCHED)} > .rgignore || exit`,
     'tar -xmf "$from/tree.tar" || exit',
     // Not on an empty list: some xargs run the command all the same, and rm wants a name.
     '[ ! -s "$from/gone" ] || xargs -0 rm -f -- < "$from/gone" || exit',
@@ -134,6 +140,56 @@ const placing = (from: string, top: string): string =>
     '[ ! -s "$from/placed" ] || xargs -0 git hash-object -w --no-filters -- < "$from/placed" >/dev/null || exit',
     'for given in "$from"/given/*; do if [ -e "$given" ]; then git hash-object -w --no-filters -- "$given" >/dev/null || exit; fi; done)',
   ].join("\n");
+
+/**
+ * The most bytes of files one call hands a checkout: as large as a file of a
+ * project's folder may be, so none is ever split. What a person sends a
+ * session leaves behind what is on its machine's socket already (core
+ * wire.ts `laneOf`), so what goes in one call is all it may wait for.
+ */
+const CALL_BYTES = FOLDER_FILE_LIMIT;
+
+/** `given` and `files` as a checkout is handed them, in turn: at least one call, each of at most {@link CALL_BYTES} unless one file alone is more. */
+const inCalls = (
+  given: readonly Uint8Array[],
+  files: readonly {
+    bytes: Uint8Array;
+    path: string;
+    was: string | null | undefined;
+  }[]
+): MocksGiven[] => {
+  const empty = (): MocksGiven => ({ files: [], given: [], gone: [] });
+  const calls = [empty()];
+  let room = CALL_BYTES;
+  const callFor = (size: number): MocksGiven => {
+    if (size > room && room < CALL_BYTES) {
+      calls.push(empty());
+      room = CALL_BYTES;
+    }
+    room -= size;
+    return calls.at(-1) ?? empty();
+  };
+  const encoded = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+  for (const bytes of given) {
+    callFor(bytes.length).given.push(encoded(bytes));
+  }
+  for (const { bytes, path, was } of files) {
+    const content = encoded(bytes);
+    callFor(bytes.length).files.push({ content, path, was });
+  }
+  return calls;
+};
+
+/** `record` without the files `tracked` names. */
+const besides = (
+  record: UiMocksRecord,
+  tracked: ReadonlySet<string>
+): UiMocksRecord => ({
+  ...record,
+  files: Object.fromEntries(
+    Object.entries(record.files).filter(([path]) => !tracked.has(path))
+  ),
+});
 
 /** Whether two files are one: null and undefined, no file, are each other. */
 const same = (
@@ -178,6 +234,18 @@ const answered = <T>(asked: T): Exclude<T, AnyProblem> => {
   return asked as Exclude<T, AnyProblem>;
 };
 
+/** A checkout's machine runs an agent that can't put files there yet: said where it was found. */
+class OlderAgent extends Error {
+  override name = "OlderAgent";
+}
+
+/** Undefined where the checkout's machine can't take the files yet; any other failure thrown. */
+const unlessOlder = (error: unknown): undefined => {
+  if (!(error instanceof OlderAgent)) {
+    throw error;
+  }
+};
+
 interface UiMocksDeps {
   readonly call: MachineCall;
   /** A command on a machine, inside `workspace`'s boundary when one is named (machine-commands.ts `runOnMachine`). */
@@ -202,6 +270,58 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     typeof projectId === "string" &&
     existsSync(join(storedProjectRoot({ id: projectId }), UI_MOCKS));
 
+  /** The machines whose agent can't put files in a checkout yet, as was said of each. */
+  const older = new Set<string>();
+
+  /** `given` put in place in the checkout `tree`, whose top is `top`, by its machine's agent. One from before that was its work leaves them as they are, which is said once ({@link OlderAgent}). */
+  const inCheckout = async (
+    { machineId }: MocksTree,
+    top: string,
+    given: MocksGiven
+  ): Promise<void> => {
+    try {
+      await call(machineId, CONTROL_MOCKS_PLACE, [top, given]);
+      older.delete(machineId);
+    } catch (error) {
+      if (!knowsNotControl(error, CONTROL_MOCKS_PLACE)) {
+        throw error;
+      }
+      if (!older.has(machineId)) {
+        older.add(machineId);
+        console.warn(`[ui-mocks] ${uiMocksWords.olderAgent(machineId)}`);
+      }
+      throw new OlderAgent(machineId, { cause: error });
+    }
+  };
+
+  /** The checkout `tree`, as `look` found it, given `writes`, the record the last of them, and what `other` files were given as, and rid of those `gone`: in as many calls as {@link inCalls} says. */
+  const handed = async (
+    tree: MocksTree,
+    look: UiMocksLook,
+    {
+      gone,
+      other,
+      writes,
+    }: {
+      gone: readonly string[];
+      other: readonly Uint8Array[];
+      writes: readonly (readonly [path: string, bytes: Uint8Array])[];
+    }
+  ): Promise<void> => {
+    const was = (path: string) =>
+      path === UI_MOCKS_RECORD ? undefined : (look.files.get(path) ?? null);
+    const calls = inCalls(
+      other,
+      writes.map(([path, bytes]) => ({ bytes, path, was: was(path) }))
+    );
+    calls
+      .at(-1)
+      ?.gone.push(...gone.map((path) => ({ path, was: was(path) ?? "" })));
+    for (const one of calls) {
+      await inCheckout(tree, look.top, one);
+    }
+  };
+
   /** What `cmd` printed in `tree`; thrown in its words when it failed. */
   const printed = async (tree: MocksTree, cmd: string): Promise<string> => {
     const ran = await (tree.run
@@ -214,9 +334,7 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
           "id" in tree.place ? tree.place : undefined
         ));
     if (ran.exitCode === MOVED) {
-      throw new Error(
-        `the story files in ${tree.path} were written as they were read`
-      );
+      throw new Error(uiMocksWords.moved(tree.path));
     }
     if (ran.exitCode !== 0) {
       throw new Error(
@@ -279,6 +397,25 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
       );
     }
     return bytes;
+  };
+
+  /** Those of `paths` that `tree`'s own git tracks: the look passes them over. */
+  const trackedIn = async (
+    tree: MocksTree,
+    paths: readonly string[]
+  ): Promise<Set<string>> => {
+    const tracked = new Set<string>();
+    for (let at = 0; at < paths.length; at += READ_AT_ONCE) {
+      const some = paths.slice(at, at + READ_AT_ONCE).map(shellQuote);
+      const said = await printed(
+        tree,
+        `cd "$(git rev-parse --show-toplevel)" && git --literal-pathspecs ls-files -z -- ${some.join(" ")}`
+      );
+      for (const path of said.split("\0").filter(Boolean)) {
+        tracked.add(path);
+      }
+    }
+    return tracked;
   };
 
   /** Each file the tree changed, by its path in the folder. */
@@ -388,12 +525,21 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
   const place = async (
     { look, printed: was, tree }: Read,
     files: Files,
-    next: UiMocksRecord | null,
+    asked: UiMocksRecord | null,
     given: Files
   ): Promise<void> => {
     const wanted = new Map(
       [...files].map(([rel, bytes]) => [inTree(rel, look.roots), bytes])
     );
+    // The code's own: not written over, nor on record as given.
+    const tracked = await trackedIn(
+      tree,
+      [...wanted.keys()].filter((path) => !look.files.has(path))
+    );
+    for (const path of tracked) {
+      wanted.delete(path);
+    }
+    const next = asked && besides(asked, tracked);
     const writes = [...wanted].filter(
       ([path, bytes]) => look.files.get(path) !== blobOf(bytes)
     );
@@ -405,25 +551,40 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     ) {
       return;
     }
+    const odd = [...wanted.keys(), ...gone].find((path) => !isStoryPath(path));
+    if (odd !== undefined) {
+      throw new Error(
+        uiMocksWords.unplaced(tree.path, uiMocksWords.notStory(odd))
+      );
+    }
+    // What was given of a file the tree has otherwise: no placed file is it.
+    const other = [...given].flatMap(([rel, bytes]) =>
+      same(files.get(rel), bytes) ? [] : [bytes]
+    );
+    const record = next && `${JSON.stringify(next, null, 2)}\n`;
+    if (!("id" in tree.place)) {
+      await handed(tree, look, {
+        gone,
+        other,
+        writes: record
+          ? [...writes, [UI_MOCKS_RECORD, Buffer.from(record)]]
+          : writes,
+      });
+      return;
+    }
     const id = `story-files-${shortId(crypto.randomUUID())}`;
     const tar = await new Bun.Archive({
       ...Object.fromEntries(writes),
-      ...(next
-        ? { [UI_MOCKS_RECORD]: `${JSON.stringify(next, null, 2)}\n` }
-        : {}),
+      ...(record ? { [UI_MOCKS_RECORD]: record } : {}),
     }).bytes();
     const list = (paths: readonly string[]): Buffer =>
       Buffer.from(paths.map((path) => `${path}\0`).join(""));
-    // What was given of a file the tree has otherwise: no placed file is it.
-    const other = [...given].filter(
-      ([rel, bytes]) => !same(files.get(rel), bytes)
-    );
     const held: [name: string, bytes: Buffer][] = [
       ["tree.tar", Buffer.from(tar)],
       ["was", Buffer.from(was)],
       ["gone", list(gone)],
       ["placed", list(writes.map(([path]) => path))],
-      ...other.map(([, bytes], at): [string, Buffer] => [
+      ...other.map((bytes, at): [string, Buffer] => [
         `given/${at}`,
         Buffer.from(bytes),
       ]),
@@ -438,14 +599,24 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
         size: bytes.length,
       }))
     );
-    // As its shell names it: `$TMPDIR/inputs/` in a workspace, else an absolute path.
-    const from = sent?.startsWith("$")
-      ? `"${sent}${id}"`
-      : shellQuote(`${sent}${id}`);
-    await printed(tree, placing(from, look.top));
-    if ("id" in tree.place && next?.commit) {
+    // As its shell names it: `$TMPDIR/inputs/`.
+    await printed(tree, placing(`"${sent}${id}"`, look.top));
+    if (next?.commit) {
       db.updateWorkspace(tree.place.id, { mocksCommit: next.commit });
     }
+  };
+
+  /** The tree `from` given both versions of each overlap in `to`, marked, for its session to go through. Undefined where its machine can't put them there yet: its files hold what they held. */
+  const marked = async (
+    from: Read,
+    { both, files, now }: Merged
+  ): Promise<MocksTaken | undefined> => {
+    try {
+      await place(from, files, recordFor(from, now), now.files);
+    } catch (error) {
+      return unlessOlder(error);
+    }
+    return { both, fresh: true };
   };
 
   /**
@@ -512,8 +683,7 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
         return;
       }
       if (to.both.length > 0) {
-        await place(from, to.files, recordFor(from, to.now), to.now.files);
-        return { both: to.both, fresh: true };
+        return await marked(from, to);
       }
       if (!by) {
         return;
@@ -526,6 +696,7 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
       // as it next lands or closes.
       await place(from, to.files, recordFor(from, newest), to.files).catch(
         (error: unknown) =>
+          error instanceof OlderAgent ||
           console.warn(
             `[ui-mocks] ${tree.path}: its story files are in the project's folder, and it was not told so: ${error instanceof Error ? error.message : String(error)}`
           )
@@ -557,7 +728,9 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
         if (from && from.changes.length === 0) {
           // Its record too where there are none yet: what says the hub keeps them.
           const now = await filesAt(from, commit);
-          await place(from, now.files, recordFor(from, now), now.files);
+          await place(from, now.files, recordFor(from, now), now.files).catch(
+            unlessOlder
+          );
         }
       }),
 

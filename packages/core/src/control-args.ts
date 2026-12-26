@@ -651,6 +651,16 @@ const SCHEMAS = {
     nullable(text),
   ]),
   workspaceSave: tuple([WorkspaceRef, text, text]),
+  mocksPlace: tuple([
+    text,
+    object({
+      files: array(
+        object({ content: text, path: text, was: optional(nullable(text)) })
+      ),
+      given: texts,
+      gone: array(object({ path: text, was: text })),
+    }),
+  ]),
 
   // A project's move between machines.
   moveInspect: tuple([text]),

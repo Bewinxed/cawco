@@ -471,6 +471,7 @@ import {
   CONTROL_INPUTS_READ,
   CONTROL_INPUTS_ROOM,
   CONTROL_INPUTS_WRITE,
+  CONTROL_MOCKS_PLACE,
   CONTROL_OUTPUT_READ,
   CONTROL_OUTPUTS_CARRY,
   CONTROL_OWN_FOLDER_REST,
@@ -812,6 +813,7 @@ const CONTROLS = {
   [CONTROL_INPUTS_ROOM]: reply<InputsRoom>(InputsRoomSchema),
   [CONTROL_INPUTS_WRITE]: reply<InputsLanded>(InputsLandedSchema),
   [CONTROL_INPUTS_CLEAR]: UNREAD,
+  [CONTROL_MOCKS_PLACE]: UNREAD,
   [CONTROL_INPUTS_COPY]: reply<InputsAdmitted>(InputsAdmittedSchema),
   [CONTROL_WORKSPACE_SAVE]: reply<WorkspaceSaved>(WorkspaceSavedSchema),
   // A project's move between machines (move.ts).
