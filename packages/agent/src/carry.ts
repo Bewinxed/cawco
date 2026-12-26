@@ -602,6 +602,9 @@ export const ignoredFile = (carry: string): string =>
 /** What was put back into a view and its delegate was not told of yet, in its state dir or its carry (cut-short.ts). */
 export const PUT_BACK = "put-back.json";
 
+/** What a folder workspace's delegate was told of files put back and has not read yet, in its state dir or its carry (read-first.ts). */
+export const READ_FIRST = "read-first.json";
+
 /** Where a folder workspace's carry keeps what its conflicts are read against (layer.ts `keepSince`). */
 export const sinceFile = (carry: string): string => join(carry, "since.json");
 
@@ -631,6 +634,7 @@ const PARTS: ReadonlySet<string> = new Set([
   "since.json",
   "marks.json",
   PUT_BACK,
+  READ_FIRST,
   IGNORED_DIR,
   "ignored.json",
   "ignored-again",

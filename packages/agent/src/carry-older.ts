@@ -26,6 +26,7 @@ import {
   IGNORED_DIR,
   PUT_BACK,
   partAt,
+  READ_FIRST,
 } from "./carry";
 import type { Respelled } from "./layer";
 
@@ -89,6 +90,9 @@ export const leftToOlder = async (
       ? [left(carryWords.staged, "staged.patch")]
       : []),
     ...((await has(PUT_BACK)) ? [left(carryWords.untoldBack, PUT_BACK)] : []),
+    ...((await has(READ_FIRST))
+      ? [left(carryWords.untoldBack, READ_FIRST)]
+      : []),
   ];
   if (notes.length > 0) {
     await writeStateFile(forOlderFile(carry), JSON.stringify(notes));

@@ -638,7 +638,12 @@ interface ControlTable {
   workspaceDiscard: Entry<[asked: WorkspaceArchive], WorkspaceArchived>;
   workspaceFolders: Entry<[], WorkspaceFolders>;
   workspaceLand: Entry<
-    [ref: WorkspaceRef, replace: string[], heard?: string | null],
+    [
+      ref: WorkspaceRef,
+      replace: string[],
+      heard?: string | null,
+      sends?: boolean | null,
+    ],
     WorkspaceLanded
   >;
   workspaceOrigin: Unread<[ref: WorkspaceRef]>;

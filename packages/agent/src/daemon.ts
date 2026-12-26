@@ -4030,7 +4030,8 @@ const startDaemon = (rediscover = false) =>
     );
     supervisor.declareFencedControl(
       CONTROL_WORKSPACE_LAND,
-      (ref, replace, heard) => workspaceLand(ref, replace, heard)
+      (ref, replace, heard, sends) =>
+        workspaceLand(ref, replace, heard, sends ?? false)
     );
     supervisor.declareFencedControl(
       CONTROL_WORKSPACE_AT,
