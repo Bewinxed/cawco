@@ -1,8 +1,6 @@
 <script lang="ts" module>
-  import type { TailRow } from "#lib/cawco/transcript/DelegateTailView.svelte";
   import type { SuggestionChip } from "#lib/cawco/transcript/SuggestionChipRow.svelte";
   import type { Message } from "#lib/cawco/types.js";
-  import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
 
   const SESSION = "bones-transcript";
   const at = (minute: number) =>
@@ -43,10 +41,10 @@
     }) satisfies Message;
   const CALLS: Message[] = [
     call("call-read-tail", "Read", {
-      file_path: "apps/dashboard/src/lib/cawco/transcript/DelegateTail.svelte",
+      file_path: "apps/dashboard/src/lib/cawco/transcript/DelegateTray.svelte",
     }),
     call("call-grep-panel", "Grep", {
-      pattern: "DelegateTail",
+      pattern: "DelegateTray",
       path: "apps/dashboard/src/lib/cawco",
     }),
     call("call-read-tray", "Read", {
@@ -61,29 +59,9 @@
     timestamp: at(14),
   };
 
-  /** A delegate's tail: two of the same row, as a list is captured. */
-  const read = describeTool(
-    "Read",
-    {
-      file_path: "apps/dashboard/src/lib/cawco/transcript/DelegateTail.svelte",
-    },
-    undefined,
-    "success"
-  );
-  const TAIL: { key: string; row: TailRow }[] = ["one", "two"].map((key) => ({
-    key,
-    row: {
-      key,
-      kind: "tool",
-      icon: read.icon,
-      color: read.color,
-      verb: read.label,
-      arg: read.object ?? read.detail ?? "",
-      code: !!read.objectIsMono,
-      live: false,
-    },
-  }));
-  const FACTS = ["Done", "Cawco-Dev", "Delegate", "build-box", "2 h ago"];
+  /** The last thing a session said, on its card. */
+  const SAID =
+    "The copy is done and the totals match.\n\nThe old rows are still there.";
 
   /** What a draft about a release note is likely to need. */
   const CHIPS: SuggestionChip[] = [
@@ -119,11 +97,11 @@
 
 <script lang="ts">
   /**
-   * The transcript's pieces: a few turns as the transcript draws them, a
-   * delegate's tail (and the facts that stand in it with no rows), and the
-   * suggested-skill chips over the composer.
+   * The transcript's pieces: a few turns as the transcript draws them, the
+   * last words on a session's card, and the suggested-skill chips over the
+   * composer.
    */
-  import DelegateTailView from "#lib/cawco/transcript/DelegateTailView.svelte";
+  import MessageBody from "#lib/cawco/MessageBody.svelte";
   import MessageRow from "#lib/cawco/transcript/MessageRow.svelte";
   import TranscriptRow from "#lib/cawco/transcript/Row.svelte";
   import SuggestionChipRow from "#lib/cawco/transcript/SuggestionChipRow.svelte";
@@ -131,12 +109,6 @@
   import { MOCK_PICTURE } from "#lib/components/ui/skeleton/fixtures/skeleton-pieces.svelte";
   import Piece from "../Piece.svelte";
 </script>
-
-{#snippet tail(rows: { key: string; row: TailRow }[], facts?: string[])}
-  <div class="text-tx" style:--row="calc(var(--spacing) * 6)">
-    <DelegateTailView {facts} {rows} />
-  </div>
-{/snippet}
 
 <!-- The turns stand on the pane's foot as the transcript's last rows do:
      the room above them (`data-bones-stretch`) takes the pane's height
@@ -166,8 +138,9 @@
     </TranscriptRow>
   </div>
 </Piece>
-<Piece name="transcript-delegate-tail">{@render tail(TAIL)}</Piece>
-<Piece name="transcript-delegate-tail.empty">{@render tail([], FACTS)}</Piece>
+<Piece name="session-card-said">
+  <div class="w-session-card max-w-full"><MessageBody source={SAID} /></div>
+</Piece>
 <Piece name="transcript-suggestion-chips">
   <SuggestionChipRow chips={CHIPS} onchoose={() => undefined} />
 </Piece>

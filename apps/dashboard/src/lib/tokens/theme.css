@@ -199,7 +199,7 @@
   --container-hint-full: 36ch;
   /* A session's card in the house hover panel (HoverPanel: SessionCard,
      opened from a session's chip or its row). */
-  --container-session-card: calc(var(--spacing) * 90);
+  --container-session-card: calc(var(--spacing) * 96);
 
   --layer-bar: 50;
   --layer-sheet: 80;
@@ -3343,8 +3343,6 @@
   );
   /* cawco/tasks/TaskReview.svelte */
   --spacing-decide-end: max(var(--inset), env(safe-area-inset-bottom));
-  /* cawco/transcript/DelegateTailView.svelte */
-  --spacing-delegate-tail-view-row: var(--row);
   /* cawco/transcript/ToolGroup.svelte */
   --spacing-diffs-inset: calc(var(--spacing) * 3 + var(--border-w));
   /* cawco/transcript/ToolGroup.svelte */
@@ -3836,6 +3834,14 @@
   --spacing-well-start: var(--well-at, 0);
   /* design-board/Layout.svelte: the front plane, its box less how far the planes behind it reach */
   --spacing-plane-room: calc(100% - var(--plane-reach));
+  /* cawco/SessionHover.svelte, SessionChipPanel.svelte: a session's card stands whole, as tall as the window less a step clear of either edge */
+  --spacing-session-card-aside: calc(
+    var(--spacing-top-bar) + var(--spacing-items)
+  );
+  --spacing-session-card-aside-room: calc(
+    100dvh - var(--spacing-session-card-aside) - var(--spacing-items)
+  );
+  --spacing-session-card-room: calc(100dvh - var(--spacing-items) * 2);
   /* components/ui/drawer (peek), cawco/Shell.svelte: the peek's side sheet, and the room the shell keeps clear of it while it stands open */
   --spacing-peek-sheet-w: calc(var(--spacing) * 96);
   /* components/features/DiffView.svelte: the path stops short of the diff's glass of acts at its top trailing corner */
@@ -3892,8 +3898,6 @@
   );
   /* cawco/transcript/Composer.svelte */
   --spacing-composer-field-pad: calc((var(--spacing-control-md) - 1lh) / 2);
-  /* cawco/transcript/DelegateTail.svelte */
-  --spacing-delegate-tail-row: calc(var(--spacing) * 6);
   /* cawco/fault/FaultBoundary.svelte */
   --spacing-fault-boundary-bar-room: calc(
     var(--spacing-top-bar) + var(--spacing-groups)

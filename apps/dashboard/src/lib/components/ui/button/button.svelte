@@ -213,6 +213,10 @@
            hover fill by day and the plain fill at night. */
         "session-row":
           "absolute inset-y-0 end-session-action-end my-auto can-hover:opacity-0 group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 transition-control light:[--control-hover:var(--color-ui-2)]",
+        /* The same, always shown: a finger is in use on a computer that has
+           a mouse too. */
+        "session-row-held":
+          "absolute inset-y-0 end-session-action-end my-auto transition-control light:[--control-hover:var(--color-ui-2)]",
         "row-reach":
           "can-hover:opacity-0 can-hover:transition-[opacity] can-hover:duration-(--duration-fast) can-hover:ease-out can-hover:group-focus-within/row:not-disabled:opacity-100 can-hover:group-hover/row:not-disabled:opacity-100",
       },

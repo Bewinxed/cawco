@@ -142,17 +142,20 @@
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconArchive, IconMaximize } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
+  import { byFinger, fingerUsed } from "#lib/platform/pointer-in-use.svelte.js";
   import { cn } from "#lib/utils.js";
   import { landRegroup } from "../platform/motion/share.svelte";
   import AskHere from "./AskHere.svelte";
   import { stopWords } from "./accounts/switch.svelte";
   import { isStopping, STOPPING_LABEL, stopLabel } from "./activity";
   import { Asker, type AskHereRequest } from "./ask-here.svelte";
+  import { DETAILS_KEYS } from "./details-key";
   import { openPeek, peekable, peekTipOff } from "./home/peek.svelte";
   import { swipeToArchive } from "./home/swipe-archive";
   import LiveSessionMenu from "./LiveSessionMenu.svelte";
   import { type BoardRow, isSessionRow } from "./links";
   import RowFault from "./RowFault.svelte";
+  import { rowCardsHere } from "./row-cards";
   import { notesRow } from "./row-noted";
   import SessionMark from "./SessionMark.svelte";
   import StartedByMark from "./StartedByMark.svelte";
@@ -250,10 +253,14 @@
   /** The harness it runs on, whose mark leads the row. */
   const agent = $derived(instance?.harness ?? info?.harness ?? null);
   /**
-   * Peek rises at the row's end: a live session's, and only in the wide
-   * layout (peek.svelte.ts).
+   * Peek stands at the row's end: a live session's, and only in the wide
+   * layout (peek.svelte.ts). Where the row opens its card (SessionHover) it
+   * is a finger's alone: a mouse rests on the row, and a key opens the card.
    */
-  const showPeek = $derived(instance !== null && peekable());
+  const cards = rowCardsHere();
+  const showPeek = $derived(
+    instance !== null && peekable() && (!cards || byFinger())
+  );
   /**
    * The trailing column's width (the wider of the age and the count), on its
    * row's words as `--trail-w`: what rises over the row's end on hover (Peek,
@@ -586,8 +593,11 @@
         aria-current={active ? "page" : undefined}
         class={cn(
           "session-row-row row-fill row-corners press-tint focus-inset",
+          showPeek && fingerUsed() && "desk:pe-session-peek-room",
           typeof trigger.class === "string" ? trigger.class : undefined
         )}
+        aria-haspopup={cards && instance ? "dialog" : undefined}
+        aria-keyshortcuts={cards && instance ? DETAILS_KEYS : undefined}
         data-hover-session={instance?.id}
         data-share="session:{sessionId}"
         {href}
@@ -649,8 +659,9 @@
            list. -->
       <Tip disabled={peekTipOff()} label="Peek" lazy>
         {#snippet children(tip)}
-          <!-- A fine pointer finds it on hover or focus; a touch screen
-               always shows it, in the room the row keeps at its end
+          <!-- A mouse finds it on hover or focus, in a list whose rows open
+               no card; a finger always sees it, on a touch screen or a
+               laptop with one, in the room the row keeps at its end
                (design.css `session-row-row`), with the house's 44px of
                touch area (`hitbox`), its glyph the house's touch size (`icon-20`, the bar's symbols): at 16px its
                duotone read faint at arm's length. A phone has no peek: the
@@ -663,7 +674,7 @@
             aria-label="Peek {title}"
             layout="desk"
             onclick={() => openPeek({ viewId: live.id, href, title })}
-            reveal="session-row"
+            reveal={fingerUsed() ? "session-row-held" : "session-row"}
             ring="inset"
             size="icon-xs"
             tone="quiet"

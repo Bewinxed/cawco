@@ -148,9 +148,12 @@
     /**
      * The card stands under the reply that asks it, in a pin's thread
      * (shaping tsk-521), which already says who asks: no title and no
-     * padding of its own.
+     * padding of its own. `card`: in a session's card (SessionCard), which
+     * names the session: no title, no room of its own over it, a
+     * permission's command whole, and what is asked the one line in the
+     * label's weight, its options' names in the body's.
      */
-    seated?: "thread" | null;
+    seated?: "thread" | "card" | null;
     /**
      * Folds the card down to its bar over the composer, answering nothing
      * (minimized-cards.svelte.ts). Given for a question, and for any ask
@@ -295,7 +298,7 @@
   );
   // It follows the ask while mounted; the reader's toggle holds until the
   // ask's own reason comes or goes (a boolean that stays put keeps it).
-  let commandOpen = $derived(reasonless);
+  let commandOpen = $derived(reasonless || seated === "card");
   let commandLine = $state<HTMLElement | null>(null);
   let commandClipped = $state(false);
   const command = $derived(presentation.command ?? null);
@@ -412,9 +415,13 @@
   // A question with no options is answered in its field alone: once the
   // card stands, the keys go to it, so the person just types. Only while
   // nothing else holds them (the composer's own field lets go of them as
-  // it grows into the card), and only when it is the first question.
+  // it grows into the card), and only when it is the first question. A
+  // session's card came up under a passing pointer: it takes no keys.
   $effect(() => {
-    if (!(shown && seen && questions?.[0]?.options.length === 0)) {
+    if (
+      seated === "card" ||
+      !(shown && seen && questions?.[0]?.options.length === 0)
+    ) {
       return;
     }
     untrack(() => {
@@ -757,6 +764,10 @@
    * body does not scroll, `bodyScroll`).
    */
   const partInset = $derived(seated ? "" : "px-inset");
+  /** In a session's card, which the pointer opened, the digits pick only once the focus is in it: their keycaps show then. */
+  const keysHere = $derived(
+    seated === "card" && "invisible group-focus-within/hitl:visible"
+  );
   /**
    * The body scrolls in the grown card alone, where its answer needs more
    * than the card's room (what is read gives way first), its edges fading
@@ -906,7 +917,7 @@
   aria-label={cardLabel}
   class={[
     "group/hitl relative flex flex-col",
-    seated && "pt-items",
+    seated === "thread" && "pt-items",
     !seated && [
       "ask-columns",
       lists ? "stack-held-ask-room-reads" : "stack-held-ask-room",
@@ -924,7 +935,9 @@
   bind:this={card}
 >
   {#if browserAsk}
-    {@render title(cardLabel)}
+    {#if seated !== "card"}
+      {@render title(cardLabel)}
+    {/if}
     <!-- What the agent needs the person for, as a question's text, and the
          page's origin in code type: the person checks where they will be
          typing before they take over. -->
@@ -1084,7 +1097,10 @@
             <p
               data-needs="asks"
               data-slot="lede"
-              class="min-w-0 type-body text-tx max-w-measure wrap-anywhere text-pretty"
+              class={[
+                seated === "card" ? "type-label" : "type-body",
+                "min-w-0 text-tx max-w-measure wrap-anywhere text-pretty",
+              ]}
               id="{claimId}-q{qi}"
             >
               <AskedWords text={q.question} />
@@ -1120,7 +1136,10 @@
               <span class="block min-w-0"
                 ><span
                   data-slot="opt-label"
-                  class="flex min-w-0 flex-wrap items-baseline gap-x-items wrap-anywhere text-pretty"
+                  class={[
+                    "flex min-w-0 flex-wrap items-baseline gap-x-items wrap-anywhere text-pretty",
+                    seated === "card" && "font-normal",
+                  ]}
                   ><span class="min-w-0">{name}</span>{#if recommended}<Badge
                       variant="brand"
                       ><span>{decisionsWords.recommended}</span></Badge
@@ -1130,18 +1149,24 @@
                     class="block type-meta text-tx-2 wrap-anywhere text-pretty"
                     >{description}</span
                   >{/if}</span
-              ><span class="mark-cell coarse:hidden" data-slot="option-end"
+              ><span
+                class={["mark-cell coarse:hidden", keysHere]}
+                data-slot="option-end"
                 ><Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd
                 ></span
               >
             {:else}
               <span
                 data-slot="opt-label"
-                class="min-w-0 wrap-anywhere text-pretty">{name}</span
+                class={[
+                  "min-w-0 wrap-anywhere text-pretty",
+                  seated === "card" && "font-normal",
+                ]}>{name}</span
               >{#if recommended}<Badge variant="brand"
                   ><span>{decisionsWords.recommended}</span></Badge
-                >{/if}<span class="mark-icon coarse:hidden" data-box
-                ><Kbd data-box look="keycap">{digit}</Kbd></span
+                >{/if}<span
+                class={["mark-icon coarse:hidden", keysHere]}
+                data-box><Kbd data-box look="keycap">{digit}</Kbd></span
               >
             {/if}
           {/snippet}
@@ -1297,7 +1322,9 @@
       <AskDivider {card} {read} />
     {/if}
   {:else}
-    {@render title(who)}
+    {#if seated !== "card"}
+      {@render title(who)}
+    {/if}
     <!-- What will happen and why, then the command or the change itself: a
          grant is made on what runs, never on a sentence about it alone. The
          words are the hub's (core permission-presentation.ts), the same on
@@ -1371,7 +1398,7 @@
                 bind:this={commandLine}
                 >{commandOpen ? command : command.trim().split("\n")[0]}</code
               >
-              {#if commandOpen || commandClipped}
+              {#if seated !== "card" && (commandOpen || commandClipped)}
                 <Button
                   data-cmd-toggle
                   aria-expanded={commandOpen}

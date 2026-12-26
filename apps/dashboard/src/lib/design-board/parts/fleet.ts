@@ -1201,14 +1201,8 @@ import.meta.hot?.dispose(() => {
 
 let seeded = false;
 
-/** Writes the parts' fleet into the stores, once a page. */
-export function seedParts(): void {
-  if (seeded) {
-    return;
-  }
-  seeded = true;
-  heldReads().add(heldPage);
-  seedSidebar();
+/** Writes the fleet's accounts into their store, as the hub's read would: what the usage meter names its limits by. */
+export function seedAccounts(): void {
   accountsState.accounts = {
     access: [],
     accounts: ACCOUNTS.map((one) => one.account),
@@ -1236,6 +1230,17 @@ export function seedParts(): void {
       state: "signed-in" as const,
     })),
   };
+}
+
+/** Writes the parts' fleet into the stores, once a page. */
+export function seedParts(): void {
+  if (seeded) {
+    return;
+  }
+  seeded = true;
+  heldReads().add(heldPage);
+  seedSidebar();
+  seedAccounts();
 
   const asking = session(SESSIONS.asking);
   asking.machineId = BUILD;

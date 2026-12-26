@@ -214,7 +214,6 @@ const INLINE_STYLES = {
     "transform",
     "translate",
   ],
-  "src/lib/cawco/transcript/DelegateTail.svelte": ["inline-size"],
   "src/lib/cawco/transcript/Prompt.svelte": ["block-size", "translate"],
   "src/lib/cawco/transcript/RecallWheel.svelte": [
     "bottom",

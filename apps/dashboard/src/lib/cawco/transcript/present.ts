@@ -217,20 +217,6 @@ function questionBlocks(input: Record<string, unknown>): string[] {
   });
 }
 
-/**
- * What a question ask asks, its questions alone, one to a line: the note a
- * session's card ends on, where the options are the ask card's to show.
- * Null for any other ask.
- */
-export function askQuestionsOf(input: Record<string, unknown>): string | null {
-  const questions = questionsOf(input);
-  return questions.length > 0
-    ? questions
-        .map(({ text }, index) => numbered(text, index, questions.length))
-        .join("\n")
-    : null;
-}
-
 /** A line that holds no words. */
 const blank = (line: string | undefined): boolean =>
   line !== undefined && line.trim() === "";

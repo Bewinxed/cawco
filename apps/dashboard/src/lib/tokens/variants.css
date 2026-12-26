@@ -519,10 +519,7 @@
 @custom-variant form-compact (&[data-form="compact"]);
 @custom-variant glyph-busy (&[data-glyph="busy"]);
 @custom-variant glyph-none (&[data-glyph="none"]);
-@custom-variant kind-ask (&[data-kind="ask"]);
-@custom-variant kind-asked (&[data-kind="asked"]);
 @custom-variant kind-choice (&[data-kind="choice"]);
-@custom-variant kind-fail (&[data-kind="fail"]);
 @custom-variant kind-gone (&[data-kind="gone"]);
 @custom-variant kind-tailnet (&[data-kind="tailnet"]);
 @custom-variant kind-watch (&[data-kind="watch"]);
