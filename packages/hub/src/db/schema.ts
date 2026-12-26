@@ -81,9 +81,11 @@ import {
   AttemptResultSchema,
   BinaryUpdateStateSchema,
   BrowserHostKindSchema,
+  BrowserSignInShape,
   BrowserStateSchema,
   BuildInfoSchema,
   CapPeriodSchema,
+  CarriedStoresSchema,
   CheckoutMoveSchema,
   ClaudeModelUsageSchema,
   ConnectAccessSchema,
@@ -6728,11 +6730,45 @@ export const browsers = sqliteTable(
     /** The browser ask the take-over answers. */
     takeoverRequestId: text("takeover_request_id"),
     takeoverSince: timestamp("takeover_since"),
+    /** The sign-ins it holds for one agent alone or for every project, as its machine said them; null for none. */
+    signIns: storedJson(z.array(BrowserSignInShape))("sign_ins"),
     lastUsedAt: timestamp("last_used_at").notNull(),
     updatedAt: timestamp("updated_at").notNull(),
   },
   (table) => [primaryKey({ columns: [table.machineId, table.key] })]
 );
+
+/**
+ * A sign-in the person gave one agent alone, or every project
+ * (kept-sign-ins.ts), by its browser ask: what they gave, where
+ * `browsers.sign_ins` is where it is. One they took back has no secret left
+ * and stays until the last browser that holds it has given it up.
+ */
+export const keptSignIns = sqliteTable("kept_sign_ins", {
+  id: text("id").primaryKey(),
+  share: text("share", { enum: ["agent", "everyone"] }).notNull(),
+  /** What the site is, in the asking agent's words; null when its ask is gone. */
+  site: text("site"),
+  /** The page's origin the ask named. */
+  origin: text("origin").notNull(),
+  /** Every site it is on, by registrable domain. */
+  sites: storedJson(z.array(z.string()))("sites").notNull(),
+  /** Of those, the ones signed in to rather than passed through (core `CarriedSignIn`). */
+  own: storedJson(z.array(z.string()))("own").notNull(),
+  /** The session that asked. */
+  instanceId: sessionColumn("instance_id").references(() => instances.id, {
+    onDelete: "set null",
+  }),
+  /** The machine whose agent keeps it; null for one every project has. */
+  machineId: machineColumn("machine_id").references(() => agents.machineId, {
+    onDelete: "cascade",
+  }),
+  /** Its cookies and storage, sealed: what a browser that starts later is given. One every project has alone, until it is taken back. */
+  carried: sealedJson(CarriedStoresSchema)("carried"),
+  since: timestamp("since").notNull(),
+  takenBackAt: timestamp("taken_back_at"),
+});
+
 /** The one row of {@link streamRelayJourney}. */
 export const STREAM_JOURNEY_ID = "journey";
 

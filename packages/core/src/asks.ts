@@ -108,6 +108,17 @@ const CONNECT_ASKED = z.object({
 const CONNECT = CONNECT_ASKED.extend({ kind: z.literal("connect") });
 export type AskedConnect = z.infer<typeof CONNECT>;
 
+const SHARED_BROWSER_KEY = z.union([
+  z.templateLiteral(["project:", z.string()]),
+  z.templateLiteral(["machine:", z.string()]),
+]);
+const BROWSER_KEY = z.union([
+  ...SHARED_BROWSER_KEY.options,
+  z.templateLiteral(["agent:", z.string()]),
+  z.templateLiteral(["signin:", z.string()]),
+]);
+export const SIGN_IN_SHARE = z.enum(["agent", "project", "everyone"]);
+
 /**
  * What a `browser` ask asks: its card (core act-asks.ts `BrowserAskFrame`),
  * whole, and the page it is pinned to, which no screen is sent.
@@ -115,18 +126,29 @@ export type AskedConnect = z.infer<typeof CONNECT>;
 const BROWSER_ASKED = z.object({
   browser: z.object({
     artifactId: z.string(),
-    key: z.union([
-      z.templateLiteral(["project:", z.string()]),
-      z.templateLiteral(["machine:", z.string()]),
-    ]),
+    key: SHARED_BROWSER_KEY,
     machineId: z.string(),
     origin: z.string(),
     reason: z.string(),
+    share: z
+      .object({ share: SIGN_IN_SHARE, why: z.string().optional() })
+      .optional(),
     site: z.string().optional(),
   }) satisfies z.ZodType<BrowserAskFrame>,
   targetId: z.string(),
 });
-const BROWSER = BROWSER_ASKED.extend({ kind: z.literal("browser") });
+/**
+ * `pinned`: the browser that page is open in, when it is the session's own
+ * and not the one it shares. `taken`, once the person took it: the browser
+ * they hold for it, which a sign-in's keeper decides, and that keeper.
+ */
+const BROWSER = BROWSER_ASKED.extend({
+  kind: z.literal("browser"),
+  pinned: BROWSER_KEY.optional(),
+  taken: z
+    .object({ key: BROWSER_KEY, share: SIGN_IN_SHARE.optional() })
+    .optional(),
+});
 export type AskedBrowser = z.infer<typeof BROWSER>;
 
 /** The tools whose `description` only words the call: a shell command's, and Codex's reason for a patch. */

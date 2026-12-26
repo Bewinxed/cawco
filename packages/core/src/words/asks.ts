@@ -4,11 +4,16 @@
  * Take over. The dashboard and the app render them from here (the app as
  * `Words.Asks`, CawCoCore/Words.generated.swift).
  */
+import type { BrowserSharers, SignInShare } from "../browser";
 import { commonWords } from "./common";
+
+/** An origin as a person reads it: its host. */
+const hostOf = (origin: string): string =>
+  URL.canParse(origin) ? new URL(origin).host : origin;
 
 export const askWords = {
   /** A browser ask's consequence, before the person hands it over. */
-  browserHeld: "No agent can see or use this browser until you hand it back.",
+  browserHeld: "No agent sees this until you hand it back.",
   /** The card's title, as a screen reader names it. */
   permissionFrom: (who: string) => `Permission request from ${who}`,
   questionFrom: (who: string) => `Question from ${who}`,
@@ -201,4 +206,83 @@ export const askWords = {
   /** A long command's toggle, either way. */
   wholeCommand: "Show the whole command",
   commandOnOneLine: "Show the command on one line",
+};
+
+/** Who keeps a sign-in made in an agent's browser. */
+/** The browser an agent shares, by who it shares it with (core `sharersOf`): the middle one of who can use a sign-in. */
+const SHARED: Record<
+  BrowserSharers,
+  { all: string; browser: string; name: string }
+> = {
+  project: {
+    all: "the whole project",
+    browser: "this project's browser",
+    name: "This project",
+  },
+  projectless: {
+    all: "every chat with no project on it",
+    browser: "the browser of chats with no project",
+    name: "Chats with no project",
+  },
+};
+
+/** A refusal that says what to press next itself. */
+const SAYS_NEXT = new RegExp(
+  `\\b(?:take over again|pick (?:${Object.values(SHARED)
+    .map(({ name }) => name)
+    .join("|")}))\\b`,
+  "iu"
+);
+
+export const signInShareWords = {
+  title: (who: string, site: string) =>
+    `${who} needs you to sign in to ${site}`,
+  label: "Who can use this sign-in",
+  name: (share: SignInShare, sharers: BrowserSharers): string =>
+    ({
+      agent: "This agent",
+      project: SHARED[sharers].name,
+      everyone: "All projects",
+    })[share],
+  /** What the pick changes, said under it; `machine`, the one the chat runs on. */
+  means: (
+    share: SignInShare,
+    sharers: BrowserSharers,
+    machine: string
+  ): string =>
+    ({
+      agent: "Signed out when this chat ends.",
+      project:
+        sharers === "project"
+          ? "Its other agents won't need to ask you."
+          : `Other chats with no project on ${machine} won't need to ask you.`,
+      everyone: "No agent will need to ask you again.",
+    })[share],
+  suggested: (why: string) => `It asked for this: “${why}”`,
+  /** The refusal of a take-over whose page opened elsewhere in the browser of those who keep the sign-in: said on the ask's card before anything is typed, where the pick still stands. */
+  pageMoved: (
+    asked: string,
+    landed: string | null,
+    share: SignInShare,
+    sharers: BrowserSharers
+  ): string => {
+    const where =
+      share === "project" ? SHARED[sharers].browser : "a browser of its own";
+    const opens = landed
+      ? `In ${where}, ${hostOf(asked)} opens ${hostOf(landed)}`
+      : `${hostOf(asked)} doesn't open in ${where}`;
+    const instead =
+      share === "project"
+        ? "."
+        : `, or pick ${SHARED[sharers].name} to keep the page the agent has open.`;
+    return `${opens}, so a sign-in already started there may be lost. Take over again to go on${instead}`;
+  },
+  /** The refusal of a pick its machine's agent can't keep. */
+  olderMachine: (machine: string, sharers: BrowserSharers) =>
+    `${machine} runs an older CawCo, which would leave this sign-in with ${SHARED[sharers].all}. Update it, or pick ${SHARED[sharers].name}.`,
+  /** The refusal of a sign-in that needs a browser of its own, on a machine that has none to give. */
+  noPlace: (most: number, sharers: BrowserSharers) =>
+    `This machine runs ${most} browsers at most, and each one is taken. Pick ${SHARED[sharers].name}, which needs no browser of its own.`,
+  /** Whether a take-over's refusal says what to press next itself: it is shown as it is. */
+  saysNext: (refusal: string): boolean => SAYS_NEXT.test(refusal),
 };

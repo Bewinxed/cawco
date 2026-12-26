@@ -62,6 +62,7 @@ import type {
   BrowserListening,
   BrowserRow,
   BrowserViewerSession,
+  CarriedSignIn,
 } from "./browser";
 import {
   BROWSER_HANDBACK,
@@ -71,6 +72,8 @@ import {
   BROWSER_REMOVE,
   BROWSER_ROWS,
   BROWSER_SHIELD,
+  BROWSER_SIGN_IN_READ,
+  BROWSER_SIGN_INS,
   BROWSER_START,
   BROWSER_STOP,
   BROWSER_VIEWER_TOKEN,
@@ -314,6 +317,7 @@ import {
   BrowserListeningSchema,
   BrowserRowShape,
   BrowserViewerSessionSchema,
+  CarriedSignInSchema,
   CarrySessionOutcomeSchema,
   CommandResultSchema,
   ConfigInspectionSchema,
@@ -879,6 +883,8 @@ const CONTROLS = {
   [BROWSER_STOP]: reply<BrowserRow | null>(BrowserRowShape.nullable()),
   [BROWSER_REMOVE]: UNREAD,
   [BROWSER_SHIELD]: reply<BrowserRow>(BrowserRowShape),
+  [BROWSER_SIGN_IN_READ]: reply<CarriedSignIn>(CarriedSignInSchema),
+  [BROWSER_SIGN_INS]: reply<BrowserRow | null>(BrowserRowShape.nullable()),
   [BROWSER_HANDBACK]: reply<BrowserHandback>(BrowserHandbackSchema),
   [BROWSER_PAGE]: reply<BrowserAskedPage>(BrowserAskedPageSchema),
   [BROWSER_LISTEN]: reply<BrowserListening>(BrowserListeningSchema),

@@ -9,7 +9,7 @@
  * a repository the hub serves (hub own-repository.ts).
  */
 import { dlopen, FFIType } from "bun:ffi";
-import { closeSync, constants, openSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, statSync } from "node:fs";
 import { until } from "./until";
 
 /** `LOCK_EX | LOCK_NB` (2 | 4, the same on Linux and macOS): take it now or not at all. */
@@ -95,6 +95,17 @@ export const lockWhenFree = async (fd: number): Promise<void> => {
     deadline: Number.POSITIVE_INFINITY,
     every: LOCK_POLL_MS,
   });
+};
+
+/**
+ * Whether `path` still names the file open as `fd`: whoever waited on a lock
+ * file its holder deleted holds a lock no newcomer meets, and opens `path`
+ * again.
+ */
+export const isStillAt = (fd: number, path: string): boolean => {
+  const at = statSync(path, { throwIfNoEntry: false });
+  const held = fstatSync(fd);
+  return at?.ino === held.ino && at.dev === held.dev;
 };
 
 /** Lets `fd`'s lock go and closes it. */

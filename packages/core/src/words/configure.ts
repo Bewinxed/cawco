@@ -270,7 +270,7 @@ export const CONFIG_SECTIONS: readonly ConfigSectionDefinition[] = [
     group: "Hub",
     label: "Browsers",
     purpose:
-      "The stream relay a browser's take-over reaches you through, from any network",
+      "Who can use your browser sign-ins, and the stream relay a take-over reaches you through",
     counted: false,
     badge: "fleet-faults",
     icon: "global-bold-duotone",

@@ -34,7 +34,6 @@
  * booted in. Elsewhere nothing is read.
  */
 import { watch } from "node:fs";
-import { join } from "node:path";
 import type {
   BrowserFrame,
   BrowserKey,
@@ -47,7 +46,6 @@ import type {
 import { isBrowserKey } from "@cawco/core/browser";
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
-import { openLockFile, tryLock, unlock } from "@cawco/core/flock";
 import { makeFolder } from "@cawco/core/folders";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { namedAndMore } from "@cawco/providers/names";
@@ -64,15 +62,26 @@ import {
 import { closeDoor, openDoor } from "./dashboard-door";
 import { followsNetwork, machineNetwork, startAgainDue } from "./egress";
 import { frontOrigin, syncOrigins } from "./front-origin";
-import { gateOf, listenGates, servedGates, serveGate, stopGate } from "./gate";
+import {
+  gateOf,
+  gateTokenFile,
+  listenGates,
+  servedGates,
+  serveGate,
+  sharedKeyOf,
+  stopGate,
+} from "./gate";
 import { LocalHost } from "./local-host";
 import { detectPasskeyRelay } from "./passkey-detect";
 import { relayKeyOf } from "./relay-urls";
 import { findRuntime, type Runtime } from "./runtime";
 import {
+  clearSignIns,
   missingSignIns,
   readSignIns,
+  type SignedInTraceBrowser,
   type SignIns,
+  siteOfOrigin,
   type Uncarried,
   writeSignIns,
 } from "./sign-ins";
@@ -80,19 +89,26 @@ import {
   allBrowsers,
   type BrowserHost,
   type BrowserRecord,
-  browserDir,
   browsersDir,
+  changeBrowser,
+  DEVTOOLS_ASK_MS,
+  doorOf,
   forgetBrowser,
+  holding,
   httpAnswers,
+  isRecordChange,
+  isSignInKey,
   type MachineNetwork,
   type Progress,
   portsOf,
   portsTaken,
   readBrowser,
   recordFor,
-  type SignedInTraceBrowser,
+  sitesHeld,
   slotted,
+  tryLockOf,
   withBrowser,
+  withRecord,
   writeBrowser,
 } from "./state";
 
@@ -102,14 +118,19 @@ const BROWSER_IDLE_MS = 30 * 60_000;
 /** How often the runtime is looked for again while none answers and no browser waits on it. */
 const RUNTIME_RECHECK_MS = 10 * 60_000;
 
+/**
+ * How long a browser made for a sign-in stands with none in it and nobody
+ * holding it before it is removed: one whose page came up elsewhere, which
+ * the person may still go on with (sign-in-browsers.ts), or one this agent's
+ * end left half made. Our call: time to read the card and press again.
+ */
+const UNUSED_MS = 10 * 60_000;
+
 /** How often idle browsers are looked for. */
 const TICK_MS = 60_000;
 
 /** How often the machine's network is read ({@link followNetwork}): our call, a few seconds of a page failing at most. */
 const NETWORK_POLL_MS = 5000;
-
-/** How long a running browser's DevTools has to answer whether it is up. */
-const DEVTOOLS_ASK_MS = 2000;
 
 let runtime: Runtime | { missing: string } | undefined;
 let runtimeAt = 0;
@@ -162,6 +183,15 @@ const runtimeRow = (found: Runtime | { missing: string }): BrowserRuntime =>
     ? { missing: found.missing }
     : { kind: found.kind, endpoint: found.endpoint, version: found.version };
 
+/** The sign-ins of `record` the hub is told of: every one but a project's own. */
+const signInsTold = (record: BrowserRecord): Pick<BrowserRow, "signIns"> => {
+  const known = (record.signIns ?? []).flatMap(
+    ({ id, origin, share, since, sites }) =>
+      share === "project" ? [] : [{ id, origin, share, since, sites }]
+  );
+  return known.length > 0 ? { signIns: known } : {};
+};
+
 const rowOf = (record: BrowserRecord): BrowserRow => {
   const now = starting.get(record.key);
   return {
@@ -170,6 +200,7 @@ const rowOf = (record: BrowserRecord): BrowserRow => {
     host: record.host,
     state: now?.state ?? record.state,
     ...(now?.progress ? { progress: now.progress } : {}),
+    ...signInsTold(record),
     ...(record.slot === undefined ? {} : { ports: portsOf(record) }),
     lastUsedAt: record.lastUsedAt,
     viewers: 0,
@@ -201,6 +232,7 @@ export const browserFrame = async (
   const hasRelay = relay.hasBle || relay.hasVhci;
   return {
     kind: "browsers",
+    keepsSignIns: true,
     machineId: ports.machineId,
     ...(hasRelay ? { passkeyRelay: relay } : {}),
     runtime: runtimeRow(await browserRuntime()),
@@ -257,12 +289,7 @@ let servingGates = false;
 
 /** Writes `key`'s last use as now: a gate connection opened or closed. */
 const used = (key: BrowserKey, ports: BrowserPorts): void => {
-  withBrowser(key, async () => {
-    const record = await readBrowser(key);
-    if (record) {
-      await writeBrowser({ ...record, lastUsedAt: Date.now() });
-    }
-  })
+  changeBrowser(key, (record) => ({ ...record, lastUsedAt: Date.now() }))
     .then(() => told(ports))
     .catch((error: unknown) =>
       console.warn(`[browser] ${key}'s last use was not kept: ${why(error)}`)
@@ -428,6 +455,33 @@ const traceBrowserOf = async (
   return { ...trace, uncarried };
 };
 
+/** An agent's page in `key`'s browser stood on `origin`: kept with the sign-in it holds of that site, so taking it back clears what it stored there too. */
+const stoodOn = (key: BrowserKey, origin: string): void => {
+  const site = siteOfOrigin(origin);
+  const misses = (record: BrowserRecord | undefined): boolean =>
+    !!record?.signIns?.some(
+      (one) => one.sites.includes(site) && !one.origins.includes(origin)
+    );
+  readBrowser(key)
+    .then((record) =>
+      misses(record)
+        ? changeBrowser(key, (now) => ({
+            ...now,
+            signIns: now.signIns?.map((one) =>
+              one.sites.includes(site) && !one.origins.includes(origin)
+                ? { ...one, origins: [...one.origins, origin] }
+                : one
+            ),
+          }))
+        : undefined
+    )
+    .catch((error: unknown) =>
+      console.warn(
+        `[browser] ${key}: a page's origin was not kept with its sign-in: ${why(error)}`
+      )
+    );
+};
+
 /** Serves `record`'s gate behind the machine's one gate port, when this process serves gates. */
 const gateFor = (record: BrowserRecord, ports: BrowserPorts): void => {
   if (!servingGates) {
@@ -442,6 +496,7 @@ const gateFor = (record: BrowserRecord, ports: BrowserPorts): void => {
     devtools: (wake, alone) =>
       devtoolsOf(ports, key, wake, alone ? "match" : "defer"),
     traceBrowser: () => traceBrowserOf(key),
+    seen: (origin) => stoodOn(key, origin),
     used: (held) => {
       used(key, ports);
       if (!held) {
@@ -460,6 +515,12 @@ const gateFor = (record: BrowserRecord, ports: BrowserPorts): void => {
 /** Every record's gate served, and the gate of a browser no record keeps any more stopped. */
 const gatesNow = async (ports: BrowserPorts): Promise<void> => {
   const records = await allBrowsers();
+  if (records.some((record) => record.over)) {
+    // Work let go: a removal waits on its host, and no gate does.
+    removeOver(ports).catch((error: unknown) =>
+      console.warn(`[browser] what is over was not removed: ${why(error)}`)
+    );
+  }
   for (const record of records) {
     gateFor(record, ports);
   }
@@ -477,7 +538,7 @@ const gatesNow = async (ports: BrowserPorts): Promise<void> => {
   const kept = new Set(records.map((record) => record.key));
   for (const key of servedGates()) {
     if (!kept.has(key)) {
-      stopGate(key);
+      await stopGate(key);
     }
   }
 };
@@ -507,6 +568,17 @@ const gatesAsWritten = (ports: BrowserPorts): void => {
 /** Stops `record` on the host it ran on, when that host is still here. */
 const stopOn = async (record: BrowserRecord): Promise<void> => {
   await (await hostOf(record))?.stop(record);
+};
+
+/** `record` at rest: nobody holds it, and an agent's own browser gives its ports back, so those that sleep keep none from another. */
+const asleepOf = (record: BrowserRecord): BrowserRecord => {
+  const { slot, ...rested } = record;
+  return {
+    ...rested,
+    ...(slot === undefined || doorOf(record.key) ? {} : { slot }),
+    state: "asleep",
+    takeover: null,
+  };
 };
 
 /**
@@ -629,6 +701,7 @@ export const startBrowser = (
     if (await standsAsAsked(record, host, relay, rules)) {
       record = { ...record, lastUsedAt: Date.now() };
       await writeBrowser(record);
+      await bringDue(ports, record);
       told(ports);
       return rowOf(record);
     }
@@ -638,8 +711,146 @@ export const startBrowser = (
     if (!(await host.running(record)) && (await portsTaken(record))) {
       record = await moveSlot(record, held, "another program holds them");
     }
-    return launch(ports, record, host, relay, held);
+    const row = await launch(ports, record, host, relay, held);
+    // Before any agent connects to it: a connection waits on this start.
+    const live = await readBrowser(key);
+    if (live) {
+      await bringDue(ports, live);
+    }
+    return row;
   });
+};
+
+/** The agents' own browsers holding none of their project's copies, for a sign-in being made there ({@link keepBare}). */
+const bare = new Set<BrowserKey>();
+
+/** Nothing is brought into agent's own browser `key` from here on ({@link bringDue}), one under way ended: a sign-in is made there with nothing of its project's beside it. */
+export const keepBare = async (key: BrowserKey): Promise<void> => {
+  bare.add(key);
+  await withRecord(key, () => Promise.resolve());
+};
+
+/** The sign-in agent's own browser `key` was kept bare for is over: what is due is brought again. */
+export const endBare = (key: BrowserKey): void => {
+  bare.delete(key);
+};
+
+/**
+ * An agent's own browser brought what is due of its project's sign-ins
+ * ({@link BrowserRecord.due}), under its lock: the sites' stores read from
+ * the browser it shares otherwise (woken for it), and laid in place of what
+ * it had of them. Never a site its agent alone holds, and never one a
+ * sign-in given to every project is on: the hub carries those itself, so it
+ * knows where each is (hub kept-sign-ins.ts). What is due stays due while
+ * the person holds the project's browser, whose sign-in is not handed back
+ * yet, and is brought once they let go ({@link dueOf}).
+ */
+const bringDue = async (
+  ports: BrowserPorts,
+  record: BrowserRecord
+): Promise<void> => {
+  const { due, key } = record;
+  const door = doorOf(key);
+  if (!(door && due) || record.over || record.takeover || bare.has(key)) {
+    return;
+  }
+  const shared = await sharedKeyOf(door, ports.machineId);
+  const kept = await readBrowser(shared);
+  if (kept?.takeover) {
+    return;
+  }
+  const from = kept ? await wakeBrowser(ports, shared) : undefined;
+  const projects = sitesHeld(from, "project");
+  const stays = new Set([
+    ...sitesHeld(record, "agent"),
+    ...sitesHeld(from, "everyone"),
+    // One given to every project gives way to one made for this project since.
+    ...[...sitesHeld(record, "everyone")].filter((site) => !projects.has(site)),
+  ]);
+  const dueSites =
+    due === "all" ? undefined : new Set(due.map((one) => siteOfOrigin(one)));
+  const wanted = {
+    site: (site: string) => !stays.has(site) && (dueSites?.has(site) ?? true),
+    origins: due === "all" ? (record.copied ?? []) : due,
+  };
+  const at = (one: BrowserRecord): string =>
+    `http://127.0.0.1:${portsOf(one).devtools}`;
+  const stores = from ? await readSignIns(at(from), wanted) : undefined;
+  await clearSignIns(at(record), wanted, async () => {
+    if (stores) {
+      await writeSignIns(at(record), stores);
+    }
+  });
+  const { due: _due, ...now } = (await readBrowser(key)) ?? record;
+  await writeBrowser({
+    ...now,
+    copied: [
+      ...new Set([
+        ...(now.copied ?? []),
+        ...[...(stores?.storage ?? []), ...(stores?.databases ?? [])].map(
+          ({ origin }) => origin
+        ),
+      ]),
+    ],
+    signIns: now.signIns?.map((one) =>
+      one.share === "everyone"
+        ? { ...one, sites: one.sites.filter((site) => !wanted.site(site)) }
+        : one
+    ),
+  });
+  console.info(
+    `[browser] ${key}: ${stores ? `${stores.cookies.length} cookie(s), ${stores.storage.length} origin(s)' localStorage and ${stores.databases.length} origin(s)' IndexedDB of ${shared} copied in` : `nothing of ${shared} left in it`}`
+  );
+};
+
+/**
+ * `origins`' sites, or `all`, of the project's sign-ins due in agent's own
+ * browser `key`: brought now where it runs, else as it next starts.
+ */
+export const dueOf = async (
+  ports: BrowserPorts,
+  key: BrowserKey,
+  origins: "all" | readonly string[]
+): Promise<void> => {
+  await changeBrowser(key, ({ due, ...record }) => ({
+    ...record,
+    due:
+      origins === "all" || due === "all"
+        ? "all"
+        : [...new Set([...(due ?? []), ...origins])],
+  }));
+  await bringNow(ports, key);
+};
+
+/** What is due in agent's own browser `key` brought, where it runs ({@link bringDue}). */
+export const bringNow = async (
+  ports: BrowserPorts,
+  key: BrowserKey
+): Promise<void> => {
+  if (!(await readBrowser(key))?.due) {
+    return;
+  }
+  await withRecord(key, async (record) => {
+    const host = record.state === "live" ? await hostOf(record) : undefined;
+    if (host && (await host.running(record))) {
+      await bringDue(ports, record);
+    }
+  });
+};
+
+/** The agents' own browsers whose doors share `key` otherwise: a project's sign-in is theirs too. */
+export const ownBrowsersOf = async (
+  ports: BrowserPorts,
+  key: BrowserKey
+): Promise<BrowserRecord[]> => {
+  const own = (await allBrowsers()).filter((record) => !record.over);
+  const theirs = await Promise.all(
+    own.map(async (record) => {
+      const door = doorOf(record.key);
+      return door && (await sharedKeyOf(door, ports.machineId)) === key;
+    })
+  );
+  return own.filter((_, at) => theirs[at]);
 };
 
 /** A runtime's or a process's refusal to bind a port another socket holds. */
@@ -751,41 +962,35 @@ const reserved = async (key: BrowserKey): Promise<BrowserRecord> => {
   if (kept) {
     return kept;
   }
-  await makeFolder(browserDir(key), { mode: 0o700 });
-  const fd = openLockFile(join(browserDir(key), "lock"), true);
-  try {
-    // The lock taken, or the record another process made while it held it.
-    const looked = await runPromise(
-      lookUntil(
-        { every: RESERVE_POLL_MS, deadlineMs: RESERVE_MS },
-        fromPromise(
-          async (): Promise<
-            { locked: true } | { made: BrowserRecord } | undefined
-          > => {
-            if (tryLock(fd)) {
-              return { locked: true };
-            }
-            const made = await readBrowser(key);
-            return made ? { made } : undefined;
+  // The lock taken, or the record another process made while it held it.
+  const looked = await runPromise(
+    lookUntil(
+      { every: RESERVE_POLL_MS, deadlineMs: RESERVE_MS },
+      fromPromise(
+        async (): Promise<
+          { fd: number } | { made: BrowserRecord } | undefined
+        > => {
+          const fd = await tryLockOf(key);
+          if (fd !== undefined) {
+            return { fd };
           }
-        )
+          const made = await readBrowser(key);
+          return made ? { made } : undefined;
+        }
       )
+    )
+  );
+  if (looked.kind === "deadline") {
+    throw new Error(
+      `The browser ${key} is held by another process of this machine, which made no record of it in ${RESERVE_MS / 1000} s.`
     );
-    if (looked.kind === "deadline") {
-      throw new Error(
-        `The browser ${key} is held by another process of this machine, which made no record of it in ${RESERVE_MS / 1000} s.`
-      );
-    }
-    if ("made" in looked.value) {
-      return looked.value.made;
-    }
-    return (
-      (await readBrowser(key)) ??
-      (await recordFor(key, key, (await hostFor()).kind))
-    );
-  } finally {
-    unlock(fd);
   }
+  if ("made" in looked.value) {
+    return looked.value.made;
+  }
+  return holding(looked.value.fd, async () =>
+    recordFor(key, key, (await hostFor()).kind)
+  );
 };
 
 /**
@@ -816,24 +1021,12 @@ export const stopBrowser = async (
   ports: BrowserPorts,
   key: BrowserKey
 ): Promise<BrowserRow | null> => {
-  // A key this machine never kept gets no dir of its own for asking.
-  if (!(await readBrowser(key))) {
-    return null;
-  }
-  return withBrowser(key, async () => {
-    const record = await readBrowser(key);
-    if (!record) {
-      return null;
-    }
+  const row = await withRecord(key, async (record) => {
     starting.set(key, { state: "stopping" });
     told(ports);
     try {
       await stopOn(record);
-      const asleep: BrowserRecord = {
-        ...record,
-        state: "asleep",
-        takeover: null,
-      };
+      const asleep = asleepOf(record);
       await writeBrowser(asleep);
       console.info(`[browser] ${key} asleep`);
       starting.delete(key);
@@ -843,33 +1036,86 @@ export const stopBrowser = async (
       told(ports);
     }
   });
+  return row ?? null;
 };
 
-/** Stops the browser of `key` and deletes its profile and record. */
+/**
+ * Stops the browser of `key` and deletes its profile and record, all under
+ * its lock: whoever waits on it (its links dropped as it went) finds none.
+ */
 export const removeBrowser = async (
   ports: BrowserPorts,
   key: BrowserKey
 ): Promise<void> => {
-  if (!(await readBrowser(key))) {
+  const removed = await withRecord(key, async (record) => {
+    const host = await hostOf(record);
+    if (!host) {
+      throw new Error(
+        `${key}'s profile is a volume of the container runtime, which does not answer now: start it, then remove the browser again.`
+      );
+    }
+    await host.remove(record);
+    const owns = await ownBrowsersOf(ports, key);
+    await stopGate(key);
+    await closeDoor(key);
+    await forgetBrowser(key);
+    return { owns };
+  });
+  if (!removed) {
     return;
   }
-  await withBrowser(key, async () => {
-    const record = await readBrowser(key);
-    if (record) {
-      const host = await hostOf(record);
-      if (!host) {
-        throw new Error(
-          `${key}'s profile is a volume of the container runtime, which does not answer now: start it, then remove the browser again.`
-        );
-      }
-      await host.remove(record);
-    }
-  });
-  stopGate(key);
-  await closeDoor(key);
-  await forgetBrowser(key);
   console.info(`[browser] ${key} removed`);
   told(ports);
+  // Its sign-ins are forgotten in the copies its agents' own browsers hold.
+  for (const { key: own } of removed.owns) {
+    await dueOf(ports, own, "all").catch((error: unknown) =>
+      console.warn(`[browser] ${own} kept ${key}'s sign-ins: ${why(error)}`)
+    );
+  }
+};
+
+/** The browsers being removed now ({@link removeOver}). */
+const beingRemoved = new Set<BrowserKey>();
+
+/**
+ * Removes every browser that is over: one marked so (its chat ended, its
+ * sign-in was carried or never made), an agent's own whose door is gone, and
+ * one made for a sign-in that holds none and that nobody held for
+ * {@link UNUSED_MS}. Never one the person holds: it goes once they let go.
+ * One whose host does not answer stays marked, and is tried at each tick.
+ */
+const removeOver = async (ports: BrowserPorts): Promise<void> => {
+  for (const record of await allBrowsers()) {
+    const { key } = record;
+    if (
+      record.takeover ||
+      beingRemoved.has(key) ||
+      starting.has(key) ||
+      !(await isOver(record))
+    ) {
+      continue;
+    }
+    beingRemoved.add(key);
+    await removeBrowser(ports, key)
+      .catch((error: unknown) =>
+        console.warn(`[browser] ${key} is over but not removed: ${why(error)}`)
+      )
+      .finally(() => beingRemoved.delete(key));
+  }
+};
+
+const isOver = async (record: BrowserRecord): Promise<boolean> => {
+  if (record.over) {
+    return true;
+  }
+  const door = doorOf(record.key);
+  if (door && !(await Bun.file(gateTokenFile(door)).exists())) {
+    return true;
+  }
+  const unused = door
+    ? sitesHeld(record, "agent").size === 0
+    : isSignInKey(record.key) && !record.signIns?.length;
+  return unused && Date.now() - record.lastUsedAt > UNUSED_MS;
 };
 
 /**
@@ -884,10 +1130,8 @@ const readBack = async (ports: BrowserPorts): Promise<void> => {
     if (starting.has(record.key)) {
       continue;
     }
-    await withBrowser(record.key, async () => {
-      const now = await readBrowser(record.key);
+    await withRecord(record.key, async (now) => {
       if (
-        !now ||
         now.state === "asleep" ||
         (now.state === "failed" && !now.runtimeAway)
       ) {
@@ -900,7 +1144,7 @@ const readBack = async (ports: BrowserPorts): Promise<void> => {
         return;
       }
       if (!(await host.running(now))) {
-        await writeBrowser({ ...now, state: "asleep", takeover: null });
+        await writeBrowser(asleepOf(now));
       } else if (now.state === "live" && !(await devtoolsAnswers(now, host))) {
         silent.push(now.key);
       }
@@ -934,9 +1178,8 @@ const reviveBrowser = (ports: BrowserPorts, key: BrowserKey): Promise<void> =>
 
 /** {@link reviveBrowser}'s one revival of `key`: it never rejects. */
 const revive = (ports: BrowserPorts, key: BrowserKey): Promise<void> =>
-  withBrowser(key, async () => {
-    const record = await readBrowser(key);
-    if (record?.state !== "live") {
+  withRecord(key, async (record) => {
+    if (record.state !== "live") {
       return;
     }
     const host = await hostOf(record);
@@ -945,7 +1188,7 @@ const revive = (ports: BrowserPorts, key: BrowserKey): Promise<void> =>
       return;
     }
     if (!(await host.running(record))) {
-      await writeBrowser({ ...record, state: "asleep", takeover: null });
+      await writeBrowser(asleepOf(record));
       told(ports);
       return;
     }
@@ -1119,9 +1362,8 @@ const moveIntoContainer = (
   key: BrowserKey,
   answering: Runtime
 ): Promise<void> =>
-  withBrowser(key, async () => {
-    const record = await readBrowser(key);
-    if (!(record && atRest(record))) {
+  withRecord(key, async (record) => {
+    if (!atRest(record)) {
       return;
     }
     const container = new ContainerHost(answering);
@@ -1140,7 +1382,10 @@ const moveIntoContainer = (
       if (!(from.state === "live" && (await local.running(from)))) {
         from = await local.start(from, { progress: () => undefined });
       }
-      const signIns = await readSignIns(local.devtoolsUrl(from));
+      const signIns = await readSignIns(local.devtoolsUrl(from), {
+        site: () => true,
+        origins: (from.signIns ?? []).flatMap((one) => one.origins),
+      });
       // The local profile goes once the move is done, so a store that can't
       // be read keeps the browser here.
       const unread = signIns.uncarried.filter((one) => !one.tooLarge);
@@ -1223,10 +1468,9 @@ const startAgainOnNetwork = (
   key: BrowserKey,
   now: MachineNetwork
 ): Promise<void> =>
-  withBrowser(key, async () => {
-    const record = await readBrowser(key);
+  withRecord(key, async (record) => {
     if (!(
-      record?.state === "live" && startAgainDue(record.container?.network, now)
+      record.state === "live" && startAgainDue(record.container?.network, now)
     )) {
       return;
     }
@@ -1360,6 +1604,7 @@ const tick = async (ports: BrowserPorts): Promise<void> => {
   // After the records are read back: a container the machine's restart
   // stopped is asleep then, and only a running one starts again.
   await followAsPlaced(ports, found);
+  await removeOver(ports);
   await idleDown(ports);
   await tell(ports);
 };
@@ -1392,7 +1637,7 @@ export const watchBrowsers = async (
   await gatesNow(ports);
   listenGates();
   const records = watch(browsersDir(), { recursive: true }, (_event, name) => {
-    if (name?.endsWith("record.json")) {
+    if (name && isRecordChange(name)) {
       gatesAsWritten(ports);
     }
   });

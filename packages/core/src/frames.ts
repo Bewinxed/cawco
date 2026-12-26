@@ -11,6 +11,7 @@ import type {
   BrowserFrame,
   BrowserHandedBackFrame,
   BrowserListFrame,
+  KeptSignInsFrame,
   ListedBrowser,
   PasskeyAdvertFrame,
   PasskeyQrFrame,
@@ -593,12 +594,15 @@ export interface HarnessFailed {
  * path an `fs` request names is not there (its error's `ENOENT`);
  * `commit-gone`, a workspace's cut again found `origin` no longer holds the
  * commit it retired on (core workspace/controls.ts `CutCommitGone`);
+ * `page-moved`, a sign-in's page opened on another origin in the browser of
+ * those who keep it (core browser.ts `SignInPageMoved`);
  * `unknown`, any other refusal, its message as it was said.
  */
 export type ControlRefusal =
   | { kind: "not-running"; message: string }
   | { kind: "missing"; message: string }
   | { kind: "commit-gone"; message: string }
+  | { kind: "page-moved"; landed: string | null; message: string }
   | {
       kind: "unknown";
       message: string;
@@ -1043,6 +1047,8 @@ export type FramePayload =
   | PasskeyQrFrame
   /** Hub-originated: every browser of the fleet, whole, on each change. */
   | BrowserListFrame
+  /** Hub-originated: every sign-in the person gave one agent or every project, whole, on each change, to their own sockets alone. */
+  | KeptSignInsFrame
   /** Passkey relay status for a browser: a daemon's word on its ceremony or its scan, and the hub's to every dashboard. */
   | PasskeyStatusFrame
   /** Daemon-originated: the stream relay on the machine, whole, on each change. */

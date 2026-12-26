@@ -3,7 +3,7 @@
  * hub's record (asks.ts) and the frame that carries it (frames.ts) read
  * them: a browser to take over, and a sign-in to a fleet MCP server.
  */
-import type { BrowserKey } from "./browser";
+import type { SharedBrowserKey, SignInShare } from "./browser";
 
 /**
  * A browser ask (Projects spec §5.11): a session asks the person to take
@@ -18,13 +18,16 @@ import type { BrowserKey } from "./browser";
 export interface BrowserAskFrame {
   /** The browser artifact in the asking session's panel: Take over opens the panel on it. */
   artifactId: string;
-  key: BrowserKey;
+  /** The browser the asking session shares; its own, while it has one, is the hub's to know (core asks.ts `pinned`). */
+  key: SharedBrowserKey;
   /** The machine the browser runs on: the asking session's. */
   machineId: string;
   /** The page's origin the agent named, `scheme://host[:port]`. */
   origin: string;
   /** One sentence: what the person is needed for. */
   reason: string;
+  /** Said of a sign-in alone: who the agent asks may keep it, and why when that is not its project. */
+  share?: { share: SignInShare; why?: string };
   /** What the page's site is, in a few words ("Porkbun, the domain registrar"); absent on an ask put before agents said it. */
   site?: string;
 }

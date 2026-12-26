@@ -4900,6 +4900,53 @@
         }
       }
     },
+    "/api/browser-sign-ins/{id}/take-back": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "postApiBrowserSignInsByIdTakeBack",
+        "responses": {
+          "200": {
+            "description": "postApiBrowserSignInsByIdTakeBack 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiBrowserSignInsByIdTakeBack200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiBrowserSignInsByIdTakeBack 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiBrowserSignInsByIdTakeBack404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiBrowserSignInsByIdTakeBack 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiBrowserSignInsByIdTakeBack422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/browsers": {
       "get": {
         "operationId": "getApiBrowsers",
@@ -5528,6 +5575,14 @@
                   },
                   "requestId": {
                     "minLength": 1,
+                    "type": "string"
+                  },
+                  "share": {
+                    "enum": [
+                      "agent",
+                      "everyone",
+                      "project"
+                    ],
                     "type": "string"
                   }
                 }
@@ -43339,7 +43394,8 @@
             "type": "string"
           },
           "key": {
-            "$ref": "#/components/schemas/BrowserKey"
+            "$ref": "#/components/schemas/SharedBrowserKey",
+            "description": "The browser the asking session shares; its own, while it has one, is the hub's to know (core asks.ts `pinned`)."
           },
           "machineId": {
             "description": "The machine the browser runs on: the asking session's.",
@@ -43352,6 +43408,21 @@
           "reason": {
             "description": "One sentence: what the person is needed for.",
             "type": "string"
+          },
+          "share": {
+            "description": "Said of a sign-in alone: who the agent asks may keep it, and why when that is not its project.",
+            "type": "object",
+            "properties": {
+              "share": {
+                "$ref": "#/components/schemas/SignInShare"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "share"
+            ]
           },
           "site": {
             "description": "What the page's site is, in a few words (\"Porkbun, the domain registrar\"); absent on an ask put before agents said it.",
@@ -43375,6 +43446,11 @@
             "items": {
               "$ref": "#/components/schemas/BrowserRow"
             }
+          },
+          "keepsSignIns": {
+            "description": "The machine makes a sign-in where those who keep it alone reach it ({@link SignInShare}); absent from an agent that would leave every one with the project.",
+            "const": true,
+            "type": "boolean"
           },
           "kind": {
             "type": "string",
@@ -43414,6 +43490,10 @@
           "requestId": {
             "description": "The browser ask the take-over answered, when it answered one.",
             "type": "string"
+          },
+          "signIn": {
+            "$ref": "#/components/schemas/SignInHandedBack",
+            "description": "What a sign-in's hand-back came to, for its ask's session."
           }
         },
         "required": [
@@ -43444,6 +43524,10 @@
             "description": "The browser ask the take-over answered, when it answered one.",
             "type": "string"
           },
+          "signIn": {
+            "$ref": "#/components/schemas/SignInHandedBack",
+            "description": "What a sign-in's hand-back came to, for its ask's session."
+          },
           "why": {
             "$ref": "#/components/schemas/BrowserHandedBackFrameWhy"
           }
@@ -43472,8 +43556,12 @@
         ]
       },
       "BrowserKey": {
-        "description": "Which browser: a project's, or the machine's for sessions outside any project.",
+        "description": "Which browser: a project's, or the machine's for sessions outside any\nproject; one agent's own (`agent:<its door>`, agent door.ts), which holds\nthe sign-ins the person gave it alone; or one made for a single sign-in\nevery project gets (`signin:<its ask>`), which no agent has a door to and\nwhich goes once that sign-in is carried (agent sign-in-browsers.ts).",
         "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^agent:.*$"
+          },
           {
             "type": "string",
             "pattern": "^machine:.*$"
@@ -43481,6 +43569,10 @@
           {
             "type": "string",
             "pattern": "^project:.*$"
+          },
+          {
+            "type": "string",
+            "pattern": "^signin:.*$"
           }
         ]
       },
@@ -43585,6 +43677,13 @@
               "what"
             ]
           },
+          "signIns": {
+            "description": "The sign-ins it holds for one agent alone or for every project; absent for none.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserSignIn"
+            }
+          },
           "state": {
             "$ref": "#/components/schemas/BrowserState"
           },
@@ -43663,6 +43762,41 @@
         "enum": [
           "docker",
           "podman"
+        ]
+      },
+      "BrowserSignIn": {
+        "description": "A sign-in a browser holds for its ask, as its machine keeps it: one the\nperson gave the browser's agent alone (`agent`), or a copy of one they\ngave every project (`everyone`). A project's own are not listed: they are\nthe browser's, as they were before a sign-in named who keeps it.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "The browser ask it was made for.",
+            "type": "string"
+          },
+          "origin": {
+            "description": "The page's origin the ask named.",
+            "type": "string"
+          },
+          "share": {
+            "$ref": "#/components/schemas/Exclude_1"
+          },
+          "since": {
+            "description": "When it was made, ms epoch.",
+            "type": "number"
+          },
+          "sites": {
+            "description": "Every site it is on here, by registrable domain: the asked one, and each the person's page went through (an identity provider's).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "origin",
+          "share",
+          "since",
+          "sites"
         ]
       },
       "BrowserState": {
@@ -45804,6 +45938,27 @@
                     "enum": [
                       "not-running"
                     ]
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "message"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "page-moved"
+                    ]
+                  },
+                  "landed": {
+                    "type": "string"
                   },
                   "message": {
                     "type": "string"
@@ -48441,6 +48596,13 @@
         ]
       },
       "Exclude_1": {
+        "type": "string",
+        "enum": [
+          "agent",
+          "everyone"
+        ]
+      },
+      "Exclude_2": {
         "type": "string",
         "enum": [
           "answered",
@@ -52369,6 +52531,9 @@
             "$ref": "#/components/schemas/InstancesFrame"
           },
           {
+            "$ref": "#/components/schemas/KeptSignInsFrame"
+          },
+          {
             "$ref": "#/components/schemas/MadeChangedFrame"
           },
           {
@@ -52523,6 +52688,7 @@
             "hub_auth": "#/components/schemas/HubAuthFrame",
             "installs": "#/components/schemas/InstallsFrame",
             "instances": "#/components/schemas/InstancesFrame",
+            "kept_sign_ins": "#/components/schemas/KeptSignInsFrame",
             "made.changed": "#/components/schemas/MadeChangedFrame",
             "move_progress": "#/components/schemas/MoveProgressFrame",
             "moves": "#/components/schemas/MovesFrame",
@@ -56178,6 +56344,101 @@
         "required": [
           "command",
           "pid"
+        ]
+      },
+      "KeptSignIn": {
+        "description": "A sign-in the person gave one agent alone, or every project, as Settings\nlists it. A project's own is none: it is its browser's.",
+        "type": "object",
+        "properties": {
+          "asker": {
+            "description": "The chat that asked: whose it is alone, for `agent`.",
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "instanceId",
+              "title"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "left": {
+            "description": "Once it is taken back: each machine it is still on, away or not yet done with it.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "away": {
+                  "type": "boolean"
+                },
+                "machineName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "away",
+                "machineName"
+              ]
+            }
+          },
+          "projectId": {
+            "description": "The project of the chat that asked; null for one outside any.",
+            "type": "string"
+          },
+          "share": {
+            "$ref": "#/components/schemas/Exclude_1"
+          },
+          "since": {
+            "description": "When it was made, ms epoch.",
+            "type": "number"
+          },
+          "site": {
+            "description": "What the site is, in the asking agent's words, else its address.",
+            "type": "string"
+          },
+          "sites": {
+            "description": "Every site it is on, by registrable domain, the one signed in to first.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "share",
+          "since",
+          "site",
+          "sites"
+        ]
+      },
+      "KeptSignInsFrame": {
+        "description": "Hub-originated, to the person's own sockets alone: every sign-in they gave one agent or every project, whole, as the socket opens and on each change.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "kept_sign_ins"
+            ]
+          },
+          "signIns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptSignIn"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "signIns"
         ]
       },
       "Kind": {
@@ -69633,12 +69894,25 @@
             "$ref": "#/components/schemas/DelegateEventBaseRequestKind"
           },
           "status": {
-            "$ref": "#/components/schemas/Exclude_1"
+            "$ref": "#/components/schemas/Exclude_2"
           }
         },
         "required": [
           "requestId",
           "status"
+        ]
+      },
+      "SharedBrowserKey": {
+        "description": "A browser several agents share: a project's, or the machine's for sessions outside any project.",
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^machine:.*$"
+          },
+          {
+            "type": "string",
+            "pattern": "^project:.*$"
+          }
         ]
       },
       "SharedPiece": {
@@ -69980,6 +70254,43 @@
           "at",
           "provider",
           "words"
+        ]
+      },
+      "SignInHandedBack": {
+        "description": "What a sign-in's hand-back came to, for its ask's session.",
+        "type": "object",
+        "properties": {
+          "pages": {
+            "description": "The origins of the pages the asking agent has in its browser now, open or about to open again.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "share": {
+            "$ref": "#/components/schemas/SignInShare"
+          },
+          "sites": {
+            "description": "The sites it is on; none when nothing was signed in.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "pages",
+          "share",
+          "sites"
+        ]
+      },
+      "SignInShare": {
+        "description": "Who keeps a sign-in made in an agent's browser: the asking agent alone, its project (its machine's sessions outside any project, for one outside any), or every project.",
+        "type": "string",
+        "enum": [
+          "agent",
+          "everyone",
+          "project"
         ]
       },
       "SignInStart": {
@@ -148616,6 +148927,92 @@
           "type"
         ]
       },
+      "postApiBrowserSignInsByIdTakeBack200": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "postApiBrowserSignInsByIdTakeBack404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "sign-in-gone"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiBrowserSignInsByIdTakeBack422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
       "postApiBrowsersByKeyHandback400": {
         "type": "object",
         "properties": {
@@ -150446,39 +150843,115 @@
         ]
       },
       "postApiBrowsersByKeyTakeover409": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "browser-machine-unnamed"
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "browser-machine-unnamed"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
             ]
           },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              409
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "sign-in-agent-older"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
             ]
           },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "sign-in-page-moved"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
         ]
       },
       "postApiBrowsersByKeyTakeover422": {

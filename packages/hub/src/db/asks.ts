@@ -21,6 +21,7 @@ import {
   ACT_KEPT,
   type ActKept,
   type AskAnswer,
+  type AskedBrowser,
   type AskKept,
   type AskKind,
   type AskRecord,
@@ -63,10 +64,16 @@ export interface AsksDb {
   /**
    * The person's answer, with the start of what it carries when it allows
    * (core asks.ts `carries`), in one transaction; undefined when no ask has `id`, or its row does not read as one.
+   * A take-over keeps the browser the person `holds` for it.
    */
   readonly answer: (
     id: string,
-    answer: { at: number; by: AskAnswer; result: AskResult }
+    answer: {
+      at: number;
+      by: AskAnswer;
+      holds?: AskedBrowser["taken"];
+      result: AskResult;
+    }
   ) => AskAnswered | undefined;
   /** `instanceId`'s answered questions, the newest answer first, `count` at most. */
   readonly answeredOf: (instanceId: string, count: number) => AskRecord[];
@@ -433,7 +440,7 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
         })
         .run();
     },
-    answer: (id, answer) =>
+    answer: (id, { holds, ...answer }) =>
       db.transaction(() => {
         const row = read(id);
         const ask = row && recordOf(row);
@@ -449,6 +456,9 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
             ...ask,
             state: "answered",
             answer,
+            ...(holds && ask.asked.kind === "browser"
+              ? { asked: { ...ask.asked, taken: holds } }
+              : {}),
             ...(answer.result.behavior === "allow" && carries(ask.asked.kind)
               ? { carried: { startedAt: answer.at } }
               : {}),

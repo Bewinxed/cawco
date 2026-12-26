@@ -140,7 +140,7 @@ public enum Words {
             Section(slug: "phone", group: "Hub", label: "Phone", purpose: "Pushes to the CawCo app when something needs you", counted: false, badge: "fleet-faults", icon: "smartphone-bold-duotone", hue: "mark-2"),
             Section(slug: "devices", group: "Hub", label: "Devices", purpose: "Which browsers, apps and machines may run your fleet, and what Find shows on them", counted: false, badge: "fleet-faults", icon: "lock-keyhole-minimalistic-bold-duotone", hue: "mark-1"),
             Section(slug: "previews", group: "Hub", label: "Previews", purpose: "How a session's previews are reached, each on an origin of its own", counted: false, badge: "fleet-faults", icon: "square-top-down-bold-duotone", hue: "mark-4"),
-            Section(slug: "browsers", group: "Hub", label: "Browsers", purpose: "The stream relay a browser's take-over reaches you through, from any network", counted: false, badge: "fleet-faults", icon: "global-bold-duotone", hue: "mark-4"),
+            Section(slug: "browsers", group: "Hub", label: "Browsers", purpose: "Who can use your browser sign-ins, and the stream relay a take-over reaches you through", counted: false, badge: "fleet-faults", icon: "global-bold-duotone", hue: "mark-4"),
             Section(slug: "updates", group: "Hub", label: "Updates", purpose: "The builds your machines run, and when they install them", counted: false, badge: "updates-waiting", icon: "download-bold-duotone", hue: "mark-4"),
             Section(slug: "feedback", group: "Hub", label: "Feedback to CawCo", purpose: "Whether agents report trouble with CawCo's tools", counted: false, badge: "fleet-faults", icon: "bug-bold-duotone", hue: "mark-2"),
         ]
@@ -1573,7 +1573,7 @@ public enum Words {
     public enum Asks {
         // packages/core/src/words/asks.ts `askWords`
         /// A browser ask's consequence, before the person hands it over.
-        public static let browserHeld = "No agent can see or use this browser until you hand it back."
+        public static let browserHeld = "No agent sees this until you hand it back."
 
         /// The card's title, as a screen reader names it.
         public static func permissionFrom(who: String) -> String {

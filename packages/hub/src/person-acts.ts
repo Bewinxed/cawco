@@ -26,7 +26,8 @@
  *   (project-settings.ts `add_place`; the owner's pick "Caw adds it",
  *   ask_9daa1b1f, 2026-12-20). These requests stay refused to every agent's
  *   browser, Caw's among them: its tool is its one way;
- * - passkeys, and a browser's take-over, hand-back and forgotten sign-ins;
+ * - passkeys, and a browser's take-over, hand-back, forgotten sign-ins and
+ *   the ones they shared, taken back;
  * - install codes, and the person's preview pass (an agent's is its own,
  *   from `artifact_browse`).
  *
@@ -60,6 +61,8 @@ const SIGN_IN = "A sign-in, and the keys it keeps, is the person's alone.";
 const PASSKEY = "Passkeys are the person's alone.";
 const TAKEOVER = "Only the person takes over a browser.";
 const FORGET = "Only the person forgets a browser's sign-ins.";
+const TAKE_BACK =
+  "Who keeps a browser sign-in is the person's to say, and theirs alone to take back.";
 const INSTALL = "An install and its one-time code are the person's alone.";
 const PREVIEW_PASS =
   "The person's preview pass is theirs alone: an agent opens a preview at the address artifact_browse answers.";
@@ -160,6 +163,11 @@ const PERSON_ACTS: readonly PersonAct[] = [
   { method: "*", path: /^\/api\/browsers\/[^/]+\/remove$/u, words: FORGET },
   {
     method: "*",
+    path: /^\/api\/browser-sign-ins(?:\/.*)?$/u,
+    words: TAKE_BACK,
+  },
+  {
+    method: "*",
     path: /^\/api\/browsers\/[^/]+\/passkey-advert$/u,
     words: PASSKEY,
   },
@@ -211,7 +219,7 @@ export const fleetSettingWrite = (method: string, path: string): boolean =>
  * The dashboard frames that carry the person's own material, which no
  * socket but the person's is sent (wire-socket.ts `limitLine`): the
  * installs and their one-time codes, the pairings and waiting machines,
- * and the passkeys.
+ * the passkeys, and the browser sign-ins they shared.
  */
 const PERSON_FRAMES: ReadonlySet<string> = new Set([
   "installs",
@@ -219,6 +227,7 @@ const PERSON_FRAMES: ReadonlySet<string> = new Set([
   "passkey_qr",
   "passkey_status",
   "passkey_advert",
+  "kept_sign_ins",
 ]);
 
 /** Whether a socket that is not the person's is sent `message` ({@link PERSON_FRAMES}). */

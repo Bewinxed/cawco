@@ -3357,6 +3357,25 @@
                   "reason": {
                     "type": "string"
                   },
+                  "share": {
+                    "type": "object",
+                    "properties": {
+                      "share": {
+                        "type": "string",
+                        "enum": [
+                          "agent",
+                          "project",
+                          "everyone"
+                        ]
+                      },
+                      "why": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "share"
+                    ]
+                  },
                   "site": {
                     "type": "string"
                   }
@@ -3527,6 +3546,43 @@
       "container",
       "local"
     ]
+  },
+  "browsers.sign_ins": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "share": {
+          "type": "string",
+          "enum": [
+            "agent",
+            "everyone"
+          ]
+        },
+        "since": {
+          "type": "number"
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "origin",
+        "share",
+        "since",
+        "sites"
+      ]
+    }
   },
   "browsers.state": {
     "type": "string",
@@ -9552,6 +9608,88 @@
       "workspace"
     ]
   },
+  "kept_sign_ins.carried": {
+    "type": "object",
+    "properties": {
+      "cookies": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      },
+      "databases": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "origin": {
+              "type": "string"
+            },
+            "snapshot": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "origin",
+            "snapshot"
+          ]
+        }
+      },
+      "storage": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "origin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "items",
+            "origin"
+          ]
+        }
+      }
+    },
+    "required": [
+      "cookies",
+      "databases",
+      "storage"
+    ]
+  },
+  "kept_sign_ins.own": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
+  "kept_sign_ins.sites": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
   "limit_compactions.kind": {
     "type": "string",
     "enum": [
@@ -13904,6 +14042,25 @@
               },
               "reason": {
                 "type": "string"
+              },
+              "share": {
+                "type": "object",
+                "properties": {
+                  "share": {
+                    "type": "string",
+                    "enum": [
+                      "agent",
+                      "project",
+                      "everyone"
+                    ]
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "share"
+                ]
               },
               "site": {
                 "type": "string"

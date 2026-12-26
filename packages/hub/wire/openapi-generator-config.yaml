@@ -88,6 +88,7 @@ typeOverrides:
     ErrorSaidKind: OpenEnums.ErrorSaidKind
     Exclude: OpenEnums.Exclude
     Exclude_1: OpenEnums.Exclude_1
+    Exclude_2: OpenEnums.Exclude_2
     ExternalActorKind: OpenEnums.ExternalActorKind
     ExternalRefState: OpenEnums.ExternalRefState
     FindConversationOutcome: OpenEnums.FindConversationOutcome
@@ -242,6 +243,7 @@ typeOverrides:
     SetChangeTableChange: OpenEnums.SetChangeTableChange
     SetItemRowKind: OpenEnums.SetItemRowKind
     SettingSource: OpenEnums.SettingSource
+    SignInShare: OpenEnums.SignInShare
     SigninKind: OpenEnums.SigninKind
     SigninState: OpenEnums.SigninState
     SlashCommandKind: OpenEnums.SlashCommandKind

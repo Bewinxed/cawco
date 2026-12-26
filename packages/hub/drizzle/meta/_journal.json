@@ -4152,6 +4152,13 @@
       "when": 1798293468151,
       "tag": "0600_move_whole_under_600k",
       "breakpoints": true
+    },
+    {
+      "idx": 601,
+      "version": "6",
+      "when": 1798297135353,
+      "tag": "0601_kept_sign_ins",
+      "breakpoints": true
     }
   ]
 }

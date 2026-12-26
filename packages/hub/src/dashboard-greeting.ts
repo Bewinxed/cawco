@@ -6,7 +6,8 @@
  * restart the hub, when one is, and
  * Recent's stored transcripts. Then the fleet's browsers, whole, to a page on this wire: a
  * browser view paints from them and follows each `browser_list` frame
- * after, never polling. Then each passkey QR still in time, which the
+ * after, never polling; and the sign-ins the person shared
+ * (kept-sign-ins.ts), to their own sockets. Then each passkey QR still in time, which the
  * take-over view draws over its stream.
  */
 import type { HubEnvelope } from "@cawco/core/envelopes";
@@ -26,6 +27,7 @@ type DashboardGreetingContext = Pick<
   | "projectOut"
   | "hubBuild"
   | "hubRun"
+  | "keptSignIns"
   | "moves"
   | "owedAfterBoard"
   | "shellNow"
@@ -121,6 +123,12 @@ export const createDashboardGreeting =
           verb: "frames",
           machineId: "hub",
           payload: { kind: "browser_list", browsers: ctx.browsers.list() },
+        } satisfies HubEnvelope<"frames">);
+        // The person's own: an agent's browser is sent none (person-acts.ts).
+        ctx.sendToClient(ws, {
+          verb: "frames",
+          machineId: "hub",
+          payload: { kind: "kept_sign_ins", signIns: ctx.keptSignIns.list() },
         } satisfies HubEnvelope<"frames">);
         // Then each passkey QR still in time, so a page opened or reloaded
         // after the prompt appeared still shows it over the take-over.

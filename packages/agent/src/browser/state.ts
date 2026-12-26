@@ -18,10 +18,10 @@
  */
 import { randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
-import { errnoCode } from "@cawco/core/absent";
+import { errnoCode, unlessGone } from "@cawco/core/absent";
 import { readWithin } from "@cawco/core/bounded";
 import {
   BROWSER_SLOTS,
@@ -30,13 +30,21 @@ import {
   type BrowserPorts,
   type BrowserRelay,
   type BrowserRow,
+  type BrowserSignIn,
   type BrowserState,
   browserSlug,
   isBrowserKey,
+  type SignInShare,
 } from "@cawco/core/browser";
 import type { MediaPath } from "@cawco/core/capabilities";
 import { browserPorts } from "@cawco/core/env-ports";
-import { lockBy, openLockFile, unlock } from "@cawco/core/flock";
+import {
+  isStillAt,
+  lockBy,
+  openLockFile,
+  tryLock,
+  unlock,
+} from "@cawco/core/flock";
 import { makeFolder } from "@cawco/core/folders";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import {
@@ -47,7 +55,6 @@ import {
 import { Effect } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { BrowserRecordSchema } from "../stored-shapes";
-import type { Uncarried } from "./sign-ins";
 
 /**
  * The machine's network as pasta copies it when a container starts: whether
@@ -112,11 +119,25 @@ export interface BrowserRecord {
     ports?: BrowserPorts;
     /** The runtime it was made on, as the record names it while that runtime is away. */
     runtime?: { endpoint: string; kind: "docker" | "podman" };
+    /**
+     * The most processes and threads its runtime lets it have (container-host.ts
+     * `TASKS`). One made for another, or its runtime's own, is made again.
+     */
+    tasks?: number;
     /** The STUN server neko's own ICE servers name (core `stunServer`): one made for another is made again. */
     stun?: string;
     userPassword: string;
     volume: string;
   };
+  /** The origins whose storage was copied in from its project's browser, an agent's own browser's alone: what a sign-in there clears first. */
+  copied?: string[];
+  /**
+   * What of its project's sign-ins is still to be copied in, an agent's own
+   * browser's alone ({@link BrowserKey} `agent:`): `all` as it is new, or
+   * the origins signed in to on the project since it last ran (browsers.ts
+   * `bringDue`).
+   */
+  due?: "all" | string[];
   /** `failed` because its hand-back gave up (shield.ts `giveUpHandBack`), not because it did not start; cleared by any later start. */
   handBackGaveUp?: true;
   /**
@@ -139,6 +160,8 @@ export interface BrowserRecord {
     spki?: string;
   };
   name: string;
+  /** Nothing is to be found in it any more: removed with its profile as soon as its host answers (browsers.ts `removeOver`), and no agent's door leads to it meanwhile. */
+  over?: true;
   /**
    * The stream relay's credential the hub's last `browser.start` brought: a
    * wake by the gate starts with it, so a container made again keeps its
@@ -155,15 +178,59 @@ export interface BrowserRecord {
    * Its container and volume are kept.
    */
   runtimeAway?: true;
+  /** The sign-ins it holds for one agent alone or for every project (core `BrowserSignIn`), each with every origin of its sites known to hold storage here: what a take-back clears. */
+  signIns?: HeldSignIn[];
   /**
    * Its place in BROWSER_PORTS, taken as it first starts and kept until it is
-   * removed. None while it was only reserved for a session's browser tool.
+   * removed. None while it was only reserved for a session's browser tool,
+   * and none for an agent's own browser at rest, so the ones that sleep keep
+   * no ports from the others.
    */
   slot?: number;
   state: BrowserState;
   takeover: BrowserRow["takeover"];
   why?: string;
 }
+
+/**
+ * A sign-in as a browser's record keeps it: the ones it tells the hub of
+ * (core `BrowserSignIn`), and in a project's browser each one made for that
+ * project (`project`), so an older one given to every project never takes
+ * its place (sign-in-browsers.ts `putSignIn`).
+ */
+export interface HeldSignIn extends Omit<BrowserSignIn, "share"> {
+  /** Every origin of its sites known to hold storage here: where the person's page went, and where an agent's page stood since. */
+  origins: string[];
+  /** Of `sites`, those signed in to rather than passed through (core `CarriedSignIn`): a sign-in's own browser's alone, until it is carried. */
+  own?: string[];
+  share: SignInShare;
+}
+
+/** The key of agent door `id`'s own browser. */
+export const agentKey = (id: string): BrowserKey => `agent:${id}`;
+
+/** The agent door whose own browser `key` is; undefined for any other browser. */
+export const doorOf = (key: BrowserKey): string | undefined =>
+  key.startsWith("agent:") ? key.slice("agent:".length) : undefined;
+
+/** Whether `key` is a browser made for one sign-in every project gets. */
+export const isSignInKey = (key: BrowserKey): boolean =>
+  key.startsWith("signin:");
+
+/** The sites of the sign-ins `record`'s browser holds for `share`. */
+export const sitesHeld = (
+  record: Pick<BrowserRecord, "signIns"> | undefined,
+  share: HeldSignIn["share"]
+): ReadonlySet<string> =>
+  new Set(
+    (record?.signIns ?? [])
+      .filter((one) => one.share === share)
+      .flatMap((one) => one.sites)
+  );
+
+/** Whether `record` is an agent's own browser its door leads to: one that holds a sign-in of its agent's, and is not over. */
+export const leadsTo = (record: BrowserRecord | undefined): boolean =>
+  !!record && !record.over && sitesHeld(record, "agent").size > 0;
 
 /** A host's part of a browser: the container's or the local Chromium's lifecycle. */
 export interface BrowserHost {
@@ -193,7 +260,7 @@ export interface BrowserHost {
     record: BrowserRecord,
     options: { relay?: BrowserRelay; progress: (row: Progress) => void }
   ) => Promise<BrowserRecord>;
-  /** Stops it, keeping its profile. */
+  /** Stops it, keeping its profile, with every sign-in in it (sign-ins.ts `closeChromium`). */
   stop: (record: BrowserRecord) => Promise<void>;
   /**
    * A second Chromium for one trace of the record's running browser (gate.ts
@@ -215,11 +282,6 @@ export interface TraceBrowser {
   close: () => Promise<void>;
   /** Its DevTools address on this machine, `http://127.0.0.1:<port>`. */
   devtools: string;
-}
-
-/** A trace's browser once it holds a copy of its project's sign-ins, but for what did not carry (sign-ins.ts). */
-export interface SignedInTraceBrowser extends TraceBrowser {
-  uncarried: Uncarried[];
 }
 
 /** A start's word while it pulls or builds the image. */
@@ -276,8 +338,10 @@ export const browserDir = (key: BrowserKey): string =>
 export const chromiumDir = (key: BrowserKey): string =>
   join(cawcoDataDir(), "chromium", browserSlug(key));
 
+const RECORD_FILE = "record.json";
+
 const recordFile = (key: BrowserKey): string =>
-  join(browserDir(key), "record.json");
+  join(browserDir(key), RECORD_FILE);
 
 /** The record of `key`, or undefined when it has none (or it is damaged, said once in the log). */
 export const readBrowser = async (
@@ -304,13 +368,53 @@ export const writeBrowser = async (record: BrowserRecord): Promise<void> => {
   );
 };
 
-/** Deletes `key`'s dirs: its record, its lock, and its local Chromium's profile and output. */
+/** What a removed browser's dir is renamed to before it is deleted: no browser's name. */
+const GONE = ".gone-";
+
+/** Whether a change at `name` in the browsers' dir is a record's: one written, or a removed browser's gone. */
+export const isRecordChange = (name: string): boolean =>
+  name.startsWith(GONE) || name.endsWith(RECORD_FILE);
+
+/**
+ * Deletes `key`'s dirs, under its lock ({@link withBrowser}): its local
+ * Chromium's profile and output, then its record and the lock itself. Those
+ * go at once, by their dir's name, so whoever waits on the lock finds no
+ * browser here, and a new one's dir is never the one deleted. A dir an ended
+ * process left so goes too.
+ */
 export const forgetBrowser = async (key: BrowserKey): Promise<void> => {
+  await rm(chromiumDir(key), { recursive: true, force: true });
+  await rename(
+    browserDir(key),
+    join(browsersDir(), `${GONE}${randomBytes(8).toString("hex")}`)
+  ).catch(unlessGone(undefined));
+  const left = (await readdir(browsersDir())).filter((name) =>
+    name.startsWith(GONE)
+  );
   await Promise.all(
-    [browserDir(key), chromiumDir(key)].map((dir) =>
-      rm(dir, { recursive: true, force: true })
+    left.map((name) =>
+      rm(join(browsersDir(), name), { recursive: true, force: true })
     )
   );
+};
+
+/**
+ * `key`'s record as `change` leaves it, written under its lock; undefined
+ * when it has none.
+ */
+export const changeBrowser = (
+  key: BrowserKey,
+  change: (record: BrowserRecord) => BrowserRecord
+): Promise<BrowserRecord | undefined> =>
+  withRecord(key, async (record) => {
+    const next = change(record);
+    await writeBrowser(next);
+    return next;
+  });
+
+/** `key`'s browser is over: no door leads to it from here on, and it is removed (browsers.ts `removeOver`). */
+export const endBrowser = async (key: BrowserKey): Promise<void> => {
+  await changeBrowser(key, (record) => ({ ...record, over: true }));
 };
 
 /** Every browser this machine keeps a record of. */
@@ -323,38 +427,103 @@ export const allBrowsers = async (): Promise<BrowserRecord[]> => {
   return records.filter((record): record is BrowserRecord => !!record);
 };
 
+/** This machine has no ports left for another browser: what a sign-in's own browser is refused with (sign-in-browsers.ts). */
+export class NoBrowserPlace extends Error {}
+
 /** How long a caller waits for a lock another holds before it says so. */
 const LOCK_WAIT_MS = 15 * 60_000;
 
 /**
- * Runs `work` holding the lock at `path`: a start takes minutes the first
+ * The lock file at `path`, open and held: a start takes minutes the first
  * time (the image), so a second caller waits for it rather than racing it.
+ * One deleted meanwhile, its browser removed ({@link forgetBrowser}), is
+ * opened again; its folder gone, that fails as any open there does.
  */
-const holding = async <T>(
-  path: string,
-  what: string,
-  work: () => Promise<T>
-): Promise<T> => {
-  const fd = openLockFile(path, true);
-  try {
-    if (!(await lockBy(fd, Date.now() + LOCK_WAIT_MS))) {
+const lockAt = async (path: string, what: string): Promise<number> => {
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    const fd = openLockFile(path, true);
+    if (!(await lockBy(fd, deadline))) {
+      unlock(fd);
       throw new Error(
         `${what} is held by another process of this machine for over ${LOCK_WAIT_MS / 60_000} minutes.`
       );
     }
+    if (isStillAt(fd, path)) {
+      return fd;
+    }
+    unlock(fd);
+  }
+};
+
+/** Runs `work`, then lets the lock held as `fd` go. */
+export const holding = async <T>(
+  fd: number,
+  work: () => Promise<T>
+): Promise<T> => {
+  try {
     return await work();
   } finally {
     unlock(fd);
   }
 };
 
-/** Runs `work` as the one process acting on `key`'s browser. */
+const lockFile = (key: BrowserKey): string => join(browserDir(key), "lock");
+
+/** `key`'s lock, held, its dir as it stands: a browser that has none has no lock to take. */
+const lockOf = (key: BrowserKey): Promise<number> =>
+  lockAt(lockFile(key), `The browser ${key}`);
+
+/** `key`'s lock taken now, its dir made when it has none; undefined while another holds it. */
+export const tryLockOf = async (
+  key: BrowserKey
+): Promise<number | undefined> => {
+  await makeFolder(browserDir(key), { mode: 0o700 });
+  const fd = openLockFile(lockFile(key), true);
+  if (tryLock(fd) && isStillAt(fd, lockFile(key))) {
+    return fd;
+  }
+  unlock(fd);
+};
+
+/** `key`'s lock, held, its dir made when it has none. */
+const lockMade = async (key: BrowserKey): Promise<number> => {
+  for (;;) {
+    await makeFolder(browserDir(key), { mode: 0o700 });
+    const fd = await lockOf(key).catch(unlessGone(undefined));
+    if (fd !== undefined) {
+      return fd;
+    }
+  }
+};
+
+/** Runs `work` as the one process acting on `key`'s browser, which it may make ({@link recordFor}). */
 export const withBrowser = async <T>(
   key: BrowserKey,
   work: () => Promise<T>
-): Promise<T> => {
-  await makeFolder(browserDir(key), { mode: 0o700 });
-  return holding(join(browserDir(key), "lock"), `The browser ${key}`, work);
+): Promise<T> => holding(await lockMade(key), work);
+
+/**
+ * Runs `work` on `key`'s record, as the one process acting on its browser;
+ * undefined when it has none. What acts on a browser that is there goes
+ * through here, so nothing it does late (a link that dropped, a tick) brings
+ * a removed one's record back.
+ */
+export const withRecord = async <T>(
+  key: BrowserKey,
+  work: (record: BrowserRecord) => Promise<T>
+): Promise<T | undefined> => {
+  if (!(await readBrowser(key))) {
+    return;
+  }
+  const fd = await lockOf(key).catch(unlessGone(undefined));
+  if (fd === undefined) {
+    return;
+  }
+  return holding(fd, async () => {
+    const record = await readBrowser(key);
+    return record && work(record);
+  });
 };
 
 /** Whether TCP `port` binds on every address now. */
@@ -443,8 +612,7 @@ export const slotted = async (
   }
   await makeFolder(browsersDir(), { mode: 0o700 });
   return holding(
-    join(browsersDir(), "slots.lock"),
-    "The browser ports",
+    await lockAt(join(browsersDir(), "slots.lock"), "The browser ports"),
     async () => {
       const taken = new Set((await allBrowsers()).map((one) => one.slot));
       for (let slot = 0; slot < BROWSER_SLOTS; slot += 1) {
@@ -459,7 +627,7 @@ export const slotted = async (
           return placed;
         }
       }
-      throw new Error(
+      throw new NoBrowserPlace(
         `Every browser port of this machine (${browserPorts(0).http}–${browserPorts(BROWSER_SLOTS - 1).door}) is taken by a browser that has run: stop and remove one first.`
       );
     }
@@ -499,6 +667,14 @@ export const portsOf = (
     ? all
     : { devtools: all.devtools, door: all.door };
 };
+
+/**
+ * How long a browser's DevTools has to answer whether it is up. One with
+ * nothing listening refuses at once; one that is silent is busy, with many
+ * pages open or on a loaded machine, and started again it would lose what
+ * its pages hold. Our call.
+ */
+export const DEVTOOLS_ASK_MS = 15_000;
 
 /** Whether `url` answers 2xx within `ms` (a server that is starting, or one asked whether it is up). */
 export const httpAnswers = async (

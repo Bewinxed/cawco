@@ -175,6 +175,7 @@ import type {
   Unstored,
 } from "./hub-shapes";
 import type { createKeepAliveScheduler, KeepAliveRow } from "./keep-alive";
+import type { KeptSignIns } from "./kept-sign-ins";
 import type { LabelledRow } from "./labels";
 import type { Laws } from "./laws";
 import type { HubLifetimeShape } from "./lifetime";
@@ -792,6 +793,7 @@ export interface ClosureContext {
   keptNextWords: (why: Kept, toName: string) => string;
   /** The release each kept CLI's copies are kept at, by tool id (tool-releases.ts `keptReleases`). */
   keptReleases: () => Record<string, string>;
+  keptSignIns: KeptSignIns;
   keptWarm: (machineId: string, ids: string[]) => string[];
   knownProviders: () => ProviderInfo[];
   lastRequestContext: Map<string, number>;

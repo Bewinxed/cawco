@@ -8,8 +8,62 @@
  * agent's ports, the daemon's {@link BrowserFrame} and the hub's commands.
  */
 
-/** Which browser: a project's, or the machine's for sessions outside any project. */
-export type BrowserKey = `project:${string}` | `machine:${string}`;
+/**
+ * Which browser: a project's, or the machine's for sessions outside any
+ * project; one agent's own (`agent:<its door>`, agent door.ts), which holds
+ * the sign-ins the person gave it alone; or one made for a single sign-in
+ * every project gets (`signin:<its ask>`), which no agent has a door to and
+ * which goes once that sign-in is carried (agent sign-in-browsers.ts).
+ */
+export type BrowserKey =
+  SharedBrowserKey | `agent:${string}` | `signin:${string}`;
+
+/** A browser several agents share: a project's, or the machine's for sessions outside any project. */
+export type SharedBrowserKey = `project:${string}` | `machine:${string}`;
+
+/** Who shares a {@link SharedBrowserKey}'s browser: a project's agents, or every chat with no project on a machine. */
+export type BrowserSharers = "project" | "projectless";
+
+export const sharersOf = (key: SharedBrowserKey): BrowserSharers =>
+  key.startsWith("machine:") ? "projectless" : "project";
+
+/** Who keeps a sign-in made in an agent's browser: the asking agent alone, its project (its machine's sessions outside any project, for one outside any), or every project. */
+export type SignInShare = "agent" | "project" | "everyone";
+
+/**
+ * A sign-in a browser holds for its ask, as its machine keeps it: one the
+ * person gave the browser's agent alone (`agent`), or a copy of one they
+ * gave every project (`everyone`). A project's own are not listed: they are
+ * the browser's, as they were before a sign-in named who keeps it.
+ */
+export interface BrowserSignIn {
+  /** The browser ask it was made for. */
+  id: string;
+  /** The page's origin the ask named. */
+  origin: string;
+  share: Exclude<SignInShare, "project">;
+  /** When it was made, ms epoch. */
+  since: number;
+  /** Every site it is on here, by registrable domain: the asked one, and each the person's page went through (an identity provider's). */
+  sites: string[];
+}
+
+/** A sign-in given to every project as it travels: its cookies and storage, whole. Between the machine that holds it and the hub alone. */
+export interface CarriedSignIn extends BrowserSignIn {
+  carried: CarriedStores;
+  /** Of `sites`, those the person signed in to: they take the place of what a browser had there. Any other fills a browser that had nothing there. */
+  own: string[];
+}
+
+/** What a sign-in is made of, as a browser gives it and takes it (agent sign-ins.ts). */
+export interface CarriedStores {
+  /** As `Storage.setCookies` takes them. */
+  cookies: Record<string, unknown>[];
+  /** Each origin's IndexedDB, as one snapshot. */
+  databases: { origin: string; snapshot: string }[];
+  /** Each origin's localStorage. */
+  storage: { items: [string, string][]; origin: string }[];
+}
 
 /** Which host runs a browser on its machine: a container where a runtime answers, a local Chromium where none does. */
 export type BrowserHostKind = "container" | "local";
@@ -106,6 +160,8 @@ export interface BrowserRow {
   ports?: BrowserPorts;
   /** How far an image build is, while `state` is `pulling` or `building`. */
   progress?: { done: number; total: number; what: "image" };
+  /** The sign-ins it holds for one agent alone or for every project; absent for none. */
+  signIns?: BrowserSignIn[];
   state: BrowserState;
   /** Who holds the browser privately, since when, and the ask it answers; null while no one does. */
   takeover: { by: string | null; since: number; requestId?: string } | null;
@@ -125,6 +181,8 @@ export interface PasskeyRelayCapability {
 /** Daemon-originated: the machine's runtime and every browser on it, whole, on each change. */
 export interface BrowserFrame {
   browsers: BrowserRow[];
+  /** The machine makes a sign-in where those who keep it alone reach it ({@link SignInShare}); absent from an agent that would leave every one with the project. */
+  keepsSignIns?: true;
   kind: "browsers";
   machineId: string;
   /** What this machine can do for passkey relay; absent when neither is available. */
@@ -184,6 +242,28 @@ export const BROWSER_STOP = "browser.stop";
 export const BROWSER_REMOVE = "browser.remove";
 
 /**
+ * Hub → daemon: the sign-in the browser of `key` (a `signin:` one) was made
+ * for, once handed back: answers {@link CarriedSignIn}. Asked again as often
+ * as it takes: the browser stays until the hub has it and removes it.
+ */
+export const BROWSER_SIGN_IN_READ = "browser.signInRead";
+
+/**
+ * Hub → daemon: the browser of `key` takes sign-in `put`, given to every
+ * project, or gives up sign-in `drop` (the person took it back), woken for
+ * it when it sleeps. A drop clears the sign-in's sites there and loads the
+ * pages on them again; an agent's own browser left with none of its own is
+ * removed, its agent back on its project's. Refused while the person holds
+ * the browser. Answers its {@link BrowserRow}, or null once it is gone.
+ */
+export const BROWSER_SIGN_INS = "browser.signIns";
+export interface BrowserSignInsArgs {
+  drop?: string;
+  key: BrowserKey;
+  put?: CarriedSignIn;
+}
+
+/**
  * Hub → daemon, as a `browser_ask` parks: the page of the browser of `key`
  * that the door `workspaceId` (its workspace's, else its session's own:
  * agent door.ts) has open on `origin`, the one it drove last when it has
@@ -214,15 +294,42 @@ export interface BrowserAskedPage {
  * session's panel), the newest page of `workspaceId` (the session's door),
  * else the page the view shows now. `origin` is the page the ask named.
  * Sent again (after the daemon restarted) it keeps the take-over it holds.
- * Answers the {@link BrowserRow}.
+ *
+ * With `signIn`, the ask is a sign-in, and `share` says who keeps it: it is
+ * made in the browser of those alone (agent sign-in-browsers.ts). Where that
+ * is not `key`, the page opens there again by its address; one that comes up
+ * on another origin than the asked one refuses the take-over
+ * ({@link SignInPageMoved}) until it is asked again with `moved`, so the
+ * person knows before they type. Answers the {@link BrowserRow} of the
+ * browser they hold, whichever it is.
  */
 export const BROWSER_SHIELD = "browser.shield";
 export interface BrowserShieldArgs {
   key: BrowserKey;
   origin?: string;
   requestId?: string;
+  signIn?: {
+    /** The person was told the page opens elsewhere there ({@link SignInPageMoved}), and goes on. */
+    moved?: true;
+    share: SignInShare;
+  };
   targetId?: string;
   workspaceId?: string;
+}
+
+/**
+ * A sign-in's page, opened again in the browser of those who keep it, came
+ * up on `landed` and not on the origin the ask named (null: on no site at
+ * all): what was begun there before (a sign-in under way, a form) is likely
+ * lost. The machine's refusal says so typed (core frames.ts `ControlRefusal`
+ * `page-moved`), and the hub tells the person on the ask's card.
+ */
+export class SignInPageMoved extends Error {
+  readonly landed: string | null;
+  constructor(landed: string | null) {
+    super(`The page opened on ${landed ?? "no site"}.`);
+    this.landed = landed;
+  }
 }
 
 /**
@@ -394,6 +501,44 @@ export interface BrowserHandback {
   origin: string | null;
   /** The browser ask the take-over answered, when it answered one. */
   requestId?: string;
+  signIn?: SignInHandedBack;
+}
+
+/** What a sign-in's hand-back came to, for its ask's session. */
+export interface SignInHandedBack {
+  /** The origins of the pages the asking agent has in its browser now, open or about to open again. */
+  pages: string[];
+  share: SignInShare;
+  /** The sites it is on; none when nothing was signed in. */
+  sites: string[];
+}
+
+/**
+ * A sign-in the person gave one agent alone, or every project, as Settings
+ * lists it. A project's own is none: it is its browser's.
+ */
+export interface KeptSignIn {
+  /** The chat that asked: whose it is alone, for `agent`. */
+  asker: { instanceId: string; title: string } | null;
+  id: string;
+  /** Once it is taken back: each machine it is still on, away or not yet done with it. */
+  left?: { away: boolean; machineName: string }[];
+  /** The project of the chat that asked; null for one outside any. */
+  projectId: string | null;
+  share: BrowserSignIn["share"];
+  /** When it was made, ms epoch. */
+  since: number;
+  /** What the site is, in the asking agent's words, else its address. */
+  site: string;
+  /** Every site it is on, by registrable domain, the one signed in to first. */
+  sites: string[];
+}
+
+/** Hub-originated, to the person's own sockets alone: every sign-in they gave one agent or every project, whole, as the socket opens and on each change. */
+export interface KeptSignInsFrame {
+  instanceId?: undefined;
+  kind: "kept_sign_ins";
+  signIns: KeptSignIn[];
 }
 
 /**
@@ -484,7 +629,8 @@ export const PASSKEY_QR_TTL_MS = 5 * 60_000;
 export const isBrowserKey = (value: unknown): value is BrowserKey =>
   typeof value === "string" && BROWSER_KEY.test(value);
 
-const BROWSER_KEY = /^(?:project|machine):[A-Za-z0-9][A-Za-z0-9_.-]*$/u;
+const BROWSER_KEY =
+  /^(?:project|machine|agent|signin):[A-Za-z0-9][A-Za-z0-9_.-]*$/u;
 
 /** A key as a name the runtime and the filesystem take: `project:abc` → `project-abc`. */
 export const browserSlug = (key: BrowserKey): string => key.replace(":", "-");

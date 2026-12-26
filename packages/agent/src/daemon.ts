@@ -33,6 +33,8 @@ import {
   BROWSER_REMOVE,
   BROWSER_ROWS,
   BROWSER_SHIELD,
+  BROWSER_SIGN_IN_READ,
+  BROWSER_SIGN_INS,
   BROWSER_START,
   BROWSER_STOP,
   BROWSER_VIEWER_TOKEN,
@@ -293,10 +295,12 @@ import { proveRelay } from "./browser/relay-reach";
 import {
   askedPage,
   browserViewers,
+  carrySignIns,
   handBackBrowser,
   heardPasskeyAdvert,
   shieldBrowser,
 } from "./browser/shield";
+import { readForHub } from "./browser/sign-in-browsers";
 import { buildInfo } from "./build";
 import {
   commandLane,
@@ -3826,6 +3830,14 @@ const startDaemon = (rediscover = false) =>
     );
     supervisor.declareControl(BROWSER_HANDBACK, async ({ key }) =>
       handBackBrowser(ports, key)
+    );
+    // A sign-in given to every project (browser/sign-in-browsers.ts): read
+    // from the browser it was made in, and taken or given up by each other.
+    supervisor.declareControl(BROWSER_SIGN_IN_READ, async ({ key }) =>
+      readForHub(ports, key)
+    );
+    supervisor.declareControl(BROWSER_SIGN_INS, async (args) =>
+      carrySignIns(ports, args)
     );
     // A browser ask as it parks: the asking door's page on the asked origin,
     // which a take-over brings to the front (browser/shield.ts).

@@ -93,10 +93,12 @@ import { passkeyInjector, vhciAvailable } from "./passkey-inject";
 import { machineHostOf, wantedHostRules } from "./preview-names";
 import { relayKeyOf, relayUrlsFor } from "./relay-urls";
 import type { Runtime } from "./runtime";
+import { closeChromium } from "./sign-ins";
 import {
   type BrowserHost,
   type BrowserRecord,
   browserOwner,
+  DEVTOOLS_ASK_MS,
   httpAnswers,
   type MachineNetwork,
   type Progress,
@@ -329,6 +331,15 @@ const relayExpiry = (relay: BrowserRelay): number | undefined => {
 };
 
 /**
+ * No limit of its container's own on a browser's processes and threads, as
+ * the Engine API's `HostConfig.PidsLimit` says it. Podman's default is 2048
+ * (containers.conf `pids_limit`), which 120 open sites reach: Chromium then
+ * makes no thread, and its DevTools opens no connection (2026-12-26, its
+ * cgroup's `pids.events` counting 846 refusals).
+ */
+const TASKS = -1;
+
+/**
  * Whether `record`'s container was made as a start asks now: the same image,
  * published on the record's ports, the media port published for what the
  * runtime forwards now, at its slot's address on the media network or in a
@@ -339,7 +350,8 @@ const relayExpiry = (relay: BrowserRelay): number | undefined => {
  * credential, for the same relay, good for a day more (or no relay asked
  * for). Otherwise a new one is made on the same volume, with the credential
  * just minted. One made before it named its STUN server has neko's own
- * default in it, and is made again.
+ * default in it, and is made again; so is one with its runtime's own limit
+ * on processes ({@link TASKS}).
  */
 const keptAsAsked = (
   record: BrowserRecord,
@@ -372,6 +384,7 @@ const keptAsAsked = (
     kept.ports?.devtools === published.devtools &&
     kept.ports?.media === published.media &&
     kept.stun === stunServer() &&
+    kept.tasks === TASKS &&
     kept.hostRules === now.hostRules &&
     kept.pac === now.pac &&
     kept.door?.spki === now.door.spki &&
@@ -425,6 +438,9 @@ const RESTART_CHROMIUM = [
   "restart",
   "chromium",
 ];
+
+/** Waits until process `$1` of the container has ended. */
+const ENDED = 'while [ -d "/proc/$1" ]; do sleep 0.05; done';
 
 /**
  * Runs `cmd` in `container` (as `user`, else the container's own), its
@@ -795,6 +811,7 @@ export class ContainerHost implements BrowserHost {
     // again for it. Each round publishes less, so this ends.
     for (;;) {
       if (!container) {
+        await this.#close(record);
         await removeContainers(this.#docker, owner, record.key, [kept?.id]);
         container = await this.#create(record, {
           image,
@@ -916,7 +933,7 @@ export class ContainerHost implements BrowserHost {
       started =
         placement === "own-namespace" ? await machineNetwork() : undefined;
       await handle.start();
-    } else if (!(await httpAnswers(devtools, 2000))) {
+    } else if (!(await httpAnswers(devtools, DEVTOOLS_ASK_MS))) {
       started = await this.#revive(handle, devtools, placement);
     }
     await answers(`http://127.0.0.1:${ports.http}/health`, "neko");
@@ -1159,6 +1176,7 @@ export class ContainerHost implements BrowserHost {
         ],
         // neko's Chromium images: "chromium-based browsers require --shm-size=2g (or more)".
         ShmSize: 2 * 1024 ** 3,
+        PidsLimit: TASKS,
       },
     });
     return {
@@ -1169,6 +1187,7 @@ export class ContainerHost implements BrowserHost {
       ports: { http, devtools, media: port },
       runtime: { kind: this.#runtime.kind, endpoint: this.#runtime.endpoint },
       stun,
+      tasks: TASKS,
       ...(hostRules ? { hostRules } : {}),
       pac,
       pacOrigins,
@@ -1180,9 +1199,35 @@ export class ContainerHost implements BrowserHost {
     };
   }
 
-  /** Stops its container, then its BlueZ bus: Chromium aborts while it runs if the bus goes first (bluez-bus.ts). */
+  /**
+   * The Chromium in `record`'s container closed with its sign-ins on its
+   * volume (sign-ins.ts `closeChromium`), where it runs: the container's end
+   * kills every process in it. supervisord starts a Chromium that ended
+   * again, so the one asked is waited for by its id.
+   */
+  async #close(record: BrowserRecord): Promise<void> {
+    if (!(record.container && (await this.running(record)))) {
+      return;
+    }
+    const { id, ports } = record.container;
+    const devtools = ports?.devtools ?? portsOf(record).devtools;
+    const pid = await closeChromium(`http://127.0.0.1:${devtools}`);
+    if (pid !== undefined) {
+      await execIn(this.#docker.getContainer(id), [
+        ...["timeout", String(STOP_SECONDS)],
+        ...["sh", "-c", ENDED, "ended", String(pid)],
+      ]).catch((error: unknown) =>
+        console.warn(
+          `[browser] ${record.key}: its Chromium was not seen to close before its container ends: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+    }
+  }
+
+  /** Closes its Chromium, stops its container, then its BlueZ bus: Chromium aborts while it runs if the bus goes first (bluez-bus.ts). */
   async stop(record: BrowserRecord): Promise<void> {
     if (record.container) {
+      await this.#close(record);
       await this.#docker
         .getContainer(record.container.id)
         .stop({ t: STOP_SECONDS })

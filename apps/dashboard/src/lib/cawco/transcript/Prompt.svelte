@@ -44,6 +44,10 @@
 </script>
 
 <script lang="ts">
+  import {
+    type SignInShare as SignInKeeper,
+    sharersOf,
+  } from "@cawco/core/browser";
   import { detach } from "@cawco/core/detach";
   import { askedOn } from "@cawco/core/element-asks";
   import { questionsOf } from "@cawco/core/question";
@@ -51,7 +55,7 @@
     PermissionResult,
     UserQuestion,
   } from "@cawco/core/session-messages";
-  import { askWords } from "@cawco/core/words/asks";
+  import { askWords, signInShareWords } from "@cawco/core/words/asks";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { elementAskWords } from "@cawco/core/words/element-asks";
   import {
@@ -106,7 +110,7 @@
     keepAskDraft,
     questionDrafts,
   } from "../ask-drafts.svelte";
-  import { sessionProjectName } from "../home/home-state.svelte";
+  import { machineName, sessionProjectName } from "../home/home-state.svelte";
   import Markdown from "../Markdown.svelte";
   import MessageBody from "../MessageBody.svelte";
   import OriginText from "../OriginText.svelte";
@@ -128,6 +132,7 @@
   import { questionReads } from "./grown-ask.svelte";
   import { trimLeadingBlank } from "./present";
   import SetChangeTable from "./SetChangeTable.svelte";
+  import SignInShare from "./SignInShare.svelte";
   import { askPartsOf } from "./stack-floors";
 
   const primary = claimPrimary();
@@ -194,7 +199,11 @@
     given.pressed = "allow";
     given.takeRefused = null;
     given.taking = true;
-    const why = await takeOverBrowser(request.requestId, browserAsk);
+    const why = await takeOverBrowser(
+      request.requestId,
+      browserAsk,
+      browserAsk.share && share
+    );
     // Refused: the button is free again; taken, the ask leaves with it.
     given.takeRefused = why;
     given.taking = why === null;
@@ -218,6 +227,9 @@
 
   /** What the card is, as its title and a screen reader name it. */
   const cardLabel = $derived.by(() => {
+    if (browserAsk?.share && browserAsk.site) {
+      return signInShareWords.title(asker, browserAsk.site);
+    }
     if (browserAsk) {
       return askWords.browserAskFrom(asker);
     }
@@ -344,6 +356,10 @@
   keepAskDraft(() => (asked ? draft : null));
   /** The answer it was given and that has not landed. */
   const sent = $derived(draft.sent);
+  /** Who keeps the sign-in: the agent's ask, else who shares its browser, until the person picks. */
+  const share = $derived<SignInKeeper>(
+    draft.value.share ?? browserAsk?.share?.share ?? "project"
+  );
   // The reader's selections, keyed by question text — the shape the tool reads.
   const answers = $derived(draft.value.answers);
 
@@ -973,6 +989,21 @@
           ><OriginText origin={browserAsk.origin} /></code
         >
       </p>
+      {#if browserAsk.share}
+        <div class="mt-groups mb-items">
+          <SignInShare
+            disabled={!answerable}
+            machine={machineName(browserAsk.machineId)}
+            onchange={(next) => {
+              draft.value.share = next;
+              sent.takeRefused = null;
+            }}
+            sharers={sharersOf(browserAsk.key)}
+            suggested={browserAsk.share}
+            value={share}
+          />
+        </div>
+      {/if}
       <!-- The person's own words for the agent, open under the origin:
            Deny sends them with the refusal. -->
       <AnswerField

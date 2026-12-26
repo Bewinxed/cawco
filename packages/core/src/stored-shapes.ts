@@ -860,11 +860,24 @@ export const BrowserHostKindSchema: z.ZodLazy<z.ZodType<BrowserHostKindType>> =
   BrowserHostKindShape;
 export type BrowserHostKindOutput = z.output<typeof BrowserHostKindShape>;
 
-export const BrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
+const SharedBrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.union([
       z.templateLiteral(["project:", z.string()]),
       z.templateLiteral(["machine:", z.string()]),
+    ]),
+    "SharedBrowserKey",
+    "packages/core/src/browser.ts"
+  )
+);
+export type SharedBrowserKeyOutput = z.output<typeof SharedBrowserKeyShape>;
+
+export const BrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      SharedBrowserKeyShape.unwrap(),
+      z.templateLiteral(["agent:", z.string()]),
+      z.templateLiteral(["signin:", z.string()]),
     ]),
     "BrowserKey",
     "packages/core/src/browser.ts"
@@ -885,6 +898,30 @@ export const BrowserPortsShape = /* @__PURE__ */ builtOnUse(() =>
   )
 );
 export type BrowserPortsOutput = z.output<typeof BrowserPortsShape>;
+
+export const SignInShareShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["agent", "project", "everyone"]),
+    "SignInShare",
+    "packages/core/src/browser.ts"
+  )
+);
+export type SignInShareOutput = z.output<typeof SignInShareShape>;
+
+export const BrowserSignInShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      id: z.string(),
+      origin: z.string(),
+      share: SignInShareShape.unwrap().exclude(["project"]),
+      since: z.number(),
+      sites: z.array(z.string()),
+    }),
+    "BrowserSignIn",
+    "packages/core/src/browser.ts"
+  )
+);
+export type BrowserSignInOutput = z.output<typeof BrowserSignInShape>;
 
 const BrowserStateShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -923,6 +960,7 @@ export const BrowserRowShape = /* @__PURE__ */ builtOnUse(() =>
           what: z.literal("image"),
         })
         .optional(),
+      signIns: z.array(BrowserSignInShape.unwrap()).optional(),
       state: BrowserStateShape.unwrap(),
       takeover: z
         .object({
@@ -971,6 +1009,7 @@ const BrowserFrameShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       browsers: z.array(BrowserRowShape.unwrap()),
+      keepsSignIns: z.literal(true).optional(),
       kind: z.literal("browsers"),
       machineId: z.string(),
       passkeyRelay: PasskeyRelayCapabilityShape.unwrap().optional(),
@@ -983,12 +1022,26 @@ const BrowserFrameShape = /* @__PURE__ */ builtOnUse(() =>
 export const BrowserFrameSchema = BrowserFrameShape;
 export type BrowserFrameOutput = z.output<typeof BrowserFrameShape>;
 
+const SignInHandedBackShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      pages: z.array(z.string()),
+      share: SignInShareShape.unwrap(),
+      sites: z.array(z.string()),
+    }),
+    "SignInHandedBack",
+    "packages/core/src/browser.ts"
+  )
+);
+export type SignInHandedBackOutput = z.output<typeof SignInHandedBackShape>;
+
 const BrowserHandbackShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       key: BrowserKeyShape.unwrap(),
       origin: z.string().nullable(),
       requestId: z.string().optional(),
+      signIn: SignInHandedBackShape.unwrap().optional(),
     }),
     "BrowserHandback",
     "packages/core/src/browser.ts"
@@ -1077,6 +1130,40 @@ const CapPeriodShape = /* @__PURE__ */ builtOnUse(() =>
 export const CapPeriodSchema: z.ZodLazy<z.ZodType<CapPeriodType>> =
   CapPeriodShape;
 export type CapPeriodOutput = z.output<typeof CapPeriodShape>;
+
+const CarriedStoresShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      cookies: z.array(z.record(z.string(), z.unknown())),
+      databases: z.array(
+        z.object({ origin: z.string(), snapshot: z.string() })
+      ),
+      storage: z.array(
+        z.object({
+          items: z.array(z.tuple([z.string(), z.string()])),
+          origin: z.string(),
+        })
+      ),
+    }),
+    "CarriedStores",
+    "packages/core/src/browser.ts"
+  )
+);
+export const CarriedStoresSchema = CarriedStoresShape;
+export type CarriedStoresOutput = z.output<typeof CarriedStoresShape>;
+
+const CarriedSignInShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    BrowserSignInShape.unwrap().extend({
+      carried: CarriedStoresShape.unwrap(),
+      own: z.array(z.string()),
+    }),
+    "CarriedSignIn",
+    "packages/core/src/browser.ts"
+  )
+);
+export const CarriedSignInSchema = CarriedSignInShape;
+export type CarriedSignInOutput = z.output<typeof CarriedSignInShape>;
 
 const KeptCommandShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -5185,10 +5272,16 @@ const BrowserAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       artifactId: z.string(),
-      key: BrowserKeyShape.unwrap(),
+      key: SharedBrowserKeyShape.unwrap(),
       machineId: z.string(),
       origin: z.string(),
       reason: z.string(),
+      share: z
+        .object({
+          share: SignInShareShape.unwrap(),
+          why: z.string().optional(),
+        })
+        .optional(),
       site: z.string().optional(),
     }),
     "BrowserAskFrame",

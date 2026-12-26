@@ -16,6 +16,7 @@
  * `startApp`); until then a draft is held in the page alone, so a story's
  * card never opens on what was picked in it before.
  */
+import { SIGN_IN_SHARE } from "@cawco/core/asks";
 import { type ParkedItem, parkedId, parkedOpen } from "@cawco/core/parked";
 import { transcriptWords } from "@cawco/core/words/transcript";
 import { quote } from "@cawco/providers/quote";
@@ -41,6 +42,8 @@ const QuestionDraftSchema = z.object({
   otherAt: z.number().nullable(),
   /** The person's own words for each question, whether they are its answer now or not. */
   others: z.record(z.string(), z.string()),
+  /** Who the person picked to keep a browser ask's sign-in; none until they pick. */
+  share: SIGN_IN_SHARE.optional(),
 });
 type QuestionDraft = z.output<typeof QuestionDraftSchema>;
 
