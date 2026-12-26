@@ -21,7 +21,6 @@
 import { basename } from "node:path";
 import { carryWords } from "@cawco/core/words/carry";
 import type { CarryLeft, WorkspaceRef } from "@cawco/core/workspace/controls";
-import { tell } from "./boundary/tell";
 import {
   type Bytes,
   bytesOf,
@@ -55,6 +54,7 @@ import {
   readLayer,
   startedAt,
 } from "./layer";
+import { tellFirst } from "./read-first";
 import { isUnspoken, leafOf } from "./text-names";
 
 /**
@@ -97,7 +97,7 @@ export const putEarlierWork = async (
     what === carryWords.looseWork;
   const loose = new Set(left.filter(isLooseLeft).map(({ at }) => at));
   for (const [at, { earlier, names }] of back.entries()) {
-    await tell(
+    await tellFirst(
       workspace.id,
       carryWords.earlierBack(
         earlier,

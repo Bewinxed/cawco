@@ -85,6 +85,7 @@ import {
   viewPath,
   workOf,
 } from "./layer";
+import { tellFirst } from "./read-first";
 import { removeTree } from "./remove-tree";
 import { errorText } from "./session-log";
 import { wayFrom } from "./text-names";
@@ -683,7 +684,7 @@ export const tellPutBack = async (id: string, dir: string): Promise<void> => {
   }
   const line = carryWords.cutShortBack(back);
   if (line) {
-    await tell(id, line);
+    await tellFirst(id, line);
   }
   if (dir === stateOf(id)) {
     await rm(putBackIn(dir), { force: true });

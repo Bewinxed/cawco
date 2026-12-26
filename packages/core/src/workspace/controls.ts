@@ -384,7 +384,8 @@ export const CONTROL_WORKSPACE_CHANGES = "workspaceChanges";
  * replaced, lands nothing. Args `[WorkspaceRef, replace, heard]`, `heard` the
  * last answer to it the hub has stored what it says of, null for none:
  * whatever landed since is said again, so an answer lost with the hub or the
- * agent is not lost. Answers {@link WorkspaceLanded}.
+ * agent is not lost. A fourth, `sends`, is true of a hub that sends its
+ * delegate the words of `unread`. Answers {@link WorkspaceLanded}.
  */
 export const CONTROL_WORKSPACE_LAND = "workspaceLand";
 
@@ -418,6 +419,8 @@ export interface WorkspaceLanded {
   left?: string[];
   /** What it left ({@link WorkspaceChanges} `refused`). */
   refused?: string[];
+  /** What the delegate reads before anything lands, in words: files were put back in its workspace, and it was not told of them yet. Nothing landed, and the next landing goes on. Only to a hub that asked for it. */
+  unread?: string[];
   /** The folders whose permissions stay as they are there, though the delegate's has others: nothing tells who changed them. Absent when there is none, and from an agent of before it was read. */
   unsure?: string[];
 }

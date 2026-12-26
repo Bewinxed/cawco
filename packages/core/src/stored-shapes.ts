@@ -8240,6 +8240,7 @@ const WorkspaceLandedShape = /* @__PURE__ */ builtOnUse(() =>
       kept: z.array(ReplacedKeptShape.unwrap()).optional(),
       left: z.array(z.string()).optional(),
       refused: z.array(z.string()).optional(),
+      unread: z.array(z.string()).optional(),
       unsure: z.array(z.string()).optional(),
     }),
     "WorkspaceLanded",

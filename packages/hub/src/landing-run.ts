@@ -1167,6 +1167,7 @@ export const createLandingRun = ({
       refOf(workspace),
       [...replace],
       workspace.landingHeard,
+      true,
     ]).catch((error: unknown) => {
       if (knowsNotControl(error, CONTROL_WORKSPACE_LAND)) {
         return;
@@ -1187,6 +1188,13 @@ export const createLandingRun = ({
       refused,
       unsure,
     } = landing;
+    if (landing.unread) {
+      return {
+        kind: "retry",
+        answer,
+        text: folderConflictWords.unread(landing.unread, folder),
+      };
+    }
     if (conflicts.length > 0) {
       return {
         kind: "retry",

@@ -298,6 +298,7 @@ import {
   poolGitEnv,
   reclaimPools,
 } from "./object-pool";
+import { keepUnread, readBefore, tellUnread } from "./read-first";
 import { fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
@@ -1627,6 +1628,7 @@ const filesBack = async (
   }
   const back = await putChangesBack(workspace, carry);
   await tellPutBack(workspace.id, carry);
+  await tellUnread(workspace.id, carry);
   return back;
 };
 
@@ -3157,6 +3159,7 @@ const carryChanged = (id: string, layer: Layer): Promise<Written> =>
       { changed, respelled }
     );
     await keepPutBack(id, carry);
+    await keepUnread(id, carry);
     // With no file to put back, an older agent puts back nothing.
     const isAlone = ![...written, ...deleted].some((path) => !isUnspoken(path));
     return {
@@ -4228,22 +4231,37 @@ const landing = makeKeyedLock<string>();
 export const workspaceLand = (
   workspace: WorkspaceRef,
   replace: readonly string[],
-  heard?: string | null
+  heard?: string | null,
+  sends = false
 ): Promise<WorkspaceLanded> =>
-  landing.run(workspace.id, () => landNow(workspace, replace, heard));
+  landing.run(workspace.id, () => landNow(workspace, replace, heard, sends));
 
 const landNow = async (
   workspace: WorkspaceRef,
   replace: readonly string[],
-  heard: string | null | undefined
+  heard: string | null | undefined,
+  sends: boolean
 ): Promise<WorkspaceLanded> => {
   const layer = await folderLayer(workspace);
-  const result = await landChanges(
+  const read = await readBefore(
     workspace.id,
-    layer,
-    replace,
-    heard === undefined ? (layer.said?.id ?? null) : heard
+    heard === undefined ? (layer.said?.id ?? null) : heard,
+    sends
   );
+  if (read.first) {
+    const { answer, lines: unread } = read.first;
+    console.info(
+      `[workspace] ${workspace.id}: nothing of it landed in ${layer.folder} yet: its delegate reads first what was put back in it`
+    );
+    return {
+      answer,
+      changed: [],
+      conflicts: [],
+      folder: layer.folder,
+      unread,
+    };
+  }
+  const result = await landChanges(workspace.id, layer, replace, read.heard);
   const { changed, conflicts, kept, left, refused } = result;
   console.info(
     `[workspace] ${workspace.id}: ${changed.length} path(s) of its change set landed in ${layer.folder}${[
