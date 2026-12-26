@@ -56,6 +56,7 @@ import type {
   WorkspaceChanges,
   WorkspaceConflict,
   WorkspaceLanded,
+  WorkspaceLandingState,
 } from "@cawco/core/workspace/controls";
 import { namedAndMore } from "@cawco/providers/names";
 import {
@@ -906,6 +907,24 @@ const isPut = async (
     !(await differsFromFolder(layer, path))
   );
 };
+
+/** How far a landing of workspace `id` that was cut short had come in its folder ({@link CONTROL_WORKSPACE_LANDING}); `none` where none was. */
+export const landingState = (
+  id: string,
+  layer: Layer
+): Promise<WorkspaceLandingState> =>
+  whileRead(id, async () => {
+    const { folder, going, landings = NOTHING_DONE } = layer;
+    if (!going) {
+      return { kind: "none", folder };
+    }
+    const all = asLast([...landings.changed, ...going]);
+    let there = 0;
+    for (const change of all) {
+      there += Number(await isPut(layer, change));
+    }
+    return { kind: "cut", folder, there, total: all.length };
+  });
 
 /**
  * `layer` with what of a landing cut short had gone by then counted: each path

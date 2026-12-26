@@ -8251,6 +8251,27 @@ const WorkspaceLandedShape = /* @__PURE__ */ builtOnUse(() =>
 export const WorkspaceLandedSchema = WorkspaceLandedShape;
 export type WorkspaceLandedOutput = z.output<typeof WorkspaceLandedShape>;
 
+const WorkspaceLandingStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ kind: z.literal("none"), folder: z.string() }),
+      z.object({ kind: z.literal("running"), folder: z.string() }),
+      z.object({
+        kind: z.literal("cut"),
+        folder: z.string(),
+        there: z.number(),
+        total: z.number(),
+      }),
+    ]),
+    "WorkspaceLandingState",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export const WorkspaceLandingStateSchema = WorkspaceLandingStateShape;
+export type WorkspaceLandingStateOutput = z.output<
+  typeof WorkspaceLandingStateShape
+>;
+
 const WorkspaceSavedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.union([

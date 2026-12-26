@@ -220,6 +220,7 @@ import {
   CONTROL_WORKSPACE_DISCARD,
   CONTROL_WORKSPACE_FOLDERS,
   CONTROL_WORKSPACE_LAND,
+  CONTROL_WORKSPACE_LANDING,
   CONTROL_WORKSPACE_ORIGIN,
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_PUT_AWAY,
@@ -487,6 +488,7 @@ import {
   workspaceChanges,
   workspaceFolders,
   workspaceLand,
+  workspaceLanding,
   workspaceOrigin,
   workspaceOutputs,
   worktreeFolders,
@@ -4021,6 +4023,9 @@ const startDaemon = (rediscover = false) =>
     );
     // A folder workspace's landing: its change set read, then put into its
     // folder by this agent, outside every wall.
+    supervisor.declareFencedControl(CONTROL_WORKSPACE_LANDING, (ref) =>
+      workspaceLanding(ref)
+    );
     supervisor.declareFencedControl(CONTROL_WORKSPACE_CHANGES, (ref) =>
       workspaceChanges(ref)
     );

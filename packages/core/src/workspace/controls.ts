@@ -389,6 +389,42 @@ export const CONTROL_WORKSPACE_CHANGES = "workspaceChanges";
  */
 export const CONTROL_WORKSPACE_LAND = "workspaceLand";
 
+/**
+ * Whether a landing of a folder workspace ({@link CONTROL_WORKSPACE_LAND})
+ * was cut off in its folder, and how far it had come (agent
+ * folder-landing.ts `landingState`). Read only. Args `[WorkspaceRef]`;
+ * answers {@link WorkspaceLandingState}. A control of its own, so an agent
+ * from before it is told apart: what it knows is unknown, never `none`.
+ * Refused for a repository's clone, which lands by git, and for a workspace
+ * that is put away.
+ */
+export const CONTROL_WORKSPACE_LANDING = "workspaceLanding";
+
+/** What {@link CONTROL_WORKSPACE_LANDING} answers. One cut off under 0.1.18 or before left no record, and reads as `none`. */
+export type WorkspaceLandingState =
+  /** No landing of it stands half done: none began, or the last one finished or gave its work back. */
+  | { kind: "none"; folder: string }
+  /** One is under way, so any count would be old as it arrives. */
+  | { kind: "running"; folder: string }
+  /**
+   * One was cut off. Not counted: the folders it made, and the permissions it
+   * had still to give; one it made may be open to its owner alone.
+   */
+  | {
+      kind: "cut";
+      /** The person's folder it writes into. */
+      folder: string;
+      /**
+       * Of `total`, the paths the folder has just as the delegate has them
+       * now, whoever put them there. None is no word that nothing was
+       * written: of a file the delegate has changed since, an earlier version
+       * may stand there.
+       */
+      there: number;
+      /** The files, links, deletions and folders' new names it set out to land, with those of earlier tries cut off too, each path once. */
+      total: number;
+    };
+
 /** Machine → hub: a workspace's cut ({@link CONTROL_WORKSPACE_CREATE}) waits for one step alone: `stores`, its clones of the machine's package stores. */
 export interface WorkspaceCutFrame {
   kind: "workspace_cut";

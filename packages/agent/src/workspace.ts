@@ -99,6 +99,7 @@ import type {
   WorkspaceHolding,
   WorkspaceKind,
   WorkspaceLanded,
+  WorkspaceLandingState,
   WorkspaceRef,
   WorkspaceUnlanded,
 } from "@cawco/core/workspace/controls";
@@ -212,7 +213,7 @@ import {
   foldersAbove,
   isRemade,
 } from "./folder-inventory";
-import { landChanges, readChanges } from "./folder-landing";
+import { landChanges, landingState, readChanges } from "./folder-landing";
 import { type Marks, marksOf, putMarks } from "./folder-marks";
 import { folderWorkOf } from "./folder-work";
 import { expandHome } from "./fs";
@@ -4454,6 +4455,21 @@ export const workspaceLand = (
   sends = false
 ): Promise<WorkspaceLanded> =>
   landing.run(workspace.id, () => landNow(workspace, replace, heard, sends));
+
+/** {@link CONTROL_WORKSPACE_LANDING}: whether such a landing was cut off, and how far it had come. Nothing is made whole or written for it. */
+export const workspaceLanding = async (
+  workspace: WorkspaceRef
+): Promise<WorkspaceLandingState> => {
+  const layer = await layerOf(workspace.id, workspace.path);
+  if (layer?.kind !== "folder") {
+    throw new Error(
+      `workspace ${workspace.id} has no view or copy of a folder at ${workspace.path}, so no landing of one is known`
+    );
+  }
+  return landing.isBusy(workspace.id)
+    ? { kind: "running", folder: layer.folder }
+    : await landingState(workspace.id, layer);
+};
 
 const landNow = async (
   workspace: WorkspaceRef,
