@@ -233,7 +233,20 @@
       : false
   );
 
-  const rootClass = $derived(cn(PROSE, markdownVariants({ look }), className));
+  /**
+   * What a snippet draws (a reference's chip, a fence's well) stands in a
+   * placeholder svelte-words writes `display: contents` in its own style,
+   * which only an important class replaces. It keeps a box: Safari 26
+   * answers no style query below a box whose parent has none, so a chip's
+   * tile and a well's ground went at their first restyle
+   * (scripts/lint/design/glass-in-box.mjs). Inline in its line, or for a
+   * fence a block with no room of its own.
+   */
+  const PLACEHOLDERS =
+    "[&_[data-words-snippet]:not([data-words-snippet=code])]:inline! [&_[data-words-snippet=code]]:block! [&_[data-words-snippet=code]]:my-0!";
+  const rootClass = $derived(
+    cn(PROSE, PLACEHOLDERS, markdownVariants({ look }), className)
+  );
   /** What Words is given to render with. */
   const options = () => ({
     components,
@@ -244,16 +257,15 @@
   });
 </script>
 
-<div data-slot="md" class="contents">
-  <Markdown
-    class={rootClass}
-    {animated}
-    {code}
-    {inlineCode}
-    {link}
-    options={options()}
-    source={content}
-    {streaming}
-    {when}
-  />
-</div>
+<Markdown
+  data-slot="md"
+  class={rootClass}
+  {animated}
+  {code}
+  {inlineCode}
+  {link}
+  options={options()}
+  source={content}
+  {streaming}
+  {when}
+/>

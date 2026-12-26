@@ -131,6 +131,7 @@
         }
       }}
       onEscapeKeydown={(event) => form?.escapeStep(event)}
+      onkeydown={(event) => form?.startKeys(event)}
       role="dialog"
       onOpenAutoFocus={(event) => {
         event.preventDefault();

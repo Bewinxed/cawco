@@ -16,7 +16,7 @@
   const split = $derived(diffLayout.style === "split");
 </script>
 
-<span class="hidden phone:contents">
+<span class="hidden phone:flex">
   <BarItem
     icon={IconColumns}
     label="Side by side"

@@ -130,6 +130,7 @@
       opener?.focus({ preventScroll: true });
     }}
     onEscapeKeydown={(event) => form?.escapeStep(event)}
+    onkeydown={(event) => form?.startKeys(event)}
     onstood={() => stood?.()}
     onOpenAutoFocus={(event) => {
       event.preventDefault();

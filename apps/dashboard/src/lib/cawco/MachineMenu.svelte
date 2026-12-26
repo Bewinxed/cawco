@@ -126,7 +126,7 @@
 </script>
 
 <ContextMenu.Root>
-  <ContextMenu.Trigger box="none">
+  <ContextMenu.Trigger>
     {@render children()}
   </ContextMenu.Trigger>
 

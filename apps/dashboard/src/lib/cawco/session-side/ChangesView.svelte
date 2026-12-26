@@ -309,7 +309,7 @@
 
 {#snippet acts()}
   <BarGlass>
-    <span class="hidden @beside:contents">
+    <span class="hidden @beside:flex">
       <BarItem
         icon={IconListRows}
         label={away ? words.showFiles : words.hideFiles}

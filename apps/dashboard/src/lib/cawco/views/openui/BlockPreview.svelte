@@ -427,16 +427,14 @@
     {/if}
   </div>
 {:else}
-  <div class="contents" data-opens-artifact={found?.id}>
-    <BlockPreviewFrame
-      act={openAct}
-      {caption}
-      {carded}
-      refused={openRefused &&
-        transcriptWords.blockOpenFailed(title, openRefused)}
-      {size}
-    >
-      {@render drawing()}
-    </BlockPreviewFrame>
-  </div>
+  <BlockPreviewFrame
+    data-opens-artifact={found?.id}
+    act={openAct}
+    {caption}
+    {carded}
+    refused={openRefused && transcriptWords.blockOpenFailed(title, openRefused)}
+    {size}
+  >
+    {@render drawing()}
+  </BlockPreviewFrame>
 {/if}
