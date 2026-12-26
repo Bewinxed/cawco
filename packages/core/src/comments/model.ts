@@ -1275,22 +1275,28 @@ export const entryHeld = (entry: ThreadEntry): boolean =>
 /** The note `doc` holds for the held comments' delivery, if one waits. */
 export const heldNoteOf = (doc: MapDoc): HeldNote | undefined => {
   const note = getMeta(doc, "heldNote");
-  return note && typeof note.text === "string" && note.text.trim()
+  return note &&
+    typeof note.text === "string" &&
+    (note.text.trim() || note.attachments?.length)
     ? note
     : undefined;
 };
 
 /**
  * The person's Send all: every entry they held let go in one write, with
- * their `note` kept beside them for the delivery that carries them
+ * their note (`said`, nothing in it when they left none) kept beside them for the delivery that carries them
  * ({@link heldNoteOf}); that delivery is the one every comment takes, once
  * quiet. The count let go, or the refusal's sentence when nothing is held.
  * The hub holds the note to its bound ({@link heldNoteProblem}): a note past
  * it is refused there, and comes back as every refused write of the
  * person's does ({@link lostWrites}).
  */
-export function sendHeld(doc: MapDoc, note: string): number | string {
-  const text = note.trim();
+export function sendHeld(
+  doc: MapDoc,
+  said: Pick<Said, "attachments" | "text">
+): number | string {
+  const text = said.text.trim();
+  const attachments = eachFileOnce(said.attachments ?? []);
   const entries = entriesOf(doc);
   const held = [...entries.entries()].filter(([, entry]) => entryHeld(entry));
   if (held.length === 0) {
@@ -1300,10 +1306,11 @@ export function sendHeld(doc: MapDoc, note: string): number | string {
     for (const [key, { held: _held, ...entry }] of held) {
       entries.set(key, entry);
     }
-    if (text) {
+    if (text || attachments.length > 0) {
       setMeta(doc, "heldNote", {
         at: new Date().toISOString(),
         text,
+        ...(attachments.length > 0 ? { attachments } : {}),
       } satisfies HeldNote);
     }
   });
@@ -1338,8 +1345,8 @@ export interface RefusedWrites {
   replies: { entries: ThreadEntry[]; pin: string }[];
   /** A resolve or reopen the hub didn't keep: what the person asked. */
   resolves: { pin: string; resolved: boolean }[];
-  /** Send all, which the hub didn't keep: the note it went with, "" with none. */
-  sendHeld: { note: string } | null;
+  /** Send all, which the hub didn't keep: the note it went with, no words and no files with none. */
+  sendHeld: { note: Pick<Said, "attachments" | "text"> } | null;
 }
 
 /**
@@ -1396,7 +1403,15 @@ export const lostWrites = (refused: MapDoc, hub: MapDoc): RefusedWrites => {
     deletes,
     sendHeld: lettingGo
       ? {
-          note: note && note.at !== heldNoteOf(hub)?.at ? note.text : "",
+          note:
+            note && note.at !== heldNoteOf(hub)?.at
+              ? {
+                  text: note.text,
+                  ...(note.attachments
+                    ? { attachments: note.attachments }
+                    : {}),
+                }
+              : { text: "" },
         }
       : null,
   };

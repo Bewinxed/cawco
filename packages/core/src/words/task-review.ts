@@ -11,13 +11,12 @@ export const taskReviewWords = {
   /** No session handed in a result, and the task has no words of its own. */
   nothingToReview:
     "No session handed in a result, and the task has no description. Its history says how it got here.",
-  /** The note field under the decision, its label and placeholder. */
-  note: "What should change",
+  /** The note field under the decision. */
+  noteHint: { full: "What should change?", short: "What should change?" },
   /** Under the note: where it goes. */
   noteGoes: "Goes on the task as your comment. The task stays where it is.",
   /** Leaves the note on the task, nothing else. */
   comment: "Comment",
-  commenting: "Commenting…",
   approve: (stage: string): string => `Approve → ${stage}`,
   approving: "Approving…",
   sendBack: (stage: string): string => `Send back → ${stage}`,

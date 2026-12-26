@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Unplaced } from "@cawco/core/comments/made-view";
-  import { type Pin, pinHeld } from "@cawco/core/comments/model";
+  import { type Pin, pinHeld, type Said } from "@cawco/core/comments/model";
   import { parse } from "@cawco/core/find-match";
   import type { HeldSends } from "@cawco/core/held-sends";
   import { pinName } from "@cawco/core/pin-name";
@@ -79,7 +79,6 @@
   import commentRowsBones from "#lib/components/ui/skeleton/bones/files-comment-rows.bones.json";
   import commentRowsEmpty from "#lib/components/ui/skeleton/bones/files-comment-rows.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
   import {
     IconClose,
     IconMore,
@@ -91,10 +90,14 @@
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { dur, motionOk } from "../../platform/motion/curves.svelte";
   import { ListSwap } from "../../platform/motion/list-swap.svelte";
+  import type { Reader } from "../reader-skills.svelte";
+  import type { ComposerDraft } from "../transcript/composer-draft.svelte";
   import type { ListHold } from "./artifact-doc";
+  import CommentComposer from "./CommentComposer.svelte";
   import {
     type RailList,
     type RailSort,
+    saidDraft,
     searched,
     sortedPins,
   } from "./comment-rows";
@@ -121,6 +124,9 @@
     onpageclose,
     pageComposer,
     held = 0,
+    note = null,
+    noteTo = null,
+    onnote,
     onsendheld,
     sendRefused = null,
     onsendrefusedclosed,
@@ -174,10 +180,16 @@
     pageComposer?: Snippet;
     /** The comments whose words the person holds to send together (core `pinHeld`). */
     held?: number;
-    /** Send all: everything held goes with `note`; the refusal's sentence when nothing went. */
-    onsendheld?: (note: string) => string | null;
+    /** Send all's note as the person has it so far, kept by the pane; null until its drafts are here, and Send all with them. */
+    note?: ComposerDraft | null;
+    /** The session the note goes to, whose skills its `/` names. */
+    noteTo?: Reader | null;
+    /** The note's words or files moved: the pane keeps them. */
+    onnote?: () => void;
+    /** Send all: everything held goes with the note; the refusal's sentence when nothing went. */
+    onsendheld?: (said: Said) => string | null;
     /** Send all the hub refused (core `lostWrites`): its note and the hub's reason, said in the note it was sent from, open again with its words. */
-    sendRefused?: { note: string; why: string } | null;
+    sendRefused?: { note: Said; why: string } | null;
     /** The person put away a refused Send all's note (Cancel, Escape): the pane lets it go. */
     onsendrefusedclosed?: () => void;
     onresolve: (id: string, resolved: boolean) => void;
@@ -473,9 +485,8 @@
     });
   };
 
-  /** Send all's note standing open under the bar, its words, and why the last Send all didn't go. */
+  /** Send all's note standing open under the bar, and why the last Send all didn't go. */
   let noting = $state(false);
-  let note = $state("");
   let noteRefused = $state<string | null>(null);
   // Nothing held, nothing to send: the note goes with the last of them.
   $effect(() => {
@@ -484,12 +495,17 @@
     }
   });
   // A Send all the hub refused stands open again where it was pressed: its
-  // note as written, and why it didn't go.
+  // note as written, or as the person has changed it since, and why it
+  // didn't go.
   $effect(() => {
     const refused = sendRefused;
-    if (refused) {
+    const writing = note;
+    if (refused && writing) {
       untrack(() => {
-        ({ note, why: noteRefused } = refused);
+        if (!writing.hasContent) {
+          writing.fill(saidDraft(refused.note));
+        }
+        noteRefused = refused.why;
         noting = true;
       });
     }
@@ -503,7 +519,7 @@
     }
   }
   /** Send all stands in the bar: Search, + and Sort fold into More. */
-  const sending = $derived(held > 0 && onsendheld !== undefined);
+  const sending = $derived(held > 0 && note !== null);
   /** + opens the whole page's composer inside the rail (a desk's). */
   const besidePage = $derived(
     layout === "beside" && pageComposer !== undefined
@@ -517,12 +533,14 @@
     noting = false;
     onpage();
   }
-  function sendHeldNow() {
-    const refused = onsendheld?.(note) ?? null;
+  function sendHeldNow(writing: ComposerDraft, noted: Said) {
+    const refused = onsendheld?.(noted) ?? null;
     noteRefused = refused;
     if (refused === null) {
-      note = "";
       noting = false;
+    } else if (writing.unsent) {
+      writing.fill(writing.unsent);
+      writing.settle();
     }
   }
 
@@ -875,48 +893,38 @@
         </div></Unfold
       >
     {/if}
-    {#if noting && held > 0 && onsendheld}
+    {#if noting && held > 0 && note}
       <!-- Send all's note, under the bar where Send was pressed, as Delete
          asks under the card's bar: one note to the agent with everything
-         held, then Send. ⌘↩ sends from the note. -->
+         held, its send glyph sending both, words or none. Escape, or Send
+         in the bar again, puts it away as written. -->
+      {const writing = $derived(note)}
       <Unfold class="flex-none"
-        ><div
-          class="flex flex-col gap-items px-inset pb-items coarse:pt-items"
+        ><!-- svelte-ignore a11y_no_static_element_interactions: Escape is heard as it leaves the composer, whose field and buttons hold the focus -->
+        <!-- biome-ignore lint/a11y/noStaticElementInteractions: Escape is heard as it leaves the composer, whose field and buttons hold the focus -->
+        <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape is heard as it leaves the composer, whose field and buttons hold the focus -->
+        <div
+          class="px-inset py-items"
           data-slot="held-note"
+          onkeydown={(event) => {
+            if (event.key === "Escape" && !event.defaultPrevented) {
+              event.preventDefault();
+              event.stopPropagation();
+              closeNote();
+            }
+          }}
         >
-          <Textarea
-            aria-label={said.heldNote}
-            onkeydown={(event: KeyboardEvent) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                sendHeldNow();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                closeNote();
-              }
-            }}
-            placeholder={said.heldNote}
-            rows={2}
-            bind:value={note}
+          <CommentComposer
+            action={said.sendHeldCount(held)}
+            draft={writing}
+            onchange={onnote}
+            onsubmit={(now) => sendHeldNow(writing, now)}
+            optional
+            placeholder={said.heldNoteHint}
+            sendError={noteRefused ?? ""}
+            to={noteTo}
+            waits={down !== null}
           />
-          {#if noteRefused}
-            <p class="m-0 text-danger type-meta" role="alert">
-              {noteRefused}
-            </p>
-          {/if}
-          <div class="flex justify-end gap-items">
-            <Button onclick={closeNote} size="sm" variant="ghost"
-              >{said.cancelSearch}</Button
-            >
-            <Button
-              {primary}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              data-slot="send-held-now"
-              onclick={sendHeldNow}
-              size="sm">{said.sendHeldCount(held)}</Button
-            >
-          </div>
         </div></Unfold
       >
     {/if}

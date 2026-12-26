@@ -12,7 +12,7 @@
    * (CommentRail, PinCard) on stand-in comments, no store read, and they
    * answer: a row opens its thread, Resolve moves it to the other list.
    */
-  import type { Pin } from "@cawco/core/comments/model";
+  import { type Pin, pinHeld, type Said } from "@cawco/core/comments/model";
   import { CLAUDE } from "@cawco/core/harness/claude";
   import { named } from "@cawco/core/named";
   import { pinName } from "@cawco/core/pin-name";
@@ -36,17 +36,22 @@
     comments,
     threaded = false,
     searching = false,
+    refused = null,
   }: {
     /** The comments listed: what each stands on, its thread, his words first, and whether it is resolved. */
     comments: readonly {
       on: string;
       said: readonly string[];
       resolved?: boolean;
+      /** His first words wait for Send, with the others he holds. */
+      held?: boolean;
     }[];
     /** The first comment's thread stands open. */
     threaded?: boolean;
     /** The bar stands as its search field. */
     searching?: boolean;
+    /** Send all's note stands open: what it said, and why the hub wouldn't keep it. */
+    refused?: { note: Said; why: string } | null;
   } = $props();
 
   /** Where the pane hangs the comments from: its card, or on a phone its sheet (PaneLayout `railSheet`). */
@@ -58,6 +63,8 @@
     new Date(START + minutes * 60_000).toISOString();
   /** What was resolved or reopened here, by comment. */
   const settled = new SvelteMap<string, boolean>();
+  /** Send all was pressed: nothing is held any more. */
+  let sent = $state(false);
   const pins = $derived(
     comments.map((comment, index): Pin => {
       const id = `p-${index + 1}`;
@@ -85,6 +92,9 @@
               }),
           text,
           at: at(turn * 4),
+          ...(turn === 0 && comment.held && !sent
+            ? { held: true as const }
+            : {}),
         })),
         title: comment.on,
       };
@@ -98,6 +108,7 @@
   /** The whole-page comment's composer stands under the card's bar, from its +. */
   let paging = $state(false);
   const pageDraft = new ComposerDraft();
+  const noteDraft = new ComposerDraft({ byReference: true });
   const unheard = () => undefined;
   const unread = new Set(["p-1"]);
   const live = new Set<string>();
@@ -139,9 +150,12 @@
     bind:this={rail}
     down={null}
     focused={null}
+    held={pins.filter(pinHeld).length}
     hold="ready"
     layout={phone.current ? "sheet" : "beside"}
     {live}
+    note={noteDraft}
+    noteTo={{ session: "s-pricing" }}
     onclose={shut}
     onhover={unheard}
     onopen={(id) => {
@@ -156,10 +170,15 @@
     onresolve={resolve}
     onretry={unheard}
     onretrypin={unheard}
+    onsendheld={() => {
+      sent = true;
+      return null;
+    }}
     open={current}
     pageComposer={composer}
     pageOpen={paging}
     {pins}
+    sendRefused={refused}
     {unread}
   />
 {/snippet}

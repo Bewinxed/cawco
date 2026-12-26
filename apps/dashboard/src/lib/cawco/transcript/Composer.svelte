@@ -50,6 +50,7 @@
     IconRefresh,
     IconSend,
     IconStop,
+    IconTick,
   } from "#lib/icons.js";
   import { fades, turns } from "#lib/platform/arrives.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
@@ -165,6 +166,9 @@
     onalso,
     action,
     flush = false,
+    optional = false,
+    keeps = false,
+    quiet = false,
     stackSwipe,
     fleet,
     find,
@@ -334,6 +338,15 @@
      * no dock foot under it, so its host is never sized from a measure.
      */
     flush?: boolean;
+    /**
+     * Nothing has to be written for a send: what goes stands outside the
+     * field (the comments held back), and the words are a note with it.
+     */
+    optional?: boolean;
+    /** What is written is kept where it stands as it is written (a card's note), and nothing is sent: a tick stands in the send glyph's place, for done. */
+    keeps?: boolean;
+    /** What it stands in has its own primary act beside it (a review's Approve, a decided page's Make tasks): its send is the kit's neutral button. */
+    quiet?: boolean;
     /** The swipe between conversations, on the composer's stack, each pile travelling with its pane: a group that swipes its panes hands it (gesture.svelte.ts `stack`). */
     stackSwipe?: Attachment<HTMLElement>;
     /**
@@ -401,7 +414,11 @@
    * paint, its lift fading as the page hydrates.
    */
   const sendOff = (): boolean =>
-    !(busy || sender.pending || (draft.hasContent && !draft.unready));
+    !(
+      busy ||
+      sender.pending ||
+      ((draft.hasContent || optional) && !draft.unready)
+    );
 
   /** The field (MentionField's editable box), and the MentionField, whose caret is in the draft's offsets. */
   let field = $state<HTMLDivElement | null>(null);
@@ -529,6 +546,7 @@
     // Through the props, never their values: a composer handed another
     // conversation sends to that one.
     onstop: () => onstop(),
+    optional: () => optional,
     onsubmit: (text, extras, id) => onsubmit(text, extras, id),
     onalso: (text, extras) => onalso?.(text, extras),
     room: () => canvas.room,
@@ -2422,49 +2440,66 @@
             />
           {/if}
           {@render also?.(() => sender.submit(false, "also"))}
-          <!-- Pending from the press until the hub takes the message: the glyph
+          {#if keeps || quiet}
+            <!-- Not the act of what it stands in: a tick that puts the composer away where nothing is sent, or a send beside the act that is (`quiet`). -->
+            <Button
+              aria-label={action}
+              class="hitbox pointer-coarse:hitbox:touch-area"
+              data-slot={keeps ? "done" : "send"}
+              disabled={sendOff()}
+              icon={keeps ? IconTick : IconSend}
+              onclick={onaction}
+              pending={sender.pending}
+              shape="inset"
+              size="icon-composer"
+              title={action}
+              variant="neutral"
+            />
+          {:else}
+            <!-- Pending from the press until the hub takes the message: the glyph
            slot turns to the kit spinner and presses are swallowed. It sends
            only what the hub has whole (`draft.unready`, submit's own rule): off
            while a file is still uploading or has failed, until it is retried
            or removed; Enter on it says which, in the send-error line. -->
-          <!-- Send is the kit's (ui/button `sendVariants`). Optical centring: the
+            <!-- Send is the kit's (ui/button `sendVariants`). Optical centring: the
                send plane's mass sits low-left of its box, so the glyph is
                nudged up and right to look centred rather than measure
                centred. -->
-          <button
-            data-slot="stop"
-            aria-busy={sender.pending || undefined}
-            aria-disabled={sender.pending || held || undefined}
-            aria-label={action ??
-              (stops ? "Stop the agent" : transcriptWords.sendMessage)}
-            class={sendVariants({
-              class:
-                "group/stop select-none hitbox pointer-coarse:hitbox:touch-area",
-            })}
-            title={action}
-            disabled={sendOff()}
-            onclick={whileIdle(() => sender.pending, onaction)}
-            type="button"
-          >
-            <!-- The one control that changes meaning mid-turn: its glyphs
+            <button
+              data-slot="stop"
+              aria-busy={sender.pending || undefined}
+              aria-disabled={sender.pending || held || undefined}
+              aria-label={action ??
+                (stops ? "Stop the agent" : transcriptWords.sendMessage)}
+              class={sendVariants({
+                class:
+                  "group/stop select-none hitbox pointer-coarse:hitbox:touch-area",
+              })}
+              title={action}
+              disabled={sendOff()}
+              onclick={whileIdle(() => sender.pending, onaction)}
+              type="button"
+            >
+              <!-- The one control that changes meaning mid-turn: its glyphs
                  give way to one another in the button's one cell, on the
                  house's glyph swap, so send↔stop never moves or resizes the
                  box under a thumb already travelling toward it. The optical
                  nudge is a `translate` round each glyph, inside the swap's
                  own child, which the swap moves. -->
-            <GlyphSwap data-slot="swap" shows={sendGlyph}>
-              {#snippet glyph(key)}
-                <span
-                  class="group-enabled/stop:-translate-y-optical inline-flex group-enabled/stop:translate-x-optical"
-                  >{#if key === "wait"}<Spinner
-                      aria-hidden="true"
-                      role="presentation"
-                    />{:else if key === "stop"}<IconStop />{:else}<IconSend
-                    />{/if}</span
-                >
-              {/snippet}
-            </GlyphSwap>
-          </button>
+              <GlyphSwap data-slot="swap" shows={sendGlyph}>
+                {#snippet glyph(key)}
+                  <span
+                    class="group-enabled/stop:-translate-y-optical inline-flex group-enabled/stop:translate-x-optical"
+                    >{#if key === "wait"}<Spinner
+                        aria-hidden="true"
+                        role="presentation"
+                      />{:else if key === "stop"}<IconStop />{:else}<IconSend
+                      />{/if}</span
+                  >
+                {/snippet}
+              </GlyphSwap>
+            </button>
+          {/if}
         </div>
       </form>
     </div>

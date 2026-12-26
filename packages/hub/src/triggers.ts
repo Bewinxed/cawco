@@ -756,7 +756,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     }
     const own = ownSaid(session, event);
     if (own) {
-      return deps.sendYours(session, own);
+      return deps.sendYours(session, own, event.carried);
     }
     if (event.who === "you") {
       // The person's words, drawn as theirs (sends.ts `personsMessage`).

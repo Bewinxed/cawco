@@ -237,7 +237,7 @@ export function goneProblem(
 
 /**
  * Why a person's held note (`meta.heldNote`, {@link HeldNote}) may not be
- * kept, or null: gone, or its time and words within a comment's bound. The
+ * kept, or null: gone, or its time, its words and what it carries. The
  * hub's word on Send all's note (hub artifacts/sync.ts).
  */
 export const heldNoteProblem = (value: unknown): string | null => {
@@ -251,5 +251,5 @@ export const heldNoteProblem = (value: unknown): string | null => {
   )) {
     return "A held note is its time and its words, so nothing was sent.";
   }
-  return null;
+  return attachmentsProblem(value.attachments);
 };

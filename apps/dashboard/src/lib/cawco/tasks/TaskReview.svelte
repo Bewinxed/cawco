@@ -12,11 +12,11 @@
    *    stores/made.svelte.ts), drawn whole by the artifact panel's own
    *    renderer (PreviewPane, inset). None: its words whole, with what to
    *    check as a list. The app never draws a file's format here.
-   * 3. The decision, pinned: the note field ("What should change"), always
-   *    there, then Approve → the next stage the moves allow you, Comment,
-   *    which leaves the note on the task and moves nothing, and Send back →
-   *    the stage the hub names (`sendBack`), with who takes it up there
-   *    under it. Approve and Send back take a written note with them. A
+   * 3. The decision, pinned: the note ("What should change"), always there,
+   *    in the composer a task's comment is written in, its own send leaving
+   *    it on the task and moving nothing; then Approve → the next stage the
+   *    moves allow you, and Send back → the stage the hub names
+   *    (`sendBack`), with who takes it up there under it. Approve and Send back take a written note with them. A
    *    session that failed or was stopped: Try again in Approve's place, a
    *    new session on the task.
    *
@@ -28,11 +28,11 @@
    * Two columns once the review is wide enough (the pane expanded, the
    * task's own page): the words beside the stage, unclamped.
    */
+  import { detach } from "@cawco/core/detach";
   import { commonWords } from "@cawco/core/words/common";
   import { taskReviewWords as words } from "@cawco/core/words/task-review";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
   import {
     IconArrowUpRight,
     IconArtifactPage,
@@ -42,12 +42,12 @@
   } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
-  import { idForWords, type SentWords } from "#lib/platform/id.js";
   import { artifactNamed } from "../artifact-names.svelte";
 
   import { rowHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
   import { plainMarkdown } from "../plain-markdown";
+  import CommentComposer from "../preview/CommentComposer.svelte";
   import { previewTabHref } from "../preview/tab-href";
   import {
     addComment,
@@ -63,6 +63,7 @@
     type TaskView,
   } from "../project-tasks";
   import RowFault from "../RowFault.svelte";
+  import type { Reader } from "../reader-skills.svelte";
   import { referenceOf } from "../references";
   import SessionMark from "../SessionMark.svelte";
   import { sessionHarness, sessionTitle } from "../session-names.svelte";
@@ -71,6 +72,7 @@
   import { madeOf } from "../stores/made.svelte";
   import { openBeside } from "./beside.svelte";
   import ArtifactStage from "./stage/ArtifactStage.svelte";
+  import { TaskCommenting } from "./task-comment.svelte";
 
   const primary = claimPrimary();
 
@@ -227,27 +229,24 @@
     }
   });
   /** The decision's write under way, while one is. */
-  let acting = $state<"approve" | "back" | "comment" | "retry" | null>(null);
+  let acting = $state<"approve" | "back" | "retry" | null>(null);
   let problem = $state<string | null>(null);
-  /** Your note, written before any of the decision's buttons. */
-  let note = $state("");
-  const noteText = $derived(note.trim());
-
-  /** The note a write that did not go through carried, and its comment's id. */
-  let noteSent: SentWords | null = null;
-
-  /** Your note, when there is one, goes on the task as your comment; nothing moves. */
-  async function leaveNote() {
-    const text = noteText;
-    if (!text) {
-      return;
+  /** Your note, written before any of the decision's buttons: it goes on the task as your comment, and nothing moves. */
+  const note = new TaskCommenting(
+    () => `task-review:${projectId}:${task.id}`,
+    async (said, id) => {
+      onchanged(await addComment(projectId, task.id, said, id));
     }
-    // The same note again, after a write that did not go through, is the same comment.
-    noteSent = idForWords(noteSent, text);
-    onchanged(await addComment(projectId, task.id, { text }, noteSent.id));
-    noteSent = null;
-    note = "";
-  }
+  );
+  /** Who reads it: the session that worked it, where that one carries on, else whichever takes the task up. */
+  const reader = $derived<Reader>(
+    from && (task.liveAttempt || back?.by === "attempt")
+      ? { session: from.instanceId }
+      : { project: projectId }
+  );
+
+  /** The note is on its way, or a file of it isn't on the hub yet: Approve and Send back take it along, so they wait. */
+  const noteGoing = $derived(note.sending || note.unready);
 
   /** One of the decision's writes; its refusal is said above the buttons. */
   async function act(
@@ -265,13 +264,10 @@
     }
   }
 
-  const comment = () => act("comment", leaveNote);
-
   /** The note first, when written, then the task goes on. */
   const approve = () =>
     act("approve", async () => {
-      if (approveTo) {
-        await leaveNote();
+      if (approveTo && (await note.leave())) {
         await onmove(approveTo.name);
       }
     });
@@ -279,8 +275,7 @@
   /** The note first, when written, then the task goes where the hub says. */
   const sendBack = () =>
     act("back", async () => {
-      if (back) {
-        await leaveNote();
+      if (back && (await note.leave())) {
         await onmove(back.stage);
       }
     });
@@ -530,30 +525,29 @@
   <!-- Band 3: the decision, pinned: the note, always there, then the
        buttons; under them, who takes it up once it is sent back. -->
   {#if ended || deciding}
-    <form
+    <div
       class="flex flex-col gap-groups pt-items pb-decide-end px-inset row-(--area) col-(--area) @desk/task-frame:border-t @desk/task-frame:border-t-ui"
       data-band="decide"
-      onsubmit={(event) => {
-        event.preventDefault();
-        comment();
-      }}
       style:--area="decide"
     >
       {#if deciding}
-        <Textarea
-          aria-describedby="note-{task.id}-goes"
-          aria-label={words.note}
-          autocomplete="off"
-          onkeydown={(event) => {
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault();
-              comment();
-            }
-          }}
-          placeholder={words.note}
-          rows={2}
-          bind:value={note}
-        />
+        {#if note.held}
+          {const box = $derived(note.held)}
+          <CommentComposer
+            action={words.comment}
+            draft={box.draft}
+            onchange={() => box.keeping.changed()}
+            onsubmit={(said) => {
+              detach(note.send(said), "leaveNote");
+            }}
+            placeholder={words.noteHint}
+            quiet
+            sendAgain={note.again}
+            sendError={note.refused}
+            sending={note.sending}
+            to={reader}
+          />
+        {/if}
         <p class="m-0 type-meta text-tx-2 text-pretty" id="note-{task.id}-goes">
           {words.noteGoes}
         </p>
@@ -573,7 +567,7 @@
         {:else if deciding && approveTo}
           <Button
             {primary}
-            disabled={acting !== null && acting !== "approve"}
+            disabled={noteGoing || (acting !== null && acting !== "approve")}
             label={words.approve(stageLabel(approveTo.name))}
             onclick={approve}
             pending={acting === "approve"}
@@ -581,21 +575,10 @@
             size="sm"
           />
         {/if}
-        {#if deciding}
-          <Button
-            disabled={!noteText || (acting !== null && acting !== "comment")}
-            label={words.comment}
-            pending={acting === "comment"}
-            pendingLabel={words.commenting}
-            size="sm"
-            type="submit"
-            variant="neutral"
-          />
-        {/if}
         {#if back}
           <Button
             aria-describedby="back-{task.id}-by"
-            disabled={acting !== null && acting !== "back"}
+            disabled={noteGoing || (acting !== null && acting !== "back")}
             label={words.sendBack(stageLabel(back.stage))}
             onclick={sendBack}
             pending={acting === "back"}
@@ -611,6 +594,6 @@
           {backBy}
         </p>
       {/if}
-    </form>
+    </div>
   {/if}
 </section>

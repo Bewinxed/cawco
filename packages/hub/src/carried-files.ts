@@ -3,8 +3,8 @@
  * as an image block, a text folded in, anything else a file the session's
  * machine keeps, each named in the words by how it rides (core comments/
  * deliver.ts `attachedLines`). A comment on a page or a design
- * (artifacts/marks.ts) and one on a task (task-writing.ts, dispatch.ts) go
- * through here alike.
+ * (artifacts/marks.ts), one on a task (task-writing.ts, dispatch.ts) and a
+ * note on a decision page (decisions.ts) go through here alike.
  */
 import { existsSync, readFileSync } from "node:fs";
 import {
@@ -13,7 +13,10 @@ import {
   type SendAttachment,
   type TurnImage,
 } from "@cawco/core/attachments";
-import type { Carried as Rides } from "@cawco/core/comments/deliver";
+import {
+  attachedLines,
+  type Carried as Rides,
+} from "@cawco/core/comments/deliver";
 import type { CommentAttachment } from "@cawco/core/comments/model";
 import { storedFilePath } from "./media";
 import type { Carried } from "./trigger-event";
@@ -73,6 +76,14 @@ export class CarriedFiles {
   /** How the message carries `one`; as a file, when the hub no longer holds it. */
   readonly rides = (one: CommentAttachment): Rides =>
     this.#rides.get(one.ref) ?? { as: "file" };
+
+  /** What the person said as the message says it: their words, then a line for each thing they attached, which goes along. */
+  said(words: string, attachments: readonly CommentAttachment[] = []): string {
+    this.add(attachments);
+    return [words, ...attachedLines(attachments, this.rides)]
+      .filter(Boolean)
+      .join("\n");
+  }
 
   /** What the message carries beside its words; undefined for words alone. */
   get carried(): Carried | undefined {

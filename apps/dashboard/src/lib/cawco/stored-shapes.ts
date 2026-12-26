@@ -1517,6 +1517,29 @@ const RuleDraftShape = /* @__PURE__ */ builtOnUse(() =>
 export const RuleDraftSchema = RuleDraftShape;
 export type RuleDraftOutput = z.output<typeof RuleDraftShape>;
 
+const CommentAttachmentShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    height: z.number().optional(),
+    kind: z.enum(["image", "text", "file"]),
+    mediaType: z.string(),
+    name: z.string(),
+    ref: z.string(),
+    size: z.number(),
+    width: z.number().optional(),
+  })
+);
+export type CommentAttachmentOutput = z.output<typeof CommentAttachmentShape>;
+
+const SaidShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    attachments: z.array(CommentAttachmentShape.unwrap()).optional(),
+    held: z.boolean().optional(),
+    text: z.string(),
+  })
+);
+export const SaidSchema = SaidShape;
+export type SaidOutput = z.output<typeof SaidShape>;
+
 const SessionContextShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     cwd: z.string(),
@@ -1734,19 +1757,6 @@ const SubagentFieldsShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const SubagentFieldsSchema = SubagentFieldsShape;
 export type SubagentFieldsOutput = z.output<typeof SubagentFieldsShape>;
-
-const CommentAttachmentShape = /* @__PURE__ */ builtOnUse(() =>
-  z.object({
-    height: z.number().optional(),
-    kind: z.enum(["image", "text", "file"]),
-    mediaType: z.string(),
-    name: z.string(),
-    ref: z.string(),
-    size: z.number(),
-    width: z.number().optional(),
-  })
-);
-export type CommentAttachmentOutput = z.output<typeof CommentAttachmentShape>;
 
 const SentToShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({ id: z.string(), name: z.string() })

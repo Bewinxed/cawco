@@ -26,7 +26,7 @@
   import type { Said } from "@cawco/core/comments/model";
   import { commentWords } from "@cawco/core/words/comments";
   import { previewWords } from "@cawco/core/words/preview";
-  import { untrack } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -51,8 +51,12 @@
     sendError = "",
     sendAgain = false,
     focus = false,
+    optional = false,
+    keeps = false,
+    quiet = false,
     onsubmit,
     onhold,
+    beside,
     onchange,
     waits = false,
     to,
@@ -61,7 +65,7 @@
     to: Reader | null;
     draft: ComposerDraft;
     /** What the send glyph does here, as its label and tooltip. */
-    action: "Comment" | "Reply";
+    action: string;
     /** The field's hint: its full words and the part that fits any field. */
     placeholder: { full: string; short: string };
     /** What the comment may stand on, innermost first, out to the whole page; none for a reply. */
@@ -77,10 +81,18 @@
     sendAgain?: boolean;
     /** Its field takes the focus as it opens, as after the press or key that opened it. */
     focus?: boolean;
+    /** What it sends stands outside the field: nothing has to be written (Composer `optional`). */
+    optional?: boolean;
+    /** What is written is kept as it is written, and nothing is sent (Composer `keeps`). */
+    keeps?: boolean;
+    /** The act of what it stands in is another's (Composer `quiet`). */
+    quiet?: boolean;
     /** What was said: the words and what they carry, each file by the hub's reference. */
     onsubmit: (said: Said) => void;
     /** The words held to send with the others, not sent at once: Hold, or ⌥↩. */
     onhold?: (said: Said) => void;
+    /** What else its host does here, before the send glyph, where nothing is held (a decided page's Make tasks). */
+    beside?: Snippet;
     /** The draft's words or chips moved: the pane keeps them. */
     onchange?: () => void;
     /** The comments' link to the hub is down: what is sent waits on the device, and the hint says so. */
@@ -201,7 +213,7 @@
     {action}
     attach
     commands={readerSkills(to)}
-    also={onhold ? hold : undefined}
+    also={onhold ? hold : beside}
     onalso={(text) => onhold?.(saidIn(text))}
     {draft}
     flush
@@ -209,6 +221,9 @@
     mentionsFrom={to && "session" in to ? to.session : ""}
     onmenu={() => refreshReaderSkills(to)}
     onstop={() => undefined}
+    {optional}
+    {keeps}
+    {quiet}
     onsubmit={(text) => onsubmit(saidIn(text))}
     paneVisible={false}
     {placeholder}

@@ -40,6 +40,7 @@ import type {
 } from "@cawco/core/browser";
 import type {
   CommentAttachment as CommentAttachmentType,
+  Said as SaidType,
   ThreadEntry as ThreadEntryType,
 } from "@cawco/core/comments/model";
 import type {
@@ -403,6 +404,7 @@ import type {
   RuleTimingOutput,
   RuleWatchOutput,
   RunningSessionOutput,
+  SaidOutput,
   SaidShapeOutput,
   SendAttachmentOutput,
   SendExtrasOutput,
@@ -627,6 +629,8 @@ prove<
     Same<RuleWatchOutput, RuleWatchType>,
     Same<RuleOutput, RuleType>,
     Same<RuleDraftOutput, RuleDraftType>,
+    Same<CommentAttachmentOutput, CommentAttachmentType>,
+    Same<SaidOutput, SaidType>,
     Same<SessionContextOutput, SessionContextType>,
     Same<PlanEditKindOutput, PlanEditKindType>,
     Same<PlanReceiverOutput, PlanReceiverType>,
@@ -650,7 +654,6 @@ prove<
     Same<PlacementStrategyOutput, PlacementStrategyType>,
     Same<StrategyChoiceOutput, StrategyChoiceType>,
     Same<SubagentFieldsOutput, SubagentFieldsType>,
-    Same<CommentAttachmentOutput, CommentAttachmentType>,
     Same<SentToOutput, SentToType>,
     Same<ThreadEntryOutput, ThreadEntryType>,
     Same<WorkNeedOutput, WorkNeedType>,

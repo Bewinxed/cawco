@@ -27,6 +27,8 @@ export interface ComposerSendParts {
   onalso: (text: string, extras: SendExtras) => void;
   onstop: () => void;
   onsubmit: (text: string, extras: SendExtras, id: string) => void;
+  /** Nothing has to be written: what goes stands outside the field (Composer `optional`). */
+  optional: () => boolean;
   /** The canvas's room: a conversation's composer has one; a comment's reply draws none. */
   room: () => CanvasRoom | null;
   sendError: () => string;
@@ -124,7 +126,7 @@ export class ComposerSend {
       this.sendBlock = this.#parts.heldWhy();
       return;
     }
-    if (!draft.hasContent) {
+    if (!(draft.hasContent || this.#parts.optional())) {
       this.sendBlock = "Write a message before sending.";
       return;
     }

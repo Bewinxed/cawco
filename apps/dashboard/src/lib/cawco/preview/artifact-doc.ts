@@ -209,8 +209,8 @@ export interface ArtifactDoc {
   seeChanges: (revision: number, anchors: string[]) => void;
   /** The person sends a comment or replies kept unsent from before an update (core unsent-words.ts `sendDraft`): the pin as it stands, or a sentence when it was not. */
   sendDraft: (draft: UnsentDraft) => Pin | string;
-  /** The person's Send all: every comment and reply they held let go with `note` (core `sendHeld`); a sentence when nothing went. */
-  sendHeld: (note: string) => string | null;
+  /** The person's Send all: every comment and reply they held let go with their note (core `sendHeld`); a sentence when nothing went. */
+  sendHeld: (note: Said) => string | null;
 }
 
 /** A sentence's last mark. */

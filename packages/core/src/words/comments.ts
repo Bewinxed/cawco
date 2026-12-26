@@ -137,7 +137,10 @@ export const commentWords = {
     `Send ${n} held ${n === 1 ? "comment" : "comments"}`,
   sendHeldCount: (n: number) => `Send ${n} ${n === 1 ? "comment" : "comments"}`,
   /** Send all's note field. */
-  heldNote: "Add a note for the agent",
+  heldNoteHint: {
+    full: "Add a note for the agent",
+    short: "Add a note",
+  },
   /** The head's Comments button, read out: what waits to be sent. */
   heldWaiting: (n: number) => `${n} unsent`,
   // The page's Send: its picks.

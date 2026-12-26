@@ -216,9 +216,13 @@ export const attachedPictureLine = (name: string): string =>
 const ATTACHED_PICTURE =
   /\n*^Attached picture: picture-[a-f0-9]{12}\.(?:png|jpg|gif|webp)$/gmu;
 
-/** A user turn's words without its {@link attachedPictureLine}s: the picture shows as itself. */
+/** What a comment's or a note's own line says it carries (comments/deliver.ts `attachedLines`), each of its three kinds by how it ends. */
+const SAID_ATTACHED =
+  /\n*^- I attached: .+(?: \(picture \d+ of this message, .+\)|, its words below in <pasted-text name=".*">|, its "Attached file" line below)$/gmu;
+
+/** A user turn's words without the lines that name its pictures and files to the session: each shows as itself. */
 export const withoutPictureLines = (text: string): string => {
-  const typed = text.replace(ATTACHED_PICTURE, "");
+  const typed = text.replace(ATTACHED_PICTURE, "").replace(SAID_ATTACHED, "");
   return typed === text ? text : typed.trimEnd();
 };
 

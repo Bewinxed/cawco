@@ -16,7 +16,7 @@
    * ("After: …", "Unlocks: …"), each opening that page here. Under them, while it
    * is picked on, the page itself, live (PageFrame); once decided, its
    * record: the cards as they were settled (RecordCard), on the page's own
-   * grid. At its foot, one docked composer: a note for the session (its
+   * grid. At its foot, one docked composer: the page's note (PageNote: its
    * send says the words to the session and never sends the page's picks:
    * talk is never a Send) and, once the page is decided, its one coral act:
    * Make tasks, its optional next step, until its tasks are filed. A page
@@ -34,12 +34,10 @@
   import FootFade from "#lib/cawco/transcript/FootFade.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
-  import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import decisionsRecordBones from "#lib/components/ui/skeleton/bones/decisions-record.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { IconChevronLeft, IconSend } from "#lib/icons.js";
+  import { IconChevronLeft } from "#lib/icons.js";
   import { reveal } from "#lib/platform/arrives.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -52,6 +50,7 @@
     sendDecision,
   } from "./decisions-api";
   import PageFrame from "./PageFrame.svelte";
+  import PageNote from "./PageNote.svelte";
   import RecordGrid from "./views/RecordGrid.svelte";
   import { decidedMeta, isDecided, pillOf, progressWords } from "./words";
 
@@ -138,16 +137,12 @@
 
   // --- the composer ---------------------------------------------------------------
 
-  let note = $state("");
-  let sendingNote = $state(false);
   let acting = $state(false);
   let failed = $state(false);
   let refusal = $state<string | null>(null);
   /** The live page's own line (PageFrame): a Send of it that didn't go, or the hub not reached. */
   let pageLine = $state.raw<PaneLineSaid | null>(null);
-  let dock = $state<HTMLFormElement | null>(null);
-  /** The composer's shell round the note, which draws its edge. */
-  let shell = $state<HTMLElement | null>(null);
+  let dock = $state<HTMLDivElement | null>(null);
   let dockRoom = $state(0);
   /**
    * What the live page keeps clear at its foot: the dock, and the foot
@@ -237,24 +232,6 @@
       refusal = failureWords(error);
     } finally {
       acting = false;
-    }
-  }
-
-  async function sendNote() {
-    const said = note.trim();
-    if (!said || sendingNote) {
-      return;
-    }
-    sendingNote = true;
-    refusal = null;
-    try {
-      await sendDecision(projectId, name, null, said);
-      note = "";
-      await load(name);
-    } catch (error) {
-      refusal = failureWords(error);
-    } finally {
-      sendingNote = false;
     }
   }
 
@@ -406,16 +383,12 @@
   </div>
 
   <FootFade solid="calc({dockRoom}px)" />
-  <!-- The Composer recipe, docked: 720 wide, centred, 14px above the foot;
-       the pane's width under 900. -->
-  <form
+  <!-- The page's note, docked: a composer's width, centred, 14px above the
+       foot; the pane's width under 900. -->
+  <div
     data-slot="dock"
     data-safe-bottom
     class="absolute inset-x-0 bottom-dock-bottom z-(--layer-dock) mx-auto flex w-composer-w max-w-full flex-col gap-items max-desk:w-full"
-    onsubmit={(event) => {
-      event.preventDefault();
-      sendNote();
-    }}
     bind:this={dock}
   >
     {#if pageLine}
@@ -430,67 +403,31 @@
         {refusal}
       </p>
     {/if}
-    <!-- Its shell is the composer's (ui/dock-shell). The note's
-         sizes stand on the shell, so the field and the twin its autosize
-         measures on (motion/autosize.svelte.ts, which writes the twin's own
-         style whole) inherit them alike. The phone's 16px floor is app.css's
-         for every field. The shell is the note's field: each line the note
-         grows or gives up moves the shell's head (ui/textarea `shell`). -->
-    <div
-      bind:this={shell}
-      data-slot="cin"
-      class={dockShellVariants({
-        class: "flex items-end gap-items p-items ps-inset",
-      })}
-      style:--note-leading="var(--leading-lg)"
-      style:--note-fs="var(--text-base)"
-    >
-      <Textarea
-        {shell}
-        data-note
-        aria-label={words.noteLabel}
-        class="flex-auto"
-        look="note"
-        oninput={() => {
-          refusal = null;
-        }}
-        onkeydown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-            event.preventDefault();
-            sendNote();
-          }
-        }}
-        placeholder={words.note}
-        rows={1}
-        bind:value={note}
-      />
-      <Button
-        aria-label={words.send}
-        class="flex-none"
-        disabled={!note.trim()}
-        icon={IconSend}
-        pending={sendingNote}
-        shape="inset"
-        size="icon-composer"
-        style="--btn-icon: var(--spacing-icon-16)"
-        type="submit"
-        variant="neutral"
-      />
-      {#if primary}
-        <span class="flex flex-none overflow-hidden fold-flat">
-          <Button
-            primary={claim}
-            data-primary
-            {failed}
-            label={primary.label}
-            onclick={() => act(primary.act)}
-            pending={acting || shown?.state === "making"}
-            pendingLabel={primary.pendingLabel}
-            shape="inset"
-            size="composer"
-          />
-        </span>
-      {/if}
-    </div>
-  </form>
+    <PageNote
+      act={primary ? primaryAct : undefined}
+      {name}
+      onsent={() => load(name)}
+      {projectId}
+      writer={shown?.writer && !shown.writer.ended
+        ? shown.writer.instanceId
+        : null}
+    />
+  </div>
 </div>
+
+{#snippet primaryAct()}
+  {#if primary}
+    {const { act: does, label, pendingLabel } = $derived(primary)}
+    <Button
+      primary={claim}
+      data-primary
+      {failed}
+      {label}
+      onclick={() => act(does)}
+      pending={acting || shown?.state === "making"}
+      {pendingLabel}
+      shape="inset"
+      size="composer"
+    />
+  {/if}
+{/snippet}
