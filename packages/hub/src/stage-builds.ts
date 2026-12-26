@@ -90,9 +90,11 @@ import {
   DROPPING,
   droppingOf,
   droppingPath,
+  editsKept,
   type HeldBuild,
   heldBuild,
   heldPath,
+  keepEdit,
   keepUnbuildable,
   unbuildable,
 } from "./stage-builds-kept";
@@ -279,8 +281,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   const askedFor = new Map<string, Set<string>>();
   /** The artifacts whose first build is being made. */
   const first = new Set<string>();
-  /** The edit made under an open view of each design and not built yet, by its artifact: a new one for each, so a build asked before it was found doesn't answer for it ({@link answeredFor}). */
-  const edits = new Map<string, symbol>();
+  /** The edit made under an open view of each design and not built yet, by its artifact: a new one for each, so a build asked before it was found doesn't answer for it ({@link answeredFor}). Kept beside the builds too, so one found before the hub was started again is asked for by the next look. */
+  const edits = new Map(editsKept().map((id) => [id, Symbol(id)]));
   /** How often each artifact's build was asked again since anyone last asked it ({@link tryAgain}), and those whose next ask waits. */
   const tries = new Map<string, number>();
   const retrying = new Set<string>();
@@ -394,6 +396,12 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     return held;
   };
 
+  /** Artifact `id` has no edit to be built any more. */
+  const dropEdit = (id: string): void => {
+    edits.delete(id);
+    keepEdit(id, false);
+  };
+
   /**
    * Artifact `id`'s build let go on the hub: its record, its machine's copy
    * left to be removed ({@link DROPPING}, where it was made: `at`, else as
@@ -419,7 +427,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     buildAgain.delete(id);
     lookedAt.delete(id);
     stoodAt.delete(id);
-    edits.delete(id);
+    dropEdit(id);
     failed.delete(id);
     notRead.delete(id);
     askedFor.delete(id);
@@ -879,8 +887,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     ran: BuildRan
   ): void => {
     const unanswered = ran.busy || ran.away || ran.unstarted;
-    if (!unanswered && edits.get(id) === edit) {
-      edits.delete(id);
+    if (edit && !unanswered && edits.get(id) === edit) {
+      dropEdit(id);
     }
   };
 
@@ -984,8 +992,9 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
    * it fails: {@link AGAIN_MS} on, longer each time, and past the last not by
    * itself; its next edit, turn or page opened asks, and begins the count
    * anew. As a view `looks` at a design with an edit still to be built: at
-   * once where no try has failed since (its machine was away, and answers
-   * now), and past the last wait that long again, for as long as one looks.
+   * once where no try has failed since (its machine was away and answers
+   * now, or the hub was started again), and past the last wait that long
+   * again, for as long as one looks.
    */
   const tryAgain = (id: string, looks = false): void => {
     const tried = tries.get(id) ?? 0;
@@ -1036,6 +1045,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     const open = was !== undefined && askedAt - was.at < OPEN_MS;
     if (open && moved !== null && was.how !== how) {
       edits.set(id, Symbol(id));
+      keepEdit(id, true);
       deps.graphed(id, key, true);
       buildEdit(id, "edited while it was open");
     } else if (edits.has(id) && !running.isRunning(id)) {
@@ -1185,9 +1195,14 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     };
   };
 
-  /** Deleted artifacts' builds left on the hub and on away machines let go, as the hub starts and every {@link DROP_MS}. */
+  /** Deleted artifacts' builds left on the hub and on away machines let go, and the edits still to be built of designs the hub no longer holds, as the hub starts and every {@link DROP_MS}. */
   const cleanUp = async (): Promise<void> => {
     sweep();
+    for (const id of edits.keys()) {
+      if (!deps.row(id)) {
+        dropEdit(id);
+      }
+    }
     await dropAway();
   };
   deps.lifetime.fork("stage builds cleaned up", Effect.promise(cleanUp));

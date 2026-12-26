@@ -4,6 +4,7 @@
  * `builtById`): files under the artifacts root alone, no state of the hub's.
  */
 import {
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -151,6 +152,24 @@ export function graphKeyOf(
   return files.length > 0 && files.every((file) => drawn.has(file))
     ? key
     : null;
+}
+
+/** Where each design with an edit still to be built is kept, an empty file each, named by its artifact. */
+const EDITS = join(BUILDS, "edits");
+
+/** The designs with an edit found under an open view and not built yet (stage-builds.ts `edits`), as the hub that found them left them. */
+export function editsKept(): string[] {
+  makeFolderSync(EDITS);
+  return readdirSync(EDITS);
+}
+
+/** Whether design `id` has an edit still to be built, kept so a hub started again asks for it. */
+export function keepEdit(id: string, stands: boolean): void {
+  if (stands) {
+    writeFileSync(join(EDITS, id), "");
+  } else {
+    rmSync(join(EDITS, id), { force: true });
+  }
 }
 
 /** Where each design no build is asked of any more is kept, a file each, by its artifact. */
