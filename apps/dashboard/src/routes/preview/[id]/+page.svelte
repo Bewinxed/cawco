@@ -168,6 +168,7 @@
         <LateModule load={downStatesModule}>
           {#snippet children({ EmptyState })}
             <EmptyState
+              pad="pane"
               kind="failed"
               line={refused}
               primary={{ href: "/session", label: previewWords.tabBack }}
@@ -199,6 +200,7 @@
         <LateModule load={downStatesModule}>
           {#snippet children({ EmptyState })}
             <EmptyState
+              pad="pane"
               kind="failed"
               line={previewWords.tabBrowserLine}
               primary={{
