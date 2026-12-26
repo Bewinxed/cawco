@@ -203,8 +203,8 @@
         needs.blocked?.why ?? workspaceNeedsRow(missing, needs.installCommand),
       command: needs.installCommand,
       details: needs.blocked?.said ?? workspaceNeedsDetails(missing),
-      // A refused view is tried again on the person's word; a missing
-      // program is noticed by the machine's own beat.
+      // A refused view is tried again at once on the person's word; the
+      // machine's own beat notices a fix too.
       again: needs.blocked
         ? async () => {
             answeredOr(
