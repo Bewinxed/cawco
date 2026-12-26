@@ -3262,8 +3262,8 @@ export const createWorkspaces = ({
               now.state !== "archived" ||
               recutting.has(id) ||
               isSessionFolder(now) ||
-              // Its close ends what runs from the path, and a session is there.
-              (ownCopy(now) && guestOf(now))
+              // Its close takes its scratch dir too, a view's as a clone's, and ends what runs there.
+              guestOf(now)
             ) {
               return;
             }

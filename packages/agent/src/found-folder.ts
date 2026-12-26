@@ -81,15 +81,18 @@ export const foundPools = async (): Promise<string[]> => {
   return pools.filter((pool) => pool !== undefined);
 };
 
-/** What stands at `path`, in words, and whether it is a folder. */
-const standing = async (
+/** What stands at `path`, in words, and whether it is a folder: a link as the link, never what it leads to. */
+export const whatStandsAt = async (
   path: string
 ): Promise<{ holds: string; isFolder: boolean }> => {
   const info = await lstat(path);
   if (info.isDirectory()) {
     const names = await entriesAt(path).catch(() => undefined);
+    const listed = names
+      ? entryWords(names.map(pathWords))
+      : foundWords.unlisted;
     return {
-      holds: names ? entryWords(names.map(pathWords)) : foundWords.unlisted,
+      holds: names?.length === 0 ? foundWords.empty : listed,
       isFolder: true,
     };
   }
@@ -106,7 +109,7 @@ export const setAside = async (
   id: string,
   path: string
 ): Promise<FoundFolder> => {
-  const { holds, isFolder } = await standing(path);
+  const { holds, isFolder } = await whatStandsAt(path);
   const mounted = isFolder ? await mountsIn(path) : [];
   if (mounted.length > 0) {
     throw new Error(

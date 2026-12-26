@@ -33,11 +33,13 @@ export const foundWords = {
   /** Neither made there nor cleared: a record that would say whose the folder is doesn't read. */
   ownerUnread: (path: string, why: string) =>
     `whose the folder at ${path} is can't be read, so it was left alone: ${why}`,
-  /** Why it stays: it is another workspace's. */
+  /** Why it stays: it is another's. */
+  otherSession: "it is the folder another session works in",
   otherClone: (id: string) => `it is ${cloneOf(id, false)}`,
   /** What stood there when it was no folder. */
   link: (to: string) => `a link to ${to}`,
   file: "a file",
+  empty: "an empty folder",
   /** A folder nobody could list. */
   unlisted: "files that could not be listed",
   /** Why what stands at a put-away workspace's path is left there, each a clause. */

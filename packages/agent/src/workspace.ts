@@ -207,6 +207,7 @@ import {
 import { landChanges, readChanges } from "./folder-landing";
 import { type Marks, marksOf, putMarks } from "./folder-marks";
 import { folderWorkOf } from "./folder-work";
+import { whatStandsAt } from "./found-folder";
 import { expandHome } from "./fs";
 import { hubGitEnv, hubRepo, hubRepoOf, isHubRemote } from "./git/hub-remote";
 import { keepBothIn } from "./git/keep-both";
@@ -263,8 +264,6 @@ import {
   createdAt,
   cutMade,
   cutMark,
-  entriesAt,
-  entryWords,
   markCut,
   ownCutProblem,
 } from "./interrupted-cut";
@@ -946,20 +945,12 @@ const clearUnmarked = async (id: string): Promise<void> => {
   );
 };
 
-/** The refusal to make workspace `ref` where something that isn't its own stands. */
-const inTheWay = async (ref: WorkspaceRef): Promise<Error> =>
-  new Error(
-    foundWords.inTheWay(ref.path, await ownerAt(ref), await heldAt(ref.path))
-  );
-
-/** What stands at `path`, in words. */
-const heldAt = async (path: string): Promise<string> => {
-  try {
-    const names = await entriesAt(path);
-    return names.length > 0 ? entryWords(names) : "nothing";
-  } catch {
-    return "what cannot be read";
-  }
+/** The refusal to make workspace `ref` where something that isn't its own stands: a sentence even where that can't be looked at. */
+const inTheWay = async (ref: WorkspaceRef): Promise<Error> => {
+  const { holds } = await whatStandsAt(ref.path).catch(() => ({
+    holds: foundWords.unlisted,
+  }));
+  return new Error(foundWords.inTheWay(ref.path, await ownerAt(ref), holds));
 };
 
 /**
