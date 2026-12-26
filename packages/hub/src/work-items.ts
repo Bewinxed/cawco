@@ -1444,10 +1444,14 @@ const folderPathOf = (raw: string): string | undefined => {
   return rel instanceof ElysiaStatus ? undefined : rel;
 };
 
+/** What makes an output a glob. Brackets are left out: a SvelteKit route's folder is named `[id]`. */
+const OUTPUT_GLOB = /[*?]/u;
+
 /**
  * A request's outputs as paths from the clone's root, each once; null for
  * none. Refused when one could reach outside the clone or into its history,
- * the same rules a path in the project's folder follows (where they go).
+ * the same rules a path in the project's folder follows (where they go), or
+ * is a glob, since the landing looks for each at its literal path.
  */
 const outputsOf = (outputs: string[] | undefined) => {
   if (!outputs?.length) {
@@ -1466,6 +1470,12 @@ const outputsOf = (outputs: string[] | undefined) => {
       return problem(400, {
         code: "work-item-outputs-path-root",
         detail: `outputs: “${raw}” names the workspace itself; name a file or folder in it, like report.md.`,
+      });
+    }
+    if (OUTPUT_GLOB.test(path)) {
+      return problem(400, {
+        code: "work-item-outputs-path-unfit",
+        detail: `outputs: “${raw}” is a glob, and outputs are paths. Name the file or folder itself, like report.md or docs/notes: a folder brings every file in it.`,
       });
     }
     paths.add(path);
