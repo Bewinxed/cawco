@@ -7,7 +7,7 @@ import {
   spanWords,
 } from "@cawco/core/words/account-lines";
 import { type StartRefused, spawnWords } from "@cawco/core/words/spawn";
-import type { Standing } from "./placement";
+import { type Standing, signedInForWords } from "./placement";
 import { unreachable } from "./unreachable";
 
 /**
@@ -150,7 +150,8 @@ const accountLine = (
  * Why no model a harness lists on a machine can start for a start that
  * picked none: the models that run on no CawCo account (its own default
  * named when it is one), each provider's accounts and why each can't take
- * it, and when the soonest is back.
+ * it, and when the soonest is back. An account that would take it once
+ * signed in there is the way on, said first.
  */
 export const noModelRuns = (
   harness: HarnessKind,
@@ -182,10 +183,18 @@ export const noModelRuns = (
     reasons.push(...one.refusals);
   }
   const first = backs.length > 0 ? Math.min(...backs) : null;
+  const signedOut = providers.flatMap((one) =>
+    one.accounts.flatMap(({ name, standing }) =>
+      standing.kind === "signed-out" && standing.room ? [name] : []
+    )
+  );
   return words.refused(
     harnessName(harness),
     machine,
     reasons,
-    first === null ? null : words.at(spanWords(first - now), clockWords(first))
+    first === null ? null : words.at(spanWords(first - now), clockWords(first)),
+    signedOut.length > 0
+      ? spawnWords.signInWithRoom(signedOut, machine, signedInForWords(harness))
+      : null
   );
 };
