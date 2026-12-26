@@ -149,7 +149,7 @@
       data-slot="page-scroll"
     >
       <div
-        class="mx-auto flex w-full min-w-0 max-w-column-w flex-col overflow-x-clip px-page-in py-page-in @container"
+        class="mx-auto flex w-full min-w-0 max-w-column-w flex-col overflow-clip px-page-in pt-page-in fold-room-page-in @container"
         data-block-gallery
         data-slot="page-column"
       >

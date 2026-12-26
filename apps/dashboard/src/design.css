@@ -3920,12 +3920,12 @@
   from {
     flex-shrink: 64;
     min-block-size: 0;
-    overflow-y: clip;
+    overflow: clip;
   }
   to {
     flex-shrink: 0;
     min-block-size: 0;
-    overflow-y: clip;
+    overflow: clip;
   }
 }
 @keyframes page-settle {

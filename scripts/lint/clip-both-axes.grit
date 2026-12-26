@@ -1,0 +1,17 @@
+language css
+
+// A box clips both axes, or none: WebKit draws what is composited in a box
+// that clips one axis and leaves the other open up to a point off
+// (webkit.org/b/330142). A line of text passes, said by its `text-overflow`:
+// nothing in it is composited, and a clip on both axes cuts its descenders.
+// The class half is Golar's house/clip-both-axes
+// (scripts/lint/design/house-classes.mjs), which says how to give room.
+CssDeclaration() as $hit where {
+  $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*",
+  $hit <: r"(?is)^overflow-[xy]\s*:\s*clip\b.*",
+  ! $hit <: within or {
+    CssDeclarationOrRuleBlock() as $block where { $block <: r"(?is).*text-overflow\s*:.*" },
+    CssDeclarationBlock() as $block where { $block <: r"(?is).*text-overflow\s*:.*" }
+  },
+  register_diagnostic(span=$hit, message="This clips one axis and leaves the other open: WebKit draws what is composited in such a box up to a point off (WebKit bug 330142). Say overflow: clip, and give what must pass the open axis padding pulled back by a negative margin as far.")
+}

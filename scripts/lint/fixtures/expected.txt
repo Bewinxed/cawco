@@ -214,6 +214,8 @@ scripts/lint/fixtures/design/planted-house-classes.svelte:37:14 house/no-recipe-
 scripts/lint/fixtures/design/planted-house-classes.svelte:61:38 house/overscroll-by-kit
 scripts/lint/fixtures/design/planted-house-classes.svelte:63:26 house/overscroll-by-kit
 scripts/lint/fixtures/design/planted-house-classes.svelte:63:57 house/overscroll-by-kit
+scripts/lint/fixtures/design/planted-house-classes.svelte:66:13 house/clip-both-axes
+scripts/lint/fixtures/design/planted-house-classes.svelte:67:13 house/clip-both-axes
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:39:18 house/no-color-share
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:39:6 house/no-style-sums
 scripts/lint/fixtures/design/PlantedTone.svelte:6:17 house/rhythm-steps

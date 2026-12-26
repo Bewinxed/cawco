@@ -409,7 +409,7 @@
       {:else}
         <div
           data-slot="list"
-          class="flex flex-col gap-items overflow-x-clip"
+          class="-my-inside flex flex-col gap-items overflow-clip fold-flat py-inside"
           bind:this={relayed.list}
           {...reflow()}
         >

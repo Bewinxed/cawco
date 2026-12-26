@@ -344,8 +344,9 @@
     </DropdownMenu.Root>
   {:else}
     <!-- Until the room is read (the server's paint) the list ends at the
-         room it has, never over what stands after it. -->
-    <div class="min-w-0 overflow-x-clip">
+         room it has, never over what stands after it. The clip stands clear
+         of the list above and below, for its tabs' touch areas and rings. -->
+    <div class="-mt-inside min-w-0 overflow-clip pt-inside fold-bleed">
       <Tabs onValueChange={onchoose} value={current}>
         <TabsList aria-label="Views">
           {@render tabItems(tabs, true)}

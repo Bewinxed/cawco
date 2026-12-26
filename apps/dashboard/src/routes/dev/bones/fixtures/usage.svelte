@@ -194,7 +194,7 @@
   /></Piece
 >
 <Piece name="usage-where-it-goes"
-  ><div class="flex flex-col overflow-x-clip" data-slot="list">
+  ><div class="flex flex-col overflow-clip fold-flat" data-slot="list">
     <div class="relative flex flex-col" data-slot="group">
       <div class="relative flex flex-col gap-inside">
         {#each ITEMS as item (item.id)}

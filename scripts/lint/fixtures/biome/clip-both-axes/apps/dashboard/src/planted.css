@@ -1,0 +1,21 @@
+/* Planted: a clip on one axis, in a rule and in a keyframe; then what the
+   rule allows. */
+.planted {
+  overflow-x: clip;
+}
+
+@keyframes planted {
+  from {
+    overflow-y: clip;
+  }
+}
+
+.allowed {
+  overflow: clip;
+}
+
+.line {
+  overflow-x: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
