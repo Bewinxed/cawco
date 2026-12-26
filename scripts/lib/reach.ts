@@ -228,6 +228,21 @@ const movedNames = (
   ]);
 };
 
+/** The names of the file at `path` whose types follow from a module `isMoved` says moved. */
+const namesReading = (
+  path: string,
+  isMoved: (specifier: string) => boolean
+): Set<string> => {
+  const { names, stars } = shapeNow(path) ?? { names: {}, stars: [EVERY] };
+  return new Set([
+    ...Object.entries(names).flatMap(([name, { uses }]) =>
+      Object.keys(uses).some(isMoved) ? [name] : []
+    ),
+    // Which names a module handed on whole has is not known here.
+    ...(stars.some((star) => star === EVERY || isMoved(star)) ? [EVERY] : []),
+  ]);
+};
+
 /** What `reader` reads of a file whose `names` moved: whether it reads any, and its own names whose types follow from one. */
 const readBy = (
   reader: string,
@@ -301,16 +316,17 @@ const movedSince = (
 
 /**
  * Every file whose own types may read otherwise than at `base`: each of
- * `changed`, and each one that reads a name whose type moved, from a file
- * whose text moved it or from one that hands it on, however far up. Every
- * file when `changed` changed what is declared for files that do not import
+ * `changed`, and each one that reads a name whose type moved, from an
+ * installed package `isMoved` says did, from a file whose text moved it or
+ * from one that hands it on, however far up. Every file when `changed` changed what is declared for files that do not import
  * it.
  */
 export const retyped = (
   base: string,
   changed: readonly string[],
   files: readonly string[],
-  imports: Imports
+  imports: Imports,
+  isMoved: (specifier: string) => boolean
 ): Set<string> | "everything" => {
   const reached = new Set(changed);
   const moved = new Map<string, Set<string>>();
@@ -334,6 +350,12 @@ export const retyped = (
       return "everything";
     }
     move(path, names);
+  }
+  for (const [path, named] of imports.specifiers) {
+    if (named.some(isMoved)) {
+      reached.add(path);
+      move(path, namesReading(path, isMoved));
+    }
   }
   for (let path = queue.pop(); path !== undefined; path = queue.pop()) {
     const names = moved.get(path) as Set<string>;

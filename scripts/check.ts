@@ -24,7 +24,9 @@
  *    what those import, for the design rules, which judge a file by the
  *    others on both sides of it; and what reads a type that
  *    moved, however far up, for a rule that asks for one. A change to a
- *    rule, or to what runs it, has it judge every file, and one to this
+ *    rule, or to what runs it, has it judge every file: of a change to the
+ *    lockfile, one that changes a package the linter loads, and any other
+ *    moves the types of what it changed (lib/install-change.ts). One to this
  *    runner runs every check over everything.
  * 3. Type errors: `golar tsc -b` over every TypeScript project (the root
  *    tsconfig.json names them), as `bun run typecheck` runs it. The
@@ -88,6 +90,13 @@ import { wireBaselines } from "../packages/hub/scripts/openapi-inputs";
 import { filesOf, inputsOf } from "./lib/check-inputs";
 import { type Check, runChecks } from "./lib/checks";
 import { diskRoomOrExit } from "./lib/disk-room";
+import {
+  installChange,
+  manifestChange,
+  packageNamed,
+  packagesLoadedBy,
+  typesEveryFile,
+} from "./lib/install-change";
 import { installedOrExit } from "./lib/installed";
 import { mocksChanged } from "./lib/mocks-changed";
 import { importsAmong, judgedAcross, retyped } from "./lib/reach";
@@ -197,21 +206,13 @@ const lines = (text: string | undefined): string[] =>
 const RUNNER = [
   /^scripts\/check\.ts$/u,
   /^packages\/hub\/scripts\/git-texts\.ts$/u,
-  /^scripts\/lib\/(?:check-inputs|checks|import-graph|kept-by-text|mocks-changed|parse-source|reach|repo-files|shape|ui-mocks|workspace-imports)\.ts$/u,
+  /^scripts\/lib\/(?:check-inputs|checks|import-graph|install-change|kept-by-text|mocks-changed|parse-source|reach|repo-files|shape|ui-mocks|workspace-imports)\.ts$/u,
 ];
 const TSCONFIG = /(^|\/)tsconfig[^/]*\.json$/u;
 const MANIFEST = /(^|\/)package\.json$/u;
-/** What an install reads (lib/installed.ts): a change may put another version of any package in `node_modules`. */
-const INSTALL = /^(?:bun\.lock$|bunfig\.toml$|patches\/)/u;
-/** What decides how a file's types are read besides its imports: a change here re-judges every file by its types. */
-const TYPES = [TSCONFIG, MANIFEST, INSTALL];
 /** Biome's rules, and what they are run by. */
 const BIOME_CONFIG = ["scripts/lint/*.grit", "node_modules/"];
-const BIOME_RULES = [
-  /^biome\.jsonc$/u,
-  /^scripts\/lint\/[^/]*\.grit$/u,
-  INSTALL,
-];
+const BIOME_RULES = [/^biome\.jsonc$/u, /^scripts\/lint\/[^/]*\.grit$/u];
 const CODE = /\.(?:[cm]?[jt]sx?|svelte)$/u;
 const TYPESCRIPT_FILE = /\.(?:[cm]?tsx?|svelte)$/u;
 
@@ -250,11 +251,40 @@ const changes = (rules: readonly RegExp[]): boolean =>
   changed.some((path) => rules.some((rule) => rule.test(path)));
 /** Every check runs, over every file, but where its own pass on these inputs stands. */
 const everything = ALL || !base || changes(RUNNER);
+/** What the change did to the installed packages, by name. */
+const install =
+  everything || !base ? "everything" : installChange(base, changed);
+/** Whether the change moved one of the packages `names`, or, unless they are read as files alone, one that they load. */
+const installs = (names: Iterable<string>, alone = false): boolean =>
+  install === "everything" ||
+  [...(alone ? names : install.withLoaded(names))].some((name) =>
+    install.changed.has(name)
+  );
+/** Each changed manifest, by its package's folder. */
+const manifestChanges = new Map(
+  base
+    ? changed
+        .filter((path) => MANIFEST.test(path))
+        .map((path) => [packageOf(path).dir, manifestChange(base, path)])
+    : []
+);
+/** Whether every file's types may read otherwise, whatever it imports. */
+const retypesAll = (): boolean =>
+  install === "everything" ||
+  changes([TSCONFIG]) ||
+  [...manifestChanges.values()].some(({ itself }) => itself) ||
+  typesEveryFile(
+    install,
+    [...imports.specifiers.values()].flat().map(packageNamed),
+    files
+  );
 /** Every file a rule that asks for a type has to judge: what changed, and what reads a type that moved. */
 const retypedFiles =
-  everything || changes(TYPES) || !base
+  install === "everything" || !base || retypesAll()
     ? "everything"
-    : retyped(base, changed, files, imports);
+    : retyped(base, changed, files, imports, (specifier) =>
+        install.moved.has(packageNamed(specifier) ?? "")
+      );
 const typed = new Set(retypedFiles === "everything" ? files : retypedFiles);
 /** The changed files that are there. */
 const changedNow = new Set(changed.filter((path) => present.has(path)));
@@ -388,6 +418,8 @@ const designed = (path: string): boolean => DESIGNED.test(besideOf(path));
  */
 const JUDGED_BY =
   /^(?:apps\/dashboard\/(?:typography\.config\.ts|src\/(?:.*\.css|lib\/icons\.ts|lib\/components\/ui\/popover\/popover-trigger\.svelte))|packages\/icons\/src\/index\.ts)$/u;
+/** Those of them that load packages: the sheets, and the config app.css names. */
+const SHEETS = /^apps\/dashboard\/(?:typography\.config\.ts|src\/.*\.css)$/u;
 const rejudged = changed.some((p) => JUDGED_BY.test(besideOf(p)));
 {
   /** Golar's config, and every rule and module it loads. */
@@ -395,7 +427,15 @@ const rejudged = changed.some((p) => JUDGED_BY.test(besideOf(p)));
   const toLint = (paths: Iterable<string>): string[] =>
     [...paths].filter((p) => LINTED.test(besideOf(p)) && present.has(p));
   const whole =
-    everything || changes([INSTALL]) || changed.some((p) => rules.has(p));
+    everything ||
+    changed.some((p) => rules.has(p)) ||
+    install === "everything" ||
+    // Golar and what the rules load, a sheet's plugins and imports among it.
+    installs(
+      [...rules, ...files.filter((p) => SHEETS.test(p))]
+        .filter((p) => present.has(p))
+        .flatMap((p) => packagesLoadedBy(p, install))
+    );
   const lists: LintLists = {
     changed: toLint(changed),
     // Of the files about one they read the dashboard's own.
@@ -437,6 +477,13 @@ const rejudged = changed.some((p) => JUDGED_BY.test(besideOf(p)));
 }
 const BIOME_READS =
   /\.(?:[cm]?[jt]sx?|svelte|json|jsonc|css|html|grit|vue|astro|graphql|md)$/u;
+/** The packages Biome's config extends. */
+const biomeExtends = (): string[] => {
+  const { extends: from = [] } = Bun.JSONC.parse(
+    readFileSync(join(ROOT, "biome.jsonc"), "utf8")
+  ) as { extends?: string[] };
+  return from.flatMap((specifier) => packageNamed(specifier) ?? []);
+};
 /** Biome over `paths`, unless they passed as they are: a stamp of its own, by `name`. */
 const biome = async (
   name: string,
@@ -462,17 +509,19 @@ const biome = async (
   }
 };
 {
-  const every = everything || changes(BIOME_RULES);
-  /** The packages whose manifest changed: what their files may import is read off it. */
-  const manifests = new Set(
-    changed.filter((p) => MANIFEST.test(p)).map((p) => packageOf(p).dir)
-  );
+  const every =
+    everything ||
+    changes(BIOME_RULES) ||
+    // Biome is a program of its own: of the packages its config extends it reads the config, and runs nothing they load.
+    installs(["@biomejs/biome"]) ||
+    installs(biomeExtends(), true);
   const judged = files.filter(
     (p) =>
       BIOME_READS.test(p) &&
       (every ||
         changedNow.has(p) ||
-        (manifests.size > 0 && CODE.test(p) && manifests.has(packageOf(p).dir)))
+        // What a file may import is what its package's manifest names.
+        (CODE.test(p) && manifestChanges.get(packageOf(p).dir)?.asks))
   );
   await biome(
     "biome check",
