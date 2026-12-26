@@ -20,6 +20,19 @@ const readOr = <T>(read: () => T, otherwise: T): T => {
   }
 };
 
+/**
+ * The namespace of `kind` process `pid` is in, as `/proc/<pid>/ns/<kind>`
+ * spells it; none for one gone or another user's.
+ */
+export const nsOf = (
+  pid: number | string,
+  kind: "mnt" | "pid" | "user"
+): string | undefined =>
+  readOr<string | undefined>(
+    () => readlinkSync(`/proc/${pid}/ns/${kind}`),
+    undefined
+  );
+
 /** One mount: where it stands (text-names.ts `textName`), and the kind of its filesystem. */
 export interface MountAt {
   at: string;
@@ -74,7 +87,7 @@ export const mountedAnywhere = (path: string): boolean => {
     if (!PID.test(pid)) {
       continue;
     }
-    const space = readOr(() => readlinkSync(`/proc/${pid}/ns/mnt`), "");
+    const space = nsOf(pid, "mnt");
     if (!space || spaces.has(space)) {
       continue;
     }

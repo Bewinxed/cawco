@@ -6,13 +6,22 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { lstat, readdir, readFile, rename, rm } from "node:fs/promises";
+import {
+  appendFile,
+  lstat,
+  readdir,
+  readFile,
+  rename,
+  rm,
+} from "node:fs/promises";
 import { join } from "node:path";
-import { isGone } from "@cawco/core/absent";
+import { errnoCode, isGone } from "@cawco/core/absent";
+import { makeFolder } from "@cawco/core/folders";
 import type { KeeperName } from "@cawco/core/keepers";
 import { machineEndpoint } from "@cawco/core/keepers";
 import {
   workspaceClaudeTmpDir,
+  workspaceCommandsDir,
   workspaceReadOnlyDir,
   workspaceScratchDir,
   workspaceStateDir,
@@ -104,7 +113,7 @@ const heldOf = (id: string) =>
 /**
  * An older boundary still running beside the current one (ensure.ts `handOver`):
  * its record. The commands still running in it, or on their way into it,
- * are each its executor's own mark in its generation's dir (processes.ts `marksIn`).
+ * are each its executor's own mark for its generation (processes.ts `marksIn`).
  */
 export type Retiring = Held;
 
@@ -161,19 +170,36 @@ export const grantedPolicy = (
 /**
  * Lines for a workspace's next session command, which its executor shows on
  * stderr before the command's own output and then removes (exec.ts `execScript`'s `--session`): what CawCo did to the work without being asked
- * (ensure.ts `replaceNarrowed`). In the state dir, which nothing inside writes.
+ * (ensure.ts `replaceNarrowed`). In core `workspaceCommandsDir`, which nothing
+ * inside writes.
  */
-export const noticeOf = (id: string): string => join(stateDir(id), "notice");
+export const noticeOf = (id: string): string =>
+  join(workspaceCommandsDir(id), "notice");
 
 /**
- * Workspace `id`'s notice ({@link noticeOf}), taken as an executor takes it,
- * once: for a session whose commands no executor starts one by one (Codex's,
- * codex-place.ts). None when nothing was said.
+ * Makes workspace `id`'s commands folder (core `workspaceCommandsDir`) in its
+ * state dir, which is there already: one that has ended is not made again.
  */
-export const takeNotice = async (id: string): Promise<string | undefined> => {
-  const taken = `${noticeOf(id)}.${randomUUID()}`;
+export const makeCommandsDir = (id: string): Promise<void> =>
+  makeFolder(workspaceCommandsDir(id), { exclusive: true }).catch(
+    (error: unknown) => {
+      if (errnoCode(error) !== "EEXIST") {
+        throw error;
+      }
+    }
+  );
+
+/** Adds `lines`, each ending its line, to workspace `id`'s notice ({@link noticeOf}). */
+export const addNotice = async (id: string, lines: string): Promise<void> => {
+  await makeCommandsDir(id);
+  await appendFile(noticeOf(id), lines, { mode: 0o600 });
+};
+
+/** The words of the notice at `path`, taken off it as an executor takes it, once; undefined when there is none. */
+const takeAt = async (path: string): Promise<string | undefined> => {
+  const taken = `${path}.${randomUUID()}`;
   try {
-    await rename(noticeOf(id), taken);
+    await rename(path, taken);
   } catch (error) {
     if (isGone(error)) {
       return;
@@ -182,7 +208,26 @@ export const takeNotice = async (id: string): Promise<string | undefined> => {
   }
   const words = await readFile(taken, "utf8");
   await rm(taken, { force: true });
-  return words.trim() || undefined;
+  return words;
+};
+
+/**
+ * Workspace `id`'s notice ({@link noticeOf}), taken once: for a session whose
+ * commands no executor starts one by one (Codex's, codex-place.ts). None when
+ * nothing was said.
+ */
+export const takeNotice = async (id: string): Promise<string | undefined> =>
+  (await takeAt(noticeOf(id)))?.trim() || undefined;
+
+/**
+ * Until 0.1.25: a notice a build before 0.1.23 queued in the state dir, which
+ * no command has shown, added to workspace `id`'s notice ({@link noticeOf}).
+ */
+export const moveOldNotice = async (id: string): Promise<void> => {
+  const lines = await takeAt(join(stateDir(id), "notice"));
+  if (lines) {
+    await addNotice(id, lines);
+  }
 };
 
 /** The runner's FIFO, in the part of the state dir a command reads. */
@@ -226,6 +271,15 @@ export const STOP_TIMEOUT_MS = 5000;
 /** Linux: where the srt host names the sandbox it runs now ({@link Place}): `sandbox` in its working dir. */
 export const placeOf = (id: string, gen: string): string =>
   join(generationDir(id, gen), HOST_FILES.sandbox);
+
+/**
+ * Linux: the pid namespace of the sandbox {@link placeOf} names, as
+ * `/proc/<pid>/ns/pid` spells it, and its outer bwrap's pid, on one line;
+ * empty while the srt host starts a sandbox. Written by the host before the
+ * place (protocol.ts `HOST_FILES`).
+ */
+export const namespaceOf = (id: string, gen: string): string =>
+  join(generationDir(id, gen), HOST_FILES.namespace);
 
 /**
  * Linux: the protected binds of the sandbox {@link placeOf} names, one mount

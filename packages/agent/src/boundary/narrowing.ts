@@ -3,7 +3,7 @@
  * work they reach, and the words that say so.
  */
 
-import { appendFile, readdir, readFile, readlink } from "node:fs/promises";
+import { readdir, readFile, readlink } from "node:fs/promises";
 import { runtimeVersion } from "@cawco/core/runtime";
 import { cutShort } from "@cawco/core/words/helpers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
@@ -24,10 +24,10 @@ import {
 import { listeners, type RunningSandbox } from "./sandboxes";
 import { serversIn } from "./servers";
 import {
+  addNotice,
   grantedPolicy,
   type Held,
   keeperOf,
-  noticeOf,
   type Place,
   type Retiring,
   readPlace,
@@ -380,7 +380,7 @@ export const tellStopped = async (
     return;
   }
   const line = workStoppedLine(cause, stopped);
-  await appendFile(noticeOf(id), `${line}\n`, { mode: 0o600 });
+  await addNotice(id, `${line}\n`);
   return line;
 };
 

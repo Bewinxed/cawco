@@ -131,13 +131,15 @@ export const HOST_GONE_STATUS = 66;
 /**
  * The files the srt host writes in its working dir, a generation's dir:
  * `sandbox`, the running sandbox's pids (`OUTER INNER IDLE...`), which the
- * executor and the agent read; `guarded`, its protected binds, which the
+ * executor and the agent read; `namespace`, its pid namespace and outer
+ * bwrap, which the executor reads (state.ts `namespaceOf`); `guarded`, its protected binds, which the
  * executor checks before every command; `restarts.json`, each restart of
  * the sandbox for a guarded path changed on the host, which the agent
  * records.
  */
 export const HOST_FILES = {
   guarded: "guarded",
+  namespace: "namespace",
   restarts: "restarts.json",
   sandbox: "sandbox",
 } as const;

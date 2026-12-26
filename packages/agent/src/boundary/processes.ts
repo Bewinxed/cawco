@@ -19,7 +19,7 @@ import {
 } from "@cawco/core/process-identity";
 import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { until } from "@cawco/core/until";
-import { commandsOf } from "./exec";
+import { marksDirsOf } from "./exec";
 import { walls } from "./outer";
 import { type Seen, snapshot } from "./place-guard";
 import { agentServersIn } from "./servers";
@@ -380,7 +380,7 @@ export const workProcesses = async (
  * The pid, inside workspace `id`'s boundary, of the command that process
  * `root` on the host (a harness's shell, or below it its executor) waits on
  * there: the number the session's own shell knows it by, which leads its
- * process group. Undefined when none is marked ({@link commandsOf}).
+ * process group. Undefined when none is marked ({@link marksDirsOf}).
  */
 export const innerPidOf = async (
   id: string,
@@ -405,11 +405,13 @@ export const innerPidOf = async (
   for (const gen of await readdir(join(stateDir(id), "boundaries")).catch(
     (): string[] => []
   )) {
-    for (const pid of below) {
-      const request = await read(join(commandsOf(id, gen), String(pid)));
-      const inner = request && Number(await read(join(request, "pid")));
-      if (inner && Number.isSafeInteger(inner) && inner > 1) {
-        return inner;
+    for (const dir of marksDirsOf(id, gen)) {
+      for (const pid of below) {
+        const request = await read(join(dir, String(pid)));
+        const inner = request && Number(await read(join(request, "pid")));
+        if (inner && Number.isSafeInteger(inner) && inner > 1) {
+          return inner;
+        }
       }
     }
   }
@@ -417,7 +419,7 @@ export const innerPidOf = async (
 
 /**
  * The executors whose command runs in generation `gen` of workspace `id`, or
- * is on its way into it, as each marked it ({@link commandsOf}): a mark
+ * is on its way into it, as each marked it ({@link marksDirsOf}): a mark
  * counts while its pid is an executor of the workspace in `seen`. A mark
  * whose executor is gone (one killed outright leaves its mark) is removed.
  */
@@ -426,21 +428,26 @@ const marksIn = async (
   id: string,
   gen: string
 ): Promise<number[]> => {
-  const dir = commandsOf(id, gen);
-  const names = await readdir(dir).catch(() => []);
   const live = new Set(executors(seen, id));
-  const marked: number[] = [];
+  // One executor may stand in both folders: one an earlier build wrote runs
+  // the executor written since in its own place.
+  const marked = new Set<number>();
   await Promise.all(
-    names.map(async (name) => {
-      const pid = Number(name);
-      if (live.has(pid)) {
-        marked.push(pid);
-        return;
-      }
-      await rm(join(dir, name), { force: true });
+    marksDirsOf(id, gen).map(async (dir) => {
+      const names = await readdir(dir).catch(() => []);
+      await Promise.all(
+        names.map(async (name) => {
+          const pid = Number(name);
+          if (live.has(pid)) {
+            marked.add(pid);
+            return;
+          }
+          await rm(join(dir, name), { force: true });
+        })
+      );
     })
   );
-  return marked;
+  return [...marked];
 };
 
 /**
@@ -460,8 +467,10 @@ export const workspacesWithCommands = async (): Promise<string[]> => {
         ...(await readRetiring(id)),
       ].flatMap((held) => (held ? [held] : []));
       for (const held of generations) {
-        const marks = await readdir(commandsOf(id, held.gen)).catch(() => []);
-        if (marks.length === 0) {
+        const marks = await Promise.all(
+          marksDirsOf(id, held.gen).map((dir) => readdir(dir).catch(() => []))
+        );
+        if (marks.flat().length === 0) {
           continue;
         }
         table ??= snapshot();

@@ -84,7 +84,6 @@ import {
   existsSync,
   readdirSync,
   readFileSync,
-  readlinkSync,
 } from "node:fs";
 import {
   chmod,
@@ -159,7 +158,7 @@ import {
   writeStores,
 } from "./host-stores";
 import { entryId, folded, keptOut, spelled } from "./kept-out";
-import { type MountAt, mountPointsOf, mountsIn } from "./mount-table";
+import { type MountAt, mountPointsOf, mountsIn, nsOf } from "./mount-table";
 import { fromPromise, type Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
 import {
@@ -915,14 +914,6 @@ const readViewRecord = (id: string): ViewRecord | undefined => {
   }
 };
 
-const nsOf = (pid: number, kind: "mnt" | "user"): string | undefined => {
-  try {
-    return readlinkSync(`/proc/${pid}/ns/${kind}`);
-  } catch {
-    // Gone, or not ours to read: in no namespace of a view.
-  }
-};
-
 const NUMERIC = /^\d+$/u;
 
 /** Every live process in mount namespace `mnt`. */
@@ -1034,20 +1025,15 @@ export const viewIdle = (id: string): boolean => {
 };
 
 /**
- * Whether process `pid` runs in workspace `id`'s view: in its mount
- * namespace. The one test of a process being the view's, since its path is
- * the person's folder, where the person's own processes and every other
- * view's run at the same path. None is once the view has ended, its
- * namespace's number another's or not ({@link viewMarked}).
+ * Whether process `pid` runs in workspace `id`'s view: in a mount namespace
+ * its mark is mounted in ({@link viewMarked}), the view's own or one made from
+ * it (a sandbox started there). The one test of a process being the view's,
+ * since its path is the person's folder, where the person's own processes and
+ * every other view's run at the same path. None is once the view has ended,
+ * and none but on Linux, which alone has views.
  */
-export const inView = (id: string, pid: number): boolean => {
-  const record = readViewRecord(id);
-  return (
-    record !== undefined &&
-    nsOf(pid, "mnt") === record.mnt &&
-    viewMarked(id, [pid])
-  );
-};
+export const inView = (id: string, pid: number): boolean =>
+  process.platform === "linux" && viewMarked(id, [pid]);
 
 /** Each workspace's view starting: whatever ensures it meanwhile shares the one start. */
 const viewing = makeJoin<string, number, ViewRefused | Rejected>();

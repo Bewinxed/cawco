@@ -27,6 +27,7 @@ import { endSandbox } from "../sandbox-end";
 import { removeStandIns } from "../stand-ins";
 import { closeToolDoor } from "../tool-door";
 import { decided, recordDecision } from "./decisions";
+import { commandsOf } from "./exec";
 import {
   attachedIn,
   attachedProcs,
@@ -163,7 +164,7 @@ export const stopGeneration = async (
 
 /**
  * Removes the files of the stopped boundary `held` names: its generation's
- * dir, FIFO and srt temp dir.
+ * dir and marks, FIFO and srt temp dir.
  */
 export const cleanGeneration = async (
   id: string,
@@ -173,7 +174,12 @@ export const cleanGeneration = async (
     process.platform === "linux" && process.env.XDG_RUNTIME_DIR
       ? [srtTmpOf(id, held.gen)]
       : [];
-  const files = [generationDir(id, held.gen), fifoOf(id, held.gen), ...srtTmp];
+  const files = [
+    generationDir(id, held.gen),
+    commandsOf(id, held.gen),
+    fifoOf(id, held.gen),
+    ...srtTmp,
+  ];
   await Promise.all(
     files.map((path) => rm(path, { recursive: true, force: true }))
   );

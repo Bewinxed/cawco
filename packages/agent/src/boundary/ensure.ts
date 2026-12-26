@@ -99,14 +99,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import {
-  appendFile,
-  lstat,
-  readdir,
-  readFile,
-  rm,
-  stat,
-} from "node:fs/promises";
+import { lstat, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { atMost } from "@cawco/core/at-most";
 import { makeFolder } from "@cawco/core/folders";
@@ -225,6 +218,7 @@ import {
   stubbedNow,
 } from "./staleness";
 import {
+  addNotice,
   type Boundary,
   claudePrefixOf,
   closeUnderWay,
@@ -236,7 +230,8 @@ import {
   heldProc,
   isClosing,
   isStarting,
-  noticeOf,
+  makeCommandsDir,
+  moveOldNotice,
   procsHeld,
   READY,
   type Retiring,
@@ -834,6 +829,9 @@ const armHookNow = async (
   // The repository rule an earlier build wrote for the workspace's doors:
   // nothing reads it now.
   await rm(join(roOf(id), "upstream.json"), { force: true });
+  // There before any command of it runs, one an earlier build cut included.
+  await makeCommandsDir(id);
+  await moveOldNotice(id);
   // Its host's pid as the keeper listed it at its start, and matched to
   // the keeper's list again before any boundary on record is armed.
   await writeWhole(
@@ -938,10 +936,9 @@ const launch = async (
   // one beside an older one whose work runs on in the same clone.
   const alone = own && (await sandboxes(ref.id)).length === 0;
   if (alone && (await dropRetiredModules(ref.path))) {
-    await appendFile(
-      noticeOf(ref.id),
-      `cawco: this workspace's node_modules linked into the package cache workspaces shared before, which is gone, so it was removed: install again, and the install links from the host's own stores.\n`,
-      { mode: 0o600 }
+    await addNotice(
+      ref.id,
+      `cawco: this workspace's node_modules linked into the package cache workspaces shared before, which is gone, so it was removed: install again, and the install links from the host's own stores.\n`
     );
   }
   if (bwrap) {
