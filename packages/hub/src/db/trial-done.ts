@@ -53,6 +53,7 @@ import {
   queuedTaskStarts,
   routineFindings,
   stagePlaces,
+  stageTrees,
   taskCommentIds,
   taskInput,
   taskLinks,
@@ -123,6 +124,7 @@ const DONE: readonly SQLiteTable[] = [
   folderMoves,
   projectPlaces,
   stagePlaces,
+  stageTrees,
   workspaceCreates,
   loginMoves,
 ];

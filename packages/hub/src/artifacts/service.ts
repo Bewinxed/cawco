@@ -7962,31 +7962,21 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       }
     },
 
-    /** Stages of workspace or place `tree` are over: each doc that says one runs is set right ({@link stageSettled}). */
-    stagesOver: (tree: string): void => {
-      for (const row of db.previewing(tree)) {
-        stageSettled(row, docs.doc(row.id));
-      }
-    },
-
     /**
-     * {@link stagesOver} for all machine `machineId` serves, as it first
-     * names its stages to this hub: one artifact a turn, a doc not in memory
-     * read from its log and let go (stored-logs.ts `readSliced`).
+     * Each doc of workspace, place or design `tree` that says a stage runs
+     * which its machine doesn't hold set right ({@link stageSettled}): one a
+     * turn, a doc not in memory read from its log and let go (stored-logs.ts
+     * `readSliced`).
      */
-    stagesOverOn: async (machineId: string): Promise<void> => {
-      for (const id of db.previewsOn(machineId)) {
-        const row = db.get(id);
-        if (!(row && stageRefOf(row))) {
-          continue;
-        }
+    stagesOver: async (tree: string): Promise<void> => {
+      for (const { id } of db.previewing(tree)) {
         await nextTurn();
         const stored = docs.isLoaded(id)
           ? null
           : await readSliced(db, docs, id);
-        const now = db.get(id);
-        if (now) {
-          stageSettled(now, stored?.doc ?? docs.doc(id));
+        const row = db.get(id);
+        if (row) {
+          stageSettled(row, stored?.doc ?? docs.doc(id));
         }
         stored?.doc.destroy();
       }

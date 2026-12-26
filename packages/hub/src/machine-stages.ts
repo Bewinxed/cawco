@@ -6,7 +6,8 @@
  * says nothing (agent stage.ts `endStages`), so the doc went on reading
  * "live" for a server that was gone. Once a machine has stated its stages,
  * the docs that say otherwise are set right (artifacts service
- * `stagesOver`).
+ * `stagesOver`): those of the trees one was heard in, by this hub or one
+ * before it (db stage-trees.ts), and no other is read.
  *
  * A machine has stated its stages as it names them whole (core
  * `StagesFrame`), or, an agent from before that frame (0.1.22), which speaks
@@ -19,11 +20,13 @@
  * workspace's as it leaves `active`, a design's as the hub lets it go, a
  * preview's server as the hub stops it.
  */
+import { detach } from "@cawco/core/detach";
 import {
   STAGE_IDLE_MS,
   type StageFrame,
   type StageStatus,
 } from "@cawco/core/stage";
+import type { StageTreesDb } from "./db/stage-trees";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
 
 /** A stage by what makes it one: its workspace's or place's id, and the toolchain root a sheet's runs on or the port a preview's server listens on. A sheet's port is no part of it: a start moves it off one another program holds. */
@@ -71,13 +74,10 @@ export interface MachineStagesDeps {
   /** Whether machine `machineId`'s agent is connected now. */
   connected: (machineId: string) => boolean;
   lifetime: Pick<HubLifetimeShape, "after" | "cancel">;
-  /**
-   * Machine `machineId` has stated every stage it holds: any other is over.
-   * The trees whose docs may still say otherwise: those it had stages in as
-   * it registered, or `all` the first time since this hub started, which
-   * knows nothing of what a hub before it was told.
-   */
-  stated: (machineId: string, trees: readonly string[] | "all") => void;
+  /** Each doc of workspace, place or design `tree` that says a stage runs which its machine doesn't hold set right (artifacts service `stagesOver`). */
+  settle: (tree: string) => Promise<void>;
+  /** The trees whose docs may say one does, kept over the hub's restarts (db stage-trees.ts). */
+  trees: StageTreesDb;
 }
 
 export const createMachineStages = (deps: MachineStagesDeps) => {
@@ -86,16 +86,17 @@ export const createMachineStages = (deps: MachineStagesDeps) => {
     string,
     { machineId: string; stages: Map<string, Held> }
   >();
-  /** Each machine that registered and has yet to state its stages: the trees it had stages in before, and the timer that ends the wait. */
-  const stating = new Map<string, { end: HubTimer; trees: Set<string> }>();
-  /** The machines that have stated their stages since this hub started. */
-  const known = new Set<string>();
+  /** Each machine that registered and has yet to state its stages, with the timer that ends the wait. */
+  const stating = new Map<string, HubTimer>();
 
   const heldAs = (ref: StageRef): Held | undefined =>
     byTree.get(ref.workspace)?.stages.get(within(ref));
 
   /** Machine `machineId` says where one stage is. */
   const heard = (machineId: string, frame: StageFrame): void => {
+    if (frame.state.status !== "asleep" && !deps.trees.has(frame.workspace)) {
+      deps.trees.keep(frame.workspace, machineId);
+    }
     const tree = byTree.get(frame.workspace) ?? {
       machineId,
       stages: new Map<string, Held>(),
@@ -108,17 +109,42 @@ export const createMachineStages = (deps: MachineStagesDeps) => {
     byTree.set(frame.workspace, tree);
   };
 
-  /** Machine `machineId` has stated every stage it holds. */
-  const stated = (machineId: string): void => {
-    const waited = stating.get(machineId);
-    if (!waited) {
-      return;
+  /**
+   * The docs of `trees`, machine `machineId`'s, set right one tree after
+   * another. One that fails is said, and stays for the machine's next
+   * register, as the rest do once it registers again: what it holds is not
+   * known until it has stated it.
+   */
+  const settle = async (
+    machineId: string,
+    trees: readonly string[]
+  ): Promise<void> => {
+    for (const tree of trees) {
+      if (stating.has(machineId)) {
+        return;
+      }
+      try {
+        await deps.settle(tree);
+        if (stating.has(machineId)) {
+          return;
+        }
+        const held = [...(byTree.get(tree)?.stages.values() ?? [])];
+        if (held.every(({ status }) => status === "asleep")) {
+          deps.trees.drop(tree);
+        }
+      } catch (error) {
+        console.warn(
+          `[stage] what the docs of ${tree} say of its stages was not set right: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
     }
-    deps.lifetime.cancel(waited.end);
+  };
+
+  /** Machine `machineId` has stated every stage it holds: any other is over. */
+  const stated = (machineId: string): void => {
+    deps.lifetime.cancel(stating.get(machineId));
     stating.delete(machineId);
-    const first = !known.has(machineId);
-    known.add(machineId);
-    deps.stated(machineId, first ? "all" : [...waited.trees]);
+    detach(settle(machineId, deps.trees.on(machineId)), "stages over");
   };
 
   return {
@@ -126,26 +152,21 @@ export const createMachineStages = (deps: MachineStagesDeps) => {
 
     /** Machine `machineId` registers: its stages are forgotten, to be stated again. */
     registering: (machineId: string): void => {
-      const before = stating.get(machineId);
-      deps.lifetime.cancel(before?.end);
-      const trees = before?.trees ?? new Set<string>();
       for (const [id, tree] of byTree) {
         if (tree.machineId === machineId) {
-          trees.add(id);
           byTree.delete(id);
         }
       }
-      const end = deps.lifetime.after(
-        "a machine's stages stated",
-        STATED_BY_MS,
-        () => {
+      deps.lifetime.cancel(stating.get(machineId));
+      stating.set(
+        machineId,
+        deps.lifetime.after("a machine's stages stated", STATED_BY_MS, () => {
           // One that went meanwhile may not have got to say them: its next register asks again.
           if (deps.connected(machineId)) {
             stated(machineId);
           }
-        }
+        })
       );
-      stating.set(machineId, { end, trees });
     },
 
     /** Machine `machineId` names every stage it holds. */
@@ -156,12 +177,19 @@ export const createMachineStages = (deps: MachineStagesDeps) => {
       stated(machineId);
     },
 
-    /** The stages of workspace, place or design `tree` are over, or its server on `port` alone: whether any was held. */
-    forget: (tree: string, port?: number): boolean =>
-      port === undefined
-        ? byTree.delete(tree)
-        : (byTree.get(tree)?.stages.delete(within({ workspace: tree, port })) ??
-          false),
+    /** The stages of workspace, place or design `tree` are over. */
+    forget: (tree: string): void => {
+      const machineId = byTree.get(tree)?.machineId;
+      if (machineId !== undefined) {
+        byTree.delete(tree);
+        detach(settle(machineId, [tree]), "stages over");
+      }
+    },
+
+    /** The server on `port` of `tree` is over. */
+    forgetServer: (tree: string, port: number): void => {
+      byTree.get(tree)?.stages.delete(within({ workspace: tree, port }));
+    },
 
     /** Whether its machine holds the stage. */
     holds: (ref: StageRef): boolean => heldAs(ref) !== undefined,
