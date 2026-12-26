@@ -569,7 +569,7 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         ctx.caw.pulse(message.instanceId, pulse.busy);
         // A summariser is the hub's own worker: nothing watches it.
         if (!run.internal) {
-          ctx.watch?.pulse(message.instanceId, pulse.busy);
+          ctx.watch?.pulse(message.instanceId, pulse);
         }
         // A pulse is only ever emitted by a session doing something,
         // so it is the fleet's cheapest honest signal for the column

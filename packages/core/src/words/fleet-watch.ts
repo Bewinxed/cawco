@@ -29,6 +29,19 @@ export const signalLine = (kind: FleetWatchSignal, detail?: string): string => {
   return `No output for ${FLEET_WATCH_LIMITS.stallMinutes} min`;
 };
 
+/** A call that runs long, to the session that steers the one it runs in: no alarm. */
+export const longCallWords = {
+  /** The call by what it runs, and for how long: `least` when only its silence is known, not its start. */
+  line: (call: string, minutes: number, least: boolean): string =>
+    `“${call}” has run for ${least ? "at least " : ""}${minutes} min`,
+  body: (session: string, waiting: number): string =>
+    `${session} is still in this call. It runs on, and nothing is wrong by that alone.${
+      waiting > 0
+        ? ` ${waiting === 1 ? "1 message to it waits" : `${waiting} messages to it wait`} for the call's end.`
+        : ""
+    } You are told once for each call; interrupt_delegate ends one that should be over.`,
+} as const;
+
 /** What a decision did, as the tail of a fleet-watch line: "steered it", "told you". */
 export const decisionWords = (decision: TriageDecision): string => {
   switch (decision) {
@@ -73,7 +86,7 @@ export const watchWords = {
     `Same call, same result ${limits.sameCall} times in a row`,
     `Same error ${limits.sameError} times in ${limits.errorTurns} turns`,
     `Same change to a file ${limits.sameCall} times`,
-    `No output for ${limits.stallMinutes} min during a turn`,
+    `No output for ${limits.stallMinutes} min with no command running`,
     ...(jev
       ? [
           `After ${limits.quietTurns} working turns with no progress, Jev checks for a loop`,

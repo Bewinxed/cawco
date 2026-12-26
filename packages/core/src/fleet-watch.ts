@@ -146,7 +146,7 @@ export const FLEET_WATCH_LIMITS = {
   // @limit measured: the longest run of finished turns that changed no file is 7 at the 95th percentile of 1,603 landed sessions (fleet transcripts on build-box, 2026-07-25 to 2026-11-26)
   quietTurns: 8,
   /** Minutes a running turn streams nothing while its process lives. */
-  // @limit external: no harness lets one foreground command run past 10 minutes (Claude Code's BASH_MAX_TIMEOUT_MS, default 600000, https://code.claude.com/docs/en/env-vars), so a turn silent that long is not waiting on one
+  // @limit external: Claude Code ends a foreground command at 10 minutes unless it is given longer (BASH_MAX_TIMEOUT_MS, default 600000, https://code.claude.com/docs/en/env-vars), so a turn silent that long hangs, or runs a call that was meant to be long
   stallMinutes: 10,
 } as const;
 
