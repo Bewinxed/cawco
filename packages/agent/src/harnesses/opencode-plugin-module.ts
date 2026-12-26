@@ -36,21 +36,18 @@
  *   #64324), and no hook names the program that made it, so the calls of one
  *   step's programs are kept together and each program takes its own at its
  *   end, by the tool and input of each row it lists (`takeCalls`).
- * - `ctx.tool.transform`: in a workspace's clone the `shell` that runs every command through the workspace's executor,
- *   inside its boundary, in place of the built-in (2.0's id for the shell
- *   tool is `shell`, settled #2). Each call is asked first as the built-in
- *   asks, through `ctx.permission.assert` (2.0.29, anomalyco/opencode#54930:
- *   "the same permission engine as built-in tools: configured rules, saved
- *   'always allow' decisions, and the native approval prompt"), action
- *   `shell` and the command in its metadata: a conversation's call is the hub's
- *   gate's to decide. The server pins the built-in's description
- *   for the model, so a clone's session context gives it the boundary's. A
- *   location serves every session in its folder, so in a place (core
- *   workspace-id.ts `place`) the `shell` decides per session (`context.sessionID`): the
- *   place's own sessions, the ones the agent records with that place (opencode-
- *   credentials.ts `workspace`), and any not recorded yet, run inside it;
- *   a person's session there runs through the built-in it replaces, which
- *   asks and runs on the host as it always does, with no judge.
+ * - `ctx.tool.transform`: every location's `shell` (2.0's id for the shell
+ *   tool, settled #2) decides at each call where the command runs
+ *   ({@link Here}): a workspace's session's through the workspace's executor,
+ *   inside its boundary; any other's through the built-in it stands in for,
+ *   which asks and runs on the host as it always does. A bounded call is asked
+ *   first as the built-in asks, through `ctx.permission.assert` (2.0.29,
+ *   anomalyco/opencode#54930: "the same permission engine as built-in tools:
+ *   configured rules, saved 'always allow' decisions, and the native approval
+ *   prompt"), action `shell` and the command in its metadata: a conversation's
+ *   call is the hub's gate's to decide. The tool carries the built-in's
+ *   description and schema, and a workspace's session is given the boundary's
+ *   with each request (`ctx.session.hook("context")`).
  * - `ctx.tool.transform` again, and `ctx.event.subscribe`: every location's
  *   `shell` wrapped so a send of the person's own words (the agent's
  *   {@link SEND_NOW_METADATA} on its prompt, seen as its
@@ -82,8 +79,12 @@
  *   workspace's location chrome-devtools through the workspace's browser
  *   door, as Claude Code's and pi's sessions reach them; and every other
  *   local server started on the machine's own data dir.
+ *
+ * Which workspace holds a location's folder, and where each of its sessions
+ * works, are asked at each use ({@link Here}) and kept nowhere.
  */
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   readdirSync,
@@ -108,7 +109,6 @@ import {
 import { SESSION_CAWCO_ENV } from "@cawco/core/session-env";
 import { shortId } from "@cawco/core/short-id";
 import { signalGroup, spawnedPid } from "@cawco/core/signal";
-import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import type * as Judge from "@cawco/core/workspace-judge";
 import { hubClient, refusalText, unwrap } from "@cawco/hub/client";
 import type { Plugin } from "@opencode/plugin";
@@ -171,9 +171,29 @@ export interface PluginSettings {
 const BOUNDED_SHELL_DESCRIPTION =
   "Runs a bash command inside this workspace's boundary, in the session's directory unless workdir says otherwise. The command can write only the clone, $TMPDIR (the workspace's own scratch dir: temp files go there, not /tmp) and the workspaces' own package cache; it reads nothing in the home dir outside the clone, toolchains and the user's git config, and none of the credentials CawCo, the harnesses and the machine's tools keep; it reaches any public host but none of the owner's machines (cawco tools reaches the hub's tools); it sees and signals only this workspace's processes, and cannot reach the service manager. Each call is a fresh shell. The output is stdout and stderr together, cut at 30000 characters.";
 
-/** The `shell` a person's session in a place sees: the built-in's, on this machine. */
-const HOST_SHELL_DESCRIPTION =
-  "Runs a bash command on this machine, in the session's directory unless workdir says otherwise. Each call is a fresh shell. The output is stdout and stderr together, cut at 30000 characters.";
+/** The `shell` input the model is given there: what {@link runShell} takes. */
+const BOUNDED_SHELL_INPUT = {
+  type: "object",
+  properties: {
+    command: { type: "string", description: "The command to run" },
+    timeout: {
+      type: "integer",
+      minimum: 0,
+      description:
+        "Milliseconds before the command is killed: 120000 unless given, at most 600000",
+    },
+    workdir: {
+      type: "string",
+      description:
+        "The directory to run in; the session's directory unless given",
+    },
+    description: {
+      type: "string",
+      description: "What the command does, in 5-10 words",
+    },
+  },
+  required: ["command"],
+};
 
 /** The `metadata.source` of the synthetic input that lists a session's open items after its compaction. */
 const OPEN_ITEMS_SOURCE = "cawco-open-items";
@@ -221,6 +241,10 @@ interface Holding {
   id: string;
   root: string;
 }
+
+/** Whether `error` says there is nothing at the path, which any other failure to read it does not. */
+const isAbsent = (error: unknown): boolean =>
+  isRecord(error) && error.code === "ENOENT";
 
 // The workspace whose clone holds `directory`, by the records the agent keeps
 // for it outside the clone: `create.json`, written before the clone is cut and
@@ -276,7 +300,10 @@ const recordedPath = (
     let text: string;
     try {
       text = readFileSync(file, "utf8");
-    } catch {
+    } catch (error) {
+      if (!isAbsent(error)) {
+        damage ??= `${file} could not be read (${said(error)})`;
+      }
       continue;
     }
     try {
@@ -294,6 +321,33 @@ const recordedPath = (
   return { path: undefined, ...(damage ? { damage } : {}) };
 };
 
+/** Workspace `id` when the folder at `path`, its recorded one, holds `at`, a real path. */
+const holdingAt = (
+  id: string,
+  path: string,
+  at: string
+): Holding | undefined => {
+  // A Linux view of a folder (the agent's layer.ts) is the person's folder
+  // at its own path, shared with every other view of it and the person's
+  // own sessions: it holds no directory here.
+  if (formOf(id) === "overlay") {
+    return undefined;
+  }
+  const root = realOf(path);
+  return at === root || at.startsWith(`${root}/`) ? { id, root } : undefined;
+};
+
+/** Workspace `id` when it holds `directory`, by its own records; none when they are gone or name another folder. */
+const holdingOf = (id: string, directory: string): Holding | undefined => {
+  if (viewWorkspace) {
+    return id === viewWorkspace ? viewHolding(id, directory) : undefined;
+  }
+  const { path } = recordedPath(id);
+  return path === undefined
+    ? undefined
+    : holdingAt(id, path, realOf(directory));
+};
+
 const workspaceOf = (directory: string): Holding | undefined => {
   // A server a workspace's Linux view runs (the agent's opencode.ts
   // #ensureView), entered into the view: every session of it is that
@@ -306,8 +360,14 @@ const workspaceOf = (directory: string): Holding | undefined => {
   let ids: string[] = [];
   try {
     ids = readdirSync(settings.workspaces);
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (isAbsent(error)) {
+      return undefined;
+    }
+    throw new Error(
+      `cawco: this machine's workspaces could not be read (${said(error)}), so this did not run.`,
+      { cause: error }
+    );
   }
   const at = realOf(directory);
   let found: Holding | undefined;
@@ -320,18 +380,9 @@ const workspaceOf = (directory: string): Holding | undefined => {
       }
       continue;
     }
-    // A Linux view of a folder (the agent's layer.ts) is the person's folder
-    // at its own path, shared with every other view of it and the person's
-    // own sessions: it holds no directory here.
-    if (formOf(id) === "overlay") {
-      continue;
-    }
-    const root = realOf(path);
-    if (
-      (at === root || at.startsWith(`${root}/`)) &&
-      !(found && found.root.length >= root.length)
-    ) {
-      found = { id, root };
+    const holding = holdingAt(id, path, at);
+    if (holding && !(found && found.root.length >= holding.root.length)) {
+      found = holding;
     }
   }
   if (found) {
@@ -402,9 +453,13 @@ const judgeOf = async (
   refusing: string
 ): Promise<{ judge: typeof Judge; policy: Judge.Policy }> => {
   const state = `${settings.workspaces}/${id}`;
+  const script = `${state}/${settings.judgeScript}`;
   try {
+    // Named by what it holds: a module is imported once in a server's life,
+    // and the agent writes a newer build's judge at the same path.
+    const build = createHash("sha256").update(readFileSync(script));
     const judge: typeof Judge = await import(
-      `${state}/${settings.judgeScript}`
+      `${script}?build=${build.digest("hex")}`
     );
     return {
       judge,
@@ -660,18 +715,29 @@ const cutInto = async (
 // it when the session opens, with its doors to the container runtimes
 // (DOCKER_HOST, CONTAINER_HOST: agent session-containers.ts) and a
 // host-scope delegate's scratch dir, its TMPDIR (agent host-scratch.ts).
+const sessionRecord = (
+  sessionID: string
+): Partial<HeldCredential> | undefined => {
+  const file = newestOf(settings.credentialsFiles);
+  if (file === undefined) {
+    return undefined;
+  }
+  const stored: Record<string, HeldCredential | undefined> = JSON.parse(
+    readFileSync(file, "utf8")
+  );
+  return stored[sessionID];
+};
+/** {@link sessionRecord}, none when the records can't be read. */
 const sessionHeld = (
   sessionID: string
 ): Partial<HeldCredential> | undefined => {
   try {
-    const stored: Record<string, HeldCredential | undefined> = JSON.parse(
-      readFileSync(newestOf(settings.credentialsFiles) ?? "", "utf8")
-    );
-    return stored[sessionID];
+    return sessionRecord(sessionID);
   } catch {
     return undefined;
   }
 };
+
 const sessionEnv = (sessionID: string): Record<string, string> => {
   const held = sessionHeld(sessionID);
   return held
@@ -963,84 +1029,50 @@ const shellInputOf = (input: unknown): ShellInput => {
   };
 };
 
-// The `shell` of a location a workspace holds. A session `bounded` there is
-// asked as the built-in asks (`shell`, the command its resource and in its
-// metadata, for CawCo's ask and a conversation's gate), then runs the command inside
-// the workspace's boundary; any other (a person's session in a place)
-// runs it through `host`, the built-in this replaces, which asks and runs as
-// it always does on the host. No call runs without its ask.
-const boundedShell = (
-  id: string,
-  root: string,
-  directory: string,
-  bounded: (sessionID: string) => boolean,
-  host: ToolInfo["execute"] | undefined,
+// The location's `shell`, with `host`, the built-in it stands in for. A
+// workspace's session is asked as the built-in asks (`shell`, the command its
+// resource and in its metadata, for CawCo's ask and a conversation's gate), then
+// its command runs inside the workspace's
+// boundary; any other's runs through `host`, which asks and runs as it always
+// does on the host. No call runs without its ask.
+const placedShell = (
+  here: Here,
+  host: ToolInfo,
   permission: Context["permission"]
 ): ToolInfo => ({
-  name: "shell",
-  description: BOUNDED_SHELL_DESCRIPTION,
-  input: {
-    type: "object",
-    properties: {
-      command: { type: "string", description: "The command to run" },
-      timeout: {
-        type: "number",
-        description:
-          "Milliseconds before the command is killed: 120000 unless given, at most 600000",
-      },
-      workdir: {
-        type: "string",
-        description:
-          "The directory to run in; the session's directory unless given",
-      },
-      description: {
-        type: "string",
-        description: "What the command does, in 5-10 words",
-      },
-    },
-    required: ["command"],
-  },
-  options: { codemode: false },
+  ...host,
   async execute(call, context) {
+    const holding = await here.holding(context.sessionID);
+    if (!holding) {
+      return await host.execute(call, context);
+    }
     const input = shellInputOf(call);
-    if (bounded(context.sessionID)) {
-      // A deny or a rejection throws, and the command does not run.
-      await permission.assert({
-        sessionID: context.sessionID,
-        agent: context.agent,
-        source: {
-          type: "tool",
-          messageID: context.messageID,
-          id: context.id,
-        },
-        action: "shell",
-        resources: [input.command],
-        save: [input.command],
-        metadata: {
-          command: input.command,
-          ...(input.description ? { description: input.description } : {}),
-          ...(input.workdir ? { workdir: input.workdir } : {}),
-        },
-      });
-      const held = boundaryOf(id, root);
-      // A session's command: it shows the workspace's notice first.
-      return await runShell(
-        held.exec,
-        ["--session", input.command],
-        input,
-        context,
-        directory
-      );
-    }
-    if (!host) {
-      throw new Error(
-        `cawco: this location has no built-in shell to run a command outside workspace ${id}'s boundary, so it did not run.`
-      );
-    }
-    // Its words and metadata; not its structured `output`, which this tool
-    // declares no schema for (the server refuses such a result).
-    const { output: _output, ...result } = await host(call, context);
-    return result;
+    // A deny or a rejection throws, and the command does not run.
+    await permission.assert({
+      sessionID: context.sessionID,
+      agent: context.agent,
+      source: {
+        type: "tool",
+        messageID: context.messageID,
+        id: context.id,
+      },
+      action: "shell",
+      resources: [input.command],
+      save: [input.command],
+      metadata: {
+        command: input.command,
+        ...(input.description ? { description: input.description } : {}),
+        ...(input.workdir ? { workdir: input.workdir } : {}),
+      },
+    });
+    // A session's command: it shows the workspace's notice first.
+    return await runShell(
+      boundaryOf(holding.id, holding.root).exec,
+      ["--session", input.command],
+      input,
+      context,
+      here.directory
+    );
   },
 });
 
@@ -1165,36 +1197,86 @@ const asideShell = (base: ToolInfo, session: Context["session"]): ToolInfo => ({
   },
 });
 
-/** The location a plugin is set up for, and which of its sessions a workspace's boundary holds. */
+/** The location a plugin is set up for, and where its sessions' calls run. */
 interface Here {
-  bounded: (sessionID: string) => boolean;
   directory: string;
-  holding: Holding | undefined;
-  inPlace: boolean;
-  workspace: string | undefined;
+  /** The tools the fleet's plugins added here, by id. */
+  fleetTools: Set<string>;
+  /**
+   * The workspace whose boundary holds what the session does here, looked up
+   * at each use; none for one that runs on the machine. Throws, in words for
+   * the model, for one that runs nowhere.
+   */
+  holding: (sessionID: string) => Promise<Holding | undefined>;
+  /** Whether tool `id` is there, and the MCP server here in whose namespace it is. */
+  served: (id: string) => Promise<{
+    listed: boolean;
+    server: { name: string; namespace: string } | undefined;
+  }>;
 }
 
-const hereOf = (directory: string): Here => {
-  // A session anywhere inside a workspace's clone is that workspace's.
-  const holding = workspaceOf(directory);
-  const workspace = holding?.id;
-  // In a place, a session is bounded by it only when the agent put it
-  // there (its spawn named the place: the workspace its record names), or
-  // before the agent has recorded it at all, never unbounded on a guess.
-  // Every session in a clone is the clone's.
-  const inPlace =
-    workspace !== undefined && workspaceIdKindOf(workspace) === "place";
-  const bounded = (sessionID: string): boolean => {
-    if (!holding) {
-      return false;
+const notRun = (why: string): Error =>
+  new Error(
+    `cawco: this did not run. ${why} Trying again, or another tool, ends the same way: say so and end your turn.`
+  );
+
+// Two say where a session's calls run, and both must: the agent's record of
+// the session (for a subagent, of the session that started it, by the parent
+// OpenCode's server gave it as it made it), and the records of the workspace
+// it names, which say what folder that one holds. One recorded in no workspace
+// is the person's and stays on the machine as it began, whatever is cut at its
+// folder since. Anything else runs nowhere.
+const hereOf = (
+  ctx: Context,
+  directory: string,
+  { firstOf }: Lineage
+): Here => {
+  const fleetTools = new Set<string>();
+  const served: Here["served"] = async (id) => {
+    const tool = (await ctx.tool.list()).find((one) => one.id === id);
+    const namespace = tool?.options?.namespace;
+    if (namespace === undefined) {
+      return { listed: tool !== undefined, server: undefined };
     }
-    if (!inPlace) {
-      return true;
-    }
-    const held = sessionHeld(sessionID);
-    return !held || held.workspace === workspace;
+    // An MCP server's tools are in the namespace its name makes (OpenCode's
+    // core/src/tool/runtime.ts `normalizedName`).
+    const { data: servers } = await ctx.mcp.list();
+    const server = servers.find(
+      ({ name }) => name.replaceAll(/[^a-zA-Z0-9_-]/gu, "_") === namespace
+    );
+    return { listed: true, server: server && { name: server.name, namespace } };
   };
-  return { bounded, directory, holding, inPlace, workspace };
+  return {
+    directory,
+    fleetTools,
+    served,
+    holding: async (sessionID) => {
+      let named: string | null | undefined;
+      try {
+        named = await firstOf(sessionID, (at) => sessionRecord(at)?.workspace);
+      } catch (error) {
+        throw notRun(
+          `CawCo's record of where this session works could not be read (${said(error)}).`
+        );
+      }
+      if (named === undefined) {
+        throw notRun(
+          "CawCo has no record of where this session works: it was stopped, or CawCo did not start it."
+        );
+      }
+      // A view's server runs that view's sessions alone.
+      if (named === null && !viewWorkspace) {
+        return;
+      }
+      const holding = named === null ? undefined : holdingOf(named, directory);
+      if (!holding) {
+        throw notRun(
+          `This session works in ${named === null ? "no workspace" : `workspace ${named}`}, and by this machine's records ${directory} is not there now. It works again once it is started where it belongs.`
+        );
+      }
+      return holding;
+    },
+  };
 };
 
 // The fleet's OpenCode plugins and its project's, each set up first, with
@@ -1208,14 +1290,28 @@ const hereOf = (directory: string): Here => {
 // Each is handed this ctx with one change: in a bounded session its
 // execute.before hooks get a copy of the call, so an input they change
 // is dropped (the workspace's judge judged the call as asked, below); a
-// refusal they throw still refuses.
+// refusal they throw still refuses. The tools they add are known as theirs
+// ({@link Here.fleetTools}).
 const placedCtxOf = (ctx: Context, here: Here): Context => ({
   ...ctx,
   tool: {
     ...ctx.tool,
+    transform: (fn) =>
+      ctx.tool.transform((editor) => {
+        const had = new Set(editor.list().map(({ id }) => id));
+        fn(editor);
+        for (const { id } of editor.list()) {
+          if (!had.has(id)) {
+            here.fleetTools.add(id);
+          }
+        }
+      }),
     hook: (name, fn) =>
-      ctx.tool.hook(name, (event) => {
-        if (name !== "execute.before" || !here.bounded(event.sessionID)) {
+      ctx.tool.hook(name, async (event) => {
+        if (
+          name !== "execute.before" ||
+          !(await here.holding(event.sessionID))
+        ) {
           return fn(event);
         }
         let input: unknown;
@@ -1235,11 +1331,33 @@ const HOOKED = ["aisdk", "permission", "session", "shell", "tool"] as const;
 // `ctx` for the fleet's plugin `standing` speaks of: each hook it registers
 // runs while the plugin stands in the fleet's set, read at each call as the
 // fleet's hooks are, so one taken away decides nothing from then on, though
-// its location keeps what it loaded.
+// its location keeps what it loaded. A transform of its that throws is said on
+// the server's log, and CawCo's plugin, whose ctx this is, goes on.
 const whileStanding = (ctx: Context, standing: () => boolean): Context => {
   const held = { ...ctx };
+  const domains: [string, unknown][] = Object.entries(ctx);
+  for (const [name, domain] of domains) {
+    if (isRecord(domain) && typeof domain.transform === "function") {
+      const { transform } = domain;
+      Object.assign(held, {
+        [name]: {
+          ...domain,
+          transform: (fn: (editor: unknown) => void): unknown =>
+            transform.call(domain, (editor: unknown) => {
+              try {
+                fn(editor);
+              } catch (error) {
+                console.error(
+                  `cawco: a fleet OpenCode plugin's ${name} transform failed: ${said(error)}`
+                );
+              }
+            }),
+        },
+      });
+    }
+  }
   for (const name of HOOKED) {
-    const domain: unknown = ctx[name];
+    const domain: unknown = held[name];
     if (isRecord(domain) && typeof domain.hook === "function") {
       const { hook } = domain;
       Object.assign(held, {
@@ -1290,14 +1408,17 @@ const setUpFleetPlugins = async (ctx: Context, here: Here): Promise<void> => {
 
 /** What a session's parentage answers. */
 interface Lineage {
-  /** The CawCo session a session is, or a subagent of. */
-  instanceOf: (sessionID: string) => Promise<string | undefined>;
+  /** What `read` answers of the session, else of the nearest session above it, by who started whom as a subagent, that it answers something of. */
+  firstOf: <T>(
+    sessionID: string,
+    read: (sessionID: string) => T | undefined
+  ) => Promise<T | undefined>;
   /** The session that started it as a subagent; undefined for one that is none. */
   parentOf: (sessionID: string) => Promise<string | undefined>;
 }
 
 const lineageOf = (ctx: Context): Lineage => {
-  // Each session's parent, as its server keeps it: a subagent's outputs are
+  // Each session's parent, as its server keeps it: what a subagent does is
   // the CawCo session's that started it. A session's parent never changes.
   const parents = new Map<string, string | undefined>();
   const parentOf = async (sessionID: string): Promise<string | undefined> => {
@@ -1311,43 +1432,36 @@ const lineageOf = (ctx: Context): Lineage => {
     );
     return parents.get(sessionID);
   };
-  // The CawCo session a session is, or a subagent of: the first of its
-  // lineage the agent recorded.
-  const instanceOf = async (sessionID: string): Promise<string | undefined> => {
+  const firstOf = async <T>(
+    sessionID: string,
+    read: (sessionID: string) => T | undefined
+  ): Promise<T | undefined> => {
     const seen: string[] = [];
     for (
       let at: string | undefined = sessionID;
       at && !seen.includes(at);
       at = await parentOf(at)
     ) {
-      const held = sessionHeld(at);
-      if (typeof held?.instanceId === "string") {
-        return held.instanceId;
+      const found = read(at);
+      if (found !== undefined) {
+        return found;
       }
       seen.push(at);
     }
   };
-  return { instanceOf, parentOf };
+  return { firstOf, parentOf };
 };
 
 const wrapShells = async (ctx: Context, here: Here): Promise<void> => {
   await ctx.tool.transform((editor) => {
-    // In a place, the built-in runs a person's session's commands: taken
-    // from the editor before it is replaced, each time it replays. Every
-    // location's `shell` is one a send of the person's own words moves aside.
+    // The built-in, taken from the editor before it is replaced, each time it
+    // replays. Every location's `shell` is one a send of the person's own
+    // words moves aside.
     const host = editor.get("shell");
-    const shell = here.holding
-      ? boundedShell(
-          here.holding.id,
-          here.holding.root,
-          here.directory,
-          here.bounded,
-          here.inPlace ? host?.execute : undefined,
-          ctx.permission
-        )
-      : host;
-    if (shell?.execute) {
-      editor.add(asideShell(shell, ctx.session));
+    if (host) {
+      editor.add(
+        asideShell(placedShell(here, host, ctx.permission), ctx.session)
+      );
     }
   });
 };
@@ -1514,50 +1628,109 @@ const settleServer = (
   });
 };
 
-const transformMcp = async (ctx: Context, here: Here): Promise<void> => {
+// The fleet's and the place's servers put in a location, each through its
+// gate. The agent runs each fleet server with a command on the host, one
+// process for the location's gate, started at its first call (the
+// agent's mcp-host.ts): the location dials its gate, and starts none of
+// them itself, as OpenCode's own "Servers connect automatically"
+// (opencode.ai/docs/mcp-servers) would at the location's start. Each
+// remote fleet server comes through the gate too, which adds its headers. A
+// workspace's gate is the workspace's, chrome-devtools through its
+// browser door. A location in no workspace is its folder's, which every
+// session there shares, so it takes no chrome-devtools, whose one
+// selected page would be every session's.
+const giveServers = (
+  editor: McpEditor,
+  directory: string,
+  workspace: string | undefined
+): void => {
+  // Over one of the person's own by the same name, as a launch config is
+  // over theirs.
+  for (const [name, server] of Object.entries(fleetServers())) {
+    editor.set(name, server);
+  }
+  placeMcp(editor, directory);
+  const names = fleetNames(directory);
+  if (!workspace) {
+    names.delete(settings.chromeDevtools);
+  }
+  const gate: McpGate = {
+    gated: names,
+    id: workspace ?? folderGateId(directory),
+    key: hostKey(),
+  };
+  for (const [name, config] of [...editor.list()]) {
+    if (config.type === "local" || gate.gated.has(name)) {
+      settleServer(editor, gate, name, config.timeout);
+    }
+  }
+};
+
+/** The servers each location was last given, by its folder, and the workspace that held the folder then. */
+const lastGiven = new Map<
+  string,
+  { servers: [string, McpServer][]; workspace: string | undefined }
+>();
+
+const transformMcp = async (
+  ctx: Context,
+  { directory }: Here
+): Promise<void> => {
   await ctx.mcp.transform((editor) => {
     // Servers kept from a location are removed: 2.0.29 starts one set
     // `enabled = false` (2026-10-22, a stdio fixture writing its pid; v2's
     // field is `disabled`, opencode.ai/v2/docs/mcp-servers), and keeps a
     // `disabled` one listed, which a status read would take for a verdict.
     // The agent's reads of this server run here, and need no MCP server.
-    if (realOf(here.directory) === realOf(settings.quietDir)) {
+    if (realOf(directory) === realOf(settings.quietDir)) {
       for (const [name] of [...editor.list()]) {
         editor.remove(name);
       }
       return;
     }
-    // Over one of the person's own by the same name, as a launch config is
-    // over theirs.
-    for (const [name, server] of Object.entries(fleetServers())) {
-      editor.set(name, server);
-    }
-    placeMcp(editor, here.directory);
-    // The agent runs each fleet server with a command on the host, one
-    // process for the location's gate, started at its first call (the
-    // agent's mcp-host.ts): the location dials its gate, and starts none of
-    // them itself, as OpenCode's own "Servers connect automatically"
-    // (opencode.ai/docs/mcp-servers) would at the location's start. Each
-    // remote fleet server comes through the gate too, which adds its headers. A
-    // workspace's gate is the workspace's, chrome-devtools through its
-    // browser door. A location in no workspace is its folder's, which every
-    // session there shares, so it takes no chrome-devtools, whose one
-    // selected page would be every session's.
-    const names = fleetNames(here.directory);
-    if (!here.workspace) {
-      names.delete(settings.chromeDevtools);
-    }
-    const gate: McpGate = {
-      gated: names,
-      id: here.workspace ?? folderGateId(here.directory),
-      key: hostKey(),
-    };
-    for (const [name, config] of [...editor.list()]) {
-      if (config.type === "local" || gate.gated.has(name)) {
-        settleServer(editor, gate, name, config.timeout);
+    try {
+      const workspace = workspaceOf(directory)?.id;
+      giveServers(editor, directory, workspace);
+      lastGiven.set(directory, {
+        servers: structuredClone([...editor.list()]),
+        workspace,
+      });
+    } catch (error) {
+      // What the servers are made of can't be read. A location that never had
+      // any fails here, and takes no session. One that runs sessions goes on
+      // with those it has, and the plugin with it.
+      const last = lastGiven.get(directory);
+      if (!last) {
+        throw error;
+      }
+      console.error(
+        `cawco: ${directory} goes on with the MCP servers it has: ${said(error)}`
+      );
+      for (const [name] of [...editor.list()]) {
+        editor.remove(name);
+      }
+      for (const [name, server] of last.servers) {
+        editor.set(name, server);
       }
     }
   });
+};
+
+/** Has a location dial the gate of the workspace that holds its folder now, when that is another, or none, since its servers were given. */
+const regate = (ctx: Context, directory: string): void => {
+  const failed = (error: unknown): void => {
+    console.error(
+      `cawco: the MCP servers of ${directory} could not be given anew: ${said(error)}`
+    );
+  };
+  try {
+    const last = lastGiven.get(directory);
+    if (last && workspaceOf(directory)?.id !== last.workspace) {
+      ctx.mcp.reload().catch(failed);
+    }
+  } catch (error) {
+    failed(error);
+  }
 };
 
 /** One call a Code Mode program made. */
@@ -1584,9 +1757,10 @@ interface PendingShell {
 // The fleet's hooks of `event` that match a call (the agent's
 // fleet-hook-run.ts), its input in Claude Code's words without the
 // credential stamp, run at once; their verdicts joined, any block
-// blocking with every reason.
+// blocking with every reason. `holding`: the workspace the call runs in.
 const fleetHooksOn = async (
   here: Here,
+  holding: Holding | undefined,
   event: HookEvent,
   sessionID: string,
   tool: string,
@@ -1595,19 +1769,17 @@ const fleetHooksOn = async (
 ): Promise<HookVerdict> => {
   const call = hookToolCall("opencode", tool, withoutSecret(input));
   let hooks: SetHook[];
+  let prefix: string | undefined;
   try {
     hooks = fleetHooks(here.directory);
+    if (dueHooks("opencode", hooks, event, call.name).length === 0) {
+      return {};
+    }
+    prefix = holding && boundaryOf(holding.id, holding.root).prefix;
   } catch (error) {
     // A call is refused, as any of them might; what already ran stands.
     return event === "PreToolUse" ? { block: said(error) } : {};
   }
-  if (dueHooks("opencode", hooks, event, call.name).length === 0) {
-    return {};
-  }
-  const prefix =
-    here.holding && here.bounded(sessionID)
-      ? boundaryOf(here.holding.id, here.holding.root).prefix
-      : undefined;
   return await runFleetHooks(
     "opencode",
     hooks,
@@ -1626,11 +1798,12 @@ const fleetHooksOn = async (
 // Judges the call and stamps a CawCo call with its session's credential.
 const admit = async (
   here: Here,
+  holding: Holding | undefined,
   state: CallState,
   event: BeforeEvent
 ): Promise<unknown> => {
-  if (here.workspace && here.bounded(event.sessionID)) {
-    await judgeIn(here.workspace, event.tool, event.input, here.directory);
+  if (holding) {
+    await judgeIn(holding.id, event.tool, event.input, here.directory);
   }
   if (!event.tool.startsWith("cawco_")) {
     return event.input;
@@ -1687,19 +1860,140 @@ const refused = (error: unknown): { content: unknown; isError: true } => ({
   isError: true,
 });
 
+/** The id of the tool a call names: a program names it by its path (`opencode.session.rename`), and OpenCode runs a call made outside one so all the same (its core/src/codemode `find`). */
+const toolId = (name: string): string => name.replaceAll(".", "_");
+
+/** OpenCode's tools that act on a session (`opencode.session.*`), by the id its tools have (its core tool/runtime.ts `effectiveName`). */
+const SESSION_TOOLS = "opencode_session_";
+
+/**
+ * Refuses a call of OpenCode's session tools that names a session other than
+ * the one making it: a server holds every session of the machine on one
+ * account, and each of those tools takes any of them by its id. The tools
+ * that only ever reach another session are denied by the server's policy
+ * (opencode.ts `CROSS_SESSION_TOOLS`); `rename` acts on the session itself
+ * when it names none.
+ */
+const ownSessionOnly = (event: BeforeEvent): void => {
+  if (
+    toolId(event.tool).startsWith(SESSION_TOOLS) &&
+    isRecord(event.input) &&
+    event.input.sessionID !== undefined &&
+    event.input.sessionID !== event.sessionID
+  ) {
+    throw new Error(
+      `cawco: ${event.tool} was refused: it names another session, and a session here renames only itself. Leave sessionID out to act on this one.`
+    );
+  }
+};
+
+/**
+ * OpenCode's own tools a workspace's session and its subagents call, by the id
+ * its registry gives each (every one 2.6.7 registers was read). Any other of
+ * its server's is refused: it runs in the server, outside the workspace.
+ */
+const OWN_TOOLS: ReadonlySet<string> = new Set([
+  // Runs in the workspace's boundary (`placedShell`).
+  "shell",
+  // Each path is judged by the workspace's policy (core workspace-judge.ts).
+  "read",
+  "glob",
+  "grep",
+  "write",
+  "edit",
+  "patch",
+  "generate_image",
+  "generate_video",
+  // Runs a program that reaches nothing but tools: each call it makes comes here.
+  "execute",
+  // Its session's calls are held as its starter's are ({@link Here}).
+  "subagent",
+  // Hands over the text of a skill the session is offered.
+  "skill",
+  // Keeps the session's own list.
+  "todowrite",
+  // Asks nobody: the session's rules refuse it, and name CawCo's `ask`.
+  "question",
+  // Asks a model about the text the call holds.
+  "classify",
+  // Read the web from the server, on the machine's own network, which reaches
+  // what a workspace's network does not. They start no process and write no
+  // file, and only a session a person's own agent rules give them has them:
+  // CawCo's launch config denies both.
+  "webfetch",
+  "websearch",
+  // Lists the models there are.
+  "opencode_models",
+  // Titles its own session ({@link ownSessionOnly}).
+  "opencode_session_rename",
+  // Read what MCP servers offer, as their tools do.
+  "opencode_list_mcp_resources",
+  "opencode_read_mcp_resource",
+]);
+
+/** The namespaces OpenCode registers tools of its own in: an MCP server of one of these names is no way to them. */
+const OWN_NAMESPACES: ReadonlySet<string> = new Set([
+  "automation",
+  "browser",
+  "console_watch",
+  "machine",
+  "opencode",
+]);
+
+/** What does the work of a refused tool of OpenCode's, by the start of its id. */
+const INSTEAD: readonly (readonly [string, string])[] = [
+  ["opencode_session_move", "Name the folder in a command's workdir."],
+  ["opencode_session_", "Use CawCo's delegate and handoff tools."],
+  ["opencode_worktree_", "Use git worktree in the shell."],
+];
+
+/** Refuses a workspace's session a tool that runs in OpenCode's server, but {@link OWN_TOOLS}, an MCP server's and a fleet plugin's. */
+const servedOnly = async (event: BeforeEvent, here: Here): Promise<void> => {
+  const id = toolId(event.tool);
+  if (OWN_TOOLS.has(id) || here.fleetTools.has(id)) {
+    return;
+  }
+  const { listed, server } = await here.served(id);
+  if (server !== undefined && !OWN_NAMESPACES.has(server.namespace)) {
+    return;
+  }
+  const refuse = (why: string): Error =>
+    new Error(`cawco: ${event.tool} was refused: ${why}`);
+  if (!listed) {
+    throw refuse("there is no such tool here.");
+  }
+  const [, instead] = INSTEAD.find(([start]) => id.startsWith(start)) ?? [];
+  if (instead) {
+    throw refuse(
+      `it runs in OpenCode's own server, outside this workspace. ${instead}`
+    );
+  }
+  throw refuse(
+    server
+      ? `the MCP server ${server.name} shares its name with tools of OpenCode's own, which run outside this workspace. It works here once it has another name.`
+      : "it is a tool of OpenCode's own server or of an OpenCode plugin, and runs outside this workspace."
+  );
+};
+
 // The judge, the stamp and the fleet's PreToolUse hooks on a call: what it is
 // to run with. A throw refuses it.
 const checkCall = async (
   here: Here,
+  holding: Holding | undefined,
   state: CallState,
   event: BeforeEvent,
   key: string
 ): Promise<unknown> => {
-  const stamped = await admit(here, state, event);
+  if (holding) {
+    ownSessionOnly(event);
+    await servedOnly(event, here);
+  }
+  const stamped = await admit(here, holding, state, event);
   // The fleet's PreToolUse hooks, on a call the judge let through: a
   // block refuses it.
   const verdict = await fleetHooksOn(
     here,
+    holding,
     "PreToolUse",
     event.sessionID,
     event.tool,
@@ -1742,8 +2036,10 @@ const beforeCall = async (
   if (made) {
     step?.calls.push(made);
   }
+  let holding: Holding | undefined;
   try {
-    event.input = await checkCall(here, state, event, key);
+    holding = await here.holding(event.sessionID);
+    event.input = await checkCall(here, holding, state, event, key);
   } catch (error) {
     if (made) {
       Object.assign(made, refused(error));
@@ -1759,7 +2055,7 @@ const beforeCall = async (
   }
   if (
     event.tool === "shell" &&
-    !here.bounded(event.sessionID) &&
+    !holding &&
     isRecord(event.input) &&
     typeof event.input.command === "string"
   ) {
@@ -1788,12 +2084,14 @@ type AfterEvent = {
 // Claude Code shows the model a PostToolUse hook's stderr.
 const afterHooks = async (
   here: Here,
+  holding: Holding | undefined,
   state: CallState,
   event: AfterEvent,
   key: string
 ): Promise<void> => {
   const after = await fleetHooksOn(
     here,
+    holding,
     event.status === "completed" ? "PostToolUse" : "PostToolUseFailure",
     event.sessionID,
     event.tool,
@@ -1808,7 +2106,6 @@ const afterHooks = async (
   const told = [state.saidBefore.get(key), after.block, after.context]
     .filter(Boolean)
     .join("\n");
-  state.saidBefore.delete(key);
   if (told && event.status === "completed") {
     event.result = {
       ...event.result,
@@ -1907,21 +2204,30 @@ const afterCall = async (
   here: Here,
   state: CallState,
   event: AfterEvent,
-  instanceOf: (sessionID: string) => Promise<string | undefined>
+  { firstOf }: Lineage
 ): Promise<void> => {
-  const { workspace } = here;
-  if (
-    workspace &&
-    here.bounded(event.sessionID) &&
-    event.status === "completed"
-  ) {
-    event.result = await cutInto(event.result, event.id, async () => {
-      const instanceId = await instanceOf(event.sessionID);
-      return instanceId ? spillFolder(workspace, instanceId) : undefined;
-    });
-  }
   const key = `${event.sessionID} ${event.id}`;
-  await afterHooks(here, state, event, key);
+  // A call refused for running nowhere, or whose workspace went while it ran,
+  // is told as it ended, and no hook of the fleet's runs on it.
+  const placed = await here.holding(event.sessionID).then(
+    (holding) => ({ holding }),
+    () => undefined
+  );
+  if (placed) {
+    const { holding } = placed;
+    if (holding && event.status === "completed") {
+      event.result = await cutInto(event.result, event.id, async () => {
+        // The CawCo session it is, or a subagent of.
+        const instanceId = await firstOf(
+          event.sessionID,
+          (at) => sessionHeld(at)?.instanceId
+        );
+        return instanceId ? spillFolder(holding.id, instanceId) : undefined;
+      });
+    }
+    await afterHooks(here, holding, state, event, key);
+  }
+  state.saidBefore.delete(key);
   if (event.tool === "shell") {
     const left = state.shells.findIndex(
       (one) =>
@@ -1939,7 +2245,7 @@ const afterCall = async (
 const hookTools = async (
   ctx: Context,
   here: Here,
-  { instanceOf, parentOf }: Lineage
+  lineage: Lineage
 ): Promise<void> => {
   const state: CallState = {
     nested: new Map(),
@@ -1951,7 +2257,10 @@ const hookTools = async (
     // A session's transcript follows the subagents it starts, one level down
     // (opencode-session.ts `handleChild`): what a subagent's own did would be
     // drawn nowhere, so it starts none, as before OpenCode 2.6.0 let it.
-    if (event.tool === "subagent" && (await parentOf(event.sessionID))) {
+    if (
+      event.tool === "subagent" &&
+      (await lineage.parentOf(event.sessionID))
+    ) {
       throw new Error(
         "This session is a subagent, and a subagent starts none of its own here. Do the work in this session, or put what is left in your final answer."
       );
@@ -1959,7 +2268,7 @@ const hookTools = async (
     await beforeCall(here, state, event);
   });
   await ctx.tool.hook("execute.after", (event) =>
-    afterCall(here, state, event, instanceOf)
+    afterCall(here, state, event, lineage)
   );
   await ctx.shell.hook("create.before", (event) => {
     cleanEnv(event.env);
@@ -1986,25 +2295,31 @@ const hookTools = async (
 const plugin: Plugin.Plugin = {
   id: settings.pluginId,
   async setup(ctx) {
-    const here = hereOf(ctx.location.directory);
+    const lineage = lineageOf(ctx);
+    const here = hereOf(ctx, ctx.location.directory, lineage);
     await setUpFleetPlugins(ctx, here);
     await wrapShells(ctx, here);
     const events = watchEvents(ctx, here.directory);
     await transformMcp(ctx, here);
-    await hookTools(ctx, here, lineageOf(ctx));
-    if (here.holding) {
-      await ctx.session.hook("context", async (event) => {
-        const bounded = here.bounded(event.sessionID);
-        if (event.tools.shell) {
-          event.tools.shell.description = bounded
-            ? BOUNDED_SHELL_DESCRIPTION
-            : HOST_SHELL_DESCRIPTION;
-        }
-        if (bounded && here.workspace) {
-          await judgeInstructionsIn(here.workspace, here.directory);
-        }
-      });
-    }
+    await hookTools(ctx, here, lineage);
+    await ctx.session.hook("context", async (event) => {
+      regate(ctx, here.directory);
+      // The request of a session that runs nowhere goes out, so the model
+      // hears why its calls are refused.
+      const holding = await here
+        .holding(event.sessionID)
+        .catch(() => undefined);
+      if (!holding) {
+        return;
+      }
+      if (event.tools.shell) {
+        event.tools.shell = {
+          description: BOUNDED_SHELL_DESCRIPTION,
+          input: BOUNDED_SHELL_INPUT,
+        };
+      }
+      await judgeInstructionsIn(holding.id, here.directory);
+    });
     return () => events.abort();
   },
 };
