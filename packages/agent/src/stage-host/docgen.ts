@@ -58,6 +58,7 @@ import type TS from "typescript";
 import { runPromise, runSync } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
 import { compiler, type Ts } from "./compiler";
+import { type TypeReach, typeReach, withoutUnread } from "./type-reach";
 
 /** svelte2tsx's shims for the code it writes, read beside it at build time (build.ts). */
 declare const __SVELTE_SHIMS__: string;
@@ -275,16 +276,17 @@ function configOf(ts: Ts, file: string): string | undefined {
  * stands ({@link holdCheckers}): the program last built, which the next one is
  * built from (`oldProgram`), and the sources it was built of, by name. A
  * source is reused only as the same object, so TypeScript reuses the
- * structure around it. Only the last program's sources are kept: one read
- * of a dashboard component's props builds a program of some 3,600 files,
- * and a cache of every source any read ever parsed held 0.9 GB.
+ * structure around it. Only the last program's sources are kept, each with
+ * what of its imports was left out of it ({@link typeReach}).
  */
 interface CheckerCache {
-  files: Map<string, { at: number; source: TS.SourceFile }>;
+  files: Map<string, { at: number; cut: string; source: TS.SourceFile }>;
   options?: TS.CompilerOptions;
   program?: TS.Program;
+  /** Each of the project's modules as it is written, which {@link typeReach} follows its names through. */
+  written: Map<string, { at: number; source: TS.SourceFile }>;
 }
-const checkerCache: CheckerCache = { files: new Map() };
+const checkerCache: CheckerCache = { files: new Map(), written: new Map() };
 /** svelte2tsx's shims, as a file the program reads beside the host. */
 const SHIMS = join(root, ".cawco", "stage", "svelte-shims-v4.d.ts");
 
@@ -310,83 +312,119 @@ function svelteOptions(ts: Ts, file: string): TS.CompilerOptions {
 /** A `.svelte` file's text as TypeScript's or JavaScript's. */
 type ToTsx = (text: string, isTs: boolean) => string;
 
-/** The compiler host: a `.svelte.tsx` is its `.svelte` through svelte2tsx; every source kept by its file's time. */
+/** When file `name` was last written; 0 for one that is gone. */
+const writtenAt = (ts: Ts, name: string): number =>
+  ts.sys.getModifiedTime?.(name)?.getTime() ?? 0;
+
+/** The file on disk a source of the program's is made from: a `.svelte.tsx` is its `.svelte` through svelte2tsx. */
+const realFile = (name: string): string =>
+  SVELTE_TSX.test(name) ? name.slice(0, -4) : name;
+
+/** What source `name` is read as, where its name doesn't say: a component as its script is, JavaScript for one in it, so the checker reads its JSDoc types. */
+function scriptKind(ts: Ts, name: string): TS.ScriptKind | undefined {
+  if (!SVELTE_TSX.test(name)) {
+    return;
+  }
+  return TS_SCRIPT.test(ts.sys.readFile(realFile(name)) ?? "")
+    ? ts.ScriptKind.TS
+    : ts.ScriptKind.JS;
+}
+
+/** Source `name` as it is written, kept by its file's time; undefined where there is none. */
+function writtenSource(
+  ts: Ts,
+  name: string,
+  toTsx: ToTsx
+): TS.SourceFile | undefined {
+  const at = writtenAt(ts, realFile(name));
+  const hit = checkerCache.written.get(name);
+  if (hit?.at === at) {
+    return hit.source;
+  }
+  const text = ts.sys.readFile(realFile(name));
+  if (text === undefined) {
+    return;
+  }
+  const source = ts.createSourceFile(
+    name,
+    SVELTE_TSX.test(name) ? toTsx(text, TS_SCRIPT.test(text)) : text,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKind(ts, name)
+  );
+  checkerCache.written.set(name, { at, source });
+  return source;
+}
+
+/** The compiler host: every source kept by its file's time, and by what of its imports `reach` leaves in it. */
 function checkerHost(
   ts: Ts,
   options: TS.CompilerOptions,
-  toTsx: ToTsx
+  toTsx: ToTsx,
+  reach: TypeReach
 ): TS.CompilerHost {
   const base = ts.createCompilerHost(options);
-  const kept = (
+  const make = (
     name: string,
-    real: string,
-    make: () => TS.SourceFile | undefined
-  ) => {
-    const at = ts.sys.getModifiedTime?.(real)?.getTime() ?? 0;
-    const hit = checkerCache.files.get(name);
-    if (hit && (hit.at === at || name.includes(`${sep}node_modules${sep}`))) {
-      return hit.source;
+    version: TS.ScriptTarget | TS.CreateSourceFileOptions,
+    followed: ReadonlySet<TS.Node> | undefined
+  ): TS.SourceFile | undefined => {
+    if (name === SHIMS) {
+      return ts.createSourceFile(name, __SVELTE_SHIMS__, version, true);
     }
-    const source = make();
-    if (source) {
-      checkerCache.files.set(name, { at, source });
+    if (!(followed || SVELTE_TSX.test(name))) {
+      const text = base.readFile(name);
+      return text === undefined
+        ? undefined
+        : ts.createSourceFile(name, text, version, true);
     }
-    return source;
+    const written = writtenSource(ts, name, toTsx);
+    return written && followed
+      ? ts.createSourceFile(
+          name,
+          withoutUnread(ts, written, followed),
+          version,
+          true,
+          scriptKind(ts, name)
+        )
+      : written;
   };
   return {
     ...base,
-    fileExists: (name) =>
-      name === SHIMS ||
-      base.fileExists(name) ||
-      (SVELTE_TSX.test(name) && base.fileExists(name.slice(0, -4))),
+    fileExists: (name) => name === SHIMS || base.fileExists(realFile(name)),
     readFile: (name) =>
       name === SHIMS ? __SVELTE_SHIMS__ : base.readFile(name),
     getSourceFile: (name, version) => {
-      if (name === SHIMS) {
-        return kept(name, name, () =>
-          ts.createSourceFile(name, __SVELTE_SHIMS__, version, true)
-        );
+      const followed = reach.get(name);
+      const cut = [...(followed ?? [])].map((node) => node.pos).join(",");
+      const at = name === SHIMS ? 0 : writtenAt(ts, realFile(name));
+      const hit = checkerCache.files.get(name);
+      const isPackages = name.includes(`${sep}node_modules${sep}`);
+      if (hit?.cut === cut && (hit.at === at || isPackages)) {
+        return hit.source;
       }
-      if (SVELTE_TSX.test(name)) {
-        const real = name.slice(0, -4);
-        return kept(name, real, () => {
-          const text = base.readFile(real);
-          if (text === undefined) {
-            return;
-          }
-          const isTs = TS_SCRIPT.test(text);
-          // JS for a JS component, so the checker reads its JSDoc types.
-          return ts.createSourceFile(
-            name,
-            toTsx(text, isTs),
-            version,
-            true,
-            isTs ? ts.ScriptKind.TS : ts.ScriptKind.JS
-          );
-        });
+      const source = make(name, version, followed);
+      if (source) {
+        checkerCache.files.set(name, { at, cut, source });
       }
-      return kept(name, name, () => {
-        const text = base.readFile(name);
-        return text === undefined
-          ? undefined
-          : ts.createSourceFile(name, text, version, true);
-      });
+      return source;
     },
     writeFile: () => undefined,
   };
 }
 
-/** The program of `rootNames`, built from the last one and kept for the next, with only its own sources ({@link CheckerCache}). */
+/** The program of `rootNames`, built from the last one and kept for the next, with only its own sources ({@link CheckerCache}); of a module `reach` names, only the imports it follows. */
 function programOf(
   ts: Ts,
   rootNames: string[],
   options: TS.CompilerOptions,
-  toTsx: ToTsx = (text) => text
+  toTsx: ToTsx = (text) => text,
+  reach: TypeReach = new Map()
 ): TS.Program {
   const program = ts.createProgram({
     rootNames,
     options,
-    host: checkerHost(ts, options, toTsx),
+    host: checkerHost(ts, options, toTsx, reach),
     oldProgram: checkerCache.program,
   });
   checkerCache.program = program;
@@ -394,10 +432,39 @@ function programOf(
   for (const name of checkerCache.files.keys()) {
     if (!built.has(name)) {
       checkerCache.files.delete(name);
+      checkerCache.written.delete(name);
     }
   }
   return program;
 }
+
+/** What component `target`'s props type stands on ({@link typeReach}), its imports resolved as the program resolves them; nothing left out of a component in JavaScript, whose types stand in its comments. */
+function propsReach(
+  ts: Ts,
+  target: string,
+  options: TS.CompilerOptions,
+  toTsx: ToTsx,
+  render: string
+): TypeReach {
+  if (scriptKind(ts, target) !== ts.ScriptKind.TS) {
+    return new Map();
+  }
+  const host = checkerHost(ts, options, toTsx, new Map());
+  const resolutions = ts.createModuleResolutionCache(
+    root,
+    (name) => name,
+    options
+  );
+  return typeReach(ts, target, [render], render, {
+    parse: (name) =>
+      SCRIPT.test(name) ? writtenSource(ts, name, toTsx) : undefined,
+    resolve: (specifier, from) =>
+      ts.resolveModuleName(specifier, from, options, host, resolutions)
+        .resolvedModule?.resolvedFileName,
+  });
+}
+/** A module with types written in it. */
+const SCRIPT = /\.[cm]?tsx?$/u;
 
 /** A checked type as one of the kinds, its raw text, and an enum's values. */
 function svelteKind(
@@ -522,11 +589,20 @@ async function svelteDoc(
   const { svelte2tsx, internalHelpers } = await import("svelte2tsx/index.js");
   const target = `${file}.tsx`;
   checkerCache.options ??= svelteOptions(ts, file);
+  const toTsx: ToTsx = (text, isTsFile) =>
+    svelte2tsx(text, { isTsFile, mode: "dts" }).code;
   const program = programOf(
     ts,
     [SHIMS, target],
     checkerCache.options,
-    (text, isTsFile) => svelte2tsx(text, { isTsFile, mode: "dts" }).code
+    toTsx,
+    propsReach(
+      ts,
+      target,
+      checkerCache.options,
+      toTsx,
+      internalHelpers.renderName
+    )
   );
   const checker = program.getTypeChecker();
   const source = program.getSourceFile(target);
@@ -1236,7 +1312,7 @@ let asks = 0;
 /**
  * The readers' process, started by the first read asked of it: the host's
  * own file and runtime with {@link DOCGEN_CHILD} set, as a build's is
- * (host.ts `buildInChild`). Ended, each read it still owed fails.
+ * (host.ts `answerBuild`). Ended, each read it still owed fails.
  */
 function readersUp(): Readers {
   if (readers) {
