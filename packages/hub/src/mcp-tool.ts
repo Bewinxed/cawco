@@ -282,16 +282,22 @@ export const toolOn =
       { ...shape, [STAMPED_KEY]: z.unknown().optional() },
       options.inputError ? { error: options.inputError } : undefined
     );
-    const names = Object.keys(shape);
+    const inputSchema = z.toJSONSchema(z.object(shape), {
+      target: "draft-07",
+      io: "input",
+    });
     const takes =
-      names.length > 0
-        ? `${name} takes: ${names.join(", ")}.`
+      Object.keys(shape).length > 0
+        ? `${name} takes, as a JSON Schema: ${JSON.stringify(inputSchema)}`
         : `${name} takes no arguments.`;
     // A tool's own input error is its whole answer; any other, what was
-    // wrong, what it takes when a key was not one, then the shape.
+    // wrong, what it takes when a key was not one or a value is missing or of
+    // another type, then the shape. What it takes is said whole: a session
+    // that runs across an update may still hold the fields of the build
+    // before, and calls right the second time from this answer alone.
     const refusalOf = (error: z.ZodError): string => {
       const unknown = error.issues.some(
-        (issue) => issue.code === "unrecognized_keys"
+        ({ code }) => code === "unrecognized_keys" || code === "invalid_type"
       );
       return (
         options.inputError ??
@@ -305,10 +311,7 @@ export const toolOn =
     return {
       name,
       description,
-      inputSchema: z.toJSONSchema(z.object(shape), {
-        target: "draft-07",
-        io: "input",
-      }),
+      inputSchema,
       ...(options.annotations ? { annotations: options.annotations } : {}),
       refusal: (args) => {
         const parsed = schema.safeParse(args);
