@@ -20,7 +20,6 @@ import type { ProcSpec } from "@cawco/core/sessiond";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKind } from "@cawco/core/workspace-id";
-import { workspaceNeeds } from "@cawco/core/workspace-needs";
 import { workspaceSpills } from "@cawco/core/workspace-policy";
 import { Effect, RcMap, Scope } from "effect";
 import { z } from "zod";
@@ -28,6 +27,7 @@ import { runPromise, runSync } from "../daemon-runtime";
 import { ensureView, type Layer, layerOf, viewArgv } from "../layer";
 import { fromPromise } from "../rejected";
 import { gateOf } from "./exec";
+import { hostWorkspaceNeeds } from "./host-needs";
 import { walls } from "./outer";
 import { type Held, reported, stateDir, writeWhole } from "./state";
 
@@ -167,9 +167,9 @@ export const ownKeeperOwed = async (): Promise<boolean> => {
   return (await readUpdateState())?.keeperFailedVersion !== runtimeVersion;
 };
 
-/** Says, as the agent starts, what this machine needs before it can hold a delegate's workspace (workspace-needs.ts). */
-export const checkBoundaryHost = (): void => {
-  const needs = workspaceNeeds();
+/** Says, as the agent starts, what this machine needs before it can hold a delegate's workspace (host-needs.ts). */
+export const checkBoundaryHost = async (): Promise<void> => {
+  const needs = await hostWorkspaceNeeds();
   if (!needs.available) {
     console.warn(`[workspace] ${needs.reason}`);
   }

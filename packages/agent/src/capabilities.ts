@@ -13,7 +13,8 @@ import { hostEnvironment } from "@cawco/core/session-env";
 import { spawnRead, untether } from "@cawco/core/tether";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
-import { packageInstall, workspaceNeeds } from "@cawco/core/workspace-needs";
+import { packageInstall } from "@cawco/core/workspace-needs";
+import { hostWorkspaceNeeds } from "./boundary/host-needs";
 import { nestedSeatbelt, walls } from "./boundary/outer";
 import { mediaForwarding } from "./browser/media-forwarding";
 import { detectPasskeyRelay } from "./browser/passkey-detect";
@@ -270,9 +271,10 @@ export async function probeCapabilities(
     "missing" in runtime
       ? { reason: runtimeMissing() }
       : await foundRuntimeFacts(runtime);
-  const [reach, office] = await Promise.all([
+  const [reach, office, workspace] = await Promise.all([
     publicAddressItem(),
     officeToolsItem(),
+    hostWorkspaceNeeds(),
   ]);
   // Each harness CLI, in its adapters' order among the items, with what the
   // install action runs here for it (tools.ts `installAdvice`): the way its
@@ -365,7 +367,7 @@ export async function probeCapabilities(
           }),
     },
     // What a delegate's workspace needs here, read as a delegate is refused by it.
-    workspaceNeeds(),
+    workspace,
   ];
   const harnessReads = new Map(
     harnessItems.map(({ item, read }) => [item, read])

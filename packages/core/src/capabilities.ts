@@ -5,6 +5,14 @@ export interface MachineCapability {
   /** `public-address` only: the machine's global unicast addresses, outside private, link-local and CGNAT ranges. */
   addresses?: string[];
   available: boolean;
+  /**
+   * `workspace` only, on a machine with every program that still can't make a
+   * workspace's view (agent boundary/host-needs.ts): `why`, the plain
+   * sentence a refusal and the machine's row both say, and `said`, what the
+   * refused program printed. `installCommand` holds the command that fixes
+   * it, empty when there is none.
+   */
+  blocked?: { said: string; why: string };
   id:
     | "git"
     | HarnessTool

@@ -1,4 +1,3 @@
-import { sayNestedBoundaryFix } from "@cawco/core/boundary-nesting";
 import type { CutCommand } from "@cawco/core/commands/controls";
 import { controllerOf } from "@cawco/core/controller";
 import { lookUntil } from "@cawco/core/effect/poll";
@@ -559,7 +558,6 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
   ): void => {
     ctx.turnWaiters.get(instanceId)?.reject(new Error(reason));
     ctx.db.failInstance(instanceId, reason, kind);
-    sayNestedBoundaryFix(reason);
     if (kind === "conversation-gone" || kind === "not-written") {
       ctx.losePending(instanceId, kind === "not-written", reason);
     } else {

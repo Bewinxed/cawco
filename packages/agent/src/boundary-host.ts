@@ -38,7 +38,7 @@
  * these, which reach no other file of the repository
  * (the probe kit's sandbox-end e6 holds them to this list): core's dir names
  * (`claude-dirs.ts`), the one list of what a clone protects
- * (`clone-denies.ts`), mount table (`mount-table.ts`), nested-boundary words
+ * (`clone-denies.ts`), mount table (`mount-table.ts`), the runner's name
  * (`boundary-nesting.ts`, with the host environment it reads,
  * `session-env.ts`, the fetch cap that environment leaves out,
  * `fetch-cap.ts` and its words, CawCo's variable names, `cawco-env.ts`, and
@@ -74,11 +74,7 @@ import {
   type SandboxRuntimeConfig,
   SandboxRuntimeConfigSchema,
 } from "@anthropic-ai/sandbox-runtime";
-import {
-  nestedBoundaryReason,
-  nestedBwrapLabel,
-  RUNNER_NAME,
-} from "@cawco/core/boundary-nesting";
+import { RUNNER_NAME } from "@cawco/core/boundary-nesting";
 import {
   type CloneDeny,
   CloneDenySchema,
@@ -656,16 +652,6 @@ interface Unstarted {
   readonly status: number;
 }
 
-/**
- * Why no sandbox can start here, when this process already runs inside a
- * bwrap sandbox under the host's `bwrap-userns-restrict` profile: a host
- * setting, said as one (`boundary-nesting.ts`).
- */
-const nestedRefusal = (): string | undefined => {
-  const label = nestedBwrapLabel();
-  return label ? nestedBoundaryReason(label) : undefined;
-};
-
 // What the runner starts with: nothing of this process's own environment but
 // who the user is. Each command brings its own (the executor's request).
 const inherited = [
@@ -745,8 +731,7 @@ const startSandbox = async (): Promise<Sandbox | Unstarted> => {
   let started = false;
   const { promise, resolve } = Promise.withResolvers<Sandbox | Unstarted>();
   // What stderr says before the runner is ready is kept: said as lines if
-  // the sandbox ends there, what refused it first when that is the host's
-  // AppArmor (bwrap's own words then blame the kernel), on stderr if it starts.
+  // the sandbox ends there, on stderr if it starts.
   const early: string[] = [];
   const stderrDone = (async () => {
     const decoder = new TextDecoder();
@@ -771,7 +756,7 @@ const startSandbox = async (): Promise<Sandbox | Unstarted> => {
       return;
     }
     await stderrDone;
-    for (const line of [nestedRefusal(), ...early]) {
+    for (const line of early) {
       if (line) {
         console.log(line);
       }

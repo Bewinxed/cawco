@@ -1157,13 +1157,7 @@ const startView = Effect.fnUntraced(function* (
   // The holder outlives this start and the agent: the view is the
   // workspace's, ended by its archive ({@link endView}), or here once refused.
   const holder = Bun.spawn(
-    viewLaunch([
-      systemProgram("sh"),
-      "-c",
-      HOLDER,
-      "cawco-view",
-      viewFile(id),
-    ]),
+    viewLaunch([systemProgram("sh"), "-c", HOLDER, "cawco-view", viewFile(id)]),
     { env, stdin: "pipe", stdout: "ignore", stderr: "pipe", detached: true }
   );
   holder.unref();

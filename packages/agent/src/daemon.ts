@@ -260,6 +260,7 @@ import {
 import { rearmHooks, settleGonePlaces } from "./boundary/control";
 import { checkBoundaryHost } from "./boundary/decisions";
 import { liveWorkItems } from "./boundary/holding";
+import { hostWorkspaceNeeds, onViewMoved } from "./boundary/host-needs";
 import { accountsChangedHere, watchQuietBoundaries } from "./boundary/looks";
 import { moveServersWith } from "./boundary/servers";
 import {
@@ -2235,7 +2236,7 @@ const attach = (
     // A need's probe the capabilities did not wait on (tools.ts
     // `needUnmet`) answered otherwise than what was known: the install
     // advice they carry is read again and sent.
-    const stopNeedsWatch = onNeedsAnswered(() => {
+    const reportCapabilities = (): void => {
       readPart("the machine's capabilities", probeMachineCapabilities)
         .then((machineCapabilities) => {
           if (machineCapabilities) {
@@ -2243,12 +2244,17 @@ const attach = (
           }
         })
         .catch(() => undefined);
-    });
+    };
+    const stopNeedsWatch = onNeedsAnswered(reportCapabilities);
+    // A view tried again answered otherwise (boundary/host-needs.ts), at a
+    // delegate's start or an explicit probe: the machine's row follows.
+    const stopViewWatch = onViewMoved(reportCapabilities);
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         clearTimeout(toolsSoon);
         stopToolsWatch();
         stopNeedsWatch();
+        stopViewWatch();
       })
     );
     // The link's commands, in the handover's order: the register, then the
@@ -3419,7 +3425,7 @@ const startDaemon = (rediscover = false) =>
     // settled: its records go, and nothing starts its boundary again.
     // Begun, not awaited; it never throws.
     settleGonePlaces();
-    checkBoundaryHost();
+    detach(checkBoundaryHost(), "work");
     // macOS: this agent's short names in the socket root for a workspace's
     // scratch dir that is gone; nothing else.
     const deadLinks = sweepDeadShortLinks();
@@ -3557,7 +3563,12 @@ const startDaemon = (rediscover = false) =>
     // The usage scanner outlives connections too: its store (usage.db) is the
     // machine's, so a reconnect picks up where the last scan stopped.
     const scanner = yield* Effect.sync(() => new UsageScans());
-    supervisor.declareControl(PROBE_CAPABILITIES, probeMachineCapabilities);
+    // A person asking for this probe may have just put the machine right
+    // (boundary/host-needs.ts): its view is tried again first.
+    supervisor.declareControl(PROBE_CAPABILITIES, async () => {
+      await hostWorkspaceNeeds({ again: true });
+      return probeMachineCapabilities();
+    });
     // CawCo's Office tools: set up now, on the house backoff until ready,
     // then upgraded to Paper's newest releases each day (office/tools.ts).
     yield* Effect.forkScoped(keepOfficeTools);

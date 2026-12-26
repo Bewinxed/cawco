@@ -39,14 +39,12 @@
  * `/sbin`, `/usr/bin` or `/usr/sbin` without a comment saying why
  * (scripts/lint/no-system-path.grit).
  *
- * What a delegate's workspace needs is read here too, in one answer,
- * {@link workspaceNeeds}: the machine's capability report carries it to the
- * hub and the machine's row (`workspace`, agent capabilities.ts), and a
- * delegate is refused by it before anything of its workspace starts (agent
- * workspace.ts `createWorkspace`, the folder read before a cut, daemon.ts
- * `CONTROL_REPO_ROOT`), and a boundary before its walls go up (boundary/ensure.ts
- * `ensure`). It is read fresh each time: a few lookups, so a program
- * installed a second ago counts at once.
+ * Which programs a delegate's workspace needs is read here too, in one
+ * answer, {@link workspaceNeeds}, fresh each time: a few lookups, so a
+ * program installed a second ago counts at once. Whether this machine then
+ * lets them make a workspace is the agent's to try (boundary/host-needs.ts),
+ * and its answer is what a delegate is refused by and what the machine
+ * reports.
  */
 import {
   accessSync,
@@ -576,12 +574,4 @@ export const workspaceNeeds = (
     installCommand,
     reason: workspaceNeedsRefusal(missing, installCommand),
   };
-};
-
-/** Refuses, in {@link workspaceNeeds}' words, while this machine lacks what a delegate's workspace needs. */
-export const refuseShortOfWorkspace = (): void => {
-  const needs = workspaceNeeds();
-  if (!needs.available) {
-    throw new Error(needs.reason);
-  }
 };
