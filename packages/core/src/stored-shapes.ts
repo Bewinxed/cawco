@@ -860,11 +860,22 @@ export const BrowserHostKindSchema: z.ZodLazy<z.ZodType<BrowserHostKindType>> =
   BrowserHostKindShape;
 export type BrowserHostKindOutput = z.output<typeof BrowserHostKindShape>;
 
-export const BrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
+const SharedBrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.union([
       z.templateLiteral(["project:", z.string()]),
       z.templateLiteral(["machine:", z.string()]),
+    ]),
+    "SharedBrowserKey",
+    "packages/core/src/browser.ts"
+  )
+);
+export type SharedBrowserKeyOutput = z.output<typeof SharedBrowserKeyShape>;
+
+export const BrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      SharedBrowserKeyShape.unwrap(),
       z.templateLiteral(["agent:", z.string()]),
       z.templateLiteral(["signin:", z.string()]),
     ]),
@@ -903,14 +914,13 @@ export const BrowserSignInShape = /* @__PURE__ */ builtOnUse(() =>
       id: z.string(),
       origin: z.string(),
       share: SignInShareShape.unwrap().exclude(["project"]),
-      sites: z.array(z.string()),
       since: z.number(),
+      sites: z.array(z.string()),
     }),
     "BrowserSignIn",
     "packages/core/src/browser.ts"
   )
 );
-export const BrowserSignInSchema = BrowserSignInShape;
 export type BrowserSignInOutput = z.output<typeof BrowserSignInShape>;
 
 const BrowserStateShape = /* @__PURE__ */ builtOnUse(() =>
@@ -1121,7 +1131,7 @@ export const CapPeriodSchema: z.ZodLazy<z.ZodType<CapPeriodType>> =
   CapPeriodShape;
 export type CapPeriodOutput = z.output<typeof CapPeriodShape>;
 
-const SignInStoresShape = /* @__PURE__ */ builtOnUse(() =>
+const CarriedStoresShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       cookies: z.array(z.record(z.string(), z.unknown())),
@@ -1135,17 +1145,17 @@ const SignInStoresShape = /* @__PURE__ */ builtOnUse(() =>
         })
       ),
     }),
-    "SignInStores",
+    "CarriedStores",
     "packages/core/src/browser.ts"
   )
 );
-export const SignInStoresSchema = SignInStoresShape;
-export type SignInStoresOutput = z.output<typeof SignInStoresShape>;
+export const CarriedStoresSchema = CarriedStoresShape;
+export type CarriedStoresOutput = z.output<typeof CarriedStoresShape>;
 
 const CarriedSignInShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     BrowserSignInShape.unwrap().extend({
-      carried: SignInStoresShape.unwrap(),
+      carried: CarriedStoresShape.unwrap(),
       own: z.array(z.string()),
     }),
     "CarriedSignIn",
@@ -5261,7 +5271,7 @@ const BrowserAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       artifactId: z.string(),
-      key: BrowserKeyShape.unwrap(),
+      key: SharedBrowserKeyShape.unwrap(),
       machineId: z.string(),
       origin: z.string(),
       reason: z.string(),

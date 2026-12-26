@@ -33,12 +33,14 @@
   import { Asker, type AskHereRequest } from "#lib/cawco/ask-here.svelte.js";
   import CopyBox from "#lib/cawco/CopyBox.svelte";
   import Field from "#lib/cawco/config/Field.svelte";
+  import { sectionOf } from "#lib/cawco/config/sections.js";
   import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconMonitor } from "#lib/icons.js";
@@ -372,8 +374,11 @@
   /** A step's controls: side by side, each the column's width in a narrow card (one grid column), `items` apart. */
   const CONTROLS =
     "flex min-w-0 flex-wrap items-center gap-items @max-sm:grid @max-sm:grid-cols-1";
-  /** The words under the title: on the title's edge (the lead column and `items`), on the card's own edge in a narrow card. */
-  const UNDER_TITLE = "flex min-w-0 flex-col ps-row-text @max-sm:ps-0";
+  /** The words under the title: a Needs you row's on the title's edge (its lead column and `items`), on the card's own edge in a narrow one; under a settings group's head, on the page's. */
+  const underTitle = $derived([
+    "flex min-w-0 flex-col",
+    row && "ps-row-text @max-sm:ps-0",
+  ]);
 </script>
 
 {#snippet stepMark(mark: Mark, n: number)}
@@ -448,26 +453,36 @@
   </div>
 {/snippet}
 
-<!-- The title's line: the card's mark in the lead column (Caw's panel's
+<!-- The title's line. In Settings, a group's head like the one over it. In
+     Needs you, the card's mark in the lead column (Caw's panel's
      28px one); in a narrow card, where the steps take the card's own edge,
      the mark stands in the steps' mark column and the title on their
      labels' edge. -->
 {#snippet head(done: boolean)}
-  <div class="mark-line flex min-w-0 items-center gap-items">
-    <span
-      class="grid w-row-compact flex-none place-items-center text-tx-2 @max-sm:w-icon-16"
-      data-box
-    >
-      {#if done}
-        <LiveDot size="md" status="done" />
-      {:else}
-        <IconMonitor aria-hidden="true" class="size-icon-16" />
-      {/if}
-    </span>
-    <h3 class="min-w-0 type-label text-tx text-balance">
-      {words.title}
-    </h3>
-  </div>
+  {#if !row}
+    <SectionHeader
+      hue={sectionOf("browsers").hue}
+      icon={IconMonitor}
+      label={words.title}
+      level={2}
+    />
+  {:else}
+    <div class="mark-line flex min-w-0 items-center gap-items">
+      <span
+        class="grid w-row-compact flex-none place-items-center text-tx-2 @max-sm:w-icon-16"
+        data-box
+      >
+        {#if done}
+          <LiveDot size="md" status="done" />
+        {:else}
+          <IconMonitor aria-hidden="true" class="size-icon-16" />
+        {/if}
+      </span>
+      <h3 class="min-w-0 type-label text-tx text-balance">
+        {words.title}
+      </h3>
+    </div>
+  {/if}
 {/snippet}
 
 <!-- The name step's way past it: no name, the machine's own address. -->
@@ -788,7 +803,7 @@
     data-relay-journey
   >
     {@render head(false)}
-    <div class="{UNDER_TITLE} gap-items">
+    <div class={[underTitle, "gap-items"]}>
       {#if lead}
         <p class="type-body text-tx text-pretty @max-sm:hidden">
           {domain ? words.leadDomain(domain) : words.leadPlain}
@@ -904,7 +919,7 @@
     data-relay-start
   >
     {@render head(false)}
-    <div class="{UNDER_TITLE} items-start gap-items">
+    <div class={[underTitle, "items-start gap-items"]}>
       <p class="type-body text-tx text-pretty wrap-anywhere">
         {domain ? words.leadDomain(domain) : words.leadPlain}
       </p>
@@ -928,7 +943,7 @@
     data-relay-done
   >
     {@render head(true)}
-    <div class="{UNDER_TITLE} items-start gap-items">
+    <div class={[underTitle, "items-start gap-items"]}>
       <p class="type-body text-tx text-pretty wrap-anywhere">
         {words.doneRow(summary.name ?? summary.machine.address)}
       </p>
@@ -955,9 +970,10 @@
        one width. -->
   <section
     aria-label={words.title}
-    class="@container min-w-0 max-w-measure"
+    class="@container flex min-w-0 max-w-measure flex-col gap-items"
     data-relay-summary
   >
+    {@render head(false)}
     <div
       class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-items gap-y-items @max-sm:grid-cols-1"
     >

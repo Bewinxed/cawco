@@ -55,6 +55,8 @@ import {
   type BrowserPorts,
   bringNow,
   dueOf,
+  endBare,
+  keepBare,
   ownBrowsersOf,
   removeBrowser,
   startBrowser,
@@ -72,8 +74,8 @@ import {
   clearSignIns,
   keepSessionCookies,
   readSignIns,
-  sitesIn,
   siteOfOrigin,
+  sitesIn,
   sitesWithCookies,
   storesOf,
   writeSignIns,
@@ -240,6 +242,7 @@ const unshared = async (
   const { key } = record;
   if (doorOf(key)) {
     const own = sitesHeld(record, "agent");
+    await keepBare(key);
     await clearSignIns(devtoolsAt(record), {
       site: (one) => !own.has(one),
       origins: record.copied ?? [],
@@ -251,8 +254,10 @@ const unshared = async (
       signIns: now.signIns?.filter((one) => one.share === "agent"),
     }));
     // One made for this sign-in has no agent yet to miss them.
-    return () =>
-      own.size > 0 ? bringNow(ports, key) : Promise.resolve(undefined);
+    return () => {
+      endBare(key);
+      return own.size > 0 ? bringNow(ports, key) : Promise.resolve();
+    };
   }
   if (!sitesHeld(record, "everyone").has(site)) {
     return () => Promise.resolve();
@@ -464,6 +469,7 @@ export const forsakeSignIn = async (
   key: BrowserKey,
   { requestId, share, visited }: SignInTaken
 ): Promise<void> => {
+  endBare(key);
   if (share === "everyone") {
     await endBrowser(key);
     return;
@@ -492,33 +498,27 @@ export const forsakeSignIn = async (
 export const bringToAsker = async (
   ports: BrowserPorts,
   key: BrowserKey,
-  { share, visited, workspaceId }: SignInTaken
+  taken: SignInTaken | undefined
 ): Promise<void> => {
   if (doorOf(key)) {
+    endBare(key);
     await bringNow(ports, key);
-  } else if (share === "project") {
-    await dueOf(ports, agentKey(workspaceId), visited);
+  } else if (taken?.share === "project") {
+    await dueOf(ports, agentKey(taken.workspaceId), taken.visited);
   }
 };
 
 /**
- * `key`'s browser is its agents' again. A sign-in made there for its project
- * is every agent's of it, so each one's own browser is brought it, and what
- * waited for the person to let go of this browser is brought too. The page
- * the sign-in was made on closes where the asker's door leads elsewhere.
+ * `key`'s browser is its agents' again, after a take-over whose page went
+ * through `visited`. What the person signed in to in a browser agents share
+ * is every one's of them, whoever asked or no one, so each one's own browser
+ * is brought it, and what waited for the person to let go of this one.
  */
 export const spreadToOwn = async (
   ports: BrowserPorts,
   key: BrowserKey,
-  taken: SignInTaken | undefined
+  visited: readonly string[]
 ): Promise<void> => {
-  const visited = taken?.share === "project" ? taken.visited : [];
-  if (taken && !doorOf(key) && !isSignInKey(key)) {
-    const { workspaceId } = taken;
-    if ((await keyOfWorkspace(workspaceId, ports.machineId)) !== key) {
-      await gateOf(key)?.forget(workspaceId, false);
-    }
-  }
   for (const { key: own, due } of await ownBrowsersOf(ports, key)) {
     if (visited.length > 0 || due) {
       await dueOf(ports, own, visited).catch((error: unknown) =>
@@ -527,6 +527,20 @@ export const spreadToOwn = async (
         )
       );
     }
+  }
+};
+
+/** The page a sign-in kept by its project was made on closed in `key`'s browser, where its asker's door leads to its own. */
+export const closeSignInPage = async (
+  ports: BrowserPorts,
+  key: BrowserKey,
+  { share, workspaceId }: SignInTaken
+): Promise<void> => {
+  if (
+    share === "project" &&
+    (await keyOfWorkspace(workspaceId, ports.machineId)) !== key
+  ) {
+    await gateOf(key)?.forget(workspaceId, false);
   }
 };
 
@@ -588,7 +602,7 @@ const putSignIn = async (
   const stores = storesOf(put.carried, (site) => sites.includes(site));
   const origins = [
     ...new Set(
-      [...stores.storage, ...stores.databases].map(({ origin }) => origin)
+      [...stores.storage, ...stores.databases].map((one) => one.origin)
     ),
   ];
   if (sites.length > 0) {
@@ -640,10 +654,7 @@ const dropSignIn = async (
     return;
   }
   const others = record.signIns?.filter((one) => one.id !== id) ?? [];
-  if (
-    taken.share === "agent" &&
-    !others.some((one) => one.share === "agent")
-  ) {
+  if (taken.share === "agent" && !others.some((one) => one.share === "agent")) {
     const door = doorOf(key);
     if (door) {
       await leaveOwnBrowser(door);

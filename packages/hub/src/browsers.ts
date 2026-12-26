@@ -74,6 +74,7 @@ import {
   PASSKEY_QR_TTL_MS,
   type PasskeyQrFrame,
   type PasskeyRelayCapability,
+  type SharedBrowserKey,
   type SignInHandedBack,
   type SignInShare,
 } from "@cawco/core/browser";
@@ -132,10 +133,10 @@ export interface BrowsersDeps {
   call: AgentCall;
   db: { artifacts: ArtifactsDb; browsers: BrowsersDb };
   instance: (id: string) => InstanceRow | undefined;
-  /** The sign-ins the person gave one agent or every project (kept-sign-ins.ts), made after this. */
-  keptSignIns: () => KeptSignIns;
   /** Whether the session's work item ended: its browser artifact went with it (server.ts `endBrowserOf`), and listing makes none again while it stays ended. */
   itemEnded: (instance: InstanceRow) => boolean;
+  /** The sign-ins the person gave one agent or every project (kept-sign-ins.ts), made after this. */
+  keptSignIns: () => KeptSignIns;
   machineName: (machineId: string) => string;
   /** A credential of the fleet's stream relay, or null while it has none. */
   mint: (
@@ -157,7 +158,7 @@ export interface BrowsersDeps {
 /** The browser `instance` shares: its project's, else its machine's. */
 const sharedKeyOf = (
   instance: Pick<InstanceRow, "machineId" | "projectId">
-): BrowserKey =>
+): SharedBrowserKey =>
   instance.projectId
     ? `project:${instance.projectId}`
     : `machine:${instance.machineId}`;
@@ -343,11 +344,32 @@ export const createBrowsers = (deps: BrowsersDeps) => {
     told();
   };
 
-  const shield = async (
-    machineId: string,
-    args: BrowserShieldArgs,
-    origin: string | undefined
-  ) => {
+  /** How ask `requestId`, a sign-in `share` keeps, is taken over: going on with a page that opens elsewhere once the person was told. */
+  const signInArgs = (
+    requestId: string | undefined,
+    share: SignInShare | undefined
+  ): Pick<BrowserShieldArgs, "signIn"> =>
+    share
+      ? {
+          signIn: {
+            share,
+            ...(requestId && movedAsks.get(requestId) === share
+              ? { moved: true }
+              : {}),
+          },
+        }
+      : {};
+
+  /** The refusal of a sign-in `share` keeps on a machine whose agent would leave it with the whole project; undefined where it is kept as picked. */
+  const olderAgent = (machineId: string, share: SignInShare | undefined) =>
+    !share || share === "project" || keepsSignIns.has(machineId)
+      ? undefined
+      : problem(409, {
+          code: "sign-in-agent-older",
+          detail: signInShareWords.olderMachine(deps.machineName(machineId)),
+        });
+
+  const shield = async (machineId: string, args: BrowserShieldArgs) => {
     const read = await deps.call(machineId, BROWSER_SHIELD, [args]);
     const refused =
       read.kind === "answered" && !read.value.ok
@@ -358,7 +380,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       return problem(409, {
         code: "sign-in-page-moved",
         detail: signInShareWords.pageMoved(
-          origin ?? "",
+          args.origin ?? "",
           refused.landed,
           args.signIn.share
         ),
@@ -465,11 +487,11 @@ export const createBrowsers = (deps: BrowsersDeps) => {
           notCarried: error instanceof Error ? error.message : String(error),
         })
       )
-      .then((told) => {
+      .then((outcome) => {
         if (session) {
           follow(session);
         }
-        deps.asks().handedBack(machineId, key, told);
+        deps.asks().handedBack(machineId, key, outcome);
       })
       .catch((error: unknown) =>
         console.warn(
@@ -524,7 +546,12 @@ export const createBrowsers = (deps: BrowsersDeps) => {
         undefined,
       ])
     );
-    for (const { key, machineId: at, signIns, takeover } of db.browsers.list()) {
+    for (const {
+      key,
+      machineId: at,
+      signIns,
+      takeover,
+    } of db.browsers.list()) {
       if (at === machineId && takeover) {
         back.set(key, takeover.requestId ?? undefined);
       } else if (at === machineId && signInAskOf(key) && signIns.length > 0) {
@@ -714,19 +741,22 @@ export const createBrowsers = (deps: BrowsersDeps) => {
     },
 
     /**
-     * The browser a session uses and its artifact in the session's panel,
-     * for a browser ask: its machine starts the browser on the first need.
+     * The browser a session shares, the one it uses now (its own, while it
+     * has one) and its artifact in the session's panel, for a browser ask:
+     * its machine starts the browser on the first need.
      */
     browserFor(instance: InstanceRow): {
       artifactId: string;
-      key: BrowserKey;
+      key: SharedBrowserKey;
       machineId: string;
+      uses: BrowserKey;
     } {
-      const key = keyOf(instance);
+      const uses = keyOf(instance);
       return {
-        key,
+        key: sharedKeyOf(instance),
         machineId: instance.machineId,
-        artifactId: artifactFor(instance, key).id,
+        artifactId: artifactFor(instance, uses).id,
+        uses,
       };
     },
 
@@ -785,47 +815,28 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       const { ask, machineId, session } = at;
       const workspaceId = session ? deps.workspaceOf(session) : undefined;
       const share = keeperOf(ask?.share, asked.share);
-      if (share && share !== "project" && !keepsSignIns.has(machineId)) {
-        return problem(409, {
-          code: "sign-in-agent-older",
-          detail: signInShareWords.olderMachine(deps.machineName(machineId)),
-        });
+      const older = olderAgent(machineId, share);
+      if (older) {
+        return older;
       }
-      const requestId = ask && asked.requestId;
-      const row = await shield(
-        machineId,
-        {
-          key,
-          ...(workspaceId ? { workspaceId } : {}),
-          ...(ask
-            ? {
-                origin: ask.origin,
-                requestId: asked.requestId,
-                targetId: ask.targetId,
-              }
-            : {}),
-          ...(share
-            ? {
-                signIn: {
-                  share,
-                  ...(requestId && movedAsks.get(requestId) === share
-                    ? { moved: true as const }
-                    : {}),
-                },
-              }
-            : {}),
-        },
-        ask?.origin
-      );
+      const row = await shield(machineId, {
+        key: ask?.pinned ?? key,
+        ...(workspaceId ? { workspaceId } : {}),
+        ...(ask
+          ? {
+              origin: ask.origin,
+              requestId: asked.requestId,
+              targetId: ask.targetId,
+              ...signInArgs(asked.requestId, share),
+            }
+          : {}),
+      });
       if (row instanceof ElysiaStatus) {
         return row;
       }
       if (asked.requestId) {
         movedAsks.delete(asked.requestId);
-        deps.asks().taken(asked.requestId, {
-          key: row.key,
-          ...(share ? { share } : {}),
-        });
+        deps.asks().taken(asked.requestId, { key: row.key, share });
       }
       const artifactId =
         session && session.machineId === machineId

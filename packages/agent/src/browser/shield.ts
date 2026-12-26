@@ -87,6 +87,7 @@ import { PasskeyBridge } from "./passkey-bridge";
 import {
   bringToAsker,
   changeSignIns,
+  closeSignInPage,
   forsakeSignIn,
   keepSignIn,
   openForSignIn,
@@ -159,7 +160,7 @@ const KeptSchema = z.object({
   since: z.number(),
   /** The page brought to the front: the one handed back reloads. */
   targetId: z.string().optional(),
-  /** A sign-in's: every origin the person's page went through (visits.ts). */
+  /** Every origin the person's page went through (visits.ts). */
   visited: z.array(z.string()).optional(),
   workspaceId: z.string().optional(),
 });
@@ -175,7 +176,7 @@ interface Held extends Kept {
   passkey?: Promise<PasskeyBridge | undefined>;
   /** Since when no view was open; undefined while one is. */
   unwatchedSince?: number;
-  /** Lets go of what hears the sites a sign-in goes through ({@link hearVisits}). */
+  /** Lets go of what hears the sites the person's page goes through ({@link hearVisits}). */
   visits?: Promise<() => void>;
 }
 
@@ -553,13 +554,13 @@ const signInOf = (take: Kept | undefined): SignInTaken | undefined =>
       }
     : undefined;
 
-/** Every site the person's page goes through from here kept with a sign-in's take-over, as it happens: what the sign-in is on, a restart of this daemon included. */
+/** Every site the person's page goes through from here kept with the take-over, as it happens, a restart of this daemon included: what a sign-in made in it is on. */
 const hearVisits = (
   key: BrowserKey,
   record: BrowserRecord,
   take: Held
 ): void => {
-  if (!(take.share && take.targetId)) {
+  if (!take.targetId) {
     return;
   }
   const heard = (origin: string): void => {
@@ -569,7 +570,7 @@ const hearVisits = (
     take.visited = [...(take.visited ?? []), origin];
     keep(key, take).catch((error: unknown) =>
       console.warn(
-        `[browser] ${key}: a site its sign-in went through was not kept: ${why(error)}`
+        `[browser] ${key}: a site its take-over went through was not kept: ${why(error)}`
       )
     );
   };
@@ -580,7 +581,7 @@ const hearVisits = (
   );
   take.visits.catch((error: unknown) =>
     console.warn(
-      `[browser] ${key}: the sites its sign-in goes through are not heard: ${why(error)}`
+      `[browser] ${key}: the sites its take-over goes through are not heard: ${why(error)}`
     )
   );
 };
@@ -646,6 +647,23 @@ export const carrySignIns = async (
     return (await browserRows()).find((row) => row.key === key) ?? null;
   });
 };
+
+/** A take-over as it starts, of page `targetId`, which went through `visited` already. */
+const newTake = (
+  { origin, requestId, signIn, workspaceId }: BrowserShieldArgs,
+  targetId: string | undefined,
+  visited: readonly string[] = []
+): Held => ({
+  since: Date.now(),
+  hubViewers: 0,
+  unwatchedSince: Date.now(),
+  ...(workspaceId ? { workspaceId } : {}),
+  ...(origin ? { origin } : {}),
+  ...(requestId ? { requestId } : {}),
+  ...(targetId ? { targetId } : {}),
+  ...(signIn ? { share: signIn.share } : {}),
+  visited: [...new Set([...(origin ? [origin] : []), ...visited])],
+});
 
 /** {@link shieldBrowser}'s work, in the turn of the browser it happens in; `asked`, the one the page was asked about in. */
 const takeOver = async (
@@ -715,26 +733,9 @@ const takeOver = async (
         }
         throw error;
       });
-  const take: Held = before ?? {
-    since: Date.now(),
-    hubViewers: 0,
-    unwatchedSince: Date.now(),
-    ...(args.workspaceId ? { workspaceId: args.workspaceId } : {}),
-    ...(args.origin ? { origin: args.origin } : {}),
-    ...(args.requestId ? { requestId: args.requestId } : {}),
-    ...(front ? { targetId: front } : {}),
-    ...(signIn ? { share: signIn.share } : {}),
-    ...(signIn
-      ? {
-          visited: [
-            ...new Set([
-              ...(args.origin ? [args.origin] : []),
-              ...(opened?.visited ?? []),
-            ]),
-          ],
-        }
-      : {}),
-  };
+  const take: Held =
+    before ??
+    newTake({ ...args, ...(signIn ? { signIn } : {}) }, front, opened?.visited);
   if (!before) {
     dropHandBack(key);
     hearVisits(key, record, take);
@@ -1022,7 +1023,7 @@ const release = async (
       ? { ...record, lastUsedAt: Date.now(), takeover: null }
       : record
   );
-  if (taken && said !== "stopped") {
+  if (said !== "stopped") {
     await bringToAsker(ports, key, taken).catch((error: unknown) =>
       console.warn(
         `[browser] ${key}: its project's sign-ins were not brought to its agent's own browser; they are as it next starts: ${why(error)}`
@@ -1038,8 +1039,15 @@ const release = async (
     )
   );
   browsersChanged(ports);
+  if (taken) {
+    await closeSignInPage(ports, key, taken).catch((error: unknown) =>
+      console.warn(
+        `[browser] ${key}: the page its sign-in was made on was not closed: ${why(error)}`
+      )
+    );
+  }
   // Work let go: the other agents' own browsers are brought it one by one.
-  spreadToOwn(ports, key, taken).catch((error: unknown) =>
+  spreadToOwn(ports, key, take?.visited ?? []).catch((error: unknown) =>
     console.warn(
       `[browser] ${key}: its sign-in did not reach its agents' own browsers: ${why(error)}`
     )

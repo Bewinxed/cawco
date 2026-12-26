@@ -44,7 +44,7 @@
 </script>
 
 <script lang="ts">
-  import type { BrowserAskFrame } from "@cawco/core/act-asks";
+  import type { SignInShare as SignInKeeper } from "@cawco/core/browser";
   import { detach } from "@cawco/core/detach";
   import { askedOn } from "@cawco/core/element-asks";
   import { questionsOf } from "@cawco/core/question";
@@ -186,8 +186,8 @@
    */
   const browserAsk = $derived(request.browserAsk ?? null);
   /** Who keeps the sign-in: the agent's ask, else its project, until the person picks. */
-  let share = $derived<NonNullable<BrowserAskFrame["share"]>["share"]>(
-    browserAsk?.share?.share ?? "project"
+  const share = $derived<SignInKeeper>(
+    draft.value.share ?? browserAsk?.share?.share ?? "project"
   );
   async function takeOver(): Promise<void> {
     if (!(answerable && browserAsk)) {
@@ -197,7 +197,11 @@
     given.pressed = "allow";
     given.takeRefused = null;
     given.taking = true;
-    const why = await takeOverBrowser(request.requestId, browserAsk);
+    const why = await takeOverBrowser(
+      request.requestId,
+      browserAsk,
+      browserAsk.share && share
+    );
     // Refused: the button is free again; taken, the ask leaves with it.
     given.takeRefused = why;
     given.taking = why === null;
@@ -974,7 +978,8 @@
           <SignInShare
             disabled={!answerable}
             onchange={(next) => {
-              share = next;
+              draft.value.share = next;
+              sent.takeRefused = null;
             }}
             suggested={browserAsk.share}
             value={share}

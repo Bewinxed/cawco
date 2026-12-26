@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * Browsers: the fleet's stream relay, the TURN server a browser's take-over
+   * Browsers: the sign-ins the person gave one agent alone or every project
+   * (BrowserSignIns), once the hub has said them; then the fleet's stream relay, the TURN server a browser's take-over
    * reaches a screen through on any network (hub stream-relay.ts), brought
    * up by its guided journey (hub relay-journey.ts). Before anyone set it
    * up, the lead and Set up; then the journey's card, every step ticking by
@@ -14,6 +15,7 @@
   import type { RelayJourneyView } from "@cawco/core/stream-relay";
   import { onMount } from "svelte";
 
+  import BrowserSignIns from "#lib/cawco/config/BrowserSignIns.svelte";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
   import RelayJourney from "#lib/cawco/relay/RelayJourney.svelte";
@@ -22,6 +24,10 @@
     proveOnStart,
     stepsHere,
   } from "#lib/cawco/relay/relay.svelte.js";
+  import {
+    browsersStore,
+    takeBackSignIn,
+  } from "#lib/cawco/stores/browsers.svelte.js";
   import {
     readRelayJourney,
     relayStore,
@@ -74,17 +80,25 @@
   ready={journey !== undefined}
   {section}
 >
-  <div class="flex min-w-0 flex-col" data-stream-relay>
-    {#if journey}
-      <RelayJourney
-        candidates={journey.candidates}
-        domain={relayStore.relayDomain}
-        machine={journey.machine}
-        onact={actOnRelayCard}
-        steps={stepsHere(journey.steps)}
-        summary={journey.summary}
-        view={faceOf(journey)}
+  <div class="flex min-w-0 flex-col gap-sections">
+    {#if browsersStore.keptSignIns}
+      <BrowserSignIns
+        ontakeback={takeBackSignIn}
+        signIns={browsersStore.keptSignIns}
       />
     {/if}
+    <div class="flex min-w-0 flex-col" data-stream-relay>
+      {#if journey}
+        <RelayJourney
+          candidates={journey.candidates}
+          domain={relayStore.relayDomain}
+          machine={journey.machine}
+          onact={actOnRelayCard}
+          steps={stepsHere(journey.steps)}
+          summary={journey.summary}
+          view={faceOf(journey)}
+        />
+      {/if}
+    </div>
   </div>
 </SectionFrame>

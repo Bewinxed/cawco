@@ -421,7 +421,6 @@ export interface ClosureContext {
   browserAsks: ReturnType<typeof createBrowserAsks>;
   browserStream: ReturnType<typeof createBrowserStream>;
   browsers: ReturnType<typeof createBrowsers>;
-  keptSignIns: KeptSignIns;
   byIdNow: <E extends HubEnvelope<"control" | "send">>(envelope: E) => E;
   /** Whether `instanceId`'s prompt cache is warm now (keep-alive.ts `cacheState`): false when it is cold or unknown. */
   cacheWarm: (instanceId: string) => boolean;
@@ -797,6 +796,7 @@ export interface ClosureContext {
   keptNextWords: (why: Kept, toName: string) => string;
   /** The release each kept CLI's copies are kept at, by tool id (tool-releases.ts `keptReleases`). */
   keptReleases: () => Record<string, string>;
+  keptSignIns: KeptSignIns;
   keptWarm: (machineId: string, ids: string[]) => string[];
   knownProviders: () => ProviderInfo[];
   lastRequestContext: Map<string, number>;

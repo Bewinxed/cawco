@@ -106,6 +106,41 @@ export const browserFaultWords = {
 };
 
 /**
+ * Settings › Browsers' list of the sign-ins the person gave one agent alone
+ * or every project (hub kept-sign-ins.ts), and taking one back.
+ */
+export const sharedSignInWords = {
+  title: "Browser sign-ins",
+  /** Who can use one: every project, or one chat by its name. */
+  everyone: "All projects",
+  only: (chat: string) => `Only “${chat}”`,
+  /** One whose chat's name the hub no longer has. */
+  onlyOne: "Only one agent",
+  /** The sites one is on, an identity provider's among them. */
+  sites: (sites: readonly string[]) => andList(sites),
+  none: "None is shared with every project or kept by one agent. You pick who can use a sign-in when an agent asks for it.",
+  takeBack: "Take back",
+  takingBack: "Taking back…",
+  /** The button, as a screen reader names it. */
+  takeBackOf: (site: string) => `Take back ${site}`,
+  askTitle: (site: string) => `Take back ${site}?`,
+  /** What taking it back does, naming each site it reaches, for every agent or for `chat` alone; and what it does not. */
+  askBody: (
+    site: string,
+    sites: readonly string[],
+    chat: string | null
+  ): string[] => [
+    `${chat === null ? "No agent can" : `“${chat}” can no longer`} use it on ${andList(sites)}, and every copy is deleted.`,
+    `${site} may still count the session as signed in. To end that too, sign out there.`,
+  ],
+  /** A row taken back: where a copy is left, and when it goes. */
+  leftAway: (machines: readonly string[]) =>
+    `Taken back. A copy is still on ${andList(machines)}, which ${machines.length === 1 ? "isn't" : "aren't"} connected, and goes as ${machines.length === 1 ? "it comes" : "they come"} back.`,
+  leftHere: (machines: readonly string[]) =>
+    `Taken back. A copy is still on ${andList(machines)}, which couldn't delete it yet and tries again.`,
+};
+
+/**
  * The passkey QR overlay in the take-over view: a FIDO URI from the
  * browser's page, rendered as a QR for the person's phone to scan.
  */

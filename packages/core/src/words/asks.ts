@@ -4,7 +4,12 @@
  * Take over. The dashboard and the app render them from here (the app as
  * `Words.Asks`, CawCoCore/Words.generated.swift).
  */
+import type { SignInShare } from "../browser";
 import { commonWords } from "./common";
+
+/** An origin as a person reads it: its host. */
+const hostOf = (origin: string): string =>
+  URL.canParse(origin) ? new URL(origin).host : origin;
 
 export const askWords = {
   /** A browser ask's consequence, before the person hands it over. */
@@ -220,13 +225,23 @@ export const signInShareWords = {
     everyone: "No agent will need to ask you again.",
   },
   suggested: (why: string) => `It asked for this: “${why}”`,
-  /** The refusal of a take-over whose page opened elsewhere in the browser of those who keep the sign-in: said before anything is typed, on the ask's card, where the pick still stands. */
+  /** The refusal of a take-over whose page opened elsewhere in the browser of those who keep the sign-in: said on the ask's card before anything is typed, where the pick still stands. */
   pageMoved: (
     asked: string,
     landed: string | null,
-    share: "agent" | "project" | "everyone"
-  ) =>
-    `In ${share === "project" ? "this project's browser" : "a browser of its own"}, ${asked} ${landed ? `opened ${landed}` : "did not open"}, so a sign-in already started there may be lost. Take over again to sign in there${share === "project" ? "." : ", or pick This project to use the page the agent has open."}`,
+    share: SignInShare
+  ): string => {
+    const where =
+      share === "project" ? "this project's browser" : "a browser of its own";
+    const opens = landed
+      ? `In ${where}, ${hostOf(asked)} opens ${hostOf(landed)}`
+      : `${hostOf(asked)} doesn't open in ${where}`;
+    const instead =
+      share === "project"
+        ? "."
+        : ", or pick This project to keep the page the agent has open.";
+    return `${opens}, so a sign-in already started there may be lost. Take over again to go on${instead}`;
+  },
   /** The refusal of a pick its machine's agent can't keep. */
   olderMachine: (machine: string) =>
     `${machine} runs an older CawCo, which would leave this sign-in with the whole project. Update it, or pick This project.`,

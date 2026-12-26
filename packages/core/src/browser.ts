@@ -16,10 +16,10 @@
  * which goes once that sign-in is carried (agent sign-in-browsers.ts).
  */
 export type BrowserKey =
-  | `project:${string}`
-  | `machine:${string}`
-  | `agent:${string}`
-  | `signin:${string}`;
+  SharedBrowserKey | `agent:${string}` | `signin:${string}`;
+
+/** A browser several agents share: a project's, or the machine's for sessions outside any project. */
+export type SharedBrowserKey = `project:${string}` | `machine:${string}`;
 
 /** Who keeps a sign-in made in an agent's browser: the asking agent alone, its project (its machine's sessions outside any project, for one outside any), or every project. */
 export type SignInShare = "agent" | "project" | "everyone";
@@ -36,21 +36,21 @@ export interface BrowserSignIn {
   /** The page's origin the ask named. */
   origin: string;
   share: Exclude<SignInShare, "project">;
-  /** Every site it is on here, by registrable domain: the asked one, and each the person's page went through (an identity provider's). */
-  sites: string[];
   /** When it was made, ms epoch. */
   since: number;
+  /** Every site it is on here, by registrable domain: the asked one, and each the person's page went through (an identity provider's). */
+  sites: string[];
 }
 
 /** A sign-in given to every project as it travels: its cookies and storage, whole. Between the machine that holds it and the hub alone. */
 export interface CarriedSignIn extends BrowserSignIn {
-  carried: SignInStores;
+  carried: CarriedStores;
   /** Of `sites`, those the person signed in to: they take the place of what a browser had there. Any other fills a browser that had nothing there. */
   own: string[];
 }
 
 /** What a sign-in is made of, as a browser gives it and takes it (agent sign-ins.ts). */
-export interface SignInStores {
+export interface CarriedStores {
   /** As `Storage.setCookies` takes them. */
   cookies: Record<string, unknown>[];
   /** Each origin's IndexedDB, as one snapshot. */
@@ -520,12 +520,12 @@ export interface KeptSignIn {
   /** The project of the chat that asked; null for one outside any. */
   projectId: string | null;
   share: BrowserSignIn["share"];
+  /** When it was made, ms epoch. */
+  since: number;
   /** What the site is, in the asking agent's words, else its address. */
   site: string;
   /** Every site it is on, by registrable domain, the one signed in to first. */
   sites: string[];
-  /** When it was made, ms epoch. */
-  since: number;
 }
 
 /** Hub-originated, to the person's own sockets alone: every sign-in they gave one agent or every project, whole, as the socket opens and on each change. */

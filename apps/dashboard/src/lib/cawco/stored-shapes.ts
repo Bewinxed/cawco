@@ -115,15 +115,13 @@ const AccountFieldsShape = /* @__PURE__ */ builtOnUse(() =>
 export const AccountFieldsSchema = AccountFieldsShape;
 export type AccountFieldsOutput = z.output<typeof AccountFieldsShape>;
 
-const BrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
+const SharedBrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
   z.union([
     z.templateLiteral(["project:", z.string()]),
     z.templateLiteral(["machine:", z.string()]),
-    z.templateLiteral(["agent:", z.string()]),
-    z.templateLiteral(["signin:", z.string()]),
   ])
 );
-export type BrowserKeyOutput = z.output<typeof BrowserKeyShape>;
+export type SharedBrowserKeyOutput = z.output<typeof SharedBrowserKeyShape>;
 
 const SignInShareShape = /* @__PURE__ */ builtOnUse(() =>
   z.enum(["agent", "project", "everyone"])
@@ -133,7 +131,7 @@ export type SignInShareOutput = z.output<typeof SignInShareShape>;
 const BrowserAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     artifactId: z.string(),
-    key: BrowserKeyShape.unwrap(),
+    key: SharedBrowserKeyShape.unwrap(),
     machineId: z.string(),
     origin: z.string(),
     reason: z.string(),
@@ -149,6 +147,15 @@ const BrowserHostKindShape = /* @__PURE__ */ builtOnUse(() =>
   z.enum(["container", "local"])
 );
 export type BrowserHostKindOutput = z.output<typeof BrowserHostKindShape>;
+
+const BrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    SharedBrowserKeyShape.unwrap(),
+    z.templateLiteral(["agent:", z.string()]),
+    z.templateLiteral(["signin:", z.string()]),
+  ])
+);
+export type BrowserKeyOutput = z.output<typeof BrowserKeyShape>;
 
 const PasskeyRelayCapabilityShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({ hasBle: z.boolean(), hasVhci: z.boolean() })

@@ -81,10 +81,11 @@ import {
   AttemptResultSchema,
   BinaryUpdateStateSchema,
   BrowserHostKindSchema,
-  BrowserSignInSchema,
+  BrowserSignInShape,
   BrowserStateSchema,
   BuildInfoSchema,
   CapPeriodSchema,
+  CarriedStoresSchema,
   CheckoutMoveSchema,
   ClaudeModelUsageSchema,
   ConnectAccessSchema,
@@ -144,7 +145,6 @@ import {
   SessionWorkplaceSchema,
   SetAsideSchema,
   SigninStateSchema,
-  SignInStoresSchema,
   SpawnPayloadSchema,
   StreamRelayStateSchema,
   ToolCopySchema,
@@ -6706,7 +6706,7 @@ export const browsers = sqliteTable(
     takeoverRequestId: text("takeover_request_id"),
     takeoverSince: timestamp("takeover_since"),
     /** The sign-ins it holds for one agent alone or for every project, as its machine said them; null for none. */
-    signIns: storedJson(z.array(BrowserSignInSchema))("sign_ins"),
+    signIns: storedJson(z.array(BrowserSignInShape))("sign_ins"),
     lastUsedAt: timestamp("last_used_at").notNull(),
     updatedAt: timestamp("updated_at").notNull(),
   },
@@ -6739,7 +6739,7 @@ export const keptSignIns = sqliteTable("kept_sign_ins", {
     onDelete: "cascade",
   }),
   /** Its cookies and storage, sealed: what a browser that starts later is given. One every project has alone, until it is taken back. */
-  carried: sealedJson(SignInStoresSchema)("carried"),
+  carried: sealedJson(CarriedStoresSchema)("carried"),
   since: timestamp("since").notNull(),
   takenBackAt: timestamp("taken_back_at"),
 });

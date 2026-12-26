@@ -207,48 +207,67 @@ export const createKeptSignIns = (deps: KeptSignInsDeps) => {
     }
   };
 
-  /**
-   * Holds each browser of `machineId` against what the person gave, one at a
-   * time: what it should not have goes, what it lacks is written. One the
-   * person holds now is left for its hand-back, whose frame comes here again.
-   */
-  const reconcile = async (
-    machineId: string,
-    only?: BrowserKey
-  ): Promise<void> => {
+  /** Whether browser `row` failed to do its part a moment ago ({@link AGAIN_MS}). */
+  const failedLately = ({ key, machineId }: StoredBrowser): boolean =>
+    Date.now() - (failed.get(at(machineId, key)) ?? 0) < AGAIN_MS;
+
+  /** Browser `row` made to hold what the person gave, and no more; a failure is said, kept for {@link failedLately}, and thrown on. */
+  const settleOne = async (row: StoredBrowser): Promise<void> => {
+    const place = at(row.machineId, row.key);
+    const due = dueOn(row, db.keptSignIns.list());
+    if (due.drops.length + due.puts.length === 0) {
+      return;
+    }
+    try {
+      await settle(row, due);
+      failed.delete(place);
+    } catch (error) {
+      failed.set(place, Date.now());
+      console.warn(
+        `[browser] ${row.key} on ${deps.machineName(row.machineId)}: its shared sign-ins are not as the person gave them yet: ${why(error)}`
+      );
+      throw error;
+    }
+  };
+
+  /** Whether an agent's door leads to `row`'s browser: not one made for a sign-in, nor an agent's own with none of its own in it (agent sign-in-browsers.ts). */
+  const reached = ({ key, signIns }: StoredBrowser): boolean =>
+    !signInAskOf(key) &&
+    (!key.startsWith("agent:") || signIns.some((one) => one.share === "agent"));
+
+  /** The browsers of `machineId` that may be asked now: not one the person holds, whose hand-back's frame comes here again. */
+  const askable = (machineId: string): StoredBrowser[] =>
+    db.browsers
+      .list()
+      .filter(
+        (row) => row.machineId === machineId && !row.takeover && reached(row)
+      );
+
+  /** Holds each browser of `machineId` against what the person gave, one at a time: what it should not have goes, what it lacks is written. */
+  const reconcile = async (machineId: string): Promise<void> => {
     if (!(deps.keeps(machineId) && deps.connected(machineId))) {
       return;
     }
     await turns.run(machineId, async () => {
-      for (const row of db.browsers.list()) {
-        if (
-          row.machineId !== machineId ||
-          row.takeover ||
-          signInAskOf(row.key) ||
-          (only && row.key !== only)
-        ) {
-          continue;
+      for (const row of askable(machineId)) {
+        if (!failedLately(row)) {
+          // Said as it failed; the next browser has its own turn.
+          await settleOne(row).catch(() => undefined);
         }
-        const due = dueOn(row, db.keptSignIns.list());
-        const last = failed.get(at(machineId, row.key));
-        if (
-          due.drops.length + due.puts.length === 0 ||
-          (last !== undefined && Date.now() - last < AGAIN_MS && !only)
-        ) {
-          continue;
-        }
-        try {
-          await settle(row, due);
-          failed.delete(at(machineId, row.key));
-        } catch (error) {
-          failed.set(at(machineId, row.key), Date.now());
-          console.warn(
-            `[browser] ${row.key} on ${deps.machineName(machineId)}: its shared sign-ins are not as the person gave them yet: ${why(error)}`
-          );
-          if (only) {
-            throw error;
-          }
-        }
+      }
+    });
+    swept();
+  };
+
+  /** {@link reconcile} for browser `key` of `machineId` alone, whatever failed before; throws why it could not. */
+  const reconcileOne = async (
+    machineId: string,
+    key: BrowserKey
+  ): Promise<void> => {
+    await turns.run(machineId, async () => {
+      const row = askable(machineId).find((one) => one.key === key);
+      if (row) {
+        await settleOne(row);
       }
     });
     swept();
@@ -379,10 +398,13 @@ export const createKeptSignIns = (deps: KeptSignInsDeps) => {
           );
           told();
         }
-        answer(machineId, await deps.call(machineId, BROWSER_REMOVE, [{ key }]));
+        answer(
+          machineId,
+          await deps.call(machineId, BROWSER_REMOVE, [{ key }])
+        );
         deps.said(machineId, key, null);
         if (ask && asker) {
-          await reconcile(machineId, asker);
+          await reconcileOne(machineId, asker);
         }
       });
       everywhere();
@@ -407,9 +429,7 @@ export const createKeptSignIns = (deps: KeptSignInsDeps) => {
         failed.delete(at(machineId, key));
       }
       told();
-      await Promise.all(
-        [...machines].map((machineId) => reconcile(machineId))
-      );
+      await Promise.all([...machines].map((machineId) => reconcile(machineId)));
       swept();
     },
   };

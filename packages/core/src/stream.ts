@@ -711,12 +711,15 @@ import type { TailnetServing } from "./tailnet-https";
  *    `/api/binary-updates/machines` state and the fleet's `unpushable` words.
  * 149: a machine names every stage it holds in one frame as it registers
  *    (core stage.ts `StagesFrame`), in place of a frame for each.
+ * 150: a take-over is refused, and a machine's refusal says so, when a
+ *    sign-in's page opens elsewhere in the browser of those who keep it
+ *    (core browser.ts `SignInPageMoved`).
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 149;
+export const WIRE_PROTOCOL = 150;
 
 /**
  * The hub's wire on each web answer it gives, whatever the answer (a refusal,

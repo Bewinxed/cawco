@@ -35,6 +35,7 @@ import type { BrowserAskFrame } from "@cawco/core/act-asks";
 import type { AskedBrowser, AskRecord } from "@cawco/core/asks";
 import type {
   BrowserKey,
+  SharedBrowserKey,
   SignInHandedBack,
   SignInShare,
 } from "@cawco/core/browser";
@@ -74,14 +75,15 @@ export interface BrowserAsksDeps {
     "act" | "acted" | "oneAtATime" | "outcome" | "standing"
   >;
   /**
-   * The browser the session uses and its artifact in the session's panel
+   * The browser the session shares, the one it uses and its artifact in the session's panel
    * (browsers.ts): its project's on its machine, else its machine's. Throws
    * the sentence when the session has no browser to ask about.
    */
   readonly browserFor: (actor: InstanceRow) => {
     artifactId: string;
-    key: BrowserKey;
+    key: SharedBrowserKey;
     machineId: string;
+    uses: BrowserKey;
   };
   /**
    * The person handed back the browser session `instanceId`'s ask had them
@@ -115,6 +117,10 @@ const takeOvers = (
     ask.asked.kind === "browser" ? [{ ask, asked: ask.asked }] : []
   );
 
+/** The browser the person holds for a taken ask: the one it was taken over in, else the one its page was open in. */
+const heldFor = ({ browser, pinned, taken }: AskedBrowser): BrowserKey =>
+  taken?.key ?? pinned ?? browser.key;
+
 export const createBrowserAsks = (deps: BrowserAsksDeps) => {
   const asks = {
     /** Puts `actor`'s browser ask to the person, and answers the words the call says; the browser's problem when it has no page to pin it to. */
@@ -129,10 +135,10 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
       toolUseId?: string
     ): Promise<string | ProblemsOf<ReturnType<BrowserAsksDeps["pageOf"]>>> {
       deps.asks.oneAtATime(actor, "browser");
-      const { key, machineId, artifactId } = deps.browserFor(actor);
+      const { key, machineId, artifactId, uses } = deps.browserFor(actor);
       // Pinned before the person hears of it: an ask about a page the agent
       // has not open would hand them some other tab.
-      const targetId = await deps.pageOf(actor, key, machineId, input.origin);
+      const targetId = await deps.pageOf(actor, uses, machineId, input.origin);
       if (typeof targetId !== "string") {
         return targetId;
       }
@@ -158,16 +164,20 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
               : {}),
           },
           targetId,
+          ...(uses === key ? {} : { pinned: uses }),
         },
         toolUseId
       );
     },
 
     /** The ask `requestId` and the page it is pinned to, while the person has yet to hand back (taken or not). */
-    get(
-      requestId: string
-    ):
-      (BrowserAskFrame & { instanceId: string; targetId: string }) | undefined {
+    get(requestId: string):
+      | (BrowserAskFrame & {
+          instanceId: string;
+          pinned?: BrowserKey;
+          targetId: string;
+        })
+      | undefined {
       const found = takeOvers(deps.asks.standing("browser")).find(
         ({ ask }) => ask.id === requestId
       );
@@ -175,6 +185,7 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
         found && {
           ...found.asked.browser,
           instanceId: found.ask.instanceId,
+          ...(found.asked.pinned ? { pinned: found.asked.pinned } : {}),
           targetId: found.asked.targetId,
         }
       );
@@ -191,9 +202,9 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
      */
     takenOn(machineId: string): BrowserKey[] {
       return takeOvers(deps.asks.standing("browser")).flatMap(
-        ({ ask, asked: { browser, taken } }) =>
-          ask.state === "answered" && browser.machineId === machineId
-            ? [taken?.key ?? browser.key]
+        ({ ask, asked }) =>
+          ask.state === "answered" && asked.browser.machineId === machineId
+            ? [heldFor(asked)]
             : []
       );
     },
@@ -237,11 +248,11 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
           : browserAskWords.handedBack(origin);
       };
       for (const { ask, asked } of takeOvers(deps.asks.standing("browser"))) {
-        const { browser, taken } = asked;
+        const { browser } = asked;
         const its =
           ask.id === requestId ||
           (ask.state === "answered" &&
-            (taken?.key ?? browser.key) === key &&
+            heldFor(asked) === key &&
             browser.machineId === machineId);
         if (!its) {
           continue;

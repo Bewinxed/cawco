@@ -3205,7 +3205,9 @@ export const createServer = (
     // The panel that shows it follows its row's new browser, on the show it
     // is on; a panel that shows another artifact, or none, stays as it is.
     moved: (artifact) => {
-      if (previewTargets.get(artifact.instanceId)?.artifact.id === artifact.id) {
+      if (
+        previewTargets.get(artifact.instanceId)?.artifact.id === artifact.id
+      ) {
         detach(
           openPreview(artifact.instanceId, artifact, true),
           "a panel's browser followed"

@@ -101,14 +101,13 @@ import { runFork, runPromise } from "../daemon-runtime";
 import { withFeedbackLine } from "../feedback-line";
 import { CdpCalls, DevtoolsVersion } from "./cdp-calls";
 import { isDashboardOrigin } from "./dashboard-door";
-import type { Uncarried } from "./sign-ins";
+import type { SignedInTraceBrowser, Uncarried } from "./sign-ins";
 import {
   agentKey,
   browserDir,
   endBrowser,
   leadsTo,
   readBrowser,
-  type SignedInTraceBrowser,
 } from "./state";
 
 /** What a refusal says, one sentence each. */

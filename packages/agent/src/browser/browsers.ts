@@ -79,9 +79,9 @@ import { relayKeyOf } from "./relay-urls";
 import { findRuntime, type Runtime } from "./runtime";
 import {
   clearSignIns,
-  keepSessionCookies,
   missingSignIns,
   readSignIns,
+  type SignedInTraceBrowser,
   type SignIns,
   siteOfOrigin,
   type Uncarried,
@@ -104,7 +104,6 @@ import {
   portsTaken,
   readBrowser,
   recordFor,
-  type SignedInTraceBrowser,
   sitesHeld,
   slotted,
   withBrowser,
@@ -572,28 +571,9 @@ const gatesAsWritten = (ports: BrowserPorts): void => {
     });
 };
 
-/**
- * Stops `record` on `host`, its sign-ins outliving the stop: a cookie that
- * would end with the browser is kept first (sign-ins.ts
- * `keepSessionCookies`), since this stop is CawCo's own and no one leaving.
- */
-const rest = async (host: BrowserHost, record: BrowserRecord) => {
-  if (record.state === "live" && (await devtoolsAnswers(record, host))) {
-    await keepSessionCookies(host.devtoolsUrl(record)).catch((error: unknown) =>
-      console.warn(
-        `[browser] ${record.key}: its session cookies were not kept for its next start: ${why(error)}`
-      )
-    );
-  }
-  await host.stop(record);
-};
-
-/** Stops `record` on the host it ran on, when that host is still here ({@link rest}). */
+/** Stops `record` on the host it ran on, when that host is still here. */
 const stopOn = async (record: BrowserRecord): Promise<void> => {
-  const host = await hostOf(record);
-  if (host) {
-    await rest(host, record);
-  }
+  await (await hostOf(record))?.stop(record);
 };
 
 /** `record` at rest: nobody holds it, and an agent's own browser gives its ports back, so those that sleep keep none from another. */
@@ -747,6 +727,20 @@ export const startBrowser = (
   });
 };
 
+/** The agents' own browsers holding none of their project's copies, for a sign-in being made there ({@link keepBare}). */
+const bare = new Set<BrowserKey>();
+
+/** Nothing is brought into agent's own browser `key` from here on ({@link bringDue}), one under way ended: a sign-in is made there with nothing of its project's beside it. */
+export const keepBare = async (key: BrowserKey): Promise<void> => {
+  bare.add(key);
+  await withBrowser(key, () => Promise.resolve());
+};
+
+/** The sign-in agent's own browser `key` was kept bare for is over: what is due is brought again. */
+export const endBare = (key: BrowserKey): void => {
+  bare.delete(key);
+};
+
 /**
  * An agent's own browser brought what is due of its project's sign-ins
  * ({@link BrowserRecord.due}), under its lock: the sites' stores read from
@@ -763,7 +757,7 @@ const bringDue = async (
 ): Promise<void> => {
   const { due, key } = record;
   const door = doorOf(key);
-  if (!(door && due) || record.over || record.takeover) {
+  if (!(door && due) || record.over || record.takeover || bare.has(key)) {
     return;
   }
   const shared = await sharedKeyOf(door, ports.machineId);
@@ -782,8 +776,7 @@ const bringDue = async (
   const dueSites =
     due === "all" ? undefined : new Set(due.map((one) => siteOfOrigin(one)));
   const wanted = {
-    site: (site: string) =>
-      !stays.has(site) && (dueSites?.has(site) ?? true),
+    site: (site: string) => !stays.has(site) && (dueSites?.has(site) ?? true),
     origins: due === "all" ? (record.copied ?? []) : due,
   };
   const at = (one: BrowserRecord): string =>
@@ -1101,7 +1094,7 @@ export const removeBrowser = async (
 };
 
 /** The browsers being removed now ({@link removeOver}). */
-const removing = new Set<BrowserKey>();
+const beingRemoved = new Set<BrowserKey>();
 
 /**
  * Removes every browser that is over: one marked so (its chat ended, its
@@ -1115,18 +1108,18 @@ const removeOver = async (ports: BrowserPorts): Promise<void> => {
     const { key } = record;
     if (
       record.takeover ||
-      removing.has(key) ||
+      beingRemoved.has(key) ||
       starting.has(key) ||
       !(await isOver(record))
     ) {
       continue;
     }
-    removing.add(key);
+    beingRemoved.add(key);
     await removeBrowser(ports, key)
       .catch((error: unknown) =>
         console.warn(`[browser] ${key} is over but not removed: ${why(error)}`)
       )
-      .finally(() => removing.delete(key));
+      .finally(() => beingRemoved.delete(key));
   }
 };
 
@@ -1138,11 +1131,10 @@ const isOver = async (record: BrowserRecord): Promise<boolean> => {
   if (door && !(await Bun.file(gateTokenFile(door)).exists())) {
     return true;
   }
-  return (
-    (door !== undefined || isSignInKey(record.key)) &&
-    !record.signIns?.length &&
-    Date.now() - record.lastUsedAt > UNUSED_MS
-  );
+  const unused = door
+    ? sitesHeld(record, "agent").size === 0
+    : isSignInKey(record.key) && !record.signIns?.length;
+  return unused && Date.now() - record.lastUsedAt > UNUSED_MS;
 };
 
 /**
@@ -1513,7 +1505,7 @@ const startAgainOnNetwork = (
     console.info(
       `[browser] ${key}: the machine's network is ${JSON.stringify(now)}, its container started on ${JSON.stringify(record.container?.network)}; starting it again`
     );
-    await rest(host, record);
+    await host.stop(record);
     const { relay } = record;
     await launch(
       ports,

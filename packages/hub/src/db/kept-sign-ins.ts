@@ -1,4 +1,4 @@
-import type { BrowserSignIn, SignInStores } from "@cawco/core/browser";
+import type { BrowserSignIn, CarriedStores } from "@cawco/core/browser";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { keptSignIns } from "./schema";
@@ -18,14 +18,14 @@ export interface StoredSignIn extends BrowserSignIn {
 /** The rows kept-sign-ins.ts keeps. */
 export interface KeptSignInsDb {
   /** Its cookies and storage, opened; null once it was taken back, or when the hub's key does not open them. */
-  readonly carried: (id: string) => SignInStores | null;
+  readonly carried: (id: string) => CarriedStores | null;
   readonly get: (id: string) => StoredSignIn | undefined;
   /** Every one, those taken back and not given up everywhere yet among them, oldest first. */
   readonly list: () => StoredSignIn[];
   /** One the person gave, kept as it is first heard of; of one kept already, the sites it is on alone move. */
   readonly put: (
     row: Omit<StoredSignIn, "takenBackAt">,
-    carried?: SignInStores
+    carried?: CarriedStores
   ) => void;
   readonly remove: (id: string) => void;
   /** Taken back at `at`: its secret gone from the row at once. */

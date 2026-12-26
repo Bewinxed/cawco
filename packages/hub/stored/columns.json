@@ -3345,14 +3345,6 @@
                       {
                         "type": "string",
                         "pattern": "^machine:[\\s\\S]{0,}$"
-                      },
-                      {
-                        "type": "string",
-                        "pattern": "^agent:[\\s\\S]{0,}$"
-                      },
-                      {
-                        "type": "string",
-                        "pattern": "^signin:[\\s\\S]{0,}$"
                       }
                     ]
                   },
@@ -3394,42 +3386,6 @@
                   "machineId",
                   "origin",
                   "reason"
-                ]
-              },
-              "taken": {
-                "type": "object",
-                "properties": {
-                  "key": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "pattern": "^project:[\\s\\S]{0,}$"
-                      },
-                      {
-                        "type": "string",
-                        "pattern": "^machine:[\\s\\S]{0,}$"
-                      },
-                      {
-                        "type": "string",
-                        "pattern": "^agent:[\\s\\S]{0,}$"
-                      },
-                      {
-                        "type": "string",
-                        "pattern": "^signin:[\\s\\S]{0,}$"
-                      }
-                    ]
-                  },
-                  "share": {
-                    "type": "string",
-                    "enum": [
-                      "agent",
-                      "project",
-                      "everyone"
-                    ]
-                  }
-                },
-                "required": [
-                  "key"
                 ]
               },
               "targetId": {
@@ -3609,22 +3565,22 @@
             "everyone"
           ]
         },
+        "since": {
+          "type": "number"
+        },
         "sites": {
           "type": "array",
           "items": {
             "type": "string"
           }
-        },
-        "since": {
-          "type": "number"
         }
       },
       "required": [
         "id",
         "origin",
         "share",
-        "sites",
-        "since"
+        "since",
+        "sites"
       ]
     }
   },
@@ -14072,14 +14028,6 @@
                   {
                     "type": "string",
                     "pattern": "^machine:[\\s\\S]{0,}$"
-                  },
-                  {
-                    "type": "string",
-                    "pattern": "^agent:[\\s\\S]{0,}$"
-                  },
-                  {
-                    "type": "string",
-                    "pattern": "^signin:[\\s\\S]{0,}$"
                   }
                 ]
               },

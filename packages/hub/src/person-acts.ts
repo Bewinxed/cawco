@@ -161,7 +161,11 @@ const PERSON_ACTS: readonly PersonAct[] = [
   },
   { method: "*", path: /^\/ws\/browser\//u, words: TAKEOVER },
   { method: "*", path: /^\/api\/browsers\/[^/]+\/remove$/u, words: FORGET },
-  { method: "*", path: /^\/api\/browser-sign-ins(?:\/.*)?$/u, words: TAKE_BACK },
+  {
+    method: "*",
+    path: /^\/api\/browser-sign-ins(?:\/.*)?$/u,
+    words: TAKE_BACK,
+  },
   {
     method: "*",
     path: /^\/api\/browsers\/[^/]+\/passkey-advert$/u,

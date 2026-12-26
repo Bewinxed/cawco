@@ -108,24 +108,25 @@ const CONNECT_ASKED = z.object({
 const CONNECT = CONNECT_ASKED.extend({ kind: z.literal("connect") });
 export type AskedConnect = z.infer<typeof CONNECT>;
 
-const BROWSER_KEY = z.union([
+const SHARED_BROWSER_KEY = z.union([
   z.templateLiteral(["project:", z.string()]),
   z.templateLiteral(["machine:", z.string()]),
+]);
+const BROWSER_KEY = z.union([
+  ...SHARED_BROWSER_KEY.options,
   z.templateLiteral(["agent:", z.string()]),
   z.templateLiteral(["signin:", z.string()]),
 ]);
-const SIGN_IN_SHARE = z.enum(["agent", "project", "everyone"]);
+export const SIGN_IN_SHARE = z.enum(["agent", "project", "everyone"]);
 
 /**
  * What a `browser` ask asks: its card (core act-asks.ts `BrowserAskFrame`),
- * whole, and the page it is pinned to, which no screen is sent. `taken`,
- * once the person took it: the browser they hold for it, which a sign-in's
- * keeper decides, and that keeper.
+ * whole, and the page it is pinned to, which no screen is sent.
  */
 const BROWSER_ASKED = z.object({
   browser: z.object({
     artifactId: z.string(),
-    key: BROWSER_KEY,
+    key: SHARED_BROWSER_KEY,
     machineId: z.string(),
     origin: z.string(),
     reason: z.string(),
@@ -134,12 +135,20 @@ const BROWSER_ASKED = z.object({
       .optional(),
     site: z.string().optional(),
   }) satisfies z.ZodType<BrowserAskFrame>,
+  targetId: z.string(),
+});
+/**
+ * `pinned`: the browser that page is open in, when it is the session's own
+ * and not the one it shares. `taken`, once the person took it: the browser
+ * they hold for it, which a sign-in's keeper decides, and that keeper.
+ */
+const BROWSER = BROWSER_ASKED.extend({
+  kind: z.literal("browser"),
+  pinned: BROWSER_KEY.optional(),
   taken: z
     .object({ key: BROWSER_KEY, share: SIGN_IN_SHARE.optional() })
     .optional(),
-  targetId: z.string(),
 });
-const BROWSER = BROWSER_ASKED.extend({ kind: z.literal("browser") });
 export type AskedBrowser = z.infer<typeof BROWSER>;
 
 /** The tools whose `description` only words the call: a shell command's, and Codex's reason for a patch. */

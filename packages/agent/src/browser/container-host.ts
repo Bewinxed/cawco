@@ -93,6 +93,7 @@ import { passkeyInjector, vhciAvailable } from "./passkey-inject";
 import { machineHostOf, wantedHostRules } from "./preview-names";
 import { relayKeyOf, relayUrlsFor } from "./relay-urls";
 import type { Runtime } from "./runtime";
+import { closeChromium } from "./sign-ins";
 import {
   type BrowserHost,
   type BrowserRecord,
@@ -425,6 +426,9 @@ const RESTART_CHROMIUM = [
   "restart",
   "chromium",
 ];
+
+/** Waits until process `$1` of the container has ended. */
+const ENDED = 'while [ -d "/proc/$1" ]; do sleep 0.05; done';
 
 /**
  * Runs `cmd` in `container` (as `user`, else the container's own), its
@@ -795,6 +799,7 @@ export class ContainerHost implements BrowserHost {
     // again for it. Each round publishes less, so this ends.
     for (;;) {
       if (!container) {
+        await this.#close(record);
         await removeContainers(this.#docker, owner, record.key, [kept?.id]);
         container = await this.#create(record, {
           image,
@@ -1180,9 +1185,35 @@ export class ContainerHost implements BrowserHost {
     };
   }
 
-  /** Stops its container, then its BlueZ bus: Chromium aborts while it runs if the bus goes first (bluez-bus.ts). */
+  /**
+   * The Chromium in `record`'s container closed with its sign-ins on its
+   * volume (sign-ins.ts `closeChromium`), where it runs: the container's end
+   * kills every process in it. supervisord starts a Chromium that ended
+   * again, so the one asked is waited for by its id.
+   */
+  async #close(record: BrowserRecord): Promise<void> {
+    if (!(record.container && (await this.running(record)))) {
+      return;
+    }
+    const { id, ports } = record.container;
+    const devtools = ports?.devtools ?? portsOf(record).devtools;
+    const pid = await closeChromium(`http://127.0.0.1:${devtools}`);
+    if (pid !== undefined) {
+      await execIn(this.#docker.getContainer(id), [
+        ...["timeout", String(STOP_SECONDS)],
+        ...["sh", "-c", ENDED, "ended", String(pid)],
+      ]).catch((error: unknown) =>
+        console.warn(
+          `[browser] ${record.key}: its Chromium was not seen to close before its container ends: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+    }
+  }
+
+  /** Closes its Chromium, stops its container, then its BlueZ bus: Chromium aborts while it runs if the bus goes first (bluez-bus.ts). */
   async stop(record: BrowserRecord): Promise<void> {
     if (record.container) {
+      await this.#close(record);
       await this.#docker
         .getContainer(record.container.id)
         .stop({ t: STOP_SECONDS })

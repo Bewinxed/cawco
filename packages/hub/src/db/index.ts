@@ -153,7 +153,6 @@ interface HubStore {
   readonly blocks: BlocksDb;
   /** The fleet's browsers, per machine (browsers.ts). */
   readonly browsers: BrowsersDb;
-  readonly keptSignIns: KeptSignInsDb;
   /** Each session's skill, tool and MCP server calls (usage-count.ts, capability-calls.ts). */
   readonly capabilityCalls: CapabilityCallsDb;
   /** Closes the connection: the hub's lifetime's last release (lifetime.ts). */
@@ -191,6 +190,7 @@ interface HubStore {
   readonly ingress: IngressDb;
   /** The door's store: inbound events and the mirror's content, once each (intake.ts). */
   readonly intake: IntakeDb;
+  readonly keptSignIns: KeptSignInsDb;
   /** LFS servers a checkout named that the project never declared (routes/lfs.ts). */
   readonly lfsRefusals: LfsRefusalsDb;
   /** When briefs last carried a project's knowledge lessons (memory.ts). */
