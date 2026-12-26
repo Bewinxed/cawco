@@ -10,6 +10,13 @@ import { decisionsWords } from "./decisions";
 export const unshownAskMessage = (question: boolean, why: string): string =>
   `${question ? QUESTION_UNSHOWN : "This permission request couldn't be shown"} (${why}).`;
 
+/** Why an ask that left unanswered did, when the work item it belonged to ended. */
+export const askWorkEndedWhy = "its work item ended";
+
+/** What a session is told when an ask of its is taken back, or refused, because its work item ended. */
+export const askWorkEndedWords =
+  "Your work item ended, so nobody is asked: an ask lasts only as long as its work.";
+
 /** Why the hub could not show an ask whose fields it could not read, said to the session that sent it; `fields` are dotted paths. */
 export const unreadAskWords = (fields: readonly string[]): string =>
   `the hub could not read the ask: ${fields.join(", ") || "its whole body"} ${fields.length > 1 ? "are" : "is"} missing or of the wrong kind`;

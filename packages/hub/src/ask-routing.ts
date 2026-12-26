@@ -22,7 +22,12 @@ import { type InstanceRow, OVER_STATUSES } from "@cawco/core/protocol";
 import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
 import { sessionLink } from "@cawco/core/references";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
-import { askStanceLine, recommendedWords } from "@cawco/core/words/ask-lines";
+import {
+  askStanceLine,
+  askWorkEndedWhy,
+  askWorkEndedWords,
+  recommendedWords,
+} from "@cawco/core/words/ask-lines";
 import { configurePage } from "@cawco/core/words/configure";
 import { controlWords } from "@cawco/core/words/control";
 import { delegateWaitWords } from "@cawco/core/words/delegates";
@@ -148,6 +153,7 @@ export type AskRoutingContext = Pick<
   | "hubAsks"
   | "inCustody"
   | "inputRefusal"
+  | "itemEnded"
   | "keepPrompt"
   | "lead"
   | "machineName"
@@ -183,6 +189,31 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     for (const ask of ctx.pending.list()) {
       if (ask.instanceId === instanceId && !outlivesSession(ask)) {
         ctx.keepPrompt(ask);
+      }
+    }
+  };
+  /**
+   * `instanceId`'s work item ended, and every ask of that work ends with it,
+   * in the same step: the hub's own (asks.ts), its asks for reach, and the
+   * prompts and forms its process still waits on, each taken back with why.
+   * Nothing while the session's item is live (a newer one, a reopen).
+   */
+  const endItemAsks = (instanceId: string): void => {
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    if (!(row && ctx.itemEnded(row))) {
+      return;
+    }
+    ctx.hubAsks.withdrawEnded(instanceId);
+    ctx.reachCalls.withdrawEnded(instanceId);
+    for (const parked of ctx.pending.list()) {
+      if (parked.instanceId === instanceId && holdsTurn(parked)) {
+        ctx.pending.resolve(parked.requestId ?? "", "cancelled", {
+          closed: { by: "hub", why: askWorkEndedWhy },
+        });
+        detach(
+          ctx.withdrawPrompt(parked, askWorkEndedWords),
+          `prompt ${parked.requestId} of an ended item`
+        );
       }
     }
   };
@@ -338,6 +369,9 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     }
     if (ask.payload.processGeneration !== processGeneration(owner)) {
       return "an earlier launch asked it";
+    }
+    if (ctx.itemEnded(owner)) {
+      return askWorkEndedWhy;
     }
     return undefined;
   };
@@ -1055,6 +1089,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
   };
 
   return {
+    endItemAsks,
     forgetPending,
     processGeneration,
     settleRefusal,

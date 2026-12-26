@@ -171,13 +171,14 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
 
   /**
    * A delegate's ask answered by `requester`, its parent or its project's
-   * conversation, whether the delegate runs, sleeps or its item has ended: a question the hub owns (asks.ts) is its asker's parent's
-   * to answer too, and a permit is, as the prompt it was kept from was; an
+   * conversation, whether the delegate runs or sleeps: a question the hub owns
+   * (asks.ts) is its asker's parent's to answer too, and a permit is, as the prompt it was kept from was; an
    * ask the hub raised and settles itself (an approval, a browser or connect
    * ask, a move, a proposal) only the person answers (delegate-waits.ts
    * `personOnly`). The answer's problem goes on in its status and code,
-   * said for the delegate the target named. Answers what became of the
-   * answer, and of the delegate's item when it had ended before.
+   * said for the delegate the target named, and with how its item stands
+   * when that has ended, since its asks ended with it. Answers what became
+   * of the answer.
    */
   const answerForDelegate = async (
     row: InstanceRow,
@@ -242,13 +243,7 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
         detail: said(answered.response.detail),
       });
     }
-    return [
-      over,
-      answerReached(row, requestId),
-      over ? answerWords.reopens : undefined,
-    ]
-      .filter(Boolean)
-      .join(" ");
+    return answerReached(row, requestId) ?? "";
   };
 
   /**

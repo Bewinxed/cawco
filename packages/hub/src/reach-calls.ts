@@ -35,6 +35,7 @@ import {
   type ReachRight,
 } from "@cawco/core/reach-rights";
 import { shortId } from "@cawco/core/short-id";
+import { askWorkEndedWords } from "@cawco/core/words/ask-lines";
 import { reachWords } from "@cawco/core/words/reach";
 import { ElysiaStatus, problem } from "elysia";
 import { answererOf, answerersOf } from "./answerers";
@@ -74,6 +75,7 @@ export interface ReachCallsDeps {
     | "delegateAsk"
     | "getInstancesByIds"
     | "openReachAsks"
+    | "reachAskers"
     | "reachGrants"
     | "recordDelegateEvent"
     | "rewriteDelegateAsk"
@@ -83,6 +85,8 @@ export interface ReachCallsDeps {
   >;
   /** The one send path (sends.ts `deliverSend`): a problem when the send may not go. */
   deliverSend: (envelope: HubEnvelope<"send">) => unknown;
+  /** Whether the session's work item ended and has not been reopened; false for one with none. */
+  itemEnded: (instance: InstanceRow) => boolean;
   /** The parent a delegate's ask goes to, while a message reaches it (ask-routing.ts `delegateAskParent`). */
   parentOf: (delegate: InstanceRow) => InstanceRow | undefined;
   places: Pick<Places, "sessionThing" | "thingNamed">;
@@ -383,6 +387,22 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
         });
   };
 
+  /**
+   * The reach asks of `instanceId` still open, withdrawn as its work ends
+   * (its item finished, failed or was stopped) or the session does for
+   * good: no work waits on the reach any more, so nobody is asked for it.
+   */
+  const withdrawEnded = (instanceId: string): void => {
+    const open = deps.db.openReachAsks(instanceId);
+    const delegate = open.length > 0 ? one(instanceId) : undefined;
+    for (const { requestId } of open) {
+      const withdrawn = deps.db.withdrawDelegateAsk(requestId);
+      if (withdrawn && delegate) {
+        deps.publishDelegateEvent(delegate.machineId, withdrawn);
+      }
+    }
+  };
+
   return {
     /**
      * `reach_grant`: `caller` grants its delegate `delegate` `right` on
@@ -422,6 +442,12 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
       input: { at: string; reason: string; right: ReachRight }
     ) => {
       const { at, reason, right } = input;
+      if (deps.itemEnded(caller)) {
+        return problem(409, {
+          code: "reach-item-ended",
+          detail: askWorkEndedWords,
+        });
+      }
       const named = deps.places.thingNamed(caller, at, right);
       if (named instanceof ElysiaStatus) {
         return named;
@@ -520,18 +546,16 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
       deps.db.settleDelegateAsk(requestId, allow ? "answered" : "denied");
       return answered;
     },
+    withdrawEnded,
     /**
-     * The reach asks of `instanceId` still open, withdrawn as its work ends
-     * (its item finished, failed or was stopped) or the session does for
-     * good: no work waits on the reach any more, so nobody is asked for it.
+     * As the hub comes back: a reach ask left open past its session's work
+     * item's end is withdrawn, with no word to anyone.
      */
-    withdrawEnded: (instanceId: string): void => {
-      const open = deps.db.openReachAsks(instanceId);
-      const delegate = open.length > 0 ? one(instanceId) : undefined;
-      for (const { requestId } of open) {
-        const withdrawn = deps.db.withdrawDelegateAsk(requestId);
-        if (withdrawn && delegate) {
-          deps.publishDelegateEvent(delegate.machineId, withdrawn);
+    boot: (): void => {
+      for (const instanceId of deps.db.reachAskers()) {
+        const row = one(instanceId);
+        if (row && deps.itemEnded(row)) {
+          withdrawEnded(instanceId);
         }
       }
     },

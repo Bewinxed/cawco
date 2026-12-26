@@ -119,6 +119,8 @@ export interface DelegateEventsDb {
     since: number;
     what: string;
   }[];
+  /** Each session with a reach ask still open. */
+  readonly reachAskers: () => string[];
   /** Files one exchange between a delegate and its parent, and hands back the row. */
   readonly recordDelegateEvent: (event: {
     instanceId: string;
@@ -250,6 +252,19 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
         .get();
       return row && delegateEventOf(row);
     },
+    reachAskers: () =>
+      db
+        .selectDistinct({ instanceId: delegateEvents.instanceId })
+        .from(delegateEvents)
+        .where(
+          and(
+            eq(delegateEvents.kind, "ask"),
+            eq(delegateEvents.status, "pending"),
+            eq(delegateEvents.toolName, REACH_ASK_TOOL)
+          )
+        )
+        .all()
+        .map(({ instanceId }) => instanceId),
     openReachAsks: (instanceId) =>
       db
         .select()

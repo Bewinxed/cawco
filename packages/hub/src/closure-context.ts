@@ -722,6 +722,8 @@ export interface ClosureContext {
       }
   >;
   isHubMachine: (id: string) => Promise<boolean>;
+  /** Whether the session's work item ended and has not been reopened; false for one with none (artifact-events.ts). */
+  itemEnded: (instance: InstanceRow) => boolean;
   jevView: () => {
     route: ("typesafe" | "openrouter") | null;
     trouble: JevTrouble | null;
