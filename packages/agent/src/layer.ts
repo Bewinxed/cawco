@@ -2183,7 +2183,7 @@ const isOpaque = (path: string): boolean => {
  * delegate then only wrote in: overlayfs notes where such a dir came from
  * (`overlay.origin`), and one the delegate made came from nowhere.
  */
-const isCopiedUp = (path: string): boolean => {
+export const isCopiedUp = (path: string): boolean => {
   libc ??= openLibc();
   const lib = libc;
   const file = Buffer.concat([nameBytes(path), NUL]);
