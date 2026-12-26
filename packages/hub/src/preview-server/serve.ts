@@ -2416,11 +2416,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     previewFailed(
       HOP,
       key ?? null,
-      `refused ${stranger} to ${request.method} ${pathname}`
+      `refused ${stranger.refused} to ${request.method} ${pathname}`
     );
     // The page that asked reads these words, and nothing else of this origin.
     const origin = request.headers.get("origin");
-    return new Response(previewWords.ownPagesOnly, {
+    return new Response(stranger.words, {
       status: 403,
       headers: {
         "cache-control": "no-store",
