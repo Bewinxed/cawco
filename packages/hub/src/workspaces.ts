@@ -7,7 +7,6 @@ import type { ControlReply } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
 import { startsAny } from "@cawco/core/delegate-types";
 import { makeJoin } from "@cawco/core/effect/join";
-import { machinePlatform } from "@cawco/core/fleet";
 import type { SetAside } from "@cawco/core/fleet-watch";
 import type { CheckoutMove } from "@cawco/core/injected";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -3180,8 +3179,8 @@ export const createWorkspaces = ({
   /**
    * A WORKSPACE WHOSE ITEMS HAVE ALL ENDED RUNS NOTHING BUT WHAT A LANDING
    * RUNS OR AN ARTIFACT SHOWS. Settled while an awake session of its items is
-   * all that holds it (`holds`, {@link holdsOf}), or, on
-   * Linux, a session of other work beside them there, whose own goes on, its machine ends what
+   * all that holds it (`holds`, {@link holdsOf}), or a
+   * session of other work beside them there, whose own goes on, its machine ends what
    * those sessions left running in its boundary (core
    * {@link CONTROL_WORKSPACE_WORK_END}: agent boundary/work.ts `endSessionWork`,
    * as an interrupt and a stop do), once per set of ended items; the
@@ -3202,18 +3201,9 @@ export const createWorkspaces = ({
     holds: readonly WorkspaceHold[]
   ): void => {
     const [first] = holds;
-    const machineFacts = db.machineFactsOf(workspace.machineId);
-    // Told apart there by the session's name in each process's environment,
-    // which Linux shows whole (agent boundary/work.ts `sessionWork`). macOS
-    // withholds it for Apple's own programs, so what another session runs
-    // beside the delegate could be taken for the delegate's.
-    const apart =
-      machineFacts !== undefined && machinePlatform(machineFacts) === "linux";
     if (
       !first ||
-      holds.some(
-        ({ kind }) => !(kind === "attached" || (kind === "guest" && apart))
-      )
+      holds.some(({ kind }) => !(kind === "attached" || kind === "guest"))
     ) {
       return;
     }
