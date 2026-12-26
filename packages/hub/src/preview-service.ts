@@ -15,6 +15,7 @@ import type { HubLifetimeShape } from "./lifetime";
 import type { AgentAsk, AgentCall } from "./machine-answers";
 import { loadedOnce, type PreviewReach } from "./preview";
 import { type MachineRow, servedByMachine } from "./preview-machine";
+import type { HubSays } from "./preview-server/wire";
 import type { PreviewUnloaded } from "./preview-stops";
 
 /** What the preview service needs of the hub. */
@@ -47,6 +48,8 @@ export interface PreviewServiceDeps {
   row: (id: string) => ArtifactRow | undefined;
   /** The artifact whose row points at origin `origin` now. */
   rowAt: (origin: string) => ArtifactRow | undefined;
+  /** Says `said` to the preview server, which keeps each upstream it was given (preview-control.ts `say`). */
+  say: (said: HubSays) => void;
 }
 
 /** One start of a machine's listener for an origin: the key it is for, and its answer once the machine gives it. */
@@ -87,6 +90,8 @@ export function createPreviewService(deps: PreviewServiceDeps) {
    * finds itself voided as the machine answers, and tells its listener to go.
    */
   const starting = new Map<string, Start>();
+  /** The machines whose register said what they serve ({@link reconcile}) and whose socket stands since. */
+  const reconciled = new Set<string>();
 
   /** Machine `machineId`'s listener for origin `key` told to go, the one start `token` opened alone. */
   const stop = (machineId: string, key: string, token: string): void => {
@@ -339,8 +344,20 @@ export function createPreviewService(deps: PreviewServiceDeps) {
     }
   };
 
+  /** What machine `machineId` serves, for the preview server: each upstream the hub holds on it. */
+  const servingOn = (machineId: string): HubSays => ({
+    type: "serving",
+    machineId,
+    upstreams: [...upstreams.values()].filter(
+      (held) => sourceMachine(held.for) === machineId
+    ),
+  });
+
   return {
     reach,
+
+    /** What each machine that registered serves: for a preview server whose link opened after. */
+    serving: (): HubSays[] => [...reconciled].map(servingOn),
 
     upstreamOf,
 
@@ -379,7 +396,9 @@ export function createPreviewService(deps: PreviewServiceDeps) {
      * source, or no origin's key) is told to go. One the daemon no longer
      * serves (it restarted) is started by nothing here: the origin's next
      * request starts it ({@link reach}), so a machine coming back after a
-     * reboot wakes no server nobody is looking at.
+     * reboot wakes no server nobody is looking at. The preview server, which
+     * keeps each upstream it was given, is told the same account, so no
+     * request dials a listener that went with the last daemon.
      */
     reconcile: (
       machineId: string,
@@ -425,6 +444,8 @@ export function createPreviewService(deps: PreviewServiceDeps) {
             )
         );
       }
+      reconciled.add(machineId);
+      deps.say(servingOn(machineId));
     },
 
     /**
@@ -433,7 +454,10 @@ export function createPreviewService(deps: PreviewServiceDeps) {
      * starts one again. Nothing is published; the panes keep the page they
      * have.
      */
-    machineGone: forget,
+    machineGone: (machineId: string): void => {
+      reconciled.delete(machineId);
+      forget(machineId);
+    },
 
     /**
      * Origin `origin` ended (db `onArtifactsGone`: every way an artifact row

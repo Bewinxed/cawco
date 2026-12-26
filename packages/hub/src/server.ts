@@ -6386,6 +6386,7 @@ export const createServer = (
     },
     row: (id) => db.artifacts.get(id),
     rowAt: (origin) => db.artifacts.byOrigin(origin),
+    say: previewLink.say,
   });
   /**
    * Why the hub knows an artifact's preview can't be shown now, from its
@@ -16135,6 +16136,7 @@ export const createServer = (
             return row && servedByMachine(row) ? reviveServed(row) : undefined;
           },
           built: (id, stories) => stageBuilds.current(id, stories),
+          serving: previewService.serving,
           unreachable: (key, upstream) =>
             previewService.unreachable(key, upstream),
         })

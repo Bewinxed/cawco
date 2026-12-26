@@ -149,6 +149,8 @@ export interface PreviewControlDeps {
    * `revive`); undefined for an origin no machine serves.
    */
   revive: (key: string) => Promise<RevivedAnswer> | undefined;
+  /** What each machine whose agent registered serves (preview-service.ts `serving`). */
+  serving: () => HubSays[];
   /** The listener at `upstream` didn't answer (preview-service.ts `unreachable`). */
   unreachable: (key: string, upstream: Upstream) => void;
 }
@@ -587,6 +589,10 @@ export const previewControlRoutes = (
           return;
         }
         link.opened(ws.id, (said) => ws.send(said));
+        // What the machines' registers said while no link was open.
+        for (const said of deps.serving()) {
+          link.say(said);
+        }
         console.log("[preview] the preview server's link is open");
       },
       message(ws, message) {

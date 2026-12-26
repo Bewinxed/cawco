@@ -196,6 +196,9 @@ const previewServer = Effect.gen(function* () {
       case "passes":
         standing.moved();
         return;
+      case "serving":
+        upstreams.serving(said.machineId, said.upstreams);
+        return;
       case "parents":
         if (said.parents.some((one) => !parents.includes(one))) {
           parentsBefore.unshift(parents);
@@ -214,6 +217,7 @@ const previewServer = Effect.gen(function* () {
     }
   };
   const link = yield* openHubLink(heard);
+  const upstreams = createUpstreams({ link });
 
   /**
    * The hub's link opened after `dropped`, when the last one closed: the
@@ -320,7 +324,7 @@ const previewServer = Effect.gen(function* () {
     standing,
     store,
   };
-  const serve = createServe(env, createUpstreams(env));
+  const serve = createServe(env, upstreams);
   const stale = createStaleTabs({
     dashboardAt: (at) => dashboards(at)[0],
     kindOf: (id) => store.artifact(id)?.kind,
