@@ -123,10 +123,12 @@ import {
   STORIES_PATH,
   STORY_FILE,
   type StageError,
+  type StageFrame,
   type StageFramework,
   type StageOpened,
   type StageState,
   type StageStatus,
+  type StagesFrame,
   type StageToolchain,
   type StageWarm,
   type StageWritten,
@@ -713,36 +715,32 @@ const stageWords = (stage: Stage): string =>
     ? `The stage for ${stage.dir}`
     : `\`${stage.runs.command}\` (port ${stage.port})`;
 
-/** Sends the hub where the stage is now. */
-const sendState = (stage: Stage) => {
-  stage.ports.stage({
-    kind: "stage",
-    workspace: stage.workspace.id,
-    port: stage.port,
-    state: stateOf(stage),
-  });
-};
+/** Where the stage is now, as the hub is told. */
+const frameOf = (stage: Stage): StageFrame => ({
+  kind: "stage",
+  workspace: stage.workspace.id,
+  port: stage.port,
+  state: stateOf(stage),
+});
 
 /** A change of the stage: logged, one line each, and told to the hub. */
 const tell = (stage: Stage) => {
   console.info(
     `[stage] ${shortId(stage.workspace.id)} ${stage.runs.kind === "sheet" ? stage.dir : `port ${stage.port}`}: ${stage.status}${stage.message ? ` (${stage.message})` : ""}${stage.errors.length ? `, ${stage.errors.length} error(s): ${stage.errors[0].file || "no module named"}, ${stageErrorReason(stage.errors[0].message)}` : ""}`
   );
-  sendState(stage);
+  stage.ports.stage(frameOf(stage));
 };
 
 /**
- * Every stage told again where it is now, as the daemon registers with the
- * hub: a frame sent while no connection was open was dropped (daemon.ts
- * `HubLine`), and the docs it was owed to are set right here. Sent,
- * not logged: no stage changed, and a line each would read as a second
- * start of a stage the agent's restart was starting as it registered.
+ * Every stage this daemon holds and where each is now, for the hub as the
+ * daemon registers: a frame sent while no connection was open was dropped
+ * (daemon.ts `HubLine`), and one the last daemon ran and this one doesn't
+ * hold is over, which the hub reads by its absence here.
  */
-export const tellStages = (): void => {
-  for (const stage of stages.values()) {
-    sendState(stage);
-  }
-};
+export const stagesHeld = (): StagesFrame => ({
+  kind: "stages",
+  stages: [...stages.values()].map(frameOf),
+});
 
 /** Each dir from `from` up to `top`, both included. */
 const upFrom = (from: string, top: string): string[] => {

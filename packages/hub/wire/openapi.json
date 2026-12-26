@@ -40898,7 +40898,7 @@
           },
           "unreached": {
             "$ref": "#/components/schemas/StageUnreached",
-            "description": "An author's read of its design graph that couldn't reach its\nworkspace's stage (hub component.ts `stageRead`): the hop that failed, in\nthe preview proxy's kinds, and why, in the hub's words. Said in that read\nalone: the person's panel loads the same stage, and its own load says\nwhat it meets."
+            "description": "A design graph's stage the read couldn't reach, or a served preview's server while its machine is away or paused or its workspace is gone: which hop, and why, with no `stage` beside it."
           },
           "verify": {
             "description": "A design graph's design system round, as `verify: true` asked it: what the ask did.",
@@ -52451,6 +52451,9 @@
             "$ref": "#/components/schemas/StageFrame"
           },
           {
+            "$ref": "#/components/schemas/StagesFrame"
+          },
+          {
             "$ref": "#/components/schemas/StoppedFrame"
           },
           {
@@ -52539,6 +52542,7 @@
             "session_workplace": "#/components/schemas/SessionWorkplaceFrame",
             "stage": "#/components/schemas/StageFrame",
             "stage-clone": "#/components/schemas/StageCloneFrame",
+            "stages": "#/components/schemas/StagesFrame",
             "stopped": "#/components/schemas/StoppedFrame",
             "stored": "#/components/schemas/StoredFrame",
             "stream_relay": "#/components/schemas/RelayFrame",
@@ -70745,6 +70749,28 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "StagesFrame": {
+        "description": "Every stage the daemon holds, sent as the hub acknowledges its register:\nthe machine's whole account of its stages, so one it doesn't name is over\n(hub machine-stages.ts). An agent's end stops every stage and says nothing,\nand a change told while no connection was open was dropped.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "stages"
+            ]
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StageFrame"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "stages"
         ]
       },
       "StagesSource": {

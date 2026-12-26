@@ -64,7 +64,12 @@ import type {
   NeutralSessionInfo,
   SendRecord,
 } from "./session-messages";
-import type { StageCloneFrame, StageFrame, StageState } from "./stage";
+import type {
+  StageCloneFrame,
+  StageFrame,
+  StageState,
+  StagesFrame,
+} from "./stage";
 import type { StandingGrant } from "./standing-grants";
 import type { RelayFrame, RelayJourneyFrame } from "./stream-relay";
 import type { TailnetHttps, TailnetOrigin } from "./tailnet-https";
@@ -1022,6 +1027,8 @@ export type FramePayload =
   | CommandQueueFrame
   /** Daemon-originated: a workspace's stage changed (live components). */
   | StageFrame
+  /** Daemon-originated: every stage the machine holds, whole, as it registers. */
+  | StagesFrame
   /** Daemon-originated: a place's stage clone is cut and in step (live components). */
   | StageCloneFrame
   /** Daemon-originated: a borrowed sign-in near its expiry, asking for a fresh one. */

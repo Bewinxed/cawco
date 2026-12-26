@@ -171,9 +171,9 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
   ): { key: string; use: () => Promise<unknown> } | null => {
     const sheet = sheetOf(row);
     const served = servedOf(row);
-    if (sheet && "port" in row.source) {
+    if (sheet) {
       const { at, key } = stageOf(sheet);
-      return deps.stageLive(sheet.workspace, row.source.port)
+      return deps.stageLive(sheet)
         ? {
             key,
             use: () =>
@@ -185,7 +185,7 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
         : null;
     }
     if (served) {
-      return deps.stageLive(served.workspace, served.port)
+      return deps.stageLive(served)
         ? {
             key: `${served.workspace}@${served.port}`,
             use: () => serveFirst(row.source),

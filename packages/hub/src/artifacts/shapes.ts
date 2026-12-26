@@ -364,9 +364,9 @@ export interface ArtifactRead {
   stage?: StageSaid;
   /** Every key, or with `since` only those changed after it; a canvas's is empty. */
   state: Record<string, ReadEntry>;
-  /** A design graph's stage the read couldn't reach: which hop, why, and since when; `stage` is then the doc's last word of it. */
   /** What it is named by to the person. */
   title: string;
+  /** A design graph's stage the read couldn't reach, or a served preview's server while its machine is away or paused or its workspace is gone: which hop, and why, with no `stage` beside it. */
   unreached?: StageUnreached;
   /** A design graph's design system round, as `verify: true` asked it: what the ask did. */
   verify?: string;

@@ -38,7 +38,7 @@ export interface LogsCompacted {
  * Artifact `id`'s doc read from its log in slices, or null once its doc was
  * loaded meanwhile; with the seq of its last update read.
  */
-const readSliced = async (
+export const readSliced = async (
   db: ArtifactsDb,
   docs: Pick<ArtifactDocs, "isLoaded">,
   id: string

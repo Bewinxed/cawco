@@ -709,12 +709,14 @@ import type { TailnetServing } from "./tailnet-https";
  * 148: the bytes are 147's. The record says what four answers always held,
  *    which it wrote as any object: `/api/pulses`, `/api/handoffs`, a machine's
  *    `/api/binary-updates/machines` state and the fleet's `unpushable` words.
+ * 149: a machine names every stage it holds in one frame as it registers
+ *    (core stage.ts `StagesFrame`), in place of a frame for each.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 148;
+export const WIRE_PROTOCOL = 149;
 
 /**
  * The hub's wire on each web answer it gives, whatever the answer (a refusal,

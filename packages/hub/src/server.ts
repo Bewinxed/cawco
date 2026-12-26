@@ -216,7 +216,6 @@ import {
   STAGE_COMPONENTS,
   STAGE_DESIGN,
   STAGE_ENSURE,
-  STAGE_IDLE_MS,
   STAGE_PICTURE,
   STAGE_PINS,
   STAGE_RENDER,
@@ -226,7 +225,6 @@ import {
   STAGE_WARM,
   STAGE_WRITE,
   type StageFrame,
-  type StageStatus,
   saidKey,
   VIEWER_MOST,
 } from "@cawco/core/stage";
@@ -617,6 +615,7 @@ import {
 } from "./machine-pause";
 import { nameAwayMachine, reconnectingFor } from "./machine-reads";
 import { MachineRuntime } from "./machine-runtime";
+import { createMachineStages } from "./machine-stages";
 import { MachineWords } from "./machine-words";
 import { MeaningJudge } from "./meaning";
 import { mediaBase64 } from "./media";
@@ -1530,6 +1529,7 @@ export const createServer = (
     socketAddress: () => socketAddress,
     sshRecordOf: () => sshRecordOf,
     stageHeard: () => stageHeard,
+    machineStages: () => machineStages,
     stopAnswered: () => stopAnswered,
     streamRelay: () => streamRelay,
     takeBack: () => takeBack,
@@ -5174,73 +5174,20 @@ export const createServer = (
       treeStops.stop(id, { kind: "hub", why });
     },
   });
-  /**
-   * Each workspace's stages as their machines last said, by its id (a
-   * place's sheet stages by the place's), then by port, and when: what
-   * holds a clone while it runs (workspaces.ts `stageRuns`). A stage the
-   * daemon ends says nothing more (agent stage.ts `stopOne`), so the hub
-   * forgets it itself: a machine's own as it registers, which states each
-   * stage again (agent stage.ts `tellStages`); a workspace's as it leaves
-   * `active`; a pin's as the hub lets it go (`unpin`); a preview's server
-   * as the hub stops it (`stopServed`).
-   */
-  const workspaceStages = new Map<
-    string,
-    {
-      machineId: string;
-      ports: Map<number, { at: number; status: StageStatus }>;
-    }
-  >();
-  /** When each machine last registered, until it has said again what its stages are ({@link STAGES_RESTATED_MS}). */
-  const stagesRestating = new Map<string, number>();
-  /**
-   * How long after a machine registers every clone on it is held for its
-   * stages, which it states again once the hub acknowledges it (agent
-   * daemon.ts `tellStages` on the register ack). Ours: two sweeps' minutes,
-   * against a register's return steps that may take some seconds; a hub
-   * restarted under a preview someone has open would otherwise retire the
-   * clone it serves from.
-   */
-  const STAGES_RESTATED_MS = 2 * 60_000;
-  /** A stage in one of these runs in its clone. */
-  const STAGE_RUNNING: ReadonlySet<StageStatus> = new Set([
-    "starting",
-    "waking",
-    "live",
-  ]);
-  /**
-   * Why the stages of `key` (a workspace's id, or a place's for its stage
-   * clone) on machine `machineId` hold its clone, in words: its machine
-   * registered a moment ago and has not said them again yet, one runs, or
-   * one failed less than {@link STAGE_IDLE_MS} ago (the person is likely
-   * fixing what failed, and a clone archived now installs all over again).
-   * Asleep, it holds nothing: it slept for want of use, half an hour after
-   * its last viewer left (agent stage.ts `watch`).
-   */
-  const stageHold = (key: string, machineId: string): string | undefined => {
-    const since = stagesRestating.get(machineId);
-    if (since !== undefined && Date.now() - since < STAGES_RESTATED_MS) {
-      return "its machine registered a moment ago and has not yet said again which stages run in it";
-    }
-    for (const [port, { at, status }] of workspaceStages.get(key)?.ports ??
-      []) {
-      if (STAGE_RUNNING.has(status)) {
-        return `its stage on port ${port} is ${status === "live" ? "serving" : status}`;
+  /** Which stages each machine holds now, as it said (machine-stages.ts). */
+  const machineStages = createMachineStages({
+    connected: (machineId) => !!registry.agent(machineId),
+    lifetime,
+    stated: (machineId, trees) => {
+      if (trees === "all") {
+        detach(artifacts.stagesOverOn(machineId), "stages over");
+        return;
       }
-      if (status === "error" && Date.now() - at < STAGE_IDLE_MS) {
-        return `its stage on port ${port} failed a short while ago`;
+      for (const tree of trees) {
+        artifacts.stagesOver(tree);
       }
-    }
-  };
-  /** Machine `machineId` registers: its stages are forgotten, to be stated again ({@link stagesRestating}). */
-  const stagesRestate = (machineId: string): void => {
-    stagesRestating.set(machineId, Date.now());
-    for (const [key, stages] of workspaceStages) {
-      if (stages.machineId === machineId) {
-        workspaceStages.delete(key);
-      }
-    }
-  };
+    },
+  });
   /**
    * Whether a session is over for good: discarded, stranded, or refused any
    * input for good (its conversation gone, its item closed or superseded,
@@ -5736,7 +5683,7 @@ export const createServer = (
     dropDesign: (tree) => {
       const machineId = ownMachineIdRead;
       // Its stage ends with it and says nothing more: forgotten here now.
-      workspaceStages.delete(tree);
+      machineStages.forget(tree);
       if (machineId) {
         lifetime.fork(
           "design let go",
@@ -5787,8 +5734,8 @@ export const createServer = (
       const staged = await onStage(at, STAGE_WARM, (ref) => [ref, warm]);
       return staged instanceof ElysiaStatus ? staged : undefined;
     },
-    stageLive: (key, port) =>
-      workspaceStages.get(key)?.ports.get(port)?.status === "live",
+    stageLive: machineStages.live,
+    stageHeld: machineStages.holds,
     stageComponents: async (at, ask) => {
       const staged = await onStage(at, STAGE_COMPONENTS, (ref) => [ref, ask]);
       return staged instanceof ElysiaStatus ? staged : staged.result;
@@ -5893,7 +5840,7 @@ export const createServer = (
     },
     stopServed: async (machineId, { port, workspace }) => {
       // It ends and says nothing more: forgotten here now, so it holds its tree no longer.
-      workspaceStages.get(workspace)?.ports.delete(port);
+      machineStages.forget(workspace, port);
       const asked = await callAgent(machineId, STAGE_SERVE_STOP, [
         workspace,
         port,
@@ -9595,15 +9542,7 @@ export const createServer = (
    * runs there now.
    */
   const stageHeard = (machineId: string, frame: StageFrame): void => {
-    const stages = workspaceStages.get(frame.workspace) ?? {
-      machineId,
-      ports: new Map(),
-    };
-    stages.ports.set(frame.port, {
-      status: frame.state.status,
-      at: Date.now(),
-    });
-    workspaceStages.set(frame.workspace, stages);
+    machineStages.heard(machineId, frame);
     if (frame.state.status === "asleep") {
       workItems.settleStagesOf(frame.workspace);
     }
@@ -9718,7 +9657,7 @@ export const createServer = (
         const [row] = db.getInstancesByIds([instanceId]);
         return row !== undefined && reach.above(row).has(from);
       },
-      stageRuns: stageHold,
+      stageRuns: machineStages.hold,
       // A workspace's housekeeping that keeps failing: the session that
       // started its work hears it while it takes input; else you, in Needs
       // you, while the workspace stands. Never a trigger: nothing is started
@@ -9765,8 +9704,11 @@ export const createServer = (
       launchesOn: nextLaunchOn,
       workspaceChanged: (workspace) => {
         // Archived or held, nothing runs in it: a stage it had is over.
-        if (workspace.state !== "active") {
-          workspaceStages.delete(workspace.id);
+        if (
+          workspace.state !== "active" &&
+          machineStages.forget(workspace.id)
+        ) {
+          artifacts.stagesOver(workspace.id);
         }
         // Whether what it serves can be shown moves with it.
         previewsOfWorkspaceMoved(workspace);
@@ -15162,8 +15104,8 @@ export const createServer = (
       return;
     }
     contact.heard(message.machineId);
-    // It states each stage again once acknowledged (agent `tellStages`).
-    stagesRestate(message.machineId);
+    // It states each stage it holds again once acknowledged (agent stage.ts `stagesHeld`).
+    machineStages.registering(message.machineId);
     await runMachineReturn(machineReturnSteps, {
       ws,
       message,

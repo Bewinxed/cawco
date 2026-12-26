@@ -455,8 +455,8 @@ import {
   renderStage,
   stageBuildFiles,
   stageComponents,
+  stagesHeld,
   stopServed,
-  tellStages,
   traceTune,
   unpin,
   warmStage,
@@ -2480,6 +2480,7 @@ const attach = (
         frame.kind === "workspace_cut" ||
         frame.kind === "command_queue" ||
         frame.kind === "stage" ||
+        frame.kind === "stages" ||
         frame.kind === "browsers" ||
         frame.kind === "browser_handback" ||
         frame.kind === "browser_list" ||
@@ -2974,8 +2975,12 @@ const attach = (
             signins: machineProviderAccountReports(),
           },
         });
-        // Each stage's state now: a frame dropped while no connection was open is said again.
-        tellStages();
+        // Every stage held now: a frame dropped while no connection was open is said again, and one not named is over.
+        send(socket, {
+          verb: "frames",
+          machineId: identity.machineId,
+          payload: stagesHeld(),
+        });
         takeSessionLimits(ack.sessionLimits);
         // localhost on this computer is the hub this connection reached.
         carryHub(
