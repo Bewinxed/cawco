@@ -52,6 +52,18 @@ const toldByStage = (
   staged.some((error) => heardAs(error.message, message)) ||
   [...heard].some((key) => !key.startsWith(HEARD) && heardAs(key, message));
 
+/** Whether a session has heard `error`, a page's on the live stage, already as the build held drew it. */
+export const heardFromBuild = (
+  error: StageError,
+  heard: Iterable<string>
+): boolean =>
+  error.kind === "page" &&
+  [...heard].some(
+    (key) =>
+      key.startsWith(HEARD) &&
+      heardAs(error.message, key.slice(key.indexOf(":", HEARD.length) + 1))
+  );
+
 /** The errors Previews met in design `id`'s build held that its agent has not heard: each filed under its story's states file. */
 export function storyErrorsOwed(
   id: string,

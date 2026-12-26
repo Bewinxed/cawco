@@ -6953,6 +6953,21 @@ const SheetWrittenShape = /* @__PURE__ */ builtOnUse(() =>
 export const SheetWrittenSchema = SheetWrittenShape;
 export type SheetWrittenOutput = z.output<typeof SheetWrittenShape>;
 
+const StageMetShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      error: PageErrorShape.unwrap().nullable(),
+      file: z.string(),
+      page: z.string(),
+      story: z.string().nullable(),
+    }),
+    "StageMet",
+    "packages/core/src/stage.ts"
+  )
+);
+export const StageMetSchema = StageMetShape;
+export type StageMetOutput = z.output<typeof StageMetShape>;
+
 const StageOpenedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({

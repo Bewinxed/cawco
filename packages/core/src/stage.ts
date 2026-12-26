@@ -379,6 +379,22 @@ export const OWN_PATH = "/@cawco/own";
  * it answers that module's request, so the answer holds it.
  */
 export const SAID_PATH = "/@cawco/said";
+
+/** Where a page a person uses tells its live stage what it met drawing a story ({@link StageMet}, `POST`), beside the page. */
+export const MET_PATH = "/@cawco/met";
+/**
+ * What such a page met on a live stage: `error`, what story `story` of
+ * states file `file` threw, or why the file didn't load (`story` null); an
+ * `error` of null, that it draws now. The stage keeps it among its own
+ * problems, so its agent hears it once, whichever page met it first.
+ */
+export interface StageMet {
+  error: PageError | null;
+  file: string;
+  /** Which page says so, the same one through its reloads: one browser drawing a story says nothing of what it throws in another. */
+  page: string;
+  story: string | null;
+}
 /** The stage's word on one states file: the problem of its own that stops it (missing, or a module that doesn't compile), null when it served every module of it. */
 export interface StageSaid {
   error: StageError | null;

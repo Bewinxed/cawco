@@ -89,8 +89,8 @@ export const PAGE_FAULT_EVENT = "cawco:page-fault";
  * The design graph's canvas (agent stage-host canvas/fault.ts) to the
  * overlay, on the window: a story or a states file of the design that
  * couldn't be drawn. One drawn from a build goes to the design's agent from
- * here; a live stage's own reader meets its errors and tells them itself, so
- * one of a live stage is said with no build and goes nowhere. The overlay
+ * here; one of a live stage is said with no build and goes nowhere, since the
+ * page tells the stage itself (core stage.ts `MET_PATH`). The overlay
  * answers with {@link DESIGN_FAULTS_TOLD_EVENT}.
  */
 export const DESIGN_FAULT_EVENT = "cawco:design-fault";

@@ -1251,6 +1251,9 @@ export function bootStage(
     holdHeight(false);
     laid();
     tellDials(target);
+    if (!into.error) {
+      page.drew(target.section, target.story.name);
+    }
   }
 
   /** `next` set on the live instance, replacing its args whole: a key the next state lacks falls to the component's default. */
