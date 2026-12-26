@@ -74,11 +74,30 @@ const nextFrame = () =>
 /** Whether the page's pointer is coarse: the render emulates touch, and a press is a tap. */
 const tapped = (): boolean => matchMedia("(pointer: coarse)").matches;
 
-const inView = (box: DOMRect): boolean =>
-  box.x + box.width / 2 >= 0 &&
-  box.y + box.height / 2 >= 0 &&
-  box.x + box.width / 2 < innerWidth &&
-  box.y + box.height / 2 < innerHeight;
+/** Where a press on `el` goes, its middle in the page's viewport, and what stands there in its own document: null past the edge of the frame it is drawn in. */
+function aimAt(el: Element): {
+  box: DOMRect;
+  hit: Element | null;
+  lands: boolean;
+  point: Point;
+} {
+  // Where the daemon sends it: the page's viewport, the element's width's document mapped into it (frame-doc.ts).
+  const box = rectOf(el);
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  // Hit in the page first: the frame it stands in takes the input there, then the element inside it.
+  const [outermost] = framesOf(el);
+  const own = el.getBoundingClientRect();
+  const reached = document.elementFromPoint(point.x, point.y);
+  const hit = el.ownerDocument.elementFromPoint(
+    own.x + own.width / 2,
+    own.y + own.height / 2
+  );
+  const lands =
+    (outermost ? reached === outermost : true) &&
+    hit !== null &&
+    (hit === el || el.contains(hit));
+  return { box, hit, lands, point };
+}
 
 /** A play's `userEvent` sent as real input, with what the measured press is readied by. */
 export interface RealUser extends UserEvent {
@@ -97,39 +116,30 @@ export function realUserEvent(reveal: (el: Element) => void): RealUser {
   /** Where the pointer stands now; null off the page. */
   let at: Point | null = null;
 
-  /** The middle of `el`, in view, where a press on it lands: refused when it has no box or another element stands over it. */
+  /**
+   * The middle of `el`, where a press on it lands. One that misses is scrolled
+   * to, as a person scrolls to a control past the edge of a phone's screen or
+   * of a strip, and aimed at again where it then stands: refused when it has
+   * no box or another element stands over it there too.
+   */
   async function pointOn(el: Element): Promise<Point> {
     await afterFrame();
-    // Where the daemon sends it: the page's viewport, the element's width's document mapped into it (frame-doc.ts).
-    if (!harnessWork(() => inView(rectOf(el)))) {
+    let aim = harnessWork(() => aimAt(el));
+    if (!aim.lands) {
       harnessWork(() => reveal(el));
       await afterFrame();
+      aim = harnessWork(() => aimAt(el));
     }
-    return harnessWork(() => {
-      const box = rectOf(el);
-      if (box.width === 0 || box.height === 0) {
-        throw new Error(measureWords.noBox(elementSaid(el)));
-      }
-      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      // Hit in the page first: the frame it stands in takes the input there, then the element inside it.
-      const [outermost] = framesOf(el);
-      const own = el.getBoundingClientRect();
-      const reached = document.elementFromPoint(point.x, point.y);
-      const hit = el.ownerDocument.elementFromPoint(
-        own.x + own.width / 2,
-        own.y + own.height / 2
+    const { box, hit, lands, point } = aim;
+    if (box.width === 0 || box.height === 0) {
+      throw new Error(measureWords.noBox(elementSaid(el)));
+    }
+    if (!lands) {
+      throw new Error(
+        measureWords.covered(elementSaid(el), hit ? elementSaid(hit) : null)
       );
-      if (!(
-        (outermost ? reached === outermost : true) &&
-        hit &&
-        (hit === el || el.contains(hit))
-      )) {
-        throw new Error(
-          measureWords.covered(elementSaid(el), hit ? elementSaid(hit) : null)
-        );
-      }
-      return point;
-    });
+    }
+    return point;
   }
 
   const moveTo = async (point: Point) => {
