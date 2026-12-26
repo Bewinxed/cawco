@@ -4743,6 +4743,18 @@
 @utility scroll-foot-cover {
   scroll-padding-block-end: var(--foot-cover);
 }
+/* What stands over its head (`--head-room`: a phone's two floating buttons,
+   a panel's bar) and the fade under it are the focused control's scroll
+   margin: one reached by the keyboard stops clear of them. The control's,
+   never the scroller's padding, which every place brought into view is
+   worked from (a message jumped to, a card revealed). */
+@utility focus-clears-head {
+  & :focus-visible {
+    scroll-margin-block-start: calc(
+      var(--head-room, 0px) + var(--spacing-fade-run)
+    );
+  }
+}
 /* A box whose sides take a spacing step of their own in place of the even
    room's (`--mark-px`): an option tile, padded alike on every side (the
    owner's pick on the picture tiles, 2026-11-30: padding 8). */

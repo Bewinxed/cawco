@@ -865,8 +865,9 @@
   data-slot="tr"
   aria-label={transcriptWords.transcript}
   style:--foot-room={FOOT_ROOM}
+  style:--head-room={headRoom}
   style:--foot-cover="calc(var(--foot-room) + {dockRoom + pin.roomHeight}px)"
-  class="flex-auto contain-size overflow-y-auto anchor-none head-fade-scroller scroll-foot-cover pt-0 fold-room-0 px-inset min-h-0 relative tx-columns"
+  class="flex-auto contain-size overflow-y-auto anchor-none head-fade-scroller scroll-foot-cover focus-clears-head pt-0 fold-room-0 px-inset min-h-0 relative tx-columns"
   role="log"
   bind:this={pin.scroller}
   {@attach pin.measureView}
@@ -889,11 +890,7 @@
     <!-- Only once the read has said the conversation is empty, fading in
          where it stands. The two keys that do anything from the composer
          below. Left-aligned: this surface is a ledger. -->
-    <div
-      class="isolate pt-(--head-room,0px)"
-      style:--head-room={headRoom}
-      in:crossIn
-    >
+    <div class="isolate pt-(--head-room,0px)" in:crossIn>
       <!-- Its one action starts the work (DESIGN.md, The Empty Starts Work
            Rule, a session's own case): its own agent asked, in this
            session's composer, unsent; with no composer standing, the New
@@ -941,7 +938,6 @@
         older.strip !== "room" && "ground-to-edges",
         firstRoom && "flex flex-auto flex-col",
       ]}
-      style:--head-room={headRoom}
       style:--band-room="{bandRoom.height}px"
       bind:this={pin.headStrip}
       {@attach older.keepPlace}
@@ -1212,7 +1208,6 @@
     <div
       aria-hidden="true"
       class="invisible absolute top-0 reaches-past-band w-px pointer-events-none"
-      style:--head-room={headRoom}
       style:--band-room="{bandRoom.height}px"
     ></div>
   {/if}
