@@ -37,6 +37,29 @@ const versionWords = (version: ChangeVersion): string => {
 /** Whether the folder has the file no more. */
 const isGone = ({ yours }: WorkspaceConflict): boolean => yours.kind === "gone";
 
+/** What became in `folder` of the files `conflicts` a workspace made again has its own of: those that are gone there, and those that may be others. */
+const since = (
+  conflicts: readonly WorkspaceConflict[],
+  folder: string
+): string => {
+  const files = (count: number): string =>
+    count === 1 ? "A file you changed" : `${count} files you changed`;
+  const gone = conflicts.filter(isGone).length;
+  const others = conflicts.length - gone;
+  return [
+    ...(gone > 0
+      ? [
+          `${files(gone)} ${gone === 1 ? "was" : "were"} deleted in ${folder} by someone else since you started.`,
+        ]
+      : []),
+    ...(others > 0
+      ? [
+          `${files(others)} may have changed in ${folder} too since you started.`,
+        ]
+      : []),
+  ].join(" ");
+};
+
 const alsoChanged = (
   conflicts: readonly WorkspaceConflict[],
   where: string
@@ -118,7 +141,7 @@ export const folderConflictWords = {
   /** What a landing put in the folder though someone had deleted it there: nothing when it put none. */
   back: (paths: readonly string[] | undefined, folder: string): string =>
     paths?.length
-      ? `\nBack in ${folder}, though deleted there since the work began:${listed(paths)}`
+      ? `\nBack in ${folder}, though someone else deleted ${paths.length === 1 ? "it" : "them"} there since the work began:${listed(paths)}`
       : "",
   /** What a landing left out: nothing when nothing was. */
   refused: (paths: readonly string[] | undefined, folder: string): string =>
@@ -164,6 +187,6 @@ export const folderConflictWords = {
     folder: string
   ): string =>
     conflicts?.length
-      ? ` ${conflicts.length === 1 ? "A file you changed" : `${conflicts.length} files you changed`} may have changed${conflicts.some(isGone) ? ", or been deleted," : ""} in ${folder} too since you started. Yours is what you see at the path, and the folder keeps its own. Both are below.\n\n${folderConflictWords.versions(conflicts, folder)}\n`
+      ? ` ${since(conflicts, folder)} Yours is what you see at the path, and the folder stays as it is. Both versions are below.\n\n${folderConflictWords.versions(conflicts, folder)}\n`
       : "",
 };
