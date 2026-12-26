@@ -340,10 +340,19 @@ export class ScrollPin {
   };
 
   /**
-   * The scroller says where it stands, once, as the list lands in it: it was
-   * put there before the page was live, with no scroll for the page to hear.
-   * What keeps a box's scroll by its events (workspace/dock.svelte.ts) knew
-   * nothing of it, and a conversation moved into a split stood at its top.
+   * The scroller says where it stands, right behind a write that moves the
+   * view to another row: a place put (KeptPlace), the room before the rows
+   * going (OlderPages `keepPlace`). virtua and the pin go by the last scroll
+   * they heard, and the browser's own event for the write comes a frame
+   * later or several. When it comes it says nothing new: the offset is the
+   * one heard, and this component's own (`lastWrite`). A write to the tail
+   * needs none (`pinBottom`, `endMoved`): the pin writes it again for
+   * whatever moves it.
+   *
+   * Said once more as the list lands in it: it was put there before the page
+   * was live, with no scroll for the page to hear. What keeps a box's scroll
+   * by its events (workspace/dock.svelte.ts) knew nothing of it, and a
+   * conversation moved into a split stood at its top.
    */
   readonly sayWhere = (): void => {
     this.scroller?.dispatchEvent(new Event("scroll"));

@@ -161,6 +161,7 @@ export interface KeptPlaceHost {
     readonly listing: HTMLElement | undefined;
     readonly listStart: number;
     readonly pinBottom: () => void;
+    readonly sayWhere: () => void;
     readonly scroller: HTMLElement | undefined;
     readonly touchScroll: boolean;
     readonly viewHeight: number;
@@ -474,7 +475,7 @@ export class KeptPlace {
    * the rows of where the view had stood, and the frame between was blank.
    */
   readonly #drawPut = (): void => {
-    this.#host.pin.scroller?.dispatchEvent(new Event("scroll"));
+    this.#host.pin.sayWhere();
     flushSync();
   };
 
@@ -623,6 +624,12 @@ export class KeptPlace {
    * list is not drawn until it has stopped (see the reveal). virtua's own
    * `scrollToIndex` was no use here: after older history is shifted in front,
    * it chased the row to the end of the list.
+   *
+   * Put there, the view is said to stand there at once (ScrollPin `sayWhere`),
+   * as by the hold (`holdPlace`). The browser's own event for the write can
+   * come frames later. virtua corrected in between for the rows it had
+   * measured, from the last offset it had heard: a conversation opened at a
+   * message was thrown to its end, and the end kept as the reader's place.
    */
   restore(): boolean {
     const index = this.anchorIndex();
@@ -630,12 +637,16 @@ export class KeptPlace {
       return false;
     }
     this.#host.pin.atBottom = false;
-    return this.scrollToRow(
+    const moved = this.scrollToRow(
       index,
       "at" in this.resume
         ? this.seekInto(index, this.resume.terms)
         : this.#inList(this.resume).into
     );
+    if (moved) {
+      this.#host.pin.sayWhere();
+    }
+    return moved;
   }
 
   /**
@@ -784,6 +795,8 @@ export class KeptPlace {
           frames += 1;
           if (performance.now() < this.#turnUntil) {
             this.#drawPut();
+          } else {
+            this.#host.pin.sayWhere();
           }
         }
         const now = performance.now();
