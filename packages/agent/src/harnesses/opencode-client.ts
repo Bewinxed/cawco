@@ -347,37 +347,64 @@ export interface BackgroundRun {
 
 /**
  * What `client`'s server runs in the background now, `bornMs` its process's
- * start. A command is asked of the server itself: it is the server's child,
- * in a location the server has loaded, and only that server's `shell.list`
- * there names it. `job.list` alone is no answer: it reads the database's
- * rows, a neighbour's on the same database too, and one whose server died
- * under it stays `running` for good, as only OpenCode's own managed server
- * sweeps them (2.6.7: core/src/job/list.ts, session/execution/restart.ts;
- * seen with a server killed under a `sleep`). It names each command's
- * session, and what no other call lists (an image or a video being made, a
- * script), of which one started before this server can't be its own. A
- * subagent runs a turn, which `session.active` says.
+ * start. A command is asked of the server itself, whose `shell.list` names
+ * what it runs in a folder: in each it has loaded, and in the folder of a
+ * session whose command `job.list` calls running, for one that runs in
+ * OpenCode's own daemon goes on once its folder is let go (2.6.7:
+ * core/src/shell.ts `daemonNode`; each server has a daemon of its own).
+ *
+ * Asking in a folder that isn't loaded loads it, which starts its MCP
+ * servers, and it stays loaded (seen on 2.6.7). So that is asked only for a
+ * command started since this server was: CawCo hands no command from one
+ * server to the next, so an earlier one is another's.
+ *
+ * `job.list` alone is no answer: it reads the database's rows, a neighbour's
+ * on the same database too, and one whose server died under it stays
+ * `running` for good, as only OpenCode's own managed server sweeps them
+ * (core/src/job/list.ts, session/execution/restart.ts; seen with a server
+ * killed under a `sleep`). It names each command's session, and what no other
+ * call lists: an image or a video being made, a script. A subagent runs a
+ * turn, which `session.active` says.
+ *
+ * A workspace's own commands are not in it yet: CawCo's plugin runs those,
+ * and OpenCode lists none that a message moved aside
+ * (opencode-plugin-module.ts `asideShell`).
  */
 export const backgroundRuns = async (
   client: OpencodeClient,
   bornMs: number,
   options: { signal: AbortSignal }
 ): Promise<BackgroundRun[]> => {
-  const loaded = await client.debug.location.list(options);
-  const [jobs, ...shells] = await Promise.all([
+  const [loaded, jobs] = await Promise.all([
+    client.debug.location.list(options),
     client.experimental.job.list({ status: "running" }, options),
-    ...loaded.map(async ({ directory }) => {
+  ]);
+  const since = jobs.filter(({ time }) => time.started >= bornMs);
+  const owners = new Set(
+    since.flatMap(({ kind, sessionID }) =>
+      kind === "shell" ? [sessionID] : []
+    )
+  );
+  const homes = await Promise.all(
+    [...owners].map((id) => heldSession(client, id, options))
+  );
+  const folders = new Set([
+    ...loaded.map(({ directory }) => directory),
+    ...homes.flatMap((session) =>
+      session ? [session.location.directory] : []
+    ),
+  ]);
+  const shells = await Promise.all(
+    [...folders].map(async (directory) => {
       const listed = await client.shell.list(at(directory), options);
       return listed.data;
-    }),
-  ]);
+    })
+  );
   const sessionOf = new Map(jobs.map((job) => [job.id, job.sessionID]));
   return [
     ...shells.flat().map(({ id }) => ({ id, sessionID: sessionOf.get(id) })),
-    ...jobs.flatMap(({ id, kind, sessionID, time }) =>
-      kind !== "shell" && kind !== "subagent" && time.started >= bornMs
-        ? [{ id, sessionID }]
-        : []
+    ...since.flatMap(({ id, kind, sessionID }) =>
+      kind === "shell" || kind === "subagent" ? [] : [{ id, sessionID }]
     ),
   ];
 };
