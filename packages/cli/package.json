@@ -1,6 +1,6 @@
 {
   "name": "@cawco/cli",
-  "version": "0.1.22",
+  "version": "0.1.23",
   "type": "module",
   "bin": {
     "cawco": "./src/cli.ts"
