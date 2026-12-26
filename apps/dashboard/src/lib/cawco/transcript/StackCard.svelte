@@ -76,8 +76,9 @@
   /**
    * Its parts are up: from its rise's cue while it stands whole; and, built
    * with its pile, from its first frame where it stands in front, on a
-   * desk's screen or a phone's, so nothing in it comes up as the page
-   * settles.
+   * desk's screen or a phone's. It says when the person's focus and presses
+   * are its own; its words stand on it whatever it says, one piece with it,
+   * covered and uncovered by the pill's edge as it moves.
    */
   const up = $derived.by((): StackShown => {
     if (!(entry.stood && !entry.placed)) {
@@ -124,7 +125,7 @@
       laidIn.room === 0 ||
       (at.form === "whole" && !entry.leaving && at.top > 0)
     ) {
-      const bar = entry.kind === "ask" && entry.folded ? stack.bar : 0;
+      const bar = entry.barred ? pile.rowOf(entry) : 0;
       laidIn = { column: column + bar, room: room + bar };
     }
     return laidIn;
@@ -195,6 +196,9 @@
     get seen() {
       return pile === stack.showing;
     },
+    get walked() {
+      return entry.takes && entry.keys && entry.walked !== undefined;
+    },
     get draws() {
       return entry.draws;
     },
@@ -205,32 +209,33 @@
 
   /**
    * How a hand that pulls it down puts it away, as its own control does: an
-   * ask that folds to its bar, the plan and the list of what waits by their
-   * chips, the note and the project joined by their Close. None for a
-   * permission or an offer: only their answer ends them.
+   * ask that folds and the note to their bar, the plan and the list of what
+   * waits by their chips, the project joined by its Close. None for a
+   * permission alone or an offer: only their answer ends them.
    */
   const close = $derived.by((): PutAway | undefined => {
     const { surface } = entry;
     if (surface.kind === "ask") {
-      return askParksOf(surface.ask) ? foldAsk : undefined;
+      return askParksOf(surface.ask) ? foldToBar : undefined;
+    }
+    if (surface.kind === "note") {
+      return foldToBar;
     }
     return surface.kind === "plan" || surface.kind === "waiting"
       ? shutLayer
       : ownClose;
   });
-  const foldAsk = (): boolean => {
+  const foldToBar = (): void => {
     const { surface } = entry;
-    if (surface.kind === "ask") {
-      stack.foldAsk(surface.ask);
+    if (surface.kind === "ask" || surface.kind === "note") {
+      stack.foldToBar(surface);
     }
-    return true;
   };
-  const shutLayer = (): boolean => {
+  const shutLayer = (): void => {
     const { surface } = entry;
     if (surface.kind === "plan" || surface.kind === "waiting") {
       surface.layer.close();
     }
-    return true;
   };
   /** What sizes it: its handle and its title row, which scrolls nothing. */
   const SIZED_BY =
@@ -387,6 +392,10 @@
     "folds-arrival:inset-x-6",
   ] as const;
 
+  /** Its body cut to that narrower ground where it stands behind another: laid out as wide as the card in front, its head's controls stood past its small form. */
+  const sides = (depth: number) =>
+    depth > 0 ? `inset(-100vh ${STEP * depth}px)` : "none";
+
   // Where it stands, on the pile's clock: placed once it is measured (in
   // the room the stack has read), from where it is drawn each time after;
   // leaving, down into the pill and off the page once there.
@@ -428,9 +437,9 @@
    * The focus is on its way to it: from the card before it (ComposerStack
    * `handBack`), or from what opened it, gone with the press. Once it stands
    * whole and its parts are up it takes it, unless the person has put it
-   * somewhere since: a keyboard's goes to its first control, and after a
-   * finger or a mouse the card itself holds it, so no field in it brings up
-   * a phone's keyboard.
+   * somewhere since: a keyboard's goes to the control it walked here with,
+   * else to its first, and after a finger or a mouse the card itself holds
+   * it, so no field in it brings up a phone's keyboard.
    */
   $effect(() => {
     if (!(entry.takes && entry.shown && at.form === "whole" && entry.el)) {
@@ -439,11 +448,16 @@
     entry.takes = false;
     // Once the update that brings its parts up has let its body be reached.
     tick().then(() => {
-      const { body, el, keys } = entry;
+      const { body, el, keys, walked } = entry;
       if (!(el && focusIsLoose(document.activeElement, el))) {
         return;
       }
-      const first = keys && body ? firstControl(body) : null;
+      entry.walked = undefined;
+      const first =
+        keys && body
+          ? (body.querySelector<HTMLElement>(`[data-walks="${walked}"]`) ??
+            firstControl(body))
+          : null;
       first?.focus({ preventScroll: true });
       if (!first || document.activeElement !== first) {
         el.focus({ preventScroll: true });
@@ -544,8 +558,14 @@
     data-state={gripped ? "open" : "closed"}
     class={stepVariants({
       step: "up",
-      class: "relative isolate",
+      class: [
+        "relative isolate",
+        at.depth + folds.depth > 0 &&
+          "clip-path-(--sides) folds-arrival:clip-path-(--sides-folds)",
+      ],
     })}
+    style:--sides={sides(at.depth)}
+    style:--sides-folds={sides(folds.depth)}
     style:--stack-room={roomLength}
     {@attach written("inert", () => unreached)}
     {@attach (node: HTMLElement) => {
@@ -597,12 +617,13 @@
   {#if at.form === "small" || folds.form === "small"}
     <!-- Its small form: as wide as the card it names, in by the step its
          depth takes, one kit row tall; while its pile flows, on the screen
-         it is small on alone. -->
+         it is small on alone. It covers the head of the card it names, which
+         stands whole under it (`ground-here`). -->
     <div
       class={stepVariants({
         step: "up",
         class: [
-          "absolute top-0",
+          "absolute top-0 rounded-t-lg ground-here",
           INSETS[at.depth],
           at.form !== "small" && "hidden",
           folds !== at && [

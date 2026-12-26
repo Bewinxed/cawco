@@ -1907,7 +1907,6 @@ export const createServer = (
     settlePending: () => settlePending,
     touched: () => touched,
     usageCounter: () => usageCounter,
-    awayNotes: () => awayNotes,
     sessionItems: () => sessionItems,
     pullOwnersBackfill: () => pullOwnersBackfill,
     summarisers: () => summarisers,
@@ -4455,8 +4454,7 @@ export const createServer = (
     undefined
   );
   // The note each session that talks with the person wrote them while they
-  // were away, the card over its composer (away-notes.ts): what a stretch
-  // before kept goes as they go away again.
+  // were away, the card over its composer (away-notes.ts).
   const awayNotes = createAwayNotes({
     db,
     stretch: () => notifications.lastStretch(),
@@ -4469,11 +4467,6 @@ export const createServer = (
         payload: { kind: "away_note", instanceId, note } satisfies FramePayload,
       });
     },
-  });
-  notifications.onPerson((now, before) => {
-    if (now.state === "away" && before.state === "here") {
-      awayNotes.wentAway();
-    }
   });
   // A hub that just started has heard no machine yet: each gets the window a
   // machine that is updating gets (core handover.ts `hub-start`), since a

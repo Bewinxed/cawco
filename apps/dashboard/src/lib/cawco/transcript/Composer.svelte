@@ -5,7 +5,6 @@
   import { commonWords } from "@cawco/core/words/common";
   import { offerWords } from "@cawco/core/words/offers";
   import { paneSaidWords } from "@cawco/core/words/pane-said";
-  import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
   /**
    * The floating composer — a lifted shell holding the text input, the attach
@@ -48,6 +47,7 @@
   import {
     IconChevronUp,
     IconFolder,
+    IconMoonSleep,
     IconRefresh,
     IconSend,
     IconStop,
@@ -66,6 +66,7 @@
   import MentionField from "../find/MentionField.svelte";
   import { carriesFiles } from "../internal-drag";
   import { lendsKeys } from "../lent-keys";
+  import { minimizedCards, noteCardId } from "../minimized-cards.svelte";
   import type { PaneSaid } from "../pane-said.svelte";
   import { measureRoom } from "../presence";
   import type { SendExtras } from "../send-store";
@@ -80,6 +81,7 @@
   import { askSize } from "./ask-size.svelte";
   import ComposerStack from "./ComposerStack.svelte";
   import { CanvasLink } from "./canvas-link.svelte";
+  import { CardBar } from "./card-bar.svelte";
   import type { ComposerDraft } from "./composer-draft.svelte";
   import type { ComposerFleet } from "./composer-fleet";
   import { ComposerRecall } from "./composer-recall.svelte";
@@ -115,6 +117,7 @@
     askKeyOf,
     askParksOf,
     askReadsOf,
+    askShowsOf,
     askSummaryOf,
     type ComposerAsk,
     GrownAsk,
@@ -818,22 +821,70 @@
   /** A parked ask is the composer itself while it waits: it stands on the composer's stack, grown out of its pill. */
   const grown = new GrownAsk({
     ask: () => ask,
-    draft: () => draft,
     field: () => field,
     card: (key) => stack.showing?.cards.get(key),
-    handBack: (key, to) => {
-      const card = stack.showing?.cards.get(key);
-      if (card) {
-        stack.handBack(card, to);
-      }
-    },
     holds: () => stack.holdsAsk,
   });
+  /** Card `key` of the pile shown, as its bar reads it and hands its keys on. */
+  const barred = (key: () => string | null) => {
+    const card = () => stack.showing?.cards.get(key() ?? "");
+    return {
+      card,
+      handBack: (to: HTMLElement | null) => {
+        const gone = card();
+        if (gone) {
+          stack.handBack(gone, to);
+        }
+      },
+    };
+  };
+  /** The run of asks as its bar in the pill, the one in front's. */
+  const askFold = new CardBar({
+    ...barred(() => (ask ? askKeyOf(ask) : null)),
+    fold: () => ask?.run.fold(),
+    folded: () => grown.minimized,
+    raise: () => {
+      if (ask?.onraise) {
+        ask.onraise();
+      } else if (ask) {
+        ask.run.bring(askIdOf(ask));
+      }
+    },
+  });
+  /** The away note of the conversation written to, while it stands. */
+  const noteShown = $derived.by(() => {
+    const standing = stacks.find((row) => row.id === showing)?.awayNote;
+    return standing && !standing.goes ? standing.note : null;
+  });
+  const noteFolded = $derived(
+    !!noteShown && minimizedCards.has(noteCardId(noteShown))
+  );
+  /** The note as its bar in the pill, beside the asks' where both are folded. */
+  const noteFold = new CardBar({
+    ...barred(() => "note"),
+    fold: () => {
+      if (noteShown) {
+        minimizedCards.fold(noteCardId(noteShown));
+      }
+    },
+    folded: () => noteFolded,
+    raise: () => {
+      if (!noteShown) {
+        return;
+      }
+      minimizedCards.raise(noteCardId(noteShown));
+      // Pressed for, it stands over a question already up.
+      if (stack.showing?.standing) {
+        stack.showing.bring("note");
+      }
+    },
+  });
 
-  /** The away note as its card on the stack, behind the ask in the order: named by its title where it stands behind. */
+  /** The away note as its card on the stack, behind the ask in the order: named by its title where it stands behind; folded, kept built in the pill. */
   function noteSurface(conversation: string, standing: StackNote): NoteSurface {
     return {
       conversation,
+      folded: !standing.goes && minimizedCards.has(noteCardId(standing.note)),
       goes: standing.goes,
       id: "note",
       kind: "note",
@@ -848,7 +899,6 @@
     drawn: ComposerAsk,
     folded: boolean
   ): AskSurface {
-    const summary = askSummaryOf(drawn);
     return {
       ask: drawn,
       conversation,
@@ -857,11 +907,8 @@
       kind: "ask",
       reads: askReadsOf(drawn),
       draws: askDrawsOf(drawn),
-      label:
-        drawn.kind === "parked"
-          ? parkedWords.minimizedLabel(drawn.asker, summary)
-          : `Show the question from ${drawn.asker}: ${summary}`,
-      says: summary,
+      label: askShowsOf(drawn),
+      says: askSummaryOf(drawn),
       waits: true,
     };
   }
@@ -948,7 +995,8 @@
       conversations: () => stackConversations,
       dock: () => dockEl,
       field: () => field,
-      fold: (folded) => grown.handFold(folded),
+      fold: (surface) =>
+        (surface.kind === "ask" ? askFold : noteFold).fold({ byHand: true }),
       keys: () => paneVisible,
       pill: () => pill,
       reach: () => dockFoot.drawn,
@@ -1222,7 +1270,7 @@
     stack,
   });
   /**
-   * A question the reader minimized stands as the pill's first row; so does
+   * An ask the reader minimized stands as its bar in the pill's first row; so does
    * one that waited before the page came, while the page is arriving, drawn
    * alike by the server and the page whatever the screen (`arriving`): only
    * a phone shows it then (the bar's `phone:hidden`), and the composer
@@ -1231,18 +1279,19 @@
   const askedBar = $derived(
     !!(fleet && ask && grown.askParks && (grown.minimized || ask.arriving))
   );
-  /** The bar came in front with its conversation: it stands from that switch's first frame, with no fold for it to follow (design.css `asked-row`). */
+  /** The pill's first row holds a bar: the asks', the note's, or both side by side. */
+  const barsStand = $derived(askedBar || noteFolded);
+  /** The row came in front with its conversation: it stands from that switch's first frame, with no fold for it to follow (design.css `asked-bar`). */
   let barStands = $state(false);
   let barIn = untrack(() => showing);
-  /** The bar as last drawn, and whether the page was arriving then, when a screen but a phone's draws none. */
-  let barWas = untrack(() => ({
-    arriving: !!ask?.arriving,
-    stands: askedBar,
-  }));
+  /** A screen but a phone's draws no row while the page is arriving, but for the note's bar. */
+  const barsArrive = $derived(!!ask?.arriving && !noteFolded);
+  /** The row as last drawn, and whether the page was arriving then. */
+  let barWas = untrack(() => ({ arriving: barsArrive, stands: barsStand }));
   $effect.pre(() => {
     const now = showing;
-    const bar = askedBar;
-    const comes = !!ask?.arriving;
+    const bar = barsStand;
+    const comes = barsArrive;
     untrack(() => {
       barStands = bar && (barStands || now !== barIn);
       // Pressed in or out, with its conversation in front: the pill's height
@@ -1335,24 +1384,83 @@
 </script>
 
 <!-- A card's mark on its small form, where it stands behind another: the
-     agent's face, asking where the card waits on the person; the project
+     agent's face, asking; the away note's moon, on its bar too; the project
      offer's folder, the glyph its card leads with. -->
 {#snippet stackMark(surface: StackSurface)}
   {#if surface.kind === "offer"}
     <IconFolder class="size-icon-16" />
+  {:else if surface.kind === "note"}
+    <IconMoonSleep class="size-icon-16" />
   {:else if fleet}
-    <fleet.CawFace
-      size={16}
-      status={surface.kind === "ask" ? "needs-you" : "ready"}
-    />
+    <fleet.CawFace size={16} status="needs-you" />
   {/if}
+{/snippet}
+
+{#snippet askFace()}
+  {#if fleet}
+    <fleet.CawFace size={16} status="needs-you" />
+  {/if}
+{/snippet}
+{#snippet noteMoon()}
+  <IconMoonSleep class="size-icon-16" />
+{/snippet}
+
+<!-- A card folded to its bar in the pill's first row (CardBar): its mark, its words in one line, how many wait with it, and the chevron it comes back up by. -->
+{#snippet bar(of: {
+  /** It stands on a screen that folds what waited alone, while the page is arriving. */
+  arriving?: boolean;
+  class: string;
+  fold: CardBar;
+  label: string;
+  mark: Snippet;
+  more?: number;
+  shown: boolean;
+  slot: string;
+  /** The list of what waits stands over it. */
+  under?: boolean;
+  words: string;
+  /** Beside another bar: its words show only where the pill has the room. */
+  wordsFold?: boolean;
+})}
+  <button
+    data-slot={of.slot}
+    data-shown={of.shown || undefined}
+    data-under={of.under || undefined}
+    data-arriving={of.arriving || undefined}
+    data-stands={barStands || undefined}
+    aria-label={of.label}
+    class={[
+      "asked-shown asked-bar press-tint hitbox pointer-coarse:hitbox:touch-area focus-inset min-h-row-compact items-center gap-items rounded-xs border-none bg-transparent p-0 type-label",
+      of.class,
+    ]}
+    onclick={() => of.fold.raise()}
+    style:--asked-wait="{motionOk.current ? of.fold.foldLeft : 0}ms"
+    type="button"
+    bind:this={of.fold.chip}
+  >
+    <span
+      aria-hidden="true"
+      class="inline-grid flex-none place-items-center"
+      data-box>{@render of.mark()}</span
+    >
+    <span
+      class={[
+        "min-w-0 flex-auto overflow-clip text-start text-ellipsis whitespace-nowrap",
+        of.wordsFold && "@max-phone/asked:hidden",
+      ]}
+      dir="auto">{of.words}</span
+    >
+    {#if of.more}
+      <span data-slot="num" class="flex-none font-normal num">+{of.more}</span>
+    {/if}
+    <IconChevronUp aria-hidden="true" class="size-icon-16 flex-none" />
+  </button>
 {/snippet}
 
 <!-- An ask's card on the stack: the conversation's question, permission or
      pick. Its width is the container an ask lays its columns out by
      (theme.css `ask-columns`), its room the stack's over the pill
-     (`--ask-max`, `--ask-column`). Only the ask grown into says its place
-     in the run. -->
+     (`--ask-max`, `--ask-column`). -->
 {#snippet stackBody(
   surface: StackSurface,
   shown: StackShown,
@@ -1382,11 +1490,13 @@
       {@attach written("inert", () => surface.goes)}
       style:--card-column={column}
     >
-      <fleet.AwayNoteCard note={surface.note} shown={surface.goes || shown} />
+      <fleet.AwayNoteCard
+        note={surface.note}
+        onminimize={() => noteFold.fold()}
+      />
     </div>
   {:else if fleet && surface.kind === "ask"}
     {const drawn = $derived(surface.ask)}
-    {const here = $derived(askIdOf(drawn) === grown.askId)}
     <div
       data-slot="ask"
       class="@container/ask"
@@ -1404,24 +1514,22 @@
           onanswered={drawn.onanswered}
           piece={drawn.piece}
           onchoose={drawn.onchoose}
-          onminimize={() => grown.minimizeAsk(drawn)}
+          onminimize={() => askFold.fold()}
           onopen={drawn.onopen}
           onpick={drawn.onpick}
           onwords={drawn.onwords}
-          place={here ? grown.askPlace : null}
+          run={drawn.run}
           shown={shown === "folds" ? false : shown}
         />
       {:else}
         <fleet.Prompt
           asker={drawn.asker}
           onanswer={drawn.onanswer}
-          onminimize={askParksOf(drawn)
-            ? () => grown.minimizeAsk(drawn)
-            : undefined}
+          onminimize={askParksOf(drawn) ? () => askFold.fold() : undefined}
           ontaken={drawn.ontaken}
           pane={surface.conversation}
-          place={here ? grown.askPlace : null}
           request={drawn.request}
+          run={drawn.run}
           shown={shown === "folds" ? false : shown}
         />
       {/if}
@@ -1829,7 +1937,7 @@
           !!also ||
           findDock.finding ||
           findDock.leaving === "fade" ||
-          askedBar ||
+          barsStand ||
           !!saidHeld ||
           undefined}
         data-recalling={!!recalling.recall || undefined}
@@ -1990,68 +2098,67 @@
             </div></Unfold
           >
         {/if}
-        {#if ask && fleet && grown.askParks}
-          <!-- The minimized question, the pill's own first row over the
-               field: Caw's needs-you face, what it asks, and the chevron it
-               comes back up by. It is the composer's shape grown by one
+        {#if fleet && ((ask && grown.askParks) || noteShown)}
+          <!-- What is folded to its bar, the pill's own first row over the
+               field: the asks waiting, by the one in front (Caw's needs-you
+               face, what it asks, how many wait with it, the chevron it
+               comes back up by), and the note he left the person, by its
+               moon and its title. Folded together they share the one row:
+               the question keeps the room for its words, and the note
+               stands at the end, by its moon alone where the pill is a
+               phone's. It is the composer's shape grown by one
                row, one fill, one edge and the pill's corners, never a chip
                of its own standing on the pill (the owner's pin: a bar that
                did not merge with the composer). While the list of what
                waits on the person stands on the stack (waiting/WaitingCard)
-               it gives way under it: the list's first row is this same
-               question, one press from growing it. The card grows over it
-               as it fades. While the page is arriving
-               it stands on a phone alone, where the question folds to it;
-               anywhere else the composer is about to grow into the
-               question, and a row that came first stood the cards over it
-               up and down again. -->
-          {const summary = $derived(askSummaryOf(ask))}
-          <!-- Built with the parked question and kept, out of the pill's
-               rows while the question stands (design.css `asked-row`), so a
-               fold builds nothing: mounted at each fold, Caw's face and the
-               row were built in the press's frame and taken down at the
-               next. It rises once the card's fold is over (`--asked-wait`),
-               at once with motion reduced or a fold a hand made. -->
+               the asks' bar gives way under it: the list's first row is this
+               same question, one press from growing it. The card grows over
+               a bar as it fades. While the page is arriving
+               the asks' stands on a phone alone, where the question folds to
+               it; anywhere else the composer is about to grow into the
+               question, and a row that came first stood the cards over it up
+               and down again. -->
+          <!-- Each bar is built with its card and kept, out of the row while
+               the card stands (design.css `asked-bar`), so a fold builds
+               nothing: mounted at each fold, Caw's face and the row were
+               built in the press's frame and taken down at the next. It
+               rises once the card's fold is over (`--asked-wait`), at once
+               with motion reduced or a fold a hand made. -->
           <div
             data-slot="asked"
-            data-shown={askedBar || undefined}
-            data-under={stack.layer === "waiting" || undefined}
-            data-arriving={ask.arriving || undefined}
-            data-stands={barStands || undefined}
-            class="asked-row min-w-0 basis-full"
-            style:--asked-wait="{motionOk.current ? grown.foldLeft : 0}ms"
+            data-shown={barsStand || undefined}
+            data-arriving={barsArrive || undefined}
+            class="@container/asked asked-shown min-w-0 basis-full items-center gap-groups"
           >
-            <button
-              data-slot="asked-chip"
-              aria-label={ask.kind === "parked"
-                ? parkedWords.minimizedLabel(ask.asker, summary)
-                : `Show the question from ${ask.asker}: ${summary}`}
-              class="press-tint hitbox pointer-coarse:hitbox:touch-area focus-inset flex min-h-row-compact w-full min-w-0 items-center gap-items rounded-xs border-none bg-transparent p-0 type-label text-needs"
-              onclick={() => grown.restoreAsk()}
-              type="button"
-              bind:this={grown.askedChip}
-            >
-              <span
-                aria-hidden="true"
-                class="inline-grid flex-none place-items-center"
-                data-box
-              >
-                <fleet.CawFace size={16} status="needs-you" />
-              </span>
-              <span
-                class="min-w-0 flex-auto overflow-clip text-start text-ellipsis whitespace-nowrap"
-                dir="auto">{summary}</span
-              >
-              {#if ask.behind.length > 0}
-                <span data-slot="num" class="flex-none font-normal num"
-                  >+{ask.behind.length}</span
-                >
-              {/if}
-              <IconChevronUp
-                aria-hidden="true"
-                class="size-icon-16 flex-none"
-              />
-            </button>
+            {#if ask && grown.askParks}
+              {const summary = $derived(askSummaryOf(ask))}
+              {@render bar({
+                class: "min-w-0 flex-auto text-needs",
+                fold: askFold,
+                label: askShowsOf(ask),
+                mark: askFace,
+                more: ask.run.ids.length - 1,
+                shown: askedBar,
+                slot: "asked-chip",
+                under: stack.layer === "waiting",
+                arriving: !!ask.arriving,
+                words: summary,
+              })}
+            {/if}
+            {#if noteShown}
+              {@render bar({
+                class: askedBar
+                  ? "flex-none text-tx-2"
+                  : "min-w-0 flex-auto text-tx-2",
+                fold: noteFold,
+                label: awayNoteWords.show,
+                mark: noteMoon,
+                shown: noteFolded,
+                slot: "note-chip",
+                words: awayNoteWords.title,
+                wordsFold: askedBar,
+              })}
+            {/if}
           </div>
         {/if}
         {#if lead}

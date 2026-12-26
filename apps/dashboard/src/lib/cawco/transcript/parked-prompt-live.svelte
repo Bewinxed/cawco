@@ -1,11 +1,23 @@
+<script lang="ts" module>
+  import type { PendingPermission } from "../stores/sessions.svelte";
+
+  /** The page's word that the hub's list of asks moved while the run stands: `raise` joins it, `withdraw` leaves it, by request id. */
+  export const ASKS_MOVED = "parked-prompt-fixture:asks-moved";
+  export interface AsksMoved {
+    raise?: PendingPermission;
+    withdraw?: string;
+  }
+</script>
+
 <script lang="ts">
   /**
    * A session's conversation with a pick parked in its composer, as the
    * person meets it (ParkedPrompt.stories.ts): its turns, under them the
    * record of each pick already answered (ParkedRecord, at the call that
    * put it), and the real composer (Composer, the app's fleet) grown into
-   * the first ask waiting: the agent's question, which holds its turn,
-   * ahead of the picks, then the oldest pick, the rest queued behind it.
+   * the first ask waiting: the asks that hold a turn, the agent's own and
+   * its delegates', ahead of the picks, each walked to in its card's head
+   * (ask-run.svelte.ts).
    *
    * A direction's drawing is the well the composer draws it in
    * (DirectionWell); where the product frames the graph's stage page in it,
@@ -30,13 +42,13 @@
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import MessageBody from "#lib/cawco/MessageBody.svelte";
-  import { minimizedAsks } from "#lib/cawco/minimized-asks.svelte.js";
+  import { minimizedCards } from "#lib/cawco/minimized-cards.svelte.js";
   import Turn from "#lib/cawco/turn/Turn.svelte";
   import Who from "#lib/cawco/turn/Who.svelte";
   import { track } from "#lib/platform/track.js";
   import type { AnswerHeard } from "../decisions/host/page.svelte";
   import type { DirectionDrawing } from "../graph/DirectionWell.svelte";
-  import type { PendingPermission } from "../stores/sessions.svelte";
+  import { AskRun } from "./ask-run.svelte";
   import Composer from "./Composer.svelte";
   import { ComposerDraft } from "./composer-draft.svelte";
   import { composerFleet } from "./composer-fleet";
@@ -50,6 +62,7 @@
     settled = [],
     questions = [],
     gate = null,
+    also = [],
     drawing = "drawn",
     picked = null,
     minimized = false,
@@ -64,6 +77,8 @@
     questions?: UserQuestion[];
     /** A permission the agent waits on in place of a question: it holds its turn as one does. */
     gate?: PendingPermission | null;
+    /** The asks waiting after those, each by who asks it (its `presentation.asker`): a delegate's question or permission, handed up here. */
+    also?: PendingPermission[];
     /** How the graph's stage draws each direction. */
     drawing?: "drawn" | "loading" | "failed";
     /** A direction picked on the graph while the pick stands here, by its name. */
@@ -85,8 +100,10 @@
 
   /** The picks answered here, as the hub's next list would hold them: each its record. */
   let answered = $state<ParkedItem[]>([]);
-  /** The question answered here. */
+  /** The asks answered here or withdrawn, by request id. */
   const asked = new SvelteSet<string>();
+  /** Those raised since the story started. */
+  let raised = $state.raw<PendingPermission[]>([]);
   /** Each artifact's choices as its doc holds them: what a pick here writes. */
   let choices = $state<Record<string, Record<string, ChoiceEntry>>>({});
 
@@ -95,9 +112,28 @@
     track(again);
     track(items);
     track(gate);
+    track(also);
     answered = [];
     choices = {};
+    raised = [];
     asked.clear();
+  });
+
+  $effect(() => {
+    const heard = (event: Event) => {
+      if (!(event instanceof CustomEvent)) {
+        return;
+      }
+      const { raise, withdraw }: AsksMoved = event.detail;
+      if (raise) {
+        raised = [...raised, raise];
+      }
+      if (withdraw) {
+        asked.add(`${withdraw}-${frame}`);
+      }
+    };
+    addEventListener(ASKS_MOVED, heard);
+    return () => removeEventListener(ASKS_MOVED, heard);
   });
 
   const entry = (patch: Partial<ChoiceEntry>): ChoiceEntry => ({
@@ -185,78 +221,97 @@
     ];
   }
 
-  /** The agent's question still waits: it comes up first. */
-  const questionWaits = $derived(
-    (questions.length > 0 || gate !== null) && !asked.has("q")
+  /** The asks that hold a turn, in the order they were raised, each drawing's ids its own. */
+  const requests = $derived(
+    [
+      ...(questions.length > 0
+        ? [
+            {
+              heard: 0,
+              instanceId: SESSION,
+              requestId: "r-question",
+              toolName: "AskUserQuestion",
+              input: { questions },
+              presentation: {
+                asker: AGENT,
+                changes: [],
+                fields: [],
+                summary: questions[0].question,
+              },
+            },
+          ]
+        : []),
+      ...(gate
+        ? [{ ...gate, presentation: { ...gate.presentation, asker: AGENT } }]
+        : []),
+      ...also,
+      ...raised,
+    ]
+      .map((one) => ({ ...one, requestId: `${one.requestId}-${frame}` }))
+      .filter((one) => !asked.has(one.requestId))
   );
 
-  const ask = $derived.by((): ComposerAsk | null => {
-    const [first] = waiting;
-    const behind = waiting.slice(questionWaits ? 0 : 1).map(parkedId);
-    if (first && !questionWaits) {
-      const kept = choices[first.artifact.id] ?? {};
-      return {
-        kind: "parked",
-        item: first,
-        asker: AGENT,
-        behind,
-        choices: there
-          ? { ...kept, picked: entry({ value: there.key }) }
-          : kept,
-        elsewhere: there?.said ?? null,
-        drawing: direction,
-        piece: cardPiece,
-        onpick: (key) => {
-          choices[first.artifact.id] = {
-            ...kept,
-            picked: entry({ value: key }),
-          };
-          return null;
-        },
-        onchoose: (card, change) => {
-          choices[first.artifact.id] = {
-            ...kept,
-            [card]: entry({ ...kept[card], ...change }),
-          };
-          return null;
-        },
-        onwords: (words) => {
-          const key = first.kind === "directions" ? "picked" : first.card.id;
-          choices[first.artifact.id] = {
-            ...kept,
-            [key]: entry({ ownWords: true, note: words }),
-          };
-          return null;
-        },
-        onanswered: () => answer(first),
-        // The fixture has no panel: an open is answered with nothing.
-        onopen: () => Promise.resolve(null),
-      };
-    }
-    if (!questionWaits) {
-      return null;
-    }
+  /** Pick `item`, as the pane hands it to the composer. */
+  const pickAsk = (item: ParkedItem): ComposerAsk => {
+    const kept = choices[item.artifact.id] ?? {};
+    const here = item === waiting[0] ? there : null;
     return {
+      kind: "parked",
+      item,
       asker: AGENT,
-      behind,
-      onanswer: () => {
-        asked.add("q");
+      run,
+      choices: here ? { ...kept, picked: entry({ value: here.key }) } : kept,
+      elsewhere: here?.said ?? null,
+      drawing: direction,
+      piece: cardPiece,
+      onpick: (key) => {
+        choices[item.artifact.id] = { ...kept, picked: entry({ value: key }) };
         return null;
       },
-      request: gate ?? {
-        heard: 0,
-        instanceId: SESSION,
-        requestId: `r-question-${frame}`,
-        toolName: "AskUserQuestion",
-        input: { questions },
-        presentation: {
-          asker: AGENT,
-          changes: [],
-          fields: [],
-          summary: questions[0].question,
-        },
+      onchoose: (card, change) => {
+        choices[item.artifact.id] = {
+          ...kept,
+          [card]: entry({ ...kept[card], ...change }),
+        };
+        return null;
       },
+      onwords: (words) => {
+        const key = item.kind === "directions" ? "picked" : item.card.id;
+        choices[item.artifact.id] = {
+          ...kept,
+          [key]: entry({ ownWords: true, note: words }),
+        };
+        return null;
+      },
+      onanswered: () => answer(item),
+      // The fixture has no panel: an open is answered with nothing.
+      onopen: () => Promise.resolve(null),
     };
+  };
+
+  /** What waits, walked as the pane walks it. */
+  const run: AskRun = new AskRun({
+    stands: () => ask !== null,
+    waiting: () => [
+      ...requests.map((one) => one.requestId),
+      ...waiting.map(parkedId),
+    ],
+  });
+  const ask = $derived.by((): ComposerAsk | null => {
+    const request = requests.find((one) => one.requestId === run.front);
+    if (request) {
+      return {
+        asker: request.presentation.asker,
+        onanswer: () => {
+          asked.add(request.requestId);
+          return null;
+        },
+        request,
+        run,
+      };
+    }
+    const item = waiting.find((one) => parkedId(one) === run.front);
+    return item ? pickAsk(item) : null;
   });
 
   // Folded to its bar as the story opens, when the story says so.
@@ -265,7 +320,7 @@
     const fold = minimized;
     if (first) {
       // Untracked: the store reads its own set as it writes.
-      untrack(() => minimizedAsks.set(parkedId(first), fold));
+      untrack(() => minimizedCards[fold ? "fold" : "raise"](parkedId(first)));
     }
   });
 

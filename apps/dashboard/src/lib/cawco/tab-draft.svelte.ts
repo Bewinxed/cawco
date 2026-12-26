@@ -6,7 +6,7 @@
  * job's own progress is never kept here; the surface reads it from the hub.
  * A secret is never put in one: the surface asks for it again.
  *
- * sessionStorage, as the minimized question bar (`minimized-asks.svelte.ts`):
+ * sessionStorage, as the minimized question bar (`minimized-cards.svelte.ts`):
  * it survives a reload in this tab and is told to no other, whose reader did
  * not start the work there. Every change is written as it happens, once its
  * holder keeps it ({@link TabDraft.keep}): making one only reads what the tab

@@ -5433,8 +5433,8 @@ export const sessionLines = sqliteTable(
 /**
  * The note a session that talks with the person wrote them while they were
  * away (core away-note.ts, away-notes.ts), one a session, standing over its
- * composer until they put it away or go away again: in its own words, the
- * card's whole content.
+ * composer until they close it or the session writes a newer one: in its own
+ * words, the card's whole content.
  */
 export const awayNotes = sqliteTable("away_notes", {
   instanceId: sessionColumn("instance_id")
@@ -5442,7 +5442,11 @@ export const awayNotes = sqliteTable("away_notes", {
     .references(() => instances.id, { onDelete: "cascade" }),
   /** Markdown, as the session wrote it. */
   note: text("note").notNull(),
-  /** When the person went away: the stretch it was written in (db presence.ts `AwayStretch`). */
+  /**
+   * When the person went away: the stretch it was written in (db presence.ts
+   * `AwayStretch`). A hub before 0.1.23 shows a note only within its
+   * stretch, and a rollback brings one back.
+   */
   since: timestamp("since").notNull(),
   /** When the session last wrote it. */
   at: timestamp("at").notNull(),

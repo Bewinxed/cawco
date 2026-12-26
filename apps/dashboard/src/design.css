@@ -1315,28 +1315,41 @@
   }
 }
 
-/* A minimized question's row on the composer's pill (Composer's `asked`),
-   built with the parked question and kept: out of the pill's rows while the
-   question stands, so a fold builds nothing. Shown (`data-shown`) from the
+/* The composer's pill's row of bars (Composer's `asked`), the asks and the
+   away note folded there side by side, and each bar in it: out of the
+   layout while it does not stand (`data-shown`). While the page is arriving
+   (`data-arriving`) it stands on a screen that folds the question that
+   waited to its bar alone (`folds-arrival`, the page's own rule). */
+@utility asked-shown {
+  display: flex;
+  &:not([data-shown]) {
+    display: none;
+  }
+  &[data-shown][data-arriving] {
+    display: none;
+    @variant folds-arrival {
+      display: flex;
+    }
+  }
+}
+
+/* One bar in that row, built with its card and kept: out of the row while
+   the card stands, so a fold builds nothing. Shown (`data-shown`) from the
    press that folds the card, it comes in once the card's fold has landed
-   (`--asked-wait`, GrownAsk `foldLeft`: the fold speeds up as it goes and
+   (`--asked-wait`, CardBar `foldLeft`: the fold speeds up as it goes and
    reaches the pill only in its last frames, 210 of its 220ms at 390), so
    the two never stand in one place at once, coming up 8px as it fades in
-   over --duration-fast, as the card's own parts come up (Prompt `.part`);
-   with motion reduced, the fade alone, with no wait. It leaves the pill's
+   over --duration-fast; with motion reduced, the fade alone, with no wait. It leaves the pill's
    rows at once at the press that brings the card back: fading out, it stood
    on the field's own line. Under the list of what waits (`data-under`) it
    fades out where it stands. While the page is arriving (`data-arriving`)
-   it stands on a screen that folds the question that waited to its bar
-   alone (`folds-arrival`, the page's own rule), and is drawn where it
+   it stands as its row does, and is drawn where it
    stands with the page: it comes in only once the page is there. One that
    comes in front with its conversation (`data-stands`) stands from the
    switch's first frame. */
-@utility asked-row {
-  display: none;
+@utility asked-bar {
   opacity: 0;
   &[data-shown] {
-    display: flex;
     opacity: 1;
     translate: 0 0;
     transition:
@@ -1361,12 +1374,6 @@
     transition:
       opacity var(--duration-base) var(--ease-out),
       visibility 0s linear var(--duration-base);
-  }
-  &[data-shown][data-arriving] {
-    display: none;
-    @variant folds-arrival {
-      display: flex;
-    }
   }
 }
 

@@ -6,9 +6,10 @@
  * composer draws it whole and nothing else: the hub adds nothing to it, and
  * a session that wrote none draws no card.
  *
- * One note a session for the stretch it was written in: each call replaces
- * it. It stands until the person puts it away, by its Close or by writing to
- * the session, or until they go away again.
+ * One note a session: each call replaces it. It stands until the person
+ * closes it or the session writes a newer one. They can fold it to its bar
+ * on the composer, and their message to the session folds it so (dashboard
+ * minimized.svelte.ts).
  *
  * A module of its own: injected.ts, whose presence line names the tool,
  * loads while harness.ts does (as no-reply.ts).

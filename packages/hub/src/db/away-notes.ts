@@ -4,19 +4,17 @@
  */
 
 import type { AwayNote } from "@cawco/core/away-note";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { awayNotes } from "./schema";
 
 export interface AwayNotesDb {
+  /** Every session's note. */
+  readonly all: () => AwayNote[];
   /** Lets session `instanceId`'s note go; with `at`, only while it is the one written then. Whether one went. */
   readonly drop: (instanceId: string, at?: Date) => boolean;
-  /** Lets go of every note written in a stretch other than the one that began at `since`: the sessions whose note went. */
-  readonly dropBesides: (since: Date) => string[];
-  /** The notes written in the stretch that began at `since`. */
-  readonly of: (since: Date) => AwayNote[];
-  /** Session `instanceId`'s note from the stretch that began at `since`; null with none. */
-  readonly on: (instanceId: string, since: Date) => AwayNote | null;
+  /** Session `instanceId`'s note; null with none. */
+  readonly on: (instanceId: string) => AwayNote | null;
   /** Session `instanceId`'s note, written in the stretch that began at `since`: the one it kept before is replaced. */
   readonly write: (
     instanceId: string,
@@ -34,20 +32,12 @@ const told = (row: typeof awayNotes.$inferSelect): AwayNote => ({
 });
 
 export const awayNotesDb = (db: BunSQLiteDatabase): AwayNotesDb => ({
-  of: (since) =>
-    db
-      .select()
-      .from(awayNotes)
-      .where(eq(awayNotes.since, since))
-      .all()
-      .map(told),
-  on: (instanceId, since) => {
+  all: () => db.select().from(awayNotes).all().map(told),
+  on: (instanceId) => {
     const row = db
       .select()
       .from(awayNotes)
-      .where(
-        and(eq(awayNotes.instanceId, instanceId), eq(awayNotes.since, since))
-      )
+      .where(eq(awayNotes.instanceId, instanceId))
       .get();
     return row ? told(row) : null;
   },
@@ -73,11 +63,4 @@ export const awayNotesDb = (db: BunSQLiteDatabase): AwayNotesDb => ({
       )
       .returning({ instanceId: awayNotes.instanceId })
       .all().length > 0,
-  dropBesides: (since) =>
-    db
-      .delete(awayNotes)
-      .where(ne(awayNotes.since, since))
-      .returning({ instanceId: awayNotes.instanceId })
-      .all()
-      .map((row) => row.instanceId),
 });

@@ -1818,6 +1818,37 @@ public enum Words {
 
         public static let previousQuestion = "Back"
 
+        /// Which of them the card shows, beside its words.
+        public static func part(at: Int, of: Int) -> String {
+            "Part \(at) of \(of)"
+        }
+
+        /// An ask's place among all those waiting on the conversation, in its card's head: as drawn, and read out.
+        public static func place(at: Int, of: Int) -> String {
+            "\(at) of \(of)"
+        }
+
+        public static func waitingAt(at: Int, of: Int) -> String {
+            "\(at) of \(of) waiting"
+        }
+
+        /// To the ask on either side of it.
+        public static let previousWaiting = "Previous one waiting"
+
+        public static let nextWaiting = "Next one waiting"
+
+        /// Folds an ask, and those waiting with it, to their bar on the composer.
+        public static let minimize = "Minimize"
+
+        /// The bar's name, by what it asks: brings it back up.
+        public static func showQuestion(who: String, what: String) -> String {
+            "Show the question from \(who): \(what)"
+        }
+
+        public static func showRequest(who: String, what: String) -> String {
+            "Show the request from \(who): \(what)"
+        }
+
         /// A question card's grips on a desk, read out: its height, and the split between what is read and the answer.
         public static let resizeCard = "Resize the question"
 

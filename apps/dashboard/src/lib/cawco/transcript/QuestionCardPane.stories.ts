@@ -38,7 +38,7 @@ export const Pane700 = { args: { pane: 700 } };
 export const ShortContext = { args: { questions: REFUND_WINDOW } };
 
 /** The card's minimize, at the end of its title row. */
-const MINIMIZE = '[aria-label="Minimize question"]';
+const MINIMIZE = '[aria-label="Minimize"]';
 /** Its bar on the pill, which brings the card back. */
 const RESTORE = '[data-slot="asked-chip"]';
 /** The longest a play waits for what it presses to be drawn. */

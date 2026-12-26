@@ -335,7 +335,7 @@ export const OWNED_ROWS = [
     fold: "once",
     carry: {
       stays:
-        "Its own words to the person, shown on its page until they read it.",
+        "Its own words to the person, shown on its page until they close it.",
     },
   },
   { column: lineAnchors.instanceId, fold: "move", carry: STAYS.told },

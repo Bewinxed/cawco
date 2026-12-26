@@ -14,7 +14,7 @@
    * The composer, the chip, the card, the list and the ring are the
    * product's; the composer's fleet is the app's (composer-fleet.ts).
    * `asked`: the agent's question
-   * folded to its bar on the tray row (minimized-asks.svelte.ts), the chip
+   * folded to its bar on the tray row (minimized-cards.svelte.ts), the chip
    * beside it.
    *
    * A row's press lands where the pane sends it (session-waiting.svelte.ts
@@ -35,7 +35,7 @@
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
   import CawFace from "#lib/cawco/home/CawFace.svelte";
   import MessageBody from "#lib/cawco/MessageBody.svelte";
-  import { minimizedAsks } from "#lib/cawco/minimized-asks.svelte.js";
+  import { minimizedCards } from "#lib/cawco/minimized-cards.svelte.js";
   import PlanPane from "#lib/cawco/plan/PlanPane.svelte";
   import PlanRing from "#lib/cawco/plan/PlanRing.svelte";
   import CoverState from "#lib/cawco/preview/CoverState.svelte";
@@ -43,6 +43,7 @@
   import pagePhone from "#lib/cawco/preview/fixtures/title-bars-close-phone.webp";
   import SideSurface from "#lib/cawco/side/SideSurface.svelte";
   import { plansState } from "#lib/cawco/stores/plans.svelte.js";
+  import { AskRun } from "#lib/cawco/transcript/ask-run.svelte.js";
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { ComposerDraft } from "#lib/cawco/transcript/composer-draft.svelte.js";
   import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
@@ -149,7 +150,7 @@
     if (isAsk(row)) {
       shown = false;
       if (row.kind !== "connect" && ask) {
-        minimizedAsks.set(askIdOf(ask), false);
+        run.bring(askIdOf(ask));
       }
       return;
     }
@@ -163,6 +164,10 @@
     }
   });
 
+  const run: AskRun = new AskRun({
+    stands: () => ask !== null,
+    waiting: () => (asked && !taken.has("r-question") ? ["r-question"] : []),
+  });
   /** The question folded to its bar, as the hub parks an AskUserQuestion. */
   const ask = $derived.by((): ComposerAsk | null => {
     if (!asked || taken.has("r-question")) {
@@ -196,7 +201,7 @@
     return {
       request,
       asker: request.presentation.asker,
-      behind: [],
+      run,
       onanswer: () => {
         taken.add(request.requestId);
         return null;
@@ -208,7 +213,7 @@
     if (asked) {
       const fold = landed !== "ask";
       // Untracked: the store reads its own set as it writes, and the story's fold would answer every later press.
-      untrack(() => minimizedAsks.set("r-question", fold));
+      untrack(() => minimizedCards[fold ? "fold" : "raise"]("r-question"));
       if (landed === "ask") {
         shown = false;
       }

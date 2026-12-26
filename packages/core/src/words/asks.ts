@@ -177,6 +177,21 @@ export const askWords = {
   /** Several questions in one ask, answered one at a time: on to the next, and back to the one before. */
   nextQuestion: "Next",
   previousQuestion: "Back",
+  /** Which of them the card shows, beside its words. */
+  part: (at: number, of: number) => `Part ${at} of ${of}`,
+  /** An ask's place among all those waiting on the conversation, in its card's head: as drawn, and read out. */
+  place: (at: number, of: number) => `${at} of ${of}`,
+  waitingAt: (at: number, of: number) => `${at} of ${of} waiting`,
+  /** To the ask on either side of it. */
+  previousWaiting: "Previous one waiting",
+  nextWaiting: "Next one waiting",
+  /** Folds an ask, and those waiting with it, to their bar on the composer. */
+  minimize: "Minimize",
+  /** The bar's name, by what it asks: brings it back up. */
+  showQuestion: (who: string, what: string) =>
+    `Show the question from ${who}: ${what}`,
+  showRequest: (who: string, what: string) =>
+    `Show the request from ${who}: ${what}`,
   /** A question card's grips on a desk, read out: its height, and the split between what is read and the answer. */
   resizeCard: "Resize the question",
   resizeColumns: "Resize the context beside the question",

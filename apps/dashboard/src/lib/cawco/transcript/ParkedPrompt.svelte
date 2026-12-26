@@ -21,7 +21,8 @@
    *   and Other as its last option, drawn bare on the composer's surface
    *   (parked/ParkedDecision). What it and its options show is drawn as on the
    *   page, in the row the composer grows to hold, its reason under them. A
-   *   press picks; a several-pick card picks until Answer. An `enlarged`
+   *   press picks; a several-pick card's picks are its draft until Answer
+   *   keeps them on its page, since one kept there answers it. An `enlarged`
    *   card's options show more than a composer reads: they stand in words,
    *   and Open to decide opens its page.
    *
@@ -33,9 +34,7 @@
    * line goes back to waiting, its words unsent.
    *
    * Picked where it lives meanwhile, the chosen option is drawn chosen and
-   * the line says where, before the composer folds back. Its title, body and
-   * foot come up with the shape one after another and sink back as it folds,
-   * as the question's do (Prompt).
+   * the line says where, before the composer folds back.
    */
   import type { ChoiceEntry } from "@cawco/core/choices";
   import type { CanvasPiece, PreviewPiece } from "@cawco/core/option-pieces";
@@ -52,14 +51,12 @@
   import { parkedWords as words } from "@cawco/core/words/parked";
   import { type Snippet, setContext, tick, untrack } from "svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
-  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
     OptionGroup,
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
-  import { IconCheck, IconChevronDown } from "#lib/icons.js";
-  import { staggered } from "#lib/platform/motion/curves.svelte.js";
+  import { IconCheck } from "#lib/icons.js";
   import { openField } from "#lib/platform/open-field.js";
   import { track } from "#lib/platform/track.js";
   import AnswerField from "../AnswerField.svelte";
@@ -77,7 +74,9 @@
   import ParkedDecision from "../parked/ParkedDecision.svelte";
   import { sessionAgentMark } from "../session-status";
   import AskDivider from "./AskDivider.svelte";
+  import AskHeadControls from "./AskHeadControls.svelte";
   import { askNeeds } from "./ask-needs.svelte";
+  import type { AskRun } from "./ask-run.svelte";
   import { askSize as size } from "./ask-size.svelte";
   import { focusIsLoose, stackHold } from "./composer-stack.svelte";
   import { parkedReads, rowDrawnOf } from "./grown-ask.svelte";
@@ -88,7 +87,7 @@
   let {
     item,
     asker = "the agent",
-    place = null,
+    run,
     shown = false,
     choices,
     elsewhere = null,
@@ -104,8 +103,8 @@
     /** The item, as the hub listed it. */
     item: ParkedItem;
     asker?: string;
-    /** Where it stands among the asks waiting ("2 of 3"); none when it is alone. */
-    place?: { at: number; of: number } | null;
+    /** The asks waiting on its conversation, which its head walks; none outside a composer. */
+    run?: AskRun;
     /** Whether what stands in the shape is up. */
     shown?: boolean | "desk";
     /** Its artifact's choices as its doc holds them now: a pick or note made where it lives shows here at once. */
@@ -245,23 +244,22 @@
 
   /* ---- a decision card --------------------------------------------- */
 
-  /** The note typed here, kept with the pick; the page's own until then. Never sent alone: words without a pick are the Other line's. */
-  let note = $state("");
   const cardId = $derived(item.kind === "card" ? item.card.id : "");
-  /** The card's entry as its page keeps it, the note typed here over its own. */
+  /** The card's entry as its page keeps it, the picks made here and not sent over its own. */
   const cardEntry = $derived.by((): ChoiceEntry | undefined => {
     const kept = choices[cardId];
-    return note === ""
+    const { options } = draft.value;
+    return options.length === 0
       ? kept
       : {
-          options: kept?.options ?? [],
-          note,
+          options,
+          note: kept?.note ?? null,
           value: null,
           pageHash: kept?.pageHash ?? "",
           at: kept?.at ?? "",
         };
   });
-  const chosen = $derived(cardEntry?.options ?? []);
+  const chosen = $derived(draft.value.options);
 
   /** The widths of what a card's options share, as their wells say them. */
   const sharedDrawn = hearWidths();
@@ -290,10 +288,8 @@
     },
     picks: () => (cardEntry ? { ...choices, [cardId]: cardEntry } : choices),
     bridge: () => ({
-      note: (_choice, text) => {
-        note = text;
-        return Promise.resolve();
-      },
+      // Drawn bare, the card shows no note (Decision `bare`).
+      note: () => Promise.resolve(),
       // Its dials' values, kept on its page as the page keeps them.
       set: (key, value) => {
         writing = "values";
@@ -304,36 +300,27 @@
     pick: (choice, options) => {
       // A pick is the answer: the line's words go back to waiting, unsent.
       draft.value.otherOpen = false;
-      writing = "pick";
-      refused = onchoose(choice, { options });
-      if (refused !== null) {
+      // One pick answers the card; several wait for Answer.
+      if (item.kind === "card" && item.card.multiple) {
+        draft.value.options = options;
         return;
       }
-      if (note.trim() !== "") {
-        refused = onchoose(choice, { note });
-      }
-      // One pick answers the card; several wait for Answer.
-      if (
-        refused === null &&
-        item.kind === "card" &&
-        !item.card.multiple &&
-        options.length > 0
-      ) {
+      writing = "pick";
+      refused = onchoose(choice, { options });
+      if (refused === null && options.length > 0) {
         onanswered();
       }
     },
   });
 
-  /** Answer: his own words when the line holds them; else a several-pick card's picks, its note with them. */
+  /** Answer: his own words when the line holds them; else a several-pick card's picks. */
   function answer() {
     if (ownAnswer) {
       answerInWords();
       return;
     }
     writing = "pick";
-    if (note.trim() !== "") {
-      refused = onchoose(cardId, { note });
-    }
+    refused = onchoose(cardId, { options: [...chosen] });
     if (refused === null) {
       onanswered();
     }
@@ -403,6 +390,9 @@
       return;
     }
     untrack(async () => {
+      if (hold?.walked) {
+        return;
+      }
       await tick();
       const active = document.activeElement;
       // Under a finger there are no digits to press, and no ring is drawn.
@@ -426,9 +416,6 @@
       ? words.pickFrom(asker)
       : words.decisionFrom(asker)
   );
-  /** The part classes every part of the card comes up with (Prompt's). */
-  const PART =
-    "opacity-0 transition-fade-slide motion-safe:translate-y-2 prompt-shown:opacity-100 prompt-shown:translate-none prompt-shown:delay-(--part-delay)";
 </script>
 
 <!-- The grown shape is the surface (Composer draws it): the card is what
@@ -462,9 +449,7 @@
     data-ask-title
     class={[
       "flex items-center gap-inside px-inset pt-inset mark-line type-label text-tx [&>[data-slot=glyph]]:mark-room",
-      PART,
     ]}
-    style:--part-delay={staggered(0)}
   >
     <!-- The asking session's own mark, as every ask is headed (Prompt):
          the title's words say what kind of pick it is. -->
@@ -479,41 +464,17 @@
       class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
       data-slot="title">{title}</span
     >
-    {#if place && place.of > 1}
-      <Badge class="ms-auto flex-none" data-box data-num figures="tabular"
-        >{place.at} of {place.of}</Badge
-      >
-    {/if}
-    {#if onminimize}
-      <Button
-        aria-label="Minimize"
-        class={[
-          "hitbox pointer-coarse:hitbox:touch-area -my-inside flex-none",
-          !(place && place.of > 1) && "ms-auto",
-        ]}
-        data-box
-        margin="beside-num"
-        onclick={onminimize}
-        size="icon-xs"
-        title="Minimize"
-        tone="muted"
-        variant="ghost"
-      >
-        <IconChevronDown />
-      </Button>
-    {/if}
+    <AskHeadControls id={itemId} {onminimize} {run} />
   </h2>
 
   <div
     class={[
       "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto px-inset pt-groups fold-room-groups",
-      PART,
     ]}
     data-ask-body
     data-slot="body"
     bind:this={body}
     data-needs="body"
-    style:--part-delay={staggered(1)}
   >
     {#if item.kind === "directions"}
       <!-- The kit's option card: its ask heading it, each direction side by
@@ -577,10 +538,9 @@
     <div
       bind:this={foot}
       data-needs="foot"
-      class={["flex-none px-inset pb-groups", PART]}
+      class="flex-none px-inset pb-groups"
       data-ask-foot
       data-slot="foot"
-      style:--part-delay={staggered(2)}
     >
       {#if elsewhere}
         <p

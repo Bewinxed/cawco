@@ -200,14 +200,6 @@ export class ComposerDraft {
    */
   focusWanted = $state(false);
   /**
-   * The asks answered in this conversation's composer since the first of a
-   * run came up ("2 of 3"): kept with the draft, so a composer drawn again
-   * (a phone's sheet closed and opened) goes on counting where it was.
-   */
-  askRun = $state(0);
-  /** The ask of that run its composer took up last, by its id: counted once it waits no more. */
-  askTaken: string | null = null;
-  /**
    * The message last emptied into a send, kept whole until the hub takes it
    * (`settle`). A reload in that gap, or after the send failed, brings it
    * back rather than losing it.
