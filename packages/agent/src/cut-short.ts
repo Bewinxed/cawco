@@ -41,6 +41,7 @@ import {
 import { join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import { everyName } from "@cawco/core/path-words";
 import {
   workspaceCarriesDir,
   workspaceCreateFile,
@@ -85,7 +86,7 @@ import {
   viewPath,
   workOf,
 } from "./layer";
-import { tellFirst } from "./read-first";
+import { listOf, tellFirst } from "./read-first";
 import { removeTree } from "./remove-tree";
 import { errorText } from "./session-log";
 import { wayFrom } from "./text-names";
@@ -682,9 +683,14 @@ export const tellPutBack = async (id: string, dir: string): Promise<void> => {
   if (!back) {
     return;
   }
-  const line = carryWords.cutShortBack(back);
+  const { missing } = back;
+  const line = carryWords.cutShortBack({
+    ...back,
+    list: listOf(id, missing),
+    named: everyName(missing),
+  });
   if (line) {
-    await tellFirst(id, line);
+    await tellFirst(id, line, missing);
   }
   if (dir === stateOf(id)) {
     await rm(putBackIn(dir), { force: true });

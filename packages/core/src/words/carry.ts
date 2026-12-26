@@ -40,6 +40,10 @@ const goneWords = (its: "Its" | "its", { form, folder, path }: FolderCopy) =>
     ? `${its} view of ${folder} is gone`
     : `${its} copy ${path} of ${folder} is gone`;
 
+/** Where the delegate finds every path of which it is told some. */
+const allIn = (list: string | undefined): string =>
+  list === undefined ? "" : ` (all of them are listed in ${list})`;
+
 export const carryWords = {
   /** What the session that goes on in a workspace made again is told did not come back; nothing when all of it did. */
   notPutBack: (left: readonly Left[]) =>
@@ -110,8 +114,13 @@ export const carryWords = {
   olderKeptNone:
     "an older CawCo put your workspace away and kept none of them, so each is back as it was before that",
   /** To the delegate of a folder made again: work of an earlier carry that an older CawCo had gone on without is there again; `loose`, the carries of what it changed after that, which nothing puts back ({@link carryWords.looseWork}). */
-  earlierBack: (carry: string, named: string, loose: readonly string[]) =>
-    `An older CawCo had made your workspace again without some of your work. It is back from ${carry}: ${named}${loose.length > 0 ? `; only what you changed after that is not, and lies as it was then in ${loose.join(" and ")}` : ""}. If you removed or changed any of them since, do it again.`,
+  earlierBack: (
+    carry: string,
+    named: string,
+    loose: readonly string[],
+    list: string | undefined
+  ) =>
+    `An older CawCo had made your workspace again without some of your work. It is back from ${carry}: ${named}${allIn(list)}${loose.length > 0 ? `; only what you changed after that is not, and lies as it was then in ${loose.join(" and ")}` : ""}. If you removed or changed any of them since, do it again.`,
   earlierOnes: (named: string) => `earlier versions of your work (${named})`,
   wentOnWithout:
     "an older CawCo went on without them, and other work of that time is in the folder since",
@@ -150,13 +159,18 @@ export const carryWords = {
   cutShortBack: ({
     carry,
     earlier,
+    list,
     missing,
+    named,
     unsaved,
     unsure,
   }: {
     carry: string | null;
     earlier: readonly string[];
+    /** Where all that were missing are listed, when `named` does not name them all. */
+    list: string | undefined;
     missing: readonly string[];
+    named: string;
     unsaved: boolean;
     unsure: readonly string[];
   }) => {
@@ -164,7 +178,7 @@ export const carryWords = {
       namedAndMore(paths.map(pathWords));
     const said = [
       missing.length > 0 &&
-        `${missing.length === 1 ? "One file was" : `${missing.length} files were`} missing from your folder, because CawCo was cut short as it put the folder away, and ${missing.length === 1 ? "is" : "are"} back from ${carry}: ${names(missing)}. If you had deleted ${missing.length === 1 ? "it" : "any of them"} yourself, delete ${missing.length === 1 ? "it" : "that one"} again.`,
+        `${missing.length === 1 ? "One file was" : `${missing.length} files were`} missing from your folder, because CawCo was cut short as it put the folder away, and ${missing.length === 1 ? "is" : "are"} back from ${carry}: ${named}${allIn(list)}. If you had deleted ${missing.length === 1 ? "it" : "any of them"} yourself, delete ${missing.length === 1 ? "it" : "that one"} again.`,
       earlier.length > 0 &&
         `You changed ${names(earlier)} after that carry was written: yours ${earlier.length === 1 ? "stands" : "stand"}, and the earlier ${earlier.length === 1 ? "version is" : "versions are"} in ${carry}/changes.`,
       unsure.length > 0 && `${carryWords.deletedUnsure(names(unsure))}.`,
