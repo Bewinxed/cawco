@@ -2019,7 +2019,9 @@ class PiSession implements HarnessSession {
         ),
         {
           images,
-          ...(streaming ? { streamingBehavior: "steer" as const } : {}),
+          // Said of every send: pi reads it only while a turn runs, and one
+          // sent just before this may start its turn while pi prepares this.
+          streamingBehavior: "steer",
         }
       )
       .then(() => {
