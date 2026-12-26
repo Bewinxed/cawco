@@ -4,6 +4,7 @@
   import { untrack } from "svelte";
   import insetBones from "#lib/components/ui/skeleton/bones/files-artifact-inset.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import LateModule from "#lib/platform/LateModule.svelte";
   /**
    * A presented artifact (`kind: "artifact"`: a page, a preview, a canvas)
    * drawn by the artifact panel's own renderer (PreviewPane, inset): its own
@@ -51,8 +52,11 @@
     place="files:artifact-stage"
   >
     {#if staged}
-      {const PreviewPane = $derived((await previewPaneModule()).default)}
-      <PreviewPane inset instanceId={staged} />
+      <LateModule load={previewPaneModule}>
+        {#snippet children({ default: PreviewPane })}
+          <PreviewPane inset instanceId={staged} />
+        {/snippet}
+      </LateModule>
     {/if}
   </SkeletonOf>
 {/if}

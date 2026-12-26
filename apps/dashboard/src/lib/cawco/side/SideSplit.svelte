@@ -33,6 +33,7 @@
   import { type Snippet, tick, untrack } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { IconLayersMinimal } from "#lib/icons.js";
+  import LateModule from "#lib/platform/LateModule.svelte";
   import { moveInto } from "#lib/platform/move-node.js";
   import { track } from "#lib/platform/track.js";
   import type PreviewPaneView from "../preview/PreviewPane.svelte";
@@ -496,16 +497,19 @@
 {/snippet}
 
 {#snippet previewTab(switcher: Snippet, sheet: boolean, came: boolean)}
-  {const PreviewPane = $derived((await previewPaneModule()).default)}
-  <PreviewPane
-    instanceId={viewId}
-    onclose={closeFromPreview}
-    onScreen={came && (sheet ? visible && active : visible)}
-    {sheet}
-    {switcher}
-    switcherAt="end"
-    bind:this={previewPane}
-  />
+  <LateModule load={previewPaneModule}>
+    {#snippet children({ default: PreviewPane })}
+      <PreviewPane
+        instanceId={viewId}
+        onclose={closeFromPreview}
+        onScreen={came && (sheet ? visible && active : visible)}
+        {sheet}
+        {switcher}
+        switcherAt="end"
+        bind:this={previewPane}
+      />
+    {/snippet}
+  </LateModule>
 {/snippet}
 
 {#snippet beside()}

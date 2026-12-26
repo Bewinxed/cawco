@@ -99,6 +99,7 @@
   } from "#lib/icons.js";
   import { crossIn } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
+  import LateModule from "#lib/platform/LateModule.svelte";
   import { barGlass } from "../bar-glass.svelte";
   import { runsFrom } from "../caw-settings/caw-settings";
   import RunsAs from "../caw-settings/RunsAs.svelte";
@@ -781,7 +782,6 @@
         {/key}
       </div>
       {#if previewOpen}
-        {const PreviewPane = $derived((await previewPaneModule()).default)}
         <div
           data-slot="preview"
           class={[
@@ -790,13 +790,17 @@
           ]}
           inert={!onPreview}
         >
-          <PreviewPane
-            instanceId={shown}
-            onScreen={onPreview}
-            {sheet}
-            {switcher}
-            switcherAt={switchAt}
-          />
+          <LateModule load={previewPaneModule}>
+            {#snippet children({ default: PreviewPane })}
+              <PreviewPane
+                instanceId={shown}
+                onScreen={onPreview}
+                {sheet}
+                {switcher}
+                switcherAt={switchAt}
+              />
+            {/snippet}
+          </LateModule>
         </div>
       {/if}
     {:else if !(fresh || boardStore.liveRead)}
