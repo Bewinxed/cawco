@@ -116,6 +116,9 @@ export const tuneWords = {
   /** Elements a Remove takes the class off whose fallback the page can't tell: they carry other classes than the chosen one of those the class hides, or fall to a value the page can't read. */
   fallsUntold: (count: number) =>
     `Can't tell what ${count} ${count === 1 ? "element" : "elements"} this moves would show instead.`,
+  /** Elements at a written class list's places, of whose classes the page can't tell whether they come from it. */
+  takesUntold: (count: number) =>
+    `Can't tell whether ${count} other ${count === 1 ? "element takes" : "elements take"} this change.`,
   /** A write in an `@utility`'s body that moves it past another class of elements it is on, which then show that one's value, or the utility's in its place. */
   turnsOrder: (by: string, over: string, count: number) =>
     `Once written, ${quoted(by)} wins over ${quoted(over)} on ${count} ${count === 1 ? "element" : "elements"}.`,
