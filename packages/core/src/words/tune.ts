@@ -83,6 +83,9 @@ export const tuneWords = {
   unseen: "Something this page can't read sets this.",
   /** The change would stand where Tune can't prove it wins (a class whose rule has a shape of its own). */
   unproven: "Can't prove this change wins here.",
+  /** A class whose place in the stylesheet the page can't tell (Tailwind v3 prints its utilities in no layer), on an element another class rule gives the value. */
+  mayBeBeaten: (by: string) =>
+    `Can't tell whether this change wins over ${quoted(by)}.`,
   /** The change is written for other widths than the one drawn now. */
   outOfBand: "This change doesn't reach this width.",
   /** Its rule is in a sheet of another origin, which a page can't read. */
