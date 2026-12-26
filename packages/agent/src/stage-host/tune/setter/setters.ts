@@ -39,6 +39,7 @@ import type { CssParse } from "../css-source";
 import { type Code, type Node, offsetAt } from "../source";
 import { reaches, shorthandsOf, type Tailwind, writtenBy } from "../tailwind";
 import {
+  appliesOn,
   excludes,
   type Hidden,
   hiddenIn,
@@ -319,7 +320,7 @@ export interface Setters {
 
 const NODE_MODULES = "/node_modules/";
 
-export type Placed =
+type Placed =
   | { kind: "start"; placed: "own" | "use-site"; start: Start }
   | { kind: "none"; said: string };
 
@@ -1114,22 +1115,17 @@ const tailwindFor = (entry: string | null) =>
     );
   });
 
-/**
- * The setter of each winner of a picked element, with the facts its offers
- * are drawn from. The element's class is walked once, when a winner is a
- * rule.
- */
-export const settersOf = Effect.fn("settersOf")(function* (
-  ask: SetterAsk
-): Effect.fn.Return<Setters, never, TuneProject> {
+/** An element's class walked: where the walk started, its reach (null for one not asked for, or where it started nowhere), and what the answers read of the element. */
+const walked = Effect.fnUntraced(function* (
+  element: SetterElement,
+  utilities: string | null,
+  { reads, rules }: { reads: Context["reads"]; rules: boolean }
+) {
   const project = yield* TuneProject;
-  const placed = yield* placeOf(ask.element);
+  const placed = yield* placeOf(element);
   const start = placed.kind === "start" ? placed.start : null;
-  const entry = ask.utilities ? resolve(project.root, ask.utilities) : null;
+  const entry = utilities ? resolve(project.root, utilities) : null;
   const tailwind = yield* tailwindFor(entry);
-  const rules =
-    ask.line === true ||
-    ask.winners.some((one) => one.declared.kind === "rule");
   const reach = start && rules ? yield* reachOf(start) : null;
   const useTags: Context["useTags"] = [];
   for (const use of start?.uses ?? []) {
@@ -1143,10 +1139,10 @@ export const settersOf = Effect.fn("settersOf")(function* (
     css: yield* project.postcss,
     entry,
     jsx: project.jsx,
-    listed: new Set(ask.element.classes),
+    listed: new Set(element.classes),
     root: project.root,
-    reads: ask.reads ?? {},
-    onElement: classesOn(ask.element, start, reach),
+    reads,
+    onElement: classesOn(element, start, reach),
     reach,
     start,
     startSaid: placed.kind === "none" ? placed.said : "",
@@ -1154,6 +1150,56 @@ export const settersOf = Effect.fn("settersOf")(function* (
     twSaid: tailwind.said,
     useTags,
   };
+  return { ctx, placed };
+});
+
+/**
+ * Whether a literal (`at`, its file and offset) gives `element` its classes,
+ * one of which the element lacks: a merge may have dropped it for another.
+ * Told by the element's own walk; null where it doesn't start or end, or a
+ * branch it stands in isn't proven.
+ */
+export const takesLiteral = Effect.fn("takesLiteral")(function* (
+  at: { file: string; start: number },
+  element: SetterElement,
+  utilities: string | null
+): Effect.fn.Return<boolean | null, never, TuneProject> {
+  const { ctx } = yield* walked(element, utilities, { reads: {}, rules: true });
+  const { listed, onElement, reach, start, tw } = ctx;
+  if (!(reach && start && tw)) {
+    return null;
+  }
+  const literal = reach.literals.find(
+    (one) => one.file === at.file && one.start === at.start
+  );
+  if (!literal) {
+    return reach.opens.length > 0 ? null : false;
+  }
+  const applies = appliesOn(reach, literal, {
+    absence: !start.drawnByLibrary,
+    droppable: (name) => droppedFor(tw, name, listed),
+    listed,
+    onElement,
+  });
+  return applies === "unsure" ? null : applies === "yes";
+});
+
+/**
+ * The setter of each winner of a picked element, with the facts its offers
+ * are drawn from. The element's class is walked once, when a winner is a
+ * rule.
+ */
+export const settersOf = Effect.fn("settersOf")(function* (
+  ask: SetterAsk
+): Effect.fn.Return<Setters, never, TuneProject> {
+  const project = yield* TuneProject;
+  const { ctx, placed } = yield* walked(ask.element, ask.utilities, {
+    reads: ask.reads ?? {},
+    rules:
+      ask.line === true ||
+      ask.winners.some((one) => one.declared.kind === "rule"),
+  });
+  const { reach, start } = ctx;
   const winners: SetterAnswer[] = [];
   for (const winner of ask.winners) {
     winners.push(yield* answerOf(ctx, winner));
