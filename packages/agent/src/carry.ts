@@ -29,6 +29,8 @@
  * - `reflog.bundle`: the commits only a worktree's reflog named;
  * - `excluded.links`, `unseen.links`: the links of a clone in each, target
  *   and path, NUL after each: a carry holds none itself;
+ * - `excluded.bytes/`, `unseen.bytes/`: what of each has a name that is no
+ *   UTF-8 on its path ({@link bytesPart}), with its own `.links`;
  * - `head` and `branch`: the commit and branch it was on;
  * - `ignored/`, `ignored.json`: the files git ignored that no tool makes
  *   again (ignored-files.ts), moved from the checkout;
@@ -39,6 +41,12 @@
  * A clone that holds nothing of its own leaves a smaller one, `<id>-kept`
  * ({@link keptFolder}): `head`, `branch` and `history/`, when a clone cut
  * again from `origin`'s base alone would lack any of it.
+ *
+ * Another build may read a carry: an update that is rolled back leaves this
+ * one's to the build before it. What that one passes over is noted for its
+ * session as the carry is written (carry-older.ts); and this one names each
+ * part of a carry it does not know ({@link unknownParts}). So what is new in
+ * a carry is a file or folder of its own in it.
  *
  * A workspace whose folder is no git clone any more (its clone deleted by
  * hand) has no git to read: archived with `discard`, its own entries are
@@ -61,7 +69,6 @@ import {
 } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
-import { makeFolder } from "@cawco/core/folders";
 import { pathWords } from "@cawco/core/path-words";
 import { workspaceCarriesDir } from "@cawco/core/paths/workspace";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
@@ -72,6 +79,7 @@ import { z } from "zod";
 import {
   type Bytes,
   bytesOf,
+  filesUnder,
   forEach,
   hashFile,
   isFromFolder,
@@ -85,7 +93,7 @@ import {
   textOf,
 } from "./byte-names";
 import { type Marks, MarksSchema } from "./folder-marks";
-import { textName } from "./text-names";
+import { isUnspoken, nameIn, textName } from "./text-names";
 
 /** What a checkout holds that is nowhere else. */
 export interface CarryHeld {
@@ -130,7 +138,8 @@ interface RepositoryGone {
  * anything else (a link, a socket) is not, being no file of the carry's own
  * ({@link ownFilesOnly}), and is answered by its path and what it is, for
  * the README; with `links`, a link is no such entry, but written there,
- * its target and its path, to be made again. An entry gone since it was listed (ENOENT as it is read or
+ * its target and its path, to be made again. With `bytes`, what has a name on
+ * its path that is no UTF-8 goes into that folder instead. An entry gone since it was listed (ENOENT as it is read or
  * copied) is not carried and is no error: nothing of anyone's is there to
  * lose. Any other error fails the copy.
  *
@@ -145,17 +154,23 @@ export const copyStrays = async (
   from: string,
   entries: readonly Bytes[],
   folder: string,
-  links?: Bytes[]
+  { bytes, links }: { bytes?: string; links?: Bytes[] } = {}
 ): Promise<string[]> => {
   const left: string[] = [];
   const top = bytesOf(from);
-  const into = bytesOf(folder);
-  /** Each folder the copy has, from `folder`. */
-  const folders = new Set<Bytes>();
-  const makeCopied = async (entry: Bytes): Promise<void> => {
+  /** The folder of the carry that `entry` goes into. */
+  const homeOf = (entry: Bytes): Bytes =>
+    bytesOf(bytes !== undefined && isUnspoken(textOf(entry)) ? bytes : folder);
+  /** Each folder the copy has, by where it is, and the original of each. */
+  const folders = new Map<Bytes, Bytes>();
+  /** The folder `entry` made in `into` with those over it. */
+  const makeCopied = async (
+    entry: Bytes,
+    into = homeOf(entry)
+  ): Promise<void> => {
     await madeWhole(pathIn(into, entry));
     for (let at = entry; at; at = folderOf(at)) {
-      folders.add(at);
+      folders.set(pathIn(into, at), pathIn(top, at));
     }
   };
   const linked = async (entry: Bytes): Promise<void> => {
@@ -164,7 +179,7 @@ export const copyStrays = async (
     }).catch(unlessGone(undefined));
     if (to && links) {
       // The folder the link is made in again may hold nothing else.
-      await makeCopied(folderOf(entry));
+      await makeCopied(folderOf(entry), homeOf(entry));
       links.push(to.toString("latin1"), entry);
     } else if (to) {
       left.push(`${named(entry)}: a link to ${pathWords(textName(to))}`);
@@ -172,7 +187,7 @@ export const copyStrays = async (
   };
   const copy = async (entry: Bytes): Promise<void> => {
     const source = pathIn(top, entry);
-    const target = pathIn(into, entry);
+    const target = pathIn(homeOf(entry), entry);
     const found = await statAt(source);
     if (!found) {
       return;
@@ -187,7 +202,7 @@ export const copyStrays = async (
         await copy(pathIn(entry, each));
       }
     } else if (found.isFile()) {
-      await makeCopied(folderOf(entry));
+      await makeCopied(folderOf(entry), homeOf(entry));
       await copyFile(
         onDisk(source),
         onDisk(target),
@@ -207,14 +222,14 @@ export const copyStrays = async (
   // workspace's `<carry>/changes`, workspace.ts `carryChanged`). Made one
   // level at a time, every folder workspace's carry failed on 2026-10-29
   // with ENOENT, and its workspace was tried again every minute.
-  await makeFolder(folder, { mode: 0o700 });
+  await madeWhole(bytesOf(folder));
   for (const entry of entries) {
     await copy(entry.replace(TRAILING_SLASH, ""));
   }
-  for (const entry of folders) {
-    const had = await statAt(pathIn(top, entry));
+  for (const [copied, original] of folders) {
+    const had = await statAt(original);
     if (had?.isDirectory()) {
-      await chmod(onDisk(pathIn(into, entry)), openToOwn(permissionsOf(had)));
+      await chmod(onDisk(copied), openToOwn(permissionsOf(had)));
     }
   }
   return left;
@@ -236,7 +251,7 @@ export const openToOwn = (mode: number): number =>
 const named = (entry: Bytes): string => pathWords(textOf(entry));
 
 /** The folder at `path` made with those above it that are missing, for its owner alone. */
-const madeWhole = async (path: Bytes): Promise<void> => {
+export const madeWhole = async (path: Bytes): Promise<void> => {
   await mkdir(onDisk(path), { mode: 0o700, recursive: true });
 };
 
@@ -273,6 +288,8 @@ export const deletedLines = (carry: string): string =>
 /** Every path a folder workspace deleted, each whole, from its folder, one that is no UTF-8 as text-names.ts `textName` has it. */
 const DeletedSchema = z.object({
   deleted: z.array(z.string()),
+  /** Those of them that are no UTF-8, apart: an agent of 0.1.20 or before would read each in `deleted` as another file's name. None in a carry of a build that wrote them there. */
+  deletedBytes: z.array(z.string()).optional(),
   /** The folders it made and left empty, which `changes/` has too, or gave other permissions, which `marks.json` says; none in a carry of a build before those were kept. */
   folders: z.array(z.string()).optional(),
 });
@@ -295,7 +312,10 @@ export const deletedIn = async (
 ): Promise<{ deleted: Bytes[]; unsure: string[] }> => {
   const whole = await readRecord(deletedFile(carry), DeletedSchema);
   if (whole) {
-    return { deleted: whole.deleted.map(bytesOf), unsure: [] };
+    return {
+      deleted: [...whole.deleted, ...(whole.deletedBytes ?? [])].map(bytesOf),
+      unsure: [],
+    };
   }
   const [lines, readme] = await Promise.all(
     [deletedLines(carry), join(carry, "README.md")].map((path) =>
@@ -325,15 +345,35 @@ const LAST_BREAK = /\n$/u;
 /** Where a carry's part `folder` has its links ({@link copyWithLinks}). */
 export const linksOf = (folder: string): string => `${folder}.links`;
 
+/**
+ * Where a carry's part `folder` has what of it has a name on its path that
+ * is no UTF-8. An agent of 0.1.20 or before copies a part with a call that
+ * fails on one such name, and makes its workspace again without all of it.
+ */
+export const bytesPart = (folder: string): string => `${folder}.bytes`;
+
 /** The links a carry lists ({@link linksOf}), each by its path. */
-export const linksIn = (list: string): Map<Bytes, Bytes> => {
-  const words = list.split("\0");
-  const links = new Map<Bytes, Bytes>();
-  // Each link's target, then its path.
+const linksIn = (list: string): Map<Bytes, Bytes> =>
+  new Map(pairsOf(list.split("\0")));
+
+/** `words`, each link's target and then its path, as pairs of its path and its target. */
+const pairsOf = (words: readonly Bytes[]): [path: Bytes, target: Bytes][] => {
+  const pairs: [Bytes, Bytes][] = [];
   for (let at = 0; at + 1 < words.length; at += 2) {
-    links.set(words[at + 1] ?? "", words[at] ?? "");
+    pairs.push([words[at + 1] ?? "", words[at] ?? ""]);
   }
-  return links;
+  return pairs;
+};
+
+/** The links `links`, each by its path, listed beside the carry's part `folder` ({@link linksOf}); none leaves no list. */
+const listLinks = async (
+  folder: string,
+  links: Iterable<[path: Bytes, target: Bytes]>
+): Promise<void> => {
+  const words = [...links].flatMap(([path, target]) => [target, path]);
+  if (words.length > 0) {
+    await writeFile(linksOf(folder), nulList(words));
+  }
 };
 
 /** {@link copyStrays} into the carry's part `folder`, its links written beside it ({@link linksOf}). */
@@ -343,10 +383,82 @@ export const copyWithLinks = async (
   folder: string
 ): Promise<string[]> => {
   const links: Bytes[] = [];
-  const left = await copyStrays(from, entries, folder, links);
-  if (links.length > 0) {
-    await writeFile(linksOf(folder), nulList(links));
+  const left = await copyStrays(from, entries, folder, { links });
+  await listLinks(folder, pairsOf(links));
+  return left;
+};
+
+/** Every entry a workspace's carry has in its part `folder` and in what that has apart ({@link bytesPart}). */
+export interface Part {
+  /** Where it has the files, links aside, by path. */
+  files: ReadonlyMap<Bytes, Bytes>;
+  /** The targets of its links, by path. */
+  links: ReadonlyMap<Bytes, Bytes>;
+  /** The folders and lists it is in, each as {@link copyWithLinks} writes them. */
+  parts: readonly { files?: string; links?: string }[];
+}
+
+/** The {@link Part} at `folder`: whichever build wrote it, an entry is found where it is. */
+export const partAt = async (folder: string): Promise<Part> => {
+  const files = new Map<Bytes, Bytes>();
+  const links = new Map<Bytes, Bytes>();
+  const parts: { files?: string; links?: string }[] = [];
+  for (const at of [folder, bytesPart(folder)]) {
+    const [there, listed] = await Promise.all([
+      statAt(bytesOf(at)),
+      readFile(linksOf(at), "latin1").catch(unlessGone(undefined)),
+    ]);
+    for (const path of there ? await filesUnder(bytesOf(at)) : []) {
+      files.set(path, pathIn(bytesOf(at), path));
+    }
+    for (const [path, target] of linksIn(listed ?? "")) {
+      links.set(path, target);
+    }
+    if (there || listed !== undefined) {
+      parts.push({
+        ...(there ? { files: at } : {}),
+        ...(listed === undefined ? {} : { links: linksOf(at) }),
+      });
+    }
   }
+  return { files, links, parts };
+};
+
+/** Entries to copy: `paths` in the folder `from`, which stand under `under` in the carry's part. */
+interface PartTree {
+  from: string;
+  paths: readonly Bytes[];
+  under: string;
+}
+
+/** {@link copyStrays} of a workspace's entries into the part `folder` of its carry, as {@link partAt} reads it. */
+export const copyToPart = async (
+  trees: readonly PartTree[],
+  folder: string
+): Promise<string[]> => {
+  const left: string[] = [];
+  const links: [path: Bytes, target: Bytes][] = [];
+  for (const { from, paths, under } of trees) {
+    const linked: Bytes[] = [];
+    const bytes = nameIn(bytesPart(folder), under);
+    left.push(
+      ...(await copyStrays(
+        from,
+        paths,
+        isUnspoken(under) ? bytes : nameIn(folder, under),
+        { bytes, links: linked }
+      ))
+    );
+    for (const [path, target] of pairsOf(linked)) {
+      links.push([pathIn(bytesOf(under), path), target]);
+    }
+  }
+  const isApart = ([path]: [Bytes, Bytes]): boolean => isUnspoken(textOf(path));
+  await listLinks(
+    folder,
+    links.filter((link) => !isApart(link))
+  );
+  await listLinks(bytesPart(folder), links.filter(isApart));
   return left;
 };
 
@@ -365,7 +477,11 @@ export const copyApart = async (
   apart: readonly Apart[],
   { dir, gitDir }: { dir: string; gitDir: string },
   carry: string,
-  copy: typeof copyWithLinks = copyStrays
+  copy: (
+    from: string,
+    entries: readonly Bytes[],
+    folder: string
+  ) => Promise<string[]> = copyStrays
 ): Promise<string[]> => {
   const left: string[][] = [];
   for (const [from, source] of [
@@ -398,8 +514,16 @@ const isUnder = (path: Bytes, paths: ReadonlySet<Bytes>): boolean => {
   return false;
 };
 
-/** The README's line over what was not copied, by which a cut again knows there was some (carry-back.ts). */
-export const NOT_COPIED = "Not copied:";
+/** The README's line over what was not copied, by which a cut again knows there was some ({@link leftSome}). */
+const NOT_COPIED = "Not copied:";
+
+/** Whether the carry `carry` says in its README that something was not copied into it. */
+export const leftSome = async (carry: string): Promise<boolean> =>
+  (await readFile(readmeOf(carry), "utf8").catch(unlessGone(""))).includes(
+    `\n${NOT_COPIED}\n`
+  );
+
+export const readmeOf = (carry: string): string => join(carry, "README.md");
 
 /** Where a carry holds what it copied {@link Apart}. */
 export const APART_DIRS = { folder: "unseen", git: "git-folder" } as const;
@@ -414,6 +538,53 @@ export const marksIn = (carry: string): Promise<Marks | undefined> =>
 /** Where a carry holds what git ignored of its checkout that no tool makes again: a clone's (ignored-files.ts), a worktree's. */
 export const IGNORED_DIR = "ignored";
 
+/** Where a workspace's carry keeps the clone's version of an ignored file that it has another of: a program wrote it while the clone was made again (ignored-files.ts). */
+export const againOf = (carry: string): string => join(carry, "ignored-again");
+
+/** What the carry `carry` of a clone says of its ignored files (ignored-files.ts `IgnoredRecord`). */
+export const ignoredFile = (carry: string): string =>
+  join(carry, "ignored.json");
+
+/** What was put back into a view and its delegate was not told of yet, in its state dir or its carry (cut-short.ts). */
+export const PUT_BACK = "put-back.json";
+
+/** Where a folder workspace's carry keeps what its conflicts are read against (layer.ts `keepSince`). */
+export const sinceFile = (carry: string): string => join(carry, "since.json");
+
+/** Where a folder workspace's carry has what it wrote. */
+export const changesOf = (carry: string): string => join(carry, "changes");
+
+/** The name of every part a workspace's carry may have, whichever build wrote it. */
+const PARTS: ReadonlySet<string> = new Set([
+  "README.md",
+  "head",
+  "branch",
+  "commits",
+  "commits.bundle",
+  "uncommitted.patch",
+  "staged.patch",
+  "stashes",
+  "history",
+  ...["excluded", APART_DIRS.folder, APART_DIRS.git, "changes"].flatMap(
+    (name) => [name, bytesPart(name)].flatMap((part) => [part, linksOf(part)])
+  ),
+  "deleted.json",
+  "deleted.txt",
+  "since.json",
+  "marks.json",
+  PUT_BACK,
+  IGNORED_DIR,
+  "ignored.json",
+  "ignored-again",
+]);
+
+/** The parts of the carry `carry` this build does not know, a later one's: nothing puts them back, so each is named. */
+export const unknownParts = async (carry: string): Promise<string[]> =>
+  (await namesIn(bytesOf(carry)))
+    .map(textOf)
+    .filter((name) => !PARTS.has(name))
+    .sort();
+
 /** The commits only a worktree's reflog named, in a carry of it. */
 export const REFLOG_BUNDLE = "reflog.bundle";
 
@@ -425,26 +596,20 @@ export const LOST_COMMITS: Record<CarryCheckout, string> = {
 
 /** A new carry's folder for the workspace or session `id`. */
 export const carryFolder = (id: string): string =>
-  join(
-    workspaceCarriesDir(),
-    `${id}-${new Date().toISOString().replaceAll(":", "")}`
-  );
+  join(workspaceCarriesDir(), `${id}-${timeNow()}`);
 
-/** The one folder in the carries dir with what the clone of workspace `id` that holds nothing of its own needs to come back: each retirement's in place of the one before, whose every part its cut again put back. With ignored files in it (ignored-files.ts) it has a name of its own: an agent of 0.1.19 or before, which a rolled-back update brings back, puts none of them back and deletes the other one at the next retirement. */
-export const keptFolder = (id: string, withIgnored = false): string =>
-  join(workspaceCarriesDir(), `${id}-kept${withIgnored ? "-ignored" : ""}`);
+/** The time as a carry's name has it. */
+const timeNow = (): string => new Date().toISOString().replaceAll(":", "");
 
-/** Both names {@link keptFolder} has for workspace `id`. */
-export const keptFolders = (id: string): string[] => [
-  keptFolder(id),
-  keptFolder(id, true),
-];
+/** The one folder in the carries dir with what the clone of workspace `id` that holds nothing of its own needs to come back: each retirement's in place of the one before, whose every part its cut again put back. An agent of 0.1.20 or before removes it unread, so it never holds ignored files ({@link keptWith}). */
+export const keptFolder = (id: string): string =>
+  join(workspaceCarriesDir(), `${id}-kept`);
 
-/** Everything in the carry folder `dir` flushed to the disk, so a machine that loses power once the checkout is deleted still has it. */
-export const flushed = async (dir: string): Promise<void> => {
-  await flushedAt(bytesOf(dir));
-};
+/** The same with ignored files in it, which are nowhere else: a folder of its own each time. */
+export const keptWith = (id: string): string =>
+  `${keptFolder(id)}-${timeNow()}`;
 
+/** Everything in the carry folder at `dir` flushed to the disk, so a machine that loses power once the checkout is deleted still has it. */
 const flushedAt = async (dir: Bytes): Promise<void> => {
   const folders: Bytes[] = [];
   await forEach(await namesIn(dir), async (name) => {
@@ -463,7 +628,7 @@ const flushedAt = async (dir: Bytes): Promise<void> => {
 
 /** The new carry folder `dir` flushed to the disk with its name in the folder it is in. */
 export const flushedWhole = async (dir: string): Promise<void> => {
-  await flushed(dir);
+  await flushedAt(bytesOf(dir));
   await synced(bytesOf(dirname(dir)));
 };
 
@@ -658,14 +823,17 @@ const moduleSteps = (
   ];
 };
 
-/** The README's lines on what git kept of a clone (clone-history.ts), and on the links of each part `links` says has some ({@link linksOf}). */
+/** What a clone's carry has beside its parts of files, each only when there is some: their links, and what has a name that is no UTF-8. */
+const APART_PARTS: readonly string[] = ["excluded", APART_DIRS.folder].flatMap(
+  (part) => [linksOf(part), bytesPart(part), linksOf(bytesPart(part))]
+);
+
+/** The README's lines on what git kept of a clone (clone-history.ts), and on those of {@link APART_PARTS} it has (`apart`). */
 const historyLines = (
   folder: string,
   checkout: CarryCheckout,
-  {
-    history,
-    links,
-  }: { history: boolean; links: Readonly<Record<string, boolean>> }
+  history: boolean,
+  apart: readonly string[]
 ): string[] => {
   const quoted = (name: string): string => shellQuote(join(folder, name));
   const bundle = `history/${REFLOG_BUNDLE}`;
@@ -675,12 +843,11 @@ const historyLines = (
           `- \`${bundle}\`: every commit the ${checkout} had past the default branch, ${checkout === "clone" ? "its branches', tags', stash's and reflog's among them (`history/refs` and `history/stashes` name them)" : "its reflog's among them"}. In a clone of the repository: \`git fetch ${quoted(bundle)} 'refs/*:refs/carry/*'\`.`,
         ]
       : []),
-    ...Object.entries(links)
-      .flatMap(([part, has]) => (has ? [linksOf(part)] : []))
-      .map(
-        (name) =>
-          `- \`${name}\`: the links there, each by its target and its path. In the checkout: \`xargs -0 -n 2 ln -sfn -- < ${quoted(name)}\`.`
-      ),
+    ...apart.map((name) =>
+      name.endsWith(".links")
+        ? `- \`${name}\`: the links there, each by its target and its path. In the checkout: \`xargs -0 -n 2 ln -sfn -- < ${quoted(name)}\`.`
+        : `- \`${name}/\`: those of them whose names are no UTF-8, each at its path: \`cp -a ${quoted(name)}/. .\` in a checkout.`
+    ),
   ];
 };
 
@@ -773,8 +940,7 @@ export const carryReadme = async ({
     gitFolder,
     reflog,
     history,
-    excludedLinks,
-    unseenLinks,
+    ...apart
   ] = await Promise.all(
     [
       "commits.bundle",
@@ -788,8 +954,7 @@ export const carryReadme = async ({
       APART_DIRS.git,
       REFLOG_BUNDLE,
       `history/${REFLOG_BUNDLE}`,
-      linksOf("excluded"),
-      linksOf(APART_DIRS.folder),
+      ...APART_PARTS,
     ].map(has)
   );
   const modules = await carriedModules(folder);
@@ -828,10 +993,12 @@ export const carryReadme = async ({
       ),
     reflog &&
       `- \`${REFLOG_BUNDLE}\`: the commits only the ${checkout}'s reflog named. In a clone of the repository: \`git fetch ${quoted(REFLOG_BUNDLE)} 'refs/*:refs/carry/*'\`.`,
-    ...historyLines(folder, checkout, {
+    ...historyLines(
+      folder,
+      checkout,
       history,
-      links: { [APART_DIRS.folder]: unseenLinks, excluded: excludedLinks },
-    }),
+      APART_PARTS.filter((_, at) => apart[at])
+    ),
     ...notCopied,
     "",
   ]

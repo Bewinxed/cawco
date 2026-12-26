@@ -20,6 +20,13 @@
  * Taking them is the last step of a carry, and putting them back the last of a
  * cut, once nothing after it can fail: a carry or a cut that fails is removed,
  * and must hold none of them.
+ *
+ * What a cut does not get back stays in its carry, and so does all of it when
+ * an agent of 0.1.20 or before made the cut, which knows none of these. So a
+ * cut looks in every carry of its workspace: the one it is made from, then
+ * the earlier ones, whose files go only where the clone has nothing, as
+ * what it has is newer ({@link putEarlierBack}). Once a clone that was
+ * offered them is put away, they are not offered again ({@link markOffered}).
  */
 import { constants, type Stats } from "node:fs";
 import {
@@ -37,7 +44,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
-import { readRecord } from "@cawco/core/state-file";
+import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { cloneWritten, isCawcoBelow } from "@cawco/core/workspace-policy";
 import { z } from "zod";
@@ -57,9 +64,17 @@ import {
   statAt,
   textOf,
 } from "./byte-names";
-import { carryFolder, IGNORED_DIR, keptFolders } from "./carry";
+import {
+  againOf,
+  carryFolder,
+  IGNORED_DIR,
+  ignoredFile,
+  keptFolder,
+  marksIn,
+} from "./carry";
 import { placedAsMade } from "./fleet";
 import { isRemade, isRemadeFile } from "./folder-inventory";
+import { putMarks } from "./folder-marks";
 import { removeTree } from "./remove-tree";
 import { hashAt, isOwnSecret, OWN, type Placed } from "./secret-files";
 
@@ -75,18 +90,26 @@ const RecordSchema = z.object({
   deleted: z.array(z.string()),
   /** Every entry `ignored/` was given. */
   kept: z.array(z.string()),
+  /** A clone was given what of them it had no other of: what `ignored/` still has stays there. */
+  offered: z.literal(true).optional(),
   /** The checkout's secret files as they were copied into the clone (secret-files.ts `Placed`). */
   placed: z.record(z.string(), z.string()),
 });
 export type IgnoredRecord = z.infer<typeof RecordSchema>;
 
-const recordOf = (carry: string): string => join(carry, "ignored.json");
-
 /** What the carry `carry` says of its clone's ignored files; undefined for one of a build that kept none. */
 export const ignoredRecord = (
   carry: string
 ): Promise<IgnoredRecord | undefined> =>
-  readRecord(recordOf(carry), RecordSchema);
+  readRecord(ignoredFile(carry), RecordSchema);
+
+/** {@link ignoredRecord} of a carry whose files no clone was offered yet. */
+const openRecord = async (
+  carry: string
+): Promise<IgnoredRecord | undefined> => {
+  const record = await ignoredRecord(carry);
+  return record?.offered ? undefined : record;
+};
 
 const TRAILING_SLASH = /\/$/u;
 
@@ -257,30 +280,24 @@ const isAlone = async (carry: string): Promise<boolean> =>
 const never = (): Promise<boolean> => Promise.resolve(false);
 
 /**
- * What the clone at `clone` keeps (`tops`) taken into the carry `carry` of
- * workspace `id`, written whole already, with what an earlier carry of it
- * still holds, as one that a cut did not get back does. All of it or none:
- * one that can't be taken puts back those before it, and throws.
+ * What the clone at `clone` keeps (`tops`) taken into the carry `carry`,
+ * written whole already. All of it or none: one that can't be taken puts back
+ * those before it, and throws.
  */
 export const takeIgnored = async (
-  id: string,
   clone: string,
   carry: string,
   { deleted, placed, tops }: Omit<IgnoredRecord, "kept"> & { tops: Bytes[] }
 ): Promise<void> => {
   const [top, into] = [bytesOf(clone), ignoredOf(carry)];
-  const said = async (all: readonly string[]): Promise<void> => {
-    await writeFile(
-      recordOf(carry),
-      JSON.stringify({
-        deleted,
-        kept: [...new Set(all)],
-        placed,
-      } satisfies IgnoredRecord)
-    );
-  };
-  const kept = tops.map(textOf);
-  await said(kept);
+  await writeFile(
+    ignoredFile(carry),
+    JSON.stringify({
+      deleted,
+      kept: tops.map(textOf),
+      placed,
+    } satisfies IgnoredRecord)
+  );
   const isMoved = tops.length > 0 && (await isOneDisk(clone, carry));
   try {
     for (const named of tops) {
@@ -300,14 +317,6 @@ export const takeIgnored = async (
     }
     throw error;
   }
-  for (const other of await carriesOf(id)) {
-    if (other !== carry && (await holdsIgnored(other))) {
-      kept.push(...((await ignoredRecord(other))?.kept ?? []));
-      await mkdir(onDisk(into), { mode: 0o700, recursive: true });
-      await mergeInto(ignoredOf(other), into, never);
-      await said(kept);
-    }
-  }
   await synced(bytesOf(carry));
   if (await holdsIgnored(carry)) {
     await synced(into);
@@ -321,6 +330,38 @@ const carriesOf = async (id: string): Promise<string[]> => {
   return names
     .filter((name) => name.startsWith(`${id}-`))
     .map((name) => join(dir, name));
+};
+
+/** The carries of workspace `id` whose ignored files no clone was offered yet, with what each says of them, the latest first. */
+const openCarries = async (
+  id: string
+): Promise<{ at: number; carry: string; record: IgnoredRecord }[]> => {
+  const listed: { at: number; carry: string; record: IgnoredRecord }[] = [];
+  for (const carry of await carriesOf(id)) {
+    const [record, file] = await Promise.all([
+      openRecord(carry),
+      lstat(ignoredFile(carry)).catch(unlessGone(undefined)),
+    ]);
+    if (record && file) {
+      listed.push({ at: file.mtimeMs, carry, record });
+    }
+  }
+  return listed.sort((one, other) => other.at - one.at);
+};
+
+/** Workspace `id`'s clone, which its cut offered what every carry held, is put away, with what it keeps in `carry`: what the others still hold is offered to none after it. */
+export const markOffered = async (
+  id: string,
+  carry: string | undefined
+): Promise<void> => {
+  for (const { carry: other, record } of await openCarries(id)) {
+    if (other !== carry) {
+      await writeStateFile(
+        ignoredFile(other),
+        JSON.stringify({ ...record, offered: true } satisfies IgnoredRecord)
+      );
+    }
+  }
 };
 
 /** What {@link takeIgnored} took given back to the clone at `clone`, whose carry `carry` is not kept. */
@@ -339,16 +380,31 @@ export const giveCutShortBack = async (
   clone: string,
   since: number
 ): Promise<void> => {
-  for (const carry of await carriesOf(id)) {
-    const taken = await lstat(recordOf(carry)).catch(unlessGone(undefined));
-    if (taken && taken.mtimeMs > since && (await isOneDisk(clone, carry))) {
+  for (const { at, carry } of await openCarries(id)) {
+    if (at > since && (await isOneDisk(clone, carry))) {
       await giveIgnoredBack(clone, carry);
     }
   }
 };
 
+/** The carries of clones of workspace `id` that held nothing of their own (carry.ts `keptFolder`, `keptWith`) gone, but for `carry`, what the last of them left, and each that holds ignored files ({@link dropCarry}). */
+export const dropKept = async (
+  id: string,
+  carry: string | undefined
+): Promise<void> => {
+  for (const other of await keptOf(id)) {
+    if (other !== carry) {
+      await dropCarry(id, other);
+    }
+  }
+};
+
+/** Every carry of a clone of workspace `id` that held nothing of its own. */
+export const keptOf = async (id: string): Promise<string[]> =>
+  (await carriesOf(id)).filter((carry) => carry.startsWith(keptFolder(id)));
+
 /** The names carry.ts `keptFolder` has a later carry take. */
-const REUSED = /-kept(?:-ignored)?(?:\.making)?$/u;
+const REUSED = /-kept(?:\.making)?$/u;
 
 /** The carry `carry` of workspace `id` removed; one that still holds ignored files stays, under a name no later carry takes, and is answered. */
 export const dropCarry = async (
@@ -365,13 +421,6 @@ export const dropCarry = async (
     return at;
   }
   return carry;
-};
-
-/** What an earlier retirement of workspace `id` kept (carry.ts `keptFolder`) removed ({@link dropCarry}). */
-export const dropKeptCarries = async (id: string): Promise<void> => {
-  for (const kept of keptFolders(id)) {
-    await dropCarry(id, kept);
-  }
 };
 
 /** What of a carry's ignored files a clone cut again did not get back, and those of the checkout's secret files that changed there since the delegate's own were copied from them. */
@@ -395,8 +444,8 @@ export const putIgnoredBack = async (
   carry: string,
   placed: Placed
 ): Promise<IgnoredBack> => {
-  const record = await ignoredRecord(carry);
-  const [top, from] = [bytesOf(clone), ignoredOf(carry)];
+  const record = await openRecord(carry);
+  const from = ignoredOf(carry);
   if (!(record && (await holdsIgnored(carry)))) {
     return { changed: [], refused: [], secrets: [] };
   }
@@ -416,47 +465,125 @@ export const putIgnoredBack = async (
       record.placed[path] !== placed[path]
   );
   const secrets = (await filesUnder(from)).map(textOf).filter(isOwnSecret);
+  return { changed, refused: await laid(clone, carry, isCopy), secrets };
+};
+
+/** The ignored files of the carry `carry` put in the clone at `clone`, over what stands there only where `replaces` says so; answers those that stay in the carry. */
+const laid = async (
+  clone: string,
+  carry: string,
+  replaces: (path: Bytes, there: Stat) => Promise<boolean>
+): Promise<Bytes[]> => {
+  const [top, from] = [bytesOf(clone), ignoredOf(carry)];
   if (await isOneDisk(clone, carry)) {
-    return { changed, refused: await mergeInto(from, top, isCopy), secrets };
+    return await mergeInto(from, top, replaces);
   }
   // On this disk whole first, so each is put in its place by a rename too.
   const staged = join(clone, ".git", "cawco-ignored");
   await removeTree(staged);
   await copyExact(from, bytesOf(staged), "");
-  const refused = await mergeInto(bytesOf(staged), top, isCopy);
+  const refused = await mergeInto(bytesOf(staged), top, replaces);
   await removeTree(staged);
   if (refused.length === 0) {
     await removeTree(join(carry, IGNORED_DIR));
   }
-  return { changed, refused, secrets };
+  return refused;
 };
 
-/** Where a carry keeps the clone's version of an ignored file that it has another of: a program wrote it while the clone was made again. */
-export const againOf = (carry: string): string => join(carry, "ignored-again");
+/** What a cut got of an earlier carry's ignored files. */
+interface EarlierBack {
+  /** The files that came back, by path. */
+  back: Bytes[];
+  carry: string;
+  /** What stays in the carry: the clone has another. */
+  refused: Bytes[];
+}
+
+/**
+ * The ignored files that the carries of workspace `id` before `carry`, the
+ * one its clone at `clone` is cut from, still hold, put in it after that
+ * one's: only where it has nothing, as what it has is newer than they are,
+ * the checkout's own among it. The latest carry goes first.
+ */
+export const putEarlierBack = async (
+  id: string,
+  clone: string,
+  carry: string | undefined
+): Promise<EarlierBack[]> => {
+  const top = bytesOf(clone);
+  const all: EarlierBack[] = [];
+  for (const { carry: earlier } of await openCarries(id)) {
+    if (earlier === carry || !(await holdsIgnored(earlier))) {
+      continue;
+    }
+    const from = ignoredOf(earlier);
+    const [files, marks] = await Promise.all([
+      filesUnder(from),
+      marksIn(earlier),
+    ]);
+    const lacked = new Set<Bytes>();
+    for (const path of [
+      ...files,
+      ...(marks?.modes ?? []).map(([entry]) => entry),
+    ]) {
+      const [here, there] = await Promise.all(
+        [top, from].map((dir) => statAt(pathIn(dir, path)))
+      );
+      if (there && !here) {
+        lacked.add(path);
+      }
+    }
+    // One that says the same is no other version.
+    const refused = await laid(clone, earlier, async (path) => {
+      const [own, kept] = await Promise.all(
+        [top, from].map((dir) => saysAt(pathIn(dir, path)))
+      );
+      return own === kept;
+    });
+    await putMarks(top, {
+      attributes: (marks?.attributes ?? []).filter(([path]) =>
+        lacked.has(path)
+      ),
+      modes: (marks?.modes ?? []).filter(([path]) => lacked.has(path)),
+    });
+    all.push({
+      back: files.filter((path) => lacked.has(path)),
+      carry: earlier,
+      refused,
+    });
+  }
+  return all;
+};
+
+/** One entry {@link takeAgain} moved out of a clone: its path there, and the folder it is in now. */
+interface TakenAgain {
+  into: Bytes;
+  path: Bytes;
+}
 
 /**
  * What a cut of the clone at `clone` that this agent's end cut short had been
- * given back of the carry `carry` taken into it again, before that cut is
- * cleared. Where both have a file, the carry's stays, and the clone's is kept
- * beside it ({@link againOf}) unless it says the same or is the copy CawCo made
- * of the checkout's (`placed`).
+ * given back of the carry `carry`, which says `record`, taken into it again,
+ * before that cut is cleared. Where both have a file, the carry's stays, and
+ * the clone's is kept beside it ({@link againOf}) unless it says the same or
+ * is the copy CawCo made of the checkout's (`placed`). Answers what was moved.
  */
-export const takeAgain = async (
+const takeAgain = async (
   clone: string,
-  carry: string,
+  { carry, record }: { carry: string; record: IgnoredRecord },
   placed: Placed
-): Promise<void> => {
-  const record = await ignoredRecord(carry);
-  if (!(record && (await lstat(clone).catch(unlessGone(undefined))))) {
-    return;
-  }
+): Promise<TakenAgain[]> => {
   const [top, into] = [bytesOf(clone), ignoredOf(carry)];
   const isMoved = await isOneDisk(clone, carry);
+  const moved: TakenAgain[] = [];
   const taken = async (path: Bytes, to: Bytes): Promise<void> => {
     await madeOver(to, path);
-    await (isMoved
-      ? moveEntry(pathIn(top, path), pathIn(to, path))
-      : copyExact(top, to, path));
+    if (isMoved) {
+      await moveEntry(pathIn(top, path), pathIn(to, path));
+      moved.push({ into: to, path });
+    } else {
+      await copyExact(top, to, path);
+    }
   };
   const take = async (path: Bytes): Promise<void> => {
     const [there, here] = await Promise.all(
@@ -480,6 +607,7 @@ export const takeAgain = async (
   for (const kept of record.kept) {
     await take(bytesOf(kept).replace(TRAILING_SLASH, ""));
   }
+  return moved;
 };
 
 /** What the entry at `path` says: a link's target, a file's hash as secret-files.ts `Placed` has it, a folder that it is one. */
@@ -498,22 +626,27 @@ const saysAt = async (path: Bytes): Promise<string> => {
  * What a cut of workspace `id`'s clone at `clone` had been given back of its
  * carries taken into them again ({@link takeAgain}), before the clone goes
  * unread: it is in the clone alone by then, whoever takes that for a cut
- * never finished. The latest carry first, which has whatever an earlier one
- * still held.
+ * never finished. The latest carry first, as a cut gives back. `placed` is
+ * what that cut noted before it gave anything (secret-files.ts); one that
+ * noted nothing gave nothing. Answers what gives it all to the clone again.
  */
 export const takeAllAgain = async (
   id: string,
   clone: string,
-  placed: Placed
-): Promise<void> => {
-  const listed: { at: number; carry: string }[] = [];
-  for (const carry of await carriesOf(id)) {
-    const record = await lstat(recordOf(carry)).catch(unlessGone(undefined));
-    if (record) {
-      listed.push({ at: record.mtimeMs, carry });
+  placed: Placed | undefined
+): Promise<() => Promise<void>> => {
+  const moved: TakenAgain[] = [];
+  const top = bytesOf(clone);
+  if (placed && (await statAt(top))) {
+    for (const one of await openCarries(id)) {
+      moved.push(...(await takeAgain(clone, one, placed)));
     }
   }
-  for (const { carry } of listed.sort((one, other) => other.at - one.at)) {
-    await takeAgain(clone, carry, placed);
-  }
+  return async () => {
+    for (const { into, path } of moved.toReversed()) {
+      if (!(await statAt(pathIn(top, path)))) {
+        await moveEntry(pathIn(into, path), pathIn(top, path));
+      }
+    }
+  };
 };

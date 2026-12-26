@@ -55,7 +55,6 @@ import { tell } from "./boundary/tell";
 import {
   type Bytes,
   bytesOf,
-  filesUnder,
   hashFile,
   isFromFolder,
   namesIn,
@@ -68,12 +67,14 @@ import {
   whileOpen,
 } from "./byte-names";
 import {
+  changesOf,
   deletedIn,
   foldersIn,
-  linksIn,
-  linksOf,
+  leftSome,
   marksIn,
-  NOT_COPIED,
+  PUT_BACK,
+  partAt,
+  readmeOf,
 } from "./carry";
 import { putMarks } from "./folder-marks";
 import {
@@ -110,10 +111,12 @@ const answerNow = async (
     : undefined;
 };
 
-/** What a carry has of a folder workspace: the files under `changes`, the links it lists, what was deleted, the folders that are its work by themselves. */
+/** What a carry has of a folder workspace: the files it wrote, each by where the carry has it, the links it lists, what was deleted, the folders that are its work by themselves. */
 interface Earlier {
-  changes: Bytes;
+  /** The carry's folders of what it wrote (carry.ts `Part`). */
+  changes: readonly Bytes[];
   deleted: ReadonlySet<Bytes>;
+  files: ReadonlyMap<Bytes, Bytes>;
   folders: ReadonlySet<Bytes>;
   links: ReadonlyMap<Bytes, Bytes>;
   /** The permissions it says each had. */
@@ -126,8 +129,9 @@ interface Earlier {
 }
 
 const NOTHING_EARLIER: Earlier = {
-  changes: "",
+  changes: [],
   deleted: new Set(),
+  files: new Map(),
   folders: new Set(),
   links: new Map(),
   over: new Set(),
@@ -138,24 +142,18 @@ const NOTHING_EARLIER: Earlier = {
 
 const readEarlier = async (carry: string): Promise<Earlier> => {
   // Written last, so a carry with none is not whole.
-  await lstat(join(carry, "README.md"));
-  const changes = bytesOf(join(carry, "changes"));
-  const [files, listed] = await Promise.all([
-    filesUnder(changes),
-    Bun.file(linksOf(join(carry, "changes")))
-      .bytes()
-      .catch(unlessGone(Buffer.alloc(0))),
-  ]);
-  const links = linksIn(Buffer.from(listed).toString("latin1"));
-  const written = [...files, ...links.keys()].filter(isFromFolder);
-  const { deleted, unsure } = await deletedIn(carry, files.length + links.size);
+  await lstat(readmeOf(carry));
+  const { files, links, parts } = await partAt(changesOf(carry));
+  const written = [...files.keys(), ...links.keys()].filter(isFromFolder);
+  const { deleted, unsure } = await deletedIn(carry, files.size + links.size);
   const [folders, marks] = await Promise.all([
     foldersIn(carry),
     marksIn(carry),
   ]);
   return {
-    changes,
+    changes: parts.flatMap((one) => (one.files ? [bytesOf(one.files)] : [])),
     deleted: new Set(deleted.filter(isFromFolder)),
+    files,
     folders: new Set(folders),
     links,
     over: new Set(written.flatMap(foldersOver)),
@@ -218,8 +216,9 @@ const isSame = async (
   if (target !== undefined) {
     return found?.isSymbolicLink() === true && (await targetOf(at)) === target;
   }
-  const kept = pathIn(earlier.changes, path);
+  const kept = earlier.files.get(path);
   return (
+    kept !== undefined &&
     found?.isFile() === true &&
     found.size === (await statAt(kept))?.size &&
     (await hashOf(at)) === (await hashOf(kept))
@@ -397,7 +396,6 @@ const PutBackSchema = z.object({
 });
 type PutBack = z.infer<typeof PutBackSchema>;
 
-const PUT_BACK = "put-back.json";
 const putBackIn = (dir: string): string => join(dir, PUT_BACK);
 const stateOf = (id: string): string => join(workspacesDir(), id);
 
@@ -448,7 +446,9 @@ const wayMade = async (
   for (const over of foldersOver(path)) {
     const found = await statAt(pathIn(top, over));
     if (!found) {
-      const kept = await statAt(pathIn(changes, over));
+      const [kept] = (
+        await Promise.all(changes.map((from) => statAt(pathIn(from, over))))
+      ).filter((one) => one !== undefined);
       await mkdir(onDisk(pathIn(top, over)), { mode: 0o700 });
       await chmod(
         onDisk(pathIn(top, over)),
@@ -598,7 +598,7 @@ const putTogether = async (
   });
   await each(missing, async (path, at) => {
     await wayMade(top, earlier, path, made);
-    await placed(pathIn(earlier.changes, path), at, earlier.links.get(path));
+    await placed(earlier.files.get(path) ?? "", at, earlier.links.get(path));
     if (!(await isSame(earlier, path, at, await statAt(at)))) {
       throw new Error(carryWords.notSame);
     }
@@ -624,14 +624,6 @@ const putTogether = async (
   );
   return failed;
 };
-
-/** Whether the README of the carry `carry` names entries it could not hold. */
-const leftSome = async (carry: string): Promise<boolean> =>
-  (
-    await Bun.file(join(carry, "README.md"))
-      .text()
-      .catch(() => "")
-  ).includes(`\n${NOT_COPIED}\n`);
 
 /** One reading of a workspace's view at a time: a session's start and a landing may both ask. */
 const turns = makeKeyedLock<string>();

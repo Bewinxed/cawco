@@ -7,15 +7,7 @@
  * it refuses the workspace's own.
  */
 import { constants } from "node:fs";
-import {
-  chmod,
-  copyFile,
-  lstat,
-  readFile,
-  rm,
-  rmdir,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, copyFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
@@ -34,7 +26,6 @@ import { ensureBoundary } from "./boundary/ensure";
 import {
   type Bytes,
   bytesOf,
-  filesUnder,
   forEach,
   isFromFolder,
   namesIn,
@@ -47,17 +38,21 @@ import {
 } from "./byte-names";
 import {
   APART_DIRS,
+  changesOf,
   copyPart,
   deletedIn,
   deletedLines,
   foldersIn,
-  linksIn,
-  linksOf,
+  leftSome,
   marksFile,
   marksIn,
-  NOT_COPIED,
   openToOwn,
+  type Part,
+  partAt,
+  readmeOf,
+  sinceFile,
   timed,
+  unknownParts,
 } from "./carry";
 import { type Carried, flagLists, leftInGitFolder } from "./clone-history";
 import { foldersAbove } from "./folder-inventory";
@@ -114,15 +109,15 @@ const NAMED = 50;
 
 /**
  * `script` run inside workspace `workspace`'s boundary, in its folder, with
- * `files` (the carry's own, by the name each is given) in the folder `$from`,
- * but for those `without` names from there, which goes again after it. No
- * umask holds what it copies, which has its own mode; `$usual` is the one the
- * session's own commands have. Answers why it failed, undefined when it did
- * not.
+ * `files` (the carry's own, by the name each is given, several folders as one)
+ * in the folder `$from`, but for those `without` names from there, which goes
+ * again after it. No umask holds what it copies, which has its own mode;
+ * `$usual` is the one the session's own commands have. Answers why it failed,
+ * undefined when it did not.
  */
 const inside = async (
   workspace: WorkspaceRef,
-  files: Readonly<Record<string, string | Buffer>>,
+  files: Readonly<Record<string, string | readonly string[] | Buffer>>,
   script: string,
   without: readonly Bytes[] = []
 ): Promise<string | undefined> => {
@@ -133,12 +128,14 @@ const inside = async (
   try {
     for (const [as, from] of Object.entries(files)) {
       const to = join(folder, as);
-      if (typeof from !== "string") {
-        await writeFile(to, from);
-      } else if ((await lstat(from)).isDirectory()) {
-        await copyPart(from, to);
-      } else {
+      if (typeof from === "string") {
         await copyFile(from, to, constants.COPYFILE_FICLONE);
+      } else if (Buffer.isBuffer(from)) {
+        await writeFile(to, from);
+      } else {
+        for (const part of from) {
+          await copyPart(part, to);
+        }
       }
     }
     for (const path of without) {
@@ -160,17 +157,22 @@ const inside = async (
 const PUT_FILES =
   '[ ! -d "$from"/files ] || cp -R -P "$from"/files/. . || failed=1; [ ! -f "$from"/links ] || xargs -0 -n 2 ln -sfn -- < "$from"/links || failed=1; [ "$failed" = 0 ]';
 
-/** The carry's part at `folder`, its files and its links ({@link linksOf}), as {@link PUT_FILES} takes them; undefined when it has neither. */
-const partOf = async (
-  folder: string
-): Promise<Record<string, string> | undefined> => {
-  const [files, links] = await Promise.all(
-    [folder, linksOf(folder)].map((path) => statAt(bytesOf(path)))
-  );
-  return files || links
+/** The files and links of the carry's part `part` as {@link PUT_FILES} takes them, a link by the path `at` gives it; undefined when it has neither. */
+const forPut = (
+  { links, parts }: Part,
+  at: (path: Bytes) => Bytes = (path) => path
+): Record<string, readonly string[] | Buffer> | undefined => {
+  const files = parts.flatMap((one) => (one.files ? [one.files] : []));
+  return files.length + links.size > 0
     ? {
-        ...(files ? { files: folder } : {}),
-        ...(links ? { links: linksOf(folder) } : {}),
+        ...(files.length > 0 ? { files } : {}),
+        ...(links.size > 0
+          ? {
+              links: nulList(
+                [...links].flatMap(([path, to]) => [to, at(path)])
+              ),
+            }
+          : {}),
       }
     : undefined;
 };
@@ -254,14 +256,23 @@ const applyStaged = async (
     : { at: patch, what: carryWords.staged, why };
 };
 
-/** What the carry's README says was not copied into it (carry.ts `carryReadme`): the session reads which there. */
-const notCopied = async (carry: string): Promise<CarryLeft[]> => {
-  const readme = join(carry, "README.md");
-  const text = await readFile(readme, "utf8").catch(unlessGone(""));
-  return text.includes(`\n${NOT_COPIED}\n`)
-    ? [{ at: readme, what: carryWords.notCopied, why: carryWords.notSaved }]
-    : [];
-};
+/** What nothing puts back of the carry `carry`: what its README says was not copied into it, which the session reads there, and each part a later build wrote. */
+const notPut = async (carry: string): Promise<CarryLeft[]> => [
+  ...((await leftSome(carry))
+    ? [
+        {
+          at: readmeOf(carry),
+          what: carryWords.notCopied,
+          why: carryWords.notSaved,
+        },
+      ]
+    : []),
+  ...(await unknownParts(carry)).map((name) => ({
+    at: nameIn(carry, name),
+    what: carryWords.unknownPart(name),
+    why: carryWords.laterBuild,
+  })),
+];
 
 /** Everything of the clone's carry `carried` that is no commit put in the clone cut again of it: its uncommitted diff, what of it was staged, and what git's status did not show, as it was; `placed`, the secret files of the checkout the cut copied in. Answers what became of the diff, and what could not be put back. */
 export const putWorkBack = async (
@@ -289,7 +300,7 @@ export const putWorkBack = async (
     [APART_DIRS.folder, carryWords.unseenFiles],
   ] as const) {
     const at = join(carry, name);
-    const part = await partOf(at);
+    const part = forPut(await partAt(at));
     const why = part && (await inside(workspace, part, PUT_FILES));
     if (why !== undefined) {
       left.push({ at, what, why });
@@ -309,7 +320,7 @@ export const putWorkBack = async (
   const unrested = await namesIn(gitFolder).catch(unlessGone<Bytes[]>([]));
   left.push(
     ...leftInGitFolder(carry, await unrestedWords(gitFolder, unrested)),
-    ...(await notCopied(carry))
+    ...(await notPut(carry))
   );
   const lost = [
     ...left,
@@ -322,9 +333,6 @@ export const putWorkBack = async (
   );
   return { left, restored };
 };
-
-/** Where a folder workspace's carry keeps what its conflicts are read against (layer.ts `keepSince`). */
-export const sinceFile = (carry: string): string => join(carry, "since.json");
 
 /**
  * Those of `paths` that lead to an entry of the workspace's own folder
@@ -385,16 +393,13 @@ const calledAnew = async (
   return pairs;
 };
 
-/** Each of `files` in the folder at `top` with the time it has in the carry's `changes`, by which a build knows what it made it of. */
+/** Each of `files`, by its path and where the carry has it, in the folder at `top` with the time it has there, by which a build knows what it made it of. */
 const timesBack = async (
-  changes: Bytes,
-  top: Bytes,
-  files: readonly Bytes[]
+  files: readonly (readonly [path: Bytes, at: Bytes])[],
+  top: Bytes
 ): Promise<void> => {
-  await forEach(files, async (path) => {
-    const [kept, back] = await Promise.all(
-      [changes, top].map((dir) => statAt(pathIn(dir, path)))
-    );
+  await forEach(files, async ([path, at]) => {
+    const [kept, back] = await Promise.all([at, pathIn(top, path)].map(statAt));
     if (kept && back?.isFile()) {
       await timed(pathIn(top, path), kept);
     }
@@ -457,17 +462,12 @@ export const putChangesBack = async (
   workspace: WorkspaceRef,
   carry: string
 ): Promise<{ conflicts: WorkspaceConflict[]; left: CarryLeft[] }> => {
-  const changes = join(carry, "changes");
-  const [part = {}, files, linked] = await Promise.all([
-    partOf(changes),
-    filesUnder(bytesOf(changes)),
-    readFile(linksOf(changes), "latin1").catch(unlessGone("")),
-  ]);
-  const links = linksIn(linked);
-  const written = [...files, ...links.keys()];
+  const changes = changesOf(carry);
+  const part = await partAt(changes);
+  const written = [...part.files.keys(), ...part.links.keys()];
   const { deleted, unsure } = await deletedIn(carry, written.length);
   const [left, alone, marks] = await Promise.all([
-    notCopied(carry),
+    notPut(carry),
     foldersIn(carry),
     marksIn(carry),
   ]);
@@ -494,7 +494,8 @@ export const putChangesBack = async (
       });
     }
     const stray = new Set(strays);
-    const kept = [...links].filter(([path]) => !stray.has(path));
+    const files = [...part.files].filter(([path]) => !stray.has(path));
+    const links = new Map([...part.links].filter(([path]) => !stray.has(path)));
     const over = await openedToOwn(
       top,
       foldersAbove([...own, ...alone]),
@@ -506,10 +507,7 @@ export const putChangesBack = async (
     const why = await inside(
       workspace,
       {
-        ...("files" in part ? { files: part.files } : {}),
-        ...(kept.length > 0
-          ? { links: nulList(kept.flatMap(([path, to]) => [to, `./${path}`])) }
-          : {}),
+        ...forPut({ ...part, links }, (path) => `./${path}`),
         called: nulList(
           (
             await calledAnew(
@@ -522,8 +520,8 @@ export const putChangesBack = async (
       },
       // A folder is called what it was before anything is put in it.
       `[ ! -s "$from"/called ] || xargs -0 -n 2 mv -- < "$from"/called || failed=1; xargs -0 rm -rf -- < "$from"/paths || failed=1; ${PUT_FILES}`,
-      files
-        .filter((path) => stray.has(path))
+      strays
+        .filter((path) => part.files.has(path))
         .map((path) => pathIn("files", path))
     );
     if (why !== undefined) {
@@ -531,11 +529,7 @@ export const putChangesBack = async (
     }
     // A folder that stood there keeps its own, whatever the copy gave it.
     await putMarks(top, { attributes: [], modes: over });
-    await timesBack(
-      bytesOf(changes),
-      top,
-      files.filter((path) => !stray.has(path))
-    );
+    await timesBack(files, top);
     const closed = marks ? await putMarks(top, marks) : [];
     // What stayed away for its way there is named already.
     const unmarked = closed.filter(

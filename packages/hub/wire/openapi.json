@@ -44084,7 +44084,7 @@
             "type": "string"
           },
           "ignored": {
-            "description": "The files git ignored of a clone, noted as it was put away: put back by a cut again that says so ({@link WorkspaceCheckout} `ignoredBack`), and told of by any other, a build's that does not know them.",
+            "description": "Noted as the workspace was put away, for an older build that would make it again ({@link WorkspaceArchived} `forOlder`): ignored once a build that knows every part of a carry did ({@link WorkspaceCheckout} `tellsAll`), and told by any other.",
             "const": true,
             "type": "boolean"
           },
