@@ -22,7 +22,7 @@
  * and must hold none of them.
  *
  * What a cut does not get back stays in its carry, and so does all of it when
- * an agent of 0.1.20 or before made the cut, which knows none of these. So a
+ * an agent of 0.1.22 or before made the cut, which knows none of these. So a
  * cut looks in every carry of its workspace: the one it is made from, then
  * the earlier ones, whose files go only where the clone has nothing, as
  * what it has is newer ({@link putEarlierBack}). Once a clone that was
@@ -36,13 +36,12 @@ import {
   lutimes,
   mkdir,
   open,
-  readdir,
   readlink,
   rename,
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
@@ -66,6 +65,7 @@ import {
 } from "./byte-names";
 import {
   againOf,
+  carriesOf,
   carryFolder,
   IGNORED_DIR,
   ignoredFile,
@@ -321,15 +321,6 @@ export const takeIgnored = async (
   if (await holdsIgnored(carry)) {
     await synced(into);
   }
-};
-
-/** Every carry of workspace `id` on this machine. */
-const carriesOf = async (id: string): Promise<string[]> => {
-  const dir = dirname(carryFolder(id));
-  const names = await readdir(dir).catch(unlessGone<string[]>([]));
-  return names
-    .filter((name) => name.startsWith(`${id}-`))
-    .map((name) => join(dir, name));
 };
 
 /** The carries of workspace `id` whose ignored files no clone was offered yet, with what each says of them, the latest first. */

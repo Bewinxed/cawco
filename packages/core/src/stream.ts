@@ -704,12 +704,14 @@ import type { TailnetServing } from "./tailnet-https";
  *    once it knows its hub is on 145 or later.
  * 146: a routing save names its compaction policy's `coldMove` and `fileRoom`,
  *    as every page has since 84.
+ * 147: what a workspace did not get back is said without the mark of what was
+ *    noted for an older build, which its machine now settles by name.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 146;
+export const WIRE_PROTOCOL = 147;
 
 /**
  * The hub's wire on each web answer it gives, whatever the answer (a refusal,

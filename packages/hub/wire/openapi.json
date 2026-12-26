@@ -44085,11 +44085,6 @@
           "at": {
             "type": "string"
           },
-          "ignored": {
-            "description": "Noted as the workspace was put away, for an older build that would make it again ({@link WorkspaceArchived} `forOlder`): ignored once a build that knows every part of a carry did ({@link WorkspaceCheckout} `tellsAll`), and told by any other.",
-            "const": true,
-            "type": "boolean"
-          },
           "what": {
             "type": "string"
           },

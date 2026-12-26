@@ -73,7 +73,7 @@ import { pathWords } from "@cawco/core/path-words";
 import { workspaceCarriesDir } from "@cawco/core/paths/workspace";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
-import { readRecord } from "@cawco/core/state-file";
+import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
 import { z } from "zod";
 import {
@@ -288,10 +288,12 @@ export const deletedLines = (carry: string): string =>
 /** Every path a folder workspace deleted, each whole, from its folder, one that is no UTF-8 as text-names.ts `textName` has it. */
 const DeletedSchema = z.object({
   deleted: z.array(z.string()),
-  /** Those of them that are no UTF-8, apart: an agent of 0.1.20 or before would read each in `deleted` as another file's name. None in a carry of a build that wrote them there. */
+  /** Those of them that are no UTF-8, apart: an agent of 0.1.22 or before would read each in `deleted` as another file's name. None in a carry of a build that wrote them there. */
   deletedBytes: z.array(z.string()).optional(),
   /** The folders it made and left empty, which `changes/` has too, or gave other permissions, which `marks.json` says; none in a carry of a build before those were kept. */
   folders: z.array(z.string()).optional(),
+  /** A build that knows every part of this carry made the workspace again since: what it did not put back it has named. */
+  settled: z.literal(true).optional(),
 });
 export type Deleted = z.infer<typeof DeletedSchema>;
 
@@ -339,6 +341,58 @@ export const foldersIn = async (carry: string): Promise<Bytes[]> =>
     .map(bytesOf)
     .filter(isFromFolder);
 
+/** Every carry of workspace or session `id` on this machine, the latest last. */
+export const carriesOf = async (id: string): Promise<string[]> => {
+  const names = await readdir(workspaceCarriesDir()).catch(
+    unlessGone<string[]>([])
+  );
+  return names
+    .filter((name) => name.startsWith(`${id}-`))
+    .sort()
+    .map((name) => join(workspaceCarriesDir(), name));
+};
+
+/**
+ * The whole carries of folder workspace `id` that no build which knows all
+ * of them made it again from ({@link DeletedSchema} `settled`), the latest
+ * last: an agent of 0.1.22 or before went on from one, or without it. A
+ * carry of such an agent's own is none of these: nothing in it says whether
+ * its work went on.
+ */
+export const unsettledCarries = async (id: string): Promise<string[]> => {
+  const unsettled: string[] = [];
+  for (const carry of await carriesOf(id)) {
+    const [said, whole] = await Promise.all([
+      readRecord(deletedFile(carry), DeletedSchema),
+      statAt(bytesOf(readmeOf(carry))),
+    ]);
+    if (said?.deletedBytes && !said.settled && whole) {
+      unsettled.push(carry);
+    }
+  }
+  return unsettled;
+};
+
+/** Every carry of folder workspace `id` settled ({@link unsettledCarries}): it is made again, with what they hold. */
+export const settleCarries = async (id: string): Promise<void> => {
+  for (const carry of await unsettledCarries(id)) {
+    const said = await readRecord(deletedFile(carry), DeletedSchema);
+    await writeStateFile(
+      deletedFile(carry),
+      JSON.stringify({ ...said, settled: true }, null, 2)
+    );
+  }
+};
+
+/** What the README of a carry whose files lie loose in it says of the folder they are from ({@link carryReadme}), in every build. */
+const LOOSE = "which was no git clone any more";
+
+/** Whether the carry `carry` of a folder workspace has its files loose, as an agent of 0.1.22 or before saves a copy whose record is gone: nothing says what they were changed from. */
+export const isLoose = async (carry: string): Promise<boolean> =>
+  (await readFile(readmeOf(carry), "utf8").catch(unlessGone(""))).includes(
+    LOOSE
+  );
+
 /** The break that ends a list's last line. */
 const LAST_BREAK = /\n$/u;
 
@@ -347,7 +401,7 @@ export const linksOf = (folder: string): string => `${folder}.links`;
 
 /**
  * Where a carry's part `folder` has what of it has a name on its path that
- * is no UTF-8. An agent of 0.1.20 or before copies a part with a call that
+ * is no UTF-8. An agent of 0.1.22 or before copies a part with a call that
  * fails on one such name, and makes its workspace again without all of it.
  */
 export const bytesPart = (folder: string): string => `${folder}.bytes`;
@@ -551,6 +605,10 @@ export const PUT_BACK = "put-back.json";
 /** Where a folder workspace's carry keeps what its conflicts are read against (layer.ts `keepSince`). */
 export const sinceFile = (carry: string): string => join(carry, "since.json");
 
+/** What of a carry an agent of 0.1.22 or before leaves in it, as its machine answered it (carry-older.ts). */
+export const forOlderFile = (carry: string): string =>
+  join(carry, "for-older.json");
+
 /** Where a folder workspace's carry has what it wrote. */
 export const changesOf = (carry: string): string => join(carry, "changes");
 
@@ -576,6 +634,7 @@ const PARTS: ReadonlySet<string> = new Set([
   IGNORED_DIR,
   "ignored.json",
   "ignored-again",
+  "for-older.json",
 ]);
 
 /** The parts of the carry `carry` this build does not know, a later one's: nothing puts them back, so each is named. */
@@ -601,7 +660,7 @@ export const carryFolder = (id: string): string =>
 /** The time as a carry's name has it. */
 const timeNow = (): string => new Date().toISOString().replaceAll(":", "");
 
-/** The one folder in the carries dir with what the clone of workspace `id` that holds nothing of its own needs to come back: each retirement's in place of the one before, whose every part its cut again put back. An agent of 0.1.20 or before removes it unread, so it never holds ignored files ({@link keptWith}). */
+/** The one folder in the carries dir with what the clone of workspace `id` that holds nothing of its own needs to come back: each retirement's in place of the one before, whose every part its cut again put back. An agent of 0.1.22 or before removes it unread, so it never holds ignored files ({@link keptWith}). */
 export const keptFolder = (id: string): string =>
   join(workspaceCarriesDir(), `${id}-kept`);
 
@@ -855,6 +914,20 @@ const historyLines = (
 const notCopiedLines = (left: readonly string[]): string[] =>
   left.length > 0 ? ["", NOT_COPIED, ...left.map((one) => `- ${one}`)] : [];
 
+/** The README's lines on what a folder's delegate spelled anew; none for nothing. */
+const respelledLines = (
+  respelled: readonly { path: string; was: string }[]
+): string[] =>
+  respelled.length > 0
+    ? [
+        "",
+        "Spelled anew, each by its name now:",
+        ...respelled.map(
+          (one) => `- ${pathWords(one.path)}, before: ${pathWords(one.was)}`
+        ),
+      ]
+    : [];
+
 /** The README of the carry in `folder`: what it holds and how each part is taken back. */
 export const carryReadme = async ({
   title,
@@ -864,6 +937,7 @@ export const carryReadme = async ({
   folder,
   left = [],
   coming,
+  respelled = [],
 }: {
   /** "Workspace <id>, saved before it was archived". */
   title: string;
@@ -875,6 +949,8 @@ export const carryReadme = async ({
   coming?: string | undefined;
   /** A folder's entries not copied ({@link copyStrays}). */
   left?: readonly string[];
+  /** What a folder's delegate spelled anew, each path by its names now, and its last name before. */
+  respelled?: readonly { path: string; was: string }[] | undefined;
 }): Promise<string> => {
   const notCopied = notCopiedLines(left);
   if (typeof checkout === "object" && "repositoryGone" in checkout) {
@@ -905,6 +981,7 @@ export const carryReadme = async ({
         words,
         new Date().toISOString()
       ),
+      ...respelledLines(respelled),
       ...notCopied,
       "",
     ].join("\n");
@@ -913,7 +990,7 @@ export const carryReadme = async ({
     return [
       `# ${title}`,
       "",
-      `Its folder ${path}, which was no git clone any more, held ${words} when a person let it go, on ${new Date().toISOString()}. Each of them is in this folder at the path it had there; the folder is gone.`,
+      `Its folder ${path}, ${LOOSE}, held ${words} when a person let it go, on ${new Date().toISOString()}. Each of them is in this folder at the path it had there; the folder is gone.`,
       ...notCopied,
       "",
     ].join("\n");

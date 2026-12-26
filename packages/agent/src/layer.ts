@@ -2084,6 +2084,12 @@ export const markMade = async (id: string): Promise<void> => {
  * path. An agent that ends before it leaves the workspace whole, and one that
  * ends after it leaves what no reader takes for the workspace
  * ({@link layerOf}) and {@link finishRemoval} takes away.
+ *
+ * A copy (macOS) takes two steps more before that rename, for an agent of
+ * 0.1.22 or before, which knows no such mark and takes a copy that stands
+ * with no record for a folder of loose files. Its record says it was never
+ * made, which every build clears as it starts; then the copy goes from its
+ * path. With both gone, that agent answers what this archive did.
  */
 export const removeLayer = async (id: string, layer: Layer): Promise<void> => {
   // Every Linux workspace's view, a clone's too: its layer dir holds the
@@ -2093,6 +2099,12 @@ export const removeLayer = async (id: string, layer: Layer): Promise<void> => {
     throw new Error(
       `workspace ${id}'s view still holds pid ${left.join(", ")} after SIGKILL, so its layer was not removed`
     );
+  }
+  if (layer.form === "copy" && (await readLayer(id))) {
+    const removing = removingOf(layer.path);
+    await removeTree(removing);
+    await writeLayer(id, { ...layer, made: false });
+    await rename(layer.path, removing).catch(unlessGone(undefined));
   }
   await placeStreamedFile(layerFile(id), goingFile(id)).catch(
     unlessGone(undefined)
@@ -2955,6 +2967,51 @@ export const readSince = async (
     await calledIn(layer.base ?? "", nameIn(folderOf(path), name));
   }
 };
+
+/** When the work of the carry whose record is `file` began ({@link HISTORY.started}): a workspace made again of it goes on from there, in every build; undefined with none kept. */
+export const startedAt = async (file: string): Promise<number | undefined> =>
+  (await readRecord(file, SinceSchema))?.started;
+
+/** Whether F, seen by workspace `id` made of it now, has at a path what it had there as the work began that `file` tells of ({@link keepSince}): nobody has changed that since. */
+export const asItBegan = async (
+  id: string,
+  file: string
+): Promise<(rel: string) => Promise<boolean>> => {
+  const [layer, since] = await Promise.all([
+    readLayer(id),
+    readRecord(file, SinceSchema),
+  ]);
+  if (!(layer && since)) {
+    return () => Promise.resolve(false);
+  }
+  const { respelled = [], was, ...history } = since;
+  const then: Layer = { ...layer, places: undefined, ...history };
+  const scan = scanOf(then, respelled);
+  return async (rel) => {
+    if (then.base) {
+      const at = nameIn(then.base, rel);
+      const now = await entryAt(at);
+      const before = was?.[rel];
+      if (!now || now.kind === "dir") {
+        return now?.kind === before?.kind;
+      }
+      return await isAsBefore(at, now, before);
+    }
+    const info = await entryIn(layer.folder, rel);
+    if (!info) {
+      return true;
+    }
+    return info.isDirectory()
+      ? await isBegun(scan, rel)
+      : (await fileStands(scan, rel, info)) !== "other";
+  };
+};
+
+/** What F's folders had for permissions as the work began that `file` tells of, by path. */
+export const modesBegun = async (
+  file: string
+): Promise<Readonly<Record<string, number>>> =>
+  (await readRecord(file, SinceSchema))?.modes ?? {};
 
 /** The entry of the tree `tree` that its disk opens for `rel` called that; whether it was called otherwise. */
 export const calledIn = async (tree: string, rel: string): Promise<boolean> => {

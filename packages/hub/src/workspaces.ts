@@ -316,9 +316,9 @@ const untoldLeft = (move: CheckoutMove | null): CarryLeft[] => {
   return [...(move.left ?? []), ...refused];
 };
 
-/** What of its carry an older build leaves there, as the machine that wrote it `answered`: told or passed over by `leftBehind`. */
+/** What of its carry an older build that makes it again leaves there, as the machine that wrote it answered: `leftBehind` drops what is settled. */
 const notedLeft = ({ forOlder = [] }: WorkspaceArchived): CarryLeft[] =>
-  forOlder.map((one) => ({ ...one, ignored: true }));
+  forOlder;
 
 /** What of a workspace put away is missing, as its session is told once it goes on. */
 const missingLeft = (putAway: PutAway | null): CarryLeft[] => {
@@ -3951,8 +3951,15 @@ export const createWorkspaces = ({
     workspace: WorkspaceRow,
     checkout: WorkspaceCheckout
   ): CarryLeft[] => {
+    // Word for word: an older hub, between an update rolled back and the
+    // next, keeps of an entry what it knows, and these it knows.
+    const settled = new Set(
+      (checkout.settled ?? []).map(({ at, what, why }) =>
+        JSON.stringify([at, what, why])
+      )
+    );
     const untold = untoldLeft(workspace.movedUntold).filter(
-      ({ ignored }) => !(ignored && checkout.tellsAll)
+      ({ at, what, why }) => !settled.has(JSON.stringify([at, what, why]))
     );
     return distinct([...untold, ...(checkout.left ?? [])]);
   };
