@@ -98,14 +98,8 @@ export const delegationRoutes = (
             detail: HUB_RESTARTING,
           });
         }
-        if (
-          input.name === "generate_image" ||
-          input.name === "continue_session" ||
-          input.name === "delegate" ||
-          input.name === "finish_item"
-        ) {
-          server?.timeout(request, 0);
-        }
+        // Each tool's own deadline governs it; the HTTP idle timer must not cut a long one short (mcp.ts).
+        server?.timeout(request, 0);
         return toolCallKeys.onceResult(request, () =>
           delegationMcp.call(
             params.instanceId,

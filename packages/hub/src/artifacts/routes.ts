@@ -13,6 +13,7 @@ import { SHOWN_FAILURES } from "@cawco/core/preview/protocol";
 import { VIEWER_MOST } from "@cawco/core/stage";
 import type { TuneTold } from "@cawco/core/stage-tune";
 import { hubFailureWords } from "@cawco/core/words/hub-failure";
+import type { Server } from "bun";
 import { Elysia, ElysiaStatus, problem, t, ValidationError } from "elysia";
 import type { BlockPicks } from "../block-picks";
 import { sessionReadOf } from "../hub-auth";
@@ -63,6 +64,27 @@ const pngOf = (base64: string | null) => {
     });
   }
   return bytes;
+};
+
+/**
+ * The idle timer lifted off a call that waits on a machine (index.ts
+ * `idleTimeout`): a stage cloned and started, a canvas drawn, a move
+ * measured say nothing on the request until they answer, and a cold,
+ * loaded machine takes longer over them than the timer allows. What ends
+ * such a call is the machine's own word: it is waited on while the
+ * machine's beats name it and let go a quiet spell after the last that did
+ * (machine-calls.ts `answeredWhileNamed`, core bounded.ts `QUIET_MS`), and
+ * the daemon lets a page go that shows no life as long (agent
+ * stage-render.ts `pageLive`). A read is let go too once its asker is gone.
+ */
+const waitsOnMachine = ({
+  request,
+  server,
+}: {
+  request: Request;
+  server: Pick<Server<unknown>, "timeout"> | null;
+}): void => {
+  server?.timeout(request, 0);
 };
 
 /** Who moves the panel: `by=agent` from the session's own tools; left out, the person. */
@@ -175,8 +197,9 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
           direction: t.Optional(t.String({ minLength: 1 })),
         }),
       },
-      ({ params, query, request }) =>
-        artifacts.comparedStill(
+      ({ params, query, request, server }) => {
+        waitsOnMachine({ request, server });
+        return artifacts.comparedStill(
           params.id,
           params.artifact,
           {
@@ -186,12 +209,16 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
             width: Math.round(query.width),
           },
           request.signal
-        )
+        );
+      }
     )
     // Files' page with no thumbnail: drawn on the hub in both schemes, and kept.
     .post(
       "/api/instances/:id/artifacts/:artifact/thumbnail/draw",
-      ({ params }) => artifacts.drawThumbnail(params.id, params.artifact)
+      ({ params, request, server }) => {
+        waitsOnMachine({ request, server });
+        return artifacts.drawThumbnail(params.id, params.artifact);
+      }
     )
     // A page of every artifact the session acts on, with whose move each is (artifact_list).
     .get(
@@ -211,7 +238,10 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
     .post(
       "/api/instances/:id/artifacts",
       { body: createBody },
-      ({ params, body }) => createArtifact(artifacts, params.id, body)
+      ({ params, body, request, server }) => {
+        waitsOnMachine({ request, server });
+        return createArtifact(artifacts, params.id, body);
+      }
     )
     .get(
       "/api/instances/:id/artifacts/:artifact",
@@ -238,22 +268,34 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
           verify: t.Optional(t.BooleanString()),
         }),
       },
-      ({ params, query, request }) =>
-        readAsked(artifacts, params.id, params.artifact, query, request.signal)
+      ({ params, query, request, server }) => {
+        waitsOnMachine({ request, server });
+        return readAsked(
+          artifacts,
+          params.id,
+          params.artifact,
+          query,
+          request.signal
+        );
+      }
     )
     .patch(
       "/api/instances/:id/artifacts/:artifact",
       { body: updateBody },
-      ({ params, body }) =>
-        updateArtifact(artifacts, params.id, params.artifact, body)
+      ({ params, body, request, server }) => {
+        waitsOnMachine({ request, server });
+        return updateArtifact(artifacts, params.id, params.artifact, body);
+      }
     )
     // A design graph's change by its session (artifact_update): a states file's story args or op, or the canvas's own edges, groups or dials.
     .patch(
       "/api/instances/:id/artifacts/:artifact/component",
       // The agent's tool alone calls it: no dashboard or app reads its answer.
       { body: componentBody, detail: { hide: true } },
-      ({ params, body }) =>
-        updateComponent(artifacts, params.id, params.artifact, body)
+      ({ params, body, request, server }) => {
+        waitsOnMachine({ request, server });
+        return updateComponent(artifacts, params.id, params.artifact, body);
+      }
     )
     // Any kind's head line (artifact_update's ask): checked as a create's is, then every open view's head morphs to it.
     .post(
@@ -306,7 +348,8 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
     .post(
       "/api/instances/:id/artifacts/:artifact/sheet",
       { body: sheetBody },
-      async ({ params, body }) => {
+      async ({ params, body, request, server }) => {
+        waitsOnMachine({ request, server });
         const change = sheetChangeOf(body);
         return change instanceof ElysiaStatus
           ? change
@@ -323,9 +366,12 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
     // The panel's Verify: a design system round on a design graph, its verdict to the canvas's session.
     .post(
       "/api/instances/:id/artifacts/:artifact/verify",
-      async ({ params }) => ({
-        verify: await artifacts.verifyFor(params.id, params.artifact),
-      })
+      async ({ params, request, server }) => {
+        waitsOnMachine({ request, server });
+        return {
+          verify: await artifacts.verifyFor(params.id, params.artifact),
+        };
+      }
     )
     // The library of the session's workspace: its components, paged, or one's
     // card (design_map). An agent's alone, so out of the app's API document.
@@ -345,8 +391,9 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
           ),
         }),
       },
-      async ({ params, query }) =>
-        await artifacts.designMap(
+      async ({ params, query, request, server }) => {
+        waitsOnMachine({ request, server });
+        return await artifacts.designMap(
           params.id,
           {
             ...(query.dir ? { dir: query.dir } : {}),
@@ -357,7 +404,8 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
             ...(query.response_format === "detailed" ? { detailed: true } : {}),
           },
           query.at
-        )
+        );
+      }
     )
     // Removes the artifact (the panel's Remove; artifact_delete with by=agent).
     // The panel that showed it shows the next newest after the person's
@@ -426,13 +474,15 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
           })
         ),
       },
-      async ({ params, query, body }) =>
-        await artifacts.show(
+      async ({ params, query, body, request, server }) => {
+        waitsOnMachine({ request, server });
+        return await artifacts.show(
           params.id,
           params.artifact,
           query.by ?? "person",
           body?.at ?? { top: true }
-        )
+        );
+      }
     )
     // Where the session's own browser opens the artifact (artifact_browse):
     // a one-time address, and when it stops opening. The tool alone calls it.
