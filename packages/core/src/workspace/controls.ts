@@ -354,6 +354,8 @@ export type ChangeVersion =
  */
 export interface WorkspaceConflict {
   delegate: ChangeVersion;
+  /** The folder's is locked there, or can't be changed for another reason: no landing replaces or deletes it, whether or not it changed. */
+  locked?: true;
   path: string;
   yours: ChangeVersion;
 }
@@ -417,6 +419,8 @@ export interface WorkspaceLanded {
   kept?: ReplacedKept[];
   /** What stays of the folders the delegate deleted: someone put or changed it there since the delegate began. */
   left?: string[];
+  /** What stays as the folder has it, being locked there: the delegate was shown each, and its own is in its workspace yet. With a finished landing alone. Absent when there is none, and from an agent of before a lock was read. */
+  locked?: string[];
   /** What it left ({@link WorkspaceChanges} `refused`). */
   refused?: string[];
   /** What the delegate reads before anything lands, in words: files were put back in its workspace, and it was not told of them yet. Nothing landed, and the next landing goes on. Only to a hub that asked for it. */

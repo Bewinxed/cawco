@@ -34,23 +34,48 @@ const versionWords = (version: ChangeVersion): string => {
   }
 };
 
-/** Whether the folder has the file no more. */
-const isGone = ({ yours }: WorkspaceConflict): boolean => yours.kind === "gone";
-
-const alsoChanged = (
-  conflicts: readonly WorkspaceConflict[],
-  where: string
-): string => {
-  const gone = conflicts.filter(isGone).length;
-  const [files, were] =
-    conflicts.length === 1
-      ? ["a file", "was"]
-      : [`${conflicts.length} files`, "were"];
-  let done = "also changed";
-  if (gone > 0) {
-    done = gone === conflicts.length ? "deleted" : "also changed or deleted";
+/** What the folder did with a file the delegate changed. */
+type Done = "also changed" | "deleted" | "locked";
+const doneTo = ({ locked, yours }: WorkspaceConflict): Done => {
+  if (locked) {
+    return "locked";
   }
-  return `${files} you changed ${were} ${done} ${where}`;
+  return yours.kind === "gone" ? "deleted" : "also changed";
+};
+const isDone =
+  (done: Done) =>
+  (one: WorkspaceConflict): boolean =>
+    doneTo(one) === done;
+
+/** "a, b or c". */
+const orList = (all: readonly string[]): string =>
+  [all.slice(0, -1).join(", "), all.at(-1)].filter(Boolean).join(" or ");
+
+/** What `conflicts` are, by what the folder did: "a file you changed was deleted in <folder> since you started". */
+const whatMet = (
+  conflicts: readonly WorkspaceConflict[],
+  where: string,
+  when: string
+): string => {
+  const did = (["also changed", "deleted", "locked"] as const).filter((done) =>
+    conflicts.some(isDone(done))
+  );
+  const isOne = conflicts.length === 1;
+  const files = isOne ? "a file" : `${conflicts.length} files`;
+  if (did.length === 1 && did[0] === "locked") {
+    return `${files} you changed ${isOne ? "is" : "are"} locked ${where}`;
+  }
+  return `${files} you changed ${isOne ? "was" : "were"} ${orList(did)} ${where} ${when}`;
+};
+
+/** How each of what the folder did is settled, the person's state first. */
+const SETTLED: Record<Done, string> = {
+  deleted:
+    "Where a file was deleted there and should stay so, delete yours too. Where it should come back, name the path in finish_item's `replace`.",
+  "also changed":
+    "Where the folder's version should stand, or both merged, write that at its path. Where yours should take the folder's place, a deletion too, name the path in finish_item's `replace`. What you replace is saved in a carry first.",
+  locked:
+    "Where a file is locked there, it stays as it is: call finish_item again and the rest lands without it. If yours is needed there, save it under another name first, or have the file unlocked, and say so in your summary.",
 };
 
 /** What of `changed` was written and what deleted, counted. */
@@ -88,19 +113,17 @@ export const folderConflictWords = {
   ): string =>
     [
       landed.length > 0
-        ? `Landed in part: ${landed.length} ${landed.length === 1 ? "path" : "paths"} in ${folder}, ${writtenAndDeleted(landed)}. Then ${alsoChanged(conflicts, "there")} as it was being landed, so it and the rest were left.`
-        : `Not landed: ${alsoChanged(conflicts, `in ${folder}`)} since you started, so nothing was written there.`,
+        ? `Landed in part: ${landed.length} ${landed.length === 1 ? "path" : "paths"} in ${folder}, ${writtenAndDeleted(landed)}. Then ${whatMet(conflicts, "there", "as it was being landed")}, so it and the rest were left.`
+        : `Not landed: ${whatMet(conflicts, `in ${folder}`, "since you started")}, so nothing was written there.`,
       [
         "Each is below as the folder has it now and as you left it; there is no common version to merge from. Settle each, then call finish_item again.",
-        ...(conflicts.some(isGone)
-          ? [
-              "Where a file was deleted there and should stay so, delete yours too. Where it should come back, name the path in finish_item's `replace`.",
-            ]
-          : []),
-        ...(conflicts.every(isGone)
-          ? ["Handing in the same version again settles nothing."]
+        ...(["deleted", "also changed", "locked"] as const)
+          .filter((done) => conflicts.some(isDone(done)))
+          .map((done) => SETTLED[done]),
+        ...(conflicts.every(isDone("locked"))
+          ? []
           : [
-              "Where the folder's version should stand, or both merged, write that at its path. Where yours should take the folder's place, a deletion too, name the path in finish_item's `replace`. Handing in the same version again settles nothing. What you replace is saved in a carry first.",
+              "Handing in the same version of any other again settles nothing.",
             ]),
       ].join(" "),
       folderConflictWords.versions(conflicts, folder),
@@ -130,10 +153,15 @@ export const folderConflictWords = {
     paths?.length
       ? `\nLeft in ${folder}, in folders this work deleted, since someone put or changed them there after it began:${listed(paths)}`
       : "",
+  /** What a landing left as it was, being locked there: nothing when there is none. */
+  locked: (paths: readonly string[] | undefined, folder: string): string =>
+    paths?.length
+      ? `\nNot changed in ${folder}, since each is locked there; what this work made of it is in its workspace alone:${listed(paths)}`
+      : "",
   /** The folders whose permissions a landing left as they are, though the delegate's has others: nothing when there is none. */
   unsure: (paths: readonly string[] | undefined, folder: string): string =>
     paths?.length
-      ? `\nPermissions left as they are in ${folder}: each of these folders has others in your workspace, and it changed in ${folder} too, so it isn't known whose they are.${listed(paths)}`
+      ? `\nPermissions left as they are in ${folder}: each of these folders has others in your workspace, and it is locked in ${folder}, or changed there too, so it isn't known whose they are.${listed(paths)}`
       : "",
   /** What a landing replaced of the folder's own, and where each is kept. */
   kept: (
@@ -155,7 +183,7 @@ export const folderConflictWords = {
     conflicts
       .map(
         (each) =>
-          `### ${pathWords(each.path)}\n\nIn ${folder} now:${versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}`
+          `### ${pathWords(each.path)}\n\nIn ${folder} now${each.locked ? ", locked" : ""}:${versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}`
       )
       .join("\n\n"),
   /** What a workspace made again says of them: nothing when there is none. */
@@ -164,6 +192,6 @@ export const folderConflictWords = {
     folder: string
   ): string =>
     conflicts?.length
-      ? ` ${conflicts.length === 1 ? "A file you changed" : `${conflicts.length} files you changed`} may have changed${conflicts.some(isGone) ? ", or been deleted," : ""} in ${folder} too since you started. Yours is what you see at the path, and the folder keeps its own. Both are below.\n\n${folderConflictWords.versions(conflicts, folder)}\n`
+      ? ` ${conflicts.length === 1 ? "A file you changed" : `${conflicts.length} files you changed`} may have changed${conflicts.some(isDone("deleted")) ? ", or been deleted," : ""} in ${folder} too since you started. Yours is what you see at the path, and the folder keeps its own. Both are below.\n\n${folderConflictWords.versions(conflicts, folder)}\n`
       : "",
 };

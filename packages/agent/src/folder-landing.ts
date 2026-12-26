@@ -62,11 +62,19 @@ import {
   bytesOf,
   folderMadeAt,
   namesAt,
+  onDisk,
   targetAt,
   whileOpen,
 } from "./byte-names";
 import { carryFolder, copyWithLinks, flushedWhole } from "./carry";
-import { asItself, givenMode, openedWay, whileRead } from "./closed-entries";
+import {
+  asItself,
+  givenMode,
+  isClosedFile,
+  openedWay,
+  whileRead,
+} from "./closed-entries";
+import { isLockedAt } from "./file-locks";
 import {
   basedOn,
   type ChangeSet,
@@ -88,6 +96,7 @@ import {
   isDelegates,
   isFolderNow,
   isWhiteout,
+  isWrote,
   type Layer,
   leftOutOf,
   nameAt,
@@ -234,6 +243,8 @@ const calledOtherwise = async (
 
 /** A conflict, and what tells whether it is settled ({@link settled}). */
 interface Conflict extends WorkspaceConflict {
+  /** Whether only the system told that it is locked, as a landing touched it. */
+  readonly isRefused?: boolean;
   /** Whether the delegate can settle it by what it writes there: not where its file takes the place of a folder that holds the path. */
   readonly isWritten: boolean;
   /** The delegate's version now, and F's ({@link contentStamp}, {@link treeStamp}). */
@@ -259,8 +270,67 @@ const conflictAt = async (
   ),
 });
 
-/** What F changed too of what `step` changes: the path itself, or, where the delegate's file takes the place of a folder of F's, each path that would stay in that folder. */
+/** What F changed too of what `step` changes ({@link changedToo}), and what of it is locked there: found before a landing writes anything. */
 const conflictsOf = async (scan: Scan, step: Step): Promise<Conflict[]> => {
+  const { layer } = scan;
+  const { path } = step.change;
+  const both = await changedToo(scan, step);
+  const locked = new Set(await lockedIn(scan, step));
+  const known = new Set(both.map((one) => one.path));
+  const alone = [...locked].filter((one) => !known.has(one));
+  return [
+    ...both.map((one) =>
+      locked.has(one.path) ? { ...one, locked: true as const } : one
+    ),
+    ...(await Promise.all(
+      alone.map(async (one) => ({
+        ...(await conflictAt(layer, one, one === path)),
+        locked: true as const,
+      }))
+    )),
+  ];
+};
+
+/** What of F's `step` replaces, deletes or renames that is locked there (file-locks.ts). A lock on the folder it is in keeps nobody out: that is lifted for the step ({@link inFolder}). One that only the system told of, refusing a landing before, is told by what that one showed. */
+const lockedIn = async (scan: Scan, step: Step): Promise<string[]> => {
+  const { layer } = scan;
+  const { change, stands, taken } = step;
+  const goes =
+    taken && change.change === "write" && taken.stays.length > 0
+      ? await allOf(layer.folder, change.path)
+      : taken;
+  const locked: string[] = [];
+  for (const path of [
+    ...(stands === "gone" ? [] : [change.path]),
+    ...(goes?.files.map((one) => one.path) ?? []),
+    ...(goes?.folders ?? []),
+  ]) {
+    if (
+      isLockedAt(onDisk(bytesOf(nameIn(layer.folder, path)))) ||
+      (await isClosedThere(scan, path))
+    ) {
+      locked.push(path);
+    }
+  }
+  const shown = layer.shown?.[change.path];
+  const isRefused =
+    shown?.refused === true &&
+    shown.folder === (await treeStamp(layer.folder, change.path));
+  return isRefused ? [change.path] : locked;
+};
+
+/** Whether F's `rel` is a file that someone else has closed to its owner: what it says can't be kept, so nothing takes its place. */
+const isClosedThere = async (scan: Scan, rel: string): Promise<boolean> => {
+  const info = await entryIn(scan.layer.folder, rel);
+  return (
+    info?.isFile() === true &&
+    isClosedFile(Number(info.mode % 0o1_0000n)) &&
+    !isWrote(scan, rel, info)
+  );
+};
+
+/** What F changed too of what `step` changes: the path itself, or, where the delegate's file takes the place of a folder of F's, each path that would stay in that folder. */
+const changedToo = async (scan: Scan, step: Step): Promise<Conflict[]> => {
   const { layer } = scan;
   const { change, taken } = step;
   if (change.change === "write" && taken && taken.stays.length > 0) {
@@ -281,7 +351,7 @@ const isNamedSince = (
   called: string | undefined
 ): boolean => called !== undefined && called !== leafOf(scan.begun(rel));
 
-/** Each folder the delegate spelled anew that someone else did too ({@link isNamedSince}). */
+/** Each folder the delegate spelled anew that someone else did too ({@link isNamedSince}), or that is locked there. */
 const anewInBoth = async (
   scan: Scan,
   folders: readonly ChangedPath[]
@@ -289,7 +359,11 @@ const anewInBoth = async (
   const { layer } = scan;
   const both: Conflict[] = [];
   for (const { path } of folders) {
-    if (isNamedSince(scan, path, await calledOtherwise(layer.folder, path))) {
+    if (isLockedAt(onDisk(bytesOf(nameIn(layer.folder, path))))) {
+      both.push({ ...(await conflictAt(layer, path)), locked: true });
+    } else if (
+      isNamedSince(scan, path, await calledOtherwise(layer.folder, path))
+    ) {
       both.push(await conflictAt(layer, path));
     }
   }
@@ -297,8 +371,14 @@ const anewInBoth = async (
 };
 
 /** A conflict as it is shown. */
-const shownAs = ({ delegate, path, yours }: Conflict): WorkspaceConflict => ({
+const shownAs = ({
   delegate,
+  locked,
+  path,
+  yours,
+}: Conflict): WorkspaceConflict => ({
+  delegate,
+  ...(locked ? { locked } : {}),
   path,
   yours,
 });
@@ -307,19 +387,20 @@ const shownAs = ({ delegate, path, yours }: Conflict): WorkspaceConflict => ({
  * Whether the delegate settled `conflict`: it was shown it, F's version is
  * still the one it was shown, and since then it wrote another version there,
  * or it says its own takes the folder's place (`replaces`). The same version
- * handed in again says nothing, so it is asked again.
+ * handed in again says nothing, so it is asked again. But one that is locked
+ * there is settled once it was shown: it stays as it is, and is named.
  */
 const settled = (
   layer: Layer,
   conflict: Conflict,
   replaces: (path: string) => boolean
 ): boolean => {
-  const { isWritten, now, path } = conflict;
+  const { isWritten, locked = false, now, path } = conflict;
   const shown = layer.shown?.[path];
   return (
     shown !== undefined &&
     shown.folder === now.folder &&
-    (replaces(path) || (isWritten && shown.delegate !== now.delegate))
+    (locked || replaces(path) || (isWritten && shown.delegate !== now.delegate))
   );
 };
 
@@ -372,7 +453,12 @@ export const changesNow = async (
   }
   const { anew, changed, folders } = await workOf(id, layer);
   const { conflicts } = await readChanges(id, layer);
-  return { changed: [...anew, ...changed], conflicts, folders };
+  return {
+    changed: [...anew, ...changed],
+    // A lock is no change of the folder's: a landing says it.
+    conflicts: conflicts.filter(({ locked }) => !locked),
+    folders,
+  };
 };
 
 /** Workspace `id`'s change set and its conflicts with F as it is now. Read only: what a landing asks of them it asks all the same. */
@@ -470,6 +556,16 @@ class ChangedMeanwhile extends Error {
   }
 }
 
+/** What the system answers of an entry nobody may replace or delete: locked, by something no reading of it had told. */
+const HELD_FAST = new Set(["EPERM", "EACCES"]);
+
+/** The system let nobody change what the landing touched in F ({@link HELD_FAST}): the landing stops there. */
+class HeldFast extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
 /** Codes of a folder that is no longer empty, or that something is mounted at: it stays. */
 const STAYS = new Set(["ENOTEMPTY", "EEXIST", "EBUSY"]);
 
@@ -546,11 +642,12 @@ const makeUnder = async (landing: Landing, rel: string): Promise<void> => {
 /** What a folder a landing makes has until its files are in it: nobody but its owner reaches it. */
 const MADE_MODE = 0o700;
 
-/** Each of `folders` in F given its permissions, the inmost first, since one may be closed to its owner too; answers each with what it has now, for {@link Layer} `modes`. */
+/** Each of `folders` in F given its permissions, the inmost first, since one may be closed to its owner too; answers each with what it has now, for {@link Layer} `modes`. One that nobody may change keeps its own, and is `unsure`. */
 const opened = async (
   id: string,
   folder: string,
-  folders: readonly FolderMode[]
+  folders: readonly FolderMode[],
+  unsure: string[]
 ): Promise<Record<string, number>> => {
   const modes: Record<string, number> = {};
   const depth = ({ path }: FolderMode): number => path.split("/").length;
@@ -558,9 +655,16 @@ const opened = async (
     (a, b) => depth(b) - depth(a)
   )) {
     if ((await entryIn(folder, path))?.isDirectory()) {
-      await givenMode(id, nameIn(folder, path));
-      await chmod(diskName(nameIn(folder, path)), mode);
-      modes[path] = mode;
+      try {
+        await givenMode(id, nameIn(folder, path));
+        await chmod(diskName(nameIn(folder, path)), mode);
+        modes[path] = mode;
+      } catch (error) {
+        if (!HELD_FAST.has(errnoCode(error) ?? "")) {
+          throw error;
+        }
+        unsure.push(path);
+      }
     }
   }
   return modes;
@@ -593,7 +697,12 @@ const inFolder = (
   { layer: { folder } }: Landing,
   rel: string,
   act: () => Promise<void>
-): Promise<void> => whileOpen({ act, folders: [bytesOf(nameIn(folder, rel))] });
+): Promise<void> =>
+  whileOpen({ act, folders: [bytesOf(nameIn(folder, rel))] }).catch(
+    (error: unknown) => {
+      throw HELD_FAST.has(errnoCode(error) ?? "") ? new HeldFast(error) : error;
+    }
+  );
 
 /** F's file or link `rel` gone, if it is still `stamp`. */
 const takeFile = async (
@@ -697,6 +806,10 @@ const put = async (
   const target = nameIn(layer.folder, rel);
   const info = asItself(from, await lstat(diskName(from), { bigint: true }));
   const mode = Number(info.mode % 0o1_0000n);
+  // Read apart from what touches F: what keeps it from being read is no lock of F's.
+  const says = info.isSymbolicLink()
+    ? undefined
+    : await readFile(diskName(from));
   await makeUnder(landing, folderOf(rel));
   await inOwnFolder(landing, rel);
   const staging = diskName(
@@ -707,10 +820,10 @@ const put = async (
   );
   await inFolder(landing, folderOf(rel), async () => {
     try {
-      if (info.isSymbolicLink()) {
+      if (says === undefined) {
         await symlink(diskName(await targetAt(from)), staging);
       } else {
-        await writeFile(staging, await readFile(diskName(from)), { mode });
+        await writeFile(staging, says, { mode });
         await chmod(staging, mode);
         await utimes(staging, info.atime, info.mtime);
       }
@@ -768,18 +881,27 @@ const landStep = async (landing: Landing, step: Step): Promise<void> => {
   landing.gone.length = 0;
 };
 
-/** `steps` landed in order; the path of F that changed on the way, which stopped it there, or nothing when all of them did. */
+/** Where a landing stopped: F's `path` changed on the way, or the system refuses anyone it (`locked`). */
+interface Met {
+  locked: boolean;
+  path: string;
+}
+
+/** `steps` landed in order; what of F stopped it on the way, or nothing when all of them did. */
 const landSteps = async (
   landing: Landing,
   steps: readonly Step[],
   anew: readonly ChangedPath[]
-): Promise<string | undefined> => {
+): Promise<Met | undefined> => {
+  let under = "";
   try {
     // A folder before what is in it, so that every step finds F by the delegate's names.
     for (const { path } of anew) {
+      under = path;
       await callAnew(landing, path);
     }
     for (const step of inOrder(steps)) {
+      under = step.change.path;
       await landStep(landing, step);
     }
   } catch (error) {
@@ -787,7 +909,10 @@ const landSteps = async (
       ...landing.gone.map((path) => ({ change: "delete" as const, path }))
     );
     if (error instanceof ChangedMeanwhile) {
-      return error.path;
+      return { locked: false, path: error.path };
+    }
+    if (error instanceof HeldFast) {
+      return { locked: true, path: under };
     }
     throw error;
   }
@@ -838,6 +963,53 @@ const toSave = async (
     return over !== "" && (held.has(over) || isIn(over));
   };
   return [...held].filter((path) => !isIn(path));
+};
+
+/** What is left of `step` with what is `locked` in F staying there: a folder the delegate deleted goes but for that; nothing is where the delegate's file would take its place. */
+const withoutLocked = (
+  step: Step,
+  locked: readonly string[]
+): Step | undefined => {
+  const { change, taken } = step;
+  const stays = new Set(locked);
+  if (stays.has(change.path)) {
+    return;
+  }
+  const isFree = ({ path }: { path: string }): boolean => !stays.has(path);
+  if (!taken || locked.every((one) => !one.startsWith(`${change.path}/`))) {
+    return step;
+  }
+  return change.change === "write"
+    ? undefined
+    : {
+        ...step,
+        taken: {
+          ...taken,
+          files: taken.files.filter(isFree),
+          folders: taken.folders.filter((path) => isFree({ path })),
+        },
+      };
+};
+
+/** The steps of `read`, all settled, that land with what is `locked` staying: a settled folder of F's goes whole for the delegate's file. And what stays, `kept`: a file of the delegate's too, whose place a folder with something locked in it keeps. */
+const freeOf = async (
+  folder: string,
+  read: readonly { conflicts: readonly Conflict[]; step: Step }[],
+  locked: readonly string[]
+): Promise<{ kept: Set<string>; steps: Step[] }> => {
+  const kept = new Set(locked);
+  const steps: Step[] = [];
+  for (const { conflicts, step } of read) {
+    const free = withoutLocked(step, locked);
+    if (!free) {
+      kept.add(step.change.path);
+      continue;
+    }
+    const isWhole = free.taken && conflicts.some((one) => !one.locked);
+    const taken = isWhole ? await allOf(folder, free.change.path) : free.taken;
+    steps.push({ ...free, taken });
+  }
+  return { kept, steps };
 };
 
 /** The files F has no more that a landing puts back there, each settled by the delegate so. */
@@ -991,7 +1163,12 @@ const answered = async (
     said: {
       finished,
       id: answer,
-      shown: Object.fromEntries(conflicts.map(({ now, path }) => [path, now])),
+      shown: Object.fromEntries(
+        conflicts.map(({ isRefused, now, path }) => [
+          path,
+          { ...now, ...(isRefused ? { refused: true as const } : {}) },
+        ])
+      ),
     },
   });
   return {
@@ -1002,6 +1179,9 @@ const answered = async (
     ...(kept ? { kept } : {}),
     ...(finished ? { left: [...new Set(landings.left)].sort() } : {}),
     ...(finished && back.length > 0 ? { back } : {}),
+    ...(finished && landings.locked?.length
+      ? { locked: [...new Set(landings.locked)].sort() }
+      : {}),
     refused: [...refused],
     ...(unsure.length > 0 ? { unsure: [...unsure] } : {}),
   };
@@ -1057,21 +1237,22 @@ const landRead = async (
   if (open.length > 0) {
     return await answered(id, layer, set, open);
   }
-  // A settled folder of F's goes whole for the delegate's file.
-  const steps = await Promise.all(
-    read.map(async ({ conflicts: its, step }) =>
-      step.taken && its.length > 0
-        ? { ...step, taken: await allOf(folder, step.change.path) }
-        : step
-    )
-  );
+  const locked = [...named, ...conflicts]
+    .flatMap((one) => (one.locked ? [one.path] : []))
+    .sort();
+  const { kept, steps } = await freeOf(folder, read, locked);
+  const called = anew.filter(({ path }) => !locked.includes(path));
   const done = layer.landings ?? NOTHING_DONE;
   const saved = await withSaved(
     id,
     {
       ...layer,
-      landings: { ...done, back: [...(done.back ?? []), ...backBy(read)] },
-      going: [...anew, ...steps.map(({ change }) => change)],
+      landings: {
+        ...done,
+        back: [...(done.back ?? []), ...backBy(read)],
+        locked: [...(done.locked ?? []), ...kept],
+      },
+      going: [...called, ...steps.map(({ change }) => change)],
       staging: newStaging(),
       modes: {
         ...layer.modes,
@@ -1080,7 +1261,11 @@ const landRead = async (
       },
       places: { ...layer.places, ...set.places, ...scan.places },
     },
-    await toSave(layer, steps, conflicts)
+    await toSave(
+      layer,
+      steps,
+      conflicts.filter((one) => !one.locked)
+    )
   );
   const landing: Landing = {
     changed: [],
@@ -1118,19 +1303,25 @@ const landRead = async (
   for (const { change } of steps) {
     await openedWay(id, folder, folderOf(change.path), true);
   }
-  let met: string | undefined;
+  let met: Met | undefined;
   try {
-    met = await landSteps(landing, steps, anew);
+    met = await landSteps(landing, steps, called);
     if (met === undefined) {
       for (const path of set.made) {
         await makeUnder(landing, path);
       }
-      modes = { ...modes, ...(await opened(id, folder, set.folders)) };
+      modes = {
+        ...modes,
+        ...(await opened(id, folder, set.folders, set.unsure)),
+      };
       folders.push(...foldersAs(set));
     }
   } finally {
-    modes = { ...modes, ...(await opened(id, folder, landing.made)) };
-    folders.push(...(await landedNames(layer, anew)));
+    modes = {
+      ...modes,
+      ...(await opened(id, folder, landing.made, set.unsure)),
+    };
+    folders.push(...(await landedNames(layer, called)));
     // Whatever stopped it: what it wrote is no one else's change.
     await writeLayer(id, now());
     const landedNow = new Set([...folders, ...changed].map(({ path }) => path));
@@ -1150,7 +1341,14 @@ const landRead = async (
     now(),
     { refused: [...set.refused, ...refused], unsure: set.unsure },
     // What was replaced is said again by the landing that finishes, which the parent reads.
-    met === undefined ? [] : [await conflictAt(now(), met)]
+    met === undefined
+      ? []
+      : [
+          {
+            ...(await conflictAt(now(), met.path)),
+            ...(met.locked ? { isRefused: true, locked: true as const } : {}),
+          },
+        ]
   );
 };
 

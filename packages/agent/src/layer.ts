@@ -146,6 +146,7 @@ import {
   isNotThere,
   namesAt,
   onceOpen,
+  onDisk,
   realPathOf,
   targetAt,
 } from "./byte-names";
@@ -159,6 +160,7 @@ import {
   whileRead,
 } from "./closed-entries";
 import { runPromise } from "./daemon-runtime";
+import { isLockedAt } from "./file-locks";
 import { FRAMEWORK_NAMES } from "./folder-inventory";
 import {
   forgetStores,
@@ -207,7 +209,12 @@ const ChangedPathSchema = z.object({
 
 const ShownSchema = z.record(
   z.string(),
-  z.object({ delegate: z.string(), folder: z.string() })
+  z.object({
+    delegate: z.string(),
+    folder: z.string(),
+    /** Nobody could change it there, which nothing told until a landing tried (core `WorkspaceConflict` `locked`). */
+    refused: z.literal(true).optional(),
+  })
 );
 
 /** What a workspace's landings did and what they told it (folder-landing.ts): kept with its carry too, for the workspace made again. */
@@ -229,13 +236,14 @@ const HISTORY = {
    * (folder-landing.ts): the paths they put in F, in order, the first `told`
    * of them in an answer that sent the rest back, and what they left; and
    * `back`, the files that someone had deleted in F and the delegate settled
-   * to have there.
+   * to have there; and `locked`, what stays as F has it, being locked there.
    */
   landings: z
     .object({
       back: z.array(z.string()).optional(),
       changed: z.array(ChangedPathSchema),
       left: z.array(z.string()),
+      locked: z.array(z.string()).optional(),
       told: z.number(),
     })
     .optional(),
@@ -3196,7 +3204,7 @@ export interface ChangeSet {
   refused: string[];
   /** What the delegate spelled anew: a file is in `changed` too. */
   respelled: Respelled[];
-  /** Folders with other permissions in F than the delegate's, where nothing tells who changed them: F's stay. */
+  /** Folders with other permissions in F than the delegate's, where nothing tells who changed them, or that are locked there: F's stay. */
   unsure: string[];
 }
 
@@ -3489,37 +3497,58 @@ const foldersIn = async (
       delegateMode(layer, path),
       modeThen(layer, path, theirs),
     ]);
-    if (then === undefined) {
-      if (mode !== undefined && mode !== modeOf(theirs)) {
-        if (
-          (await isMadeByOlder(id, layer, path, theirs)) &&
-          !(await refuses(path))
-        ) {
-          // Noted, for a landing after this one is cut short too.
-          modes[path] = modeOf(theirs);
-          changed.push({ mode, path });
-        } else {
-          unsure.push(path);
-        }
-      }
-      continue;
+    if (then !== undefined) {
+      modes[path] = then;
     }
-    modes[path] = then;
-    if (mode !== then && ![mode, then].includes(modeOf(theirs))) {
-      // Both changed them: the folder's own stay, and it is said.
+    const owed = await modeOwed(id, scan, { mode, path, then, theirs });
+    if (owed === "unsure") {
       unsure.push(path);
-    }
-    if (
+    } else if (
       mode !== undefined &&
-      mode !== then &&
-      modeOf(theirs) === then &&
-      ((await isBegun(scan, path)) || (await isCutShort(id, layer, path))) &&
+      owed === "owed" &&
       !(await refuses(path))
     ) {
+      // One an older landing had made is noted, for a landing after this one is cut short too.
+      modes[path] = then ?? modeOf(theirs);
       changed.push({ mode, path });
     }
   }
   return { folders: changed, modes, places: scan.places, unsure };
+};
+
+/** Whether F's folder `path`, `theirs`, is owed the permissions `mode` the delegate's has, `then` what it had as the view began: `unsure` where someone else changed them too, where nothing tells who did, or where it is locked. */
+const modeOwed = async (
+  id: string,
+  scan: Scan,
+  {
+    mode,
+    path,
+    then,
+    theirs,
+  }: {
+    mode: number | undefined;
+    path: string;
+    then: number | undefined;
+    theirs: Found;
+  }
+): Promise<"owed" | "same" | "unsure"> => {
+  const { layer } = scan;
+  const now = modeOf(theirs);
+  if (mode === undefined || mode === now || mode === then) {
+    return "same";
+  }
+  if (isLockedAt(onDisk(bytesOf(nameIn(layer.folder, path))))) {
+    return "unsure";
+  }
+  if (then === undefined) {
+    return (await isMadeByOlder(id, layer, path, theirs)) ? "owed" : "unsure";
+  }
+  if (now !== then) {
+    return "unsure";
+  }
+  return (await isBegun(scan, path)) || (await isCutShort(id, layer, path))
+    ? "owed"
+    : "same";
 };
 
 /** Whether F's folder `rel` may be the one the view is of: told by a copy's base, else as any folder on the way to a file ({@link foldersTo}). */
@@ -3823,7 +3852,7 @@ const placeOf = (info: Found): string =>
   `${info.dev}:${info.ino}:${info.birthtimeNs}`;
 
 /** Whether `info` is what this workspace's landings left at `rel` (`wrote`), by its name now or the one it had then; a folder's says nothing where the filesystem keeps no time it was made. */
-const isWrote = (
+export const isWrote = (
   { begun, layer }: Pick<Scan, "begun" | "layer">,
   rel: string,
   info: Found
