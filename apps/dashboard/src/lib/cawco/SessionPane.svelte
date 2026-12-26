@@ -1747,25 +1747,17 @@
   const foldsArrival = new MediaQuery(FOLDS_ARRIVAL_QUERY);
   /** What waited on the person as the conversation came into view folds to its bar here: a phone's screen, a touch screen with no hover under the phone breakpoint (an iPad's regular width and every desk are not); the query the server's page is drawn by (folds-arrival.ts). */
   const foldsOnArrival = (): boolean => foldsArrival.current;
-  /** One time in front of the person, from the update that brings the conversation there to the one that takes it away; none while it isn't. */
-  interface Stay {
-    readonly view: string;
-  }
-  const stay = $derived<Stay | null>(here ? { view: viewId } : null);
   /**
    * The ask a waiting row's press brought up, by its id (`askIdOf`), in the
    * conversation it was pressed in: the composer stands at it, ahead of the
    * order, until it is folded; where what waited folds on arrival, for the
    * stay it was pressed on.
    */
-  let broughtUp = $state.raw<{
-    id: string;
-    stay: Stay | null;
-    view: string;
-  } | null>(null);
+  let broughtUp = $state.raw<{ id: string; view: string } | null>(null);
+  /** It was pressed on the stay the person is on now: the conversation in front since. */
+  let broughtNow = $state(false);
   const upId = $derived(
-    broughtUp?.view === viewId &&
-      (!foldsOnArrival() || (stay !== null && broughtUp.stay === stay))
+    broughtUp?.view === viewId && (!foldsOnArrival() || (here && broughtNow))
       ? broughtUp.id
       : null
   );
@@ -1779,7 +1771,8 @@
     if (!composerAsks.some((one) => one.id === id)) {
       return false;
     }
-    broughtUp = { view: viewId, id, stay };
+    broughtUp = { view: viewId, id };
+    broughtNow = here;
     minimizedAsks.set(id, false);
     return true;
   }
@@ -1865,11 +1858,30 @@
   const folds = (one: ComposerEntry): boolean =>
     !!one.item ||
     !!(one.row && questionsOf(one.row.request.toolName, one.row.request.input));
-  /** The stay whose arrival is over: what waited as it began was known, and was folded where it folds. */
-  let settled = $state.raw<Stay | null>(null);
-  const arrived = $derived(stay !== null && settled === stay);
-  /** What waits on the person here has been known. */
-  const asksKnown = $derived(asksRead || settled?.view === viewId);
+  /** This stay's arrival is over: what waited as it began was known, and was folded where it folds. */
+  let settled = $state(false);
+  const arrived = $derived(here && settled);
+  // The person left: the next time the conversation is in front is a stay of its own.
+  $effect(() => {
+    if (!here) {
+      settled = false;
+      broughtNow = false;
+    }
+  });
+  /** The conversation whose waiting asks this pane has known. */
+  let knownOf = $state<string | null>(null);
+  $effect(() => {
+    if (asksRead) {
+      knownOf = viewId;
+    }
+  });
+  /**
+   * What waits on the person here has been known. It stays so while a list is
+   * read again or a delegate's is read for the first time, in front or not:
+   * unknown for the length of a read, the ask left its composer and came
+   * back, its bar taken down while it was still being built.
+   */
+  const asksKnown = $derived(asksRead || knownOf === viewId);
   /** The page the server drew it on is still arriving. */
   const opening = $derived(servedWaits?.viewId === viewId && !asksKnown);
   /** Ask `one` stands folded as one that waited before the person came: on a phone, until this stay's arrival is over, unless they brought it up. */
@@ -1878,8 +1890,7 @@
   // Arrived: the folds are the browser's own from here, so what is asked
   // from now on grows and a press on a bar brings its question back.
   $effect(() => {
-    const now = stay;
-    if (!now || arrived || !asksRead) {
+    if (!here || arrived || !asksRead) {
       return;
     }
     untrack(() => {
@@ -1891,7 +1902,7 @@
           }
         }
       }
-      settled = now;
+      settled = true;
     });
   });
   /** The ask the composer grows into: a permission at once, a question or a pick once the page knows what waited on arrival. */
