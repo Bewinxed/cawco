@@ -43,7 +43,6 @@
  * none) has no activity, said once in the log, and its beats carry none.
  */
 
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { MachineActivity, MachineState } from "@cawco/core/notifications";
@@ -52,10 +51,9 @@ import { systemProgram } from "@cawco/core/workspace-needs";
 import { Effect } from "effect";
 import { Display, type Wl_interface } from "wayland-client";
 import coreProtocol from "wayland-client/protocol/wayland.json" with { type: "json" };
-import { z } from "zod";
 import { every, runPromise } from "./daemon-runtime";
 import { watchPower } from "./power";
-import { resolveBin, toolEnv } from "./tools";
+import { busctl, callOut } from "./short-call";
 
 /** How often the polled sources are read. Our call: a lock or a return shows within 5 s. */
 const LOOK_MS = 5000;
@@ -64,8 +62,6 @@ const LOOK_MS = 5000;
  * Detection holds as its least (60 s), so a tab and a machine agree.
  */
 const IDLE_AFTER_MS = 60_000;
-/** How long a D-Bus call may take before its read counts as none. */
-const CALL_MS = 3000;
 
 /** Both notifier requests take the same arguments: the new notification, its timeout and the seat. */
 const NOTIFICATION_REQUEST = {
@@ -210,52 +206,6 @@ interface IdleSource {
   /** The idle time now, ms; undefined when it could not be read. */
   readonly read: () => Promise<number | undefined>;
 }
-
-/** A short call's stdout, or undefined when it failed to start, timed out or exited non-zero. */
-const callOut = (
-  bin: string,
-  args: readonly string[],
-  env?: NodeJS.ProcessEnv
-): Promise<string | undefined> =>
-  // The promise edge of the call's end: its error, or its close.
-  runPromise(
-    Effect.callback<string | undefined, unknown>((resume) => {
-      const child = spawn(bin, args, {
-        env,
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: CALL_MS,
-      });
-      let out = "";
-      child.stdout.on("data", (chunk: Buffer) => {
-        out += chunk.toString("utf8");
-      });
-      child.on("error", () => resume(Effect.succeed(undefined)));
-      child.on("close", (code) =>
-        resume(Effect.succeed(code === 0 ? out : undefined))
-      );
-    })
-  );
-
-/** A D-Bus call's answer through `busctl --json=short`: its `data`, or undefined. */
-const busctl = async (
-  args: readonly string[]
-): Promise<unknown[] | undefined> => {
-  const bin = resolveBin("busctl");
-  const out = bin
-    ? await callOut(bin, ["--json=short", ...args], toolEnv())
-    : undefined;
-  if (out === undefined) {
-    return;
-  }
-  try {
-    const answer = z
-      .object({ data: z.unknown().optional() })
-      .parse(JSON.parse(out));
-    return Array.isArray(answer.data) ? answer.data : [answer.data];
-  } catch {
-    // An answer that is not JSON is no answer.
-  }
-};
 
 /** The Wayland socket the agent's session names: `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY`. */
 const waylandSocket = (): string | undefined => {
