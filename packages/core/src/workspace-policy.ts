@@ -120,6 +120,7 @@ import { readRecord } from "./state-file";
 import type { WorkspaceRef } from "./workspace/controls";
 import { workspaceIdKind, workspaceIdKindOf } from "./workspace-id";
 import {
+  HELD_INSTRUCTIONS,
   heldInstructions,
   type Policy,
   resolveDenied,
@@ -129,16 +130,24 @@ import { findProgram, hostJavaHome, startedPath } from "./workspace-needs";
 import { isVersionManager, readWorkspaceStores } from "./workspace-stores";
 
 /**
- * What CawCo writes into a clone and keeps out of its status itself, by path
- * in the clone: its deny paths, which no delegate writes ({@link
- * cloneDenies}: the stand-ins CawCo made there, the placed skills and their
- * store, the project's memory documents as the fleet places them), and its
- * stage's host (agent stage.ts `writeHost`).
+ * Whether CawCo wrote an untracked path of a clone's and keeps it out of its
+ * status itself, asked by the path as git names it from the clone's root, a
+ * folder's ending in a slash: its deny paths, which no delegate writes
+ * ({@link cloneDenies}: the stand-ins CawCo made there, the placed skills and
+ * their store, the project's memory documents as the fleet places them), its
+ * stage's host (agent stage.ts `writeHost`), and the folder that stands in
+ * for an instruction file it holds ({@link heldDenies}). A file of that last
+ * name is somebody's.
  */
-export const cloneWritten = (clone: string): string[] =>
-  [...cloneDenies(clone).map((deny) => deny.path), join(clone, ".cawco")].map(
-    (path) => relative(clone, path)
-  );
+export const cawcoWrote = (clone: string): ((path: string) => boolean) => {
+  const own = [
+    ...cloneDenies(clone).map((deny) => deny.path),
+    join(clone, ".cawco"),
+  ].map((path) => relative(clone, path));
+  return (path) =>
+    own.some((one) => path === one || path.startsWith(`${one}/`)) ||
+    HELD_INSTRUCTIONS.some((name) => path === `${name}/`);
+};
 
 /**
  * The `git status` that names a clone's untracked paths git ignores, a
@@ -175,7 +184,7 @@ export const isCawcoBelow = (path: string): boolean => CAWCO_BELOW.test(path);
  * delegate writes. A path a tracked `.gitignore` covers goes with the clone,
  * as does one the owner's global excludes file covers (an absolute source,
  * outside every clone: no clone's config may name one, safe-git.ts
- * `repositoryConfigProblem`). What CawCo wrote there ({@link cloneWritten})
+ * `repositoryConfigProblem`). What CawCo wrote there ({@link cawcoWrote})
  * is CawCo's, and goes too. Each is work no remote has: it holds the
  * workspace (agent workspace.ts `holding`), and finish_item names it (hub
  * work-items.ts `leftoversIn`).
@@ -185,7 +194,7 @@ export const excludedPaths = (
   tracked: string,
   rules: string
 ): string[] => {
-  const own = cloneWritten(clone);
+  const own = cawcoWrote(clone);
   const committed = new Set(tracked.split("\0").filter(Boolean));
   const fields = rules.split("\0");
   const excluded: string[] = [];
@@ -197,7 +206,7 @@ export const excludedPaths = (
       committed.has(source) ||
       isAbsolute(source) ||
       isCawcoBelow(bare) ||
-      own.some((one) => bare === one || bare.startsWith(`${one}/`))
+      own(path)
     )) {
       excluded.push(path);
     }
@@ -445,7 +454,7 @@ export const workspaceDenies = async (
 };
 
 /** The harnesses whose instruction files workspace `id` holds ({@link workspaceInstructionHoldsFile}). */
-const instructionHolds = async (id: string) =>
+export const instructionHolds = async (id: string) =>
   (
     (await readRecord(
       workspaceInstructionHoldsFile(id),
@@ -484,8 +493,10 @@ const writeRoots = async (
  * stands now, so the hold follows what they name as the person changes it
  * between sessions. One the clone has is bound as it is; one it lacks
  * stands in as an empty read-only dir, which no harness reads as
- * instructions and git lists nowhere, so no command makes it in the hold's
- * place and nothing of the hold shows as the delegate's work.
+ * instructions, so no command makes it in the hold's place. Git shows an
+ * empty dir nowhere, but `git stash -u` and `git clean -d` take one away,
+ * which this one, a mount, refuses: so the clone's `info/exclude` names those
+ * at its root (agent stand-ins.ts `listStandIns`), and neither touches them.
  */
 const heldDenies = async (
   workspace: WorkspaceRef,

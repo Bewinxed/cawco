@@ -109,7 +109,7 @@ import {
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { refuseShortOfWorkspace } from "@cawco/core/workspace-needs";
 import {
-  cloneWritten,
+  cawcoWrote,
   excludedPaths,
   IGNORED_STATUS,
 } from "@cawco/core/workspace-policy";
@@ -2328,14 +2328,11 @@ const declaredIn = async (
   declared: readonly string[]
 ): Promise<Bytes[]> => {
   const top = bytesOf(clone);
-  const own = cloneWritten(clone).map(bytesOf);
+  const own = cawcoWrote(clone);
   const ignored = listed
     .filter((entry) => entry.startsWith("!! "))
     .map((entry) => entry.slice("!! ".length))
-    .filter(
-      (entry) =>
-        !own.some((one) => entry === one || entry.startsWith(`${one}/`))
-    );
+    .filter((entry) => !own(entry));
   const found: Bytes[] = [];
   for (const path of declared.map(bytesOf)) {
     if (

@@ -53,6 +53,8 @@ import { workspaceStateDir } from "@cawco/core/paths/workspace";
 import { parseRecord, writeStateFile } from "@cawco/core/state-file";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
+import { HELD_INSTRUCTIONS } from "@cawco/core/workspace-judge";
+import { instructionHolds } from "@cawco/core/workspace-policy";
 import { Effect, Fiber } from "effect";
 import { z } from "zod";
 import { excludeStandIns, gitIn, infoExcludeOf } from "./checkout-exclude";
@@ -67,21 +69,40 @@ import { mountedAnywhere } from "./mount-table";
  * (`ensure_file(dest, 0444)`), and srt too where it makes it itself
  * (`makeableMountPoint`, `openSync(entry, 'wx', 0o444)` at 0.0.84).
  */
-const leftMountPoint = (found: Stats): boolean =>
+const isMountPoint = (found: Stats): boolean =>
   found.isFile() &&
   found.size === 0 &&
   // biome-ignore lint/suspicious/noBitwiseOperators: a file mode's write bits, none on a mount point bwrap left
   (found.mode & 0o222) === 0 &&
   found.nlink === 1;
 
+/** Whether a mount point a sandbox left is where a stand-in goes. An instruction file it holds is the person's or the project's, an empty one too. */
+const leftMountPoint = ({ found, held }: Pick<Found, "found" | "held">) =>
+  !held && isMountPoint(found);
+
+/** A path CawCo stands in for at a clone; `held`, one of a harness's instruction files, held where one of its sessions ran (core workspace-policy.ts `heldDenies`). */
+interface StandIn extends CloneDeny {
+  readonly held?: true;
+}
+
+/** Every path CawCo may stand in for at `clone`'s root: its deny paths that have a stand-in, and the instruction files it holds, each an empty dir there. */
+const standInsAt = (clone: string): StandIn[] => [
+  ...cloneDenies(clone).filter(({ empty }) => empty.kind !== "none"),
+  ...HELD_INSTRUCTIONS.map((name) => ({
+    path: join(clone, name),
+    empty: { kind: "dir", readOnly: true } as const,
+    held: true as const,
+  })),
+];
+
 const statOf = (path: string): Promise<Stats | undefined> =>
   lstat(path).catch(() => undefined);
 
-interface Found extends CloneDeny {
+interface Found extends StandIn {
   readonly found: Stats;
 }
 
-interface Untracked extends CloneDeny {
+interface Untracked extends StandIn {
   readonly found?: Stats;
 }
 
@@ -96,9 +117,7 @@ const untrackedIn = async (
   path: string
 ): Promise<{ readonly clone: string; readonly entries: Untracked[] }> => {
   const clone = await realpath(path);
-  const denies = cloneDenies(clone).filter(
-    ({ empty }) => empty.kind !== "none"
-  );
+  const denies = standInsAt(clone);
   const listed = await gitIn(clone, [
     "ls-files",
     "-z",
@@ -135,8 +154,9 @@ const untrackedIn = async (
  */
 export const rewriteLeftFiles = async (ref: WorkspaceRef): Promise<boolean> => {
   let dirs = false;
-  for (const { path, empty, found } of await presentIn(ref.path)) {
-    if (!leftMountPoint(found)) {
+  for (const one of await presentIn(ref.path)) {
+    const { empty, path } = one;
+    if (!leftMountPoint(one)) {
       continue;
     }
     if (empty.kind === "file") {
@@ -157,7 +177,7 @@ export const rewriteLeftFiles = async (ref: WorkspaceRef): Promise<boolean> => {
 /** Whether a sandbox left a mount point, a file, where a dir stands in. */
 export const hasLeftDirs = async (clone: string): Promise<boolean> =>
   (await presentIn(clone)).some(
-    ({ empty, found }) => empty.kind === "dir" && leftMountPoint(found)
+    (one) => one.empty.kind === "dir" && leftMountPoint(one)
   );
 
 /** Whether `found` at `path` is exactly its stand-in: the file's text, or an empty dir. */
@@ -203,7 +223,10 @@ const listings = makeKeyedLock<string>();
  * CawCo's when it is missing and `willStandIn` (the boundary's host makes it
  * before the sandbox starts: Linux), a mount point a sandbox left, already
  * listed (a harness may have written it since: {@link listedOf}), or its
- * stand-in as made ({@link asMade}); else it is someone else's. The clone's
+ * stand-in as made ({@link asMade}); else it is someone else's. An
+ * instruction file CawCo holds is its own only while its stand-in is there,
+ * or is about to be where the workspace holds it: written since, it is work
+ * git must show. The clone's
  * `.git` dir is no part of its status. One listing of a workspace runs at a
  * time, each after the one before.
  */
@@ -223,6 +246,7 @@ const listNow = async (
     return;
   }
   const before = await listedOf(ref.id);
+  const holds = (await instructionHolds(ref.id)).length > 0;
   const listed = new Set(before);
   const own: string[] = [];
   for (const one of entries) {
@@ -232,10 +256,10 @@ const listNow = async (
     }
     const { found } = one;
     const ours = found
-      ? listed.has(name) ||
-        leftMountPoint(found) ||
+      ? (listed.has(name) && !one.held) ||
+        leftMountPoint({ ...one, found }) ||
         (await asMade({ ...one, found }))
-      : willStandIn;
+      : willStandIn && (holds || !one.held);
     if (ours) {
       own.push(name);
     }
@@ -369,7 +393,10 @@ export const straysAmong = async (
 /** {@link straysIn}'s reading of the folder at `path`: an entry's strays, and a dir's. */
 const strayReader = async (path: string, placed: readonly string[]) => {
   const folder = await realpath(path);
-  const denies = cloneDenies(folder);
+  const denies: StandIn[] = [
+    ...cloneDenies(folder).filter(({ empty }) => empty.kind === "none"),
+    ...standInsAt(folder),
+  ];
   const known = [...denies.map((one) => one.path), ...placed];
   const strayOf = async (entry: string): Promise<string[]> => {
     const found = await statOf(entry);
@@ -383,8 +410,8 @@ const strayReader = async (path: string, placed: readonly string[]) => {
       found.isDirectory() && known.some((one) => one.startsWith(`${entry}/`));
     if (deny && !holds) {
       const ours =
-        leftMountPoint(found) ||
-        (await asMade({ path: entry, empty: deny.empty, found })) ||
+        leftMountPoint({ ...deny, found }) ||
+        (await asMade({ ...deny, found })) ||
         (await lfsMarker(entry, found));
       return ours ? [] : [relative(folder, entry)];
     }
@@ -424,7 +451,7 @@ export const removeStandIns = async (ref: WorkspaceRef): Promise<void> => {
   for (const one of await presentIn(ref.path)) {
     const goes =
       !mountedAnywhere(one.path) &&
-      (leftMountPoint(one.found) || (await asMade(one)));
+      (leftMountPoint(one) || (await asMade(one)));
     if (goes) {
       await (one.found.isDirectory() ? rmdir(one.path) : rm(one.path));
     }

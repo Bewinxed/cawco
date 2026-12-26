@@ -46,7 +46,7 @@ import { dirname, join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
-import { cloneWritten, isCawcoBelow } from "@cawco/core/workspace-policy";
+import { cawcoWrote, isCawcoBelow } from "@cawco/core/workspace-policy";
 import { z } from "zod";
 import {
   type Bytes,
@@ -136,7 +136,7 @@ export const ignoredIn = async (
   }
 ): Promise<IgnoredTop[]> => {
   const top = bytesOf(clone);
-  const written = cloneWritten(clone).map(bytesOf);
+  const written = cawcoWrote(clone);
   const rows = new Set(
     (await placedAsMade(clone)).map((row) => bytesOf(relative(clone, row)))
   );
@@ -150,7 +150,7 @@ export const ignoredIn = async (
     if (
       isCawcoBelow(shown(path)) ||
       rows.has(path) ||
-      written.some((one) => path === one || path.startsWith(`${one}/`))
+      written(found.isDirectory() ? `${path}/` : path)
     ) {
       return true;
     }
