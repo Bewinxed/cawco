@@ -137,7 +137,6 @@
     width,
     bodyPad,
     body: bodyLook,
-    restoreScrollDelay = 0,
     modal = true,
     role = "dialog",
     /* Off: see popover-content.svelte. */
@@ -214,8 +213,11 @@
   {#if modal}
     <DialogOverlay sheet bind:ref={scrim} />
   {/if}
-  <!-- Drawn through `child`: bits-ui then holds the body's lock only while it
-       is open, and clears it at once (floating-presence). -->
+  <!-- It takes no lock on the page (`preventScroll`; sheet-content says why):
+       the root never scrolls, and its scrim takes every press below it. The
+       lock's `pointer-events: none` on <body> is inherited, so the page
+       under it was restyled as each dialog opened and again as it closed
+       (30 to 40ms each time in Linux WebKit at 2,359 elements). -->
   <DialogPrimitive.Content
     {preventOverflowTextSelection}
     class={cn(tray.tray(), dialogContentVariants({ size, width }), className)}
@@ -223,8 +225,7 @@
     interactOutsideBehavior={modal && role !== "alertdialog"
       ? "close"
       : "ignore"}
-    preventScroll={modal}
-    {restoreScrollDelay}
+    preventScroll={false}
     trapFocus={modal}
     bind:ref
     {...restProps}

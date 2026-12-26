@@ -599,8 +599,12 @@ const gated: Gated[] = [
   bun("apps/dashboard/scripts/has-subject-check.ts"),
   // A word written on html, body or the shell sets only custom properties
   // registered `inherits: false`: one that inherits restyles every element
-  // in the document each time the word comes or goes.
+  // in the document each time the word comes or goes; nor finds a box by its
+  // `data-slot` alone.
   bun("apps/dashboard/scripts/root-flip-check.ts"),
+  // A rule that picks an element by the sibling before it names one of the
+  // two: naming neither, a child put in anywhere restyles the page beside it.
+  bun("apps/dashboard/scripts/common-sibling-check.ts"),
   // A custom property read with no fallback is declared somewhere: read
   // undeclared, what reads it draws nothing and nothing says so.
   bun("apps/dashboard/scripts/undeclared-properties-check.ts"),

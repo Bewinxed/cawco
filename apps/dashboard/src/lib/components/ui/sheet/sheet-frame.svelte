@@ -2,8 +2,7 @@
   /**
    * A sheet's own element, drawn through its Content primitive's `child`,
    * and its motion: the kit's side sheet (sheet-content) and bottom sheet
-   * (ui/drawer). bits-ui then holds the body's lock only while it is open,
-   * and clears it at once; closing, it lets presses through
+   * (ui/drawer). Closing, it lets presses through
    * (floating-presence). It stands in the top layer where it renders
    * (ui/top-layer), unless a host holds it (`hosted`). `room`, its floating
    * header's height (`--sheet-room`), is what the content's scroller pads

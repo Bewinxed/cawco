@@ -46,7 +46,7 @@ body {
   color: var(--color-tx-2);
   font-variant-numeric: tabular-nums;
 }
-.file-meta span + span::before {
+.file-fact + .file-fact::before {
   content: "·";
   padding-inline: var(--spacing-inside);
 }

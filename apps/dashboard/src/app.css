@@ -816,8 +816,8 @@
     --edge-top-fade: var(--duration-base);
     --edge-bottom-fade: var(--duration-base);
   }
-  :root[data-kit-sheet~="bottom"] [data-slot="edge-bottom"],
-  :root[data-kit-sheet~="pane"] [data-slot="edge-bottom"] {
+  :root[data-kit-sheet~="bottom"] [data-screen-edge="bottom"],
+  :root[data-kit-sheet~="pane"] [data-screen-edge="bottom"] {
     --edge-shown: 0;
     --edge-show-fade: 0s;
   }

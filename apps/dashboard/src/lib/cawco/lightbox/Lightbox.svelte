@@ -197,8 +197,7 @@
 >
   <DialogPresence>
     <DialogOverlay {leaving} />
-    <!-- Drawn through `child`: bits-ui then holds the body's lock only while
-         it is open, and clears it at once (floating-presence). -->
+    <!-- No lock on the page, as the kit's dialog takes none (dialog-content). -->
     <DialogPrimitive.Content
       preventOverflowTextSelection={false}
       class="pointer-events-none fixed inset-0 z-(--layer-float) flex items-center justify-center p-inset outline-off"
@@ -206,7 +205,7 @@
         event.preventDefault();
         dismiss();
       }}
-      restoreScrollDelay={0}
+      preventScroll={false}
     >
       {#snippet child({ props, open })}
         <div
