@@ -339,9 +339,11 @@ export const workWords = {
   /** The transcript's row for a command that ran in the background and ended, as Claude Code words its own: `how` its exit code, or why it has none. */
   backgroundEnded: (
     command: string,
-    status: "completed" | "failed" | "stopped",
-    how?: string
-  ) => `Background command "${command}" ${status}${how ? ` (${how})` : ""}`,
+    status: "completed" | "failed",
+    how: string
+  ) => `Background command "${command}" ${status} (${how})`,
+  /** The transcript's row for a command Codex ended, in the background or not: Codex doesn't say which (agent codex-items.ts `commandEnd`). */
+  commandStopped: (command: string) => `Command "${command}" stopped`,
   /**
    * What a session is told as it starts again of the commands that went on
    * without its last process (agent kept-jobs.ts): `why` is that process's
