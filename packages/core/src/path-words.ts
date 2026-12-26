@@ -59,3 +59,13 @@ export const saidPath = (words: string): string => {
         );
       });
 };
+
+/** How many paths {@link everyName} names before it counts the rest: as many as a landing's report lists (folder-conflict.ts). */
+export const NAMED_AT_MOST = 50;
+
+/** `paths` whole, each as it can be handed to a command: the reader may have to act on every one. */
+export const everyName = (paths: readonly string[]): string => {
+  const more = paths.length - NAMED_AT_MOST;
+  const named = paths.slice(0, NAMED_AT_MOST).map(pathWords);
+  return `${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+};

@@ -11,7 +11,7 @@ import { chmod, copyFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
-import { pathWords } from "@cawco/core/path-words";
+import { everyName } from "@cawco/core/path-words";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { carryWords } from "@cawco/core/words/carry";
 import type {
@@ -100,16 +100,6 @@ const takeOut = async (folder: Bytes, path: Bytes): Promise<void> => {
     await rmdir(onDisk(pathIn(folder, at)));
   }
 };
-
-/** `paths` whole, each as it can be handed to a command: the reader may have to act on every one. */
-export const everyName = (paths: readonly string[]): string => {
-  const more = paths.length - NAMED;
-  const named = paths.slice(0, NAMED).map(pathWords);
-  return `${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
-};
-
-/** How many paths {@link everyName} names before it counts the rest: as many as a landing's report lists (core folder-conflict.ts). */
-const NAMED = 50;
 
 /**
  * `script` run inside workspace `workspace`'s boundary, in its folder, with
