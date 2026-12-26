@@ -412,9 +412,15 @@
     // draws them (work-items.svelte.ts `seedWorkItems`).
     seedWorkItems();
   }
-  // The workspace's own writes are shallow; a step through history can be too.
-  beforeNavigate(({ type, shallow }) => {
-    if (type === "popstate" || !shallow) {
+  beforeNavigate((navigation) => {
+    // A link pressed before the tab now in front goes nowhere, and overtakes
+    // nothing: that tab's address may still be on its way to the bar.
+    if (navigation.type === "link" && workspace.choseSince(navigation.event)) {
+      navigation.cancel();
+      return;
+    }
+    // The workspace's own writes are shallow; a step through history can be too.
+    if (navigation.type === "popstate" || !navigation.shallow) {
       workspace.overtaken();
     }
   });

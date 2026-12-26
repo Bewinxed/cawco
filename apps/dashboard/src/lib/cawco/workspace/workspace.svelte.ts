@@ -39,6 +39,7 @@ import {
 import { store, stored as storedIn } from "#lib/platform/storage.js";
 import { browser } from "$app/env";
 import { goto } from "$app/navigation";
+import { navigating } from "$app/state";
 import { conversationHref, isSessionRow } from "../links";
 import { openArtifactIn } from "../reference-open.svelte";
 import { boardStore } from "../stores/board.svelte";
@@ -435,6 +436,12 @@ function address(): URL {
   return new URL(unwritten.at(-1)?.url ?? location.href, location.href);
 }
 
+/**
+ * When the reader last put a tab in front here, on the clock their presses
+ * are stamped by (`Event.timeStamp`).
+ */
+let choseAt = 0;
+
 function writeUrls(): void {
   for (const { url, mode } of unwritten.splice(0)) {
     try {
@@ -574,7 +581,10 @@ export const workspace = {
   /**
    * Show a conversation. The synchronous half of every tab click, swipe
    * commit and drop — the re-render happens on this assignment, and the URL
-   * catches up afterwards without a load.
+   * catches up afterwards without a load. A link followed before it may still
+   * be on its way (a rail row's): the address is written at once then, which
+   * ends that navigation (Kit's `navigation_token`), or its arrival would put
+   * the older press back in front.
    */
   activate(sessionId: string | null, leafId?: string): void {
     restore();
@@ -586,7 +596,21 @@ export const workspace = {
     showIn(leaf, sessionId);
     held.focusedLeaf = leaf.id;
     save();
+    choseAt = performance.now();
     project(sessionId, "push");
+    // This store's own writes are navigations too, each a shallow `goto`.
+    const underWay = untrack(() => navigating.type);
+    if (underWay !== null && underWay !== "goto") {
+      writeUrls();
+    }
+  },
+
+  /**
+   * Whether the reader has put a tab in front since `press`: Kit starts a
+   * link's navigation a frame after its press, behind a tab pressed meanwhile.
+   */
+  choseSince(press: Event): boolean {
+    return choseAt > press.timeStamp;
   },
 
   /**
