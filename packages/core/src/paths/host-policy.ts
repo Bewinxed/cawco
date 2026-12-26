@@ -1,5 +1,6 @@
 /** What a workspace may read or write of the host: its caches, its toolchains and every store that holds a credential. */
 
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import type { CredentialPlace } from "../harness/descriptor";
@@ -14,7 +15,11 @@ import { hubDbPath } from "./hub";
 import {
   cawcoConfigDir,
   cawcoDataDir,
+  cawcoHomeDir,
+  darwinSocketRoot,
   hubDataDir,
+  ownRoots,
+  workspaceScratchRoot,
   xdgConfigHome,
   xdgDataHome,
 } from "./roots";
@@ -137,6 +142,102 @@ export const hostPlaywrightBrowsers = (): string =>
  * (workspace-policy.ts `workspacePolicy`).
  */
 export const userGitConfigDir = (): string => join(homedir(), ".config", "git");
+
+/** The names CawCo's services go by in the folder a machine's service manager reads them from: systemd's user units and their sockets, launchd's jobs (agent service-manager/names.ts). */
+const SERVICE_FILE = /^(?:cawco-|dev\.cawco\.)/u;
+
+/** CawCo's services' files in `folder`, as they stand now, each with the folder systemd takes its changes from (`<unit>.d`, systemd.unit(5)). */
+const serviceFilesIn = (folder: string): string[] => {
+  let names: string[];
+  try {
+    names = readdirSync(folder);
+  } catch {
+    // None is installed for this user.
+    return [];
+  }
+  return names
+    .filter((name) => SERVICE_FILE.test(name))
+    .flatMap((name) =>
+      name.endsWith(".service") || name.endsWith(".socket")
+        ? [name, `${name}.d`]
+        : [name]
+    )
+    .map((name) => join(folder, name));
+};
+
+/** What CawCo runs from or obeys that lies among the person's own files under `home`, whose config dir is `config`: its services' files, its command, and git's settings of the user, which the git CawCo runs reads. */
+const ownAmongTheirs = (home: string, config: string): string[] => [
+  ...serviceFilesIn(join(config, "systemd", "user")),
+  ...serviceFilesIn(join(home, "Library", "LaunchAgents")),
+  // The installer's link (install-script.ts `BIN_LINK`).
+  join(home, ".local", "bin", "cawco"),
+  join(home, ".gitconfig"),
+  join(config, "git"),
+];
+
+/** Every home folder on this machine, as the system lists them: another user's daemon, or this one under a HOME of its own, may keep a CawCo there. */
+const homesHere = (): string[] => {
+  try {
+    return process.platform === "darwin"
+      ? readdirSync("/Users").map((name) => join("/Users", name))
+      : readFileSync("/etc/passwd", "utf8")
+          .split("\n")
+          .map((line) => line.split(":")[5] ?? "")
+          .filter((home) => home !== "/" && isAbsolute(home));
+  } catch {
+    // Not listed: this process's own home is known without.
+    return [];
+  }
+};
+
+/** What {@link cawcoOwn} answers, each path as it is named. */
+interface CawcoOwn {
+  /** Hidden whole; what a workspace has in one is opened by an entry of its own. */
+  readonly hidden: readonly string[];
+  /** Where in those every scratch dir is, which a workspace's folder may lie in. */
+  readonly scratch: readonly string[];
+  /** Read as what holds it is, and never written. */
+  readonly unwritten: readonly string[];
+}
+
+/**
+ * What CawCo keeps on this machine and runs from, outside every boundary: a
+ * workspace's commands and file tools write none of it, wherever the
+ * workspace's folder is (workspace-policy.ts `workspacePolicy`).
+ *
+ * - Its own folders ({@link ownRoots}). macOS's socket folder is not hidden:
+ *   a workspace's `TMPDIR` is a link in it, and its doors are there.
+ * - What lies among the person's files ({@link ownAmongTheirs}).
+ * - The same of any other CawCo there is under a home on this machine, in
+ *   the places it has by default.
+ */
+export const cawcoOwn = (): CawcoOwn => {
+  const sockets = process.platform === "darwin" ? [darwinSocketRoot()] : [];
+  const own = homedir();
+  const others = homesHere().filter((home) => home !== own);
+  return {
+    hidden: [
+      ...ownRoots().filter((root) => !sockets.includes(root)),
+      ...others
+        .flatMap((home) => [
+          cawcoHomeDir(home),
+          join(home, ".local", "share", "cawco"),
+          join(home, ".config", "cawco"),
+          join(home, "Library", "Application Support", "cawco"),
+        ])
+        .filter((path) => existsSync(path)),
+    ],
+    scratch: [own, ...others].map((home) => workspaceScratchRoot(home)),
+    unwritten: [
+      ...sockets,
+      ...ownAmongTheirs(own, xdgConfigHome()),
+      userGitConfigDir(),
+      ...others
+        .flatMap((home) => ownAmongTheirs(home, join(home, ".config")))
+        .filter((path) => existsSync(path)),
+    ],
+  };
+};
 
 /**
  * The name of a file that holds secrets wherever it lies: `.env`,

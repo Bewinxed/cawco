@@ -71,11 +71,8 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { errnoCode } from "./absent";
 import {
   CREDENTIALS_DIR_NAME,
-  cawcoConfigDir,
-  cawcoDataDir,
   cawcoHomeDir,
-  darwinSocketRoot,
-  hubDataDir,
+  ownRoots,
   READ_ONLY_DIR_NAME,
   workspaceScratchRoot,
 } from "./paths/roots";
@@ -135,39 +132,6 @@ const SCRATCH_MARKERS = [
  * `pyvenv.cfg`, until `uv venv` or `uv sync` fills it.
  */
 const SCRATCH_VENV = ".venv";
-
-/**
- * The roots of CawCo's own folders on this machine:
- *  - `~/.cawco`: accounts, workspaces' state, scratch dirs and cache,
- *    carries, attachments, previews' and containers' sockets without a
- *    runtime dir, diagnostics, launchd start records;
- *  - the data dir (`~/.local/share/cawco`): the binary install and its
- *    runtime trees, the fleet sync's files, browser profiles, the transcript
- *    index, session records; on Linux the hub's database and projects;
- *  - the config dir (`~/.config/cawco`): the CLI's config, the machine key,
- *    the release env file;
- *  - the hub's data dir on macOS (`~/Library/Application Support/cawco`);
- *  - the socket dirs: `$XDG_RUNTIME_DIR/cawco`, `cawco-ws`, `cawco-ssh` and
- *    `cawco-srt` on Linux, this agent's own under `/private/tmp` on macOS
- *    (paths/roots.ts `darwinSocketRoot`).
- */
-const ownRoots = (): string[] => {
-  const runtime = process.env.XDG_RUNTIME_DIR;
-  return [
-    ...new Set([
-      cawcoHomeDir(),
-      cawcoDataDir(),
-      cawcoConfigDir(),
-      hubDataDir(),
-      ...(process.platform === "linux" && runtime
-        ? ["cawco", "cawco-ws", "cawco-ssh", "cawco-srt"].map((name) =>
-            join(runtime, name)
-          )
-        : []),
-      ...(process.platform === "darwin" ? [darwinSocketRoot()] : []),
-    ]),
-  ].map((root) => resolve(root));
-};
 
 /** Whether `at` is the folder of a workspace's credential files (paths/workspace.ts `workspaceCredentialsDir`). */
 const isCredentialsDir = (at: string): boolean => {

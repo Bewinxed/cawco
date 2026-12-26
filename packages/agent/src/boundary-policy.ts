@@ -384,6 +384,12 @@ export interface SeatbeltPlace {
   readonly reachedHostSockets: readonly string[];
 }
 
+/** What `policy` hides in a folder it writes, and so is not written either: the most specific entry decides, and a folder that is both is written. */
+const hiddenInWritten = (policy: Policy): string[] =>
+  policy.denyRead.filter((path) =>
+    policy.allowWrite.some((root) => root !== path && within(path, root))
+  );
+
 /**
  * The clone's dirs that hold a write-denied path, between the clone and it
  * (`.git` for `.git/config` and `.git/hooks`, `.claude` for Claude Code's
@@ -393,12 +399,13 @@ export interface SeatbeltPlace {
  * workspace on 2026-10-23, `mv .git .git-probe` exited 0 and so did `touch
  * .git-probe/hooks/probe-touch`. Each is denied as a literal: the dir itself
  * is never renamed, removed or made again, and what it holds is written as
- * the rest of the policy says. srt's binds hold the same on Linux: a mount
+ * the rest of the policy says. What is hidden in it is held in place the same
+ * way. srt's binds hold the same on Linux: a mount
  * point is never renamed (boundary-host.ts `toProtect`).
  */
 const holdersIn = (policy: Policy): string[] => {
   const holders = new Set<string>();
-  for (const path of policy.denyWrite) {
+  for (const path of [...policy.denyWrite, ...hiddenInWritten(policy)]) {
     if (!(path !== policy.clone && within(path, policy.clone))) {
       continue;
     }
@@ -495,6 +502,12 @@ export const seatbeltProfile = (
   ].sort(
     (a, b) => depth(a.path) - depth(b.path) || Number(a.allow) - Number(b.allow)
   );
+  const writes = [
+    ...hiddenInWritten(policy).map((path) => ({ path, allow: false })),
+    ...policy.allowWrite.map((path) => ({ path, allow: true })),
+  ].sort(
+    (a, b) => depth(a.path) - depth(b.path) || Number(a.allow) - Number(b.allow)
+  );
   const socketDenies = [...new Set([...place.hostSockets, ...policy.denyRead])];
   // The workspace's own writable roots a socket deny covers: its clone, its
   // scratch dir and what every workspace shares, all under home. Never a root that
@@ -537,7 +550,6 @@ export const seatbeltProfile = (
     ),
     "(deny file-write*)",
     "(allow file-write*",
-    ...policy.allowWrite.map((path) => `  (subpath ${sbString(path)})`),
     '  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper")',
     // The pseudo-terminal multiplexer, which openpty() opens read-write: its
     // pairs are `/dev/ttys…`, allowed above. Refused, xcodebuild cannot launch
@@ -545,6 +557,16 @@ export const seatbeltProfile = (
     // Setup Error … Errno: 1 … Operation not permitted".
     '  (literal "/dev/ptmx")',
     '  (regex #"^/dev/tty") (regex #"^/dev/fd/"))',
+    ...writes.flatMap(({ path, allow }) => {
+      // Hidden in any letter case, as the denies after them are.
+      const pattern = allow ? undefined : anyCase(policy.clone, path);
+      return [
+        ...(pattern
+          ? [`(deny file-write* (regex #"^${pattern}(/.*)?$"))`]
+          : []),
+        `(${allow ? "allow" : "deny"} file-write* (subpath ${sbString(path)}))`,
+      ];
+    }),
     ...policy.denyWrite.map(
       (path) => `(deny file-write* (subpath ${sbString(path)}))`
     ),

@@ -161,6 +161,13 @@ export const workLeft = async (
 const lies = (path: string, dir: string): boolean =>
   path === dir || path.startsWith(`${dir}/`);
 
+/** One pair of a policy's lists, `allow<X>` and `deny<X>`, and for writes what the policy hides: a deeper hidden folder is not written. */
+interface PairOfLists {
+  readonly allow: readonly string[];
+  readonly deny: readonly string[];
+  readonly hidden: readonly string[];
+}
+
 /**
  * Whether one pair of a policy's lists (`allowRead` and `denyRead`, …) lets
  * `path` through: the deepest entry that holds it decides, a tie denying, as
@@ -170,8 +177,7 @@ const lies = (path: string, dir: string): boolean =>
  */
 const letThrough = (
   path: string,
-  allow: readonly string[],
-  deny: readonly string[],
+  { allow, deny, hidden }: PairOfLists,
   unheld: boolean
 ): boolean => {
   const deepest = (list: readonly string[]) =>
@@ -183,7 +189,9 @@ const letThrough = (
     );
   const allowed = deepest(allow);
   const denied = deepest(deny);
-  return allowed < 0 && denied < 0 ? unheld : allowed > denied;
+  return allowed < 0 && denied < 0
+    ? unheld
+    : allowed > denied && allowed >= deepest(hidden);
 };
 
 /** A policy field's `allow` or `deny` head, before what it is for (`Read`, `Write`). */
@@ -282,20 +290,33 @@ const narrowing = (was: Policy, now: Policy): string[] => {
     if (field.startsWith("deny")) {
       return [];
     }
-    const lists = (policy: Record<string, unknown>) =>
-      [
-        pathsOf(policy[`allow${rest}`]) ?? [],
-        pathsOf(policy[`deny${rest}`]) ?? [],
-      ] as const;
-    const [allowBefore, denyBefore] = lists(before);
-    const [allowNow, denyNow] = lists(after);
+    const lists = (
+      policy: Record<string, unknown>,
+      hidden: readonly string[]
+    ): PairOfLists => ({
+      allow: pathsOf(policy[`allow${rest}`]) ?? [],
+      deny: pathsOf(policy[`deny${rest}`]) ?? [],
+      hidden,
+    });
+    const hides = (policy: Record<string, unknown>): readonly string[] =>
+      rest === "Write" ? (pathsOf(policy.denyRead) ?? []) : [];
+    const since = lists(after, hides(after));
+    // A record that hides fewer folders than the policy does now is read by its
+    // own lists for writing alone.
+    const held = since.hidden.every(
+      (path) =>
+        since.deny.includes(path) ||
+        !since.allow.some((root) => root !== path && lies(path, root)) ||
+        hides(before).includes(path)
+    );
+    const then = lists(before, held ? hides(before) : []);
     return [
-      ...new Set([...allowBefore, ...denyBefore, ...allowNow, ...denyNow]),
+      ...new Set([then, since].flatMap((pair) => Object.values(pair).flat())),
     ]
       .filter(
         (path) =>
-          letThrough(path, allowBefore, denyBefore, UNHELD[rest] ?? true) &&
-          !letThrough(path, allowNow, denyNow, UNHELD[rest] ?? false)
+          letThrough(path, then, UNHELD[rest] ?? true) &&
+          !letThrough(path, since, UNHELD[rest] ?? false)
       )
       .map((path) => `${path} is no longer let through by allow${rest}`);
   });

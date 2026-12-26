@@ -134,6 +134,42 @@ export const darwinSocketRoot = (): string => {
   return join("/private/tmp", `cawco.${key}`);
 };
 
+/**
+ * The roots of CawCo's own folders on this machine:
+ *  - `~/.cawco`: accounts, workspaces' state, scratch dirs and cache,
+ *    carries, attachments, previews' and containers' sockets without a
+ *    runtime dir, diagnostics, launchd start records;
+ *  - the data dir (`~/.local/share/cawco`): the binary install and its
+ *    runtime trees, the fleet sync's files, browser profiles, the transcript
+ *    index, session records; on Linux the hub's database and projects;
+ *  - the config dir (`~/.config/cawco`): the CLI's config, the machine key,
+ *    the release env file;
+ *  - the hub's data dir on macOS (`~/Library/Application Support/cawco`);
+ *  - the socket dirs: `$XDG_RUNTIME_DIR/cawco`, `cawco-ws`, `cawco-ssh` and
+ *    `cawco-srt` on Linux, this agent's own under `/private/tmp` on macOS
+ *    ({@link darwinSocketRoot}).
+ * Each gets its mode by this list (core folders.ts), and no workspace writes in
+ * one but in the parts of it that are the workspace's (host-policy.ts
+ * `cawcoOwn`).
+ */
+export const ownRoots = (): string[] => {
+  const runtime = process.env.XDG_RUNTIME_DIR;
+  return [
+    ...new Set([
+      cawcoHomeDir(),
+      cawcoDataDir(),
+      cawcoConfigDir(),
+      hubDataDir(),
+      ...(process.platform === "linux" && runtime
+        ? ["cawco", "cawco-ws", "cawco-ssh", "cawco-srt"].map((name) =>
+            join(runtime, name)
+          )
+        : []),
+      ...(process.platform === "darwin" ? [darwinSocketRoot()] : []),
+    ]),
+  ].map((root) => resolve(root));
+};
+
 /** The name of the folder that holds the folders sessions' credential files are in, one per session process, that hold nothing else (agent session-credential.ts). */
 export const CREDENTIALS_DIR_NAME = "as";
 

@@ -42,6 +42,12 @@
  * - Every credential store (`credentialStores`) is denied for reading and
  *   writing, even inside an allowed tree. On Linux so are the host's runtime
  *   dirs, with every daemon's socket, and the journal.
+ * - What CawCo itself keeps and runs from (core paths/host-policy.ts
+ *   `cawcoOwn`) no workspace writes, wherever its folder is: a person's whole
+ *   home, or a folder above it. CawCo's folders are hidden there as the home
+ *   is elsewhere, and only the workspace's own parts of them open again, for
+ *   writing too: the deeper entry decides, so what is hidden in a folder that
+ *   is written is not written.
  * - A design folder's tree (core workspace-id.ts `design`) writes its folder
  *   under the hub's artifacts root, which lies in the hub's data dir, a
  *   store: the store above that folder alone is no write deny of its
@@ -91,6 +97,7 @@ import {
 } from "./paths/claude";
 import { fleetSyncedPaths } from "./paths/fleet";
 import {
+  cawcoOwn,
   credentialStores,
   darwinDeveloperBundle,
   darwinUserDirs,
@@ -1622,6 +1629,51 @@ const designStoresOpen = (
     : stores;
 
 /**
+ * What CawCo keeps ({@link cawcoOwn}) in a folder workspace `workspace`
+ * writes, `allowWrite`, as the policy's denies: everywhere else nothing is
+ * written anyway. A workspace whose folder lies in one of CawCo's writes
+ * nothing in it, but for a design's, which is there for its files alone, and
+ * one in the folder of scratch dirs. A path that is a link is denied by where
+ * it leads, and by its own name where one is judged by it.
+ */
+const ownDenies = (
+  { id, clone }: { clone: string; id: string },
+  allowWrite: readonly string[],
+  look: PolicyLook
+): { hidden: string[]; unwritten: string[] } => {
+  const { hidden, scratch, unwritten } = cawcoOwn();
+  const inWritten = (path: string): boolean =>
+    allowWrite.some((root) => within(path, root));
+  const named = (paths: readonly string[]): string[] =>
+    paths
+      .map((path) => join(look.denied(dirname(path)), basename(path)))
+      .filter((path) => look.denied(path) !== path);
+  const roots = hidden.map(look.denied);
+  const inOwn =
+    workspaceIdKind(id) !== "design" &&
+    roots.some(
+      (root) =>
+        within(clone, root) &&
+        !scratch
+          .map(look.denied)
+          .some((dir) => within(dir, root) && within(clone, dir))
+    );
+  return {
+    hidden: roots.filter((root) => root !== clone && inWritten(root)),
+    unwritten: [
+      ...[
+        ...unwritten.map(look.denied),
+        ...named([
+          ...(process.platform === "darwin" ? hidden : []),
+          ...unwritten,
+        ]),
+      ].filter(inWritten),
+      ...(inOwn ? [clone] : []),
+    ],
+  };
+};
+
+/**
  * This machine's paths as one look finds them: where each leads is asked of
  * the file system once, and shared by every policy worked out in that look.
  * Most of a policy names the machine's own paths (its credential stores,
@@ -1754,9 +1806,11 @@ export const workspacePolicy = async (
     : [];
   // What shares an inode with a file elsewhere is only read (`linkedIn`).
   const linked = lead ? await linkedIn(clone) : [];
+  const own = ownDenies({ id: workspace.id, clone }, allowWrite, look);
   const denyRead = unique([
     look.denied(home),
     ...stores,
+    ...own.hidden,
     ...ownerOnly,
     ...(mac ? [] : denied(look.hostPrivate())),
   ]);
@@ -1779,6 +1833,7 @@ export const workspacePolicy = async (
           .map(({ path }) => path)
       ),
       ...designStoresOpen(workspace.id, clone, stores),
+      ...own.unwritten,
       ...ownerOnly,
       ...linked,
     ]),
