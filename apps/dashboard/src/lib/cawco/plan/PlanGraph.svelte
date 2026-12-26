@@ -34,6 +34,7 @@
   import { inOrder, linesOf } from "./plan-graph";
   import type { PlanTask } from "./plan-line";
   import { gutterOf, portsOf, strandsOf } from "./plan-lines";
+  import { getPlanLinked } from "./plan-linked.svelte";
   import {
     getPlanPinned,
     hasPlanPinned,
@@ -83,7 +84,10 @@
   );
 
   /** The task the pointer or the focus is on: a finger's no pointer to point with, and what it touched to scroll stayed lit after it. */
-  let on = $state<string | null>(null);
+  let held = $state<string | null>(null);
+  const linked = getPlanLinked();
+  /** That one, else the one a chip brought the person to. */
+  const on = $derived(held ?? linked.step);
 
   /** Each line's strand, kept while the line stands. */
   let wore: ReadonlyMap<string, number> = new Map();
@@ -259,18 +263,18 @@
           data-flip
           data-status={task.state}
           onfocusin={() => {
-            on = task.id;
+            held = task.id;
           }}
           onfocusout={() => {
-            on = null;
+            held = null;
           }}
           onpointerenter={(event) => {
             if (event.pointerType !== "touch") {
-              on = task.id;
+              held = task.id;
             }
           }}
           onpointerleave={() => {
-            on = null;
+            held = null;
           }}
         >
           <div class="row-inset row-under flex flex-col ps-0">
@@ -295,8 +299,10 @@
                   data-slot="text"
                 >
                   <span
-                    class="min-w-0 wrap-anywhere underline-offset-3 can-hover:group-hover/row:text-tx can-hover:group-hover/row:underline"
-                    >{unbroken(task.name)}</span
+                    class={[
+                      "min-w-0 wrap-anywhere underline-offset-3 can-hover:group-hover/row:text-tx can-hover:group-hover/row:underline",
+                      task.id === linked.step && "text-tx underline",
+                    ]}>{unbroken(task.name)}</span
                   >
                   {#if factsOf(task)}
                     <!-- One place for all: under the name on the map and in a narrow card, beside it in a wide one. -->
@@ -326,7 +332,7 @@
                   {/if}
                 </span>
               </span>
-              <PlanOpens />
+              <PlanOpens linked={task.id === linked.step} />
             </button>
           </div>
           {#if bare && task.ask}

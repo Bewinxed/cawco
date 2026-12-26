@@ -14,6 +14,7 @@
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import PlanOpens from "./PlanOpens.svelte";
   import { NAMED_RUN, type PlanTask } from "./plan-line";
+  import { getPlanLinked } from "./plan-linked.svelte";
 
   let {
     folds,
@@ -27,6 +28,13 @@
   } = $props();
 
   let open = $state(false);
+  const linked = getPlanLinked();
+  // One a chip brought the person to is shown, and stays.
+  $effect(() => {
+    if (tasks.some((task) => task.id === linked.step)) {
+      open = true;
+    }
+  });
   const many = $derived(folds && tasks.length > NAMED_RUN);
   let first = $state<HTMLElement>();
   /** Shows them, or folds them; at the card's foot the first few come into view, so a press is seen to do something. */
@@ -82,10 +90,12 @@
     >
       {@render mark()}
       <span
-        class="min-w-0 wrap-anywhere underline-offset-3 can-hover:group-hover/row:text-tx can-hover:group-hover/row:underline"
-        >{unbroken(task.name)}</span
+        class={[
+          "min-w-0 wrap-anywhere underline-offset-3 can-hover:group-hover/row:text-tx can-hover:group-hover/row:underline",
+          task.id === linked.step && "text-tx underline",
+        ]}>{unbroken(task.name)}</span
       >
-      <PlanOpens />
+      <PlanOpens linked={task.id === linked.step} />
     </button>
   {/each}
 {/if}

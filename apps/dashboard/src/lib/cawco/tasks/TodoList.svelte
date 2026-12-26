@@ -19,6 +19,7 @@
   import { failureWords } from "#lib/platform/hub-read.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
+  import { untilNextAct } from "#lib/platform/until-next-act.js";
 
   let {
     todos,
@@ -63,25 +64,14 @@
     });
   });
   // Marked until the person's next press, key or scroll, as a transcript's
-  // row a search opened at is (record-seek `letGo`): timed from the press,
-  // the mark was over by the time the sheet had risen and scrolled to it.
-  $effect(() => {
-    if (marked === null) {
-      return;
-    }
-    const letGo = () => {
-      marked = null;
-    };
-    const acts = ["pointerdown", "keydown", "wheel"] as const;
-    for (const act of acts) {
-      document.addEventListener(act, letGo, { capture: true, passive: true });
-    }
-    return () => {
-      for (const act of acts) {
-        document.removeEventListener(act, letGo, { capture: true });
-      }
-    };
-  });
+  // row a search opened at is (record-seek `letGo`).
+  $effect(() =>
+    marked === null
+      ? undefined
+      : untilNextAct(() => {
+          marked = null;
+        })
+  );
 
   /** Ticks shown before the hub has written them, by ref. */
   let ticking = $state<Record<string, boolean>>({});

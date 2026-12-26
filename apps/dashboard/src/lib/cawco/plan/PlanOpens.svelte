@@ -9,10 +9,20 @@
    * a `group/row`, whose words take the line under them.
    */
   import { IconChevronRight } from "#lib/icons.js";
+
+  let {
+    linked = false,
+  }: {
+    /** A chip brought the person to its row: it stands as pointed at. */
+    linked?: boolean;
+  } = $props();
 </script>
 
 <span
-  class="ms-auto grid h-lh w-icon-16 flex-none place-items-center text-tx-2 transition-opacity can-hover:opacity-0 can-hover:group-hover/row:opacity-100"
+  class={[
+    "ms-auto grid h-lh w-icon-16 flex-none place-items-center text-tx-2 transition-opacity",
+    !linked && "can-hover:opacity-0 can-hover:group-hover/row:opacity-100",
+  ]}
 >
   <IconChevronRight aria-hidden="true" class="size-icon-16" />
 </span>

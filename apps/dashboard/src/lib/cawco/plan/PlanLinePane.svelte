@@ -35,8 +35,10 @@
 
 <script lang="ts">
   import { bringIntoView } from "@cawco/core/bring-into-view";
+  import { detach } from "@cawco/core/detach";
   import type { TaskSummary } from "@cawco/core/task-views";
   import { commonWords } from "@cawco/core/words/common";
+  import { tick } from "svelte";
   /**
    * The plan's card with its tasks down one line (PlanLine): PlanPane's own
    * card on the composer's stack, title, Close, height rule, fold and
@@ -48,9 +50,10 @@
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import { IconClose } from "#lib/icons.js";
-  import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import { track } from "#lib/platform/track.js";
+  import { untilNextAct } from "#lib/platform/until-next-act.js";
   import { listTasks } from "../project-tasks";
   import { planAsked, takePlan } from "../reference-things.svelte";
   import { boardStore } from "../stores/board.svelte";
@@ -60,6 +63,7 @@
   import type { WaitingRow } from "../waiting/rows";
   import PlanTree from "./PlanTree.svelte";
   import { planTasks } from "./plan-line";
+  import { PlanLinked, setPlanLinked } from "./plan-linked.svelte";
 
   let {
     given = {},
@@ -149,13 +153,16 @@
   /*
    * A plan's or a step's chip asked for this plan (reference-things.svelte.ts
    * `askPlan`; the pane opened it): once it stands open with its parts up,
-   * the step is brought into view in its column and marked for a moment;
-   * then the ask is taken. Kept built while shut, it leaves the ask to the
-   * pane until then, which opens it on that ask.
+   * the step is unfolded, brought into view in its column and marked until
+   * the person's next act (`linked`); then the ask is taken. A to-do the card
+   * doesn't list, one finished before it stood, is found at its task. Kept
+   * built while shut, it leaves the ask to the pane until then, which opens
+   * it on that ask.
    */
+  const linked = new PlanLinked();
+  setPlanLinked(linked);
   $effect(() => {
     const asked = planAsked(instanceId);
-    const drawn = steps.length;
     if (!(asked && body && shown)) {
       return;
     }
@@ -164,22 +171,39 @@
       takePlan(instanceId);
       return;
     }
-    const row = drawn
-      ? body.querySelector<HTMLElement>(`[data-plan-row="${CSS.escape(step)}"]`)
-      : null;
-    if (!row) {
+    const task = tasks.find(
+      (one) => one.id === step || one.todos.some((todo) => todo.id === step)
+    );
+    if (!task) {
       return;
     }
     takePlan(instanceId);
-    bringIntoView(row, {
-      behavior: scrollMotion(motionOk.current),
-    });
-    row.setAttribute("data-linked", "");
-    setTimeout(
-      () => row.removeAttribute("data-linked"),
-      dur("--duration-base") * 4
-    );
+    detach(bringTo([step, task.id]), "bring a plan's step into view");
   });
+  /** Marks the first of `ids` that the card draws, unfolding to it, and brings it into view. */
+  async function bringTo(ids: readonly string[]): Promise<void> {
+    for (const step of ids) {
+      linked.step = step;
+      // Each unfolds what holds it, so whether it is drawn is known only then.
+      await tick();
+      const row = body?.querySelector(`[data-plan-row="${CSS.escape(step)}"]`);
+      if (row) {
+        bringIntoView(row, {
+          at: "third",
+          behavior: scrollMotion(motionOk.current),
+        });
+        return;
+      }
+    }
+    linked.step = null;
+  }
+  $effect(() =>
+    linked.step === null
+      ? undefined
+      : untilNextAct(() => {
+          linked.step = null;
+        })
+  );
 </script>
 
 <!-- Its parts come up as the stack's card rises (`shown`) and fade as it
@@ -236,11 +260,11 @@
     data-slot="body"
     bind:this={body}
     data-floor="scroller"
-    class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto touch-pan-y head-fade-scroller pbs-body-top scroll-head-cover fold-room-items"
+    class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto touch-pan-y head-fade-scroller-body-top fold-room-items"
     style:--more-px="0"
     style:--head-cover={pinned.pins.length > 0
       ? `${pinsFoot + PIN_ROW}px`
-      : "var(--spacing-body-top)"}
+      : undefined}
   >
     {#if steps.length > 0}
       {const Shape = $derived(SHAPES[shape])}

@@ -2250,11 +2250,15 @@
 /* The same with the head's room (`head-fade-scroller-side-room`): its first
    line clears the head at rest, and what is scrolled into view (a row
    Shift+Tab goes back to, a field taking focus, an anchor) stops clear of
-   the head and of the run its fade takes below it. */
+   the head and of the run its fade takes below it, or of all a head that
+   grows covers now (`--head-cover`: a plan's title with the names it keeps). */
 @utility head-fade-scroller-* {
   --head-fade-run: calc(var(--spacing) * 6);
   padding-top: --value(--spacing-*, [*]);
-  scroll-padding-top: calc(--value(--spacing-*, [*]) + var(--spacing-fade-run));
+  scroll-padding-top: max(
+    calc(--value(--spacing-*, [*]) + var(--spacing-fade-run)),
+    var(--head-cover, 0px)
+  );
 }
 
 /* ---- What a converted component said that Tailwind has no utility for,
@@ -4764,11 +4768,6 @@
       var(--head-room, 0px) + var(--spacing-fade-run)
     );
   }
-}
-/* A scroller under a head that grows (`--head-cover`, a plan's title and the
-   names it keeps): what is brought into view in it stops below that. */
-@utility scroll-head-cover {
-  scroll-padding-block-start: var(--head-cover);
 }
 /* A box whose sides take a spacing step of their own in place of the even
    room's (`--mark-px`): an option tile, padded alike on every side (the

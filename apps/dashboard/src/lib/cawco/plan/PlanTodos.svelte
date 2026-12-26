@@ -18,6 +18,7 @@
   import PlanOpens from "./PlanOpens.svelte";
   import PlanSession from "./PlanSession.svelte";
   import type { PlanTask } from "./plan-line";
+  import { getPlanLinked } from "./plan-linked.svelte";
   import { isQuiet } from "./standing";
 
   let {
@@ -42,6 +43,13 @@
   );
   const open = $derived(task.todos.filter((todo) => !before.has(todo.id)));
   let whole = $state(false);
+  const linked = getPlanLinked();
+  // One a chip brought the person to is shown, and stays.
+  $effect(() => {
+    if (open.some((todo) => todo.id === linked.step)) {
+      whole = true;
+    }
+  });
   const moves = (todo: PlanTask["todos"][number]): boolean =>
     todo.state === "working" || todo.state === "needs";
   /** Whether something under a to-do moves. */
@@ -61,7 +69,7 @@
   const todos = $derived(folds && !whole ? now : open);
 </script>
 
-{#snippet words(state: TodoMarkState, text: string)}
+{#snippet words(state: TodoMarkState, text: string, marked: boolean)}
   <span class="grid h-lh w-icon-16 flex-none place-items-center">
     <TodoMark {state} {still} />
     <span class="sr-only">{planWords.todoState[state]}</span>
@@ -69,7 +77,10 @@
   <span
     class={[
       "min-w-0 wrap-anywhere underline-offset-3 can-hover:group-hover/row:text-tx can-hover:group-hover/row:underline",
-      state === "working" || state === "needs" ? "text-tx" : "text-tx-2",
+      marked && "underline",
+      marked || state === "working" || state === "needs"
+        ? "text-tx"
+        : "text-tx-2",
     ]}>{unbroken(text)}</span
   >
 {/snippet}
@@ -96,7 +107,7 @@
           worker={{ id: one.session, since: 0, ended: null }}
         >
           {#snippet todo()}
-            {@render words(one.state, one.text)}
+            {@render words(one.state, one.text, one.id === linked.step)}
           {/snippet}
         </PlanSession>
       {:else}
@@ -106,8 +117,8 @@
           onclick={() => onopentask(one.id)}
           type="button"
         >
-          {@render words(one.state, one.text)}
-          <PlanOpens />
+          {@render words(one.state, one.text, one.id === linked.step)}
+          <PlanOpens linked={one.id === linked.step} />
         </button>
       {/if}
     </li>
