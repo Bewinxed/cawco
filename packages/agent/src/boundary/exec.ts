@@ -94,6 +94,17 @@ export const marksDirsOf = (id: string, gen: string): string[] => [
   join(generationDir(id, gen), "commands"),
 ];
 
+/**
+ * The session whose command a request is, by its dir's name (`.run.<session>.XXXXXX`,
+ * {@link execScript}), at the end of `text`: the dir itself, or the command
+ * line of the shell that runs it (runner.ts `runnerText`). Undefined for a
+ * command of the agent's own, and for one of an executor from before the name.
+ */
+export const requestSession = (text: string): string | undefined =>
+  REQUEST_SESSION.exec(text)?.[1];
+
+const REQUEST_SESSION = /\/\.run\.([\w-]+)\.\w+$/u;
+
 /** A line that names an error, as a runtime prints one it was not handed: `LinuxSandboxProfileError: …`, `error: …`. */
 const ERROR_LINE = /^(?:[A-Za-z]*Error|error)\b[^:\n]{0,40}:\s/u;
 
@@ -646,7 +657,11 @@ if [ -n "$session" ] && [ -s "$notice" ] && mv "$notice" "$notice.$$" 2>/dev/nul
   cat "$notice.$$" >&2
   rm -f "$notice.$$"
 fi
-req=$(mktemp -d ${shellQuote(held.scratch)}/.run.XXXXXX) || exit 126
+# Named for the session that asks: macOS shows the agent no environment of
+# Apple's own programs, so its work is told from another's by this name.
+who=
+case $${CAWCO_ENV.instanceId} in '' | *[!0-9A-Za-z-]*) ;; *) who=$${CAWCO_ENV.instanceId}. ;; esac
+req=$(mktemp -d ${shellQuote(held.scratch)}/.run."$who"XXXXXX) || exit 126
 # The mark names the request before the runner hears of it: the agent tells
 # its own commands' processes inside by it.
 { printf '%s\\n' "$req" > "$mark"; } 2>/dev/null

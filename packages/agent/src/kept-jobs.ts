@@ -158,6 +158,11 @@ export class KeptJobs {
     );
   }
 
+  /** Whether anything `session` started goes on without its process. */
+  keeps(session: string): boolean {
+    return this.#of(session).length > 0;
+  }
+
   /** How many background tasks of `session` go on without its process: each wakes it as it ends. */
   tasksOf(session: string): number {
     return this.#of(session).filter(([, job]) => job.task).length;
