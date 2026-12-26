@@ -11,6 +11,38 @@ import {
 
 export const OPENCODE_SERVER_PROC_ID = "opencode-server";
 
+/** What an OpenCode server serves: an account, or none (the machine's own sign-ins), and perhaps one workspace of it. */
+export interface ServerServes {
+  account: string | undefined;
+  workspace: string | undefined;
+}
+
+/** {@link opencodeServerProcId}'s parts, an account's id as its record file takes it (opencode-server.ts `ACCOUNT_ID`). */
+const SERVER_ID = new RegExp(
+  `^${OPENCODE_SERVER_PROC_ID}(?:-workspace-([0-9a-f-]{36}))?(?:-account-([A-Za-z0-9_-]+))?-[0-9a-f-]{36}$`,
+  "u"
+);
+
+/** The keeper's name for one generation of the OpenCode server that serves `serves`. */
+export const opencodeServerProcId = ({
+  account,
+  workspace,
+}: ServerServes): string =>
+  [
+    OPENCODE_SERVER_PROC_ID,
+    ...(workspace === undefined ? [] : ["workspace", workspace]),
+    ...(account === undefined ? [] : ["account", account]),
+    crypto.randomUUID(),
+  ].join("-");
+
+/** What the server a keeper holds under `procId` serves; undefined for a name this build doesn't write: an earlier or a later one's. */
+export const opencodeServerServes = (
+  procId: string
+): ServerServes | undefined => {
+  const parts = SERVER_ID.exec(procId);
+  return parts ? { workspace: parts[1], account: parts[2] } : undefined;
+};
+
 export type ProcId =
   | { kind: KeeperHarnessKind; instanceId: string }
   | { kind: "boundary"; id: string }
