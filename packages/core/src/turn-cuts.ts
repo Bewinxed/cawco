@@ -20,6 +20,8 @@
  */
 
 export interface TurnCut {
+  /** Those of {@link calls} that still waited for leave to run as it came: they never ran. Absent on a cut kept before this was. */
+  asked?: readonly string[];
   /** When the hub sent the interrupt, epoch ms. */
   at: number;
   /** The calls running as it came, by their harness's id: a failed answer to one is the cut's. */

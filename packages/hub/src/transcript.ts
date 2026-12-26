@@ -904,12 +904,16 @@ export class TranscriptBuilder {
   /* ------------------------------------------------------------- live — */
 
   /** An interrupt was carried to this session: the error closing its turn is the stop. */
-  noteInterrupt(at: number = this.now(), cause?: string): TurnCut | undefined {
+  noteInterrupt(
+    at: number = this.now(),
+    cause?: string,
+    asked: readonly string[] = []
+  ): TurnCut | undefined {
     this.interruptedAt = at;
     if (!cause) {
       return;
     }
-    const cut: TurnCut = { at, calls: this.runningCalls(), cause };
+    const cut: TurnCut = { at, calls: this.runningCalls(), cause, asked };
     this.cuts.push(cut);
     return cut;
   }
@@ -948,9 +952,13 @@ export class TranscriptBuilder {
    */
   private throughCut(result: ToolResult): ToolResult {
     const cut = result.isError ? cutOf(this.cuts, result.toolId) : undefined;
-    return cut
-      ? { ...result, result: turnCutWords.call(cut.cause), cutBy: cut.cause }
-      : result;
+    if (!cut) {
+      return result;
+    }
+    const words = cut.asked?.includes(result.toolId)
+      ? turnCutWords.asked
+      : turnCutWords.call;
+    return { ...result, result: words(cut.cause), cutBy: cut.cause };
   }
 
   /** An interrupted line, dated `at`, says the cut it is: "Interrupted by your Stop". */

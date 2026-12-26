@@ -4552,6 +4552,8 @@ export const turnCuts = sqliteTable(
     cause: text("cause").notNull(),
     /** The calls running as it came, by their harness's id: a failed answer to one is the cut's. */
     calls: storedJson(z.array(z.string()))("calls").notNull(),
+    /** Those of them that still waited for leave to run, so they never ran; null on a cut kept before this was. */
+    asked: storedJson(z.array(z.string()))("asked"),
   },
   (table) => [index("turn_cuts_instance").on(table.instanceId, table.at)]
 );

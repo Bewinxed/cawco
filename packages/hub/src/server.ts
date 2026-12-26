@@ -10761,6 +10761,15 @@ export const createServer = (
     cutTurn(instanceId, cause);
   };
 
+  /** The session's calls that wait for leave to run, by their harness's id: none of them has begun. */
+  const callsAsked = (instanceId: string): string[] =>
+    (pending.ofProcesses([instanceId])[instanceId] ?? []).flatMap((id) => {
+      const payload = pending.get(id)?.payload;
+      return payload?.toolUseId && payload.requestKind !== "question"
+        ? [payload.toolUseId]
+        : [];
+    });
+
   /**
    * The hub cut the session's turn, for `cause`: kept (db `turnCuts`), so
    * the call and the line the cut ends say so in every transcript built of
@@ -10772,7 +10781,12 @@ export const createServer = (
     }
     db.turnCuts.add(
       instanceId,
-      transcripts.noteInterrupt(instanceId, Date.now(), cause)
+      transcripts.noteInterrupt(
+        instanceId,
+        Date.now(),
+        cause,
+        callsAsked(instanceId)
+      )
     );
   };
 

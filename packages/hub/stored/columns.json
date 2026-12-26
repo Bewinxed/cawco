@@ -17738,6 +17738,12 @@
       "dismissed"
     ]
   },
+  "turn_cuts.asked": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
   "turn_cuts.calls": {
     "type": "array",
     "items": {

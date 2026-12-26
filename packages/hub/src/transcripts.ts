@@ -343,12 +343,13 @@ export interface TranscriptsShape {
   /**
    * The hub cut the session's turn at `at`, for `cause`: the cut, with the
    * calls its transcript held running then (core turn-cuts.ts), none when
-   * no transcript of it is built.
+   * no transcript of it is built. `asked`: those that still waited for leave.
    */
   readonly noteInterrupt: (
     instanceId: string,
     at: number,
-    cause: string
+    cause: string,
+    asked: readonly string[]
   ) => TurnCut;
   /**
    * A page of the session's transcript, the newest when `before` is absent;
@@ -912,11 +913,12 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     line: (instanceId, message, harness) =>
       ingest(instanceId, { kind: "line", message, harness }),
     page,
-    noteInterrupt: (instanceId, at, cause) =>
-      entries.get(instanceId)?.builder.noteInterrupt(at, cause) ?? {
+    noteInterrupt: (instanceId, at, cause, asked) =>
+      entries.get(instanceId)?.builder.noteInterrupt(at, cause, asked) ?? {
         at,
-        calls: [],
+        calls: [...asked],
         cause,
+        asked,
       },
     removeLine: (instanceId, blockId) => {
       const entry = entries.get(instanceId);

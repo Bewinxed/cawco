@@ -1,0 +1,1 @@
+ALTER TABLE `turn_cuts` ADD `asked` text;

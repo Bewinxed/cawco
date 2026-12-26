@@ -12,14 +12,25 @@ export interface TurnCutsDb {
 }
 
 export const turnCutsDb = (db: BunSQLiteDatabase): TurnCutsDb => ({
-  add: (instanceId, { at, calls, cause }) => {
+  add: (instanceId, { asked, at, calls, cause }) => {
     db.insert(turnCuts)
-      .values({ instanceId, at: new Date(at), cause, calls: [...calls] })
+      .values({
+        instanceId,
+        at: new Date(at),
+        cause,
+        calls: [...calls],
+        asked: [...(asked ?? [])],
+      })
       .run();
   },
   of: (instanceId) =>
     db
-      .select({ at: turnCuts.at, calls: turnCuts.calls, cause: turnCuts.cause })
+      .select({
+        asked: turnCuts.asked,
+        at: turnCuts.at,
+        calls: turnCuts.calls,
+        cause: turnCuts.cause,
+      })
       .from(turnCuts)
       .where(eq(turnCuts.instanceId, instanceId))
       .orderBy(asc(turnCuts.at))
@@ -28,5 +39,6 @@ export const turnCutsDb = (db: BunSQLiteDatabase): TurnCutsDb => ({
         at: row.at.getTime(),
         calls: row.calls,
         cause: row.cause,
+        ...(row.asked ? { asked: row.asked } : {}),
       })),
 });
