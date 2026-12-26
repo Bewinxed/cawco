@@ -11,7 +11,7 @@
   import { TryAgain } from "#lib/components/ui/try-again/index.js";
   import { IconDownload } from "#lib/icons.js";
   import { reveal } from "#lib/platform/arrives.js";
-  import type { HubFile } from "#lib/platform/hub-file.js";
+  import type { ServedFile } from "#lib/platform/hub-file.js";
 
   let {
     path,
@@ -21,7 +21,7 @@
   }: {
     path: string;
     /** Its own bytes. */
-    file: HubFile;
+    file: ServedFile;
     /** What stopped it, in a sentence. */
     why: string;
     /** Reads the file again, where reading it is what failed. */

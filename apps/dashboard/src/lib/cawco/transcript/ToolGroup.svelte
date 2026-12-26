@@ -54,7 +54,7 @@
   } from "#lib/icons.js";
   import { fades } from "#lib/platform/arrives.js";
   import { hub } from "#lib/platform/hub.js";
-  import { type HubFile, hubFile } from "#lib/platform/hub-file.js";
+  import { hubFile, type ServedFile } from "#lib/platform/hub-file.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   /**
@@ -81,12 +81,15 @@
   const machine = getContext<(() => string) | undefined>("cawco:machine");
 
   /** A picture or video on the session's machine, read through the hub when looked at. */
-  const machineMedia = (machineId: string, path: string): HubFile =>
+  const machineMedia = (machineId: string, path: string): ServedFile =>
     hubFile(hub.api.agents({ machineId }).media, { path });
 
   const isVideo = (path: string): boolean => VIDEO_FILE.test(path);
   /** Where a video's captions would be served from; nothing for a picture. */
-  const captionsOf = (machineId: string, path: string): HubFile | undefined =>
+  const captionsOf = (
+    machineId: string,
+    path: string
+  ): ServedFile | undefined =>
     isVideo(path) ? machineMedia(machineId, sidecarOf(path)) : undefined;
   /** The calls that change a page or answer a comment, under any harness's naming of them. */
   const POINTING_CALL =

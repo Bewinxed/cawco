@@ -11,14 +11,14 @@ import type {
   OfficeRevisionType,
   OfficeText,
 } from "@cawco/core/office-edit";
-import type { HubFile } from "#lib/platform/hub-file.js";
+import type { ServedFile } from "#lib/platform/hub-file.js";
 
 /** Where a file's bytes are. */
 export interface FileSource {
   /** The file itself, byte for byte: its download, and what a picture or a clip plays. */
-  file: HubFile;
+  file: ServedFile;
   /** The file as the hub answers the viewer (hub viewed-file.ts): a workbook calculated, its own bytes named by their hash. */
-  view: HubFile;
+  view: ServedFile;
 }
 
 /** One copy of the file: the commit that made it. */

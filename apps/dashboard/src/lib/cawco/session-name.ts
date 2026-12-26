@@ -7,6 +7,7 @@
 
 import { startedInOf } from "@cawco/core/protocol";
 import { resolveSessionTitle } from "@cawco/core/title";
+import { failedStatus } from "@cawco/core/words/hub-failure";
 import type { HubRead } from "#lib/platform/hub-read.js";
 import { sessionAnswer, sessionTitle } from "./session-names.svelte";
 import { boardStore } from "./stores/board.svelte";
@@ -75,7 +76,7 @@ function servedLabel(read: HubRead<string> | undefined): string | undefined {
   if (!read) {
     return;
   }
-  return read.ok ? read.value : `Name unreadable (${read.status})`;
+  return read.ok ? read.value : `Name unreadable${failedStatus(read.status)}`;
 }
 
 /**

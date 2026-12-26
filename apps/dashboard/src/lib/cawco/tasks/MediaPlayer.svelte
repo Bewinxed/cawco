@@ -27,8 +27,9 @@
    *   it stands while the clip is paused or the pointer moves over it, and
    *   fades while it plays. A press on the picture plays or pauses it.
    *
-   * One that can't play says why in the hub's words (media-problem.ts), or
-   * tells who holds it (`onfail`), which says it in its place.
+   * One that can't play says why, with its way on (media-fault.ts,
+   * MediaFaultLine), or tells who holds it (`onfail`), which says it in its
+   * place.
    */
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
@@ -50,8 +51,9 @@
   import MediaButton from "./MediaButton.svelte";
   import "./media-elements";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
+  import MediaFaultLine from "./MediaFaultLine.svelte";
   import type { PlayerElement } from "./media-elements";
-  import { mediaProblem } from "./media-problem";
+  import { type MediaFault, mediaFault } from "./media-fault";
 
   let {
     source,
@@ -67,8 +69,8 @@
     kind: "video" | "audio";
     /** A clip no taller than a task output's (`c-task-output-video-h`), its width following. */
     capped?: boolean;
-    /** It can't be played: whoever holds it says so in its place. */
-    onfail?: () => void;
+    /** It can't be played: whoever holds it says why in its place. */
+    onfail?: (fault: MediaFault) => void;
   } = $props();
 
   /** Its address: a source made again for the same file is the same file. */
@@ -103,24 +105,21 @@
     return { ratio: `${w} / ${h}`, width: `min(${limits.join(", ")})` };
   });
 
-  let problem = $state<string | null>(null);
+  let fault = $state<MediaFault | null>(null);
   $effect(() => {
     // A new file is tried fresh.
     track(href);
-    problem = null;
+    fault = null;
   });
 
   /** The element's own error event, held as an attachment: no press on it. */
   const whenFailed: Attachment<HTMLMediaElement> = (node) =>
     on(node, "error", async () => {
-      if (onfail) {
-        onfail();
-        return;
-      }
-      const at = href;
-      const words = await mediaProblem(source, name);
-      if (at === href) {
-        problem = words;
+      const found = await mediaFault(node, source, name);
+      if (found && onfail) {
+        onfail(found);
+      } else if (found) {
+        fault = found;
       }
     });
 
@@ -227,8 +226,15 @@
   />
 {/snippet}
 
-{#if problem}
-  <p class="m-0 type-meta text-danger wrap-anywhere">{problem}</p>
+{#if fault}
+  <MediaFaultLine
+    again={() => {
+      fault = null;
+    }}
+    {fault}
+    {name}
+    {source}
+  />
 {:else if kind === "video"}
   <video-player class="contents" {@attach follows}>
     <!-- The frame: the clip's shape and width (`frame`), a picture's well

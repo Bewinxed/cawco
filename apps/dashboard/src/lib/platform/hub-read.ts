@@ -381,6 +381,26 @@ export async function refusedOf(fetched: Response): Promise<Refused> {
   };
 }
 
+/**
+ * {@link answerOf} for a file at an address known to serve one: answered, its
+ * bytes, whatever type the server names them by.
+ */
+export async function fileAnswerOf(
+  fetched: Response
+): Promise<HubAnswer<Blob>> {
+  const { status } = fetched;
+  if (fetched.ok) {
+    return {
+      data: await fetched.blob(),
+      error: null,
+      response: fetched,
+      status,
+    };
+  }
+  const { error, response } = await refusedOf(fetched);
+  return { data: null, error, response, status };
+}
+
 /** The content types a hub answer is read by as data, never as a file: JSON, a stream, a bare string, a form. */
 const DATA_TYPES = new Set([
   "application/json",
@@ -549,7 +569,7 @@ export async function hubData<T, E extends HubError>(
 }
 
 /**
- * A file the hub serves (hub-file.ts `HubFile`'s `ask`), read whole: its
+ * A file the hub serves (hub-file.ts `ServedFile`'s `ask`), read whole: its
  * bytes and the hub's own word on them, a header of its answer by `name`
  * (a workbook's `x-cawco-workbook-values`); refused, worded as
  * {@link hubData}'s.
@@ -692,7 +712,7 @@ export const failureSentence = (failure: HubFailure): string =>
  */
 const PARSE_PROBLEM = "parse";
 
-/** That the hub didn't answer, naming the status that came instead, without a closing stop. */
+/** That the hub didn't answer, naming the failed status that came instead, without a closing stop. */
 const { noAnswer } = hubFailureWords;
 
 /** A problem's fields that are strings, from a body Eden read as an object; null for any other body. */

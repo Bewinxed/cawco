@@ -23,7 +23,7 @@ import type { ParkedDirection } from "@cawco/core/parked";
 import type { ArtifactSummary } from "@cawco/core/protocol";
 import { type Component, getContext, setContext } from "svelte";
 import type { ServedFile } from "#lib/platform/hub-file.js";
-import { answerOf } from "#lib/platform/hub-read.js";
+import { fileAnswerOf } from "#lib/platform/hub-read.js";
 import { heldFetch } from "#lib/platform/leaving.js";
 import type { ToldShape } from "../../decisions/host/page.svelte.js";
 import type { DesignDrawn } from "../../graph/design-drawing";
@@ -155,11 +155,11 @@ export const blockMediaHere = (): BlockMedia =>
 /**
  * A file served at an address the page was handed rather than built from a
  * hub route (a kept page's file beside it, a story's stage), read as Eden's
- * client would hand its answer back (hub-read `answerOf`).
+ * client would hand its answer back (hub-read `fileAnswerOf`).
  */
 export const fileAt = (href: string): ServedFile => ({
   href,
-  ask: async () => await answerOf(await heldFetch(href)),
+  ask: async () => await fileAnswerOf(await heldFetch(href)),
 });
 
 /** A file a block's piece names, as it draws it: its name, its caption, and where it is served (null: none it may show). */

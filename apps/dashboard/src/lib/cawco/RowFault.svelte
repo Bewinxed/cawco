@@ -87,6 +87,8 @@
     reads?: boolean;
     /** The way on as a place to go: the page where it is put right (a server's sign-in). */
     goTo?: {
+      /** The place is a file, saved under this name. */
+      download?: string;
       href: string;
       label: string;
       icon?: Component<SVGAttributes<SVGSVGElement>>;
@@ -173,6 +175,7 @@
       {#if goTo}
         <Button
           data-go-to
+          download={goTo.download}
           href={goTo.href}
           icon={goTo.icon}
           label={goTo.label}

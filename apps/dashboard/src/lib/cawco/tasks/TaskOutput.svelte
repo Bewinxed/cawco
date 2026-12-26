@@ -35,13 +35,14 @@
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconDocument } from "#lib/icons.js";
   import { reveal } from "#lib/platform/arrives.js";
-  import type { HubFile } from "#lib/platform/hub-file.js";
+  import type { ServedFile } from "#lib/platform/hub-file.js";
   import { track } from "#lib/platform/track.js";
   import { failureWords } from "../../platform/hub-read";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { readOutputText } from "../project-tasks";
+  import MediaFaultLine from "./MediaFaultLine.svelte";
   import MediaPlayer from "./MediaPlayerLater.svelte";
-  import { mediaProblem } from "./media-problem";
+  import { type MediaFault, mediaFault } from "./media-fault";
   import OutputText from "./OutputText.svelte";
 
   let {
@@ -56,7 +57,7 @@
     /** Its path, as the task's `outputs` or the folder names it. */
     path: string;
     /** Where the hub serves its bytes: `outputFile` or `folderRawFile`. */
-    source: HubFile;
+    source: ServedFile;
     /** Changes when the task was written again: the file is read again. */
     version?: number;
     compact?: boolean;
@@ -83,6 +84,8 @@
   const name = $derived(path.split("/").at(-1) ?? path);
   let content = $state<string | null>(null);
   let problem = $state<string | null>(null);
+  /** Why its picture isn't shown. */
+  let fault = $state<MediaFault | null>(null);
   const post = $derived.by((): PostFile | null => {
     if (kind !== "post" || content === null) {
       return null;
@@ -127,7 +130,7 @@
   /**
    * A picture is drawn by the platform from `source`, and the platform says
    * nothing of why it could not be: on its error the hub is asked why
-   * (media-problem.ts). Video and audio say their own (MediaPlayer).
+   * (media-fault.ts). Video and audio say their own (MediaPlayer).
    */
   $effect(() => {
     if (kind !== "image") {
@@ -135,16 +138,15 @@
     }
     // A new file is tried fresh.
     track(href);
-    problem = null;
+    fault = null;
   });
 
   /** The picture's own error event, held as an attachment: no press on it. */
   const whenFailed: Attachment<HTMLImageElement> = (node) =>
     on(node, "error", async () => {
-      const at = href;
-      const words = await mediaProblem(source, name);
-      if (at === href) {
-        problem = words;
+      const found = await mediaFault(node, source, name);
+      if (found) {
+        fault = found;
       }
     });
 
@@ -214,6 +216,15 @@
         >
           <OutputText {compact} content={content ?? ""} {post} {projectId} />
         </SkeletonOf>
+      {:else if fault}
+        <MediaFaultLine
+          again={() => {
+            fault = null;
+          }}
+          {fault}
+          {name}
+          {source}
+        />
       {:else if kind === "image"}
         <button
           aria-label={madeWords.openFile(name)}

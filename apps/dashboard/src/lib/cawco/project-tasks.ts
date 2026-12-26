@@ -30,7 +30,7 @@ import type { IssueTracker, TrackerDirection } from "@cawco/core/trackers";
 import type { StageKind } from "@cawco/core/views";
 import type { WorkItemState } from "@cawco/core/work-items";
 import { hub } from "#lib/platform/hub.js";
-import { type HubFile, hubFile } from "#lib/platform/hub-file.js";
+import { hubFile, type ServedFile } from "#lib/platform/hub-file.js";
 import {
   hubData,
   hubDone,
@@ -444,7 +444,7 @@ export const retryTask = (
   );
 
 /** A file of the project's folder as its bytes, for an image, video or audio output. */
-export const folderRawFile = (projectId: string, path: string): HubFile =>
+export const folderRawFile = (projectId: string, path: string): ServedFile =>
   hubFile(hub.api.projects({ id: projectId }).folder.raw, { path });
 
 /** A file of the project's folder as the file viewer reads it: as it stands, or as commit `sha` left it. */
@@ -566,7 +566,7 @@ export const outputFile = (
   projectId: string,
   taskId: string,
   name: string
-): HubFile =>
+): ServedFile =>
   hubFile(hub.api.projects({ id: projectId }).tasks({ taskId }).outputs.file, {
     name,
   });
@@ -583,7 +583,7 @@ export const outputHref = (
  * `outputFile` or the folder's `folderRawFile`); throws the hub's sentence
  * when it refuses.
  */
-export const readOutputText = async (file: HubFile): Promise<string> =>
+export const readOutputText = async (file: ServedFile): Promise<string> =>
   await (await hubFileRead(file.ask(), refusedOrUnreached)).blob.text();
 
 /** A session's state on a task as a status word (working / done / failed). */
