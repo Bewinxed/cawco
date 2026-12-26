@@ -47,7 +47,8 @@ index 3022743e96dc7bca57232fe8b0400e39bd8e0732..6b3ae7d2e6df0d569e5d4ccf0483080d
                      const t = o - h, e = s(t), r = S && e < s(S) + 1;
 -                    S = 0, r || 0 !== y || (v = t < 0 ? 2 : 1), g = !1, h = o, a = 4;
 +                    S = 0, /* cawco: until inokawa/virtua#1068 is released. A scroll started before a shift's scroll end is a scroll too, so its jumps are deferred on iOS and a flick right after a prepend keeps its momentum */ r || 1 === y || (v = t < 0 ? 2 : 1), g = !1, h = o, a = 4;
-                     const c = T();
+-                    const c = T();
++                    /* cawco: until inokawa/virtua#1077 is released. Whether the view may reach the rows is asked where they are drawn, the deferred jump with it, as the range is: asked without it, a view that had scrolled up into rows drawn above the list's own box was taken for one far from every row, and drew none of them until the scroll ended */ const c = L();
                      c >= -m - e && c <= i() + e && (a += 1, l = e > m);
                      break;
 diff --git a/lib/core/index.js b/lib/core/index.js
@@ -69,7 +70,8 @@ index 2607344cd8ca29496c13c6f3330db108513e4944..4d1bdfd86ce97ec0f92dab1a5b7d5b7c
                      const t = n - w, e = s(t), r = v && e < s(v) + 1;
 -                    v = 0, r || 0 !== y || (I = t < 0 ? 2 : 1), d = !1, w = n, a = 4;
 +                    v = 0, /* cawco: until inokawa/virtua#1068 is released. A scroll started before a shift's scroll end is a scroll too, so its jumps are deferred on iOS and a flick right after a prepend keeps its momentum */ r || 1 === y || (I = t < 0 ? 2 : 1), d = !1, w = n, a = 4;
-                     const c = M();
+-                    const c = M();
++                    /* cawco: until inokawa/virtua#1077 is released. Whether the view may reach the rows is asked where they are drawn, the deferred jump with it, as the range is: asked without it, a view that had scrolled up into rows drawn above the list's own box was taken for one far from every row, and drew none of them until the scroll ended */ const c = L();
                      c >= -m - e && c <= i() + e && (a += 1, l = e > m);
                      break;
 @@ -529,16 +529,17 @@ t), d = 5, p = 7, m = 1, h = 2, w = 4, b = 8, S = t => o(t.$getTotalSize(), t.$g

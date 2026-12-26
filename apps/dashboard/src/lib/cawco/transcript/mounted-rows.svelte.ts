@@ -8,6 +8,7 @@
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import type { VirtualizerHandle } from "virtua/svelte";
+import { track } from "#lib/platform/track.js";
 import type { SessionState } from "../stores/sessions.svelte";
 import { afterPaint, warm } from "../workspace/warm.svelte";
 import { drawnAt } from "./list-whole.svelte";
@@ -99,6 +100,9 @@ export interface MountedRowsHost {
   /** Made on the server's markup (Transcript `fromServer`): its first screen may stand over the list. */
   readonly fromServer: boolean;
   readonly landed: boolean;
+  readonly older: {
+    readonly olderRoom: number;
+  };
   readonly pin: {
     readonly atBottom: boolean;
     readonly landingAway: ReturnType<typeof setTimeout> | undefined;
@@ -120,6 +124,9 @@ export interface MountedRowsHost {
   /** The server's first screen stands over the list, its rows static: the list builds under it a row a task. */
   readonly standsIn: boolean;
   readonly visible: boolean;
+  readonly whole: {
+    readonly spare: number;
+  };
 }
 
 export class MountedRows {
@@ -211,6 +218,62 @@ export class MountedRows {
       ? drawnAt(list, top - listStart, this.#host.rowDraw.renderedRows.length)
       : 0;
   }
+
+  /**
+   * THE GROUND UNDER THE ROWS VIRTUA HAS MOUNTED, over the bones the
+   * transcript lies on (Transcript, `bones-under`): where it is not, the
+   * reader sees bones. From the first row of virtua's range to its last
+   * (`from`, `to`), and from the first of the rows kept mounted at the tail
+   * (`tail`) to the list's end (`end`) and down past it; px from the list's
+   * own top, where the rows are drawn. Under all of them in one piece: a ground of each row's
+   * own covered the edge of the card in the row before it, virtua's items
+   * each being a stacking context (`rows-ground`, design.css).
+   *
+   * Cut as virtua cuts its range, from the same offsets, and written in the
+   * flush that draws it, so no frame has the one without the other.
+   */
+  ground = $state.raw<{
+    end: number;
+    from: number;
+    tail: number;
+    to: number;
+  } | null>(null);
+
+  /** Reads `ground` off virtua's offsets as they stand. */
+  readGround = (): void => {
+    const { list } = this.#host.pin;
+    const count = this.#host.rowDraw.renderedRows.length;
+    if (!list || count === 0) {
+      this.ground = null;
+      return;
+    }
+    const top =
+      list.getScrollOffset() -
+      this.#host.older.olderRoom -
+      this.#host.whole.spare;
+    const foot = (index: number): number =>
+      list.getItemOffset(index) + list.getItemSize(index);
+    const from = list.getItemOffset(drawnAt(list, top - this.buffer, count));
+    const to = foot(
+      drawnAt(list, top + list.getViewportSize() + this.buffer, count)
+    );
+    const kept = new Set(this.keepMounted);
+    let first = count;
+    while (kept.has(first - 1)) {
+      first -= 1;
+    }
+    const end = foot(count - 1);
+    const tail = first < count ? list.getItemOffset(first) : end;
+    const was = this.ground;
+    if (
+      was?.from !== from ||
+      was.to !== to ||
+      was.tail !== tail ||
+      was.end !== end
+    ) {
+      this.ground = { end, from, tail, to };
+    }
+  };
 
   /**
    * The mounted rows the view does not show, each at virtua's size for it,
@@ -756,6 +819,15 @@ export class MountedRows {
 
   constructor(host: MountedRowsHost) {
     this.#host = host;
+
+    // Its range is cut again for more rows, or fewer, and for another buffer
+    // or other rows kept, with no scroll and no size to hear it by.
+    $effect(() => {
+      track(this.#host.rowDraw.renderedRows.length);
+      track(this.buffer);
+      track(this.keepMounted);
+      untrack(this.readGround);
+    });
     this.unseen = $state(untrack(() => !this.#host.visible));
     this.wasSeen = untrack(() => this.#host.visible);
     this.wasWarm = false;
