@@ -79,7 +79,7 @@
 >
   <div
     {id}
-    class="isolate flex flex-col p-rows"
+    class="isolate flex flex-col p-rows empty:p-0"
     aria-label="Name a session or machine"
     role="listbox"
     {@attach phone ? swipe(ondismiss) : undefined}
@@ -130,12 +130,12 @@
           />
         {/each}
       </FindRowsBones>
-    {:else if mention.current && mention.answer.state === "ok"}
+    {:else if mention.answer.state === "ok"}
       <p
         class="m-0 px-inset py-items type-label font-normal text-tx-2"
         data-flip
       >
-        No sessions for “{mention.words}”
+        No sessions for “{mention.answer.for}”
       </p>
     {/if}
   </div>

@@ -1625,16 +1625,24 @@ export class OpenedCard {
         read: () => {
           tall = node.offsetHeight;
         },
-        inside: () => () => {
-          if (this.surface && !this.folding) {
-            this.go(tall);
-          }
-        },
+        inside: () => () => this.stand(tall),
       }
     );
     sizes.observe(node);
     return () => sizes.disconnect();
   };
+
+  /**
+   * At `height` while its surface stands. A box with nothing in it yet has
+   * none (the `@` menu before the hub's first answer): the card stays as it
+   * is, in the pill or as tall as the menu it was handed from, until there is
+   * something to stand at.
+   */
+  stand(height: number): void {
+    if (this.surface && !this.folding && height > 0) {
+      this.go(height);
+    }
+  }
 
   /** How high its top is drawn now, px over the pill's top. */
   at(): number {
@@ -1940,8 +1948,9 @@ export class ComposerStack {
     // and goes down into the pill as it stops standing (`straight`).
     $effect(() => {
       const { card } = this;
-      const to = card.surface && !card.folding ? card.height : 0;
-      untrack(() => card.go(to));
+      const { height } = card;
+      const stands = card.surface !== null && !card.folding;
+      untrack(() => (stands ? card.stand(height) : card.go(0)));
     });
     $effect(() => () => this.card.stop());
 
