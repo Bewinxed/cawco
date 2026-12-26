@@ -111,10 +111,8 @@ const houseFaces = (): Plugin => ({
  * <pkg>`), outside the clone, so the faces app.css names answered 403 and the
  * page drew in the fallback face. The stores are read off where each dashboard
  * dependency resolves; in a normal checkout that is `node_modules/.bun`
- * under the workspace root, already allowed, and nothing is added. A Linux
- * workspace's root `node_modules` is itself a link into that cache (agent
- * workspace-modules.ts), holding the packages the store cannot: where it
- * really is is served too.
+ * under the workspace root, already allowed, and nothing is added. A root
+ * `node_modules` that is itself a link is served where it really is too.
  */
 const SERVED_DIRS = (() => {
   const workspaceRoot = searchForWorkspaceRoot(process.cwd());

@@ -331,7 +331,7 @@ export function holdBar(
   function arm() {
     hold.phase = "armed";
     // A hold is no reach for its tab: its pane, warmed by the press for a
-    // tap (warm.svelte), goes cold, and lays out nothing while the finger
+    // tap (warm.svelte.ts), goes cold, and lays out nothing while the finger
     // moves.
     if (hold.tab) {
       warm.leave(options.leafId, hold.tab);

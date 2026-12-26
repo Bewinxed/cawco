@@ -299,7 +299,7 @@ const BESIDE_GAP = "--spacing-groups";
  * How long after Compare turns on (or turns to another state) each read of
  * the differences brings the first ring into view: the first read stands
  * on drawings still settling, and shown once it was brought to where the
- * ring stood, not where it stands (the design graph's branch, Stage.svelte).
+ * ring stood, not where it stands.
  */
 const SETTLE_MS = 1200;
 /** What a reader sees of a drawing besides its words: its controls and its pictures (stage.ts `inkOf`). */

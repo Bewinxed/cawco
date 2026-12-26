@@ -658,9 +658,12 @@ const gated: Gated[] = [
   // A custom property read with no fallback is declared somewhere: read
   // undeclared, what reads it draws nothing and nothing says so.
   bun("apps/dashboard/scripts/undeclared-properties-check.ts"),
+  // No @keyframes cuts and moves at once: it crashes Chromium's renderer.
+  bun("apps/dashboard/scripts/keyframes-clip-move-check.ts"),
   bun("apps/dashboard/scripts/lib-import-check.ts"),
   // What the compiler says of each component: a style rule it prunes, any
-  // syntax Svelte has deprecated, and a value the page never hears change.
+  // syntax Svelte has deprecated, a value the page never hears change, and a
+  // prop copied into state.
   {
     ...bun("apps/dashboard/scripts/svelte-compiled-check.ts"),
     each: /\.svelte$/u,

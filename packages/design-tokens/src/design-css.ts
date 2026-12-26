@@ -1,10 +1,8 @@
 /**
  * The one evaluator of the CSS a token system is written in: what a token's
  * CSS form comes to as a colour or a number, as the browser's cascade would
- * resolve it. The token build reads it twice: to compute a derived token's
- * static DTCG `$value` from its CSS form (design-tokens.ts `settle`), and to
- * give the Apple apps their values (apps/dashboard/scripts/
- * build-tokens-apple.ts).
+ * resolve it. The token build reads it to compute a derived token's static
+ * DTCG `$value` from its CSS form (design-tokens.ts `settle`).
  *
  * The forms it reads: oklch, hex, rgb, `transparent`, `color-mix(in <space>,
  * …)`, relative `oklch(from … )` with `calc()`, `light-dark()`, a flat

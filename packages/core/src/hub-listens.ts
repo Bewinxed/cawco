@@ -11,8 +11,8 @@
  * own user is given (cli open.ts).
  *
  * A hub is made with one: the installer writes it before any service starts
- * (cli first-listens.ts), and a hub started by hand with no database yet writes
- * `here` (hub index.ts). It moves once, when the person opens the hub to
+ * (cli binary-install.ts), and a hub started by hand with no database yet
+ * writes `here` (hub index.ts). It moves once, when the person opens the hub to
  * their network (hub open-network.ts). A hub with a database and no record is from
  * before there was one: it answers where it always did, every address
  * unless `HOST` names one, and nothing here changes that. `HOST` in the hub's

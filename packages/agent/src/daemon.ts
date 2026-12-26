@@ -1049,9 +1049,9 @@ class ConnectionLost extends Data.TaggedError("ConnectionLost")<{
  * How often a daemon knocks while its hub is coming back from a restart, and
  * how many knocks it spends before deciding the outage is real.
  *
- * A deploy that reaches the hub's code restarts it (`restartStack`,
- * update.ts), and a restarted hub starts with an empty registry, which is the only place `online` is read
- * from: every machine reads offline until its daemon registers again. Measured
+ * A deploy that reaches the hub's code restarts it, and a
+ * restarted hub starts with an empty registry, which is the only place
+ * `online` is read from: every machine reads offline until its daemon registers again. Measured
  * here, the hub is listening again 0.42–0.54s after systemd stops it (journal,
  * `Stopping` to `listening on`, 12 deploy restarts). The first attempt after a
  * connection ends always finds the port closed, and when the series started at

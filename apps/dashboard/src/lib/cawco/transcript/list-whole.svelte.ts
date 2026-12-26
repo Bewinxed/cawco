@@ -195,7 +195,7 @@ export class ListWhole {
    * the rows the reader is reading, and a spare chosen for the range moved
    * every one of them by its change: a page landing in front moved the row
    * at the view's top a pixel, its part of a pixel down and virtua's
-   * rounded jump the rest (older.mjs, every run). There it is `holdView`'s.
+   * rounded jump the rest (every run). There it is `holdView`'s.
    */
   keepWhole(): boolean {
     if (!this.#host.pin.atBottom) {

@@ -1,6 +1,6 @@
 /**
  * The components a source file renders, read from its text alone: no
- * install, no dev server, nothing written (design-map.ts). Its imports are
+ * install, no dev server, nothing written (index.ts). Its imports are
  * read by pattern from its scripts, resolved by Bun's own resolver (a
  * package.json's `imports`, a tsconfig's `paths`, `.js` written for `.ts`)
  * with SvelteKit's `$lib` and Nuxt's `~`/`@` where the generated config that

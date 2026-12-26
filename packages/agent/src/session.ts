@@ -3123,7 +3123,7 @@ export class SessionSupervisor {
   /**
    * At a turn's end of a Claude process that ran a manual `/compact`: asks
    * the hub to relaunch it onto its conversation ({@link COMPACT_RELAUNCH})
-   * when it is at rest by the test a move's stop takes (claude-carry.ts `#stopForCarry`:
+   * when it is at rest by the test a move's stop takes (store-carry.ts `#stopForCarry`:
    * no turn, no ask, no send on its way, nothing its resume would not bring
    * back). Not at rest, it is asked again at its next turn's end.
    */
@@ -5665,7 +5665,7 @@ export class SessionSupervisor {
    * Ends everything session `instanceId` left running in a workspace
    * (boundary/work.ts {@link endSessionWork}): an interrupt or a stop of it, a
    * move that ends its background tasks with its process
-   * (claude-carry.ts `#stopForCarry`), or the settle of a workspace whose items have
+   * (store-carry.ts `#stopForCarry`), or the settle of a workspace whose items have
    * all ended ({@link endFinishedWork}), leaves nothing of its running, on
    * every harness, what went on without its process among it (kept-jobs.ts;
    * for an interrupt the commands it was waiting on alone). Its workspace is `named` when the hub names it, else the one

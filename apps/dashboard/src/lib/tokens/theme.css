@@ -3133,7 +3133,7 @@
      again: on the root (@theme), on the body (where iOS's text size is read), on a
      box that sets its own, and, at a phone's body, on each of them under
      the phone's rule, which a frame drawn at a phone's width answers on
-     its own top as its root (stage-host width.ts). */
+     its own top as its root (stage-host canvas/frame-doc.ts). */
   :root {
     --body-size: 1rem;
     --body-size-dynamic: calc(var(--spacing) * 4.25);
@@ -3512,7 +3512,7 @@
   --spacing-cover-line: var(--cover-line, 0px);
   /* cawco/preview/ThreadSheet.svelte */
   --spacing-safe-foot: calc(var(--inset) + env(safe-area-inset-bottom, 0px));
-  /* cawco/UsageMeter.svelte, cawco/address/TrayBody.svelte, cawco/spawn/NewSessionForm.svelte */
+  /* cawco/address/TrayBody.svelte, cawco/spawn/NewSessionForm.svelte */
   --spacing-sheet-room: var(--sheet-room);
   /* cawco/Shell.svelte */
   --spacing-shelf-end: calc(var(--radius-sm) + env(safe-area-inset-right, 0px));
@@ -3538,8 +3538,6 @@
   --spacing-tab-item-item: var(--item);
   /* cawco/tasks/TaskBoard.svelte */
   --spacing-task-board-w: min(calc(var(--spacing) * 88), 80%);
-  /* cawco/usage/Relay.svelte */
-  --spacing-ticks-h: calc(var(--spacing-inside) + var(--leading-sm));
   /* cawco/SessionRow.svelte */
   --spacing-title-w: calc(100% + var(--spacing-inside) * 2);
   /* cawco/Shell.svelte */
@@ -3556,11 +3554,6 @@
      answer a pointer over all of it. */
   --spacing-runway-row: calc(
     var(--spacing-row-compact) + 2 * var(--spacing-inside)
-  );
-  /* cawco/UsageMeter.svelte */
-  --spacing-usage-pop-w: min(
-    calc(var(--spacing) * 95),
-    calc(100vw - 2 * var(--spacing-items))
   );
   /* cawco/project/ViewBar.svelte */
   --spacing-view-bar-list-max: calc(100vw - 2 * var(--spacing-groups));

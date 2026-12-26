@@ -1580,7 +1580,7 @@
   {const servedOnFoot = $derived(!(inset || paneSheet.inGraph))}
   {#if previewReach.paneOrigin && previewFrame.frame}
     {const { src } = $derived(previewFrame.frame)}
-    <!-- The frame itself is made by hand (frame-node.ts): an artifact's own tab hands over one already loading. -->
+    <!-- The frame itself is made by hand (frame-node.svelte.ts): an artifact's own tab hands over one already loading. -->
     <div
       class="contents"
       {@attach frameNode(previewFrame, () => ({

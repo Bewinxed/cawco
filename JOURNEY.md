@@ -295,8 +295,8 @@ Session (hub — fleet board)
 **What is not true:** that a project cannot be chosen before a session exists. It can, in four places, none of them a route:
 - **The spawn control already contains a project picker.** (Recorded against the former `lib/cawco/SpawnPanel.svelte`; the new-session dialog, `lib/cawco/spawn/NewSessionDialog.svelte`, has since replaced it, choosing the project through its `ProjectChip.svelte` and the machine and directory through `LocationSection.svelte`.) `SpawnPanel.svelte` L583–588 renders `<label for="spawn-project">Project (optional)</label>` over an input with `placeholder="Search projects…"`, filtering `cawco.projects` by name and directory, with the empty case at L622: `No project by that name — pick a directory below instead.` Choosing one sets the project, machine and directory together. So the *task* in `## Journey` §Steer-or-spawn is already completable.
 - (Recorded against the former `NewProjectPopover.svelte`; the rail's Projects `+` now links to `/project/new`, New project, which makes a project with Caw from a prompt and a template only when one is tapped, nothing written into it until its setup page is sent, its checkout picked there.) `lib/cawco/Sidebar.svelte` L1168 rendered `<NewProjectPopover />` in the folders group label. That component stated its own job: *"Names a directory so the rail has a folder for it before anything has run there. Every other folder in the rail is grown from live work, which leaves no way at all to add the checkout you have not started yet — this is it."*
-- `lib/cawco/JumpPalette.svelte` L27–38 builds a `'Projects'` group with `href: /project/${project.id}`.
-- `lib/cawco/SessionTabs.svelte` L490 and `lib/cawco/FolderMenu.svelte` L86 both `goto(/project/${project.id})`.
+- (Recorded against the former `lib/cawco/JumpPalette.svelte`; Jump is now `lib/cawco/find/Finder.svelte`.) It builds a `'Projects'` group with `href: /project/${project.id}`.
+- (Recorded against the former `lib/cawco/SessionTabs.svelte`; the tabs are now `lib/cawco/workspace/PaneTabs.svelte`.) It and `lib/cawco/FolderMenu.svelte` L86 both `goto(/project/${project.id})`.
 
 **So the real gap is discovery, not capability.** Every path above is either inside a control the operator has already decided to open, or behind a keyboard shortcut, or behind a right-click. None is a visible, browsable list of projects, which is what a first-use operator needs and what Nielsen's heuristic #6, recognition rather than recall (1994), asks for.
 
@@ -477,7 +477,7 @@ Two scales, one token language. The plan reserves compact for the transcript and
 4. **Fleet roster** — machines and their state; answers "is every expected machine online" as a grouped reading, not an enumeration.
 5. **Running sessions** — live work, by project and machine, with its activity state and cost.
 6. **Projects rail** — every project, whether or not it has live work, with the creation control beside its label. **This block closes the structural gap `## IA` assigned to Phase 2** (see Flow 4): it is the project index, and it is specified here rather than left as incidental sidebar chrome.
-7. **Jump palette (⌘K)** — the recognition-over-recall twin of the rail and the roster; groups on disk are `['Projects', 'Machines', 'Running sessions', 'Recent sessions']` (`lib/cawco/JumpPalette.svelte` L27).
+7. **Jump palette (⌘K)** — the recognition-over-recall twin of the rail and the roster; groups on disk are `['Projects', 'Machines', 'Running sessions', 'Recent sessions']` (recorded against the former `lib/cawco/JumpPalette.svelte`; Jump is now `lib/cawco/find/Finder.svelte`).
 
 **States:**
 - Default: connection live; needs-you count rendered; roster, sessions and projects listed.

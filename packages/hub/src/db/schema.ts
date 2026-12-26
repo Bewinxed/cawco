@@ -6935,7 +6935,7 @@ export const artifactDocuments = sqliteTable("artifact_documents", {
   seedMaps: text("seed_maps").notNull(),
   /** A decision page's program's hash, which its overlay carries; null for any other page and for a canvas. */
   programHash: text("program_hash"),
-  /** A decision page's media as JSON (preview-server/document-shape.ts `DocumentMediaSchema`), an embed named by its origin's key and path; null for any other. */
+  /** A decision page's media as JSON (preview-server/document.ts `StoredMediaSchema`), an embed named by its origin's key and path; null for any other. */
   media: text("media"),
   /** A decision page's pictures' sizes by address, as JSON; null for any other. */
   pictures: text("pictures"),

@@ -72,12 +72,12 @@ export interface BoardKeepers {
     handoffs: () => BoardListValues["handoffs"];
     /** The continuations under way (continuations.ts `continuationTable`). */
     continuations: () => BoardListValues["continuations"];
-    /** The notices acknowledged, and whether their record is damaged (notices-seen.ts). */
+    /** The notices acknowledged, and whether their record is damaged (notices.ts). */
     noticesSeen: {
       damaged: () => BoardListValues["noticesDamaged"];
       ids: () => BoardListValues["noticesSeen"];
     };
-    /** The fleet's preview mode (preview-listeners.ts `settings`). */
+    /** The fleet's preview mode (server.ts `previewListeners`). */
     previewSettings: () => BoardListValues["previewSettings"];
     /** A preview's frame as the board carries it (artifact-pages.ts `shownFrame`). */
     shownFrame: (

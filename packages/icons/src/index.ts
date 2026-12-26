@@ -386,8 +386,7 @@ export { default as IconSplitDown } from "~icons/solar/rows-2-bold-duotone";
 /*
  * Tune (tsk-618) in a menu's bold-duotone cut: the mode menu's Tune where
  * the tools have no room for its segments. Its Controls face's Gap and Type
- * fields wear Solar's horizontal spacing and text; corners and the box's
- * sides have no Solar glyph, and Tune draws its own (graph/tune/TuneGlyph.svelte).
+ * fields wear Solar's horizontal spacing and text.
  */
 export { default as IconTune } from "~icons/solar/ruler-bold-duotone";
 export { default as IconRulerPen } from "~icons/solar/ruler-cross-pen-bold-duotone";

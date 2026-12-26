@@ -454,7 +454,7 @@ export const binaryBundle = (
   const { pi, requirePi, tui } = piPackages();
   const { assetsSource } = options;
   return {
-    // A CPU profile of the hub (hub-profile.ts) names each function by its
+    // A CPU profile of the hub (core loop-profile.ts) names each function by its
     // source name, file and line: identifiers keep their names, and the
     // executable embeds the source map ("linked" in a compile).
     minify: { whitespace: true, syntax: true, identifiers: false },

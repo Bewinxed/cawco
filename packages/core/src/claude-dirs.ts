@@ -17,7 +17,7 @@ export const USER_LAYER_LABEL = `~/${CLAUDE_DIR}`;
 
 /**
  * The user layer as a POSIX shell script names it on the machine it runs on:
- * `${HOME}/.claude`, the same dir `paths.ts`'s `claudeHome()` is.
+ * `${HOME}/.claude`, the same dir paths/claude.ts `claudeHome` is.
  */
 export const USER_LAYER_SHELL = `\${HOME}/${CLAUDE_DIR}`;
 
@@ -33,7 +33,7 @@ export const userLayerLabel = (...parts: string[]): string =>
 export const projectClaudeRelative = (...parts: string[]): string =>
   [CLAUDE_DIR, ...parts].join("/");
 
-/** The file name `paths.ts` gives the `.claude.json` beside or inside a config dir. */
+/** The file name paths/claude.ts gives the `.claude.json` beside or inside a config dir. */
 export const CLAUDE_JSON_NAME = `${CLAUDE_DIR}.json`;
 
 /** The dir name `paths.ts` joins onto a home or a project. */

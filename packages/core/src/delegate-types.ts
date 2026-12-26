@@ -381,8 +381,8 @@ type HarnessToolKind = keyof HarnessToolNames;
 
 /**
  * Every harness's tools of `kinds`, by their own names (each descriptor's
- * `tools`): one set, so a rule written for a kind (web-reads.ts's taint, a
- * push's open-only asks) holds the same on every harness.
+ * `tools`): one set, so a rule written for a kind (a push's open-only asks)
+ * holds the same on every harness.
  */
 const harnessToolsOf = (
   ...kinds: readonly HarnessToolKind[]
@@ -393,7 +393,7 @@ const harnessToolsOf = (
     )
   );
 
-/** The shell tools, by every harness's name: what a session's turn runs commands with, and what web-reads.ts reads a command of. */
+/** The shell tools, by every harness's name: what a session's turn runs commands with. */
 export const SHELL_TOOLS = harnessToolsOf("shell", "powershell");
 /** The harnesses' own web fetch tools, by every harness's name: a URL argument decides whether one read the web. */
 export const WEB_FETCH_TOOLS = harnessToolsOf("fetch");

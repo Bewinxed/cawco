@@ -1,6 +1,6 @@
 /**
  * A component's props as its own source declares them, for the design
- * map's card (design-map.ts): read by Babel's parser from the file's text,
+ * map's card (index.ts): read by Babel's parser from the file's text,
  * so it answers in a workspace with nothing installed. The stage's docgen
  * (stage-host docgen.ts) reads them with the project's TypeScript checker
  * when a states file is drawn; this read follows only what the file itself

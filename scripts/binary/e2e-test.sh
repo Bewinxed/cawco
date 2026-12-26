@@ -115,7 +115,7 @@ EOF
   # A machine with nothing CawCo uses: no git, Bun, Node or openssl. Its only package source is a local folder holding
   # openssl, so the installer's own package-manager step runs for real with no network, and git, which the workspace
   # rig installs on the joined machine (a workspace is a git clone). It has what a workspace's srt boundary runs on
-  # (packages/agent/src/boundary.ts HOST_TOOLS, srt's own checkLinuxDependencies): bubblewrap and socat; srt's ripgrep
+  # (packages/core/src/workspace-needs.ts, srt's own checkLinuxDependencies): bubblewrap and socat; srt's ripgrep
   # ships in the build. The installer offers git only at a terminal and installs nothing without one (offerTools in
   # packages/cli/src/binary-install.ts), so git stays uninstalled.
   # A machine has the task room of a real one: podman's default pids limit (2048) makes systemd's own defaults, which

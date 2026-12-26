@@ -41,7 +41,7 @@ export const toolDoorOf = (id: string): string =>
  * A workspace socket's place: refused up front when its path is longer than
  * a unix socket's holds (the listen would fail, or bind a cut name that no
  * caller reaches), and its dir made (0700, as a runtime dir is), on macOS in
- * this user's own socket root (paths.ts `ownSocketRoot`).
+ * this user's own socket root (core socket-root.ts `ownSocketRoot`).
  */
 export const socketPlace = async (
   path: string,

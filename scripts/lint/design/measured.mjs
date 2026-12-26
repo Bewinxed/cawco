@@ -60,7 +60,6 @@ export const MEASURED = {
   "src/lib/cawco/connect/OutputSheet.svelte": ["--output-head"],
   "src/lib/cawco/decides/MemberFace.svelte": ["--corner", "--side"],
   "src/lib/cawco/decides/Roster.svelte": ["--slot-h"],
-  "src/lib/cawco/decides/StillPopover.svelte": ["--pop-w"],
   "src/lib/cawco/decisions/DecisionPage.svelte": ["--scroll-pad"],
   "src/lib/cawco/decisions/host/Preview.svelte": ["--held-h"],
   "src/lib/cawco/fault/states/failed-comment-frame.svelte": [
@@ -75,7 +74,6 @@ export const MEASURED = {
     "--frame-h",
     "--frame-w",
   ],
-  "src/lib/cawco/files/FilesSheet.svelte": ["--snap-drop"],
   "src/lib/cawco/graph/ClipBar.svelte": ["--at", "--from", "--wide"],
   "src/lib/cawco/graph/CurveGraph.svelte": ["--x", "--y"],
   "src/lib/cawco/graph/DesignGraph.svelte": [
@@ -184,7 +182,6 @@ export const MEASURED = {
   "src/lib/cawco/transcript/parked-prompt-live.svelte": ["--fixture-h"],
   "src/lib/cawco/usage/ContextMeter.svelte": ["--fill-w"],
   "src/lib/cawco/usage/HistoryPlot.svelte": ["--bar-h"],
-  "src/lib/cawco/usage/SessionsCount.svelte": ["--kit-anchor-width"],
   "src/lib/cawco/usage/WhereItGoesRow.svelte": ["--fill-w"],
   "src/lib/cawco/waiting/preview/SessionWaitingFixture.svelte": ["--fixture-h"],
   "src/lib/cawco/workspace/DockComposer.svelte": ["--transcript-share"],

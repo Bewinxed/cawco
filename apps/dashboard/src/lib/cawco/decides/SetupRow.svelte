@@ -22,7 +22,7 @@
     onopen,
     children,
   }: {
-    /** Its row's id (setup.svelte `RowId`, kinds.svelte `KindStep`). */
+    /** Its row's id (setup.svelte.ts `RowId`, kinds.svelte.ts `KindStep`). */
     id: string;
     label: string;
     /** Its value in a line, while folded. */
