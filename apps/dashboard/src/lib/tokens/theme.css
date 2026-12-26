@@ -3597,6 +3597,8 @@
   --spacing-x-text: var(--x-text);
   /* cawco/HoverPanel.svelte: the room its host gives (SessionChipPanel, SkillChip), the narrow container's by default */
   --spacing-hover-room: var(--room, var(--container-xs));
+  /* cawco/preview/ThreadSheet.svelte: what a host has standing over its room's foot (`--sheet-foot`), none by default */
+  --spacing-sheet-foot: var(--sheet-foot, 0px);
   /* cawco/ProjectEndTray.svelte, cawco/StopTrayView.svelte: the indent a host sets for its asks (AskHere's `--ask-indent`), none by default */
   --spacing-ask-indent: var(--ask-indent, 0);
   /* cawco/ProjectEndTray.svelte, cawco/StopTrayView.svelte: the end inset a host sets for its asks (`--ask-end`), none by default */

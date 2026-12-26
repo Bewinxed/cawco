@@ -39,6 +39,7 @@
     short = false,
     tall = false,
     flush = false,
+    lift = 0,
     children,
   }: {
     open: boolean;
@@ -76,6 +77,8 @@
      * the sheet pads none.
      */
     flush?: boolean;
+    /** What stands over the room's foot already (the pane's own line), px: the sheet stands on it. */
+    lift?: number;
     children: Snippet;
   } = $props();
 
@@ -174,7 +177,8 @@
 
 <div
   bind:this={host}
-  class="pointer-events-none absolute inset-x-0 top-0 z-3 bottom-0 overflow-clip fold-flat in-data-preview-sheet:top-side-room"
+  class="pointer-events-none absolute inset-x-0 top-0 z-3 bottom-sheet-foot overflow-clip fold-flat in-data-preview-sheet:top-side-room"
+  style:--sheet-foot="{lift}px"
   data-slot="thread-sheet-host"
   {@attach measured}
 ></div>

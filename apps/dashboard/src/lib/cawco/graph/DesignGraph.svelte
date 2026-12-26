@@ -2585,6 +2585,7 @@
         {const head = sheetHeadVariants()}
         <ThreadSheet
           label={nameOfRisen(risen)}
+          {lift}
           onclose={() => {
             rising = null;
           }}
