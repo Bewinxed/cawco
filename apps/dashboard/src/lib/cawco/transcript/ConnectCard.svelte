@@ -59,8 +59,8 @@
   import ConnectAddress from "./ConnectAddress.svelte";
   import ConnectRow from "./ConnectRow.svelte";
   import { type ConnectFault, connectSignIns } from "./connect-sign-ins.svelte";
-  import { connectAskOf } from "./rows";
   import ReasonLine from "./ReasonLine.svelte";
+  import { connectAskOf } from "./rows";
   import ToolGroup from "./ToolGroup.svelte";
 
   const primary = claimPrimary();

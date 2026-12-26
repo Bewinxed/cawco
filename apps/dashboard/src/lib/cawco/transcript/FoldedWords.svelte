@@ -82,7 +82,7 @@
         "min-w-0 flex-1",
         lines === 1
           ? "-my-inside overflow-hidden fold-flat py-inside whitespace-nowrap data-clipped:line-end-fade"
-          : "line-clamp-3 clip-path-(--folded-cut) wrap-anywhere",
+          : "-mx-inside -mt-inside line-clamp-3 px-inside pt-inside clip-path-(--folded-cut) wrap-anywhere",
       ]}
       data-clipped={clipped || undefined}
       style:--folded-cut="inset(0 0 calc(2 * var(--border-w)) 0)"

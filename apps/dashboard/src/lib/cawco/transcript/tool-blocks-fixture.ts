@@ -242,24 +242,22 @@ const called = (
 });
 
 /** A delegate the hub refused to start: no session came of it, so it is a row of its own. */
+const refusedStart = called(
+  "delegate-refused",
+  "mcp__cawco__delegate",
+  { title: "Read the ledger's exports", type: "reader", prompt: BRIEF },
+  "error",
+  `${workWords.mayStartOnly("high", ["advisor", "browser"])} ${usabilityFeedbackWords.refusalLine}`
+);
 const delegateRefused: Message = {
-  ...called(
-    "delegate-refused",
-    "mcp__cawco__delegate",
-    {
-      title: "Read the ledger's exports",
-      type: "reader",
-      prompt: BRIEF,
-    },
-    "error",
-    `${workWords.mayStartOnly("high", ["advisor", "browser"])} ${usabilityFeedbackWords.refusalLine}`
-  ),
+  ...refusedStart,
   type: "tool.handoff",
+  metadata: {
+    ...refusedStart.metadata,
+    handoffKind: "delegate",
+    handoffBrief: BRIEF,
+  },
 };
-if (delegateRefused.metadata) {
-  delegateRefused.metadata.handoffKind = "delegate";
-  delegateRefused.metadata.handoffBrief = BRIEF;
-}
 
 /** My message its session never read: mine to send again. */
 export const UNDELIVERED: Message = {

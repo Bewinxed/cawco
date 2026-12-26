@@ -24,13 +24,13 @@
   import type { Message } from "../types";
   import { disclosure } from "./disclosure.svelte";
   import LineWords from "./LineWords.svelte";
-  import ReasonLine from "./ReasonLine.svelte";
   import {
     askProse,
     askShort,
     headline as firstLine,
     reachAskedIn,
   } from "./present";
+  import ReasonLine from "./ReasonLine.svelte";
 
   let { message }: { message: Message } = $props();
 

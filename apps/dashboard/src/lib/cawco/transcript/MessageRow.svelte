@@ -72,8 +72,8 @@
   import { liftedIds } from "./composer-draft.svelte";
   import DocThumb from "./DocThumb.svelte";
   import { disclosure } from "./disclosure.svelte";
-  import { askLift, landing, liftsInto, replacing } from "./lift.svelte";
   import LineWords from "./LineWords.svelte";
+  import { askLift, landing, liftsInto, replacing } from "./lift.svelte";
   import MessageSheet from "./MessageSheet.svelte";
   import ModePick from "./ModePick.svelte";
   import Peer from "./Peer.svelte";
@@ -1123,7 +1123,7 @@
           class="grid grid-rows-shut opacity-0 data-open:grid-rows-open data-open:opacity-100 data-open:mt-items motion-safe:transition-[grid-template-rows,opacity,margin-block-start] motion-safe:duration-(--duration-slow) motion-safe:ease-out motion-safe:delay-(--fail-delay)"
         >
           <!-- Its clip stands off its words by the room a chip's rim and shadow take. -->
-          <div class="fold-item -mx-items px-items">
+          <div class="fold-item -mx-items -my-inside px-items py-inside">
             {#if failed || retried}
               <!-- Being sent again is not a failure: it says so in the meta
                    ink. -->
