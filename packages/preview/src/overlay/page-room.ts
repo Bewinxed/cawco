@@ -1,7 +1,7 @@
 /**
  * The room a host's floating chrome takes over the top and the foot of a
- * page an agent wrote and of an app on a preview (page.ts `takeHeadRoom`,
- * `cawco:foot-room`), given the page as iOS insets a scroll view under its
+ * page an agent wrote or of CawCo's file viewer (page.ts `takesRoom`: never
+ * of an app on a preview), given the page as iOS insets a scroll view under its
  * floating bars: its content starts clear of the head, scrolls up beneath
  * it, ends clear of the tools, and the page's own ground fills the room.
  *
@@ -12,7 +12,7 @@
  * (`border-box`), so a page of `height: 100%` still fits its window. A page
  * of `100vh` is taller by the room, and scrolls by it.
  *
- * No padding moves what the page fixes to its window (an app's top bar), and
+ * No padding moves what the page fixes to its window (a top bar), and
  * no scroll brings it out from under the head, so a box fixed in the head's
  * room stands that much lower, as iOS lays a fixed box out inside the
  * inset ({@link clearFixed}). A sticky box is where the page put it with the

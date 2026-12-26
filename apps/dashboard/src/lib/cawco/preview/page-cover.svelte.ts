@@ -139,7 +139,8 @@ export class PageCover {
      * since you looked among them (`cawco:foot-room`, px): from their top to
      * the page's own foot bar, or the frame's foot, and a gap, so the page
      * scrolls that much further and its last line comes clear of them, as iOS
-     * insets content under a floating bottom bar; none once they go. Under a
+     * insets content under a floating bottom bar; none once they go. An app
+     * on a preview takes none of it (overlay `takesRoom`). Under a
      * design it is painted in the pane's own ground: past the design's foot
      * the panel begins.
      */
