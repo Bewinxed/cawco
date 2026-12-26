@@ -38,6 +38,7 @@
 import { chmod, realpath, rename } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
+import { readTrial } from "@cawco/core/binary-installation";
 import { cgroupOf } from "@cawco/core/child-tree";
 import { folderBytes } from "@cawco/core/folder-bytes";
 import { makeFolder } from "@cawco/core/folders";
@@ -756,10 +757,11 @@ const openingOf = (
   if (!cut) {
     return now;
   }
-  const { beside, left } = now ?? {};
+  const { beside, carry, left } = now ?? {};
   return {
     ...cut,
     ...(beside ? { beside } : {}),
+    ...(carry ? { carry } : {}),
     ...(left ? { left } : {}),
   };
 };
@@ -1331,6 +1333,7 @@ export class OwnFolders {
     if (there) {
       await this.#pointed(path, root);
       if (!marked) {
+        await this.#clearedNoted(path);
         return {};
       }
     }
@@ -1367,6 +1370,21 @@ export class OwnFolders {
       anew: { ...made?.cut, again: true, cwd: folder.from ?? root },
       ...(made ? { placed: made.placed } : {}),
     };
+  }
+
+  /** The folder at `path` stands, and was cleared with what it held in a carry: an older agent cut it again and knew of none. Its session is told once where that is. */
+  async #clearedNoted(path: string): Promise<void> {
+    const carry = (await clearedAt(path))?.stood?.carry;
+    if (carry && (await stands(carry))) {
+      await this.#change(path, (folder) => {
+        const { announce, from, root } = folder;
+        return {
+          ...folder,
+          announce: { ...(announce ?? { cwd: from ?? root }), carry },
+        };
+      });
+    }
+    await dropCleared(path);
   }
 
   /** The worktree at `path` pointed at its repository `root` again, when that has moved. */
@@ -1651,7 +1669,7 @@ export class OwnFolders {
         ...(out.length > 0 ? { left: out } : {}),
       };
     }
-    return rest.at || rest.back || rest.leftBy ? rest : undefined;
+    return rest.at || rest.back || rest.carry || rest.leftBy ? rest : undefined;
   }
 
   /** The session's opening said it. */
@@ -1783,10 +1801,28 @@ export class OwnFolders {
    * removal cut short is finished. For a deleted session's (`over`) what is
    * kept holds it too, beside its record or in it, as no launch will put it
    * back; with `carry`, all of it is saved to a carry first, which the
-   * folder is laid again from. Any step that fails
+   * folder is laid again from. While an update is on trial here nothing that
+   * holds work goes so, as the build before it knows no such carry: it stays,
+   * and that is said. Any step that fails
    * throws, and leaves what it had not accounted for.
    */
-  async retire(asked: OwnFolderRetire): Promise<OwnFolderRetired> {
+  async retire(wanted: OwnFolderRetire): Promise<OwnFolderRetired> {
+    const { carry, ifBack: _asked, ...kept } = wanted;
+    const isTrying = carry !== undefined && (await readTrial()) !== undefined;
+    const done = await this.#retire(isTrying ? kept : wanted);
+    return isTrying && done.held
+      ? {
+          ...done,
+          held: {
+            ...done.held,
+            also: [...(done.held.also ?? []), heldWords.trying],
+          },
+        }
+      : done;
+  }
+
+  /** {@link retire}, once it is known what may go. */
+  async #retire(asked: OwnFolderRetire): Promise<OwnFolderRetired> {
     const { path, root } = asked;
     return await this.#written(
       "put away",

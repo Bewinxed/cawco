@@ -106,6 +106,8 @@ export const heldWords = {
   /** Of the files it changed, after their count: those the person has deleted in its folder. */
   goneSince: (paths: readonly string[], folder: string) =>
     `${paths.length} of them deleted in ${folder} since the work began (${namedAndMore(paths)})`,
+  /** Its machine clears nothing that holds work until an update of CawCo has proved itself there. */
+  trying: "an update CawCo is still trying out on that computer",
   /** What it holds changed between two readings of it. */
   meanwhile: "files written in it just now",
   /** Its machine would not put it away by itself: nothing makes it again. */
