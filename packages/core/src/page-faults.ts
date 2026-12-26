@@ -104,8 +104,8 @@ export const DESIGN_FAULTS_TOLD_EVENT = "cawco:design-faults-told";
 export interface DesignFaultsTold {
   /** Each problem a session has heard, by its key, which ends in the error's message (`meta.errorsHeard`). */
   heard: readonly string[];
-  /** No session took what is still owed (`meta.errorsUntaken`). */
-  untaken: boolean;
+  /** Why no session took what is still owed (`meta.errorsUntaken`); null while none has refused it. */
+  untaken: { ended?: true; why: string } | null;
 }
 
 /** Whether the problem heard under `key` is the error that said `message`. */

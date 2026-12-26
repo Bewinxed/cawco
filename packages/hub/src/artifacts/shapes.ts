@@ -862,7 +862,12 @@ export type MarksDelivery = {
 export type MarksOutcome =
   | { by: string; ok: true }
   | { held: true; ok: true }
-  | { ok: false; reason: string };
+  | {
+      /** Each session they could go to takes no more input. */
+      ended?: true;
+      ok: false;
+      reason: string;
+    };
 
 /** One step of a show: its open, its machine's listener reached, its frame published, or its wait for a view. */
 export type ShowStep = "open" | "reach" | "publish" | "shown wait";

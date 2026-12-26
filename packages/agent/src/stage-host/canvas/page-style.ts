@@ -84,7 +84,7 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 /* What stands where a design couldn't be drawn (fault.ts) is no drawing of any width: whatever the last drawing left the column
    (a screen's top under the head, a window's width with no gutter), it stands clear of the head inside the page's gutter. */
 html.cawco-stage-page .cawco-canvas:has(> [data-slot="empty"]) { padding: var(--stage-top) var(--spacing-groups) var(--spacing-groups); }
-.cawco-canvas > [data-slot="empty"] { inline-size: calc(100cqi - 2 * var(--spacing-groups)); }
+.cawco-canvas > [data-slot="empty"] { scroll-margin-block-start: var(--spacing-groups); inline-size: calc(100cqi - 2 * var(--spacing-groups)); }
 /* The drawing: its width's document laid out at its width and as tall as its screen, shown at its own width and as tall as it
    and the layers its story opened stand (stage.ts \`laid\`, layers.ts \`holdLayers\`): no paper stands beside a component held to
    its measure, and a popover stands whole where its kit placed it. Its height held while the next drawing mounts, so the page's

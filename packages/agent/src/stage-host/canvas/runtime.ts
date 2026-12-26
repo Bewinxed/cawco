@@ -946,6 +946,7 @@ function framePage(
       again: over?.again ?? again,
       code,
       error,
+      file: section.file,
       figure: kind === "missing" ? PAGE_MISSING : PAGE_FAILED,
       title: over
         ? graphWords.mountFailed(section.name)

@@ -527,6 +527,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     if (!holder || refused !== undefined) {
       return Promise.resolve({
         ok: false,
+        ended: true,
         reason: refused ?? noticeWords.sessionEnded,
       });
     }
