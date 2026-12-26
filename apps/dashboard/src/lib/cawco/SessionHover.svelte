@@ -126,8 +126,17 @@
   };
   const panel = () => card?.closest<HTMLElement>("[data-side]") ?? null;
 
-  /** The row the open card stands beside. */
-  let anchor: HTMLElement | null = null;
+  /**
+   * The row the open card stands beside. It stays lit (variants.css
+   * `row-lit`) for as long as the card stands, the pointer gone into the card
+   * or not: it says whose card this is.
+   */
+  let anchor = $state.raw<HTMLElement | null>(null);
+  $effect(() => {
+    const row = anchor;
+    row?.setAttribute("data-highlighted", "");
+    return () => row?.removeAttribute("data-highlighted");
+  });
 
   function stand(row: HTMLElement): void {
     const box = row.getBoundingClientRect();
