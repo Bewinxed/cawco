@@ -26,7 +26,8 @@
  * (DENIES, `cloneDenies` in clone-denies.ts) a real, empty one
  * ({@link standIn}): srt binds an existing path onto itself and leaves
  * nothing on the host, where an absent one gets a read-only empty file a
- * host harness then reads as its config.
+ * host harness then reads as its config. So no absent name in a folder of the
+ * person's reaches srt either ({@link closing}, closed-names.ts).
  *
  * It starts in the workspace's state dir, never the clone: Bun reads
  * `bunfig.toml` (its preloads) and `.env` from the directory it starts in,
@@ -37,7 +38,8 @@
  * A plain Bun script, never a module of cawco, importing nothing of it but
  * these, which reach no other file of the repository: core's dir names
  * (`claude-dirs.ts`), the one list of what a clone protects
- * (`clone-denies.ts`), mount table (`mount-table.ts`), the runner's name
+ * (`clone-denies.ts`), what is told of a name that isn't there
+ * (`closed-names.ts`), mount table (`mount-table.ts`), the runner's name
  * (`boundary-nesting.ts`, with the host environment it reads,
  * `session-env.ts`, the fetch cap that environment leaves out,
  * `fetch-cap.ts` and its words, CawCo's variable names, `cawco-env.ts`, and
@@ -95,6 +97,7 @@ import {
   hostArgsOf,
   SANDBOX_NAME_ENV,
 } from "./boundary/protocol";
+import { closedNames, makeNoted, takeBack } from "./closed-names";
 import { isGitDirSync } from "./git-dir";
 import {
   leftMountPoint,
@@ -245,6 +248,8 @@ const settings: SandboxRuntimeConfig = SandboxRuntimeConfigSchema.parse(
   JSON.parse(readFileSync(settingsFile, "utf8"))
 );
 const runner = readFileSync(runnerFile, "utf8");
+/** Where each closed name made on the host is noted (closed-names.ts). */
+const closedNotes = z.string().min(1).parse(process.env[HOST_ENV.closedNotes]);
 
 /** The clone-side deny paths the agent named (workspace-policy.ts `workspaceDenies`), each with what stands in for it. */
 const denies: CloneDeny[] = z
@@ -321,11 +326,16 @@ const goneAtStart = goneReason();
 if (goneAtStart) {
   refuseGone(goneAtStart);
 }
+/** Where the runner starts. */
+const runsIn = process.env[HOST_ENV.sandboxCwd] || clone;
 // srt resolves its own mandatory names against this working directory and
-// makes a mount point for each that is absent. A place is a
-// person's own folder, never written into, so there srt starts in the place's
-// scratch dir (`CAWCO_SANDBOX_CWD`); a clone's are stood in for (standIn).
-process.chdir(process.env[HOST_ENV.sandboxCwd] || clone);
+// makes a mount point for each that is absent, where a command writes. A
+// clone's are stood in for (standIn). A plain folder's are not srt's to make:
+// it stays in the state dir, which no command writes, and what is closed in the
+// folder is handed to it by name ({@link closing}).
+if (!plainFolder) {
+  process.chdir(clone);
+}
 
 /**
  * What this boundary exits with when srt refuses to build its sandbox,
@@ -333,6 +343,10 @@ process.chdir(process.env[HOST_ENV.sandboxCwd] || clone);
  * (`srtRefusedLine`, srt-refusal.ts).
  */
 const SRT_REFUSED_STATUS = 1;
+
+/** The paths the agent listed in the environment as `name` ({@link HOST_ENV}); none where it listed none. */
+const pathsIn = (name: string): string[] =>
+  z.array(z.string()).parse(JSON.parse(process.env[name] ?? "[]"));
 
 /**
  * The host stores srt's settings let a command write (boundary/plan.ts
@@ -342,10 +356,7 @@ const SRT_REFUSED_STATUS = 1;
  * host's own store writable into the sandbox, so none starts.
  */
 const notLaidOver = (): string[] => {
-  const named: unknown = JSON.parse(process.env[HOST_ENV.overlaid] ?? "[]");
-  const paths = Array.isArray(named)
-    ? named.filter((path): path is string => typeof path === "string")
-    : [];
+  const paths = pathsIn(HOST_ENV.overlaid);
   if (paths.length === 0) {
     return [];
   }
@@ -560,6 +571,71 @@ const standIn = (): void => {
   }
 };
 
+/** Whether this holds a delegate's view of a folder, whose names are the view's stand-ins (agent layer.ts `standInsOf`). */
+const folderView =
+  process.env[HOST_ENV.folder] === "1" && !process.env[HOST_ENV.sandboxCwd];
+
+/** The device `path` is on, or the nearest folder above it that is there. */
+const deviceOf = (path: string): number => {
+  for (let at = path; ; at = dirname(at)) {
+    const found = lstatOf(at);
+    if (found?.isDirectory()) {
+      return found.dev;
+    }
+  }
+};
+
+/** Every closed name this boundary made on the host. */
+const madeHere = new Set<string>();
+
+/**
+ * srt's lists for this sandbox, the names it closes as closed-names.ts has
+ * them told: read before each start, since what is there changes.
+ */
+const closing = (): SandboxRuntimeConfig["filesystem"] => {
+  const listed = (entries: SandboxRuntimeConfig["filesystem"]["denyRead"]) =>
+    (entries ?? []).map((entry) =>
+      typeof entry === "string" ? entry : entry.path
+    );
+  const literal = (paths: readonly string[]) =>
+    paths.map((path) => ({ literal: true as const, path }));
+  const { filesystem } = settings;
+  const denyRead = listed(filesystem.denyRead);
+  // Each layer of the workspace's own, by the device its folders are on.
+  const layers = [
+    ...pathsIn(HOST_ENV.overlaid),
+    ...(folderView ? [clone] : []),
+  ].map((at) => ({ at, device: deviceOf(at) }));
+  const { closed, make } = closedNames({
+    allowWrite: listed(filesystem.allowWrite),
+    denyRead,
+    denyWrite: [
+      ...listed(filesystem.denyWrite),
+      ...(folderView
+        ? cloneDenies(clone).flatMap(({ path, srt }) => (srt ? [path] : []))
+        : []),
+    ],
+    files: new Set(pathsIn(HOST_ENV.closedFiles)),
+    mounts: mountsIn("self").map(({ at }) => at),
+    own: (path) =>
+      (!plainFolder && path.startsWith(`${clone}/`)) ||
+      layers.some(
+        ({ at, device }) =>
+          path.startsWith(`${at}/`) && deviceOf(path) === device
+      ),
+  });
+  makeNoted(closedNotes, make);
+  for (const { path } of make) {
+    madeHere.add(path);
+  }
+  return {
+    ...filesystem,
+    // What comes to be at a made name meanwhile is the person's, and hidden.
+    denyRead: literal([...denyRead, ...madeHere]),
+    denyWrite: literal(closed),
+  };
+};
+
 /**
  * What srt is to protect in the clone with read-only binds, each with the
  * inode it has as the sandbox is wrapped: every path of the one list of
@@ -698,7 +774,9 @@ const startSandbox = async (): Promise<Sandbox | Unstarted> => {
         fifo,
       ]
         .map(shellQuote)
-        .join(" ")
+        .join(" "),
+      undefined,
+      { filesystem: closing() }
     );
   } catch (error) {
     // No sandbox was started and srt holds no profile of it open, so the
@@ -710,6 +788,7 @@ const startSandbox = async (): Promise<Sandbox | Unstarted> => {
   }
   const name = crypto.randomUUID();
   const proc = Bun.spawn([systemProgram("sh"), "-c", `exec ${wrapped}`], {
+    cwd: runsIn,
     env: { ...runnerEnv, [SANDBOX_NAME_ENV]: name },
     stdin: "ignore",
     stdout: "pipe",
@@ -905,6 +984,7 @@ const finish = (end: { status: number } | { gone: string }): Promise<never> => {
     relay.close();
     rmSync(relaySocket, { force: true });
     await SandboxManager.reset();
+    takeBack(closedNotes, madeHere);
     if ("gone" in end) {
       refuseGone(end.gone);
     }

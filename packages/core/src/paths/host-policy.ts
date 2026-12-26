@@ -2,7 +2,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import type { CredentialPlace } from "../harness/descriptor";
 import { HARNESS_PLUGINS } from "../harness/kinds";
 import { hostEnvironment } from "../session-env";
@@ -432,6 +432,19 @@ const OTHER_AGENT_CREDENTIALS: Record<string, () => string[]> = {
   // 02-authentication.md; x.ai/cli/install.sh).
   grok: () => [join(homedir(), ".grok"), ...envDirs("GROK_HOME")],
 };
+
+/** The names a store, or what CawCo keeps among the person's files, goes by where it is a file. */
+const FILE_NAME =
+  /^(?:\.git-credentials|\.netrc|\.npmrc|\.pypirc|\.boto|\.vault-token|\.terraformrc|\.gitconfig|\.bash_history|\.zsh_history|fish_history|token)$|\.(?:enc|json|keychain|keychain-db|plist|service|socket|toml|yaml|yml)$/u;
+/** The same where only the folder around it tells. */
+const FILE_PATHS = ["/.cargo/credentials", "/.local/bin/cawco"];
+
+/** Whether `path`, a store ({@link credentialStores}) or one of {@link cawcoOwn}'s, is a file where it is there; every other is a folder. */
+export const isFileStore = (path: string): boolean =>
+  FILE_NAME.test(basename(path)) ||
+  FILE_PATHS.some((end) => path.endsWith(end)) ||
+  path === process.env.HF_TOKEN_PATH ||
+  path === process.env.OMP_AUTH_BROKER_SNAPSHOT_CACHE;
 
 /**
  * Every place on this machine that holds a credential CawCo, a harness or

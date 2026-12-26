@@ -158,12 +158,17 @@ export const SANDBOX_NAME_ENV = "CAWCO_SANDBOX_NAME";
  * `place`, the boundary holds a person's own folder, and nothing a command
  * starts outlives it (the runner reads it too); `folder`, it holds a
  * delegate's copy of a folder that is no repository, or a design folder;
- * `sandboxCwd`, where a place's or a design folder's srt starts, never in
+ * `sandboxCwd`, where a place's or a design folder's runner starts, never in
  * the folder it holds; `overlaid`, the host stores its settings let it
  * write (a JSON list of paths), each of which must be an overlay of the
- * workspace's view where the host runs, or it starts no sandbox.
+ * workspace's view where the host runs, or it starts no sandbox;
+ * `closedFiles`, the names it closes that are files, there or not (a JSON list
+ * of paths), and `closedNotes`, the folder where it notes the ones it makes
+ * (closed-names.ts).
  */
 export const HOST_ENV = {
+  closedFiles: "CAWCO_CLOSED_FILES",
+  closedNotes: "CAWCO_CLOSED_NOTES",
   folder: "CAWCO_FOLDER",
   overlaid: "CAWCO_OVERLAID",
   place: "CAWCO_PLACE",

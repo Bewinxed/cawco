@@ -68,6 +68,10 @@ export const workspaceRuntimeDir = (id: string): string =>
 export const workspaceCarriesDir = (): string =>
   join(homedir(), ".cawco", "carries");
 
+/** Where a workspace's boundary notes each closed name it made on the host because it wasn't there, until it is taken away again (agent closed-names.ts). */
+export const closedNotesDir = (): string =>
+  join(homedir(), ".cawco", "closed-names");
+
 /** Where every workspace's boundary keeps its state, one dir per workspace; read-only inside the boundary. */
 export const workspacesDir = (): string => workspacesDirUnder(homedir());
 
