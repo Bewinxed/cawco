@@ -252,7 +252,8 @@ export interface MachinesDb {
   ) => MachinePath | MachinePathRefused;
   /** When the hub last heard from the machine (epoch ms); null when never, undefined when it knows none. */
   readonly machineSeen: (machineId: string) => number | null | undefined;
-  readonly markAgentOffline: (machineId: string) => void;
+  /** `at`: when it was last heard. */
+  readonly markAgentOffline: (machineId: string, at: Date) => void;
   /** The machine answered its welcome (hub fleet-sync.ts): it is online. */
   readonly markAgentReady: (machineId: string) => void;
   /**
@@ -768,9 +769,9 @@ export const machinesDb = (core: DbCore): MachinesDb => {
         .where(eq(agents.machineId, machineId))
         .run();
     },
-    markAgentOffline: (machineId) => {
+    markAgentOffline: (machineId, at) => {
       db.update(agents)
-        .set({ status: "offline", lastSeenAt: new Date() })
+        .set({ status: "offline", lastSeenAt: at })
         .where(eq(agents.machineId, machineId))
         .run();
     },

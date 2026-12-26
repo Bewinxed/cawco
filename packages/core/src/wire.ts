@@ -436,6 +436,7 @@ export interface ServerSocketLike {
   close: (code?: number, reason?: string) => void;
   getBufferedAmount: () => number;
   send: (data: string, compress?: boolean) => number;
+  terminate: () => void;
 }
 
 /**
