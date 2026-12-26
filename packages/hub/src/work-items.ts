@@ -230,6 +230,7 @@ import {
 import type { WorkPlaces } from "./work-place";
 import {
   createWorkspaces,
+  type GuestKept,
   type HeldWork,
   isFolderOverlay,
   isHostFolder,
@@ -7641,8 +7642,25 @@ export const createWorkItems = ({
         .filter(workspaces.isHeld)
         .map((one) => workspaces.heldWork(one)),
 
+    /** Each workspace whose work is over that another session alone keeps (workspaces.ts `guestOf`), with that session's link. */
+    keptForGuests: (): GuestKept[] =>
+      db.guestWorkspaces().flatMap((workspace) => {
+        const guest = workspaces.guestOf(workspace);
+        return guest
+          ? [
+              {
+                machine: machineName(db, workspace.machineId),
+                session: sessionLink(guest.id, boardTitle(guest)),
+                workspaceId: workspace.id,
+              },
+            ]
+          : [];
+      }),
+
     /** The sweep's look at the workspaces on a machine (workspaces.ts `settleOn`). */
     settleOn: workspaces.settleOn,
+
+    closingAt: workspaces.closingAt,
 
     /** A workspace a design is opened from cut again when it went, or why it can't come back (workspaces.ts `revive`). */
     revive: workspaces.revive,

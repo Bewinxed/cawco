@@ -634,8 +634,6 @@ export const workWords = {
   /** Such a `why`: its machine's agent can't judge what stands there. */
   olderLeaves: (machine: string) =>
     `${machine} runs an older CawCo, which can't tell whose it is`,
-  /** Such a `why`: `session`, by its link, comes back to that folder. */
-  placeOf: (session: string) => `${session} works in it`,
   /** Why a message to a cleared workspace's session did not go: `why` it could not be made again, and where what it held is (hub work-items.ts `recutFor`). */
   notCutAgain: (ws: string, why: string, carry: string | null) =>
     `Its workspace ${ws} retired and could not be cut again: ${why}${carry ? `${SENTENCE_END.test(why) ? "" : "."} What was saved of it is in ${carry}. Send this again once that is put right.` : ""}`,
@@ -752,6 +750,16 @@ export const workWords = {
   /** What follows {@link workWords.notRetired} in that line: when the sweep tries it again. */
   retriedIn: (minutes: number) =>
     `Tried again in ${minutes} min, then less often.`,
+  /** What keeps a workspace whose work is over: `session`, by its link, whose own work is in its clone. */
+  guestHold: (session: string) => `${session} works in it`,
+  /** The word to the session that started a workspace's work, as another session is all that keeps it: `title` its latest item's. */
+  guestNotice: (ws: string, title: string, machine: string, session: string) =>
+    `Workspace ${ws} of “${title}” on ${machine} is kept though its work is over: ${session} works in it. It goes by itself once that session is deleted; there is nothing for you to do.`,
+  guestHeadline: (ws: string) =>
+    `Workspace ${ws} is kept: another session works in it.`,
+  /** An archive or discard refused while `session` works there. */
+  guestStops: (ws: string, session: string) =>
+    `Workspace ${ws} has another session working in it: ${session}. Nothing was deleted. Once that session is deleted, archive the workspace.`,
   /** The hub's log line once a settle has failed `count` times in a row: said once, as its notice goes. */
   stillNotRetired: (count: number, reason: string) =>
     `still not retired after ${count} tries, so its session is told: ${reason}`,

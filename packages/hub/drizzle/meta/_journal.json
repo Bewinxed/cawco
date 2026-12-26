@@ -4138,6 +4138,13 @@
       "when": 1798291390466,
       "tag": "0598_session_folder_gone",
       "breakpoints": true
+    },
+    {
+      "idx": 599,
+      "version": "6",
+      "when": 1798292831174,
+      "tag": "0599_workspace_guest_told",
+      "breakpoints": true
     }
   ]
 }

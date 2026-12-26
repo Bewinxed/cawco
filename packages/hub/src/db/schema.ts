@@ -1681,6 +1681,12 @@ export const instances = sqliteTable(
     index("instances_continued_into")
       .on(table.continuedInto)
       .where(sql`${table.continuedInto} is not null`),
+    // The sessions in a folder, and in a workspace by the hub's word of it
+    // (db/instances.ts `guestsIn`), asked of every workspace at every look.
+    index("instances_folder").on(table.machineId, table.cwd),
+    index("instances_workplace")
+      .on(sql`(${table.workplace} ->> '$.workspace.id')`)
+      .where(sql`${table.workplace} is not null`),
     index("instances_forked_from")
       .on(table.forkedFrom)
       .where(sql`${table.forkedFrom} is not null`),
@@ -2130,6 +2136,11 @@ export const workspaces = sqliteTable(
      * before work goes on there (workspaces.ts `asItStands`).
      */
     closingAt: timestamp("closing_at"),
+    /**
+     * The session its starter was told keeps it, working in its clone
+     * (workspaces.ts `guestOf`), by id: said once for each. Null: none told.
+     */
+    guestTold: text("guest_told"),
     /**
      * The commit its clone's HEAD was on when it retired, on `origin`'s branch
      * that held it then, as its machine read it right before deleting the

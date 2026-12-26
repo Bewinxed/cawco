@@ -32,7 +32,7 @@ import type { Plans } from "./plans";
 import type { ProblemsOf } from "./refusal";
 import { type Step, stepsEnough, stepsOf } from "./transcript-steps";
 import type { QueuedDelegate } from "./work-items";
-import type { HeldWork, Unlanded } from "./workspaces";
+import type { GuestKept, HeldWork, Unlanded } from "./workspaces";
 
 /** `live`: items not dismissed that are not ended or ended in the last hour; `all`: every one. */
 type DelegateListInclude = "live" | "all";
@@ -251,6 +251,8 @@ export interface DelegateList {
   grants: string[];
   /** The held workspaces of the tree's delegates, and the folders deleted sessions the caller started left behind (work-items `heldWorkspaces`). */
   held: HeldWork[];
+  /** The workspaces of the tree's delegates that another session alone keeps. */
+  kept: GuestKept[];
   /** The delegates the caller may withdraw, still queued for owned files (work-items `queuedOf`). */
   queued: QueuedDelegate[];
   /** What its live sessions share. */
@@ -302,6 +304,8 @@ export interface DelegationTreeDeps {
   grants: (caller: InstanceRow) => string[];
   /** Every held workspace on the fleet (work-items `heldWorkspaces`). */
   held: () => HeldWork[];
+  /** Every workspace another session alone keeps (work-items `keptForGuests`). */
+  kept: () => GuestKept[];
   /** While the item's landing waits (work-items `landingWaitOf`). */
   landingWait: (itemId: string) => { words: string; since: number } | null;
   /** A machine's name as the fleet shows it. */
@@ -918,6 +922,7 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
               work.session?.startedBy === caller.id) &&
             within(new Date(work.heldAt), query)
         ),
+      kept: deps.kept().filter((one) => workspaces.has(one.workspaceId)),
       // Still queued, so live: inside the window once queued before its end.
       queued: deps
         .queued(caller.id)

@@ -20,6 +20,7 @@
  */
 import { makeJoin } from "@cawco/core/effect/join";
 import { machinePlatform } from "@cawco/core/fleet";
+import { sessionLink } from "@cawco/core/references";
 import { knowsNotControl } from "@cawco/core/session/controls";
 import { shortSha } from "@cawco/core/short-id";
 import { MINUTE_MS } from "@cawco/core/time";
@@ -37,6 +38,7 @@ import { Effect } from "effect";
 import type { DbShape } from "./db";
 import type { OwnFolderRow } from "./db/own-folders";
 import type { WorkspaceRow } from "./db/project-work";
+import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
 import type { MachineCall } from "./machine-answers";
 import { machineName } from "./machine-name";
@@ -92,7 +94,8 @@ export const createOwnFolderSettle = ({
    * takes it along (folder-moves.ts); one the person has open; a design or
    * preview staged from it (its stage running, one being made, or the stage
    * clone cut from it not settled yet, which its retirement is read
-   * against); or a project's folder inside it.
+   * against); another session that works in it, until that is deleted;
+   * or a project's folder inside it.
    */
   const holdOf = (
     machineId: string,
@@ -142,7 +145,10 @@ export const createOwnFolderSettle = ({
         return "the clone its designs are staged in has not settled yet";
       }
     }
-    return placesUnder(machineId, [path]);
+    const [guest] = db.guestsIn(machineId, { folders: [path] });
+    return guest
+      ? workWords.guestHold(sessionLink(guest.id, boardTitle(guest)))
+      : placesUnder(machineId, [path]);
   };
 
   /** A folder's settle whose machine could not be asked, or did not remove it, logged as a workspace's is: its first failure, and the next try's wait. */

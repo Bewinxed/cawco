@@ -243157,6 +243157,9 @@
           "cutFromUnread": {
             "type": "string"
           },
+          "guestTold": {
+            "type": "string"
+          },
           "head": {
             "$ref": "#/components/schemas/WorkspaceCut"
           },

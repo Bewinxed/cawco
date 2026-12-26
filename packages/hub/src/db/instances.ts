@@ -36,6 +36,7 @@ import {
   type AnyColumn,
   and,
   asc,
+  desc,
   eq,
   getTableColumns,
   gt,
@@ -806,6 +807,20 @@ export interface InstancesDb {
    * from a derived one.
    */
   readonly getInstancesByIds: (ids: string[]) => PublicInstanceRow[];
+  /**
+   * THE ONE READ OF WHICH SESSIONS KEEP A FOLDER CAWCO WOULD CLEAR, since
+   * nothing brings it back to them: each whose folder is one of `folders` or in one,
+   * or that works in `workspace` by the hub's word ({@link workplaceOf}),
+   * whoever started it, newest first. Asleep or awake, archived too: an
+   * archived one can be opened again. Not one it is made again for: a
+   * delegate of `workspace`, by a work item it runs or ran, or a session whose own folder
+   * it is. Nor one that never runs again: deleted, gone on as another
+   * session, or a continuation's summariser, which read there once.
+   */
+  readonly guestsIn: (
+    machineId: string,
+    at: { folders: readonly string[]; workspace?: string }
+  ) => PublicInstanceRow[];
   readonly hiddenSession: (id: string) => boolean;
   /**
    * A move's session on the board from the move's start (moves.ts): its row
@@ -1730,6 +1745,63 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .set({ launched: true })
         .where(eq(instances.id, id))
         .run();
+    },
+    guestsIn: (machineId, { folders, workspace }) => {
+      const idsOf = (where: SQL | undefined): string[] =>
+        db
+          .select({ id: instances.id })
+          .from(instances)
+          .where(where)
+          .all()
+          .map(({ id }) => id);
+      // Asked apart, each off an index of its own: as one question SQLite
+      // read every session of the machine.
+      const [first, ...others] = [
+        ...(workspace === undefined
+          ? []
+          : idsOf(
+              and(
+                isNotNull(instances.workplace),
+                sql`${instances.workplace} ->> '$.workspace.id' = ${workspace}`
+              )
+            )),
+        ...folders.flatMap((folder) =>
+          idsOf(
+            and(
+              eq(instances.machineId, machineId),
+              // "0" comes after "/": all in it, and what is named between.
+              sql`${instances.cwd} >= ${folder}`,
+              sql`${instances.cwd} < ${`${folder}0`}`,
+              or(
+                sql`${instances.cwd} = ${folder}`,
+                sql`${instances.cwd} > ${`${folder}/`}`
+              ),
+              sql`${ownFolder("path")} IS NOT ${folder}`
+            )
+          )
+        ),
+      ];
+      if (first === undefined) {
+        return [];
+      }
+      return db
+        .select(publicColumns)
+        .from(instances)
+        .where(
+          and(
+            inArray(instances.id, [first, ...others]),
+            eq(instances.machineId, machineId),
+            isNull(instances.continuedInto),
+            ne(instances.kind, "summariser"),
+            keptInstances(),
+            workspace === undefined
+              ? undefined
+              : sql`NOT EXISTS (SELECT 1 FROM ${workItems} WHERE ${workItems.workspaceId} = ${workspace} AND (${workItems.id} = ${instances.workItemId} OR ${workItems.instanceId} = ${instances.id}))`
+          )
+        )
+        .orderBy(desc(instances.createdAt))
+        .all()
+        .map(asListed);
     },
     neverLaunched: (id) => {
       const row = db
