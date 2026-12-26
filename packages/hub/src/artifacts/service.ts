@@ -6012,14 +6012,38 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       }
       return { waited: [...asking, ...unanswered], rest };
     },
-    /** Session `id`'s turn ended: each design it made or holds that this moved is built as it left it (stage-builds.ts `turned`), so a person who opens one next finds it so; one that waits on him or stands on a screen at once, any other where nobody waits on it. */
+    /**
+     * Session `id`'s turn ended: each design that may have moved is built as
+     * it left it (stage-builds.ts `turned`), so a person who opens one next
+     * finds it so: one that waits on him or stands on a screen at once, any
+     * other where nobody waits on it. Those are the ones drawn from the folder it works in,
+     * whoever made them where that is a workspace, its own alone; and the
+     * design folders it made or holds. One it holds that is drawn from
+     * another session's workspace is built as that session's turn ends: it
+     * may stand half changed until then (2026-12-26: a design was built in
+     * the middle of its maker's rebase, by the end of its holder's turn).
+     */
     turnBuilt: (id: string): void => {
+      const session = deps.instance(id);
+      if (!session) {
+        return;
+      }
       const shown = new Set(shownDesigns());
+      const folder = deps.places.sessionPlace(session).id;
+      const inFolder =
+        workspaceIdKindOf(folder) === "clone" ? db.previewing(folder) : [];
       const its = new Map(
-        [...db.ofInstance(id), ...db.ofMaker(id)].map((row) => [row.id, row])
+        [...db.ofInstance(id), ...db.ofMaker(id), ...inFolder].map((row) => [
+          row.id,
+          row,
+        ])
       );
       for (const row of its.values()) {
-        if (row.kind === "component") {
+        const tree = sheetOf(row)?.workspace;
+        const moved =
+          tree !== undefined &&
+          (tree === folder || workspaceIdKindOf(tree) === "design");
+        if (moved && !row.heldFor) {
           deps.turnedBuild(row.id, shown.has(row.id) || waitsOnPerson(row));
         }
       }
