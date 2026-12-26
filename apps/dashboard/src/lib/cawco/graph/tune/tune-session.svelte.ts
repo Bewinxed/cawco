@@ -1379,9 +1379,7 @@ export class TuneSession {
     if (files.length > 0) {
       this.status = {
         kind: "kept",
-        words: tuneFaceWords.kept(
-          files.map((file) => file.split("/").at(-1) ?? file)
-        ),
+        words: tuneFaceWords.kept(files),
       };
     }
     for (const [at, group] of byElement) {

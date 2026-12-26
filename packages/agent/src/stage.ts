@@ -262,6 +262,7 @@ import {
   isStageClone,
   pinsHeld,
   sameAsCheckout,
+  saysIn,
   stageCloneOf,
   standingCloneOf,
 } from "./stage-clone";
@@ -2561,12 +2562,14 @@ export async function writeSheet(
   const done =
     workspaceIdKind(workspace.id) === "place"
       ? await inCloneTurn(tree.boundary.id, async () => {
-          const made = await written();
-          await copyBack(
-            workspace,
-            tree,
-            standsAt(tree, join(stage.root, made.file))
+          // The one that changed is the one it wrote, whatever it answers.
+          const before = await Promise.all(
+            stories
+              .map((story) => standsAt(tree, story))
+              .map(async (at) => ({ at, was: await saysIn(tree, at) }))
           );
+          const made = await written();
+          await copyBack(workspace, tree, before, { isTuned: false });
           return made;
         })
       : await written();
@@ -2622,9 +2625,13 @@ async function keepTune(
     workspaceIdKind(workspace.id) === "place"
       ? await inCloneTurn(tree.boundary.id, async () => {
           const made = await written();
-          for (const file of new Set(made.tuned.map((one) => one.file))) {
-            await copyBack(workspace, tree, join(stage.root, file));
-          }
+          const files = new Set(made.tuned.map((one) => one.file));
+          await copyBack(
+            workspace,
+            tree,
+            [...files].map((file) => ({ at: join(stage.root, file) })),
+            { isTuned: true }
+          );
           return made;
         })
       : await written();

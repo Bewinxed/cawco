@@ -59,25 +59,21 @@
  * no index there), its HEAD fetched from it. Only the story file a person's
  * sheet edit names is written back.
  */
-import { constants, existsSync, type Stats } from "node:fs";
+import { existsSync, type Stats } from "node:fs";
 import {
   chmod,
-  cp,
   lstat,
-  open,
+  mkdir,
   readdir,
-  readFile,
-  readlink,
   realpath,
-  rename,
   rm,
   stat,
   symlink,
-  writeFile,
+  utimes,
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import { unlessGone } from "@cawco/core/absent";
+import { errnoCode, unlessGone } from "@cawco/core/absent";
 import { cloneDenies } from "@cawco/core/clone-denies";
 import { failureOf } from "@cawco/core/detach";
 import { boundedRead } from "@cawco/core/effect/bounded";
@@ -99,9 +95,13 @@ import { runCaptured } from "@cawco/core/run-captured";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { shortId, shortSha } from "@cawco/core/short-id";
-import { STAGE_CLONE_GIT_MS, STAGE_COPY_LIMIT } from "@cawco/core/stage";
+import {
+  STAGE_CLONE_GIT_MS,
+  STAGE_COPY_LIMIT,
+  STORY_FILE,
+} from "@cawco/core/stage";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
-import { UI_MOCKS } from "@cawco/core/ui-mocks";
+import { UI_MOCKS, UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { UI_MOCKS_RECORD } from "@cawco/core/ui-mocks-record";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { stageCloneId } from "@cawco/core/workspace-policy";
@@ -113,19 +113,32 @@ import { pathFreed } from "./asked-archive";
 import { stopWorkspaceBoundary } from "./boundary/control";
 import { ensureBoundary } from "./boundary/ensure";
 import { closeBoundary, removeWorkspaceDirs } from "./boundary/stop";
+import { forEach } from "./byte-names";
 import { poolSourceOf } from "./clone";
 import { runFork, runPromise, runSync } from "./daemon-runtime";
 import { expandHome } from "./fs";
 import { gitLive } from "./git/run";
 import { createdAt } from "./interrupted-cut";
+import { folded } from "./kept-out";
 import { REMADE_IN_COPY } from "./layer";
 import { formatFlag, poolGitEnv, standingPool } from "./object-pool";
+import {
+  clearOwn,
+  listOwn,
+  NotOwn,
+  type OwnEntry,
+  putOwn,
+  readOwn,
+  readOwnLink,
+  withEntry,
+  writeOwn,
+} from "./own-tree";
 import { asThrown, fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
 import { copyOwnSecrets } from "./secret-files";
 import { forgetInstalls, installProject } from "./stage-install";
-import { WorkspaceNotHere } from "./stage-refusal";
+import { StageRefusal, WorkspaceNotHere } from "./stage-refusal";
 import { cloneHolding } from "./workspace-records";
 
 /**
@@ -283,63 +296,93 @@ const mirrorable = (clone: string, path: string): boolean =>
   });
 
 /**
- * Whether every folder from the clone's root down to `path`'s own is a
- * folder of the clone's (never a link): the clone's boundary writes it, and
- * a link it planted would lead this host's write out of the clone.
+ * Whether `act`, on the entry `path` of the clone at `clone`, was done. The
+ * clone's boundary writes it: where a link stands on the way there, nothing
+ * is done, and it is said.
  */
-const foldersOwn = async (clone: string, path: string): Promise<boolean> => {
-  const parts = path.split("/").slice(0, -1);
-  let at = clone;
-  for (const part of parts) {
-    at = join(at, part);
-    const found = await lstat(at).catch(() => undefined);
-    if (!found) {
-      await makeFolder(at, { exclusive: true });
-    } else if (!found.isDirectory()) {
-      return false;
-    }
-  }
-  return true;
-};
-
-/**
- * Writes `bytes` (or a link to `link`) at `path` in the clone as a new entry
- * renamed over whatever stood there, never through it.
- */
-const placeIn = async (
+const isDone = async (
   clone: string,
   path: string,
-  made: { bytes: Buffer; mode: number } | { link: string }
+  act: Promise<void>
 ): Promise<boolean> => {
-  if (!(await foldersOwn(clone, path))) {
+  try {
+    await act;
+    return true;
+  } catch (error) {
+    if (!(error instanceof NotOwn)) {
+      throw error;
+    }
     console.warn(
-      `[stage] the clone ${clone} has a link on the way to ${path}: it was not written there`
+      `[stage] ${path} was left as it is in the clone ${clone}: ${error.reason}`
     );
     return false;
   }
-  const to = join(clone, path);
-  const fresh = join(dirname(to), `.cawco-mirror-${crypto.randomUUID()}`);
-  try {
-    if ("link" in made) {
-      await symlink(made.link, fresh);
-    } else {
-      // `wx`: a new file, never one a link names.
-      await writeFile(fresh, made.bytes, { flag: "wx", mode: made.mode });
-      await chmod(fresh, made.mode);
-    }
-    const there = await lstat(to).catch(() => undefined);
-    if (there?.isDirectory()) {
-      await rm(to, { recursive: true, force: true });
-    }
-    await rename(fresh, to);
-  } finally {
-    await rm(fresh, { force: true });
-  }
-  return true;
 };
 
-/** A file mode's permission bits (chmod(2)'s whole range). */
-const permissions = (mode: number): number => mode % 0o1_0000;
+/** `made` at `path` in the clone, in the place of whatever stood there, never through it. */
+const placed = async (
+  clone: string,
+  path: string,
+  made: OwnEntry
+): Promise<void> => {
+  try {
+    await putOwn(clone, path, made);
+  } catch (error) {
+    if (!(error instanceof NotOwn && error.why === "folder")) {
+      throw error;
+    }
+    await clearOwn(clone, path);
+    await putOwn(clone, path, made);
+  }
+};
+const placeIn = (
+  clone: string,
+  path: string,
+  made: OwnEntry
+): Promise<boolean> =>
+  isDone(clone, path, placed(clone, path, { ...made, half: COMING }));
+
+/** What an entry of the clone is called until it is whole: they come one at a time, in the clone's turn. */
+const COMING = ".cawco-coming";
+
+/** What the checkout at `repo` has at `path`, `found` as it was listed: read as its own entry (own-tree.ts), since a session writes there. Undefined where it is that no more, which is said: it is looked at again the next time. */
+const sourceAt = async (
+  repo: string,
+  path: string,
+  found: Stats
+): Promise<{ link: string } | { bytes: Buffer; mode: number } | undefined> => {
+  try {
+    return found.isSymbolicLink()
+      ? { link: await readOwnLink(repo, path) }
+      : await readOwn(repo, path, found.size);
+  } catch (error) {
+    if (!(error instanceof NotOwn || errnoCode(error) === "ENOENT")) {
+      throw error;
+    }
+    console.warn(
+      `[stage] ${path} of ${repo} was not brought into the stage's clone: ${error instanceof NotOwn ? error.reason : "it is gone"}`
+    );
+  }
+};
+
+/** Whether the tree at `root` has at `path` what `made` is. */
+const isThere = async (
+  root: string,
+  path: string,
+  made: { link: string } | { bytes: Buffer; mode: number }
+): Promise<boolean> => {
+  if ("link" in made) {
+    const link = await readOwnLink(root, path).catch(() => undefined);
+    return link === made.link;
+  }
+  const now = await readOwn(root, path, made.bytes.length).catch(
+    () => undefined
+  );
+  return now?.mode === made.mode && now.bytes.equals(made.bytes);
+};
+
+/** A file's permissions by its mode, without what lets it run with its owner's rights, which no file CawCo writes has (own-tree.ts). */
+const permissions = (mode: number): number => mode % 0o1000;
 
 /**
  * rsync's quick check: files of the same size, mode and modification time
@@ -384,11 +427,7 @@ const mirrorOne = async (
     if (!there || there.isDirectory()) {
       return false;
     }
-    if (!(await foldersOwn(clone, path))) {
-      return false;
-    }
-    await rm(to, { force: true });
-    return true;
+    return await isDone(clone, path, clearOwn(clone, path));
   }
   // Its change time, never its modification time: a copy that keeps times sets that one back to what it was.
   const stamp = `${source.mode} ${source.size} ${source.ino} ${source.ctimeMs}`;
@@ -396,20 +435,18 @@ const mirrorOne = async (
     seen.set(path, stamp);
     return false;
   }
-  let changed = false;
-  if (source.isSymbolicLink()) {
-    const link = await readlink(from);
-    const now = there?.isSymbolicLink() ? await readlink(to) : undefined;
-    if (now !== link) {
-      changed = await placeIn(clone, path, { link });
-    }
-  } else if (source.isFile()) {
-    const bytes = await readFile(from);
-    const now = there?.isFile() ? await readFile(to) : undefined;
-    const mode = permissions(source.mode);
-    if (!(now?.equals(bytes) && permissions(there?.mode ?? 0) === mode)) {
-      changed = await placeIn(clone, path, { bytes, mode });
-    }
+  const made =
+    source.isFile() || source.isSymbolicLink()
+      ? await sourceAt(repo, path, source)
+      : undefined;
+  if (!made) {
+    seen.delete(path);
+    return false;
+  }
+  const changed = !(await isThere(clone, path, made));
+  if (changed && !(await placeIn(clone, path, made))) {
+    seen.delete(path);
+    return false;
   }
   seen.set(path, stamp);
   return changed;
@@ -502,6 +539,14 @@ const lendingPool = async (repo: string): Promise<Lending | undefined> => {
   return lends ? { format: source.format, pool: source.pool } : undefined;
 };
 
+/** Whether `own`, a project's folder of CawCo's, is a folder itself and holds the mock files' own, neither a link. */
+const holdsMocks = async (own: string): Promise<boolean> => {
+  const [folder, mocks] = await Promise.all(
+    [own, join(own, UI_MOCKS)].map((at) => lstat(at).catch(() => undefined))
+  );
+  return folder?.isDirectory() === true && mocks?.isDirectory() === true;
+};
+
 /**
  * Every file and link in the folder at `root`, from its root, down every
  * folder but what a copy leaves out ({@link LEFT_OUT}), the mock files in
@@ -512,12 +557,10 @@ const lendingPool = async (repo: string): Promise<Lending | undefined> => {
 const filesIn = async (root: string): Promise<string[]> => {
   const found: string[] = [];
   const down = async (dir: string): Promise<void> => {
-    const entries = await readdir(join(root, dir), {
-      withFileTypes: true,
-    }).catch(() => []);
+    const entries = await listOwn(root, dir).catch(() => []);
     for (const entry of entries) {
       const path = dir ? `${dir}/${entry.name}` : entry.name;
-      if (entry.name === OWN) {
+      if (entry.name === OWN && (await holdsMocks(join(root, path)))) {
         await down(`${path}/${UI_MOCKS}`);
       }
       if (LEFT_OUT.has(entry.name)) {
@@ -880,18 +923,75 @@ const copyBounded = async (
   return held;
 };
 
-/** `from` copied whole to `to` (a new folder), links as links, leaving out every entry `left` names. */
-const copyTree = (
+/**
+ * `from` copied whole to `to`, a new folder nobody else writes in yet: its
+ * files with their times, links as links, leaving out every entry `left`
+ * names. A session writes in `from`: each entry is read as that folder's own
+ * (own-tree.ts), and one that changed meanwhile comes with the first mirror.
+ */
+const copyTree = async (
   from: string,
   to: string,
   left: ReadonlySet<string> = new Set()
-): Promise<void> =>
-  cp(from, to, {
-    recursive: true,
-    verbatimSymlinks: true,
-    preserveTimestamps: true,
-    filter: (source) => source === from || !left.has(basename(source)),
-  });
+): Promise<void> => {
+  const folders = [""];
+  const files: string[] = [];
+  for (const folder of folders) {
+    const entries = await listOwn(from, folder).catch(elsewhere);
+    await mkdir(join(to, folder));
+    for (const entry of entries.filter(({ name }) => !left.has(name))) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) {
+        folders.push(path);
+      } else if (entry.isFile() || entry.isSymbolicLink()) {
+        files.push(path);
+      }
+    }
+  }
+  await forEach(files, (path) => copyOne(from, to, path));
+  for (const folder of folders.toReversed()) {
+    const found = await lstat(join(from, folder)).catch(unlessGone(undefined));
+    if (found?.isDirectory()) {
+      await chmod(join(to, folder), permissions(found.mode));
+    }
+  }
+};
+
+/** For a list of a folder: nothing where it is gone, or no folder of that tree any more. */
+const elsewhere = (error: unknown): [] => {
+  if (error instanceof NotOwn || errnoCode(error) === "ENOENT") {
+    return [];
+  }
+  throw error;
+};
+
+/** The file or link `path` of `from` in {@link copyTree}'s new folder `to`. */
+const copyOne = async (
+  from: string,
+  to: string,
+  path: string
+): Promise<void> => {
+  const at = join(to, path);
+  try {
+    await withEntry(from, path, async (made, found) => {
+      if ("link" in made) {
+        await symlink(made.link, at);
+        return;
+      }
+      await made.copyTo(at);
+      await chmod(at, permissions(made.mode));
+      await utimes(at, found.atime, found.mtime);
+    });
+  } catch (error) {
+    if (!(error instanceof NotOwn || errnoCode(error) === "ENOENT")) {
+      throw error;
+    }
+    await rm(at, { force: true });
+    console.warn(
+      `[stage] ${path} of ${from} is not in the copy yet: ${error instanceof NotOwn ? error.reason : "it is gone"}`
+    );
+  }
+};
 
 /** What a stage of a folder in no repository does in place of a copy too large ({@link copyBounded}). */
 const COPY_INSTEAD =
@@ -1431,22 +1531,23 @@ export const followCheckout = (place: WorkspaceRef): (() => void) => {
 };
 
 /** Whether `a` (the checkout's) and `b` (the clone's) are the same entry: both absent, the same link, or files of the same bytes and mode. */
-const sameEntry = async (a: string, b: string): Promise<boolean> => {
-  const [x, y] = await Promise.all([
-    lstat(a).catch(() => undefined),
-    lstat(b).catch(() => undefined),
-  ]);
+const sameEntry = async (
+  repo: string,
+  clone: string,
+  path: string
+): Promise<boolean> => {
+  const [x, y] = await Promise.all(
+    [repo, clone].map((root) => lstat(join(root, path)).catch(() => undefined))
+  );
   if (!(x && y)) {
     return !(x || y);
   }
-  if (x.isSymbolicLink() && y.isSymbolicLink()) {
-    return (await readlink(a)) === (await readlink(b));
-  }
-  if (x.isFile() && y.isFile()) {
-    return (
-      permissions(x.mode) === permissions(y.mode) &&
-      (await readFile(a)).equals(await readFile(b))
-    );
+  if (
+    (x.isSymbolicLink() && y.isSymbolicLink()) ||
+    (x.isFile() && y.isFile() && x.size === y.size)
+  ) {
+    const made = await sourceAt(repo, path, x);
+    return made !== undefined && (await isThere(clone, path, made));
   }
   return false;
 };
@@ -1482,7 +1583,7 @@ export const sameAsCheckout = async (
   const same = await Promise.all(
     [...paths, ...mocks].map(async (path) =>
       (mirrored.has(path) && mocks.includes(path)) ||
-      (await sameEntry(join(kept.repo, path), join(clone, path)))
+      (await sameEntry(kept.repo, clone, path))
         ? path
         : undefined
     )
@@ -1493,49 +1594,149 @@ export const sameAsCheckout = async (
   };
 };
 
+/** The most bytes a file has that a stage writes: one that people write by hand. */
+const SOURCE_MOST = 16 * 1024 * 1024;
+
+/** What the file at `file` (absolute) in the clone says, as a file of the clone's own (own-tree.ts); undefined where none is. */
+export const saysIn = async (
+  clone: StageClone,
+  file: string
+): Promise<Buffer | undefined> => {
+  const inFolder = relative(clone.folder, file);
+  if (isAbsolute(inFolder) || inFolder.split(sep).includes("..")) {
+    throw new Error(`${file} is outside the stage's clone ${clone.folder}`);
+  }
+  return (await readOwn(clone.folder, inFolder, SOURCE_MOST))?.bytes;
+};
+
+/** Whether a place's own session may write `path` of its checkout `root`: nothing of git's or an install's, nor what its boundary holds (core `cloneDenies`), by the letters alone, as a Mac's disk has them. */
+const isSessions = (root: string, path: string): boolean => {
+  const at = folded(path);
+  return !(
+    at.split("/").some((name) => name === ".git" || name === "node_modules") ||
+    cloneDenies(root).some(({ path: held }) => {
+      const rel = folded(relative(root, held));
+      return at === rel || at.startsWith(`${rel}/`);
+    })
+  );
+};
+
+/** What a component and its styles are written in, by the end of a file's name. */
+const COMPONENT_FILE = /\.(?:astro|css|html|jsx|scss|svelte|tsx|vue)$/iu;
+const CONFIG_FILE = /\.config\.[^./]+$/iu;
+
+/** Why a keep of Tune's changes nothing in the file `path` of place `place`'s checkout, which the stage of `clone` named; undefined where it may. A file that a program or a person runs by itself, or that a tool obeys, is for the person to change. */
+const untuned = async (
+  place: WorkspaceRef,
+  clone: StageClone,
+  path: string
+): Promise<string | undefined> => {
+  const isStates = STORY_FILE.test(path);
+  // The states files' own folder, whose name git passes over.
+  const own = isStates ? path.replace(`${UI_MOCKS_DIR}/`, "") : path;
+  if (
+    own.split("/").some((name) => name.startsWith(".")) ||
+    CONFIG_FILE.test(own) ||
+    !(isStates || COMPONENT_FILE.test(own))
+  ) {
+    return "Tune changes only a component, its styles or its states file. Change this one by hand";
+  }
+  if (own !== path || (await keptOf(clone.boundary.id))?.kind === "copy") {
+    return;
+  }
+  const listed = await gitRaw(place.path, [
+    "--literal-pathspecs",
+    "ls-files",
+    "-z",
+    "--",
+    path,
+  ]);
+  return listed === "" ? "git does not track it" : undefined;
+};
+
+/** The file `path` of the clone as the checkout of place `place` has it again, after a write there that was refused: else the stage would draw what is nowhere else. */
+const undone = async (
+  place: WorkspaceRef,
+  clone: StageClone,
+  path: string
+): Promise<void> => {
+  const own = await readOwn(place.path, path, SOURCE_MOST).catch(
+    () => undefined
+  );
+  if (own && isSessions(place.path, path)) {
+    await placeIn(clone.folder, path, own);
+  }
+};
+
 /**
- * A sheet's write, made by the stage in the clone at `written` (absolute),
- * copied to the same path in place `place`'s checkout: read without
- * following a link, a regular file of the clone's own, and written there as
- * the person's own file is. In the clone's turn, after the write itself.
+ * THE ONE WRITE INTO A PLACE'S CHECKOUT for its stage: what the file at
+ * `file` (absolute) in the clone says, as what the same file of the checkout
+ * says. A story write names its files itself, and `was` is what each said
+ * before; a keep of Tune's (`isTuned`) has the file from the stage, which runs
+ * the project's code and may answer anything ({@link untuned}). It is written
+ * only where the place's session writes itself ({@link isSessions}), and only
+ * over a file of the checkout's own that is there (own-tree.ts `writeOwn`);
+ * anything else is refused, in words, and none of `files` is written then
+ * that was not already. In the clone's turn, after the write itself.
  */
 export const copyBack = async (
   place: WorkspaceRef,
   clone: StageClone,
-  written: string
+  files: readonly { at: string; was?: Buffer | undefined }[],
+  { isTuned }: { isTuned: boolean }
 ): Promise<void> => {
-  const inFolder = relative(clone.folder, written);
-  if (isAbsolute(inFolder) || inFolder.split(sep).includes("..")) {
-    throw new Error(`${written} is outside the stage's clone of ${place.path}`);
-  }
-  if (
-    !(await foldersOwn(
-      clone.boundary.path,
-      relative(clone.boundary.path, written)
-    ))
-  ) {
-    throw new Error(
-      `the stage's clone has a link on the way to ${inFolder}, so the sheet's write was not copied to ${place.path}`
-    );
-  }
-  const file = await open(
-    written,
-    // biome-ignore lint/suspicious/noBitwiseOperators: open(2) takes its flags as one bit set
-    constants.O_RDONLY | constants.O_NOFOLLOW
-  );
-  let bytes: Buffer;
-  try {
-    const info = await file.stat();
-    if (!info.isFile()) {
-      throw new Error(`${inFolder} in the stage's clone is no file`);
+  const refuse = async (path: string, why: string): Promise<never> => {
+    for (const { at } of files) {
+      await undone(place, clone, relative(clone.folder, at));
     }
-    bytes = await file.readFile();
-  } finally {
-    await file.close();
+    throw new StageRefusal(`${path} was not changed in ${place.path}: ${why}.`);
+  };
+  const moved: { path: string; says: Buffer }[] = [];
+  for (const { at, was } of files) {
+    const path = relative(clone.folder, at);
+    const says = await saysIn(clone, at).catch((error: unknown) =>
+      refuse(path, unwritten(error))
+    );
+    if (says && !was?.equals(says)) {
+      moved.push({ path, says });
+    }
   }
-  const to = join(place.path, inFolder);
-  await makeFolder(dirname(to));
-  await writeFile(to, bytes);
+  for (const { path } of moved) {
+    const why = isSessions(place.path, path)
+      ? isTuned && (await untuned(place, clone, path).catch(unasked))
+      : "no session writes there";
+    if (why) {
+      await refuse(path, why);
+    }
+  }
+  for (const { path, says } of moved) {
+    const why = await writeOwn(place.path, path, {
+      bytes: says,
+      isFlushed: true,
+    }).then(() => undefined, unwritten);
+    if (why) {
+      await refuse(path, why);
+    }
+  }
+};
+
+/** Why nothing is kept where git doesn't say whether it tracks the file. */
+const unasked = (error: unknown): string => {
+  console.warn(
+    `[stage] ${error instanceof Error ? error.message : String(error)}`
+  );
+  return "git didn't say whether it tracks the file. Try again";
+};
+
+/** Why a file of a checkout was not written, in words; any other failure is thrown. */
+const unwritten = (error: unknown): string => {
+  if (error instanceof NotOwn) {
+    return error.reason;
+  }
+  if (errnoCode(error) === "ENOENT") {
+    return "there is no such file";
+  }
+  throw error;
 };
 
 /*
