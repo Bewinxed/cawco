@@ -379,6 +379,7 @@ export const createInstalls = (deps: InstallsDeps) => {
     installs: [...kept.values()]
       .map(({ install }) => install)
       .sort((a, b) => a.startedAt - b.startedAt),
+    sshPublicKey: sshPublicKey(),
   });
 
   /** Something changed: every dashboard hears it, and the record follows (at once, or soon for output alone). */

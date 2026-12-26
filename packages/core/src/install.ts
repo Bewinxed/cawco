@@ -270,6 +270,12 @@ export interface InstallsRead {
    * travelled (the socket's frames, a request's answer).
    */
   rev: number;
+  /**
+   * The public key the hub's SSH adds sign in with, or null when it has
+   * none: whether a machine can be added over SSH at all, so a page holds it
+   * before Add machine opens.
+   */
+  sshPublicKey: string | null;
 }
 
 /** The frame the hub sends every dashboard when an install or the draft changes. */

@@ -32,10 +32,19 @@
  * which gathers speed to the edge, so the whole of its time is seen (curves
  * `easeIn`); or on the spring at the speed it had when it is turned round on
  * its way. It is stood off its edge in the change that opens it, before it
- * is painted. It moves on the frames it is drawn in (motion/settle), so a
- * slow first frame, the one that styles and paints all it holds, spends none
- * of its way. Leaving, it and its scrim hold an animation that draws
- * nothing, since bits-ui takes them off the page when they have none. With
+ * is painted, and its first frame, the one that styles, lays out and paints
+ * all it holds, draws it there. The next reads its size and takes its first
+ * step. Read before that first frame, its size was short of what only a
+ * layout tells (a dialog's header, 30px), and so much of it stood on the
+ * screen before it moved. It moves on the frames it is drawn in
+ * (motion/settle), so a slow first frame spends none of its way.
+ *
+ * Leaving, it and its scrim hold an animation that draws nothing, since
+ * bits-ui takes them off the page when they have none. Off the screen, it is
+ * taken off the page once no other surface is on its way in (`onceStill`):
+ * that restyles the page round it, and a sheet opened from the phone's
+ * sidebar stopped for 144ms in the middle of its rise as the sidebar went
+ * (27.3 Simulator, 2026-12-26). With
  * less motion, or from a key, it stands at once, and its stylesheet fades it
  * where it is.
  *
@@ -235,6 +244,31 @@ interface Grip {
   /** A finger has it from now on; answers where it is drawn. */
   take: () => number;
 }
+
+/** The surfaces on their way in: opened, and neither at rest, nor caught, nor closed since. */
+const comingIn = new Set<HTMLElement>();
+/** What waits until none is. */
+const waiting = new Set<() => void>();
+
+/** `node` is on its way in no longer: it stands, a hand has it, it was closed, or it left the page. */
+const cameIn = (node: HTMLElement): void => {
+  if (comingIn.delete(node) && comingIn.size === 0) {
+    const due = [...waiting];
+    waiting.clear();
+    for (const run of due) {
+      run();
+    }
+  }
+};
+
+/** Runs `then` once no surface is on its way in: now, where none is. */
+const onceStill = (then: () => void): void => {
+  if (comingIn.size === 0) {
+    then();
+  } else {
+    waiting.add(then);
+  }
+};
 
 /** The motion each surface on the page has (`dragToDismiss`). */
 const grips = new WeakMap<HTMLElement, Grip>();
@@ -439,6 +473,7 @@ export function dragToDismiss({
     /** It has come to rest, open. */
     const rest = () => {
       phase = "idle";
+      cameIn(node);
       if (at === 0) {
         clear();
       } else {
@@ -477,10 +512,11 @@ export function dragToDismiss({
       return left[edge] + at;
     };
 
-    const go = (to: Place, end: number, path: Sample[]) => {
+    /** `since`: when its start was drawn, where it has been (motion/settle `play`). */
+    const go = (to: Place, end: number, path: Sample[], since?: number) => {
       heading = to;
       target = end;
-      run.play(path, { landed });
+      run.play(path, { landed, since });
     };
     /** To its rest, at `v` px/ms. */
     const goHome = (v: number) => {
@@ -504,7 +540,8 @@ export function dragToDismiss({
       }
       phase = "gone";
       if (closed()) {
-        over();
+        offScreen();
+        onceStill(letGo);
         return;
       }
       // Its owner's fold takes the shape on from where it landed.
@@ -522,23 +559,29 @@ export function dragToDismiss({
     }
 
     const letGo = () => {
+      waiting.delete(letGo);
       for (const el of outgoing) {
         el.removeAttribute(OUTGOING);
       }
       outgoing = [];
     };
-    /** Closed and off the screen: nothing keeps it on the page. */
-    const over = () => {
+    /** Closed, and drawn off the screen. */
+    const offScreen = () => {
       phase = "gone";
       off = true;
       inHandIs(false);
       node.style.transform = away;
       cover(0);
+    };
+    /** Closed and off the screen: nothing keeps it on the page. */
+    const over = () => {
+      offScreen();
       letGo();
     };
     /** Closed by its owner: it goes from where it is drawn. */
     const leave = () => {
       cancelAnimationFrame(entering);
+      cameIn(node);
       paused = [];
       const v = run.speed();
       run.drop();
@@ -585,6 +628,7 @@ export function dragToDismiss({
         rest();
         return;
       }
+      comingIn.add(node);
       if (!off) {
         measure();
         goHome(run.speed());
@@ -592,11 +636,13 @@ export function dragToDismiss({
       }
       node.style.transform = away;
       cover(0);
-      // Measured as the frame that first draws it is made, when its size is read for nothing.
-      entering = requestAnimationFrame(() => {
-        measure();
-        const to = home();
-        go("home", to, eased(at - to, dur("--duration-slow")));
+      // The frame that lays it out and paints it, off its edge.
+      entering = requestAnimationFrame((drawn) => {
+        entering = requestAnimationFrame(() => {
+          measure();
+          const to = home();
+          go("home", to, eased(at - to, dur("--duration-slow")), drawn);
+        });
       });
     };
 
@@ -767,6 +813,7 @@ export function dragToDismiss({
         return;
       }
       phase = "armed";
+      cameIn(node);
       run.hold();
       for (const animation of paused) {
         pause(animation, animation.currentTime);
@@ -1007,6 +1054,7 @@ export function dragToDismiss({
       restand: placeHome,
       take() {
         cancelAnimationFrame(entering);
+        cameIn(node);
         letGo();
         // The finger may have landed on the surface too, on its way out.
         pointer = -1;
@@ -1051,6 +1099,7 @@ export function dragToDismiss({
       phase = "gone";
       grips.delete(node);
       cancelAnimationFrame(entering);
+      cameIn(node);
       run.drop();
       letGo();
       node.removeEventListener("pointerdown", onDown);

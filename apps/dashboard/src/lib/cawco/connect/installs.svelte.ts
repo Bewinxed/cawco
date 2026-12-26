@@ -102,6 +102,8 @@ class Connect {
   hubDraft = $state<InstallDraft | null>(null);
   /** Whether the hub has answered this page once. */
   known = $state(false);
+  /** The key the hub signs in to a machine with; null when it has none (or, until `known`, not read). */
+  sshPublicKey = $state<string | null>(null);
 
   /** The window stands open. */
   open = $state(false);
@@ -130,7 +132,7 @@ class Connect {
   password = $state("");
   /** The window was opened again by a reload that had a password in it: it says why the field is empty. */
   passwordLost = $state(false);
-  /** The hub's addresses and key, for Reach. */
+  /** The hub's addresses, for Reach. */
   join = $state<JoinInfo | null>(null);
   joinFailed = $state<string | null>(null);
 
@@ -192,6 +194,7 @@ class Connect {
     }
     this.#rev = read.rev;
     this.installs = read.installs;
+    this.sshPublicKey = read.sshPublicKey;
     this.#draftNow = read.draft;
     this.known = true;
     this.#show();

@@ -121,8 +121,8 @@ const changed = new Set<Box>();
  * writes the tweens: no write between two reads, so the two reads lay the
  * page out once each.
  *
- * A container not yet laid out (its first ResizeObserver delivery still to
- * come: one mounting, its children mounting after it) has no size to tween
+ * A container not yet painted (one mounting, its children mounting after it,
+ * or told something in its first frame's delivery) has no size to tween
  * from, so nothing of it is read: its content lands as laid out. Read, its
  * natural size laid the page out in the task that mounted it, for a tween
  * that was never written (the design board's mount: 235ms of one 2s frame).
@@ -199,6 +199,14 @@ export function morph({
      * forced layout.
      */
     let laid: Size | null = null;
+    /**
+     * The frame after the first it was laid out in, which has it painted: a
+     * change before then is part of how it first stands, with no size on the
+     * screen to tween from. Told its header's height in that first frame's
+     * delivery, every dialog opened 30px short and grew over its first 200ms.
+     */
+    let painted = false;
+    let painting = 0;
     let running: Animation | undefined;
     /** Where the tween in flight brings the box. */
     let bound: Size | undefined;
@@ -341,7 +349,12 @@ export function morph({
     const box: Box = {
       // In flight, where the tween has it right now; else where layout last
       // put it, since the content has already changed under it.
-      drawn: () => (running ? sizeNow() : laid),
+      drawn: () => {
+        if (running) {
+          return sizeNow();
+        }
+        return painted ? laid : null;
+      },
       natural: () => {
         const folds = foldRunsIn(node);
         for (const run of folds) {
@@ -445,6 +458,9 @@ export function morph({
     const laidOut = new ResizeObserver(([entry]) => {
       const [border] = entry.borderBoxSize;
       laid = { w: border.inlineSize, h: border.blockSize };
+      painting ||= requestAnimationFrame(() => {
+        painted = true;
+      });
     });
     laidOut.observe(node, { box: "border-box" });
 
@@ -496,6 +512,7 @@ export function morph({
       unhear();
       box.stop();
       changed.delete(box);
+      cancelAnimationFrame(painting);
       laidOut.disconnect();
       content.disconnect();
     };
