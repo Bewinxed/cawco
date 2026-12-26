@@ -29,9 +29,13 @@
  * not used.
  *
  * A React 19 fiber kept across a hot update of the component that wrote
- * it still holds the stack of the old code, so an element has no place of
- * its own until it is made again ({@link stale}); a use site keeps its old
- * one, which the host refuses as its file has changed.
+ * it still holds the stack of the old code ({@link stale}), of whichever
+ * element stood at its index then. The element it was last rendered from
+ * holds the new one's, and stands in the props of the fiber round it
+ * ({@link elementOf}): it is read there. One a component returns itself is
+ * kept nowhere, so it has no place of its own until it is made again, and a
+ * use site keeps its old one, which the host refuses as its file has
+ * changed.
  *
  * Each module's map is fetched once and kept until that module's hot
  * update; a read waits at most {@link PLACE_DEADLINE_MS} for its maps and
@@ -60,12 +64,16 @@ interface ReactPlace {
 /** Where a component an element stands in is used: the place of its tag, and its name. */
 interface ReactUse extends ReactPlace {
   component: string;
+  /** Read off the element last rendered, so it is a place of the code the page runs now, whenever the page loaded. */
+  current: boolean;
 }
 
 /** An element's places as read now: its own (none where React keeps none), and the use sites above it, innermost first. */
 interface ReactPlaces {
   /** The innermost component it stands in, by name, whether or not a place is known. */
   component?: string;
+  /** Whether `own` is a place of the code the page runs now ({@link ReactUse.current}). */
+  current: boolean;
   own: ReactPlace | null;
   uses: ReactUse[];
 }
@@ -92,10 +100,24 @@ interface Fiber {
   _debugStack?: unknown;
   /** Its other copy: React renders into one while the other stands on screen. */
   alternate?: Fiber | null;
+  child?: Fiber | null;
   /** The type of the element the fiber was made for; a hot update leaves it, and moves `type` on. */
   elementType?: unknown;
+  /** Its place among the children its parent was given. */
+  index: number;
+  /** The props it was last rendered with: its element's own object. */
+  memoizedProps?: unknown;
+  return?: Fiber | null;
+  sibling?: Fiber | null;
   tag: number;
   type?: unknown;
+}
+
+/** An element as a component's render makes it, as far as this reads it. */
+interface Made {
+  _debugStack?: unknown;
+  $$typeof?: symbol;
+  props?: unknown;
 }
 
 /** A server component in a fiber's owners (React's `ReactComponentInfo`): its name, its own owner, and where its element was created. */
@@ -171,6 +193,59 @@ const stale = (fiber: Fiber): boolean => {
     eitherSwapped(owner)
   );
 };
+
+/** What React keeps on host element `el` under a name that begins with `name`. */
+const keptOn = (el: Element, name: string): unknown => {
+  const key = Object.keys(el).find((each) => each.startsWith(name));
+  return key ? (el as unknown as Record<string, unknown>)[key] : undefined;
+};
+
+/** The fiber React keeps on a host element it rendered. */
+const fiberOf = (el: Element): Fiber | undefined =>
+  keptOn(el, "__reactFiber$") as Fiber | undefined;
+
+const hasChild = (parent: Fiber, child: Fiber): boolean => {
+  for (let at = parent.child; at; at = at.sibling) {
+    if (at === child) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * The fibers that stand on screen from `el`'s own out to its root. React
+ * keeps two copies of each and points at either, so which stands is told by
+ * what it holds: the element's, the props it was last drawn with; each one
+ * out, the one before it among its children.
+ */
+function standingFrom(el: Element): Fiber[] {
+  const fiber = fiberOf(el);
+  const props = keptOn(el, "__reactProps$");
+  const out: Fiber[] = [];
+  let at = [fiber, fiber?.alternate].find(
+    (one) => one?.memoizedProps === props
+  );
+  while (at) {
+    const inner = at;
+    out.push(inner);
+    at = [inner.return, inner.return?.alternate].find(
+      (one) => one && hasChild(one, inner)
+    );
+  }
+  return out;
+}
+
+/** The element `fiber` was last rendered from, where the fiber round it (`parent`) was given it: in its children, or, for a fragment or a list, as them. Null where it was given none that has the fiber's own props. */
+function elementOf(fiber: Fiber, parent: Fiber | undefined): Made | null {
+  const given = parent?.memoizedProps as
+    (Made & { children?: unknown }) | unknown[] | null | undefined;
+  const children =
+    Array.isArray(given) || given?.$$typeof ? given : given?.children;
+  const one = (Array.isArray(children) ? children[fiber.index] : children) as
+    Made | null | undefined;
+  return one && one.props === fiber.memoizedProps ? one : null;
+}
 
 /** A frame as a dev server's stack names it: its script's address, line and column, 1-based. */
 interface Frame {
@@ -527,13 +602,12 @@ const writtenAs = (
     : (tag) => !HOST_TAG.test(tag);
 };
 
-/** A fiber's or a server component's element, where it is written; null where React keeps no exact place. */
-function placeOf(holder: Fiber | ServerComponent): Promise<ReactPlace | null> {
-  const fits = writtenAs(holder);
-  if (!isFiber(holder)) {
-    return placeOfFrame(creationFrame(holder.debugStack), fits);
-  }
-  const source = holder._debugSource;
+/** Where the element a fiber's or a server component's `stack` was captured for is written; null where that is no exact place. A React 18 fiber says it itself. */
+function placeOf(
+  holder: Fiber | ServerComponent,
+  frame: Frame | null
+): Promise<ReactPlace | null> {
+  const source = isFiber(holder) ? holder._debugSource : undefined;
   if (source) {
     return Promise.resolve({
       file: projectFile(source.fileName),
@@ -541,7 +615,7 @@ function placeOf(holder: Fiber | ServerComponent): Promise<ReactPlace | null> {
       column: source.columnNumber ?? 1,
     });
   }
-  return placeOfFrame(creationFrame(holder._debugStack), fits);
+  return placeOfFrame(frame, writtenAs(holder));
 }
 
 /** A component's name, as its fiber or server component names it. */
@@ -571,20 +645,43 @@ function nameOf(holder: Fiber | ServerComponent): string | undefined {
   );
 }
 
-/** The fiber React keeps on a host element it rendered. */
-const fiberOf = (el: Element): Fiber | undefined => {
-  const key = Object.keys(el).find((name) => name.startsWith("__reactFiber$"));
-  return key ? (el as unknown as Record<string, Fiber>)[key] : undefined;
-};
-
 /** Whether React rendered `el`. */
 export const reactDrew = (el: Element): boolean => fiberOf(el) !== undefined;
 
-/** Whether React keeps `el`'s fiber from code hot-updated since, so its place is the old code's ({@link stale}). */
+/** The stack of the element `holder`, a fiber kept from code hot-updated since, was last rendered from, among those that stand (`standing`); undefined where it is kept nowhere. */
+const stackNow = (holder: Fiber, standing: readonly Fiber[]): unknown => {
+  const at = standing.findIndex(
+    (each) => each === holder || each.alternate === holder
+  );
+  const one = standing[at];
+  return one ? elementOf(one, standing[at + 1])?._debugStack : undefined;
+};
+
+/** Whether React keeps `el`'s fiber from code hot-updated since, and nothing says where that code writes it now ({@link stale}). */
 export const reactStale = (el: Element): boolean => {
   const fiber = fiberOf(el);
-  return fiber !== undefined && stale(fiber);
+  return (
+    fiber !== undefined &&
+    stale(fiber) &&
+    stackNow(fiber, standingFrom(el)) === undefined
+  );
 };
+
+/** The components a fiber's element was made under, innermost first. */
+function ownersOf(fiber: Fiber): (Fiber | ServerComponent)[] {
+  const out: (Fiber | ServerComponent)[] = [];
+  for (let owner = fiber._debugOwner; owner;) {
+    out.push(owner);
+    owner = isFiber(owner) ? owner._debugOwner : owner.owner;
+  }
+  return out;
+}
+
+/** The innermost component a fiber's element was made under that has a name. */
+const nameAbove = (fiber: Fiber): string | undefined =>
+  ownersOf(fiber)
+    .map(nameOf)
+    .find((name) => name !== undefined);
 
 /** What a holder's read stands at: its place, none, or still reading. */
 type Read = ReactPlace | null | "pending";
@@ -599,6 +696,8 @@ export function reactPlaces(
   arrived: () => void
 ): (el: Element) => ReactPlaces | "pending" | null {
   const reads = new WeakMap<object, Read>();
+  /** Each place found, by the frame that names it. */
+  const byFrame = new Map<string, ReactPlace>();
   let told = false;
   const ended = () => {
     if (told) {
@@ -611,61 +710,88 @@ export function reactPlaces(
       arrived();
     });
   };
-  const readOf = (holder: Fiber | ServerComponent): Read => {
+  /** The place of `holder` by `stack`, its element's own. */
+  const readOf = (holder: Fiber | ServerComponent, stack: unknown): Read => {
     // A fiber is copied between renders; its element's stack or source is not.
-    const key =
-      (isFiber(holder)
-        ? (holder._debugSource ?? holder._debugStack)
-        : holder) ?? holder;
-    const kept = reads.get(key as object);
+    const key = ((isFiber(holder) ? holder._debugSource : null) ??
+      stack ??
+      holder) as object;
+    const kept = reads.get(key);
     if (kept !== undefined) {
       return kept;
     }
-    reads.set(key as object, "pending");
+    // Every render makes its elements anew, each with a stack of its own that names the frame the last one's did.
+    const frame = creationFrame(stack);
+    const said = frame && `${frame.url}:${frame.line}:${frame.column}`;
+    const known = said ? byFrame.get(said) : undefined;
+    if (known) {
+      reads.set(key, known);
+      return known;
+    }
+    reads.set(key, "pending");
     let settled = false;
-    placeOf(holder).then((place) => {
+    placeOf(holder, frame).then((place) => {
       settled = true;
-      reads.set(key as object, place);
+      reads.set(key, place);
+      if (said && place) {
+        byFrame.set(said, place);
+      }
       ended();
     });
     // Past the deadline it is no place; one that arrives later is the next read's.
     setTimeout(() => {
       if (!settled) {
-        reads.set(key as object, null);
+        reads.set(key, null);
         ended();
       }
     }, PLACE_DEADLINE_MS);
     return "pending";
   };
-  /** An element's own place: none while its stack is of code since replaced. */
-  const ownOf = (fiber: Fiber): Read => (stale(fiber) ? null : readOf(fiber));
+  /** The places of `el`'s holders: each off the element it was last rendered from, where its own stack is of code since replaced (`current`); its old one where that is kept nowhere (`old`). */
+  const placedFor = (el: Element) => {
+    let standing: Fiber[] | null = null;
+    return (holder: Fiber | ServerComponent) => {
+      if (!isFiber(holder)) {
+        const place = readOf(holder, holder.debugStack);
+        return { current: false, old: false, place };
+      }
+      const old = stale(holder);
+      if (old) {
+        standing ??= standingFrom(el);
+      }
+      const now = old ? stackNow(holder, standing ?? []) : undefined;
+      return {
+        current: now !== undefined,
+        old: old && now === undefined,
+        place: readOf(holder, now ?? holder._debugStack),
+      };
+    };
+  };
   return (el) => {
     const fiber = fiberOf(el);
     if (!fiber) {
       return null;
     }
-    const own = ownOf(fiber);
-    const uses: ReactUse[] = [];
-    let component: string | undefined;
-    let waiting = own === "pending";
-    for (let owner = fiber._debugOwner; owner;) {
-      const name = nameOf(owner);
-      component ??= name;
-      // A use site in code hot-updated since is named all the same: the host finds its file changed and goes no further out. One left out here would pass the next one for it.
-      const use = readOf(owner);
-      if (use === "pending") {
-        waiting = true;
-      } else if (use && name) {
-        uses.push({ ...use, component: name });
-      }
-      owner = isFiber(owner) ? owner._debugOwner : owner.owner;
-    }
-    if (waiting) {
+    const placed = placedFor(el);
+    const { current, old, place } = placed(fiber);
+    const own = old ? null : place;
+    const component = nameAbove(fiber);
+    const uses = ownersOf(fiber).map((owner) => ({
+      name: nameOf(owner),
+      // A use site in code hot-updated since that nothing says the place of now is named by its old one: the host finds its file changed and goes no further out. One left out here would pass the next one for it.
+      ...placed(owner),
+    }));
+    if (own === "pending" || uses.some((use) => use.place === "pending")) {
       return "pending";
     }
     return {
-      own: own === "pending" ? null : own,
-      uses,
+      current,
+      own,
+      uses: uses.flatMap((use) =>
+        use.place && use.place !== "pending" && use.name
+          ? [{ ...use.place, component: use.name, current: use.current }]
+          : []
+      ),
       ...(component ? { component } : {}),
     };
   };
@@ -724,10 +850,8 @@ const SPACES = /\s+/u;
  * isn't a string. Never the class list, which code adds to (plan v3 C6 D1).
  */
 export function reactClasses(el: Element): string[] | null {
-  const props = (
-    fiberOf(el) as
-      (Fiber & { memoizedProps?: { className?: unknown } }) | undefined
-  )?.memoizedProps;
+  const props = (keptOn(el, "__reactProps$") ?? fiberOf(el)?.memoizedProps) as
+    { className?: unknown } | undefined;
   return typeof props?.className === "string"
     ? props.className.split(SPACES).filter(Boolean)
     : null;
