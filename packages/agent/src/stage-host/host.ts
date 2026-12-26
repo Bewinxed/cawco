@@ -1039,9 +1039,13 @@ const importedFiles = async (file: string): Promise<string[]> =>
     one.file ? [one.file] : []
   );
 
-/** A file of the project's own: inside the toolchain root, not a package. */
+/** What the stage makes in the project's folder: its pre-bundled packages ({@link CACHE_DIR}), its builds. */
+const STAGE_MADE = join(root, ".cawco") + sep;
+
+/** A file of the project's own: inside the toolchain root, not a package, pre-bundled or not, nor anything else the stage makes there. */
 const ownFile = (file: string): boolean =>
   file.startsWith(`${root}${sep}`) &&
+  !file.startsWith(STAGE_MADE) &&
   !file.includes(`${sep}node_modules${sep}`);
 
 /**
