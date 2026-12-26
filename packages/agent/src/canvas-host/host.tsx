@@ -47,6 +47,7 @@ import {
   sceneInView,
   tokenHex,
 } from "./scene";
+import { heardFirst } from "./window-events";
 
 /**
  * Embedded in a decision page (its Canvas, `?embed=1`, the overlay's tag
@@ -274,10 +275,7 @@ const loaded = (api: ExcalidrawImperativeAPI): Promise<void> =>
   });
 
 /** Calls `sized` as Excalidraw's view first has a size: at none, its frame is shown nowhere yet. */
-function onceSized(
-  api: ExcalidrawImperativeAPI,
-  sized: () => void
-): (() => void) | undefined {
+function onceSized(api: ExcalidrawImperativeAPI, sized: () => void): void {
   const { height, width } = api.getAppState();
   if (height > 0 && width > 0) {
     return;
@@ -288,8 +286,47 @@ function onceSized(
       sized();
     }
   });
-  return stop;
 }
+
+/**
+ * The view of a canvas just opened, looking at its drawing: fitted now, else
+ * once it has a size, else as the agent's first drawing lands. It is the
+ * person's from their first press on the canvas, pan or zoom, and nothing
+ * moves it for them after. A doc that takes another's place never does.
+ */
+const openView = (api: ExcalidrawImperativeAPI) => {
+  let theirs = false;
+  /** The view as it was last set here. */
+  let set: Pick<AppState, "scrollX" | "scrollY" | "zoom"> = api.getAppState();
+  let fitted = false;
+  const fit = () => {
+    const view = theirs ? null : fitScene(api);
+    if (view) {
+      set = view;
+      fitted = true;
+    }
+  };
+  heardFirst("pointerdown", ({ target }) => {
+    theirs ||= target instanceof HTMLCanvasElement;
+  });
+  api.onScrollChange((scrollX, scrollY, zoom) => {
+    theirs ||= !(
+      scrollX === set.scrollX &&
+      scrollY === set.scrollY &&
+      zoom.value === set.zoom.value
+    );
+  });
+  fit();
+  onceSized(api, fit);
+  return {
+    /** The agent's drawing landed: one made again may land where the view doesn't look. */
+    arrived: () => {
+      if (!(fitted && sceneInView(api))) {
+        fit();
+      }
+    },
+  };
+};
 
 /**
  * Embedded, the canvas is the frame of its drawing: it tells the page that
@@ -459,12 +496,8 @@ function Host() {
     placeStore.subscribe,
     placeStore.now
   );
-  /**
-   * The drawing has been fitted to the view: as the canvas opens, else as
-   * soon as there is a drawing and a view (a canvas opens before its agent's
-   * first drawing lands, and may open in a frame its host shows nowhere).
-   */
-  const fitted = useRef(false);
+  /** One view for as long as the page stands, whichever doc is bound. */
+  const view = useRef<ReturnType<typeof openView> | null>(null);
   useEffect(() => {
     if (!(api && generation !== undefined)) {
       return;
@@ -487,25 +520,15 @@ function Host() {
       if (gone) {
         return;
       }
-      const fit = () => {
-        fitted.current ||= fitScene(api);
-      };
       bound = bindScene(api, heldNow, {
-        arrived: () => {
-          if (!EMBEDDED) {
-            // A drawing made again may land where the view doesn't look.
-            fitted.current &&= sceneInView(api);
-            fit();
-          }
-        },
+        arrived: () => view.current?.arrived(),
         dark: () => schemeStore.now() === "dark",
         ink,
       });
       if (EMBEDDED) {
         stopTelling = tellShape(api);
       } else {
-        fit();
-        stopTelling = onceSized(api, fit);
+        view.current ??= openView(api);
       }
       window.addEventListener("message", asked);
     });
