@@ -8,6 +8,7 @@ import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { watchRendered } from "#lib/platform/rendered.js";
 import { hearCssFolds } from "./css-folds";
 import { dur, ease, glide, motionOk } from "./curves.svelte";
+import { standInStep } from "./in-step.svelte";
 import { movesNothing, outOfFlowIn, sizingChanges } from "./sizing";
 import { styleRan } from "./style-ran";
 
@@ -413,7 +414,7 @@ function heldToTravel(animation: Animation, distance?: number): Animation {
   return animation;
 }
 
-/** An animation put on a caller's clock (`reflowOn`): its timing, from its start. */
+/** An animation put on a caller's clock (`reflowOn`, `reflow`'s `clock`): its timing, from its start. */
 function onClock(animation: Animation, clock: ReflowClock): Animation {
   animation.effect?.updateTiming({
     duration: clock.duration,
@@ -1046,21 +1047,11 @@ function sizesOf(list: string): number[] | undefined {
   return sizes.length > 0 && !sizes.some(Number.isNaN) ? sizes : undefined;
 }
 
-/**
- * The tracks each departing row ran across in the grid it stood in
- * ({@link Columns}), read in the change's read (`plan`), every grid once.
- * A row stands in a copy of its own columns only where they run its box
- * edge to edge: a row in no grid, in a grid laid right to left, or across
- * tracks that moved since it was placed, leaves as its box alone.
- */
-function columnsOf(
-  node: HTMLElement,
-  departures: readonly [HTMLElement, Placed, unknown][]
-): Map<HTMLElement, Columns> {
-  const columns = new Map<HTMLElement, Columns>();
+/** What reads a grid's tracks against `node` ({@link Lines}), every grid once; none for a box that is no grid, or one laid right to left. */
+function linesIn(node: HTMLElement): (parent: HTMLElement) => Lines | null {
   const grids = new Map<HTMLElement, Lines | null>();
   let frame: { left: number; scale: number } | undefined;
-  const linesOf = (parent: HTMLElement): Lines | null => {
+  const read = (parent: HTMLElement): Lines | null => {
     const own = getComputedStyle(parent);
     if (!own.display.endsWith("grid") || own.direction === "rtl") {
       return null;
@@ -1100,16 +1091,34 @@ function columnsOf(
     });
     return { gap, tracks };
   };
+  return (parent) => {
+    let lines = grids.get(parent);
+    if (lines === undefined) {
+      lines = read(parent);
+      grids.set(parent, lines);
+    }
+    return lines;
+  };
+}
+
+/**
+ * The tracks each departing row ran across in the grid it stood in
+ * ({@link Columns}), by what reads its grid (`linesOf`).
+ * A row stands in a copy of its own columns only where they run its box
+ * edge to edge: a row in no grid, in a grid laid right to left, or across
+ * tracks that moved since it was placed, leaves as its box alone.
+ */
+function columnsOf(
+  departures: readonly [HTMLElement, Placed, unknown][],
+  linesOf: (parent: HTMLElement) => Lines | null
+): Map<HTMLElement, Columns> {
+  const columns = new Map<HTMLElement, Columns>();
   for (const [element, was] of departures) {
     const { parent } = was;
     if (!parent?.isConnected) {
       continue;
     }
-    let lines = grids.get(parent);
-    if (lines === undefined) {
-      lines = linesOf(parent);
-      grids.set(parent, lines);
-    }
+    const lines = linesOf(parent);
     const across = lines?.tracks.filter(
       (track) =>
         track.start >= was.cx - 1 &&
@@ -1135,7 +1144,7 @@ function columnsOf(
 }
 
 /**
- * A copy of what left, where it was drawn, closing or shrinking away. A row
+ * A copy of what left, where it was drawn. A row
  * that stood in a grid stands in a grid of the columns it ran across
  * (`columns`), so a row drawn on them (a subgrid, or cells placed by
  * column lines) is drawn on them still: taken out of its grid's flow alone,
@@ -1143,17 +1152,16 @@ function columnsOf(
  * and every cell stacked in one column the row's whole width (a
  * repository's description drawn under its lock and time).
  */
-function departure(
+function copyOf(
   node: HTMLElement,
   element: HTMLElement,
   was: Placed,
   at: { x: number; y: number },
-  still: boolean,
   columns: Columns | undefined
-) {
+): HTMLElement | null {
   const clone = element.cloneNode(true);
   if (!(clone instanceof HTMLElement)) {
-    return;
+    return null;
   }
   anonymous(clone);
   untimed(clone);
@@ -1188,6 +1196,22 @@ function departure(
     width: `${was.w}px`,
   });
   node.append(copy);
+  return copy;
+}
+
+/** A row that left goes from where it was drawn (`copyOf`), closing or shrinking away. */
+function departure(
+  node: HTMLElement,
+  element: HTMLElement,
+  was: Placed,
+  at: { x: number; y: number },
+  still: boolean,
+  columns: Columns | undefined
+) {
+  const copy = copyOf(node, element, was, at, columns);
+  if (!copy) {
+    return;
+  }
   const done = () => copy.remove();
   // It goes from the frame the rows around it start moving on.
   if (still || pops(element)) {
@@ -1308,6 +1332,52 @@ const clipOf = (frame: ComputedKeyframe): number => {
   const value = frame.clipPath;
   const clip = typeof value === "string" ? CLIP_BOTTOM.exec(value) : null;
   return clip ? Number.parseFloat(clip[1]) : 0;
+};
+
+/** A keyframe's opacity. */
+const opacityOf = (frame: ComputedKeyframe): number => Number(frame.opacity);
+
+/** Nothing drawn: a comment, or text with nothing to show. */
+const blank = (node: Node): boolean =>
+  node.nodeType === Node.COMMENT_NODE ||
+  (node.nodeType === Node.TEXT_NODE && !node.textContent?.trim());
+
+/**
+ * What of a row fades in: the one box that stands on it, where it holds
+ * nothing else, so the ground it slides on (`data-flip-over`) stays whole
+ * over the rows it passes while it does.
+ */
+const standsOn = (row: HTMLElement): HTMLElement => {
+  const drawn = [...row.childNodes].filter((node) => !blank(node));
+  return drawn.length === 1 && drawn[0] instanceof HTMLElement ? drawn[0] : row;
+};
+
+/**
+ * A row's fade from `from` to `to`, on its list's clock (`reflow`'s
+ * `clock`), over the whole of its way or one half of it: where rows leave
+ * and arrive in one change they stand in the same places, so what leaves is
+ * gone by half way and what arrives comes from there, and no row's words are
+ * read through another's.
+ */
+const fadeOn = (
+  element: HTMLElement,
+  from: number,
+  to: number,
+  clock: ReflowClock,
+  half?: "first" | "second"
+): Animation => {
+  const frames: Keyframe[] = [{ opacity: from }, { opacity: to }];
+  if (half) {
+    frames.splice(1, 0, {
+      offset: 0.5,
+      opacity: half === "first" ? to : from,
+    });
+  }
+  return onClock(
+    // CSS can't: it goes on from how much of the row is drawn, on the clock its list's edge moves on.
+    element.animate(frames),
+    clock
+  );
 };
 
 /**
@@ -1440,10 +1510,20 @@ function spanOf(
 
 /** What one change will do, decided before anything is written. */
 interface Plan {
+  /** On its list's own clock: each row still sliding or fading that this change leaves where it is, taken up again with the rest (`#onOneClock`). */
+  carried: { element: HTMLElement; x: number; y: number }[];
   edges: { carry?: Carry; element: HTMLElement; from: number; to: number }[];
   slides: { element: HTMLElement; x: number; y: number }[];
   spans: { element: HTMLElement; from: number; to: number }[];
   stops: HTMLElement[];
+}
+
+/** A copy of a row that left a list on its own clock (`Reflow` `#onOneClock`): its fade, the row's key, and where it stands in the list. */
+interface Leaving {
+  fade: Animation;
+  key: string | undefined;
+  x: number;
+  y: number;
 }
 
 /** One container's marked elements: where each was last laid out, and what is moving. */
@@ -1454,6 +1534,28 @@ class Reflow {
   readonly #moves = new Map<HTMLElement, Move>();
   readonly #edges = new Map<HTMLElement, Animation>();
   readonly #spans = new Map<HTMLElement, Animation>();
+  /** On its list's own clock (`reflow`'s `clock`): each row fading in. */
+  readonly #fades = new Map<HTMLElement, Animation>();
+  /** On its list's own clock: the copies of what the last change took away, one change's at a time. */
+  readonly #leaving = new Map<HTMLElement, Leaving>();
+  /** On its list's own clock: the rows the last change slid, marked over the rest until the next one, so nothing is laid out again as they land. */
+  readonly #over = new Set<HTMLElement>();
+  /**
+   * On its list's own clock: the rows put in since its last change was
+   * read. Each says so (`data-coming-in`, design.css) from the update that
+   * puts it in until it has faded in, so its marks' loops start once it
+   * stands: Mobile Safari drew nothing of one started under the fade until
+   * the fade ended.
+   */
+  readonly #coming = new Set<HTMLElement>();
+  /** What every move of the list runs on, asked at each change; none where the list moves on its batch's. */
+  readonly #ownClock: (() => ReflowClock | null) | undefined;
+  /**
+   * On its list's own clock: each grid of rows' tracks as last laid out. A
+   * change of the rows is a change of the columns they size, and a row that
+   * left goes as it was drawn, its names whole, not on the columns of what stays.
+   */
+  #lines = new Map<HTMLElement, Lines | null>();
   /** Where each marked element was last laid out; null until the container is first read (`firstRead`). */
   #placed: Map<HTMLElement, Placed> | null = null;
   /**
@@ -1490,8 +1592,9 @@ class Reflow {
    * its size observer's first report, or the first change heard before
    * that report, in the frame's callbacks.
    */
-  constructor(node: HTMLElement) {
+  constructor(node: HTMLElement, ownClock?: () => ReflowClock | null) {
     this.#node = node;
+    this.#ownClock = ownClock;
     this.#skipped = false;
     this.#scroll = 0;
   }
@@ -1521,9 +1624,27 @@ class Reflow {
       return;
     }
     this.#placed = placesIn(this.#node);
+    this.#lines = this.#linesNow(this.#placed);
+    this.#stood([]);
     this.#scroll = this.#node.scrollTop;
     this.#view = null;
     this.#heardAt = new Set();
+  }
+
+  /** The tracks of the grids these places stand in, where the list moves on its own clock. */
+  #linesNow(
+    places: ReadonlyMap<HTMLElement, Placed>
+  ): Map<HTMLElement, Lines | null> {
+    const lines = new Map<HTMLElement, Lines | null>();
+    if (this.#ownClock) {
+      const read = linesIn(this.#node);
+      for (const { parent } of places.values()) {
+        if (parent && !lines.has(parent)) {
+          lines.set(parent, read(parent));
+        }
+      }
+    }
+    return lines;
   }
 
   get skipped(): boolean {
@@ -1566,6 +1687,8 @@ class Reflow {
     this.#skipped = !on;
     if (on) {
       this.#placed = placesIn(this.#node);
+      this.#lines = this.#linesNow(this.#placed);
+      this.#stood([...this.#fades.keys()]);
       this.#scroll = this.#node.scrollTop;
       this.#view = null;
       this.#heardAt = new Set();
@@ -1580,6 +1703,33 @@ class Reflow {
    */
   #heardAt: Set<HTMLElement> | null = new Set();
 
+  /** The rows `records` put in a list on its own clock are coming (`#coming`). */
+  #comes(records: readonly MutationRecord[]): void {
+    for (const node of records.flatMap((record) => [...record.addedNodes])) {
+      if (node instanceof HTMLElement) {
+        for (const row of [
+          node,
+          ...node.querySelectorAll<HTMLElement>("[data-flip]"),
+        ]) {
+          if (row.dataset.flip !== undefined) {
+            row.dataset.comingIn = "";
+            this.#coming.add(row);
+          }
+        }
+      }
+    }
+  }
+
+  /** The change that put rows in is read: each stands, but those of `fading`. */
+  #stood(fading: readonly HTMLElement[]): void {
+    for (const row of this.#coming) {
+      if (!fading.includes(row)) {
+        delete row.dataset.comingIn;
+      }
+    }
+    this.#coming.clear();
+  }
+
   /**
    * Where changes landed. A change inside a marked element (its words, a
    * count, a class on something in it) moves nothing else unless that
@@ -1587,6 +1737,9 @@ class Reflow {
    * change can move anything, and every place is read again.
    */
   hear(records: readonly MutationRecord[]) {
+    if (this.#ownClock && !this.#skipped && !this.#resting) {
+      this.#comes(records);
+    }
     for (const record of records) {
       const inside = this.#landedIn(record);
       if (inside) {
@@ -1674,6 +1827,8 @@ class Reflow {
       this.firstRead();
     } else if (!this.#skipped) {
       this.#placed = placesIn(this.#node);
+      this.#lines = this.#linesNow(this.#placed);
+      this.#stood([...this.#fades.keys()]);
       this.#heardAt = new Set();
     }
   }
@@ -1719,6 +1874,9 @@ class Reflow {
     this.#heardAt = new Set();
     if (unmoved) {
       this.#drawn = null;
+      // A name changed in a row sizes its grid's columns, and no row.
+      this.#lines = this.#linesNow(placed);
+      this.#stood([...this.#fades.keys()]);
       return;
     }
     const still = !motionOk.current;
@@ -1736,7 +1894,13 @@ class Reflow {
     this.#next = now;
     const scrolled = this.#anchor(now);
     this.#view = null;
-    const plan: Plan = { slides: [], stops: [], edges: [], spans: [] };
+    const plan: Plan = {
+      carried: [],
+      slides: [],
+      stops: [],
+      edges: [],
+      spans: [],
+    };
     const arrivals: [HTMLElement, number][] = [];
     /** Where its rows can be seen: read once, for the first row that moves, arrives or leaves. */
     let seen: Seen | undefined;
@@ -1774,7 +1938,22 @@ class Reflow {
       scrolled,
       seenNow
     );
-    const columns = columnsOf(this.#node, departures);
+    if (this.#ownClock) {
+      const drawnOn = this.#lines;
+      const columns = columnsOf(
+        departures,
+        (parent) => drawnOn.get(parent) ?? null
+      );
+      this.#lines = this.#linesNow(now);
+      return this.#onOneClock(this.#ownClock, {
+        arrivals,
+        columns,
+        departures,
+        now,
+        plan,
+      });
+    }
+    const columns = columnsOf(departures, linesIn(this.#node));
     // Every style the writes need, in one pass. An element under a slide or
     // its hold has its own transforms as the slide began (`Move.own`,
     // `Move.bare`): read with its hold dropped instead, the drop laid the
@@ -1847,6 +2026,205 @@ class Reflow {
       }
     }
     return departures;
+  }
+
+  /**
+   * A change of a list on its own clock (`reflow`'s `clock`), its reads done:
+   * the clock is asked, and the writes answered put all of it on that one
+   * run, each row from where it is drawn. What stays slides, what arrives
+   * fades in where it stands, what left fades out where it was drawn; no row
+   * is cut, as the edge its owner moves uncovers and covers them. A change
+   * that comes while the last one runs takes up every row under way with its
+   * own, a row that comes back from the copy it left, and lets the other
+   * copies go, so one change's are drawn at a time. With no clock the change
+   * lands whole.
+   */
+  #onOneClock(
+    ownClock: () => ReflowClock | null,
+    {
+      arrivals,
+      columns,
+      departures,
+      now,
+      plan,
+    }: {
+      arrivals: [HTMLElement, number][];
+      columns: Map<HTMLElement, Columns>;
+      departures: [HTMLElement, Placed, { x: number; y: number }][];
+      now: Map<HTMLElement, Placed>;
+      plan: Plan;
+    }
+  ): () => void {
+    const places = () => {
+      this.#placed = now;
+      this.#next = null;
+    };
+    if (
+      arrivals.length + departures.length + plan.slides.length === 0 &&
+      plan.stops.length === 0
+    ) {
+      return () => {
+        places();
+        this.#stood([...this.#fades.keys()]);
+      };
+    }
+    const clock = ownClock();
+    const shown = (element: HTMLElement): number => {
+      const fade = this.#fades.get(element);
+      return fade ? (drawnBy(fade, opacityOf) ?? 1) : 1;
+    };
+    const slides = [...plan.slides, ...plan.carried];
+    const fades = [...this.#fades.keys()]
+      .filter((element) => now.has(element))
+      .map((element) => ({ element, from: shown(element) }));
+    for (const [element] of arrivals) {
+      if (element.dataset.flipEnter === "own" || handedOver(element)) {
+        continue;
+      }
+      const left = [...this.#leaving.values()].find(
+        (one) => one.key !== undefined && one.key === element.dataset.key
+      );
+      const place = now.get(element);
+      fades.push({
+        element,
+        from: left ? (drawnBy(left.fade, opacityOf) ?? 0) : 0,
+      });
+      if (left && place && Math.abs(left.y - place.cy) > 0.5) {
+        slides.push({ element, x: left.x - place.cx, y: left.y - place.cy });
+      }
+    }
+    const goes = departures.map(([element, was, at]) => ({
+      at,
+      element,
+      from: shown(element),
+      was,
+    }));
+    const own = slides.map(({ element }) => {
+      const move = this.#moves.get(element);
+      return move
+        ? { translate: move.own, bare: move.bare }
+        : transformsOf(getComputedStyle(element));
+    });
+    return () => {
+      this.#letGo([...plan.stops, ...slides.map((slide) => slide.element)]);
+      places();
+      this.#stood(clock ? fades.map((row) => row.element) : []);
+      if (!clock) {
+        return;
+      }
+      slides.forEach(({ element, x, y }, i) => {
+        this.#slide(element, x, y, own[i], clock);
+        // Over what comes and goes on its way, and on a ground, so no row's
+        // words are read through another's (design.css).
+        element.dataset.flipOver = "";
+        this.#over.add(element);
+      });
+      for (const { element, from } of fades) {
+        this.#arrives(element, from, clock, goes.length > 0);
+      }
+      for (const { at, element, from, was } of goes) {
+        this.#leaves(
+          element,
+          was,
+          at,
+          columns.get(element),
+          from,
+          clock,
+          fades.length > 0 ? "first" : undefined
+        );
+      }
+    };
+  }
+
+  /** The last change's runs are let go of where they stand: the slides of `moved`, every fade, and its copies with their rows' places. */
+  #letGo(moved: readonly HTMLElement[]): void {
+    for (const element of moved) {
+      this.#stop(element);
+    }
+    for (const element of this.#over) {
+      // One that left takes it into its copy: it goes on the ground it was
+      // drawn on, over the rows it was passing.
+      if (element.isConnected) {
+        delete element.dataset.flipOver;
+      }
+    }
+    this.#over.clear();
+    for (const [copy, { fade }] of this.#leaving) {
+      fade.cancel();
+      copy.remove();
+    }
+    this.#leaving.clear();
+    for (const [element, fade] of this.#fades) {
+      fade.cancel();
+      this.#coming.add(element);
+    }
+    this.#fades.clear();
+  }
+
+  /** A row fades in from how much of it was drawn, on its list's own clock, and is `#coming` until it has. */
+  #arrives(
+    element: HTMLElement,
+    from: number,
+    clock: ReflowClock,
+    othersLeave: boolean
+  ): void {
+    const fade = fadeOn(
+      standsOn(element),
+      from,
+      1,
+      clock,
+      othersLeave ? "second" : undefined
+    );
+    trackAnimation(this.#fades, element, fade);
+    fade.finished.then(
+      () => {
+        delete element.dataset.comingIn;
+      },
+      () => {
+        /* taken up, or let go, by the next change */
+      }
+    );
+  }
+
+  /** A row that left, on its list's own clock: its copy fades from how much of it was drawn, under the rows that slide over its place. */
+  #leaves(
+    element: HTMLElement,
+    was: Placed,
+    at: { x: number; y: number },
+    columns: Columns | undefined,
+    from: number,
+    clock: ReflowClock,
+    half: "first" | undefined
+  ): void {
+    const copy = copyOf(this.#node, element, was, at, columns);
+    if (!copy) {
+      return;
+    }
+    // Its coming and going moves no row, and is no change to hear.
+    copy.dataset.outOfFlow = "";
+    standInStep(copy);
+    // The choice has moved on to a row that is there.
+    for (const lit of copy.querySelectorAll('[data-row-lit="true"]')) {
+      lit.setAttribute("data-row-lit", "false");
+    }
+    copy.style.zIndex = element.dataset.flipOver === undefined ? "-2" : "-1";
+    copy.style.opacity = "0";
+    const fade = fadeOn(copy, from, 0, clock, half);
+    this.#leaving.set(copy, {
+      fade,
+      key: element.dataset.key,
+      x: was.cx + at.x,
+      y: was.cy + at.y,
+    });
+    fade.finished.then(
+      () => {
+        this.#leaving.delete(copy);
+        copy.remove();
+      },
+      () => {
+        /* let go by the next change */
+      }
+    );
   }
 
   /** A change's writes (`plan`), in the delivery once every site there has read. */
@@ -2082,6 +2460,9 @@ class Reflow {
     const moved =
       was.ref === place.ref &&
       (was.x !== place.x || Math.abs(was.y + shift - place.y) > 0.01);
+    if (!moved && (step.x !== 0 || step.y !== 0)) {
+      plan.carried.push({ element, ...step });
+    }
     if (moved && (Math.abs(x) > 0.5 || Math.abs(y) > 0.5)) {
       if (unseen(this.#viewTop(), place, y, seen())) {
         plan.stops.push(element);
@@ -2488,11 +2869,14 @@ const isPutBack = (record: MutationRecord, element: HTMLElement): boolean =>
 
 /** A list's rows moved as they change, for as long as `node` stands. */
 const reflows =
-  (on: readonly string[]): Attachment<HTMLElement> =>
+  (
+    on: readonly string[],
+    clock?: () => ReflowClock | null
+  ): Attachment<HTMLElement> =>
   (node) => {
     hearFolds();
     readStylesAhead();
-    const state = new Reflow(node);
+    const state = new Reflow(node, clock);
     const watching = watchRendered(node, (shown) => state.rendered(shown));
     states.set(node, state);
     const depth = depthOf(node);
@@ -2539,11 +2923,19 @@ const reflows =
  *
  * `on`: the attributes inside it that carry a state its rows' sizes follow
  * (motion/sizing): heard as a class turning is, each named by its site.
+ *
+ * `clock`: the list stands in an edge its owner moves (a menu in the
+ * composer's card, composer-stack `OpenedCard`), and each change of it runs
+ * whole on the clock asked for it here, the edge's own, in the frame the
+ * change is laid out in: what stays slides, and what arrives and leaves only
+ * fades, as the edge uncovers it (`Reflow` `#onOneClock`). Null lands it.
  */
 export function reflow({
+  clock,
   on = [],
 }: {
+  clock?: () => ReflowClock | null;
   on?: readonly string[];
 } = {}): { "data-reflow": ""; [attachment: symbol]: Attachment<HTMLElement> } {
-  return { "data-reflow": "", [createAttachmentKey()]: reflows(on) };
+  return { "data-reflow": "", [createAttachmentKey()]: reflows(on, clock) };
 }

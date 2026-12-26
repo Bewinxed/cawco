@@ -8,6 +8,8 @@
  */
 
 import { untrack } from "svelte";
+import { frameSize } from "#lib/platform/frame-observer.js";
+import { clockAround } from "#lib/platform/motion/morph.svelte.js";
 import type {
   MenuStands,
   StraightStand,
@@ -27,8 +29,37 @@ export class MenuFloat implements MenuStands {
   host = $state.raw<HTMLElement | null>(null);
   /** The menu that stands, or the one the float is closing with. */
   #held = $state.raw<Held | null>(null);
-  /** A menu stands: the float is open. */
+  /** Its box's height, px, for whether a menu has anything to stand at. */
+  #tall = 0;
+  /** The float is open: a menu stands in it, and has had something to stand at. */
   open = $state(false);
+  /** The float is on its way in with a menu that was away: from the update that shows it until the float stands. */
+  coming = $state(false);
+
+  /**
+   * Its box's height. A menu with nothing in it yet has none (the `@` menu
+   * before the hub's first answer), and the float opens once it has, as the
+   * composer's card rises then: opened on nothing, it stood as an edge with
+   * no inside, then at its whole height before its rows had faded in.
+   */
+  readonly sized = frameSize(
+    (node: HTMLElement) => node.offsetHeight,
+    (height) => {
+      this.#tall = height;
+      this.#opens();
+    }
+  );
+
+  #opens(): void {
+    if (this.#held?.surface.stands() && this.#tall > 0) {
+      this.open = true;
+    }
+  }
+
+  /** The float has come in: what it holds stands. */
+  stood(): void {
+    this.coming = false;
+  }
 
   /** The float shut by something of its own (a press outside, Esc): its menu is put away. */
   putAway(): void {
@@ -45,12 +76,15 @@ export class MenuFloat implements MenuStands {
 
   straight(surface: StraightSurface): StraightStand {
     let shown = $state(false);
+    const stands = $derived(surface.stands());
     const turn = (box: HTMLElement, on: boolean) => {
       box.toggleAttribute("data-away", !on);
       box.toggleAttribute("data-offscreen", !on);
       shown = on;
     };
     return {
+      // The float's own height tween (the kit popover's morph).
+      clock: () => clockAround(this.host),
       get shown() {
         return shown;
       },
@@ -63,17 +97,23 @@ export class MenuFloat implements MenuStands {
           }
         });
         $effect(() => {
-          const stands = surface.stands();
+          const on = stands;
           untrack(() => {
-            if (stands) {
+            if (on) {
               if (this.#held !== held) {
+                this.coming = !this.open;
                 this.#held?.leave();
                 this.#held = held;
               }
               turn(box, true);
-              this.open = true;
+              this.#opens();
             } else if (this.#held === held) {
-              this.open = false;
+              if (this.open) {
+                this.open = false;
+              } else {
+                // Put away before it had anything to stand at.
+                this.closed();
+              }
             }
           });
         });
