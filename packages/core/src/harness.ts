@@ -284,6 +284,22 @@ export const byPerson = (origin: NeutralOrigin): boolean =>
       origin.name === ACT_ORIGIN));
 
 /**
+ * Whether a command the session runs moves to the background for a send, so
+ * it is read now: the words that steer the session, which are the person's
+ * own act ({@link byPerson}) and those of a session that directs it
+ * (`fromAbove`). Any other (the hub's own notice, a delegate's report, the end
+ * of a wait) is read once the command has ended. Claude Code moves one for
+ * the person's words alone (its trait `commandAsideFor`).
+ */
+export const movesCommands = ({
+  fromAbove,
+  origin,
+}: {
+  readonly fromAbove?: true | undefined;
+  readonly origin: NeutralOrigin;
+}): boolean => fromAbove === true || byPerson(origin);
+
+/**
  * CawCo's own note to a session: a `system` send with `shouldQuery: false`
  * (a take-over's word, a plan's or a fork's note, a word its reader only
  * needs to know). It starts no turn on any harness, and wakes no session:

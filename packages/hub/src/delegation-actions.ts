@@ -747,9 +747,17 @@ const deliveryWords = (delivery: SendDelivery): string => {
   if (delivery.woke === "fresh") {
     return "It never started; it is being started fresh under its id to read it.";
   }
-  return delivery.busy
-    ? "It is working, and reads it at its next step: a command it is running moves to the background and keeps going."
-    : "It was idle, so it reads it now.";
+  if (!delivery.busy) {
+    return "It was idle, so it reads it now.";
+  }
+  switch (delivery.aside) {
+    case "moves":
+      return "It is working, and reads it at its next step: a command it is running moves to the background and keeps going.";
+    case "waits":
+      return `It is working, and reads it at its next step. A command it is running holds the message up until it ends${delivery.above ? "; interrupt_delegate reaches it now" : ""}.`;
+    case undefined:
+      return "It is working, and reads it at its next step.";
+  }
 };
 
 /** What runs the hand-off tools' reads with a deadline: the hub's lifetime. */

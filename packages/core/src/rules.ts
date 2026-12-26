@@ -41,8 +41,7 @@ export type RuleWatch = "text" | "thinking" | "both";
  *   complete; the session reads it at the next turn boundary without being
  *   interrupted.
  * - `immediate` — sent the moment the phrase appears mid-stream; the session
- *   reads it at its next step, a command it is running moved to the
- *   background.
+ *   reads it at its next step, once a command it is running has ended.
  */
 export type RuleTiming = "turn" | "message" | "immediate";
 

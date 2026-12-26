@@ -11,7 +11,7 @@ import type { Bounded } from "@cawco/core/bounded";
 import { controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { FramePayload } from "@cawco/core/frames";
-import { byPerson, isQuietNote } from "@cawco/core/harness";
+import { byPerson, isQuietNote, movesCommands } from "@cawco/core/harness";
 import {
   ACT_ORIGIN,
   ASK_TOLD_ORIGIN,
@@ -93,6 +93,10 @@ import { WatchedMap } from "./watched-map";
 
 /** What the hub did with a send, as `handoff` tells its sender. */
 export interface SendDelivery {
+  /** The sender directs the session (reach.ts `directs`). */
+  above?: true;
+  /** With `busy`: whether a command its turn runs moves to the background for the send, or holds it up until it ends; absent where its harness says neither (core trait `commandAsideFor`). */
+  aside?: "moves" | "waits";
   /** The session was mid-turn when the send reached it. */
   busy: boolean;
   /**
@@ -515,6 +519,7 @@ export type SendsContext = Pick<
   | "board"
   | "credentialTurns"
   | "db"
+  | "directs"
   | "endAhead"
   | "forgetPending"
   | "forkNoticeFor"
@@ -3048,6 +3053,18 @@ export const createSends = (ctx: SendsContext) => {
     return `${said.kind}${room}${said.unanswered ? `, a message of the ${said.unanswered}'s unanswered` : ""}`;
   };
 
+  /** `message` to session `row`, marked when it is from a session that directs that one (core `NeutralUserMessage.fromAbove`). */
+  const steering = (
+    message: HubEnvelope<"send">["payload"]["message"],
+    row: InstanceRow | undefined
+  ): HubEnvelope<"send">["payload"]["message"] => {
+    const from =
+      message.origin.kind === "peer" ? message.origin.fromSession : undefined;
+    return row && from && ctx.directs(from, row)
+      ? { ...message, fromAbove: true }
+      : message;
+  };
+
   /**
    * The send as its machine is handed it: a copy with CawCo's word to the
    * agent after its text, in one `<system-reminder>` block (core
@@ -3060,7 +3077,8 @@ export const createSends = (ctx: SendsContext) => {
    * send as it was accepted: the person's bubble is their words alone. A
    * keep-alive ping goes as it is; a send to a session that does not talk
    * with the person (roles.ts `talksWithPerson`: a work item asks its
-   * parent, never the person) carries no presence.
+   * parent, never the person) carries no presence. One from a session that
+   * directs it says so (core `NeutralUserMessage.fromAbove`).
    */
   const presenced = (envelope: HubEnvelope<"send">): HubEnvelope<"send"> => {
     const { instanceId, message } = envelope.payload;
@@ -3071,16 +3089,16 @@ export const createSends = (ctx: SendsContext) => {
     const said =
       row && toldOfPerson(row) ? personSaid(row, message) : undefined;
     const asking = turnAsks(row, message);
-    const { reminder, ...sent } = message;
+    const { reminder, ...sent } = steering(message, row);
     const lines = [
       ...(reminder ? [reminder] : []),
       ...(said ? [presenceLine(said)] : []),
       ...(asking ? [asking] : []),
     ];
-    if (lines.length === 0) {
-      return envelope;
-    }
-    const next = remindedContent(sent.message.content, lines);
+    const content =
+      lines.length > 0
+        ? remindedContent(sent.message.content, lines)
+        : sent.message.content;
     if (said) {
       console.log(
         `[presence] send ${message.uuid} to ${shortId(instanceId)}: the person is ${saidInLog(said)}`
@@ -3090,7 +3108,7 @@ export const createSends = (ctx: SendsContext) => {
       ...envelope,
       payload: {
         ...envelope.payload,
-        message: { ...sent, message: { ...sent.message, content: next } },
+        message: { ...sent, message: { ...sent.message, content } },
       },
     };
   };
@@ -3685,9 +3703,10 @@ export const createSends = (ctx: SendsContext) => {
     if (record instanceof ElysiaStatus) {
       return record;
     }
+    const reached = reachedNow(steering(payload.message, before), before);
     // No record: the send went nowhere a session holds.
     if (!record) {
-      return { busy: ctx.pulses.get(instanceId)?.busy === true };
+      return reached;
     }
     if (record.state === "failed") {
       return problem(404, {
@@ -3705,7 +3724,24 @@ export const createSends = (ctx: SendsContext) => {
       ...(plan && plan.kind !== "refused"
         ? { woke: plan.kind === "fresh" ? plan.kind : ("resume" as const) }
         : {}),
-      busy: ctx.pulses.get(instanceId)?.busy === true,
+      ...reached,
+    };
+  };
+
+  /** What a running turn does with `message`, sent to session `row`, as its sender is told it. */
+  const reachedNow = (
+    message: HubEnvelope<"send">["payload"]["message"],
+    row: InstanceRow | undefined
+  ): Pick<SendDelivery, "above" | "aside" | "busy"> => {
+    const { commandAsideFor } = traitsOf(row?.harness);
+    const moves =
+      commandAsideFor === "person"
+        ? byPerson(message.origin)
+        : movesCommands(message);
+    return {
+      busy: !!row && ctx.pulses.get(row.id)?.busy === true,
+      ...(message.fromAbove ? { above: true } : {}),
+      ...(commandAsideFor === null ? {} : { aside: moves ? "moves" : "waits" }),
     };
   };
 

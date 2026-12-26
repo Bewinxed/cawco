@@ -221,6 +221,7 @@ export const CODEX = {
 
   rewindAnchor: "user-turn",
   queuesSends: false,
+  commandAsideFor: null,
   // `thread/inject_items`.
   quietNotes: "stored",
   promptCacheMaxMs: null,

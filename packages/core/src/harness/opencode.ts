@@ -193,6 +193,7 @@ export const OPENCODE = {
 
   rewindAnchor: "user-turn",
   queuesSends: false,
+  commandAsideFor: "directing",
   // `session.prompt` with `resume: false`.
   quietNotes: "stored",
   promptCacheMaxMs: null,
