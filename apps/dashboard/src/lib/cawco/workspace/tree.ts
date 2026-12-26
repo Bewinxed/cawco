@@ -96,7 +96,7 @@ const CONTEXTS = z
     )
   );
 
-/** A kept tree, whole or null; its addresses (`ctx`) those still their shape. */
+/** A kept tree, whole or null, its focus on a group it holds; its addresses (`ctx`) those still their shape. */
 export function parseWorkspace(
   raw: string | null | undefined
 ): WorkspaceV1 | null {
@@ -121,7 +121,7 @@ export function parseWorkspace(
     return {
       v: 1,
       root,
-      focusedLeaf,
+      focusedLeaf: focusedIn({ v: 1, root, focusedLeaf }).id,
       ...(typeof ctx === "object" && ctx !== null
         ? { ctx: CONTEXTS.parse(ctx) }
         : {}),
