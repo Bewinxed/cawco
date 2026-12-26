@@ -899,6 +899,14 @@
   /** The refusal a block of its machine's last stood under ({@link fault}). */
   let blockedFault = $state.raw<ReadFault | null>(null);
   /**
+   * The read that said an install runs and whose cell the board was seen
+   * holding as installing: once that cell leaves installing (the install
+   * landed or failed), whatever the read waits on has moved, and it is
+   * read again, row or no row, block or none; the page shows what that
+   * read says.
+   */
+  let installingFault = $state.raw<ReadFault | null>(null);
+  /**
    * The refusal standing when its machine's fix landed and the read went
    * again: until that read answers, the pane shows the read under way, never
    * the refusal it already answered. Any other fault is shown as it comes.
@@ -1257,14 +1265,6 @@
     return () => clearTimeout(timer);
   });
 
-  /**
-   * The read that said an install runs and whose cell the board was seen
-   * holding as installing: once that cell leaves installing (the install
-   * landed or failed), whatever the read waits on has moved, and it is
-   * read again, row or no row, block or none; the page shows what that
-   * read says.
-   */
-  let installingFault = $state.raw<ReadFault | null>(null);
   $effect.pre(() => {
     const now = readFault;
     const state = waitedCell?.state;
