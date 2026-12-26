@@ -59,6 +59,7 @@ import {
 } from "@cawco/core/paths/workspace";
 import { commandLine, processLineage } from "@cawco/core/process-identity";
 import {
+  isConfigUnread,
   ORIGIN_AS_SET,
   repositoryConfigProblem,
   SAFE_GIT_ENV,
@@ -133,6 +134,7 @@ import {
   forEach,
   holdsFiles,
   onDisk,
+  openToOwner,
   pathIn,
   permissionsOf,
   realPathOf,
@@ -560,6 +562,8 @@ const readySource = (
  */
 interface CopyAccess extends CopyRunner {
   at: (path: string) => string;
+  /** What git says of the clone it can't read any more ({@link gitDamage}): it is read as a folder of files. */
+  damage?: string;
   layer: Layer;
 }
 
@@ -2669,14 +2673,8 @@ const holding = async (
   }
   // No git clone any more: what is there besides what CawCo wrote is
   // counted. A husk has nothing besides, holds nothing, and goes.
-  if (await noRepositoryAt(access.at(workspace.path))) {
-    return {
-      ...NOTHING_APART,
-      held: {
-        ...NOTHING_HELD,
-        strays: (await strayEntries(workspace.path)).length,
-      },
-    };
+  if (access.damage || (await noRepositoryAt(access.at(workspace.path)))) {
+    return { ...NOTHING_APART, held: await heldLoose(workspace, access) };
   }
   const git = await closedCloneGit(workspace, access);
   const pathspec =
@@ -2736,6 +2734,16 @@ const holding = async (
     },
   };
 };
+
+/** What a clone that is none for git any more holds: each of its entries, and why, where git says. */
+const heldLoose = async (
+  { path }: WorkspaceRef,
+  { damage }: CopyAccess
+): Promise<Held> => ({
+  ...NOTHING_HELD,
+  ...(damage ? { also: [heldWords.damaged(damage)] } : {}),
+  strays: (await strayEntries(path)).length,
+});
 
 /** Whether workspace `workspace`'s copy is a git clone that is still there. */
 const isClone = async (
@@ -3922,27 +3930,25 @@ const readAndClose = async (
     skip: readonly string[];
   }
 ): Promise<WorkspaceArchived> => {
-  if (access && layer.kind === "repo") {
-    // A git clone CawCo does not run git in is held, with why, for a
-    // discard as for a keep: nothing of it can be read or carried, and only
-    // a change to the clone itself lets it go.
-    // So is one with a folder nobody here can open: git says nothing of it.
-    const refused =
-      (await refusedClone(workspace, access)) ??
-      (await notOpenedIn(workspace, access));
-    if (refused) {
-      return {
-        carry: null,
-        held: await keepHeld(workspace, access, { ...NOTHING_HELD, refused }),
-      };
-    }
+  const read = access && (await readableClone(workspace, access));
+  if (access && typeof read === "string") {
+    return {
+      carry: null,
+      held: await keepHeld(workspace, access, {
+        ...NOTHING_HELD,
+        refused: read,
+      }),
+    };
+  }
+  const on = typeof read === "string" ? undefined : read;
+  if (access && layer.kind === "repo" && !on?.damage) {
     await refreshOrigin(workspace, access);
     await ignoredReturned(workspace.id);
   }
   // Read and written before the copy goes: where it is made again, and what
   // it carries.
-  const kept = access
-    ? await heldOrSaved(workspace, access, request, {
+  const kept = on
+    ? await asItStands(workspace, on, request, {
         goes,
         ofCheckout,
         skip,
@@ -3982,6 +3988,129 @@ const readAndClose = async (
   // nowhere: what only that one has of its ignored files is kept.
   await dropKept(request.id, head?.carry);
   return answer;
+};
+
+/**
+ * Workspace `workspace`'s copy as it is read, or why CawCo does not run git
+ * in its clone: that is held, for a discard as for a keep, as nothing of it
+ * can be read or carried, and only a change to the clone itself lets it go.
+ * So is one with a folder nobody here can open, of which git says nothing.
+ * But one whose config is damaged is a folder of files.
+ */
+const readableClone = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess
+): Promise<CopyAccess | string> => {
+  if (access.layer.kind !== "repo") {
+    return access;
+  }
+  let refused = await refusedClone(workspace, access);
+  if (refused && isConfigUnread(refused)) {
+    await gitOpened(workspace, access);
+    refused = await refusedClone(workspace, access);
+  }
+  const damage = refused && isConfigUnread(refused) ? refused : undefined;
+  if (refused && !damage) {
+    return refused;
+  }
+  return (
+    (await notOpenedIn(workspace, access)) ??
+    (damage ? { ...access, damage } : access)
+  );
+};
+
+/** What it takes of {@link heldOrSaved}. */
+type HeldOrSaved = Parameters<typeof heldOrSaved>;
+
+/** {@link heldOrSaved}, for a clone that git fails to read too: where its `.git` is only closed to its owner it is read once that is open; where it is damaged ({@link gitDamage}), as the folder of files it is. */
+const asItStands = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess,
+  request: WorkspaceArchive,
+  how: HeldOrSaved[3]
+): ReturnType<typeof heldOrSaved> => {
+  try {
+    return await heldOrSaved(workspace, access, request, how);
+  } catch (error) {
+    if (access.damage || !(await isClone(workspace, access))) {
+      throw error;
+    }
+    await gitOpened(workspace, access);
+    const damage = await gitDamage(workspace, access);
+    return await heldOrSaved(
+      workspace,
+      damage ? { ...access, damage } : access,
+      request,
+      how
+    );
+  }
+};
+
+/** The `.git` of workspace `workspace`'s clone, and all in it, readable to its owner, and open to the objects git adds as it reads the clone. */
+const gitOpened = async (
+  { path }: WorkspaceRef,
+  access: CopyAccess
+): Promise<void> => {
+  await openToOwner(bytesOf(access.at(join(path, ".git"))), new Set());
+  for (const own of [".git", ".git/objects"]) {
+    const at = access.at(join(path, own));
+    const found = await statAt(bytesOf(at));
+    if (found?.isDirectory()) {
+      await chmod(at, openToOwn(permissionsOf(found)));
+    }
+  }
+};
+
+/** The bytes of the checksum an index ends in (gitformat-index(5)): of SHA-1, or of SHA-256. */
+const INDEX_SUMS = [
+  ["sha1", 20],
+  ["sha256", 32],
+] as const;
+
+/** Whether the index at `path` is as git wrote it; one with no checksum (`index.skipHash`), or none at all, is not known not to be. */
+const isIndexWhole = async (path: string): Promise<boolean> => {
+  const index = await readFile(path).catch(unlessGone(undefined));
+  return (
+    index === undefined ||
+    INDEX_SUMS.some(([kind, size]) => {
+      const [says, sum] = [index.subarray(0, -size), index.subarray(-size)];
+      return (
+        sum.length === size &&
+        (sum.every((byte) => byte === 0) ||
+          new Bun.CryptoHasher(kind).update(says).digest().equals(sum))
+      );
+    })
+  );
+};
+
+/**
+ * What of workspace `workspace`'s clone git can't read, in its words, once a
+ * reading of it failed: its HEAD, its index, or a commit that is on no
+ * remote. Undefined when it reads all of them, so that failed for something
+ * else.
+ */
+const gitDamage = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess
+): Promise<string | undefined> => {
+  for (const args of [
+    ["status", "--porcelain"],
+    // As its commits are written into a carry: every file of each.
+    ["log", "-p", "--binary", "--format=", "--all", "--not", "--remotes"],
+  ]) {
+    const ran = await runInCopy(access, workspace.path, [
+      // Read whole, and kept nowhere: it may be every byte of its commits.
+      ...["sh", "-c", 'exec "$@" > /dev/null', "sh"],
+      ...["git", ...SAFE_GIT_FLAGS, "-C", workspace.path, ...args],
+    ]);
+    if (ran.exitCode !== 0) {
+      return ran.stderr.trim().split("\n")[0] || `exit ${ran.exitCode}`;
+    }
+  }
+  const index = join(workspace.path, ".git", "index");
+  return (await isIndexWhole(access.at(index)))
+    ? undefined
+    : `${index} is not as git wrote it`;
 };
 
 /** A refusal's words without whose it is, which stand beside it already. */

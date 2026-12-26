@@ -95,6 +95,8 @@ export const heldWords = {
   /** The same, where the look itself failed: in the system's words. */
   unlooked: (why: string) =>
     `not all of its folders could be gone into (${why})`,
+  /** What git says of a clone it can't read any more: its files are taken as they stand, the `.git` folder among them. */
+  damaged: (why: string) => `a .git folder that git can't read (${why})`,
   /** Neither tracked, untracked nor ignored as git tells it. */
   unlisted: (paths: readonly string[]) =>
     countedNamed(paths, "entry git doesn't list", "entries git doesn't list"),

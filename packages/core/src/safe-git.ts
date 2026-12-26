@@ -231,6 +231,12 @@ const alternatesProblem = async (
   }
 };
 
+const UNREAD = "git could not read";
+
+/** Whether `problem` ({@link repositoryConfigProblem}) is a config that git can't read, and not one it must not run under. */
+export const isConfigUnread = (problem: string): boolean =>
+  problem.startsWith(UNREAD);
+
 /**
  * Why git must not run in the repository whose git directory is `gitDir`:
  * a `commondir` file there (a linked worktree's, gitrepository-layout(5):
@@ -270,7 +276,7 @@ export const repositoryConfigProblem = async (
       { env: { ...process.env, ...SAFE_GIT_ENV }, stderr: "pipe" }
     );
     if (listed.exitCode !== 0) {
-      return `git could not read ${file}: ${listed.stderr.toString().trim()}`;
+      return `${UNREAD} ${file}: ${listed.stderr.toString().trim()}`;
     }
     const key = listed.stdout
       .toString()
