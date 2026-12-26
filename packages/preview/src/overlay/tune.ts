@@ -92,6 +92,7 @@ import {
   type TuneStamp,
   type TuneStep,
   type TuneStepName,
+  type TuneTakesAsk,
   type TuneTraced,
   type TuneTracedWinner,
   type TuneUnread,
@@ -1069,7 +1070,7 @@ function mayBeAt(at: Element, stamps: readonly TuneStamp[]): boolean {
   return false;
 }
 
-/** Whether `at`, its keys made only once its classes leave it a candidate, has the literal a binding shares among the reach's lines: by its class; or, where the write adds a class of its own, by every other class of a literal that stands on every element there, whose merge dropped the one (null where those can't say). */
+/** Whether `at`, its keys made only once its classes leave it a candidate, has the literal a binding shares among the reach's lines: by its class; or, where the write adds a class of its own, by every other class of a literal that stands on every element there, whose merge dropped the one (null where it lacks another: the host says, {@link TuneTakesAsk}). */
 function atStamps(
   one: { el: Element; root: string },
   reach: Extract<TuneReachRule, { kind: "stamps" }>,
@@ -1101,6 +1102,42 @@ function atStamps(
     others.every((name) => at.classList.contains(name))
     ? true
     : null;
+}
+
+/** The places of a shared literal's reach `at` stands at, by its line or a use site's. */
+const heldAt = (
+  at: Element,
+  one: { el: Element; root: string },
+  { stamps }: Extract<TuneReachRule, { kind: "stamps" }>
+): TuneStamp[] => {
+  const keys = lineKeysAt(at, one.root).all;
+  return stamps.filter((each) => holdsPlace(keys, one, each));
+};
+
+/** Whether `at` stands inside one of `on`, those that have the literal, drawn from a place it is drawn from: a place's use gives its literal to one element, so what that one holds has none of its own. Never so of one whose own line reads the literal. */
+function insideTaker(
+  at: Element,
+  one: { el: Element; root: string },
+  reach: TuneReachRule,
+  on: ReadonlySet<Element>
+): boolean {
+  if (reach.kind !== "stamps") {
+    return false;
+  }
+  const held = heldAt(at, one, reach);
+  const own = lineKeysAt(at, one.root);
+  if (held.some((each) => own.writtenAt(placeKeyOf(each, one.root).key))) {
+    return false;
+  }
+  for (let up = at.parentElement; up; up = up.parentElement) {
+    if (
+      on.has(up) &&
+      heldAt(up, one, reach).some((each) => held.includes(each))
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** The Svelte `{@render}` frames `el` stands in, innermost first: each frame is the one object every element its render drew shares. */
@@ -1417,6 +1454,8 @@ interface Gate {
   fallbacks: Map<Element, [string, string][]>;
   /** Half of each drawn element's smaller side, read once before its first step: a radius rounder than that shows as it (3.5a.7). */
   halves: Map<Element, number>;
+  /** For a change: each element at its literal's places without its classes, set there by a class of its own as a merge would leave it, with its reading: the host is asked of them ({@link TuneTakesAsk}). */
+  may: Map<Element, Reached>;
   /** What each element it may move computes for its part's longhands with nothing drawn on it: what a change has to differ from to move it. */
   rest: Map<Element, Map<string, string>>;
   /** Whether an element it may move couldn't be told, or one its class's own variables move isn't named by it: `drawn` is then not every one it moves. */
@@ -4844,8 +4883,11 @@ export function startTune(deps: TuneDeps) {
           (drawnFrom(at, root, reach) || takesLiteral(at, one, reach)) &&
           carriesLiteral(at, reach)
         );
-      case "stamps":
-        return atStamps(one, reach, at) || takesRendered(one, reach, at);
+      case "stamps": {
+        // One its classes can't tell (null) stays so: the host is asked of it.
+        const told = atStamps(one, reach, at);
+        return told === false ? takesRendered(one, reach, at) : told;
+      }
       case "rule": {
         return bodiesIn(one, part, reach, link).all.some(({ declaration }) =>
           stands(at, declaration.entry)
@@ -4987,7 +5029,8 @@ export function startTune(deps: TuneDeps) {
         others.length > 0 ||
         found.some((el) => !el.classList.contains(added.beside));
     } else {
-      may.els.push(...others);
+      const on = new Set(found);
+      may.els.push(...others.filter((el) => !insideTaker(el, one, reach, on)));
     }
     return yield* borneSteps(part, link, found);
   };
@@ -6344,7 +6387,11 @@ export function startTune(deps: TuneDeps) {
       return gateOf(one, change, hold);
     }
     const { gate, unread } = read;
-    const why = undrawnWhy(unread, gate.untold);
+    const taking = await mayTaken(one, plan, gate);
+    if (passed()) {
+      return gateOf(one, change, hold);
+    }
+    const why = undrawnWhy({ falls: gate.untold, taking, unread });
     if (why !== null && undrawnDemotes(one, change, why)) {
       // Not offered as a write whose drawing shows all it moves: the agent's, drawn on the element alone.
       return gateOf(one, change, hold);
@@ -6375,6 +6422,7 @@ export function startTune(deps: TuneDeps) {
         drawn: [],
         fallbacks: new Map(),
         halves: new Map(),
+        may: new Map(),
         rest: new Map(),
         variables: new Map(),
         unsure: plan.unsure || plan.may.unsure,
@@ -6452,12 +6500,87 @@ export function startTune(deps: TuneDeps) {
         }).length;
   };
 
-  /** Why a write moves elements its drawing can't show: some can't be read (tune-cascade-read.ts `unmarkedSteps`), or what they fall back to can't be told ({@link Gate.untold}); null where it draws every one it was told of. */
-  const undrawnWhy = (unread: number, falls: number): string | null => {
-    if (unread > 0) {
-      return words.unmarkedHere(unread);
+  /** Which of `els` take the write of `plan` ({@link TuneTakesAsk}), asked of the host once for those alike; null for one it can't say of, or with no place to walk from. */
+  const takersOf = async (
+    one: Chosen,
+    plan: string,
+    els: readonly Element[]
+  ): Promise<Map<Element, boolean | null>> => {
+    const asked = new Map<
+      string,
+      { els: Element[]; walked: TuneTakesAsk["els"][number] }
+    >();
+    // A React element's place is read off its fibers first.
+    await placesRead(els);
+    for (const el of els) {
+      const stamp = stampOf(el);
+      if (stamp) {
+        const walked = {
+          attributeClasses: svelteClasses(el) ?? reactClasses(el),
+          calls: callsOf(el),
+          classes: [...el.classList],
+          stamp,
+        };
+        const key = JSON.stringify(walked);
+        asked.set(key, {
+          els: [...(asked.get(key)?.els ?? []), el],
+          walked,
+        });
+      }
     }
-    return falls > 0 ? words.fallsUntold(falls) : null;
+    const alike = [...asked.values()];
+    const answer =
+      one.ask && alike.length > 0
+        ? await traceOf({
+            ...one.ask,
+            takes: { els: alike.map(({ walked }) => walked), plan },
+          })
+        : null;
+    const told = answer && !("code" in answer) ? answer.takes : undefined;
+    return new Map(
+      alike.flatMap(({ els: same }, at) =>
+        same.map((el) => [el, told?.[at] ?? null] as const)
+      )
+    );
+  };
+
+  /** The elements a change may move ({@link Gate.may}) told by the host: one that takes the write is gated as the rest of the reach. How many it can't tell, but those inside one that takes it ({@link insideTaker}). */
+  const mayTaken = async (
+    one: Chosen,
+    plan: GatePlan,
+    gate: Gate
+  ): Promise<number> => {
+    const { source } = plan;
+    if (!source || gate.may.size === 0) {
+      return 0;
+    }
+    const told = await takersOf(one, source.plan, [...gate.may.keys()]);
+    for (const [el, reading] of gate.may) {
+      if (told.get(el)) {
+        gateTaken(one, plan, el, reading, gate);
+      }
+    }
+    const takers = new Set(gate.carries);
+    return [...gate.may.keys()].filter(
+      (el) =>
+        (told.get(el) ?? null) === null &&
+        !insideTaker(el, one, source.reach, takers)
+    ).length;
+  };
+
+  /** Why a write moves elements its drawing can't show: some can't be read (tune-cascade-read.ts `unmarkedSteps`), what they fall back to can't be told ({@link Gate.untold}), or whether it moves them ({@link mayTaken}); null where it draws every one it was told of. */
+  const undrawnWhy = (not: {
+    falls: number;
+    taking: number;
+    unread: number;
+  }): string | null => {
+    if (not.unread > 0) {
+      return words.unmarkedHere(not.unread);
+    }
+    if (not.falls > 0) {
+      return words.fallsUntold(not.falls);
+    }
+    return not.taking > 0 ? words.takesUntold(not.taking) : null;
   };
 
   /** A write that moves elements its drawing can't show ({@link undrawnWhy}) made the agent's, as a proof that fails makes it ({@link proveDrawn}), the panel told its offer anew; whether it was a write. */
@@ -7029,15 +7152,30 @@ export function startTune(deps: TuneDeps) {
     reading: Reached,
     gate: Gate
   ): void => {
-    const flow = one.read.flows.get(one.el) ?? "lt";
-    const wins = el === one.el || anySideWins(plan, el, one.el, reading);
     if (plan.may.els.includes(el)) {
+      const wins = anySideWins(plan, el, one.el, reading);
       // A merge drops a literal's class only for another that sets the same: with none on the element, the literal isn't on it.
-      gate.unsure ||=
+      if (
         wins !== false &&
-        setByClass(el, reading.owns.get(plan.part.longhand) ?? null);
+        setByClass(el, reading.owns.get(plan.part.longhand) ?? null)
+      ) {
+        gate.may.set(el, reading);
+      }
       return;
     }
+    gateTaken(one, plan, el, reading, gate);
+  };
+
+  /** An element the written class lands on: drawn where it wins there. */
+  const gateTaken = (
+    one: Chosen,
+    plan: GatePlan,
+    el: Element,
+    reading: Reached,
+    gate: Gate
+  ): void => {
+    const flow = one.read.flows.get(one.el) ?? "lt";
+    const wins = el === one.el || anySideWins(plan, el, one.el, reading);
     gate.carries.push(el);
     if (wins) {
       gateWon(one, plan, el, reading, gate, flow);
@@ -9199,7 +9337,13 @@ export function startTune(deps: TuneDeps) {
     const styled = link?.setter?.kind === "inline" ? link.holder : one.el;
     const bears = (at: Element): boolean => {
       if (written?.classes) {
-        return beside ? at.classList.contains(beside) : carries.has(at);
+        // One the merge took the old class of takes the new all the same.
+        return (
+          carries.has(at) ||
+          (beside !== null &&
+            beside !== undefined &&
+            at.classList.contains(beside))
+        );
       }
       return written?.rule === null && at === styled;
     };

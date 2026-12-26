@@ -62,6 +62,7 @@ import {
   type TuneSource,
   type TuneStamp,
   type TuneStepName,
+  type TuneTakesAsk,
   type TuneTraced,
   type TuneTracedWinner,
   type TuneWhen,
@@ -109,6 +110,7 @@ import {
   type SetterElement,
   type SetterWinner,
   settersOf,
+  takesLiteral,
 } from "./setter/setters";
 import {
   type Beneath,
@@ -3521,8 +3523,8 @@ function hitWrite(
  * Who a literal's change moves, and the files that use it: every tag
  * reading the binding it stands in, the use site it stands at, or the
  * element's own line. `adds` whether the write puts a class of its own
- * beside the literal's under a width, which a merge keeps where it drops
- * the literal's (core `TuneReachRule`).
+ * beside the literal's under a width, which a merge it goes through keeps
+ * where it drops the literal's (core `TuneReachRule`).
  */
 async function hitReach(
   ctx: Ctx,
@@ -3546,7 +3548,7 @@ async function hitReach(
         added: {
           always: !hit.conditional,
           beside: setter.token,
-          literal,
+          literal: hit.classes,
         },
       }
     : {};
@@ -3711,7 +3713,10 @@ async function hitSource(
     setter,
     hit,
     own,
-    beside.kind !== "none"
+    // Joined on its every way to the element, it is on none that lacks its class.
+    beside.kind !== "none" &&
+      (hit.shared !== null ||
+        !(part.answer?.kind === "literal" && part.answer.merges === false))
   );
   const preview: TunePreviewRule = whole
     ? {
@@ -6094,35 +6099,70 @@ const sidesApart = (
     return groups.size > 1 ? [{ sides: [...groups.values()], winner: at }] : [];
   });
 
-/** `ask` with each place the page couldn't name rightly put right: a Vue use site named by its file alone placed at its tag, or left out (./vue-uses.ts), and an element Svelte names by another component's file placed in its own (./svelte-place.ts). */
-async function askPlaced(
+/** An element the page names with each place it couldn't name rightly put right: a Vue use site named by its file alone placed at its tag, or left out (./vue-uses.ts), and an element Svelte names by another component's file placed in its own (./svelte-place.ts). */
+const righted = async <T extends Pick<TuneAsk, "calls" | "stamp">>(
+  root: string,
+  reader: Reader,
+  one: T
+): Promise<T> => ({
+  ...one,
+  calls: await placedVueCalls(root, one.calls, reader),
+  stamp: placedStamp(root, one.stamp, one.calls, reader),
+});
+
+/** `ask` with its element, and each that holds or bears a link of its chain, {@link righted}. */
+const askPlaced = async (
   root: string,
   ask: TuneAsk,
   reader: Reader
-): Promise<TuneAsk> {
-  /** The element asked of, or one that holds or bears a link of its chain. */
-  const righted = async <T extends Pick<TuneAsk, "calls" | "stamp">>(
-    one: T
-  ): Promise<T> => ({
-    ...one,
-    calls: await placedVueCalls(root, one.calls, reader),
-    stamp: placedStamp(root, one.stamp, one.calls, reader),
-  });
-  return {
-    ...(await righted(ask)),
-    winners: await Promise.all(
-      ask.winners.map(async (winner) => ({
-        ...winner,
-        chain: await Promise.all(
-          winner.chain.map(async (link) => ({
-            ...link,
-            ...(link.holder ? { holder: await righted(link.holder) } : {}),
-            ...(link.bearer ? { bearer: await righted(link.bearer) } : {}),
-          }))
-        ),
-      }))
-    ),
+): Promise<TuneAsk> => ({
+  ...(await righted(root, reader, ask)),
+  winners: await Promise.all(
+    ask.winners.map(async (winner) => ({
+      ...winner,
+      chain: await Promise.all(
+        winner.chain.map(async (link) => ({
+          ...link,
+          ...(link.holder
+            ? { holder: await righted(root, reader, link.holder) }
+            : {}),
+          ...(link.bearer
+            ? { bearer: await righted(root, reader, link.bearer) }
+            : {}),
+        }))
+      ),
+    }))
+  ),
+});
+
+/** Which of the elements asked of take a write into the literal its plan names (setter/setters.ts `takesLiteral`). */
+async function takersIn(
+  host: TuneHost,
+  ask: TuneAsk,
+  { els, plan: text }: TuneTakesAsk,
+  reader: Reader
+): Promise<(boolean | null)[]> {
+  const plan = planOf(text);
+  const tw = await tailwindOf(host, ask);
+  if (!(plan && tw)) {
+    return els.map(() => null);
+  }
+  const at = {
+    file: fileOf(host.root, plan.file),
+    start: plan.anchor.start,
   };
+  const standing = await Promise.all(
+    els.map((one) => righted(host.root, reader, one))
+  );
+  return await Effect.runPromise(
+    Effect.forEach(standing, ({ attributeClasses, calls, classes, stamp }) =>
+      takesLiteral(
+        at,
+        { attributeClasses, classes, place: stamp, uses: calls },
+        tw.entry
+      )
+    ).pipe(Effect.provide(TuneProject.layer(host)))
+  );
 }
 
 /** When the last written of `files` was, by the clock it is `now` by (core stage-tune `written`); one that is gone counts for nothing. */
@@ -6166,6 +6206,14 @@ export async function traced(
       orders: tw
         ? await ordersTurned(host.root, tw, await host.postcss(), asked.orders)
         : lists.map(() => null),
+    };
+  }
+  if (asked.takes) {
+    return {
+      root: host.root,
+      scales: {},
+      winners: [],
+      takes: await takersIn(host, asked, asked.takes, reader),
     };
   }
   const ask = await askPlaced(host.root, asked, reader);

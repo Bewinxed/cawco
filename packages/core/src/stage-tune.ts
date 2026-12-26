@@ -387,6 +387,22 @@ export type TuneOrderAsk = InferOutput<typeof ORDERS>;
 const TURNED = object({ by: string(), over: string() });
 export type TuneTurned = InferOutput<typeof TURNED>;
 
+/** An element as the host walks its class: its place, its use sites, its classes, and those its attribute gave (null where they can't be read apart). */
+const WALKED = object({
+  attributeClasses: nullable(array(string())),
+  calls: array(CALL),
+  classes: array(string()),
+  stamp: STAMP,
+});
+/**
+ * What the page asks of elements at a literal's places that lack some of
+ * its classes ({@link ADDED}): the write into the literal, as its plan, and
+ * each of them. The answer is the trace's `takes`, and nothing else is
+ * traced.
+ */
+const TAKES = object({ els: array(WALKED), plan: string() });
+export type TuneTakesAsk = InferOutput<typeof TAKES>;
+
 /** What the page asks the host for one clicked element (`POST` at {@link TUNE_TRACE_ACTION}). */
 const ASK = object({
   stamp: STAMP,
@@ -410,6 +426,8 @@ const ASK = object({
   reads: optional(record(string(), array(string()))),
   /** The order a change's write leaves asked of ({@link ORDERS}), in place of a trace. */
   orders: optional(ORDERS),
+  /** Which elements take a write into a literal ({@link TAKES}), in place of a trace. */
+  takes: optional(TAKES),
   /** When the page loaded, ms since the epoch: a place read off React's fibers predates any edit of its file since (React keeps a reused fiber's first stack, and a server component's edit sends the page no word). */
   loaded: optional(number()),
   /** The places (`file:line:column`, {@link stampKey}) the page read off React's fibers at run time, not from the source's own stamp. */
@@ -502,11 +520,12 @@ const TAKEN: GenericSchema<TuneTaken> = object({
 
 /**
  * For a write that puts a class of its own in a literal, under a width
- * (`desk:px-4`), `beside` one it has (`px-3`): the literal's classes, and
- * whether it is on every element of its places. A merge that dropped the
- * literal's class for a use site's keeps the one added, so every element
+ * (`desk:px-4`), `beside` one it has (`px-3`), where a merge may drop that
+ * one for a use site's: the literal's classes, and whether it is on every
+ * element of its places. The merge keeps the one added, so every element
  * that has the literal takes it, the ones that don't carry the old class
- * too.
+ * too: told by the rest of the literal's classes, or by the host, which
+ * walks each one's own class ({@link TAKES}).
  */
 const ADDED = optional(
   object({ always: boolean(), beside: string(), literal: array(string()) })
@@ -840,6 +859,8 @@ const TRACED = object({
   ),
   /** For an ask of `orders`: for each of its lists, the first two of its classes the change turns; null for none. */
   orders: optional(array(nullable(TURNED))),
+  /** For an ask of `takes`: whether each of its elements has the literal, whatever a merge dropped of it; null where that can't be told. */
+  takes: optional(array(nullable(boolean()))),
   /** The toolchain root's path, as an element's stamp may name its file from it: the page's stamps and the host's are compared from it. */
   root: string(),
   /** Each property's steps, by the property. */
