@@ -57,6 +57,7 @@ import { Context, Effect, Schedule } from "effect";
 import { problemResponse } from "elysia/error";
 import { z } from "zod";
 import type { HubLifetimeShape } from "./lifetime";
+import { askedFrom } from "./tailnet-door";
 import {
   createTailnetDoors,
   type OpenSecure,
@@ -560,7 +561,7 @@ export const dashboardRelay =
         for (const name of UNCARRIED_HEADERS) {
           headers.delete(name);
         }
-        const from = server.requestIP(request)?.address;
+        const from = askedFrom(server, request);
         if (from) {
           headers.set("x-forwarded-for", from);
         }

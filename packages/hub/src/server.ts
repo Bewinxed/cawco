@@ -3356,6 +3356,10 @@ export const createServer = (
         .filter((machineId) => registry.agent(machineId) !== undefined),
     hasBle: (machineId) => browsers.relayCapability(machineId)?.hasBle ?? false,
     machineName: (machineId) => machineName(machineId),
+    personAt: () => {
+      const { inUse } = notifications.person();
+      return inUse && !inUse.handheld ? inUse.machineId : null;
+    },
     personMachines: () => db.presence.counted(),
     broadcast: (frame) =>
       registry.broadcast({ verb: "frames", machineId: "hub", payload: frame }),

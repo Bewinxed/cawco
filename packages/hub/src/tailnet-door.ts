@@ -25,6 +25,24 @@ const SNIFF_S = 30;
 const HEAD_END = "\r\n\r\n";
 const LOOPBACK = "127.0.0.1";
 
+/** Who is behind each piped connection, by the loopback port its pipe reaches the TLS listener from ({@link askedFrom}). */
+const piped = new Map<number, string>();
+
+/**
+ * The address `request` was asked from, on a TLS listener a door pipes to:
+ * the client's at the door, where the listener itself sees the pipe's
+ * loopback end. A connection no door piped is its own.
+ */
+export const askedFrom = (
+  server: {
+    requestIP: (request: Request) => { address: string; port: number } | null;
+  },
+  request: Request
+): string | undefined => {
+  const at = server.requestIP(request);
+  return at ? (piped.get(at.port) ?? at.address) : undefined;
+};
+
 /** One connection's end of the pipe: what is queued for each side while it can't take more. */
 interface Pipe {
   client: Socket<Door>;
@@ -147,6 +165,8 @@ const pipeTo = (client: Socket<Door>, to: DoorTarget, first: Uint8Array) => {
     socket: {
       open(upstream) {
         pipe.upstream = upstream;
+        // Before its first byte goes on: no request is read ahead of this.
+        piped.set(upstream.localPort, client.remoteAddress);
         if (pipe.clientDone && pipe.toUpstream.length === 0) {
           upstream.end();
           return;
@@ -173,7 +193,8 @@ const pipeTo = (client: Socket<Door>, to: DoorTarget, first: Uint8Array) => {
           }
         }
       },
-      close() {
+      close(upstream) {
+        piped.delete(upstream.localPort);
         pipe.upstreamDone = true;
         if (pipe.toClient.length === 0) {
           client.end();
