@@ -273,7 +273,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   const reading = makeJoin<string, void>();
   /** When each artifact's build was last looked at and found standing or made: a look within {@link LOOK_MS} of it asks nothing. */
   const lookedAt = new Map<string, number>();
-  /** Why each artifact's last build failed, while it has none held, and what was at fault ({@link Fault}). */
+  /** Why each artifact's last build failed, while it holds none its graph is drawn from, and what was at fault ({@link Fault}). */
   const failed = new Map<string, { at: Fault; why: string }>();
   /** Why each artifact's stories were last not read, and when: said once, and a look asks again {@link READ_AGAIN_MS} on. */
   const notRead = new Map<string, { at: number; why: string }>();
@@ -585,16 +585,15 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
   };
 
-  /** What an ask of artifact `id`'s build came to, kept: `fault`, why none was made, and what was `at` fault, stands as its media's word only while it has no build `after` it; the pages showing it told where that moved. */
+  /** What an ask of artifact `id`'s build came to, kept: `fault`, why none was made, and what was `at` fault, stands only while its graph is drawn from no build held ({@link drawsGraph}), so no look asks for the same failure again; the pages showing it told where that moved. */
   const settled = (
     id: string,
     fault: string | null,
-    after: HeldBuild | null,
     at: Fault = "code"
   ): BuildRan => {
     const was = failed.get(id)?.why;
     const wasFirst = first.delete(id);
-    if (fault === null || after) {
+    if (fault === null || drawsGraph(id)) {
       failed.delete(id);
     } else {
       failed.set(id, { at, why: fault });
@@ -695,7 +694,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       if (told) {
         deps.failing(id, broken);
       }
-      return settled(id, broken, held);
+      return settled(id, broken);
     }
     await pull(at.workspace, id, at.files, built);
     // Deleted while it built: nothing shows it, so nothing of it is kept (the sweep lets go of what was pulled).
@@ -712,7 +711,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       `[stage-builds] ${shortId(id)} built in ${built.ms} ms (${why}): ${Object.keys(built.files).length} files, key ${built.key}`
     );
     sweep();
-    const ran = settled(id, null, now);
+    const ran = settled(id, null);
     if (held?.built.key !== now.built.key) {
       deps.moved(id);
     }
@@ -811,14 +810,14 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         tryAgain(id);
       }
       // The build held stands, as the owner picked.
-      return settled(id, words, held, at);
+      return settled(id, words, at);
     }
     lookedAt.set(id, Date.now());
     if (!("built" in said)) {
       deps.failing(id, null);
       // The one held stands. Its machine had no browser as it was built, and may have one now.
       readAsked(id);
-      return settled(id, null, held);
+      return settled(id, null);
     }
     return await taken(
       id,
