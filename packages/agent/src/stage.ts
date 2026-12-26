@@ -1368,8 +1368,8 @@ const HOST_OUTPUT_LIMIT = 64 * 1024 * 1024;
 /**
  * The stage's host run at `place` for one piece of work, `env` saying which,
  * in its boundary and with no server: what it wrote to its stdout, once it
- * ended. In development mode, as a stage is. One that failed throws its last
- * words.
+ * ended. In development mode, as a stage is. What it notes on the way goes to
+ * the log; one that failed throws its last words.
  */
 const hostRun = async (
   place: Omit<StagePlace, "ports"> & { readonly runs: SheetRuns },
@@ -1395,6 +1395,14 @@ const hostRun = async (
     throw new Error(
       `${sheetWords.toolchains[place.runs.toolchain]} ended (exit code ${exitCode}): ${lastLines(stderr.split("\n").filter(Boolean), 3, " ")}`
     );
+  }
+  for (const line of stdout.split("\n")) {
+    const word = hostWord(line);
+    if (word?.cawco === "note") {
+      console.warn(
+        `[stage] ${shortId(place.workspace.id)} ${place.dir}: ${word.message}`
+      );
+    }
   }
   return stdout;
 };

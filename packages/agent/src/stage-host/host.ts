@@ -2732,29 +2732,24 @@ interface BuildContext {
 
 /**
  * A states file's section in a build's width document: the module
- * {@link sectionModule} serves live, and its sheet with its components'
- * props, which the stage answers at {@link SHEET_PATH}, written as a file
- * of the build and named in `sheets`. Props that can't be read leave their
- * component with none, never the design undrawn.
+ * {@link sectionModule} serves live. Its sheet with its components' props,
+ * which the stage answers at {@link SHEET_PATH}, is read into `sheets` while
+ * the build goes on: typing the props takes the readers' process seconds,
+ * and nothing the section draws turns on them. Props that can't be read
+ * leave their component with none, never the design undrawn.
  */
 async function builtSection(
-  context: BuildContext,
   file: string,
   modules: Modules,
-  sheets: BuiltRead["sheets"]
+  sheets: Map<string, Promise<SheetRead>>
 ): Promise<string> {
   const { mounted, sheet } = await sheetOf(file, undefined, modules);
   const mounts = await storyMounts(file, sheet, modules);
-  const components = await Promise.all(
-    [...mounted].map(([component, name]) => propsOf(component, name))
-  );
   sheets.set(
     file,
-    context.emitFile({
-      type: "asset",
-      name: "sheet.json",
-      source: JSON.stringify({ ...sheet, components } satisfies SheetRead),
-    })
+    Promise.all(
+      [...mounted].map(([component, name]) => propsOf(component, name))
+    ).then((components) => ({ ...sheet, components }))
   );
   return `${mounts}import * as module from ${JSON.stringify(storyAt(file))};
 export const SHEET = ${JSON.stringify({ ...sheet, file } satisfies SectionSheet)};
@@ -2772,6 +2767,8 @@ function builtPlugin(
   pages: Record<keyof BuiltRead["documents"], string>,
   out: BuiltRead
 ) {
+  /** Each states file's sheet, being read. */
+  const sheets = new Map<string, Promise<SheetRead>>();
   return {
     name: "cawco:stage-build",
     // After every config hook: the build is served under the artifact's address, whatever base the project names.
@@ -2836,13 +2833,30 @@ function builtPlugin(
       }
       const section = sectionOfId(id);
       if (section !== null) {
-        return builtSection(this, section, modules, out.sheets).catch(refused);
+        return builtSection(section, modules, sheets).catch(refused);
       }
       const [file = id, query = ""] = id.split("?");
       const story = new URLSearchParams(query).get(STORY_QUERY);
       return story === null
         ? null
         : storyOnly(file, readFileSync(file, "utf8"), story);
+    },
+    async renderStart(this: Pick<BuildContext, "emitFile">) {
+      for (const [file, read] of sheets) {
+        const sheet = await read;
+        for (const { file: component, note } of sheet.components) {
+          if (note) {
+            say("note", {
+              message: `${file} is built with no props of ${component} to turn: ${note}`,
+            });
+          }
+        }
+        const source = JSON.stringify(sheet);
+        out.sheets.set(
+          file,
+          this.emitFile({ type: "asset", name: "sheet.json", source })
+        );
+      }
     },
     // After Vite's own, which emits the page.
     generateBundle: {
@@ -7074,16 +7088,17 @@ const STARTS: Record<StageToolchain, () => Promise<Started>> = {
 
 // Before any of the project's own code runs, in the stage and each child of it.
 syncPipes();
-if (process.env[COMPILES_ONLY] === "1") {
+// A process a build, a compile run or a stage starts has its environment too: what it was started for is asked first, or a build's props' reader took itself for another build, and every design opened from its build had no props to turn.
+if (process.env[DOCGEN_CHILD] === "1") {
+  answerDocgen();
+} else if (process.env[APP_CHILD] === "1") {
+  answerApp(appListening);
+} else if (process.env[COMPILES_ONLY] === "1") {
   await lexerReady();
   await makeCompiles(process.argv.slice(2));
   process.exit(0);
 } else if (process.env[BUILD_CHILD] === "1") {
   answerBuild();
-} else if (process.env[DOCGEN_CHILD] === "1") {
-  answerDocgen();
-} else if (process.env[APP_CHILD] === "1") {
-  answerApp(appListening);
 } else {
   try {
     await lexerReady();
