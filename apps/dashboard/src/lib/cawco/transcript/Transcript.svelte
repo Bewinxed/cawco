@@ -141,9 +141,9 @@
     onshown?: (shown: boolean) => void;
     /**
      * The rows are the server's first screen of this conversation (the
-     * page a cold load was served with): stood in, painted at the tail from
-     * the server's HTML on, until the list has landed and is drawn in their
-     * place (`servedFirst`).
+     * page a cold load was served with): in a transcript made on the
+     * server's markup they stand, painted at the tail from its HTML on,
+     * until the list has landed and is drawn in their place (`servedFirst`).
      */
     firstScreen?: boolean;
     /** What stands after the last row, in the list's flow (a project's setup element, SetupWell). */
@@ -246,7 +246,7 @@
       return fromServer;
     },
     get standsIn() {
-      return fromServer && servedFirst;
+      return servedFirst;
     },
     get active() {
       return active;
@@ -525,15 +525,25 @@
    * the end of the first screen, six flicks and more, for as long as they
    * went on.
    *
+   * ONLY THE SERVER'S OWN ROWS STAND IN. A transcript made again while that
+   * page still holds (its pane not shown as it went live, a tab closed and
+   * opened, a try again) has no rows of the server's to keep in sight, nor
+   * their heights to make its list at, and opens as any conversation does:
+   * unseen until its own rows stand. Drawn in the browser all the same, a
+   * first screen stood 2,750px past the end of a list made at the estimate,
+   * in the scroller both share: no row of the list ever came into view, and
+   * it never took the first screen's place.
+   *
    * A landing at the tail stands in its tail; a reload returning to the
    * reader's place stands in that place: the server read the newest page back
    * through it (+page.server.ts `through`) and draws the rows from the one at
    * the view's top. A transcript opened at a record lands elsewhere, and the
    * pane's placeholder stands over it (`onshown`).
    */
+  const servedHere = $derived(fromServer && firstScreen);
   const madeAt = untrack(() => {
     const { resume } = keeper;
-    return firstScreen && resume && !resume.tail && "block" in resume
+    return servedHere && resume && !resume.tail && "block" in resume
       ? resume
       : null;
   });
@@ -554,7 +564,7 @@
   });
   /** Where the first screen stands: at the tail, at the reader's place, or nowhere. */
   const servedAs = $derived.by((): "tail" | "place" | null => {
-    if (!firstScreen || gone || rowDraw.renderedRows.length === 0) {
+    if (!servedHere || gone || rowDraw.renderedRows.length === 0) {
       return null;
     }
     if (keeper.standsAtTail) {
@@ -595,7 +605,7 @@
 
   /** The served rows' heights, which the list is made at (served-sizes.svelte.ts). */
   const served = new ServedSizes(
-    untrack(() => fromServer && servedFirst),
+    untrack(() => servedFirst),
     () => rowDraw.renderedRows,
     ROW_ESTIMATE
   );
@@ -1003,29 +1013,21 @@
             servedAs === "tail" && "flex flex-col-reverse reading-visual",
           ]}
         >
-          {#if fromServer}
-            <!-- svelte-ignore hydration_html_changed -->
-            {@html browser ? UNWRITTEN : FIRST_OFFSET_HTML}
-            <!-- The server's rows, a root of their own it draws and the
-               browser keeps as they came, never building them. -->
-            <ServedRoot
-              boxClass={servedAs === "tail"
-                ? "flex flex-col-reverse reading-visual"
-                : ""}
-              component={ServedRows}
-              idPrefix={servedPrefix(`rows:${session.instanceId}`)}
-              key="rows:{session.instanceId}"
-              props={servedAs === "tail"
-                ? { rows: rowDraw.renderedRows, row: servedRow }
-                : { rows: placeRows, row: servedRow, newestFirst: false }}
-            />
-          {:else if servedAs === "tail"}
-            <!-- Drawn here, the page holding no server markup for them (a
-               navigation in the page): the same rows, built. -->
-            <ServedRows rows={rowDraw.renderedRows} row={servedRow} />
-          {:else}
-            <ServedRows newestFirst={false} rows={placeRows} row={servedRow} />
-          {/if}
+          <!-- svelte-ignore hydration_html_changed -->
+          {@html browser ? UNWRITTEN : FIRST_OFFSET_HTML}
+          <!-- The server's rows, a root of their own it draws and the
+             browser keeps as they came, never building them. -->
+          <ServedRoot
+            boxClass={servedAs === "tail"
+              ? "flex flex-col-reverse reading-visual"
+              : ""}
+            component={ServedRows}
+            idPrefix={servedPrefix(`rows:${session.instanceId}`)}
+            key="rows:{session.instanceId}"
+            props={servedAs === "tail"
+              ? { rows: rowDraw.renderedRows, row: servedRow }
+              : { rows: placeRows, row: servedRow, newestFirst: false }}
+          />
         </div>
       {/if}
       <div

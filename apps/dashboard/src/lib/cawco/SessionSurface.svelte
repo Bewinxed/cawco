@@ -433,7 +433,11 @@
     if (type !== "enter" && to && tabOfPath(to.url.pathname) === null) {
       deskBoard = homePage === false;
     }
-    workspace.followUrl(location.href);
+    if (type === "enter") {
+      workspace.followAddress();
+    } else {
+      workspace.followUrl(location.href);
+    }
   });
 
   /* ── URL → workspace ─────────────────────────────────────────────────
@@ -448,7 +452,7 @@
      strip reads the store. */
 
   onMount(() => {
-    workspace.followUrl(location.href);
+    workspace.followAddress();
     const onPop = () => workspace.followUrl(location.href);
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
