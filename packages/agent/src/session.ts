@@ -340,6 +340,7 @@ import {
   startedWay,
 } from "./session-credential";
 import { errorText, warn } from "./session-log";
+import { sessionServers } from "./session-servers";
 import {
   endProc,
   type KeeperRefused,
@@ -6059,6 +6060,12 @@ export class SessionSupervisor {
         )
       )
     ).then(() => undefined);
+  }
+
+  /** How many of the commands session `instanceId` runs are servers ({@link sessionServers}). */
+  async servers(instanceId: string): Promise<number> {
+    const session = this.#live.sessions.get(instanceId);
+    return await sessionServers(instanceId, await session?.processId());
   }
 
   /** {@link CONTROL_OWN_FOLDER_REST} and {@link CONTROL_OWN_FOLDER_RETIRE} (own-folders.ts `retire`). */

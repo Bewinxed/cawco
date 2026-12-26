@@ -460,7 +460,6 @@ import {
 import { TranscriptSearch } from "./search";
 import { folderStands, foldersStand, sameFolderAs } from "./seen-folders";
 import { type SessionSupervisor, Supervisor } from "./session";
-import { sessionServers } from "./session-servers";
 import { setSessionLimits } from "./sessiond-client";
 import { waitedOn } from "./spare-turns";
 import {
@@ -3785,7 +3784,9 @@ const startDaemon = (rediscover = false) =>
     // The same sweep: what an archived workspace still has here by its id.
     supervisor.declareControl(CONTROL_WORKSPACE_FOLDERS, workspaceFolders);
     // A finished turn's push: which of the session's commands only serve.
-    supervisor.declareControl(CONTROL_SESSION_SERVERS, sessionServers);
+    supervisor.declareControl(CONTROL_SESSION_SERVERS, (instanceId) =>
+      supervisor.servers(instanceId)
+    );
     // An archive whose unlanded work a person let go: a carry first.
     supervisor.declareControl(
       CONTROL_WORKSPACE_DISCARD,
